@@ -402,7 +402,10 @@ def read_pack(path: str) -> List[Tuple[str, Table]]:
         from rstools import limits
         limits.check_size(path, "OFFICE_MAX_BYTES", "Office file")     # before its directory is read
         z = zipfile.ZipFile(path)
-    except (zipfile.BadZipFile, OSError) as exc:
+    except zipfile.BadZipFile as exc:                  # (not an Excel file at all: Python's words would not help)
+        raise PackReadError(f"'{os.path.basename(path)}' is not a readable Excel stats pack. Check it is a stats "
+                            "pack saved as an Excel workbook (.xlsx).") from exc
+    except OSError as exc:
         raise PackReadError(f"'{os.path.basename(path)}' is not a readable Excel stats pack: {exc}")
     with z:                             # closed straight away, so the pack is never left locked
         return _read_pack(z, path)

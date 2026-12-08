@@ -129,7 +129,7 @@ def filetypes(preferred: Sequence[str], *others: Sequence[str]) -> List[Tuple[st
         return " ".join("*" + e for e in kind[1:])
 
     kinds = [preferred, *others]
-    first = f"{preferred[0]} (preferred)"
+    first = f"{preferred[0]} (preferred)" if others else preferred[0]       # (one kind: nothing to prefer it to)
     out = [(first + "".join(f" or {k[0]}" for k in others) if others else first, " ".join(pats(k) for k in kinds))]
     if others:
         out.append((first, pats(preferred)))

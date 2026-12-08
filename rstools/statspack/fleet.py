@@ -86,7 +86,7 @@ class FleetTable:
 
     @classmethod
     def load(cls, path: Optional[str] = None) -> "FleetTable":
-        """The fleet table, re-read only when the file has changed (e.g. after Edit fleet data)."""
+        """The fleet table, re-read only when the file has changed (e.g. after Settings > Fleet data)."""
         path = path or ensure_user_copy()
         try:
             st = os.stat(path)

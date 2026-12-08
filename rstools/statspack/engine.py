@@ -77,14 +77,18 @@ from rstools.fsutil import split_paths  # noqa: E402,F401  (several prints in on
 def _read_trents(paths: List[str], log) -> TrentData:
     """One or more TRENT VehicleLayout29 prints read as one (e.g. the SNGX and TLGN prints, or the LTP print with a
     week's STP print). A diagram in more than one print is read once."""
-    parts = []
+    parts, other = [], []
     for p in paths:
         log(f"Reading TRENT print {os.path.basename(p)}")
         t = cached(parse_vehicle_layout, p)
         if t.layout != "VL29":
-            raise TrentFormatError(f"'{os.path.basename(p)}' is a TRENT VehicleLayout{t.layout[2:]} print. "
-                                   + FORMAT_HELP)
+            other.append((os.path.basename(p), f"VehicleLayout{t.layout[2:]}"))
         parts.append(t)
+    if len(other) == 1:                  # every print of another layout named, not only the first
+        raise TrentFormatError(f"'{other[0][0]}' is a TRENT {other[0][1]} print. " + FORMAT_HELP)
+    if other:
+        raise TrentFormatError(f"These {len(other)} TRENT prints are not VehicleLayout29 prints: "
+                               + ", ".join(f"'{name}' ({layout})" for name, layout in other) + ". " + FORMAT_HELP)
     if len(parts) == 1:
         return parts[0]
     seen, diagrams, warnings = set(), [], []
@@ -231,9 +235,11 @@ def build_pack(plan: LoadedPlan, opts: PackOptions, version: str,
         no_cars |= {dg.fleet for dg in model.diagrams if dg.cars is None}
         per_day.append((d, build_tables(model, info)))
     if no_cars:                         # reported once, not day by day
-        warnings.append(f"Fleet(s) {', '.join(sorted(no_cars))} in the TRENT print are not in the fleet table, so "
-                        "their vehicle figures and the vehicle totals show as ??? (unknown). Add them with 'Edit "
-                        "fleet data' if they should be counted.")
+        fleets = sorted(no_cars)
+        warnings.append(f"{'Fleet' if len(fleets) == 1 else 'Fleets'} {', '.join(fleets)} in the TRENT print "
+                        f"{agree(len(fleets), 'is', 'are')} not in the fleet table, so "
+                        f"{agree(len(fleets), 'its', 'their')} vehicle figures and the vehicle totals show as ??? "
+                        "(unknown). Add them in Settings > Fleet data if they should be counted.")
     return per_day, warnings
 
 
@@ -340,8 +346,8 @@ def compare_packs(old_path: str, new_path: str, output_dir: str = "", output_nam
 # --------------------------------------------------------------------------- #
 # unit reports: washes / CETs, depot returns / swaps, captive units
 # --------------------------------------------------------------------------- #
-UNIT_REPORTS = {"washes": "Washes", "cets": "CETs", "depots": "Depot returns and swaps",
-                "captive": "Captive diagrams / units", "fuel": "Fuel check (171s, every 48 hours)"}
+UNIT_REPORTS = {"washes": "Washes", "cets": "CETs", "depots": "Depot returns / swaps",      # (the window's ticks
+                "captive": "Captive units", "fuel": "Fuel check (171s)"}                    # and the run summary)
 
 
 def unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], period,
@@ -564,12 +570,15 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
         reports = compare_reports(o_reports, reports, _plan_label(old), _plan_label(plan))
         stem = opts.output_name.strip() or (seats_name(plan.trent, _stem_name(group), opts.days, span) + " compared")
         change = seats - o_seats
-        summary = (f"{where}: {len(o_found)} -> {plural(len(found), 'train')}, {o_seats:,} -> {seats:,} {what} "
+        summary = (f"{where}: {plural(len(o_found), 'train')} -> {plural(len(found), 'train')}, {o_seats:,} -> "
+                   f"{seats:,} {what} "
                    f"({'+' if change >= 0 else ''}{change:,}).")
     else:
         stem = opts.output_name.strip() or seats_name(plan.trent, _stem_name(group), opts.days, span)
-        summary = (f"{plural(len(found), 'train')}, {seats:,} {what} - {where}"
-                   + (f" (average {seats / len(opts.days):,.0f} {what} a day)" if week and len(opts.days) > 1 else "")
+        def amount(n: float) -> str:                      # ('290 seats', but 'standing room for 290')
+            return f"{what} for {n:,.0f}" if what == "standing room" else f"{n:,.0f} {what}"
+        summary = (f"{plural(len(found), 'train')}, {amount(seats)} - {where}"
+                   + (f" (average {amount(seats / len(opts.days))} a day)" if week and len(opts.days) > 1 else "")
                    + ".")
     progress(0.9, "Saving...")
     return [_save_reports(reports, opts, stem)], warnings, summary
@@ -648,15 +657,19 @@ def timetable_summary(files: dict, opts: PackOptions, compare: bool,
     cars_of, available = summary.fleet_figures()
     paths = [files["xml_a"]] + ([files["xml_b"]] if compare else [])
     reports: list = []
+    warnings: List[str] = []
     changes = 0
     days = sorted(opts.days)
     for i, day in enumerate(days):
         progress(0.1 + 0.8 * i / max(len(days), 1), f"Reading the trains of {DAY_NAMES[day]}...")
         try:
-            got = [summary.summarise(summary_trains(trains_on(p, day), opts), day, descriptions, cars_of, available)
-                   for p in paths]
+            counted = [summary_trains(trains_on(p, day), opts) for p in paths]
         except RouteError as exc:
             raise StatsPackError(str(exc))
+        if not any(counted):                 # (said in the log: an empty sheet alone looks like a fault)
+            warnings.append(f"{DAY_NAMES[day]}: no passenger trains in the "
+                            f"{'XMLs' if compare else 'XML'} for the ticked operators and fleets.")
+        got = [summary.summarise(trains, day, descriptions, cars_of, available) for trains in counted]
         if compare:
             reps, n = summary.compare_reports(got[0], got[1])
             reports += reps
@@ -667,8 +680,8 @@ def timetable_summary(files: dict, opts: PackOptions, compare: bool,
     stem = opts.output_name or (summaries_name(*paths) if compare else summary_name(paths[0]))
     path = _save_reports(reports, opts, stem)
     if compare:
-        return [path], [], f"{plural(changes, 'change')} found between the timetables."
-    return [path], [], f"Timetable summary created for {', '.join(DAY_NAMES[d] for d in days)}."
+        return [path], warnings, f"{plural(changes, 'change')} found between the timetables."
+    return [path], warnings, f"Timetable summary created for {', '.join(DAY_NAMES[d] for d in days)}."
 
 
 def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = None, version: str = "",
@@ -706,11 +719,17 @@ def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = 
     for pre, p in zip(labels, plans):
         flagged += [pre + m for m in day_availability(p, opts.days)]
         warnings += [pre + w for w in p.warnings]
-    if flagged:
-        missing(flagged)
     usable = sorted(set(opts.days).intersection(*[p.trent.days() for p in plans]))
     if not usable:
         raise StatsPackError("None of the ticked days are in the TRENT print.")
+    if flagged:                          # (not before a run that cannot go ahead: its own message says why)
+        missing(flagged)
+    if two:                              # a day only one plan has is not compared: said, not dropped quietly
+        have = [p.trent.days() for p in plans]
+        for d in opts.days:
+            if (d in have[0]) != (d in have[1]):
+                which = "original" if d in have[0] else "updated"
+                warnings.append(f"{DAY_NAMES[d]} is only in the {which} plan's TRENT print, so it is not compared.")
     opts.days = usable
     old = plans[0] if two and mode != "plans" else None
     if mode == "seats":

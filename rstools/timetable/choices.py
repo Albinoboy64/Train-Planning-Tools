@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rstools.fsutil import split_paths
-from rstools.naming import file_label, plural
+from rstools.naming import agree, file_label, nonzero, plural
 
 MODE_TEXT = {
     "timetables": ("Check the GTR timetable against Network Rail", "Check timetable"),
@@ -130,8 +130,8 @@ def rule_set_text(pdf_text: str) -> str:
         return "The PDFs chosen above are used." + (f" (Leave the box blank to use the rule set '{info['name']}'.)"
                                                    if info else "")
     if info:
-        return (f"With the PDF box blank, the rule set in Settings > Rules is used: {info['name']} "
-                f"({plural(int(info['possessions']), 'possession row')}).")
+        return (f"With the PDF box blank, the rule set in Settings > Rules is used: {info['name']}, "
+                f"{plural(int(info['possessions']), 'possession row')}.")
     return "No Section 4 rule set has been added: choose the PDFs, or add them once as a rule set in Settings > Rules."
 
 
@@ -147,8 +147,34 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str) -> str:
         return "[NR timetable] Consolidated TT Comparison"
     if mode in ("print_tt", "list_tt"):
         return "[reference] vs [timetable] Consolidated TT Comparison"
-    from .engine import default_name
-    return default_name(mode, split_paths(a), split_paths(b)) or "[today's date] [first file] vs [second file]"
+    from .engine import OUTPUT_NAMES, default_name
+    got = default_name(mode, split_paths(a), split_paths(b))
+    if got:
+        return got
+    if mode == "tprcheck":
+        return "[XML name] TPR Check"
+    return f"[today's date] [original] vs [updated] {OUTPUT_NAMES.get(mode, OUTPUT_NAMES['lists'])}"
+
+
+def choose_title(cmp: str, side: int) -> str:
+    """The file dialog's title for a comparison's box: 'Choose the original Section 4 PDFs' where the box takes
+    several files, 'Choose the Attune XML' where it takes one."""
+    words = file_label(SIDES[cmp][side])
+    if MULTI.get(cmp, (False, False))[side]:
+        import re
+        words = re.sub(r"\b(print|PDF|XML|VPT)\b", r"\1s", words)
+    return "Choose the " + words
+
+
+def unique(paths: Sequence[str]) -> List[str]:
+    """The files once each (the same file typed or added twice is read once), in order."""
+    seen, out = set(), []
+    for p in paths:
+        key = os.path.normcase(os.path.normpath(p))
+        if key not in seen:
+            seen.add(key)
+            out.append(p)
+    return out
 
 
 # ------------------------------------------------------------------------------------------------------ drops
@@ -386,7 +412,7 @@ def check_compare(mode: str, a: str, b: str) -> str:
                 return f"This file could not be found:\n{p}"
             if not p.lower().endswith(EXTS[mode][side]):
                 return f"The {what} should be a {' / '.join(EXTS[mode][side])} file:\n{p}"
-    if set(sides["a"]) & set(sides["b"]):
+    if len(unique(sides["a"] + sides["b"])) < len(unique(sides["a"])) + len(unique(sides["b"])):
         return "The same file is chosen in both boxes. Choose two different files."
     return ""
 
@@ -430,8 +456,10 @@ def check_associations(files: Dict[str, str]) -> str:
 
 def section4_inputs(state: Dict[str, Any]) -> Tuple[str, List[str], str, List[str]]:
     """(xml, pdfs, vpt, others) from the boxes."""
-    return (state["s4_xml"].strip().strip('"'), split_paths(state["s4_pdf"]), state["s4_vpt"].strip().strip('"'),
-            split_paths(state["s4_others"]))
+    vpt = state["s4_vpt"].strip().strip('"')
+    others = [p for p in unique(split_paths(state["s4_others"]))       # (the GTR VPT is not another operator's too)
+              if not vpt or len(unique([p, vpt])) == 2]
+    return state["s4_xml"].strip().strip('"'), unique(split_paths(state["s4_pdf"])), vpt, others
 
 
 def associations_inputs(state: Dict[str, Any]) -> Dict[str, str]:
@@ -449,15 +477,18 @@ def section4_summary(res: Any, st: Any) -> Tuple[List[str], str, int]:
     lines = [f"{plural(len(st.possessions), 'possession row')} read; {res.checked:,} checked against the XML "
              f"(periods: {', '.join(p.name for p in res.periods) or 'none'})."]
     lines += [f"WARNING: {w}" for w in st.warnings + res.warnings]
-    summary = (f"{plural(res.trains, 'train')} {'runs' if res.trains == 1 else 'run'} in a Section 4 possession "
-               f"window: {plural(every, 'clash')} where every line is blocked, {len(res.clashes) - every:,} where "
-               "only some lines are (check the line used)." if res.clashes else
-               "No train runs in a Section 4 possession window.")
+    clashes = nonzero([(every, lambda n: "clash" + "es" * (n != 1) + " where every line is blocked"),
+                       (len(res.clashes) - every, lambda n: "clash" + "es" * (n != 1) + " where only some lines are "
+                        "blocked (check the line used)")])
+    summary = (f"{plural(res.trains, 'train')} {agree(res.trains, 'runs', 'run')} in a Section 4 possession "
+               f"window: {clashes}." if res.clashes else "No train runs in a Section 4 possession window.")
     if res.by_line:
         summary += f" {plural(res.by_line, 'clash')} cleared by the running lines in the VPT."
-    if res.exempt or res.skipped:
-        summary += (f" {plural(len(res.exempt), 'clash')} cleared by the possession remarks; "
-                    f"{plural(len(res.skipped), 'train')} not checked (runs as required or MAINT).")
+    more = nonzero([(len(res.exempt), lambda n: "clash" + "es" * (n != 1) + " cleared by the possession remarks"),
+                    (len(res.skipped), lambda n: "train" + "s" * (n != 1) + " not checked (runs as required or "
+                     "MAINT)")])
+    if more:
+        summary += f" {more}."
     return lines, summary, len(st.warnings + res.warnings)
 
 

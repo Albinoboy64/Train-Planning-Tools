@@ -919,6 +919,9 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
     monkeypatch.setattr(stomp, "PORT", feed.port)
     account.save("me@example.com", "right", 30)
     account.set_files(str(world / "smart.json"), str(world / "corpus.json"))
+    other = (clock_time.localtime().tm_wday + 3) % 7         # the planner's own day and time (M2: put back after)
+    page.day.setCurrentIndex(other)
+    page.set_time(5 * 3600)
     try:
         page.live_button.setChecked(True)
         assert page.live_button.isChecked() and page.network_shown()
@@ -961,6 +964,10 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
         page.live_button.setChecked(False)
         assert not page.feed.on and page.status.text().startswith("Live trains is off")
         assert not page.slider.isHidden() and not page.play_button.isHidden()
+        assert page.day.currentIndex() == other and page.t == 5 * 3600
+        assert not page.time_label.text().startswith("Live")
+        page._live_state("Connection lost; trying again")         # (a late message from the feed switched off)
+        assert page.status.text().startswith("Live trains is off")
         opened: list = []
         monkeypatch.setattr(page.window_, "open_outputs", opened.extend)
         qtbot.waitUntil(lambda: bool(__import__("rstools.livefeed.model", fromlist=["kept"]).kept()), timeout=10000)
@@ -1170,3 +1177,31 @@ def test_train_markers_are_pointers_with_a_ring_and_can_be_larger():
     xs = got[(2, fill)][0::2]
     assert max(xs[:len(xs) // 2]) == pytest.approx(5.0 * scene.NOSE)               # (the nose points along x)
     assert math.isclose(max(got[(0, edge)][0::2][:48]), 5.0 + 3.0, rel_tol=1e-6)   # (the edge round the ring)
+
+
+def test_overnight_greys_play_and_a_place_not_found_leaves_nothing_of_the_last(page, qtbot, world):
+    """M9: overnight left Play and Speed on, doing nothing. M6: a place that could not be shown kept the last
+    place's pages, overview and heading."""
+    from rstools.trackmap import style
+    _shown(page, qtbot, world)
+    assert page.page_box.count() > 0 and page.side_head.text().startswith("At ")
+    page.mode.setCurrentText(style.NIGHT_MODE)
+    page._mode_changed()
+    assert not page.play_button.isEnabled() and not page.speed.isEnabled()
+    page.mode.setCurrentText(style.DAY_MODE)
+    page._mode_changed()
+    assert page.play_button.isEnabled()
+    page._view_in((page._req, None, None, None), "Nowhere Town is not in the XML.")
+    assert page.page_box.count() == 0 and page.side_head.text() == "" and page.minimap.image is None
+
+
+def test_the_map_page_fits_a_small_screen_with_a_train_followed(page, qtbot, world):
+    """M4: the page could not go narrower than about 1,430 px once an XML was read, and grew to 2,145 px while a
+    train was followed (its long journey line, and the follow box as wide as its longest train)."""
+    _shown(page, qtbot, world)
+    base = page.minimumSizeHint().width()
+    assert base < 1300                                 # (fits a 1,366 px screen, and 1080p at 150%)
+    page.follow_label.setText("Following 1A23 Brighton to London Victoria: " + "between two places " * 20)
+    page.follow_box.addItem("9Z99 " + "a very long train label " * 10)
+    page.page_box.addItem("Sussex 25 - BRIGHTON: a very long page name " * 4)
+    assert page.minimumSizeHint().width() <= base

@@ -165,7 +165,7 @@ def headcode_groups(attune) -> List[Tuple[str, str]]:
     out = []
     for code in sorted(seen):
         top = [r for r, _n in routes[code].most_common(2)]
-        out.append((code, (official.get(code) or "; ".join(top)) + f" ({len(seen[code])} trains)"))
+        out.append((code, (official.get(code) or "; ".join(top)) + f" ({plural(len(seen[code]), 'train')})"))
     return out
 
 
@@ -426,6 +426,8 @@ class Window:
 def parse_time(text: str) -> int:
     """A time the user typed (rstools.clock.typed_secs); 24:00 is the end of the day, 24:30 is not a time."""
     from rstools.clock import typed_secs
+    if not (text or "").strip():
+        raise SeatsError("Type both times of the window, e.g. 07:00 and 10:00.")
     sec = typed_secs(text)
     if sec is None:
         raise SeatsError(f"'{text}' is not a time - use 24-hour HH:MM from 00:00 to 24:00, e.g. 07:00.")
@@ -704,7 +706,8 @@ def run_seats(models: Sequence[DayModel], fleet: FleetTable, group: Group, windo
         log(f"{DAY_NAMES[m.day]}: {plural(len(day), 'train')}, {sum(s.cap.seats for s in day):,} seats")
         found += day
     if stations.missing:
-        warnings = warnings + [f"Station(s) not in the XML: {'; '.join(sorted(stations.missing))}"]
+        gone = sorted(stations.missing)
+        warnings = warnings + [f"{'Station' if len(gone) == 1 else 'Stations'} not in the XML: {'; '.join(gone)}"]
     days = [m.day for m in models]
     reports = seats_reports(found, days, group, window, week, names, stations, [], seating, standing)
     return reports, found, warnings

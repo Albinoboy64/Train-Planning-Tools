@@ -60,9 +60,13 @@ LIST_PAGES = ("Fleet data", "Depots", "Stabling locations", "Corridors", "Track 
 
 def columns(user_path: str, default_path: str, numbers: Sequence[str] = (),
             widths: Dict[str, int] | None = None) -> List[Column]:
-    """The list's columns: the user's copy's, then any of the built-in file's it lacks."""
-    names = header(user_path) or header(default_path)
-    for n in header(default_path):
+    """The list's columns: the user's copy's, then any of the built-in file's it lacks. A copy whose headings share
+    none of the built-in file's (a damaged file, read as text) gives the built-in file's alone."""
+    built_in = header(default_path)
+    names = header(user_path) or list(built_in)
+    if built_in and not {n.casefold() for n in names} & {n.casefold() for n in built_in}:
+        names = list(built_in)
+    for n in built_in:
         if n not in names:
             names.append(n)
     return [Column(n, (widths or {}).get(n, max(80, min(260, 9 * len(n)))), n in numbers) for n in names]

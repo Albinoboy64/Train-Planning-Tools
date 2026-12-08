@@ -509,3 +509,23 @@ def sheet_title(name: str, taken=None) -> str:
         tail = f" ({n})"
         out = t[:31 - len(tail)].rstrip("' ") + tail
     return out
+
+
+def keep_damaged_copy(path: str) -> str:
+    """Copy a settings file that cannot be read aside, beside it, as 'name (damaged).ext' (' (damaged 2)' and so on:
+    never over an earlier copy), before the app writes a fresh one over it. Returns the copy's path, or '' when it
+    could not be made."""
+    import shutil
+    folder = os.path.dirname(path) or "."
+    stem, ext = os.path.splitext(os.path.basename(path))
+    n = 1
+    while True:
+        copy = os.path.join(folder, f"{stem} (damaged{'' if n == 1 else f' {n}'}){ext}")
+        if not os.path.exists(copy):
+            break
+        n += 1
+    try:
+        shutil.copyfile(path, copy)
+    except OSError:
+        return ""
+    return copy

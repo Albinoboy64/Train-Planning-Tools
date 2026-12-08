@@ -369,7 +369,6 @@ class LimitsPage(QWidget):
         lay.addLayout(form)
         bar = QHBoxLayout()
         reset, save = QPushButton("Back to built-in"), QPushButton("Save")
-        save.setDefault(True)
         save.setProperty("role", "primary")
         reset.clicked.connect(self.reset)
         save.clicked.connect(self.save)
@@ -463,20 +462,38 @@ class ListPage(QWidget):
         bar.addStretch(1)
         save = QPushButton("Save")
         save.setProperty("role", "primary")
-        save.setDefault(True)
         save.clicked.connect(self.save)
         bar.addWidget(save)
         lay.addLayout(bar)
         self.status = QLabel("")
         lay.addWidget(self.status)
         self.load(self._read(self.path))
+        if self.problem:
+            self.status.setText(self.problem)
 
-    @staticmethod
-    def _read(path: str) -> List[Dict[str, str]]:
-        from rstools.table_rows import read_csv
+    def _read(self, path: str) -> List[Dict[str, str]]:
+        """The list's rows; a list that is there but cannot be read is copied aside first (Save would write the
+        empty list shown over it), and `problem` says so."""
+        from rstools import csvfile
+        self.problem = ""
         try:
-            return read_csv(path)
-        except OSError:
+            if not os.path.isfile(path):
+                return []
+            headings, rows = csvfile.read(path, what=os.path.basename(path))
+            if os.path.getsize(path) and not {h.casefold() for h in headings} & {
+                    c.name.casefold() for c in self.columns}:
+                raise OSError("it is not a CSV file with this list's columns")
+            return rows
+        except OSError as exc:
+            if os.path.isfile(path):
+                from rstools import errorlog
+                from rstools.fsutil import keep_damaged_copy
+                copy = keep_damaged_copy(path)
+                errorlog.write(f"{os.path.basename(path)} could not be read: {exc}")
+                self.problem = ("This list could not be read, so it is shown empty. "
+                                + (f"The file was kept as {os.path.basename(copy)} in the settings folder. "
+                                   if copy else "")
+                                + "Back to built-in puts the built-in list back.")
             return []
 
     def load(self, rows: List[Dict[str, str]]) -> None:
@@ -644,7 +661,6 @@ class BerthingPage(QWidget):
         bottom.addStretch(1)
         save = QPushButton("Save")
         save.setProperty("role", "primary")
-        save.setDefault(True)
         save.clicked.connect(self.save)
         bottom.addWidget(save)
         lay.addLayout(bottom)
@@ -862,7 +878,6 @@ class NotesPage(QWidget):
         bar.addStretch(1)
         save = QPushButton("Save")
         save.setProperty("role", "primary")
-        save.setDefault(True)
         save.clicked.connect(self.save)
         bar.addWidget(save)
         lay.addLayout(bar)

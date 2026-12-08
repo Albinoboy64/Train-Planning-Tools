@@ -376,3 +376,27 @@ def test_statspack_options_that_would_be_ignored_are_refused(argv, msg, capsys, 
     with pytest.raises(SystemExit) as exc:
         T.main(["statspack"] + argv + ["--out", str(tmp_path)])
     assert exc.value.code == 2 and msg in capsys.readouterr().err
+
+
+def test_a_settings_file_that_cannot_be_read_is_kept_aside_and_odd_encodings_are_read(tmp_path):
+    """H5: a damaged settings.json gave the defaults, which the next save wrote over it; a byte order mark or UTF-16
+    (as Notepad can save) was 'damaged' too; deep nesting raised RecursionError; Recent outputs were not cut."""
+    import json
+
+    from cwn_compare.options import Options
+    path = tmp_path / "settings.json"
+    path.write_bytes(b"\xef\xbb\xbf" + json.dumps({"theme": "dark"}).encode())
+    assert Options.load(str(path)).theme == "dark"
+    path.write_bytes(json.dumps({"theme": "dark", "recent_outputs": [f"o{i}.xlsx" for i in range(40)]})
+                     .encode("utf-16"))
+    o = Options.load(str(path))
+    assert o.theme == "dark" and len(o.recent_outputs) == 12
+    for damaged in (b'{"theme": "dark", "recent', b"[" * 100000):
+        path.write_bytes(damaged)
+        assert Options.load(str(path)).theme == Options().theme
+    kept = sorted(p.name for p in tmp_path.glob("settings (damaged*).json"))
+    assert kept == ["settings (damaged 2).json", "settings (damaged).json"]
+    assert (tmp_path / "settings (damaged).json").read_bytes() == b'{"theme": "dark", "recent'
+    path.write_bytes(b"")                                     # empty: nothing worth keeping
+    Options.load(str(path))
+    assert len(list(tmp_path.glob("settings (damaged*).json"))) == 2

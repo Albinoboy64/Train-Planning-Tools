@@ -561,3 +561,25 @@ def test_the_next_tracker_keeps_the_bases_formulas_validations_and_formats(tmp_p
     assert ends and min(ends) >= sx.max_row
     formats = {str(cf.sqref) for cf in sx.conditional_formatting}
     assert f"N2:N{sx.max_row}" in formats and "A1" in formats      # the header's own format stays on its row
+
+
+def test_a_workbook_that_is_not_a_tracker_is_refused(tmp_path):
+    """Another workbook chosen as the tracker (a CWN, a train list) is refused in plain words, not read as a tracker
+    of 0 associations (the user run's T4); a real tracker's run reports its progress."""
+    from openpyxl import Workbook
+
+    from rstools.associations import engine
+    from rstools.associations.find import AssociationsError
+    base, x, v = files(tmp_path)
+    other = str(tmp_path / "SNGX SO Proof.xlsx")
+    wb = Workbook()
+    wb.active.title = "BTN"
+    wb.create_sheet("SUO").append(["Train ID", "1A01"])         # (a CWN's station tab named like a day tab)
+    wb.save(other)
+    with pytest.raises(AssociationsError, match="'SNGX SO Proof.xlsx' is not an associations tracker: it has no "
+                                                "SX, SO or Sun tab with the Headcode columns"):
+        engine.run(other, x, v, str(tmp_path))
+    steps, said = [], []
+    res = engine.run(base, x, v, str(tmp_path), log=said.append, progress=lambda f, m: steps.append(m))
+    assert steps[0] == "Reading the base tracker..." and steps[-1] == "Saving the tracker..."
+    assert said[0].endswith(": 2 associations") and res.summary.startswith("2 associations in the timetable")

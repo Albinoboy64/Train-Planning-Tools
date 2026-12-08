@@ -23,6 +23,8 @@ from rstools.docexport import ext_for
 from rstools.naming import clip, compare_name, nonzero, plural
 
 MODES = ("timetables", "print_tt", "list_tt", "prints", "lists", "s4docs", "tprs")
+OUTPUT_NAMES = {"prints": "Train Print Comparison", "lists": "Train List Comparison", "s4docs": "Section 4 Comparison",
+                "tprs": "TPR Comparison"}       # the end of each comparison's output name
 PARALLEL_BYTES = 4 * 1024 * 1024        # below this, starting helper processes costs more than it saves
 
 
@@ -37,6 +39,7 @@ class RunResult:
     warnings: List[str] = field(default_factory=list)
     differences: int = 0
     extra: List[str] = field(default_factory=list)      # other files saved (the highlighted PDFs)
+    summary: str = ""                                   # the run's own summary ('' : 'N differences found.')
 
 
 def _workers(paths: Sequence[str], pdfs: bool = False) -> int:
@@ -145,9 +148,7 @@ def default_name(mode: str, first: Sequence[str], second: Sequence[str]) -> str:
     a, b = (first[0] if first else ""), (second[0] if second else "")
     if mode == "tprcheck":
         return clip(f"{os.path.splitext(os.path.basename(a))[0]} TPR Check") if a else ""
-    what = {"prints": "Train Print Comparison", "s4docs": "Section 4 Comparison",
-            "tprs": "TPR Comparison"}.get(mode, "Train List Comparison")
-    return clip(f"{compare_name(a, b)} {what}") if a and b else ""
+    return clip(f"{compare_name(a, b)} {OUTPUT_NAMES.get(mode, OUTPUT_NAMES['lists'])}") if a and b else ""
 
 
 def _out(folder: str, name: str, fmt: str) -> str:
@@ -188,9 +189,8 @@ def compare_files(mode: str, first: Sequence[str], second: Sequence[str],
         return _cmp_docs(mode, first, second, p, lg)
     if mode == "tprcheck":
         from .tprcheck import TPRCheckError, check as tpr_check
-        p(0.1, "Reading the Timetable Planning Rules...")
         try:
-            return tpr_check(first[0], second, log=lg)
+            return tpr_check(first[0], second, log=lg, progress=p)
         except TPRCheckError as exc:
             raise TimetableRunError(str(exc)) from None
     raise TimetableRunError(f"Unknown comparison '{mode}'.")
@@ -216,25 +216,24 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         path = _out(out_dir, clip(name or default_name("tprcheck", first, second)), fmt)
         from rstools.fsutil import save_output
         save_output(lambda: write_report(path, cmp, clock), path, TimetableRunError)
-        heads = sum(1 for b in cmp.breaches if b.kind == "Headway")
-        runs = len(cmp.breaches) - heads
-        lines = [f"{plural(cmp.trains, 'train')} checked against {plural(len(cmp.rules), 'headway')}",
-                 nonzero([(heads, lambda n: "headway" + "s" * (n != 1) + " closer than the rules"),
-                          (runs, lambda n: "leg" + "s" * (n != 1) + " faster than BPLAN to check")],
-                         "no breaches")]
-        notes = ([f"{plural(len(cmp.unplaced), 'headway')} whose places are not in the XML"] if cmp.unplaced else []) \
-            + ([f"{plural(len(cmp.unread), 'headway row')} that could not be read"] if cmp.unread else [])
-        return RunResult(path, lines, notes, len(cmp.breaches))
+        from .tprcheck import notes as tpr_notes, summary as tpr_summary
+        lines = [f"{plural(cmp.trains, 'train')} checked against {plural(len(cmp.rules), 'headway')}"]
+        notes = tpr_notes(cmp)
+        for n in notes:
+            lg("WARNING: " + n)
+        return RunResult(path, lines, notes, len(cmp.breaches), summary=tpr_summary(cmp))
     if mode == "prints":
         from .prints import build_workbook
         path = _out(out_dir, clip(name or default_name("prints", first, second)), fmt)
         _save(build_workbook(cmp), path)
         changed = sum(1 for pr in cmp.pairs if pr[3])
-        lines = [f"{plural(len(cmp.pairs), 'train')} paired: {changed:,} changed, "
-                 f"{len(cmp.pairs) - changed:,} unchanged",
+        lines = [f"{plural(len(cmp.pairs), 'train')} paired"
+                 + (": " + nonzero([(changed, "changed"), (len(cmp.pairs) - changed, "unchanged")])
+                    if cmp.pairs else ""),
                  nonzero([(len(cmp.added), "added"), (len(cmp.removed), "removed"),
-                          (len(cmp.changes), lambda n: "individual change" + "s" * (n != 1))], "no differences")]
-        return RunResult(path, lines, list(cmp.warnings), len(cmp.changes) + len(cmp.added) + len(cmp.removed))
+                          (len(cmp.changes), lambda n: "individual change" + "s" * (n != 1))])]
+        return RunResult(path, [line for line in lines if line], list(cmp.warnings),
+                         len(cmp.changes) + len(cmp.added) + len(cmp.removed))
     if mode == "lists":
         from .trainlist import build_workbook as lists_workbook
         path = _out(out_dir, clip(name or default_name("lists", first, second)), fmt)
@@ -242,10 +241,11 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         changed = len({i for i, *_ in cmp.changes})
         lines = [f"{plural(len(cmp.pairs), 'train')} paired by {', '.join(cmp.key_headers)}"
                  + (f" ({cmp.retimed} retimed, paired by {', '.join(cmp.loose_headers)})" if cmp.retimed else "")
-                 + f": {changed:,} changed",
+                 + (f": {changed:,} changed" if changed else ""),
                  nonzero([(len(cmp.added), "added"), (len(cmp.removed), "removed"),
-                          (len(cmp.changes), lambda n: "changed cell" + "s" * (n != 1))], "no differences")]
-        return RunResult(path, lines, list(cmp.warnings), len(cmp.changes) + len(cmp.added) + len(cmp.removed))
+                          (len(cmp.changes), lambda n: "changed cell" + "s" * (n != 1))])]
+        return RunResult(path, [line for line in lines if line], list(cmp.warnings),
+                         len(cmp.changes) + len(cmp.added) + len(cmp.removed))
     if mode in ("s4docs", "tprs"):
         from .doccompare import build_workbook as docs_workbook, summary_lines as doc_lines
         path = _out(out_dir, clip(name or default_name(mode, first, second)), fmt)
@@ -256,7 +256,7 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
             from .pdfmark import highlight_pdfs as make_highlights
             p(0.9, "Highlighting the PDFs...")
             extra = make_highlights(cmp, os.path.dirname(path), lg)
-        return RunResult(path, doc_lines(cmp), list(cmp.warnings), diffs, extra)
+        return RunResult(path, doc_lines(cmp), list(cmp.warnings) + list(cmp.read_warnings), diffs, extra)
     from .output import build_workbook as timetable_workbook, document_sections, output_name, summary_lines
     path = _out(out_dir, clip(name or output_name(cmp)), fmt)
     wb = timetable_workbook(cmp)
@@ -357,7 +357,7 @@ def read_tpr_pdf(path: str):
 
 def _cmp_docs(mode, first, second, p, lg):
     from .section4 import Section4Error, Statement
-    from .tpr import TPRDoc, TPRError
+    from .tpr import TPRDoc, TPRError, not_tpr_warnings
     s4 = mode == "s4docs"
     p(0.05, "Reading the documents...")
     lg(f"Reading {plural(len(first), 'original PDF')} and {plural(len(second), 'updated PDF')}")
@@ -367,6 +367,7 @@ def _cmp_docs(mode, first, second, p, lg):
     except (Section4Error, TPRError) as exc:
         raise TimetableRunError(str(exc))
     sides: List[Any] = []                      # Section 4 statements or TPR documents
+    read_warnings: List[str] = []              # for the log only (the report's own text stays as it was)
     for paths, res in ((first, results[:len(first)]), (second, results[len(first):])):
         if s4:
             st = Statement()
@@ -391,6 +392,7 @@ def _cmp_docs(mode, first, second, p, lg):
                 doc.warnings += r.warnings
                 lg(f"{os.path.basename(path)}: {plural(len(r.tables), 'table')}, "
                    f"{plural(len(r.paragraphs), 'paragraph')}")
+                read_warnings += not_tpr_warnings(r)
             sides.append(doc)
     if s4 and (not sides[0].possessions or not sides[1].possessions):
         raise TimetableRunError("No Section 4 possessions were found on one side. Use Network Rail's Engineering "
@@ -404,7 +406,8 @@ def _cmp_docs(mode, first, second, p, lg):
     else:
         from .tprcompare import compare_tprs
         cmp = compare_tprs(sides[0], sides[1])
-    for w in cmp.warnings:
+    cmp.read_warnings = read_warnings
+    for w in cmp.warnings + read_warnings:
         lg("WARNING: " + w)
     return cmp
 
@@ -465,7 +468,8 @@ def _cmp_base(mode, base_paths, tt_path, p, lg):
     base = build_base(trains, other, base_paths[0], ident, notes)
     lg("Base: " + (", ".join(f"{sec} {len(ts)}" for sec, ts in base.sections.items()) or "no trains") + " trains")
     if not base.sections:
-        raise TimetableRunError(f"None of the trains in the {base_name} call at a station shown in "
+        raise TimetableRunError(f"None of the trains in the {'train prints' if prints else base_name} call at a "
+                                "station shown in "
                                 f"{os.path.basename(tt_path)}, so there is nothing to compare.\n\n"
                                 "Check the right timetable was chosen.\n\n" + "\n".join(base.warnings))
     p(0.45, "Matching trains...")

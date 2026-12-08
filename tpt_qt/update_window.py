@@ -16,6 +16,8 @@ from rstools import updater
 from tpt_qt import APP_TITLE, __version__, theme, workers
 
 TITLE = f"{APP_TITLE} - Check for updates"
+_DOWNLOADING = threading.Event()     # a download is running (in any update window: one closed while it downloads
+#                                      leaves its download going, and a new window must not start a second)
 
 
 def _token(window) -> str:
@@ -95,10 +97,14 @@ class UpdateWindow(QDialog):
                    if updater.can_replace_in_place() else
                    "It is saved to your Downloads folder, because this copy cannot be updated where it is.")
             self.sub.setText(f"You have version {__version__}. {how}")
-            self.install_button.setEnabled(True)
+            self.install_button.setEnabled(not _DOWNLOADING.is_set())
+            if _DOWNLOADING.is_set() and not self.downloading:
+                self.sub.setText("The new version is already being downloaded.")
         else:
             self.head.setText("You have the latest version")
-            self.sub.setText(f"Version {__version__} is the newest release.")
+            self.sub.setText(f"You have version {__version__}; the newest release is {rel.version}."
+                             if updater.is_newer(__version__, rel.version) else
+                             f"Version {__version__} is the newest release.")
 
     def failed(self, text: str) -> None:
         self.bar.setRange(0, 1000)
@@ -107,13 +113,13 @@ class UpdateWindow(QDialog):
         self.downloading = False
         self.sub.setText(text)
         if self.release is not None and updater.is_newer(self.release.version, __version__):
-            self.install_button.setEnabled(True)
+            self.install_button.setEnabled(not _DOWNLOADING.is_set())
 
     def progress(self, fraction: float) -> None:
         self.bar.setValue(int(max(0.0, min(1.0, fraction)) * 1000))
 
     def download(self) -> None:
-        if self.release is None:
+        if self.release is None or _DOWNLOADING.is_set():
             return
         if self.window_.running():
             QMessageBox.information(self, TITLE, "A run is in progress. Wait for it to finish (or stop it), then "
@@ -121,6 +127,7 @@ class UpdateWindow(QDialog):
             return
         self.install_button.setEnabled(False)
         self.downloading = True
+        _DOWNLOADING.set()
         self.sub.setText("Downloading...")
         rel, token, q = self.release, _token(self.window_), self.q
         target = updater.download_target(rel)
@@ -135,6 +142,8 @@ class UpdateWindow(QDialog):
                 errorlog.write("Update download: " + errorlog.format_exc())
                 q.put(("error", "Check the internet connection, then press Download and install again. Details "
                                 "are in the error log."))
+            finally:
+                _DOWNLOADING.clear()
         workers.start(work, "tpt-update-download")
 
     def downloaded(self, path: str) -> None:

@@ -173,7 +173,7 @@ def test_only_the_stp_version_is_checked_on_a_day(monkeypatch):
                   points=[_pt("AAA", 600), _pt("BBB", 900)])
     monkeypatch.setattr(route, "plan_of", lambda xml: NS(locations={"AAA": "Alpha", "BBB": "Beta"}))
     monkeypatch.setattr(route, "trains_on", lambda xml, day: [version("LTP"), version("STP")])
-    monkeypatch.setattr(tpr, "read_tpr", lambda pdfs, log: NS(tables=[]))
+    monkeypatch.setattr(tpr, "read_tpr", lambda pdfs, log: tpr.TPRDoc())
     monkeypatch.setattr(T, "headways", lambda doc: ([T.Headway("SO1", "Alpha", "Beta", (3.0, 3.0), (3.0, 3.0))], []))
     monkeypatch.setattr(seats, "Stations", lambda locations: NS(find=lambda name: {name[0] * 3}))
     monkeypatch.setattr(bplan, "load", lambda: NS(between=lambda a, b: []))
@@ -221,3 +221,35 @@ def test_running_times_ignore_a_guessed_line_and_count_each_train_once():
     got, timed = T.check_running_times({0: [train()], 1: [train()], 2: [train()]}, lines)    # new objects each day
     assert timed == 1 and [b.day for b in got] == [0, 1, 2]
     assert [b.days for b in T._unique(got)] == [(0, 1, 2)]
+
+
+def test_a_pdf_with_no_headways_is_warned_about(monkeypatch):
+    """A PDF that gives no headways (another kind of PDF chosen) is said in the check's warnings, with the file that
+    does not look like Timetable Planning Rules (the user run's T5)."""
+    import rstools.network.bplan as bplan
+    import rstools.statspack.seats as seats
+    import rstools.timetable.tpr as tpr
+    import rstools.trackmap.route as route
+    monkeypatch.setattr(route, "plan_of", lambda xml: NS(locations={"AAA": "Alpha", "BBB": "Beta"}))
+    monkeypatch.setattr(route, "trains_on", lambda xml, day: [])
+    monkeypatch.setattr(tpr, "read_tpr", lambda pdfs, log: tpr.TPRDoc(files=["C:/x/s4.pdf"]))
+    monkeypatch.setattr(seats, "Stations", lambda locations: NS(find=lambda name: set()))
+    monkeypatch.setattr(bplan, "load", lambda: NS(between=lambda a, b: []))
+    steps = []
+    res = T.check("plan.xml", ["C:/x/s4.pdf"], days=[0], progress=lambda f, m: steps.append(m))
+    assert res.warnings[0].startswith("'s4.pdf' does not look like Timetable Planning Rules")
+    assert res.warnings[1].startswith("No headways (section 5.2.1) were found")
+    assert T.notes(res) == res.warnings and "Reading the Timetable Planning Rules..." in steps
+    assert T.summary(res) == "No headways closer than the rules and no legs faster than BPLAN."
+    res.unread = ["a", "b"]
+    assert T.notes(res)[-1] == "2 headway rows could not be read, so they were not checked (see 'Not checked')."
+
+
+def test_only_timetable_planning_rules_read_as_tprs(tmp_path):
+    """A Section 4 PDF read as a TPR is named in a warning; a TPR is not (its running header names the rules)."""
+    import test_timetable as tt
+    from rstools.timetable.tpr import not_tpr_warnings, read_tpr
+    docs = tt.write_rule_docs(str(tmp_path))
+    assert not_tpr_warnings(read_tpr([docs["tpr_new"]])) == []
+    got = not_tpr_warnings(read_tpr([docs["s4_new"]]))
+    assert len(got) == 1 and got[0].startswith("'s4_new.pdf' does not look like Timetable Planning Rules")

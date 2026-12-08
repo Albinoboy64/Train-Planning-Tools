@@ -711,3 +711,102 @@ def test_f1_and_esc_on_the_track_map(window, qtbot, monkeypatch):
     assert esc and not any(sc.isEnabled() for sc in esc)
     window.show_tool("stock")
     assert all(sc.isEnabled() for sc in esc)
+
+
+def test_a_settings_list_that_cannot_be_read_is_kept_aside_before_it_is_shown_empty(window, qtbot):
+    """H6: an unreadable list showed empty, and Save then wrote the empty list over the planner's own."""
+    from tpt_qt.settings_window import open_settings
+    win = open_settings(window, "Depots")
+    page = win.pages["Depots"]
+    page.add_row()
+    page.model.setItem(page.model.rowCount() - 1, 0, page.model.item(0, 0).clone())
+    assert page.save()
+    path = page.path
+    win.close()
+    with open(path, "wb") as fh:
+        fh.write(b"\x00\x01\x02" * 1000)
+    win = open_settings(window, "Depots")
+    page = win.pages["Depots"]
+    assert page.model.rowCount() == 0 and "could not be read" in page.status.text()
+    folder, name = os.path.split(path)
+    kept = [n for n in os.listdir(folder) if n.startswith(os.path.splitext(name)[0] + " (damaged")]
+    import pathlib
+    assert kept and pathlib.Path(folder, kept[0]).read_bytes() == b"\x00\x01\x02" * 1000
+    win.close()
+
+
+def test_one_update_download_at_a_time_even_from_a_new_window(window, qtbot, monkeypatch, tmp_path):
+    """H7: an update window closed while it downloaded left the download going, and a new window started a second
+    one into the same file."""
+    import threading
+
+    from rstools import updater
+    from tpt_qt import update_window
+    rel = updater.Release(version="99.0.0", tag="v99.0.0", notes="", page="", asset_api=updater.ASSET_API + "1",
+                          asset_size=1, digest="")
+    go, calls = threading.Event(), []
+
+    def download(r, target, token, progress):
+        calls.append(target)
+        go.wait(10)
+        raise updater.UpdateError("Stopped by the test.")
+    monkeypatch.setattr(updater, "download", download)
+    monkeypatch.setattr(updater, "download_target", lambda r: str(tmp_path / "new.zip"))
+    first = update_window.UpdateWindow(window, rel)
+    first.install_button.click()
+    qtbot.waitUntil(lambda: bool(calls), timeout=5000)
+    first.close()
+    second = update_window.UpdateWindow(window, rel)
+    assert not second.install_button.isEnabled() and "already being downloaded" in second.sub.text()
+    second.download()
+    go.set()
+    from tpt_qt import workers
+    workers.wait()
+    assert len(calls) == 1
+    second.close()
+
+
+def test_saved_settings_on_the_track_map_offers_no_other_tools_save():
+    """H8: on the track map the menu offered 'Save Stock Tools settings as...' as if Stock Tools were shown."""
+    saved = {"0:a": {"tab": 0, "name": "a", "state": {}}}
+    items = menus.saved_menu(saved, None, ready=[0])
+    assert items[0].label == "This tool has no saved settings" and not items[0].enabled
+    assert not any(i.action == "saved_save" for i in items)
+    assert [i.label for i in items if i.children][0] == "Stock Tools"
+
+
+def test_clear_remembered_inputs_reaches_the_track_map_and_tools_not_opened(window, qtbot, monkeypatch, tmp_path):
+    """H9: the track map kept its XML, place, VPT and the network's more plans, and a tool not opened yet kept the
+    inputs in its own settings file."""
+    from tpt_qt.trackmap.window import MapPage
+    monkeypatch.setattr(MapPage, "_xml_changed", lambda self, *a: None)
+    page = window.page("trackmap")
+    page.xml.setText(str(tmp_path / "plan.xml"))
+    page.place.setCurrentText("Brighton")
+    window.opts.network_plans = [str(tmp_path / "more.xml")]
+    assert "stats" not in window.made
+    assert window.clear_remembered(ask=False)
+    assert page.xml.text() == "" and page.place.currentText() == "" and window.opts.network_plans == []
+    assert "stats" in window.made and "timing" in window.made
+
+
+def test_an_ampersand_in_a_menu_label_is_shown_and_keypad_enter_runs(window):
+    """H15: a saved setting or output named 'A & B' lost its '&' (Qt reads it as a key). H16: Ctrl+Enter on the
+    number pad did not run the task."""
+    from PySide6.QtGui import QKeySequence
+    from PySide6.QtWidgets import QMenu
+    menu = QMenu(window)
+    window._fill(menu, [menus.Item("Rounds 1 & 2", "saved_load", "x")])
+    assert menu.actions()[0].text() == "Rounds 1 && 2"
+    assert any(sc.key() == QKeySequence("Ctrl+Enter") for sc in window.shortcuts)
+
+
+def test_f1_finds_its_section_with_a_search_left_in_the_guide(window, qtbot):
+    """H17: F1 with an earlier search still in the guide's box selected nothing."""
+    win = dialogs.guide_window(window, "Stock Tools")
+    win.search.setText("berthing chart")
+    dialogs.guide_window(window, "Timing Tools")
+    current = win.list.currentItem()
+    assert win.search.text() == "" and current is not None and current.data(0, Qt.ItemDataRole.UserRole)[0] == \
+        "Timing Tools"
+    win.close()

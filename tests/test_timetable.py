@@ -1674,3 +1674,16 @@ def test_timetable_lists_take_one_file_each_side(tmp_path):
         except SystemExit as exc:
             code = exc.code
     assert code == 2 and "single file after --vs" in out.getvalue()
+
+
+def test_symbol_font_glyphs_are_left_out_of_what_the_window_shows():
+    """Section 4 headings carry Wingdings glyphs (private-use U+F08C) and control characters; Live View shows the
+    text without them (the reports keep the text as read: planners compare them)."""
+    from rstools.live.adapters import documents
+    from rstools.timetable.doccompare import DocComparison, DocItem, shown
+    assert shown("Slow Lines BLOCKED \uf08c") == "Slow Lines BLOCKED"
+    assert shown("Slow Lines BLOCKED \x01 (2)") == "Slow Lines BLOCKED (2)"
+    item = DocItem("k", "LN101 KINGS CROSS \x01", "101.01 SUN/MON - BLOCKED \uf08c", "removed",
+                   [("Section", "A \uf08c to B", "")])
+    res = documents(DocComparison("Section 4", ["a.pdf"], ["b.pdf"], [item]))
+    assert res.items[0].label == "101.01 SUN/MON - BLOCKED" and res.items[0].rows[0].cells[1] == "A to B"

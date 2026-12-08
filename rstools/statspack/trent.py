@@ -20,6 +20,7 @@ Movement rows carry the headcode, the coupled diagrams in position order
 """
 from __future__ import annotations
 
+import os
 import re
 import zipfile
 from datetime import datetime
@@ -117,8 +118,11 @@ def _paragraph_lines(path: str) -> List[str]:
             from rstools.fsutil import check_parts
             check_parts(z)              # sizes, and no part has a declaration
             data = z.read("word/document.xml")
-    except (zipfile.BadZipFile, KeyError, OSError) as exc:
-        raise TrentFormatError(f"'{path}' is not a readable Word (.docx) file: {exc}")
+    except (zipfile.BadZipFile, KeyError) as exc:      # (not a Word file at all: Python's words would not help)
+        raise TrentFormatError(f"'{os.path.basename(path)}' is not a readable Word (.docx) file. Check it is the "
+                               "TRENT print saved as a Word document.") from exc
+    except OSError as exc:
+        raise TrentFormatError(f"'{os.path.basename(path)}' could not be opened: {exc}") from exc
     try:
         root = safexml.fromstring(data, str(path))
     except ET.ParseError as exc:

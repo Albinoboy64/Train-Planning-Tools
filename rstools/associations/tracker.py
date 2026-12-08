@@ -186,6 +186,12 @@ def read(path: str) -> Tracker:
         wb = load_any(path)
     except (LoadError, OSError) as exc:
         raise TrackerError(str(exc))
+    days = [ws for ws in wb.worksheets if sheet_of(ws.title)[0]]
+    if not any(_text(ws.cell(1, 7).value).lower().startswith("headcode") for ws in days):
+        # another workbook chosen (a CWN, whose station tabs may include 'SUO', or a train list): not a tracker
+        raise TrackerError(f"'{os.path.basename(path)}' is not an associations tracker: it has no "
+                           f"{', '.join(TABS[:-1])} or {TABS[-1]} tab with the Headcode columns. Choose the "
+                           "associations tracker, or the one the last check saved.")
     rows: Dict[str, List[Row]] = {t: [] for t in TABS}         # by sheet: 'SX', ..., then 'SX removed', ...
     issues: List[str] = []
     found_tabs = set()

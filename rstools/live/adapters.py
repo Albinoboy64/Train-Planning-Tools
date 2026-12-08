@@ -595,6 +595,7 @@ def stats_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log,
 # --------------------------------------------------------------------------- Section 4 and TPR documents
 def documents(cmp) -> LiveResult:
     """Two sets of Section 4 or TPR documents: each possession row / table row / paragraph, field by field."""
+    from rstools.timetable.doccompare import shown         # (symbol-font glyphs and control characters left out)
     state_of = {"changed": CHANGED, "added": ADDED, "removed": REMOVED, "same": SAME}
     items: List[LiveItem] = []
     for it in cmp.items:
@@ -605,13 +606,14 @@ def documents(cmp) -> LiveResult:
             if not old and not new:
                 continue
             rs = ADDED if state == ADDED else REMOVED if state == REMOVED else (CHANGED if name in real else SAME)
-            rows.append(LiveRow([name, old, new], rs))
+            rows.append(LiveRow([name, shown(old), shown(new)], rs))
         if it.where:
             rows.append(LiveRow(["Pages", it.where, ""], "muted"))
         diff = [n for n, o, u in it.changes]
         status = {ADDED: "Added", REMOVED: "Removed", SAME: "No change"}.get(state, ", ".join(diff) + " changed")
-        items.append(LiveItem(it.key, f"{it.book} - {it.group}" if it.book else it.group, it.label, state, status,
-                              rows, [f"{n}: {o or '-'} -> {u or '-'}" for n, o, u in it.changes], len(items)))
+        items.append(LiveItem(it.key, shown(f"{it.book} - {it.group}" if it.book else it.group), shown(it.label),
+                              state, status, rows,
+                              [f"{n}: {shown(o) or '-'} -> {shown(u) or '-'}" for n, o, u in it.changes], len(items)))
     return LiveResult(f"{cmp.kind}: original vs updated", ["Field", "Original", "Updated"], items,
                       list(cmp.warnings))
 

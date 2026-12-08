@@ -268,7 +268,7 @@ class MainWindow(QMainWindow):
         return menus.settings_menu(self.opts.theme, self.opts.text_size)
 
     def saved_items(self) -> List[menus.Item]:
-        tab = TAB_OF.get(self.current_tool(), 0)
+        tab = TAB_OF.get(self.current_tool())          # (None on the track map: it has no saved settings)
         return menus.saved_menu(self.opts.saved, tab, [TAB_OF[k] for k in TAB_OF if self._has_state(k)])
 
     def outputs_items(self) -> List[menus.Item]:
@@ -282,9 +282,9 @@ class MainWindow(QMainWindow):
                 menu.addSeparator()
                 continue
             if item.children:
-                self._fill(menu.addMenu(item.label), item.children)
+                self._fill(menu.addMenu(item.label.replace("&", "&&")), item.children)
                 continue
-            action = QAction(item.label, menu)
+            action = QAction(item.label.replace("&", "&&"), menu)    # (a name's & is shown, not a key)
             action.setEnabled(item.enabled)
             if item.tip:
                 action.setToolTip(item.tip)
@@ -571,6 +571,9 @@ class MainWindow(QMainWindow):
         if ask and QMessageBox.question(self, APP_TITLE, remembered.question()) != QMessageBox.StandardButton.Yes:
             return False
         remembered.clear_options(self.opts)
+        for key in ("stats", "timing"):                # (pages not opened yet keep theirs in their own files:
+            if key in self.page_of:                    # statspack.json, timetable.json)
+                self.page(key)
         for page in self.made.values():
             if hasattr(page, "clear_inputs"):
                 page.clear_inputs()

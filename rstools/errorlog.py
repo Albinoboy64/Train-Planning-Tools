@@ -101,9 +101,10 @@ def workbook_problem(path: str, exc: BaseException) -> str:
     from rstools.limits import TooLargeError
     if isinstance(exc, (UnsafeFileError, TooLargeError)):
         return str(exc)
-    write(f"Reading {path} failed:\n{''.join(_format(exc))}")
+    where = write(f"Reading {path} failed:\n{''.join(_format(exc))}")    # (the reader's own words name its classes)
     return (f"'{name}' could not be read as an Excel workbook. It may be damaged, password-protected or not an "
-            f"Excel file: open it in Excel, save it again and retry. (Details: {exc})")
+            "Excel file: open it in Excel, save it again and retry."
+            + (" The details are in the error log." if where else f" (Details: {exc})"))
 
 
 def describe(exc: BaseException, tb: str = "") -> str:

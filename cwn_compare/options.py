@@ -146,9 +146,11 @@ class Options:
     def load(cls, path: Optional[str] = None) -> "Options":
         """Read from settings.json (or from path); any file that cannot be read gives the defaults."""
         o = cls()
+        path = path or cls.settings_path()
+        d = _read_settings(path)
+        if d is None:
+            return o
         try:
-            with open(path or cls.settings_path(), encoding="utf-8") as fh:
-                d = json.load(fh)
             if not isinstance(d, dict):    # 'null', a list...: the defaults
                 return o
             defaults = cls()
@@ -162,7 +164,8 @@ class Options:
                 o.book_group = "TLGN"
             o.recent = {k: [p for p in v if isinstance(p, str)] for k, v in o.recent.items()
                         if isinstance(k, str) and isinstance(v, list)}
-            o.recent_outputs = [p for p in o.recent_outputs if isinstance(p, str) and p.strip()]
+            from rstools.recent_outputs import KEEP
+            o.recent_outputs = [p for p in o.recent_outputs if isinstance(p, str) and p.strip()][:KEEP]
             for name in ("berth_leave_out", "berth_add"):
                 setattr(o, name, {k: [p for p in v if isinstance(p, str)] for k, v in getattr(o, name).items()
                                   if isinstance(k, str) and isinstance(v, list)})
@@ -198,3 +201,34 @@ class Options:
         except (OSError, ValueError, TypeError, AttributeError):
             pass                           # an unreadable or odd file: the window still opens, with defaults
         return o
+
+
+def _read_settings(path: str):
+    """settings.json read as JSON (UTF-8 with or without a byte order mark, or UTF-16 as some editors save it), or
+    None when there is none to read. A file that is there but cannot be read (damaged, cut short, far too large) is
+    first copied aside as 'settings (damaged).json' and the error log says so: the defaults the window then opens
+    with would otherwise be saved over the planner's settings at the next save."""
+    from rstools import limits
+    try:
+        if os.path.getsize(path) > limits.get("SETTINGS_MAX_BYTES"):
+            _keep_damaged(path, "it is larger than Settings > File limits allows")
+            return None
+        with open(path, "rb") as fh:
+            raw = fh.read()
+    except OSError:
+        return None
+    try:
+        text = raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("utf-8-sig")
+        return json.loads(text)
+    except (ValueError, RecursionError):          # (UnicodeDecodeError is a ValueError)
+        if raw.strip():
+            _keep_damaged(path, "it is not a readable settings file")
+        return None
+
+
+def _keep_damaged(path: str, why: str) -> None:
+    from rstools import errorlog
+    from rstools.fsutil import keep_damaged_copy
+    copy = keep_damaged_copy(path)
+    kept = f" The file was kept as {os.path.basename(copy)} in the settings folder." if copy else ""
+    errorlog.write(f"Settings could not be read ({why}); the app started with the built-in settings.{kept}")

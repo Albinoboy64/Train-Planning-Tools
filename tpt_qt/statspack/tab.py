@@ -10,7 +10,7 @@ import time
 from collections import Counter
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QEvent, QTimer
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMessageBox, QPushButton, QRadioButton, QVBoxLayout, QWidget)
 
@@ -22,6 +22,7 @@ from rstools.statspack import choices
 from tpt_qt import APP_TITLE, workers
 from tpt_qt.widgets import ActionBar, card as _card, note as _small, open_when_done_tick, page_header, set_warn
 from tpt_qt.widgets import FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns, folder_ready, open_files, open_many
+from tpt_qt.widgets import first_lower
 
 TITLE = f"{APP_TITLE} - Stats Pack"
 FILTERS = {kind: ";;".join(f"{name} ({patterns})" for name, patterns in types)
@@ -29,12 +30,21 @@ FILTERS = {kind: ";;".join(f"{name} ({patterns})" for name, patterns in types)
 ABOUT = ("Stats packs, unit and capacity reports and mileage from an Attune XML and the TRENT unit "
          "diagram print.")
 DAY_PICKS = (("all", "All"), ("weekdays", "Weekdays"), ("weekend", "Weekend"), ("none", "None"))
+DAY_PICK_NAMES = {"all": "Tick every day", "weekdays": "Tick the weekdays only", "weekend": "Tick the weekend only",
+                  "none": "Untick every day"}          # (for a screen reader: the fleets have an All and a None too)
 
 
 def _if_on(on: bool, fn) -> None:
     """A radio button's or tick's slot that acts only when it is turned on."""
     if on:
         fn()
+
+
+def _narrow(box: QComboBox) -> None:
+    """A drop-down as wide as its column, not as its longest entry (a service group's routes run long): the
+    capacity task's cards then stay side by side on an ordinary screen."""
+    box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    box.setMinimumContentsLength(16)
 
 
 def _version() -> str:
@@ -60,11 +70,15 @@ class StatsTab(QWidget):
         self._found: Optional[Counter] = None
         self.print_days = None
         self.xml_days = None
+        self.train_days = None                # the days the XML's trains run (a timetable summary's days)
         self._prints: list = []
         self._headcode_groups: list = []
         self._stations: list = []
         self._groups: list = []
         self._saved_fleets: Dict[str, bool] = {}
+        self._reading: set = set()            # the kinds of input being read in the background ('trent', 'xml')
+        self._run_when_read = False           # Run pressed while the TRENT print was still being read
+        self._said_error: Dict[str, str] = {}  # the last reading error logged for each kind (logged once)
         self._last_dir = ""
         self._tokens: Counter = Counter()
         self._started = 0.0
@@ -117,9 +131,11 @@ class StatsTab(QWidget):
             kind = choices.kind_of(key)
             label = QLabel("")
             multi = kind == "trent"
-            choose = (open_many("Choose the TRENT prints", FILTERS[kind]) if multi
-                      else open_files(f"Choose the {kind.upper() if kind == 'xml' else kind} file", FILTERS[kind]))
-            box = FileBox(key, self._recent(kind), choose, multi=multi)
+
+            def choose(parent, k=key, many=multi):          # the dialog named after the box as the task shows it
+                title = f"Choose the {first_lower(self._box_name(k))}"
+                return (open_many if many else open_files)(title, FILTERS[choices.kind_of(k)])(parent)
+            box = FileBox(choices.box_label(key), self._recent(kind), choose, multi=multi)
             box.changed.connect(lambda _t, k=key: self._file_changed(k))
             box.dropped.connect(lambda paths, k=key: self.take_files(paths, k))
             grid.addWidget(label, r, 0)
@@ -130,6 +146,10 @@ class StatsTab(QWidget):
                 #                                            so the boxes line up with the Output card's)
         grid.setColumnStretch(1, 1)
         left.addWidget(self.in_card)
+
+    def _box_name(self, key: str) -> str:
+        """A file box's name as the task shown labels it ('Original stats pack'), for its dialog and screen reader."""
+        return (self.box_labels[key].text() or choices.box_label(key)).rstrip(":")
 
     def _build_options(self, left: QVBoxLayout) -> None:
         self.opt_card = _card("Options")
@@ -146,7 +166,8 @@ class StatsTab(QWidget):
         self.wash_carry = QCheckBox("Washes: carry over the week")
         self.wash_carry.setToolTip(choices.WASH_CARRY_TIP)
         ul.addWidget(self.wash_carry, 1, 2)
-        ul.addWidget(QLabel("Show where a wash, CET or fuel could be added:"), 2, 0, 1, 2)
+        self.possible_label = QLabel("Show where a wash, CET or fuel could be added:")
+        ul.addWidget(self.possible_label, 2, 0, 1, 2)
         self.possible = QComboBox()
         self.possible.setAccessibleName("Show where a wash, CET or fuel could be added")
         for key, text in choices.UNIT_POSSIBLE:
@@ -159,6 +180,7 @@ class StatsTab(QWidget):
             b = QRadioButton(text)
             self.unit_period_group.addButton(b)
             self.unit_periods[key] = b
+            b.toggled.connect(lambda _on: self._unit_period_changed())
             ul.addWidget(b, r, 0, 1, 3)
         self.two_plans = QCheckBox("Compare two timetables (original and updated XML and TRENT print)")
         self.two_plans.toggled.connect(lambda _on: self._mode_changed())
@@ -234,7 +256,9 @@ class StatsTab(QWidget):
         self.corridor_dir_buttons: Dict[str, QRadioButton] = {}
         for k in choices.CORRIDOR_DIRS:
             b = QRadioButton(k)
-            b.toggled.connect(lambda on: _if_on(on, lambda: self.seat_kinds["Corridor"].setChecked(True)))
+            # a direction picked ticks Corridor; one shown from the settings (quiet) leaves the saved kind alone
+            b.toggled.connect(lambda on: _if_on(on and not self._quiet,
+                                                lambda: self.seat_kinds["Corridor"].setChecked(True)))
             self.corridor_dir_group.addButton(b)
             self.corridor_dir_buttons[k] = b
             cdl.addWidget(b)
@@ -302,6 +326,8 @@ class StatsTab(QWidget):
         self.seat_station.setAccessibleName("Station for the time window")
         al.addWidget(self.seat_station, 1)
         grid.addWidget(self.seat_at, 8, 0, 1, 2)
+        for box in (*self.seat_groups.values(), *self.journey, self.seat_station):
+            _narrow(box)
         self.seat_at_note = _small(choices.JOURNEY_NOTE)
         grid.addWidget(self.seat_at_note, 9, 0, 1, 2)
         self.seats_two_plans = QCheckBox("Compare two timetables (original and updated XML and TRENT print)")
@@ -379,6 +405,7 @@ class StatsTab(QWidget):
         self.day_picks = Pills(DAY_PICKS, label="Pick days")
         for key, b in self.day_picks.buttons.items():
             b.setCheckable(False)
+            b.setAccessibleName(DAY_PICK_NAMES[key])
             b.setProperty("role", "quiet")
             b.clicked.connect(lambda _c=False, k=key: self._pick_days(k))
         lay.addWidget(self.day_picks)
@@ -392,9 +419,11 @@ class StatsTab(QWidget):
         lay.addWidget(self.fleet_holder)
         self.op_ticks: Dict[str, QCheckBox] = {}
         bar = QHBoxLayout()
-        for text, slot in (("All fleets", lambda: self._set_fleets(True)), ("None", lambda: self._set_fleets(False)),
-                           ("Fleet data...", lambda: self.window_.open_settings("Fleet data"))):
+        for text, name, slot in (("All fleets", "Tick every fleet", lambda: self._set_fleets(True)),
+                                 ("None", "Untick every fleet", lambda: self._set_fleets(False)),
+                                 ("Fleet data...", "Fleet data...", lambda: self.window_.open_settings("Fleet data"))):
             b = QPushButton(text)
+            b.setAccessibleName(name)
             b.setProperty("role", "quiet")
             b.clicked.connect(slot)
             bar.addWidget(b)
@@ -527,6 +556,7 @@ class StatsTab(QWidget):
         finally:
             self._quiet = False
         self._seat_window_changed()
+        self._unit_period_changed()
         self.task_box.show_mode(self._mode)
 
     def _load_settings(self) -> Dict[str, Any]:
@@ -565,9 +595,16 @@ class StatsTab(QWidget):
         """Settings > Clear remembered inputs (choices.cleared): the task and the options are kept."""
         self._apply(choices.cleared(self._state()))
         self._saved_fleets = {}
+        self._run_when_read = False
         for f, b in self.fleet_boxes.items():
             b.setChecked(f.upper() != "MAINT" and self.fleet_info.get(f, ("", True))[1])
+        self.month.blockSignals(True)                 # (emptied, not typed in: the period kind is kept)
         self.month.clear()
+        self.month.blockSignals(False)
+        self._said_error = {}
+        self._mode_changed()                          # the boxes are empty: the fleets, notes and name hint follow
+        if self._mode == "packs":                     # (which reads nothing itself)
+            self._read_inputs()
         self.save_settings()
 
     def pack_state(self) -> dict:
@@ -596,6 +633,7 @@ class StatsTab(QWidget):
             if on:
                 self.box_labels[key].setText(shown[key])
                 box.edit.setAccessibleName(shown[key].rstrip(":"))
+                box.browse.setAccessibleName(f"Browse for {first_lower(shown[key].rstrip(':'))}")
         self.run_bar.set_run_text(look.run_text)
         self.sel_card.setVisible(look.selection)
         self.days.setEnabled(look.days)
@@ -683,6 +721,8 @@ class StatsTab(QWidget):
                 continue
             if kind == "trent":
                 self.fleet_note.setText("Reading the TRENT print...")
+                set_warn(self.fleet_note, False)
+            self._reading.add(kind)
 
             def work(kind=kind, token=token, paths=paths) -> None:
                 try:
@@ -695,29 +735,43 @@ class StatsTab(QWidget):
     def _inputs_in(self, kind: str, token: int, result, error) -> None:
         if token != self._tokens[kind]:
             return
+        self._reading.discard(kind)
         if kind == "xml":
             self.xml_days = result[0] if result and not error else None
+            self.train_days = result[4] if result and not error else None
             self._headcode_groups, self._stations = (result[1], result[2]) if result and not error else ([], [])
             self._load_groups()
             for start in (result[3] if result and not error else []):
                 if hasattr(self.window_, "rules_reminder"):
                     QTimer.singleShot(200, lambda st=start: self.window_.rules_reminder(st))
-            if error:
+            if error and self._said_error.get(kind) != error:      # (said once, not again on each task change)
                 self.log_line(f"XML: {error}", "error")
+            self._said_error[kind] = error or ""
         else:
             self._prints = []
             if error:
                 self.print_days = None
+                self._found = None
                 self._show_fleets(None)
-                self.fleet_note.setText(error)
-                self.log_line(f"TRENT print: {error}", "error")
+                self.fleet_note.setText(error)           # by the fleets, as a warning, the fleets unusable until
+                set_warn(self.fleet_note, True)          # the print is changed
+                self.fleet_holder.setEnabled(False)
+                if self._said_error.get(kind) != error:
+                    self.log_line(f"TRENT print: {error}", "error")
             elif result is None:
                 self.print_days = None
+                self._found = None
                 self._show_fleets(None)
             else:
                 fleets, days, self._prints = result
                 self.print_days = days
+                self._found = fleets
                 self._show_fleets(fleets)
+            self._said_error[kind] = error or ""
+            if self._run_when_read:                      # (Run pressed while the print was being read)
+                self._run_when_read = False
+                self.status.setText(run_texts.READY)
+                QTimer.singleShot(0, self.run)
                 current = self.month.currentText()
                 self.month.blockSignals(True)
                 self.month.clear()
@@ -732,6 +786,9 @@ class StatsTab(QWidget):
         TRENT print)."""
         previous = {f: b.isChecked() for f, b in self.fleet_boxes.items()}
         listing = choices.fleet_list(found, previous, self._saved_fleets)
+        self.fleet_note.setText(listing.note)              # (also when the list is the same: 'Reading...' goes)
+        set_warn(self.fleet_note, False)
+        self.fleet_holder.setEnabled(True)
         if listing.key == self._fleet_key:
             return
         self._fleet_key = listing.key
@@ -763,7 +820,29 @@ class StatsTab(QWidget):
                 self.fleet_boxes[fr.fleet] = box
                 self.fleet_grid.addWidget(box, row + i // per_row, i % per_row)
             row += (len(rows) + per_row - 1) // per_row
-        self.fleet_note.setText(listing.note)
+
+    def showEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+        super().showEvent(event)
+        self.refresh_lists()
+
+    def changeEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow() and self.isVisible():
+            self.refresh_lists()                     # (back from Settings: Fleet data or Corridors may have changed)
+
+    def refresh_lists(self) -> None:
+        """The fleets and the corridors again from Settings (Fleet data, Corridors), as they are now; nothing is
+        rebuilt when they have not changed."""
+        if self._quiet or self.running:
+            return
+        if not self._trent_pending():
+            self._show_fleets(self._found)
+            if self._said_error.get("trent"):         # (the print could not be read: its message stays)
+                self.fleet_note.setText(self._said_error["trent"])
+                set_warn(self.fleet_note, True)
+                self.fleet_holder.setEnabled(False)
+        if self.seats_box.isVisibleTo(self):
+            self._load_groups()
 
     def _operator_clicked(self, op: str, on: bool) -> None:
         for f, (fop, present) in self.fleet_info.items():
@@ -825,6 +904,12 @@ class StatsTab(QWidget):
         self.seat_kinds[JOURNEY].setChecked(True)
         self._update_name_hint()
 
+    def _unit_period_changed(self) -> None:
+        """The wash carry-over and the 'could be added' notes are for whole-week reports only."""
+        week = self.unit_periods["week"].isChecked()
+        for w in (self.wash_carry, self.possible_label, self.possible):
+            w.setEnabled(week)
+
     def _seat_kind_changed(self) -> None:
         self._seat_window_changed()
         self._update_name_hint()
@@ -856,7 +941,7 @@ class StatsTab(QWidget):
 
     def _update_day_note(self) -> None:
         text, info = choices.day_note(self._mode, [int(k) for k in self.days.chosen()], self.print_days,
-                                      self.xml_days)
+                                      self.xml_days, self.train_days)
         self.day_note.setText(text)
         set_warn(self.day_note, bool(text) and not info)
 
@@ -872,6 +957,11 @@ class StatsTab(QWidget):
     def run(self) -> None:
         if self.running:
             return
+        if self._mode not in ("packs", "summary", "summaries") and self._trent_pending():
+            self._run_when_read = True               # the fleets ticked are known once the print is read (Load
+            self.status.setText("Reading the TRENT print...")   # and run straight after start-up, or F5)
+            return
+        self._run_when_read = False
         state = self._state()
         fleets = self.fleets()
         problem = choices.check(state, fleets, "before")
@@ -924,6 +1014,11 @@ class StatsTab(QWidget):
             except Exception as exc:              # noqa: BLE001 - shown, and in the error log
                 q.put(("error", errorlog.describe(exc)))
         workers.start(work)
+
+    def _trent_pending(self) -> bool:
+        """A TRENT print is being read, or is about to be (typing in its box has just paused)."""
+        timer = self._timers.get("read_trent")
+        return "trent" in self._reading or (timer is not None and timer.isActive())
 
     def _progress(self, fraction, message: str = "") -> None:
         f = min(max(float(fraction or 0.0), 0.0), 1.0)

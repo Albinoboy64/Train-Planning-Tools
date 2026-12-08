@@ -22,7 +22,7 @@ from rstools.naming import file_label, plural
 from rstools.timetable import choices
 from tpt_qt import APP_TITLE, workers
 from tpt_qt.widgets import ActionBar, card as _card, note as _small, open_when_done_tick, page_header
-from tpt_qt.widgets import FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns, folder_ready
+from tpt_qt.widgets import FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns, folder_ready, start_folder
 
 TITLE = f"{APP_TITLE} - Timing Tools"
 
@@ -138,8 +138,7 @@ class TimingTab(QWidget):
         self.as_boxes: Dict[str, FileBox] = {}
         for r, (key, text, _exts, ft) in enumerate(choices.ASSOC_BOXES):
             box = FileBox(text, self._recent(f"as_{key}"),
-                          lambda parent, t=text, f=ft: QFileDialog.getOpenFileName(  # type: ignore[misc]
-                              parent, "Choose the " + file_label(t), self._last_dir, _filters(f))[0])
+                          partial(self._choose_assoc, text=text, types=ft))
             box.changed.connect(lambda _t: self._update_name_hint())
             box.dropped.connect(lambda paths, k=key: self.take_files(paths, f"as_{k}"))
             grid.addWidget(QLabel(text), r, 0)
@@ -204,8 +203,8 @@ class TimingTab(QWidget):
         if self._mode in choices.SPECIAL:
             self.set_mode(cmp)
         exts = choices.EXTS[cmp][side]
-        title = "Choose the " + file_label(choices.SIDES[cmp][side])
-        start = self._last_dir
+        title = choices.choose_title(cmp, side)
+        start = start_folder(parent, self._last_dir)
         got: Any
         if choices.MULTI.get(cmp, (False, False))[side]:
             got = QFileDialog.getOpenFileNames(parent, title, start, _filters(choices.FILETYPES[exts]))[0]
@@ -216,14 +215,21 @@ class TimingTab(QWidget):
             self._last_dir = os.path.dirname(first)
         return got
 
+    def _choose_assoc(self, parent: QWidget, text: str, types) -> str:
+        got = QFileDialog.getOpenFileName(parent, "Choose the " + file_label(text),
+                                          start_folder(parent, self._last_dir), _filters(types))[0]
+        if got:
+            self._last_dir = os.path.dirname(got)
+        return got
+
     def _choose_s4(self, parent: QWidget, key: str):
         from rstools.dropping import filetypes
-        start = self._last_dir
+        start = start_folder(parent, self._last_dir)
         if key == "xml":
             got: Any = QFileDialog.getOpenFileName(parent, "Choose the Attune XML", start,
                                                    "Attune diagram XML (*.xml);;All files (*.*)")[0]
         elif key == "others":
-            got = QFileDialog.getOpenFileNames(parent, "Choose other operators' VPTs (preferred) or F3 prints", start,
+            got = QFileDialog.getOpenFileNames(parent, "Choose other operators' VPTs or F3 prints", start,
                                                _filters(filetypes(("Attune VPT export", ".vpt"),
                                                                   ("Attune F3 print", ".pdf", ".docx", ".docm"))))[0]
         elif key == "vpt":
@@ -332,6 +338,7 @@ class TimingTab(QWidget):
             many = look.multi[side]
             box.multi = many
             box.browse.setText("Add..." if many else "Browse...")
+            box.edit.setPlaceholderText("Drop files here" if many else "Drop a file here")
             self.cmp_clears[key].setVisible(many)
             if box.text() and not choices.fits(look.cmp, side, box.text()):
                 box.set_text("")
@@ -469,12 +476,13 @@ class TimingTab(QWidget):
                 from rstools.associations.engine import run as run_assoc
                 try:
                     res = run_assoc(files["base"], files["xml"], files["vpt"], out_dir, name,
-                                    log=lambda m: q.put(("log", m, None)))
+                                    log=lambda m: q.put(("log", m, None)),
+                                    progress=lambda f, m: q.put(("prog", f, m)))
                     q.put(("asdone", res.path, res.summary, choices.associations_issues(res)))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         else:
-            first, second = split_paths(state["a"]), split_paths(state["b"])
+            first, second = choices.unique(split_paths(state["a"])), choices.unique(split_paths(state["b"]))
             for key, side in (("a", first), ("b", second)):
                 self.window_.add_recent(f"tt_{key}", *side[:1])
             pax = mode == "prints" and state["passenger_only"]
@@ -552,7 +560,7 @@ class TimingTab(QWidget):
         self._finish("done")
         for line in res.lines:
             self.log_line(line)
-        summary = choices.compare_summary(res.differences)
+        summary = res.summary or choices.compare_summary(res.differences)
         self.log_line(summary, "ok")
         self.log_line(f"Saved: {res.path}", "ok")
         note = f"\n\n{plural(len(res.warnings), 'warning')} - see the log." if res.warnings else ""

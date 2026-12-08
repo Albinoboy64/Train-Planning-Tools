@@ -441,12 +441,31 @@ def test_timing_tools_settings_checks_and_summaries(tmp_path):
     assert choices.check_compare("timetables", str(f), str(f)).startswith("The same file is chosen")
     assert choices.check_compare("timetables", f"{f} ; {f}", str(f)) == "Choose one file for the GTR timetable."
     assert choices.check_section4("", [], "", []) == "Choose the Attune XML."
-    assert choices.check_associations({}) == "Choose the Associations tracker."      # (as the Tk tab says)
+    assert choices.check_associations({}) == "Choose the associations tracker."
     assert choices.compare_summary(0) == "No differences found."
     assert choices.compare_summary(2) == "2 differences found."
     res = SimpleNamespace(clashes=[], checked=4, periods=[], warnings=[], by_line=0, exempt=[], skipped=[], trains=0)
     lines, summary, nwarn = choices.section4_summary(res, SimpleNamespace(possessions=[1, 2], warnings=["w"]))
     assert summary == "No train runs in a Section 4 possession window." and nwarn == 1 and lines[-1] == "WARNING: w"
+    # counts of 0 are left out of the summary (the user run's T7)
+    clash = SimpleNamespace(all_lines=False)
+    res = SimpleNamespace(clashes=[clash, clash], checked=4, periods=[], warnings=[], by_line=0, exempt=[],
+                          skipped=[1], trains=1)
+    _lines, summary, _n = choices.section4_summary(res, SimpleNamespace(possessions=[1, 2], warnings=[]))
+    assert summary == ("1 train runs in a Section 4 possession window: 2 clashes where only some lines are blocked "
+                       "(check the line used). 1 train not checked (runs as required or MAINT).")
+    # dialog titles, the same file twice, the TPR check's name hint (T9, T11, T14)
+    assert choices.choose_title("s4docs", 0) == "Choose the original Section 4 PDFs"
+    assert choices.choose_title("prints", 1) == "Choose the updated train prints or VPTs"
+    assert choices.choose_title("tprcheck", 0) == "Choose the Attune XML"
+    assert choices.choose_title("tprcheck", 1) == "Choose the route TPR PDFs"
+    assert choices.unique(["C:/a/x.pdf", r"c:\a\X.PDF", "C:/a/y.pdf"]) == ["C:/a/x.pdf", "C:/a/y.pdf"]
+    state = dict(choices.defaults(), s4_pdf="C:/s4.pdf ; C:/s4.pdf", s4_vpt="C:/gtr.vpt",
+                 s4_others="C:/gtr.vpt ; C:/other.vpt")
+    assert choices.section4_inputs(state)[1:] == (["C:/s4.pdf"], "C:/gtr.vpt", ["C:/other.vpt"])
+    assert choices.name_hint("tprcheck", "", "", "", "") == "[XML name] TPR Check"
+    assert choices.name_hint("prints", "", "", "", "") == \
+        "[today's date] [original] vs [updated] Train Print Comparison"
 
 
 # ---------------------------------------------------------------------------------------- Live View (3.42.158)

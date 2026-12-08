@@ -22,6 +22,7 @@ from typing import Dict, FrozenSet, List, Optional, Tuple, cast
 from rstools.attune_xml import RawDiagram, RawTrain, plan_type, records, secs
 from rstools.clock import DAY_SECONDS as DAY, clock, unroll
 from rstools.days import days_of_mask
+from rstools.naming import plural
 
 PASSENGER_CLASSES = frozenset("129")        # headcode classes of passenger trains (5 is empty stock)
 LTP = frozenset({"L", "D", ""})             # plan types read: LTP and Attune's drafts of it
@@ -191,7 +192,8 @@ def find(path: str, log=lambda _m: None) -> Found:
     if not diagrams:
         raise AssociationsError(f"{os.path.basename(path)} has no LTP unit diagrams, so no attaches or detaches "
                                 "can be found. Export the XML from Attune with its unit diagrams.")
-    log(f"Read {len(trains)} trains and {len(diagrams)} LTP unit diagrams from {os.path.basename(path)}")
+    log(f"Read {plural(len(trains), 'train')} and {plural(len(diagrams), 'LTP unit diagram')} from "
+        f"{os.path.basename(path)}")
 
     def version(train_id: str, key: str) -> Optional[TrainTimes]:
         got = by_key.get(key)

@@ -75,7 +75,10 @@ class MapPage(QWidget):
         self._ends: Dict[int, Any] = {}
         self._page_routes: Any = None
         self._req = self._places_req = self._others_req = 0
-        self._others_warned: set = set()                # (problems with other operators' files already shown)
+        self._others_warned: set = set()
+        self._before_live: Optional[tuple] = None        # (day, time, day chosen) before Live moved them to now
+        self._live_refused = ""                          # why Live went off, kept over the plan's own messages
+        self._sticky_status = ""                # (problems with other operators' files already shown)
         self._day_chosen = False
         self._hand_keys: List[Tuple[str, str, str]] = []
         self._picking: Optional[Tuple[str, str, str]] = None
@@ -200,6 +203,7 @@ class MapPage(QWidget):
         self.place.setEditable(True)
         self.place.setAccessibleName("Place")
         self.place.setMinimumWidth(140)
+        _narrow(self.place, 16)
         self.place.activated.connect(lambda _i: self._manual_show())
         self.place.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         place_finder = self.place.completer()
@@ -213,6 +217,8 @@ class MapPage(QWidget):
         self.page_box = QComboBox()
         self.page_box.setAccessibleName("Page")
         self.page_box.setMinimumWidth(100)
+        _narrow(self.page_box, 26)
+        self.page_box.currentTextChanged.connect(self.page_box.setToolTip)    # (the whole name, when cut short)
         self.page_box.activated.connect(lambda _i: self._page_picked())
         self.day = QComboBox()
         self.day.setAccessibleName("Day")
@@ -346,6 +352,7 @@ class MapPage(QWidget):
         self.follow_box.setEditable(True)
         self.follow_box.setAccessibleName("Train to follow")
         self.follow_box.setMinimumWidth(220)
+        _narrow(self.follow_box, 22)
         self.follow_button = QPushButton("Follow")
         self.follow_button.clicked.connect(self._follow_picked)
         self.stop_button = QPushButton("Stop following")
@@ -354,6 +361,8 @@ class MapPage(QWidget):
         self.follow_label = QLabel("")
         self.follow_label.setAccessibleName("Train followed")
         self.follow_label.setProperty("role", "note")
+        self.follow_label.setWordWrap(True)              # (a long journey wraps: it widened the window to 2,145 px)
+        self.follow_label.setMinimumWidth(80)
         # what is shown: a menu of ticks (each an action that keeps its tick)
         flags = style.show_flags(self.window_.opts.trackmap_show)
         self.show_button = QPushButton("Show")
@@ -385,6 +394,7 @@ class MapPage(QWidget):
         self.show_button.setMenu(self.show_menu)
         self.legend = QLabel("")
         self.legend.setAccessibleName("Operator colours")
+        self.legend.setWordWrap(True)
         # the map, the minimap and the side panel
         split = QSplitter(Qt.Orientation.Horizontal)
         holder = QWidget()
@@ -638,11 +648,13 @@ class MapPage(QWidget):
         self.place.setCurrentText(typed)
         if then_show and typed.strip():
             self.show_place(self._restore.get("page") if self._restore else None)
+        elif self._sticky_status:
+            self.status.setText(self._sticky_status)
         elif not typed.strip():
             from rstools.naming import plural
             busy = sum(1 for _p, n in places if n)
-            self.status.setText(f"{plural(busy, 'place')} where units stand between trains: type or pick one "
-                                "(busiest first).")
+            self.status.setText(f"{plural(busy, 'place')} where units stand between trains: type or pick one.")
+        self._sticky_status = ""
 
     def _day_picked(self) -> None:
         self._day_chosen = True
@@ -651,7 +663,7 @@ class MapPage(QWidget):
 
     def _mode_changed(self) -> None:
         night = self.mode.currentText() == style.NIGHT_MODE
-        for w in (self.back, self.fwd, self.slider):
+        for w in (self.back, self.fwd, self.slider, self.play_button, self.speed):    # (overnight: one picture)
             w.setEnabled(not night)
         if night and self.playing:
             self.toggle_play()
@@ -733,6 +745,10 @@ class MapPage(QWidget):
             self.map.overlay.set_items([], [], [], [])
             self.info.setPlainText(first)
             self.table.setRowCount(0)
+            self._choices, self._pages = [], []          # (nothing left of the last place: its pages, overview and
+            self.page_box.clear()                        # heading went with its map)
+            self.minimap.set_page(None, self.colours())
+            self.side_head.setText("")
             return
         from rstools.trackmap.session import page_labels
         if pages is not None:
@@ -1173,6 +1189,7 @@ class MapPage(QWidget):
         self._fill_table(sc)
 
     def _fill_table(self, sc) -> None:
+        from rstools.naming import plural
         from rstools.trackmap.engine import clock
         from rstools.trackmap.pdfmap import map_text
         from rstools.trackmap.scene import train_text
@@ -1184,7 +1201,7 @@ class MapPage(QWidget):
             road = view.roads.get(tr.key)
             where = map_text(road.name) if road else (view.locations.get(tr.key[0], tr.key[0]) + " " + tr.key[1])
             lines = train_text(tr, flags, clock, view.night)
-            cells = [where, lines[0] if lines else "", " ".join(lines[1:]), f"{tr.cars} cars"]
+            cells = [where, lines[0] if lines else "", " ".join(lines[1:]), plural(tr.cars, "car")]
             for c, text in enumerate(cells):
                 item = QTableWidgetItem(text)
                 item.setData(Qt.ItemDataRole.UserRole, r)
@@ -1506,6 +1523,20 @@ class MapPage(QWidget):
         the plan's trains faint under the real ones, which move as the feed tells of them; off, back to the plan."""
         if not on:
             self._live_layout(False)
+            said = self._live_refused or "Live trains is off: the plan's trains are shown."
+            self._live_refused = ""
+            before, self._before_live = self._before_live, None
+            if before is not None:                       # the planner's own day and time back (Live moved them to
+                day, t, chosen = before                  # now)
+                if self.day.currentIndex() != day:
+                    self.day.setCurrentIndex(day)
+                    self._day_chosen = chosen
+                    self._sticky_status = said           # (kept over the place hint once the day is read)
+                    self._read_places(then_show=False)
+                self.set_time(t)
+                from rstools.trackmap.engine import clock_day
+                self.time_label.setText(clock_day(self.t))
+                self.status.setText(said)
             if self.feed is not None and self.feed.on:
                 self.feed.stop()
                 net = self.network
@@ -1517,7 +1548,7 @@ class MapPage(QWidget):
                     net.live_picked = None
                     net.set_live([])
                 self._draw_units()
-                self.status.setText("Live trains is off: the plan's trains are shown.")
+                self.status.setText(said)
             return
         if self.feed is None:
             from tpt_qt.trackmap.live import LiveFeed
@@ -1534,9 +1565,11 @@ class MapPage(QWidget):
             return
         if self.playing:
             self.toggle_play()
+        self._before_live = (self.day.currentIndex(), self.t, self._day_chosen)
         if not self.network_shown():
             self.show_network(True)
         self._live_layout(True)
+        self.status.setText("Live trains: connecting...")
         self._live_moved()
         self._live_restrictions()
 
@@ -1561,9 +1594,12 @@ class MapPage(QWidget):
         if text.startswith("Account refused"):        # (only a refused account ends Live; anything else is tried
             from rstools import errorlog            # again; Network Rail's own words go to the error log)
             errorlog.write(f"Live: {text}")
-            self.status.setText("Live trains is off: Network Rail refused the account. Check the email and password in "
-                                "Settings > Live data.")
+            self._live_refused = ("Live trains is off: Network Rail refused the account. Check the email and "
+                                  "password in Settings > Live data.")
+            self.status.setText(self._live_refused)
             self.live_button.setChecked(False)
+            return
+        if self.feed is None or not self.feed.on:      # (a message from a feed already switched off)
             return
         self.status.setText(f"Live trains: {text}")
 
@@ -2158,6 +2194,10 @@ class MapPage(QWidget):
             name = place_at(self.view.page.labels, self.map.to_page(x, y), self._places(), 40.0)
             if name:
                 menu = self.place_menu_for(name)
+                if self.following is not None:         # (kept: the place's menu took the whole menu's place)
+                    menu.addSeparator()
+                    menu.addAction(f"Stop following {self.following.headcode}").triggered.connect(
+                        self.stop_following)
             else:
                 menu.addAction("Show the page as drawn...").triggered.connect(lambda _c=False: self.show_original())
         if not menu.isEmpty():
@@ -2643,7 +2683,7 @@ class MapPage(QWidget):
             self._read_places(then_show=False)
         if self.mode.currentText() == style.NIGHT_MODE:
             self.mode.setCurrentText(style.DAY_MODE)
-            for w in (self.back, self.fwd, self.slider):
+            for w in (self.back, self.fwd, self.slider, self.play_button, self.speed):    # (overnight: one picture)
                 w.setEnabled(True)
         try:
             place = follow_target(xml, route, t)[0]
@@ -2865,6 +2905,18 @@ class MapPage(QWidget):
             self._set_vpt("", by_hand=True)
         elif os.path.isfile(path) and os.path.normpath(path) != self._vpt:
             self._set_vpt(os.path.normpath(path), by_hand=True)
+
+    def clear_inputs(self) -> None:
+        """Settings > Clear remembered inputs: the XML, the running-line VPT, the place, other operators' files and
+        the network's more plans emptied (what Show shows is a choice, and kept)."""
+        self._set_vpt("", by_hand=False, read=False)
+        self.place.setCurrentText("")
+        self.xml.setText("")
+        self._others = []
+        self._others_note()
+        self._other_routes = []
+        self.window_.opts.network_plans = []
+        self._plan_routes = []
 
     def _set_vpt(self, path: str, by_hand: bool = True, read: bool = True) -> None:
         self._vpt, self._vpt_by_hand = path, by_hand and bool(path)
@@ -3353,7 +3405,7 @@ class MapPage(QWidget):
         self._day_chosen = bool(st.get("day_chosen"))
         self.mode.setCurrentText(st.get("mode", style.DAY_MODE))
         night = self.mode.currentText() == style.NIGHT_MODE
-        for w in (self.back, self.fwd, self.slider):
+        for w in (self.back, self.fwd, self.slider, self.play_button, self.speed):    # (overnight: one picture)
             w.setEnabled(not night)
         self.t = playclock.clamp(int(st.get("t", self.t)))
         self._quiet = True
@@ -3558,3 +3610,10 @@ def open_view(window, xml: str = "") -> MapPage:
 
 
 __all__ = ["MapPage", "MapWindow", "OverlayLayer", "open_view", "open_window"]
+
+
+def _narrow(box: QComboBox, chars: int) -> None:
+    """A combo box as wide as `chars` characters, not its longest item (2,400 trains' labels, or a long page name,
+    kept the window wider than many screens)."""
+    box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    box.setMinimumContentsLength(chars)

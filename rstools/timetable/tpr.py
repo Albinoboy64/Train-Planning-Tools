@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rstools.naming import plural
 
-from .pdfgrid import Run, cluster, find_furniture, line_text, lines_of, segments, text_of_box, text_runs
+from .pdfgrid import Run, cluster, not_a_pdf, find_furniture, line_text, lines_of, segments, text_of_box, text_runs
 
 HEADING_SIZE = 13.5                 # body text is 10 pt; headings are 14, 15 and 16 pt
 _LEADER = re.compile(r"\.{3,}\s*\d+\s*$")
@@ -72,6 +72,23 @@ def read_tpr(paths: Sequence[str], log=lambda m: None) -> TPRDoc:
         if not tables and not paras:
             doc.warnings.append(f"Nothing could be read from '{os.path.basename(path)}' (a scanned PDF?).")
     return doc
+
+
+_NUMBERED = re.compile(r"^\d{1,2}(?:\.\d{1,2})*\s+[A-Z][a-z]")         # '5.2.1 Headway Values'
+
+
+def not_tpr_warnings(doc: TPRDoc) -> List[str]:
+    """A warning for each file read that does not look like Timetable Planning Rules: no running header naming them
+    and no numbered sections (a Section 4 or other PDF chosen by mistake reads as tables and paragraphs too)."""
+    out = []
+    for path in doc.files:
+        name = os.path.basename(path)
+        named = any(f == name and "timetable planning rules" in text.lower() for f, text in doc.info)
+        numbered = any(t.source == name and _NUMBERED.match(t.section) for t in doc.tables)
+        if not named and not numbered:
+            out.append(f"'{name}' does not look like Timetable Planning Rules (no TPR heading or numbered sections "
+                       "were found). Check the right PDF was chosen.")
+    return out
 
 
 class _State:
@@ -142,7 +159,7 @@ def _read_pdf(path: str, doc: TPRDoc):
     try:
         pdf = pdfium.PdfDocument(path)
     except Exception as exc:
-        raise TPRError(f"'{os.path.basename(path)}' could not be opened as a PDF ({exc}).")
+        raise TPRError(not_a_pdf(path)) from exc
     try:
         limits.check_pages(len(pdf), path)
     except limits.TooLargeError as exc:

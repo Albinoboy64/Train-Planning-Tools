@@ -1170,7 +1170,8 @@ def train_text(tr: TrainDraw, show: Dict[str, bool], clock=None, night: bool = F
         types = Counter(s.fleet for s in tr.stands)
         kinds = " + ".join((f"{n}x" if n > 1 else "") + f for f, n in types.items()) if show.get("types", True) \
             else ""
-        lines.append(f"{tr.cars} cars" + (f" ({kinds})" if kinds else ""))
+        from rstools.naming import plural
+        lines.append(plural(tr.cars, "car") + (f" ({kinds})" if kinds else ""))
     else:
         runs: List[Tuple[str, List[str]]] = []     # units of one type together: '377/4 BI141+BI142'
         for s in tr.stands:

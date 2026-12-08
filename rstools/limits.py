@@ -30,6 +30,7 @@ DEFAULTS: Dict[str, int] = {
     "ZIP_MAX_ENTRIES": 50000,           # parts in one Office file (a 300-tab CWN has ~1,000)
     "OFFICE_MAX_BYTES": 1 * GB,         # an Office file on disk, packed (the largest real CWN is ~60 MB)
     "META_MAX_BYTES": 256 * MB,         # the comparison data hidden in an output, unpacked (real ones are a few MB)
+    "SETTINGS_MAX_BYTES": 64 * MB,      # the app's settings.json (real ones are well under 1 MB)
     "SETTINGS_CSV_MAX_BYTES": 16 * MB,  # a fleet, depot or units CSV kept in the data folder (real ones are a few KB)
     "PROGRESS_MAX_BYTES": 64 * MB,      # a saved Live View progress file (real ones are well under 1 MB)
     "BERTH_NOTES_MAX_BYTES": 16 * MB,   # the berthing chart notes edited in the app (real ones are a few KB)
@@ -118,6 +119,7 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "ZIP_TOTAL_LIMIT": "Whole Excel or Word file (unpacked)",
           "ZIP_RATIO_LIMIT": "Times a part may grow when unpacked",
           "ZIP_RATIO_FROM": "Smallest part checked for growth", "META_MAX_BYTES": "Comparison data kept in an output",
+          "SETTINGS_MAX_BYTES": "Settings file",
           "SETTINGS_CSV_MAX_BYTES": "Settings list (fleet, depots...)", "PROGRESS_MAX_BYTES": "Live View progress",
           "BERTH_NOTES_MAX_BYTES": "Berthing notes", "BERTH_NOTE_CHARS": "Characters in one berthing note",
           "BERTH_SET_MAX_BYTES": "Berthing location set", "CIF_MAX_BYTES": "Network Rail CIF",

@@ -225,12 +225,13 @@ def shortcuts(parent: QWidget) -> QDialog:
     bold.setWeight(QFont.Weight.DemiBold)
     from PySide6.QtGui import QFontMetrics
     keys_wide = QFontMetrics(bold)                    # every section's keys in one column width, so they line up
-    key_column = max(keys_wide.horizontalAdvance(k.replace("Return", "Enter").replace("Escape", "Esc"))
+    key_column = max(keys_wide.horizontalAdvance(_keys_text(k))
                      for k, _w in menus.shortcut_rows() + [MENU_KEYS] +
                      [row for _t, rows in menus.PAGE_SHORTCUTS for row in rows]) + 8
     grid.setColumnMinimumWidth(0, key_column)
+    grid.setColumnStretch(1, 1)                       # (the keys' column stays its width in every section)
     for r, (keys, what) in enumerate(menus.shortcut_rows() + [MENU_KEYS]):
-        k = QLabel(keys.replace("Return", "Enter").replace("Escape", "Esc"))
+        k = QLabel(_keys_text(keys))
         k.setFont(bold)
         grid.addWidget(k, r, 0)
         grid.addWidget(QLabel(what), r, 1)
@@ -247,6 +248,7 @@ def shortcuts(parent: QWidget) -> QDialog:
             page_grid.addWidget(k, r, 0)
             page_grid.addWidget(QLabel(what), r, 1)
         page_grid.setColumnMinimumWidth(0, key_column)
+        page_grid.setColumnStretch(1, 1)
         lay.addLayout(page_grid)
     lay.addSpacing(theme.GAP)
     lay.addWidget(heading("Drag and drop"))
@@ -485,7 +487,9 @@ class GuideWindow(QDialog):
         return out
 
     def show_place(self, chapter: Optional[str], section: Optional[str] = None) -> None:
-        """Open at a chapter (and section)."""
+        """Open at a chapter (and section); a search left in the box is cleared first, as it may hide that section."""
+        if chapter and self.search.text():
+            self.search.clear()
         for item in self.items():
             c, s, _p = item.data(0, Qt.ItemDataRole.UserRole)
             if c == chapter and (s == section or section is None):
@@ -526,3 +530,10 @@ def guide_window(parent: QWidget, chapter: Optional[str] = None, section: Option
 
 def open_url(url: str) -> None:
     QDesktopServices.openUrl(QUrl(url))
+
+
+def _keys_text(keys: str) -> str:
+    """Keys as the keyboard names them ('Ctrl+Return' -> 'Ctrl+Enter', 'Escape' -> 'Esc'), each once (Ctrl+Return
+    and the number pad's Ctrl+Enter read the same)."""
+    parts = (k.replace("Return", "Enter").replace("Escape", "Esc") for k in keys.split(" or "))
+    return " or ".join(dict.fromkeys(parts))
