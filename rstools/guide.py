@@ -12,7 +12,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Task - Choose the task from the Task list at the top. The list has a heading for each group - '
              'CWNs and platform workings, Berthing charts, Station books - and the tasks in the order the work'
              ' goes. Only what the chosen task needs is shown below.'),
-            ('1. Input - Compare two CWNs or platform workings, Add a new round to an earlier comparison or '
+            ('Input - Compare two CWNs or platform workings, Add a new round to an earlier comparison or '
              'Compare two folders of CWNs or workings (batch), then the Original CWN and the Updated CWN (in '
              'the same section), either with Browse or by dragging and dropping the files onto this section. '
              'If you drop both files at once, the older file becomes the original. Use Swap the two files if '
@@ -20,8 +20,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "that this app made earlier. The same Input section holds the one-file tools: Put each train's day "
              'variants in order (one CWN) (see below) and the station working book (see below), with their own '
              'box and drop area.'),
-            ('2. Output - Full CWN with changes highlighted and noted (previous values struck through, change '
-             'notes and cancelled trains put back, as set under 3. Changes to include), Full CWN with new or '
+            ('Output - Full CWN with changes highlighted and noted (previous values struck through, change '
+             'notes and cancelled trains put back, as set under Changes to include), Full CWN with new or '
              'changed items highlighted only (the updated CWN as it is, with anything new or changed '
              'highlighted and no original versions: no previous values, notes or cancelled trains, which are '
              'still in the change report), or ACWN (amended trains only, with unchanged trains and unchanged '
@@ -29,11 +29,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "name. If you leave the name blank, today's date and the two CWN names are used, e.g. 19-11-2026 "
              "Proof 1 vs Proof 2. Keep links between tabs keeps the clickable headcode links; it's off by "
              'default because they make the file much slower to open in Excel.'),
-            ('3. Changes to include - For each change type, choose whether it is shown in the CWN, whether the'
+            ('Changes to include - For each change type, choose whether it is shown in the CWN, whether the'
              ' previous value / note is shown, and whether it is included in the report. Click a change'
              " type's name to tick or clear its whole row, or a heading to tick or clear its whole column. With"
              ' the keyboard, Tab to the table, move with the arrow keys and press Space to tick.'),
-            ('4. Run - Press Compare (or Compare folders / Add round), then use Open output, Open report or '
+            ('Run - Press Compare (or Compare folders / Add round), then use Open output, Open report or '
              'Open folder'),
             ('Supported input formats are .xlsx, .xlsm, .xls, .xlsb, .xltx and .xltm. The output is always '
              '.xlsx.'),
@@ -111,7 +111,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             '• The days are not used for folders: every day is checked.',
         ]),
         ('Checking only some days of the week', [
-            ('Under 2. Output, Days to check lists Mon-Sun. Once both CWNs are chosen, the app reads which '
+            ('Under Output, Days to check lists Mon-Sun. Once both CWNs are chosen, the app reads which '
              'days they cover and greys out the others. Click a day to tick or untick it (a ticked day is '
              'filled in), and check and output only the trains running on the ticked days; All, Weekdays, '
              'Weekend and None under them tick those days at once. For example, tick only Fri to get just '

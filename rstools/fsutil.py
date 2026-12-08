@@ -192,11 +192,8 @@ def fit_stem(folder: str, stem: str, tails=(".xlsx",), reserve: int = 5) -> str:
         return stem
     if room < MIN_STEM:              # the folder itself is too deep: keep the full name (see excel_warning)
         return stem
-    cut = stem[:room].rstrip()
-    space = cut.rfind(" ")
-    if space >= MIN_STEM // 2:       # a word break, but never one that leaves only a few characters
-        cut = cut[:space]
-    return cut.rstrip(" -.,(") or stem[:room]
+    from rstools.naming import cut_words
+    return cut_words(stem, room)     # at a word break, with no dangling 'vs' or part of a list
 
 
 def unique_stem(folder: str, stem: str, tails=(".xlsx",), taken=()) -> str:

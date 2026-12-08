@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QCheckBox, QColorD
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
+from rstools.naming import first_lower  # noqa: F401 - a label inside a sentence (other pages import it from here)
 from tpt_qt import theme
 
 
@@ -34,15 +35,6 @@ def keep(paths: Sequence[str]) -> None:
 
 
 FILE_BOX_MIN = 200                  # px: a file box is never squeezed narrower (the path must stay readable)
-
-
-def first_lower(text: str) -> str:
-    """A label inside a sentence: its first word lower case unless it is a name ('Attune XML' stays, 'Original
-    CWN' -> 'original CWN')."""
-    first, sep, rest = text.partition(" ")
-    if first.isupper() or first[:1].isdigit() or any(ch.isupper() for ch in first[1:]):
-        return text
-    return first[:1].lower() + first[1:] + sep + rest
 
 
 class FileBox(QWidget):

@@ -42,6 +42,14 @@ def test_names():
     assert naming.timetable_of(["14/12/2026", "13/12/2026", "19/05/2027"]) == "DEC26"
     assert naming.compare_name("19-11-2026 P1 vs P2.xlsx", "P3.xlsx").endswith(" P2 vs P3")
     assert len(naming.clip("x" * 500)) == naming.MAX_NAME
+    # K7/K8: names are cut at a word break, with no dangling 'vs' and no list cut part-way
+    assert naming.short_label("C:/x/SNGX Weekday Carriage Workings Proof Twelve Final.xlsx") == (
+        "SNGX Weekday Carriage Workings")
+    assert naming.cut_words("08-12-2026 SNGX SX Dec 26 Proof 3 vs Proof 5", 35) == "08-12-2026 SNGX SX Dec 26 Proof 3"
+    assert naming.cut_words("Station Working Book - Brighton platforms 1, 2, 3, 5", 49) == (
+        "Station Working Book - Brighton")
+    from rstools.stationbook import _plat_label
+    assert _plat_label({"1", "2", "3", "5", "7A"}) == "platforms 1-3, 5, 7A"
 
 
 def test_batch_pairing_and_run(tmp_path):

@@ -1026,9 +1026,17 @@ def _short(operator: str) -> str:
 
 
 def _plat_label(plats: Optional[Set[str]]) -> str:
+    """The platforms for the default file name, runs of numbers as ranges: 'platforms 1-3, 5, 7A'."""
     if not plats:
         return ""
+    if len(plats) == 1:
+        return f"platform {next(iter(plats))}"
     nums = sorted(int(p) for p in plats if p.isdecimal())
-    if nums and len(nums) == len(plats) and nums == list(range(nums[0], nums[-1] + 1)):
-        return f"platforms {nums[0]}-{nums[-1]}" if len(nums) > 1 else f"platform {nums[0]}"
-    return "platforms " + ", ".join(sorted(plats))
+    parts: List[str] = []
+    for n in nums:
+        if parts and parts[-1].split("-")[-1] == str(n - 1):
+            parts[-1] = parts[-1].split("-")[0] + f"-{n}"
+        else:
+            parts.append(str(n))
+    parts += sorted(p for p in plats if not p.isdecimal())
+    return "platforms " + ", ".join(parts)

@@ -52,6 +52,15 @@ def test_the_other_tasks_checks(tmp_path):
     assert stock_checks.station_book(book)[1] == [("Beta", "1-2"), ("Alpha", "")]
     assert stock_checks.station_book(Options(mode="station", original="a.vpt"))[0] == "Choose the Attune XML (.xml)."
     assert stock_checks.merge_files(Options(book_merge=' "a.vpt" ; b.xml ;')) == ["a.vpt", "b.xml"]
+    # K11: names keep their capitals inside a sentence ('Choose the cWN' once)
+    assert stock_checks.berthing(Options(mode="add_others"), ["", ""]) == "Choose the CWN or platform workings."
+    assert stock_checks.berthing(Options(mode="berth_make"), ["", "", "", ""]) == "Choose the Attune XML (LTP)."
+    # K12: the cards have no numbers
+    o = Options(mode="compare")
+    from cwn_compare.compare import CATEGORIES
+    for k, *_r in CATEGORIES:
+        o.categories[k] = {"cwn": False, "show_old": False, "report": False}
+    assert stock_checks.compare_options(o) == "Every change type is switched off. Tick some under Changes to include."
 
 
 def test_the_output_folder_is_offered_to_be_made_only_on_this_pc(tmp_path, monkeypatch):
