@@ -764,3 +764,12 @@ def test_one_update_download_at_a_time_even_from_a_new_window(window, qtbot, mon
     workers.wait()
     assert len(calls) == 1
     second.close()
+
+
+def test_saved_settings_on_the_track_map_offers_no_other_tools_save():
+    """H8: on the track map the menu offered 'Save Stock Tools settings as...' as if Stock Tools were shown."""
+    saved = {"0:a": {"tab": 0, "name": "a", "state": {}}}
+    items = menus.saved_menu(saved, None, ready=[0])
+    assert items[0].label == "This tool has no saved settings" and not items[0].enabled
+    assert not any(i.action == "saved_save" for i in items)
+    assert [i.label for i in items if i.children][0] == "Stock Tools"

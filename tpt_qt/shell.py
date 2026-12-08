@@ -268,7 +268,7 @@ class MainWindow(QMainWindow):
         return menus.settings_menu(self.opts.theme, self.opts.text_size)
 
     def saved_items(self) -> List[menus.Item]:
-        tab = TAB_OF.get(self.current_tool(), 0)
+        tab = TAB_OF.get(self.current_tool())          # (None on the track map: it has no saved settings)
         return menus.saved_menu(self.opts.saved, tab, [TAB_OF[k] for k in TAB_OF if self._has_state(k)])
 
     def outputs_items(self) -> List[menus.Item]:

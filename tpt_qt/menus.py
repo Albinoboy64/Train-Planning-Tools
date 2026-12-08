@@ -47,9 +47,10 @@ def settings_menu(theme: str, text_size: str) -> List[Item]:
     return items
 
 
-def saved_menu(saved: dict, tab: int, ready: Sequence[int] = (0,)) -> List[Item]:
+def saved_menu(saved: dict, tab: Optional[int], ready: Sequence[int] = (0,)) -> List[Item]:
     """Saved settings: the current tool's at the top (Load, Load and run, Replace, Rename..., Delete each), the other
-    tools' below; `ready`: the tools whose page is open (the others' settings can be renamed or deleted, not loaded)."""
+    tools' below; `ready`: the tools whose page is open (the others' settings can be renamed or deleted, not loaded).
+    tab None: a tool with no saved settings of its own (the track map), so every tool's are listed below."""
     from rstools import saved_settings as ss
 
     def one(key: str, name: str, ready: bool) -> Item:
@@ -57,11 +58,15 @@ def saved_menu(saved: dict, tab: int, ready: Sequence[int] = (0,)) -> List[Item]
                                     Item("Load and run", "saved_run", key, enabled=ready),
                                     Item("Replace with the current settings", "saved_replace", key, enabled=ready),
                                     Item("Rename...", "saved_rename", key), sep(), Item("Delete", "saved_delete", key)])
-    here_ready = tab in ready
-    items = [Item(f"Save {TAB_NAMES[tab]} settings as...", "saved_save", tab, enabled=here_ready), sep(),
-             Item(f"{TAB_NAMES[tab]} (shown now)", enabled=False)]
-    here = ss.listed(saved, tab)
-    items += [one(k, n, here_ready) for k, n in here] or [Item("No saved settings", enabled=False)]
+    items: List[Item] = []
+    if tab is None:
+        items.append(Item("This tool has no saved settings", enabled=False))
+    else:
+        here_ready = tab in ready
+        items += [Item(f"Save {TAB_NAMES[tab]} settings as...", "saved_save", tab, enabled=here_ready), sep(),
+                  Item(f"{TAB_NAMES[tab]} (shown now)", enabled=False)]
+        here = ss.listed(saved, tab)
+        items += [one(k, n, here_ready) for k, n in here] or [Item("No saved settings", enabled=False)]
     items.append(sep())
     for other, name in enumerate(TAB_NAMES):
         if other == tab:
