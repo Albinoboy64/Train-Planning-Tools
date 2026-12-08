@@ -799,3 +799,14 @@ def test_an_ampersand_in_a_menu_label_is_shown_and_keypad_enter_runs(window):
     window._fill(menu, [menus.Item("Rounds 1 & 2", "saved_load", "x")])
     assert menu.actions()[0].text() == "Rounds 1 && 2"
     assert any(sc.key() == QKeySequence("Ctrl+Enter") for sc in window.shortcuts)
+
+
+def test_f1_finds_its_section_with_a_search_left_in_the_guide(window, qtbot):
+    """H17: F1 with an earlier search still in the guide's box selected nothing."""
+    win = dialogs.guide_window(window, "Stock Tools")
+    win.search.setText("berthing chart")
+    dialogs.guide_window(window, "Timing Tools")
+    current = win.list.currentItem()
+    assert win.search.text() == "" and current is not None and current.data(0, Qt.ItemDataRole.UserRole)[0] == \
+        "Timing Tools"
+    win.close()

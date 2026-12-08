@@ -487,7 +487,9 @@ class GuideWindow(QDialog):
         return out
 
     def show_place(self, chapter: Optional[str], section: Optional[str] = None) -> None:
-        """Open at a chapter (and section)."""
+        """Open at a chapter (and section); a search left in the box is cleared first, as it may hide that section."""
+        if chapter and self.search.text():
+            self.search.clear()
         for item in self.items():
             c, s, _p = item.data(0, Qt.ItemDataRole.UserRole)
             if c == chapter and (s == section or section is None):
