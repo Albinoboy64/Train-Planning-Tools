@@ -1238,16 +1238,18 @@ def test_other_operators_from_network_rails_timetable_are_an_option(page, qtbot,
     here = page._routes[0].points[0].loc
     schedule.save_day([schedule.Plan("Y1", "6M23", "DB", calls=[
         schedule.Call(here, None, 3 * 3600, None), schedule.Call("ZZZZZZ", 3 * 3600 + 600, None, None)])], today)
+    said, set_text = [], page.status.setText                  # (every status line: a later one may follow at once)
+    page.status.setText = lambda text: (said.append(text), set_text(text))
     page._fill_others_menu()
     tick = next(a for a in page.others_menu.actions() if a.text().startswith("Use Network Rail's timetable"))
     assert tick.isCheckable() and not tick.isChecked() and not page._other_routes
     tick.setChecked(True)
     qtbot.waitUntil(lambda: bool(page._other_routes), timeout=30000)
     assert [(r.headcode, r.operator) for r in page._other_routes] == [("6M23", "DB")]
-    assert page.window_.opts.trackmap_others_national and "Network Rail's timetable: 1 train" in page.status.text()
+    assert page.window_.opts.trackmap_others_national and any("Network Rail's timetable: 1 train" in t for t in said)
     page.day.setCurrentIndex((today.weekday() + 1) % 7)       # another weekday: said, and nothing drawn
     page._day_picked()
-    qtbot.waitUntil(lambda: not page._other_routes and "kept for" in page.status.text(), timeout=30000)
+    qtbot.waitUntil(lambda: not page._other_routes and any("kept for" in t for t in said), timeout=30000)
     page._fill_others_menu()
     tick = next(a for a in page.others_menu.actions() if a.text().startswith("Use Network Rail's timetable"))
     assert tick.isChecked()
