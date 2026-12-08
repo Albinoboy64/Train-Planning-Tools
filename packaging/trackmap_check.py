@@ -223,14 +223,16 @@ def _movement(xmls: Sequence[str], vpts: Sequence[str], log) -> Dict[str, Any]:
     """How the trains of the first XML's first day (and the VPTs' trains, the same day) are drawn moving over every
     page they cross, every STEP seconds: legs between two timing points drawn on a page that follow the drawn track,
     that only a way turning back finds ('turn back') or that have no way ('straight'); and, at each moment, a train
-    running between two of its points drawn on the page but drawn nowhere ('hidden'), drawn more than CLOSE points
+    running between two of its points drawn on the page but drawn nowhere ('hidden': not while it is away towards a
+    place the page does not show, past the EDGE_TIME it is drawn running to or from the page's edge), drawn more
+    than CLOSE points
     from any track ('off line'), or drawn on top of another train ('overlap'). Counted page by page, so a change shows
     where it moved anything."""
     from rstools.trackmap import engine, otherops
     from rstools.trackmap.engine import overview
     from rstools.trackmap.pdfmap import load_map, stored_maps
     from rstools.trackmap.route import trains_on
-    from rstools.trackmap.running import Places, TrackGraph, _booked, locate, places_of
+    from rstools.trackmap.running import EDGE_TIME, Places, TrackGraph, _booked, locate, places_of
     from rstools.trackmap.spacing import separate
     if not xmls:
         return {}
@@ -271,8 +273,14 @@ def _movement(xmls: Sequence[str], vpts: Sequence[str], log) -> Dict[str, Any]:
                             count["turn back" if graph._search(a, b, far) else "straight"] += 1
                     for t in range(ta // STEP * STEP + STEP, tb, STEP):   # from its arrival at one to the next
                         w = r.where(t)
-                        if spots[w.index] is None and (w.state == "at" or spots[min(w.next, len(spots) - 1)] is None):
+                        here, ahead = spots[w.index], spots[min(w.next, len(spots) - 1)]
+                        if here is None and (w.state == "at" or ahead is None):
                             continue                    # (at, or between, places this page does not show)
+                        if (w.state != "at" and here is not None and ahead is None
+                                and t - r.points[w.index].time > EDGE_TIME):
+                            continue                    # (gone off the page towards a place it does not show)
+                        if w.state != "at" and here is None and r.points[w.next].first - t > EDGE_TIME:
+                            continue                    # (not back on the page yet)
                         run = locate(r, t, places)
                         count["frames"] += 1
                         if run is None:

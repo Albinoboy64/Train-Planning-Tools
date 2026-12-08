@@ -263,3 +263,20 @@ def test_a_roads_length_from_the_berthing_chart_when_the_tpr_has_none(tmp_path, 
     assert lengths.chart_cars("BOGNSID", "S1", table) == 16 and lengths.chart_cars("BOGNMR", "", table) == 12
     assert lengths.chart_cars("NOWHERE", "1", table) is None
     assert lengths._cars_of("8(16)") == 8 and lengths._cars_of("") is None and lengths._cars_of("120") is None
+
+
+def test_a_train_between_two_points_drawn_at_one_spot_stands_there_a_train_long():
+    """Sussex 44: Selhurst Depot's points are found by the station's name, so a train from Selhurst into the depot
+    has both ends at one spot. It is drawn standing there with its body along the track it came by, not as a
+    'moving' dot that the spacing cannot move (drawn over every other train waiting there)."""
+    from rstools.trackmap.route import Point, Route
+    from rstools.trackmap.running import Places, TrackGraph, locate
+    line = Track("running", [(20.0, 100.0), (700.0, 100.0)])
+    page = MapPage(0, 842, 595, "Sussex 44", [line], [Label("SELHURST", 300, 95, 9), Label("NORWOOD", 650, 95, 9)])
+    places = Places(page, TrackGraph(page), {}, {"SELHRST": "Selhurst", "SLHDTRB": "Selhurst"})
+    route = Route("5Y77XX", "", "", {0}, [Point("NRWDJN", "Norwood", 0, 0, ""),
+                                          Point("SELHRST", "Selhurst", 600, 660, ""),
+                                          Point("SLHDTRB", "Selhurst Depot Tennison Ro", 1800, 1800, "")])
+    run = locate(route, 1200, places)
+    assert run is not None and not run.moving
+    assert abs(run.front[0] - 300) < 3 and run.body[0][0] > run.front[0] + 20     # its body back towards Norwood

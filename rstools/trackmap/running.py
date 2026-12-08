@@ -1366,6 +1366,16 @@ class Places:
             self._cache[key] = self._find(loc, name, plat)
         return self._cache[key]
 
+    def _names_of(self, loc: str, name: str) -> List[str]:
+        """The names a timing point is looked for by on the page: the longer beginnings of its own name that go on
+        from its station's ('Selhurst Depot' of 'Selhurst Depot Tennison Ro', which the page labels apart from the
+        station: Sussex 44), then its station's name, then its own."""
+        parent = self.places.get(loc, "")
+        words = name.split()
+        longer = [" ".join(words[:k]) for k in range(len(words) - 1, 1, -1)]
+        longer = [n for n in longer if parent and len(n) > len(parent) and n.lower().startswith(parent.lower() + " ")]
+        return list(dict.fromkeys(x for x in (*longer, parent, name) if x))
+
     def _find(self, loc: str, name: str, plat: str) -> Optional[Point]:
         road = self.roads.get((loc, plat))
         if road is not None and road.pts:
@@ -1378,7 +1388,7 @@ class Places:
             return hit[2] if hit else spot
         here = self.page.codes.get(loc)
         if here is None:
-            for n in dict.fromkeys(x for x in (self.places.get(loc, ""), name) if x):
+            for n in self._names_of(loc, name):
                 here = anchor_of(self.page, n, [loc])
                 if here is not None:
                     break
@@ -1387,7 +1397,7 @@ class Places:
             if m:
                 anchors = [here]                     # the name its platforms are found by, then each other label
                 if loc not in self.page.codes:       # naming it ('Plat 1' at Crystal Palace is nearer the
-                    for n in dict.fromkeys(x for x in (self.places.get(loc, ""), name) if x):   # CRYSTAL PALACE
+                    for n in self._names_of(loc, name):   # CRYSTAL PALACE
                         anchors += [a for a in named_at(self.page, n) if a not in anchors]     # by the line than
                 for at in anchors:                   # the title the station is found by: Sussex 43)
                     lb = own_platforms(self.page.labels, at)
@@ -1412,7 +1422,7 @@ class Places:
         out = [first] if first is not None else []
         if first is not None and (not plat or self._by_parent(loc, name)) and (loc, plat) not in self.roads and (
                 loc not in self.page.codes):
-            for n in dict.fromkeys(x for x in (self.places.get(loc, ""), name) if x):
+            for n in self._names_of(loc, name):
                 here = anchor_of(self.page, n, [loc])
                 if here is None:
                     continue
@@ -1680,16 +1690,19 @@ def locate(route, t: float, places: Places, length: float = BODY, linger: int = 
 
     def xy(i: int) -> Optional[Point]:
         return spots[i]
+    def standing(index: int, here: Point) -> Running:
+        prev = next((j for j in range(index - 1, max(-1, index - 6), -1)
+                     if xy(j) is not None and xy(j) != here), None)
+        if prev is not None:
+            path = _pieces(places.graph.path(cast_point(xy(prev)), here, _booked(pts, prev, index)),
+                           places.graph)[-1]               # (on its own strip of the page)
+            return Running(here, _tail(path, _length(path), length), False, pts[index].name, pts[index].name)
+        return Running(here, [here, here], False, pts[index].name, pts[index].name)
     if w.state == "at":
         here = ends.get((w.index, "arr")) or ends.get((w.index, "dep")) or xy(w.index)   # (where it ran in to:
         if here is None:                                                                  # no jump as it stops)
             return None
-        prev = next((j for j in range(w.index - 1, max(-1, w.index - 6), -1) if xy(j) is not None), None)
-        if prev is not None:
-            path = _pieces(places.graph.path(cast_point(xy(prev)), here, _booked(pts, prev, w.index)),
-                           places.graph)[-1]               # (on its own strip of the page)
-            return Running(here, _tail(path, _length(path), length), False, pts[w.index].name, pts[w.index].name)
-        return Running(here, [here, here], False, pts[w.index].name, pts[w.index].name)
+        return standing(w.index, here)
     i0 = next((j for j in range(w.index, -1, -1) if xy(j) is not None), None)
     i1 = next((j for j in range(w.next, len(pts)) if xy(j) is not None), None)
     near0 = i0 is not None and w.index - i0 <= EDGE_POINTS
@@ -1720,6 +1733,8 @@ def locate(route, t: float, places: Places, length: float = BODY, linger: int = 
     if edge is None and i0 is not None and i1 is not None:
         t0, t1 = pts[i0].time, pts[i1].first        # between two of its timing points drawn here (or, where the
         way = places.graph.path(a, b, line)         # page shows no exit it leaves by, the way the tracks give)
+        if a == b and not away:                     # both drawn at one spot (a depot's points by its station's
+            return standing(i0, a)                  # name, Sussex 44): it waits there, a train long, not a dot
     else:
         assert edge is not None
         way, t0, t1 = edge
