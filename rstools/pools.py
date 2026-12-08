@@ -13,6 +13,12 @@ from contextlib import contextmanager, nullcontext
 
 _LIVE: "weakref.WeakSet" = weakref.WeakSet()
 _LOCK = threading.Lock()
+_CLOSING = threading.Event()                         # set once the window is closing: no new work is started
+
+
+def closing() -> bool:
+    """Whether the window is closing (stop_all ran): a helper ended then was ended on purpose, not by a fault."""
+    return _CLOSING.is_set()
 
 
 def stop_now(pool) -> None:
@@ -63,6 +69,7 @@ def tracked(pool):
 
 def stop_all() -> None:
     """End every pool still running (the window is closing)."""
+    _CLOSING.set()
     with _LOCK:
         pools = list(_LIVE)
     for pool in pools:

@@ -1308,3 +1308,36 @@ def test_an_xml_naming_an_encoding_that_does_not_exist_is_reported(tmp_path):
     for read in (read_plan, read_xml, find, parse_attune_xml):
         with pytest.raises(user_errors() + (AttuneError,)):
             read(str(path))
+
+
+def test_helpers_ended_by_the_window_closing_stop_the_read_rather_than_read_in_the_window(monkeypatch):
+    from concurrent.futures import Future
+    from concurrent.futures.process import BrokenProcessPool
+
+    from rstools import pools
+    from rstools.cancel import Cancelled
+    from rstools.timetable import engine
+
+    class Pool:
+        def __init__(self, *a, **k):
+            pass
+
+        def submit(self, fn, *args):
+            fut: Future = Future()
+            fut.set_exception(BrokenProcessPool("ended"))
+            return fut
+
+        def shutdown(self, *a, **k):
+            pass
+
+    read_here = []
+    monkeypatch.setattr(engine, "ProcessPoolExecutor", Pool)
+    monkeypatch.setattr(engine, "_workers", lambda paths, pdfs=False: 2)
+    monkeypatch.setattr(pools, "_CLOSING", __import__("threading").Event())
+    jobs = [(read_here.append, "a"), (read_here.append, "b")]
+    assert engine._read_jobs(jobs) == [None, None] and read_here == ["a", "b"]   # a helper that died: read here
+    read_here.clear()
+    pools._CLOSING.set()                                                          # the window is closing
+    with pytest.raises(Cancelled):
+        engine._read_jobs(jobs)
+    assert read_here == []

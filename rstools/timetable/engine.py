@@ -115,7 +115,7 @@ def _read_jobs(jobs: Sequence[tuple], each: Optional[Callable[[int], None]] = No
             pool.shutdown()                            # a reader that cannot go to a helper: read here
             pool = None
         if pool is not None:
-            from rstools.pools import stoppable
+            from rstools.pools import closing, stoppable
             with stoppable(pool):                      # Stop or closing the window ends the helpers at once
                 futures = [pool.submit(reader, p) for reader, p in jobs]
                 out = []
@@ -125,7 +125,11 @@ def _read_jobs(jobs: Sequence[tuple], each: Optional[Callable[[int], None]] = No
                         if each:
                             each(len(out))
                     except (OSError, RuntimeError, EOFError) as exc:
-                        if type(exc).__name__ == "BrokenProcessPool" or isinstance(exc, EOFError):
+                        broken = type(exc).__name__ == "BrokenProcessPool" or isinstance(exc, EOFError)
+                        if broken and closing():               # ended because the window is closing: stop too
+                            from rstools.cancel import Cancelled
+                            raise Cancelled() from None
+                        if broken:
                             out.append(reader(p))              # helper died: read this one here
                             if each:
                                 each(len(out))
