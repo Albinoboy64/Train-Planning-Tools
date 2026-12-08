@@ -7,6 +7,11 @@ Settings > Live data, rstools.livefeed.account):
   weekdays, Saturdays or Sundays between two dates; each with the RIDs of the days it ran.
 - serviceDetails: one RID's calls: location (CRS), gbtt_ptd / gbtt_pta (booked), actual_td / actual_ta and
   late_canc_reason.
+HSP's gateway gives up on a call after about 55 seconds (504, Gateway Timeout), and serviceMetrics takes longer the
+more runs it matches: a week of a busy line's whole day is too much. So serviceMetrics is asked a piece at a time
+(a few days and a few hours of departures), and a piece that still times out is split in two and asked again; the
+smaller size is then kept for the rest of the query. Just after a call times out HSP answers 503 for a while (it is
+still working on it), so a 503 is waited out.
 The licence lets the data be shared, but not resold as it is."""
 from __future__ import annotations
 
@@ -15,22 +20,28 @@ import json
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Iterable, List, Optional, Sequence, Tuple
+from typing import Callable, List, Optional, Sequence, Tuple
 
 from rstools import limits
 
 BASE = "https://api1.raildata.org.uk/1010-historical-service-performance-_hsp_1_1/"
 DAY_TYPES = {"WEEKDAY": "Weekdays", "SATURDAY": "Saturdays", "SUNDAY": "Sundays"}
 SOURCE = "Historical Service Performance (HSP), Rail Data Marketplace, from Darwin"
-CHUNK_DAYS = 28                     # dates asked for in one serviceMetrics call (HSP limits what one call returns)
-TRIES = 3                           # the service sometimes answers 502 / 503 / 504 for a moment: tried again
-WAIT = (2.0, 5.0)                   # seconds before each try again
-TIMEOUT = 60
+CHUNK_DAYS = 7                      # dates in one serviceMetrics call, at first
+CHUNK_MINUTES = 60                  # minutes of departures in one call, at first (a busy hour, a week: ~25 s)
+LEAST_MINUTES = 15                  # a piece is not split below one day and this many minutes
+TRIES = 5                           # the service answers 502 / 503 / 429 for a while when busy: tried again
+WAIT = (5.0, 10.0, 20.0, 30.0)      # seconds before each try again
+TIMEOUT = 75                        # (longer than the gateway's own 55 seconds, so its 504 is what ends a slow call)
 WORKERS = 4                         # serviceDetails calls at once
 
 
 class HspError(Exception):
     pass
+
+
+class _TooSlow(HspError):
+    """A call HSP's gateway gave up on (504) or that did not answer in time."""
 
 
 @dataclass
@@ -116,12 +127,18 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
                 raise HspError("The Rail Data Marketplace refused the key (error "
                                f"{code}). Check the HSP key in Settings > Live data, and that you are subscribed to "
                                "HSP.") from None
-            if code in (502, 503, 504, 429) and attempt + 1 < TRIES:
+            if code == 504:
+                raise _TooSlow("HSP took too long to answer (error 504). Ask for fewer days or a shorter time, "
+                               "or try again later.") from None
+            if code in (502, 503, 429) and attempt + 1 < TRIES:
                 time.sleep(WAIT[min(attempt, len(WAIT) - 1)])
                 continue
             raise HspError(f"HSP did not answer (error {code}). It is sometimes busy: try again in a few minutes."
                            ) from None
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except TimeoutError:
+            raise _TooSlow("HSP took too long to answer. Ask for fewer days or a shorter time, or try again "
+                           "later.") from None
+        except (urllib.error.URLError, OSError) as exc:
             if attempt + 1 < TRIES:
                 time.sleep(WAIT[min(attempt, len(WAIT) - 1)])
                 continue
@@ -139,25 +156,64 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
     return got
 
 
-def _chunks(d1: _dt.date, d2: _dt.date) -> Iterable[Tuple[_dt.date, _dt.date]]:
+def _mins(hhmm: str) -> int:
+    return int(hhmm[:2]) * 60 + int(hhmm[2:])
+
+
+def _hm(mins: int) -> str:
+    return f"{mins // 60:02d}{mins % 60:02d}"
+
+
+Piece = Tuple[_dt.date, _dt.date, int, int]          # first and last date, first and last minute of departures
+
+
+def _cut(piece: Piece, days: int, minutes: int) -> List[Piece]:
+    """A piece cut into pieces of at most `days` days and `minutes` minutes, in order."""
+    d1, d2, m1, m2 = piece
+    out: List[Piece] = []
     a = d1
     while a <= d2:
-        b = min(d2, a + _dt.timedelta(days=CHUNK_DAYS - 1))
-        yield a, b
+        b = min(d2, a + _dt.timedelta(days=days - 1))
+        t = m1
+        while t <= m2:
+            out.append((a, b, t, min(m2, t + minutes - 1)))
+            t += minutes
         a = b + _dt.timedelta(days=1)
+    return out
 
 
 def services(key: str, frm: str, to: str, t1: str, t2: str, d1: _dt.date, d2: _dt.date, days: str,
              tocs: Sequence[str] = (), opener: Optional[Callable] = None,
-             stop: Callable[[], bool] = lambda: False) -> List[Service]:
-    """Every train between the two stations in the times and dates asked, the days it ran merged across calls."""
+             stop: Callable[[], bool] = lambda: False,
+             progress: Callable[[int, int], None] = lambda n, of: None) -> List[Service]:
+    """Every train between the two stations in the times and dates asked, the days it ran merged across calls.
+    Asked a piece at a time (see the module's note); `progress(pieces done, pieces known)`."""
     found: dict = {}
-    for a, b in _chunks(d1, d2):
-        body: dict = {"from_loc": frm, "to_loc": to, "from_time": t1, "to_time": t2, "from_date": a.isoformat(),
-                "to_date": b.isoformat(), "days": days}
+    most_days, most_mins = CHUNK_DAYS, CHUNK_MINUTES
+    todo = _cut((d1, d2, _mins(t1), _mins(t2)), most_days, most_mins)
+    done = 0
+    progress(done, len(todo))
+    while todo:
+        a, b, m1, m2 = piece = todo.pop(0)
+        body: dict = {"from_loc": frm, "to_loc": to, "from_time": _hm(m1), "to_time": _hm(m2),
+                      "from_date": a.isoformat(), "to_date": b.isoformat(), "days": days}
         if tocs:
             body["toc_filter"] = list(tocs)
-        got = _post(key, "serviceMetrics", body, opener, stop)
+        try:
+            got = _post(key, "serviceMetrics", body, opener, stop)
+        except _TooSlow:
+            span_days, span_mins = (b - a).days + 1, m2 - m1 + 1
+            if span_mins > LEAST_MINUTES:                 # fewer minutes first, then fewer days
+                most_mins = min(most_mins, max(LEAST_MINUTES, (span_mins + 1) // 2))
+            elif span_days > 1:
+                most_days = min(most_days, (span_days + 1) // 2)
+            else:
+                raise
+            todo = _cut(piece, most_days, most_mins) + [p for q in todo for p in _cut(q, most_days, most_mins)]
+            progress(done, done + len(todo))
+            continue
+        done += 1
+        progress(done, done + len(todo))
         for s in got.get("Services") or []:
             attrs = s.get("serviceAttributesMetrics") if isinstance(s, dict) else None
             if not isinstance(attrs, dict):
