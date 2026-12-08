@@ -28,6 +28,12 @@ ALL_FROM = 4.0                       # ... and every other point (junctions, sid
 RGB = Tuple[int, int, int]
 
 
+def live_key(train) -> str:
+    """A real train's own key (rstools.livefeed.model.live_key; loaded only once Live has trains)."""
+    from rstools.livefeed.model import live_key as key
+    return key(train)
+
+
 def _seen_on(colour: str, dark: bool) -> str:
     """An operator's colour as drawn: on the dark map a dark one (Great Northern's navy) is lightened so it shows."""
     c = QColor(colour)
@@ -101,7 +107,7 @@ class NetworkView(QWidget):
         self.breaches: list = []                         # TPR breaches: (TIPLOC, how many, what) (tprcheck.on_map)
         self.day = 0                                     # the day shown (0 = Monday), for the possessions
         self.live: list = []                             # real trains now (rstools.livefeed.onmap.LiveSpot): Live
-        self.live_picked: Optional[str] = None           # the real train clicked (its headcode), in the panel
+        self.live_picked: Optional[str] = None           # the real train clicked (live_key), in the panel
         self.live_by_operator = False                    # real trains coloured by operator, not lateness (Show)
         self.live_show_plan = False                      # in Live, the plan's trains too, faint (Show)
         self.tails = True                                # moving trains' tails, where each has just been (Show)
@@ -770,7 +776,7 @@ class NetworkView(QWidget):
                 x, y = to((spot.x, spot.y))
                 if not seen(x, y):
                     continue
-                mine = chosen is not None and spot.train.headcode == chosen
+                mine = chosen is not None and live_key(spot.train) == chosen
                 if mine:
                     fill = _rgb(style.PICKED)
                 elif self.live_by_operator:
@@ -889,7 +895,7 @@ class NetworkView(QWidget):
         """The panel for the train picked: a real train's journey with its reported times, or a plan's train's."""
         from rstools.trackmap.engine import clock
         if self.live_picked is not None:
-            spot = next((s for s in self.live if s.train.headcode == self.live_picked), None)
+            spot = next((s for s in self.live if live_key(s.train) == self.live_picked), None)
             if spot is None:
                 return                                   # (not heard of for a while: the panel keeps what it had)
             from rstools.livefeed.onmap import journey, summary
@@ -1045,7 +1051,7 @@ class NetworkView(QWidget):
             self.container.setCursor(Qt.CursorShape.PointingHandCursor)
             got: Any = what[1]
             tr = got.train
-            self.card.show_at(("live", tr.headcode, int(tr.seen)),
+            self.card.show_at(("live", live_key(tr), int(tr.seen)),
                               live_card(got, self.net, lambda t: self.net.names.get(t, t), clock), x, y,
                               self.colours)
             return
@@ -1095,7 +1101,7 @@ class NetworkView(QWidget):
         what = self.what_at(x, y)
         if what is not None and what[0] == "live":       # a real train: its journey in the panel
             got: Any = what[1]
-            self.live_picked, self.picked = got.train.headcode, None
+            self.live_picked, self.picked = live_key(got.train), None
             self._show_panel()
             self._draw()
             return

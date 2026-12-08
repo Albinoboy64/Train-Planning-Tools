@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.26.0** - Live trains through each berth at line speed
+* **Timed by line speed**: a Live train between two train describer berths now runs at the line speeds Network Rail's Train Planning System (TPS, built in) gives along the way (an electric unit's where TPS has one), slowed as much as it was through the berth before, rather than at one steady speed. So it slows for a junction or a station and picks up again after it, and waits just before the next signal until it steps on, as before.
+
 **4.25.0** - Live without the lag
 * **Smoother Live**: the live trains are now placed in a helper thread, so the window only draws them; their updates wait while you drag or zoom the map and catch up as soon as it stops; and the network is drawn once a tick instead of twice.
 * **Fixed**: after quick zooms, two background maps could be painted at once from the same shapes, which could corrupt memory and end the app; they are now painted one at a time, the latest view next.

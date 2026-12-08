@@ -168,7 +168,7 @@ class LiveFeed(QObject):
         for tr in trains:
             if tr.uid and tr.uid in plans:
                 continue
-            key = tr.train_id or tr.headcode
+            key = tr.train_id or tr.key or tr.headcode
             uid = self._matches.get(key)
             if uid is None or uid not in plans:
                 plan = onmap.match_plan(tr, self._index, t, self._stanox_of)

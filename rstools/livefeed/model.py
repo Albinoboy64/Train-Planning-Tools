@@ -59,6 +59,9 @@ class LiveTrain:
     next_secs: float = 0.0          # ... and its running time there (seconds), from its last departure or pass
     off_route: bool = False         # TRUST last reported it at a place not in its timetable (diverted)
     direction: str = ""             # 'up' or 'down' (TRUST's automatic reports, or SMART's for its berth step)
+    key: str = ""                   # the train's own key while it is heard of ('1A23-7'): headcodes repeat across
+    #                                 Great Britain, so a headcode alone is not a train
+    region: str = ""                # the region it is in: Network Rail's STANOX area ('87'), '' not known
 
 
 @dataclass
@@ -83,6 +86,13 @@ NEAR_NOW = 2 * 3600                 # ... when a day on brings it this near (a m
 IGNORED_AREAS = {"Z1"}              # train describers that are tests (the Open Rail Data wiki)
 FAST_BY = 30 * 60                   # seconds: a movement's actual time this far past its message's queue time is fast
 MOST_HELD = 2_000_000                # TD messages held for the recording between saves (a minute is ~5,000)
+XY = Tuple[float, float]             # a place: metres east and north (British National Grid)
+HANDOVER_KM = 25.0                  # a train with the same headcode last this near, in the next region ...
+HANDOVER_AREA_KM = 50.0             # ... (or this near, where only the describer area it is in is known; or as far
+HANDOVER_SIDE_KM = 100.0            #      as this, the middles of two large areas side by side, when heard of this
+HANDOVER_SIDE_SECS = 5 * 60         #      recently: a train shown in both at once) ...
+HANDOVER_SECS = 15 * 60             # ... and heard of this recently, is the same train crossing into it
+FORGET_AFTER = 6 * 3600             # seconds: a train not heard of for this long is forgotten
 
 
 def _ms_exact(v) -> int:
@@ -128,6 +138,9 @@ class Reference:
         self.lines: Dict[Tuple[str, str, str], str] = {}                 # (area, from, to) -> line it is on there
         self.ways: Dict[Tuple[str, str, str], str] = {}                  # (area, from, to) -> 'up' or 'down'
         self.berths: Dict[Tuple[str, str], str] = {}                     # (area, berth) -> STANOX
+        self.regions: Dict[str, str] = {}                                # area -> its region (STANOX area)
+        self.spread: Dict[str, Tuple[str, ...]] = {}                    # area -> the STANOXes its berths are at
+        self._area_xy: Dict[str, Optional[XY]] = {}
         self.tiplocs: Dict[str, str] = {}                                # STANOX -> TIPLOC
         self.use_places = True                                           # ... else the shipped timing points'
         self._places: Optional[Dict[str, str]] = None
@@ -142,6 +155,18 @@ class Reference:
             from rstools.network.places import by_stanox
             self._places = by_stanox()
         return self._places.get(stanox, "")
+
+    def region_of(self, area: str) -> str:
+        """A train describer area's region: the STANOX area most of its berths are in (SMART), '' not known."""
+        return self.regions.get(area, "")
+
+    def area_xy(self, area: str) -> Optional[XY]:
+        """Where a train describer area is, roughly (the middle of its places in SMART), None not known."""
+        if area not in self._area_xy:
+            got = [xy for xy in (xy_of(self.tiploc(s)) for s in self.spread.get(area, ())) if xy is not None]
+            n = len(got)
+            self._area_xy[area] = (sum(x for x, _y in got) / n, sum(y for _x, y in got) / n) if n else None
+        return self._area_xy[area]
 
     @classmethod
     def read(cls, smart: Optional[str], corpus: Optional[str]) -> "Reference":
@@ -160,6 +185,17 @@ class Reference:
                     ref.ways[(area, a, b)] = way
                 if b:
                     ref.berths.setdefault((area, b), stanox)
+        counts: Dict[str, Dict[str, int]] = {}
+        for (area, _a, _b), (stanox, _p) in ref.steps.items():
+            if len(stanox) >= 2:
+                c = counts.setdefault(area, {})
+                c[stanox] = c.get(stanox, 0) + 1
+        for area, c in counts.items():
+            by_region: Dict[str, int] = {}
+            for stanox, n in c.items():
+                by_region[stanox[:2]] = by_region.get(stanox[:2], 0) + n
+            ref.regions[area] = max(sorted(by_region), key=lambda k: by_region[k])
+            ref.spread[area] = tuple(sorted(c))
         for row in _rows(corpus, "TIPLOCDATA"):
             stanox, tip = str(row.get("STANOX", "")).strip(), str(row.get("TIPLOC", "")).strip()
             if stanox and tip:
@@ -192,7 +228,10 @@ class LiveState:
 
     def __init__(self, ref: Optional[Reference] = None) -> None:
         self.ref = ref or Reference()
-        self.trains: Dict[str, LiveTrain] = {}
+        self.trains: Dict[str, LiveTrain] = {}             # the train's key -> the train
+        self._by_head: Dict[str, List[str]] = {}           # headcode -> the keys of the trains showing it
+        self._by_id: Dict[str, str] = {}                   # first TRUST train ID -> the train's key
+        self._made = 0                                     # keys given (each train its own)
         self.berths: Dict[Tuple[str, str], str] = {}       # (area, berth) -> headcode in it
         self.movements: List[Movement] = []                # TRUST reports not yet kept to disk
         self.uids: Dict[str, str] = {}                     # TRUST train ID -> timetable UID (activations)
@@ -286,7 +325,12 @@ class LiveState:
             if self.signalling is not None:
                 self.signalling.step(area, a, b, when)
         self.berths[(area, b)] = descr
-        t = self.trains.get(descr) or LiveTrain(descr, when)
+        step = self.ref.steps.get((area, a, b)) if kind == "CA" else None
+        stanox = step[0] if step else self.ref.berths.get((area, b), "")
+        tip = self.ref.tiploc(stanox)
+        region = self.ref.region_of(area)
+        t = self._find(descr, region, tip, area, when) or self._new(descr, when)
+        t.region = region or t.region
         if kind == "CA" and t.area == area and t.berth == a and t.stepped and when > t.stepped:
             t.step_secs, t.before = when - t.stepped, t.came_from      # (the step into a, and how long it stayed)
         else:
@@ -296,9 +340,6 @@ class LiveState:
             t.ended = 0.0
         t.seen, t.area, t.berth, t.event = when, area, b, "berth"
         t.came_from = a if kind == "CA" else ""
-        step = self.ref.steps.get((area, a, b)) if kind == "CA" else None
-        stanox = step[0] if step else self.ref.berths.get((area, b), "")
-        tip = self.ref.tiploc(stanox)
         if tip:
             if tip != t.tiploc:
                 t.line = t.platform = ""                # (what it had at the place before)
@@ -307,7 +348,75 @@ class LiveState:
                 t.platform = step[1] or t.platform
                 t.line = self.ref.lines.get((area, a, b), "") or t.line
                 t.direction = self.ref.ways.get((area, a, b), "") or t.direction
-        self.trains[descr] = t
+
+    # ------------------------------------------------------------------ which train a message is about
+    def _new(self, headcode: str, when: float) -> LiveTrain:
+        self._made += 1
+        t = LiveTrain(headcode, when, key=f"{headcode}-{self._made}")
+        self.trains[t.key] = t
+        self._by_head.setdefault(headcode, []).append(t.key)
+        return t
+
+    def _replace(self, old: LiveTrain, new: LiveTrain) -> LiveTrain:
+        """`new` in old's place (same key: another working of the headcode where the old one was)."""
+        new.key, new.region = old.key, old.region
+        self.trains[old.key] = new
+        return new
+
+    def _rehead(self, t: LiveTrain, headcode: str) -> None:
+        keys = self._by_head.get(t.headcode, [])
+        if t.key in keys:
+            keys.remove(t.key)
+            if not keys:
+                del self._by_head[t.headcode]
+        t.headcode = headcode
+        self._by_head.setdefault(headcode, []).append(t.key)
+
+    def _drop(self, t: LiveTrain) -> None:
+        self.trains.pop(t.key, None)
+        keys = self._by_head.get(t.headcode, [])
+        if t.key in keys:
+            keys.remove(t.key)
+            if not keys:
+                del self._by_head[t.headcode]
+
+    def _where(self, tip: str, area: str) -> Tuple[Optional[XY], bool]:
+        """Where a train is (its timing point's place, exact; else roughly, its describer area's)."""
+        xy = xy_of(tip)
+        return (xy, True) if xy is not None else (self.ref.area_xy(area) if area else None, False)
+
+    def _find(self, headcode: str, region: str, tip: str, area: str, when: float) -> Optional[LiveTrain]:
+        """The train showing this headcode that a message from `region` (at timing point `tip`, in describer area
+        `area`, each if known) is about: the one in that region; else one crossing into it from the next (last
+        heard of near there, lately); with the region not known, the one heard of last. None: a train not heard
+        of before."""
+        found = [self.trains[k] for k in self._by_head.get(headcode, ()) if k in self.trains]
+        if not found:
+            return None
+        if not region:
+            return max(found, key=lambda c: c.seen)
+        same = [c for c in found if c.region == region or not c.region]
+        if same:
+            return max(same, key=lambda c: (c.region == region, c.seen))
+        here, exact = self._where(tip, area)
+        near = []
+        for c in found:
+            if when - c.seen > HANDOVER_SECS:
+                continue
+            if tip and c.tiploc == tip:
+                near.append((0.0, c))
+                continue
+            there, both = self._where(c.tiploc, c.area)
+            if here is None or there is None:
+                continue
+            d = ((here[0] - there[0]) ** 2 + (here[1] - there[1]) ** 2) ** 0.5 / 1000
+            if exact and both:
+                ok = d <= HANDOVER_KM
+            else:
+                ok = d <= HANDOVER_AREA_KM or (d <= HANDOVER_SIDE_KM and when - c.seen <= HANDOVER_SIDE_SECS)
+            if ok:
+                near.append((d, c))
+        return min(near, key=lambda dc: dc[0])[1] if near else None
 
     def _summer_fix(self, kind: str, head: dict, body: dict) -> dict:
         """The message's body with the hour taken off its SUMMER_FAST times when it was sent in summer time and
@@ -328,21 +437,31 @@ class LiveState:
                 out[k] = str((v - 3600) * 1000)
         return out
 
-    def _train_of(self, train_id: str, when: Optional[float]) -> Optional[LiveTrain]:
-        """The train with this TRUST ID (by its headcode); a train before it with the same headcode (another
-        train ID) is forgotten, keeping only where it is in the train describer."""
+    def _train_of(self, train_id: str, when: Optional[float], stanox: str = "") -> Optional[LiveTrain]:
+        """The train with this TRUST ID: the one it is already linked to, else the train showing its headcode
+        where it is reported (`stanox`: its region and place; else the region it started in, the ID's first two
+        digits), else a new one. Another working of the headcode found there (another train ID) is forgotten,
+        keeping only where it is in the train describer."""
         if len(train_id) < 6:
             return None
         train_id = self.original.get(train_id, train_id)
+        key = self._by_id.get(train_id)
+        if key is not None and key in self.trains:
+            return self.trains[key]
         headcode = self.renamed.get(train_id) or train_id[2:6].upper()
-        t = self.trains.get(headcode)
+        when = float(when or time.time())
+        region = stanox[:2] if len(stanox) >= 2 else train_id[:2] if train_id[:2].isdecimal() else ""
+        t = self._find(headcode, region, self.ref.tiploc(stanox), "", when)
         if t is None:
-            t = LiveTrain(headcode, when or time.time())
+            t = self._new(headcode, when)
         elif t.train_id and t.train_id != train_id:
-            t = LiveTrain(headcode, t.seen, area=t.area, berth=t.berth, came_from=t.came_from, stepped=t.stepped,
-                          step_secs=t.step_secs, before=t.before, tiploc=t.tiploc, platform=t.platform, line=t.line)
+            self._by_id.pop(t.train_id, None)
+            t = self._replace(t, LiveTrain(headcode, t.seen, area=t.area, berth=t.berth, came_from=t.came_from,
+                                           stepped=t.stepped, step_secs=t.step_secs, before=t.before,
+                                           tiploc=t.tiploc, platform=t.platform, line=t.line))
+        t.region = t.region or region
         t.train_id = train_id
-        self.trains[headcode] = t
+        self._by_id[train_id] = t.key
         return t
 
     def _trust(self, head: dict, body: dict) -> None:
@@ -359,7 +478,8 @@ class LiveState:
             return
         if kind in ("0001", "0002"):                             # an activation (its timetable) or a cancellation
             when = _ms(body.get("creation_timestamp") or body.get("canx_timestamp"))
-            t = self._train_of(train_id, when)
+            where = str(body.get("loc_stanox") or body.get("sched_origin_stanox") or "").strip()
+            t = self._train_of(train_id, when, where)
             if t is None:
                 return
             if kind == "0001":
@@ -392,7 +512,7 @@ class LiveState:
         tip = self.ref.tiploc(stanox)
         event = {"ARRIVAL": "arrival", "DEPARTURE": "departure"}.get(str(body.get("event_type", "")).upper(), "pass")
         plat = str(body.get("platform", "")).strip()
-        t = self._train_of(train_id, actual)
+        t = self._train_of(train_id, actual, stanox)
         assert t is not None
         t.seen, t.late, t.event, t.stanox = actual, late, event, stanox
         t.uid = t.uid or self.uids.get(train_id, "")
@@ -438,13 +558,13 @@ class LiveState:
         new = revised[2:6].upper()
         if new == t.headcode:
             return
-        self.trains.pop(t.headcode, None)
-        seen = self.trains.get(new)
-        if seen is not None and not seen.train_id and seen.stepped > t.stepped:
-            t.area, t.berth, t.came_from, t.stepped = seen.area, seen.berth, seen.came_from, seen.stepped
-            t.step_secs, t.before, t.seen = seen.step_secs, seen.before, max(t.seen, seen.seen)
-        t.headcode = new
-        self.trains[new] = t
+        seen = self._find(new, t.region, t.tiploc, t.area, float(when or t.seen))
+        if seen is not None and seen is not t and not seen.train_id:
+            if seen.stepped > t.stepped:                 # (the describer already shows it as the new headcode)
+                t.area, t.berth, t.came_from, t.stepped = seen.area, seen.berth, seen.came_from, seen.stepped
+                t.step_secs, t.before, t.seen = seen.step_secs, seen.before, max(t.seen, seen.seen)
+            self._drop(seen)
+        self._rehead(t, new)
         self.original[revised] = first
         self.renamed[first] = new
         self.uids.setdefault(revised, t.uid)
@@ -453,7 +573,7 @@ class LiveState:
         """A reinstatement (0005: it runs again, from loc_stanox), a change of origin (0006: it starts at
         loc_stanox) or a change of location (0008: it calls at loc_stanox instead of original_loc_stanox)."""
         when = _ms(body.get("reinstatement_timestamp") or body.get("coo_timestamp") or body.get("event_timestamp"))
-        t = self._train_of(train_id, when)
+        t = self._train_of(train_id, when, str(body.get("loc_stanox", "")).strip())
         if t is None:
             return
         t.uid = t.uid or self.uids.get(train_id, "")
@@ -476,6 +596,10 @@ class LiveState:
             if len(self.actuals) > 2 * len(self.trains) + 100:      # (reports of trains long gone, let go)
                 live = {t.train_id for t in self.trains.values() if t.seen >= cut - 3 * STALE}
                 self.actuals = {k: v for k, v in self.actuals.items() if k in live}
+            gone = [t for t in self.trains.values() if t.seen < cut + STALE - FORGET_AFTER]
+            for t in gone:                                          # (trains long gone, forgotten)
+                self._drop(t)
+                self._by_id.pop(t.train_id, None)
             now = cut + STALE
             return [LiveTrain(**vars(t)) for t in self.trains.values()
                     if t.seen >= cut and not (t.ended and now - t.ended > ENDED_SHOWN)]
@@ -497,6 +621,26 @@ class LiveState:
         with self._lock:
             out, self.movements = self.movements, []
         return out
+
+
+def live_key(t: LiveTrain) -> str:
+    """What tells a real train from every other while it is heard of (its headcode alone may be shown by another
+    train elsewhere in Great Britain)."""
+    return t.key or t.headcode
+
+
+_PLACES: Dict[str, XY] = {}
+
+
+def xy_of(tiploc: str) -> Optional[XY]:
+    """A timing point's place (metres east and north): BPLAN's timing points, else NaPTAN's stations."""
+    if not tiploc:
+        return None
+    if not _PLACES:
+        from rstools.network import places, stations
+        _PLACES.update({tip: (st[1], st[2]) for tip, st in stations.load().items()})
+        _PLACES.update({tip: (p.east, p.north) for tip, p in places.load().items()})
+    return _PLACES.get(tiploc)
 
 
 def lateness_band(late: Optional[int]) -> int:

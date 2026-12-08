@@ -214,6 +214,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.0** - Live trains told apart by region
+* **Live**: headcodes repeat across Great Britain, and Live used to treat every train with the same headcode as one train, so a 2C12 in Scotland and a 2C12 in the south took each other's places and times. Each train is now kept apart by the region it is in (Network Rail's location areas, from the signalling areas' places in SMART), and Network Rail's train movement reports go to the train they are about by its train ID. A train crossing from one signalling area into the next, or shown by two areas at once at their boundary, stays one train. In a day of recorded feed about 4,200 headcodes turned out to be about 6,100 trains. Trains not heard of for six hours are let go, so Live no longer holds every train of the day in memory.
+
 **4.34.1** - Fixes from a full audit of 4.2.1 to 4.34.0
 * **Live**: the clock correction for train describer messages dated the wrong day is judged against this PC's clock, so a long gap in the feed (a PC asleep overnight) no longer leaves every train a day out. Signalling learning is no longer stalled for a day by one message with a wrong date. Trains running past midnight keep their timetable, and the new day's timetable is read at midnight while Live stays on. A refused Network Rail account is recognised, rather than tried again for ever, and after a dropped connection Live reconnects at once if it had been connected. Live's reference files, account file and feed messages are size-checked, and an account that could not be saved now says so.
 * **Network**: line speeds, gradients and signalling now cover short stretches through junctions and stations too (96% of the track, up from 90%). Hovering a train before the line speeds are read no longer pauses the window. Trains' routes along the rails can no longer reverse through a set of points. Each unit is shown with its own fleet (a three-unit 377 + 387 train showed the wrong classes), and seats count every unit.
@@ -264,9 +267,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Show on every map**: *Show* is now in sections (*Every map*, *Track diagram pages*, *Network*, *Live*), and the choices for every map are followed on the network too: headcodes, operators' colours, trains between stations, tails and the overview.
 * **More trains with their timetable**: a Live train whose start Live did not hear (it set off before Live was turned on) is now matched to Network Rail's timetable by its headcode, the time and where it was reported, so it runs along its route with its calls and lateness rather than sitting at its last report.
 * **Less waiting**: the network opens in about half a second instead of up to three; Network Rail's timetable for the day is read, and the railway's lines prepared, in helper threads; and Live's signals are worked out with the trains, away from the window.
-
-**4.26.0** - Live trains through each berth at line speed
-* **Timed by line speed**: a Live train between two train describer berths now runs at the line speeds Network Rail's Train Planning System (TPS, built in) gives along the way (an electric unit's where TPS has one), slowed as much as it was through the berth before, rather than at one steady speed. So it slows for a junction or a station and picks up again after it, and waits just before the next signal until it steps on, as before.
 
 ## Command line (optional)
 

@@ -942,6 +942,11 @@ def _ca(when: float, a: str, b: str, head: str = "1A23", area: str = "ZZ") -> by
                                    "descr": head}}]).encode()
 
 
+def _one(live, head: str):
+    (t,) = [t for t in live.trains.values() if t.headcode == head]
+    return t
+
+
 def test_a_td_time_a_day_out_is_judged_against_this_pcs_clock():
     """A TD message's wrong day is judged against this PC's clock, not the latest time heard: after a gap of more
     than a day, or one message dated a day ahead, the times after it are still right."""
@@ -950,16 +955,16 @@ def test_a_td_time_a_day_out_is_judged_against_this_pcs_clock():
     live.clock = lambda: now[0]
     live.recording = []
     live.take("TD_ALL_SIG_AREA", _ca(now[0] + 86400 + 5, "0101", "0103"))      # dated a day ahead: a day off
-    assert live.trains["1A23"].seen == now[0] + 5
+    assert _one(live, "1A23").seen == now[0] + 5
     live.take("TD_ALL_SIG_AREA", _ca(now[0] + 10, "0103", "0105"))             # (the next is right as it is)
-    assert live.trains["1A23"].seen == now[0] + 10
+    assert _one(live, "1A23").seen == now[0] + 10
     now[0] += 2 * 86400                                                        # two days without the feed
     live.take("TD_ALL_SIG_AREA", _ca(now[0], "0105", "0107"))
-    assert live.trains["1A23"].seen == now[0]
+    assert _one(live, "1A23").seen == now[0]
     live.take("TD_ALL_SIG_AREA", _ca(now[0] - 86400 + 30, "0107", "0109"))     # dated a day early: a day on
-    assert live.trains["1A23"].seen == now[0] + 30
+    assert _one(live, "1A23").seen == now[0] + 30
     live.take("TD_ALL_SIG_AREA", _ca(now[0] - 5 * 86400, "0109", "0111"))      # (old, not near now: as it is)
-    assert live.trains["1A23"].seen == now[0] - 5 * 86400
+    assert _one(live, "1A23").seen == now[0] - 5 * 86400
     first = live.take_recording()[0].split("\t")                               # (recorded at the corrected time)
     assert int(first[0]) == int((1765100000 + 5) * 1000)
 
@@ -1108,3 +1113,66 @@ def test_trains_running_past_midnight_carry_over_to_the_new_day(tmp_path):
     schedule.save_day([fresh], day, folder)
     assert schedule.load_day(day - dt.timedelta(days=1), folder) is not None
     assert schedule.load_day(day - dt.timedelta(days=2), folder) is None
+
+
+# ------------------------------------------------------------------------------------------- trains by region (4.35)
+def _two_regions(monkeypatch):
+    """Area AA in region 87 (TESTA), BB next to it in region 88 (TESTB, 10 km away), FF far off in region 12."""
+    ref = model.Reference()
+    ref.steps.update({("AA", "0001", "0002"): ("87001", "1"), ("BB", "0001", "0002"): ("88001", "1"),
+                      ("FF", "0001", "0002"): ("12001", "1")})
+    ref.regions.update({"AA": "87", "BB": "88", "FF": "12"})
+    ref.spread.update({"AA": ("87001",), "BB": ("88001",), "FF": ("12001",)})
+    ref.tiplocs.update({"87001": "TESTA", "88001": "TESTB", "12001": "TESTF"})
+    ref.use_places = False
+    monkeypatch.setattr(model, "_PLACES", {"TESTA": (500000.0, 100000.0), "TESTB": (510000.0, 100000.0),
+                                           "TESTF": (300000.0, 800000.0)})
+    return model.LiveState(ref)
+
+
+def test_two_trains_with_one_headcode_far_apart_stay_apart(monkeypatch):
+    """Headcodes repeat across Great Britain: 2C12 in the south and 2C12 in Scotland are two trains, each with its
+    own place, and TRUST's reports go to the right one by train ID (its first two digits: where it started)."""
+    live = _two_regions(monkeypatch)
+    live.take("TD_ALL_SIG_AREA", _ca(1765100000, "0001", "0002", "2C12", "AA"))
+    live.take("TD_ALL_SIG_AREA", _ca(1765100001, "0001", "0002", "2C12", "FF"))
+    both = sorted(live.now(at=1765100002), key=lambda t: t.tiploc)
+    assert [t.tiploc for t in both] == ["TESTA", "TESTF"] and len({t.key for t in both}) == 2
+    _trust_to(live, "0003", train_id="122C12MZ07", loc_stanox="12001", actual_timestamp="1765100010000",
+              planned_timestamp="1765099890000", event_type="DEPARTURE",
+              timetable_variation="2", variation_status="LATE")
+    _trust_to(live, "0003", train_id="872C12MX07", loc_stanox="87001", actual_timestamp="1765100011000",
+              planned_timestamp="1765100011000", event_type="DEPARTURE",
+              timetable_variation="0", variation_status="ON TIME")
+    got = {t.tiploc: t for t in live.now(at=1765100020)}
+    assert set(got) == {"TESTA", "TESTF"}
+    assert (got["TESTF"].train_id, got["TESTF"].late) == ("122C12MZ07", 2)
+    assert (got["TESTA"].train_id, got["TESTA"].late) == ("872C12MX07", 0)
+    _trust_to(live, "0002", train_id="122C12MZ07", canx_type="ON CALL", canx_timestamp="1765100030000")
+    got = {t.tiploc: t for t in live.now(at=1765100040)}
+    assert got["TESTF"].cancelled and not got["TESTA"].cancelled          # (one cancelled, not the other)
+
+
+def test_a_train_crossing_into_the_next_region_stays_one_train(monkeypatch):
+    """A train stepping from one area into the next region's (10 km on) is the same train, its TRUST link kept."""
+    live = _two_regions(monkeypatch)
+    live.take("TD_ALL_SIG_AREA", _ca(1765100000, "0001", "0002", "2C12", "AA"))
+    _trust_to(live, "0003", train_id="872C12MX07", loc_stanox="87001", actual_timestamp="1765100005000",
+              planned_timestamp="1765099945000", event_type="DEPARTURE",
+              timetable_variation="1", variation_status="LATE")
+    live.take("TD_ALL_SIG_AREA", _ca(1765100300, "0001", "0002", "2C12", "BB"))
+    (t,) = live.now(at=1765100301)
+    assert (t.tiploc, t.region, t.train_id, t.late) == ("TESTB", "88", "872C12MX07", 1)
+    _trust_to(live, "0003", train_id="872C12MX07", loc_stanox="88001", actual_timestamp="1765100310000",
+              planned_timestamp="1765100190000", event_type="ARRIVAL",
+              timetable_variation="2", variation_status="LATE")
+    (t,) = live.now(at=1765100320)
+    assert t.late == 2 and len(live.trains) == 1
+
+
+def test_a_train_long_gone_from_the_next_region_is_not_taken_for_a_new_one(monkeypatch):
+    """The same headcode in the next region an hour later is another train."""
+    live = _two_regions(monkeypatch)
+    live.take("TD_ALL_SIG_AREA", _ca(1765100000, "0001", "0002", "2C12", "AA"))
+    live.take("TD_ALL_SIG_AREA", _ca(1765103600, "0001", "0002", "2C12", "BB"))
+    assert len(live.trains) == 2
