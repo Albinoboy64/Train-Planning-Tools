@@ -188,3 +188,54 @@ def test_the_section4_check_gives_the_same_file_as_its_engine(tab, qtbot, tmp_pa
     _run(tab, qtbot)
     run_check(x, [], direct_out, output_stem(""), "xlsx")
     assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
+
+
+def test_file_dialogs_start_in_the_files_folder_and_name_what_they_take(tab, monkeypatch, tmp_path):
+    """Browse opens in the folder of the file the box holds (the associations boxes too), a box that takes several
+    files says so in its dialog's title and in its empty text (the user run's T11 and T14)."""
+    from PySide6.QtWidgets import QFileDialog
+    asked = []
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames",
+                        staticmethod(lambda parent, title, start, filters: asked.append((title, start)) or ([], "")))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName",
+                        staticmethod(lambda parent, title, start, filters: asked.append((title, start)) or ("", "")))
+    one, two = tmp_path / "pdfs", tmp_path / "trackers"
+    one.mkdir()
+    two.mkdir()
+    (one / "old.pdf").write_text("x")
+    (two / "tracker.xlsx").write_text("x")
+    tab.set_mode("s4docs")
+    assert tab.cmp_boxes["a"].edit.placeholderText() == "Drop files here"
+    tab.cmp_boxes["a"].set_text(str(one / "old.pdf"))
+    tab.cmp_boxes["a"].browse.click()
+    assert asked[-1] == ("Choose the original Section 4 PDFs", str(one))
+    tab.set_mode("tprcheck")
+    assert tab.cmp_boxes["a"].edit.placeholderText() == "Drop a file here"
+    tab.set_mode(choices.ASSOC)
+    tab.as_boxes["base"].set_text(str(two / "tracker.xlsx"))
+    tab.as_boxes["base"].browse.click()
+    assert asked[-1] == ("Choose the associations tracker", str(two))
+
+
+def test_the_tpr_check_logs_its_warnings_and_says_what_it_found(tab, qtbot, monkeypatch, tmp_path):
+    """The result's 'warnings - see the log' are in the log, and the result says what the check found, not
+    'differences' (the user run's T2 and T3)."""
+    import rstools.timetable.engine as engine
+    from rstools.timetable import tprcheck as T
+    b = T.Breach("Headway", 0, "Alpha to Beta", ("AAA", "BBB"), "1A02XX", "1A00XX", 240, 5.0, 4.0, "rule", "TPR")
+    monkeypatch.setattr(engine, "compare_files",
+                        lambda *a, **k: T.TPRResult([b], [], ["SO1 X - Y"], [], 2, 0, ["'k.pdf' read badly."]))
+    xml, pdf = tmp_path / "plan.xml", tmp_path / "route.pdf"
+    xml.write_text("x")
+    pdf.write_text("x")
+    tab.set_mode("tprcheck")
+    tab.cmp_boxes["a"].set_text(str(xml))
+    tab.cmp_boxes["b"].set_text(str(pdf))
+    tab.out_dir.setText(str(tmp_path))
+    _run(tab, qtbot)
+    log = tab.log.toPlainText()
+    assert "WARNING: 'k.pdf' read badly." in log
+    assert "WARNING: 1 headway is at places not in the XML, so it was not checked" in log
+    shown = tab.action_bar.result.text.text()
+    assert "1 headway closer than the rules." in shown and "2 warnings - see the log." in shown
+    assert "differences" not in shown

@@ -27,8 +27,8 @@ from . import s4lines as S4L
 from .s4lines import line_codes, verdict as line_verdict
 from .prints import PrintError
 from .s4remarks import EXEMPT as R_EXEMPT
-from .pdfgrid import (cluster, find_furniture, line_text, lines_of, rect_from_visual, rect_to_visual, segments,
-                      text_in, text_runs, to_visual)
+from .pdfgrid import (cluster, find_furniture, line_text, lines_of, not_a_pdf, rect_from_visual, rect_to_visual,
+                      segments, text_in, text_runs, to_visual)
 
 DAY_CODES = {"m": 0, "mo": 0, "mon": 0, "t": 1, "tu": 1, "tue": 1, "tues": 1, "w": 2, "we": 2, "wed": 2,
              "th": 3, "thu": 3, "thur": 3, "thurs": 3, "f": 4, "fr": 4, "fri": 4, "s": 5, "sa": 5, "sat": 5,
@@ -239,7 +239,7 @@ def _read_pdf(path: str, st: Statement):
     try:
         pdf = pdfium.PdfDocument(path)
     except Exception as exc:
-        raise Section4Error(f"'{os.path.basename(path)}' could not be opened as a PDF ({exc}).")
+        raise Section4Error(not_a_pdf(path)) from exc
     try:
         limits.check_pages(len(pdf), path)
     except limits.TooLargeError as exc:
@@ -992,7 +992,7 @@ _num_key = natural_key
 
 def run_check(xml: str, pdfs: Sequence[str], out_dir: str, name: str = "", fmt: str = "xlsx",
               progress=lambda f, m: None, log=lambda m: None, vpt: str = "", others: Sequence[str] = ()):
-    """Read the XML and the Section 4 PDF(s) - or, with no PDFs, the Section 4 rule set in use (Settings >
+    """Read the XML and the Section 4 PDFs - or, with no PDFs, the Section 4 rule set in use (Settings >
     Rules) - check, and save the report. `vpt`: a VPT of the same timetable, for the running lines;
     `others`: other operators' VPTs or Attune Single Train Report (F3) prints, whose trains are checked
     too. Returns (path, result, statement, plan start)."""
@@ -1001,19 +1001,19 @@ def run_check(xml: str, pdfs: Sequence[str], out_dir: str, name: str = "", fmt: 
     from rstools.fsutil import output_folder
     out_dir = output_folder(out_dir)       # a folder on this PC (blank or a network path: Downloads)
     if pdfs:
-        progress(0.05, "Reading the Section 4 PDF(s)...")
+        progress(0.05, "Reading the Section 4 PDFs...")
         statement = read_statement(pdfs, log)
     else:
         info = rules.active_set_info()
         stored = rules.load_set() if info else None
         if info is None or stored is None:
-            raise Section4Error("Choose the Section 4 PDF(s), or add a Section 4 rule set in Settings > "
+            raise Section4Error("Choose the Section 4 PDFs, or add a Section 4 rule set in Settings > "
                                 f"Rules.\n\nThe latest rules can be downloaded from {rules.RULES_URL}")
         statement = stored
-        log(f"Section 4 rule set in use: {info['name']} ({plural(len(statement.possessions), 'possession row')})")
+        log(f"Section 4 rule set in use: {info['name']}, {plural(len(statement.possessions), 'possession row')}")
     if not statement.possessions:
         raise Section4Error("No Section 4 possessions were found. Use Network Rail's Engineering Access Statement "
-                            f"Section 4 (Standard Possession Opportunities) PDF(s), from {rules.RULES_URL}")
+                            f"Section 4 (Standard Possession Opportunities) PDFs, from {rules.RULES_URL}")
     progress(0.4, "Reading the Attune XML...")
     log(f"Reading {os.path.basename(xml)}")
     try:

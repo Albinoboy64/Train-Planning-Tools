@@ -356,10 +356,12 @@ def _pdf_lines(path: str) -> List[List[str]]:
     except limits.TooLargeError as exc:
         raise PrintError(str(exc))
     except Exception as exc:
-        raise PrintError(f"'{os.path.basename(path)}' could not be read as a PDF ({exc}).")
+        from .pdfgrid import not_a_pdf
+        raise PrintError(not_a_pdf(path)) from exc
     if pages and not any(line.strip() for p in pages for line in p):
-        raise PrintError(f"'{os.path.basename(path)}' has no text to read (it may be a scanned image). "
-                         "Save the print from the planning system as a PDF or Word file instead.")
+        raise PrintError(f"'{os.path.basename(path)}' has no text that could be read as a train print: it may be a "
+                         "scanned image or another kind of PDF. Save the print from the planning system as a PDF or "
+                         "Word file and choose that.")
     return pages
 
 

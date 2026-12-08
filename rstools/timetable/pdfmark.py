@@ -89,6 +89,9 @@ def highlight_pdfs(cmp: DocComparison, out_dir: str, log: Callable[[str], None] 
     from rstools.fsutil import atomic_new_path, unique_stem
     old, new, lost = marks_by_file(cmp)
     out: List[str] = []
+    if not lost and not any(old.values()) and not any(new.values()):
+        log("No PDFs to highlight: nothing changed.")          # (once, not once for each PDF as well)
+        return out
     for label, files, marks in (("original", cmp.first, old), ("updated", cmp.second, new)):
         for src in files:
             pages = marks.get(src)
@@ -108,7 +111,7 @@ def highlight_pdfs(cmp: DocComparison, out_dir: str, log: Callable[[str], None] 
             out.append(dest)
     if lost:
         log(f"{plural(lost, 'change')} could not be placed in a PDF (rule sets saved without the PDFs, or text the "
-            "reader could not locate): they are in the Excel report only.")
+            "reader could not locate): they are in the report only.")
     if not out and not lost:
         log("No PDFs to highlight: nothing changed.")
     return out

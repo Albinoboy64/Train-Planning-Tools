@@ -13,6 +13,13 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 Line = Tuple[float, float, float]           # (position, start, end)
 
 
+def not_a_pdf(path: str) -> str:
+    """The message for a file PDFium or pypdf could not open, in plain words (their own say 'Data format error')."""
+    import os
+    return (f"'{os.path.basename(path)}' could not be opened as a PDF: it may be damaged, password-protected or not "
+            "a PDF. Save or print it to a new PDF and try again.")
+
+
 def text_in(tp, x0: float, y0: float, x1: float, y1: float) -> str:
     """The text inside a box on the page, on one line."""
     try:
