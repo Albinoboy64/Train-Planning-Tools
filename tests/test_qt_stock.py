@@ -370,3 +370,36 @@ def test_run_pressed_twice_while_batch_folders_are_paired_pairs_once(tab, tmp_pa
     assert len(started) == 1 and not tab.run_bar.run.isEnabled()
     tab._batch_paired(tab.collect(), ([], [], []), "")          # no pairs: the Run button is back
     assert tab.run_bar.run.isEnabled() and not tab._pairing
+
+
+def test_load_and_run_with_chosen_days_runs_once_the_days_are_read(tab, qtbot, tmp_path, monkeypatch):
+    """K4: the 'Reading which days...' step cleared the wait, so a Load and run with chosen days never ran."""
+    import test_compare as tc
+    a, b = str(tmp_path / "a.xlsx"), str(tmp_path / "b.xlsx")
+    tc.make(a, tc.BTN_ORIG, tc.VIC_ORIG)
+    tc.make(b, *tc._upd_rows())
+    tab.set_mode("compare")
+    tab.orig.set_text(a)
+    tab.upd.set_text(b)
+    state = tab.get_state()
+    state["days"] = [0]
+    ran: list = []
+    monkeypatch.setattr(tab, "run", lambda: ran.append(sorted(int(k) for k in tab.days.chosen())))
+    tab.set_state(state)
+    tab.run_when_ready(state)
+    qtbot.waitUntil(lambda: bool(ran), timeout=10000)
+    assert ran == [[0]]
+
+
+def test_a_new_round_reads_the_earlier_rounds_when_the_file_is_typed_or_chosen(tab, qtbot, tmp_path):
+    """K5: the earlier rounds were read only on a drop or a task change, not when the box was typed in or Browse
+    filled it; and the colour and the file name ran together ('(Yellow,SNGX')."""
+    import test_compare as tc
+    from cwn_compare.engine import run as compare_run
+    a, b = str(tmp_path / "a.xlsx"), str(tmp_path / "b.xlsx")
+    tc.make(a, tc.BTN_ORIG, tc.VIC_ORIG)
+    tc.make(b, *tc._upd_rows())
+    prev = compare_run(Options(original=a, updated=b, output_dir=str(tmp_path), output_name="round1"))["cwn"]
+    tab.set_mode("cumulative")
+    tab.orig.set_text(prev)
+    qtbot.waitUntil(lambda: tab.prev_info.text().startswith("Previous rounds: Round 1 (Yellow, "), timeout=10000)

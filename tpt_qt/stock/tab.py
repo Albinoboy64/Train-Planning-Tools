@@ -21,7 +21,7 @@ from cwn_compare.options import Options
 from cwn_compare.stock_specs import (BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, DAY_MODES, REPORT_FORMATS, STOCK_GROUPS)
 from rstools import run_texts
 from tpt_qt import APP_TITLE, workers
-from tpt_qt.widgets import card as _card, note as _small
+from tpt_qt.widgets import card as _card, first_lower, note as _small
 from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns,
                             folder_ready, keep, open_files, open_folder, open_many, open_when_done_tick, page_header)
 
@@ -113,6 +113,8 @@ class StockTab(QWidget):
         self.upd = self._file_box("Updated CWN", "cwn", self._choose_cwn(False))
         self.orig.dropped.connect(lambda p: self.take_files(p, self.orig))
         self.upd.dropped.connect(lambda p: self.take_files(p, self.upd))
+        self.orig.changed.connect(lambda _t: self._later("prev", 400, self._read_prev_info)
+                                  if self.mode() == "cumulative" else None)
         grid.addWidget(self.orig_lbl, 0, 0)
         grid.addWidget(self.orig, 0, 1)
         grid.addWidget(self.upd_lbl, 1, 0)
@@ -149,7 +151,7 @@ class StockTab(QWidget):
             boxes, row_widgets = [], []
             for i, (label, kind) in enumerate(rows):
                 choose = (open_many("Choose other operators' files", OTHER_FILTER) if kind == "other" else
-                          open_files("Choose the " + label.rstrip(":").replace(" (optional)", ""),
+                          open_files("Choose the " + first_lower(label.rstrip(":").replace(" (optional)", "")),
                                      XML_FILTER if kind == "xml" else CHART_FILTER))
                 box = self._file_box(label, f"berth_{kind}", choose, multi=kind == "other")
                 box.dropped.connect(lambda p, b=box: self.take_files(p, b))
@@ -253,7 +255,7 @@ class StockTab(QWidget):
         self.out_types: Dict[str, QRadioButton] = {}
         for key, text, tip in (("full", "Full CWN with changes highlighted and noted",
                                 "Changes are highlighted, with the previous values struck through and change notes "
-                                "beside them (as set under '3. Changes to include'); cancelled trains are put back, "
+                                "beside them (as set under Changes to include); cancelled trains are put back, "
                                 "struck through."),
                                ("highlight", "Full CWN with new or changed items highlighted only",
                                 "The updated CWN as it is, with anything new or changed highlighted. The original "
@@ -738,7 +740,7 @@ class StockTab(QWidget):
         if not paths:
             self._show_days(set(), "Days can be picked once both CWNs are chosen (all days are checked until then).")
             return
-        self._show_days(set(), "Reading which days the CWNs cover...")
+        self._show_days(set(), "Reading which days the CWNs cover...", reading=True)
         workers.start(lambda: stock_jobs.cwn_days(paths, dict(self.cwn_days), token, self.q))
 
     def _days_read(self, token, found) -> None:
@@ -748,7 +750,9 @@ class StockTab(QWidget):
         self.cwn_days.update(readings)
         self._show_days(days, note)
 
-    def _show_days(self, days: set, note: str) -> None:
+    def _show_days(self, days: set, note: str, reading: bool = False) -> None:
+        """The days to offer. While they are being read (reading) a Load and run waits on; once known, it runs
+        (with no days found too: the run's own checks then say what is wrong)."""
         self.available_days = set(days)
         pending = self._pending_days if days else None
         self.days.set_enabled_keys({str(i) for i in days})
@@ -756,10 +760,10 @@ class StockTab(QWidget):
         for b in self.day_picks:
             b.setEnabled(bool(days))
         self.day_note.setText(note)
-        if not days:
-            self._run_when_days_known = False
+        if reading:
             return
-        self._pending_days = None
+        if days:
+            self._pending_days = None
         if self._run_when_days_known:
             self._run_when_days_known = False
             QTimer.singleShot(100, self.run)
@@ -771,6 +775,8 @@ class StockTab(QWidget):
         return stock_state.chosen_days(self.available_days, {int(k) for k in self.days.chosen()})
 
     def _read_prev_info(self) -> None:
+        if self.mode() != "cumulative":
+            return
         path = self.orig.text().strip().strip('"')
         if not path or not os.path.exists(path):
             self.prev_info.setText("Choose a comparison CWN made earlier by this app.")

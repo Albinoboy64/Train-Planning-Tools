@@ -197,7 +197,8 @@ def previous_rounds(path: str, token: int, q) -> None:
             rs = meta.get("rounds", [])
             cols = [r["colour"] for r in rs]
             msg = "Previous rounds: " + "; ".join(
-                f"Round {r['round']} ({colour_name(r['colour'])},{r.get('updated', '')})" for r in rs)
+                f"Round {r['round']} (" + ", ".join(x for x in (colour_name(r['colour']), r.get('updated', '')) if x)
+                + ")" for r in rs)
         q.put(("previnfo", token, msg, cols))
     except Exception as exc:
         q.put(("previnfo", token, f"This file could not be read: {exc}", []))
