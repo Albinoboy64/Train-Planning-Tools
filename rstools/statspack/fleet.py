@@ -165,8 +165,25 @@ _OLD_VALUES = {("171/8", "Unit Length (metres)"): "94.48",
                ("3 377Q", "Power Type"): "D", ("4 377Q", "Power Type"): "D", ("5 377Q", "Power Type"): "D",
                ("4 377DQ", "Power Type"): "D"}
 # classes earlier versions shipped but are no longer wanted: dropped while the user's row is still exactly
-# as shipped, kept if the user edited it
-_RETIRED = {"701/5": dict(zip(COLUMNS, ("701/5", "", "Unknown", "5", "0", "275", "360", "635", "27", "0", "")))}
+# as one version shipped it, kept if the user edited it. 377/1 (4.35.16-17): GTR diagrams them as 377/4s
+_RETIRED: Dict[str, List[Dict[str, str]]] = {
+    "701/5": [dict(zip(COLUMNS, ("701/5", "", "Unknown", "5", "0", "275", "360", "635", "27", "0", "")))],
+    "377/1": [dict(zip(COLUMNS, ("377/1", "SNGX", "EMU", "4", "20", "223", "145", "368", units, "0", "80.77",
+                                 "Southern"))) for units in ("", "64")]}
+
+# fleets GTR does not diagram on their own: a unit of one is shown everywhere as the fleet it is diagrammed as
+# (the owner, 2026-12-08). A 377/1 has a 377/4's seats and standing room, so no figure changes.
+DIAGRAMMED_AS = {"377/1": "377/4"}
+
+
+def diagrammed_as(fleet_name: str) -> str:
+    """The fleet a unit of `fleet_name` is diagrammed as: '377/1' -> '377/4'; any other fleet as it is."""
+    return DIAGRAMMED_AS.get(fleet_name.strip().upper(), fleet_name)
+
+
+def formation_diagrammed(formation: str) -> str:
+    """A formation as written ('377/1+377/4', '377/1 + 377/3') with each unit's fleet as it is diagrammed."""
+    return re.sub(r"[^+\s]+", lambda m: diagrammed_as(m.group()), formation)
 
 
 # classes withdrawn from service: every row of the class (its units and its 'nQ' rows) is removed from a user's
@@ -193,8 +210,8 @@ def _done_withdrawn(path: str) -> List[str]:
 
 
 def _is_retired(row: Dict[str, str], hdr: List[str]) -> bool:
-    shipped = _RETIRED.get(row.get("Class Name", ""))
-    return shipped is not None and all(str(row.get(c, "")).strip() == v for c, v in shipped.items() if c in hdr)
+    return any(all(str(row.get(c, "")).strip() == v for c, v in shipped.items() if c in hdr)
+               for shipped in _RETIRED.get(row.get("Class Name", ""), []))
 
 
 def _upgrade(path: str):

@@ -83,6 +83,13 @@ def test_read_keeps_gtr_and_the_last_message_sent():
     assert [r.date for r in book.runs("1A02", 1)] == [TUE]
 
 
+def test_a_377_1_is_read_as_the_377_4_it_is_diagrammed_as():
+    with tempfile.TemporaryDirectory() as d:
+        book = C.read_file(write_archive(os.path.join(d, "a.log.gz"),
+                                         [message("1A02", MON1, "05:40", [("377101", "377/1", 4)])]))
+    assert [(u.number, u.fleet) for r in book.runs("1A02", 0) for u in r.units] == [("377101", "377/4")]
+
+
 def test_a_later_file_replaces_a_train_and_a_file_is_read_once():
     with tempfile.TemporaryDirectory() as d:
         one = write_archive(os.path.join(d, "a.log.gz"), LINES[:1])

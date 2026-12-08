@@ -27,6 +27,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from .fleet import diagrammed_as
+
 SOURCE = "Passenger Train Allocation and Consist archive (OpenTrainTimes, Rail Data Marketplace)"
 OPERATOR_RU = "9988"            # GTR's code as the responsible railway undertaking in the feed
 TOLERANCE = 120                 # seconds: a train's booked start may differ this much from the plan's and still match
@@ -127,7 +129,7 @@ def _message(xml: bytes, name: str) -> Optional[Tuple[str, Ran]]:
         except ValueError:
             pos = 0
         cars = len(group.findall(f"{NS}Vehicle")) if group is not None else 0
-        units.append((pos, Unit(number, _text(group, f"{NS}FleetId"), cars,
+        units.append((pos, Unit(number, diagrammed_as(_text(group, f"{NS}FleetId")), cars,
                                 begin if begin is not None else 0, end if end is not None else 2 * DAY_SECONDS,
                                 _text(alloc, f"{NS}DiagramNo"))))
     if len(code) != 4 or origin is None or not units:

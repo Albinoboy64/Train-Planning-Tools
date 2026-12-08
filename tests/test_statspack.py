@@ -706,13 +706,12 @@ def test_attune_day_masks():
 def test_dec26_seats_become_gtr_s_booked_capacities_unless_the_user_changed_them():
     """4.35.12: the built-in seats are GTR's booked capacities (the P08 loading counts). A user's copy still
     holding the DEC26 figures takes them, all four of a class together; a class with any figure of the user's
-    keeps every one; 377/1, new, is added."""
+    keeps every one."""
     import csv
     from rstools.statspack import fleet as F
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "fleet.csv")
         _h, rows = F._read_csv(F.DEFAULT_CSV)
-        rows = [r for r in rows if r["Class Name"] != "377/1"]
         for r in rows:
             if r["Class Name"] in ("387/2", "700/0", "377/6"):
                 r.update(zip(F._SEAT_COLS, F._OLD_SEATS[r["Class Name"]]))
@@ -721,17 +720,27 @@ def test_dec26_seats_become_gtr_s_booked_capacities_unless_the_user_changed_them
         F._write(path, rows)
         F._upgrade(path)
         got = {r["Class Name"]: r for r in csv.DictReader(Path(path).read_text(encoding="utf-8-sig").splitlines())}
-        seats = {c: [got[c][k] for k in F._SEAT_COLS] for c in ("387/2", "700/0", "377/6", "377/1")}
+        seats = {c: [got[c][k] for k in F._SEAT_COLS] for c in ("387/2", "700/0", "377/6")}
         assert seats == {"387/2": ["22", "203", "141", "344"], "700/0": ["26", "403", "575", "978"],
-                         "377/6": ["36", "262", "170", "429"], "377/1": ["20", "223", "145", "368"]}
-        assert got["377/1"]["Units Available"] == "64"
-        # a copy made by 4.35.16, with 377/1's units left blank, has them filled in
-        _h, rows = F._read_csv(F.DEFAULT_CSV)
-        next(r for r in rows if r["Class Name"] == "377/1")["Units Available"] = ""
-        F._write(path, rows)
-        F._upgrade(path)
-        got = {r["Class Name"]: r for r in csv.DictReader(Path(path).read_text(encoding="utf-8-sig").splitlines())}
-        assert got["377/1"]["Units Available"] == "64"
+                         "377/6": ["36", "262", "170", "429"]}
+
+
+def test_377_1_rows_4_35_16_and_17_shipped_are_dropped_unless_edited():
+    """GTR diagrams 377/1s as 377/4s, so the 377/1 row 4.35.16 (units blank) and 4.35.17 (64 units) shipped is
+    dropped from a user's copy while it is as shipped; a row the user changed stays."""
+    import csv
+    from rstools.statspack import fleet as F
+    assert F.formation_diagrammed("377/1+377/4") == "377/4+377/4" and F.diagrammed_as("377/3") == "377/3"
+    assert F.FleetTable.load(F.DEFAULT_CSV).get("377/1") is None
+    for units, kept in (("", False), ("64", False), ("60", True)):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "fleet.csv")
+            _h, rows = F._read_csv(F.DEFAULT_CSV)
+            rows.append(dict(F._RETIRED["377/1"][0], **{"Units Available": units}))
+            F._write(path, rows)
+            F._upgrade(path)
+            names = [r["Class Name"] for r in csv.DictReader(Path(path).read_text(encoding="utf-8-sig").splitlines())]
+            assert ("377/1" in names) is kept, units
 
 
 def test_379_seats_replace_old_placeholders_only(monkeypatch):
@@ -775,7 +784,7 @@ def test_retired_701_5_removed_unless_edited():
     import csv
     from rstools.statspack import fleet as F
     assert F.FleetTable._read(F.DEFAULT_CSV).get("701/5") is None
-    shipped = dict(F._RETIRED["701/5"])
+    shipped = dict(F._RETIRED["701/5"][0])
     for units, expect_kept in (("27", False), ("30", True)):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "fleet.csv")

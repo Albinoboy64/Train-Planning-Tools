@@ -63,6 +63,15 @@ def test_read_adds_portions_and_keeps_the_day_of_the_week():
     assert book.names["GTW"] == "Gatwick Airport"
 
 
+def test_377_1s_are_read_as_the_377_4s_they_are_diagrammed_as():
+    """GTR diagrams its 377/1s as 377/4s (the owner, 4.35.18), so a counted 377/1 never shows in an output."""
+    rows = [row("1A02", MON1, "GTW", "Gatwick Airport", "05:52", 80, "377/1+377/4"),
+            row("1A02", MON2, "GTW", "Gatwick Airport", "05:52", 90, "377/1 + 377/3")]
+    with tempfile.TemporaryDirectory() as d:
+        book = L.read_file(write_book(os.path.join(d, "P08.xlsx"), rows))
+    assert sorted(c.formation for _s, c in book.at("1A02", 0, "GTW")) == ["377/4 + 377/3", "377/4+377/4"]
+
+
 def test_train_load_matches_time_stops_and_formation():
     with tempfile.TemporaryDirectory() as d:
         book = L.read_file(write_book(os.path.join(d, "P08.xlsx")))

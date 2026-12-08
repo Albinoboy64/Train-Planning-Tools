@@ -29,6 +29,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from .fleet import formation_diagrammed
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CRS_FILE = os.path.join(HERE, "crs.json.gz")
 ATTRIBUTION = ("Station codes (CRS to TIPLOC): Network Rail CORPUS. Contains information of Network Rail "
@@ -227,7 +229,7 @@ def read_file(path: str, book: Optional[Loadings] = None, cancel: Callable[[], N
                                         f"'{limits.label('LOADINGS_MAX_ROWS')}' in Settings > File limits.")
                 date = day.date()
                 cap = sum(_int(r[i]) or 0 for i in i_caps)
-                form = str(r[i_form] or "").strip()
+                form = formation_diagrammed(str(r[i_form] or "").strip())     # (377/1s as 377/4s)
                 raw[(code, date, crs, secs)].append((secs, Count(date, load, form, cap)))
                 if crs not in book.names and i_name is not None:
                     station = str(r[i_name] or "").strip()
