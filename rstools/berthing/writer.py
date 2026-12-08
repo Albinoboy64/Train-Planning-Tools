@@ -411,7 +411,10 @@ def _siding(ws, r: int, label: str, capacity: str, side_note: str):
     a.font = _font(10, True)
     a.fill = _fill(SIDING_FILL)
     a.alignment = Alignment(vertical="center")
-    b = ws.cell(r, 2, fix_text(capacity or side_note) or None)
+    shown = fix_text(capacity or side_note) or None
+    if capacity and str(capacity).strip().isdecimal():
+        shown = int(str(capacity).strip())          # (a capacity as the number it is; "12 (8 car)" stays text)
+    b = ws.cell(r, 2, shown)
     b.font = _font(10, True, "" if capacity else NOTE_COLOUR)
     b.fill = _fill(SIDING_FILL)
     b.alignment = Alignment(horizontal="center" if capacity else "left", vertical="center")
@@ -494,10 +497,10 @@ def _depot(ws, sheet: DepotSheet):
 
 
 def _print(ws):
-    ws.page_setup.orientation = "landscape"
-    ws.page_setup.paperSize = ws.PAPERSIZE_A4
-    ws.sheet_properties.pageSetUpPr.fitToPage = True
-    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    """The shared page set-up (rstools.timetable.xlstyle.print_setup: A3 for a wide chart, page numbers), with the
+    chart's own gridlines and narrower margins."""
+    from rstools.timetable.xlstyle import print_setup
+    print_setup(ws, 0, gridlines=ws.sheet_view.showGridLines is not False, key_cols=2)
     ws.page_margins.left = ws.page_margins.right = 0.4
     ws.page_margins.top = ws.page_margins.bottom = 0.5
 

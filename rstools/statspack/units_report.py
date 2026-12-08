@@ -30,6 +30,12 @@ class Report:
     note: str = ""              # one line under the title explaining the figures
 
 
+def _at(minutes: int):
+    """A time of day as the pack's other times are kept: a real time in Excel (past 24:00 after midnight)."""
+    from .stats import Clock
+    return Clock(minutes * 60)
+
+
 def _hm(minutes: int) -> str:
     from rstools.clock import hhmm
     return hhmm(minutes, ":")
@@ -227,8 +233,8 @@ def depot_reports(per_day: Dict[int, List[DayDiagram]], depots: Depots, names: D
             counts[d][kind] += 1
             if kind in ("Return", "Swap"):
                 pairs[(a, b)] += 1
-            rows.append([DAYS[d], x.key, x.fleet, kind, names.get(x.start_loc, x.start_loc), _hm(x.start_min),
-                         a or "-", names.get(x.end_loc, x.end_loc), _hm(x.end_min), b or "-"])
+            rows.append([DAYS[d], x.key, x.fleet, kind, names.get(x.start_loc, x.start_loc), _at(x.start_min),
+                         a or "-", names.get(x.end_loc, x.end_loc), _at(x.end_min), b or "-"])
     order = {k: i for i, k in enumerate(MOVE_TYPES)}
     # returns and swaps first, then depot departures / arrivals, diagrams away from any depot last
     rows.sort(key=lambda r: (r[3] == "Away from depot", DAYS.index(r[0]), order[r[3]], r[2], r[1]))
@@ -379,7 +385,7 @@ def attach_possible(units: List[UnitWeek], per_day: Dict[int, List[DayDiagram]],
             found = opportunities(u, act, places)
             u.could[act] = [f"{names.get(loc, loc)} {DAYS[x.day]} {_hm(a)}-{_hm(b)}" for x, loc, a, b, _n, _s in found]
             for x, loc, a, b, length, need in found:
-                rows.append([first.label, DAYS[x.day], x.key, x.fleet, act, names.get(loc, loc), _hm(a), _hm(b),
+                rows.append([first.label, DAYS[x.day], x.key, x.fleet, act, names.get(loc, loc), _at(a), _at(b),
                              length, "-" if need is None else need, "Yes" if over[act] else "No"])
     rows.sort(key=lambda r: (r[10] != "Yes", r[3], r[0], DAYS.index(r[1]), r[6]))
     return [Report("Possible Washes, CETs, Fuel", "Places where a WASH, CET or FUEL could be added",

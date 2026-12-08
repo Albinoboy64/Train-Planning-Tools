@@ -599,9 +599,11 @@ def _to_table(name: str, rows: Dict[int, Dict[int, object]]) -> Table:
     side = None
     if name == "Service Miles":
         c0 = 11 + (1 if has_day else 0)
-        vals = rows.get(first_body, {})
-        if vals.get(c0) is not None:
-            side = [vals.get(c0), vals.get(c0 + 1)]
+        for at in (first_body - 1, first_body):   # beside the headings (4.35.9 on), or the first row (before)
+            vals = rows.get(at, {})
+            if isinstance(vals.get(c0), (int, float)):
+                side = [vals.get(c0), vals.get(c0 + 1)]
+                break
     return Table(name, out, key_cols=KEYS.get(name, 1) + (1 if has_day else 0), side=side, has_day=has_day)
 
 

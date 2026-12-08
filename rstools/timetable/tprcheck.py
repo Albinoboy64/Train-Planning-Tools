@@ -504,8 +504,11 @@ def write_report(path: str, res: TPRResult, clock: Callable[[int], str]) -> str:
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
     secs = report_sections(res, clock)
     wb = new_workbook()
+    widths = {"Summary": [52, 14], "Headways": [10, 30, 10, 10, 8, 11, 11, 30, 20],
+              "Running times to check": [10, 30, 10, 8, 11, 11, 24, 20], "Not checked": [20, 80]}
     for sec, title in zip(secs, ("Summary", "Headways", "Running times to check", "Not checked")):
-        add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in sec.rows],
-                  [16] + [22] * (len(sec.headers) - 1), formats={2: "#,##0"} if title == "Summary" else None)
+        add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in sec.rows], widths[title],
+                  formats={2: "#,##0"} if title == "Summary" else None,
+                  heading=sec.title if title == "Summary" else "", note=sec.note)
     save(wb, path, secs[0].title, secs)
     return path

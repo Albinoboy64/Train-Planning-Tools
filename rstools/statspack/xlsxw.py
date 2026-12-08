@@ -213,6 +213,8 @@ class SheetWriter:
         self.freeze_row = 0                   # rows above and including this one stay in view (0: none)
         self.filter_ref = ""                  # 'A3:H40': an Excel filter on the heading row
         self.orientation = "landscape"        # printed across the page (the tabs are wide), fitted to its width
+        self.key_cols = 1                     # columns printed again on each page of a tab too wide for one
+        self.wide = False                     # (set by xml(): printed several pages across)
 
     def measure(self):
         """From the next row on, record the longest value shown in each column (for its width)."""
@@ -295,13 +297,20 @@ class SheetWriter:
                  f'topLeftCell="A{self.freeze_row + 1}" activePane="bottomLeft" state="frozen"/></sheetView>'
                  '</sheetViews>') if self.freeze_row else ""
         auto = f'<autoFilter ref="{self.filter_ref}"/>' if self.filter_ref else ""
+        from rstools.timetable.xlstyle import A3_WIDE, A4_WIDE
+        across = sum((b - a + 1) * w for a, b, w in cols)
+        paper = 9 if across <= A4_WIDE else 8                          # A4, or A3 for a wide tab
+        fit = across <= A3_WIDE                                        # one page wide; else 60%, pages across
+        page = (f'<pageSetup paperSize="{paper}" fitToWidth="1" fitToHeight="0" orientation="{self.orientation}"/>'
+                if fit else f'<pageSetup paperSize="{paper}" scale="60" orientation="{self.orientation}"/>')
+        self.wide = not fit
         return ignore_text_numbers(
                 f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="{MAIN}">'
-                f'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' + views
+                f'<sheetPr><pageSetUpPr fitToPage="{1 if fit else 0}"/></sheetPr>' + views
                 + (f"<cols>{col_xml}</cols>" if cols else "")
                 + f'<sheetData>{"".join(self.rows)}</sheetData>{auto}{merge_xml}'
                 f'<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
-                f'<pageSetup paperSize="9" fitToWidth="1" fitToHeight="0" orientation="{self.orientation}"/>'
+                + page + '<headerFooter><oddFooter>&amp;L&amp;A&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter>'
                 '</worksheet>')
 
 
@@ -311,6 +320,7 @@ class Workbook:
         self.styles = Styles()
         self.sheets: List[Tuple[str, str]] = []
         self.print_rows: Dict[int, int] = {}      # sheet index -> heading rows repeated on every printed page
+        self.print_cols: Dict[int, int] = {}      # sheet index -> key columns repeated on every page across
 
     def new_sheet(self) -> SheetWriter:
         return SheetWriter(self.sst, self.styles)
@@ -318,9 +328,12 @@ class Workbook:
     def add(self, name: str, writer: SheetWriter, cols, merges):
         from rstools.fsutil import sheet_title
         name = sheet_title(name, [n for n, _x in self.sheets])
+        body = writer.xml(cols, merges)
         if writer.freeze_row:
             self.print_rows[len(self.sheets)] = writer.freeze_row
-        self.sheets.append((name, writer.xml(cols, merges)))
+        if writer.wide:
+            self.print_cols[len(self.sheets)] = writer.key_cols
+        self.sheets.append((name, body))
 
     def save(self, path: str):
         """Write the workbook (parts compressed on all cores; replaced only once complete)."""
@@ -328,13 +341,15 @@ class Workbook:
 
     def _print_titles(self) -> str:
         """The heading rows of each tab printed at the top of every page."""
-        if not self.print_rows:
+        if not self.print_rows and not self.print_cols:
             return ""
+        from openpyxl.utils import get_column_letter
         names = []
-        for i, rows in sorted(self.print_rows.items()):
-            sheet = self.sheets[i][0].replace("'", "''")
-            names.append(f'<definedName name="_xlnm.Print_Titles" localSheetId="{i}">'
-                         f"{escape(chr(39) + sheet + chr(39))}!$1:${rows}</definedName>")
+        for i in sorted(set(self.print_rows) | set(self.print_cols)):
+            sheet = escape(chr(39) + self.sheets[i][0].replace("'", "''") + chr(39))
+            parts = [f"{sheet}!$A:${get_column_letter(self.print_cols[i])}"] if i in self.print_cols else []
+            parts += [f"{sheet}!$1:${self.print_rows[i]}"] if i in self.print_rows else []
+            names.append(f'<definedName name="_xlnm.Print_Titles" localSheetId="{i}">{",".join(parts)}</definedName>')
         return f"<definedNames>{''.join(names)}</definedNames>"
 
     def _parts(self) -> List[Tuple[str, bytes]]:
@@ -401,13 +416,18 @@ def render_table(wb: Workbook, sheet_name: str, title: str, table: Table,
         labels = [a for a, _b in spec["text"] if a] + ["Created (version)", str(table.rows[0].cells[0])]
         wb.add(sheet_name, sw, fit_columns(cols, [max(len(x) for x in labels)], [13.0]), merges)
         return
-    sw.row([(1, title, st.xf(spec["title"][0][2]))])
+    side_spec = spec.get("side") if table.side is not None else None
+    title_row = [(1, title, st.xf(spec["title"][0][2]))]
+    if side_spec:                                 # the totals beside the table, above its filter (rows hidden by
+        title_row += [(c + shift, v, st.xf(s_)) for c, v, s_ in side_spec["header"]]     # it never hide them)
+    sw.row(title_row)
     for i, hdr in enumerate(spec["header"]):
         cells = [(c + shift, v, st.xf(s)) for c, v, s in hdr]
         if shift:
             cells = [(1, "Day" if i == len(spec["header"]) - 1 else None, st.xf(hdr[0][2]))] + cells
-        if table.side and i == 0:
-            cells += [(c + shift, v, st.xf(s)) for c, v, s in spec["side"]["header"]]
+        if side_spec and i == 0:
+            cells += [(c + shift, v, st.xf(side_spec["values"][k]))
+                      for (c, v), k in zip(enumerate(table.side or [None, None], start=11), ("11", "12"))]
         sw.row(cells)
     all_rows = list(table.rows) + list(extra_rows)
     sw.freeze_row = sw.r                          # the title and headings stay in view and print on every page
@@ -434,17 +454,11 @@ def render_table(wb: Workbook, sheet_name: str, title: str, table: Table,
             else:
                 s_ = xfs[ci]
             cells.append((ci + 1, v, s_))
-        if table.side and ri == 0:
-            for (c, v), s in zip(enumerate(table.side, start=11), ("11", "12")):
-                cells.append((c + shift, v, st.xf(spec["side"]["values"][s])))
         sw.row(cells)
-    if table.side and not all_rows:
-        sw.row([(11 + shift, table.side[0], st.xf(spec["side"]["values"]["11"])),
-                (12 + shift, table.side[1], st.xf(spec["side"]["values"]["12"]))])
     body = len(all_rows)
     while body and all_rows[body - 1].kind == "total":     # totals stay at the bottom when the rows are sorted
         body -= 1
-    if body and width and not table.side:
+    if body and width:
         sw.filter_ref = f"A{sw.freeze_row}:{col_letter(width)}{sw.freeze_row + body}"
     widths = [sw.widths.get(ci + 1, 0) for ci in range(width)]
     for hdr in spec["header"]:                 # a heading word is never broken across lines

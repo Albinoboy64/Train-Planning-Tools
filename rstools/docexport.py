@@ -79,6 +79,7 @@ def split_wide(sec: Section, max_cols: int = MAX_COLS) -> List[Section]:
 # Word (.docx) - written directly (WordprocessingML)
 # --------------------------------------------------------------------------- #
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 _STYLES = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:styles xmlns:w="{W}">'
            '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>'
            '<w:sz w:val="16"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0"/></w:pPr>'
@@ -151,7 +152,8 @@ def _docx_table(sec: Section) -> str:
 def write_docx(path: str, title: str, sections: Sequence[Section]):
     from .zipw import Deflated
     doc = Deflated()                    # compressed section by section: never the whole document in memory
-    doc.write(f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="{W}"><w:body>')
+    doc.write(f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="{W}" '
+              f'xmlns:r="{R}"><w:body>')
     doc.write(_para(title, "Title") + _para(f"Created {_dt.datetime.now():%d/%m/%Y %H:%M} by {APP_NAME}", "Note"))
     for sec in sections:
         for part in split_wide(sec):
@@ -160,7 +162,8 @@ def write_docx(path: str, title: str, sections: Sequence[Section]):
                 doc.write(_para(part.note, "Note"))
             if part.headers:
                 doc.write(_docx_table(part))
-    doc.write('<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>'
+    doc.write('<w:sectPr><w:footerReference w:type="default" r:id="rId2"/>'
+              '<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>'
               '<w:pgMar w:top="567" w:right="567" w:bottom="567" w:left="567" w:header="284" w:footer="284" '
               'w:gutter="0"/></w:sectPr></w:body></w:document>')
     rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -172,16 +175,33 @@ def write_docx(path: str, title: str, sections: Sequence[Section]):
                                  'package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
                                  f'<Override PartName="/word/document.xml" ContentType="{main}.document.main+xml"/>'
                                  f'<Override PartName="/word/styles.xml" ContentType="{main}.styles+xml"/>'
+                                 f'<Override PartName="/word/footer1.xml" ContentType="{main}.footer+xml"/>'
                                  '</Types>').encode()),
         ("_rels/.rels", (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="{pkg}/'
                          f'relationships"><Relationship Id="rId1" Type="{rel}/officeDocument" '
                          'Target="word/document.xml"/></Relationships>').encode()),
         ("word/_rels/document.xml.rels", (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships '
                                           f'xmlns="{pkg}/relationships"><Relationship Id="rId1" Type="{rel}/styles" '
-                                          'Target="styles.xml"/></Relationships>').encode()),
+                                          'Target="styles.xml"/><Relationship Id="rId2" '
+                                          f'Type="{rel}/footer" Target="footer1.xml"/></Relationships>').encode()),
         ("word/document.xml", doc.close()),
         ("word/styles.xml", _STYLES.encode("utf-8")),
+        ("word/footer1.xml", _docx_footer(title).encode("utf-8")),
     ])
+
+
+def _docx_footer(title: str) -> str:
+    """The page foot: the document's title on the left, Page N of M on the right (Word's own page fields)."""
+    def field(code: str) -> str:
+        return (f'<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {code} '
+                '</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r>'
+                '<w:r><w:fldChar w:fldCharType="end"/></w:r>')
+    small = '<w:rPr><w:sz w:val="14"/><w:color w:val="7F7F7F"/></w:rPr>'
+    return (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:ftr xmlns:w="{W}"><w:p><w:pPr>'
+            '<w:tabs><w:tab w:val="right" w:pos="15704"/></w:tabs></w:pPr>'
+            f'<w:r>{small}<w:t xml:space="preserve">{escape(_BAD_XML.sub("", str(title)))}</w:t></w:r>'
+            f'<w:r>{small}<w:tab/><w:t xml:space="preserve">Page </w:t></w:r>{field("PAGE")}'
+            f'<w:r>{small}<w:t xml:space="preserve"> of </w:t></w:r>{field("NUMPAGES")}</w:p></w:ftr>')
 
 
 # --------------------------------------------------------------------------- #
@@ -211,7 +231,9 @@ def write_pdf(path: str, title: str, sections: Sequence[Section]):
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(colors.HexColor("#7F7F7F"))
         canvas.drawString(margin, 6 * mm, title)
-        canvas.drawRightString(page[0] - margin, 6 * mm, f"Page {doc.page}")
+        canvas.drawRightString(page[0] - margin - _TOTAL_W, 6 * mm, f"Page {doc.page} of ")
+        canvas.translate(page[0] - margin - _TOTAL_W, 6 * mm)
+        canvas.doForm("pages")                  # (the page count, written once all pages are made)
         canvas.restoreState()
 
     story = [Paragraph(escape(title), h_title), Paragraph(escape(stamp), note)]
@@ -232,7 +254,26 @@ def write_pdf(path: str, title: str, sections: Sequence[Section]):
     with atomic_new_path(path) as tmp:          # saved in full first; never written over an existing file
         SimpleDocTemplate(tmp, pagesize=page, leftMargin=margin, rightMargin=margin, topMargin=margin,
                           bottomMargin=12 * mm, title=title, author=APP_NAME).build(
-            story, onFirstPage=footer, onLaterPages=footer)
+            story, onFirstPage=footer, onLaterPages=footer, canvasmaker=_counted_canvas())
+
+
+_TOTAL_W = 18                           # points kept at the page foot for the page count
+
+
+def _counted_canvas():
+    """reportlab's canvas, which writes the page count (the form each page's foot shows) as it saves."""
+    from reportlab.lib import colors
+    from reportlab.pdfgen.canvas import Canvas
+
+    class Counted(Canvas):
+        def save(self):
+            self.beginForm("pages")
+            self.setFont("Helvetica", 7)
+            self.setFillColor(colors.HexColor("#7F7F7F"))
+            self.drawRightString(_TOTAL_W, 0, str(self.getPageNumber() - 1))
+            self.endForm()
+            super().save()
+    return Counted
 
 
 def _deferred_class():
@@ -316,26 +357,34 @@ def _pdf_table(sec: Section, width: float, colors, LongTable, TableStyle, Paragr
 
 def sections_from_workbook(wb) -> List[Section]:
     """Sections from an openpyxl workbook: each block of rows (split by blank rows) becomes a table,
-    a one-cell row above it becomes its heading, and solid cell fills are kept."""
+    a one-cell row above it becomes its heading, and solid cell fills are kept. A block whose first row is not
+    bold has no heading row of its own (a list of details: Item, Detail); a lone row of a name and its text
+    (an explanatory note) becomes a heading and its note, not an empty table."""
     out: List[Section] = []
     for ws in wb.worksheets:
         heading = ws.title
         block: List[tuple] = []
+        bold: List[bool] = []
 
-        def flush(heading, block):
+        def flush(heading, block, bold):
             if block:
-                head, *body = block
                 width = max(len(r) for r, _f in block)
-                out.append(Section(heading, [_cell(v) for v in head[0]] + [""] * (width - len(head[0])),
-                                   [[_cell(v) for v in r] for r, _f in body],
-                                   {(ri, ci): f for ri, (_r, fills) in enumerate(body) for ci, f in fills.items()}))
+                first = [v for v in block[0][0] if v not in (None, "")]
+                if len(block) == 1 and len(first) == 2:              # a note: its name, then what it says
+                    out.append(Section(_cell(first[0]), [], [], note=_cell(first[1])))
+                else:
+                    head, *body = block if bold[0] else [(["Item", "Detail"][:width] + [""] * (width - 2), {})] + block
+                    out.append(Section(heading, [_cell(v) for v in head[0]] + [""] * (width - len(head[0])),
+                                       [[_cell(v) for v in r] for r, _f in body],
+                                       {(ri, ci): f for ri, (_r, fills) in enumerate(body) for ci, f in fills.items()}))
                 block.clear()
+                bold.clear()
         for row in ws.iter_rows():
             values = [c.value for c in row]
             while values and values[-1] in (None, ""):
                 values.pop()
             if not values:
-                flush(heading, block)
+                flush(heading, block, bold)
                 continue
             filled = [v for v in values if v not in (None, "")]
             if len(filled) == 1 and values[0] not in (None, "") and not block:
@@ -347,7 +396,8 @@ def sections_from_workbook(wb) -> List[Section]:
                 if f is not None and f.fill_type == "solid" and isinstance(f.fgColor.rgb, str):
                     fills[ci] = f.fgColor.rgb[-6:]
             block.append((values, fills))
-        flush(heading, block)
+            bold.append(all(c.font is not None and bool(c.font.b) for c, v in zip(row, values) if v not in (None, "")))
+        flush(heading, block, bold)
     return out
 
 

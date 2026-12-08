@@ -628,10 +628,9 @@ def write_book(path: str, sheets: List[Tuple[str, List[List[str]]]], header: str
                     looks[c] = copy(cell._style)
                 n = max(n, _lines(text or "", WRAP["ABCDEFG"[c - 1]]))
             ws.row_dimensions[r].height = n * LINE_HEIGHT
-        print_setup(ws, 1, gridlines=True)          # A4 landscape, one page wide, heading on every page
+        print_setup(ws, 1, gridlines=True)          # landscape, one page wide, heading and page numbers on every page
         ws.freeze_panes = "A2"                      # (the heading stays in view as the rows scroll)
         ws.oddHeader.center.text = page_header(header)
-        ws.oddFooter.right.text = "&P/&N"
         plain_text(ws)
     from rstools.xlsave import save_workbook
     save_workbook(wb, path)

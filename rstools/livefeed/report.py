@@ -92,6 +92,7 @@ def write(path: str, movements: Iterable[Movement], names: Callable[[str], str] 
     wb = new_workbook()
     for sec, title in zip(secs, ("By place", "By hour")):
         add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in sec.rows],
-                  [24] + [12] * (len(sec.headers) - 1), formats={sec.headers.index("Average min late") + 1: "0.0"})
+                  [24] + [12] * (len(sec.headers) - 1), formats={sec.headers.index("Average min late") + 1: "0.0"},
+                  heading=sec.title, note=sec.note)
     save(wb, path, secs[0].title, secs)
     return path

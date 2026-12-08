@@ -159,6 +159,6 @@ def write(path: str, a_name: str, b_name: str, start: int, end: int, rows: Seque
     wb = new_workbook()
     for sec, title in zip(secs, ("By hour", "Each train")):
         add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in sec.rows],
-                  [22] + [12] * (len(sec.headers) - 1))
+                  [22] + [12] * (len(sec.headers) - 1), heading=sec.title, note=sec.note)
     save(wb, path, secs[0].title, secs)
     return path
