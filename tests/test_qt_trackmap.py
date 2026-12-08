@@ -959,7 +959,7 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
         page.show_network(False)
         assert page.live_on_page() == []                           # (the synthetic page draws no signals)
         page.live_button.setChecked(False)
-        assert not page.feed.on and page.status.text().startswith("Live is off")
+        assert not page.feed.on and page.status.text().startswith("Live trains is off")
         assert not page.slider.isHidden() and not page.play_button.isHidden()
         opened: list = []
         monkeypatch.setattr(page.window_, "open_outputs", opened.extend)

@@ -497,7 +497,7 @@ def seats_group(kind: str, name: str, corridor_dir: str = "both", journey: Tuple
         return headcode_group(code)
     raise StatsPackError(f"{kind} '{name}' is not known." + (" Choose one from the list (Settings > Corridors)."
                                                              if kind == "Corridor" else
-                                                             " Use a headcode group such as 1F."))
+                                                             " Use a service group such as 1F."))
 
 
 def seats_list(plan: LoadedPlan, opts: PackOptions, group, week: bool, window, direction: str, progress, log,

@@ -48,12 +48,12 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("spacing", "Network: signals by the distance to the next one", False),
         ("curves", "Network: tight curves", False),
         ("stabling", "Network: units stabled overnight", False),
-        ("liveoperators", "Live: colour the trains by operator (not lateness)", False),
-        ("livesignals", "Live: signals on the network (red or green, where learned)", True),
-        ("livetrack", "Live: occupied track circuits in red (track diagrams and network, where learned)", False),
-        ("liveplan", "Live: the plan's trains too, faint under the real ones", False),
+        ("liveoperators", "Live trains: colour the trains by operator (not lateness)", False),
+        ("livesignals", "Live trains: signals on the network (red or green, where learned)", True),
+        ("livetrack", "Live trains: occupied track circuits in red (track diagrams and network, where learned)", False),
+        ("liveplan", "Live trains: the plan's trains too, faint under the real ones", False),
         ("tails", "Network: trains' tails (where each has just been)", True),
-        ("livetsr", "Live: temporary speed restrictions", True),
+        ("livetsr", "Live trains: temporary speed restrictions", True),
         ("nationallines", "Network: every route coloured by trains in its busiest hour (Network Rail's timetable)",
          False))
 SHOW_SECTIONS = (("Every map", ("headcodes", "diagrams", "types", "times", "length", "operators", "moving", "otherops",
@@ -62,7 +62,7 @@ SHOW_SECTIONS = (("Every map", ("headcodes", "diagrams", "types", "times", "leng
                  ("Network", ("netdetail", "planlines", "background", "nationallines", "tph", "seats", "speedps",
                               "speedmu", "speedeps", "gradients", "electric", "signalling", "spacing", "curves",
                               "possessions", "stabling")),
-                 ("Live", ("liveplan", "liveoperators", "livesignals", "livetrack", "livetsr")))
+                 ("Live trains", ("liveplan", "liveoperators", "livesignals", "livetrack", "livetsr")))
 
 
 OVERLAYS = ("speedps", "speedmu", "speedeps", "gradients", "electric", "signalling", "spacing",
@@ -70,8 +70,8 @@ OVERLAYS = ("speedps", "speedmu", "speedeps", "gradients", "electric", "signalli
 
 
 def show_label(label: str) -> str:
-    """A Show tick's words under its section (without the 'Network: ' or 'Live: ' the section says already)."""
-    for start in ("Network: ", "Live: "):
+    """A Show tick's words under its section, without the 'Network: ' or 'Live trains: ' its section says."""
+    for start in ("Network: ", "Live trains: "):
         if label.startswith(start):
             rest = label[len(start):]
             return rest[:1].upper() + rest[1:]

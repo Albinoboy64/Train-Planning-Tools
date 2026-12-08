@@ -85,7 +85,7 @@ class Meaning:
 @dataclass
 class BitState:
     """A learned bit now: what it means, whether it is on (signal off / track occupied), and when it last changed
-    (seconds since 1970, the feed's time; None when it has not changed since Live was switched on)."""
+    (seconds since 1970, the feed's time; None when it has not changed since Live trains was switched on)."""
     area: str
     address: int
     bit: int
@@ -472,7 +472,7 @@ def signal_card(name: str, bits: List[BitState], clock=None) -> List[Tuple[str, 
     if routes:
         rows.append((("Route set: " if len(routes) == 1 else "Routes set: ") + ", ".join(routes), ""))
     times = [b.changed for b in own if b.changed is not None]
-    rows.append((f"Last changed at {at(max(times))}" if times else "Not changed since Live was switched on", ""))
+    rows.append((f"Last changed at {at(max(times))}" if times else "Not changed since Live trains was switched on", ""))
     best = max(own, key=lambda b: (b.meaning.table, b.meaning.confidence))
     if best.meaning.table:
         rows.append(("Meaning from Network Rail's signalling table", ""))

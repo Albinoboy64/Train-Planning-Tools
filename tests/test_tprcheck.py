@@ -97,7 +97,7 @@ def test_the_timing_tools_task_and_command_line(tmp_path):
     xml = str(tmp_path / "s4plan.xml")
     tt.write_s4_xml(xml)
     look = choices.layout("tprcheck", "timetables")
-    assert look.labels == ("Attune XML:", "Route TPR PDF(s):") and look.multi == (False, True) and not look.swap
+    assert look.labels == ("Attune XML:", "Route TPR PDFs:") and look.multi == (False, True) and not look.swap
     assert default_name("tprcheck", [xml], []) == "s4plan TPR Check"
     res = run("tprcheck", [xml], [str(tmp_path / "tpr_new.pdf")], str(tmp_path))
     assert res.path.endswith("s4plan TPR Check.xlsx") and res.lines[0].endswith("checked against 0 headways") or \

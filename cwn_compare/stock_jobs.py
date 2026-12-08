@@ -191,7 +191,7 @@ def previous_rounds(path: str, token: int, q) -> None:
     try:
         meta = read_meta_file(path)
         if not meta:
-            msg = ("This file was not made by this app's Stock Tools tab - choose a previous "
+            msg = ("This file was not made by Stock Tools in this app - choose a previous "
                    "comparison output.")
             cols = []
         else:

@@ -58,7 +58,7 @@ Every output (comparison CWNs, change reports, tidied CWNs, station books, berth
 
 Files can be dropped on any tab. Dropped on a file box (or its label or *Browse* button), a file **replaces** what is in that box (a box that takes several train prints adds it). Dropped anywhere else, each file goes to an empty box that takes it; when every such box is full it **replaces** the file in the box it belongs in (e.g. a second CWN replaces the *Updated CWN*). Two files for a pair of boxes go in date order, the older first.
 
-## Using the app (Stock Tools tab)
+## Using the app (Stock Tools)
 
 How to use each tab (Stock Tools, Stats Pack, Timing Tools, Live View and the track map) is in the app: **Help > User guide**, or press **F1** for the guide of the tab you are on. Rest the mouse on any control for a short explanation of it. The headings below are the guide's sections.
 
@@ -110,9 +110,9 @@ In the app: *Help > User guide > Stats Pack*.
 
 In the app: *Help > User guide > Stats Pack > Input files*.
 
-### Using the Stats Pack tab
+### Using Stats Pack
 
-In the app: *Help > User guide > Stats Pack > Using the Stats Pack tab*.
+In the app: *Help > User guide > Stats Pack > Using Stats Pack*.
 
 ### Mileage for a period
 
@@ -214,6 +214,13 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.2** - One name for each thing in the window and the guide
+* **Live trains**: the track map's Live button is now *Live trains*, and the messages, the *Show* menu's section, Settings and the guide all use that name. Settings' page is still *Live data*, and *Live View* is unchanged.
+* **Service group**: the capacity report's first choice is *Service group* again, in the task's name, the choice itself, its messages and the guide, matching the team's own word.
+* **Stats Pack options**: the unit reports' period is *Whole timetable (totals by fleet only)*, matching mileage's *Whole timetable*, and *Each day separately* is now the wording for both the unit and capacity reports.
+* **File boxes and task names**: box labels say *TRENT VL29 prints:*, *Original Attune XMLs:*, *Section 4 PDFs:* and so on in place of *print(s)*, and task names say *XML and TRENT print* in place of *XML + TRENT print*. Messages that name a box still read in the singular.
+* **User guide**: the tools are called tools, not tabs (*Stock Tools*, *Stats Pack*, *Timing Tools*, *Live View*), as in the side navigation.
+
 **4.35.1** - Other operators' live trains back on their routes; a smaller download and clearer words
 * **Live: other operators' trains back**: since 4.22 the map left out any timing point whose neighbours in the timetable were usually more than 15 km away, taking it to be placed wrongly. On rural and main lines timing points really are that far apart, so 55 points were left out (Alnmouth, Chippenham, Diss, Kemble, Elgin, Wick and others), and live trains running to or from them could not be placed. Mostly other operators' trains (GWR, Transport for Wales, Northern, LNER, freight) went missing or cut across the map. A point is now left out only when no train could reach it from its neighbours at a sensible speed: 13 junctions and loops, each truly misplaced in Network Rail's data.
 * **Smaller download**: the network view's platforms, running lines, signals, electrification and track lines are stored more compactly (about 1.8 MB less, read back exactly the same), and two parts of Python the app never uses are left out.
@@ -267,9 +274,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Summer time**: in British Summer Time several of TRUST's times arrive an hour fast. Live now takes the hour off, so lateness, the journey's actual times and when a train was last heard of are right from the end of March. It checks each report against the time Network Rail sent it, so nothing changes if Network Rail puts the fault right.
 * **The platform and line it is really on**: a train is drawn on the platform and line it was last reported on (TRUST's platform, or the line SMART gives for its berth step) where they differ from its timetable. Arriving, a timetabled train is put on the line it arrives by, not the one it leaves by. The arrival lines come with the next fetch of Network Rail's timetable (once a day).
 * A train's platform from one place is no longer carried on to the next place it is reported at.
-
-**4.28.0** - Signalling tables straight from the Open Rail Data wiki
-* **Wiki pages as signalling tables**: *Settings > Live data > Add tables...* now reads a train describer area's Open Rail Data wiki page saved from the browser (a web page, .html), or its table copied into a text file, as well as the typed lines it read before. The wiki has tables for over 50 areas, among them Three Bridges (TB), Victoria (VC), the Sussex WestCAD (XA, XB), X8 and Chichester (CH): over 4,000 bits for GTR's areas, so their signals and routes show at once without learning. Routes written with their kind before their letter, as XA's page writes them, now read as routes too. The tables stay on this PC; the wiki's pages are under a Creative Commons licence (CC BY-SA).
 
 ## Command line (optional)
 

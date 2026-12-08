@@ -29,12 +29,12 @@ FILETYPES = {"xml": [("Attune XML", "*.xml"), ("All files", "*.*")],
              "trent": [("TRENT VL29 print (Word)", "*.docx"), ("All files", "*.*")],
              "pack": [("Stats pack (Excel)", "*.xlsx *.xlsm"), ("All files", "*.*")]}
 MODES = {"create": ("Create a stats pack", "Create stats pack"),
-         "plans": ("Compare two plans (XML + TRENT print each)", "Compare plans"),
+         "plans": ("Compare two plans (XML and TRENT print each)", "Compare plans"),
          "packs": ("Compare two stats pack files", "Compare stats packs"),
          "mileage": ("Create mileage for a period: the whole timetable, one month or any dates", "Create mileage"),
          "units": ("Create unit reports: washes and CETs, depot returns / swaps, captive units, fuel",
                    "Create unit reports"),
-         "seats": ("Create a capacity report: by headcode group, corridor or station to station",
+         "seats": ("Create a capacity report: by service group, corridor or station to station",
                    "Create capacity report"),
          "summary": ("Create a timetable summary: service groups, trains per hour, diagrams and stock",
                      "Create timetable summary"),
@@ -43,28 +43,28 @@ MODES = {"create": ("Create a stats pack", "Create stats pack"),
 TASK_GROUPS = [("Stats packs", [(m, MODES[m][0]) for m in ("create", "mileage", "plans", "packs")]),
                ("Reports", [(m, MODES[m][0]) for m in ("units", "seats")]),
                ("Timetable summaries", [(m, MODES[m][0]) for m in ("summary", "summaries")])]
-FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 print(s):")],
-         "plans": [("xml_a", "Original Attune XML:"), ("trent_a", "Original TRENT VL29 print(s):"),
-                   ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 print(s):")],
+FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")],
+         "plans": [("xml_a", "Original Attune XML:"), ("trent_a", "Original TRENT VL29 prints:"),
+                   ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 prints:")],
          "packs": [("pack_a", "Original stats pack:"), ("pack_b", "Updated stats pack:")],
-         "mileage": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 print(s):")],
-         "units": [("xml_a", "Attune XML (optional):"), ("trent_a", "TRENT VL29 print(s):")],
-         "seats": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 print(s):")],
+         "mileage": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")],
+         "units": [("xml_a", "Attune XML (optional):"), ("trent_a", "TRENT VL29 prints:")],
+         "seats": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")],
          "summary": [("xml_a", "Attune XML:")],
          "summaries": [("xml_a", "Original Attune XML:"), ("xml_b", "Updated Attune XML:")]}
 BOXES = ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b")
 MILEAGE_PERIODS = (("timetable", "Whole timetable"), ("month", "One month:"), ("custom", "From:"))
 UNIT_POSSIBLE = (("every", "Every unit"), ("over", "Only units overdue for it"), ("off", "Off"))
 UNIT_PERIODS = (("week", "Whole week (follows each unit with the next-day workings)"),
-                ("days", "Show each day separately"),
-                ("timetable", "Entire timetable (totals by fleet only)"))
+                ("days", "Each day separately"),
+                ("timetable", "Whole timetable (totals by fleet only)"))
 UNIT_REPORT_CHOICES = (("washes", "Washes"), ("cets", "CETs"), ("fuel", "Fuel check (171s)"),
                        ("depots", "Depot returns / swaps"), ("captive", "Captive units"))
 COMPARE_CHOICES = (("summary", "Summary of key figures"), ("changed_tabs_only", "Changed tabs only"),
                    ("changed_rows_only", "Changed rows only"))
 FORMATS = (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))
 SEAT_KINDS = ("Service group", "Corridor", "Station to station")
-SEAT_KIND_LABELS = {"Service group": "Headcode group:", "Corridor": "Corridor:",
+SEAT_KIND_LABELS = {"Service group": "Service group:", "Corridor": "Corridor:",
                     "Station to station": "Station to station:"}
 CORRIDOR_DIRS = ("forward", "reverse", "both")
 OPTIONAL = {("units", "xml_a")}         # boxes that may be left blank
@@ -87,7 +87,7 @@ MILEAGE_NOTE = ("Each date counts the diagrams that run on it (from the TRENT pr
                 "Mileage by Date and each mileage tab added up.")
 GROUP_NOTE = "Built-in GTR groups. Choose the Attune XML for this timetable's own list, or type any group."
 DOC_HINT = ("A full stats pack runs to hundreds of pages as a document - for a long document choose "
-            "'Entire timetable (totals by fleet only)', fewer days, or 'Changed rows only' for comparisons.")
+            "'Whole timetable (totals by fleet only)', fewer days, or 'Changed rows only' for comparisons.")
 DROP_WARNING = "Drop an Attune XML (.xml), a TRENT unit diagram print (.docx) or stats packs (.xlsx)."
 JOURNEY_NOTE = "(departing the first station)"
 
@@ -620,7 +620,7 @@ def _check_options(state: Dict[str, Any]) -> str:
             if seat["journey"][0].casefold() == seat["journey"][1].casefold():
                 return "Choose two different stations."
         elif not seat["groups"][seat["kind"]]:
-            return ("Choose or type a headcode group (e.g. 1F)." if seat["kind"] == "Service group" else
+            return ("Choose or type a service group (e.g. 1F)." if seat["kind"] == "Service group" else
                     "Choose or type a corridor.")
         if seat["window"]:
             from .seats import SeatsError, parse_time

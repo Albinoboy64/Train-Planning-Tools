@@ -363,7 +363,7 @@ def statspack_cli(argv):
                     help="unit reports, whole week: take the week as repeating, so the days without a wash at its "
                          "end run on into its start")
     ap.add_argument("--capacity-group", "--seats-group", dest="seats_group", default="",
-                    help="capacity report for a headcode group, e.g. 1F")
+                    help="capacity report for a service group, e.g. 1F")
     ap.add_argument("--capacity-corridor", "--seats-corridor", dest="seats_corridor", default="",
                     help="capacity report for this corridor (name as in the list)")
     ap.add_argument("--no-seating", action="store_true", help="capacity report: leave out seats")

@@ -25,8 +25,8 @@ BERTH_MODES = {
                     "you choose); TLGN has a sheet for every place its units berth in the XML, or only the locations "
                     "you add. Choose locations to leave some out or add any others."),
     "berth_round": ("Add a round of changes to a berthing chart",
-                    [("Berthing chart:", "xlsx"), ("Original Attune XML(s):", "xml"),
-                     ("Updated Attune XML(s):", "xml"), ("Other operators (optional):", "other")],
+                    [("Berthing chart:", "xlsx"), ("Original Attune XMLs:", "xml"),
+                     ("Updated Attune XMLs:", "xml"), ("Other operators (optional):", "other")],
                     "Add changes to chart", "Remakes a berthing chart from an updated Attune XML and highlights "
                     "what changed since the original XML."),
     "work_berth": ("Add berthing arrangements to platform workings",

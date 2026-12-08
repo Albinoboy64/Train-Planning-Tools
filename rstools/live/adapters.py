@@ -19,7 +19,7 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                      ("cwn_round", "Add a new round to an earlier comparison"),
                      ("berthing", "Compare two berthing charts"),
                      ("berth_round", "Add a round of changes to a berthing chart")]),
-    ("Stats Pack", [("sp_plans", "Compare two plans (XML + TRENT print each)"),
+    ("Stats Pack", [("sp_plans", "Compare two plans (XML and TRENT print each)"),
                     ("sp_packs", "Compare two stats pack files"), ("units", "Compare the unit reports of two plans"),
                     ("capacity", "Compare the capacity report of two plans"),
                     ("sp_summaries", "Compare two timetable summaries: what changed in the passenger timetable")]),
@@ -160,7 +160,7 @@ def baseline_of(path: str):
     meta = read_meta_file(path)
     if not meta:
         raise LiveError(f"'{os.path.basename(path)}' is not a comparison CWN made by this app: choose the output of "
-                        "an earlier comparison (Stock Tools tab).")
+                        "an earlier comparison (Stock Tools).")
     try:
         return baseline_model(meta, path)
     except RunError as exc:
@@ -509,7 +509,7 @@ def _pack_options(pack: Optional[dict], common: Iterable[int]):
     chosen = pack.get("days")
     days = sorted(set(common) & set(chosen)) if chosen else sorted(common)
     if not days:
-        raise LiveError("The days ticked on the Stats Pack tab are not diagram days of both TRENT prints."
+        raise LiveError("The days ticked in Stats Pack are not diagram days of both TRENT prints."
                         if chosen else "The two TRENT prints have no diagram days in common.")
     ops = set(pack["operators"]) if pack.get("operators") else set(OPERATORS)
     fleets = set(pack["fleets"]) if pack.get("fleets") is not None else None
@@ -834,7 +834,7 @@ def capacity_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, seats: di
     capacity report."""
     from rstools.statspack.engine import PlanInputs, StatsPackError, seats_list, load_plan, seats_group
     if not seats:
-        raise LiveError("Choose the capacity report's group, corridor or stations on the Stats Pack tab first.")
+        raise LiveError("Choose the capacity report's group, corridor or stations in Stats Pack first.")
     kind = seats.get("kind", "")
     try:
         group = seats_group(kind, seats.get("groups", {}).get(kind, ""), seats.get("corridor_dir", "both"),

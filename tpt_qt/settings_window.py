@@ -204,17 +204,17 @@ class LiveDataPage(QWidget):
         buttons.addStretch(1)
         lay.addLayout(buttons)
         lay.addWidget(_note(
-            "Live shows real trains now on the track map's network and track diagrams. It needs your own free "
+            "Live trains shows real trains now on the track map's network and track diagrams. It needs your own free "
             f"account on Network Rail's open data platform ({account.SIGN_UP}), with the TD, train movements, VSTP "
             "and SCHEDULE feeds switched on for it. The password is kept protected for your Windows login and is "
             "only sent to Network Rail."))
         lay.addWidget(_note(
             "SMART and CORPUS are Network Rail's reference files (where each signal berth and each TIPLOC is): "
-            "Live fetches them with your account each week, so choose files here only to use your own copies. "
+            "Live trains fetches them with your account each week, so choose files here only to use your own copies. "
             "Real train times are kept on this PC only, one file a day, for the days set here."))
         lay.addWidget(_note(
             "Signalling tables say what each bit of an area's signalling data means (Network Rail's S-class "
-            "definitions, as the Open Rail Data wiki lists some areas). Live shows those signals from the table "
+            "definitions, as the Open Rail Data wiki lists some areas). Live trains shows those signals from the table "
             "and learns the rest itself."))
         self.status = _note("")
         self.status.setAccessibleName("Live data status")
@@ -253,7 +253,7 @@ class LiveDataPage(QWidget):
                 continue
             said.append(f"Added {plural(bits, 'bit')} for {', '.join(areas)}.")
         if said:
-            self.status.setText(" ".join(said) + " Live uses them the next time it is switched on.")
+            self.status.setText(" ".join(said) + " Live trains uses them the next time it is switched on.")
         self._show_tables()
 
     def remove_tables(self) -> None:
@@ -265,7 +265,7 @@ class LiveDataPage(QWidget):
             errorlog.note_once("Removing signalling tables", exc)
             self.status.setText("The tables could not all be removed. Close any program using them, then try again.")
         else:
-            self.status.setText("The signalling tables are removed. Live goes on learning signals itself.")
+            self.status.setText("The signalling tables are removed. Live trains goes on learning signals itself.")
         self._show_tables()
 
     def _browse(self, box: QLineEdit, name: str) -> None:
@@ -290,7 +290,7 @@ class LiveDataPage(QWidget):
         self.password.clear()
         if typed:
             self.password.setPlaceholderText("Saved (type to change it)")
-        self.status.setText("Saved." if email else "Saved. Add your account's email to use Live.")
+        self.status.setText("Saved." if email else "Saved. Add your account's email to use Live trains.")
         return True
 
     def forget(self) -> None:

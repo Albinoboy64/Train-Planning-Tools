@@ -24,13 +24,13 @@ MODE_TEXT = {
 }
 SIDES = {
     "timetables": ("GTR timetable:", "Network Rail timetable:"),
-    "print_tt": ("Train print(s) - reference:", "Timetable to check:"),
+    "print_tt": ("Train prints - reference:", "Timetable to check:"),
     "list_tt": ("Attune train list - reference:", "Timetable to check:"),
-    "prints": ("Original train print(s) or VPT:", "Updated train print(s) or VPT:"),
+    "prints": ("Original train prints or VPT:", "Updated train prints or VPT:"),
     "lists": ("Original Attune train list:", "Updated Attune train list:"),
-    "s4docs": ("Original Section 4 PDF(s):", "Updated Section 4 PDF(s):"),
-    "tprs": ("Original TPR PDF(s):", "Updated TPR PDF(s):"),
-    "tprcheck": ("Attune XML:", "Route TPR PDF(s):"),
+    "s4docs": ("Original Section 4 PDFs:", "Updated Section 4 PDFs:"),
+    "tprs": ("Original TPR PDFs:", "Updated TPR PDFs:"),
+    "tprcheck": ("Attune XML:", "Route TPR PDFs:"),
 }
 XL, PR, LI = (".xlsx", ".xlsm"), (".pdf", ".docx", ".docm"), (".xlsx", ".xlsm", ".csv")
 PV = PR + (".vpt",)                                    # two sets of train prints: or Attune VPT exports
@@ -51,7 +51,7 @@ SEP = " ; "
 S4 = "section4"                 # the Section 4 possession check
 ASSOC = "associations"          # the associations, RSID and split dwell check (rstools.associations)
 SPECIAL = (S4, ASSOC)           # tasks with their own boxes (not the two-file comparison)
-S4_BOXES = (("xml", "Attune XML:", "Browse..."), ("pdf", "Section 4 PDF(s):", "Add..."),
+S4_BOXES = (("xml", "Attune XML:", "Browse..."), ("pdf", "Section 4 PDFs:", "Add..."),
             ("vpt", "GTR VPT (optional):", "Browse..."), ("others", "Other operators (optional):", "Add..."))
 S4_CLEARABLE = ("pdf", "others", "vpt")
 ASSOC_BOXES = (("base", "Associations tracker (base):", (".xlsx", ".xlsm"),

@@ -275,7 +275,7 @@ class MapPage(QWidget):
         self.network_button.setToolTip("Every train of the day on a map of the network, at the time shown (N)")
         self.network_button.toggled.connect(self.show_network)
         bar_row.addWidget(self.network_button)
-        self.live_button = QPushButton("Live")
+        self.live_button = QPushButton("Live trains")
         self.live_button.setCheckable(True)
         self.live_button.setAccessibleName("Live trains")
         self.live_button.setToolTip("Real trains now on the network and the track diagrams, from Network Rail's feeds "
@@ -1516,7 +1516,7 @@ class MapPage(QWidget):
                     net.live_picked = None
                     net.set_live([])
                 self._draw_units()
-                self.status.setText("Live is off: the plan's trains are shown.")
+                self.status.setText("Live trains is off: the plan's trains are shown.")
             return
         if self.feed is None:
             from tpt_qt.trackmap.live import LiveFeed
@@ -1560,11 +1560,11 @@ class MapPage(QWidget):
         if text.startswith("Account refused"):        # (only a refused account ends Live; anything else is tried
             from rstools import errorlog            # again; Network Rail's own words go to the error log)
             errorlog.write(f"Live: {text}")
-            self.status.setText("Live is off: Network Rail refused the account. Check the email and password in "
+            self.status.setText("Live trains is off: Network Rail refused the account. Check the email and password in "
                                 "Settings > Live data.")
             self.live_button.setChecked(False)
             return
-        self.status.setText(f"Live: {text}")
+        self.status.setText(f"Live trains: {text}")
 
     def _live_moved(self) -> None:
         """The map's clock to now, then the live trains drawn where they are now (moved along their timetabled way
@@ -1730,7 +1730,7 @@ class MapPage(QWidget):
         from rstools.trackmap.engine import clock_day
         if self.network_shown() and not self._routes:
             self.status.setText("The railway of Great Britain. Choose the Attune XML to see its trains, or press "
-                                "Live for the real trains now.")
+                                "Live trains for the real trains now.")
             return
         if self.network_shown():
             n = self.network.running()
@@ -2021,7 +2021,7 @@ class MapPage(QWidget):
             try:
                 kept = model.kept()
                 if not kept:
-                    self.q.put(("late", "", "No live times are kept yet: switch Live on, and the real times are "
+                    self.q.put(("late", "", "No live times are kept yet: switch Live trains on, and the real times are "
                                             "kept as trains run."))
                     return
                 folder = output_folder(out)
@@ -2949,7 +2949,7 @@ class MapPage(QWidget):
                        "than BPLAN's running times")
         tpr.triggered.connect(self._ask_tpr)
         late = m.addAction("Late running report")
-        late.setToolTip("An Excel report of each place's late running, from the real times kept while Live was on")
+        late.setToolTip("An Excel report of each place's late running, from the real times kept with Live trains on")
         late.triggered.connect(lambda _c=False: self.late_running())
         busy = _UPKEEP["busy"]                    # one upkeep job at a time, from any map
         appendix = m.addAction("Add Sectional Appendix PDFs...")

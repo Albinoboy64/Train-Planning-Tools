@@ -160,7 +160,7 @@ class StatsTab(QWidget):
             self.unit_period_group.addButton(b)
             self.unit_periods[key] = b
             ul.addWidget(b, r, 0, 1, 3)
-        self.two_plans = QCheckBox("Compare two timetables (original and updated XML + TRENT print)")
+        self.two_plans = QCheckBox("Compare two timetables (original and updated XML and TRENT print)")
         self.two_plans.toggled.connect(lambda _on: self._mode_changed())
         ul.addWidget(self.two_plans, 6, 0, 1, 3)
         lay.addWidget(self.units_box)
@@ -267,7 +267,7 @@ class StatsTab(QWidget):
         week = QHBoxLayout()
         self.seat_week_group = QButtonGroup(self)
         self.seat_week = QRadioButton("Whole week (days, total, average)")
-        self.seat_each = QRadioButton("Each ticked day on its own")
+        self.seat_each = QRadioButton("Each day separately")
         for b in (self.seat_week, self.seat_each):
             self.seat_week_group.addButton(b)
             week.addWidget(b)
@@ -304,7 +304,7 @@ class StatsTab(QWidget):
         grid.addWidget(self.seat_at, 8, 0, 1, 2)
         self.seat_at_note = _small(choices.JOURNEY_NOTE)
         grid.addWidget(self.seat_at_note, 9, 0, 1, 2)
-        self.seats_two_plans = QCheckBox("Compare two timetables (original and updated XML + TRENT print)")
+        self.seats_two_plans = QCheckBox("Compare two timetables (original and updated XML and TRENT print)")
         self.seats_two_plans.toggled.connect(lambda on: self.two_plans.setChecked(on))
         self.two_plans.toggled.connect(lambda on: self.seats_two_plans.setChecked(on))
         grid.addWidget(self.seats_two_plans, 10, 0, 1, 2)

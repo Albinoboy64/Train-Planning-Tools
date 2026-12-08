@@ -75,7 +75,7 @@ class LiveFeed(QObject):
             return ""
         email, password = account.load()
         if not email or not password:
-            return ("Live needs your own Network Rail open data account. Sign up free at "
+            return ("Live trains needs your own Network Rail open data account. Sign up free at "
                     f"{account.SIGN_UP}, then add it in Settings > Live data.")
         self.live = model.LiveState()
         self.live.signalling = sclass.Signalling()       # (the meanings kept from before are read in a moment)

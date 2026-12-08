@@ -105,6 +105,7 @@ def file_label(label: str) -> str:
     'GTR timetable:' -> 'GTR timetable' (names such as Attune, TRENT, CWN and GTR keep their capitals)."""
     text = label.rstrip(":").replace(" - reference", "").replace("(s)", "").strip()
     text = re.sub(r"\s*\([^)]*\)", "", text).strip()           # '(optional)', '(blank: ...)' and the like
+    text = re.sub(r"\b(print|PDF|XML)s\b", r"\1", text)       # 'TRENT VL29 prints' -> 'TRENT VL29 print'
     first, _sep, rest = text.partition(" ")
     if first.casefold() in _PLAIN_FIRST:
         first = first.lower()

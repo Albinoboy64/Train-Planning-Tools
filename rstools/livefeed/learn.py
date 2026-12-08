@@ -24,8 +24,8 @@ def listen(hours: float, record: bool = True, said: Callable[[str], None] = prin
     from rstools.livefeed import account, model, sclass, stomp
     email, password = account.load()
     if not email or not password:
-        raise SignallingError("Live needs your own Network Rail open data account: add it in the window's Settings > "
-                              "Live data first.")
+        raise SignallingError("Live trains needs your own Network Rail open data account: add it in the window's "
+                              "Settings > Live data first.")
     live = model.LiveState()
     live.signalling = sclass.Signalling()
     live.signalling.adopt(sclass.load(), sclass.load_tables())
@@ -79,7 +79,7 @@ def work_out(folder: str = "", areas: Optional[List[str]] = None, out: str = "",
     paths = recording.files(folder or None)
     if not paths:
         raise SignallingError("No train describer recordings were found" + (f" in {folder}" if folder else "") +
-                              ". Switch Live on, or run live-learn --hours, to record some first.")
+                              ". Switch Live trains on, or run live-learn --hours, to record some first.")
     said(f"Reading {plural(len(paths), 'recording')}...")
     found, tried = solve.solve(recording.read(paths, areas), said)
     table = sclass.load_tables()

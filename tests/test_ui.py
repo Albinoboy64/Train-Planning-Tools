@@ -33,6 +33,8 @@ def test_plurals_and_box_names_read_as_words():
     assert file_label("Original TRENT VL29 print(s):") == "original TRENT VL29 print"
     assert file_label("Section 4 PDF(s) (optional):") == "Section 4 PDF"
     assert file_label("Train print(s) - reference:") == "train print"
+    assert file_label("Updated TRENT VL29 prints:") == "updated TRENT VL29 print"
+    assert file_label("Original Attune XMLs:") == "original Attune XML"
 
 
 def test_every_message_box_opens_over_the_window():
