@@ -1727,11 +1727,12 @@ class MapPage(QWidget):
         if feed is None or not feed.on or v is None:
             return []
         index = self.live_on_page_index()
-        if not index:
+        plates = feed.plates() if index else None
+        if not index or plates is None:
             return []
         out = []
         for tr in feed.trains():
-            sign = berth_signal(index, tr.area, tr.berth)
+            sign = berth_signal(index, tr.area, tr.berth, plates)
             if sign is not None:
                 out.append((sign, tr))
         return out
@@ -1742,8 +1743,8 @@ class MapPage(QWidget):
         from rstools.livefeed.onmap import page_signalling
         if self.feed is None or not self.feed.on or not self.live_on_page_index():
             return []
-        states = self.feed.signalling()
-        return page_signalling(self._live_signals[1], states) if states else []
+        states, plates = self.feed.signalling(), self.feed.plates()
+        return page_signalling(self._live_signals[1], states, plates) if states and plates is not None else []
 
     def live_on_page_index(self) -> Dict[str, Any]:
         """The page's signals by what a berth may call them (signs.signal_index), made once a page."""

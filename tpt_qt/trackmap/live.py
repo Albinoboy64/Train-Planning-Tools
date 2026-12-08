@@ -34,7 +34,8 @@ class LiveFeed(QObject):
         self.dispatcher = workers.Dispatcher(self.q, {"state": self._state_in, "ref": self._ref_in,
                                                       "plans": self._plans_in, "vstp": self._vstp_in,
                                                       "tsr": self._tsr_in, "rtppm": self._rtppm_in,
-                                                      "learned": self._learned_in}, self)
+                                                      "learned": self._learned_in,
+                                                      "plates": lambda _v, _e: self.changed.emit()}, self)
         self.timer = QTimer(self)
         self.timer.setInterval(REDRAW_MS)
         self.timer.timeout.connect(self._tick)
@@ -59,6 +60,7 @@ class LiveFeed(QObject):
         self._pos_net: Any = None
         self._placer: Any = None                         # ... its rstools.livefeed.position.Placer (TPS)
         self._berths: Any = None                         # ... and BerthPlaces (each berth's signal, from TPS)
+        self._plates_for: Any = None                     # the Reference whose berth plates are being made
         self._halt = threading.Event()                   # stops the timetable's download when Live goes off
         from rstools.livefeed.tsr import Restrictions
         self.tsr = Restrictions()                        # temporary speed restrictions (kept on this PC)
@@ -186,6 +188,24 @@ class LiveFeed(QObject):
             self.positioner = position.Positioner(position.place_finder(net, self.bad), position.way_finder(net),
                                                   track, leg)
             self._pos_net, self._pos_bad, self._placer, self._berths = net, self.bad, placer, None
+
+    def plates(self):
+        """Each berth's signal plate (rstools.livefeed.position.berth_signals), for the track diagram pages: None
+        until it is made, which the first ask starts in a helper thread (the trains are then drawn again)."""
+        from rstools.livefeed import position
+        ref = self.live.ref if self.live is not None else None
+        if ref is None or not getattr(ref, "berths", None):
+            return None
+        made = position.berth_signals_made(ref)
+        if made is None and self._plates_for is not ref:
+            self._plates_for = ref
+            q = self.q
+
+            def work() -> None:
+                position.berth_signals(ref)
+                q.put(("plates", None, ""))
+            workers.start(work)
+        return made
 
     def berth_places(self, net, build: bool = True):
         """Where each train describer berth's signal is on the network `net` (BerthPlaces.at), or None when TPS or

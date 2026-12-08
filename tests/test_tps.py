@@ -633,3 +633,15 @@ def test_a_live_trains_speed_over_its_last_berth_and_a_plan_trains_between_two_p
     assert network.leg_speed(net, P("TESTB", 300), P("TESTA", 600)) == 37        # (the shape turned round)
     assert network.leg_speed(net, P("TESTA", 0), P("NOWHERE", 300)) == 0
     assert network.speed_row(0, 0, 0, 0)[0] == "Average speed on this stretch: not known"
+
+
+def test_a_timing_point_is_placed_from_its_tracks_on_the_map():
+    """grid_places: a junction BPLAN gives no good place is put where TPS's stretch through its track lies (its
+    points placed on the map every so often), the middle of its tracks' points."""
+    from rstools.network import tps
+    marks = (tps.Mark(0.0, 1000.0, 2000.0, 0.5, 1), tps.Mark(100.0, 1100.0, 2000.0, 0.5, 1))
+    chain = tps.Chain(nodes=(1, 2, 3), run=(0.0, 50.0, 100.0), way=0, h0=0.0, h1=0.0, marks=marks)
+    track = tps.Track("ML", "ML", 1.0, 0.0, 0.0, 0.0, nodes=(2,))
+    model = tps.Model({"NEWJN": [track], "NOWHERE": [tps.Track("X", "X", 1.0, 0.0, 0.0, 0.0, nodes=(9,))]}, [chain])
+    got = tps.grid_places(model)
+    assert got["NEWJN"] == (1050.0, 2000.0) and "NOWHERE" not in got

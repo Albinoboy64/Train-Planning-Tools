@@ -9,7 +9,7 @@ import os
 import math
 import time
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.livefeed.schedule import Plan
 from rstools.network import paths, tps
@@ -345,6 +345,41 @@ class Placer:
         return piece if far <= math.dist(a, b) * PIECE_ROOM + PIECE_SLACK else None
 
 
+_PLATES: Dict[int, Tuple[Any, tps.BerthSignals]] = {}
+
+
+def berth_signals(ref) -> Optional[tps.BerthSignals]:
+    """Each train describer berth's signal (tps.BerthSignals: berth 0273 in area TB is T273), from TPS's signals
+    and the places SMART (in `ref`, rstools.livefeed.model.Reference) gives the berths; None when TPS or SMART is not
+    read. Made once for a Reference (about a second: read in a helper thread)."""
+    berths = getattr(ref, "berths", None)
+    if not berths:
+        return None
+    got = _PLATES.get(id(ref))
+    if got is not None and got[0] is ref:
+        return got[1]
+    model = tps.load_model()
+    if not model.signals:
+        return None
+    from rstools.network import places
+    gb = places.load()
+    known: Dict[Tuple[str, str], Tuple[float, float]] = {}
+    for (area, berth), stanox in berths.items():
+        p = gb.get(ref.tiploc(stanox))
+        if p is not None:
+            known[(area, berth)] = (p.east, p.north)
+    made = tps.BerthSignals(model.signals, known)
+    _PLATES.clear()
+    _PLATES[id(ref)] = (ref, made)
+    return made
+
+
+def berth_signals_made(ref) -> Optional[tps.BerthSignals]:
+    """berth_signals(ref) if already made (reads nothing), else None."""
+    got = _PLATES.get(id(ref))
+    return got[1] if got is not None and got[0] is ref else None
+
+
 class BerthPlaces:
     """Where each train describer berth's signal is on the network (tps.BerthSignals, from the berths SMART lists in
     `ref`, rstools.livefeed.model.Reference): `at(area, berth)` gives (x, y, heading), the signal on its track in
@@ -359,16 +394,9 @@ class BerthPlaces:
 
     def _ready(self) -> Optional[tps.BerthSignals]:
         if self._signals is None:
-            from rstools.network import places
             if not self.placer._load():
                 return None
-            gb = places.load()
-            known: Dict[Tuple[str, str], Tuple[float, float]] = {}
-            for (area, berth), stanox in getattr(self.ref, "berths", {}).items():
-                p = gb.get(self.ref.tiploc(stanox))
-                if p is not None:
-                    known[(area, berth)] = (p.east, p.north)
-            self._signals = tps.BerthSignals(self.placer.model.signals, known)
+            self._signals = berth_signals(self.ref)
         return self._signals
 
     def ready(self) -> bool:

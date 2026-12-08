@@ -173,7 +173,9 @@ def test_learned_signals_and_occupied_track_on_a_track_diagram_page():
     signs = {"0105": Sign("signal", "TVS0105", (100.0, 90.0), (100.0, 100.0)),
              "0101": Sign("signal", "TVS0101", (10.0, 90.0), (10.0, 100.0))}
     index = dict(signs) | {"TVS" + k: v for k, v in signs.items()}
-    marks = onmap.page_signalling(index, live.signalling.known())
+    plates = SimpleNamespace(find=lambda area, berth: SimpleNamespace(name="TVS" + berth), prefixes={})
+    assert onmap.page_signalling(index, live.signalling.known()) == []        # (no plates yet: nothing guessed)
+    marks = onmap.page_signalling(index, live.signalling.known(), plates)
     got = sorted((m.kind, m.name, m.off) for m in marks)
     assert got == [("signal", "TVS0101", False), ("signal", "TVS0105", False), ("track", "TVS0105", True)]
     page = SimpleNamespace(tracks=[Track("running", [(0.0, 100.0), (300.0, 100.0)]),
@@ -301,3 +303,23 @@ def test_live_learn_reads_what_is_learned_under_the_signallings_lock(tmp_path, m
     got = sig.learned()
     got.clear()                                            # (a copy)
     assert sig.learned()
+
+
+def test_a_berth_is_put_on_a_page_only_at_its_own_signal_plate():
+    """A berth number is in many areas (0273 at Three Bridges is T273; elsewhere it is another signal): a page's
+    signal is used only when it is the berth's own plate (TPS), or, for a berth TPS does not know, when it has the
+    plate letters the berth's area uses."""
+    from types import SimpleNamespace
+
+    from rstools.livefeed import onmap
+    from rstools.trackmap.signs import Sign
+    t273 = Sign("signal", "T273", (10.0, 10.0), (10.0, 20.0))
+    vs55 = Sign("signal", "VS55", (50.0, 10.0), (50.0, 20.0))
+    index = {"T273": t273, "273": t273, "VS55": vs55, "55": vs55}
+    own = {("TB", "0273"): SimpleNamespace(name="T273")}
+    plates = SimpleNamespace(find=lambda area, berth: own.get((area, berth)), prefixes={"VC": {"VS"}})
+    assert onmap.berth_signal(index, "TB", "0273", plates) is t273
+    assert onmap.berth_signal(index, "G1", "0273", plates) is None              # another area's berth 0273
+    assert onmap.berth_signal(index, "VC", "0055", plates) is vs55               # TPS does not know it: VS letters
+    assert onmap.berth_signal(index, "Q1", "0055", plates) is None
+    assert onmap.berth_signal(index, "TB", "0273", None) is None                # (plates not made yet)

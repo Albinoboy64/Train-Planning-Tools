@@ -55,19 +55,29 @@ def late_text(late: Optional[int]) -> str:
 
 
 def place_of(net, tip: str, stations: Optional[Dict[str, Tuple[str, float, float]]] = None) -> Optional[Point]:
-    """A TIPLOC's place on the network: the plan's own, else the shipped station list's (None: not known)."""
+    """A TIPLOC's place on the network: the plan's own, else the shipped station list's, else Network Rail's timing
+    points (BPLAN), else where TPS's tracks put it (junctions, yards and sidings: where freight and other operators'
+    trains are often last reported; None: not known)."""
     if not tip:
         return None
     if tip in net.places:
         return net.places[tip]
+    if not net.north:
+        return None
     if stations is None:
         from rstools.network import stations as station_list
         stations = station_list.load()
-    got = stations.get(tip)
-    if got is None or not net.north:
-        return None
     from rstools.network.model import UNIT
-    return got[1] / UNIT, (net.north - got[2]) / UNIT
+    got = stations.get(tip)
+    if got is not None:
+        return got[1] / UNIT, (net.north - got[2]) / UNIT
+    from rstools.network import places
+    point = places.load().get(tip)
+    if point is not None and (point.east or point.north):
+        return point.east / UNIT, (net.north - point.north) / UNIT
+    from rstools.network import tps
+    grid = tps.grid_places().get(tip)               # (TPS: the junctions and yards BPLAN gives no good place)
+    return (grid[0] / UNIT, (net.north - grid[1]) / UNIT) if grid is not None else None
 
 
 _BY_HEADCODE: Dict[int, Tuple[Any, Dict[str, List[int]]]] = {}
@@ -523,16 +533,26 @@ def card(spot: LiveSpot, net, names: Callable[[str], str] = lambda s: s,
     return rows
 
 
-def berth_signal(index: Dict, area: str, berth: str):
+def berth_signal(index: Dict, area: str, berth: str, plates=None):
     """The signal on a track diagram page a berth is named after (rstools.trackmap.signs.Sign), or None; `index` is
-    the page's signs.signal_index."""
-    berth = (berth or "").strip().upper()
-    if not berth or berth[-1] not in "0123456789":
+    the page's signs.signal_index. `plates` (tps.BerthSignals) gives the berth's own signal plate (berth 0273 in
+    area TB is T273): the page must write that plate. A berth TPS does not know is matched by its number only with
+    the plate letters its area uses (a number alone is in many areas: 0273 in any of them is not Three Bridges'
+    T273). With no plates (TPS not read yet) nothing is matched."""
+    if plates is None:
         return None
-    short = berth.lstrip("0")
-    for want in (berth, short, (area or "").upper() + short):
-        if want and want in index:
-            return index[want]
+    from rstools.network.tps import plate
+    berth = (berth or "").strip().upper()
+    got = plate(berth)
+    if got is None:
+        return None
+    sg = plates.find(area, berth)
+    if sg is not None:
+        return index.get(sg.name.replace(" ", "").upper())
+    for letters in sorted(plates.prefixes.get(area, ())):
+        hit = index.get(f"{letters}{got[1]}{got[2]}")
+        if hit is not None:
+            return hit
     return None
 
 
@@ -571,16 +591,16 @@ class SignalMark:
         return self.sign.text if self.sign is not None else f"{self.berth} ({self.area})"
 
 
-def page_signalling(index: Dict, states: Sequence) -> List[SignalMark]:
+def page_signalling(index: Dict, states: Sequence, plates=None) -> List[SignalMark]:
     """The learned signals on a page (`index`: its signs.signal_index), and its occupied track circuits, each at the
-    signal its berth is named after."""
+    signal its berth is named after (berth_signal, with `plates`)."""
     from rstools.livefeed.sclass import signals_by_berth, tracks_by_berth
     out: List[SignalMark] = []
     for kind, groups in (("signal", signals_by_berth(states)), ("track", tracks_by_berth(states))):
         for (area, berth), bits in sorted(groups.items()):
             if kind == "track" and not any(b.on for b in bits):
                 continue
-            sign = berth_signal(index, area, berth)
+            sign = berth_signal(index, area, berth, plates)
             if sign is not None:
                 out.append(SignalMark(kind, area, berth, bits, sign.on[0], sign.on[1], sign))
     return out

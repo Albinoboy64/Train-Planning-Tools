@@ -32,6 +32,7 @@ tracks, its run as <way><point nodeid/>...</way>. Line codes are numbers, named 
 <roplinecodedesc id text>."""
 from __future__ import annotations
 
+import bisect
 import contextlib
 import gzip
 import heapq
@@ -681,6 +682,45 @@ def load_model(path: str = TPS_FILE) -> Model:
 def load(path: str = TPS_FILE) -> Dict[str, List[Track]]:
     """The shipped tracks of each timing point ({} when the file is missing or not readable)."""
     return load_model(path).tracks
+
+
+_GRID: Dict[int, Dict[str, Tuple[float, float]]] = {}
+
+
+def grid_places(model: Optional[Model] = None) -> Dict[str, Tuple[float, float]]:
+    """Every timing point TPS places on the map (British National Grid east, north): the middle of where its tracks'
+    points are, read from the stretches' points placed every MARK_STEP or so. Many junctions, yards and sidings
+    are here but not in the shipped timing points (BPLAN gives them no place, or one far off the railway). Made
+    once for the model."""
+    model = load_model() if model is None else model
+    got = _GRID.get(id(model))
+    if got is not None:
+        return got
+    at_node: Dict[int, Tuple[float, float]] = {}
+    for c in model.chains:
+        marks = c.marks
+        if not marks:
+            continue
+        for node, run in zip(c.nodes, c.run):
+            if node in at_node:
+                continue
+            k = bisect.bisect_left([m.at for m in marks], run)
+            if k <= 0:
+                at_node[node] = (marks[0].east, marks[0].north)
+            elif k >= len(marks):
+                at_node[node] = (marks[-1].east, marks[-1].north)
+            else:
+                a, b = marks[k - 1], marks[k]
+                f = (run - a.at) / (b.at - a.at) if b.at > a.at else 0.0
+                at_node[node] = (a.east + (b.east - a.east) * f, a.north + (b.north - a.north) * f)
+    out: Dict[str, Tuple[float, float]] = {}
+    for tip, tracks in model.tracks.items():
+        pts = [at_node[n] for t in tracks for n in t.nodes if n in at_node]
+        if pts:
+            out[tip] = (sum(e for e, _n in pts) / len(pts), sum(n for _e, n in pts) / len(pts))
+    _GRID.clear()
+    _GRID[id(model)] = out
+    return out
 
 
 # ------------------------------------------------------------------------------------------- the booked track
