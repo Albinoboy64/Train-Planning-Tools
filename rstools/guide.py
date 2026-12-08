@@ -121,7 +121,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• The comparison CWN then holds only those trains, the change report says which days were '
              'checked, and the default name ends with the days, e.g. ... (Fri).'),
             ('• A train that still runs on other days but no longer on a chosen day is reported as a Days '
-             'change ("No longer runs on the chosen day(s)"), never as cancelled.'),
+             'change ("No longer runs on the chosen days"), never as cancelled.'),
             ('• Every day is ticked again whenever new files are chosen, so a day filter is never left on by '
              'accident.'),
         ]),
@@ -787,7 +787,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'departure), headcode, calling pattern, start/end and days - never the headcode alone. Confidence'
              ' 80%+ is a confident match; 50-79.9% is "possible - review" unless the match is unambiguous; '
              'below 50% is not a match.'),
-            ('• Output ([NR timetable] Consolidated TT Comparison.xlsx, e.g. K_D26 Consolidated TT '
+            ('• Output ([NR timetable] Consolidated Timetable Comparison.xlsx, e.g. K_D26 Consolidated TT '
              'Comparison.xlsx) uses the approved template: Summary (per section plus an all-sections total), '
              'Issues (matched trains only: time mismatch, time/location missing, arrival shown instead of '
              'departure and vice versa, with whether the rest of the train agrees), Missing Trains (whole NR '
@@ -823,7 +823,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'timetable clearly shows a train in another section - for example an after-midnight train on the '
              "next day's sheet, with the same headcode and times - it is compared there rather than reported "
              'missing, and a note says so.'),
-            ('• Output: [reference] vs [timetable] Consolidated TT Comparison.xlsx, with the headings naming '
+            ('• Output: [reference] vs [timetable] Consolidated Timetable Comparison.xlsx, with the headings naming '
              'the sides (e.g. Print headcode / GTR headcode).'),
         ]),
         ('Compare two sets of train prints or VPT exports', [

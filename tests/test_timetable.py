@@ -104,7 +104,7 @@ def test_template_output_and_formats():
     with tempfile.TemporaryDirectory() as d:
         g_path, n_path = _books(d)
         res = run("timetables", [g_path], [n_path], d)
-        assert os.path.basename(res.path) == "K_D26 Consolidated TT Comparison.xlsx"
+        assert os.path.basename(res.path) == "K_D26 Consolidated Timetable Comparison.xlsx"
         wb = openpyxl.load_workbook(res.path)
         assert tuple(wb.sheetnames) == SHEETS
         summary = [c.value for c in wb["Summary"][2]]

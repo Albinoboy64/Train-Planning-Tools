@@ -86,14 +86,14 @@ class DocSink:
             self.sections.append(Section(f"Mileage increases over {flag_miles:g} miles ({len(flagged)})",
                                          ["Tab", "Row", "Column", "Old", "New", "Change"],
                                          [[d.tab, d.key, d.column, _show(d.old, False), _show(d.new, False), d.change]
-                                          for d in flagged] or [["None", "", "", "", "", ""]],
+                                          for d in flagged] or [["None identified", "", "", "", "", ""]],
                                          {(i, -1): HIGHLIGHT["flagged"][2:] for i in range(len(flagged))}))
         self.sections.append(Section(title, ["Tab", "Row", "Column", "Old", "New", "Change"],
                                      [[d.tab, d.key, d.column, _show(d.old, False), _show(d.new, False), d.change]
-                                      for d in diffs] or [["No differences found.", "", "", "", "", ""]]))
+                                      for d in diffs] or [["None identified", "", "", "", "", ""]]))
 
     def report(self, rep):
-        rows = [[_show(v, False) for v in r] for r in rep.rows] or [["None"] + [""] * (len(rep.headers) - 1)]
+        rows = [[_show(v, False) for v in r] for r in rep.rows] or [["None identified"] + [""] * (len(rep.headers) - 1)]
         self.sections.append(Section(rep.title, list(rep.headers), rows,
                                      bold_rows={i for i, k in enumerate(rep.kinds) if k == "total"}, note=rep.note))
 

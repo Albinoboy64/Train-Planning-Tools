@@ -144,9 +144,9 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str) -> str:
         from rstools.associations.engine import default_stem
         return default_stem(as_xml.strip()) if as_xml.strip() else "[XML name] - Associations and RSIDs"
     if mode == "timetables":
-        return "[NR timetable] Consolidated TT Comparison"
+        return "[NR timetable] Consolidated Timetable Comparison"
     if mode in ("print_tt", "list_tt"):
-        return "[reference] vs [timetable] Consolidated TT Comparison"
+        return "[reference] vs [timetable] Consolidated Timetable Comparison"
     from .engine import OUTPUT_NAMES, default_name
     got = default_name(mode, split_paths(a), split_paths(b))
     if got:

@@ -83,7 +83,7 @@ for %%f in (sp seats swb prints prints_pax print_tt reordered berth_default unit
 if exist "smoke\wk_cmp - Change Report.xlsx" del "smoke\wk_cmp - Change Report.xlsx"
 if exist "smoke\cumulative - Change Report.xlsx" del "smoke\cumulative - Change Report.xlsx"
 for %%f in (sp.pdf units.docx berth_cmp.xlsx) do if exist smoke\%%f del smoke\%%f
-if exist "smoke\K_D26 Consolidated TT Comparison.xlsx" del "smoke\K_D26 Consolidated TT Comparison.xlsx"
+if exist "smoke\K_D26 Consolidated Timetable Comparison.xlsx" del "smoke\K_D26 Consolidated Timetable Comparison.xlsx"
 if exist "smoke\berth_cmp - Change Report.xlsx" del "smoke\berth_cmp - Change Report.xlsx"
 if exist smoke\bout\*.xlsx del smoke\bout\*.xlsx
 call :run statspack --xml smoke\sp.xml --trent smoke\sp.docx --days MO,TO --out smoke --name sp || goto :failed
@@ -204,7 +204,7 @@ for %%f in (sp.pdf units.docx s4pdf.pdf s4cmp_docx.docx) do if not exist smoke\%
     echo The built exe did not produce smoke\%%f.
     goto :failed
 )
-if not exist "smoke\K_D26 Consolidated TT Comparison.xlsx" (
+if not exist "smoke\K_D26 Consolidated Timetable Comparison.xlsx" (
     echo The built exe did not produce the timetable comparison.
     goto :failed
 )

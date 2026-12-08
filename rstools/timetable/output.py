@@ -27,7 +27,7 @@ def _role(role: str) -> str:
 
 def output_name(cmp: Comparison) -> str:
     ident = cmp.nr.identifier or os.path.splitext(os.path.basename(cmp.nr.path))[0][:40]
-    return f"{ident} Consolidated TT Comparison"
+    return f"{ident} Consolidated Timetable Comparison"
 
 
 def build_workbook(cmp: Comparison):

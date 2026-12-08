@@ -71,7 +71,7 @@ def sections(movements: Iterable[Movement], names: Callable[[str], str] = lambda
     """The report as sections (rstools.docexport.Section): places, latest first by average lateness; hours."""
     from rstools.docexport import Section
     places, hours, seen = _tally(movements, wanted)
-    days = sorted(seen)
+    days = [f"{d[8:10]}/{d[5:7]}/{d[:4]}" for d in sorted(seen)]    # (kept as 2026-12-01, shown as 01/12/2026)
     span = f"{days[0]} to {days[-1]}" if len(days) > 1 else (days[0] if days else "no days kept")
     note = ("From Network Rail's train movements (TRUST), kept on this PC while Live was on. On time includes early "
             "running; lateness is as TRUST reports it at each place.")

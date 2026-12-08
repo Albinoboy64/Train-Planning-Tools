@@ -329,7 +329,7 @@ jobs:
           if (!(Test-Path smoke\swb.xlsx)) { throw "exe did not produce a station working book" }
           python -c "import sys, os; sys.path.insert(0,'tests'); import test_timetable as t; t._books(os.path.abspath('smoke'))"
           $p = Run-Exe @('timetable','--gtr','smoke\gtr.xlsx','--nr','smoke\nr.xlsx','--out','smoke')
-          if (!(Test-Path "smoke\K_D26 Consolidated TT Comparison.xlsx")) { throw "exe did not produce a timetable comparison" }
+          if (!(Test-Path "smoke\K_D26 Consolidated Timetable Comparison.xlsx")) { throw "exe did not produce a timetable comparison" }
           python -c "from rstools.docexport import Section as S, write_pdf, write_docx; h=['Location','Arr','Dep']; write_pdf('smoke/p1.pdf', 'P', [S('Train 1A00  UID C12340  SX', h, [['Brighton','','0500'],['London Bridge','0553','']])]); write_docx('smoke/p2.docx', 'P', [S('Train 1A00  UID C12340  SX', h, [['Brighton','','0502'],['London Bridge','0555','']])])"
           $p = Run-Exe @('timetable','--prints','smoke\p1.pdf','--vs','smoke\p2.docx','--out','smoke','--name','prints')
           if (!(Test-Path smoke\prints.xlsx)) { throw "exe did not produce a train print comparison" }

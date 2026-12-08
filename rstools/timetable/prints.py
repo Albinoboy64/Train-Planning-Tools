@@ -903,8 +903,10 @@ def build_workbook(cmp: PrintComparison):
     from .xlstyle import add_sheet, new_workbook
     wb = new_workbook()
     changed = sum(1 for p in cmp.pairs if p[3])
-    rows = [["Trains in the original print(s)", len(cmp.original)],
-            ["Trains in the updated print(s)", len(cmp.updated)],
+    def prints(trains) -> str:                          # (one file or several: 'print' or 'prints')
+        return "print" if len({t.source for t in trains}) == 1 else "prints"
+    rows = [[f"Trains in the original {prints(cmp.original)}", len(cmp.original)],
+            [f"Trains in the updated {prints(cmp.updated)}", len(cmp.updated)],
             ["Trains paired", len(cmp.pairs)],
             ["Paired trains with changes", changed],
             ["Paired trains unchanged", len(cmp.pairs) - changed],

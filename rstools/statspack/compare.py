@@ -305,7 +305,7 @@ def write_differences(wb: Workbook, diffs: Sequence[Diff], title: str, summary=N
         put([f"Mileage increases over {flag_miles:g} miles: {len(flagged)}", "Row", "Column", "Old", "New",
              "Change"], head)
         if not flagged:
-            put(["None"])
+            put(["None identified"])
         for d in flagged:
             put([d.tab, d.key, d.column, d.old, d.new, d.change], xf_flag)
         sw.row([])
@@ -319,7 +319,7 @@ def write_differences(wb: Workbook, diffs: Sequence[Diff], title: str, summary=N
         sw.row([])
     put(["Tab", "Row", "Column", "Old", "New", "Change"], head)
     if not diffs:
-        put(["No differences found."])
+        put(["None identified"])
     for d in diffs:
         put([d.tab, d.key, d.column, d.old, d.new, d.change])
     wb.add("Differences", sw, fit_columns([(1, 1, 30.0), (2, 2, 30.0), (3, 3, 24.0), (4, 6, 14.0)], widths,

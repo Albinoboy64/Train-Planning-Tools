@@ -103,7 +103,7 @@ def test_station_working_book_file_and_day_notes(tmp_path, monkeypatch):
     ws = wb["Alpha (TLGN) SX"]
     assert [c.value for c in ws[1]][:6] == SB.HEADINGS[:6]
     assert ws.oddHeader.center.text == "GTR(TLGN) Dec23 Station Working Book - Alpha (Test services only)"
-    assert ws.oddFooter.right.text == "&P/&N" and ws.print_title_rows == "$1:$1"
+    assert ws.oddFooter.right.text == "Page &P of &N" and ws.print_title_rows == "$1:$1"
     assert ws["A1"].fill.fgColor.rgb == "FF99CCFF" and ws["A2"].font.i and ws["G2"].alignment.horizontal == "left"
     note = next(r[6].value for r in ws.iter_rows(min_row=2) if str(r[1].value).startswith("2E05XX"))
     assert note == f"BETA{SB.NBSP}(0720)\nRuns Monday and Friday only"   # 2E05XX runs MO and FO only

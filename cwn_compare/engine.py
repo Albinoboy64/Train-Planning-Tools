@@ -275,7 +275,8 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
     this_round = max((r["round"] for r in rounds), default=0) + 1
     changes = compare_models(m_old, m_new,
                              progress=lambda i, n, t: p(0.5 + 0.15 * i / max(n, 1), f"Comparing {t}..."),
-                             loose=opts.ignore_spacing, full_old=full_old, full_new=full_new)
+                             loose=opts.ignore_spacing, full_old=full_old, full_new=full_new,
+                             chosen_days=len(set(opts.days or ())))
     for c in changes:
         c.round = this_round
         c.colour = opts.colour

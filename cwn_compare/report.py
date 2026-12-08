@@ -97,7 +97,7 @@ def write_report(path: str, changes: List[Change], rounds: List[dict], info: dic
     ws["A1"].font = Font(bold=True, size=16, color=_HEAD)
     r = 3
     meta = [
-        ("Generated", _dt.datetime.now().strftime("%d/%m/%Y %H:%M")),
+        ("Created", _dt.datetime.now().strftime("%d/%m/%Y %H:%M")),
         ("Comparison type", info.get("mode_label", "")),
         ("Original CWN", info.get("original", "")),
         ("Updated CWN", info.get("updated", "")),
@@ -203,7 +203,7 @@ def write_report(path: str, changes: List[Change], rounds: List[dict], info: dic
                     _details(cs[0])] + ([cs[0].round] if multi else []))
         nfills.append((5, _fill(colour_of.get(cs[0].round, cs[0].colour or "FFFF00"))) if multi else None)
     if not rws:
-        rws = [["None", "", "", ""] + ([""] if multi else [])]
+        rws = [["None identified", "", "", ""] + ([""] if multi else [])]
         nfills = []
     heads = ["Status", "Train", "Tabs", "Time and destination"] + (["Round"] if multi else [])
     end = _table(w, 1, heads, rws, widths=[12, 16, 30, 40] + ([8] if multi else []), fills=nfills if multi else None)

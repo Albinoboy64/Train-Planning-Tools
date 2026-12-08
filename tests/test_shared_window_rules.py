@@ -404,7 +404,7 @@ def test_the_timing_tools_boxes_each_task_shows():
     assert not choices.layout("print_tt", "x").swap and choices.layout("s4docs", "x").highlight
     assert choices.fits("timetables", 0, "a.xlsx") and not choices.fits("timetables", 0, "a.pdf")
     assert choices.name_hint(choices.S4, "", "", "C:/x/plan.xml", "") == "Section 4 check - plan"
-    assert choices.name_hint("timetables", "", "", "", "") == "[NR timetable] Consolidated TT Comparison"
+    assert choices.name_hint("timetables", "", "", "", "") == "[NR timetable] Consolidated Timetable Comparison"
 
 
 def test_timing_tools_drops_go_where_they_belong(tmp_path):

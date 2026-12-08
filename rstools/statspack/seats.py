@@ -673,8 +673,9 @@ def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, wi
                       + "; ".join(sorted(s.replace("|", " / ") for s in stations.missing)) + "."])
     unknown = sorted({u for s in found for u in s.cap.unknown})
     if unknown:
-        notes.append([f"No seat data for fleet(s) {', '.join(unknown)} - their units count as 0 seats. Add them to "
-                      "the fleet data."])
+        notes.append([f"No seat data for {'fleet' if len(unknown) == 1 else 'fleets'} {', '.join(unknown)} - "
+                      f"{'its units count' if len(unknown) == 1 else 'their units count'} as 0 seats. Add "
+                      f"{'it' if len(unknown) == 1 else 'them'} to the fleet data."])
     notes += [[w] for w in warnings]
     return [summary, by_hour, by_train, Report("Notes", "How this report was made", ["Note"], notes,
                                                ["body"] * len(notes))]

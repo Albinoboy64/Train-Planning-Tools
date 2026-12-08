@@ -83,7 +83,7 @@ def verdict(blocked: str, codes: Sequence[str]) -> Tuple[str, str]:
         return BLOCKED, next(v[1] for v in verdicts if v[0] == BLOCKED)
     if all(v[0] == OPEN for v in verdicts):
         return OPEN, verdicts[0][1]
-    return UNKNOWN, f"Line(s) used: {shown}"
+    return UNKNOWN, f"{'Line' if len(used) == 1 else 'Lines'} used: {shown}"
 
 
 def line_codes(train, first: int, last: int) -> Dict[int, str]:

@@ -202,7 +202,8 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
         full_old, full_new = m_old, m_new
         m_old, m_new = filter_model(m_old, days, b_old), filter_model(m_new, days, b_new)
         warnings.append(f"Showing the trains running on {day_label(days)} only.")
-    changes = compare_models(m_old, m_new, full_old=full_old, full_new=full_new, loose=loose)
+    changes = compare_models(m_old, m_new, full_old=full_old, full_new=full_new, loose=loose,
+                             chosen_days=len(set(days or ())))
     if passenger_only:
         warnings.append("Passenger times only: trains that only pass a location are left out of that tab.")
     by_block = defaultdict(list)

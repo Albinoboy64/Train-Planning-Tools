@@ -1332,7 +1332,7 @@ def test_a_big_day_s_network_is_made_in_a_helper_thread(page, qtbot, world, monk
     net.when_made(lambda: seen.append(0))
     assert seen[-1] == 0                                      # nothing being made: at once
     assert net.net is not before and len(net.net.routes) == len(routes) - 1
-    net.set_routes(routes, page.colours())                    # asked again before the first is made: only the last shown
+    net.set_routes(routes, page.colours())   # asked twice: only the last shown
     net.set_routes(routes[:-1], page.colours())
     qtbot.waitUntil(lambda: len(made) == 2, timeout=10000)
     assert len(net.net.routes) == len(routes) - 1

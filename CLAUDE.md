@@ -170,8 +170,10 @@ them in new text; the README's version history has the detail.
 - Tooltips are one or two sentences. Fuller help goes in the user guide (`rstools/guide.py`), which F1 opens at the
   task's section; the README holds setup, the command line and the version history only.
 - Text written into output files (CWNs, reports, charts, books) changes only when the owner asks: planners compare
-  outputs, and an output changed by wording alone shows up as a difference. One known exception is left as it is:
-  the CWN change *No longer runs* / *Now runs on the chosen day(s)* (`cwn_compare/compare.py`).
+  outputs, and an output changed by wording alone shows up as a difference. The owner asked for one round of output
+  wording in 4.35.9: proper plurals for the "(s)" ones, *Consolidated Timetable Comparison*, dd/mm/yyyy in the late
+  running report, *None identified* on every empty table (a Stats Pack tab keeps *None*: its comparison reads the
+  tabs back) and *Created* for the date made.
 
 ## Releasing (standing instruction from the owner)
 
