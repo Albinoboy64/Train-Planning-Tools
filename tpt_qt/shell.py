@@ -231,6 +231,9 @@ class MainWindow(QMainWindow):
                 policy = QSizePolicy.Policy.Preferred if shown else QSizePolicy.Policy.Ignored
                 page.setSizePolicy(policy, policy)
         self.pages.updateGeometry()
+        for sc in getattr(self, "shortcuts", []):     # the track map's own Esc (full screen, picking a track)
+            if sc.key() == QKeySequence("Escape"):    # would clash with the window's (then neither runs)
+                sc.setEnabled(key != "trackmap")
 
     def current_tool(self) -> str:
         index = self.pages.currentIndex()
@@ -397,7 +400,8 @@ class MainWindow(QMainWindow):
         from tpt_qt import dialogs
         tool = self.current_tool()
         page = self.current_page()
-        mode = getattr(page, "mode", lambda: "")() if page is not None else ""
+        task = getattr(page, "mode", None)          # (a tool's task; the track map's 'mode' is its time box)
+        mode = task() if callable(task) else ""
         chapter, section = guide.place_for(GUIDE_CHAPTERS[tool], mode or "")
         dialogs.guide_window(self, chapter, section)
 

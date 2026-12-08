@@ -667,3 +667,47 @@ def test_signalling_tables_are_added_and_removed_in_live_data(window, qtbot, tmp
     page.remove_tables()
     assert page.tables.text() == "None added" and page.status.text().startswith("The signalling tables are removed")
     win.close()
+
+
+def test_esc_and_enter_in_settings_never_lose_or_save_changes_unasked(window, qtbot, monkeypatch):
+    """Esc asks about unsaved changes as the close button does (a dialog's own Esc closed it without asking), and
+    no button on a page is a default one, so Enter in a list never saves it."""
+    from PySide6.QtWidgets import QPushButton
+
+    from tpt_qt.settings_window import open_settings
+    win = open_settings(window, "Depots")
+    qtbot.waitExposed(win)
+    page = win.pages["Depots"]
+    assert not any(b.autoDefault() or b.isDefault() for b in page.findChildren(QPushButton))
+    page.add_row()
+    assert page.dirty
+    answers = [QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Discard]
+    asked: list = []
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: asked.append(a) or answers.pop(0)))
+    for sc in window.shortcuts:              # (a hidden desktop can leave the main window active: its Esc
+        sc.setEnabled(False)                 # would take the key, as it never can with Settings in front)
+    win.nav.setFocus()                       # (in a cell being edited Esc first ends the edit)
+    qtbot.keyClick(win.nav, Qt.Key.Key_Escape)
+    assert len(asked) == 1 and win.isVisible() and page.dirty
+    qtbot.keyClick(win.nav, Qt.Key.Key_Escape)
+    assert len(asked) == 2
+    from tpt_qt.widgets import alive
+    qtbot.waitUntil(lambda: not alive(win) or not win.isVisible(), timeout=3000)
+
+
+def test_f1_and_esc_on_the_track_map(window, qtbot, monkeypatch):
+    """F1 on the track map opens the guide at its chapter (its 'mode' is a time box, not a task), and the window's
+    own Esc gives way to the map's there, so the key is not ambiguous (then neither ran)."""
+    from PySide6.QtGui import QKeySequence
+
+    from tpt_qt.trackmap.window import MapPage
+    monkeypatch.setattr(MapPage, "_check_outdated", lambda self: None)
+    opened: list = []
+    monkeypatch.setattr(dialogs, "guide_window", lambda w, chapter, section=None: opened.append((chapter, section)))
+    window.show_tool("trackmap")
+    window.open_guide()
+    assert opened and opened[0][0] == shell.GUIDE_CHAPTERS["trackmap"]
+    esc = [sc for sc in window.shortcuts if sc.key() == QKeySequence("Escape")]
+    assert esc and not any(sc.isEnabled() for sc in esc)
+    window.show_tool("stock")
+    assert all(sc.isEnabled() for sc in esc)

@@ -1154,6 +1154,9 @@ class SettingsWindow(QDialog):
         if page not in self.pages:
             self.pages[page] = self._make(page)
             self.stack.addWidget(self.pages[page])
+            for button in self.pages[page].findChildren(QPushButton):     # Enter never presses Save by itself
+                button.setAutoDefault(False)
+                button.setDefault(False)
         self.stack.setCurrentWidget(self.pages[page])
         self.heading.setText(page)
         items = self.nav.findItems(page, Qt.MatchFlag.MatchExactly)
@@ -1163,22 +1166,21 @@ class SettingsWindow(QDialog):
     def unsaved(self) -> List[str]:
         return [name for name, p in self.pages.items() if getattr(p, "dirty", False)]
 
-    def closeEvent(self, event) -> None:    # noqa: N802
+    def reject(self) -> None:
+        """Esc and the close button both end here (QDialog.closeEvent calls reject): unsaved changes are asked
+        about first, and Cancel, or a save that fails, keeps the window open."""
         left = self.unsaved()
         if left:
             answer = QMessageBox.question(self, TITLE, f"Save the changes to {', '.join(left)}?",
                                           QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard
                                           | QMessageBox.StandardButton.Cancel)
             if answer == QMessageBox.StandardButton.Cancel:
-                event.ignore()
                 return
             if answer == QMessageBox.StandardButton.Save:
                 for name in left:
-                    page = self.pages[name]
-                    if not page.save():                          # type: ignore[attr-defined]
-                        event.ignore()
+                    if not self.pages[name].save():              # type: ignore[attr-defined]
                         return
-        super().closeEvent(event)
+        super().reject()
 
 
 def open_settings(window, page: str = "General") -> SettingsWindow:
