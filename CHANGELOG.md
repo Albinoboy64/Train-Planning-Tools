@@ -131,6 +131,13 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.22.0** - Live quick and steady, and the map back in shape
+* **No more hang**: with every train in Great Britain on the map, each frame of Live took over half a second, four times a second, so the window stopped answering and Windows closed it. A frame now takes about a twentieth of a second, the trains are moved every 0.4 seconds, the background map and the track index are made in helper threads, and working out ways along the rails takes at most 15 ms in every 100.
+* **Lines across the country gone**: Network Rail's BPLAN puts about one timing point in six in the wrong place (Amington Jn in the Highlands). Those off every track, and those far from their neighbours in the timetable, are now left out, so routes and live trains stay on the railway.
+* **A clearer Live**: while Live is on, the controls for the plan's time (page, day, play, the time bar, following a train, more plans) are put away, the time reads *Live*, and the plan's trains are left off unless *Show > Live: the plan's trains too* is ticked. Headcodes are written only where there is room.
+* **New Show choices**: *Network: trains' tails*, and *Live: occupied track circuits in red*, which now covers the track diagrams as well as the network (off at first). *Every route coloured by trains in its busiest hour* is off at first.
+* **The feed's refusals in words**: Network Rail's server failing to open a session (AMQ339009) now says so, and that it may mean the account is connected elsewhere, such as live-learn or another copy of the app; Live keeps trying.
+
 **4.21.0** - Live trains keep to their line between timing points
 * **Along the booked line**: between timing points a Live train now follows the tracks Network Rail's Train Planning System (TPS, built in) routes it along: the way the signals face, straight on rather than over a crossover, onto its next booked platform or line. So a train on the fast line stays on the fast line all the way, not just at the timing points. Where TPS has no route, or its route cannot be followed on the map, the train keeps to the tracks nearest its timing points as before.
 

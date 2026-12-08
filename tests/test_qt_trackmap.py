@@ -1028,3 +1028,17 @@ def test_every_route_from_network_rails_timetable_on_the_network(page, qtbot, wo
     net.show_plan(None)
     assert net.plan_shown == []
     page.network_button.setChecked(False)
+
+
+def test_train_markers_are_pointers_with_a_ring_and_can_be_larger():
+    """A live train's marker: a round body with a nose the way it goes, a ring of the map text's colour inside the
+    map-coloured edge, every edge then ring then fill; Show > Larger trains makes it bigger."""
+    import math
+
+    from tpt_qt.trackmap import scene
+    edge, ring, fill = (255, 255, 255), (20, 20, 20), (200, 0, 0)
+    got = scene._dot_points([(0.0, 0.0, 5.0, fill, edge, 0.0, ring), (30.0, 0.0, 4.0, fill, edge)])
+    assert list(got) == [(0, edge), (1, ring), (2, fill)]
+    xs = got[(2, fill)][0::2]
+    assert max(xs[:len(xs) // 2]) == pytest.approx(5.0 * scene.NOSE)               # (the nose points along x)
+    assert math.isclose(max(got[(0, edge)][0::2][:48]), 5.0 + 3.0, rel_tol=1e-6)   # (the edge round the ring)

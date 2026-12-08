@@ -1680,10 +1680,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "runs as far as the place it is cancelled from; a train that has finished goes after 2 minutes; a "
             "train with no timetable runs on to where Network Rail expects it next. A train reported off its "
             "timetabled route is shown where it is reported and its card says it is diverted; a freight train "
-            "given a new headcode keeps its timetable. Trains are arrows pointing the "
-            "way they go: green on time, "
+            "given a new headcode keeps its timetable. Trains are markers with a point showing the way they "
+            "go: green on time, "
             "amber up to 5 minutes late, red later, blue early (Show > Live: colour the trains by operator, for "
-            "the operators' colours).",
+            "the operators' colours). They grow as you zoom in; Show > Larger trains makes them bigger still, "
+            "on the track diagram pages too.",
             "• Platforms and lines: a train stands at the platform its timetable books and runs on its booked line "
             "(fast or slow, up or down), from Network Rail's Train Planning System (TPS, built in). Between timing "
             "points it follows the tracks TPS routes it along, the whole way: the way the signals face, straight on "

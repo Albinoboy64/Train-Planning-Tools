@@ -18,9 +18,8 @@ from rstools.trackmap import style
 from tpt_qt.trackmap.hud import OVERVIEW, HoverCard, MapCorner
 from tpt_qt.trackmap.scene import MapView
 
-TRAIN_R = 4.5                        # a train's dot (radius in pixels; its ring of the map's colour round it) ...
-PICKED_R = 7.0                       # ... and the one picked
-TRAIN_PX = 2 * (TRAIN_R + 2)         # the size the pointer finds a train within
+PICKED_MORE = 2.0                    # the picked train is this much bigger (pixels of radius; style.train_radius)
+TRAIN_PX = 2 * (7.0 + 3)             # the size the pointer finds a train within
 NAMES_ALWAYS = 24                    # the busiest places named at any zoom ...
 NAMES_FROM = 1.2                     # ... every station from this zoom (pixels per 100 m) ...
 ALL_FROM = 4.0                       # ... and every other point (junctions, sidings) from this one
@@ -95,6 +94,7 @@ class NetworkView(QWidget):
         self.tails = True                                # moving trains' tails, where each has just been (Show)
         self.show_headcodes = True                       # trains' headcodes written (Show)
         self.operator_colours = True                     # the plan's trains in their operators' colours (Show)
+        self.big_trains = False                          # Show > Larger trains
         self.show_moving = True                          # trains between stations, not only standing ones (Show)
         self.restrictions: list = []                     # temporary speed restrictions (rstools.livefeed.tsr.Placed)
         self.national: Any = None                        # the day's national timetable (rstools.mapdata.national)
@@ -567,7 +567,8 @@ class NetworkView(QWidget):
             words.append((x, y, str(m.count), 9, (255, 255, 255), True))
         picked = None
         trains: list = []
-        size = TRAIN_R if k >= 0.8 else TRAIN_R - 1.5      # (smaller zoomed right out, so they do not pile up)
+        size = style.train_radius(k, self.big_trains)
+        ring = ink                                       # (a thin ring of the map text's colour inside the edge)
         for s in self.spots if not self.live or self.live_show_plan else ():   # (Live: the real trains alone,
             x, y = to((s.x, s.y))                                                # unless Show asks for the plan's)
             if not seen(x, y, 40) or (not s.standing and not self.show_moving):
@@ -582,12 +583,13 @@ class NetworkView(QWidget):
             if s.index == self.picked:
                 picked = (x, y)
                 continue
+            edge_ring = ring
             if self.live:                                # (Live: the plan's trains faint, the real ones over them)
-                colour = _mix(colour, back, 0.65)
-            trains.append((x, y, size, colour, back))
+                colour, edge_ring = _mix(colour, back, 0.65), _mix(ring, back, 0.65)
+            trains.append((x, y, size, colour, back, None, edge_ring))
         dots += trains
         if picked is not None:
-            dots.append((picked[0], picked[1], PICKED_R if k >= 0.8 else PICKED_R - 1.5, _rgb(style.PICKED), back))
+            dots.append((picked[0], picked[1], size + PICKED_MORE, _rgb(style.PICKED), back, None, ring))
         if self.signalling and k >= NAMES_FROM / 2:      # Live: learned signals, red or green, and occupied track
             from rstools.livefeed.onmap import SIGNAL_COLOURS, TRACK_COLOUR
             for m in self.signalling:
@@ -615,15 +617,12 @@ class NetworkView(QWidget):
                     fill = _rgb(operator_colour(spot.plan.operator if spot.plan is not None else ""))
                 else:
                     fill = _rgb(late_colour(spot.train.late))
-                r = (size + 2.0 if mine else size) if k >= 0.8 else size - 1.0
-                if spot.heading is not None:
-                    dots.append((x, y, r, fill, back, spot.heading))
-                else:
-                    dots.append((x, y, r, fill, back))
-                cell_xy = (int((x + size + 6) // 34), int((y - size - 4) // 14))
+                r = size + PICKED_MORE if mine else size
+                dots.append((x, y, r, fill, back, spot.heading, ring))
+                cell_xy = (int((x + r + 8) // 34), int((y - r - 5) // 14))
                 if mine or (named and self.show_headcodes and cell_xy not in taken):
                     taken.add(cell_xy)
-                    words.append((x + size + 6, y - size - 4, spot.train.headcode, 9, ink, True))
+                    words.append((x + r + 8, y - r - 5, spot.train.headcode, 9, ink, True))
         self.map.overlay.set_items(polys, [], dots, words + self._words)
 
     def _overview(self) -> None:

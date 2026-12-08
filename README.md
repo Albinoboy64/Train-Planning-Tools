@@ -206,6 +206,10 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.32.0** - Trains easier to see on the map
+* **Clearer train markers**: trains on the network are now solid markers with a point showing the way they go, in place of thin arrows, with a thin ring round them so they stand out on lines of any colour. They grow as you zoom in and stay small zoomed right out, so they do not pile up.
+* **Larger trains** (*Show > Every map*): makes the markers bigger still, and the trains on the track diagram pages wider.
+
 **4.31.0** - Diverted trains and new headcodes in Live
 * **Diverted trains**: when TRUST reports a train at a place not in its timetable, Live shows it where it was reported instead of where its timetable would put it, and its card says it is diverted.
 * **New headcodes**: a freight or engineering train that TRUST gives a new headcode part way (a change of identity) keeps its timetable, lateness and journey under the new headcode.
@@ -244,13 +248,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.23.0** - Train describer berths at their signals
 * **Berths at their signals**: a Live train in a train describer berth now runs smoothly along the track from the signal it last passed toward the signal the berth is named after (berth 0273 in Three Bridges' area is signal T273), at the speed it made through the berth before, and waits just before that signal until it steps on. So it shows where it really is rather than where its timetable and lateness put it, or round the station. Learned signals on the network are drawn at the signal too. Where each signal is comes from Network Rail's Train Planning System network model (TPS, built in). A berth with no signal found, or one more than 3 km from where the train's timetable puts it, is not used: the train is drawn by its timetable, or at its station, as before.
-
-**4.22.0** - Live quick and steady, and the map back in shape
-* **No more hang**: with every train in Great Britain on the map, each frame of Live took over half a second, four times a second, so the window stopped answering and Windows closed it. A frame now takes about a twentieth of a second, the trains are moved every 0.4 seconds, the background map and the track index are made in helper threads, and working out ways along the rails takes at most 15 ms in every 100.
-* **Lines across the country gone**: Network Rail's BPLAN puts about one timing point in six in the wrong place (Amington Jn in the Highlands). Those off every track, and those far from their neighbours in the timetable, are now left out, so routes and live trains stay on the railway.
-* **A clearer Live**: while Live is on, the controls for the plan's time (page, day, play, the time bar, following a train, more plans) are put away, the time reads *Live*, and the plan's trains are left off unless *Show > Live: the plan's trains too* is ticked. Headcodes are written only where there is room.
-* **New Show choices**: *Network: trains' tails*, and *Live: occupied track circuits in red*, which now covers the track diagrams as well as the network (off at first). *Every route coloured by trains in its busiest hour* is off at first.
-* **The feed's refusals in words**: Network Rail's server failing to open a session (AMQ339009) now says so, and that it may mean the account is connected elsewhere, such as live-learn or another copy of the app; Live keeps trying.
 
 ## Command line (optional)
 

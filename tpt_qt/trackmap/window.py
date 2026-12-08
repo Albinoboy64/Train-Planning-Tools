@@ -890,7 +890,7 @@ class MapPage(QWidget):
         self.time_label.setText("Night" if view.night else clock_day(self.t))
         show = self._show_flags()
         k = self.map.scale_
-        width = style.bar_width(k)
+        width = style.bar_width(k, self.show_ticks["bigtrains"].isChecked())
         colours = self.colours()
         polys: list = []
         boxes: list = []
@@ -1198,14 +1198,14 @@ class MapPage(QWidget):
     # ================================================================================================ pointer
     def _train_under(self, x: float, y: float) -> Optional[int]:
         from rstools.trackmap.picking import train_at
-        return train_at(self._hit, (x, y), max(6.0, style.bar_width(self.map.scale_)))
+        return train_at(self._hit, (x, y), max(6.0, style.bar_width(self.map.scale_, self._big())))
 
     def _run_under(self, x: float, y: float):
         """The train drawn on its way under the pointer: (route, running.Running), or None."""
         from rstools.trackmap.picking import train_at
         hits = getattr(self, "_run_hit", [])
         i = train_at([(k, pts) for k, (_r, _run, pts) in enumerate(hits)], (x, y),
-                     max(6.0, style.bar_width(self.map.scale_)))
+                     max(6.0, style.bar_width(self.map.scale_, self._big())))
         return (hits[i][0], hits[i][1]) if i is not None else None
 
     def _hovered(self, x: float, y: float) -> None:
@@ -2172,7 +2172,7 @@ class MapPage(QWidget):
             self.network.national_on = self.show_ticks["nationallines"].isChecked()
             self.network._static()
         if key in ("netdetail", "tph", "seats", "planlines", "liveoperators", "background", "liveplan", "tails",
-                   "headcodes", "operators", "moving", "overview"):
+                   "headcodes", "operators", "moving", "overview", "bigtrains"):
             self._network_flags()
         if key in ("livesignals", "livetrack"):
             self._network_signalling()
@@ -2293,6 +2293,9 @@ class MapPage(QWidget):
                             f"{plural(len(value.clashes), 'clash', 'clashes')}. Amber: in force at the time shown; "
                             "red: a train runs through it then.")
 
+    def _big(self) -> bool:
+        return self.show_ticks["bigtrains"].isChecked()
+
     def _network_flags(self) -> None:
         """The network view's Show ticks: its details when zoomed in, and how its lines are coloured."""
         net = self.network
@@ -2303,10 +2306,12 @@ class MapPage(QWidget):
         plan = self.show_ticks["planlines"].isChecked()
         wanted = (self.show_ticks["liveplan"].isChecked(), self.show_ticks["tails"].isChecked(),
                   self.show_ticks["headcodes"].isChecked(), self.show_ticks["operators"].isChecked(),
-                  self.show_ticks["moving"].isChecked())
-        if (net.live_show_plan, net.tails, net.show_headcodes, net.operator_colours, net.show_moving) != wanted:
+                  self.show_ticks["moving"].isChecked(), self._big())
+        if (net.live_show_plan, net.tails, net.show_headcodes, net.operator_colours, net.show_moving,
+                net.big_trains) != wanted:
             recolour = net.operator_colours != wanted[3]
-            net.live_show_plan, net.tails, net.show_headcodes, net.operator_colours, net.show_moving = wanted
+            (net.live_show_plan, net.tails, net.show_headcodes, net.operator_colours, net.show_moving,
+             net.big_trains) = wanted
             if recolour:
                 net._colour_trains()
             net._draw()

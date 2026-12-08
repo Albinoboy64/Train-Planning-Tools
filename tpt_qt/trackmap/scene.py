@@ -663,8 +663,10 @@ def animations_on() -> bool:
 # shapes in screen pixels, rebuilt each frame from the backend's scene (trains, their labels, badges, counts)
 Poly = Tuple[Sequence[Tuple[float, float]], float, RGB]                 # points, width, colour
 Box = Tuple[float, float, float, float, RGB, Optional[RGB], float]       # x0, y0, x1, y1, fill, edge, edge width
-Dot = Tuple                                     # (x, y, radius, fill, edge[, heading]): with a heading (radians),
-#                                                 an arrow pointing that way instead of a round dot
+Dot = Tuple                                     # (x, y, radius, fill, edge[, heading[, ring]]): with a heading
+#                                                 (radians), a pointer that way (a round body with a nose) instead
+#                                                 of a round dot; with a ring colour, a thin ring of it inside the
+#                                                 edge (so it shows on lines of any colour)
 Words = Tuple[float, float, str, int, RGB, bool]                         # centre x, centre y, text, px, colour, bold
 
 
@@ -695,32 +697,34 @@ def _box_points(boxes: Sequence[Box]) -> Dict[Tuple[int, RGB], array.array]:
     return {**edges, **fills}
 
 
+NOSE, NOSE_SIDE = 1.8, 0.9          # a pointer's nose: its tip this many radii ahead, meeting the body this far
+#                                     (radians) either side of the way it points
+
+
 def _dot_points(dots: Sequence[Dot], sides: int = 16) -> Dict[Tuple[int, RGB], array.array]:
-    """The dots' edges (key (0, colour)) and then their fills (key (1, colour)), as with the boxes: every edge is
-    drawn before any fill, so a dot's fill is never covered by another dot's edge of a colour used earlier."""
-    edges: Dict[Tuple[int, RGB], array.array] = {}
-    fills: Dict[Tuple[int, RGB], array.array] = {}
+    """The dots' edges (key (0, colour)), then their rings (key (1, colour)), then their fills (key (2, colour)),
+    as with the boxes: every edge is drawn before any ring and every ring before any fill, so a dot's fill is never
+    covered by another dot's edge or ring of a colour used earlier."""
+    layers: Tuple[Dict[Tuple[int, RGB], array.array], ...] = ({}, {}, {})
     for dot in dots:
         x, y, r, fill, edge = dot[:5]
         heading = dot[5] if len(dot) > 5 else None
-        for colour, radius, into in ((edge, r + 2, edges), (fill, r, fills)):
+        ring = dot[6] if len(dot) > 6 else None
+        for layer, colour, radius in ((0, edge, r + (3.0 if ring is not None else 2.0)), (1, ring, r + 1.2),
+                                      (2, fill, r)):
             if colour is None:
                 continue
-            buf = into.setdefault((0 if into is edges else 1, colour), array.array("f"))
-            if heading is not None:                     # an arrow: its point ahead, two corners behind
-                c, s = math.cos(heading), math.sin(heading)
-                tip = (x + c * radius * 1.7, y + s * radius * 1.7)
-                back = 2.45
-                left = (x + math.cos(heading + back) * radius * 1.2, y + math.sin(heading + back) * radius * 1.2)
-                right = (x + math.cos(heading - back) * radius * 1.2, y + math.sin(heading - back) * radius * 1.2)
-                notch = (x - c * radius * 0.4, y - s * radius * 0.4)
-                buf.extend((*tip, *left, *notch, *tip, *notch, *right))
-                continue
+            buf = layers[layer].setdefault((layer, colour), array.array("f"))
             for i in range(sides):
                 a0, a1 = 2 * math.pi * i / sides, 2 * math.pi * (i + 1) / sides
                 buf.extend((x, y, x + radius * math.cos(a0), y + radius * math.sin(a0),
                             x + radius * math.cos(a1), y + radius * math.sin(a1)))
-    return {**edges, **fills}
+            if heading is not None:                     # a pointer: a nose ahead of the round body
+                tip = (x + math.cos(heading) * radius * NOSE, y + math.sin(heading) * radius * NOSE)
+                left = (x + math.cos(heading + NOSE_SIDE) * radius, y + math.sin(heading + NOSE_SIDE) * radius)
+                right = (x + math.cos(heading - NOSE_SIDE) * radius, y + math.sin(heading - NOSE_SIDE) * radius)
+                buf.extend((*tip, *left, x, y, *tip, x, y, *right))
+    return {**layers[0], **layers[1], **layers[2]}
 
 
 class OverlayLayer(QQuickItem):

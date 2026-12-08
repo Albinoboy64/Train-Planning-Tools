@@ -249,7 +249,10 @@ def test_the_map_play_clock_moves_the_day_by_the_time_passed():
 
 def test_the_map_style_rules():
     from rstools.trackmap import style
-    assert style.bar_width(0.5) == 5 and style.bar_width(10) == 10
+    assert style.bar_width(0.5) == 5 and style.bar_width(10) == 10 and style.bar_width(10, True) == 14
+    sizes = [style.train_radius(k) for k in (0.3, 1.0, 3.0, 8.0)]
+    assert sizes == sorted(sizes) and sizes[0] < sizes[-1]                     # (bigger zoomed in)
+    assert style.train_radius(3.0, True) == style.train_radius(3.0) * style.LARGER
     assert style.map_font_px(1, 1) == 7 and style.map_font_px(20, 5) == 13
     assert style.badge_spot((0.0, 0.0), (10.0, 0.0)) == (-12.0, 0.0)
     flags = style.show_flags({"times": True, "nonsense": True, "alltext": "yes"})

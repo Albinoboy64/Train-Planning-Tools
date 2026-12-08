@@ -30,6 +30,7 @@ SPEED_CHOICES = [REAL_TIME] + list(SPEEDS)
 SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("types", "Unit types", True),
         ("times", "Times", False), ("length", "Cars, not units", False), ("alltext", "All map text", False),
         ("operators", "Operator colours", True), ("moving", "Trains between stations", True),
+        ("bigtrains", "Larger trains", False),
         ("otherops", "Other operators", True), ("overview", "Overview and zoom buttons", True),
         ("signs", "Signals, points and crossings", True), ("original", "The page as drawn, under the map", False),
         ("netdetail", "Network: every track, points and mileposts when zoomed in", True),
@@ -48,7 +49,7 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("nationallines", "Network: every route coloured by trains in its busiest hour (Network Rail's timetable)",
          False))
 SHOW_SECTIONS = (("Every map", ("headcodes", "diagrams", "types", "times", "length", "operators", "moving", "otherops",
-                                "tails", "overview")),
+                                "tails", "bigtrains", "overview")),
                  ("Track diagram pages", ("alltext", "signs", "original")),
                  ("Network", ("netdetail", "planlines", "background", "nationallines", "tph", "seats", "possessions",
                               "stabling")),
@@ -73,9 +74,20 @@ DAY_MODE, NIGHT_MODE = "Through the day", "Overnight berthing"
 MIN_ZOOM, MAX_ZOOM = 0.2, 40.0                   # screen pixels per page point
 
 
-def bar_width(k: float) -> int:
-    """A unit's bar width in pixels at zoom k."""
-    return max(5, min(10, int(3 * k)))
+LARGER = 1.4                                     # Show > Larger trains: trains this much bigger
+
+
+def bar_width(k: float, large: bool = False) -> int:
+    """A unit's bar width in pixels at zoom k (Show > Larger trains: wider)."""
+    width = max(5, min(10, int(3 * k)))
+    return round(width * LARGER) if large else width
+
+
+def train_radius(k: float, large: bool = False) -> float:
+    """A train's marker on the network (radius in pixels) at zoom k (pixels per 100 m): small zoomed right out, so
+    they do not pile up, and larger as the map is zoomed in (Show > Larger trains: bigger still)."""
+    r = 3.5 if k < 0.8 else 5.0 if k < 2.5 else 6.0 if k < 5.0 else 7.0
+    return r * LARGER if large else r
 
 
 def map_font_px(size: float, k: float) -> int:
