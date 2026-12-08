@@ -958,8 +958,10 @@ class StockTab(QWidget):
         rows = auto.initial_choices(op, sheets, self.berth_leave_out.get(op, []), self.berth_add.get(op, []))
         find = (lambda log: engine.find_places(xmls, op, layout, log=log)) if xmls else None
         dlg = LocationsDialog(self, op, rows, find)
-        if dlg.exec() and dlg.result_ is not None:
-            self.berth_leave_out[op], self.berth_add[op] = dlg.result_
+        chosen = dlg.result_ if dlg.exec() else None
+        dlg.deleteLater()                          # (a window opened each time: none kept once closed)
+        if chosen is not None:
+            self.berth_leave_out[op], self.berth_add[op] = chosen
             self._operator_changed()
 
     # ================================================================================================ drops

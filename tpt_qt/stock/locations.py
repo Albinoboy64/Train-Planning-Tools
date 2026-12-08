@@ -33,7 +33,7 @@ class LocationsDialog(QDialog):
         self.list.itemChanged.connect(self._ticked)
         lay.addWidget(self.list, 1)
         tools = QHBoxLayout()
-        self.find_button = QPushButton("Find berthing locations in the XML")
+        self.find_button = QPushButton(auto.FIND_BUTTON)
         self.find_button.setEnabled(find is not None)
         self.find_button.clicked.connect(self._find)
         self.status = QLabel("" if find else "Choose the Attune XML first to list where units berth.")
@@ -133,6 +133,12 @@ class LocationsDialog(QDialog):
     def _reset(self) -> None:
         self.rows = auto.back_to_built_in(self.rows)
         self._draw()
+
+    def done(self, result: int) -> None:
+        """Closed (OK, Cancel, Esc or the title bar's close) while Find reads the XML: the job is stopped too."""
+        if self.job.running and self.q is not None:
+            self.q.stop()
+        super().done(result)
 
     def _ok(self) -> None:
         self.result_ = auto.chosen(self.rows)

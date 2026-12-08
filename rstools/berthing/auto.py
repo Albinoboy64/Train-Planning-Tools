@@ -391,14 +391,17 @@ def chosen(rows: Sequence[Choice]) -> Tuple[List[str], List[str]]:
     return ([r.key for r in rows if r.default and not r.ticked], [r.key for r in rows if not r.default and r.ticked])
 
 
+FIND_BUTTON = "Find berthing locations in the XML"      # the Locations on this chart window's button
+
+
 def intro(operator: str) -> str:
-    """What the Locations on this chart window says first."""
+    """What the Locations on this chart window says first (naming its button as the button says)."""
     if operator == "SNGX":
-        return ("Untick a location to leave it off the chart. 'Find berthing locations' lists where units berth "
-                "overnight in the XML; tick one to add it. A location added gets a sheet with a berth for each "
-                "platform or siding road the XML uses there.")
+        return (f"Untick a location to leave it off the chart. {FIND_BUTTON} lists where units berth overnight in "
+                "the XML; tick one to add it. A location added gets a sheet with a berth for each platform or siding "
+                "road the XML uses there.")
     return ("The TLGN chart has a sheet for every place TLGN units berth overnight in the XML, except depots. "
-            "'Find berthing locations' lists them: untick one to leave it off, or tick a depot to add it.")
+            f"{FIND_BUTTON} lists them: untick one to leave it off, or tick a depot to add it.")
 
 
 def add_typed(rows: List[Choice], text: str) -> bool:
@@ -423,7 +426,8 @@ def back_to_built_in(rows: Sequence[Choice]) -> List[Choice]:
 
 
 def found_text(found: Sequence[object]) -> str:
-    return f"{len(found)} berthing location{'s' if len(found) != 1 else ''} found."
+    from rstools.naming import plural
+    return f"{plural(len(found), 'berthing location')} found."
 
 
 def from_xml(operator: str) -> bool:
