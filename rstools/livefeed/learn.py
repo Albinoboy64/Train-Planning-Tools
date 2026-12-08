@@ -55,7 +55,7 @@ def _save(live, record: bool, said: Callable[[str], None]) -> None:
             recording.append(live.take_recording())
         except OSError as exc:
             said(f"WARNING: the recording could not be kept: {exc}")
-    known = live.signalling.learner.known()
+    known = live.signalling.learned()
     areas = {k[0] for k in known}
     said(f"{time.strftime('%H:%M')} {plural(live.messages, 'message')} heard; "
          f"{plural(len(known), 'bit')} learned in {plural(len(areas), 'area')}")

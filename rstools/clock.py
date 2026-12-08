@@ -47,6 +47,16 @@ def cif_secs(text: str) -> Optional[int]:
     return secs_of(int(t[:2]), int(t[2:4]), t[4:5] == "H")
 
 
+def feed_secs(text) -> Optional[int]:
+    """A time in Network Rail's SCHEDULE / VSTP feeds: CIF's '0534' / '0534H', or VSTP's '053415' to the second;
+    None if blank or not a time."""
+    t = text.strip() if isinstance(text, str) else ""
+    if len(t) >= 6 and t[4:6].isascii() and t[4:6].isdecimal():
+        base = cif_secs(t[:4])
+        return None if base is None else base + int(t[4:6])
+    return cif_secs(t) if t[:4].isascii() else None
+
+
 PRINT_TIME = re.compile(r"^(?P<h>[01]\d|2[0-3])(?P<mark>[./ap])(?P<m>[0-5]\d)(?P<half>½)?$")   # '29:00' is a dwell
 
 

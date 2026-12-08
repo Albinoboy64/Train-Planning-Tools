@@ -4,7 +4,6 @@ settings folder. Never written in plain text, put in an address, or logged. Also
 train times to keep (Settings > Live data)."""
 from __future__ import annotations
 
-import json
 import os
 from typing import Optional, Tuple
 
@@ -28,24 +27,31 @@ def path() -> str:
 
 
 def _read(where: Optional[str] = None) -> dict:
+    from rstools.fsutil import read_json
     try:
-        with open(where or path(), encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = read_json(where or path(), "SETTINGS_CSV_MAX_BYTES", "Live settings file")
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
 def save(email: str, password: Optional[str], keep_days: Optional[int] = None, where: Optional[str] = None) -> None:
-    """Keep the account (`password` None keeps the one already saved) and the days of times to keep."""
-    from rstools.fsutil import write_json
+    """Keep the account (`password` None keeps the one already saved) and the days of times to keep; OSError when
+    it cannot be kept."""
     data = _read(where)
     data["email"] = (email or "").strip()
     if password is not None:
         data["password"] = _protect(password)
     if keep_days is not None:
         data["keep_days"] = max(1, int(keep_days))
-    write_json(where or path(), data)
+    _write(where or path(), data)
+
+
+def _write(where: str, data: dict) -> None:
+    """Keep the settings; OSError when the settings folder cannot be written (the old file is kept)."""
+    from rstools.fsutil import write_json
+    if not write_json(where, data):
+        raise OSError("the settings folder could not be written. Check it is not read-only, then save again.")
 
 
 def load(where: Optional[str] = None) -> Tuple[str, str]:
@@ -72,10 +78,9 @@ def files(where: Optional[str] = None) -> Tuple[str, str]:
 
 
 def set_files(smart: str, corpus: str, where: Optional[str] = None) -> None:
-    from rstools.fsutil import write_json
     data = _read(where)
     data["smart"], data["corpus"] = (smart or "").strip(), (corpus or "").strip()
-    write_json(where or path(), data)
+    _write(where or path(), data)
 
 
 def forget(where: Optional[str] = None) -> None:

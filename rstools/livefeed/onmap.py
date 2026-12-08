@@ -8,7 +8,7 @@ import bisect
 import math
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from rstools.livefeed.model import LiveTrain, lateness_band
 from rstools.livefeed.schedule import stock_text
@@ -326,6 +326,49 @@ def by_headcode(plans: Dict[str, Any]) -> Dict[str, List[Any]]:
     for p in plans.values():
         out.setdefault(p.headcode.upper(), []).append(p)
     return out
+
+
+DAY = 86400
+
+
+def shifted(plan, by: int):
+    """A timetable with every time moved by `by` seconds (a copy; None stays None)."""
+    from dataclasses import replace
+
+    def move(v: Optional[int]) -> Optional[int]:
+        return None if v is None else v + by
+    return replace(plan, calls=[replace(c, arr=move(c.arr), dep=move(c.dep), passes=move(c.passes))
+                                for c in plan.calls])
+
+
+def carried_over(plans: Dict[str, Any], t: float) -> Dict[str, Any]:
+    """The day before's timetables (by UID, times on that day's clock) still running after midnight, moved a day
+    back so they read against the new day's clock (t: seconds from the new day's midnight, which the map's clock
+    starts again from): only those that, so moved, end no more than MATCH_AFTER before t."""
+    return {uid: shifted(p, -DAY) for uid, p in plans.items() if p.calls and p.end - DAY + MATCH_AFTER >= t}
+
+
+def add_plans(plans: Dict[str, Any], carried: Iterable[str], waiting: Dict[str, Any],
+              new: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """(timetables to use, timetables waiting) with the new day's timetables `new` added: one whose UID is a train
+    carried over from the day before (still running, `carried`) waits until that train ends (let_go). New dicts:
+    the ones given are left as they are (another thread may be reading them)."""
+    carried = set(carried)
+    keep = {uid: p for uid, p in new.items() if uid not in carried}
+    return {**plans, **keep}, {**waiting, **{uid: p for uid, p in new.items() if uid in carried}}
+
+
+def let_go(plans: Dict[str, Any], carried: Iterable[str], waiting: Dict[str, Any], t: float):
+    """(plans, carried, waiting) once the trains carried over from the day before that have ended (by more than
+    MATCH_AFTER, at t) are let go, each replaced by the new day's timetable of its UID if one waits. The ones given
+    when nothing has ended; else new dicts and set."""
+    carried = set(carried)
+    done = {uid for uid in carried if uid not in plans or plans[uid].end + MATCH_AFTER < t}
+    if not done:
+        return plans, carried, waiting
+    out = {uid: p for uid, p in plans.items() if uid not in done}
+    out.update({uid: waiting[uid] for uid in done if uid in waiting})
+    return out, carried - done, {uid: p for uid, p in waiting.items() if uid not in done}
 
 
 def match_plan(tr: LiveTrain, index: Dict[str, List[Any]], t: float,

@@ -20,7 +20,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, Iterator, List, Optional, Tuple
 
-from rstools import limits
+from rstools import clock, limits
 from rstools.livefeed.download import SCHEDULE_URL as FULL_URL
 
 STP_RANK = {"C": 3, "N": 2, "O": 2, "P": 1}  # which schedule of a train counts on a day (the highest)
@@ -93,21 +93,6 @@ def stock_text(plan: "Plan") -> str:
     return said
 
 
-def _secs(text, after: int = -1) -> Optional[int]:
-    """'0800', '0800H' or '080000' as seconds; carried past midnight when earlier than `after`."""
-    t = (text or "").strip() if isinstance(text, str) else ""
-    if len(t) < 4 or not t[:4].isascii() or not t[:4].isdecimal():
-        return None
-    v = int(t[:2]) * 3600 + int(t[2:4]) * 60
-    if t[4:5] == "H":
-        v += 30
-    elif len(t) >= 6 and t[4:6].isascii() and t[4:6].isdecimal():
-        v += int(t[4:6])
-    while after >= 0 and v < after:
-        v += 86400
-    return v
-
-
 def _plan_of(s: dict, short: bool = False) -> Optional[Plan]:
     seg = s.get("schedule_segment") or {}
     if isinstance(seg, list):
@@ -119,19 +104,19 @@ def _plan_of(s: dict, short: bool = False) -> Optional[Plan]:
                 str(seg.get("CIF_train_category") or ""), str(seg.get("CIF_power_type") or ""), [], short,
                 str(seg.get("CIF_timing_load") or "").strip()[:8],
                 int(speed) if speed.isascii() and speed.isdecimal() and int(speed) <= 250 else 0)
-    last = -1
+    kept, times = [], []
     for loc in locs:
         tip = str(loc.get("tiploc_code") or (loc.get("location") or {}).get("tiploc", {}).get("tiploc_id", "")).strip()
-        if not tip:
-            continue
-        arr = _secs(loc.get("arrival"), last)
-        dep = _secs(loc.get("departure"), arr if arr is not None else last)
-        pas = _secs(loc.get("pass"), last)
+        if tip:
+            kept.append((tip, loc))
+            times += [clock.feed_secs(loc.get(k)) for k in ("arrival", "pass", "departure")]
+    times = clock.unroll(times)                     # (past midnight only when more than six hours earlier)
+    for n, (tip, loc) in enumerate(kept):
+        arr, pas, dep = times[3 * n:3 * n + 3]
         public = bool((loc.get("public_arrival") or "").strip() not in ("", "0000")
                       or (loc.get("public_departure") or "").strip() not in ("", "0000"))
         call = Call(tip, arr, dep, pas, str(loc.get("platform") or "").strip(), str(loc.get("line") or "").strip(),
                     public, str(loc.get("path") or "").strip())
-        last = max(last, call.at)
         plan.calls.append(call)
     return plan if plan.uid and len(plan.calls) >= 2 else None
 
@@ -206,7 +191,8 @@ def day_path(day: dt.date, folder: Optional[str] = None) -> str:
 
 
 def save_day(plans: List[Plan], day: dt.date, folder: Optional[str] = None) -> str:
-    """The day's trains, kept in the settings folder (written safely); older days' files are removed."""
+    """The day's trains, kept in the settings folder (written safely); files older than the day before are removed
+    (the day before's is kept for its trains still running after midnight)."""
     from rstools.fsutil import atomic_path
     folder = folder or store_dir()
     os.makedirs(folder, exist_ok=True)
@@ -218,8 +204,9 @@ def save_day(plans: List[Plan], day: dt.date, folder: Optional[str] = None) -> s
     with atomic_path(path) as tmp:
         with gzip.GzipFile(tmp, "wb", mtime=0) as fh:
             fh.write(json.dumps({"day": day.isoformat(), "trains": rows}, separators=(",", ":")).encode("utf-8"))
+    before = (day - dt.timedelta(days=1)).isoformat()
     for name in os.listdir(folder):
-        if name.startswith("timetable-") and name.endswith(".json.gz") and name < f"timetable-{day.isoformat()}":
+        if name.startswith("timetable-") and name.endswith(".json.gz") and name < f"timetable-{before}":
             try:
                 os.remove(os.path.join(folder, name))
             except OSError:

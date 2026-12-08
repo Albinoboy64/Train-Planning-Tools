@@ -23,7 +23,7 @@ import os
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from rstools import limits
 from rstools.livefeed.recording import line_of
@@ -78,7 +78,8 @@ class Movement:
 SUMMER_FAST = ("gbtt_timestamp", "planned_timestamp", "actual_timestamp", "canx_timestamp", "dep_timestamp",
                "orig_dep_timestamp", "original_loc_timestamp")
 ENDED_SHOWN = 2 * 60                # seconds a finished train is still shown where it finished
-DAY_OUT = 23 * 3600                 # seconds: a TD message this far from the others' times has the wrong day
+DAY_OUT = 23 * 3600                 # seconds: a TD message this far from this PC's clock may have the wrong day ...
+NEAR_NOW = 2 * 3600                 # ... when a day on brings it this near (a message dated a day early)
 IGNORED_AREAS = {"Z1"}              # train describers that are tests (the Open Rail Data wiki)
 FAST_BY = 30 * 60                   # seconds: a movement's actual time this far past its message's queue time is fast
 MOST_HELD = 2_000_000                # TD messages held for the recording between saves (a minute is ~5,000)
@@ -173,9 +174,15 @@ def _rows(path: Optional[str], key: str) -> List[dict]:
     limits.check_size(path, "LIVE_REFERENCE_MAX_BYTES", "reference file")
     with open(path, "rb") as fh:
         packed = fh.read(2) == bytes((0x1F, 0x8B))     # (gzipped or not, whatever its name says)
-    opener = gzip.open if packed else open
-    with opener(path, "rt", encoding="utf-8", errors="replace") as fh:
-        data = json.load(fh)
+    most = limits.get("LIVE_REFERENCE_UNPACKED_MAX_BYTES")
+    text = bytearray()
+    with (gzip.open(path, "rb") if packed else open(path, "rb")) as fh:
+        while chunk := fh.read(1 << 20):            # (read a piece at a time: a planted file that unpacks to far
+            text += chunk                           # more is refused before it fills the memory)
+            if len(text) > most:
+                raise limits.TooLargeError(f"The reference file {os.path.basename(path)} unpacks to more than "
+                                           f"{limits.size_text(most)}, so it was not read.")
+    data = json.loads(text.decode("utf-8", "replace"))
     rows = data.get(key, []) if isinstance(data, dict) else []
     return [r for r in rows if isinstance(r, dict)]
 
@@ -193,7 +200,7 @@ class LiveState:
         self.messages = 0
         self.original: Dict[str, str] = {}                 # a changed TRUST train ID -> its first (activation) ID
         self.renamed: Dict[str, str] = {}                  # first TRUST train ID -> its headcode now (0007)
-        self.td_latest = 0                                 # the latest TD time heard (for the midnight fault)
+        self.clock = time.time                             # this PC's clock (a test sets its own)
         self.summer_fast = True                            # TRUST's times still an hour fast in summer (judged)
         self.signalling: Any = None                        # rstools.livefeed.sclass.Signalling, given by Live
         self.recording: Optional[List[str]] = None         # TD messages to keep (rstools.livefeed.recording), if on
@@ -230,35 +237,44 @@ class LiveState:
                     self._trust(item["header"] or {}, item["body"] or {})
                 else:
                     for kind, msg in item.items():
-                        if self.recording is not None and isinstance(msg, dict) and len(self.recording) < MOST_HELD:
-                            line = line_of(kind[:2], msg, _ms_exact(msg.get("time")))
+                        if not isinstance(msg, dict):
+                            continue
+                        raw = _ms_exact(msg.get("time"))
+                        shift = self._day_shift(raw // 1000)      # (the same corrected time for every use)
+                        if self.recording is not None and len(self.recording) < MOST_HELD:
+                            line = line_of(kind[:2], msg, raw + shift * 1000)
                             if line:
                                 self.recording.append(line)
-                        if isinstance(msg, dict) and kind in ("CA_MSG", "CB_MSG", "CC_MSG"):
-                            self._td(kind[:2], msg)
-                        elif isinstance(msg, dict) and kind in ("SF_MSG", "SG_MSG", "SH_MSG") and \
-                                self.signalling is not None:
-                            self.signalling.take(kind[:2], msg, _ms(msg.get("time")) or int(time.time()))
+                        if kind in ("CA_MSG", "CB_MSG", "CC_MSG"):
+                            self._td(kind[:2], msg, raw // 1000 + shift)
+                        elif kind in ("SF_MSG", "SG_MSG", "SH_MSG") and self.signalling is not None:
+                            self.signalling.take(kind[:2], msg, raw // 1000 + shift)
+
+    def _day_shift(self, when: int) -> int:
+        """Seconds to add to a TD message's time (0, or a day either way) when it has the wrong day: Network Rail
+        dates each message with the day it is received, so one sent near midnight can be a day out (the Open Rail
+        Data wiki's TD page). Judged against this PC's clock, never against other messages, so a gap in the feed
+        or one wrongly dated message cannot put every later time a day out."""
+        now = self.clock()
+        if when - now > DAY_OUT:
+            return -86400
+        if now - when > DAY_OUT and abs(when + 86400 - now) <= NEAR_NOW:
+            return 86400
+        return 0
 
     def _td_time(self, m: dict) -> int:
-        """A TD message's time, put right when it has the wrong day: Network Rail dates each message with the day
-        it is received, so one sent just before midnight can be a day out (the Open Rail Data wiki's TD page)."""
-        when = _ms(m.get("time")) or int(time.time())
-        if self.td_latest:
-            if when - self.td_latest > DAY_OUT:
-                when -= 86400
-            elif self.td_latest - when > DAY_OUT:
-                when += 86400
-        self.td_latest = max(self.td_latest, when)
-        return when
+        """A TD message's time, put right when it has the wrong day (_day_shift)."""
+        when = _ms_exact(m.get("time")) // 1000
+        return when + self._day_shift(when)
 
-    def _td(self, kind: str, m: dict) -> None:
+    def _td(self, kind: str, m: dict, when: Optional[int] = None) -> None:
         area = str(m.get("area_id", "")).strip()
         if area in IGNORED_AREAS:
             return
         descr = str(m.get("descr", "")).strip().upper()
         a, b = str(m.get("from", "")).strip(), str(m.get("to", "")).strip()
-        when = self._td_time(m)
+        if when is None:
+            when = self._td_time(m)
         if kind == "CB":
             if self.berths.get((area, a)) == descr:
                 del self.berths[(area, a)]
@@ -525,20 +541,30 @@ def keep(movements: Iterable[Movement], folder: Optional[str] = None, days: int 
     return added
 
 
-def kept(folder: Optional[str] = None) -> List[Movement]:
-    """Every TRUST report kept (oldest day first)."""
+def kept(folder: Optional[str] = None, *, wanted: Optional[Callable[[Movement], bool]] = None,
+         since: Optional[float] = None, stop: Callable[[], bool] = lambda: False) -> List[Movement]:
+    """The TRUST reports kept (oldest day first), read a file and a line at a time so only the reports wanted are
+    held: `wanted(m)` False leaves a report out, as does an actual time before `since` (seconds since 1970; whole
+    days before it are not opened). A correction replaces the report it puts right, and decides whether it is
+    wanted. `stop()` True ends the reading early (what was read so far is returned)."""
     folder = folder or store_dir()
-    out: List[Movement] = []
     if not os.path.isdir(folder):
-        return out
+        return []
+    first_day = time.strftime("%Y-%m-%d", time.gmtime(since - 86400)) if since is not None else ""
+    out: Dict[Tuple[str, str, str, Optional[int]], Movement] = {}    # (in the order each was last reported)
     for name in sorted(os.listdir(folder)):
-        if not (name.startswith("trust-") and name.endswith(".jsonl")):
+        if not (name.startswith("trust-") and name.endswith(".jsonl")) or name[6:16] < first_day:
             continue
+        if stop():
+            break
         with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 try:
-                    out.append(Movement(**json.loads(line)))
+                    m = Movement(**json.loads(line))
+                    key = (m.train_id, m.stanox, m.event, m.planned)
+                    out.pop(key, None)              # (a correction is kept after the first)
+                    if (since is None or m.actual >= since) and (wanted is None or wanted(m)):
+                        out[key] = m
                 except (ValueError, TypeError):
                     continue
-    last = {(m.train_id, m.stanox, m.event, m.planned): i for i, m in enumerate(out)}   # (a correction is kept
-    return [m for i, m in enumerate(out) if last[(m.train_id, m.stanox, m.event, m.planned)] == i]  # after the first)
+    return list(out.values())

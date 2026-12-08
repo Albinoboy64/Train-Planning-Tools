@@ -28,6 +28,7 @@ from __future__ import annotations
 import os
 import re
 import threading
+import time
 from html.parser import HTMLParser
 from collections import deque
 from dataclasses import dataclass
@@ -41,6 +42,8 @@ EARLY = 2.0                         # (a change heard up to this long before the
 TOGETHER = 3.0                      # a change this near a train stepping into a berth is its track, not its signal
 SETTLE = CLEAR_TO + 5.0             # a change is counted once the steps this long after it have been heard
 STEPS_KEPT = SETTLE + 60.0          # an area's berth steps are kept this long
+AHEAD_MOST = 5 * 60.0               # the feed's time is never taken as more than this past this PC's clock (one
+#                                     message dated in the future would otherwise empty the steps and stall learning)
 MOST_CHANGES = 400                  # a bit's counts are halved once it has changed this often (relearning)
 KEPT_GUESSES = 6                    # the most meanings kept for one bit
 LEAST_FITS = 3                      # a meaning is taken once it fits this many changes...
@@ -306,7 +309,12 @@ class Signalling:
         self.messages = 0
         self.dirty = False                                             # learned more since last kept
         self.table: Dict[BitKey, Meaning] = {}                         # meanings from the planner's tables
+        self.clock = time.time                                         # this PC's clock (a test sets its own)
         self._lock = threading.RLock()
+
+    def _heard(self, when: float) -> None:
+        """The feed's time moved on to `when`, but never more than AHEAD_MOST past this PC's clock."""
+        self.latest = max(self.latest, min(when, self.clock() + AHEAD_MOST))
 
     def take(self, kind: str, m: dict, when: float) -> None:
         """One S-class message (kind 'SF', 'SG' or 'SH') at the feed's time `when` (seconds since 1970)."""
@@ -320,7 +328,7 @@ class Signalling:
             return
         with self._lock:
             self.messages += 1
-            self.latest = max(self.latest, when)
+            self._heard(when)
             for i, byte in enumerate(data):
                 at = address[0] + i
                 if at > 255:
@@ -343,7 +351,7 @@ class Signalling:
         if not area:
             return
         with self._lock:
-            self.latest = max(self.latest, when)
+            self._heard(when)
             got = self.steps.setdefault(area, deque())
             a, b = (a or "").strip(), (b or "").strip()
             got.append((when, a, b))
@@ -359,6 +367,11 @@ class Signalling:
             when, key, value = self.waiting.popleft()
             self.learner.count(key, guesses(self.steps.get(key[0], ()), when, value))
             self.dirty = True
+
+    def learned(self) -> Dict[BitKey, Meaning]:
+        """Each bit whose meaning is learned (a copy, safe while the feed's thread learns more)."""
+        with self._lock:
+            return dict(self.learner.known())
 
     def value(self, key: BitKey) -> Optional[int]:
         byte = self.data.get((key[0], key[1]))

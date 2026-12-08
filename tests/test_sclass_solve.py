@@ -18,7 +18,10 @@ def recorded(trains: int = 40, start: float = 1_800_000_000.0, seed: int = 4):
     """The made-up line's messages as recording lines (as Live records them)."""
     live = model.LiveState()
     live.recording = []
-    for _when, body in ts._line(trains, start, seed):
+    now = [0.0]
+    live.clock = lambda: now[0]                         # (this PC's clock at each message: the day is in the future)
+    for when, body in ts._line(trains, start, seed):
+        now[0] = when
         live.take("TD_ALL_SIG_AREA", body)
     return live.take_recording()
 

@@ -13,10 +13,14 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+from rstools import limits
+
 HOST, PORT = "publicdatafeeds.networkrail.co.uk", 61618
 HEARTBEAT = 15000                   # milliseconds each way
 WAITS = (2, 5, 10, 30, 60, 120)     # seconds before connecting again, longer each time it fails
-MOST_FRAME = 8 * 1024 * 1024        # bytes: a frame longer than this is not a feed's (the connection is closed)
+REFUSALS = ("login", "password", "passcode", "auth", "credential", "amq229031", "validate user", "security")
+#                                     words of a refused account (ActiveMQ Artemis: 'AMQ229031: Unable to validate
+#                                     user from ...'), which is not tried again
 
 
 class StompError(OSError):
@@ -64,11 +68,12 @@ class Reader:
     def feed(self, data: bytes) -> List[Frame]:
         self.buf += data
         out: List[Frame] = []
+        most = limits.get("STOMP_FRAME_MAX_BYTES")         # (a frame longer than this is not a feed's: refused)
         while True:
             self.buf = self.buf.lstrip(b"\r\n")
             end = self.buf.find(b"\n\n")
             if end < 0:
-                if len(self.buf) > MOST_FRAME:
+                if len(self.buf) > most:
                     raise StompError("The feed sent a frame too long to be one of its messages.")
                 return out
             head = self.buf[:end].decode("utf-8", "replace").replace("\r", "").split("\n")
@@ -80,6 +85,8 @@ class Reader:
             start = end + 2
             length = headers.get("content-length", "")
             if length.isascii() and length.isdecimal():
+                if int(length) > most:
+                    raise StompError("The feed sent a frame too long to be one of its messages.")
                 stop = start + int(length)
                 if len(self.buf) < stop + 1:
                     return out
@@ -88,7 +95,7 @@ class Reader:
             else:
                 stop = self.buf.find(b"\x00", start)
                 if stop < 0:
-                    if len(self.buf) > MOST_FRAME:
+                    if len(self.buf) > most:
                         raise StompError("The feed sent a frame too long to be one of its messages.")
                     return out
                 body = self.buf[start:stop]
@@ -125,6 +132,7 @@ class Client:
         self._thread: Optional[threading.Thread] = None
         self.received = 0
         self.connected = False
+        self.tries = 0                                   # failed connections in a row (the wait grows with them)
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="tpt-livefeed", daemon=True)
@@ -146,17 +154,16 @@ class Client:
             self._thread.join(wait)
 
     def _run(self) -> None:
-        tries = 0
+        self.tries = 0
         while not self._stop.is_set():
             try:
                 self._session()
-                tries = 0
             except StompError as e:
                 words = str(e).lower()
-                if any(w in words for w in ("login", "password", "passcode", "auth", "credential")):
+                if any(w in words for w in REFUSALS):
                     self.on_state(f"Account refused: {e}")
                     return                              # (a wrong account is not tried again and again)
-                wait = WAITS[min(tries, len(WAITS) - 1)]
+                wait = WAITS[min(self.tries, len(WAITS) - 1)]
                 self.on_state(f"{plain(str(e))}; trying again in {wait} seconds" + weekly_break())
             except OSError as e:
                 if self._stop.is_set():
@@ -168,8 +175,8 @@ class Client:
             if self.once:
                 return
             self.connected = False
-            wait = WAITS[min(tries, len(WAITS) - 1)]
-            tries += 1
+            wait = WAITS[min(self.tries, len(WAITS) - 1)]
+            self.tries += 1
             if self._stop.wait(wait):
                 return
 
@@ -201,6 +208,7 @@ class Client:
         if first.command != "CONNECTED":
             raise StompError(f"the feed answered {first.command}")
         self.connected = True
+        self.tries = 0                                  # (a drop after a good connection is tried again soon)
         self.on_state("Connected")
         if self.once:
             sock.sendall(encode(Frame("DISCONNECT", {"receipt": "bye"})))

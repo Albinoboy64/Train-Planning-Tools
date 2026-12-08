@@ -61,9 +61,14 @@ def _line(trains: int = 30, start: float = 1_800_000_000.0, seed: int = 4):
 
 
 def _fed(msgs, learner=None) -> model.LiveState:
+    """The messages taken in order, this PC's clock (for the day fault and the signalling's clock) kept at each
+    message's time as it arrives (the made-up day is in the future)."""
     live = model.LiveState()
     live.signalling = sclass.Signalling(learner)
-    for _when, body in msgs:
+    now = [0.0]
+    live.clock = live.signalling.clock = lambda: now[0]
+    for when, body in msgs:
+        now[0] = when
         live.take("TD_ALL_SIG_AREA", body)
     return live
 
@@ -275,3 +280,24 @@ def test_a_wiki_page_saved_from_the_browser_or_copied_reads_as_a_table(tmp_path)
     assert (areas, bits) == (["ZZ"], 3)
     kept = (tmp_path / "tables" / "ZZ.txt").read_text(encoding="utf-8").splitlines()
     assert kept == ["ZZ00:0 S101(OFF)", "ZZ00:1 R101(M)A", "ZZ01:3 TAB"]   # kept as plain lines
+
+
+def test_live_learn_reads_what_is_learned_under_the_signallings_lock(tmp_path, monkeypatch):
+    """live-learn's regular save counts the learned bits through Signalling.learned (under its lock), never the
+    learner itself, which the feed's thread changes meanwhile."""
+    from rstools.livefeed import learn
+    live = _fed(_line())
+    sig = live.signalling
+    real = sig.learner.known
+
+    def known():
+        assert sig._lock._is_owned()                       # (only ever read while the lock is held)
+        return real()
+    monkeypatch.setattr(sig.learner, "known", known)
+    monkeypatch.setattr(sig, "keep", lambda path=None: False)
+    said: list = []
+    learn._save(live, False, said.append)
+    assert "10 bits learned in 1 area" in said[0]
+    got = sig.learned()
+    got.clear()                                            # (a copy)
+    assert sig.learned()

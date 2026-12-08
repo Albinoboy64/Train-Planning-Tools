@@ -20,8 +20,9 @@ class FakeFeed:
     connections as a client still connected), records SUBSCRIBEs and sends the frames it is given to each
     subscriber."""
 
-    def __init__(self, passcode: str = "right", frames=(), busy: int = 0) -> None:
-        self.passcode, self.frames, self.busy = passcode, list(frames), busy
+    def __init__(self, passcode: str = "right", frames=(), busy: int = 0,
+                 refusal: str = "Bad login or passcode") -> None:
+        self.passcode, self.frames, self.busy, self.refusal = passcode, list(frames), busy, refusal
         self.srv = socket.socket()
         self.srv.bind(("127.0.0.1", 0))
         self.srv.listen(4)
@@ -59,7 +60,7 @@ class FakeFeed:
                             conn.close()
                             return
                         if f.headers.get("passcode") != self.passcode:
-                            conn.sendall(stomp.encode(stomp.Frame("ERROR", {"message": "Bad login or passcode"})))
+                            conn.sendall(stomp.encode(stomp.Frame("ERROR", {"message": self.refusal})))
                             conn.close()
                             return
                         conn.sendall(stomp.encode(stomp.Frame("CONNECTED", {"version": "1.2",
@@ -117,9 +118,13 @@ def test_frames_are_read_back_as_sent_in_any_pieces():
 
 
 def test_a_frame_too_long_is_refused(monkeypatch):
-    monkeypatch.setattr(stomp, "MOST_FRAME", 100)
+    from rstools import limits
+    monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "STOMP_FRAME_MAX_BYTES": 100})
     with pytest.raises(stomp.StompError):
         stomp.Reader().feed(b"MESSAGE\n" + b"x" * 200)
+    with pytest.raises(stomp.StompError):                  # (a stated length over the limit: not waited for)
+        stomp.Reader().feed(b"MESSAGE\ncontent-length:999999999\n\nabc")
+    assert len(stomp.Reader().feed(b"MESSAGE\ncontent-length:3\n\nabc\x00")) == 1
 
 
 def test_the_client_connects_subscribes_and_hands_on_each_message():
@@ -838,6 +843,7 @@ def test_train_describer_messages_a_day_out_and_the_test_area():
     """A TD message sent just before midnight can be dated a day out (the wiki's cross-midnight fault); area Z1 is a
     test train describer and is left out."""
     live = model.LiveState(_ref())
+    live.clock = lambda: 1765100010.0
     live.take("TD_ALL_SIG_AREA", TD)                                                   # (at 1765100000)
     late = json.dumps([{"CA_MSG": {"time": str((1765100005 + 86400) * 1000), "area_id": "ZZ", "from": "0103",
                                    "to": "0105", "descr": "1A23"}},
@@ -928,3 +934,177 @@ def test_a_diverted_train_and_the_way_it_runs():
     _trust_to(live, "0003", loc_stanox="99001", actual_timestamp="1765100160000", event_type="DEPARTURE",
               offroute_ind="false")
     assert not {t.headcode: t for t in live.now(at=1765100200)}["1A23"].off_route
+
+
+# ------------------------------------------------------------------------------------------- audit fixes (4.35)
+def _ca(when: float, a: str, b: str, head: str = "1A23", area: str = "ZZ") -> bytes:
+    return json.dumps([{"CA_MSG": {"time": str(int(when * 1000)), "area_id": area, "from": a, "to": b,
+                                   "descr": head}}]).encode()
+
+
+def test_a_td_time_a_day_out_is_judged_against_this_pcs_clock():
+    """A TD message's wrong day is judged against this PC's clock, not the latest time heard: after a gap of more
+    than a day, or one message dated a day ahead, the times after it are still right."""
+    now = [1765100000.0]
+    live = model.LiveState(_ref())
+    live.clock = lambda: now[0]
+    live.recording = []
+    live.take("TD_ALL_SIG_AREA", _ca(now[0] + 86400 + 5, "0101", "0103"))      # dated a day ahead: a day off
+    assert live.trains["1A23"].seen == now[0] + 5
+    live.take("TD_ALL_SIG_AREA", _ca(now[0] + 10, "0103", "0105"))             # (the next is right as it is)
+    assert live.trains["1A23"].seen == now[0] + 10
+    now[0] += 2 * 86400                                                        # two days without the feed
+    live.take("TD_ALL_SIG_AREA", _ca(now[0], "0105", "0107"))
+    assert live.trains["1A23"].seen == now[0]
+    live.take("TD_ALL_SIG_AREA", _ca(now[0] - 86400 + 30, "0107", "0109"))     # dated a day early: a day on
+    assert live.trains["1A23"].seen == now[0] + 30
+    live.take("TD_ALL_SIG_AREA", _ca(now[0] - 5 * 86400, "0109", "0111"))      # (old, not near now: as it is)
+    assert live.trains["1A23"].seen == now[0] - 5 * 86400
+    first = live.take_recording()[0].split("\t")                               # (recorded at the corrected time)
+    assert int(first[0]) == int((1765100000 + 5) * 1000)
+
+
+def test_a_signalling_time_a_day_out_is_put_right_and_never_runs_ahead_of_the_clock():
+    """S-class times are put right as the berth steps' are, and the signalling's own clock never runs more than a
+    few minutes past this PC's, so one message dated in the future cannot empty the steps it learns from."""
+    from rstools.livefeed import sclass
+    now = 1765100000.0
+    live = model.LiveState(_ref())
+    live.clock = lambda: now
+    live.signalling = sclass.Signalling()
+    live.signalling.clock = lambda: now
+    live.take("TD_ALL_SIG_AREA", _ca(now, "0101", "0103"))
+    sf = {"time": str(int((now + 86400 + 2) * 1000)), "area_id": "ZZ", "address": "00", "data": "00"}
+    live.take("TD_ALL_SIG_AREA", json.dumps([{"SF_MSG": sf}]).encode())
+    sf = dict(sf, data="01")
+    live.take("TD_ALL_SIG_AREA", json.dumps([{"SF_MSG": sf}]).encode())
+    assert live.signalling.changed[("ZZ", 0, 0)] == now + 2                    # (a day off, as the berth steps)
+    live.signalling.take("SF", {"area_id": "ZZ", "address": "00", "data": "00"}, now + 10 * 86400)
+    assert live.signalling.latest <= now + sclass.AHEAD_MOST
+    assert len(live.signalling.steps["ZZ"]) == 1                               # (the step is still there)
+
+
+def test_an_account_refused_in_artemis_words_is_not_tried_again():
+    feed = FakeFeed(passcode="right", refusal="AMQ229031: Unable to validate user from /127.0.0.1. Username: x")
+    states: list = []
+    c = stomp.Client("me@example.com", "wrong", ["TD_ALL_SIG_AREA"], lambda t, b: None, states.append,
+                     host="127.0.0.1", port=feed.port)
+    try:
+        c.start()
+        assert _wait(lambda: not c._thread.is_alive())
+        assert len(feed.connects) == 1 and states[0].startswith("Account refused")
+    finally:
+        c.stop()
+        feed.close()
+
+
+def test_a_drop_after_a_good_connection_is_tried_again_soon(monkeypatch):
+    """The wait before connecting again starts short once a connection was made, however many failed before."""
+    monkeypatch.setattr(stomp, "WAITS", (0.05, 30))
+    feed = FakeFeed(busy=1)                                                    # (the first is refused)
+    c = stomp.Client("me@example.com", "right", ["TD_ALL_SIG_AREA"], lambda t, b: None, host="127.0.0.1",
+                     port=feed.port)
+    try:
+        c.start()
+        assert _wait(lambda: c.connected and len(feed.conns) == 2)
+        assert c.tries == 0
+        feed.conns[1].close()
+        assert _wait(lambda: len(feed.connects) >= 3, 3.0)                     # (not after 30 seconds)
+    finally:
+        c.stop()
+        feed.close()
+
+
+def test_a_reference_file_that_unpacks_too_large_is_refused(tmp_path, monkeypatch):
+    import gzip
+
+    from rstools import limits
+    path = tmp_path / "SMART.json.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as fh:
+        json.dump({"BERTHDATA": [{"TD": "ZZ", "FROMBERTH": "0101", "TOBERTH": "0103", "STANOX": "9" * 5}] * 5000}, fh)
+    monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "LIVE_REFERENCE_UNPACKED_MAX_BYTES": 10_000})
+    with pytest.raises(limits.TooLargeError):
+        model.Reference.read(str(path), None)
+    monkeypatch.setattr(limits, "_cache", dict(limits.DEFAULTS))
+    assert model.Reference.read(str(path), None).steps[("ZZ", "0101", "0103")] == ("99999", "")
+
+
+def test_timetable_times_roll_past_midnight_only_when_hours_earlier():
+    """A time a little earlier than the one before (a damaged or odd timetable) stays on the same day; only one
+    more than six hours earlier is after midnight (rstools.clock.unroll). VSTP's times to the second are read."""
+    from rstools import clock
+    from rstools.livefeed import schedule
+    assert clock.feed_secs("091530") == 9 * 3600 + 15 * 60 + 30 and clock.feed_secs("0915H") == 9 * 3600 + 930
+    assert clock.feed_secs("") is None and clock.feed_secs(None) is None and clock.feed_secs("ab12") is None
+    s = _schedule("F6", "P", calls=[{"tiploc_code": "TESTA", "departure": "1000"},
+                                    {"tiploc_code": "TESTJ", "pass": "0959H"},
+                                    {"tiploc_code": "TESTB", "arrival": "1010"}])["JsonScheduleV1"]
+    plan = schedule._plan_of(s)
+    assert plan is not None and [c.at for c in plan.calls] == [36000, 35970, 36600]
+
+
+def test_an_account_that_cannot_be_saved_says_so(tmp_path, monkeypatch):
+    from rstools import fsutil, limits
+    from rstools.livefeed import account
+    where = str(tmp_path / "livefeed.json")
+    monkeypatch.setattr(fsutil, "write_json", lambda path, data: False)
+    with pytest.raises(OSError):
+        account.save("me@example.com", None, 30, where=where)
+    with pytest.raises(OSError):
+        account.set_files("a", "b", where=where)
+    monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "SETTINGS_CSV_MAX_BYTES": 50})
+    with open(where, "w", encoding="utf-8") as fh:
+        json.dump({"email": "me@example.com", "keep_days": 5, "pad": "x" * 100}, fh)
+    assert account.keep_days(where) == account.KEEP_DAYS                    # (too large: not read)
+
+
+def test_kept_times_are_read_a_line_at_a_time_with_only_those_wanted(tmp_path):
+    folder = str(tmp_path / "kept")
+    day = 1765100000
+    a = model.Movement("871A23MZ07", "1A23", "TESTA", "1", "departure", day, day - 60, 1)
+    b = model.Movement("872B45MZ07", "2B45", "TESTB", "2", "departure", day + 60, day, 9)
+    old = model.Movement("873C67MZ07", "3C67", "TESTA", "1", "departure", day - 5 * 86400, day - 5 * 86400, 2)
+    model.keep([old], folder, days=90, today=day - 5 * 86400)
+    model.keep([a, b], folder, days=90, today=day)
+    assert [m.headcode for m in model.kept(folder)] == ["3C67", "1A23", "2B45"]
+    assert [m.headcode for m in model.kept(folder, since=day - 86400)] == ["1A23", "2B45"]
+    assert [m.headcode for m in model.kept(folder, wanted=lambda m: m.tiploc == "TESTA")] == ["3C67", "1A23"]
+    fixed = model.Movement("871A23MZ07", "1A23", "TESTB", "1", "departure", day + 30, day - 60, 2)  # (a correction
+    model.keep([fixed], folder, days=90, today=day)                           # ... now at another place)
+    assert [m.headcode for m in model.kept(folder, wanted=lambda m: m.tiploc == "TESTA")] == ["3C67"]
+    assert [m.headcode for m in model.kept(folder, stop=lambda: True)] == []
+
+
+def test_trains_running_past_midnight_carry_over_to_the_new_day(tmp_path):
+    """After midnight (the map's clock starts again from 0) the day before's trains still running are matched and
+    placed, moved a day back; the new day's timetable of the same UID waits until the one carried over ends."""
+    import datetime as dt
+
+    from rstools.livefeed import onmap, schedule
+    from rstools.livefeed.model import LiveTrain
+    from rstools.livefeed.schedule import Call, Plan
+    late = Plan("N1", "1N23", "SN", calls=[Call("TESTA", None, 23 * 3600 + 50 * 60, None),
+                                          Call("TESTB", 86400 + 20 * 60, None, None)])
+    done = Plan("D1", "1D00", "SN", calls=[Call("TESTA", None, 20 * 3600, None), Call("TESTB", 21 * 3600, None, None)])
+    t = 5 * 60                                                                # 00:05 on the new day
+    carried = onmap.carried_over({"N1": late, "D1": done}, t)
+    assert list(carried) == ["N1"] and carried["N1"].start == -600 and carried["N1"].end == 20 * 60
+    index = onmap.by_headcode(carried)
+    assert onmap.match_plan(LiveTrain("1N23", 0.0), index, t) is carried["N1"]
+    tonight = Plan("N1", "1N23", "SN", calls=[Call("TESTA", None, 23 * 3600 + 50 * 60, None),
+                                             Call("TESTB", 86400 + 20 * 60, None, None)])
+    fresh = Plan("M1", "1M00", "SN", calls=[Call("TESTA", None, 3600, None), Call("TESTB", 7200, None, None)])
+    first = dict(carried)
+    plans, waiting = onmap.add_plans(first, carried, {}, {"N1": tonight, "M1": fresh})
+    assert first == carried and plans["N1"] is carried["N1"] and plans["M1"] is fresh and waiting == {"N1": tonight}
+    same = onmap.let_go(plans, {"N1"}, waiting, t)
+    assert same[0] is plans                                                   # (still running: nothing changes)
+    plans, still, waiting = onmap.let_go(plans, {"N1"}, waiting, 20 * 60 + onmap.MATCH_AFTER + 1)
+    assert plans["N1"] is tonight and still == set() and waiting == {}
+    folder = str(tmp_path / "tt")                                             # the day before's file is kept
+    day = dt.date(2026, 12, 8)
+    schedule.save_day([late], day - dt.timedelta(days=2), folder)
+    schedule.save_day([late], day - dt.timedelta(days=1), folder)
+    schedule.save_day([fresh], day, folder)
+    assert schedule.load_day(day - dt.timedelta(days=1), folder) is not None
+    assert schedule.load_day(day - dt.timedelta(days=2), folder) is None
