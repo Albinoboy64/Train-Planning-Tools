@@ -1428,7 +1428,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'time (a second of the day each second, from the time shown) or 1, 5 or 15 minutes a second. '
              'Choosing another speed while it plays carries on at that speed. Trains on their way glide: they are '
              'drawn where they are to the part second, about 30 times a second in Real time and 60 at the faster '
-             'speeds.'),
+             'speeds. A train that stops picks up speed as it leaves and slows into the next stop, and trains '
+             'are kept apart: one never runs through another or through a unit standing in a platform. The '
+             "day before's trains still running after midnight are shown too."),
             ("• Overnight berthing: the units berthed after the day's last trains, each train labelled with "
              "the train it came in on and its next day's working - the headcode, the time it leaves and the "
              "diagram each unit works next (from Attune's next-day notes, as on the berthing charts; when the "
@@ -1722,7 +1724,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "not a survey figure.",
             "• Train speeds: hover or click a train for its speed: a train of the plan's average speed between the "
             "two places it is running between, a real train's speed through its last signal berth, each with the "
-            "line speed where it is.",
+            "line speed where it is. Planned trains pick up speed from a stop and brake into the next, and run on "
+            "the tracks the timetable books where TPS knows them, keeping left: a stopping train on the outer "
+            "line, a fast one on the inner, so trains the other way pass beside them, not through them.",
             "• Seats and possessions on the network: right-click a place for Seats from here to..., then another "
             "place for Seats between...: the trains, seats and standing room each way in each hour between the times "
             "you choose, saved to Excel, PDF or Word (seats from each train's units and Settings > Fleet data). Show "
