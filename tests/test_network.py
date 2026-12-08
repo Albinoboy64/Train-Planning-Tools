@@ -737,3 +737,20 @@ def test_release_lets_go_of_the_larger_data_and_it_is_read_again_when_needed(mon
     assert network_data.release() >= 2
     assert not model._DETAIL and not overlays._LAYERS
     assert network_data.release() == 0                        # nothing left to let go
+
+
+def test_mileages_are_stored_in_steps_and_read_back_the_same(tmp_path):
+    import gzip
+    import json
+
+    from rstools.network import mileage
+    lines = [("BTH1", [(530000, 180000, 0.0), (530120, 180400, 0.2591), (531000, 181000, 1.0057)]),
+             ("XYZ", [(400000, 100000, 12.5), (399000, 100500, 11.8125)])]
+    out = tmp_path / "mileage.json.gz"
+    mileage.write(lines, str(out))
+    data = json.loads(gzip.decompress(out.read_bytes()))
+    assert data["packed"] == 1 and data["lines"][0][2] == [0, 2591, 7466]
+    assert mileage.load(str(out)) == lines
+    old = tmp_path / "old.json.gz"                            # (a file from before 4.35.9: points as they are)
+    old.write_bytes(gzip.compress(json.dumps({"lines": [["XYZ", [c for p in lines[1][1] for c in p]]]}).encode()))
+    assert mileage.load(str(old)) == lines[1:]

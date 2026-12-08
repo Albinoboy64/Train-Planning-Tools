@@ -17,9 +17,11 @@ import sys
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from rstools import limits
+from rstools.network.packing import PACKED, numbers, packed, steps, unsteps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MILEAGE_FILE = os.path.join(HERE, "mileage.json.gz")
+MILE_STEP = 10000                           # stored mileages: ten-thousandths of a mile, whole numbers
 YARDS = 1760                                # yards in a mile
 CHAIN = 22                                  # yards in a chain
 REACH = 150.0                               # metres: a place further than this from an ELR's line is not on it
@@ -77,7 +79,9 @@ def from_gpkg(path: str) -> List[Line]:
 
 def write(lines: Sequence[Line], path: str = MILEAGE_FILE) -> None:
     data = {"source": "Network Rail Infrastructure Network Model, reference lines (OGL v3.0)",
-            "lines": [[elr, [c for p in pts for c in p]] for elr, pts in lines]}
+            "packed": PACKED,               # (each line's places as steps, east and north, then its mileages)
+            "lines": [[elr, steps([c for e, n, _m in pts for c in (e, n)], 2),
+                       steps([m * MILE_STEP for _e, _n, m in pts])] for elr, pts in lines]}
     with gzip.GzipFile(path, "wb", mtime=0) as fh:
         fh.write(json.dumps(data, separators=(",", ":")).encode("utf-8"))
 
@@ -94,6 +98,8 @@ def load(path: str = MILEAGE_FILE) -> List[Line]:
             unpacked = read_most(fh, most)
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
+            if packed(data):
+                return _keep(path, _unpacked(data.get("lines")))
             for item in (data.get("lines") if isinstance(data, dict) else None) or []:
                 if not (isinstance(item, list) and len(item) == 2 and isinstance(item[0], str)
                         and isinstance(item[1], list) and len(item[1]) % 3 == 0 and len(item[1]) >= 6):
@@ -104,7 +110,23 @@ def load(path: str = MILEAGE_FILE) -> List[Line]:
                 out.append((item[0], [(flat[i], flat[i + 1], flat[i + 2]) for i in range(0, len(flat), 3)]))
     except (OSError, ValueError, EOFError):
         out = []
-    _CACHE[path] = out
+    return _keep(path, out)
+
+
+def _keep(path: str, lines: List[Line]) -> List[Line]:
+    _CACHE[path] = lines
+    return lines
+
+
+def _unpacked(items: object) -> List[Line]:
+    """The lines of a packed file (write); a line not stored so is left out."""
+    out: List[Line] = []
+    for item in items if isinstance(items, list) else []:
+        if not (isinstance(item, list) and len(item) == 3 and isinstance(item[0], str) and numbers(item[1])
+                and numbers(item[2]) and len(item[1]) == 2 * len(item[2]) and len(item[2]) >= 2):
+            continue
+        en, miles = unsteps(item[1], 2), unsteps(item[2])
+        out.append((item[0], [(en[2 * i], en[2 * i + 1], miles[i] / MILE_STEP) for i in range(len(miles))]))
     return out
 
 
