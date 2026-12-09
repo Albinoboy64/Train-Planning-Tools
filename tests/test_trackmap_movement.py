@@ -174,6 +174,28 @@ def test_a_platform_named_beside_another_label_of_its_station_is_found():
     assert places.where("CRYSTLP", "Crystal Palace", "6")[1] == 180.0
 
 
+def test_a_depot_train_runs_on_its_own_road_and_a_signal_point_at_its_signal():
+    """Selhurst depot (Sussex 44): the XML's road YD1 of 'Selhurst Depot Yard Roads' is the page's NO.1 YARD ROAD,
+    ARR of 'Selhurst Depot Selhurst Ex' its ARRIVAL ROAD; 'Tulse Hill Sig VC165' is at signal VC165, and a signal
+    the page writes by its number alone is found by it near its station."""
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    from rstools.trackmap.running import Places, TrackGraph, signal_plate
+    from rstools.trackmap.scene import Road
+    yd1, yd2 = Track("siding", [(0.0, 200.0), (500.0, 200.0)]), Track("siding", [(0.0, 230.0), (500.0, 230.0)])
+    arr, main = Track("running", [(0.0, 150.0), (500.0, 150.0)]), Track("running", [(0.0, 100.0), (800.0, 100.0)])
+    labels = [Label("SELHURST DEPOT", 300, 260, 8), Label("NO.1 YARD ROAD", 100, 197, 4),
+              Label("NO.2 YARD ROAD", 100, 227, 4), Label("ARRIVAL ROAD", 200, 147, 4),
+              Label("TULSE HILL", 650, 80, 9), Label("VC165", 700, 95, 4), Label("167", 600, 95, 4)]
+    page = MapPage(43, 842, 595, "Sussex 44", [yd1, yd2, arr, main], labels)
+    depot = {("SLHDYRD", "YD1"): Road(("SLHDYRD", "YD1"), "Selhurst", [(300.0, 260.0)], depot=True)}
+    places = Places(page, TrackGraph(page), depot, {"SLHDSRX": "Selhurst", "TULSEH": "Tulse Hill"})
+    assert places.where("SLHDYRD", "Selhurst Depot Yard Roads", "YD1")[1] == 200.0
+    assert places.where("SLHDSRX", "Selhurst Depot Selhurst Ex", "ARR")[1] == 150.0
+    assert signal_plate("Tulse Hill Sig VC165") == "VC165" and signal_plate("Signal Box Jn") is None
+    assert places.where("TULS165", "Tulse Hill Sig VC165") == (700.0, 100.0)
+    assert places.where("TULS167", "Tulse Hill Sig VC167") == (600.0, 100.0)
+
+
 def test_which_place_a_right_click_is_on_and_its_live_pages():
     from rstools.trackmap import placemenu
     lbs = [SimpleNamespace(text="BRIGHTON", x=100, y=100), SimpleNamespace(text="Hove", x=300, y=100)]

@@ -519,6 +519,20 @@ def label_line(text: str) -> Line:
 
 
 
+DEPOT_ROAD_WORDS = {"ARR": "Arrival Road", "DEP": "Departure Road", "GUL": "Gullet Road", "YD": "Yard Road",
+                    "WR": "Washer Road", "IN": "In Road", "OUT": "Out Road"}   # a depot road's code in the XML
+
+
+def depot_road_names(name: str, depot: str, plat: str) -> List[str]:
+    """The names a depot's road is looked for by on the page ('Selhurst Depot Yard Roads' road YD1: 'Selhurst Yard
+    Road', found as 'NO.1 YARD ROAD'; 'Selhurst Depot Selhurst Ex' road ARR: 'Selhurst Arrival Road'), then its
+    own name. Its road's code says which road (DEPOT_ROAD_WORDS); none when the code names none."""
+    m = re.fullmatch(r"([A-Z]+)\s*\d*", (plat or "").upper().strip())
+    words = DEPOT_ROAD_WORDS.get(m.group(1)) if m else None
+    out = [f"{depot} {words}"] if words and depot else []
+    return out + [name] if name else out
+
+
 def road_number(plat: str) -> Optional[int]:
     """The number of a road the XML gives ('3', 'S3', 'No.3', '1N'), None when it has none."""
     m = re.search(r"\d+", plat or "")

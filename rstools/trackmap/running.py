@@ -1113,6 +1113,17 @@ class Exit:
     ends: List[Point]
 
 
+DEPOT_ROAD_REACH = 12.0              # page points: a depot road's label is written this near its track
+SIGNAL_NEAR = 250.0                  # page points: a signal's number alone names it this near its station's name
+_SIGNAL_PLATE = re.compile(r"\b(?:sig|signal)\.?\s+([A-Z]{0,4}\s?\d{1,5}[A-Z]{0,2})\s*$", re.I)
+
+
+def signal_plate(name: str) -> Optional[str]:
+    """The signal a timing point is named after ('Tulse Hill Sig VC165' -> 'VC165'), or None."""
+    m = _SIGNAL_PLATE.search(name or "")
+    return re.sub(r"\s", "", m.group(1).upper()) if m else None
+
+
 class Places:
     """Where the timing points of trains are on one page: the platform's or road's drawn track when the view has
     it, else the TIPLOC code the page gives, else the place's own platform label or name; on the nearest track.
@@ -1378,6 +1389,10 @@ class Places:
 
     def _find(self, loc: str, name: str, plat: str) -> Optional[Point]:
         road = self.roads.get((loc, plat))
+        if plat and (road is None or road.depot):
+            own = self._depot_road(loc, name, plat, road.label if road is not None else "")
+            if own is not None:                     # (a depot's units are counted at one spot, but a train runs
+                return own                          # in on its own road where the page draws it: Selhurst's)
         if road is not None and road.pts:
             if road.depot or len(road.pts) < 2:
                 spot = road.pts[0]
@@ -1386,6 +1401,9 @@ class Places:
                 spot = _along(road.pts, (lo + hi) / 2 if hi > lo else road.label_at)
             hit = self.graph.snap(spot, 8.0)
             return hit[2] if hit else spot
+        plate = signal_plate(name)
+        if plate is not None and loc not in self.page.codes:
+            return self._signal(plate, name)
         here = self.page.codes.get(loc)
         if here is None:
             for n in self._names_of(loc, name):
@@ -1410,6 +1428,54 @@ class Places:
             return None
         hit = self.graph.snap(here)
         return hit[2] if hit else None
+
+    def _depot_road(self, loc: str, name: str, plat: str, depot: str) -> Optional[Point]:
+        """Where a depot's road (`plat`, 'YD1' of 'Selhurst Depot Yard Roads') is on the page: on the track its
+        label is written beside ('NO.1 YARD ROAD'), near where the page names the depot (`depot`, else its
+        station). Only a road whose code names it (scene.DEPOT_ROAD_WORDS), or of a depot shown; else None."""
+        from .scene import depot_road_names, label_for
+        parent = depot or self.places.get(loc, "")
+        if not parent:
+            return None
+        names = depot_road_names(name, parent, plat)
+        if not depot:
+            names = names[:-1]                      # (not a depot shown: only by its road's code)
+        anchor = anchor_of(self.page, parent) if names else None
+        if anchor is None:
+            return None
+        tracks = [t for t in self.page.tracks if t.kind in ("running", "siding")]
+        for n in names:
+            lb = label_for((loc, plat), n, parent, self.page.labels, anchor, tracks=tracks)
+            if lb is not None and not _PLAT.match(lb.text.strip()):
+                hit = self.graph.snap((lb.x, lb.y), DEPOT_ROAD_REACH, lines=True)
+                if hit is not None:
+                    return hit[2]
+        return None
+
+    def _signal(self, plate: str, name: str) -> Optional[Point]:
+        """Where a timing point named after a signal ('Tulse Hill Sig VC165', where trains turn back) is: at that
+        signal on the page, its plate as written (VC165), or its number alone (165: some books leave the box's
+        letters off) within SIGNAL_NEAR of its station. None when the page draws neither (its station is not the
+        place: a train put there runs across the page to it, Eastbourne's EB501 on Sussex 70)."""
+        from .signs import REACH as signs_reach, signs_of
+        station = re.split(r"\s+(?:sig|signal)\b", name, maxsplit=1, flags=re.I)[0].strip()
+        home = anchor_of(self.page, station) if station else None
+        number = re.sub(r"\D", "", plate)
+        found: List[Tuple[int, float, Point]] = []
+        for s in signs_of(self.page, self.graph):
+            if s.kind == "signal" and re.sub(r"\s", "", s.text.upper()) == plate:
+                found.append((0, math.dist(s.on, home) if home is not None else 0.0, s.on))
+        if not found and home is not None:          # (its number alone, written beside the line)
+            for lb in self.page.labels:
+                if lb.text.strip() == number and math.dist((lb.x, lb.y), home) <= SIGNAL_NEAR:
+                    hit = self.graph.snap((lb.x, lb.y), signs_reach)
+                    if hit is not None:
+                        found.append((1, math.dist((lb.x, lb.y), home), hit[2]))
+        if not found:
+            return None
+        at = min(found)[2]
+        hit = self.graph.snap(at, 8.0)
+        return hit[2] if hit else at
 
     def options(self, loc: str, name: str, plat: str = "") -> List[Point]:
         """Where a timing point may be on the page: where() first; for a station's point with no platform given
