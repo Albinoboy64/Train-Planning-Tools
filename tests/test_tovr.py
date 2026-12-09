@@ -407,3 +407,21 @@ def test_the_tracker_box_and_merge_option_in_the_rules(tmp_path):
     assert choices.from_saved(choices.saved_state(state), choices.defaults())["tv_merge"] is True
     assert choices.from_settings(choices.settings_of(state))["tv_merge"] is True
     assert xl in choices.files_in_state(state)
+
+
+def test_the_planners_own_words_go_in_other_information(report, tmp_path):
+    import openpyxl
+    plain = tovr.run(report, "", str(tmp_path), "plain")
+    assert all(c.value is None for c in openpyxl.load_workbook(plain.path)["SX"]["G"][1:])
+    res = tovr.run(report, "", str(tmp_path), "tagged", other="  TOVR   5 ")
+    sx = openpyxl.load_workbook(res.path)["SX"]
+    assert sx["G1"].value == "Other information" and {c.value for c in sx["G"][1:]} == {"TOVR 5"}
+    added = tovr.run(report, "", str(tmp_path), "", tracker=_tracker(tmp_path / "t.xlsx"), other="=bad")
+    sx = openpyxl.load_workbook(added.path)["SX"]
+    assert sx["G2"].value == "Signaller request"                 # (the tracker's own rows are left as they are)
+    assert sx["G5"].value == "'=bad" or str(sx["G5"].value).lstrip("'") == "=bad"
+
+
+def test_the_note_says_how_to_make_the_report():
+    from rstools.timetable import choices
+    assert "Compare to previous timetable by date" in choices.TOVR_NOTE and "Print preview" in choices.TOVR_NOTE

@@ -1125,10 +1125,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'sheet from an Attune changes report.'),
             ("• Inputs: the changes report, printed from Attune to PDF, and if you like the VPT export of the "
              'same plan for more detail.'),
+            ('• Making the changes report in Attune: select the relevant trains, click Compare to previous '
+             'timetable by date, show the report and check its filter, then right-click, choose Print preview, '
+             'print it and save it as a PDF. That PDF is the file this task needs.'),
+            ('• Other information (optional): your own words, put in the Other information column of every row, '
+             "e.g. the bid's name (TOVR 5) or a reason (Signaller request). Left empty, the column is left blank "
+             'for you to fill in.'),
             ('• Output: an Excel workbook with SX, Sat and Sun tabs, one row a train: TID, Days run, Time, From, '
-             'To, Alteration and Other information (left blank for the reasons, which the report does not '
-             'give). Places are shortened as the planners write them (Victoria, Lovers Walk, Hove Yd, E '
-             'Grinstead).'),
+             'To, Alteration and Other information (blank for the reasons, which the report does not give, '
+             'unless you type your own words for it). Places are shortened as the planners write them '
+             '(Victoria, Lovers Walk, Hove Yd, E Grinstead).'),
             ('• Wording: Victoria platform 13F, Hove Yd siding 5, Retimed from Pouparts Jn, UBS from Battersea '
              'Pier Jn, Starts 4 minutes earlier, Now runs FSX, Extra stop at Berwick, Additional, Cancelled, '
              'and Cancelled - replaced by 2S97BV / Replaces 2H97BV where a train added on the same route within '
@@ -1158,7 +1164,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'interval and every TID (Victoria platform 13F. Every 30 minutes, 14 trains: 1W15BS, 1W17BS...). '
              'Command line:'),
             (' TrainPlanningTools.exe tovr --report "ATTune Changes.pdf" --vpt "Dec 26 SNGX VPT.vpt" --tracker '
-             '"May 26 SNGX TOVR3 tracker.xlsx" --merge-hours --out '
+             '"May 26 SNGX TOVR3 tracker.xlsx" --merge-hours --other "TOVR 5" --out '
              '"C:\\Planning" --name "SNGX TOVR 5"'),
         ]),
         ('Check which day-only trains and diagrams could be merged', [

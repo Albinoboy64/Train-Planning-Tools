@@ -76,7 +76,13 @@ TOVR_OPTIONAL = ("vpt", "tracker")
 TOVR_MERGE_TEXT = "Merge trains with the same change at a standard interval into one row"
 TOVR_MERGE_TIP = ("Trains with the same change, days and route every 15, 20 or 30 minutes, hourly or two-hourly "
                   "(three or more) are put on one row that lists each TID.")
-TOVR_NOTE = ("Print the changes report from Attune to PDF. Saved as a TOVR sheet (SX, Sat and Sun tabs), worded "
+TOVR_OTHER_TEXT = "Other information (optional):"
+TOVR_OTHER_TIP = ("Your own words for the Other information column of every row, e.g. the bid's name (TOVR 5) or "
+                  "a reason (Signaller request).")
+TOVR_NOTE = ("To make the changes report in Attune: select the trains, click Compare to previous timetable by date, "
+             "show the report and check its filter, then right-click, choose Print preview and print it, saving it "
+             "as a PDF. That PDF is the file to choose here.")
+TOVR_ABOUT = ("Print the changes report from Attune to PDF. Saved as a TOVR sheet (SX, Sat and Sun tabs), worded "
              "as the planners write it; a train split by its days is one row. With the VPT, every train in it is "
              "checked for an entry, and the log says why the counts differ. With a tracker, the rows are added to "
              "a copy of it below the ones it has: nothing on it is changed or removed.")
@@ -408,7 +414,7 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
 def defaults() -> Dict[str, Any]:
     return {"mode": "timetables", "a": "", "b": "", "s4_xml": "", "s4_pdf": "", "s4_vpt": "", "s4_others": "",
             "as_base": "", "as_xml": "", "as_vpt": "", "tv_report": "", "tv_vpt": "", "tv_tracker": "",
-            "tv_merge": False, "dm_xml": "", "dm_vpt": "", "fmt": "xlsx",
+            "tv_merge": False, "tv_other": "", "dm_xml": "", "dm_vpt": "", "fmt": "xlsx",
             "output_dir": "", "output_name": "",
             "last_dir": "", "passenger_only": False, "highlight_pdfs": False, **{k: "" for k in RUN_KEYS},
             "rn_days": "WEEKDAY"}
@@ -459,6 +465,7 @@ def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
     out["passenger_only"] = s.get("passenger_only") is True
     out["highlight_pdfs"] = s.get("highlight_pdfs") is True
     out["tv_merge"] = s.get("tv_merge") is True
+    out["tv_other"] = s.get("tv_other", "") if isinstance(s.get("tv_other"), str) else ""
     _running_from(s, out)
     return out
 
@@ -477,7 +484,8 @@ def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
     return {"mode": state["mode"], **{k: state[k] for k in FILE_KEYS}, "fmt": state["fmt"],
             "output_dir": state["output_dir"], "output_name": state["output_name"],
             "passenger_only": state["passenger_only"], "highlight_pdfs": state["highlight_pdfs"],
-            "tv_merge": state["tv_merge"], **{k: state[k] for k in RUN_KEYS}, "rn_days": state["rn_days"]}
+            "tv_merge": state["tv_merge"], "tv_other": state["tv_other"], **{k: state[k] for k in RUN_KEYS},
+            "rn_days": state["rn_days"]}
 
 
 def files_in_state(s: Dict[str, Any]) -> List[str]:

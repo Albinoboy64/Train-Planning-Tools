@@ -173,10 +173,18 @@ class TimingTab(QWidget):
                 clear.clicked.connect(lambda _c=False, b=box: b.set_text(""))
                 grid.addWidget(clear, r, 2)
             self.tv_boxes[key] = box
+        n = len(choices.TOVR_BOXES)
+        self.tv_other = QLineEdit()
+        self.tv_other.setAccessibleName("Other information")
+        self.tv_other.setPlaceholderText("e.g. TOVR 5 or Signaller request")
+        self.tv_other.setToolTip(choices.TOVR_OTHER_TIP)
+        grid.addWidget(QLabel(choices.TOVR_OTHER_TEXT), n, 0)
+        grid.addWidget(self.tv_other, n, 1, 1, 2)
         self.tv_merge = QCheckBox(choices.TOVR_MERGE_TEXT)
         self.tv_merge.setToolTip(choices.TOVR_MERGE_TIP)
-        grid.addWidget(self.tv_merge, len(choices.TOVR_BOXES), 0, 1, 3)
-        grid.addWidget(_small(choices.TOVR_NOTE), len(choices.TOVR_BOXES) + 1, 0, 1, 3)
+        grid.addWidget(self.tv_merge, n + 1, 0, 1, 3)
+        grid.addWidget(_small(choices.TOVR_NOTE), n + 2, 0, 1, 3)
+        grid.addWidget(_small(choices.TOVR_ABOUT), n + 3, 0, 1, 3)
         grid.setColumnStretch(1, 1)
         left.addWidget(self.tv_card)
 
@@ -356,6 +364,7 @@ class TimingTab(QWidget):
                 **{f"s4_{k}": b.text() for k, b in self.s4_boxes.items()},
                 **{f"as_{k}": b.text() for k, b in self.as_boxes.items()},
                 **{f"tv_{k}": b.text() for k, b in self.tv_boxes.items()}, "tv_merge": self.tv_merge.isChecked(),
+                "tv_other": self.tv_other.text(),
                 **{f"dm_{k}": b.text() for k, b in self.dm_boxes.items()},
                 "fmt": self.fmt.value() or "xlsx", "output_dir": self.out_dir.text(),
                 "output_name": self.out_name.text(), "last_dir": self._last_dir,
@@ -378,6 +387,7 @@ class TimingTab(QWidget):
             for k, b in self.tv_boxes.items():
                 b.set_text(st.get(f"tv_{k}", ""))
             self.tv_merge.setChecked(bool(st.get("tv_merge")))
+            self.tv_other.setText(st.get("tv_other", ""))
             for k, b in self.dm_boxes.items():
                 b.set_text(st.get(f"dm_{k}", ""))
             self.fmt.set_chosen([st["fmt"]])
@@ -634,7 +644,7 @@ class TimingTab(QWidget):
             for key, p in files.items():
                 if p:
                     self.window_.add_recent(f"tv_{key}", p)
-            merge = bool(state["tv_merge"])
+            merge, other = bool(state["tv_merge"]), state["tv_other"]
 
             def work() -> None:
                 from rstools.timetable.tovr import run as run_tovr
@@ -642,7 +652,7 @@ class TimingTab(QWidget):
                     res = run_tovr(files["report"], files["vpt"], out_dir, name,
                                    log=lambda m: q.put(("log", m, "warn" if m.startswith("WARNING") else None)),
                                    progress=lambda f, m: q.put(("prog", f, m)), tracker=files["tracker"],
-                                   merge=merge)
+                                   merge=merge, other=other)
                     q.put(("tvdone", res.path, res.summary,
                            len(res.warnings) + sum(c.startswith("No entry") for c in res.checked)))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)

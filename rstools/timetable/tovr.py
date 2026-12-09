@@ -90,6 +90,7 @@ class Row:
     sheets: Tuple[str, ...]
     entries: List["Entry"] = field(default_factory=list)       # the report's trains on this row
     until: Optional[int] = None                                 # a standard-hour row: the last train's time
+    other: str = ""                                             # the planner's own tag (Other information)
 
 
 @dataclass
@@ -585,7 +586,8 @@ def coverage(rows: Sequence[Row], plan: Plan, entries: Sequence[Entry]) -> List[
 def _cells(r: Row) -> List:
     from rstools.fsutil import clean_cell
     time = hhmm(r.time) + (f"-{hhmm(r.until)}" if r.until is not None else "")
-    return [clean_cell(v) for v in (r.tid, r.days, time, r.origin, r.dest, r.alteration)]
+    return [clean_cell(v) for v in (r.tid, r.days, time, r.origin, r.dest, r.alteration)] + [
+        clean_cell(r.other) if r.other else None]
 
 
 def write(rows: Sequence[Row], path: str) -> None:
@@ -602,7 +604,7 @@ def write(rows: Sequence[Row], path: str) -> None:
         ws.append(list(HEADINGS))
         for r in rows:
             if title in r.sheets:
-                ws.append(_cells(r) + [None])
+                ws.append(_cells(r))
         for i, width in enumerate(WIDTHS, 1):
             ws.column_dimensions[get_column_letter(i)].width = width
         ws.freeze_panes = "A2"
@@ -723,7 +725,7 @@ def add_to_tracker(tracker: str, rows: Sequence[Row], out: str) -> Added:
             row += 1
             while not _free(ws, row, cols.values()):
                 row += 1
-            for heading, value in zip(HEADINGS, _cells(r) + [None]):
+            for heading, value in zip(HEADINGS, _cells(r)):
                 col = cols.get(heading)
                 if col is None:
                     continue
@@ -744,10 +746,12 @@ def default_stem(report: str, tracker: str = "") -> str:
 
 
 def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log = lambda _m: None,
-        progress: Progress = lambda _f, _m: None, tracker: str = "", merge: bool = False) -> Result:
+        progress: Progress = lambda _f, _m: None, tracker: str = "", merge: bool = False,
+        other: str = "") -> Result:
     """Make a TOVR sheet from Attune's changes report (and the plan's VPT, for more detail and to check every one of
     its trains has an entry), or add the changes to a copy of an existing tracker. `merge`: trains with the same
-    change at a standard interval on one row."""
+    change at a standard interval on one row. `other`: the planner's own tag, put in every row's Other information
+    (a bid's name, a reason: e.g. TOVR 5 or Signaller request)."""
     from rstools import naming
     from rstools.fsutil import output_folder, save_output, unique_stem
     progress(0.05, "Reading the changes report...")
@@ -773,6 +777,9 @@ def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log 
         rows = merge_hours(rows)
         if before != len(rows):
             log(f"Standard-hour changes merged: {plural(before, 'row')} became {plural(len(rows), 'row')}.")
+    tag = " ".join(other.split())
+    for r in rows:
+        r.other = tag
     for w in warnings:
         log("WARNING: " + w)
     checked = coverage(rows, plan, entries) if plan is not None else []
