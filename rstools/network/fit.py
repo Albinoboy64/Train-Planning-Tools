@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import heapq
 import math
-from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 Point = Tuple[float, float]
 Spot = Tuple[int, float]            # a place on the railway: (edge, distance along it)
@@ -389,12 +389,13 @@ def refit(model, rail, north: float, unit: float):
     paths.Railway made for the grid origin `north`) where match() finds them, each with how far across the railway
     its track is among the shipped tracks there (so it is picked again when trains are put on it), and the points
     it does not find left out: a point by mileage alone may be 100 m or more off its track, on another railway."""
-    from rstools.livefeed.position import ACROSS_EACH, ACROSS_EDGE, MID_REACH, across_tracks, _railway_at
     tracks = Tracks(rail)
     chains = []
+    found: List[List[Tuple[Any, Option]]] = []      # each stretch's points matched, with their places
     for c in model.chains:
         if not c.marks:
             chains.append(c)
+            found.append([])
             continue
         pts = [(m.east / unit, (north - m.north) / unit) for m in c.marks]
         got = match(tracks, pts, [m.at for m in c.marks], [m.frac for m in c.marks], [m.of for m in c.marks], unit)
@@ -410,17 +411,79 @@ def refit(model, rail, north: float, unit: float):
             hx, hy = rail.heading(*o.spot)
             if hx * go[0] + hy * go[1] < 0:
                 hx, hy = -hx, -hy
-            frac, of = m.frac, m.of
-            for count in (m.of, 1, 2, 4, 8):
-                lines = _railway_at(rail.across(q, (hx, hy), ACROSS_EDGE + ACROSS_EACH * count), q)
-                if not lines:
-                    continue
-                mine = min(range(len(lines)), key=lambda j: math.dist(lines[j], q))
-                f = round(mine / (len(lines) - 1), 3) if len(lines) > 1 else 0.5
-                pick = across_tracks(rail, q, go, f, count, MID_REACH)
-                if pick and math.dist(pick[0], q) <= SAME:
-                    frac, of = f, count
-                    break
+            frac, of = _across_of(rail, q, (hx, hy), m.frac, m.of)
             marks.append(m._replace(east=round(q[0] * unit), north=round(north - q[1] * unit), frac=frac, of=of))
         chains.append(c._replace(marks=tuple(marks)))
-    return model._replace(chains=chains)
+        found.append(placed)
+    edges: Dict[Tuple[int, int], Tuple[int, int]] = {}
+    for n, c in enumerate(model.chains):
+        for i, (x, y) in enumerate(zip(c.nodes, c.nodes[1:])):
+            edges[(x, y)] = edges[(y, x)] = (n, i)
+    signals = []
+    for sg in model.signals:
+        hit = edges.get((sg.a, sg.b))
+        at = _on_chain(tracks, model.chains[hit[0]], found[hit[0]], hit[1],
+                       (sg.east / unit, (north - sg.north) / unit), unit) if hit is not None else None
+        if at is None:
+            signals.append(sg)
+            continue
+        way = (math.cos(math.radians(sg.heading)), -math.sin(math.radians(sg.heading)))
+        frac, of = _across_of(rail, at, way, sg.frac, sg.of)
+        signals.append(sg._replace(east=round(at[0] * unit), north=round(north - at[1] * unit), frac=frac, of=of))
+    return model._replace(chains=chains, signals=sorted(set(signals)))
+
+
+SIGNAL_SAMPLES = 8                  # places along its edge a signal is looked for at (the nearest its place by mileage)
+
+
+def _on_chain(tracks: Tracks, c, placed, i: int, p: Point, unit: float) -> Optional[Point]:
+    """Where a signal on edge i of stretch c is on the tracks: on the stretch's run along them between its matched
+    points (`placed`), at the place along its edge nearest p (where its mileage puts it). None when its edge is not
+    between two matched points the tracks join."""
+    lo, hi = c.run[i], c.run[i + 1]
+    best: Optional[Tuple[float, Point]] = None
+    runs: Dict[int, Optional[List[Point]]] = {}
+    for k in range(SIGNAL_SAMPLES + 1):
+        x = lo + (hi - lo) * k / SIGNAL_SAMPLES
+        j = next((j for j in range(len(placed) - 1) if placed[j][0].at <= x <= placed[j + 1][0].at), None)
+        if j is None:
+            continue
+        (ma, oa), (mb, ob) = placed[j], placed[j + 1]
+        if j not in runs:
+            want = (mb.at - ma.at) / unit
+            way = tracks.run(oa.spot, ob.spot, want * LONGER + SLACK)
+            runs[j] = way if way is not None and fits(length(way), mb.at - ma.at, unit) else None
+        way = runs[j]
+        if way is None:
+            continue
+        q = _point_along(way, (x - ma.at) / ((mb.at - ma.at) or 1.0))
+        if best is None or math.dist(q, p) < best[0]:
+            best = (math.dist(q, p), q)
+    return best[1] if best is not None else None
+
+
+def _point_along(pts: Sequence[Point], frac: float) -> Point:
+    want, gone = length(pts) * min(max(frac, 0.0), 1.0), 0.0
+    for a, b in zip(pts, pts[1:]):
+        d = math.dist(a, b)
+        if d > 0 and gone + d >= want:
+            t = (want - gone) / d
+            return a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+        gone += d
+    return pts[-1]
+
+
+def _across_of(rail, q: Point, way: Point, frac: float, of: int) -> Tuple[float, int]:
+    """How far across the railway the track at q is among the shipped tracks there, looking the way `way` (so
+    livefeed.position.across_tracks picks it again), as (frac, of); the given ones when it cannot be told."""
+    from rstools.livefeed.position import ACROSS_EACH, ACROSS_EDGE, MID_REACH, across_tracks, _railway_at
+    for count in (of, 1, 2, 4, 8):
+        lines = _railway_at(rail.across(q, way, ACROSS_EDGE + ACROSS_EACH * count), q)
+        if not lines:
+            continue
+        mine = min(range(len(lines)), key=lambda j: math.dist(lines[j], q))
+        f = round(mine / (len(lines) - 1), 3) if len(lines) > 1 else 0.5
+        pick = across_tracks(rail, q, way, f, count, MID_REACH)
+        if pick and math.dist(pick[0], q) <= SAME:
+            return f, count
+    return frac, of
