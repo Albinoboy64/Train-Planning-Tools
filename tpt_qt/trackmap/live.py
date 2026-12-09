@@ -11,11 +11,12 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from tpt_qt import workers
 
-REDRAW_MS = 400                     # the trains moved and drawn again this often while Live is on (a frame of every
-#                                     train in Great Britain takes ~55 ms, so the window always has time to spare)
+REDRAW_MS = 400                     # the trains moved and drawn again this often while Live is on (placing every
+#                                     train in Great Britain takes ~35 ms in a helper thread, drawing them ~3 ms)
 WARM_SECS = 0.015                   # ... finding a few more legs' ways along the rails each time ...
-WARM_BUSY, BUSY_FROM = 0.1, 20      # ... or more while many are still wanted (just after Live is turned on, so the
-#                                     trains are on their lines within seconds; this runs in the trains' thread)
+WARM_BUSY, BUSY_FROM = 0.05, 20     # ... or more while many are still wanted (just after Live is turned on, so the
+#                                     trains are on their lines within a minute; this runs in the trains' thread,
+#                                     sharing Python with the window: 0.1 s each time made the map judder)
 KEEP_EVERY = 60.0                   # seconds between adding the real times to the day's file
 
 

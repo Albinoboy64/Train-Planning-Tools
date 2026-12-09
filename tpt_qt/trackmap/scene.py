@@ -21,9 +21,9 @@ import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QEasingCurve, QPointF, QRect, QRectF, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QMatrix4x4, QTextLayout
-from PySide6.QtQuick import (QQuickItem, QSGFlatColorMaterial, QSGGeometry, QSGGeometryNode, QSGNode, QSGTextNode,
-                             QSGTexture, QSGTransformNode)
+from PySide6.QtGui import QColor, QFont, QImage, QMatrix4x4, QPainter, QPainterPath, QPolygonF, QTextLayout
+from PySide6.QtQuick import (QQuickItem, QQuickWindow, QSGFlatColorMaterial, QSGGeometry, QSGGeometryNode, QSGMaterial,
+                             QSGNode, QSGTextNode, QSGTexture, QSGTextureMaterial, QSGTransformNode)
 import shiboken6
 
 RGB = Tuple[int, int, int]
@@ -64,6 +64,7 @@ class _Keep:
     """Python references to what a node uses: PySide frees an object once Python holds no reference, even while
     the scene graph still draws with it (a freed attribute set ended the process in the first spike)."""
     attrs = QSGGeometry.defaultAttributes_Point2D()
+    textured = QSGGeometry.defaultAttributes_TexturedPoint2D()
 
 
 def _free(node: Any) -> None:
@@ -706,14 +707,25 @@ Dot = Tuple                                     # (x, y, radius, fill, edge[, he
 Words = Tuple[float, float, str, int, RGB, bool]                         # centre x, centre y, text, px, colour, bold
 
 
+POLY_STEP = 1.5                     # a polyline's points closer than this (pixels) to the last kept are left out:
+#                                     a tail of a whole day's train seen from afar has many in one pixel
+
+
 def _poly_lines(polys: Sequence[Poly]) -> List[Line]:
     out: List[Line] = []
+    near = POLY_STEP * POLY_STEP
     for pts, width, colour in polys:
         pts = list(pts)
         if len(pts) == 1:
             pts = pts * 2
-        for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+        x1, y1 = pts[0]
+        last = len(pts) - 1
+        for i in range(1, last + 1):
+            x2, y2 = pts[i]
+            if i < last and (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1) < near:
+                continue
             out.append((x1, y1, x2, y2, width, colour))
+            x1, y1 = x2, y2
     return out
 
 
@@ -737,43 +749,120 @@ NOSE, NOSE_SIDE = 1.8, 0.9          # a pointer's nose: its tip this many radii 
 #                                     (radians) either side of the way it points
 
 
-def _circle(sides: int) -> List[float]:
-    """A circle of radius 1 about (0, 0) as triangles from its centre (x, y pairs; made once for each count of
-    sides): a dot is this scaled and moved, with no sine or cosine worked out for it."""
-    out: List[float] = []
-    for i in range(sides):
-        a0, a1 = 2 * math.pi * i / sides, 2 * math.pi * (i + 1) / sides
-        out.extend((0.0, 0.0, math.cos(a0), math.sin(a0), math.cos(a1), math.sin(a1)))
+def dot_discs(dot: Dot) -> List[Tuple[RGB, float]]:
+    """A dot's discs, bottom first: its edge (wider round a ring), its ring if it has one, then its fill."""
+    r, fill, edge = dot[2], dot[3], dot[4]
+    ring = dot[6] if len(dot) > 6 else None
+    out: List[Tuple[RGB, float]] = []
+    if edge is not None:
+        out.append((edge, r + (3.0 if ring is not None else 2.0)))
+    if ring is not None:
+        out.append((ring, r + 1.2))
+    if fill is not None:
+        out.append((fill, r))
     return out
 
 
-_CIRCLES: Dict[int, List[float]] = {}
+def dot_outline(radius: float, pointer: bool) -> QPainterPath:
+    """A disc of this radius about (0, 0); a pointer has a nose too, its tip NOSE radii ahead along x, meeting the
+    body NOSE_SIDE radians either side."""
+    path = QPainterPath()
+    path.setFillRule(Qt.FillRule.WindingFill)
+    path.addEllipse(QPointF(0.0, 0.0), radius, radius)
+    if pointer:
+        path.addPolygon(QPolygonF([QPointF(radius * NOSE, 0.0),
+                                   QPointF(math.cos(NOSE_SIDE) * radius, math.sin(NOSE_SIDE) * radius),
+                                   QPointF(math.cos(NOSE_SIDE) * radius, -math.sin(NOSE_SIDE) * radius)]))
+        path = path.simplified()
+    return path
 
 
-def _dot_points(dots: Sequence[Dot], sides: int = 16) -> Dict[Tuple[int, RGB], array.array]:
-    """The dots' edges (key (0, colour)), then their rings (key (1, colour)), then their fills (key (2, colour)),
-    as with the boxes: every edge is drawn before any ring and every ring before any fill, so a dot's fill is never
-    covered by another dot's edge or ring of a colour used earlier."""
-    layers: Tuple[Dict[Tuple[int, RGB], array.array], ...] = ({}, {}, {})
-    for dot in dots:
-        x, y, r, fill, edge = dot[:5]
-        heading = dot[5] if len(dot) > 5 else None
-        ring = dot[6] if len(dot) > 6 else None
-        for layer, colour, radius in ((0, edge, r + (3.0 if ring is not None else 2.0)), (1, ring, r + 1.2),
-                                      (2, fill, r)):
-            if colour is None:
-                continue
-            buf = layers[layer].setdefault((layer, colour), array.array("f"))
-            ring_of = _CIRCLES.get(sides)
-            if ring_of is None:
-                ring_of = _CIRCLES[sides] = _circle(sides)
-            buf.extend([v * radius + (x if i % 2 == 0 else y) for i, v in enumerate(ring_of)])
-            if heading is not None:                     # a pointer: a nose ahead of the round body
-                tip = (x + math.cos(heading) * radius * NOSE, y + math.sin(heading) * radius * NOSE)
-                left = (x + math.cos(heading + NOSE_SIDE) * radius, y + math.sin(heading + NOSE_SIDE) * radius)
-                right = (x + math.cos(heading - NOSE_SIDE) * radius, y + math.sin(heading - NOSE_SIDE) * radius)
-                buf.extend((*tip, *left, x, y, *tip, x, y, *right))
-    return {**layers[0], **layers[1], **layers[2]}
+SpriteKey = Tuple[float, Optional[RGB], Optional[RGB], Optional[RGB], bool]     # radius, fill, edge, ring, pointer
+Cell = Tuple[float, float, float, float, float]                                   # u0, v0, u1, v1, half size (px)
+
+
+class Sprites:
+    """Every kind of dot drawn so far, each once, as a small antialiased picture in one image (an atlas the graphics
+    card keeps as one texture): a frame then draws each train as one square of it, four corners moved, not a disc
+    of corners worked out in Python for its edge, ring and fill (a whole network's trains took 16 ms a frame)."""
+
+    SIZE = 1024                         # the atlas's width and height (pixels); full, it starts again
+
+    def __init__(self) -> None:
+        self.dpr = 0.0
+        self.cells: Dict[SpriteKey, Cell] = {}
+        self.image: Optional[QImage] = None
+        self.changed = False
+        self._x = self._y = self._row = 0
+
+    def reset(self, dpr: float) -> None:
+        self.dpr, self.cells, self.image, self.changed = dpr, {}, None, True
+        self._x = self._y = self._row = 0
+
+    def cell(self, key: SpriteKey) -> Optional[Cell]:
+        """Where the dot is in the atlas (drawn into it the first time); None when the atlas is full."""
+        got = self.cells.get(key)
+        return got if got is not None else self._add(key)
+
+    def _add(self, key: SpriteKey) -> Optional[Cell]:
+        radius, fill, edge, ring, pointer = key
+        discs = dot_discs((0.0, 0.0, radius, fill, edge, None, ring))
+        reach = max((r for _c, r in discs), default=radius) * (NOSE if pointer else 1.0) + 1.0
+        px = int(math.ceil(2 * reach * self.dpr)) + 2                  # (a clear pixel round each)
+        if self._x + px > self.SIZE:
+            self._x, self._y, self._row = 0, self._y + self._row, 0
+        if self._y + px > self.SIZE or px > self.SIZE:
+            return None
+        if self.image is None:
+            self.image = QImage(self.SIZE, self.SIZE, QImage.Format.Format_ARGB32_Premultiplied)
+            self.image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(self.image)
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.translate(self._x + px / 2, self._y + px / 2)
+            painter.scale(self.dpr, self.dpr)
+            painter.setPen(Qt.PenStyle.NoPen)
+            for colour, r in discs:
+                painter.fillPath(dot_outline(r, pointer), QColor(*colour))
+        finally:
+            painter.end()
+        n = float(self.SIZE)
+        cell = (self._x / n, self._y / n, (self._x + px) / n, (self._y + px) / n, px / 2 / self.dpr)
+        self.cells[key] = cell
+        self._x += px
+        self._row = max(self._row, px)
+        self.changed = True
+        return cell
+
+
+def sprite_points(dots: Sequence[Dot], sprites: Sprites) -> array.array:
+    """Two triangles a dot (x, y, u, v at each corner), in the order given: each dot whole over the ones before.
+    The atlas starts again when it is full."""
+    keys = [(round(d[2] * 4) / 4, d[3], d[4], d[6] if len(d) > 6 else None, len(d) > 5 and d[5] is not None)
+            for d in dots]
+    cells = sprites.cells
+    if any(cells.get(k) is None and sprites.cell(k) is None for k in set(keys)):
+        sprites.reset(sprites.dpr)                       # (full: only this frame's kinds of dot are kept)
+        for k in set(keys):
+            sprites.cell(k)
+    buf = array.array("f")
+    put = buf.extend
+    cos, sin = math.cos, math.sin
+    for dot, key in zip(dots, keys, strict=True):
+        cell = cells.get(key)
+        if cell is None:
+            continue
+        u0, v0, u1, v1, h = cell
+        x, y = dot[0], dot[1]
+        if not key[4]:
+            x0, y0, x1, y1 = x - h, y - h, x + h, y + h
+            put((x0, y0, u0, v0, x1, y0, u1, v0, x0, y1, u0, v1, x0, y1, u0, v1, x1, y0, u1, v0, x1, y1, u1, v1))
+        else:                                            # (turned the way it heads: the picture points along x)
+            c, s = cos(dot[5]) * h, sin(dot[5]) * h
+            ax, ay, bx, by = x - c + s, y - s - c, x + c + s, y + s - c
+            cx, cy, ex, ey = x - c - s, y - s + c, x + c - s, y + s + c
+            put((ax, ay, u0, v0, bx, by, u1, v0, cx, cy, u0, v1, cx, cy, u0, v1, bx, by, u1, v0, ex, ey, u1, v1))
+    return buf
 
 
 class OverlayLayer(QQuickItem):
@@ -803,6 +892,91 @@ class OverlayLayer(QQuickItem):
         self.nodes_made = 0                                      # (for the tests: nodes made since the start)
         self.drawn_at: Optional[Tuple[float, float, float]] = None   # the view (scale, dx, dy) the items were made for
         self.matrix = QMatrix4x4()                               # from that view to the view now (follow())
+        self.sprites = Sprites()                                 # the dots' pictures (one texture: _sprite_texture)
+        self._texture: Any = None                                # ... the texture made from them, and its material
+        self._sprite_material: Any = None
+        self._sprite_nodes: List[QSGGeometryNode] = []           # ... the dots' meshes (MESH_MOST corners each)
+        self._old_textures: list = []                            # textures replaced, deleted at the next frame
+        self._watched: Any = None                                # the window whose scene graph's end frees them
+        self._ending: Any = None
+
+    def _release(self) -> None:
+        """The scene graph is ending (the window closes or loses its graphics): the dots' textures go now, while
+        the graphics they belong to are still there; they are made again if it starts again."""
+        for texture in [getattr(self, "_texture", None)] + list(getattr(self, "_old_textures", ())):
+            if texture is not None and shiboken6.isValid(texture):
+                shiboken6.delete(texture)
+        self._texture, self._old_textures = None, []
+        if getattr(self, "_sprite_material", None) is not None:
+            self._sprite_material = None
+            self._groups = []                            # (the nodes are made again with the next texture)
+        if hasattr(self, "sprites"):
+            self.sprites.reset(0.0)
+
+    def releaseResources(self) -> None:    # noqa: N802 (Qt's name)
+        self._release()
+
+    def _watch(self, win: QQuickWindow) -> None:
+        if win is self._watched:
+            return
+        import weakref
+        me = weakref.ref(self)
+
+        def ending() -> None:
+            layer = me()
+            if layer is not None:
+                layer._release()
+        win.sceneGraphInvalidated.connect(ending, Qt.ConnectionType.DirectConnection)
+        self._watched, self._ending = win, ending
+
+    def _sprite_texture(self, win: QQuickWindow) -> Any:
+        """The dots' material, its texture made again from the atlas when a new kind of dot was drawn into it."""
+        if self.sprites.changed and self.sprites.image is not None:
+            texture = win.createTextureFromImage(self.sprites.image,
+                                                 QQuickWindow.CreateTextureOption.TextureHasAlphaChannel)
+            texture.setFiltering(QSGTexture.Filtering.Linear)
+            if self._texture is not None:
+                self._old_textures.append(self._texture)    # (deleted at the next frame: this one may still use it)
+            self._texture = texture
+            self.sprites.changed = False
+            if self._sprite_material is None:
+                self._sprite_material = QSGTextureMaterial()
+                self._sprite_material.setFlag(QSGMaterial.Flag.Blending, True)
+            self._sprite_material.setTexture(texture)
+            self._sprite_material.setFiltering(QSGTexture.Filtering.Linear)
+            for node in self._sprite_nodes:
+                node.markDirty(QSGNode.DirtyStateBit.DirtyMaterial)
+        return self._sprite_material
+
+    def _dots(self, win: QQuickWindow, dots: Sequence[Dot]) -> List[QSGNode]:
+        """The dots' meshes, refilled in place (a node is made only when there are more dots than ever before)."""
+        dpr = win.effectiveDevicePixelRatio() or 1.0
+        if self.sprites.dpr != dpr:
+            self.sprites.reset(dpr)
+        points = sprite_points(dots, self.sprites)
+        material = self._sprite_texture(win)
+        if material is None:
+            return []
+        step = MESH_MOST * 4                              # (x, y, u, v a corner)
+        pieces = [points[i:i + step] for i in range(0, len(points), step)]
+        while len(self._sprite_nodes) < len(pieces):
+            node = QSGGeometryNode()
+            geometry = QSGGeometry(_Keep.textured, 0)
+            geometry.setDrawingMode(QSGGeometry.DrawingMode.DrawTriangles)
+            node.setGeometry(geometry)
+            node.setMaterial(material)
+            self._parts[id(node)] = [geometry, node]
+            self._sprite_nodes.append(node)
+            self.nodes_made += 1
+        for node, piece in zip(self._sprite_nodes, pieces):
+            geometry = node.geometry()
+            count = len(piece) // 4
+            if geometry.vertexCount() != count:
+                geometry.allocate(count)
+            if count:
+                ctypes.memmove(int(geometry.vertexData()), piece.buffer_info()[0], count * 16)
+            node.markDirty(QSGNode.DirtyStateBit.DirtyGeometry)
+        return list(self._sprite_nodes[:len(pieces)])
 
     def set_items(self, polys: Sequence[Poly], boxes: Sequence[Box], dots: Sequence[Dot],
                   words: Sequence[Words], view: Optional[Tuple[float, float, float]] = None) -> None:
@@ -890,17 +1064,29 @@ class OverlayLayer(QQuickItem):
             for g in self._groups:
                 root.appendChildNode(g)
             self._meshes, self._texts, self._parts, self._shown = [{}, {}, {}], {}, {}, [[], [], [], []]
+            self._sprite_nodes, self._sprite_material = [], None
+            if self._texture is not None:
+                self._old_textures.append(self._texture)
+                self._texture = None
+            self.sprites.changed = self.sprites.image is not None
             self._changed = True
         else:
             root = old
         root.setMatrix(self.matrix)
+        window = self.window()
+        if window is not None:
+            self._watch(window)
+        for texture in self._old_textures:               # (off the graph since the last frame: deleted now)
+            if shiboken6.isValid(texture):
+                shiboken6.delete(texture)
+        self._old_textures = []
         if not self._changed:
             return root
         self._changed = False
         polys, boxes, dots, words = self._items
-        meshes: List[Dict[Any, array.array]] = [quads(_poly_lines(polys)), _box_points(boxes), _dot_points(dots)]
+        meshes: List[Dict[Any, array.array]] = [quads(_poly_lines(polys)), _box_points(boxes)]
         step = MESH_MOST * 2
-        for group in (0, 1, 2):
+        for group in (0, 1):
             pieces = {(n, key): points[i:i + step] for key, points in meshes[group].items()
                       for n, i in enumerate(range(0, max(len(points), 1), step))}
             wanted: List[QSGNode] = [self._mesh(group, k, points, k[1][1] if len(k[1]) == 2 else k[1])
@@ -912,7 +1098,9 @@ class OverlayLayer(QQuickItem):
                 self._shown[group] = [n for n in self._shown[group] if n is not gone]
             self._order(self._groups[group], wanted, self._shown[group])
             self._shown[group] = wanted
-        window = self.window()
+        dot_nodes = self._dots(window, dots) if window is not None and dots else []
+        self._order(self._groups[2], dot_nodes, self._shown[2])
+        self._shown[2] = dot_nodes
         wanted_text: List[QSGNode] = []
         if window is not None:
             groups: Dict[Tuple[RGB, bool, int], list] = {}

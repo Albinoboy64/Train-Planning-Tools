@@ -845,15 +845,20 @@ class NetworkView(QWidget):
         trains: list = []
         size = style.train_radius(k, self.big_trains)
         ring = ink                                       # (a thin ring of the map text's colour inside the edge)
+        sc, ox, oy = self.map.scale_, self.map.dx, self.map.dy
+        tail_inks: Dict[RGB, RGB] = {}                   # (each colour's tail, worked out once a frame)
         for s in self.spots if not self.live or self.live_show_plan else ():   # (Live: the real trains alone,
-            x, y = to((s.x, s.y))                                                # unless Show asks for the plan's)
+            x, y = s.x * sc + ox, s.y * sc + oy                                  # unless Show asks for the plan's)
             if not seen(x, y, 40) or (not s.standing and not self.show_moving):
                 continue
             colour = self._train_colours[s.index] if s.index < len(self._train_colours) else _rgb(style.UNIT[0])
             if not s.standing and self.tails:
-                tail = [to(p) for p in model.trail(net, s.index, self.t, model.TRAIL_SECS)]
+                tail = [(px * sc + ox, py * sc + oy) for px, py in model.trail(net, s.index, self.t, model.TRAIL_SECS)]
                 if len(tail) > 1:
-                    polys.append((tail, 3.0, _mix(colour, back, 0.45)))
+                    tail_ink = tail_inks.get(colour)
+                    if tail_ink is None:
+                        tail_ink = tail_inks[colour] = _mix(colour, back, 0.45)
+                    polys.append((tail, 3.0, tail_ink))
             if not seen(x, y):
                 continue
             if s.index == self.picked:
@@ -979,8 +984,6 @@ class NetworkView(QWidget):
     def set_live(self, found: list) -> None:
         """The real trains now (onmap.LiveSpot; [] takes them off)."""
         self.live = list(found)
-        if self.live:
-            self._read_speeds()                          # (the line speed where each is, for its card)
         if self.live_picked is not None:
             self._show_panel()
         self._draw()
@@ -1008,6 +1011,7 @@ class NetworkView(QWidget):
             if spot is None:
                 return                                   # (not heard of for a while: the panel keeps what it had)
             from rstools.livefeed.onmap import journey, summary
+            self._read_speeds()
             title, lines, at = summary(spot, self.place_name, clock)
             if spot.speed > 0:
                 lines = list(lines) + [model.speed_row(spot.speed, spot.x, spot.y, self.net.north,
@@ -1161,6 +1165,8 @@ class NetworkView(QWidget):
             self.container.setCursor(Qt.CursorShape.PointingHandCursor)
             got: Any = what[1]
             tr = got.train
+            self._read_speeds()                          # (the line speed where it is, for its card: read once a
+            #                                              card is wanted, not as Live starts, ~6 s of work)
             self.card.show_at(("live", live_key(tr), int(tr.seen)),
                               live_card(got, self.net, lambda t: self.net.names.get(t, t), clock), x, y,
                               self.colours)

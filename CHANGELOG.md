@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.21** - Dwells in the running report counted from the booked arrival
+* **Check running against the plan**: on the *Dwells* tab, a train that arrived early and then waited for its booked departure was counted as standing over its dwell. It is now counted from its booked arrival, so only time it leaves later than it came in counts as over. Found on the first real run (Brighton to Victoria, 1 to 7 December 2026): Preston Park, Hassocks and Burgess Hill had shown 1.1 to 1.3 minutes over on average; counted this way it is 0.1 to 0.3. The other tabs are unchanged.
+
 **4.35.20** - Trains named by their service
 * **Train service codes**: Live trains' details and the hover card of another operator's train on the track map (from a CIF or Network Rail's timetable) now show the train's service code and what Network Rail calls the service, e.g. *Service 24747000: LONDON - BRIGHTON (SOUTHERN)*. Freight trains, which Network Rail's timetable gives only as operator ZZ, show their company and flow, e.g. *DBC UK: TUNSTEAD - WASHWOOD HEATH*. Checked against Network Rail's timetable for 9 December 2026: all 37,021 trains have a code, and the list names every one.
 * The app has its own copy of Network Rail's list (CORPUS Train Service Codes on the Rail Data Marketplace, 4 December 2026, 2,185 codes). To use a newer one, choose its file (TSCyyyymmdd.xml.gz) as the new *Service codes file* in Settings > Live data.

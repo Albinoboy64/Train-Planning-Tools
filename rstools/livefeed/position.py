@@ -67,6 +67,8 @@ class Positioner:
             if key not in self.spots and self.track is not None:
                 self.spots[key] = self.track(*key)
                 n += 1
+                time.sleep(0)                            # (the window's thread may run now: it waits for Python's
+                #                                          lock while this helper thread works)
         while self.wanted and time.monotonic() < end:
             pa, pb, exact, ka, kb = self.wanted.pop()
             self._asked.discard((pa, pb, exact))
@@ -78,6 +80,7 @@ class Positioner:
             self.legs[(pa, pb, exact)] = got
             self.legs[(pb, pa, exact)] = got[::-1] if got else got
             n += 1
+            time.sleep(0)
         return n
 
     def _ask(self, queue: list, key, item=None) -> None:

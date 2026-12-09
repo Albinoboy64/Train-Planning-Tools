@@ -50,6 +50,11 @@ def own_plugins_only() -> None:
     QCoreApplication.setLibraryPaths([os.path.join(base, "PySide6", "plugins")])
 
 
+SWITCH_SECS = 0.001                 # how long a thread keeps Python's lock while another waits (Python's own is
+#                                     5 ms): the window waits that long each time it runs Python while a helper thread
+#                                     works (Live places trains a third of the time), so a frame took 50 to 250 ms
+
+
 def make_app(argv: Optional[Sequence[str]] = None):
     """The one QApplication (made once; a test's own is reused), with the app's name, icon and look."""
     from PySide6.QtGui import QIcon
@@ -60,6 +65,7 @@ def make_app(argv: Optional[Sequence[str]] = None):
     if app is None:
         own_plugins_only()
         app = QApplication([sys.argv[0], *(argv or [])])
+        sys.setswitchinterval(SWITCH_SECS)
     assert isinstance(app, QApplication)
     app.setApplicationName(APP_TITLE)
     app.setApplicationDisplayName(APP_TITLE)

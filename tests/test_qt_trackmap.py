@@ -1219,16 +1219,36 @@ def test_live_keys_unit_day_live_off_and_plain_errors_on_the_network(page, qtbot
 
 def test_train_markers_are_pointers_with_a_ring_and_can_be_larger():
     """A live train's marker: a round body with a nose the way it goes, a ring of the map text's colour inside the
-    map-coloured edge, every edge then ring then fill; Show > Larger trains makes it bigger."""
+    map-coloured edge, edge then ring then fill; each kind of marker is drawn once into the dots' picture (the atlas)
+    and every train is one square of it, turned the way it heads."""
     import math
+
+    from PySide6.QtGui import QColor
 
     from tpt_qt.trackmap import scene
     edge, ring, fill = (255, 255, 255), (20, 20, 20), (200, 0, 0)
-    got = scene._dot_points([(0.0, 0.0, 5.0, fill, edge, 0.0, ring), (30.0, 0.0, 4.0, fill, edge)])
-    assert list(got) == [(0, edge), (1, ring), (2, fill)]
-    xs = got[(2, fill)][0::2]
-    assert max(xs[:len(xs) // 2]) == pytest.approx(5.0 * scene.NOSE)               # (the nose points along x)
-    assert math.isclose(max(got[(0, edge)][0::2][:48]), 5.0 + 3.0, rel_tol=1e-6)   # (the edge round the ring)
+    pointer = (0.0, 0.0, 5.0, fill, edge, 0.0, ring)
+    assert scene.dot_discs(pointer) == [(edge, 8.0), (ring, 6.2), (fill, 5.0)]
+    assert scene.dot_discs((30.0, 0.0, 4.0, fill, edge)) == [(edge, 6.0), (fill, 4.0)]
+    box = scene.dot_outline(5.0, True).boundingRect()
+    assert box.right() == pytest.approx(5.0 * scene.NOSE, abs=0.01) and box.left() == pytest.approx(-5.0, abs=0.01)
+    sprites = scene.Sprites()
+    sprites.reset(1.0)
+    turned = (100.0, 50.0, 5.0, fill, edge, math.pi / 2, ring)
+    pts = scene.sprite_points([pointer, (30.0, 0.0, 4.0, fill, edge), turned], sprites)
+    assert len(pts) == 3 * 24 and len(sprites.cells) == 2              # (the same kind of marker drawn once)
+    u0, v0, u1, v1, half = sprites.cells[(5.0, fill, edge, ring, True)]
+    assert half >= 8.0 * scene.NOSE                                     # (room for the edge's nose)
+    first = pts[0:24]
+    assert (first[0], first[1], first[2], first[3]) == pytest.approx((-half, -half, u0, v0))
+    third = pts[48:72]                                                  # turned a quarter: its first corner (the
+    assert (third[0], third[1]) == pytest.approx((100.0 + half, 50.0 - half))   # picture's top left) is top right
+    image = sprites.image
+    n = scene.Sprites.SIZE
+    centre = image.pixelColor(int((u0 + u1) / 2 * n), int((v0 + v1) / 2 * n))
+    assert (centre.red(), centre.green(), centre.blue()) == fill
+    nose = image.pixelColor(int((u0 + u1) / 2 * n + 7.5), int((v0 + v1) / 2 * n))   # (ahead: the fill's nose)
+    assert nose.alpha() == 255 and nose != QColor(*edge)
 
 
 def test_overnight_greys_play_and_a_place_not_found_leaves_nothing_of_the_last(page, qtbot, world):
