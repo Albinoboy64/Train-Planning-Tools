@@ -11,8 +11,10 @@ from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 Point = Tuple[float, float]
 Spot = Tuple[int, float]            # a place on the railway: (edge, distance along it)
+Seg = Tuple[int, float, float, float, float, float, float, float]   # a piece of an edge filed: (edge, start x and
+#                                     y, its x and y lengths, its length squared and length, distance along its edge)
 
-CELL = 1.0                          # network units (100 m): the squares the tracks are filed in to put points on them
+CELL = 1.0                           # network units (100 m): the squares the tracks are filed in to put points on them
 REACH = 0.4                         # a point this far (40 m) from every track is not put on one (TPS's points are
 #                                     on their tracks once matched: refit)
 ON = 0.02                           # a point this near (2 m) a track is on it: that track first
@@ -32,13 +34,19 @@ class Tracks:
 
     def __init__(self, rail) -> None:
         self.rail = rail
-        self.grid: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
+        self.grid: Dict[Tuple[int, int], List[Seg]] = {}
         for k, pts in enumerate(rail.edges):
+            run = rail.runs[k]
             for s in range(len(pts) - 1):
                 (ax, ay), (bx, by) = pts[s], pts[s + 1]
+                dx, dy = bx - ax, by - ay
+                d2 = dx * dx + dy * dy
+                if d2 == 0:
+                    continue
+                seg = (k, ax, ay, dx, dy, d2, math.sqrt(d2), run[s])
                 for cx in range(int(min(ax, bx) // CELL), int(max(ax, bx) // CELL) + 1):
                     for cy in range(int(min(ay, by) // CELL), int(max(ay, by) // CELL) + 1):
-                        self.grid.setdefault((cx, cy), []).append((k, s))
+                        self.grid.setdefault((cx, cy), []).append(seg)
 
     # -------------------------------------------------------------------------------------------- a point on a track
     def put(self, p: Point, go: Point, frac: float, of: int, reach: float = REACH) -> List[Spot]:
@@ -51,23 +59,19 @@ class Tracks:
             return []
         gx, gy = go[0] / g, go[1] / g
         nx, ny = -gy, gx                                   # square to the way, to its right (y down)
-        rail = self.rail
+        px, py = p
         best: Dict[int, Tuple[float, float, float]] = {}   # edge -> (distance from p, across, distance along)
-        for cx in range(int((p[0] - reach) // CELL), int((p[0] + reach) // CELL) + 1):
-            for cy in range(int((p[1] - reach) // CELL), int((p[1] + reach) // CELL) + 1):
-                for k, seg in self.grid.get((cx, cy), ()):
-                    (ax, ay), (bx, by) = rail.edges[k][seg], rail.edges[k][seg + 1]
-                    dx, dy = bx - ax, by - ay
-                    d2 = dx * dx + dy * dy
-                    if d2 == 0:
-                        continue
-                    if abs(dx * gx + dy * gy) < PARALLEL * math.sqrt(d2):
+        for cx in range(int((px - reach) // CELL), int((px + reach) // CELL) + 1):
+            for cy in range(int((py - reach) // CELL), int((py + reach) // CELL) + 1):
+                for k, ax, ay, dx, dy, d2, root, start in self.grid.get((cx, cy), ()):
+                    if abs(dx * gx + dy * gy) < PARALLEL * root:
                         continue                           # (across the way: not this stretch's track)
-                    t = max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / d2))
+                    t = ((px - ax) * dx + (py - ay) * dy) / d2
+                    t = 0.0 if t < 0.0 else 1.0 if t > 1.0 else t
                     qx, qy = ax + dx * t, ay + dy * t
-                    d = math.hypot(p[0] - qx, p[1] - qy)
+                    d = math.hypot(px - qx, py - qy)
                     if d <= reach and (k not in best or d < best[k][0]):
-                        best[k] = (d, (qx - p[0]) * nx + (qy - p[1]) * ny, rail.runs[k][seg] + math.sqrt(d2) * t)
+                        best[k] = (d, (qx - px) * nx + (qy - py) * ny, start + root * t)
         if not best:
             return []
         found = sorted(best.items(), key=lambda kv: kv[1][1])
@@ -267,21 +271,17 @@ def options(tracks: Tracks, p: Point, go: Point, frac: float, of: int,
     free = g == 0                                   # (a stretch with one point: which way it runs is not known)
     gx, gy = (go[0] / g, go[1] / g) if g else (1.0, 0.0)
     nx, ny = -gy, gx
-    rail = tracks.rail
     best: Dict[int, Tuple[float, float, float, Point]] = {}
     for cx in range(int((p[0] - reach) // CELL), int((p[0] + reach) // CELL) + 1):
         for cy in range(int((p[1] - reach) // CELL), int((p[1] + reach) // CELL) + 1):
-            for k, seg in tracks.grid.get((cx, cy), ()):
-                (ax, ay), (bx, by) = rail.edges[k][seg], rail.edges[k][seg + 1]
-                dx, dy = bx - ax, by - ay
-                d2 = dx * dx + dy * dy
-                if d2 == 0 or (not free and abs(dx * gx + dy * gy) < PARALLEL * math.sqrt(d2)):
+            for k, ax, ay, dx, dy, d2, root, start in tracks.grid.get((cx, cy), ()):
+                if not free and abs(dx * gx + dy * gy) < PARALLEL * root:
                     continue
                 t = max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / d2))
                 q = (ax + dx * t, ay + dy * t)
                 d = math.hypot(p[0] - q[0], p[1] - q[1])
                 if d <= reach and (k not in best or d < best[k][0]):
-                    best[k] = (d, (q[0] - p[0]) * nx + (q[1] - p[1]) * ny, rail.runs[k][seg] + math.sqrt(d2) * t, q)
+                    best[k] = (d, (q[0] - p[0]) * nx + (q[1] - p[1]) * ny, start + root * t, q)
     near = sorted(best.items(), key=lambda kv: kv[1][0])[:MATCH_MOST]
     across = sorted(near, key=lambda kv: kv[1][1])
     out: List[Option] = []

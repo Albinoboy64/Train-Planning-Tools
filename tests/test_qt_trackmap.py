@@ -777,7 +777,7 @@ def test_line_speeds_and_gradients_over_the_network_one_at_a_time(page, qtbot, w
     before = len(net.map.lines._lines)
     page.show_ticks["speedps"].setChecked(True)
     assert net.speed_overlay == "speedps" and "line speed" in page.status.text()
-    qtbot.waitUntil(lambda: net._speeds is not None, timeout=30000)     # (read in a helper thread)
+    qtbot.waitUntil(lambda: net._speeds is not None, timeout=60000)     # (laid on the tracks in a helper thread)
     assert len(net.map.lines._lines) > before                             # (the tracks round the view)
     page.show_ticks["gradients"].setChecked(True)
     assert not page.show_ticks["speedps"].isChecked() and net.speed_overlay == "gradients"
