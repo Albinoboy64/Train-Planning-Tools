@@ -214,6 +214,11 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.26** - Line speeds and trains on the right track in the network view; trains reversing at signals on the track maps
+* **Network view**: Network Rail's TPS places each stretch of track by mileage alone, which can be 100 m or more out, sometimes on the next railway. Each stretch is now matched onto the tracks drawn, so line speeds, gradients, lines signalled both ways and the signals follow the track through curves and junctions. Electrified lines from OpenStreetMap are laid on the track beside them. Planned trains, which use the same points, run on their own tracks too. A few short stretches at junctions that cannot be matched are left plain rather than drawn in the wrong place.
+* **Track maps**: a timing point named after a signal (*Southease Signal TLW17*, *Bognor Signal BR14*, *Woolston Signal E803*) is drawn at that signal where the page shows it, so trains reversing there are now drawn. Where the page does not show the signal, the train is left off at that moment, as before.
+* **Track maps**: a train for one of Selhurst depot's roads runs in on that road (*Gullet*, *Arrival road*, *Departure road*, *No.1* and *No.2 Yard Road*). The depot's units are still counted at one spot.
+
 **4.35.25** - A tidier track map page, and fewer trains drawn over one another
 * **Track map page**: Previous, Play, Next, Network, Live trains, Follow, Show, Export and Print have icons, and the Find box a search icon you can click. The time, follow, export and print controls work only once a place or the network is shown, so they no longer look usable with nothing to act on. What to do first is said once, in the middle of the map, rather than twice. The empty side panel says what it will list, the status line takes no room while it has nothing to say, and the map has the same thin edge as the cards.
 * **Every tool page**: Stop and the open buttons (*Open output*, *Open report*, *Open folder*) have icons.
@@ -252,9 +257,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.35.17** - 377/1 units available
 * **Fleet data**: 377/1 now has 64 units available, so the Stats Pack's Fleet tab counts its units in use against them. A fleet list that left the figure blank takes it; one where a planner entered a figure keeps theirs.
-
-**4.35.16** - Seats and standing room from GTR's booked capacities
-* **Fleet data**: the built-in seats and standing room now follow GTR's booked capacities, as used in the 2026-27 P08 passenger loading counts. 377/1 is added. 377/2 has 20 First Class seats. 377/6 and 377/7 have 24 First Class seats, 276 Standard Class seats and room for 176 standing. The 387s have room for 141 standing. 700/0 has 26 and 403 seats with room for 575 standing, and 700/1 has 26 and 642 seats with room for 902. 377/3, 377/4, 379/0 and 717/0 already agreed. A fleet list you have edited keeps your own figures: a class takes the new ones only if all four of its seat and standing figures are still the old built-in ones. Seat and capacity outputs change to match.
 
 ## Command line (optional)
 

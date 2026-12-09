@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.16** - Seats and standing room from GTR's booked capacities
+* **Fleet data**: the built-in seats and standing room now follow GTR's booked capacities, as used in the 2026-27 P08 passenger loading counts. 377/1 is added. 377/2 has 20 First Class seats. 377/6 and 377/7 have 24 First Class seats, 276 Standard Class seats and room for 176 standing. The 387s have room for 141 standing. 700/0 has 26 and 403 seats with room for 575 standing, and 700/1 has 26 and 642 seats with room for 902. 377/3, 377/4, 379/0 and 717/0 already agreed. A fleet list you have edited keeps your own figures: a class takes the new ones only if all four of its seat and standing figures are still the old built-in ones. Seat and capacity outputs change to match.
+
 **4.35.15** - Rail periods
 * **Mileage by rail period**: *Create mileage for a period* can now add up one rail period (*One rail period*, picked from the timetable's periods or typed, e.g. 2026-27 P10; `--mileage-period rail_period --rail-period "2026-27 P10"`). A period the timetable starts or ends in is cut to its dates. Mileage for the whole timetable also has a new *Mileage by Rail Period* tab with each period's days and miles.
 * **Rail periods on PTAC reports**: *Diagrams Run*, *Unit Swaps* and *Diagrams Run Summary* have a *Rail period* column (e.g. 2026-27 P09 day 19), and the capacity report's Notes give the rail periods of the archive's days.
