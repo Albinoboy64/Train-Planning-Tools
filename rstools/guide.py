@@ -1716,10 +1716,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "Line speeds for tilting trains (EPS) for those); Show > Gradients colours them by gradient instead. One "
             "is shown at a time, and "
             "the status line gives the colours. Hover a line for its line speed, any differential speeds with the "
-            "kinds of train they are for, and its gradient. Each track is drawn on its own, so fast and slow, up "
-            "and down lines show apart when zoomed in.",
+            "kinds of train they are for, and its gradient. Each track is coloured along the track drawn, through "
+            "curves and junctions, so fast and slow, up and down lines show apart when zoomed in. Where TPS "
+            "cannot be matched to a drawn track (a few short stretches at junctions), that piece is left plain "
+            "rather than drawn in the wrong place.",
             "• Other overlays (in Show, one at a time like line speeds): Electrified lines (overhead line or third "
-            "rail), by overhead line, third rail or fourth rail with the voltage where OpenStreetMap gives it; "
+            "rail), by overhead line, third rail or fourth rail with the voltage where OpenStreetMap gives it, laid "
+            "on the tracks drawn; "
             "Lines signalled both ways, both ways (orange) or one way (blue), from the numbered signals in TPS; "
             "Signals by the distance to the next one (hover one for its number and the distance; zoom in to see "
             "each signal); and Tight curves, by radius. Curves are worked out from the shape of the tracks, so treat a "

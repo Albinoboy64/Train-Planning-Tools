@@ -283,7 +283,9 @@ them in new text; the README's version history has the detail.
   and track (Live's berths: berth 0273 is signal T273, matched near SMART's place for it in `tps.BerthSignals`).
   From Network Rail's TPS network model, the tar.bz2 served at `SupportingFileAuthenticate?type=TPS` with the
   owner's account, downloaded by the owner; Network Rail's data feeds licence, credited in the notices; bz2 is
-  unpacked only in this builder):
+  unpacked only in this builder). Each stretch's points are then matched onto `tracks.json.gz`'s tracks
+  (`rstools/network/fit.py`: by mileage alone a point can be 100 m off, on another railway), so rebuild the tracks
+  first; after rebuilding the tracks alone, run `python -m rstools.network.tps --refit`:
   `python -m rstools.network.tps TPS_Data.tar.bz2`
 - Rebuild the capacity report's station codes for GTR's loadings (writes `rstools/statspack/crs.json.gz`, CRS ->
   TIPLOCs, with the TIPLOCs of the same STANOX that have no CRS of their own; from Network Rail's CORPUS, data feeds

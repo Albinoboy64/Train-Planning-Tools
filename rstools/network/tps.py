@@ -23,6 +23,11 @@ platform (SupportingFileAuthenticate?type=TPS, a tar.bz2 of one XML file, with t
 
     python -m rstools.network.tps TPS_Data.tar.bz2
 
+Each stretch's points are then matched onto the shipped tracks (rstools.network.fit), so build tracks.json.gz
+first; after rebuilding the tracks alone, match the shipped model's points again with:
+
+    python -m rstools.network.tps --refit
+
 The XML (one <tps_data> element) has, among much else: <node businessnumber netx nety kmregionid kmvalue> (a point
 of the track plan, and its ELR and metres along it), <kmregionmasterdesc id vanillatext> (the ELRs), <edge length>
 (the track between two nodes, once each way, <directed><start><point nodeid/></start><end>...</end></directed>),
@@ -1147,12 +1152,25 @@ def length(steps: Iterable[Step]) -> float:
     return sum(abs(s.b - s.a) for s in steps)
 
 
+def on_tracks(model: Model, graph: dict) -> Model:
+    """The model with each stretch's points matched onto the shipped tracks (rstools.network.fit.refit): placed by
+    mileage alone a point may be 100 m or more off its track, on another railway."""
+    from rstools.network import fit, model as network_model
+    if not graph.get("edges"):
+        return model
+    return fit.refit(model, network_model._railway(graph, NORTH), NORTH, network_model.UNIT)
+
+
 def main(argv: Sequence[str]) -> int:
-    if len(argv) != 1:
+    from rstools.network import tracks
+    if list(argv) == ["--refit"]:                  # (the shipped model again, on rebuilt tracks)
+        model = on_tracks(load_model(), tracks.load())
+    elif len(argv) == 1 and not argv[0].startswith("-"):
+        graph = tracks.load()
+        model = on_tracks(from_file(argv[0], graph=graph), graph)
+    else:
         print(__doc__)
         return 2
-    from rstools.network import tracks
-    model = from_file(argv[0], graph=tracks.load())
     write(model)
     marks = sum(len(c.marks) for c in model.chains)
     print(f"{len(model.tracks):,} timing points, {sum(len(v) for v in model.tracks.values()):,} tracks, "

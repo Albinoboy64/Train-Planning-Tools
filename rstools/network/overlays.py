@@ -49,6 +49,73 @@ def electric_pieces(data: dict, north: float) -> List[Piece]:
     return out
 
 
+ALONGSIDE = 0.12                                 # network units (12 m): an electrified line this near a track is its
+STEP = 1.0                                       # network units (100 m): a track is looked at every this far at most
+NEAR_CELL = 0.25                                 # network units (25 m): the squares the lines are filed in
+SQUARE = 0.8                                     # a line crossing a track at more than about 35 degrees is not its
+
+
+def on_tracks(found: Sequence[Piece], rail) -> List[Piece]:
+    """Pieces of another map's lines (OpenStreetMap's electrified lines, a few metres off Network Rail's tracks and
+    sometimes across them) laid on the shipped tracks (`rail`, a paths.Railway): each track, looked at every STEP or
+    less, with the figures of the line running alongside it within ALONGSIDE, so the overlay follows the tracks
+    drawn. A track with no line alongside is left out."""
+    grid: Dict[Tuple[int, int], List[Piece]] = {}
+    for p in found:                                   # (filed in each square it passes through)
+        n = max(1, math.ceil(math.hypot(p.x1 - p.x0, p.y1 - p.y0) / NEAR_CELL))
+        cells = {(int((p.x0 + (p.x1 - p.x0) * i / n) // NEAR_CELL), int((p.y0 + (p.y1 - p.y0) * i / n) // NEAR_CELL))
+                 for i in range(n + 1)}
+        for cell in cells:
+            grid.setdefault(cell, []).append(p)
+    out: List[Piece] = []
+    for pts in rail.edges:
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            d = math.hypot(bx - ax, by - ay)
+            if d <= 0:
+                continue
+            ux, uy = (bx - ax) / d, (by - ay) / d
+            n = max(1, math.ceil(d / STEP))
+            run: Optional[List] = None                 # (pieces alike one after another: one piece)
+            for i in range(n):
+                f0, f1 = i / n, (i + 1) / n
+                got = _alongside(grid, ax + (bx - ax) * (f0 + f1) / 2, ay + (by - ay) * (f0 + f1) / 2, ux, uy)
+                key = None if got is None else (got.value, got.more)
+                if run is not None and run[1] == key:
+                    run[3] = f1
+                    continue
+                if run is not None and run[1] is not None:
+                    out.append(_part(ax, ay, bx, by, run))
+                run = [got, key, f0, f1]
+            if run is not None and run[1] is not None:
+                out.append(_part(ax, ay, bx, by, run))
+    return out
+
+
+def _part(ax: float, ay: float, bx: float, by: float, run: List) -> Piece:
+    got, _key, f0, f1 = run
+    return Piece(ax + (bx - ax) * f0, ay + (by - ay) * f0, ax + (bx - ax) * f1, ay + (by - ay) * f1, -1, 0,
+                 got.value, got.more, got.name)
+
+
+def _alongside(grid: Dict[Tuple[int, int], List[Piece]], x: float, y: float, ux: float, uy: float
+               ) -> Optional[Piece]:
+    """The nearest piece within ALONGSIDE of (x, y) running the way (ux, uy) (either way along it)."""
+    best, got = ALONGSIDE, None
+    cx, cy = int(x // NEAR_CELL), int(y // NEAR_CELL)
+    for gx in (cx - 1, cx, cx + 1):
+        for gy in (cy - 1, cy, cy + 1):
+            for p in grid.get((gx, gy), ()):
+                dx, dy = p.x1 - p.x0, p.y1 - p.y0
+                d = math.hypot(dx, dy)
+                if d == 0 or abs(dx * ux + dy * uy) < SQUARE * d:
+                    continue
+                t = max(0.0, min(1.0, ((x - p.x0) * dx + (y - p.y0) * dy) / (d * d)))
+                far = math.hypot(x - (p.x0 + dx * t), y - (p.y0 + dy * t))
+                if far < best:
+                    best, got = far, p
+    return got
+
+
 def radius_at(p: Tuple[float, float], a: Tuple[float, float], b: Tuple[float, float]) -> int:
     """The radius of the circle through three points of a track (metres, all in metres), rounded to 50 m; 0 when
     they are in a line or the curve is gentler than CURVE_GENTLEST."""
@@ -125,6 +192,10 @@ def layer(source: str, north: float) -> Optional[Lookup]:
         if source == "electric":
             from rstools.network import osm
             found = electric_pieces(osm.load(), north)
+            from rstools.network import model as network, tracks
+            graph = tracks.load()
+            if found and graph.get("edges"):            # (on the tracks drawn, not beside them)
+                found = on_tracks(found, network._railway(graph, north))
         elif source == "curves":
             from rstools.network import tracks
             found = curve_pieces(tracks.load(), north)

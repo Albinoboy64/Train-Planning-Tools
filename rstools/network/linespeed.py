@@ -178,6 +178,215 @@ def pieces(model, north: float) -> List[Piece]:
     return out
 
 
+CANDIDATES = 4                                   # places on the tracks kept for each point between stretches
+
+
+def fitted(model, north: float, rail) -> List[Piece]:
+    """pieces(), laid on the shipped tracks (rail: a paths.Railway made for `north`; rstools.network.fit): each
+    point of a stretch put on its own track, the stretch drawn along that track from point to point and on to its
+    ends, and the short stretches between (junctions, stations) along the tracks joining their ends. A stretch whose
+    points cannot be joined along the tracks in about its own length is left out there, not drawn across."""
+    from rstools.network import fit
+    tracks = fit.Tracks(rail)
+    out: List[Piece] = []
+    spots: Dict[int, List[Tuple[float, float]]] = {}    # a point between stretches -> where it is on the tracks
+    at_node: Dict[int, List[Tuple[int, float]]] = {}
+    reach: Dict[int, List[Tuple[float, float]]] = {}    # ... and where its stretches' points, roughly, reach it
+    short: List = []
+
+    def keep(node: int, spot: Tuple[int, float]) -> None:
+        p = tracks.point(spot)
+        got = spots.setdefault(node, [])
+        if all(math.dist(p, q) > fit.SAME for q in got):
+            got.append(p)
+            at_node.setdefault(node, []).append(spot)
+
+    for c in model.chains:
+        if not c.sets:
+            continue
+        if len(c.marks) < 2:
+            short.append(c)
+            continue
+        pts = [_on_map(m, north) for m in c.marks]
+        put: List[Tuple[float, Tuple[int, float]]] = []
+        for i, m in enumerate(c.marks):
+            a, b = pts[max(i - 1, 0)], pts[min(i + 1, len(pts) - 1)]
+            options = tracks.put(pts[i], (b[0] - a[0], b[1] - a[1]), m.frac, m.of)
+            if not options:
+                continue
+            chosen = options[0]
+            if put:                                   # (on from the last along its track, if one of these is)
+                was, last_spot = put[-1]
+                for spot in options:
+                    joined = tracks.run(last_spot, spot, (m.at - was) / UNIT * fit.LONGER + fit.SLACK)
+                    if joined is not None and fit.fits(fit.length(joined), m.at - was, UNIT):
+                        _laid(out, c, joined, was, m.at)
+                        chosen = spot
+                        break
+            put.append((m.at, chosen))
+        first, last = _reached(pts, [m.at for m in c.marks], c.run[-1])
+        reach.setdefault(c.nodes[0], []).append(first)
+        reach.setdefault(c.nodes[-1], []).append(last)
+        if not put:
+            continue
+        for (at, spot), (other, _o), far, aim, node, outward in (
+                (put[0], put[min(1, len(put) - 1)], put[0][0], first, c.nodes[0], False),
+                (put[-1], put[max(len(put) - 2, 0)], c.run[-1] - put[-1][0], last, c.nodes[-1], True)):
+            here = tracks.point(spot)
+            away = (aim[0] - here[0], aim[1] - here[1]) if other == at else \
+                (here[0] - tracks.point(_o)[0], here[1] - tracks.point(_o)[1])
+            if far <= 0:
+                keep(node, spot)
+                continue
+            walked = tracks.walk(spot, away, far / UNIT, aim)
+            if walked is None:
+                continue
+            end, along = walked
+            if outward:
+                _laid(out, c, along, at, c.run[-1])
+            else:
+                _laid(out, c, along[::-1], 0.0, at)
+            keep(node, end)
+    rough = _place_points({n: _mean(seen) for n, seen in reach.items()}, short, north)
+    todo = short
+    for _round in range(6):                             # (a stretch placed gives the next its end)
+        later = []
+        for c in todo:
+            a, b, run = c.nodes[0], c.nodes[-1], c.run[-1]
+            if a == b or run <= 0:
+                continue
+            ca, cb = _nearest(at_node.get(a, []), tracks, rough.get(a)), _nearest(at_node.get(b, []), tracks,
+                                                                                    rough.get(b))
+            if c.marks and _round == 0 and _through(out, c, tracks, ca, cb, rough, north, keep):
+                continue
+            if ca and cb:
+                best: Optional[Tuple[float, List[Tuple[float, float]]]] = None
+                for sa in ca:
+                    for sb in cb:
+                        joined = tracks.run(sa, sb, run / UNIT * fit.LONGER + fit.JOIN_SLACK)
+                        if joined is None:
+                            continue
+                        miss = abs(fit.length(joined) - run / UNIT)
+                        if best is None or miss < best[0]:
+                            best = (miss, joined)
+                if best is None:                       # (a crossover: the shipped tracks leave them out)
+                    pair = fit.crossover(tracks, ca, cb, run / UNIT)
+                    if pair is not None:
+                        best = (0.0, list(pair))
+                if best is not None:
+                    _laid(out, c, best[1], 0.0, run)
+                continue
+            known, other, flip = (ca, b, False) if ca else (cb, a, True)
+            target = rough.get(other)
+            if not known or target is None:
+                later.append(c)
+                continue
+            start = known[0]
+            here = tracks.point(start)
+            walked = tracks.walk(start, (target[0] - here[0], target[1] - here[1]), run / UNIT, target)
+            if walked is None or math.dist(tracks.point(walked[0]), target) > run / UNIT + fit.REACH:
+                continue
+            end, along = walked
+            _laid(out, c, along[::-1] if flip else along, 0.0, run)
+            keep(other, end)
+        if len(later) == len(todo):
+            break
+        todo = later
+    _BOUNDS.clear()
+    return out
+
+
+def _through(out: List[Piece], c, tracks, ca, cb, rough, north: float, keep) -> bool:
+    """A short stretch with one point placed, drawn through it: from the place of its first end on the tracks (or,
+    not known yet, back along the track from the point) to the point, and on to its last end the same way. False
+    when the point is not by a track."""
+    from rstools.network import fit
+    a, b, run = c.nodes[0], c.nodes[-1], c.run[-1]
+    m = c.marks[0]
+    p = _on_map(m, north)
+    ra, rb = rough.get(a), rough.get(b)
+    if ra is None and rb is None:
+        return False
+    if ra is None or rb is None:                       # (a dead end: on past the point as far as the stretch goes)
+        known = rb if ra is None else ra
+        d = math.dist(known, p)
+        if not d:
+            return False
+        k = (m.at if ra is None else run - m.at) / UNIT / d
+        far = (p[0] + (p[0] - known[0]) * k, p[1] + (p[1] - known[1]) * k)
+        ra, rb = (far, rb) if ra is None else (ra, far)
+    assert ra is not None and rb is not None
+    go = (rb[0] - ra[0], rb[1] - ra[1])
+    options = tracks.put(p, go, m.frac, m.of)
+    if not options:
+        return False
+    spot, first = options[0], None
+    for sa in ca:
+        for o in options:
+            way = tracks.run(sa, o, m.at / UNIT * fit.LONGER + fit.SLACK)
+            if way is not None and fit.fits(fit.length(way), m.at, UNIT):
+                spot, first = o, way
+                break
+        if first is not None:
+            break
+    here = tracks.point(spot)
+    if first is not None:
+        _laid(out, c, first, 0.0, m.at)
+    else:
+        got = tracks.walk(spot, (ra[0] - here[0], ra[1] - here[1]), m.at / UNIT, ra)
+        if got is not None:
+            _laid(out, c, got[1][::-1], 0.0, m.at)
+            keep(a, got[0])
+    for sb in cb:
+        way = tracks.run(spot, sb, (run - m.at) / UNIT * fit.LONGER + fit.SLACK)
+        if way is not None and fit.fits(fit.length(way), run - m.at, UNIT):
+            _laid(out, c, way, m.at, run)
+            return True
+    got = tracks.walk(spot, (rb[0] - here[0], rb[1] - here[1]), (run - m.at) / UNIT, rb)
+    if got is not None:
+        _laid(out, c, got[1], m.at, run)
+        keep(b, got[0])
+    return True
+
+
+def _reached(pts: List[Tuple[float, float]], ats: List[float], run: float
+             ) -> Tuple[Tuple[float, float], Tuple[float, float]]:
+    """Roughly where a stretch's ends are on the map: on from its first and last points placed, the way it runs."""
+    (ax, ay), (bx, by) = pts[0], pts[1]
+    d = (ats[1] - ats[0]) or 1.0
+    first = (ax - (bx - ax) * ats[0] / d, ay - (by - ay) * ats[0] / d)
+    (ax, ay), (bx, by) = pts[-2], pts[-1]
+    d = (ats[-1] - ats[-2]) or 1.0
+    last = (bx + (bx - ax) * (run - ats[-1]) / d, by + (by - ay) * (run - ats[-1]) / d)
+    return first, last
+
+
+def _nearest(found: List[Tuple[int, float]], tracks, rough: Optional[Tuple[float, float]]
+             ) -> List[Tuple[int, float]]:
+    """The CANDIDATES places of a point on the tracks nearest where it roughly is."""
+    if rough is None or len(found) <= CANDIDATES:
+        return found[:CANDIDATES]
+    return sorted(found, key=lambda s: math.dist(tracks.point(s), rough))[:CANDIDATES]
+
+
+_BOUNDS: Dict[int, Tuple[object, List[float]]] = {}   # (while pieces are laid) a stretch -> where its figures change
+
+
+def _laid(out: List[Piece], c, way: List[Tuple[float, float]], s: float, t: float) -> None:
+    """A stretch's run along the tracks (s to t metres along it) as pieces, each with its own edge's figures."""
+    from rstools.network import fit
+    bounds = _BOUNDS.get(id(c))
+    if bounds is None or bounds[0] is not c:           # (cut only where its figures change)
+        sets, grades = c.sets, c.grades
+        bounds = _BOUNDS[id(c)] = (c, [c.run[i + 1] for i in range(len(sets) - 1)
+                                       if sets[i] != sets[i + 1] or grades[i] != grades[i + 1]])
+    from rstools.network.tracks import _simplify
+    for p, q, mid in fit.cut(_simplify(way, fit.KEEP_WITHIN) if len(way) > 2 else way, s, t, bounds[1]):
+        i = _edge_at(c.run, mid)
+        out.append(Piece(p[0], p[1], q[0], q[1], c.sets[i] if i < len(c.sets) else -1,
+                         c.grades[i] if i < len(c.grades) else 0, c.signalled))
+
+
 def _place_points(place: Dict[int, Tuple[float, float]], short: Sequence, north: float
                   ) -> Dict[int, Tuple[float, float]]:
     """`place` (where the points between long stretches are on the map) with the points between short stretches
@@ -393,7 +602,10 @@ def lookup(north: float) -> Optional[Lookup]:
         model = tps.load_model()
         if not model.speed_sets:
             return None
-        _LOOKUP[north] = Lookup(pieces(model, north))
+        from rstools.network import model as network, tracks
+        graph = tracks.load()
+        rail = network._railway(graph, north) if graph.get("edges") else None
+        _LOOKUP[north] = Lookup(fitted(model, north, rail) if rail else pieces(model, north))
     return _LOOKUP[north]
 
 
