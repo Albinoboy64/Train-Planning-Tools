@@ -422,6 +422,8 @@ jobs:
           Smoke @('berthing','--xml','smoke\berth.xml','--others','smoke\se.cif','--out','smoke','--name','berth_others') 'smoke\berth_others.xlsx' 'make a berthing chart with other operators'
           python -c "import sys; sys.path.insert(0,'tests'); import test_associations as t; t.make_smoke('smoke')"
           Smoke @('associations','--base','smoke\assoc_base.xlsx','--xml','smoke\assoc.xml','--vpt','smoke\assoc.vpt','--out','smoke','--name','assoc') 'smoke\assoc.xlsx' 'check associations and RSIDs against a tracker'
+          python -c "import sys; sys.path.insert(0,'tests'); import test_tovr as t; t.make_smoke('smoke')"
+          Smoke @('tovr','--report','smoke\changes.pdf','--vpt','smoke\changes.vpt','--out','smoke','--name','tovr') 'smoke\tovr.xlsx' 'make a TOVR sheet from an Attune changes report'
           python -c "import sys; sys.path.insert(0,'tests'); import test_sclass_solve as t; t.make_smoke('smoke')"
           Smoke @('live-learn','--work-out','--recordings','smoke\rec','--no-keep','--out','smoke','--name','learned') 'smoke\learned.csv' 'work out the signalling from a recording'
           # more modes (3.38.6): plan comparison, merged variants, blank chart from an XML, built-in Section 4

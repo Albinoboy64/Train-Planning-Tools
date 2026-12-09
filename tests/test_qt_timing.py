@@ -53,6 +53,7 @@ def test_every_task_shows_its_own_card_boxes_and_run_button(tab):
         assert tab.cmp_card.isVisibleTo(tab) == (look.section == "compare")
         assert tab.s4_card.isVisibleTo(tab) == (look.section == "s4")
         assert tab.as_card.isVisibleTo(tab) == (look.section == "assoc")
+        assert tab.tv_card.isVisibleTo(tab) == (look.section == "tovr")
         assert tab.fmt.isVisibleTo(tab) == look.formats
         if look.section == "compare":
             assert tab.cmp_labels["a"].text() == choices.SIDES[mode][0]
@@ -159,6 +160,27 @@ def test_the_files_are_the_same_as_the_engines_give(tab, qtbot, tmp_path):
     from rstools.naming import output_stem
     run_assoc(base, x, v, direct_out, output_stem(""))
     assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
+
+
+def test_the_tovr_sheet_is_the_same_as_its_engine_gives(tab, qtbot, tmp_path):
+    pytest.importorskip("reportlab")
+    import test_tovr as tt
+    from rstools.naming import output_stem
+    from rstools.timetable.tovr import run as run_tovr
+    tt.make_smoke(str(tmp_path / "in"))
+    pdf, vpt = str(tmp_path / "in" / "changes.pdf"), str(tmp_path / "in" / "changes.vpt")
+    qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
+    os.makedirs(qt_out)
+    os.makedirs(direct_out)
+    tab.set_mode(choices.TOVR)
+    tab.take_files([pdf, vpt])                             # (dropped while the task is shown: its own boxes)
+    assert tab.tv_boxes["report"].text() == pdf and tab.tv_boxes["vpt"].text() == vpt
+    assert tab.out_name.placeholderText() == "changes - TOVR"
+    tab.out_dir.setText(qt_out)
+    _run(tab, qtbot)
+    run_tovr(pdf, vpt, direct_out, output_stem(""))
+    assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
+    assert "5D40XX FSX 23.02 is not in the VPT" in tab.log.toPlainText()
 
 
 def test_a_run_needs_its_files(tab):

@@ -1,7 +1,7 @@
 """The Timing Tools page: its header (with the task), the input card (two files to compare, the Section 4 check's
-files or the associations check's) beside the output card, and the action bar at its foot. Every rule is the shared one
-(rstools.timetable.choices) and every run calls the same engines as the command line (engine.run, section4.run_check,
-associations.engine.run), so the files it makes are the same.
+files, the associations check's or the TOVR sheet's) beside the output card, and the action bar at its foot.
+Every rule is the shared one (rstools.timetable.choices) and every run calls the same engines as the command line
+(engine.run, section4.run_check, associations.engine.run, tovr.run), so the files it makes are the same.
 
 Its choices are kept in timetable.json in the settings folder."""
 from __future__ import annotations
@@ -26,7 +26,7 @@ from tpt_qt.widgets import FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns,
 TITLE = f"{APP_TITLE} - Timing Tools"
 
 ABOUT = ("Check GTR timetables against Network Rail, train prints and Attune train lists, and run the "
-         "Section 4 and associations checks.")
+         "Section 4 and associations checks, and make TOVR sheets from Attune's changes reports.")
 
 def _filters(types) -> str:
     return ";;".join(f"{name} ({patterns})" for name, patterns in types)
@@ -49,7 +49,8 @@ class TimingTab(QWidget):
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {
             "prog": self._progress, "log": self.log_line, "dropped": self._pdfs_read, "done": self._done,
-            "s4done": self._s4_done, "asdone": self._as_done, "rndone": self._rn_done, "stopped": self._stopped,
+            "s4done": self._s4_done, "asdone": self._as_done, "tvdone": self._tv_done, "rndone": self._rn_done,
+            "stopped": self._stopped,
             "error": self._failed}, self)
         self._build()
         self._apply(self._load_settings())
@@ -70,6 +71,7 @@ class TimingTab(QWidget):
         self._build_compare(left)
         self._build_section4(left)
         self._build_associations(left)
+        self._build_tovr(left)
         self._build_running(left)
         left.addStretch(1)
         self._build_output(right)
@@ -148,6 +150,27 @@ class TimingTab(QWidget):
         grid.addWidget(_small(choices.ASSOC_NOTE), len(choices.ASSOC_BOXES), 0, 1, 2)
         grid.setColumnStretch(1, 1)
         left.addWidget(self.as_card)
+
+    def _build_tovr(self, left: QVBoxLayout) -> None:
+        self.tv_card = _card("Input")
+        grid = QGridLayout(self.tv_card)
+        self.tv_boxes: Dict[str, FileBox] = {}
+        for r, (key, text, _exts, ft) in enumerate(choices.TOVR_BOXES):
+            box = FileBox(text, self._recent(f"tv_{key}"),
+                          partial(self._choose_assoc, text=text, types=ft))
+            box.changed.connect(lambda _t: self._update_name_hint())
+            box.dropped.connect(lambda paths, k=key: self.take_files(paths, f"tv_{k}"))
+            grid.addWidget(QLabel(text), r, 0)
+            grid.addWidget(box, r, 1)
+            if key == "vpt":
+                clear = QPushButton("Clear")
+                clear.setAccessibleName("Clear the VPT")
+                clear.clicked.connect(lambda _c=False, b=box: b.set_text(""))
+                grid.addWidget(clear, r, 2)
+            self.tv_boxes[key] = box
+        grid.addWidget(_small(choices.TOVR_NOTE), len(choices.TOVR_BOXES), 0, 1, 3)
+        grid.setColumnStretch(1, 1)
+        left.addWidget(self.tv_card)
 
     def _build_running(self, left: QVBoxLayout) -> None:
         """Check running against the plan: two stations, the booked departure times, the dates and the day type."""
@@ -303,6 +326,7 @@ class TimingTab(QWidget):
         return {"mode": self._mode, "a": self.cmp_boxes["a"].text(), "b": self.cmp_boxes["b"].text(),
                 **{f"s4_{k}": b.text() for k, b in self.s4_boxes.items()},
                 **{f"as_{k}": b.text() for k, b in self.as_boxes.items()},
+                **{f"tv_{k}": b.text() for k, b in self.tv_boxes.items()},
                 "fmt": self.fmt.value() or "xlsx", "output_dir": self.out_dir.text(),
                 "output_name": self.out_name.text(), "last_dir": self._last_dir,
                 "passenger_only": self.pax.isChecked(), "highlight_pdfs": self.hl.isChecked(),
@@ -321,6 +345,8 @@ class TimingTab(QWidget):
                 b.set_text(st[f"s4_{k}"])
             for k, b in self.as_boxes.items():
                 b.set_text(st[f"as_{k}"])
+            for k, b in self.tv_boxes.items():
+                b.set_text(st.get(f"tv_{k}", ""))
             self.fmt.set_chosen([st["fmt"]])
             self.out_dir.setText(st["output_dir"])
             self.out_name.setText(st["output_name"])
@@ -378,6 +404,7 @@ class TimingTab(QWidget):
         self.cmp_card.setVisible(look.section == "compare")
         self.s4_card.setVisible(look.section == "s4")
         self.as_card.setVisible(look.section == "assoc")
+        self.tv_card.setVisible(look.section == "tovr")
         self.rn_card.setVisible(look.section == "running")
         self.fmt_label.setVisible(look.formats)
         self.fmt.setVisible(look.formats)
@@ -436,7 +463,9 @@ class TimingTab(QWidget):
         found = [os.path.normpath(p) for p in expand_folders(list(paths))]
         key = target if isinstance(target, str) else None
         route = choices.drop_route(found, self._mode, bool(key and key.startswith("s4_")))
-        if route == "assoc":
+        if route == "tovr":
+            self._place_tovr(found)
+        elif route == "assoc":
             self._place_associations(found)
         elif route == "s4":
             self._place_section4(found, key[3:] if key and key.startswith("s4_") else "")
@@ -470,6 +499,15 @@ class TimingTab(QWidget):
             self.as_boxes[k].set_text(text)
         self.set_mode(choices.ASSOC)
 
+    def _place_tovr(self, paths: Sequence[str]) -> None:
+        placed = choices.place_tovr(paths)
+        if placed.warning:
+            QMessageBox.warning(self, TITLE, placed.warning)
+            return
+        for k, text in placed.files.items():
+            self.tv_boxes[k].set_text(text)
+        self.set_mode(choices.TOVR)
+
     def _place_files(self, paths: Sequence[str], key: Optional[str]) -> None:
         if self._mode in choices.SPECIAL:
             self.set_mode(self._last_cmp)
@@ -495,6 +533,9 @@ class TimingTab(QWidget):
         elif mode == choices.ASSOC:
             files = choices.associations_inputs(state)
             problem = choices.check_associations(files)
+        elif mode == choices.TOVR:
+            files = choices.tovr_inputs(state)
+            problem = choices.check_tovr(files)
         elif mode == choices.RUNNING:
             from rstools.livefeed import account
             key = account.hsp_key()
@@ -539,6 +580,20 @@ class TimingTab(QWidget):
                     q.put(("rndone", path, summary))
                 except HspError as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
+                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                    q.put(("error", choices.readable_error(exc)))
+        elif mode == choices.TOVR:
+            for key, p in files.items():
+                if p:
+                    self.window_.add_recent(f"tv_{key}", p)
+
+            def work() -> None:
+                from rstools.timetable.tovr import run as run_tovr
+                try:
+                    res = run_tovr(files["report"], files["vpt"], out_dir, name,
+                                   log=lambda m: q.put(("log", m, "warn" if m.startswith("WARNING") else None)),
+                                   progress=lambda f, m: q.put(("prog", f, m)))
+                    q.put(("tvdone", res.path, res.summary, len(res.warnings)))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.ASSOC:
@@ -657,6 +712,12 @@ class TimingTab(QWidget):
         self._finish("done")
         self.log_line(summary, "ok")              # (the check's own log already said where it saved)
         self._finished([path], summary, "Associations check finished")
+
+    def _tv_done(self, path: str, summary: str, nwarn: int) -> None:
+        self._finish("done")
+        self.log_line(summary, "ok")              # (the run's own log already said where it saved)
+        self._finished([path], summary, "TOVR sheet made",
+                       f"\n\n{plural(nwarn, 'warning')} - see the log." if nwarn else "")
 
     def _rn_done(self, path: str, summary: str) -> None:
         self._finish("done")

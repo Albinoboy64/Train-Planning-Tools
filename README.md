@@ -186,6 +186,10 @@ In the app: *Help > User guide > Timing Tools > Check an Attune XML against the 
 
 In the app: *Help > User guide > Timing Tools > Check an Attune XML against Section 4 possessions*.
 
+### TOVR sheet from an Attune changes report
+
+In the app: *Help > User guide > Timing Tools > Create a TOVR sheet from an Attune changes report*.
+
 ## Saved settings, notifications and help
 
 In the app: *Help > User guide > Saved settings, notifications and help*.
@@ -213,6 +217,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 ## Version history
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
+
+**4.35.28** - TOVR sheets from Attune's changes report
+* **Create a TOVR sheet from an Attune changes report**: a new Timing Tools task (under *Timetable changes*; `tovr` on the command line). Print the changes report from Attune to PDF and choose it, with the VPT of the same plan if you like. It saves a TOVR workbook laid out as the planners' own: SX, Sat and Sun tabs, one row a train, with TID, Days run, Time, From, To, Alteration and Other information (left blank for the reasons, which the report does not give).
+* The alterations are worded as the planners write them: *Victoria platform 13F*, *Hove Yd siding 5*, *Retimed from Pouparts Jn, UBS from Battersea Pier Jn*, *Starts 4 minutes earlier*, *Now runs FSX*, *Additional*, *Cancelled*, and *Cancelled - replaced by ...* / *Replaces ...* where a train added on the same route within a quarter of an hour takes the place of a cancelled one. Places are shortened the same way (*Victoria*, *Lovers Walk*, *E Grinstead*).
+* **Day splits**: Attune shows a train split in two by its days as one amended train (its days cut down, e.g. SX to MO) and one additional train with the same TID on the rest (MSX). The two are one row under the days the train ran before: *Day split: MO and MSX. MO Victoria platform 14*. Days that neither part runs any more are listed.
+* **With the VPT**: a retime with no stop after it says the arrival it moves (*Retimed arrival at Victoria*), the two parts of a split are compared stop by stop, and a train the report has but the VPT does not is listed in the log.
 
 **4.35.27** - No more trains drawn straight across the track maps
 * **Track maps**: the last trains drawn in a straight line across a page now run along the track. A junction may be placed on any line within 150 pt of its name, tried after the nearer lines (*Factory Jn*'s Atlantic lines). A train that leaves the page and comes back through the same place may come back on another line (*West Norwood Jn*). A loop named for its direction is found by the page's label for it (*Southampton Down Goods Lp* is the *Down Loop*). A crossover drawn up to 3.5 pt short of its line now joins it, where it runs between two tracks.
@@ -253,10 +263,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **4.35.19** - 377/1s shown as the 377/4s they are diagrammed as
 * **Fleet data**: GTR doesn't diagram its 377/1s as a fleet of their own, so the 377/1 row added in 4.35.16 is taken out again, and a fleet list still holding it as the app shipped it loses it. A row you edited is kept.
 * **Capacity report**: a 377/1 in GTR's loading counts or in the PTAC archive is read as a 377/4, so it shows as the planned fleet, not as another one. A 377/1 has a 377/4's seats and standing room, so no figure changes.
-
-**4.35.18** - Running against the plan, from HSP
-* **Check running against the plan**: a new Timing Tools task (under *Timetable checks*; `running` on the command line). For two stations, a span of booked departure times and up to a year of past days, it shows how the trains really ran against their booked times. *Running by Train* gives each train's arrivals on time, up to 5 minutes late and more than 5 minutes late, its average and most minutes late, and the runs with no arrival recorded. *Time Lost Between Stations* gives each stretch between calling stations, in line order, with its booked and average actual running time and the minutes gained or lost, so running times that are too tight in the plan stand out. *Dwells* does the same for the time stood at stations, and *Delay Reasons* counts Darwin's delay codes.
-* The times come from Historical Service Performance (HSP) on the Rail Data Marketplace, with your own free key: subscribe to HSP at raildata.org.uk and paste its Consumer key into the new *HSP key* box in Settings > Live data. The key is kept protected for your Windows login, and *Forget the account* removes it too. The data may be shared, but not resold as it is; the report's Notes say where it came from.
 
 ## Command line (optional)
 
@@ -323,6 +329,7 @@ TrainPlanningTools.exe berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colou
 TrainPlanningTools.exe workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...] [--out FOLDER] [--name NAME]   (berthing arrangements for platform workings)
 TrainPlanningTools.exe other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...] [--out FOLDER] [--name NAME]   (add other operators' trains)
 TrainPlanningTools.exe associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out FOLDER] [--name NAME]   (associations, RSIDs and split dwells against the tracker; the output is the next base)
+TrainPlanningTools.exe tovr --report CHANGES.pdf [--vpt PLAN.vpt] [--out FOLDER] [--name NAME]   (a TOVR sheet from Attune's changes report printed to PDF; the VPT of the same plan adds detail)
 TrainPlanningTools.exe --original OLD_WORKINGS.xlsx --updated NEW_WORKINGS.xlsx    (platform workings are compared like CWNs)
 TrainPlanningTools.exe running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 [--days weekday|saturday|sunday]
                [--operators GX,SN] [--out FOLDER] [--name NAME]   (running against the plan on past days, from HSP; needs the HSP key in Settings > Live data)

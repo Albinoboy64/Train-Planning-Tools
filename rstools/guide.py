@@ -1119,6 +1119,32 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             (' TrainPlanningTools.exe associations --base "May 26 Associations and RSIDs.xlsx" --xml "Dec 26 '
              'SNGX XML.xml" --vpt "Dec 26 SNGX VPT.vpt" --out "C:\\Planning" --name "Dec 26 associations" '),
         ]),
+        ('Create a TOVR sheet from an Attune changes report', [
+            ("• What it does: turns Attune's changes report into a TOVR sheet laid out and worded the way the "
+             'planners write one, so the changes are quick to read. Task: Timetable changes > Create a TOVR '
+             'sheet from an Attune changes report.'),
+            ("• Inputs: the changes report, printed from Attune to PDF, and if you like the VPT export of the "
+             'same plan for more detail.'),
+            ('• Output: an Excel workbook with SX, Sat and Sun tabs, one row a train: TID, Days run, Time, From, '
+             'To, Alteration and Other information (left blank for the reasons, which the report does not '
+             'give). Places are shortened as the planners write them (Victoria, Lovers Walk, Hove Yd, E '
+             'Grinstead).'),
+            ('• Wording: Victoria platform 13F, Hove Yd siding 5, Retimed from Pouparts Jn, UBS from Battersea '
+             'Pier Jn, Starts 4 minutes earlier, Now runs FSX, Extra stop at Berwick, Additional, Cancelled, '
+             'and Cancelled - replaced by 2S97BV / Replaces 2H97BV where a train added on the same route within '
+             'a quarter of an hour takes the place of one cancelled. Anything else Attune changes is copied in '
+             'plain words.'),
+            ('• Day splits: Attune shows a train split into two by its days as one Amended train (its days cut '
+             'down, e.g. SX to MO) and one Additional train with the same TID on the rest (MSX). The two become '
+             'one row under the days the train ran before: Day split: MO and MSX. MO Victoria platform 14. '
+             'Days no part runs any more are listed (No longer runs FO).'),
+            ('• With the VPT: a retime with no stop after it is worded by the arrival it moves (Retimed arrival '
+             'at Victoria), the two parts of a split are compared stop by stop (a platform or calls that '
+             'differ), and a train the report has but the VPT does not is listed in the log: the VPT may be '
+             'from another plan. Command line:'),
+            (' TrainPlanningTools.exe tovr --report "ATTune Changes.pdf" --vpt "Dec 26 SNGX VPT.vpt" --out '
+             '"C:\\Planning" --name "SNGX TOVR 5"'),
+        ]),
         ('Check running against the plan', [
             ('• What it shows: how the trains between two stations really ran on past days against their booked '
              'times, and where on the way they gained or lost time. That shows where the running times or dwells '
@@ -1933,6 +1959,7 @@ TASK_SECTIONS = {
     ("Timing Tools", "tprcheck"): "Check an Attune XML against the Timetable Planning Rules",
     ("Timing Tools", "associations"): "Check associations and RSIDs against the tracker",
     ("Timing Tools", "running"): "Check running against the plan",
+    ("Timing Tools", "tovr"): "Create a TOVR sheet from an Attune changes report",
 }
 
 

@@ -41,6 +41,7 @@ Command-line use:
     TrainPlanningTools.exe workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...]
     TrainPlanningTools.exe other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...]
     TrainPlanningTools.exe associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out DIR] [--name NAME]
+    TrainPlanningTools.exe tovr --report CHANGES.pdf [--vpt PLAN.vpt] [--out DIR] [--name NAME]
     TrainPlanningTools.exe running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27
                            [--days weekday|saturday|sunday] [--operators GX,SN]   (past running, from HSP)
     TrainPlanningTools.exe live-learn --hours HOURS [--no-record]       (learn Live's signalling data)
@@ -986,6 +987,31 @@ def associations_cli(argv):
     print(res.summary)
 
 
+def tovr_cli(argv):
+    ap = _parser(prog="TrainPlanningTools tovr",
+                 description="Make a TOVR sheet (SX, Sat and Sun tabs: TID, days, time, from, to and the "
+                             "alteration in the planners' words) from Attune's changes report printed to PDF. A "
+                             "train split by its days is one row")
+    ap.add_argument("--report", required=True, help="Attune's changes report, printed to PDF")
+    ap.add_argument("--vpt", default="", help="the same plan's Attune VPT export, for more detail (optional)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    for flag, path, ends in (("--report", a.report, (".pdf",)), ("--vpt", a.vpt, (".vpt",))):
+        if not path:
+            continue
+        if not os.path.isfile(path):
+            ap.error(f"{flag}: this file could not be found: {path}")
+        if not path.lower().endswith(ends):
+            ap.error(f"{flag} takes {' or '.join(ends)} files, not {os.path.basename(path)}")
+    from rstools.timetable.tovr import TovrError, run
+    try:
+        res = run(a.report, a.vpt, a.out, a.name, log=print)
+    except TovrError as exc:
+        _fail(exc)
+    print(res.summary)
+
+
 def other_trains_cli(argv):
     ap = _parser(prog="TrainPlanningTools other-trains",
                                  description="Save a copy of a CWN or platform workings with other operators' trains "
@@ -1144,7 +1170,7 @@ def selftest_cli(argv):
 
 
 COMMANDS = ("stationbook", "reorder", "statspack", "timetable", "section4", "berthing", "workings-berthing",
-            "other-trains", "associations", "running", "live-learn", "selftest")
+            "other-trains", "associations", "tovr", "running", "live-learn", "selftest")
 
 
 def main(argv):
@@ -1166,7 +1192,7 @@ def main(argv):
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
                "timetable": timetable_cli, "section4": section4_cli, "berthing": berthing_cli,
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
-               "associations": associations_cli, "running": running_cli, "live-learn": live_learn_cli,
+               "associations": associations_cli, "tovr": tovr_cli, "running": running_cli, "live-learn": live_learn_cli,
                "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):
         sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}' (commands: {', '.join(COMMANDS)}; "
