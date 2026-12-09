@@ -218,6 +218,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.30** - Day-only trains and diagrams that could be merged
+* **Check which day-only trains and diagrams could be merged**: a new Timing Tools task (under *Timetable changes*; `day-merge` on the command line). From the plan's Attune XML (and, if you like, its VPT), it lists the trains and unit diagrams written separately for single days, or groups of days, that have no difference that matters and could be merged into one in Attune: TO, WO and ThO into TWThO. Trains are compared by times, platforms, stops, formation and, with the VPT, every other detail (lines, allowances, activities, timing load); diagrams by the trains they work, the units coupled, activities and notes. A note that differs only in its day code (*BI20 04+29TO*, *BI20 04+29WO*) is merged with its days put together, and a diagram whose trains are separate day versions names the trains to merge with it. A *Nearly the same* tab lists the pairs that differ in one thing only, with what differs.
+
 **4.35.29** - TOVR: every VPT train checked, adding to a tracker, standard-hour rows
 * **Every train in the VPT has an entry**: with the VPT of the bid's trains chosen, the log says why its count of trains and the count of rows differ, term by term (a day split puts two of the VPT's trains on one row, a cancelled train is on the sheet but not in the VPT, a merged row holds several), and lists every train in the VPT that has no entry. A VPT of the whole plan is noticed and not listed train by train.
 * **Add to tracker**: choose an existing tracker and the rows are added below the ones on each day's tab, in its own columns and formatting. Nothing on it is changed, moved or removed, and it is saved as a copy (*[tracker name] - updated*), so the tracker itself is not touched. A row it already has word for word is not added twice; a train it has with another change is added and noted in the log.
@@ -260,10 +263,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.35.21** - Dwells in the running report counted from the booked arrival
 * **Check running against the plan**: on the *Dwells* tab, a train that arrived early and then waited for its booked departure was counted as standing over its dwell. It is now counted from its booked arrival, so only time it leaves later than it came in counts as over. Found on the first real run (Brighton to Victoria, 1 to 7 December 2026): Preston Park, Hassocks and Burgess Hill had shown 1.1 to 1.3 minutes over on average; counted this way it is 0.1 to 0.3. The other tabs are unchanged.
-
-**4.35.20** - Trains named by their service
-* **Train service codes**: Live trains' details and the hover card of another operator's train on the track map (from a CIF or Network Rail's timetable) now show the train's service code and what Network Rail calls the service, e.g. *Service 24747000: LONDON - BRIGHTON (SOUTHERN)*. Freight trains, which Network Rail's timetable gives only as operator ZZ, show their company and flow, e.g. *DBC UK: TUNSTEAD - WASHWOOD HEATH*. Checked against Network Rail's timetable for 9 December 2026: all 37,021 trains have a code, and the list names every one.
-* The app has its own copy of Network Rail's list (CORPUS Train Service Codes on the Rail Data Marketplace, 4 December 2026, 2,185 codes). To use a newer one, choose its file (TSCyyyymmdd.xml.gz) as the new *Service codes file* in Settings > Live data.
 
 ## Command line (optional)
 
@@ -331,6 +330,7 @@ TrainPlanningTools.exe workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xm
 TrainPlanningTools.exe other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...] [--out FOLDER] [--name NAME]   (add other operators' trains)
 TrainPlanningTools.exe associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out FOLDER] [--name NAME]   (associations, RSIDs and split dwells against the tracker; the output is the next base)
 TrainPlanningTools.exe tovr --report CHANGES.pdf [--vpt PLAN.vpt] [--tracker TRACKER.xlsx] [--merge-hours] [--out FOLDER] [--name NAME]   (a TOVR sheet from Attune's changes report printed to PDF; the VPT of the same plan adds detail and checks every train in it has an entry; --tracker adds the rows to a copy of an existing tracker, keeping all it has; --merge-hours puts trains with the same change at a standard interval on one row)
+TrainPlanningTools.exe day-merge --xml PLAN.xml [--vpt PLAN.vpt] [--out FOLDER] [--name NAME]   (the day-only trains and unit diagrams that could be merged in Attune, and those that differ in one thing only)
 TrainPlanningTools.exe --original OLD_WORKINGS.xlsx --updated NEW_WORKINGS.xlsx    (platform workings are compared like CWNs)
 TrainPlanningTools.exe running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 [--days weekday|saturday|sunday]
                [--operators GX,SN] [--out FOLDER] [--name NAME]   (running against the plan on past days, from HSP; needs the HSP key in Settings > Live data)

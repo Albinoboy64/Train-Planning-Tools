@@ -54,6 +54,7 @@ def test_every_task_shows_its_own_card_boxes_and_run_button(tab):
         assert tab.s4_card.isVisibleTo(tab) == (look.section == "s4")
         assert tab.as_card.isVisibleTo(tab) == (look.section == "assoc")
         assert tab.tv_card.isVisibleTo(tab) == (look.section == "tovr")
+        assert tab.dm_card.isVisibleTo(tab) == (look.section == "daymerge")
         assert tab.fmt.isVisibleTo(tab) == look.formats
         if look.section == "compare":
             assert tab.cmp_labels["a"].text() == choices.SIDES[mode][0]
@@ -193,6 +194,26 @@ def test_the_tovr_sheet_is_the_same_as_its_engine_gives(tab, qtbot, tmp_path):
     _run(tab, qtbot)
     run_tovr(pdf, vpt, direct2, output_stem(""), tracker=tracker, merge=True)
     assert _outputs(qt2) == _outputs(direct2) and _outputs(qt2)
+
+
+def test_the_days_to_merge_are_the_same_as_its_engine_gives(tab, qtbot, tmp_path):
+    import test_daymerge as td
+    from rstools.naming import output_stem
+    from rstools.timetable.daymerge import run as run_daymerge
+    td.make_smoke(str(tmp_path / "in"))
+    x, v = str(tmp_path / "in" / "daymerge.xml"), str(tmp_path / "in" / "daymerge.vpt")
+    qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
+    os.makedirs(qt_out)
+    os.makedirs(direct_out)
+    tab.set_mode(choices.DAYMERGE)
+    tab.take_files([x, v])
+    assert tab.dm_boxes["xml"].text() == x and tab.dm_boxes["vpt"].text() == v
+    assert tab.out_name.placeholderText() == "daymerge - days that could merge"
+    tab.out_dir.setText(qt_out)
+    _run(tab, qtbot)
+    run_daymerge(x, v, direct_out, output_stem(""))
+    assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
+    assert "Could be merged across days" in tab.log.toPlainText()
 
 
 def test_a_run_needs_its_files(tab):

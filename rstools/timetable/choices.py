@@ -52,7 +52,8 @@ S4 = "section4"                 # the Section 4 possession check
 ASSOC = "associations"          # the associations, RSID and split dwell check (rstools.associations)
 RUNNING = "running"             # running against the plan, from HSP (rstools.livefeed.running)
 TOVR = "tovr"                   # a TOVR sheet from Attune's changes report (rstools.timetable.tovr)
-SPECIAL = (S4, ASSOC, RUNNING, TOVR)  # tasks with their own boxes (not the two-file comparison)
+DAYMERGE = "daymerge"           # trains and diagrams that could merge across days (rstools.timetable.daymerge)
+SPECIAL = (S4, ASSOC, RUNNING, TOVR, DAYMERGE)  # tasks with their own boxes (not the two-file comparison)
 RUN_KEYS = ("rn_from", "rn_to", "rn_t1", "rn_t2", "rn_d1", "rn_d2", "rn_tocs")      # its typed boxes
 RUN_DAYS = (("WEEKDAY", "Weekdays (Monday to Friday)"), ("SATURDAY", "Saturdays"), ("SUNDAY", "Sundays"))
 RUN_NOTE = ("Past running from HSP (Historical Service Performance), with your Rail Data Marketplace key in "
@@ -79,6 +80,14 @@ TOVR_NOTE = ("Print the changes report from Attune to PDF. Saved as a TOVR sheet
              "as the planners write it; a train split by its days is one row. With the VPT, every train in it is "
              "checked for an entry, and the log says why the counts differ. With a tracker, the rows are added to "
              "a copy of it below the ones it has: nothing on it is changed or removed.")
+DM_BOXES = (("xml", "Attune XML:", (".xml",), [("Attune XML", "*.xml"), ("All files", "*.*")]),
+            ("vpt", "VPT of the same plan (optional):", (".vpt",),
+             [("Attune VPT export", "*.vpt"), ("All files", "*.*")]))
+DM_NOTE = ("Finds the trains and unit diagrams written for single days (or groups of days) that have no difference "
+           "that matters and could be merged in Attune, e.g. TO, WO and ThO into TWThO. The XML gives the diagrams, "
+           "their formations and the trains' times and platforms; the VPT adds every other detail of the trains "
+           "(lines, allowances, timing loads). Saved as Excel, with a tab of the ones that differ in one thing only.")
+DM_DROP = "Drop the plan's Attune XML (.xml) and, if you like, its VPT (.vpt)."
 TOVR_DROP = ("Drop Attune's changes report (.pdf) and, if you like, the VPT of the same plan (.vpt) and the tracker "
              "to add to (.xlsx).")
 TASK_GROUPS = [          # the Task list: each group in the order the work goes
@@ -90,7 +99,8 @@ TASK_GROUPS = [          # the Task list: each group in the order the work goes
                                       ("tprcheck", MODE_TEXT["tprcheck"][0]),
                                       ("s4docs", MODE_TEXT["s4docs"][0]), ("tprs", MODE_TEXT["tprs"][0])]),
     ("Associations", [(ASSOC, "Check associations and RSIDs against the tracker")]),
-    ("Timetable changes", [(TOVR, "Create a TOVR sheet from an Attune changes report")]),
+    ("Timetable changes", [(TOVR, "Create a TOVR sheet from an Attune changes report"),
+                           (DAYMERGE, "Check which day-only trains and diagrams could be merged")]),
 ]
 FORMATS = (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))
 PAX_TEXT = "Passenger times only (leave out passing and working-only times)"
@@ -136,11 +146,13 @@ class Look:
 def layout(mode: str, last_cmp: str) -> Look:
     cmp = mode if mode in MODE_TEXT else last_cmp
     multi = MULTI.get(cmp, (False, False))
-    section = {S4: "s4", ASSOC: "assoc", RUNNING: "running", TOVR: "tovr"}.get(mode, "compare")
+    section = {S4: "s4", ASSOC: "assoc", RUNNING: "running", TOVR: "tovr", DAYMERGE: "daymerge"}.get(mode,
+                                                                                                     "compare")
     run_text = {S4: "Check Section 4", ASSOC: "Check associations", RUNNING: "Check running",
-                TOVR: "Create TOVR sheet"}.get(mode, MODE_TEXT[cmp][1])
+                TOVR: "Create TOVR sheet", DAYMERGE: "Check days to merge"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
-                cmp not in ("print_tt", "list_tt", "tprcheck"), mode not in (ASSOC, RUNNING, TOVR), run_text)
+                cmp not in ("print_tt", "list_tt", "tprcheck"), mode not in (ASSOC, RUNNING, TOVR, DAYMERGE),
+                run_text)
 
 
 def fits(cmp: str, side: int, text: str) -> bool:
@@ -180,6 +192,11 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
         if tracker:
             return tovr_stem(report, tracker)
         return tovr_stem(report) if report else "[report name] - TOVR"
+    if mode == DAYMERGE:
+        from .daymerge import default_stem as dm_stem
+        xml = (running or {}).get("dm_xml", "").strip().strip('"')
+        vpt = (running or {}).get("dm_vpt", "").strip().strip('"')
+        return dm_stem(xml, vpt) if xml or vpt else "[XML name] - days that could merge"
     if mode == ASSOC:
         from rstools.associations.engine import default_stem
         return default_stem(as_xml.strip()) if as_xml.strip() else "[XML name] - Associations and RSIDs"
@@ -233,6 +250,8 @@ def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
     xmls = [p for p in paths if p.lower().endswith(".xml")]
     if mode == TOVR and paths and all(p.lower().endswith((".pdf", ".vpt", ".xlsx")) for p in paths) and not on_s4:
         return "tovr"
+    if mode == DAYMERGE and paths and all(p.lower().endswith((".xml", ".vpt")) for p in paths) and not on_s4:
+        return "daymerge"
     if mode == "tprcheck" and paths and all(p.lower().endswith((".xml", ".pdf")) for p in paths) and not on_s4:
         return "files"                                 # (its own boxes: the XML and the route TPRs)
     if mode == ASSOC or (xmls and any(p.lower().endswith(ASSOC_BOXES[0][2]) for p in paths)):
@@ -290,6 +309,15 @@ def place_tovr(paths: Sequence[str]) -> Placed:
         if found:
             out[key] = found[0]
     return Placed(mode=TOVR, files=out) if out else Placed(warning=TOVR_DROP)
+
+
+def place_daymerge(paths: Sequence[str]) -> Placed:
+    out = {}
+    for key, _text, exts, _ft in DM_BOXES:
+        found = [p for p in paths if p.lower().endswith(exts)]
+        if found:
+            out[key] = found[0]
+    return Placed(mode=DAYMERGE, files=out) if out else Placed(warning=DM_DROP)
 
 
 def _older_newer(paths: Sequence[str], boxes: Dict[str, str], key: Optional[str] = None) -> Dict[str, str]:
@@ -380,14 +408,14 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
 def defaults() -> Dict[str, Any]:
     return {"mode": "timetables", "a": "", "b": "", "s4_xml": "", "s4_pdf": "", "s4_vpt": "", "s4_others": "",
             "as_base": "", "as_xml": "", "as_vpt": "", "tv_report": "", "tv_vpt": "", "tv_tracker": "",
-            "tv_merge": False, "fmt": "xlsx",
+            "tv_merge": False, "dm_xml": "", "dm_vpt": "", "fmt": "xlsx",
             "output_dir": "", "output_name": "",
             "last_dir": "", "passenger_only": False, "highlight_pdfs": False, **{k: "" for k in RUN_KEYS},
             "rn_days": "WEEKDAY"}
 
 
 FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as_xml", "as_vpt", "tv_report",
-             "tv_vpt", "tv_tracker")
+             "tv_vpt", "tv_tracker", "dm_xml", "dm_vpt")
 
 
 def from_settings(s: Any) -> Dict[str, Any]:
@@ -460,6 +488,8 @@ def files_in_state(s: Dict[str, Any]) -> List[str]:
         return [p for key, *_r in ASSOC_BOXES for p in split_paths(s.get(f"as_{key}", ""))]
     if s.get("mode") == TOVR:
         return [p for key, *_r in TOVR_BOXES for p in split_paths(s.get(f"tv_{key}", ""))]
+    if s.get("mode") == DAYMERGE:
+        return [p for key, *_r in DM_BOXES for p in split_paths(s.get(f"dm_{key}", ""))]
     if s.get("mode") == RUNNING:
         return []
     return split_paths(s.get("a", "")) + split_paths(s.get("b", ""))
@@ -577,6 +607,24 @@ def check_tovr(files: Dict[str, str]) -> str:
         if not p.lower().endswith(exts):
             return f"The {what} should be a {' / '.join(exts)} file:\n{p}"
     return ""
+
+
+def check_daymerge(files: Dict[str, str]) -> str:
+    if not files.get("xml") and not files.get("vpt"):
+        return "Choose the plan's Attune XML (and, if you like, its VPT)."
+    for key, text, exts, _ft in DM_BOXES:
+        p = files.get(key, "")
+        if not p:
+            continue
+        if not os.path.isfile(p):
+            return f"This file could not be found:\n{p}"
+        if not p.lower().endswith(exts):
+            return f"The {file_label(text)} should be a {' / '.join(exts)} file:\n{p}"
+    return ""
+
+
+def daymerge_inputs(state: Dict[str, Any]) -> Dict[str, str]:
+    return {key: state[f"dm_{key}"].strip().strip('"') for key, *_r in DM_BOXES}
 
 
 def tovr_inputs(state: Dict[str, Any]) -> Dict[str, str]:

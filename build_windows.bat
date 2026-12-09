@@ -132,6 +132,8 @@ python -c "import sys; sys.path.insert(0, 'tests'); import test_associations as 
 call :run associations --base smoke\assoc_base.xlsx --xml smoke\assoc.xml --vpt smoke\assoc.vpt --out smoke --name assoc || goto :failed
 python -c "import sys; sys.path.insert(0, 'tests'); import test_tovr as t; t.make_smoke('smoke')" || goto :failed
 call :run tovr --report smoke\changes.pdf --vpt smoke\changes.vpt --out smoke --name tovr || goto :failed
+python -c "import sys; sys.path.insert(0, 'tests'); import test_daymerge as t; t.make_smoke('smoke')" || goto :failed
+call :run day-merge --xml smoke\daymerge.xml --vpt smoke\daymerge.vpt --out smoke --name daymerge || goto :failed
 python -c "import sys; sys.path.insert(0, 'tests'); import test_sclass_solve as t; t.make_smoke('smoke')" || goto :failed
 if exist smoke\learned.csv del smoke\learned.csv
 call :run live-learn --work-out --recordings smoke\rec --no-keep --out smoke --name learned || goto :failed

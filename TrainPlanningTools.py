@@ -42,6 +42,7 @@ Command-line use:
     TrainPlanningTools.exe other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...]
     TrainPlanningTools.exe associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out DIR] [--name NAME]
     TrainPlanningTools.exe tovr --report CHANGES.pdf [--vpt PLAN.vpt] [--tracker TRACKER.xlsx] [--merge-hours]
+    TrainPlanningTools.exe day-merge --xml PLAN.xml [--vpt PLAN.vpt]   (day-only trains and diagrams that could merge)
     TrainPlanningTools.exe running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27
                            [--days weekday|saturday|sunday] [--operators GX,SN]   (past running, from HSP)
     TrainPlanningTools.exe live-learn --hours HOURS [--no-record]       (learn Live's signalling data)
@@ -1018,6 +1019,34 @@ def tovr_cli(argv):
     print(res.summary)
 
 
+def day_merge_cli(argv):
+    ap = _parser(prog="TrainPlanningTools day-merge",
+                 description="List the trains and unit diagrams written for separate days that have no difference "
+                             "that matters and could be merged in Attune (TO, WO and ThO into TWThO), and those that "
+                             "differ in one thing only")
+    ap.add_argument("--xml", default="", help="the plan's Attune XML: its diagrams, formations and trains")
+    ap.add_argument("--vpt", default="", help="the same plan's Attune VPT export (optional): every other detail of "
+                                              "the trains (lines, allowances, timing loads)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    if not a.xml and not a.vpt:
+        ap.error("choose the plan's Attune XML with --xml (and, if you like, its VPT with --vpt)")
+    for flag, path, ends in (("--xml", a.xml, (".xml",)), ("--vpt", a.vpt, (".vpt",))):
+        if not path:
+            continue
+        if not path.lower().endswith(ends):
+            ap.error(f"{flag} takes {' or '.join(ends)} files, not {os.path.basename(path)}")
+        if not os.path.isfile(path):
+            ap.error(f"{flag}: this file could not be found: {path}")
+    from rstools.timetable.daymerge import DayMergeError, run
+    try:
+        res = run(a.xml, a.vpt, a.out, a.name, log=print)
+    except DayMergeError as exc:
+        _fail(exc)
+    print(res.summary)
+
+
 def other_trains_cli(argv):
     ap = _parser(prog="TrainPlanningTools other-trains",
                                  description="Save a copy of a CWN or platform workings with other operators' trains "
@@ -1176,7 +1205,7 @@ def selftest_cli(argv):
 
 
 COMMANDS = ("stationbook", "reorder", "statspack", "timetable", "section4", "berthing", "workings-berthing",
-            "other-trains", "associations", "tovr", "running", "live-learn", "selftest")
+            "other-trains", "associations", "tovr", "day-merge", "running", "live-learn", "selftest")
 
 
 def main(argv):
@@ -1198,7 +1227,8 @@ def main(argv):
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
                "timetable": timetable_cli, "section4": section4_cli, "berthing": berthing_cli,
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
-               "associations": associations_cli, "tovr": tovr_cli, "running": running_cli, "live-learn": live_learn_cli,
+               "associations": associations_cli, "tovr": tovr_cli,
+               "day-merge": day_merge_cli, "running": running_cli, "live-learn": live_learn_cli,
                "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):
         sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}' (commands: {', '.join(COMMANDS)}; "

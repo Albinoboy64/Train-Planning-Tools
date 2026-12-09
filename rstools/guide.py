@@ -1161,6 +1161,29 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              '"May 26 SNGX TOVR3 tracker.xlsx" --merge-hours --out '
              '"C:\\Planning" --name "SNGX TOVR 5"'),
         ]),
+        ('Check which day-only trains and diagrams could be merged', [
+            ('• What it finds: trains and unit diagrams written separately for single days (or groups of days) '
+             'that have no difference that matters, so they could be merged into one in Attune: TO, WO and ThO '
+             'into TWThO. Task: Timetable changes > Check which day-only trains and diagrams could be merged.'),
+            ("• Choose the plan's Attune XML and, if you like, its VPT. The XML gives the diagrams, the units "
+             "working each train (its formation) and the trains' times, platforms and stops. The VPT adds every "
+             'other detail of the trains: lines, allowances, activities, timing load, power type and speed. '
+             "Without the VPT those are not compared; without the XML the formations are not."),
+            ('• A train can be merged when its versions share the TID and plan type, run on separate days and in '
+             'the same weeks, and have the same times, platforms, stops, details and formation. Attune\'s own '
+             'keys, edit stamps and the bid status are not compared.'),
+            ('• A diagram can be merged when its versions share the name, fleet and plan type, run on separate '
+             'days and work the same trains at the same times, with the same units coupled, activities and notes. '
+             'A note that differs only in its day code (BI20 04+29TO on the Monday, BI20 04+29WO on the Tuesday) '
+             'is merged too, its days put together (BI20 04+29TWO). Where the trains it works are separate '
+             'versions on each day, the sheet names them under Merge with its trains: merge those with it.'),
+            ('• The workbook: Trains and Diagrams list what could be merged, with the days now and the merged '
+             'days (SX for Monday to Friday, MSX, FSX, SuX, else the days themselves). Nearly the same lists the '
+             'pairs that differ in one thing only, and diagrams whose trains differ, with what differs, for you to '
+             'look at. Command line:'),
+            (' TrainPlanningTools.exe day-merge --xml "May 27 SNGX.xml" --vpt "May 27 SNGX.vpt" --out '
+             '"C:\\Planning"'),
+        ]),
         ('Check running against the plan', [
             ('• What it shows: how the trains between two stations really ran on past days against their booked '
              'times, and where on the way they gained or lost time. That shows where the running times or dwells '
@@ -1976,6 +1999,7 @@ TASK_SECTIONS = {
     ("Timing Tools", "associations"): "Check associations and RSIDs against the tracker",
     ("Timing Tools", "running"): "Check running against the plan",
     ("Timing Tools", "tovr"): "Create a TOVR sheet from an Attune changes report",
+    ("Timing Tools", "daymerge"): "Check which day-only trains and diagrams could be merged",
 }
 
 

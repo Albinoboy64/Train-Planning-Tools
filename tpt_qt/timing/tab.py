@@ -1,7 +1,9 @@
 """The Timing Tools page: its header (with the task), the input card (two files to compare, the Section 4 check's
-files, the associations check's or the TOVR sheet's) beside the output card, and the action bar at its foot.
+files, the associations check's, the TOVR sheet's or the days to merge) beside the output card, and the action bar
+at its foot.
 Every rule is the shared one (rstools.timetable.choices) and every run calls the same engines as the command line
-(engine.run, section4.run_check, associations.engine.run, tovr.run), so the files it makes are the same.
+(engine.run, section4.run_check, associations.engine.run, tovr.run, daymerge.run), so the files it makes are the
+same.
 
 Its choices are kept in timetable.json in the settings folder."""
 from __future__ import annotations
@@ -26,7 +28,8 @@ from tpt_qt.widgets import FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns,
 TITLE = f"{APP_TITLE} - Timing Tools"
 
 ABOUT = ("Check GTR timetables against Network Rail, train prints and Attune train lists, and run the "
-         "Section 4 and associations checks, and make TOVR sheets from Attune's changes reports.")
+         "Section 4 and associations checks, make TOVR sheets from Attune's changes reports and find day-only "
+         "trains and diagrams that could be merged.")
 
 def _filters(types) -> str:
     return ";;".join(f"{name} ({patterns})" for name, patterns in types)
@@ -49,7 +52,8 @@ class TimingTab(QWidget):
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {
             "prog": self._progress, "log": self.log_line, "dropped": self._pdfs_read, "done": self._done,
-            "s4done": self._s4_done, "asdone": self._as_done, "tvdone": self._tv_done, "rndone": self._rn_done,
+            "s4done": self._s4_done, "asdone": self._as_done, "tvdone": self._tv_done, "dmdone": self._dm_done,
+            "rndone": self._rn_done,
             "stopped": self._stopped,
             "error": self._failed}, self)
         self._build()
@@ -72,6 +76,7 @@ class TimingTab(QWidget):
         self._build_section4(left)
         self._build_associations(left)
         self._build_tovr(left)
+        self._build_daymerge(left)
         self._build_running(left)
         left.addStretch(1)
         self._build_output(right)
@@ -174,6 +179,27 @@ class TimingTab(QWidget):
         grid.addWidget(_small(choices.TOVR_NOTE), len(choices.TOVR_BOXES) + 1, 0, 1, 3)
         grid.setColumnStretch(1, 1)
         left.addWidget(self.tv_card)
+
+    def _build_daymerge(self, left: QVBoxLayout) -> None:
+        self.dm_card = _card("Input")
+        grid = QGridLayout(self.dm_card)
+        self.dm_boxes: Dict[str, FileBox] = {}
+        for r, (key, text, _exts, ft) in enumerate(choices.DM_BOXES):
+            box = FileBox(text, self._recent(f"dm_{key}"),
+                          partial(self._choose_assoc, text=text, types=ft))
+            box.changed.connect(lambda _t: self._update_name_hint())
+            box.dropped.connect(lambda paths, k=key: self.take_files(paths, f"dm_{k}"))
+            grid.addWidget(QLabel(text), r, 0)
+            grid.addWidget(box, r, 1)
+            if key == "vpt":
+                clear = QPushButton("Clear")
+                clear.setAccessibleName("Clear the VPT")
+                clear.clicked.connect(lambda _c=False, b=box: b.set_text(""))
+                grid.addWidget(clear, r, 2)
+            self.dm_boxes[key] = box
+        grid.addWidget(_small(choices.DM_NOTE), len(choices.DM_BOXES), 0, 1, 3)
+        grid.setColumnStretch(1, 1)
+        left.addWidget(self.dm_card)
 
     def _build_running(self, left: QVBoxLayout) -> None:
         """Check running against the plan: two stations, the booked departure times, the dates and the day type."""
@@ -330,6 +356,7 @@ class TimingTab(QWidget):
                 **{f"s4_{k}": b.text() for k, b in self.s4_boxes.items()},
                 **{f"as_{k}": b.text() for k, b in self.as_boxes.items()},
                 **{f"tv_{k}": b.text() for k, b in self.tv_boxes.items()}, "tv_merge": self.tv_merge.isChecked(),
+                **{f"dm_{k}": b.text() for k, b in self.dm_boxes.items()},
                 "fmt": self.fmt.value() or "xlsx", "output_dir": self.out_dir.text(),
                 "output_name": self.out_name.text(), "last_dir": self._last_dir,
                 "passenger_only": self.pax.isChecked(), "highlight_pdfs": self.hl.isChecked(),
@@ -351,6 +378,8 @@ class TimingTab(QWidget):
             for k, b in self.tv_boxes.items():
                 b.set_text(st.get(f"tv_{k}", ""))
             self.tv_merge.setChecked(bool(st.get("tv_merge")))
+            for k, b in self.dm_boxes.items():
+                b.set_text(st.get(f"dm_{k}", ""))
             self.fmt.set_chosen([st["fmt"]])
             self.out_dir.setText(st["output_dir"])
             self.out_name.setText(st["output_name"])
@@ -409,6 +438,7 @@ class TimingTab(QWidget):
         self.s4_card.setVisible(look.section == "s4")
         self.as_card.setVisible(look.section == "assoc")
         self.tv_card.setVisible(look.section == "tovr")
+        self.dm_card.setVisible(look.section == "daymerge")
         self.rn_card.setVisible(look.section == "running")
         self.fmt_label.setVisible(look.formats)
         self.fmt.setVisible(look.formats)
@@ -469,6 +499,8 @@ class TimingTab(QWidget):
         route = choices.drop_route(found, self._mode, bool(key and key.startswith("s4_")))
         if route == "tovr":
             self._place_tovr(found)
+        elif route == "daymerge":
+            self._place_daymerge(found)
         elif route == "assoc":
             self._place_associations(found)
         elif route == "s4":
@@ -512,6 +544,15 @@ class TimingTab(QWidget):
             self.tv_boxes[k].set_text(text)
         self.set_mode(choices.TOVR)
 
+    def _place_daymerge(self, paths: Sequence[str]) -> None:
+        placed = choices.place_daymerge(paths)
+        if placed.warning:
+            QMessageBox.warning(self, TITLE, placed.warning)
+            return
+        for k, text in placed.files.items():
+            self.dm_boxes[k].set_text(text)
+        self.set_mode(choices.DAYMERGE)
+
     def _place_files(self, paths: Sequence[str], key: Optional[str]) -> None:
         if self._mode in choices.SPECIAL:
             self.set_mode(self._last_cmp)
@@ -540,6 +581,9 @@ class TimingTab(QWidget):
         elif mode == choices.TOVR:
             files = choices.tovr_inputs(state)
             problem = choices.check_tovr(files)
+        elif mode == choices.DAYMERGE:
+            files = choices.daymerge_inputs(state)
+            problem = choices.check_daymerge(files)
         elif mode == choices.RUNNING:
             from rstools.livefeed import account
             key = account.hsp_key()
@@ -601,6 +645,20 @@ class TimingTab(QWidget):
                                    merge=merge)
                     q.put(("tvdone", res.path, res.summary,
                            len(res.warnings) + sum(c.startswith("No entry") for c in res.checked)))
+                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                    q.put(("error", choices.readable_error(exc)))
+        elif mode == choices.DAYMERGE:
+            for key, p in files.items():
+                if p:
+                    self.window_.add_recent(f"dm_{key}", p)
+
+            def work() -> None:
+                from rstools.timetable.daymerge import run as run_daymerge
+                try:
+                    res = run_daymerge(files["xml"], files["vpt"], out_dir, name,
+                                       log=lambda m: q.put(("log", m, None)),
+                                       progress=lambda f, m: q.put(("prog", f, m)))
+                    q.put(("dmdone", res.path, res.summary))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.ASSOC:
@@ -725,6 +783,11 @@ class TimingTab(QWidget):
         self.log_line(summary, "ok")              # (the run's own log already said where it saved)
         self._finished([path], summary, "Changes saved",
                        f"\n\n{plural(nwarn, 'warning')} - see the log." if nwarn else "")
+
+    def _dm_done(self, path: str, summary: str) -> None:
+        self._finish("done")
+        self.log_line(summary, "ok")              # (the run's own log already said where it saved)
+        self._finished([path], summary, "Days to merge check finished")
 
     def _rn_done(self, path: str, summary: str) -> None:
         self._finish("done")

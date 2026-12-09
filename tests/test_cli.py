@@ -127,6 +127,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["associations", "--base", "t.xlsx", "--xml", "p.xml", "--vpt", "p.vpt"],
     ["live-learn", "--work-out"],
     ["tovr", "--report", "c.pdf"],
+    ["day-merge", "--xml", "p.xml"],
     ["running", "--from", "BTN", "--to", "VIC", "--times", "0700-1000", "--dates", "2026-11-02:2026-11-06"],
 ])
 def test_a_network_out_folder_is_refused_by_every_command(argv, no_reads):
@@ -139,7 +140,7 @@ def test_every_command_with_files_takes_out():
     """The list above covers every command that saves a file (selftest saves none)."""
     assert set(T.COMMANDS) - {"selftest"} <= {"stationbook", "reorder", "statspack", "timetable", "section4",
                                               "berthing", "workings-berthing", "other-trains", "associations",
-                                              "live-learn", "running", "tovr"}
+                                              "live-learn", "running", "tovr", "day-merge"}
 
 
 # --------------------------------------------------------------------------- #
@@ -202,6 +203,7 @@ ENGINES = ("openpyxl", "cwn_compare.engine", "rstools.statspack.engine", "rstool
                                   ["stationbook", "--help"], ["berthing", "--help"], ["reorder", "--help"],
                                   ["workings-berthing", "--help"], ["other-trains", "--help"], ["section4", "--help"],
                                   ["associations", "--help"], ["live-learn", "--help"], ["tovr", "--help"],
+                                  ["day-merge", "--help"],
                                   ["--original", "a.xlsx"]])
 def test_help_loads_no_engine(argv):
     code = ("import sys, io, contextlib, TrainPlanningTools as T\n"
