@@ -196,6 +196,35 @@ def test_a_depot_train_runs_on_its_own_road_and_a_signal_point_at_its_signal():
     assert places.where("TULS167", "Tulse Hill Sig VC167") == (600.0, 100.0)
 
 
+def test_a_loop_a_far_junction_line_a_crossover_short_of_its_line_and_a_train_back_on_another_line():
+    """The last legs drawn straight across a page: Southampton's 'Down Goods Lp' is the page's 'Down Loop' (Wessex
+    30), entered by a crossover drawn 3 pt short of it; Factory Jn's name is over 100 pt from the Atlantic lines its
+    trains take (Kent 3); and 5J99, out through West Norwood Jn and back off the page, comes back on the other line
+    (Sussex 86)."""
+    from rstools.trackmap.pdfmap import Label, MapPage, Track
+    from rstools.trackmap.running import Places, TrackGraph, loop_way
+    fast = Track("running", [(0.0, 100.0), (800.0, 100.0)])
+    loop = Track("siding", [(0.0, 120.0), (500.0, 120.0)])
+    cross = Track("points", [(450.0, 100.0), (420.0, 117.0)])          # ends 3 pt above the loop
+    far = Track("running", [(0.0, 230.0), (800.0, 230.0)])             # 130 pt below the junction's name
+    labels = [Label("SOUTHAMPTON CENTRAL", 500, 60, 9), Label("Down Loop", 200, 117, 4), Label("Up Loop", 200, 97, 4),
+              Label("Pouparts Jn", 700, 100, 4)]
+    page = MapPage(30, 842, 595, "Wessex 30", [fast, loop, cross, far], labels)
+    graph = TrackGraph(page)
+    places = Places(page, graph, {}, {"SOTODGL": "Southampton Central"})
+    assert loop_way("Southampton Down Goods Lp") == "down" and loop_way("Loop Road Jn") is None
+    at = places.where("SOTODGL", "Southampton Down Goods Lp")
+    assert at == (200.0, 120.0) and places.options("SOTODGL", "Southampton Down Goods Lp") == [at]
+    assert graph.joins((600.0, 100.0), at, forward=True)                # along the fast and over the crossover
+    assert (700.0, 230.0) in places.options("PPRTJN", "Pouparts Jn")      # a line further off, tried last
+
+    pt = lambda loc, name, plat="": SimpleNamespace(loc=loc, name=name, plat=plat)      # noqa: E731
+    pts = [pt("WNORWOD", "West Norwood", "1"), pt("WNORWDJ", "West Norwood Junction"), pt("OFFPAGE", "Gipsy Hill"),
+           pt("WNORWDJ", "West Norwood Junction"), pt("WNORWOD", "West Norwood", "2")]
+    lower, upper = [(500.0, 230.0)], [(500.0, 100.0)]
+    jn = [(100.0, 230.0), (100.0, 100.0)]
+    assert places._chain(pts, [lower, jn, [], jn, upper], [0, 1, 3, 4]) == [0, 0, 1, 0]
+
 def test_which_place_a_right_click_is_on_and_its_live_pages():
     from rstools.trackmap import placemenu
     lbs = [SimpleNamespace(text="BRIGHTON", x=100, y=100), SimpleNamespace(text="Hove", x=300, y=100)]

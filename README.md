@@ -214,6 +214,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.27** - No more trains drawn straight across the track maps
+* **Track maps**: the last trains drawn in a straight line across a page now run along the track. A junction may be placed on any line within 150 pt of its name, tried after the nearer lines (*Factory Jn*'s Atlantic lines). A train that leaves the page and comes back through the same place may come back on another line (*West Norwood Jn*). A loop named for its direction is found by the page's label for it (*Southampton Down Goods Lp* is the *Down Loop*). A crossover drawn up to 3.5 pt short of its line now joins it, where it runs between two tracks.
+
 **4.35.26** - Line speeds and trains on the right track in the network view; trains reversing at signals on the track maps
 * **Network view**: Network Rail's TPS places each stretch of track by mileage alone, which can be 100 m or more out, sometimes on the next railway. Each stretch is now matched onto the tracks drawn, so line speeds, gradients, lines signalled both ways and the signals follow the track through curves and junctions. Electrified lines from OpenStreetMap are laid on the track beside them. Planned trains, which use the same points, run on their own tracks too. A few short stretches at junctions that cannot be matched are left plain rather than drawn in the wrong place.
 * **Track maps**: a timing point named after a signal (*Southease Signal TLW17*, *Bognor Signal BR14*, *Woolston Signal E803*) is drawn at that signal where the page shows it, so trains reversing there are now drawn. Where the page does not show the signal, the train is left off at that moment, as before.
@@ -254,9 +257,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **4.35.18** - Running against the plan, from HSP
 * **Check running against the plan**: a new Timing Tools task (under *Timetable checks*; `running` on the command line). For two stations, a span of booked departure times and up to a year of past days, it shows how the trains really ran against their booked times. *Running by Train* gives each train's arrivals on time, up to 5 minutes late and more than 5 minutes late, its average and most minutes late, and the runs with no arrival recorded. *Time Lost Between Stations* gives each stretch between calling stations, in line order, with its booked and average actual running time and the minutes gained or lost, so running times that are too tight in the plan stand out. *Dwells* does the same for the time stood at stations, and *Delay Reasons* counts Darwin's delay codes.
 * The times come from Historical Service Performance (HSP) on the Rail Data Marketplace, with your own free key: subscribe to HSP at raildata.org.uk and paste its Consumer key into the new *HSP key* box in Settings > Live data. The key is kept protected for your Windows login, and *Forget the account* removes it too. The data may be shared, but not resold as it is; the report's Notes say where it came from.
-
-**4.35.17** - 377/1 units available
-* **Fleet data**: 377/1 now has 64 units available, so the Stats Pack's Fleet tab counts its units in use against them. A fleet list that left the figure blank takes it; one where a planner entered a figure keeps theirs.
 
 ## Command line (optional)
 

@@ -10,7 +10,7 @@ from collections import Counter
 import re
 import threading
 from dataclasses import dataclass
-from typing import Collection, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Collection, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from rstools.network import motion
 from .pdfmap import STABLING_TAIL, MapPage, mileage_axes, norm_place, place_variants
@@ -19,6 +19,8 @@ from .scene import (AREA, _PLAT, Line, Road, RouteLine, _along, _length, _pointe
 
 Point = Tuple[float, float]
 JOIN = 2.5                          # two drawn tracks this close at an end are joined (points, crossings)
+POINTS_JOIN = 3.5                   # a crossover's end this close (532 into Southampton's Down Loop, 3.0 pt off
+#                                     on Wessex 30)
 RUNNING_FIRST = 3.0                 # a platform is put on a running line this little further than a siding
 SNAP = 60.0                         # a timing point is put on a drawn track at most this far from where it is named
 CELL = 30.0
@@ -33,6 +35,12 @@ def _proj(a: Point, b: Point, p: Point) -> Tuple[float, float, Point]:
     u = 0.0 if L == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L))
     q = (a[0] + u * dx, a[1] + u * dy)
     return math.dist(p, q), u, q
+
+
+def _off(pts: Sequence[Point], p: Point) -> float:
+    """How far p is from the drawn line `pts` (a crossover's further end: one beside the same line both ends, a
+    flat symbol drawn along it at Crystal Palace on Sussex 43, joins nothing at POINTS_JOIN)."""
+    return min((_proj(a, b, p)[0] for a, b in zip(pts, pts[1:])), default=math.inf)
 
 
 def _cells(a: Point, b: Point, pad: float):
@@ -141,19 +149,30 @@ class TrackGraph:
         grid: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
         for li, pts in enumerate(lines):
             for si, (a, b) in enumerate(zip(pts, pts[1:])):
-                for c in _cells(a, b, JOIN):
+                for c in _cells(a, b, POINTS_JOIN):
                     grid.setdefault(c, []).append((li, si))
         inserts: Dict[Tuple[int, int], List[Tuple[float, Point]]] = {}
         joins: List[Tuple[Point, Point]] = []
         for li, pts in enumerate(lines):
-            for end in (pts[0], pts[-1]):
+            reach = POINTS_JOIN if self.kinds[li] == "points" else JOIN
+            for end, other in ((pts[0], pts[-1]), (pts[-1], pts[0])):
                 c = (int(end[0] // CELL), int(end[1] // CELL))
-                for lj, sj in set(grid.get(c, [])):
-                    if lj == li:
+                close: Dict[int, List[Tuple[int, float, Point]]] = {}       # within JOIN: each stretch near
+                wider: Dict[int, Tuple[float, int, float, Point]] = {}      # else a crossover's nearest stretch
+                for lj, sj in sorted(set(grid.get(c, []))):                 # of a line its other end is not
+                    if lj == li:                                             # beside
                         continue
                     a, b = lines[lj][sj], lines[lj][sj + 1]
                     d, u, q = _proj(a, b, end)
                     if d <= JOIN:
+                        close.setdefault(lj, []).append((sj, u, q))
+                    elif d <= reach and (lj not in wider or d < wider[lj][0]) and _off(lines[lj], other) > reach:
+                        wider[lj] = (d, sj, u, q)
+                for lj, (_d, sj, u, q) in wider.items():
+                    if lj not in close:
+                        close[lj] = [(sj, u, q)]
+                for lj, stretches in close.items():
+                    for sj, u, q in stretches:
                         inserts.setdefault((lj, sj), []).append((u, q))
                         joins.append((end, q))
         self.nodes: List[Point] = []
@@ -1124,6 +1143,18 @@ def signal_plate(name: str) -> Optional[str]:
     return re.sub(r"\s", "", m.group(1).upper()) if m else None
 
 
+LOOP_NEAR = 400.0                    # page points: a station's loop is named this near the station's name
+LOOP_REACH = 12.0                    # and its label written this near its track
+_LOOP_NAME = re.compile(r"\b(up|down)\s+(?:goods\s+|passenger\s+)?(?:lp|loop)\b", re.I)
+_LOOP_LABEL = re.compile(r"^\s*(up|down)\s+(?:goods\s+|passenger\s+)?loop\s*$", re.I)
+
+
+def loop_way(name: str) -> Optional[str]:
+    """The way of the loop a timing point is named after ('Southampton Down Goods Lp' -> 'down'), or None."""
+    m = _LOOP_NAME.search(name or "")
+    return m.group(1).lower() if m else None
+
+
 class Places:
     """Where the timing points of trains are on one page: the platform's or road's drawn track when the view has
     it, else the TIPLOC code the page gives, else the place's own platform label or name; on the nearest track.
@@ -1138,6 +1169,7 @@ class Places:
         self._cache: Dict[Tuple[str, str, str], Optional[Point]] = {}
         self._options: Dict[Tuple[str, str, str], List[Point]] = {}
         self._parented: Dict[Tuple[str, str], bool] = {}
+        self._loops: Set[str] = set()                    # the loops found by their own label (no other place for them)
         self._routes: Dict[int, Tuple[object, List[Optional[Point]]]] = {}
         self._joins: Dict[Tuple[Point, Point, Line], bool] = {}
         self._exits: Optional[List[Exit]] = None
@@ -1404,6 +1436,11 @@ class Places:
         plate = signal_plate(name)
         if plate is not None and loc not in self.page.codes:
             return self._signal(plate, name)
+        way = loop_way(name) if loc not in self.page.codes else None
+        if way is not None:
+            got = self._loop(loc, name, way)
+            if got is not None:                     # (else at its station, as before)
+                return got
         here = self.page.codes.get(loc)
         if here is None:
             for n in self._names_of(loc, name):
@@ -1452,6 +1489,26 @@ class Places:
                     return hit[2]
         return None
 
+    def _loop(self, loc: str, name: str, way: str) -> Optional[Point]:
+        """Where a station's loop named for its way ('Southampton Down Goods Lp') is: on the track beside the label
+        the page names it by ('Down Loop'), the one nearest the station's name within LOOP_NEAR; None when there is
+        none (Wessex 30 names Southampton's 'Down Loop' west of the platforms, where 5N26 runs round)."""
+        station = re.split(r"\s+(?:up|down)\b", name, maxsplit=1, flags=re.I)[0].strip()
+        home = anchor_of(self.page, self.places.get(loc, "") or station) if station else None
+        if home is None:
+            return None
+        found: List[Tuple[float, Point]] = []
+        for lb in self.page.labels:
+            m = _LOOP_LABEL.match(lb.text)
+            if m and m.group(1).lower() == way and math.dist((lb.x, lb.y), home) <= LOOP_NEAR:
+                hit = self.graph.snap((lb.x, lb.y), LOOP_REACH, lines=True)
+                if hit is not None:
+                    found.append((math.dist((lb.x, lb.y), home), hit[2]))
+        if not found:
+            return None
+        self._loops.add(loc)
+        return min(found)[1]
+
     def _signal(self, plate: str, name: str) -> Optional[Point]:
         """Where a timing point named after a signal ('Tulse Hill Sig VC165', where trains turn back) is: at that
         signal on the page, its plate as written (VC165), or its number alone (165: some books leave the box's
@@ -1487,7 +1544,7 @@ class Places:
         first = self.where(loc, name, plat)
         out = [first] if first is not None else []
         if first is not None and (not plat or self._by_parent(loc, name)) and (loc, plat) not in self.roads and (
-                loc not in self.page.codes):
+                loc not in self.page.codes) and loc not in self._loops:
             for n in self._names_of(loc, name):
                 here = anchor_of(self.page, n, [loc])
                 if here is None:
@@ -1511,6 +1568,9 @@ class Places:
                             if any(line) and got not in have:
                                 near.append(q)
                                 have.add(got)
+                        near += self.graph.on_each_line(spot, JUNCTION_REACH)   # then any other line that near,
+                    #                                     tried last (Factory Jn's Atlantic lines, 106 pt below its
+                    #                                     name on Kent 3, the only way on to Voltaire Road Jn)
                     for q in near + (self._strip_lines(spot) if strips else []):   # (a strip book's: each line of
                         if all(math.dist(q, o) > 1.0 for o in out):     # its strip at its mileage, LNE 75)
                             out.append(q)                               # passes it on the line it is booked on
@@ -1625,6 +1685,8 @@ class Places:
         for k in range(1, len(chain)):
             a, b = chain[k - 1], chain[k]
             fixed = len(opts[a]) == 1 and len(opts[b]) == 1          # no choice either side: no need to look
+            fixed = fixed or (pts[a].loc == pts[b].loc and b - a > 1)  # off the page and back the same way: it may
+            #                                     come back on another line (5J99 through West Norwood Jn, Sussex 86)
             line = _booked(pts, a, b)
             nxt: List[Tuple[int, int, List[int]]] = []
             for c, pc in enumerate(opts[b]):
