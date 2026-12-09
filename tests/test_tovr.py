@@ -230,7 +230,7 @@ def test_the_command_line_makes_the_tovr(tmp_path, capsys):
     cli.main(["tovr", "--report", str(tmp_path / "changes.pdf"), "--vpt", str(tmp_path / "changes.vpt"),
               "--out", str(tmp_path), "--name", "tovr"])
     out = capsys.readouterr().out
-    assert (tmp_path / "tovr.xlsx").is_file() and "trains on the TOVR" in out and "WARNING: 5D40XX" in out
+    assert (tmp_path / "tovr.xlsx").is_file() and "rows on the TOVR" in out and "WARNING: 5D40XX" in out
     with pytest.raises(SystemExit) as caught:
         cli.main(["tovr", "--report", str(tmp_path / "changes.vpt")])
     assert caught.value.code == 2 and "--report takes .pdf files" in capsys.readouterr().err
@@ -252,3 +252,158 @@ def test_the_timing_tools_rules_for_the_task(tmp_path):
     assert choices.files_in_state(state) == [pdf]
     assert choices.name_hint(choices.TOVR, "", "", "", "", state) == "c - TOVR"
     assert choices.from_saved(choices.saved_state(state), choices.defaults())["tv_report"] == pdf
+
+
+def _hourly_report():
+    """Five Brighton to Victoria trains every 30 minutes moved to platform 13F, one of them with a retime too, and
+    a train on another route with the same change."""
+    lines = []
+    for n, t in enumerate(("09:09", "09:39", "10:09", "10:39", "11:09")):
+        lines += [f"Amended: 1W{15 + 2 * n}XX SX {t} from Brighton to London Victoria (C)",
+                  "Changes at London Victoria (C)", "Platform changed from 13 to 13F"]
+    lines[4:4] = ["Changes at Pouparts Jn", "Running Time changed from 3'00 to 3'30"]     # 1W17XX is retimed too
+    lines += ["Amended: 1X10XX SX 09:30 from Gatwick Airport to London Victoria (C)", "Changes at London Victoria (C)",
+              "Platform changed from 13 to 13F"]
+    return lines
+
+
+def test_a_standard_hour_change_is_merged_into_one_row():
+    rows = tovr.merge_hours(tovr.rows_of(tovr.parse(_hourly_report())))
+    assert [(r.tid, r.time, r.until) for r in rows if r.until is not None] == [
+        ("1W19XX-1W23XX", 10 * 3600 + 9 * 60, 11 * 3600 + 9 * 60)]
+    merged = next(r for r in rows if r.until is not None)
+    assert merged.alteration == "Victoria platform 13F. Every 30 minutes, 3 trains: 1W19XX, 1W21XX, 1W23XX"
+    assert len(merged.entries) == 3
+    left = sorted(r.tid for r in rows if r.until is None)          # 09.09 is 30 minutes before 1W17XX, not 1W19XX
+    assert left == ["1W15XX", "1W17XX", "1X10XX"]
+    assert tovr._cells(merged)[2] == "10.09-11.09"
+
+
+def test_a_split_or_a_replacement_is_never_merged(report):
+    rows = tovr.rows_of(tovr.parse(tovr.read_lines(report)))
+    assert [(r.tid, r.alteration) for r in tovr.merge_hours(rows)] == [(r.tid, r.alteration) for r in rows]
+
+
+def _bid_vpt(path, extra=()):
+    """A VPT of just the bid's trains: those the report has, and `extra` ones it does not."""
+    rows = []
+    for i, (tid, bits, start) in enumerate([("1A10XX", 64, 20 * 3600 + 33 * 60), ("1B20XX", 2, 20580),
+                                            ("1B20XX", 60, 20580), ("1F60XX", 2, 32400), ("1F60XX", 28, 32400),
+                                            ("5D40XX", 30, 23 * 3600 + 2 * 60), ("5E50XX", 60, 6 * 3600 + 34 * 60),
+                                            ("2G70XX", 1, 7 * 60), ("1H80XX", 62, 25200), *extra], 1):
+        rows += _train(tid, str(i), bits, [("BRGHTN", "VICTRIC", start, start + 3600)])
+    with open(path, "w", encoding="latin-1", newline="") as fh:
+        fh.write("\r\n".join(["00,VoyagerPlanTrainExport,2,20261126152819,AA,20270517,20271210,", *rows]) + "\r\n")
+    return str(path)
+
+
+def test_the_vpt_check_says_why_the_counts_differ_and_lists_trains_with_no_entry(report, tmp_path):
+    vpt = _bid_vpt(tmp_path / "bid.vpt", [("9Z99XX", 62, 30000)])
+    entries = tovr.parse(tovr.read_lines(report))
+    plan = tovr.Plan(vpt)
+    rows = tovr.rows_of(entries, plan)
+    lines = tovr.coverage(rows, plan, entries)
+    assert lines[0] == f"The VPT has 10 trains and the TOVR {len(rows)} rows."
+    assert "2 day splits: each puts the two parts the VPT has on one row (2 rows fewer)." in lines
+    assert "2 rows are for trains the VPT does not have (1 cancelled, 1 added or amended): 2 rows more." in lines
+    assert "1 train in the VPT is not in the changes report, so it has no row (1 row fewer)." in lines
+    assert lines[-1] == "No entry: 9Z99XX SX 08.20 Brighton to Victoria is in the VPT but not in the changes report."
+    assert 10 - 2 + 2 - 1 == len(rows)                     # the terms add up to the rows
+    full = tovr.coverage(rows, plan, [])
+    assert not any(line.startswith("No entry") for line in tovr.coverage(rows, tovr.Plan(_bid_vpt(
+        tmp_path / "all.vpt")), entries))
+    assert full                                             # (a check with no entries still answers)
+
+
+def test_a_whole_plan_vpt_is_noticed_not_listed(report, tmp_path):
+    many = [(f"9Z{n:02d}XX", 62, 30000 + n) for n in range(60)]
+    plan = tovr.Plan(_bid_vpt(tmp_path / "plan.vpt", many))
+    entries = tovr.parse(tovr.read_lines(report))
+    lines = tovr.coverage(tovr.rows_of(entries, plan), plan, entries)
+    assert any("holds far more than the report's trains" in line for line in lines)
+    assert not any(line.startswith("No entry") for line in lines)
+
+
+def _tracker(path):
+    """A tracker in the planners' layout: rows already on it, a formatted blank tail and a stray cell far down."""
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "SX"
+    ws.append(list(tovr.HEADINGS))
+    ws.append(["1A01XX", "SX", "06.00", "Brighton", "Victoria", "Victoria platform 12", "Signaller request"])
+    ws.append(["1B20XX", "SX", "05.43", "Victoria", "Gatwick", "Day split: MO and MSX. MO Victoria platform 14", None])
+    ws.append(["1H80XX", "SX", "07.00", "Brighton", "Victoria", "Gatwick platform 2", None])
+    ws["A2"].fill = PatternFill("solid", fgColor="FFFFFF00")
+    ws["F2"].font = Font(name="Arial", size=10, italic=True)
+    ws.column_dimensions["F"].width = 80
+    ws["E900"] = "Brighton"                                  # (a stray cell: never written over, never 'the end')
+    sat = wb.create_sheet("Sat")
+    sat.append(list(tovr.HEADINGS))
+    wb.create_sheet("Notes")["A1"] = "Bid sent 1/12"
+    wb.save(path)
+    return str(path)
+
+
+def test_adding_to_a_tracker_keeps_everything_it_has(report, tmp_path):
+    import openpyxl
+    tracker = _tracker(tmp_path / "May 26 tracker.xlsx")
+    with open(tracker, "rb") as fh:
+        before = fh.read()
+    res = tovr.run(report, "", str(tmp_path), "", tracker=tracker)
+    with open(tracker, "rb") as fh:
+        assert fh.read() == before                                    # the tracker itself is not touched
+    assert res.path == str(tmp_path / "May 26 tracker - updated.xlsx")
+    old, new = openpyxl.load_workbook(tracker), openpyxl.load_workbook(res.path)
+    assert new.sheetnames == ["SX", "Sat", "Notes", "Sun"]              # a Sun tab added for the Sunday train
+    for ws in old.worksheets:
+        for (r, c), cell in ws._cells.items():
+            got = new[ws.title].cell(r, c)
+            assert got.value == cell.value and repr(got.font) == repr(cell.font) and repr(got.fill) == repr(cell.fill)
+    sx = new["SX"]
+    assert sx.column_dimensions["F"].width == 80 and sx["E900"].value == "Brighton"
+    added = [[c.value for c in row] for row in sx.iter_rows(min_row=5, max_row=sx.max_row) if row[0].value]
+    assert [r[0] for r in added][:2] == ["1F60XX", "1H80XX"]
+    assert "1B20XX" not in [r[0] for r in added]                 # word for word on it already
+    assert sx["A5"].font.name == sx["A4"].font.name
+    assert new["Sun"]["A1"].value == "TID" and new["Sun"]["A2"].value == "2G70XX"
+    assert new["Sat"]["A2"].value == "1A10XX"
+    assert "Nothing already on it was changed or removed" in res.summary and "1 row was on it already" in res.summary
+
+
+def test_a_tracker_that_is_not_one_is_refused(report, tmp_path):
+    import openpyxl
+    bad = tmp_path / "bad.xlsx"
+    wb = openpyxl.Workbook()
+    wb.active.title = "SX"
+    wb.active["A1"] = "Not a tracker"
+    wb.save(bad)
+    with pytest.raises(tovr.TovrError, match="no TID heading"):
+        tovr.run(report, "", str(tmp_path), tracker=str(bad))
+    with pytest.raises(tovr.TovrError, match=r"\.xlsx"):
+        tovr.run(report, "", str(tmp_path), tracker=str(tmp_path / "t.xlsm"))
+
+
+def test_the_command_line_adds_to_a_tracker_and_merges(tmp_path, capsys):
+    import TrainPlanningTools as cli
+    make_smoke(str(tmp_path))
+    tracker = _tracker(tmp_path / "t.xlsx")
+    cli.main(["tovr", "--report", str(tmp_path / "changes.pdf"), "--tracker", tracker, "--merge-hours",
+              "--out", str(tmp_path), "--name", "added"])
+    assert (tmp_path / "added.xlsx").is_file() and "added to the tracker" in capsys.readouterr().out
+
+
+def test_the_tracker_box_and_merge_option_in_the_rules(tmp_path):
+    from rstools.timetable import choices
+    pdf, xl = str(tmp_path / "c.pdf"), str(tmp_path / "May tracker.xlsx")
+    assert choices.place_tovr([pdf, xl]).files == {"report": pdf, "tracker": xl}
+    assert choices.drop_route([xl], choices.TOVR) == "tovr"
+    write_report(pdf)
+    assert choices.check_tovr({"report": pdf, "vpt": "", "tracker": ""}) == ""
+    assert "could not be found" in choices.check_tovr({"report": pdf, "vpt": "", "tracker": xl})
+    state = {**choices.defaults(), "mode": choices.TOVR, "tv_report": pdf, "tv_tracker": xl, "tv_merge": True}
+    assert choices.name_hint(choices.TOVR, "", "", "", "", state) == "May tracker - updated"
+    assert choices.from_saved(choices.saved_state(state), choices.defaults())["tv_merge"] is True
+    assert choices.from_settings(choices.settings_of(state))["tv_merge"] is True
+    assert xl in choices.files_in_state(state)

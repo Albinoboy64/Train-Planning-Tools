@@ -68,11 +68,19 @@ ASSOC_BOXES = (("base", "Associations tracker (base):", (".xlsx", ".xlsm"),
                ("vpt", "Attune VPT:", (".vpt",), [("Attune VPT export", "*.vpt"), ("All files", "*.*")]))
 TOVR_BOXES = (("report", "Attune changes report:", (".pdf",), [("PDF", "*.pdf"), ("All files", "*.*")]),
               ("vpt", "VPT of the same plan (optional):", (".vpt",),
-               [("Attune VPT export", "*.vpt"), ("All files", "*.*")]))
+               [("Attune VPT export", "*.vpt"), ("All files", "*.*")]),
+              ("tracker", "Add to tracker (optional):", (".xlsx",), [("Excel workbook", "*.xlsx"),
+                                                                     ("All files", "*.*")]))
+TOVR_OPTIONAL = ("vpt", "tracker")
+TOVR_MERGE_TEXT = "Merge trains with the same change at a standard interval into one row"
+TOVR_MERGE_TIP = ("Trains with the same change, days and route every 15, 20 or 30 minutes, hourly or two-hourly "
+                  "(three or more) are put on one row that lists each TID.")
 TOVR_NOTE = ("Print the changes report from Attune to PDF. Saved as a TOVR sheet (SX, Sat and Sun tabs), worded "
-             "as the planners write it; a train split by its days is one row. With the VPT, retimes are worded by "
-             "the stops they move and the two parts of a split are compared.")
-TOVR_DROP = "Drop Attune's changes report (.pdf) and, if you like, the VPT of the same plan (.vpt)."
+             "as the planners write it; a train split by its days is one row. With the VPT, every train in it is "
+             "checked for an entry, and the log says why the counts differ. With a tracker, the rows are added to "
+             "a copy of it below the ones it has: nothing on it is changed or removed.")
+TOVR_DROP = ("Drop Attune's changes report (.pdf) and, if you like, the VPT of the same plan (.vpt) and the tracker "
+             "to add to (.xlsx).")
 TASK_GROUPS = [          # the Task list: each group in the order the work goes
     ("Timetable checks", [("timetables", MODE_TEXT["timetables"][0]), ("print_tt", MODE_TEXT["print_tt"][0]),
                           ("list_tt", MODE_TEXT["list_tt"][0]),
@@ -168,6 +176,9 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
     if mode == TOVR:
         from .tovr import default_stem as tovr_stem
         report = (running or {}).get("tv_report", "").strip().strip('"')
+        tracker = (running or {}).get("tv_tracker", "").strip().strip('"')
+        if tracker:
+            return tovr_stem(report, tracker)
         return tovr_stem(report) if report else "[report name] - TOVR"
     if mode == ASSOC:
         from rstools.associations.engine import default_stem
@@ -220,7 +231,7 @@ def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
     """Which placing dropped files need: 'assoc', 's4', 'pdfs' (all PDFs: read them to tell Section 4 PDFs from
     train prints, off the window's thread) or 'files'."""
     xmls = [p for p in paths if p.lower().endswith(".xml")]
-    if mode == TOVR and paths and all(p.lower().endswith((".pdf", ".vpt")) for p in paths) and not on_s4:
+    if mode == TOVR and paths and all(p.lower().endswith((".pdf", ".vpt", ".xlsx")) for p in paths) and not on_s4:
         return "tovr"
     if mode == "tprcheck" and paths and all(p.lower().endswith((".xml", ".pdf")) for p in paths) and not on_s4:
         return "files"                                 # (its own boxes: the XML and the route TPRs)
@@ -368,14 +379,15 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
 # ------------------------------------------------------------------------------------------------------ settings
 def defaults() -> Dict[str, Any]:
     return {"mode": "timetables", "a": "", "b": "", "s4_xml": "", "s4_pdf": "", "s4_vpt": "", "s4_others": "",
-            "as_base": "", "as_xml": "", "as_vpt": "", "tv_report": "", "tv_vpt": "", "fmt": "xlsx",
+            "as_base": "", "as_xml": "", "as_vpt": "", "tv_report": "", "tv_vpt": "", "tv_tracker": "",
+            "tv_merge": False, "fmt": "xlsx",
             "output_dir": "", "output_name": "",
             "last_dir": "", "passenger_only": False, "highlight_pdfs": False, **{k: "" for k in RUN_KEYS},
             "rn_days": "WEEKDAY"}
 
 
 FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as_xml", "as_vpt", "tv_report",
-             "tv_vpt")
+             "tv_vpt", "tv_tracker")
 
 
 def from_settings(s: Any) -> Dict[str, Any]:
@@ -390,7 +402,7 @@ def from_settings(s: Any) -> Dict[str, Any]:
     for key in ("output_dir", "last_dir"):
         if isinstance(s.get(key), str):
             out[key] = s[key]
-    for key in ("passenger_only", "highlight_pdfs"):
+    for key in ("passenger_only", "highlight_pdfs", "tv_merge"):
         if isinstance(s.get(key), bool):
             out[key] = s[key]
     _running_from(s, out)
@@ -418,6 +430,7 @@ def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
         out["fmt"] = s["fmt"]
     out["passenger_only"] = s.get("passenger_only") is True
     out["highlight_pdfs"] = s.get("highlight_pdfs") is True
+    out["tv_merge"] = s.get("tv_merge") is True
     _running_from(s, out)
     return out
 
@@ -426,7 +439,8 @@ def settings_of(state: Dict[str, Any]) -> Dict[str, Any]:
     """What timetable.json keeps."""
     return {"mode": state["mode"], "fmt": state["fmt"], "output_dir": state["output_dir"].strip(),
             "last_dir": state["last_dir"], "passenger_only": state["passenger_only"],
-            "highlight_pdfs": state["highlight_pdfs"], **{k: state[k].strip() for k in RUN_KEYS},
+            "highlight_pdfs": state["highlight_pdfs"], "tv_merge": state["tv_merge"],
+            **{k: state[k].strip() for k in RUN_KEYS},
             "rn_days": state["rn_days"]}
 
 
@@ -435,7 +449,7 @@ def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
     return {"mode": state["mode"], **{k: state[k] for k in FILE_KEYS}, "fmt": state["fmt"],
             "output_dir": state["output_dir"], "output_name": state["output_name"],
             "passenger_only": state["passenger_only"], "highlight_pdfs": state["highlight_pdfs"],
-            **{k: state[k] for k in RUN_KEYS}, "rn_days": state["rn_days"]}
+            "tv_merge": state["tv_merge"], **{k: state[k] for k in RUN_KEYS}, "rn_days": state["rn_days"]}
 
 
 def files_in_state(s: Dict[str, Any]) -> List[str]:
@@ -555,7 +569,7 @@ def check_tovr(files: Dict[str, str]) -> str:
         p = files.get(key, "")
         what = file_label(text)
         if not p:
-            if key == "vpt":
+            if key in TOVR_OPTIONAL:
                 continue
             return f"Choose the {what}."
         if not os.path.isfile(p):

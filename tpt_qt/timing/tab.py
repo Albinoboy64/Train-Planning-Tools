@@ -162,13 +162,16 @@ class TimingTab(QWidget):
             box.dropped.connect(lambda paths, k=key: self.take_files(paths, f"tv_{k}"))
             grid.addWidget(QLabel(text), r, 0)
             grid.addWidget(box, r, 1)
-            if key == "vpt":
+            if key in choices.TOVR_OPTIONAL:
                 clear = QPushButton("Clear")
-                clear.setAccessibleName("Clear the VPT")
+                clear.setAccessibleName("Clear the VPT" if key == "vpt" else "Clear the tracker")
                 clear.clicked.connect(lambda _c=False, b=box: b.set_text(""))
                 grid.addWidget(clear, r, 2)
             self.tv_boxes[key] = box
-        grid.addWidget(_small(choices.TOVR_NOTE), len(choices.TOVR_BOXES), 0, 1, 3)
+        self.tv_merge = QCheckBox(choices.TOVR_MERGE_TEXT)
+        self.tv_merge.setToolTip(choices.TOVR_MERGE_TIP)
+        grid.addWidget(self.tv_merge, len(choices.TOVR_BOXES), 0, 1, 3)
+        grid.addWidget(_small(choices.TOVR_NOTE), len(choices.TOVR_BOXES) + 1, 0, 1, 3)
         grid.setColumnStretch(1, 1)
         left.addWidget(self.tv_card)
 
@@ -326,7 +329,7 @@ class TimingTab(QWidget):
         return {"mode": self._mode, "a": self.cmp_boxes["a"].text(), "b": self.cmp_boxes["b"].text(),
                 **{f"s4_{k}": b.text() for k, b in self.s4_boxes.items()},
                 **{f"as_{k}": b.text() for k, b in self.as_boxes.items()},
-                **{f"tv_{k}": b.text() for k, b in self.tv_boxes.items()},
+                **{f"tv_{k}": b.text() for k, b in self.tv_boxes.items()}, "tv_merge": self.tv_merge.isChecked(),
                 "fmt": self.fmt.value() or "xlsx", "output_dir": self.out_dir.text(),
                 "output_name": self.out_name.text(), "last_dir": self._last_dir,
                 "passenger_only": self.pax.isChecked(), "highlight_pdfs": self.hl.isChecked(),
@@ -347,6 +350,7 @@ class TimingTab(QWidget):
                 b.set_text(st[f"as_{k}"])
             for k, b in self.tv_boxes.items():
                 b.set_text(st.get(f"tv_{k}", ""))
+            self.tv_merge.setChecked(bool(st.get("tv_merge")))
             self.fmt.set_chosen([st["fmt"]])
             self.out_dir.setText(st["output_dir"])
             self.out_name.setText(st["output_name"])
@@ -586,14 +590,17 @@ class TimingTab(QWidget):
             for key, p in files.items():
                 if p:
                     self.window_.add_recent(f"tv_{key}", p)
+            merge = bool(state["tv_merge"])
 
             def work() -> None:
                 from rstools.timetable.tovr import run as run_tovr
                 try:
                     res = run_tovr(files["report"], files["vpt"], out_dir, name,
                                    log=lambda m: q.put(("log", m, "warn" if m.startswith("WARNING") else None)),
-                                   progress=lambda f, m: q.put(("prog", f, m)))
-                    q.put(("tvdone", res.path, res.summary, len(res.warnings)))
+                                   progress=lambda f, m: q.put(("prog", f, m)), tracker=files["tracker"],
+                                   merge=merge)
+                    q.put(("tvdone", res.path, res.summary,
+                           len(res.warnings) + sum(c.startswith("No entry") for c in res.checked)))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.ASSOC:
@@ -716,7 +723,7 @@ class TimingTab(QWidget):
     def _tv_done(self, path: str, summary: str, nwarn: int) -> None:
         self._finish("done")
         self.log_line(summary, "ok")              # (the run's own log already said where it saved)
-        self._finished([path], summary, "TOVR sheet made",
+        self._finished([path], summary, "Changes saved",
                        f"\n\n{plural(nwarn, 'warning')} - see the log." if nwarn else "")
 
     def _rn_done(self, path: str, summary: str) -> None:

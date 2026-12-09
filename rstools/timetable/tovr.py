@@ -28,7 +28,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools import days as daycodes
 from rstools.naming import nonzero, plural
@@ -88,6 +88,8 @@ class Row:
     dest: str
     alteration: str
     sheets: Tuple[str, ...]
+    entries: List["Entry"] = field(default_factory=list)       # the report's trains on this row
+    until: Optional[int] = None                                 # a standard-hour row: the last train's time
 
 
 @dataclass
@@ -96,6 +98,7 @@ class Result:
     summary: str
     rows: List[Row]
     warnings: List[str]
+    checked: List[str] = field(default_factory=list)            # the VPT check (coverage)
 
 
 # ------------------------------------------------------------------------------------------------------ reading
@@ -457,7 +460,8 @@ def rows_of(entries: Sequence[Entry], plan: Optional[Plan] = None,
                 days = s.days_from
             text = ", ".join(_changes(e, s, plan, warnings)) or "Retimed"
         dayset = daycodes.days_of_code(days) or e.dayset
-        out.append(Row(e.tid, days, e.time, short(e.origin), short(e.dest), text, sheets_of(dayset)))
+        out.append(Row(e.tid, days, e.time, short(e.origin), short(e.dest), text, sheets_of(dayset),
+                       [e] + split_of.get(id(e), [])))
     out.sort(key=lambda r: (r.tid, r.days, r.time))
     if plan is not None:
         for e in entries:
@@ -467,12 +471,127 @@ def rows_of(entries: Sequence[Entry], plan: Optional[Plan] = None,
     return out
 
 
+# ------------------------------------------------------------------------------------------------------ merging
+EVERY = {15 * 60: "Every 15 minutes", 20 * 60: "Every 20 minutes", 30 * 60: "Every 30 minutes",
+         60 * 60: "Every hour", 120 * 60: "Every 2 hours"}
+MERGE_LEAST = 3                    # trains in a standard-hour run before they are put on one row
+
+
+def _mergeable(r: Row) -> bool:
+    """A change the same for every train of a pattern (not a split, or one that names another train)."""
+    return len(r.entries) == 1 and not r.alteration.startswith(("Day split", "Cancelled - replaced", "Replaces"))
+
+
+def merge_hours(rows: Sequence[Row]) -> List[Row]:
+    """Trains with the same change, days and route at a standard interval (every 15, 20 or 30 minutes, hourly or
+    two-hourly; at least MERGE_LEAST of them) put on one row: 'Victoria platform 13F. Every 30 minutes, 14 trains:
+    1W15BS, 1W17BS, ...'. Every other row is kept as it is."""
+    groups: Dict[tuple, List[Row]] = {}
+    for r in rows:
+        if _mergeable(r):
+            groups.setdefault((r.days, r.origin, r.dest, r.alteration, r.sheets), []).append(r)
+    merged: Dict[int, Optional[Row]] = {}               # id(row) -> the merged row in its place (None: dropped)
+    for group in groups.values():
+        group.sort(key=lambda r: r.time)
+        i = 0
+        while i < len(group):
+            gap = group[i + 1].time - group[i].time if i + 1 < len(group) else 0
+            j = i + 1
+            if gap in EVERY:
+                while j < len(group) and group[j].time - group[j - 1].time == gap:
+                    j += 1
+            run = group[i:j]
+            if len(run) >= MERGE_LEAST:
+                first, last = run[0], run[-1]
+                text = (f"{first.alteration}. {EVERY[gap]}, {plural(len(run), 'train')}: "
+                        + ", ".join(r.tid for r in run))
+                merged[id(first)] = Row(f"{first.tid}-{last.tid}", first.days, first.time, first.origin, first.dest,
+                                        text, first.sheets, [e for r in run for e in r.entries], last.time)
+                for r in run[1:]:
+                    merged[id(r)] = None
+                i = j
+            else:
+                i += 1
+    out = [merged.get(id(r), r) for r in rows]
+    return [r for r in out if r is not None]
+
+
+# ------------------------------------------------------------------------------------------------------ VPT check
+def _train_text(plan: Plan, t) -> str:
+    from .vpt import days_text
+    first = t.calls[0]
+    start = first.dep if first.dep is not None else first.arr
+    return (f"{t.id} {days_shown(days_text(frozenset(t.days)))} {hhmm(start or 0)} "
+            f"{plan.name(first.loc)} to {plan.name(t.calls[-1].loc)}")
+
+
+def coverage(rows: Sequence[Row], plan: Plan, entries: Sequence[Entry]) -> List[str]:
+    """Why the VPT's train count and the TOVR's row count differ, term by term (the terms add up), and which of the
+    VPT's trains have no entry."""
+    every = [t for ts in plan.plan.trains.values() for t in ts if t.calls]
+    found: Dict[int, object] = {}
+    for e in entries:
+        t = plan.train(e)
+        if t is not None:
+            found[id(e)] = t
+    union: Set[int] = set()
+    splits = merges = fewer_split = fewer_merge = more = dup = 0
+    more_cancelled = 0
+    for r in rows:
+        ids = {id(found[id(e)]) for e in r.entries if id(e) in found}
+        dup += len(ids & union)
+        union |= ids
+        if not ids:
+            more += 1
+            more_cancelled += all(e.kind == "Cancelled" for e in r.entries)
+        elif len(ids) > 1:
+            if r.until is not None:
+                merges += 1
+                fewer_merge += len(ids) - 1
+            else:
+                splits += 1
+                fewer_split += len(ids) - 1
+    missing = [t for t in every if id(t) not in union]
+    lines = [f"The VPT has {plural(len(every), 'train')} and the TOVR {plural(len(rows), 'row')}."]
+    if splits:
+        lines.append(f"{plural(splits, 'day split')}: each puts the two parts the VPT has on one row "
+                     f"({plural(fewer_split, 'row')} fewer).")
+    if merges:
+        lines.append(f"{plural(merges, 'standard-hour row')} put {plural(fewer_merge + merges, 'train')} on "
+                     f"{plural(merges, 'row')} ({plural(fewer_merge, 'row')} fewer).")
+    if dup:
+        lines.append(f"{plural(dup, 'row')} of the report found a VPT train another row has already "
+                     f"({plural(dup, 'row')} more).")
+    if more:
+        why = nonzero([(more_cancelled, "cancelled"), (more - more_cancelled, "added or amended")])
+        lines.append(f"{plural(more, 'row')} {'is' if more == 1 else 'are'} for trains the VPT does not have "
+                     f"({why}): {plural(more, 'row')} more.")
+    if missing:
+        lines.append(f"{plural(len(missing), 'train')} in the VPT {'is' if len(missing) == 1 else 'are'} not in the "
+                     f"changes report, so {'it has' if len(missing) == 1 else 'they have'} no row "
+                     f"({plural(len(missing), 'row')} fewer).")
+        if len(missing) > max(50, 3 * len(entries)):
+            lines.append("This VPT holds far more than the report's trains: export only the bid's trains from "
+                         "Attune to check every one has an entry.")
+        else:
+            lines += [f"No entry: {_train_text(plan, t)} is in the VPT but not in the changes report." for t in
+                      sorted(missing, key=lambda t: (t.id, min(t.days, default=0)))]
+    else:
+        lines.append("Every train in the VPT has an entry.")
+    return lines
+
+
 # ------------------------------------------------------------------------------------------------------ the file
+def _cells(r: Row) -> List:
+    from rstools.fsutil import clean_cell
+    time = hhmm(r.time) + (f"-{hhmm(r.until)}" if r.until is not None else "")
+    return [clean_cell(v) for v in (r.tid, r.days, time, r.origin, r.dest, r.alteration)]
+
+
 def write(rows: Sequence[Row], path: str) -> None:
     import openpyxl
     from openpyxl.styles import Alignment, Font
     from openpyxl.utils import get_column_letter
-    from rstools.fsutil import clean_cell
     from rstools.xlsave import save_workbook
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
@@ -483,8 +602,7 @@ def write(rows: Sequence[Row], path: str) -> None:
         ws.append(list(HEADINGS))
         for r in rows:
             if title in r.sheets:
-                ws.append([clean_cell(v) for v in (r.tid, r.days, hhmm(r.time), r.origin, r.dest, r.alteration)]
-                          + [None])
+                ws.append(_cells(r) + [None])
         for i, width in enumerate(WIDTHS, 1):
             ws.column_dimensions[get_column_letter(i)].width = width
         ws.freeze_panes = "A2"
@@ -496,13 +614,140 @@ def write(rows: Sequence[Row], path: str) -> None:
     save_workbook(wb, path)
 
 
-def default_stem(report: str) -> str:
+# ------------------------------------------------------------------------------------------------------ the tracker
+TAB_NAMES = {"SX": ("sx", "weekday", "weekdays", "mon-fri"), "Sat": ("sat", "so", "saturday", "saturdays"),
+             "Sun": ("sun", "su", "sunday", "sundays")}
+
+
+def _norm(text) -> str:
+    return " ".join(str(text or "").split()).casefold()
+
+
+def _heading_row(ws) -> Tuple[int, Dict[str, int]]:
+    """(the heading row, {heading: column}) of a tracker tab: the row (of the first five) with 'TID' in it."""
+    want = {_norm(h): h for h in HEADINGS}
+    for r in range(1, 6):
+        cols = {want[_norm(ws.cell(r, c).value)]: c for c in range(1, 20) if _norm(ws.cell(r, c).value) in want}
+        if "TID" in cols:
+            return r, cols
+    return 0, {}
+
+
+def _last_row(ws, col: int) -> int:
+    """The last row with a TID in it (column `col`): a tab formatted, or with a stray cell, at the foot of the sheet
+    is not 'used' that far."""
+    rows = [r for (r, c), cell in ws._cells.items() if c == col and str(cell.value or "").strip()]
+    return max(rows, default=0)
+
+
+def _free(ws, row: int, cols) -> bool:
+    """Nothing in the row's heading columns (a row is only ever written where it is empty)."""
+    return all(not str(ws.cell(row, c).value or "").strip() for c in cols)
+
+
+@dataclass
+class Added:
+    path: str
+    added: Dict[str, int]                               # tab -> rows added
+    already: List[str]                                  # the report's rows the tracker has word for word
+    notes: List[str]                                    # rows added for a train the tracker already has
+
+
+def add_to_tracker(tracker: str, rows: Sequence[Row], out: str) -> Added:
+    """A copy of the tracker with the rows added below the ones it has, on each day's tab. Nothing it has is
+    changed, moved or removed: its rows, formatting, formulas and other tabs are kept as they are, and the copy is
+    saved under a new name (the tracker itself is not touched). A row the tracker has word for word is not added
+    twice."""
+    from copy import copy
+    from cwn_compare.loader import LoadError, load_any
+    from rstools.xlsave import save_workbook
+    if not tracker.lower().endswith(".xlsx"):
+        raise TovrError(f"The tracker should be an Excel workbook (.xlsx): {os.path.basename(tracker)}")
+    try:
+        wb = load_any(tracker, formulas=True)
+    except LoadError as exc:
+        raise TovrError(str(exc)) from None
+    tabs: Dict[str, Any] = {}
+    for title, names in TAB_NAMES.items():
+        for ws in wb.worksheets:
+            if _norm(ws.title) == title.casefold() or _norm(ws.title) in names:
+                tabs[title] = ws
+                break
+    model: Any = next(iter(tabs.values()), None)
+    added = {t: 0 for t in SHEETS}
+    already: List[str] = []
+    notes: List[str] = []
+    for title in SHEETS:
+        mine = [r for r in rows if title in r.sheets]
+        if not mine:
+            continue
+        ws = tabs.get(title)
+        if ws is None:                                   # a day the tracker has no tab for: one in its style
+            ws = wb.create_sheet(title)
+            if model is not None:
+                head, cols = _heading_row(model)
+                for c in range(1, len(HEADINGS) + 2):
+                    src, dst = model.cell(head or 1, c), ws.cell(1, c)
+                    dst.value = src.value
+                    dst._style = copy(src._style)
+                    letter = src.column_letter
+                    if model.column_dimensions[letter].width:
+                        ws.column_dimensions[letter].width = model.column_dimensions[letter].width
+            else:
+                ws.append(list(HEADINGS))
+            ws.freeze_panes = "A2"
+            tabs[title] = ws
+        head, cols = _heading_row(ws)
+        if not head:
+            raise TovrError(f"The tracker's {ws.title} tab has no TID heading in its first five rows, so the "
+                            "changes could not be added to it.")
+        last = max(_last_row(ws, cols["TID"]), head)
+        have: Dict[Tuple[str, str], List[Tuple[int, str]]] = {}
+        for n in range(head + 1, last + 1):
+            tid = _norm(ws.cell(n, cols["TID"]).value)
+            if tid:
+                key = (tid, _norm(ws.cell(n, cols["Days run"]).value) if "Days run" in cols else "")
+                have.setdefault(key, []).append((n, _norm(ws.cell(n, cols["Alteration"]).value)
+                                                 if "Alteration" in cols else ""))
+        style_row = last if last > head else 0
+        row = last
+        for r in mine:
+            key = (_norm(r.tid), _norm(r.days))
+            seen = have.get(key, [])
+            if any(alt == _norm(r.alteration) for _n, alt in seen):
+                already.append(f"{r.tid} {r.days} ({ws.title}, row {seen[0][0]})")
+                continue
+            if seen:
+                notes.append(f"{r.tid} {r.days} is on the tracker's {ws.title} tab already (row {seen[0][0]}): "
+                             "this report's change was added below it as well.")
+            row += 1
+            while not _free(ws, row, cols.values()):
+                row += 1
+            for heading, value in zip(HEADINGS, _cells(r) + [None]):
+                col = cols.get(heading)
+                if col is None:
+                    continue
+                cell = ws.cell(row, col)
+                if style_row:
+                    cell._style = copy(ws.cell(style_row, col)._style)
+                cell.value = value
+            added[title] += 1
+    save_workbook(wb, out, trim="")
+    return Added(out, added, already, notes)
+
+
+# ------------------------------------------------------------------------------------------------------ the run
+def default_stem(report: str, tracker: str = "") -> str:
+    if tracker:
+        return f"{os.path.splitext(os.path.basename(tracker))[0]} - updated"
     return f"{os.path.splitext(os.path.basename(report))[0]} - TOVR"
 
 
 def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log = lambda _m: None,
-        progress: Progress = lambda _f, _m: None) -> Result:
-    """Make a TOVR sheet from Attune's changes report (and the plan's VPT, for more detail)."""
+        progress: Progress = lambda _f, _m: None, tracker: str = "", merge: bool = False) -> Result:
+    """Make a TOVR sheet from Attune's changes report (and the plan's VPT, for more detail and to check every one of
+    its trains has an entry), or add the changes to a copy of an existing tracker. `merge`: trains with the same
+    change at a standard interval on one row."""
     from rstools import naming
     from rstools.fsutil import output_folder, save_output, unique_stem
     progress(0.05, "Reading the changes report...")
@@ -520,23 +765,48 @@ def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log 
         except PrintError as exc:
             raise TovrError(str(exc)) from None
         log(f"Read {plural(sum(len(v) for v in plan.plan.trains.values()), 'train')} from {os.path.basename(vpt)}")
-    progress(0.7, "Writing the TOVR...")
+    progress(0.7, "Writing the changes...")
     warnings: List[str] = []
     rows = rows_of(entries, plan, warnings)
+    if merge:
+        before = len(rows)
+        rows = merge_hours(rows)
+        if before != len(rows):
+            log(f"Standard-hour changes merged: {plural(before, 'row')} became {plural(len(rows), 'row')}.")
     for w in warnings:
         log("WARNING: " + w)
+    checked = coverage(rows, plan, entries) if plan is not None else []
+    for line in checked:
+        log(("WARNING: " if line.startswith("No entry") else "VPT check: ") + line)
     folder = output_folder(out_dir)
-    stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(report)))
+    stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(report, tracker)))
     out = os.path.join(folder, stem + ".xlsx")
-    save_output(lambda: write(rows, out), out, TovrError)
-    log(f"Saved: {out}")
     tabs = {t: sum(t in r.sheets for r in rows) for t in SHEETS}
     kinds = nonzero([(sum(r.alteration.startswith("Day split") for r in rows), lambda n: "day split" + "s" * (n != 1)),
+                     (sum(r.until is not None for r in rows), lambda n: "standard-hour row" + "s" * (n != 1)),
                      (sum(r.alteration in ("Additional",) or r.alteration.startswith("Replaces") for r in rows),
                       "additional"),
                      (sum(r.alteration.startswith("Cancelled") for r in rows), "cancelled")])
-    summary = (f"{plural(len(rows), 'train')} on the TOVR ("
-               + ", ".join(f"{n} {t}" for t, n in tabs.items() if n) + ")" + (f": {kinds}" if kinds else "") + ".")
-    if warnings:
+    if tracker:
+        got: List[Added] = []
+        save_output(lambda: got.append(add_to_tracker(tracker, rows, out)), out, TovrError)
+        a = got[0]
+        for line in a.notes:
+            log("NOTE: " + line)
+        for line in a.already:
+            log("Already on the tracker, not added again: " + line)
+        summary = (f"{plural(sum(a.added.values()), 'row')} added to the tracker ("
+                   + ", ".join(f"{n} {t}" for t, n in a.added.items() if n) + ")"
+                   + (f": {kinds}" if kinds else "") + ". Nothing already on it was changed or removed.")
+        if a.already:
+            summary += f" {plural(len(a.already), 'row')} {'was' if len(a.already) == 1 else 'were'} on it already."
+    else:
+        save_output(lambda: write(rows, out), out, TovrError)
+        summary = (f"{plural(len(rows), 'row')} on the TOVR ("
+                   + ", ".join(f"{n} {t}" for t, n in tabs.items() if n) + ")" + (f": {kinds}" if kinds else "") + ".")
+    log(f"Saved: {out}")
+    if checked:
+        summary += " " + " ".join(line for line in checked if not line.startswith("No entry"))
+    elif warnings:
         summary += f" {plural(len(warnings), 'train')} not found in the VPT."
-    return Result(out, summary, rows, warnings)
+    return Result(out, summary, rows, warnings, checked)

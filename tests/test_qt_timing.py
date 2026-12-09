@@ -181,6 +181,18 @@ def test_the_tovr_sheet_is_the_same_as_its_engine_gives(tab, qtbot, tmp_path):
     run_tovr(pdf, vpt, direct_out, output_stem(""))
     assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
     assert "5D40XX FSX 23.02 is not in the VPT" in tab.log.toPlainText()
+    # added to a tracker, standard-hour changes merged
+    tracker = tt._tracker(tmp_path / "in" / "tracker.xlsx")
+    qt2, direct2 = str(tmp_path / "qt2"), str(tmp_path / "direct2")
+    os.makedirs(qt2)
+    os.makedirs(direct2)
+    tab.take_files([tracker])
+    tab.tv_merge.setChecked(True)
+    assert tab.tv_boxes["tracker"].text() == tracker and tab.out_name.placeholderText() == "tracker - updated"
+    tab.out_dir.setText(qt2)
+    _run(tab, qtbot)
+    run_tovr(pdf, vpt, direct2, output_stem(""), tracker=tracker, merge=True)
+    assert _outputs(qt2) == _outputs(direct2) and _outputs(qt2)
 
 
 def test_a_run_needs_its_files(tab):

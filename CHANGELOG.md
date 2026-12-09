@@ -131,6 +131,10 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.19** - 377/1s shown as the 377/4s they are diagrammed as
+* **Fleet data**: GTR doesn't diagram its 377/1s as a fleet of their own, so the 377/1 row added in 4.35.16 is taken out again, and a fleet list still holding it as the app shipped it loses it. A row you edited is kept.
+* **Capacity report**: a 377/1 in GTR's loading counts or in the PTAC archive is read as a 377/4, so it shows as the planned fleet, not as another one. A 377/1 has a 377/4's seats and standing room, so no figure changes.
+
 **4.35.18** - Running against the plan, from HSP
 * **Check running against the plan**: a new Timing Tools task (under *Timetable checks*; `running` on the command line). For two stations, a span of booked departure times and up to a year of past days, it shows how the trains really ran against their booked times. *Running by Train* gives each train's arrivals on time, up to 5 minutes late and more than 5 minutes late, its average and most minutes late, and the runs with no arrival recorded. *Time Lost Between Stations* gives each stretch between calling stations, in line order, with its booked and average actual running time and the minutes gained or lost, so running times that are too tight in the plan stand out. *Dwells* does the same for the time stood at stations, and *Delay Reasons* counts Darwin's delay codes.
 * The times come from Historical Service Performance (HSP) on the Rail Data Marketplace, with your own free key: subscribe to HSP at raildata.org.uk and paste its Consumer key into the new *HSP key* box in Settings > Live data. The key is kept protected for your Windows login, and *Forget the account* removes it too. The data may be shared, but not resold as it is; the report's Notes say where it came from.

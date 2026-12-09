@@ -1141,8 +1141,24 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• With the VPT: a retime with no stop after it is worded by the arrival it moves (Retimed arrival '
              'at Victoria), the two parts of a split are compared stop by stop (a platform or calls that '
              'differ), and a train the report has but the VPT does not is listed in the log: the VPT may be '
-             'from another plan. Command line:'),
-            (' TrainPlanningTools.exe tovr --report "ATTune Changes.pdf" --vpt "Dec 26 SNGX VPT.vpt" --out '
+             'from another plan.'),
+            ("• Every train in the VPT has an entry: export the bid's trains from Attune as a VPT and the log "
+             'says, term by term, why its count of trains and the count of rows differ (a day split puts two of '
+             "the VPT's trains on one row, a cancelled train is on the sheet but not in the VPT, a merged row "
+             'holds several), and lists each train in the VPT that has no entry. A VPT of the whole plan is '
+             'noticed and not listed train by train.'),
+            ('• Add to tracker: choose an existing tracker (.xlsx) and the rows are added below the ones on each '
+             "day's tab, in the tracker's own columns and formatting. Nothing on it is changed, moved or removed, "
+             'and it is saved as a copy ([tracker name] - updated), so the tracker itself is not touched. A row '
+             'the tracker already has word for word is not added twice; a train it has with another change is '
+             'added and noted in the log.'),
+            ('• Merge trains with the same change at a standard interval into one row: trains with the same change, '
+             'days and route every 15, 20 or 30 minutes, hourly or two-hourly (three or more) become one row, its '
+             'TID and Time the first and last (1W15BS-1W41BS, 09.09-15.39) and its alteration the change, the '
+             'interval and every TID (Victoria platform 13F. Every 30 minutes, 14 trains: 1W15BS, 1W17BS...). '
+             'Command line:'),
+            (' TrainPlanningTools.exe tovr --report "ATTune Changes.pdf" --vpt "Dec 26 SNGX VPT.vpt" --tracker '
+             '"May 26 SNGX TOVR3 tracker.xlsx" --merge-hours --out '
              '"C:\\Planning" --name "SNGX TOVR 5"'),
         ]),
         ('Check running against the plan', [

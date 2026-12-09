@@ -41,7 +41,7 @@ Command-line use:
     TrainPlanningTools.exe workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...]
     TrainPlanningTools.exe other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...]
     TrainPlanningTools.exe associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out DIR] [--name NAME]
-    TrainPlanningTools.exe tovr --report CHANGES.pdf [--vpt PLAN.vpt] [--out DIR] [--name NAME]
+    TrainPlanningTools.exe tovr --report CHANGES.pdf [--vpt PLAN.vpt] [--tracker TRACKER.xlsx] [--merge-hours]
     TrainPlanningTools.exe running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27
                            [--days weekday|saturday|sunday] [--operators GX,SN]   (past running, from HSP)
     TrainPlanningTools.exe live-learn --hours HOURS [--no-record]       (learn Live's signalling data)
@@ -993,11 +993,17 @@ def tovr_cli(argv):
                              "alteration in the planners' words) from Attune's changes report printed to PDF. A "
                              "train split by its days is one row")
     ap.add_argument("--report", required=True, help="Attune's changes report, printed to PDF")
-    ap.add_argument("--vpt", default="", help="the same plan's Attune VPT export, for more detail (optional)")
+    ap.add_argument("--vpt", default="", help="the same plan's Attune VPT export (optional): more detail, and every "
+                                              "train in it checked for an entry")
+    ap.add_argument("--tracker", default="", help="a tracker (.xlsx) to add the changes to (optional): saved as a "
+                                                  "copy with the rows added; nothing on it is changed or removed")
+    ap.add_argument("--merge-hours", action="store_true", help="put trains with the same change at a standard "
+                                                               "interval (three or more) on one row")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))
-    for flag, path, ends in (("--report", a.report, (".pdf",)), ("--vpt", a.vpt, (".vpt",))):
+    for flag, path, ends in (("--report", a.report, (".pdf",)), ("--vpt", a.vpt, (".vpt",)),
+                             ("--tracker", a.tracker, (".xlsx",))):
         if not path:
             continue
         if not os.path.isfile(path):
@@ -1006,7 +1012,7 @@ def tovr_cli(argv):
             ap.error(f"{flag} takes {' or '.join(ends)} files, not {os.path.basename(path)}")
     from rstools.timetable.tovr import TovrError, run
     try:
-        res = run(a.report, a.vpt, a.out, a.name, log=print)
+        res = run(a.report, a.vpt, a.out, a.name, log=print, tracker=a.tracker, merge=a.merge_hours)
     except TovrError as exc:
         _fail(exc)
     print(res.summary)
