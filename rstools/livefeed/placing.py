@@ -308,9 +308,12 @@ class Apart:
         """The helper has done its first placing (one that failed is logged, and the helper started again at the
         next warm_up, up to FAILS_MOST times)."""
         first = self._first
-        if self.gave_up or first is None or not first.done():
+        if self.gave_up or self._closed or first is None or not first.done():
             return False
-        error = first.exception()
+        try:
+            error = first.exception()
+        except BaseException as exc:     # noqa: BLE001 - (cancelled as the helper ended)
+            error = exc
         if error is None:
             return True
         from rstools import errorlog
@@ -326,8 +329,8 @@ class Apart:
     def warm_up(self, job: Job) -> None:
         """The helper started with this Job, in a thread of its own (starting a process takes seconds; nothing
         waits for it: the trains are placed here meanwhile)."""
-        if self.gave_up or self._warming:
-            return
+        if self.gave_up or self._warming or self._closed:
+            return                                       # (closed: Live is off, or the window going)
         self._warming = True
 
         def start() -> None:
@@ -346,10 +349,14 @@ class Apart:
 
     def place(self, job: Job) -> Placed:
         """The Job done in the helper (on a helper thread of the window: it waits). Raises OSError on a failure."""
-        from concurrent.futures.process import BrokenProcessPool
+        pool = self._pool
+        if self._closed or pool is None:
+            raise OSError("Live's helper process has ended")
         try:
-            return self._pool.submit(step, job).result(timeout=TIMEOUT)
-        except (BrokenProcessPool, TimeoutError, RuntimeError) as exc:
+            return pool.submit(step, job).result(timeout=TIMEOUT)
+        except BaseException as exc:     # noqa: BLE001 - any failure: what the helper was told is not known now,
+            if self._closed:             # so a new one is told everything (a closed one stays closed)
+                raise OSError("Live's helper process has ended") from exc
             self._failed()
             raise OSError(f"Live's trains could not be placed in their helper process: {exc!r}") from exc
 
@@ -358,12 +365,11 @@ class Apart:
         self.close()
         self._first = None
         self._warming = False
-        self._closed = False
         self.session = next(_SESSIONS)                   # (a new helper is told everything again)
         self._net_src = self._bad = self._ref = self._plans = None
 
     def close(self) -> None:
-        """The helper ended (Live off); a start still under way ends it too."""
+        """The helper ended (Live off; for good: Live on again makes a new Apart). A start under way ends too."""
         self._closed = True
         pool, self._pool = self._pool, None
         if pool is not None:
@@ -374,9 +380,9 @@ class Apart:
 def rebuilt(placed: Placed, trains: list, plans: Dict[str, Any]) -> list:
     """The window's LiveSpots from a helper's answer (each train its timetable as run, as onmap.placed gives)."""
     from rstools.livefeed import onmap
-    for i, uid in placed.uids:
-        if i < len(trains) and not trains[i].uid:
-            trains[i].uid = uid
+    for i, uid in placed.uids:                           # (matched by headcode there, as Placing.matched_up
+        if i < len(trains) and trains[i].uid != uid and (not trains[i].uid or trains[i].uid not in plans):
+            trains[i].uid = uid                          # does here: a UID the timetables do not have is replaced)
     out = []
     for i, x, y, planned, heading, speed in placed.spots:
         if i >= len(trains):

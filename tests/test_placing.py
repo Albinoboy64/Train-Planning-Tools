@@ -98,3 +98,24 @@ def test_a_failed_helper_is_told_everything_again_then_given_up():
     assert again.net is not None and again.plans is not None and not apart.gave_up
     apart._failed()
     assert apart.gave_up and not apart.ready()
+
+
+def test_a_closed_helper_stays_closed():
+    """Live off ends the helper for good: a placing thread still running can neither start it again nor use it."""
+    net, plan, trains = _world()
+    apart = placing.Apart()
+    apart.close()
+    apart.warm_up(apart.job(net, trains, 0.0, {"A1": plan}, None, set()))
+    assert not apart.warming and apart._pool is None and not apart.ready()
+    with pytest.raises(OSError):
+        apart.place(apart.job(net, trains, 0.0, {"A1": plan}, None, set()))
+    assert apart.fails == 0                                          # (not counted as a failure)
+
+
+def test_a_timetable_matched_in_the_helper_is_the_trains_here_too():
+    net, plan, trains = _world()
+    (tr,) = trains
+    tr.uid = "VSTP1"                                                 # (a UID the timetables do not have)
+    got = placing.Placed([(0, 1.0, 0.0, None, None, 0.0)], [(0, "A1")], None)
+    (spot,) = placing.rebuilt(got, [tr], {"A1": plan})
+    assert tr.uid == "A1" and spot.plan is not None

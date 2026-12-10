@@ -1067,8 +1067,12 @@ class NetworkView(QWidget):
         span = now - self._live_came if self._live_came else 0.0
         self._live_came = now if found else 0.0
         if span > 0.0:
-            self._live_every = span if not self._live_every else 0.7 * self._live_every + 0.3 * span
-            span = max(span, GLIDE_SLACK * self._live_every)
+            if not self._live_every:
+                self._live_every = span
+            else:                                        # (a pause, the map dragged or the helper restarted, is
+                share = 0.3 if span <= 3.0 * self._live_every else 0.05     # not the pace: it counts for little)
+                self._live_every = (1.0 - share) * self._live_every + share * span
+            span = max(min(span, 3.0 * self._live_every), GLIDE_SLACK * self._live_every)
         self.live = list(found)
         self._glide_from = []
         k, w, h = max(self.map.scale_, 1e-9), self.map.width(), self.map.height()

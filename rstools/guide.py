@@ -1898,7 +1898,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "given a new headcode keeps its timetable. Trains are markers with a point showing the way they "
             "go: green on time, "
             "amber up to 5 minutes late, red later, blue early (Show > Colour the trains by operator (not lateness), "
-            "for the operators' colours). They grow as you zoom in; Show > Larger trains makes them bigger still, "
+            "for the operators' colours); the key under the map says which is which. They grow as you zoom in; "
+            "Show > Larger trains makes them bigger still, "
             "on the track diagram pages too. A train's card and panel say what Network Rail's timetable books it "
             "as (its class and the speed it is timed at); the open feeds do not say which units work it.",
             "• Platforms and lines: a train stands at the platform its timetable books and runs on its booked line "

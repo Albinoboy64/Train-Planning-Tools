@@ -158,11 +158,8 @@ class LiveFeed(QObject):
         apart = self.apart
         mirrored = ref is None or bool(getattr(ref, "files", ()))   # (the helper reads the same files)
         if mirrored and not apart.gave_up:
-            if apart.ready():
-                if self.placing.positioner is not None:  # (placed here until now: what it found let go)
-                    from rstools.livefeed.placing import Placing
-                    self.placing = Placing()
-                try:
+            if apart.ready():                            # (what was placed here is kept: the signals' berth
+                try:                                     # places are drawn from it, and it is the fallback)
                     placed = apart.place(apart.job(net, trains, t, plans, ref, bad, sig))
                     return placing.rebuilt(placed, trains, plans), placed.marks
                 except OSError as exc:
