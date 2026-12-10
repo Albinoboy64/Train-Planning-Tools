@@ -104,6 +104,8 @@ class Options:
     trackmap_vpt: str = ""           # ... a VPT of the same timetable, for its trains' running lines (optional)
     trackmap_vpt_by_hand: bool = False   # ... chosen by hand (else the VPT beside the XML, found by itself)
     trackmap_side: bool = True       # ... its side panel (Trains, List) shown
+    trackmap_hidden_operators: List[str] = field(default_factory=list)   # ... operators whose trains are hidden
+    #                                          (the key's tick boxes; rstools.trackmap.operators keys)
     network_plans: List[str] = field(default_factory=list)   # ... more Attune XMLs of GTR shown on the network
     check_updates: bool = True       # look for a newer release on GitHub when the app starts
     check_data_updates: bool = True  # ... and for newer reference lists (Help > Data updates, about once a day)
@@ -187,6 +189,9 @@ class Options:
                 o.trackmap_vpt_by_hand = False
             if not isinstance(o.trackmap_side, bool):
                 o.trackmap_side = True
+            if not isinstance(o.trackmap_hidden_operators, list):
+                o.trackmap_hidden_operators = []
+            o.trackmap_hidden_operators = [k for k in o.trackmap_hidden_operators if isinstance(k, str)][:200]
             o.network_plans = [p for p in o.network_plans if isinstance(p, str)][:12] \
                 if isinstance(o.network_plans, list) else []
             if not isinstance(o.live_window_state, str):

@@ -120,8 +120,10 @@ def with_vpt_lines(trains: List[Route], vpt: str, day: int) -> Tuple[Optional[Tu
 
 
 def operators_in(routes: Sequence[Route]) -> List[str]:
-    """The operator codes of the routes, in the order first met (for the legend)."""
-    return list(dict.fromkeys(r.operator for r in routes if r.operator))
+    """The keys of the routes' operators (rstools.trackmap.operators.route_key: a freight company by its service
+    code), in the order first met (for the key under the map)."""
+    from .operators import route_key
+    return list(dict.fromkeys(route_key(r) for r in routes if r.operator))
 
 
 def vpt_beside(xml_path: str) -> str:

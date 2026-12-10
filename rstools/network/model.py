@@ -1404,8 +1404,8 @@ def merged(*groups: Sequence) -> List:
 def colour_of(route, default: str, others: Optional[Dict[str, str]] = None) -> str:
     """A train's colour: GTR's brands by unit (Southern, Gatwick Express, Thameslink, Great Northern), another
     operator's its own (as the track map's legend gives it), else grey."""
-    from rstools.trackmap.operators import colour, route_operator
+    from rstools.trackmap.operators import colour, route_key, route_operator
     op = getattr(route, "operator", "")
     if op:
-        return (others or {}).get(op, "#8A8A8A")
+        return (others or {}).get(route_key(route), "#8A8A8A")
     return colour(route_operator(route.fleets, route.units, route.headcode), default)

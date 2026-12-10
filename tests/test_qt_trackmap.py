@@ -1806,3 +1806,112 @@ def test_the_loading_bar_says_what_is_still_being_got_ready(page, qtbot, world, 
     for _ in range(W.LOAD_GRACE):
         page._network_loading()
     assert page.loading.isHidden() and not page._load_timer.isActive()
+
+
+def test_the_key_has_a_tick_box_for_each_operator_that_shows_or_hides_its_trains(page, qtbot, world):
+    """The key under the map: a tick box for each operator with trains on the map (the plan's GTR brands first, then the
+    other operators, a freight company named from its service code); unticking one hides its trains on the page and
+    the network, and is remembered; right-click for only one; Show all brings every one back."""
+    from types import SimpleNamespace as NS
+
+    from rstools import trackmap
+    from rstools.livefeed import schedule
+    from rstools.trackmap import operators as ops
+    _shown(page, qtbot, world)
+    key = page.key
+    assert [b.text() for b in key.ticks.values()] == ["Southern", "Gatwick Express"]    # (only the plan's brands)
+    assert all(not b.icon().isNull() for b in key.ticks.values())            # (in the trains' colours)
+    today = schedule.today()
+    here = page._routes[0].points[0].loc
+    schedule.save_day([schedule.Plan("Y1", "6M23", "ZZ", calls=[
+        schedule.Call(here, None, 3 * 3600, None), schedule.Call("ZZZZZZ", 3 * 3600 + 600, None, None)],
+        service="51464580")], today)                                       # (GB Railfreight's service code)
+    page._fill_others_menu()
+    next(a for a in page.others_menu.actions() if a.text().startswith("Use Network Rail's timetable")).trigger()
+    qtbot.waitUntil(lambda: "GB Railfreight" in key.ticks, timeout=30000)
+    assert key.ticks["GB Railfreight"].text() == "GB Railfreight"
+    page._draw_units()
+    brands = {ops.brand_key(trackmap.style.operator_of(tr.stands[0], page._ops)) for tr in page.scene.trains}
+    gone = sorted(brands)[0]
+    key.ticks[gone].setChecked(False)
+    assert page.window_.opts.trackmap_hidden_operators == [gone] and key.all_button.isVisibleTo(page)
+    assert all(ops.brand_key(trackmap.style.operator_of(tr.stands[0], page._ops)) != gone
+               for tr in page.scene.trains)
+    page.network_button.setChecked(True)
+    net = page.network
+    assert net.hidden_ops == {gone} and net.spots is not None
+    assert all(ops.route_key(net.net.routes[s.index]) != gone for s in net.spots)
+    spots = [NS(plan=NS(operator="SN", service="")), NS(plan=NS(operator="ZZ", service="51464580")), NS(plan=None)]
+    page._ops_hidden({"GB Railfreight"})
+    assert [s.plan and s.plan.operator for s in page._without_hidden(spots)] == ["SN", None]
+    menu = key.menu_for("GB Railfreight")
+    assert [a.text() for a in menu.actions()] == ["Show only GB Railfreight", "Show all"]
+    menu.actions()[0].trigger()
+    assert set(page._hidden_ops) == set(key.ticks) - {"GB Railfreight"}
+    assert not any(b.isChecked() for k, b in key.ticks.items() if k != "GB Railfreight")
+    key.all_button.click()
+    assert not page._hidden_ops and not page.window_.opts.trackmap_hidden_operators and not net.hidden_ops
+    assert all(b.isChecked() for b in key.ticks.values()) and not key.all_button.isVisibleTo(page)
+    page.network_button.setChecked(False)
+
+
+def test_the_loading_bar_names_everything_still_loading_after_what_it_shows(page, qtbot, world, monkeypatch):
+    """Several things loading at once: the bar shows the first and names the rest; each goes from the list as it
+    is done. Other operators' trains, the page as drawn, Section 4, today's timetable and the network's details
+    each have their place on it."""
+    page._loading_set("xml", "Reading plan", 0.5)
+    page._loading_set("others", "Reading other operators' trains")
+    page._loading_set("timetable", "Reading today's timetable")
+    assert page.loading.words.text() == ("Reading plan. Still loading: other operators' trains, today's timetable")
+    page._loading_end("xml")
+    assert page.loading.words.text() == "Reading other operators' trains. Still loading: today's timetable"
+    page._loading_end("others")
+    page.feed = type("Feed", (), {"on": True})()
+    page._live_state("Timetable read: 3 trains today across Great Britain.")
+    assert page.loading.isHidden()
+    page.feed = None
+    page._live_state("Reading today's timetable...")                    # (Live off: nothing)
+    assert page.loading.isHidden()
+    page.network_button.setChecked(True)
+    net = page.network
+    qtbot.waitUntil(lambda: not net.busy(), timeout=30000)
+    net._detail_making = True
+    assert "detail" in net.busy()
+    page._net_seen = set()
+    page._network_loading()
+    assert page.loading.words.text().startswith("Sorting the signals, points and platforms")
+    net._detail_making = False
+    page.network_button.setChecked(False)
+
+
+def test_the_key_keeps_to_two_lines_and_puts_the_other_operators_in_its_menu(qtbot):
+    """Every operator in Great Britain in the key: two lines of tick boxes, the rest under 'N more', in groups,
+    ticked or unticked there; Show all comes when any is hidden."""
+    from rstools.trackmap import operators as ops
+    from tpt_qt.trackmap.opkey import OperatorKey
+    qt_app.make_app()
+    key = OperatorKey()
+    qtbot.addWidget(key)
+    key.resize(900, 200)
+    key.show()
+    said = []
+    key.changed.connect(said.append)
+    keys = ops.key_order(list(ops.NATIONAL))
+    key.set_items([(k, ops.key_name(k), ops.NATIONAL[k][1]) for k in keys], [])
+    shown = [k for k, b in key.ticks.items() if not b.isHidden()]
+    assert shown and key.overflow and set(shown) | set(key.overflow) == set(keys)
+    assert key.more_button.isVisibleTo(key) and key.more_button.text() == f"{len(key.overflow)} more"
+    assert not key.all_button.isVisibleTo(key)
+    assert key.heightForWidth(900) <= 3 * key.ticks[shown[0]].sizeHint().height()
+    key._fill_more()
+    acts = [a for a in key.more_menu.actions() if a.isCheckable()]
+    assert [a.text() for a in acts] == [ops.key_name(k) for k in key.overflow] and all(a.isChecked() for a in acts)
+    sections = [a.text() for a in key.more_menu.actions() if a.isSeparator() and a.text()]
+    assert "Freight" in sections and "Charter and heritage" in sections
+    acts[-1].setChecked(False)
+    assert said[-1] == {key.overflow[-1]} and key.all_button.isVisibleTo(key)
+    key.show_all()
+    assert said[-1] == frozenset() and not key.all_button.isVisibleTo(key)
+    key.set_items([(k, ops.key_name(k), ops.NATIONAL[k][1]) for k in keys[:4]], [])     # (a few: all shown)
+    assert not key.overflow and not key.more_button.isVisibleTo(key)
+    assert all(not b.isHidden() for b in key.ticks.values())

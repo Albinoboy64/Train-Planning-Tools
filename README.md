@@ -218,6 +218,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.47** - Every operator in the key, with a tick box to show or hide its trains
+* **Key under the map**: a tick box for each operator with trains on the map, in its colour. Untick one to hide its trains on the track diagram and the network, in the plan and in Live; right-click one for *Show only* that operator, and *Show all* brings every one back. The choice is remembered. The key has a row of its own under the map and takes at most two lines; any operators that do not fit are under a *More* button at its end.
+* **Every operator in Great Britain** has a name and colour of its own: the other passenger operators, charter and heritage operators (West Coast Railways, Locomotive Services, the steam railways), freight companies, and Network Rail and engineering trains. Network Rail's timetable gives every freight company the same code, so the app now tells them apart by the train's service code (GB Railfreight, DB Cargo, Freightliner, Colas, DRS, Rail Operations Group, Devon and Cornwall Railways and the rest). The built-in train service codes list now carries each code's sector for this; a list of your own from Data updates gets the sectors from the built-in one. Live's train cards name the freight company too.
+* **Loading bar**: it now also shows other operators' trains being read, the page as drawn, a Section 4 check, today's timetable for Live, and the network's signals, points, platforms and layers. When several things are loading, it names what else is still to come.
+* The key lists only the GTR brands the plan has trains for.
+
 **4.35.46** - Live trains that keep to the rules of the railway, and fixes from a full check
 * **Fixed**: an *Unexpected error: list index out of range* box when Show was changed (for example to see temporary speed restrictions) with Live trains drawn on a track diagram page.
 * **Smooth movement (Show > Move smoothly between reports)**: trains now keep to the line speed, brake in good time for the signal ahead, and are never drawn on top of one another. Each rule was measured over a minute of 8 December's real train describer messages across Great Britain, and kept only where it helped. Trains drawn over the line speed fell from 3.1% of the time to 0.5%; braking harder than a train can fell from 5.7% to 3.6%; trains that raced up and then stood fell by half; and trains drawn on top of another fell from 24% of those sharing a stretch of line to 0.25% (one train reported twice, an old train describer record lingering, is now drawn once). Rules that measured no better were left out. Trains rarely run backwards already, and the few that do are being put right by a newer report. Stopping at booked calls and at signals at danger come from the signalling: a train waits at its berth's signal until the train describer moves it on.
@@ -274,9 +280,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Export and Print**: they could freeze the app for good while Live was on or the map was playing. The map is now pictured without waiting on the graphics thread.
 * **Train panel**: wide enough for each place's name, its arrival and departure times and how late it was (*3 min late*).
 * **Overview corner**: only an outline, not a tint over the whole picture, when most of the page is in view.
-
-**4.35.37** - Stats Packs no longer flagged by Excel as unoptimized
-* **Stats Pack**: Excel's *Check Performance* counts every blank cell that carries formatting, and calls a workbook with very many of them unoptimized. The Stats Pack gave a font and alignment to every blank cell of its lists, mostly in the columns of *Formation Data* and *Diagram Data* that are empty on every row: 420,883 of them in a Stats Pack for the May 27 SNGX diagrams. Blank cells are now left out unless they have a fill or a border, so the same Stats Pack has 2,471 (each a bordered blank) and is 13% smaller (10.1 MB to 8.8 MB). Every value and everything that shows on screen or in print is the same as before.
 
 ## Command line (optional)
 

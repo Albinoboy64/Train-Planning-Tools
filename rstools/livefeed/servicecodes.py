@@ -31,6 +31,8 @@ class Service:
     code: str                           # '24747000'
     description: str                    # 'LONDON - BRIGHTON (SOUTHERN)', as Network Rail writes it
     operator: str = ""                  # the operator's two-letter code ('SN'; 'ZZ' for freight and others)
+    sector: str = ""                    # TRUST's sector code ('54': GB Railfreight), which tells the 'ZZ' companies
+    #                                     apart (rstools.trackmap.operators)
 
 
 def _code(text) -> str:
@@ -62,20 +64,27 @@ def read(path: str) -> Dict[str, Service]:
                     year = 0
                 if code and (code not in found or year >= found[code][0]):
                     found[code] = (year, (el.findtext(NS + "TSCDescription") or "").strip(),
-                                   (el.findtext(NS + "TOCCode") or "").strip())
+                                   (el.findtext(NS + "TOCCode") or "").strip(), _sector(el.findtext(NS + "Sector")))
                 el.clear()
     except (ET.ParseError, EOFError, gzip.BadGzipFile, safexml.UnsafeXMLError) as exc:
         raise OSError(f"{name} could not be read as Network Rail's train service codes list ({exc}).") from None
     if not found:
         raise OSError(f"{name} has no train service codes: choose Network Rail's TSC file "
                       "(CORPUS Train Service Codes, TSCyyyymmdd.xml.gz).")
-    return {k: Service(k, d, op) for k, (_y, d, op) in found.items()}
+    return {k: Service(k, d, op, sec) for k, (_y, d, op, sec) in found.items()}
+
+
+def _sector(text) -> str:
+    """A TRUST sector (up to three digits) as a plain number; anything else is none."""
+    t = str(text or "").strip()
+    return str(int(t)) if t.isascii() and t.isdecimal() and len(t) <= 3 else ""   # (ASCII digits only)
 
 
 def save(codes: Dict[str, Service], out: str = BUILT_IN) -> str:
-    """The list as the app ships it: {code: [description, operator]}, gzipped, in code order (written safely)."""
+    """The list as the app ships it: {code: [description, operator, sector]}, gzipped, in code order (written
+    safely)."""
     from rstools.fsutil import atomic_path
-    data = {k: [codes[k].description, codes[k].operator] for k in sorted(codes)}
+    data = {k: [codes[k].description, codes[k].operator, codes[k].sector] for k in sorted(codes)}
     with atomic_path(out) as tmp:
         with gzip.GzipFile(tmp, "wb", mtime=0) as fh:
             fh.write(json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
@@ -92,8 +101,16 @@ def _load_built_in(path: str = BUILT_IN) -> Dict[str, Service]:
     out: Dict[str, Service] = {}
     for k, v in (data.items() if isinstance(data, dict) else ()):
         if _code(k) and isinstance(v, list) and len(v) >= 2:
-            out[k] = Service(k, str(v[0]), str(v[1]))
+            out[k] = Service(k, str(v[0]), str(v[1]), _sector(v[2]) if len(v) > 2 else "")
     return out
+
+
+def _with_sectors(got: Dict[str, Service]) -> Dict[str, Service]:
+    """A list kept by an older version (no sectors): each code's sector taken from the built-in list."""
+    if not got or any(s.sector for s in got.values()):
+        return got
+    built = _load_built_in()
+    return {k: Service(k, s.description, s.operator, built[k].sector) if k in built else s for k, s in got.items()}
 
 
 _cache: Dict[str, Dict[str, Service]] = {}
@@ -120,7 +137,7 @@ def codes(chosen: Optional[str] = None) -> Dict[str, Service]:
         if not got:
             from rstools import dataupdates
             kept = dataupdates.in_use_path(dataupdates.SERVICE_CODES)
-            got = _load_built_in(kept) if os.path.isfile(kept) else {}
+            got = _with_sectors(_load_built_in(kept)) if os.path.isfile(kept) else {}
         _cache[key] = got or _load_built_in()
     return _cache[key]
 

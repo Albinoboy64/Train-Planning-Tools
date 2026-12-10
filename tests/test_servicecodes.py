@@ -47,7 +47,7 @@ def test_each_codes_latest_year_is_kept(tmp_path):
         item("123", 28, "NOT A CODE", "ZZ"), item("22721000", 5, "TL &amp; BML", "TL")])
     got = sc.read(path)
     assert sorted(got) == ["22721000", "24747000", "51120920"]
-    assert got["24747000"] == sc.Service("24747000", "LONDON - BRIGHTON (SOUTHERN)", "SN")
+    assert got["24747000"] == sc.Service("24747000", "LONDON - BRIGHTON (SOUTHERN)", "SN", "88")
     assert got["22721000"].description == "TL & BML"
     plain = tsc_file(tmp_path / "plain.xml", [item("24747000", 28, "X", "SN")], zipped=False)
     assert sc.read(plain)["24747000"].description == "X"
@@ -124,3 +124,38 @@ def test_live_trains_and_other_operators_are_named_by_their_service(tmp_path):
     routes = otherops.routes_on([cif], 0)
     assert routes and {x.service for x in routes} == {"12345678"}
     assert [t for t, _k in follow.run_card(routes[0], Run(), 0, str)][1] == "Service 12345678"
+
+
+def test_freight_and_engineering_trains_are_told_apart_by_their_service_codes_sector(monkeypatch):
+    """Every freight company runs as 'ZZ' in Network Rail's timetable: its service code's TRUST sector names it.
+    Heritage and charter operators keep their own codes, an unknown 'ZZ' is 'freight and other', and a train with no
+    operator is not known."""
+    from rstools.trackmap import operators as ops
+    found = {"51464580": sc.Service("51464580", "GBRf Construction Materials", "ZZ", "54"),
+             "55000000": sc.Service("55000000", "DBC UK: REDCAR - MARGAM", "ZZ", "5"),
+             "54761000": sc.Service("54761000", "SANDITE", "ZZ", "82"),
+             "11111111": sc.Service("11111111", "A NEW COMPANY", "ZZ", "101")}
+    monkeypatch.setattr(sc, "lookup", lambda code, chosen=None: found.get(code))
+    assert ops.operator_key("ZZ", "51464580") == "GB Railfreight"
+    assert ops.key_name(ops.operator_key("ZZ", "55000000")) == "DB Cargo"
+    assert ops.key_group(ops.operator_key("ZZ", "54761000")) == ops.ENGINEERING
+    assert ops.operator_key("ZZ", "11111111") == ops.operator_key("ZZ") == "ZZ"
+    assert ops.key_group("WR") == ops.key_group("LS") == ops.CHARTER
+    assert ops.operator_key("") == ops.NOT_KNOWN and ops.key_name(ops.NOT_KNOWN) == "Operator not known"
+    assert ops.operator_key("pe") == "GB Railfreight"                      # (GB Railfreight's own code)
+    assert ops.operator_key("My file") == "My file" and ops.key_group("My file") == ops.OTHER
+    assert ops.key_order(["DB Cargo", "SE", "GN", "SN", "NR", "WR", "?"], {"SE": 1}) == [
+        "SN", "GN", "SE", "WR", "DB Cargo", "NR", "?"]
+
+
+def test_every_operator_has_a_name_colour_and_group_and_no_two_share_a_colour():
+    from rstools.trackmap import operators as ops
+    colours = [c for _n, c, _g in ops.NATIONAL.values()]
+    assert len(set(colours)) == len(colours)
+    assert all(g in ops.GROUPS and n and c.startswith("#") for n, c, g in ops.NATIONAL.values())
+    assert set(ops._SECTORS.values()) <= set(ops.NATIONAL) and set(ops._CODE_ALIASES.values()) <= set(ops.NATIONAL)
+
+
+def test_a_list_kept_before_sectors_takes_them_from_the_built_in_one():
+    old = {"51464580": sc.Service("51464580", "GBRf Construction Materials", "ZZ")}
+    assert sc._with_sectors(old)["51464580"].sector == "54"

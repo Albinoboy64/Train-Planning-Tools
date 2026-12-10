@@ -66,7 +66,7 @@ def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
     stop (and OTHER_LINGER seconds at its first and last: what forms it is not known), in its operator's colour
     (`op_colours`, else grey). locate(route, linger): where a train is on the page at the time shown
     (running.Running) or None; on_page(train): its units are drawn at the place."""
-    from .operators import OTHER_GREY, colour, route_operator
+    from .operators import OTHER_GREY, colour, route_key, route_operator
     out: List[tuple] = []
     if cmp is not None:
         for r, ghost, name in ((cmp.a, True, cmp.names[0]), (cmp.b, False, cmp.names[1])):
@@ -94,7 +94,7 @@ def runs(cmp, follow, only: bool, ghosts_drawn: bool, moving: bool, ops: bool,
                 run = locate(r, OTHER_LINGER)
                 if run is None:
                     continue
-                col = (op_colours or {}).get(r.operator, OTHER_GREY) if ops else OTHER_GREY
+                col = (op_colours or {}).get(route_key(r), OTHER_GREY) if ops else OTHER_GREY
                 where = f"to {run.to}" if run.moving else f"at {run.frm}"
                 out.append((run, "other", [f"{r.operator} {r.headcode}", where], col, r))
                 continue

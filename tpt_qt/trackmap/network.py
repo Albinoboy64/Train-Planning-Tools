@@ -89,6 +89,7 @@ class NetworkView(QWidget):
 
     menuWanted = Signal(float, float, object)
     networkMade = Signal()                               # a network made in a helper thread is now shown
+    loadingStarted = Signal()                            # something more is being read for it (busy() says what)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -158,6 +159,8 @@ class NetworkView(QWidget):
         self.operator_colours = True                     # the plan's trains in their operators' colours (Show)
         self.big_trains = False                          # Show > Larger trains
         self.show_moving = True                          # trains between stations, not only standing ones (Show)
+        self.hidden_ops: frozenset = frozenset()         # operators whose trains are hidden (the map's key)
+        self._hidden_idx: Tuple[int, frozenset, set] = (0, frozenset(), set())   # (net, hidden) -> route indices
         self.restrictions: list = []                     # temporary speed restrictions (rstools.livefeed.tsr.Placed)
         self.national: Any = None                        # the day's national timetable (rstools.mapdata.national)
         self.national_on = False                         # ... every route coloured by its busiest hour (Show)
@@ -290,7 +293,8 @@ class NetworkView(QWidget):
 
     def busy(self) -> List[str]:
         """What is still being made for the map, for its progress bar: 'railway' (the network and its trains),
-        'background' (the background map's shapes) and 'booked' (each train's booked tracks)."""
+        'background' (the background map's shapes), 'booked' (each train's booked tracks), 'detail' (the signals,
+        points and platforms shown zoomed in) and 'layers' (an overlay such as line speeds)."""
         out = []
         if self._making():
             out.append("railway")
@@ -298,6 +302,10 @@ class NetworkView(QWidget):
             out.append("background")
         if self._booking:
             out.append("booked")
+        if self._detail_making:
+            out.append("detail")
+        if self._layers_making:
+            out.append("layers")
         return out
 
     def _making(self) -> bool:
@@ -602,6 +610,7 @@ class NetworkView(QWidget):
         if source != "tps" and (source, north) in self._layers:
             return
         self._layers_making.add(source)
+        self.loadingStarted.emit()
 
         def read() -> None:
             from rstools.network import overlays
@@ -621,6 +630,7 @@ class NetworkView(QWidget):
         if self._detail_making:
             return
         self._detail_making = True
+        self.loadingStarted.emit()
         net = self.net
 
         def make() -> None:
@@ -1128,11 +1138,28 @@ class NetworkView(QWidget):
         self._ov_origin = (ox, oy)
         self.corner.set_image(image if net.places else None, k, self.colours)
 
+    def set_hidden(self, hidden) -> None:
+        """The operators whose trains are not drawn (rstools.trackmap.operators keys), from the map's key."""
+        self.hidden_ops = frozenset(hidden)
+        self.set_time(self.t)
+
+    def _hidden_routes(self) -> set:
+        """The routes (net.routes indices) of the operators hidden, worked out once for each network and choice."""
+        from rstools.trackmap.operators import route_key
+        net_id, hidden, got = self._hidden_idx
+        if net_id != id(self.net) or hidden != self.hidden_ops:
+            got = {i for i, r in enumerate(self.net.routes) if route_key(r) in self.hidden_ops}
+            self._hidden_idx = (id(self.net), self.hidden_ops, got)
+        return got
+
     # ------------------------------------------------------------------------------------------- time
     def set_time(self, t: float) -> None:
         """Every train where it is at t (seconds from the day's midnight)."""
         self.t = t
         self.spots = model.trains_at(self.net, t)
+        if self.hidden_ops:                              # (operators ticked off in the key under the map)
+            hidden = self._hidden_routes()
+            self.spots = [s for s in self.spots if s.index not in hidden]
         if self.unit_routes:                             # the unit's train now picked (and kept in view)
             from rstools.mapdata.marks import on_now
             self.picked = on_now(self.net, [i for i in self.unit_routes if i < len(self.net.routes)], t)

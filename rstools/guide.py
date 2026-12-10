@@ -1562,7 +1562,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'the train is on it, moving along with it, and goes on to the next page only when the train '
              'leaves the page. Off, the map moves from one place the train stops at to the next. Operator '
              "colours draws each unit in its GTR operator's colour - Southern green, Gatwick Express red, "
-             'Thameslink pink, Great Northern dark blue (a key is shown beside the Show button) - with its '
+             'Thameslink pink, Great Northern dark blue (the key is shown under the map) - with its '
              'headcode in that colour; a unit longer than its platform or road then has a red edge. The '
              'operator is worked out from the unit type (700 Thameslink, 717 Great Northern, 387/2 Gatwick '
              "Express, 377 and 171 Southern), else the diagram's depot (Brighton, Selhurst, Stewarts Lane: "
@@ -1578,12 +1578,23 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " files carry no unit diagrams the map can use, so they are not drawn standing at a place between"
              ' trains, nor listed beside the map. With Operator colours ticked each operator has a colour of '
              'its own, the same every time, added to the key; otherwise they are grey. Show > Other operators '
-             'hides or shows them (Trains between stations does not hide them).'),
+             'hides or shows them all (Trains between stations does not hide them).'),
             ("With no files added, Use Network Rail's timetable when no files are added (in the same menu) takes "
              "other operators' trains from the day's timetable that Live trains fetches (so Live has to have been "
              "turned on once that day, with a Network Rail data feeds account). It is a real day's timetable, not "
              "the plan's, so its trains are drawn only on the same day of the week, and only those that run "
              "through the places of the plan; GTR's own trains are left out. The choice is remembered."),
+            ("The key under the map has a tick box for each operator with trains on the map, in its colour: GTR's "
+             'four first, then the other passenger operators, charter and heritage operators (West Coast Railways, '
+             'Locomotive Services, the steam railways), freight companies (GB Railfreight, DB Cargo, Freightliner, '
+             "Colas, DRS and the rest, told apart by the train's service code, since Network Rail's timetable "
+             'gives every freight company the same code) and Network Rail and engineering trains. Untick one to '
+             "hide its trains on the track diagram and the network, in the plan and in Live; right-click one for "
+             'Show only that operator. What does not fit on two lines is under the More button at the end, ticked '
+             'or unticked there. Show all brings every one back. The choice is remembered.'),
+            ("While the map is loading something (a plan, a track diagram, other operators' trains, the page as "
+             "drawn, a Section 4 check, today's timetable for Live, or the network's own pieces), the bar beside "
+             'the status line shows how far it has got, and names what else is still to load.'),
             ('Each train has one label, beside it and clear of the other trains and labels (with a line back '
              'to the train when it had to move further away): its headcodes once for the whole formation '
              '(1W86BS > 1W51BS), then its units with their type written once (387/2 BI57+BI58). Click a train '

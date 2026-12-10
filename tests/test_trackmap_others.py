@@ -86,8 +86,9 @@ def test_other_operators_trains_are_drawn_moving_and_at_their_stops_in_their_col
 
 
 def test_each_other_operator_has_its_own_colour_every_time():
-    from rstools.trackmap.operators import COLOURS, OTHER_COLOURS, other_colour, other_colours
-    assert other_colour("SE") == other_colour("se") and other_colour("SE") in OTHER_COLOURS
+    from rstools.trackmap.operators import COLOURS, NATIONAL, OTHER_COLOURS, other_colour, other_colours
+    assert other_colour("SE") == other_colour("se") == NATIONAL["SE"][1]           # (a known operator's own)
+    assert other_colour("MYFILE") == other_colour("myfile") and other_colour("MYFILE") in OTHER_COLOURS
     assert not set(OTHER_COLOURS) & set(COLOURS.values())
     codes = [f"O{i}" for i in range(len(OTHER_COLOURS))]
     got = other_colours(codes)

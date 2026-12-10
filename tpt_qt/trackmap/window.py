@@ -38,11 +38,19 @@ SETTLE_MS = 180                      # a zoom is settled when the wheel has been
 EDGE = 200                          # what lies this many pixels off the screen is drawn too, so a pan shows it
 LOAD_LOOK_MS = 150                  # how often the network's pieces still loading are looked at (only while any is)
 LOAD_GRACE = 8                      # ... and for this many looks after none is (the next may not have started yet)
-LOAD_ORDER = ("xml", "place", "live", "network")     # which loading the bar shows when several are under way
+KEY_EVERY = 5.0                     # seconds between counts of the real trains' operators for the key, in Live
+LOAD_ORDER = ("xml", "place", "others", "original", "possessions", "live", "timetable",   # which loading the bar
+              "network")            # shows when several are under way (the rest are named after it, LOAD_NAMES)
+LOAD_NAMES = {"xml": "the plan", "place": "the track diagram", "others": "other operators' trains",
+              "original": "the page as drawn", "possessions": "Section 4", "live": "Live trains",
+              "timetable": "today's timetable",
+              "network": "the network"}
 NET_STEPS = {"railway": ("Making the network and its trains", 3.0),      # the network's pieces as they load: the
              "background": ("Drawing the background map", 2.0),         # words, and about how long each takes
              "booked": ("Putting the trains on their booked tracks", 4.0),   # (shares of the bar)
-             "national": ("Reading today's national timetable", 2.0)}
+             "national": ("Reading today's national timetable", 2.0),
+             "detail": ("Sorting the signals, points and platforms", 2.0),
+             "layers": ("Reading the map's layer", 1.0)}
 #                                     already in place (not popping in once the map stops)
 _UPKEEP = {"busy": False}            # a track map upkeep job (regenerate, trim, untrim, refresh) is running
 
@@ -86,6 +94,9 @@ class MapPage(QWidget):
         self._routes: List[Any] = []
         self._other_routes: List[Any] = []
         self._other_colours: Dict[str, str] = {}
+        self._live_all: Optional[list] = None            # the real trains last placed (the key may hide some)
+        self._counts_at = 0.0                            # when the key's operators were last counted in Live
+        self._brands: Tuple[Any, Dict[str, int]] = (None, {})   # (the plan's routes, and their GTR brands counted)
         self._choices: List[Any] = []
         self._pages: List[Tuple[Tuple[str, int], str]] = []
         self._graphs: Dict[Any, Any] = {}
@@ -453,9 +464,12 @@ class MapPage(QWidget):
                 self.show_menu.addAction(tick)
                 self.show_ticks[key] = tick
         self.show_button.setMenu(self.show_menu)
-        self.legend = QLabel("")
-        self.legend.setAccessibleName("Operator colours")
-        self.legend.setWordWrap(True)
+        from tpt_qt.trackmap.opkey import OperatorKey
+        self.key = OperatorKey()
+        self.legend = self.key.lead                      # (the colours' words: lateness in Live)
+        self._hidden_ops = frozenset(self.window_.opts.trackmap_hidden_operators)
+        self._key_keys: Tuple[frozenset, list] = (frozenset(), [])   # (the operators in the key, in its order)
+        self.key.changed.connect(self._ops_hidden)
         # the map, the minimap and the side panel
         split = QSplitter(Qt.Orientation.Horizontal)
         holder = QFrame()
@@ -555,8 +569,8 @@ class MapPage(QWidget):
         for w in (self.follow_box, self.follow_button, self.stop_button):
             more.addWidget(w)
         more.addWidget(self.follow_label, 1)
-        more.addWidget(self.legend, 1)                   # (room to stay on one line; in Live, where following is
-        #  put away, it takes that room and the buttons keep their size)
+        more.addStretch(1)                               # (in Live, where following is put away, the buttons keep
+        #  their size at the right)
         more.addWidget(self.show_button)
         self.export_button = QPushButton("Export...")
         self.export_button.clicked.connect(self.export)
@@ -585,6 +599,7 @@ class MapPage(QWidget):
                 tb.setAccessibleName("Find")
         self._button_icons()
         bl.addLayout(more)
+        bl.addWidget(self.key)                           # (a row of its own, at most opkey.MAX_LINES lines)
         lay.addWidget(bar)
         for keys, fn in (("Left", lambda: self.step(-1)), ("Right", lambda: self.step(1)), ("Space", self.toggle_play),
                          ("+", lambda: self._zoom_key(1.25)), ("=", lambda: self._zoom_key(1.25)),
@@ -708,6 +723,7 @@ class MapPage(QWidget):
         _r, places, trains, day, matched, note, then_show = value
         self._routes, self._vpt_matched = trains, matched
         self._pages_for = {}
+        self._legend()
         if day != self._plans_day:                     # another day: the plans' trains of that day, read again
             self._plan_routes, self._plans_day = [], -1
         if self.network_shown():
@@ -1037,6 +1053,13 @@ class MapPage(QWidget):
             self._live_boxes = []
             return
         sc = self.scene = view.at(self.t)
+        if self._hidden_ops:                             # (operators ticked off in the key: their units not drawn)
+            from rstools.trackmap.operators import brand_key
+            shown = [tr for tr in sc.trains
+                     if brand_key(style.operator_of(tr.stands[0], self._ops)) not in self._hidden_ops]
+            if len(shown) != len(sc.trains):
+                ids = {id(s) for tr in shown for s in tr.stands}
+                sc.trains, sc.units = shown, [u for u in sc.units if id(u.stand) in ids]
         key = self._pick_key
         self.picked = next((i for i, tr in enumerate(sc.trains)
                             if key is not None and (tr.stands[0].unit, tr.stands[0].start) == key), None)
@@ -1622,6 +1645,9 @@ class MapPage(QWidget):
             self.loading.end()
             return
         words, done = self._loads[key]
+        more = [LOAD_NAMES[k] for k in LOAD_ORDER if k in self._loads and k != key]
+        if more:                                         # (what else is still loading, after it)
+            words += f". Still loading: {', '.join(more)}"
         self.loading.show_step(words, done)
 
     def _network_loading(self) -> None:
@@ -1752,6 +1778,8 @@ class MapPage(QWidget):
             if self.network is None:
                 from tpt_qt.trackmap.network import NetworkView
                 self.network = NetworkView(self)
+                self.network.hidden_ops = self._hidden_ops
+                self.network.loadingStarted.connect(self._network_loading)
                 self.network.is_playing = lambda: self.playing
                 self.network.quick.frameSwapped.connect(self._swapped, Qt.ConnectionType.QueuedConnection)
                 self.network.menuWanted.connect(self._network_menu)
@@ -1802,6 +1830,7 @@ class MapPage(QWidget):
         the plan's trains faint under the real ones, which move as the feed tells of them; off, back to the plan."""
         if not on:
             self._loading_end("live")
+            self._loading_end("timetable")
             self._live_layout(False)
             said = self._live_refused or "Live trains is off: the plan's trains are shown."
             self._live_refused = ""
@@ -1827,6 +1856,8 @@ class MapPage(QWidget):
                         net.close_panel()                # (a real train's journey or today's punctuality)
                     net.live_picked = None
                     net.set_live([])
+                self._live_all = None
+                self._legend()
                 self._draw_units()
                 self.status.setText(said)
             return
@@ -1888,6 +1919,10 @@ class MapPage(QWidget):
             return
         if text == "Connected":
             self._loading_end("live")
+        elif text.startswith(("Fetching Network Rail's timetable", "Reading today's")):
+            self._loading_set("timetable", text.rstrip("."))   # (today's timetable, read while the trains come)
+        elif text.startswith(("Timetable read", "Network Rail's timetable could not")):
+            self._loading_end("timetable")
         elif "live" in self._loads:
             self._loading_set("live", text.split(";")[0])
         self.status.setText(f"Live trains: {text}")
@@ -1940,7 +1975,10 @@ class MapPage(QWidget):
             return
         if spots is not None and net is not None and net.net is plan_net and self.feed is not None and self.feed.on:
             net.live_glide = self.show_ticks["livesmooth"].isChecked()
-            net.set_live(spots)
+            self._live_all = spots
+            net.set_live(self._without_hidden(spots))
+            if self._operator_keys_changed():
+                self._legend()
             if marks is not None:
                 net.set_signalling(marks)
 
@@ -2114,7 +2152,12 @@ class MapPage(QWidget):
         if not index or plates is None:
             return []
         out = []
+        hidden, plans = self._hidden_ops, feed.plans or {}
+        if hidden:
+            from rstools.trackmap.operators import live_key
         for tr in feed.trains():
+            if hidden and live_key(plans.get(tr.uid) if tr.uid else None) in hidden:
+                continue                                 # (its operator ticked off in the key)
             sign = berth_signal(index, tr.area, tr.berth, plates)
             if sign is not None:
                 out.append((sign, tr))
@@ -2832,7 +2875,8 @@ class MapPage(QWidget):
         if not os.path.isfile(xml):
             self.status.setText("Choose the Attune XML first: its trains are checked against Section 4.")
             return
-        self.status.setText("Checking the trains against Section 4...")
+        self.status.setText("")                         # (said on the loading bar)
+        self._loading_set("possessions", "Checking the trains against Section 4")
         vpt = self._vpt
 
         def work() -> None:
@@ -2845,6 +2889,7 @@ class MapPage(QWidget):
         workers.start(work)
 
     def _possessions_in(self, value, error: str) -> None:
+        self._loading_end("possessions")
         net = self.network
         if error or value is None or net is None:
             self.status.setText("Section 4 could not be checked: " + (error.splitlines() or ["failed"])[0])
@@ -2933,9 +2978,15 @@ class MapPage(QWidget):
                 self.q.put(("backdrop", (key, got), ""))
             except (OSError, ValueError, ReaderCrashed) as exc:
                 self.q.put(("backdrop", None, str(exc)))
+            except Exception as exc:          # noqa: BLE001 - said on the status line, and in the error log
+                from rstools import errorlog
+                errorlog.note_once("The page as drawn could not be shown", exc)
+                self.q.put(("backdrop", None, errorlog.describe(exc)))
+        self._loading_set("original", "Drawing the page as Network Rail drew it")
         workers.start(work)
 
     def _backdrop_in(self, value, error: str) -> None:
+        self._loading_end("original")
         if error or value is None:
             self.status.setText("The page as drawn could not be shown: " + (error.splitlines() or ["failed"])[0])
             return
@@ -2951,23 +3002,77 @@ class MapPage(QWidget):
             self.map.backdrop.set_image(image, QRectF(0, 0, v.page.width, v.page.height))
 
     def _legend(self) -> None:
+        """The key under the map: the lateness colours in Live (unless the trains are coloured by operator), and a
+        tick box for each operator with trains on the map (in its colour when the trains are drawn in it)."""
         from html import escape
 
-        from rstools.trackmap.operators import ORDER, colour
+        from rstools.trackmap import operators as ops
 
-        def item(c: str, op: str) -> str:               # (each square kept with its name: the legend wraps only
-            name = escape(op).replace(" ", "&nbsp;")    # between operators, never inside one)
+        def item(c: str, op: str) -> str:               # (each square kept with its name: the key wraps only
+            name = escape(op).replace(" ", "&nbsp;")    # between them, never inside one)
             return f'<span style="color:{c}">&#9632;</span>&nbsp;{name}'
-        if self.live_button.isChecked() and not self.show_ticks["liveoperators"].isChecked():
+        live = self.live_button.isChecked()
+        by_operator = self.show_ticks["liveoperators"].isChecked() if live else self.show_ticks["operators"].isChecked()
+        if live and not by_operator:
             from rstools.livefeed.onmap import LATE_COLOURS, LATE_NAMES
-            self.legend.setText("&nbsp;&nbsp; ".join(item(c, n) for c, n in zip(LATE_COLOURS, LATE_NAMES)))
-            return
-        if not self.show_ticks["operators"].isChecked():
-            self.legend.setText("")
-            return
-        parts = [item(colour(op, style.UNIT[0]), op) for op in ORDER]
-        parts += [item(c, op) for op, c in self._other_colours.items()]
-        self.legend.setText("&nbsp;&nbsp; ".join(parts))
+            self.key.set_lead("&nbsp;&nbsp; ".join(item(c, n) for c, n in zip(LATE_COLOURS, LATE_NAMES)))
+        else:
+            self.key.set_lead("")
+        counts = self._operator_counts()
+        if frozenset(counts) != self._key_keys[0]:       # (the order is kept while the same operators are there)
+            self._key_keys = (frozenset(counts), ops.key_order(counts, counts))
+        self.key.set_items([(k, ops.key_name(k), ops.key_colour(k, self._other_colours) if by_operator else None)
+                            for k in self._key_keys[1]], self._hidden_ops)
+
+    def _operator_counts(self) -> Dict[str, int]:
+        """The operators with trains on the map, and how many each: the plan's (GTR's brands and the other
+        operators loaded) and, in Live, the real trains' (by their timetables)."""
+        from collections import Counter
+
+        from rstools.trackmap import operators as ops
+        out: Counter = Counter()
+        live = self.feed is not None and self.feed.on and self.live_button.isChecked()
+        if not live or self.show_ticks["liveplan"].isChecked():
+            routes = self._routes
+            if self._brands[0] is not routes:            # (GTR's brands in the plan: counted once per plan read)
+                self._brands = (routes, Counter(ops.route_key(r) for r in routes))
+            out.update(self._brands[1])
+            out.update(ops.route_key(r) for r in self._other_routes)
+        if live and self.feed is not None:
+            plans = self.feed.plans or {}
+            out.update(ops.live_key(plans.get(tr.uid) if tr.uid else None) for tr in self.feed.trains()
+                       if not tr.cancelled)
+        return dict(out)
+
+    def _operator_keys_changed(self) -> bool:
+        """Time to count the real trains' operators for the key again (KEY_EVERY)."""
+        now = time.monotonic()
+        if now - self._counts_at < KEY_EVERY:
+            return False
+        self._counts_at = now
+        return True
+
+    def _ops_hidden(self, hidden) -> None:
+        """Operators ticked off (or on) in the key: their trains hidden everywhere on the map, and remembered."""
+        self._hidden_ops = frozenset(hidden)
+        self.window_.opts.trackmap_hidden_operators = sorted(self._hidden_ops)
+        if self.network is not None:
+            self.network.set_hidden(self._hidden_ops)
+            self._live_shown()
+        self._page_routes = None
+        self._draw_units()
+
+    def _live_shown(self) -> None:
+        """The real trains last placed on the network, less those of operators hidden in the key."""
+        net = self.network
+        if net is not None and self._live_all is not None and self.feed is not None and self.feed.on:
+            net.set_live(self._without_hidden(self._live_all))
+
+    def _without_hidden(self, spots: list) -> list:
+        if not self._hidden_ops:
+            return spots
+        from rstools.trackmap.operators import live_key
+        return [s for s in spots if live_key(s.plan) not in self._hidden_ops]
 
     # ================================================================================================ time
     def _real_time(self) -> bool:
@@ -3376,6 +3481,9 @@ class MapPage(QWidget):
         moving = self.show_ticks["moving"].isChecked()
         theirs = self.show_ticks["otherops"].isChecked()
         others = [r for r in self._page_trains() if (theirs if r.operator else moving)] if moving or theirs else []
+        if self._hidden_ops:
+            from rstools.trackmap.operators import route_key
+            others = [r for r in others if route_key(r) not in self._hidden_ops]
         return runs(self.compare, self.following, self._route_only(), ghosts_drawn, moving,
                     self.show_ticks["operators"].isChecked(), self._locate,
                     lambda train: index_of(self.scene, train) is not None, style.UNIT[0], style.PICKED,
@@ -3491,11 +3599,13 @@ class MapPage(QWidget):
                     from rstools import errorlog
                     why = (errorlog.describe(exc).splitlines() or [""])[0]
                     self.q.put(("others", (req, [], "Network Rail's timetable could not be read. " + why), ""))
+            self._loading_set("others", "Reading other operators' trains from Network Rail's timetable")
             workers.start(national)
             return
         if not paths:
             self._others_in((req, []), "")
             return
+        self._loading_set("others", "Reading other operators' trains")
 
         def work() -> None:
             from rstools.trackmap.otherops import routes_each
@@ -3511,6 +3621,7 @@ class MapPage(QWidget):
         req, routes, note = value if len(value) == 3 else (*value, "")
         if req != self._others_req:
             return
+        self._loading_end("others")
         from rstools.trackmap.operators import other_colours
         from rstools.trackmap.otherops import NATIONAL_PLAN, operators_in
         self._other_routes = routes

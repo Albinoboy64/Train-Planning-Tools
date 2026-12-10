@@ -248,6 +248,7 @@ class LiveFeed(QObject):
         day = day or schedule.today()
         halt = halt or self._halt
         try:
+            self.q.put(("state", "Reading today's timetable...", live))
             with quietgc.held():                         # (tens of thousands of trains: no collection meanwhile,
                 plans = schedule.load_day(day)           # and none looking through them later; rstools.quietgc)
             if plans is None:

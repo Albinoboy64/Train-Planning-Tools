@@ -55,8 +55,8 @@ class National:
     def place_rows(self, tip: str, t: float, names: Callable[[str], str] = lambda s: s,
                    clock: Callable[[int], str] = str) -> List[Tuple[str, str]]:
         """A place's rows from Network Rail's timetable for its Details window: (heading, text)."""
-        from rstools.livefeed.onmap import operator_name
         from rstools.naming import plural
+        from rstools.trackmap.operators import key_name, operator_key
         here = [(self.plans[i], self.plans[i].calls[j], j) for i, j in self.at.get(tip, ())]
         if not here:
             return [("Network Rail's timetable", "No train is timed here today.")]
@@ -64,8 +64,8 @@ class National:
         rows: List[Tuple[str, str]] = [("Network Rail's timetable",
                                         f"{plural(len(stops), 'call')} and {plural(len(here) - len(stops), 'pass')}"
                                         " today, all operators")]
-        ops = Counter(p.operator for p, _c, _j in here)
-        rows.append(("Operators", ", ".join(f"{operator_name(o)} {n}" for o, n in ops.most_common())))
+        ops = Counter(operator_key(p.operator, getattr(p, "service", "")) for p, _c, _j in here)
+        rows.append(("Operators", ", ".join(f"{key_name(o)} {n}" for o, n in ops.most_common())))
         if stops:
             times = sorted(c.at for _p, c, _j in stops)
             rows.append(("First and last call", f"{clock(times[0] % DAY)} and {clock(times[-1] % DAY)}"))
@@ -78,8 +78,9 @@ class National:
         later = sorted(((c.dep if c.dep is not None else c.at), p, c, j) for p, c, j in stops
                        if j < len(p.calls) - 1 and (c.dep if c.dep is not None else c.at) % DAY >= t % DAY)
         for when, p, c, _j in later[:NEXT_SHOWN]:
+            who = key_name(operator_key(p.operator, getattr(p, "service", "")))
             rows.append((f"Next {clock(when % DAY)}", f"{p.headcode} to {names(p.calls[-1].tiploc)}"
-                         + (f", platform {c.platform}" if c.platform else "") + f" ({operator_name(p.operator)})"))
+                         + (f", platform {c.platform}" if c.platform else "") + f" ({who})"))
         return rows
 
 

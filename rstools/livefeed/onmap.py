@@ -595,30 +595,15 @@ def journey(plan, reports: Sequence, names: Callable[[str], str] = lambda s: s,
     return rows
 
 
-OPERATORS = {"SN": "Southern", "TL": "Thameslink", "GN": "Great Northern", "GX": "Gatwick Express",
-             "SE": "Southeastern", "SW": "South Western Railway", "GW": "Great Western Railway",
-             "VT": "Avanti West Coast", "GR": "LNER", "XC": "CrossCountry", "EM": "East Midlands Railway",
-             "LE": "Greater Anglia", "NT": "Northern", "TP": "TransPennine Express", "SR": "ScotRail",
-             "AW": "Transport for Wales", "CH": "Chiltern Railways", "LM": "West Midlands Trains",
-             "LO": "London Overground", "XR": "Elizabeth line", "HT": "Hull Trains", "GC": "Grand Central",
-             "LD": "Lumo", "CS": "Caledonian Sleeper", "IL": "Island Line", "ME": "Merseyrail",
-             "HX": "Heathrow Express", "ZZ": "Freight or other"}
+def operator_colour(code: str, service: str = "") -> str:
+    """The train's operator's colour (rstools.trackmap.operators: a 'ZZ' train's company by its service code)."""
+    from rstools.trackmap.operators import key_colour, operator_key
+    return key_colour(operator_key(code, service))
 
 
-OPERATOR_COLOURS = {"SN": "#3A8A2E", "GX": "#C8102E", "TL": "#C4167E", "GN": "#2E2A7C", "SE": "#00A3E0",
-                    "SW": "#24398C", "GW": "#0A493E", "VT": "#004354", "GR": "#CE0E2D", "XC": "#660F21",
-                    "EM": "#4C2F48", "LE": "#D70428", "NT": "#262262", "TP": "#09A4EC", "SR": "#1E467D",
-                    "AW": "#FF0000", "CH": "#00BFFF", "LM": "#FF8300", "LO": "#EE7623", "XR": "#6950A1",
-                    "HT": "#DE005C", "GC": "#1D1D1B", "LD": "#2B6EF2", "ZZ": "#7F7F7F"}
-
-
-def operator_colour(code: str) -> str:
-    """The train's operator's colour (grey for freight, engineering and operators not listed)."""
-    return OPERATOR_COLOURS.get((code or "").strip().upper(), "#7F7F7F")
-
-
-def operator_name(code: str) -> str:
-    return OPERATORS.get((code or "").strip().upper(), code or "Operator not known")
+def operator_name(code: str, service: str = "") -> str:
+    from rstools.trackmap.operators import key_name, operator_key
+    return key_name(operator_key(code, service))
 
 
 def _service_text(plan) -> str:
@@ -678,7 +663,8 @@ def summary(spot: LiveSpot, names: Callable[[str], str] = lambda s: s,
     if plan is not None and plan.calls:
         title = (f"{tr.headcode} {names(plan.calls[0].tiploc)} {clock(plan.start)} to "
                  f"{names(plan.calls[-1].tiploc)}")
-        lines.append(operator_name(plan.operator) + (" (short-notice train)" if plan.short_notice else ""))
+        lines.append(operator_name(plan.operator, getattr(plan, "service", ""))
+                     + (" (short-notice train)" if plan.short_notice else ""))
         service = _service_text(plan)
         if service:
             lines.append(service)
