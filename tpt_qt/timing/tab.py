@@ -27,9 +27,9 @@ from tpt_qt.widgets import FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns,
 
 TITLE = f"{APP_TITLE} - Timing Tools"
 
-ABOUT = ("Check GTR timetables against Network Rail, train prints and Attune train lists, and run the "
-         "Section 4 and associations checks, make TOVR sheets from Attune's changes reports and find day-only "
-         "trains and diagrams that could be merged.")
+ABOUT = ("Check GTR timetables against Network Rail, train prints and Attune train lists; run the Section 4 "
+         "and associations checks; make TOVR sheets from Attune's changes reports; and find day-only trains and "
+         "diagrams that could be merged.")
 
 def _filters(types) -> str:
     return ";;".join(f"{name} ({patterns})" for name, patterns in types)

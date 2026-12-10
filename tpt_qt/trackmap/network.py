@@ -55,6 +55,7 @@ def _mix(a: RGB, b: RGB, f: float) -> RGB:
 
 NAT_ROOM, NAT_SLACK = 2.0, 20.0     # a national stretch's way along the rails at most twice the straight distance
 #                                     plus 2 km (network units), else a long way round: not drawn zoomed in
+FIT_MARGIN = 40.0                   # pixels round the whole network when it is fitted to the window
 GLIDE_MS = 16                       # Live: trains glide to their new places a frame at a time ...
 GLIDE_SHORTEST, GLIDE_LONGEST = 0.2, 2.0    # ... over this long (seconds; as long as placing them took) ...
 GLIDE_FURTHEST = 30.0               # ... unless moved further than this (network units, 3 km): put there at once
@@ -838,6 +839,7 @@ class NetworkView(QWidget):
                 for pts, _name in getattr(got, kind):
                     polys.append(([to(p) for p in pts], width, colour))
             signal = _rgb(style.SIGNAL_MARK)
+            crowd: list = []                             # (signals' numbers and mileposts: written where clear)
             tps_signals = self._layers.get(("signals", self.net.north)) if self.speed_overlay == "spacing" else None
             for p, ref in got.signals:
                 if tps_signals is not None and tps_signals.nearest(p[0], p[1], SAME_SIGNAL) is not None:
@@ -845,7 +847,7 @@ class NetworkView(QWidget):
                 x, y = to(p)
                 dots.append((x, y, 2.6, signal, back))
                 if ref:
-                    words.append((x + 6, y - 6, ref, 8, signal, False))
+                    crowd.append((x + 6, y - 6, ref, 8, signal, False))
             crossing = _rgb(style.CROSSING_MARK)
             for p, _name in got.crossings:
                 x, y = to(p)
@@ -855,7 +857,9 @@ class NetworkView(QWidget):
             for p, elr, miles in got.posts:
                 x, y = to(p)
                 dots.append((x, y, 1.4, quiet, None))
-                words.append((x + 4, y - 7, f"{elr} {miles_chains(miles)}", 8, quiet, False))
+                crowd.append((x + 4, y - 7, f"{elr} {miles_chains(miles)}", 8, quiet, False))
+            keep = model.labels_apart([(c[0], c[1], c[2], c[3]) for c in crowd])
+            words.extend(crowd[n] for n in keep)
         close = k >= NAMES_FROM                          # zoomed out, a quiet station is a dot and a busy one a
         for place, busy, station, hushed in self._marks:  # small ring, so the lines are not strings of beads
             if (not station and k < ALL_FROM) or (hushed and k < NAMES_FROM):
@@ -1177,8 +1181,14 @@ class NetworkView(QWidget):
 
     # ------------------------------------------------------------------------------------------- moving about
     def fit(self) -> None:
+        """The whole network in view, with a margin of about FIT_MARGIN pixels round it (a margin in network units
+        was a few pixels zoomed out: the lines ran to the window's edges)."""
         x0, y0, x1, y1 = self.net.box
-        self.map.fit(QRectF(x0 - 20, y0 - 20, x1 - x0 + 40, y1 - y0 + 40))
+        w, h = max(x1 - x0, 1.0), max(y1 - y0, 1.0)
+        width, height = max(self.map.width(), 1.0), max(self.map.height(), 1.0)
+        scale = min(max(width - 2 * FIT_MARGIN, 1.0) / w, max(height - 2 * FIT_MARGIN, 1.0) / h)
+        pad = FIT_MARGIN / max(scale, 1e-9)
+        self.map.fit(QRectF(x0 - pad, y0 - pad, w + 2 * pad, h + 2 * pad))
 
     def zoom(self, factor: float) -> None:
         self.map.ease_zoom(factor, self.map.width() / 2, self.map.height() / 2)
@@ -1197,7 +1207,7 @@ class NetworkView(QWidget):
     def _resized(self) -> None:
         self.map.setSize(self.quick.contentItem().size())
         self.corner.place()
-        if self.map.scale_ == 1.0 and self.net.places:
+        if self.net.places and (self.map.scale_ == 1.0 or self.map.at_fit()):    # (still as fitted: fitted again)
             self.fit()
         self._paint_background()
 

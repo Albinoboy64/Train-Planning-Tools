@@ -884,3 +884,11 @@ def test_the_details_sorted_in_a_helper_process_are_the_same_as_sorted_here(monk
     box = ((cx - 1) * 20.0, (cy - 1) * 20.0, (cx + 2) * 20.0, (cy + 2) * 20.0)
     assert model.detail_in(net, box, model.POSTS_FROM) == model._in_box(here, box, model.POSTS_FROM, model.Detail())
     model._DETAIL.clear()
+
+
+def test_crowded_detail_labels_are_written_only_where_clear():
+    from rstools.network import model
+    labels = [(100.0, 100.0, "T273", 8.0), (104.0, 102.0, "T275", 8.0), (100.0, 140.0, "BTH1 4m 20ch", 8.0),
+              (300.0, 100.0, "T301", 8.0)]
+    assert model.labels_apart(labels) == [0, 2, 3]                     # the second sat on the first
+    assert model.labels_apart(labels, taken=[(290.0, 90.0, 340.0, 104.0)]) == [0, 2]   # (clear of a name too)

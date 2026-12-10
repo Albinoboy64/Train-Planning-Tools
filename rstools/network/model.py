@@ -1083,6 +1083,33 @@ def _in_box(cells: Dict[Tuple[int, int], List[tuple]], box: Tuple[float, float, 
     return out
 
 
+def labels_apart(labels: Sequence[Tuple[float, float, str, float]], taken: Optional[list] = None,
+                 cell: float = 48.0) -> List[int]:
+    """Which of the labels (x, y, text, px: the text's left and baseline in screen pixels) to write so that none
+    overlaps another, in the order given (the first kept where two meet): signals' numbers and mileposts crowd at
+    a junction. A label's width is estimated from its length (no font is measured: this runs for each frame).
+    taken: boxes (x0, y0, x1, y1) already written, kept clear too."""
+    grid: Dict[Tuple[int, int], List[Tuple[float, float, float, float]]] = {}
+
+    def cells(b):
+        return [(i, j) for i in range(int(b[0] // cell), int(b[2] // cell) + 1)
+                for j in range(int(b[1] // cell), int(b[3] // cell) + 1)]
+    for b in taken or ():
+        for c in cells(b):
+            grid.setdefault(c, []).append(b)
+    kept = []
+    for n, (x, y, text, px) in enumerate(labels):
+        box = (x - 1.0, y - px, x + 0.56 * px * len(text) + 1.0, y + 0.3 * px)
+        near = cells(box)
+        if any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3]
+               for c in near for b in grid.get(c, ())):
+            continue
+        kept.append(n)
+        for c in near:
+            grid.setdefault(c, []).append(box)
+    return kept
+
+
 def appendix_entry(net: Network, tip: str, appendix, mileages=None):
     """The Sectional Appendix location (rstools.network.appendix.Appendix.find) for a network place, by its name
     and, failing that, its route mileage; None when nothing matches or nothing has been read."""

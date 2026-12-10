@@ -405,7 +405,11 @@ class MapPage(QWidget):
         labels = {key: label for key, label, _on in style.SHOW}
         placed = set()
         for section, section_keys in style.SHOW_SECTIONS:     # (in sections: what each tick acts on is plain)
-            self.show_menu.addSection(section)
+            if self.show_menu.actions():                  # (a heading the reader can see: Windows 11's menus draw
+                self.show_menu.addSeparator()             # a section as a bare line, without its name)
+            heading = self.show_menu.addAction(section)
+            heading.setEnabled(False)
+            heading.setProperty("heading", True)
             for key in section_keys:
                 if key not in labels:
                     continue
@@ -480,8 +484,8 @@ class MapPage(QWidget):
         self.info = QTextBrowser()
         self.info.setAccessibleName("Trains here")
         self.info.setOpenLinks(False)
-        self.info.setPlaceholderText("The trains at the place shown are listed here, with their times, roads and "
-                                     "units. Click one to pick it on the map.")
+        self.info.setPlaceholderText("The trains at the place shown are listed here.")   # (one line: Qt does not
+        #                                                                     wrap a placeholder)
         self.info.anchorClicked.connect(self._link)
         tl.addWidget(self.info, 1)
         side.addTab(trains, "Trains")
@@ -522,11 +526,13 @@ class MapPage(QWidget):
         times.addWidget(self.time_label)
         bl.addLayout(times)
         more = QHBoxLayout()
-        more.addWidget(QLabel("Follow a train"))
+        self._follow_title = QLabel("Follow a train")
+        more.addWidget(self._follow_title)
         for w in (self.follow_box, self.follow_button, self.stop_button):
             more.addWidget(w)
         more.addWidget(self.follow_label, 1)
-        more.addWidget(self.legend)
+        more.addWidget(self.legend, 1)                   # (room to stay on one line; in Live, where following is
+        #  put away, it takes that room and the buttons keep their size)
         more.addWidget(self.show_button)
         self.export_button = QPushButton("Export...")
         self.export_button.clicked.connect(self.export)
@@ -1683,8 +1689,8 @@ class MapPage(QWidget):
         """While Live is on, the controls for the plan's time (page, day, mode, play, the time bar, following a
         train, more plans) are put away: Live is now; they come back when it goes off."""
         plan_only = (self._page_label, self.page_box, self.day, self.mode, self.back, self.play_button, self.fwd,
-                     self.speed, self.slider, self.follow_box, self.follow_button, self.stop_button,
-                     self.follow_label, self.plans_button)
+                     self.speed, self.slider, self._follow_title, self.follow_box, self.follow_button,
+                     self.stop_button, self.follow_label, self.plans_button)
         if on:
             self._live_hid = [w for w in plan_only if not w.isHidden()]
             for w in self._live_hid:
@@ -1695,6 +1701,7 @@ class MapPage(QWidget):
             self._live_hid = []
             if self.network_shown():
                 self.plans_button.setVisible(True)
+        self._legend()                                   # (Live's trains are coloured by lateness)
 
     def _live_state(self, text: str) -> None:
         if text.startswith("Account refused"):        # (only a refused account ends Live; anything else is tried
@@ -2624,13 +2631,23 @@ class MapPage(QWidget):
             self.map.backdrop.set_image(image, QRectF(0, 0, v.page.width, v.page.height))
 
     def _legend(self) -> None:
+        from html import escape
+
         from rstools.trackmap.operators import ORDER, colour
+
+        def item(c: str, op: str) -> str:               # (each square kept with its name: the legend wraps only
+            name = escape(op).replace(" ", "&nbsp;")    # between operators, never inside one)
+            return f'<span style="color:{c}">&#9632;</span>&nbsp;{name}'
+        if self.live_button.isChecked() and not self.show_ticks["liveoperators"].isChecked():
+            from rstools.livefeed.onmap import LATE_COLOURS, LATE_NAMES
+            self.legend.setText("&nbsp;&nbsp; ".join(item(c, n) for c, n in zip(LATE_COLOURS, LATE_NAMES)))
+            return
         if not self.show_ticks["operators"].isChecked():
             self.legend.setText("")
             return
-        parts = [f'<span style="color:{colour(op, style.UNIT[0])}">&#9632;</span> {op}' for op in ORDER]
-        parts += [f'<span style="color:{c}">&#9632;</span> {op}' for op, c in self._other_colours.items()]
-        self.legend.setText("&nbsp;&nbsp;".join(parts))
+        parts = [item(colour(op, style.UNIT[0]), op) for op in ORDER]
+        parts += [item(c, op) for op, c in self._other_colours.items()]
+        self.legend.setText("&nbsp;&nbsp; ".join(parts))
 
     # ================================================================================================ time
     def _real_time(self) -> bool:

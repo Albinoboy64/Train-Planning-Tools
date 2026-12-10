@@ -16,6 +16,7 @@ from rstools.livefeed.schedule import stock_text
 Point = Tuple[float, float]
 
 LATE_COLOURS = ("#2E8B57", "#E0902F", "#C0392B", "#3F7CB8")    # on time (or not known), up to 5 late, more, early
+LATE_NAMES = ("On time", "Up to 5 minutes late", "More than 5 minutes late", "Early")     # ... as the legend says
 SPREAD = 1.2                        # network units (120 m) between live trains set round one place
 SNAP_REACH = 30.0                   # a berth's signal further than this (3 km) from where the timetable has its train
 #                                     is not used for that train

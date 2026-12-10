@@ -829,7 +829,7 @@ def test_the_show_ticks_for_every_map_reach_the_network(page, qtbot, world):
     _shown(page, qtbot, world)
     page.network_button.setChecked(True)
     net = page.network
-    sections = [a.text() for a in page.show_menu.actions() if a.isSeparator() and a.text()]
+    sections = [a.text() for a in page.show_menu.actions() if a.property("heading")]
     assert sections == [name for name, _keys in style.SHOW_SECTIONS]
     pairs = (("headcodes", "show_headcodes"), ("operators", "operator_colours"), ("moving", "show_moving"),
              ("tails", "tails"))

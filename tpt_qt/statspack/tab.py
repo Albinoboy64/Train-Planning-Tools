@@ -27,7 +27,7 @@ from tpt_qt.widgets import first_lower
 TITLE = f"{APP_TITLE} - Stats Pack"
 FILTERS = {kind: ";;".join(f"{name} ({patterns})" for name, patterns in types)
            for kind, types in choices.FILETYPES.items()}
-ABOUT = "Stats packs, unit and capacity reports and mileage from an Attune XML and the TRENT VL29 print."
+ABOUT = "Make stats packs, unit and capacity reports and mileage from an Attune XML and the TRENT VL29 print."
 DAY_PICKS = (("all", "All"), ("weekdays", "Weekdays"), ("weekend", "Weekend"), ("none", "None"))
 DAY_PICK_NAMES = {"all": "Tick every day", "weekdays": "Tick the weekdays only", "weekend": "Tick the weekend only",
                   "none": "Untick every day"}          # (for a screen reader: the fleets have an All and a None too)
