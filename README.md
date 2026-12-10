@@ -218,6 +218,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.37** - Stats Packs no longer flagged by Excel as unoptimized
+* **Stats Pack**: Excel's *Check Performance* counts every blank cell that carries formatting, and calls a workbook with very many of them unoptimized. The Stats Pack gave a font and alignment to every blank cell of its lists, mostly in the columns of *Formation Data* and *Diagram Data* that are empty on every row: 420,883 of them in a Stats Pack for the May 27 SNGX diagrams. Blank cells are now left out unless they have a fill or a border, so the same Stats Pack has 2,471 (each a bordered blank) and is 13% smaller (10.1 MB to 8.8 MB). Every value and everything that shows on screen or in print is the same as before.
+
 **4.35.36** - Tidier maps and a steadier Live helper
 * **Key under the map**: each colour square now stays with its operator's name, and the key wraps only between operators (it split *Great Northern* over two lines). With Live trains on, it shows the lateness colours the trains are drawn in (*On time*, *Up to 5 minutes late*, *More than 5 minutes late*, *Early*), unless they are coloured by operator.
 * **Show**: its headings (*Every map*, *Track diagram pages*, *Network*, *Live trains*) now show in the menu; Windows 11 drew them as bare lines.
@@ -265,9 +268,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * The alterations are worded as the planners write them: *Victoria platform 13F*, *Hove Yd siding 5*, *Retimed from Pouparts Jn, UBS from Battersea Pier Jn*, *Starts 4 minutes earlier*, *Now runs FSX*, *Additional*, *Cancelled*, and *Cancelled - replaced by ...* / *Replaces ...* where a train added on the same route within a quarter of an hour takes the place of a cancelled one. Places are shortened the same way (*Victoria*, *Lovers Walk*, *E Grinstead*).
 * **Day splits**: Attune shows a train split in two by its days as one amended train (its days cut down, e.g. SX to MO) and one additional train with the same TID on the rest (MSX). The two are one row under the days the train ran before: *Day split: MO and MSX. MO Victoria platform 14*. Days that neither part runs any more are listed.
 * **With the VPT**: a retime with no stop after it says the arrival it moves (*Retimed arrival at Victoria*), the two parts of a split are compared stop by stop, and a train the report has but the VPT does not is listed in the log.
-
-**4.35.27** - No more trains drawn straight across the track maps
-* **Track maps**: the last trains drawn in a straight line across a page now run along the track. A junction may be placed on any line within 150 pt of its name, tried after the nearer lines (*Factory Jn*'s Atlantic lines). A train that leaves the page and comes back through the same place may come back on another line (*West Norwood Jn*). A loop named for its direction is found by the page's label for it (*Southampton Down Goods Lp* is the *Down Loop*). A crossover drawn up to 3.5 pt short of its line now joins it, where it runs between two tracks.
 
 ## Command line (optional)
 
