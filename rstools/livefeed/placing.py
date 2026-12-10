@@ -57,6 +57,10 @@ class Placing:
         self._index: Dict[str, list] = {}
         self._index_for: Any = None
         self._stanox_of: Any = None
+        from rstools.livefeed.motion import Mover
+        self.mover = Mover()                             # (each train moved on smoothly from placing to placing)
+        self.chosen: Dict[str, Any] = {}                 # (each train's berth used or not, decided once a berth)
+        self.clocks: Dict[str, Any] = {}                 # (each train's time along its timetable, as drawn)
 
     def position(self, net, bad) -> None:
         from rstools.livefeed import position
@@ -108,8 +112,10 @@ class Placing:
                 tr.uid = uid
         return trains
 
-    def spots(self, net, trains: list, t: float, plans: Dict[str, Any], ref, bad) -> list:
-        """Every live train on the network at time t (rstools.livefeed.onmap.placed)."""
+    def spots(self, net, trains: list, t: float, plans: Dict[str, Any], ref, bad, now: Optional[float] = None) -> list:
+        """Every live train on the network at time t (rstools.livefeed.onmap.placed; `now` the feed's clock, seconds
+        since 1970), each moved on smoothly from where it was drawn at the last placing (rstools.livefeed.motion)."""
+        import time
         from rstools.livefeed import onmap
         self.position(net, bad)
         backlog = len(self.positioner.wanted) + len(self.positioner.wanted_spots)
@@ -118,8 +124,12 @@ class Placing:
         berth_at = self.berth_places(net, ref, bad)
         berth_way = self._berths.between if berth_at is not None else None
         berth_time = self._berths.timing if berth_at is not None else None
-        return onmap.placed(net, trains, t, plans, self.positioner, berth_at=berth_at, berth_way=berth_way,
-                            berth_time=berth_time)
+        now = time.time() if now is None else now
+        got = onmap.placed(net, trains, t, plans, self.positioner, berth_at=berth_at, berth_way=berth_way,
+                           now=now, berth_time=berth_time, chosen=self.chosen,
+                           clocks=self.clocks)
+        self.mover.move(got, now)
+        return got
 
     def marks(self, net, states, ref, bad, signals: bool, tracks: bool, build: bool = True) -> list:
         """The learned signals (and occupied track circuits) to draw (rstools.livefeed.onmap.network_signalling)."""
@@ -145,6 +155,7 @@ class Job:
     dropped: Optional[List[str]] = None              # ... and those let go
     folder: str = ""                                 # where the kept days are (rstools.livefeed.schedule)
     signalling: Optional[Tuple[list, bool, bool]] = None   # the learned bits, and whether signals and tracks show
+    now: float = 0.0                                 # the window's clock (seconds since 1970; 0: the helper's own)
 
 
 @dataclass
@@ -211,7 +222,7 @@ def step(job: Job) -> Placed:
         return Placed([], [], None)
     trains = job.trains
     index = {id(tr): i for i, tr in enumerate(trains)}
-    got = placing.spots(net, trains, job.t, s["plans"], s["ref"], s["bad"])
+    got = placing.spots(net, trains, job.t, s["plans"], s["ref"], s["bad"], job.now or None)
     spots = [(index[id(sp.train)], sp.x, sp.y, sp.planned, sp.heading, sp.speed) for sp in got
              if id(sp.train) in index]
     uids = [(i, tr.uid) for i, tr in enumerate(trains) if tr.uid]
@@ -267,7 +278,8 @@ class Apart:
     def job(self, net, trains: list, t: float, plans: Dict[str, Any], ref, bad,
             signalling: Optional[Tuple[list, bool, bool]] = None) -> Job:
         """A Job for the helper: the trains now, and what has changed since the last Job made."""
-        job = Job(self.session, t, list(trains), folder=self.folder, signalling=signalling)
+        import time
+        job = Job(self.session, t, list(trains), folder=self.folder, signalling=signalling, now=time.time())
         if net is not self._net_src:
             self._net_src, self._net = net, lite(net)
             job.net = self._net

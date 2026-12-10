@@ -56,7 +56,8 @@ def _mix(a: RGB, b: RGB, f: float) -> RGB:
 NAT_ROOM, NAT_SLACK = 2.0, 20.0     # a national stretch's way along the rails at most twice the straight distance
 #                                     plus 2 km (network units), else a long way round: not drawn zoomed in
 FIT_MARGIN = 40.0                   # pixels round the whole network when it is fitted to the window
-GLIDE_MS = 16                       # Live: trains glide to their new places a frame at a time ...
+GLIDE_MS = 16                       # Live: trains glide to their new places a frame at a time (the screen's own
+#                                     frame, at its refresh rate; this when it is not known) ...
 GLIDE_SHORTEST, GLIDE_LONGEST = 0.2, 2.0    # ... over this long (seconds; as long as placing them took) ...
 GLIDE_FURTHEST = 30.0               # ... unless moved further than this (network units, 3 km): put there at once
 GLIDE_PIXELS = 1.0                  # only trains in view moving at least this far on screen glide (zoomed out, none)
@@ -139,6 +140,8 @@ class NetworkView(QWidget):
         self._base: Optional[Tuple[list, list, list]] = None    # the last drawing less the real trains (_draw)
         self._base_view: Tuple[float, ...] = ()
         self._glide_cost = 0.0                           # a glide frame's redraw, smoothed (seconds of this thread)
+        self._live_framed: Tuple[Any, list] = (None, [])   # (_live_frame: what each glide frame draws, and for what)
+        self._live_n = 0                                 # (placings drawn: each a new set of glides)
         self.live_picked: Optional[str] = None           # the real train clicked (live_key), in the panel
         self.live_by_operator = False                    # real trains coloured by operator, not lateness (Show)
         self.live_show_plan = False                      # in Live, the plan's trains too, faint (Show)
@@ -960,40 +963,65 @@ class NetworkView(QWidget):
         moving: list = []                                # (drawn over the rest, and alone made again)
         tags: list = []
         if self.live:                                    # real trains: arrows the way they go, coloured by lateness
-            from rstools.livefeed.onmap import colour as late_colour
             k = max(self.map.scale_, 1e-6)
             w, h = self.map.width(), self.map.height()
-            back, ink = _rgb(self.colours.get("background", "#FFFFFF")), _rgb(self.colours.get("map_text", "#404040"))
-            ring = ink
-            size = style.train_radius(k, self.big_trains)
-            to = self.map.to_screen
-
-            def seen(x: float, y: float, pad: float = NAMES_MARGIN) -> bool:
-                return -pad <= x <= w + pad and -pad <= y <= h + pad
+            pad = NAMES_MARGIN
             chosen = self.live_picked
             named = (k >= NAMES_FROM / 2 or len(self.live) < 60) and self.show_headcodes
-            now = time.monotonic()
+            ink, frame = self._live_frame()
+            g = (time.monotonic() - self._glide_at) / self._glide_span if self._glide_span > 0 else 1.0
+            g = min(max(g, 0.0), 1.0)
             placed: list = []                            # (index, x, y, radius, picked) of the trains in view
-            for i, spot in enumerate(self.live):
-                x, y = to(self.live_xy(i, now))
-                if not seen(x, y):
-                    continue
-                mine = chosen is not None and live_key(spot.train) == chosen
-                if mine:
-                    fill = _rgb(style.PICKED)
-                elif self.live_by_operator:
-                    from rstools.livefeed.onmap import operator_colour
-                    fill = _rgb(operator_colour(spot.plan.operator if spot.plan is not None else ""))
-                else:
-                    fill = _rgb(late_colour(spot.train.late))
-                r = size + PICKED_MORE if mine else size
-                moving.append((x, y, r, fill, back, spot.heading, ring))
-                placed.append((i, x, y, r, mine))
+            for i, ax, ay, bx, by, r, fill, back, heading, mine in frame:
+                x, y = (bx, by) if ax is None else (ax + (bx - ax) * g, ay + (by - ay) * g)
+                if -pad <= x <= w + pad and -pad <= y <= h + pad:
+                    moving.append((x, y, r, fill, back, heading, ink))
+                    placed.append((i, x, y, r, mine))
             named_now = self._headcodes_shown(placed, named, chosen)
             for i, x, y, r, mine in placed:
                 if mine or i in named_now:
                     tags.append((x + r + 8, y - r - 5, self.live[i].train.headcode, 9, ink, True, x, y))
         self.map.overlay.set_items(polys, [], dots, words, moving=moving, tags=tags)
+
+    def _live_frame(self) -> Tuple[Any, list]:
+        """What a glide's frames draw of each real train that may be in view, worked out once for each placing and
+        view: (index, its screen point at the glide's start (None: not gliding) and end, radius, colours, heading,
+        picked). A frame then only works out each train's point between the two."""
+        k = max(self.map.scale_, 1e-6)
+        size = style.train_radius(k, self.big_trains)
+        back, ink = _rgb(self.colours.get("background", "#FFFFFF")), _rgb(self.colours.get("map_text", "#404040"))
+        key = (self._live_n, len(self.live), self._view_now(), self.live_picked,
+               self.live_by_operator, size, back, ink)
+        if self._live_framed[0] == key:
+            return ink, self._live_framed[1]
+        from rstools.livefeed.onmap import colour as late_colour
+        from rstools.livefeed.onmap import operator_colour
+        w, h = self.map.width(), self.map.height()
+        pad = NAMES_MARGIN
+        to = self.map.to_screen
+        chosen = self.live_picked
+        picked_fill = _rgb(style.PICKED)
+        frame = []
+        for i, spot in enumerate(self.live):
+            bx, by = to((spot.x, spot.y))
+            start = self._glide_from[i] if i < len(self._glide_from) else None
+            ax: Optional[float] = None
+            ay: Optional[float] = None
+            if start is not None:
+                ax, ay = to(start)
+            if not (-pad <= bx <= w + pad and -pad <= by <= h + pad) and not (
+                    ax is not None and ay is not None and -pad <= ax <= w + pad and -pad <= ay <= h + pad):
+                continue                                 # (out of view at both ends)
+            mine = chosen is not None and live_key(spot.train) == chosen
+            if mine:
+                fill = picked_fill
+            elif self.live_by_operator:
+                fill = _rgb(operator_colour(spot.plan.operator if spot.plan is not None else ""))
+            else:
+                fill = _rgb(late_colour(spot.train.late))
+            frame.append((i, ax, ay, bx, by, size + PICKED_MORE if mine else size, fill, back, spot.heading, mine))
+        self._live_framed = (key, frame)
+        return ink, frame
 
     def _headcodes_shown(self, placed: list, named: bool, chosen) -> set:
         """Which live trains are labelled with their headcode: none overlapping another (the picked train's first,
@@ -1107,6 +1135,7 @@ class NetworkView(QWidget):
                 self._live_every = (1.0 - share) * self._live_every + share * span
             span = max(min(span, 3.0 * self._live_every), GLIDE_SLACK * self._live_every)
         self.live = list(found)
+        self._live_n += 1
         self._glide_from = []
         k, w, h = max(self.map.scale_, 1e-9), self.map.width(), self.map.height()
         to = self.map.to_screen
@@ -1152,7 +1181,14 @@ class NetworkView(QWidget):
         cost = time.thread_time() - start
         self._glide_cost = 0.8 * self._glide_cost + 0.2 * cost      # (a slow redraw, many trains in view: fewer
         self._glide_timer.setInterval(                   # frames, so the window still answers at once)
-            max(GLIDE_MS, min(int(self._glide_cost / GLIDE_SHARE * 1000), 100)))
+            max(self._frame_ms(), min(int(self._glide_cost / GLIDE_SHARE * 1000), 100)))
+
+    def _frame_ms(self) -> int:
+        """The screen's frame (milliseconds; 7 at 144 Hz): a glide's frames come no faster than it shows them."""
+        window = self.map.window()
+        screen = window.screen() if window is not None else None
+        hz = screen.refreshRate() if screen is not None else 0.0
+        return max(int(1000.0 / hz), 4) if hz >= 30.0 else GLIDE_MS
 
     def set_signalling(self, marks: list) -> None:
         """The learned signals and occupied track circuits now (onmap.SignalMark; [] takes them off)."""

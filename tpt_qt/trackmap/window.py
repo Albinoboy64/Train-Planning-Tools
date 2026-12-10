@@ -2059,11 +2059,13 @@ class MapPage(QWidget):
         self.network.national_on = self.show_ticks["nationallines"].isChecked()
 
         def load() -> None:                              # (in a helper thread: about 1.5 s for the whole country)
+            from rstools import quietgc
             from rstools.mapdata import national
             try:
-                nat = national.load_today()
-                if nat is not None:
-                    nat.busiest()                        # (worked out once, with the points placed wrongly)
+                with quietgc.held():                     # (some 600,000 calls: out of the collector's sight once
+                    nat = national.load_today()          # read, or each full collection looked through them all,
+                    if nat is not None:                  # holding the window for 200 ms; rstools.quietgc)
+                        nat.busiest()                    # (worked out once, with the points placed wrongly)
             except Exception as exc:      # noqa: BLE001 - in the error log; the map shows the routes without it
                 from rstools import errorlog
                 errorlog.note_once("Network Rail's timetable could not be read", exc)

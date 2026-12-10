@@ -1064,6 +1064,8 @@ class OverlayLayer(QQuickItem):
         self.setFlag(QQuickItem.Flag.ItemHasContents, True)
         self._items: Tuple[list, ...] = ([], [], [], [], [], [])
         self._source: Tuple[list, ...] = self._items             # as given (words with their anchors)
+        self._given: Tuple[Any, ...] = (None,) * GROUPS         # the lists themselves as given (the same list given
+        #                                                          again is taken to be unchanged: not compared)
         self._replaced = False                                   # _items placed for a zoom under way (follow)
         self._changed = True
         self._dirty = set(range(GROUPS))                         # which groups changed (bars, boxes, dots, words,
@@ -1176,9 +1178,12 @@ class OverlayLayer(QQuickItem):
         self.drawn_at = view
         moved = not self.matrix.isIdentity()
         self.matrix = QMatrix4x4()
-        items = (list(polys), list(boxes), list(dots), list(words), list(moving), list(tags))
+        given = (polys, boxes, dots, words, moving, tags)
+        same = [given[n] is self._given[n] for n in range(GROUPS)]       # (a glide's frame gives the map's lines,
+        items = tuple(self._source[n] if same[n] else list(given[n]) for n in range(GROUPS))   # dots and words
+        self._given = given                                              # again: thousands, not compared)
         replaced, self._replaced = self._replaced, False
-        changed = {n for n in range(GROUPS) if items[n] is not self._source[n] and items[n] != self._source[n]}
+        changed = {n for n in range(GROUPS) if not same[n] and items[n] != self._source[n]}
         if replaced:                                     # (placed for a zoom under way: all placed as given again)
             changed = set(range(GROUPS))
         if not changed:
@@ -1186,8 +1191,10 @@ class OverlayLayer(QQuickItem):
                 self.update()
             return
         self._source = items
-        self._items = (_plain_polys(items[0]), items[1], items[2], _plain_words(items[3]), items[4],
-                       _plain_words(items[5]))
+        plain = list(self._items) if not replaced else [[]] * GROUPS
+        for n in changed:                                # (only those changed made plain again)
+            plain[n] = _plain_polys(items[n]) if n == 0 else _plain_words(items[n]) if n in (3, 5) else items[n]
+        self._items = tuple(plain)
         self._dirty |= changed                           # (only those made again: a Live glide moves the dots alone)
         self._changed = True
         self.update()
