@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.33** - Smoother Live map
+* **Live**: as Live trains glide to their new places, only the trains themselves are worked out again for each frame; the stations, lines, words and the plan's trains are kept from the last full drawing, and the map's overlay remakes only the parts that changed. Measured on a replay of 8 December's train describer messages with a graphics card: London in view went from about 25 to about 42 frames a second, and the whole country from about 30 to 35, with frames slower than a tenth of a second falling from 24 to 3.
+
 **4.35.32** - Smoother maps and quicker tools
 * **Line edges**: busy lines on the network view had a fringe of fine hairs along their edges, where each short piece of line ended square. The pieces of a line now meet at a shared corner, so the edges are clean. Sharp bends keep their square ends.
 * **No more straight lines across the network**: zoomed in, a stretch of Network Rail's timetable (every operator's trains) is drawn only along the rails. One with no way along the rails, or only a long way round, is left out, rather than drawn as a straight line across the map. Zoomed out, the overview lines are as before.

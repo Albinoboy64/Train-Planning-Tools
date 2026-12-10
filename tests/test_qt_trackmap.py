@@ -1022,8 +1022,9 @@ def test_tpr_breaches_marked_on_the_network(page, qtbot, world):
 
 def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeypatch):
     """Live: without the XML or an account it says what to do; with both it connects (a fake feed on this PC),
-    puts the real trains on the network at today's time, in their lateness colours, with a card and menu of their
-    own; switched off, they go and the connection closes."""
+    keeping the track diagram shown (its other pages still to hand), puts the real trains on the network at
+    today's time, in their lateness colours, with a card and menu of their own; Find finds one by its headcode and
+    follows it; switched off, they go and the connection closes."""
     import json
     import time as clock_time
 
@@ -1063,9 +1064,12 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
     page.set_time(5 * 3600)
     try:
         page.live_button.setChecked(True)
-        assert page.live_button.isChecked() and page.network_shown()
+        assert page.live_button.isChecked() and not page.network_shown() and page.view is not None   # (the page
+        assert not page.page_box.isHidden() and not page.loading.isHidden()      # stays; Connecting... is shown)
         assert page.slider.isHidden() and page.play_button.isHidden() and page.day.isHidden()   # (plan only)
         assert page.time_label.text().startswith("Live ")
+        page.network_button.setChecked(True)
+        assert page.network_shown()
         qtbot.waitUntil(lambda: len(page.network.live) == 2 and any(        # (the timetable is read in a helper
             s.plan is not None for s in page.network.live), timeout=20000)  # thread: matched once it is in)
         net = page.network
@@ -1097,7 +1101,17 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
         assert what is not None and what[0] == "live"
         texts = [a.text() for a in page.network_menu_for(what).actions()]
         assert texts[0].endswith("(live)") and "Copy its headcode" in texts
+        assert "Keep it in view" in texts and "Show it on its track diagram" in texts
         net._hovered(x, y)
+        page.find_on_map("2c99")                                   # Find: a real train by its headcode, its
+        assert net.live_picked is not None and net.panel_follow    # journey beside the map, kept in view
+        assert page.status.text().startswith("2C99 (live)")
+        assert net.panel.title.text().startswith("2C99")
+        texts = [a.text() for a in page.network_menu_for(("live", two)).actions()]
+        assert "Stop keeping it in view" in texts
+        net.close_panel()
+        page._find_suggestions()
+        assert page._find_words.stringList()[:2] == ["1A23", "2C99"]
         page.show_network(False)
         assert page.live_on_page() == []                           # (the synthetic page draws no signals)
         page.live_button.setChecked(False)
@@ -1665,3 +1679,69 @@ def test_the_train_panels_times_are_never_cut_short(qtbot):
     for j, text in ((2, "18:13 - 18:14"), (4, "3 min late")):
         assert head.sectionSize(j) >= metrics.horizontalAdvance(text) + 16
     assert panel.minimumWidth() >= 430
+
+
+def test_a_track_diagram_opens_without_a_plan_and_a_real_trains_menu(page, qtbot, world, monkeypatch):
+    """With no Attune XML (Live's usual case for a planner without one to hand), a place's track diagram still
+    opens, found among every station's names, without the plan's units; opened from the network it is that place's
+    page too. A real train drawn on a page has a menu of its own: on the network, and its headcode copied."""
+    from rstools.livefeed.model import LiveTrain
+    assert page.xml.text() == ""
+    page.place.setCurrentText("Brighton")
+    page.show_place()
+    qtbot.waitUntil(lambda: page.view is not None or "No page" in page.status.text(), timeout=30000)
+    assert page.view is not None and page.page_box.count() >= 1, page.status.text()
+    assert page.window_.opts.trackmap_xml == "" and page.loading.isHidden()
+    assert page.scene is None or not page.scene.trains          # (no plan: no units)
+    assert page._has_page("Brighton")
+    page.network_button.setChecked(True)
+    assert page.network_shown()
+    page._open_from_network("Brighton")
+    qtbot.waitUntil(lambda: not page.network_shown() and page.view is not None, timeout=30000)
+    assert page.place.currentText() == "Brighton" and page._from_network == "Brighton"
+    tr = LiveTrain("2C08", 100.0, area="TB", berth="0273")
+    texts = [a.text() for a in page.live_menu_for(tr).actions()]
+    assert texts == ["2C08 (live)", "Show it on the network", "Copy its headcode"]
+    page._live_boxes = [(10.0, 10.0, 60.0, 30.0, tr)]               # (as drawn at its signal)
+    assert page._live_train_under(30.0, 20.0) is tr and page._live_train_under(200.0, 20.0) is None
+    page.live_on_network(tr)
+    assert page.network_shown() and page.network._live_wanted == "2C08"   # (shown once it is placed)
+    assert page.status.text().startswith("2C08 (live) on the network")
+    page.live_on_diagram(tr)                                         # (Live off: its berths are not known yet)
+    assert "not known yet" in page.status.text()
+
+
+def test_the_loading_bar_says_what_is_still_being_got_ready(page, qtbot, world, monkeypatch):
+    """Reading the XML fills the loading bar as the file is read; opening the network shows each piece still being
+    made (the railway, the background map, the trains' booked tracks) as a share of the whole, and goes when all
+    are done."""
+    from tpt_qt.trackmap import window as W
+    page.xml.setText(str(world / "plan.xml"))
+    qtbot.waitUntil(lambda: not page.loading.isHidden() or page.place.count() > 0, timeout=30000)
+    qtbot.waitUntil(lambda: page.place.count() > 0, timeout=30000)
+    assert page.loading.isHidden()
+    page._places_req += 1                                            # (a read under way: its progress shown)
+    page._loading_set("xml", "Reading plan.xml", 0.0)
+    page._xml_loading(page._places_req, 0.4)
+    assert page.loading.words.text() == "Reading plan.xml" and page.loading.bar.value() == 400
+    page._xml_loading(page._places_req - 1, 0.9)                     # (an older read's: not shown)
+    assert page.loading.bar.value() == 400
+    page._loading_end("xml")
+    assert page.loading.isHidden()
+    page.network_button.setChecked(True)
+    net = page.network
+    qtbot.waitUntil(lambda: not net.busy(), timeout=30000)
+    busy = ["background", "booked"]
+    monkeypatch.setattr(net, "busy", lambda: list(busy))
+    page._net_seen = set()                                           # (the real opening's pieces forgotten)
+    page._network_loading()
+    assert not page.loading.isHidden() and page.loading.words.text() == "Drawing the background map"
+    assert page.loading.bar.maximum() == 1000 and page.loading.bar.value() == 0
+    busy[:] = ["booked"]
+    page._network_loading()
+    assert page.loading.words.text() == "Putting the trains on their booked tracks"
+    assert page.loading.bar.value() == 333 and page._load_timer.isActive()
+    busy[:] = []
+    for _ in range(W.LOAD_GRACE):
+        page._network_loading()
+    assert page.loading.isHidden() and not page._load_timer.isActive()

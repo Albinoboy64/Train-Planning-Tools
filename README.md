@@ -218,6 +218,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.43** - Live on every map, and maps that open faster
+* **Live on the track diagrams**: switching Live trains on keeps the track diagram you are looking at, and the Page box stays, so the place's other pages are a click away. A real train drawn on a page now has a card when you hover over it; click it for its journey on the network, or right-click it. A place's track diagram opens without an Attune XML: type any station in Place, or right-click a place on the network and choose *Open its track diagram*.
+* **Live on the network**: type a headcode in Find to go straight to that real train, with its journey beside the map and the map keeping it in view; Find suggests the headcodes running now. A real train's right-click menu adds *Keep it in view* and *Show it on its track diagram*, which opens the page that draws its berth's signal.
+* **Loading bar**: while the Attune XML is read, a bar above the map fills as the file is read. Opening the network shows each piece still being made: the network and its trains, the background map, and the trains' booked tracks.
+* **Faster start**: measured with a 48 MB Attune XML. The XML is read in 7.1 seconds instead of 9.4, and the window no longer pauses for up to 0.3 seconds at a time while it is read. The network's railway shows in 1.0 seconds instead of 3.8: it was made twice, and drawing the overview corner held the window for 0.9 seconds. The background map follows 1.8 seconds later instead of 7 to 9, because it is now drawn before the trains are put on their booked tracks, which takes about 7 seconds.
+
 **4.35.42** - Every processor thread put to work
 * **One rule for helpers**: the app now reads how many processor cores and threads Windows gives it, and how much memory is free, and every tool that works in parallel follows the same rule: one helper for every thread but one, which is left for the window. The helpers run below normal priority, so the PC stays easy to use while they work. Where a helper needs a lot of memory, only as many start as free memory holds. Before, each tool had its own rule, and some used only half the threads.
 * **Track maps**: reading track diagram books uses up to every thread but one (was half) and reads four books at once on a 16-thread processor (was three). Reading seven real books again took 16 seconds instead of 19 on a Ryzen 7 7800X3D.
@@ -269,9 +275,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.35.34** - Map speed check
 * **Help > Check map speed**: for a PC where the map lags. Show the place or the network that is slow and choose it: for about 15 seconds the map plays, moves and zooms by itself, then a short report opens saying what the PC is, how the map is drawn (the graphics card, or without it), how smoothly it kept up and what slows it. Send it with a support request.
-
-**4.35.33** - Smoother Live map
-* **Live**: as Live trains glide to their new places, only the trains themselves are worked out again for each frame; the stations, lines, words and the plan's trains are kept from the last full drawing, and the map's overlay remakes only the parts that changed. Measured on a replay of 8 December's train describer messages with a graphics card: London in view went from about 25 to about 42 frames a second, and the whole country from about 30 to 35, with frames slower than a tenth of a second falling from 24 to 3.
 
 ## Command line (optional)
 

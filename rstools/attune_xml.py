@@ -13,12 +13,14 @@ from rstools.clock import xml_secs
 
 def walk(path: str) -> Iterator[Tuple[str, str, ET.Element]]:
     """(event, tag without namespace, element) for every start and end of the XML, after the size and
-    DOCTYPE checks of rstools.safexml. Raises ET.ParseError or OSError as iterparse does."""
-    from rstools import safexml
+    DOCTYPE checks of rstools.safexml. Raises ET.ParseError or OSError as iterparse does. The share of the file
+    read is told to a progress bar listening on this thread (rstools.progress)."""
+    from rstools import progress, safexml
     from rstools.fsutil import long_path
     try:
-        for event, el in ET.iterparse(safexml.check_file(long_path(path)), events=("start", "end")):
-            yield event, el.tag.rsplit("}", 1)[-1], el
+        with progress.reading() as counted:
+            for event, el in ET.iterparse(counted(safexml.check_file(long_path(path))), events=("start", "end")):
+                yield event, el.tag.rsplit("}", 1)[-1], el
     except LookupError as exc:                # audit 2: encoding="utf-9" (damaged) is a parse error, as callers expect
         raise ET.ParseError(f"it names an encoding that does not exist ({exc})") from None
 

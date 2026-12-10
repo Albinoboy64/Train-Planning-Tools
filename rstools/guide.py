@@ -1472,6 +1472,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' is kept in the settings folder: the track layout of each map (a few hundred KB) and the platform '
              'and siding lengths of each TPR. The PDFs themselves are not copied, shipped or sent anywhere, so'
              ' each user adds their own copies.'),
+            ("• While the Attune XML is read (a few seconds for a large one), and while the network's railway, "
+             "background map and trains are made, the bar above the map fills and says what is being got ready."),
             ('• Type or pick the station or siding in the Place box: it lists the places units stand at in the '
              'XML, A to Z, and suggests names as you type (any part of the name: victoria finds London '
              'Victoria). The page showing most of its platforms and roads '
@@ -1931,9 +1933,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "point it is at picked. Times reported earlier today, while Live was on, are read back when it is "
             "switched on again, so a train already running has its times and lateness at once. Keep in view "
             "follows it; Close puts the panel away. A train of the plan "
-            "clicked shows its journey there too. Hover for a short card; right-click to show its planned route. "
-            "On a track diagram page a real train is shown at the signal its berth is named after. Live trains "
-            "connects only while it is on, and switching it off goes back to the plan.",
+            "clicked shows its journey there too. Hover for a short card; right-click to show its planned route, "
+            "keep it in view, or Show it on its track diagram (the page that draws its berth's signal). Type a "
+            "headcode in Find to go straight to that real train, with its journey beside the map; Find suggests "
+            "the headcodes running now. Live trains connects only while it is on, and switching it off goes back "
+            "to the plan.",
+            "• On the track diagrams: switching Live trains on keeps the page you are looking at, and the Page box "
+            "stays, so the place's other pages are a click away. A real train is shown at the signal its berth is "
+            "named after; hover it for its card, click it for its journey on the network, or right-click it. No "
+            "Attune XML is needed: type any station in Place, or right-click a place on the network and choose "
+            "Open its track diagram, and its page opens without the plan's units.",
             "• Speed restrictions: Network Rail's temporary speed restrictions in force are drawn in red along the "
             "rails with their speed; hover one for its line, dates and reason (Show > Temporary speed "
             "restrictions). Network Rail sends them once a week, on Friday at 06:00, and only to those connected "

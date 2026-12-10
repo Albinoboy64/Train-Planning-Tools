@@ -19,16 +19,21 @@ def read_places(xml: str, day: str, chosen: bool, vpt: str):
     """(places, trains, day, trains matched to the VPT or None, the VPT's note): the places units stand at in the
     XML (busiest first), and the day's trains (on their booked running lines when a VPT is given). Raises
     TrackMapError for an XML that cannot be read."""
+    from rstools import progress
+
     from .engine import places_in
     from .otherops import with_vpt_lines
     from .route import RouteError, trains_on
-    d = day_of(xml, day, chosen)
-    found = places_in(xml, d)
+    with progress.part(0.0, 0.35):                       # (the shares of the time each part takes, for a progress
+        d = day_of(xml, day, chosen)                     # bar: the unit diagrams read, then the trains, then the VPT)
+        found = places_in(xml, d)
     try:
-        trains = trains_on(xml, d)
+        with progress.part(0.35, 0.85):
+            trains = trains_on(xml, d)
     except RouteError:
         trains = []
-    matched, note = with_vpt_lines(trains, vpt, d)
+    with progress.part(0.85, 1.0):
+        matched, note = with_vpt_lines(trains, vpt, d)
     if matched is not None:
         trains = matched[0]
     return found, trains, d, (matched[1] if matched else None), note

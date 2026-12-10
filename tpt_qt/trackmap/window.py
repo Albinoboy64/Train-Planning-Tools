@@ -29,13 +29,20 @@ from tpt_qt import APP_TITLE, icons, workers
 from tpt_qt.trackmap.renderer import SOFTWARE_FLAG, software_renderer, use_renderer  # noqa: F401 (as before)
 from tpt_qt.trackmap.hud import HoverCard, MapCorner
 from tpt_qt.trackmap.scene import MapView, OverlayLayer
-from tpt_qt.widgets import JobControls, NaturalItem
+from tpt_qt.widgets import JobControls, LoadingBar, NaturalItem
 
 TITLE = f"{APP_TITLE} - Track map"
 MSAA = 4
 PLAY_WATCH_MS = 40                   # play is kept going by this watch when no frame has come (the map hidden)
 SETTLE_MS = 180                      # a zoom is settled when the wheel has been still this long
 EDGE = 200                          # what lies this many pixels off the screen is drawn too, so a pan shows it
+LOAD_LOOK_MS = 150                  # how often the network's pieces still loading are looked at (only while any is)
+LOAD_GRACE = 8                      # ... and for this many looks after none is (the next may not have started yet)
+LOAD_ORDER = ("xml", "place", "live", "network")     # which loading the bar shows when several are under way
+NET_STEPS = {"railway": ("Making the network and its trains", 3.0),      # the network's pieces as they load: the
+             "background": ("Drawing the background map", 2.0),         # words, and about how long each takes
+             "booked": ("Putting the trains on their booked tracks", 4.0),   # (shares of the bar)
+             "national": ("Reading today's national timetable", 2.0)}
 #                                     already in place (not popping in once the map stops)
 _UPKEEP = {"busy": False}            # a track map upkeep job (regenerate, trim, untrim, refresh) is running
 
@@ -126,7 +133,8 @@ class MapPage(QWidget):
                                                       "backdrop": self._backdrop_in,
                                                       "possessions": self._possessions_in, "tpr": self._tpr_in,
                                                       "live_spots": self._live_spots_in, "late": self._late_in,
-                                                      "national": self._national_in,
+                                                      "national": self._national_in, "loading": self._xml_loading,
+                                                      "live_page": self._live_page_in,
                                                       "outdated_ask": self._outdated_ask}, self)
         self.play_timer = QTimer(self)                    # (only a watch: frames are made as the screen shows
         self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)   # the last one, _swapped)
@@ -328,6 +336,8 @@ class MapPage(QWidget):
         bar_row.addWidget(self.live_button)
         self.feed: Any = None                           # the live feed (tpt_qt.trackmap.live; made when first used)
         self._live_signals: Tuple[Any, Dict[str, Any]] = (None, {})   # (a page, its signals by name), for Live
+        self._page_signals: Any = None                  # (the kept maps, every page's signals): a train's page
+        self._live_boxes: List[Tuple[float, float, float, float, Any]] = []   # real trains drawn on the page
         self._signalling_at = 0.0                                  # when the network's signals were last placed
         self._live_marks: List[Tuple[float, float, Any]] = []   # learned signals drawn: (screen x, y, SignalMark)
         self._track_near: Tuple[Any, Dict[Any, list]] = (None, {})    # (a page, the track by each signal shown)
@@ -357,8 +367,18 @@ class MapPage(QWidget):
         self.status.setAccessibleName("Status")
         self.job = JobControls(self.status, self, "Stop once the maps being read are done: the rest are kept as "
                                                   "they were.")       # the upkeep jobs' progress and Stop
+        self.loading = LoadingBar(self)                  # what is still being got ready, and how far it has got
+        self._loads: Dict[str, Tuple[str, Optional[float]]] = {}    # each piece loading: (its words, share done)
+        self._net_seen: set = set()                      # the network's pieces seen loading since it was opened
+        self._net_idle = 0                               # ... and looks since the last of them was done
+        self._plans_got = 0                              # the last plans read asked for (_plans_req) that came in
+        self._national_busy = False                      # today's national timetable being read
+        self._load_timer = QTimer(self)                  # (the network's pieces looked at while any is loading)
+        self._load_timer.setInterval(LOAD_LOOK_MS)
+        self._load_timer.timeout.connect(self._network_loading)
         status_row = QHBoxLayout()
         status_row.addWidget(self.job)
+        status_row.addWidget(self.loading)
         status_row.addWidget(self.status, 1)
         lay.addLayout(status_row)
         # time (built here, placed in the bar under the map)
@@ -652,15 +672,19 @@ class MapPage(QWidget):
         if not os.path.isfile(xml):
             self._hint()
             return
-        self.status.setText("Reading the XML...")
+        self.status.setText("")                         # (the loading bar says what is read, and how far)
         self._places_req += 1
         req, day, chosen, vpt = self._places_req, self._day_name(), self._day_chosen, self._vpt
+        self._loading_set("xml", f"Reading {os.path.basename(xml)}", 0.0)
 
         def work() -> None:
+            from rstools import progress, quietgc
             from rstools.trackmap.pdfmap import TrackMapError
             from rstools.trackmap.session import read_places
-            try:
-                self.q.put(("places", (req, *read_places(xml, day, chosen, vpt), then_show), ""))
+            try:                                         # (no collection while the XML is read: each full one looked
+                with quietgc.held(), progress.listen(lambda f: self.q.put(("loading", req, f))):   # through all of
+                    got = read_places(xml, day, chosen, vpt)     # it, holding the window up to 0.3 s, 1.3 s in all)
+                self.q.put(("places", (req, *got, then_show), ""))
             except TrackMapError as exc:
                 self.q.put(("places", (req,), str(exc)))
             except Exception as exc:          # noqa: BLE001 - shown, and in the error log
@@ -668,9 +692,14 @@ class MapPage(QWidget):
                 self.q.put(("places", (req,), errorlog.describe(exc)))
         workers.start(work)
 
+    def _xml_loading(self, req: int, done: float) -> None:
+        if req == self._places_req and "xml" in self._loads:
+            self._loading_set("xml", self._loads["xml"][0], done)
+
     def _places_in(self, value, error: str) -> None:
         if value[0] != self._places_req:
             return
+        self._loading_end("xml")
         if error:
             self.status.setText((error.splitlines() or ["Failed"])[0])
             QMessageBox.warning(self, TITLE, error)
@@ -751,25 +780,32 @@ class MapPage(QWidget):
         from rstools.trackmap.follow import shown_routes
         return shown_routes(self.following, self.compare)
 
-    def show_place(self, page: Optional[Tuple[str, int]] = None) -> None:
-        """Show the place typed: on the page given, else the page showing most of its platforms and roads."""
+    def show_place(self, page: Optional[Tuple[str, int]] = None, alone: bool = False) -> None:
+        """Show the place typed: on the page given, else the page showing most of its platforms and roads. `alone`
+        (and whenever no Attune XML is chosen): the page without the plan's units, the place found among every
+        station's names (Live's real trains are drawn on it)."""
         from rstools.trackmap.follow import extra
         from rstools.trackmap.pdfmap import stored_maps
         xml, place = self.xml.text().strip(), self.place.currentText().strip()
         only = self._route_only()
         if only:
             xml = ""
-        if not ((only or os.path.isfile(xml)) and place and stored_maps()):
+        alone = not only and (alone or not os.path.isfile(xml))
+        if not ((only or alone or os.path.isfile(xml)) and place and stored_maps()):
             self._hint()
             return
         names, keys = extra(self._shown_routes())
+        plan_xml = xml
+        if alone:
+            names, xml, only = {**self._all_names(), **names}, "", True
         night = self.mode.currentText() == style.NIGHT_MODE
         self._req += 1
         req, day = self._req, self._day_name()
-        self.status.setText(f"Finding {place} on the track maps...")
+        self.status.setText("")                         # (said on the loading bar)
+        self._loading_set("place", f"Finding {place} on the track maps")
         self.setCursor(Qt.CursorShape.BusyCursor)
         opts = self.window_.opts
-        opts.trackmap_xml, opts.trackmap_place = xml, place
+        opts.trackmap_xml, opts.trackmap_place = plan_xml, place
         cmp = self.compare
         ghost_xml = cmp.xml_a if cmp is not None and cmp.a is not None and cmp.xml_a != xml else ""
         graphs = self._graphs
@@ -793,6 +829,7 @@ class MapPage(QWidget):
         req, view, pages, ghost = value
         if req != self._req:
             return
+        self._loading_end("place")
         self.unsetCursor()
         if error:
             first = (error.splitlines() or ["Failed"])[0]
@@ -1225,6 +1262,7 @@ class MapPage(QWidget):
                 if -20 <= x <= cw + 20 and -20 <= y <= ch + 20:
                     dots.append((x, y, 5.0, rgb(SIGNAL_COLOURS[m.off]), label_edge))
                     self._live_marks.append((x, y, m))
+        self._live_boxes = [(x - w / 2, y - line_h - 6, x + w / 2, y - 4, tr) for x, y, w, tr in live_signs]
         if live_signs:
             from rstools.livefeed.onmap import colour as late_colour
             for x, y, w, tr in live_signs:
@@ -1354,11 +1392,22 @@ class MapPage(QWidget):
         if self._picking is not None:
             self.container.setCursor(Qt.CursorShape.CrossCursor)
             return
-        i = self._train_under(x, y)
-        moving = self._run_under(x, y) if i is None else None
+        real = self._live_train_under(x, y)
+        i = self._train_under(x, y) if real is None else None
+        moving = self._run_under(x, y) if i is None and real is None else None
         self.container.setCursor(Qt.CursorShape.PointingHandCursor if i is not None or moving is not None
-                                 else Qt.CursorShape.ArrowCursor)
-        if i is not None and self.scene is not None and self.view is not None:
+                                 or real is not None else Qt.CursorShape.ArrowCursor)
+        if real is not None:
+            from rstools.livefeed.model import live_key
+            from rstools.livefeed.onmap import card as live_card
+            from rstools.trackmap.engine import clock
+            names = self._all_names()
+            net = self.network.net if self.network is not None else None
+            rows = live_card(self._live_spot_of(real), net, lambda t: names.get(t, t), clock)
+            self.card.show_at(("live", live_key(real), int(real.seen)),
+                              rows + [("Click for its journey on the network; right-click for more", "")], x, y,
+                              self.colours())
+        elif i is not None and self.scene is not None and self.view is not None:
             self.card.show_at((self.t, i, self.view.night), self.card_rows(i), x, y, self.colours())
         elif moving is not None:
             from rstools.trackmap.engine import clock
@@ -1414,10 +1463,40 @@ class MapPage(QWidget):
     def _places(self) -> List[str]:
         return [self.place.itemText(i) for i in range(self.place.count())]
 
+    def _find_live(self, text: str) -> bool:
+        """Find's words as a real train's headcode (Live): on the page shown when it is drawn there, else on the
+        network with its journey; False when no real train has it."""
+        from rstools.livefeed.onmap import find_live
+        if not self.network_shown():
+            drawn = find_live([box[4] for box in self._live_boxes], text)
+            if drawn:
+                x0, y0, x1, y1, tr = next(box for box in self._live_boxes if box[4] is drawn[0])
+                px0, py0 = self.map.to_page(x0, y0)
+                px1, py1 = self.map.to_page(x1, y1)
+                self.map.fly_to(QRectF(px0 - 60, py0 - 40, px1 - px0 + 120, py1 - py0 + 80))
+                self.status.setText(f"{tr.headcode} (live) is on this page. Click it for its journey on the "
+                                    "network.")
+                return True
+        net = self.network
+        if self.network_shown() and net is not None:
+            said = net.find_live(text)
+            if said:
+                self.status.setText(said)
+                return True
+        trains = find_live(self.feed.trains(), text) if self.feed is not None else []
+        if not trains:
+            return False
+        self.live_on_network(trains[0])               # (shown once it is placed there)
+        return True
+
     def _find_suggestions(self) -> None:
+        from rstools.livefeed.onmap import live_headcodes
         from rstools.trackmap.find import suggestions
         words = suggestions(self.scene, self._routes, [t for _w, t in self._page_names()], self._places(),
                             self.day.currentIndex())
+        if self._live_on() and self.network is not None:     # (the real trains' headcodes too)
+            words = live_headcodes(self.network.live) + [w for w in words if w not in
+                                                         set(live_headcodes(self.network.live))]
         if words != self._find_words.stringList():
             self._find_words.setStringList(words)
 
@@ -1426,6 +1505,8 @@ class MapPage(QWidget):
         glides to it; a train elsewhere is followed; a name on the page is glided to and ringed; another place is
         shown."""
         from rstools.trackmap.find import find
+        if self._live_on() and self._find_live(text):
+            return
         if self.network_shown():
             self.status.setText(self.network.find_on_network(text))
             return
@@ -1514,6 +1595,51 @@ class MapPage(QWidget):
                 host.showNormal()
         self._button_icons()
 
+    # ================================================================================================ loading
+    def _loading_set(self, key: str, words: str, done: Optional[float] = None) -> None:
+        """Something is loading (LOAD_ORDER's key): shown on the loading bar, filled to `done` (None: not known)."""
+        self._loads[key] = (words, done)
+        self._loading_show()
+
+    def _loading_end(self, key: str) -> None:
+        if self._loads.pop(key, None) is not None:
+            self._loading_show()
+
+    def _loading_show(self) -> None:
+        key = next((k for k in LOAD_ORDER if k in self._loads), None)
+        if key is None:
+            self.loading.end()
+            return
+        words, done = self._loads[key]
+        self.loading.show_step(words, done)
+
+    def _network_loading(self) -> None:
+        """The network's pieces still being made (NetworkView.busy, and today's national timetable), on the loading
+        bar as a share of those seen since it was opened; the bar goes when none is left."""
+        net = self.network
+        busy = net.busy() if net is not None and self.network_shown() else []
+        if self._plans_got != self._plans_req and self.network_shown() and "railway" not in busy:
+            busy.insert(0, "railway")                    # (the plans being read: the network is made with them)
+        if self._national_busy and self.network_shown():
+            busy.append("national")
+        if not busy:
+            self._net_idle += 1
+            if self._net_idle >= LOAD_GRACE or not self.network_shown():
+                self._net_seen = set()
+                self._load_timer.stop()
+                self._loading_end("network")
+            elif not self._load_timer.isActive():
+                self._load_timer.start()
+            return
+        self._net_idle = 0
+        self._net_seen |= set(busy)
+        total = sum(NET_STEPS[k][1] for k in self._net_seen)
+        left = sum(NET_STEPS[k][1] for k in busy)
+        self._loading_set("network", NET_STEPS[busy[0]][0], (total - left) / total if len(self._net_seen) > 1
+                          else None)
+        if not self._load_timer.isActive():
+            self._load_timer.start()
+
     # ================================================================================================ the network
     def network_shown(self) -> bool:
         return self.network is not None and not self.network.isHidden()
@@ -1530,6 +1656,7 @@ class MapPage(QWidget):
             self.network.set_routes(self._network_routes(), self.colours(), self._other_colours)
             self.network.set_time(self.t + self.part)
             self._network_status()
+            self._network_loading()
 
     def _fill_plans_menu(self) -> None:
         m = self.plans_menu
@@ -1573,7 +1700,7 @@ class MapPage(QWidget):
         main = self.xml.text().strip()
         main = main if main and os.path.isfile(main) else ""
         if not paths and not main:
-            self._plan_routes = []
+            self._plan_routes, self._plans_got = [], req
             self._refresh_network()
             return
         if paths:
@@ -1597,8 +1724,8 @@ class MapPage(QWidget):
         req, routes, problems = value
         if req != self._plans_req:
             return
-        had, self._plan_routes = self._plan_routes, routes
-        if self.network_shown() and (routes or had):
+        self._plans_got, self._plan_routes = req, routes
+        if self.network_shown():                       # (made now if it was waiting for them: show_network)
             reading = self.status.text().startswith("Reading the plans")
             self.network.set_routes(self._network_routes(), self.colours(), self._other_colours)
             self.network.set_time(self.t + self.part)
@@ -1627,13 +1754,18 @@ class MapPage(QWidget):
             self.container.hide()
             self.side.hide()
             self.network.show()
-            self.network.set_routes(self._network_routes(), self.colours(), self._other_colours)
-            self.network.set_time(self.t + self.part)
+            from tpt_qt.trackmap.network import MADE_HERE
+            plans = self._plans_day != self.day.currentIndex() and (
+                self.window_.opts.network_plans or os.path.isfile(self.xml.text().strip()))
+            routes = self._network_routes()
+            if not plans or len(routes) <= MADE_HERE:   # (a large plan's network is made once the plans are read:
+                self.network.set_routes(routes, self.colours(), self._other_colours)    # made now too, it was made
+                self.network.set_time(self.t + self.part)     # twice in helper threads, the first thrown away)
             self._network_status()
+            self._network_loading()
             self.time_label.setText(clock_day(self.t))
             self.network.container.setFocus()
-            if self._plans_day != self.day.currentIndex() and (
-                    self.window_.opts.network_plans or os.path.isfile(self.xml.text().strip())):
+            if plans:
                 self._read_plans()
         else:
             if self.network is None or self.network.isHidden():
@@ -1658,6 +1790,7 @@ class MapPage(QWidget):
         """Real trains now from Network Rail's feeds (the planner's own account): the network shown at today's time,
         the plan's trains faint under the real ones, which move as the feed tells of them; off, back to the plan."""
         if not on:
+            self._loading_end("live")
             self._live_layout(False)
             said = self._live_refused or "Live trains is off: the plan's trains are shown."
             self._live_refused = ""
@@ -1703,19 +1836,22 @@ class MapPage(QWidget):
         if self.playing:
             self.toggle_play()
         self._before_live = (self.day.currentIndex(), self.t, self._day_chosen)
-        if not self.network_shown():
-            self.show_network(True)
+        if not self.network_shown() and self.view is None:     # (a track diagram shown stays: its real trains are
+            self.show_network(True)                            # drawn at their signals)
+        if not self._places():                         # (no plan read: every station, to open its track diagram)
+            _fill(self.place, sorted(set(self._all_names().values()), key=lambda n: (n.casefold(), n)))
         self._live_layout(True)
+        self._loading_set("live", "Connecting to Network Rail")
         self.status.setText("Live trains: connecting...")
         self._live_moved()
         self._live_restrictions()
 
     def _live_layout(self, on: bool) -> None:
-        """While Live is on, the controls for the plan's time (page, day, mode, play, the time bar, following a
-        train, more plans) are put away: Live is now; they come back when it goes off."""
-        plan_only = (self._page_label, self.page_box, self.day, self.mode, self.back, self.play_button, self.fwd,
-                     self.speed, self.slider, self._follow_title, self.follow_box, self.follow_button,
-                     self.stop_button, self.follow_label, self.plans_button)
+        """While Live is on, the controls for the plan's time (day, mode, play, the time bar, following a train,
+        more plans) are put away: Live is now; they come back when it goes off."""
+        plan_only = (self.day, self.mode, self.back, self.play_button, self.fwd,   # (the page box stays: a place's
+                     self.speed, self.slider, self._follow_title, self.follow_box, self.follow_button,   # other pages
+                     self.stop_button, self.follow_label, self.plans_button)                      # show Live too)
         if on:
             self._live_hid = [w for w in plan_only if not w.isHidden()]
             for w in self._live_hid:
@@ -1739,6 +1875,10 @@ class MapPage(QWidget):
             return
         if self.feed is None or not self.feed.on:      # (a message from a feed already switched off)
             return
+        if text == "Connected":
+            self._loading_end("live")
+        elif "live" in self._loads:
+            self._loading_set("live", text.split(";")[0])
         self.status.setText(f"Live trains: {text}")
 
     def _live_moved(self) -> None:
@@ -1853,6 +1993,99 @@ class MapPage(QWidget):
                                                              "the day runs from 02:00."],
                              rtppm.table(snap), None, rtppm.COLUMNS)
 
+    def _live_on(self) -> bool:
+        return self.feed is not None and self.feed.on
+
+    def _all_names(self) -> Dict[str, str]:
+        """Every place's name by TIPLOC: the network's (the plan's and every station of Great Britain) once it is
+        made, else the shipped stations' (rstools.network.stations)."""
+        net = self.network
+        if net is not None and net.net.names:
+            return dict(net.net.names)
+        from rstools.network import stations
+        return {tip: st[0] for tip, st in stations.load().items()}
+
+    def _live_spot_of(self, tr):
+        """The network's placing of the real train `tr` (onmap.LiveSpot), else one of its own with no place."""
+        from rstools.livefeed.model import live_key
+        from rstools.livefeed.onmap import LiveSpot
+        net, key = self.network, live_key(tr)
+        got = next((s for s in net.live if live_key(s.train) == key), None) if net is not None else None
+        return got if got is not None else LiveSpot(0.0, 0.0, tr, None)
+
+    def _live_train_under(self, x: float, y: float):
+        """The real train drawn on the page under the pointer (model.LiveTrain), or None."""
+        for x0, y0, x1, y1, tr in getattr(self, "_live_boxes", []):
+            if x0 - 3 <= x <= x1 + 3 and y0 - 3 <= y <= y1 + 3:
+                return tr
+        return None
+
+    def live_on_network(self, tr) -> None:
+        """A real train on the network: picked, glided to and followed, its journey beside the map."""
+        from rstools.livefeed.model import live_key
+        self.show_network(True)
+        net = self.network
+        if net is not None:
+            key = live_key(tr)
+            net.when_made(lambda: net.show_live_train(key))
+            self.status.setText(f"{tr.headcode} (live) on the network: its journey is beside the map.")
+
+    def live_on_diagram(self, tr) -> None:
+        """A real train's track diagram: the page drawing the signal its berth is named after (looked for on every
+        kept page, in a helper thread; the pages' signals found once a session)."""
+        feed = self.feed
+        plates = feed.plates() if feed is not None and feed.on else None
+        if plates is None or not tr.berth:
+            self.status.setText(f"Where {tr.headcode} is on the track diagrams is not known yet: Network Rail's "
+                                "berth details are still being read.")
+            return
+        self.status.setText("")                         # (said on the loading bar)
+        self._loading_set("place", f"Finding {tr.headcode}'s signal on the track diagrams")
+        kept = self._page_signals
+
+        def work() -> None:
+            from rstools.livefeed.onmap import berth_pages, page_signals
+            from rstools.trackmap.pdfmap import stored_maps
+            try:
+                maps = tuple(stored_maps())
+                pages = kept[1] if kept is not None and kept[0] == maps else page_signals()
+                self.q.put(("live_page", tr, (maps, pages), berth_pages(pages, tr.area, tr.berth, plates)))
+            except Exception as exc:          # noqa: BLE001 - in the error log; said in the status line
+                from rstools import errorlog
+                errorlog.note_once("A train's track diagram could not be found", exc)
+                self.q.put(("live_page", tr, None, []))
+        workers.start(work)
+
+    def _live_page_in(self, tr, pages, found) -> None:
+        self._loading_end("place")
+        if pages is not None:
+            self._page_signals = pages
+        if not found:
+            self.status.setText(f"No track diagram kept draws the signal of {tr.headcode}'s berth ({tr.area} "
+                                f"{tr.berth}).")
+            return
+        name = self._live_place_name(tr)
+        self.show_network(False)
+        if self.following is not None:
+            self.stop_following()
+        self.place.setCurrentText(name)
+        self._from_network = None
+        self.show_place(found[0], alone=name not in self._places())
+        self._from_network = name or None
+
+    def _live_place_name(self, tr) -> str:
+        """The name of the place a real train is at or by: its last reported place, else the network's place
+        nearest where it is drawn."""
+        names = self._all_names()
+        if tr.tiploc and tr.tiploc in names:
+            return names[tr.tiploc]
+        net = self.network
+        spot = self._live_spot_of(tr)
+        if net is not None and net.net.places and (spot.x or spot.y):
+            tip = min(net.net.places, key=lambda t: math.dist(net.net.places[t], (spot.x, spot.y)))
+            return names.get(tip, tip)
+        return ""
+
     def live_on_page(self) -> list:
         """The live trains on the page shown, at the signals their berths are named after: (Sign, LiveTrain)."""
         from rstools.livefeed.onmap import berth_signal
@@ -1913,8 +2146,11 @@ class MapPage(QWidget):
                                 "place to open its track diagram.")
 
     def _has_page(self, name: str) -> bool:
-        """A place of the network has a place of the track map to open (rstools.trackmap.find)."""
+        """A place of the network has a place of the track map to open (rstools.trackmap.find); in Live, or with no
+        plan, any place may be (its page is looked for when it is opened)."""
         from rstools.trackmap.find import find
+        if self._live_on() or not os.path.isfile(self.xml.text().strip()):
+            return True
         if name not in self._pages_for:
             self._pages_for[name] = find(name, None, [], [], self._places()).kind == "place"
         return self._pages_for[name]
@@ -1923,13 +2159,17 @@ class MapPage(QWidget):
         """A place double-clicked on the network: its track diagram page (the network stays when there is none)."""
         from rstools.trackmap.find import find
         got = find(name, None, [], [], self._places())
-        if got.kind != "place":
+        alone = got.kind != "place" and (self._live_on() or not os.path.isfile(self.xml.text().strip()))
+        if got.kind != "place" and not alone:
             self.status.setText(f"No track diagram kept shows {name}: add the PDF that does (Maps > Add "
                                 "PDFs...).")
             return
         self.show_network(False)
-        self.place.setCurrentText(got.place)
-        self._manual_show()
+        self.place.setCurrentText(name if alone else got.place)
+        self._from_network = None
+        if self.following is not None:
+            self.stop_following()
+        self.show_place(alone=alone)
         self._from_network = name                      # (zoomed out past the whole page: back to the network)
 
     def _back_to_network(self) -> None:
@@ -1970,6 +2210,15 @@ class MapPage(QWidget):
                 plan.triggered.connect(lambda _c=False: net.show_route(planned))
             else:
                 plan.triggered.connect(lambda _c=False: net.show_plan(national_plan))
+            from rstools.livefeed.model import live_key
+            key = live_key(tr)
+            kept = net.live_picked == key and net.panel_follow
+            keep = menu.addAction("Stop keeping it in view" if kept else "Keep it in view")
+            keep.triggered.connect(lambda _c=False: net.panel.follow.setChecked(False) if kept
+                                   else net.show_live_train(key))
+            diagram = menu.addAction("Show it on its track diagram")
+            diagram.setEnabled(bool(tr.berth))
+            diagram.triggered.connect(lambda _c=False: self.live_on_diagram(tr))
             menu.addAction("Copy its headcode").triggered.connect(lambda _c=False: self._copy(tr.headcode))
             menu.addSeparator()
         elif what is not None and what[0] == "train" and 0 <= what[1] < len(net.net.routes):
@@ -2058,6 +2307,9 @@ class MapPage(QWidget):
             return
         self.network.national_on = self.show_ticks["nationallines"].isChecked()
 
+        self._national_busy = True
+        self._network_loading()
+
         def load() -> None:                              # (in a helper thread: about 1.5 s for the whole country)
             from rstools import quietgc
             from rstools.mapdata import national
@@ -2075,6 +2327,7 @@ class MapPage(QWidget):
 
     def _national_in(self, nat) -> None:
         """The day's national timetable, read in a helper thread."""
+        self._national_busy = False
         if self.network is not None:
             self.network.set_national(nat)
 
@@ -2304,6 +2557,10 @@ class MapPage(QWidget):
         if self._picking is not None:
             self._picked_track(x, y)
             return
+        real = self._live_train_under(x, y)
+        if real is not None:                           # a real train: its journey, on the network
+            self.live_on_network(real)
+            return
         i = self._train_under(x, y)
         if i is not None:
             self.pick(i)
@@ -2323,6 +2580,11 @@ class MapPage(QWidget):
         self._draw_units()
 
     def _menu(self, x: float, y: float) -> None:
+        real = self._live_train_under(x, y)
+        if real is not None:
+            menu = self.live_menu_for(real)
+            menu.exec(self.container.mapToGlobal(_point(x, y)))
+            return
         from rstools.trackmap.panel import trains_at
         menu = QMenu(self)
         i = self._train_under(x, y)
@@ -2368,6 +2630,16 @@ class MapPage(QWidget):
                 menu.addAction("Show the page as drawn...").triggered.connect(lambda _c=False: self.show_original())
         if not menu.isEmpty():
             menu.exec(self.container.mapToGlobal(_point(x, y)))
+
+    def live_menu_for(self, tr) -> QMenu:
+        """A real train's right-click menu on a track diagram page: it on the network (its journey), and its
+        headcode copied. Made, not shown, so the tests can use it."""
+        menu = QMenu(self)
+        head = menu.addAction(f"{tr.headcode} (live)")
+        head.setEnabled(False)
+        menu.addAction("Show it on the network").triggered.connect(lambda _c=False: self.live_on_network(tr))
+        menu.addAction("Copy its headcode").triggered.connect(lambda _c=False: self._copy(tr.headcode))
+        return menu
 
     def pick_track(self, loc: str, road: str, name: str) -> None:
         """The next click on a track is kept as the track a platform or road of the XML is, on this page."""

@@ -323,3 +323,27 @@ def test_a_berth_is_put_on_a_page_only_at_its_own_signal_plate():
     assert onmap.berth_signal(index, "VC", "0055", plates) is vs55               # TPS does not know it: VS letters
     assert onmap.berth_signal(index, "Q1", "0055", plates) is None
     assert onmap.berth_signal(index, "TB", "0273", None) is None                # (plates not made yet)
+
+
+def test_the_pages_drawing_a_berths_signal_are_found_and_a_train_by_its_headcode():
+    """Live: 'Show it on its track diagram' looks through every kept page's signals for the berth's own plate;
+    Find takes a headcode or TRUST ID, the train heard of last first."""
+    from types import SimpleNamespace
+
+    from rstools.livefeed import onmap
+    from rstools.livefeed.model import LiveTrain
+    from rstools.trackmap.signs import Sign
+    t273 = Sign("signal", "T273", (10.0, 10.0), (10.0, 20.0))
+    pages = [("Sussex", 4, {"T271": Sign("signal", "T271", (0.0, 0.0), (0.0, 1.0))}),
+             ("Sussex", 7, {"T273": t273, "273": t273}),
+             ("Kent", 2, {"T273": t273})]
+    own = {("TB", "0273"): SimpleNamespace(name="T273")}
+    plates = SimpleNamespace(find=lambda area, berth: own.get((area, berth)), prefixes={})
+    assert onmap.berth_pages(pages, "TB", "0273", plates) == [("Sussex", 7), ("Kent", 2)]
+    assert onmap.berth_pages(pages, "G1", "0273", plates) == []
+    old = LiveTrain("2C08", 100.0, train_id="872C08MZ10")
+    new = LiveTrain("2C08", 200.0)
+    other = LiveTrain("1A23", 300.0)
+    assert onmap.find_live([old, other, new], " 2c08 ") == [new, old]
+    assert onmap.find_live([old, other, new], "872c08mz10") == [old]
+    assert onmap.find_live([old, other, new], "") == [] and onmap.find_live([other], "9Z99") == []

@@ -9,7 +9,7 @@ import math
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, cast
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QSurfaceFormat
 from PySide6.QtQuick import QQuickView
 from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
@@ -77,6 +77,7 @@ def _to_segment(p, a, b) -> float:
 
 SAME_SIGNAL = 0.3                # an OpenStreetMap signal this near (30 m) one of TPS's drawn is the same signal
 MADE_HERE = 300                 # a day of this many trains or fewer is made at once; more in a helper thread
+BG_FIRST = 15.0                 # seconds each train's booked tracks wait for the background map's shapes, at most
 
 
 class NetworkView(QWidget):
@@ -143,6 +144,7 @@ class NetworkView(QWidget):
         self._live_framed: Tuple[Any, list] = (None, [])   # (_live_frame: what each glide frame draws, and for what)
         self._live_n = 0                                 # (placings drawn: each a new set of glides)
         self.live_picked: Optional[str] = None           # the real train clicked (live_key), in the panel
+        self._live_wanted: Optional[str] = None          # a real train asked for before it was placed (show_live_train)
         self.live_by_operator = False                    # real trains coloured by operator, not lateness (Show)
         self.live_show_plan = False                      # in Live, the plan's trains too, faint (Show)
         self.tails = True                                # moving trains' tails, where each has just been (Show)
@@ -174,6 +176,7 @@ class NetworkView(QWidget):
         self._bg_asked = 0                               # backgrounds asked for (only the last one painted is shown)
         self._bg_making = False                          # a background is being painted (one at a time)
         self._bg_again = False                           # ... and the view has moved since it was asked for
+        self._booking = False                            # each train's booked tracks being worked out (busy)
         self._bg_queue = workers.SignalQueue()
         self._bg_dispatcher = workers.Dispatcher(self._bg_queue, {"background": self._background_in,
                                                                     "speeds": self._speeds_in,
@@ -279,6 +282,18 @@ class NetworkView(QWidget):
         workers.start(index_tracks)
         self._paint_background()
 
+    def busy(self) -> List[str]:
+        """What is still being made for the map, for its progress bar: 'railway' (the network and its trains),
+        'background' (the background map's shapes) and 'booked' (each train's booked tracks)."""
+        out = []
+        if self._making():
+            out.append("railway")
+        if self.background_on and self._bg_making and self._background_shapes() is None:
+            out.append("background")
+        if self._booking:
+            out.append("booked")
+        return out
+
     def _making(self) -> bool:
         """A network asked for is still being made in a helper thread."""
         return self._made_done != self._made_asked
@@ -308,6 +323,8 @@ class NetworkView(QWidget):
     def _booked_in(self, net: model.Network, timelines: Optional[list]) -> None:
         """The trains' timelines on their booked tracks (model.booked_timelines), used if that network is still the
         one shown."""
+        if net is self.net:
+            self._booking = False
         if net is not self.net or not timelines or len(timelines) != len(net.routes):
             return
         net.timelines = timelines
@@ -327,13 +344,17 @@ class NetworkView(QWidget):
         net_now = self.net
 
         def index_tracks() -> None:                      # (every track's index made now, in a helper thread, not on
-            model.tracks_in(net_now, (0.0, 0.0, 0.0, 0.0))   # the first zoom in)
-            got = None
-            try:                                         # then each train on its own booked tracks (some seconds):
-                got = model.booked_timelines(net_now)    # shown as soon as they are ready
+            got = None                                   # the first zoom in)
+            try:
+                model.tracks_in(net_now, (0.0, 0.0, 0.0, 0.0))
+                end = time.monotonic() + BG_FIRST        # (the background first: the two share Python, and this
+                while self._background_wanted() and time.monotonic() < end:   # took 7 s of it, so the background
+                    time.sleep(0.05)                     # came 8 s late); then each train on its own booked tracks,
+                got = model.booked_timelines(net_now)    # shown when they are ready
             finally:
                 self._bg_queue.put(("booked", net_now, got))
         from tpt_qt import workers
+        self._booking = True
         workers.start(index_tracks)
         self.picked = next((i for i, r in enumerate(self.net.routes) if r is picked), None)
         self.route_shown = next((i for i, r in enumerate(self.net.routes) if r is shown), None)
@@ -385,6 +406,14 @@ class NetworkView(QWidget):
             self._static()
             self.set_time(self.t)
         self._paint_background()
+
+    def _background_wanted(self) -> bool:
+        """The background map is shown but its shapes are not made yet (read from helper threads too)."""
+        import os
+
+        from rstools.network import basemap
+        return (self.background_on and bool(self.net.north) and self._background_shapes() is None
+                and os.path.isfile(basemap.BASEMAP_FILE))
 
     def _background_shapes(self):
         """The background's shapes for this network, or None while they are still being made (in the helper thread
@@ -1065,17 +1094,18 @@ class NetworkView(QWidget):
         ways = [net.shapes.get(key) or [net.places[key[0]], net.places[key[1]]] for key in net.lines]
         if not ways:                                     # (no plan: the railway's routes)
             ways = model.route_lines(net)
-        for pts in ways:
-            if len(pts) < 2:
+        path = QPainterPath()                            # (one path, drawn in one call: each call to the painter lets
+        for pts in ways:                                 # go of Python's lock and waits for it back, behind any helper
+            if len(pts) < 2:                             # thread at work; a call per line held the window 0.8 s)
                 continue
             lx, ly = (pts[0][0] - ox) * k, (pts[0][1] - oy) * k
-            path = QPainterPath(QPointF(lx, ly))
+            path.moveTo(lx, ly)
             for n, (x, y) in enumerate(pts[1:], 2):
                 sx, sy = (x - ox) * k, (y - oy) * k
                 if abs(sx - lx) + abs(sy - ly) >= OVERVIEW_STEP or n == len(pts):   # (points a pixel apart)
-                    path.lineTo(QPointF(sx, sy))
+                    path.lineTo(sx, sy)
                     lx, ly = sx, sy
-            p.drawPath(path)
+        p.drawPath(path)
         p.end()
         self._ov_origin = (ox, oy)
         self.corner.set_image(image if net.places else None, k, self.colours)
@@ -1154,6 +1184,8 @@ class NetworkView(QWidget):
             self._glide_timer.start()
         else:
             self._glide_timer.stop()
+        if self._live_wanted is not None and self.show_live_train(self._live_wanted):
+            self._live_wanted = None
         if self.live_picked is not None:
             self._show_panel()
         self._draw()
@@ -1554,6 +1586,37 @@ class NetworkView(QWidget):
         self.map.ease_zoom(2.0, x, y)
 
     # ------------------------------------------------------------------------------------------- Find
+    def show_live_train(self, key: str, follow: bool = True) -> bool:
+        """The real train `key` (live_key) picked, glided to and its journey in the panel, kept in view (`follow`);
+        False when it is not placed yet (it is then shown as soon as it is)."""
+        spot = next((s for s in self.live if live_key(s.train) == key), None)
+        if spot is None:
+            self._live_wanted = key
+            return False
+        self._live_wanted = None
+        self.live_picked, self.picked = key, None
+        self.map.fly_to(QRectF(spot.x - 30, spot.y - 20, 60, 40))     # (as Find shows a plan's train: 6 km across)
+        self._show_panel()
+        if follow:
+            self.panel.follow.setChecked(True)           # (Keep in view: the panel tells _follow_panel)
+        self._draw()
+        return True
+
+    def find_live(self, text: str) -> str:
+        """Find's words as a real train's headcode (Live): it is shown (show_live_train) and what was found said;
+        '' when no real train has that headcode."""
+        from rstools.livefeed.onmap import find_live, late_text
+        from rstools.naming import plural
+        got = find_live([s.train for s in self.live], text)
+        if not got:
+            return ""
+        tr = got[0]
+        self.show_live_train(live_key(tr))
+        more = f" {plural(len(got) - 1, 'other train')} show the same headcode." if len(got) > 1 else ""
+        where = self.place_name(tr.tiploc) if tr.tiploc else ""
+        return (f"{tr.headcode} (live)" + (f" near {where}" if where else "") + f": {late_text(tr.late).lower()}."
+                + more + " Its journey is beside the map; Keep in view follows it.")
+
     def find_on_network(self, text: str) -> str:
         """Glide to the train or place typed in Find; what it found, in words."""
         kind, what = model.find(self.net, text, self.t, None)

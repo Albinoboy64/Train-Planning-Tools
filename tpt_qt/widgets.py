@@ -532,6 +532,42 @@ class JobControls(QWidget):
             self.status.setText("Stopping...")
 
 
+class LoadingBar(QWidget):
+    """What a page is still getting ready (a file read, a map made) and how far it has got: a bar, filled as far
+    as the work is done (or moving, while that is not known), and the step in words. Shown only while something is
+    loading."""
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(theme.GAP)
+        self.bar = QProgressBar(self)
+        self.bar.setTextVisible(False)
+        self.bar.setFixedWidth(120)
+        self.bar.setAccessibleName("Loading progress")
+        self.words = QLabel(self)
+        self.words.setProperty("role", "note")
+        self.words.setAccessibleName("Loading")
+        row.addWidget(self.bar)
+        row.addWidget(self.words)
+        self.hide()
+
+    def show_step(self, words: str, done: Optional[float] = None) -> None:
+        """`words`: what is being done; `done`: how much of it (0 to 1), or None while that is not known."""
+        if done is None:
+            self.bar.setRange(0, 0)
+        else:
+            self.bar.setRange(0, 1000)
+            self.bar.setValue(round(min(max(done, 0.0), 1.0) * 1000))
+        self.words.setText(words)
+        self.bar.setAccessibleDescription(words)
+        self.show()
+
+    def end(self) -> None:
+        self.hide()
+
+
 class ResultBar(QFrame):
     """What a run made, said on the page (in place of a message box): green when it finished, amber with warnings.
     Closed with its button, or by the next run."""

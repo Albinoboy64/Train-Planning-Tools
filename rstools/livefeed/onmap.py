@@ -684,6 +684,49 @@ def card(spot: LiveSpot, net, names: Callable[[str], str] = lambda s: s,
     return rows
 
 
+def find_live(trains: Iterable[LiveTrain], text: str) -> List[LiveTrain]:
+    """The real trains Find's words name: by headcode ('2C08') or TRUST train ID, the one heard of last first (a
+    headcode may be shown by more than one train in Great Britain)."""
+    want = (text or "").replace(" ", "").upper()
+    if not want:
+        return []
+    got = [t for t in trains if t.headcode.upper() == want or (t.train_id or "").upper() == want]
+    return sorted(got, key=lambda t: -t.seen)
+
+
+def live_headcodes(spots: Sequence[LiveSpot]) -> List[str]:
+    """Every real train's headcode, once each, for Find's suggestions."""
+    return sorted({s.train.headcode for s in spots if s.train.headcode})
+
+
+def page_signals() -> List[Tuple[str, int, Dict[str, Any]]]:
+    """Every kept track diagram page's signals by what a berth may call them (signs.signal_index), as (map name,
+    page index, index); the books' overview pages left out. About a second for seven books: made once, in a helper
+    thread, so the pages showing a train's berth are found at once (berth_pages)."""
+    from rstools.trackmap.engine import overview
+    from rstools.trackmap.pdfmap import TrackMapError, load_map, stored_maps
+    from rstools.trackmap.signs import signal_index
+    out: List[Tuple[str, int, Dict[str, Any]]] = []
+    for name in stored_maps():
+        try:
+            pages = load_map(name)
+        except TrackMapError:
+            continue
+        for p in pages:
+            if not overview(p):
+                index = signal_index(p)
+                if index:
+                    out.append((name, p.index, index))
+    return out
+
+
+def berth_pages(pages: Sequence[Tuple[str, int, Dict[str, Any]]], area: str, berth: str, plates
+                ) -> List[Tuple[str, int]]:
+    """The pages (map name, page index) of page_signals that draw the signal a berth is named after."""
+    return [(name, index) for name, index, signals in pages
+            if berth_signal(signals, area, berth, plates) is not None]
+
+
 def berth_signal(index: Dict, area: str, berth: str, plates=None):
     """The signal on a track diagram page a berth is named after (rstools.trackmap.signs.Sign), or None; `index` is
     the page's signs.signal_index. `plates` (tps.BerthSignals) gives the berth's own signal plate (berth 0273 in
