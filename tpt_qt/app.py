@@ -192,6 +192,8 @@ def main(argv: Sequence[str] = ()) -> int:
     from tpt_qt import update_window
     update_window.tidy_at_start(window)
     QTimer.singleShot(3000, window, lambda: update_window.startup_check(window))
+    from tpt_qt import data_window
+    QTimer.singleShot(5000, window, lambda: data_window.startup_check(window))
     code = int(app.exec())
     update_window.finish_update(window.pending_update)      # after the window has closed
     return code

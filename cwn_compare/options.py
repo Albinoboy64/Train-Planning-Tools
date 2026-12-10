@@ -106,6 +106,7 @@ class Options:
     trackmap_side: bool = True       # ... its side panel (Trains, List) shown
     network_plans: List[str] = field(default_factory=list)   # ... more Attune XMLs of GTR shown on the network
     check_updates: bool = True       # look for a newer release on GitHub when the app starts
+    check_data_updates: bool = True  # ... and for newer reference lists (Help > Data updates, about once a day)
     notify_done: bool = True         # flash the taskbar and show a notice when a run ends in the background
     saved: Dict[str, dict] = field(default_factory=dict)     # saved comparisons: name -> {tab, state}
     github_token: str = ""           # read-only token for a private repository (DPAPI-protected)

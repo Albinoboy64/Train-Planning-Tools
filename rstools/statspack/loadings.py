@@ -86,8 +86,23 @@ class Loadings:
 _CRS: Dict[str, Dict[str, List[str]]] = {}
 
 
-def crs_table(path: str = CRS_FILE) -> Dict[str, List[str]]:
+def crs_file() -> str:
+    """The station codes in use: the list Help > Data updates made from a newer CORPUS (rstools.dataupdates), else
+    the built-in one."""
+    from rstools import dataupdates
+    kept = dataupdates.crs_path()
+    return kept if os.path.isfile(kept) else CRS_FILE
+
+
+def forget_crs() -> None:
+    """Read the station codes again next time (after Data updates made new ones)."""
+    _CRS.clear()
+    _TIP_CRS.clear()
+
+
+def crs_table(path: Optional[str] = None) -> Dict[str, List[str]]:
     """CRS -> the TIPLOCs of that station (most stations have one; a few large ones several)."""
+    path = path or crs_file()
     if path not in _CRS:
         with gzip.open(path, "rt", encoding="utf-8") as fh:
             _CRS[path] = {k: list(v) for k, v in json.load(fh)["crs"].items()}
@@ -97,8 +112,9 @@ def crs_table(path: str = CRS_FILE) -> Dict[str, List[str]]:
 _TIP_CRS: Dict[str, Dict[str, str]] = {}
 
 
-def tiploc_crs(path: str = CRS_FILE) -> Dict[str, str]:
+def tiploc_crs(path: Optional[str] = None) -> Dict[str, str]:
     """TIPLOC -> CRS, for the stations in crs_table (made once)."""
+    path = path or crs_file()
     if path not in _TIP_CRS:
         _TIP_CRS[path] = {tip: crs for crs, tips in crs_table(path).items() for tip in tips}
     return _TIP_CRS[path]
@@ -171,9 +187,11 @@ def near_station(table: Dict[str, List[str]], places: Optional[Where] = None,
 
 
 def write_crs(table: Dict[str, List[str]], path: str = CRS_FILE) -> None:
+    from rstools.fsutil import atomic_path
     data = {"source": ATTRIBUTION, "crs": table}
-    with gzip.GzipFile(path, "wb", mtime=0) as fh:           # the same bytes from the same table
-        fh.write(json.dumps(data, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+    with atomic_path(path) as tmp:
+        with gzip.GzipFile(tmp, "wb", mtime=0) as fh:        # the same bytes from the same table
+            fh.write(json.dumps(data, separators=(",", ":"), sort_keys=True).encode("utf-8"))
 
 
 # --------------------------------------------------------------------------- #

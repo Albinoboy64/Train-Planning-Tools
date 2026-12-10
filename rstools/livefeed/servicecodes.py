@@ -6,7 +6,8 @@ its headcode or operator code ('ZZ' for every freight company).
 Network Rail's file (TSCyyyymmdd.xml.gz, weekly) lists each code once a year it was used (<TSCDataItem> with
 TrainServiceCode, Year, TSCDescription, Sector, SubSector, SectorCode and TOCCode); the latest year's entry is the
 one kept. The app ships a copy (service_codes.json.gz, made with `python -m rstools.livefeed.servicecodes FILE`); a
-newer one chosen in Settings > Live data is used in its place. The licence lets the list be shared."""
+newer one put in place by Help > Data updates (rstools.dataupdates, kept in the settings folder), or a file chosen in
+Settings > Live data, is used in its place. The licence lets the list be shared."""
 from __future__ import annotations
 
 import gzip
@@ -21,6 +22,7 @@ from rstools import limits
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILT_IN = os.path.join(HERE, "service_codes.json.gz")
 SOURCE = "Network Rail CORPUS Train Service Codes (Rail Data Marketplace)"
+BUILT_IN_DATE = "20261204"         # the date of the file the built-in list was made from (TSC20261204)
 NS = "{http://tempuri.org/XMLSchema.xsd}"
 
 
@@ -99,8 +101,8 @@ _chosen: Optional[str] = None          # the file chosen in Settings, read once 
 
 
 def codes(chosen: Optional[str] = None) -> Dict[str, Service]:
-    """The list in use: the file chosen in Settings > Live data when it can be read, else the built-in copy (each
-    read once)."""
+    """The list in use: the file chosen in Settings > Live data when it can be read, else the copy Data updates
+    keeps, else the built-in one (each read once)."""
     global _chosen
     if chosen is None:
         if _chosen is None:
@@ -115,6 +117,10 @@ def codes(chosen: Optional[str] = None) -> Dict[str, Service]:
                 got = read(chosen)
             except OSError:
                 got = {}
+        if not got:
+            from rstools import dataupdates
+            kept = dataupdates.in_use_path(dataupdates.SERVICE_CODES)
+            got = _load_built_in(kept) if os.path.isfile(kept) else {}
         _cache[key] = got or _load_built_in()
     return _cache[key]
 

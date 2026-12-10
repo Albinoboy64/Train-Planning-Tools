@@ -1,0 +1,241 @@
+"""Help > Data updates: Network Rail's reference lists kept up to date on this PC (rstools.dataupdates). The window
+shows each list in use, checks for newer ones when asked, puts them in place and says what changed. At start-up
+(about once a day, when Settings > Updates allows) a check runs in the background; a newer list is only mentioned in
+the banner and marked on the Help menu, never put in place without the planner's say."""
+from __future__ import annotations
+
+import threading
+from typing import List, Optional
+
+from PySide6.QtWidgets import (QDialog, QHBoxLayout, QHeaderView, QLabel, QProgressBar, QPushButton, QTableWidget,
+                               QTableWidgetItem, QTextBrowser, QVBoxLayout)
+
+from rstools import dataupdates
+from tpt_qt import APP_TITLE, theme, workers
+
+TITLE = f"{APP_TITLE} - Data updates"
+_BUSY = threading.Event()        # a check or an update is running (one at a time, from any window)
+ORDER = (dataupdates.CORPUS, dataupdates.SMART, dataupdates.SERVICE_CODES)
+
+
+class DataWindow(QDialog):
+    def __init__(self, window, found: Optional[List[dataupdates.Found]] = None) -> None:
+        super().__init__(window)
+        self.window_ = window
+        self.found: List[dataupdates.Found] = list(found) if found is not None else dataupdates.waiting()
+        self.problems: List[str] = []
+        self.setWindowTitle(TITLE)
+        self.setMinimumSize(640, 460)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD)
+        lay.setSpacing(theme.GAP)
+        self.head = QLabel("")
+        self.head.setFont(theme.section_font(self.font()))
+        self.head.setAccessibleName("Data updates status")
+        self.sub = QLabel("")
+        self.sub.setProperty("role", "subtitle")
+        self.sub.setWordWrap(True)
+        self.sub.setAccessibleName("Data updates details")
+        self.table = QTableWidget(len(ORDER), 3)
+        self.table.setHorizontalHeaderLabels(["List", "In use", "Newer"])
+        self.table.setAccessibleName("Reference lists")
+        self.table.verticalHeader().hide()
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.changes_head = QLabel("What changed")
+        self.changes_head.setAccessibleName("What changed heading")
+        self.changes = QTextBrowser()
+        self.changes.setAccessibleName("What changed")
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 0)
+        self.bar.setTextVisible(False)
+        self.bar.setAccessibleName("Progress")
+        self.bar.hide()
+        buttons = QHBoxLayout()
+        self.check_button = QPushButton("Check now")
+        self.update_button = QPushButton("Update")
+        self.update_button.setProperty("role", "primary")
+        self.page_button = QPushButton("Train service codes on the Marketplace")
+        self.page_button.setToolTip("The Rail Data Marketplace page with Network Rail's weekly files. Download the "
+                                    "newest to your Downloads folder, then press Check now.")
+        close = QPushButton("Close")
+        buttons.addWidget(self.page_button)
+        buttons.addStretch(1)
+        for b in (self.check_button, self.update_button, close):
+            buttons.addWidget(b)
+        for w in (self.head, self.sub, self.table, self.changes_head):
+            lay.addWidget(w)
+        lay.addWidget(self.changes, 1)
+        lay.addWidget(self.bar)
+        lay.addLayout(buttons)
+        self.check_button.clicked.connect(self.check)
+        self.update_button.clicked.connect(self.apply)
+        self.page_button.clicked.connect(self.open_page)
+        close.clicked.connect(self.close)
+        self.q = workers.SignalQueue()
+        self.dispatcher = workers.Dispatcher(self.q, {"checked": self.checked, "applied": self.applied,
+                                                      "state": self.sub.setText}, self)
+        self.show_state()
+        when, last = dataupdates.last_changes()
+        self.show_changes(last, f"Last updated {when}." if when else "")
+
+    # ------------------------------------------------------------------------------------------------ showing
+    def show_state(self) -> None:
+        newer = {f.key: f for f in self.found}
+        for row, key in enumerate(ORDER):
+            f = newer.get(key)
+            new = ("" if f is None else f"From {dataupdates.day_text(f.dated)}" if f.dated else "Ready to update")
+            for col, text in enumerate((dataupdates.NAMES[key], dataupdates.in_use_text(key), new)):
+                item = QTableWidgetItem(text)
+                item.setToolTip(f"Used for {dataupdates.USES[key]}." if col == 0 else text)
+                self.table.setItem(row, col, item)
+        busy = _BUSY.is_set()
+        self.update_button.setEnabled(bool(self.found) and not busy)
+        self.check_button.setEnabled(not busy)
+        if self.found:
+            self.head.setText(dataupdates.first_line(self.found))
+            self.sub.setText("Press Update to put them in place. Each is read and checked first; a list that cannot "
+                             "be read is left as it was.")
+        else:
+            self.head.setText("Data updates")
+            self.sub.setText("Network Rail's reference lists, kept up to date on this PC. Location codes and berths "
+                             "come with your Network Rail open data account; train service codes from a file you "
+                             "download from the Rail Data Marketplace.")
+
+    def show_changes(self, changes: List[dataupdates.Change], heading: str = "") -> None:
+        text = dataupdates.summary_text(changes)
+        if heading:
+            text = heading + ("\n\n" + text if text else "")
+        self.changes.setPlainText(text or "No updates have been put in place on this PC yet.")
+
+    def _busy(self, on: bool) -> None:
+        self.bar.setVisible(on)
+        self.check_button.setEnabled(not on)
+        self.update_button.setEnabled(not on and bool(self.found))
+
+    # ------------------------------------------------------------------------------------------------ actions
+    def check(self) -> None:
+        if _BUSY.is_set():
+            return
+        from rstools.livefeed import account
+        _BUSY.set()
+        self._busy(True)
+        q = self.q
+        email, password = account.load()
+
+        def work() -> None:
+            try:
+                found, problems = dataupdates.check(email, password, progress=lambda t: q.put(("state", t)))
+            except Exception as exc:                     # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                errorlog.write("Data updates check: " + errorlog.format_exc())
+                found, problems = [], [errorlog.describe(exc)]
+            finally:
+                _BUSY.clear()
+            q.put(("checked", found, problems))
+        workers.start(work, "tpt-data-check")
+
+    def checked(self, found: List[dataupdates.Found], problems: List[str]) -> None:
+        self._busy(False)
+        self.found = list(found)
+        self.show_state()
+        mark(self.window_, bool(found))
+        if not found:
+            self.head.setText("Every list is up to date")
+            self.sub.setText("Nothing newer was found." + ("" if problems else " For train service codes, download "
+                             "the newest file from the Marketplace to your Downloads folder, then check again."))
+        if problems:
+            self.sub.setText(" ".join(problems))
+
+    def apply(self) -> None:
+        if _BUSY.is_set() or not self.found:
+            return
+        _BUSY.set()
+        self._busy(True)
+        q, found = self.q, list(self.found)
+
+        def work() -> None:
+            try:
+                changes, problems = dataupdates.apply(found, progress=lambda t: q.put(("state", t)))
+            except Exception as exc:                     # noqa: BLE001
+                from rstools import errorlog
+                errorlog.write("Data updates: " + errorlog.format_exc())
+                changes, problems = [], [errorlog.describe(exc)]
+            finally:
+                _BUSY.clear()
+            q.put(("applied", changes, problems))
+        workers.start(work, "tpt-data-apply")
+
+    def applied(self, changes: List[dataupdates.Change], problems: List[str]) -> None:
+        self._busy(False)
+        self.found = dataupdates.waiting()
+        self.show_state()
+        mark(self.window_, bool(self.found))
+        if changes:
+            self.head.setText("Updated " + ", ".join(c.name.split(" (")[0].lower() for c in changes))
+            self.sub.setText("The new lists are used from now on. Live uses them the next time it is switched on.")
+            self.show_changes(changes)
+        if problems:
+            self.sub.setText(" ".join(problems))
+
+    def open_page(self) -> None:
+        from tpt_qt.dialogs import open_url
+        open_url(dataupdates.MARKETPLACE_PAGE)
+
+
+def mark(window, waiting: bool) -> None:
+    """Mark (or unmark) Help > Data updates on the main window."""
+    marker = getattr(window, "mark_new_data", None)
+    if callable(marker):
+        marker(waiting)
+
+
+def open_data_updates(window, found: Optional[List[dataupdates.Found]] = None) -> DataWindow:
+    """Help > Data updates (or the banner's Update...): the window, one at a time."""
+    from tpt_qt.widgets import alive
+    win = getattr(window, "data_win", None)
+    if isinstance(win, DataWindow) and alive(win) and win.isVisible():
+        if found is not None:
+            win.found = list(found)
+            win.show_state()
+        win.raise_()
+        win.activateWindow()
+        return win
+    win = DataWindow(window, found)
+    window.data_win = win
+    win.show()
+    return win
+
+
+def startup_check(window) -> None:
+    """At start-up, when Settings > Updates allows: newer lists from the last check, or from a check made now when
+    the last was about a day ago, are mentioned in the banner and marked on the Help menu. Offline, quiet."""
+    if not getattr(window.opts, "check_data_updates", True) or _BUSY.is_set():
+        return
+    q = workers.SignalQueue()
+
+    def found(got: List[dataupdates.Found]) -> None:
+        mark(window, bool(got))
+        if got and not window.banner.isVisible():       # (a newer version of the app is said first)
+            window.banner.say(dataupdates.first_line(got), "Update...", lambda: open_data_updates(window, got))
+    window.data_dispatcher = workers.Dispatcher(q, {"found": found}, window)
+
+    def work() -> None:
+        try:
+            got = dataupdates.waiting()
+            if not got and dataupdates.due():
+                from rstools.livefeed import account
+                email, password = account.load()
+                _BUSY.set()
+                try:
+                    got, _problems = dataupdates.check(email, password)
+                finally:
+                    _BUSY.clear()
+            q.put(("found", got))
+        except Exception:                                # noqa: BLE001 - offline / no access: quiet at start-up
+            from rstools import errorlog
+            errorlog.write("Data updates check at start-up: " + errorlog.format_exc())
+    workers.start(work, "tpt-data-startup")

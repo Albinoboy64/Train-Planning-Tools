@@ -92,11 +92,14 @@ def outputs_menu(recent: Sequence[str], exists: Callable[[str], bool] = os.path.
     return items
 
 
-def help_menu() -> List[Item]:
+def help_menu(new_data: bool = False) -> List[Item]:
+    """The Help menu; `new_data` marks Data updates when a newer reference list is waiting."""
     from rstools.branding import APP_NAME
     return [Item("User guide...", "guide", key="F1"), Item("Shortcuts and drag and drop...", "shortcuts"),
             Item("Project page on GitHub", "project_page"), sep(),
-            Item("Check for updates...", "updates"), Item("Error log...", "error_log"),
+            Item("Check for updates...", "updates"),
+            Item("Data updates (newer data available)..." if new_data else "Data updates...", "data_updates"),
+            Item("Error log...", "error_log"),
             Item("Check map speed", "map_speed"), sep(),
             Item("Third-party software and licences...", "licences"), Item(f"About {APP_NAME}", "about")]
 

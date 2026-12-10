@@ -1877,8 +1877,17 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "train (from a CIF or Network Rail's timetable) show its train service code and what Network Rail calls "
             "it, e.g. Service 24747000: LONDON - BRIGHTON (SOUTHERN), or DBC UK: TUNSTEAD - WASHWOOD HEATH for a "
             "freight train that is only ZZ otherwise. The app has its own copy of Network Rail's list (CORPUS Train "
-            "Service Codes); to use a newer one, download TSCyyyymmdd.xml.gz from the Rail Data Marketplace and "
-            "choose it as the Service codes file in Settings > Live data.",
+            "Service Codes); to use a newer one, download TSCyyyymmdd.xml.gz from the Rail Data Marketplace to your "
+            "Downloads folder and press Check now in Help > Data updates.",
+            "• Help > Data updates keeps Network Rail's reference lists up to date on this PC, without waiting for a "
+            "new version of the app: location codes (CORPUS: Live's place names and the capacity report's station "
+            "codes) and train describer berths (SMART), fetched with your account, and train service codes, from "
+            "the newest TSC file in your Downloads folder (the Marketplace lets its files be downloaded only from "
+            "its website: Train service codes on the Marketplace opens the page). About once a day at start-up the "
+            "app checks; a newer list is mentioned at the top of the window and marked on the Help menu, and Update "
+            "puts it in place after reading it, then lists what changed (locations, berths or codes added, removed "
+            "or changed). Each PC keeps its own lists, so do the same on each. Turn the check at start-up off in "
+            "Settings > Updates.",
             "• The Live trains button shows every train Network Rail reports across Great Britain, with or without an "
             "Attune XML (with one, tick Show > The plan's trains too, faint under the real ones to see the plan's "
             "trains as well). Once a day Live trains "

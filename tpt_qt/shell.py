@@ -339,6 +339,7 @@ class MainWindow(QMainWindow):
             "clear_remembered": self.clear_remembered,
             "guide": self.open_guide, "project_page": lambda: dialogs.open_url(dialogs.project_url()),
             "shortcuts": lambda: dialogs.shortcuts(self), "updates": self.check_for_updates,
+            "data_updates": self.open_data_updates,
             "error_log": lambda: dialogs.error_log(self, self.opts.output_dir),
             "licences": lambda: dialogs.licences(self),
             "map_speed": self.check_map_speed,
@@ -447,6 +448,14 @@ class MainWindow(QMainWindow):
     def check_for_updates(self) -> None:
         from tpt_qt.update_window import check_now
         check_now(self)
+
+    def open_data_updates(self) -> None:
+        from tpt_qt.data_window import open_data_updates
+        open_data_updates(self)
+
+    def mark_new_data(self, waiting: bool) -> None:
+        """Mark Help > Data updates while a newer reference list is waiting to be put in place."""
+        self._fill(self.menu_help, menus.help_menu(waiting))
 
     # ------------------------------------------------------------------------------------------------ runs
     def run_current(self) -> None:

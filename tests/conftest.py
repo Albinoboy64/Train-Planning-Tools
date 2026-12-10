@@ -146,3 +146,6 @@ def _reset_caches():
         filecache._STORE.clear()
     limits._cache = None
     branding._chosen.clear()
+    for name, reset in (("rstools.livefeed.servicecodes", "forget"), ("rstools.statspack.loadings", "forget_crs")):
+        if name in sys.modules:                         # (lists kept in a test's settings folder are read again)
+            getattr(sys.modules[name], reset)()

@@ -54,7 +54,7 @@ def test_the_settings_menu_items():
 def test_the_help_menu():
     items = menus.help_menu()
     assert _labels(items) == ["User guide...", "Shortcuts and drag and drop...", "Project page on GitHub",
-                              "Check for updates...", "Error log...", "Check map speed",
+                              "Check for updates...", "Data updates...", "Error log...", "Check map speed",
                               "Third-party software and licences...", "About Train Planning Tools"]
     assert items[0].key == "F1" and all(i.enabled for i in items if not i.separator)
 
@@ -916,4 +916,30 @@ def test_a_newer_service_codes_list_is_chosen_in_live_data(window, qtbot, tmp_pa
     assert servicecodes.service_text("24747000") == "Service 24747000: LONDON - BRIGHTON (SOUTHERN)"
     page.service_codes.setText("")
     page.save()
+    win.close()
+
+
+def test_data_updates_are_marked_found_and_put_in_place_with_what_changed(window, qtbot, monkeypatch, tmp_path):
+    """Help > Data updates: a newer train service codes file in Downloads is mentioned in the banner at start-up,
+    marked on the Help menu, put in place by Update, and what changed is shown; nothing is fetched (no account)."""
+    from rstools import dataupdates
+    from rstools.fsutil import downloads_dir
+    from tpt_qt import data_window
+    from test_servicecodes import item, tsc_file
+    tsc_file(os.path.join(downloads_dir(), "TSC20261211.xml.gz"), [item("99999999", 2026, "A NEW SERVICE", "GN")])
+    window.opts.check_data_updates = True
+    data_window.startup_check(window)
+    qtbot.waitUntil(lambda: window.banner.isVisibleTo(window), timeout=10000)
+    assert window.banner.text.text() == "Newer train service codes are available."
+    labels = [a.text() for a in window.menu_help.actions()]
+    assert "Data updates (newer data available)..." in labels
+    window.banner.action.click()
+    win = window.data_win
+    assert isinstance(win, data_window.DataWindow) and win.update_button.isEnabled()
+    assert win.table.item(2, 2).text() == "From 11/12/2026"
+    win.update_button.click()
+    qtbot.waitUntil(lambda: "99999999 (A NEW SERVICE)" in win.changes.toPlainText(), timeout=10000)
+    assert win.head.text() == "Updated train service codes" and not win.update_button.isEnabled()
+    assert "Data updates..." in [a.text() for a in window.menu_help.actions()]
+    assert dataupdates.service_codes_date() == "20261211"
     win.close()
