@@ -906,6 +906,7 @@ class OverlayLayer(QQuickItem):
         self.setFlag(QQuickItem.Flag.ItemHasContents, True)
         self._items: Tuple[list, list, list, list] = ([], [], [], [])
         self._changed = True
+        self._dirty = {0, 1, 2, 3}                               # which of bars, boxes, dots, words changed
         self._groups: List[QSGNode] = []                         # bars; boxes; dots; words (in that order)
         self._meshes: List[Dict[Any, QSGGeometryNode]] = [{}, {}, {}]      # by colour ((layer, colour): boxes)
         self._texts: Dict[Tuple[RGB, bool, int], QSGTextNode] = {}
@@ -1013,11 +1014,13 @@ class OverlayLayer(QQuickItem):
         moved = not self.matrix.isIdentity()
         self.matrix = QMatrix4x4()
         items = (list(polys), list(boxes), list(dots), list(words))
-        if items == self._items:
+        changed = {n for n in range(4) if items[n] != self._items[n]}
+        if not changed:
             if moved:
                 self.update()
             return
         self._items = items
+        self._dirty |= changed                           # (only those made again: a Live glide moves the dots alone)
         self._changed = True
         self.update()
 
@@ -1095,6 +1098,7 @@ class OverlayLayer(QQuickItem):
                 self._texture = None
             self.sprites.changed = self.sprites.image is not None
             self._changed = True
+            self._dirty = {0, 1, 2, 3}
         else:
             root = old
         root.setMatrix(self.matrix)
@@ -1108,10 +1112,14 @@ class OverlayLayer(QQuickItem):
         if not self._changed:
             return root
         self._changed = False
+        dirty, self._dirty = self._dirty, set()
         polys, boxes, dots, words = self._items
-        meshes: List[Dict[Any, array.array]] = [quads(_poly_lines(polys)), _box_points(boxes)]
+        meshes: List[Dict[Any, array.array]] = [quads(_poly_lines(polys)) if 0 in dirty else {},
+                                                _box_points(boxes) if 1 in dirty else {}]
         step = MESH_MOST * 2
         for group in (0, 1):
+            if group not in dirty:
+                continue
             pieces = {(n, key): points[i:i + step] for key, points in meshes[group].items()
                       for n, i in enumerate(range(0, max(len(points), 1), step))}
             wanted: List[QSGNode] = [self._mesh(group, k, points, k[1][1] if len(k[1]) == 2 else k[1])
@@ -1123,9 +1131,12 @@ class OverlayLayer(QQuickItem):
                 self._shown[group] = [n for n in self._shown[group] if n is not gone]
             self._order(self._groups[group], wanted, self._shown[group])
             self._shown[group] = wanted
-        dot_nodes = self._dots(window, dots) if window is not None and dots else []
-        self._order(self._groups[2], dot_nodes, self._shown[2])
-        self._shown[2] = dot_nodes
+        if 2 in dirty:
+            dot_nodes = self._dots(window, dots) if window is not None and dots else []
+            self._order(self._groups[2], dot_nodes, self._shown[2])
+            self._shown[2] = dot_nodes
+        if 3 not in dirty:
+            return root
         wanted_text: List[QSGNode] = []
         if window is not None:
             groups: Dict[Tuple[RGB, bool, int], list] = {}

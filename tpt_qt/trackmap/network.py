@@ -128,6 +128,9 @@ class NetworkView(QWidget):
         self._glide_from: List[Optional[Tuple[float, float]]] = []   # ... where each was drawn when it came (it
         self._glide_at, self._glide_span = 0.0, 0.0      # glides from there to its new place over the time the
         self._live_came = 0.0                            # last placing took: never a jump a second)
+        self._base: Optional[Tuple[list, list, list]] = None    # the last drawing less the real trains (_draw)
+        self._base_view: Tuple[float, ...] = ()
+        self._glide_cost = 0.0                           # a glide frame's redraw, smoothed (seconds of this thread)
         self.live_picked: Optional[str] = None           # the real train clicked (live_key), in the panel
         self.live_by_operator = False                    # real trains coloured by operator, not lateness (Show)
         self.live_show_plan = False                      # in Live, the plan's trains too, faint (Show)
@@ -923,8 +926,28 @@ class NetworkView(QWidget):
                     polys.append(([(x - 5, y), (x + 5, y)], 4.0, _rgb(TRACK_COLOUR)))
                 else:
                     dots.append((x, y, 3.5, _rgb(SIGNAL_COLOURS[m.off]), back))
+        self._base = (polys, dots, words + self._words)  # (all but the real trains: kept for their glide's frames,
+        self._base_view = self._view_now()               # with the view they were placed for)
+        self._draw_live()
+
+    def _draw_live(self) -> None:
+        """The real trains over the rest of the last drawing (_draw): a glide's frame moves them alone, so only
+        they are worked out again."""
+        if self._base is None or self._base_view != self._view_now():
+            self._draw()                                 # (moved since: all of it placed again)
+            return
+        polys, dots, words = (list(x) for x in self._base)
         if self.live:                                    # real trains: arrows the way they go, coloured by lateness
             from rstools.livefeed.onmap import colour as late_colour
+            k = max(self.map.scale_, 1e-6)
+            w, h = self.map.width(), self.map.height()
+            back, ink = _rgb(self.colours.get("background", "#FFFFFF")), _rgb(self.colours.get("map_text", "#404040"))
+            ring = ink
+            size = style.train_radius(k, self.big_trains)
+            to = self.map.to_screen
+
+            def seen(x: float, y: float, pad: float = 12) -> bool:
+                return -pad <= x <= w + pad and -pad <= y <= h + pad
             chosen = self.live_picked
             named = k >= NAMES_FROM / 2 or len(self.live) < 60
             taken: set = set()                           # (screen cells holding a headcode: one label a cell)
@@ -947,7 +970,7 @@ class NetworkView(QWidget):
                 if mine or (named and self.show_headcodes and cell_xy not in taken):
                     taken.add(cell_xy)
                     words.append((x + r + 8, y - r - 5, spot.train.headcode, 9, ink, True))
-        self.map.overlay.set_items(polys, [], dots, words + self._words)
+        self.map.overlay.set_items(polys, [], dots, words)
 
     def _overview(self) -> None:
         """The overview corner's picture of the whole network (drawn again only when the plan or the colours have
@@ -1066,14 +1089,19 @@ class NetworkView(QWidget):
         f = max(f, 0.0)
         return start[0] + (s.x - start[0]) * f, start[1] + (s.y - start[1]) * f
 
+    def _view_now(self) -> Tuple[float, float, float, float, float]:
+        m = self.map
+        return m.scale_, m.dx, m.dy, m.width(), m.height()
+
     def _glide_step(self) -> None:
-        start = time.monotonic()
-        if start >= self._glide_at + self._glide_span:
+        if time.monotonic() >= self._glide_at + self._glide_span:
             self._glide_timer.stop()                     # (one last frame, every train at its place)
-        self._draw()
-        cost = time.monotonic() - start                  # (a slow redraw, many trains in view: fewer frames, so
-        self._glide_timer.setInterval(                   # the window still answers at once)
-            max(GLIDE_MS, min(int(cost / GLIDE_SHARE * 1000), 100)))
+        start = time.thread_time()                       # (this thread's own time: not the waits for Python's lock
+        self._draw_live()                                # while Live's helper places trains)
+        cost = time.thread_time() - start
+        self._glide_cost = 0.8 * self._glide_cost + 0.2 * cost      # (a slow redraw, many trains in view: fewer
+        self._glide_timer.setInterval(                   # frames, so the window still answers at once)
+            max(GLIDE_MS, min(int(self._glide_cost / GLIDE_SHARE * 1000), 100)))
 
     def set_signalling(self, marks: list) -> None:
         """The learned signals and occupied track circuits now (onmap.SignalMark; [] takes them off)."""

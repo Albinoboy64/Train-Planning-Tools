@@ -229,6 +229,30 @@ def test_train_overlay_nodes_are_kept_from_frame_to_frame(page, qtbot, world):
     assert page.map.overlay.nodes_made - made <= 4                  # a new colour or text size now and then only
 
 
+def test_the_overlay_makes_again_only_what_changed(page, qtbot, world, monkeypatch):
+    """A Live glide moves the trains' dots alone: the lines and words over the map are not made again for it."""
+    from tpt_qt.trackmap import scene
+    _shown(page, qtbot, world)
+    overlay = page.map.overlay
+    made = []
+    real = scene.quads
+    monkeypatch.setattr(scene, "quads", lambda *a, **k: (made.append(1), real(*a, **k))[1])
+    line = ([(10.0, 10.0), (90.0, 40.0)], 3.0, (200, 0, 0))
+    words = [(50.0, 50.0, "1A01", 9, (0, 0, 0), True)]
+
+    def frame(dots):
+        overlay.set_items([line], [], dots, words)
+        with qtbot.waitSignal(page.quick.frameSwapped, timeout=5000):
+            page.quick.update()
+        qtbot.waitUntil(lambda: not overlay._changed, timeout=5000)
+    frame([(20.0, 20.0, 5.0, (0, 120, 0), (255, 255, 255))])
+    assert made
+    made.clear()
+    texts = dict(overlay._texts)
+    frame([(25.0, 20.0, 5.0, (0, 120, 0), (255, 255, 255))])       # the dot moved, nothing else
+    assert not made and overlay._texts == texts and overlay._items[2][0][0] == 25.0
+
+
 def test_a_picture_under_the_map_replaced_is_freed_with_its_texture(page, qtbot, world):
     """The node and texture Qt's window makes for the picture under the map (the network's background, the original
     drawing) are not Python's, so Python never frees them: each one replaced was left in memory, a whole picture at
@@ -1445,6 +1469,15 @@ def test_live_trains_glide_to_their_new_places_instead_of_jumping(qtbot, monkeyp
     assert view.live_xy(1, 102.0) == (2.0, 0.0)                      # ... and there
     assert view.live_xy(0, 101.2) == (90.0, 0.0)                     # moved too far (a new report): put there at once
     assert view.live_xy(2, 101.2) == (7.0, 7.0)                      # new: put there
+    full = []
+    real_draw = view._draw
+    monkeypatch.setattr(view, "_draw", lambda: (full.append(1), real_draw())[1])
+    clock[0] = 101.5
+    view._glide_step()                                               # a glide's frame: the real trains alone
+    assert not full and view._glide_timer.isActive()
+    view._base_view = (10.0, 101.0, 100.0, 800.0, 600.0)             # drawn for another view: all of it again
+    view._glide_step()
+    assert full and view._base_view == view._view_now()
     clock[0] = 102.5
     view._glide_step()
     assert not view._glide_timer.isActive()
