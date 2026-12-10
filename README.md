@@ -218,6 +218,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.39** - Map text that stays put when the map stops
+* **Track diagram pages**: the page's own names no longer grow and shrink while zooming and then jump back to their reading size when the zoom stops. Each name stays at its place, taking the size it will settle at as the zoom goes.
+* **Train labels**: a label keeps its spot beside its train while that spot is clear, so labels no longer hop to the other side of a train after a zoom, a pan or as the time plays. A label's box, words and leader line stay with the train while zooming.
+* **Panning**: trains, labels, station dots, signals and mileposts just off the screen are drawn too, so a pan shows them already in place rather than popping in once the map stops. A train off the screen keeps its label beside it instead of pulling it in to the edge.
+* **Network view**: signal numbers and mileposts are thinned in a fixed order, so the same ones show wherever the view is.
+
 **4.35.38** - Live's times from earlier, steady map text, and Export that never freezes
 * **Live times**: Live reads back the times Network Rail reported earlier today (kept while Live was on) when it is switched on again, so a train already running shows its actual times and lateness at once, not after its next report.
 * **Next stop**: a real train's card and panel say where it calls next, when it is booked there and, when it is running late or early, when it is expected.
@@ -266,11 +272,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **4.35.30** - Day-only trains and diagrams that could be merged; TOVR print steps and your own Other information
 * **Check which day-only trains and diagrams could be merged**: a new Timing Tools task (under *Timetable changes*; `day-merge` on the command line). From the plan's Attune XML (and, if you like, its VPT), it lists the trains and unit diagrams written separately for single days, or groups of days, that have no difference that matters and could be merged into one in Attune: TO, WO and ThO into TWThO. Trains are compared by times, platforms, stops, formation and, with the VPT, every other detail (lines, allowances, activities, timing load); diagrams by the trains they work, the units coupled, activities and notes. A note that differs only in its day code (*BI20 04+29TO*, *BI20 04+29WO*) is merged with its days put together, and a diagram whose trains are separate day versions names the trains to merge with it. A *Nearly the same* tab lists the pairs that differ in one thing only, with what differs.
 * **TOVR sheets**: the task now says how to make the changes report in Attune (select the trains, *Compare to previous timetable by date*, show the report, check its filter, then right-click, *Print preview*, print and save as PDF). A new *Other information* box (`--other` on the command line) puts your own words, such as the bid's name or a reason, in the Other information column of every row, on a new sheet or on the rows added to a tracker.
-
-**4.35.29** - TOVR: every VPT train checked, adding to a tracker, standard-hour rows
-* **Every train in the VPT has an entry**: with the VPT of the bid's trains chosen, the log says why its count of trains and the count of rows differ, term by term (a day split puts two of the VPT's trains on one row, a cancelled train is on the sheet but not in the VPT, a merged row holds several), and lists every train in the VPT that has no entry. A VPT of the whole plan is noticed and not listed train by train.
-* **Add to tracker**: choose an existing tracker and the rows are added below the ones on each day's tab, in its own columns and formatting. Nothing on it is changed, moved or removed, and it is saved as a copy (*[tracker name] - updated*), so the tracker itself is not touched. A row it already has word for word is not added twice; a train it has with another change is added and noted in the log.
-* **Merge trains with the same change at a standard interval into one row**: an option (and `--merge-hours`) putting trains with the same change, days and route every 15, 20 or 30 minutes, hourly or two-hourly on one row, listing each TID: *1W15BS-1W41BS, 09.09-15.39, Victoria platform 13F. Every 30 minutes, 14 trains: ...*.
 
 ## Command line (optional)
 
