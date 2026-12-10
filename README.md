@@ -218,6 +218,13 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.46** - Live trains that keep to the rules of the railway, and fixes from a full check
+* **Fixed**: an *Unexpected error: list index out of range* box when Show was changed (for example to see temporary speed restrictions) with Live trains drawn on a track diagram page.
+* **Smooth movement (Show > Move smoothly between reports)**: trains now keep to the line speed, brake in good time for the signal ahead, and are never drawn on top of one another. Each rule was measured over a minute of 8 December's real train describer messages across Great Britain, and kept only where it helped. Trains drawn over the line speed fell from 3.1% of the time to 0.5%; braking harder than a train can fell from 5.7% to 3.6%; trains that raced up and then stood fell by half; and trains drawn on top of another fell from 24% of those sharing a stretch of line to 0.25% (one train reported twice, an old train describer record lingering, is now drawn once). Rules that measured no better were left out. Trains rarely run backwards already, and the few that do are being put right by a newer report. Stopping at booked calls and at signals at danger come from the signalling: a train waits at its berth's signal until the train describer moves it on.
+* **Trains waiting at one signal** queue back along the line they came in on, where Network Rail's data has the signal facing the wrong way, and a queue longer than a short berth carries on back rather than piling up at one point. The hover card's *speed over the last berth* is back when trains are shown where reported.
+* **Track maps**: Find no longer pauses for a second or two on each key with Live on. A place opened from the network that no track diagram shows takes you back to the network with a note, rather than to an empty page. A train asked for before it was placed is no longer flown to minutes later. The loading bar shows each time the network is opened, and the hover card of a train no longer drawn no longer appears.
+* **Data updates**: a train service codes list of your own, renamed, is no longer taken for an older one and replaced.
+
 **4.35.45** - Live trains shown where they were reported, with smooth movement as a choice
 * **Shown where reported**: Live trains are now shown only where Network Rail last reported them, and move when the next report comes: at the signal each is waiting at (its train describer berth), or else at the place it last passed. Nothing is estimated, so a train is never drawn racing ahead, crawling or somewhere it is not. Over a minute of 8 December's real train describer messages, every train drawn was on the rails.
 * **Smooth movement as a choice**: tick Show > Move smoothly between reports (estimated) to see trains run along the rails between reports, as before.
@@ -270,14 +277,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.35.37** - Stats Packs no longer flagged by Excel as unoptimized
 * **Stats Pack**: Excel's *Check Performance* counts every blank cell that carries formatting, and calls a workbook with very many of them unoptimized. The Stats Pack gave a font and alignment to every blank cell of its lists, mostly in the columns of *Formation Data* and *Diagram Data* that are empty on every row: 420,883 of them in a Stats Pack for the May 27 SNGX diagrams. Blank cells are now left out unless they have a fill or a border, so the same Stats Pack has 2,471 (each a bordered blank) and is 13% smaller (10.1 MB to 8.8 MB). Every value and everything that shows on screen or in print is the same as before.
-
-**4.35.36** - Tidier maps and a steadier Live helper
-* **Key under the map**: each colour square now stays with its operator's name, and the key wraps only between operators (it split *Great Northern* over two lines). With Live trains on, it shows the lateness colours the trains are drawn in (*On time*, *Up to 5 minutes late*, *More than 5 minutes late*, *Early*), unless they are coloured by operator.
-* **Show**: its headings (*Every map*, *Track diagram pages*, *Network*, *Live trains*) now show in the menu; Windows 11 drew them as bare lines.
-* **Network view**: the whole network now opens with a margin round it, and is fitted again when the window is resized (the lines ran to the window's edges). Zoomed in, signal numbers and mileposts that would be written over one another are left out, so junctions are readable.
-* **Live**: *Follow a train* is put away with its box, and Show, Export and Print keep their size. The helper process that places the trains stays ended once Live is off, starts afresh after any failure, and gives a train matched to its timetable by headcode the same timetable as before (operator colour and journey panel). Signals no longer jump when the helper takes over, and the trains glide at their usual pace after a pause.
-* **Words**: the Timing Tools and Stats Pack pages now describe themselves as the others do, and the trains list's hint is no longer cut off.
-* **Builds**: the app is built with Python 3.14.11 (was 3.14.10). Every package was already at its latest version.
 
 ## Command line (optional)
 

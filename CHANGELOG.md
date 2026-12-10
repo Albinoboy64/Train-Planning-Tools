@@ -131,6 +131,14 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.36** - Tidier maps and a steadier Live helper
+* **Key under the map**: each colour square now stays with its operator's name, and the key wraps only between operators (it split *Great Northern* over two lines). With Live trains on, it shows the lateness colours the trains are drawn in (*On time*, *Up to 5 minutes late*, *More than 5 minutes late*, *Early*), unless they are coloured by operator.
+* **Show**: its headings (*Every map*, *Track diagram pages*, *Network*, *Live trains*) now show in the menu; Windows 11 drew them as bare lines.
+* **Network view**: the whole network now opens with a margin round it, and is fitted again when the window is resized (the lines ran to the window's edges). Zoomed in, signal numbers and mileposts that would be written over one another are left out, so junctions are readable.
+* **Live**: *Follow a train* is put away with its box, and Show, Export and Print keep their size. The helper process that places the trains stays ended once Live is off, starts afresh after any failure, and gives a train matched to its timetable by headcode the same timetable as before (operator colour and journey panel). Signals no longer jump when the helper takes over, and the trains glide at their usual pace after a pause.
+* **Words**: the Timing Tools and Stats Pack pages now describe themselves as the others do, and the trains list's hint is no longer cut off.
+* **Builds**: the app is built with Python 3.14.11 (was 3.14.10). Every package was already at its latest version.
+
 **4.35.35** - Smoother Live and network maps
 * **Live trains are placed in a separate process**: working out where every train in Great Britain is along the rails now runs in a helper process at below-normal priority, so the window no longer waits on it. It starts when Live is turned on, takes a few seconds to get ready (the app places the trains itself meanwhile, as before) and ends with Live. Measured on a replay of 8 December's train describer messages with the whole country in view, the window's pauses over 50 ms fell from about 17 to about 4 in ten seconds.
 * **Steadier gliding**: new train places do not arrive at even intervals, and a glide sized to the last gap could end early, leaving the trains standing until the next places came. Each glide now runs a little longer than the average gap. With the whole country in view, the slowest 5% of frames now take about 40 ms (was about 100 ms).
