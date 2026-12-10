@@ -218,7 +218,7 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**4.35.37** - Live's times from earlier, steady map text, and Export that never freezes
+**4.35.38** - Live's times from earlier, steady map text, and Export that never freezes
 * **Live times**: Live reads back the times Network Rail reported earlier today (kept while Live was on) when it is switched on again, so a train already running shows its actual times and lateness at once, not after its next report.
 * **Next stop**: a real train's card and panel say where it calls next, when it is booked there and, when it is running late or early, when it is expected.
 * **Map text**: while the map zooms, names, headcodes, train markers and labels keep their size and stay at their places (a station's name beside its dot); they grew and shrank with the map and jumped back when it stopped. Names just off the screen keep their room, so a pan no longer changes which names are shown at the edges.
@@ -226,6 +226,9 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Export and Print**: they could freeze the app for good while Live was on or the map was playing. The map is now pictured without waiting on the graphics thread.
 * **Train panel**: wide enough for each place's name, its arrival and departure times and how late it was (*3 min late*).
 * **Overview corner**: only an outline, not a tint over the whole picture, when most of the page is in view.
+
+**4.35.37** - Stats Packs no longer flagged by Excel as unoptimized
+* **Stats Pack**: Excel's *Check Performance* counts every blank cell that carries formatting, and calls a workbook with very many of them unoptimized. The Stats Pack gave a font and alignment to every blank cell of its lists, mostly in the columns of *Formation Data* and *Diagram Data* that are empty on every row: 420,883 of them in a Stats Pack for the May 27 SNGX diagrams. Blank cells are now left out unless they have a fill or a border, so the same Stats Pack has 2,471 (each a bordered blank) and is 13% smaller (10.1 MB to 8.8 MB). Every value and everything that shows on screen or in print is the same as before.
 
 **4.35.36** - Tidier maps and a steadier Live helper
 * **Key under the map**: each colour square now stays with its operator's name, and the key wraps only between operators (it split *Great Northern* over two lines). With Live trains on, it shows the lateness colours the trains are drawn in (*On time*, *Up to 5 minutes late*, *More than 5 minutes late*, *Early*), unless they are coloured by operator.
@@ -268,12 +271,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Every train in the VPT has an entry**: with the VPT of the bid's trains chosen, the log says why its count of trains and the count of rows differ, term by term (a day split puts two of the VPT's trains on one row, a cancelled train is on the sheet but not in the VPT, a merged row holds several), and lists every train in the VPT that has no entry. A VPT of the whole plan is noticed and not listed train by train.
 * **Add to tracker**: choose an existing tracker and the rows are added below the ones on each day's tab, in its own columns and formatting. Nothing on it is changed, moved or removed, and it is saved as a copy (*[tracker name] - updated*), so the tracker itself is not touched. A row it already has word for word is not added twice; a train it has with another change is added and noted in the log.
 * **Merge trains with the same change at a standard interval into one row**: an option (and `--merge-hours`) putting trains with the same change, days and route every 15, 20 or 30 minutes, hourly or two-hourly on one row, listing each TID: *1W15BS-1W41BS, 09.09-15.39, Victoria platform 13F. Every 30 minutes, 14 trains: ...*.
-
-**4.35.28** - TOVR sheets from Attune's changes report
-* **Create a TOVR sheet from an Attune changes report**: a new Timing Tools task (under *Timetable changes*; `tovr` on the command line). Print the changes report from Attune to PDF and choose it, with the VPT of the same plan if you like. It saves a TOVR workbook laid out as the planners' own: SX, Sat and Sun tabs, one row a train, with TID, Days run, Time, From, To, Alteration and Other information (left blank for the reasons, which the report does not give).
-* The alterations are worded as the planners write them: *Victoria platform 13F*, *Hove Yd siding 5*, *Retimed from Pouparts Jn, UBS from Battersea Pier Jn*, *Starts 4 minutes earlier*, *Now runs FSX*, *Additional*, *Cancelled*, and *Cancelled - replaced by ...* / *Replaces ...* where a train added on the same route within a quarter of an hour takes the place of a cancelled one. Places are shortened the same way (*Victoria*, *Lovers Walk*, *E Grinstead*).
-* **Day splits**: Attune shows a train split in two by its days as one amended train (its days cut down, e.g. SX to MO) and one additional train with the same TID on the rest (MSX). The two are one row under the days the train ran before: *Day split: MO and MSX. MO Victoria platform 14*. Days that neither part runs any more are listed.
-* **With the VPT**: a retime with no stop after it says the arrival it moves (*Retimed arrival at Victoria*), the two parts of a split are compared stop by stop, and a train the report has but the VPT does not is listed in the log.
 
 ## Command line (optional)
 

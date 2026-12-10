@@ -371,6 +371,10 @@ def test_a_map_in_its_own_window_moves_back_to_the_main_window(page, qtbot, worl
 
 def test_maps_an_older_version_read_are_offered_to_be_read_again(page, qtbot, world, monkeypatch):
     from rstools.trackmap import engine, pdfmap
+    from tpt_qt import workers
+    qtbot.wait(400)                       # (the page's own check, 200 ms after it opens, done first: not counted)
+    workers.wait()
+    qtbot.wait(50)
     asked, read = [], []
     monkeypatch.setattr(pdfmap, "outdated_maps", lambda: [("map", str(world / "map.pdf")), ("gone", "")])
     monkeypatch.setattr(engine, "can_refresh", lambda: [("map", str(world / "map.pdf"))])
@@ -1474,9 +1478,9 @@ def test_the_network_s_data_is_let_go_while_no_map_is_shown(page, qtbot, world, 
     monkeypatch.setattr(net, "wake", lambda: woke.append(1))
     page._rest_timer.setInterval(10)
     from tpt_qt import workers
-    workers.wait()
+    qtbot.waitUntil(lambda: not workers.busy(), timeout=60000)  # (the background map painted: no resting before)
     page.window_.show_tool("stock")                           # another tool shown: after a while, let go
-    qtbot.waitUntil(lambda: bool(let_go), timeout=10000)
+    qtbot.waitUntil(lambda: bool(let_go), timeout=30000)
     assert net._background is None and page._rested
     page.window_.show_tool("trackmap")                        # back: made ready again
     assert woke == [1] and not page._rested

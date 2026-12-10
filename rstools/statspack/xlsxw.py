@@ -229,7 +229,8 @@ class SheetWriter:
             cancel.check()                        # (Stop ends a long write)
         r = str(self.r)
         sst = self.sst.get
-        widths = self.widths if self._measure else None
+        xfs = self.styles.xfs              # (font, fill, border, ...): a blank cell is written only when its fill or
+        widths = self.widths if self._measure else None    # border shows; Excel's Check Performance counts the rest
         parts: List[str] = []
         add = parts.append
         for c, v, s in cells:
@@ -237,11 +238,13 @@ class SheetWriter:
             t = type(v)
             if t is str:
                 if not v:
-                    add(f'<c r="{ref}" s="{s}"/>')
+                    if xfs[s][1] or xfs[s][2]:
+                        add(f'<c r="{ref}" s="{s}"/>')
                     continue
                 text = v if len(v) <= MAX_CELL_TEXT else v[:MAX_CELL_TEXT]   # Excel's limit per cell
             elif v is None:
-                add(f'<c r="{ref}" s="{s}"/>')
+                if xfs[s][1] or xfs[s][2]:
+                    add(f'<c r="{ref}" s="{s}"/>')
                 continue
             elif t is int:
                 text = str(v)

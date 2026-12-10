@@ -1649,3 +1649,18 @@ def test_report_comparison_says_a_changed_time_of_day_is_changed_not_a_number():
     from rstools.statspack import report_compare
     from rstools.statspack.stats import Clock, Dur
     assert not report_compare._num(Clock(21600)) and report_compare._num(Dur(60)) and report_compare._num(3)
+
+
+def test_blank_cells_are_written_only_where_their_fill_or_border_shows():
+    """Excel's Check Performance counts every formatted blank cell and calls a workbook with many of them
+    unoptimized; the Stats Pack's lists had hundreds of thousands (a font and alignment on empty columns)."""
+    from rstools.statspack.xlsxw import SharedStrings, SheetWriter, Styles
+    st = Styles()
+    plain = st.xf({"sz": 13.0, "h": "center", "v": "top"})
+    boxed = st.xf({"sz": 13.0, "border": {"top": "thin", "bottom": "thin"}})
+    shaded = st.xf({"sz": 13.0, "fill": "FFFFFF00"})
+    sw = SheetWriter(SharedStrings(), st)
+    sw.row([(1, "A", plain), (2, None, plain), (3, "", plain), (4, None, boxed), (5, "", shaded), (6, 7, plain)])
+    row = sw.rows[0]
+    assert 'r="A1"' in row and 'r="F1"' in row and 'r="D1"' in row and 'r="E1"' in row
+    assert 'r="B1"' not in row and 'r="C1"' not in row
