@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.34** - Map speed check
+* **Help > Check map speed**: for a PC where the map lags. Show the place or the network that is slow and choose it: for about 15 seconds the map plays, moves and zooms by itself, then a short report opens saying what the PC is, how the map is drawn (the graphics card, or without it), how smoothly it kept up and what slows it. Send it with a support request.
+
 **4.35.33** - Smoother Live map
 * **Live**: as Live trains glide to their new places, only the trains themselves are worked out again for each frame; the stations, lines, words and the plan's trains are kept from the last full drawing, and the map's overlay remakes only the parts that changed. Measured on a replay of 8 December's train describer messages with a graphics card: London in view went from about 25 to about 42 frames a second, and the whole country from about 30 to 35, with frames slower than a tenth of a second falling from 24 to 3.
 

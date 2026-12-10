@@ -483,6 +483,47 @@ def test_trains_move_along_their_timetabled_way():
     assert pos.fix(plan, h + 12 * 60 + position.AFTER_END + 1) is None
 
 
+def test_a_way_that_doubles_back_on_itself_has_the_retraced_part_cut():
+    import math
+
+    from rstools.livefeed import position
+    spur = [(0.0, 0.0), (5.0, 0.0), (8.0, 0.0), (6.0, 0.0), (6.0, 4.0), (6.0, 9.0)]    # (on to 8, back to 6, off)
+    assert position.unspurred(spur) == [(0.0, 0.0), (5.0, 0.0), (6.0, 0.0), (6.0, 4.0), (6.0, 9.0)]
+    curve = [(math.cos(a / 10), math.sin(a / 10)) for a in range(30)]                   # (a real curve: kept)
+    assert position.unspurred(curve) == curve
+    assert position.unspurred([(0.0, 0.0), (3.0, 0.0), (1.0, 0.0)]) == [(0.0, 0.0), (1.0, 0.0)]
+
+
+def test_a_train_whose_way_is_not_known_is_kept_on_the_nearest_track():
+    """Placed by its timetable on a leg whose way along the rails is not found (drawn straight), or standing at a
+    timing point beside the railway, a train is drawn on the nearest track (within SNAP_REACH), not on the land;
+    on a leg whose way is known it carries that way for the Mover."""
+    from rstools.livefeed import position, schedule
+    places = {"TESTA": (0.0, 1.0), "TESTJ": (50.0, 1.0), "TESTB": (100.0, 1.0)}   # (100 m off the track at y 0)
+
+    def snap(p):
+        return (p[0], 0.0) if abs(p[1]) <= position.SNAP_REACH else None
+    pos = position.Positioner(places.get, lambda *a: None, snap=snap)
+    plan = schedule.day_plans([_schedule("A1", "P")], __import__("datetime").date(2026, 12, 7))[0]
+    h = 8 * 3600
+    first = pos.fix(plan, h - 60)
+    assert first is not None and first.standing and (first.x, first.y) == (0.0, 0.0)
+    pos.warm(1.0)
+    mid = pos.fix(plan, h + 165)
+    assert mid is not None and not mid.standing and mid.y == 0.0 and mid.way is None
+    bent = position.Positioner(places.get, lambda a, b, exact=False: [a, ((a[0] + b[0]) / 2, 0.5), b], snap=snap)
+    bent.fix(plan, h + 165)
+    bent.warm(1.0)
+    along = bent.fix(plan, h + 165)
+    assert along is not None and along.way is not None and along.way_key == ("leg", "TESTA", "TESTJ", 0)
+    hills = {"TESTA": (0.0, 0.0), "TESTJ": (50.0, 50.0), "TESTB": (100.0, 0.0)}   # (the straight way: over the land)
+    waits = position.Positioner(hills.get, lambda *a: None, snap=snap)
+    held = waits.fix(plan, h + 165)
+    assert held is not None and (held.x, held.y) == (0.0, 0.0)          # (while its way is looked for: where it
+    waits.warm(1.0)                                                      # set off, not out on the land)
+    assert waits.fix(plan, h + 165).y > 5.0                              # (none found: drawn straight after all)
+
+
 def test_live_trains_placed_by_their_timetable_with_their_journey():
     import datetime as dt
 

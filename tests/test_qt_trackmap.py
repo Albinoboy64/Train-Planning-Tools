@@ -622,6 +622,33 @@ def test_the_network_shows_the_days_trains_and_opens_a_places_track_diagram(page
     assert not page.network_button.isChecked() and page.page_box.isEnabled()
 
 
+def test_the_networks_names_move_with_it_when_it_is_drawn_while_moving(page, qtbot, world, monkeypatch):
+    """The names are written afresh only once the map stops, but a Live train's glide draws while it moves: the
+    names written for the view before are moved with the map (they stood still on the screen while it zoomed)."""
+    from tpt_qt.trackmap import scene
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    net = page.network
+    from rstools.network import model
+    m = net.map
+    x, y = net.net.places["BRGHTN"]
+    k = model.PLACE_ZOOM
+    m.set_view(k, m.width() / 2 - x * k, m.height() / 2 - y * k)
+    m.settle()
+    net._names()
+    name = net.net.names.get("BRGHTN", "BRGHTN")
+
+    def brighton():
+        return next(w for w in m.overlay._source[3] if w[2] == name and len(w) > 7)
+    assert brighton()[6:8] == pytest.approx(m.to_screen(net.net.places["BRGHTN"]))
+    monkeypatch.setattr(scene.MapView, "moving", property(lambda self: True))     # (zooming: not written afresh)
+    m.set_view(m.scale_ * 1.6, m.dx - 80.0, m.dy + 40.0)
+    net._draw()                                                                    # (a glide's frame)
+    assert brighton()[6:8] == pytest.approx(m.to_screen(net.net.places["BRGHTN"]))
+    assert scene.words_moved([(10.0, 20.0, "A", 9, (0, 0, 0), False)], 2.0, 5.0, 0.0) == [
+        (25.0, 40.0, "A", 9, (0, 0, 0), False)]
+
+
 def test_more_plans_are_shown_on_the_network_with_each_train_once(page, qtbot, world):
     """Plans (with the network): more Attune XMLs of GTR on the network with the one shown; a train in two of them
     is shown once; the plans are remembered, and Remove all takes them off."""

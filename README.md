@@ -218,6 +218,13 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.44** - Live trains that move like trains, and names that keep up with the map
+* **Names while the map moves**: with Live on, place and station names no longer drift away from the map while it is dragged or zoomed. Each frame of a moving train redrew the map for the new view but reused the names from where the map was before; they are now moved with the map until it stops and they are written afresh.
+* **No more racing and stopping**: a Live train that fell behind its estimated place used to make up the gap at up to 60 m/s (about 134 mph), then crawl to a stop. Each train now keeps about the pace it has kept over the last 20 seconds, speeds up or slows down gradually, catches up only a little faster than that pace, and brakes evenly to stop where the signalling says it waits. Over a minute of 8 December's real train describer messages in London, the share of moving time faster than 100 mph fell from 15.6% to 2.6%, and trains that raced and then stopped fell from 53 to 5.
+* **No more streaks across the map**: a train placed afresh more than 500 m from where it was drawn (for example from its last reported place to where its timetable puts it) is now shown there at once, not swept across the map in under a second.
+* **On the rails**: a train placed by its timetable on a stretch whose way along the rails is still being worked out, or was not found, used to be drawn on a straight line across the land; it now waits where it set off, or is kept on the nearest track. So is a train standing at a timing point beside the railway, or shown at the place it was last reported. Across Great Britain, timetable-placed trains more than 300 m from any track fell from 9.2% of the time to 0.4%.
+* **No running on and coming back**: about a quarter of the ways found between timing points doubled back on themselves where a train's booked track joins the railway, so a train ran past the junction and came back. Those out-and-back pieces are now cut, from the ways between timing points and between train describer berths alike (320 of 1,240 ways before, 24 of 1,716 after).
+
 **4.35.43** - Live on every map, and maps that open faster
 * **Live on the track diagrams**: switching Live trains on keeps the track diagram you are looking at, and the Page box stays, so the place's other pages are a click away. A real train drawn on a page now has a card when you hover over it; click it for its journey on the network, or right-click it. A place's track diagram opens without an Attune XML: type any station in Place, or right-click a place on the network and choose *Open its track diagram*.
 * **Live on the network**: type a headcode in Find to go straight to that real train, with its journey beside the map and the map keeping it in view; Find suggests the headcodes running now. A real train's right-click menu adds *Keep it in view* and *Show it on its track diagram*, which opens the page that draws its berth's signal.
@@ -272,9 +279,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Steadier gliding**: new train places do not arrive at even intervals, and a glide sized to the last gap could end early, leaving the trains standing until the next places came. Each glide now runs a little longer than the average gap. With the whole country in view, the slowest 5% of frames now take about 40 ms (was about 100 ms).
 * **Points, signals and other details**: the first zoom far enough in for them sorts Great Britain's details in a separate process too. Before, this held the window for 50 to 100 ms at a time over a few seconds.
 * **Labels and lines**: trains' headcodes are laid out once and then only moved. A new zoom level's lines are built in the background while the old ones stay on screen, so the first zoom in no longer pauses. Large data loads also keep Python's memory clean-up from pausing the map later (one pause of 0.28 s seen during Live). The network view in London plays at about 140 frames a second with a graphics card (was about 80).
-
-**4.35.34** - Map speed check
-* **Help > Check map speed**: for a PC where the map lags. Show the place or the network that is slow and choose it: for about 15 seconds the map plays, moves and zooms by itself, then a short report opens saying what the PC is, how the map is drawn (the graphics card, or without it), how smoothly it kept up and what slows it. Send it with a support request.
 
 ## Command line (optional)
 

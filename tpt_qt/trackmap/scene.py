@@ -1015,6 +1015,20 @@ def _plain_polys(polys: list) -> list:
     return [([(pt[0], pt[1]) for pt in p[0]], p[1], p[2]) if len(p) > 3 else p for p in polys]
 
 
+def words_moved(words: Sequence[Any], k: float, tx: float, ty: float) -> list:
+    """Words written in screen pixels of one view, for a view zoomed by k and moved by (tx, ty) from it: each moved
+    with its anchor (its point on the map), at its own size, its anchor kept (moved too)."""
+    out = []
+    for w in words:
+        ax, ay = (w[6], w[7]) if len(w) > 7 else (w[0], w[1])
+        ox, oy = (k - 1.0) * ax + tx, (k - 1.0) * ay + ty
+        if len(w) > 7:
+            out.append((w[0] + ox, w[1] + oy, *w[2:6], ax + ox, ay + oy, *w[8:]))
+        else:
+            out.append((w[0] + ox, w[1] + oy, *w[2:]))
+    return out
+
+
 def _placed_for(items: Tuple[list, ...], k: float, tx: float, ty: float) -> Tuple[list, ...]:
     """The overlay's items (screen pixels of one view) placed for a view zoomed by k and moved by (tx, ty) from it:
     lines' points with the map (their widths kept), and each dot, box and word moved with its point (a box's

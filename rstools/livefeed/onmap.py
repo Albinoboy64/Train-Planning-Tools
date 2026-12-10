@@ -317,7 +317,7 @@ def placed(net, trains: Sequence[LiveTrain], t: float, plans: Optional[Dict[str,
             fix = positioner.fix(next_leg(tr, t), t) if tr.next_tiploc and tr.next_secs > 0 else None
             if fix is not None:
                 out.append(LiveSpot(fix.x, fix.y, tr, planned_index(net, tr.headcode, t), fix.heading, plan,
-                                    how="next"))
+                                    way_key=fix.way_key, way=fix.way, gone=fix.gone, how="next"))
                 continue
         if fix is None:
             rest.append(tr)                 # (with no timetable: in its berth, or at its place: spots)
@@ -338,9 +338,12 @@ def placed(net, trains: Sequence[LiveTrain], t: float, plans: Optional[Dict[str,
             rest.append(tr)                 # (in its berth: spots)
             continue
         out.append(LiveSpot(fix.x, fix.y, tr, planned_index(net, tr.headcode, t), fix.heading, plan,
-                            how="timetable"))
+                            way_key=fix.way_key, way=fix.way, gone=fix.gone, how="timetable"))
     for s in spots(net, rest, t, stations, berth_at, berth_way, now, berth_time):
         s.plan = as_run(plans.get(s.train.uid), s.train) if plans and s.train.uid else None
+        on_rails = getattr(positioner, "on_rails", None)
+        if s.how == "place" and on_rails is not None:     # (at its place: on the nearest track, not beside it)
+            s.x, s.y = on_rails((s.x, s.y))
         out.append(s)
     return out
 

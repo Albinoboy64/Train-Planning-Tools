@@ -68,7 +68,7 @@ class Placing:
             placer = position.placer_for(net, bad)
             track, leg = (placer.track, placer.leg) if placer is not None else (None, None)
             self.positioner = position.Positioner(position.place_finder(net, bad), position.way_finder(net),
-                                                  track, leg)
+                                                  track, leg, position.snapper(net))
             self._pos_net, self._pos_bad, self._placer, self._berths = net, bad, placer, None
 
     def berth_places(self, net, ref, bad, build: bool = True):

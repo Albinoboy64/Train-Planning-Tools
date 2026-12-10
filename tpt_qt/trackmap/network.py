@@ -59,7 +59,9 @@ FIT_MARGIN = 40.0                   # pixels round the whole network when it is 
 GLIDE_MS = 16                       # Live: trains glide to their new places a frame at a time (the screen's own
 #                                     frame, at its refresh rate; this when it is not known) ...
 GLIDE_SHORTEST, GLIDE_LONGEST = 0.2, 2.0    # ... over this long (seconds; as long as placing them took) ...
-GLIDE_FURTHEST = 30.0               # ... unless moved further than this (network units, 3 km): put there at once
+GLIDE_FURTHEST = 5.0                # ... unless moved further than this (network units, 500 m): put there at once
+#                                     (a train moved that far between placings was placed afresh, not running: a
+#                                     glide would streak it across the map)
 GLIDE_PIXELS = 1.0                  # only trains in view moving at least this far on screen glide (zoomed out, none)
 GLIDE_SHARE = 0.25                  # the glide's frames slowed so redrawing takes at most this share of the window
 GLIDE_SLACK = 1.3                   # the glide lasts this much longer than placings come on average (they come
@@ -770,6 +772,18 @@ class NetworkView(QWidget):
         self._name_boxes = (self._view_now(), boxes)
         self._draw()
 
+    def _names_now(self) -> list:
+        """The places' names for the view now. While the map moves they are not written afresh (that is done once it
+        stops), but a Live train's glide draws every frame: the names written for the view before are moved with
+        the map, each at its point and its own size, or they stood still on the screen while the map moved."""
+        view = self._name_boxes[0]
+        now = self._view_now()
+        if view is None or view == now or not self._words or view[0] <= 0:
+            return self._words
+        from tpt_qt.trackmap.scene import words_moved
+        k = now[0] / view[0]
+        return words_moved(self._words, k, now[1] - k * view[1], now[2] - k * view[2])
+
     def _bg_names(self, bg: Any, box: Tuple[float, float, float, float], k: float) -> list:
         """The background's place names in the box shown at this zoom, the largest places first, found from a grid
         of them made once, so a pan or zoom looks at the few cells in view
@@ -978,8 +992,8 @@ class NetworkView(QWidget):
                     polys.append(([(x - 5, y), (x + 5, y)], 4.0, _rgb(TRACK_COLOUR)))
                 else:
                     dots.append((x, y, 3.5, _rgb(SIGNAL_COLOURS[m.off]), back))
-        self._base = (polys, dots, words + self._words)  # (all but the real trains: kept for their glide's frames,
-        self._base_view = self._view_now()               # with the view they were placed for)
+        self._base = (polys, dots, words + self._names_now())   # (all but the real trains: kept for their glide's
+        self._base_view = self._view_now()               # frames, with the view they were placed for)
         self._draw_live()
 
     def _draw_live(self) -> None:

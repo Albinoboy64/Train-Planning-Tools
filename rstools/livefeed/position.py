@@ -31,6 +31,9 @@ class Fix:
     heading: float                  # radians, the way it is going (screen y down)
     standing: bool
     call: int                       # the plan's call it is at or last passed
+    way_key: Optional[tuple] = None  # running: ('leg', from, to, call) ...
+    way: Optional[List[Tuple[float, float]]] = None   # ... the way along the rails between the two ...
+    gone: float = 0.0               # ... and how far along it (network units; for rstools.livefeed.motion)
 
 
 class Positioner:
@@ -39,11 +42,16 @@ class Positioner:
     keeps to the very tracks a and b are on), `track(tiploc, platform, line, before, after)` the point on the
     train's booked platform or line there (None when it is not known: the timing point's place is used), and
     `leg(spot_a, spot_b, a, b)` the run between two booked tracks along the line the train is booked on (None: the
-    run from a to b keeping to their tracks is used)."""
+    run from a to b keeping to their tracks is used), and `snap(point)` the nearest point on a track (None: none
+    near). A train that would be drawn off the rails is put on the nearest track (on_rails): one on a leg whose way
+    is still being looked for or was not found (drawn straight), at either end of a leg, or standing at a timing
+    point whose place is not on a track."""
 
     def __init__(self, place: Callable[[str], Optional[Point]], way: Callable[..., Optional[List[Point]]],
-                 track: Optional[TrackFinder] = None, leg: Optional[LegFinder] = None):
-        self.place, self.way, self.track, self.leg = place, way, track, leg
+                 track: Optional[TrackFinder] = None, leg: Optional[LegFinder] = None,
+                 snap: Optional[Callable[[Point], Optional[Point]]] = None):
+        self.place, self.way, self.track, self.leg, self.snap = place, way, track, leg, snap
+        self._snapped: Dict[Point, Point] = {}          # (the places trains stand at, put on their tracks once)
         self.legs: Dict[Tuple[Point, Point, bool], Optional[List[Point]]] = {}
         self.wanted: List[Tuple[Point, Point, bool, Optional[Spot], Optional[Spot]]] = []
         self.spots: Dict[Spot, Optional[Point]] = {}
@@ -77,6 +85,9 @@ class Positioner:
             got = self.leg(ka, kb, pa, pb) if exact and self.leg is not None and ka and kb else None
             if got is None:
                 got = self.way(pa, pb, True) if exact else self.way(pa, pb)
+            if got is None and exact:                    # (not from its very tracks: from the lines by them)
+                got = self.way(pa, pb)
+            got = unspurred(got) if got else got
             self.legs[(pa, pb, exact)] = got
             self.legs[(pb, pa, exact)] = got[::-1] if got else got
             n += 1
@@ -133,13 +144,15 @@ class Positioner:
             return None
         k = bisect.bisect_right(times, t) - 1
         if k < 0:
-            p, _exact, _key = self._spot(calls, 0)
+            p, exact, _key = self._spot(calls, 0)
+            p = p if exact else self._standing_on_rails(p)
             return Fix(p[0], p[1], self._heading(calls, 0), True, calls[0][0])
         i, c = calls[k]
         leave = c.dep if c.dep is not None else c.at
         here, on_track, ka = self._spot(calls, k)
         if k == len(calls) - 1 or t <= leave:                   # standing at the point (or arrived at the end)
-            return Fix(here[0], here[1], self._heading(calls, k), True, i)
+            p = here if on_track else self._standing_on_rails(here)
+            return Fix(p[0], p[1], self._heading(calls, k), True, i)
         j, d = calls[k + 1]
         arrive = d.arr if d.arr is not None else d.at
         span = max(arrive - leave, 1)
@@ -150,7 +163,35 @@ class Positioner:
         metres = sum(math.dist(p, q) for p, q in zip(way, way[1:])) * _UNIT
         f = motion.gone(f, span, c.passes is None, d.passes is None, metres)    # (it picks up speed from a stop
         x, y, h = _along(way, f)                                                #  and slows into one)
-        return Fix(x, y, h, False, i)
+        total = metres / _UNIT
+        if self.snap is not None and len(way) > 1:
+            straight = len(way) == 2 and way[0] == here and way[-1] == there     # (its way not known: drawn straight)
+            ends = [math.dist(way[0], way[1]), math.dist(way[-2], way[-1])]      # (a leg's ends may be joined to
+            ends = [e if e <= SNAP_REACH else 0.0 for e in ends]                 # the track by a short straight
+            if straight or f * total <= ends[0] or f * total >= total - ends[1]:  # piece)
+                on = self.snap((x, y))
+                if on is not None and math.dist(on, (x, y)) > ON_RAILS:
+                    return Fix(on[0], on[1], h, False, i)        # (not along the way: the Mover goes point to point)
+                if on is None and straight and (both is None or (here, there, both) not in self.legs):
+                    p = here if on_track else self._standing_on_rails(here)    # (far from the rails while its way
+                    return Fix(p[0], p[1], h, False, i)                         # is looked for: where it set off)
+        return Fix(x, y, h, False, i, ("leg", c.tiploc, d.tiploc, i), way, f * total)
+
+    def on_rails(self, p: Point) -> Point:
+        """A place a train stands at, on the nearest track (worked out once for each place)."""
+        return self._standing_on_rails(p)
+
+    def _standing_on_rails(self, p: Point) -> Point:
+        """A place a train stands at, on the nearest track (worked out once for each place)."""
+        if self.snap is None:
+            return p
+        got = self._snapped.get(p)
+        if got is None:
+            near = self.snap(p)
+            if len(self._snapped) > PLACED_KEPT:
+                self._snapped.clear()
+            got = self._snapped[p] = near if near is not None else p
+        return got
 
     def _heading(self, calls, k: int) -> float:
         a = self._at(calls[max(k - 1, 0)][1].tiploc) if k == len(calls) - 1 else self._at(calls[k][1].tiploc)
@@ -206,6 +247,46 @@ def place_finder(net, bad: Optional[set] = None) -> Callable[[str], Optional[Poi
     return place
 
 
+def unspurred(way: List[Point]) -> List[Point]:
+    """A way with every out-and-back taken out: where it doubles back on itself (a turn sharper than BACK_TURN, as
+    where a booked track is joined to the railway past the point the train goes by), the part it retraces is cut, so
+    a train placed along it never runs on and comes back. The ends are kept."""
+    out: List[Point] = []
+    for q in way:
+        while len(out) >= 2:
+            (ax, ay), (bx, by) = out[-2], out[-1]
+            ux, uy, vx, vy = bx - ax, by - ay, q[0] - bx, q[1] - by
+            if ux * vx + uy * vy < -BACK_TURN * math.hypot(ux, uy) * math.hypot(vx, vy):
+                out.pop()
+            else:
+                break
+        if out and math.dist(out[-1], q) <= SAME_POINT:
+            continue
+        out.append(q)
+    if len(way) > 1 and out[-1] != way[-1]:
+        if len(out) > 1 and math.dist(out[-1], way[-1]) <= SAME_POINT:
+            out[-1] = way[-1]
+        else:
+            out.append(way[-1])
+    return out
+
+
+def snapper(net) -> Optional[Callable[[Point], Optional[Point]]]:
+    """The nearest point on a shipped track to a point, within SNAP_REACH (None when there is none; the function
+    itself None when the tracks are not shipped)."""
+    from rstools.network import model, tracks
+
+    graph = tracks.load()
+    if not graph.get("edges") or not net.north:
+        return None
+    rail = model._railway(graph, net.north)
+
+    def snap(p: Point) -> Optional[Point]:
+        got = rail.locate(p, SNAP_REACH)
+        return got[2] if got is not None else None
+    return snap
+
+
 def way_finder(net) -> Callable[..., Optional[List[Point]]]:
     """The run along the shipped tracks between two places in the network's units (None when there is none); with
     `exact`, from the very track the first is on to the very track the second is on."""
@@ -221,6 +302,11 @@ def way_finder(net) -> Callable[..., Optional[List[Point]]]:
     return way
 
 
+BACK_TURN = 0.85                    # a way turning back by more than about 150 degrees at a point doubles back ...
+SAME_POINT = 0.02                   # ... (points closer than this, 2 m, are one)
+SNAP_REACH = 10.0                   # a train placed off the rails is put on the nearest track within this (1 km: as
+#                                     far as a place is joined to the railway, paths.REACH) ...
+ON_RAILS = 0.05                     # ... when it is more than this (5 m) from it
 ON_PLACE = 10.0                     # a timing point this far (1 km) from every shipped track is not on the railway
 ACROSS_EDGE = 0.1                   # network units (10 m) looked across past the outer tracks of a timing point ...
 ACROSS_EACH = 0.08                  # ... and this much (8 m) for each track TPS has there
@@ -447,6 +533,7 @@ class BerthPlaces:
         way = rail.way(pa[:2], pb[:2], exact=True)
         if way is None:
             return None
+        way = unspurred(way)
         far = sum(math.dist(p, q) for p, q in zip(way, way[1:]))
         return way if far <= math.dist(pa[:2], pb[:2]) * STEP_ROOM + STEP_SLACK else None
 

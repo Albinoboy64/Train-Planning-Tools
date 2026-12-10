@@ -45,14 +45,55 @@ def _run(mover, spots, start=0.0, every=0.4):
     return out
 
 
+def _speeds(points, every=0.4):
+    return [math.dist(p, q) / every for p, q in zip(points, points[1:])]
+
+
 def test_a_train_follows_its_berths_way_round_a_bend_never_cutting_the_corner():
     mover = motion.Mover()
-    got = _run(mover, [_along(BENT, g) for g in [0.0, 2.0, 9.0, 11.0] + [15.0] * 80])
+    placings = [min(i * 0.12, 18.0) for i in range(200)]                 # (30 m/s, then it stands at 1.8 km)
+    got = _run(mover, [_along(BENT, g) for g in placings])
     for x, y in got:
         assert x == pytest.approx(10.0) or y == pytest.approx(0.0)     # (on the rails: never across the bend)
-    assert got[-1] == (pytest.approx(10.0, abs=0.2), pytest.approx(5.0, abs=0.2))   # (caught up)
+    assert got[-1] == (pytest.approx(10.0, abs=0.05), pytest.approx(8.0, abs=0.05))   # (stopped where placed)
     gone = [x + y for x, y in got]
     assert gone == sorted(gone)                                          # (only ever forward)
+
+
+def test_a_train_keeps_its_pace_and_changes_speed_gradually_when_its_placing_leaps_and_stands():
+    """The placing runs at 30 m/s, leaps 500 m on (its berth stepped sooner than thought), then stands at the next
+    signal: the train drawn neither races nor stops dead; it speeds up a little, then slows to stop at the signal."""
+    mover = motion.Mover()
+    way = [(0.0, 0.0), (100.0, 0.0)]
+    placings = [i * 0.12 for i in range(60)]                             # (7.2 units in 24 s)
+    placings += [placings[-1] + 5.0 + i * 0.12 for i in range(1, 30)]    # (500 m on)
+    placings += [placings[-1]] * 250                                     # (stands)
+    got = _run(mover, [_along(way, g, ("TB", "0001", "0002")) for g in placings])
+    speeds = [v * 100 for v in _speeds(got)]                             # (m/s)
+    steady = 0.3 * 100
+    assert max(speeds) <= max(steady * motion.MORE, steady + motion.MORE_AT_LEAST * 100) + 1.0   # (never races)
+    every2 = [v * 100 for v in _speeds(got[::5], 2.0)]                 # (over 2 s: m/s)
+    changes = [(b - a) / 2.0 for a, b in zip(every2[1:], every2[2:])]    # (m/s each second)
+    assert max(changes) <= motion.ACCEL * 100 + 0.2                     # (speeds up gently)
+    assert min(changes) >= -2.5                                          # (brakes evenly: its placing stood 400 m
+    assert min(changes[:16]) >= -motion.BRAKE * 100 - 0.2               # ahead; no harder while it ran on)
+    assert got[-1][0] == pytest.approx(placings[-1], abs=0.05)                                 # (at the signal)
+    assert all(x <= placings[-1] + 1e-6 for x, _y in got)                                       # (never past it)
+
+
+def test_a_train_placed_on_another_stretch_of_rails_moves_along_it_not_across_the_land():
+    """Drawn on its timetable's way, then placed by its berth on rails 30 m beside it that turn off south: it goes
+    across to them and along them round the corner, never in a straight line over the land."""
+    mover = motion.Mover()
+    leg = [(-20.0, 0.0), (40.0, 0.0)]
+    for i in range(30):
+        mover.move([_along(leg, 20.0 + i * 0.12, ("leg", "A", "B", 0))], i * 0.4)
+    berth = [(0.0, 0.3), (10.0, 0.3), (10.0, 20.0)]
+    on = [_along(berth, 15.0 + i * 0.12) for i in range(150)]
+    got = _run(mover, on, start=30 * 0.4)
+    for x, y in got:
+        assert y <= 0.3 + 1e-6 or x == pytest.approx(10.0)              # (along the rails round the corner)
+    assert got[-1][1] > 5.0
 
 
 def test_a_train_waits_rather_than_going_back_and_is_taken_back_only_when_it_stays_behind():
@@ -76,7 +117,7 @@ def test_a_train_catches_up_smoothly_and_is_put_in_place_at_once_only_when_far()
     mover.move([Spot(0.0, 0.0, TRAIN, 0.0)], 0.0)
     ahead = Spot(5.0, 0.0, TRAIN, 0.0)                                   # (500 m on at once: caught up over time)
     mover.move([ahead], 0.4)
-    assert 0.0 < ahead.x <= motion.FASTEST * motion.FASTEST_SHARE * 0.4 + 5.0 / motion.CATCH_SECS * 0.4
+    assert 0.0 < ahead.x <= motion.FASTEST * 0.4 + 1e-9
     far = Spot(ahead.x + motion.JUMP + 1, 0.0, TRAIN, 0.0)
     mover.move([far], 0.8)
     assert far.x == pytest.approx(ahead.x + motion.JUMP + 1)            # (kilometres off: put there)
@@ -118,6 +159,7 @@ def test_a_trains_berth_or_timetable_is_chosen_once_for_each_berth():
     class Fix:
         def __init__(self, x):
             self.x, self.y, self.heading = x, 0.0, 0.0
+            self.way_key, self.way, self.gone = None, None, 0.0
 
     class Pos:
         where = 0.0
