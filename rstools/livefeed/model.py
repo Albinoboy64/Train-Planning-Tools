@@ -97,6 +97,7 @@ HANDOVER_SECS = 15 * 60             # ... and heard of this recently, is the sam
 JOURNEY_SECS = 60 * 60              # or heard of this recently (out of the describers' reach since), where one booked
 JOURNEY_SLACK = 30 * 60             # journey of the headcode passes both places within this of the times heard
 FORGET_AFTER = 6 * 3600             # seconds: a train not heard of for this long is forgotten
+RECALL_SECS = 3600                  # a train in the describers takes a kept report of its headcode this recent
 
 
 def _ms_exact(v) -> int:
@@ -282,7 +283,50 @@ class LiveState:
         self.signalling: Any = None                        # rstools.livefeed.sclass.Signalling, given by Live
         self.journeys = Journeys()                         # the day's booked journeys, given by Live once read
         self.recording: Optional[List[str]] = None         # TD messages to keep (rstools.livefeed.recording), if on
+        self._kept_last: Dict[str, Movement] = {}          # TRUST train ID -> its last report kept before (recall)
+        self._kept_heads: Dict[str, List[str]] = {}        # headcode -> those train IDs
+        self._pruned_at = 0.0
         self._lock = threading.Lock()
+
+    def recall(self, movements: Iterable[Movement]) -> None:
+        """TRUST reports kept on this PC from before Live was switched on (today's, rstools.livefeed.model.kept):
+        each train's times for its panel, and its lateness for a train then heard of in the describers with its
+        headcode in the same region (a train TRUST reports again is linked by its own ID, as ever)."""
+        by_id: Dict[str, List[Movement]] = {}
+        for m in sorted(movements, key=lambda m: m.actual):
+            if len(m.train_id) >= 6:
+                by_id.setdefault(m.train_id, []).append(m)
+        with self._lock:
+            for train_id, got in by_id.items():
+                train_id = self.original.get(train_id, train_id)
+                have = self.actuals.get(train_id, [])
+                heard = {(m.stanox, m.event, m.planned) for m in have}
+                self.actuals[train_id] = [m for m in got if (m.stanox, m.event, m.planned) not in heard] + have
+                self._kept_last[train_id] = got[-1]
+                self._kept_heads.setdefault(got[-1].headcode or train_id[2:6].upper(), []).append(train_id)
+            for t in list(self.trains.values()):
+                if not t.train_id:
+                    self._link_kept(t, t.region, t.seen)
+
+    def _link_kept(self, t: LiveTrain, region: str, when: float) -> None:
+        """A train heard of only in the describers: the kept report of its headcode in its region, within the
+        hour, gives its train ID (its times) and how late it was."""
+        best: Optional[Movement] = None
+        for train_id in self._kept_heads.get(t.headcode, ()):
+            m = self._kept_last.get(train_id)
+            if m is None or train_id in self._by_id or not -600 <= when - m.actual <= RECALL_SECS:
+                continue
+            if region and m.stanox[:2] != region:
+                continue
+            if best is None or m.actual > best.actual:
+                best = m
+        if best is None:
+            return
+        t.train_id = best.train_id
+        self._by_id[best.train_id] = t.key
+        if t.late is None:
+            t.late = best.late
+        t.uid = t.uid or self.uids.get(best.train_id, "")
 
     def set_ref(self, ref: Reference) -> None:
         """The reference files once read (messages may come first): trains not yet placed are placed now."""
@@ -390,6 +434,8 @@ class LiveState:
                 t.direction = self.ref.ways.get((area, a, b), "") or t.direction
             if first and not t.train_id:
                 self._join(t, when)
+        if not t.train_id and self._kept_last:
+            self._link_kept(t, region, when)
 
     def _join(self, t: LiveTrain, when: float) -> None:
         """A train first placed at a timing point (heard of before only in berths no place is known for): the
@@ -656,9 +702,16 @@ class LiveState:
         """The trains heard of in the last STALE seconds (copies, safe to read in another thread)."""
         cut = (at if at is not None else time.time()) - STALE
         with self._lock:
-            if len(self.actuals) > 2 * len(self.trains) + 100:      # (reports of trains long gone, let go)
+            if len(self.actuals) > 2 * len(self.trains) + 100 and cut - self._pruned_at > 60:   # (reports of
+                self._pruned_at = cut                                              # trains long gone, let go)
                 live = {t.train_id for t in self.trains.values() if t.seen >= cut - 3 * STALE}
-                self.actuals = {k: v for k, v in self.actuals.items() if k in live}
+                recent = cut + STALE - RECALL_SECS                                 # (kept ones still linkable)
+                self.actuals = {k: v for k, v in self.actuals.items()
+                                if k in live or (k in self._kept_last and v and v[-1].actual >= recent)}
+                self._kept_last = {k: m for k, m in self._kept_last.items() if m.actual >= recent}
+                self._kept_heads = {}
+                for k, m in self._kept_last.items():
+                    self._kept_heads.setdefault(m.headcode or k[2:6].upper(), []).append(k)
             if len(self.uids) + len(self.original) > ID_KEPT:               # (activations of days gone, let go)
                 days = {time.strftime("%d", time.localtime(cut + STALE - d * 86400)) for d in (0, 1)}
                 for held in (self.uids, self.original, self.renamed):

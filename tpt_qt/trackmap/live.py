@@ -80,6 +80,13 @@ class LiveFeed(QObject):
         live = self.live
         workers.start(lambda: self.q.put(("learned", sclass.load(), sclass.load_tables(), live)))
 
+        def recall() -> None:                            # (today's times from before Live was on: the panel's
+            try:                                         # actual times, and how late trains already running are)
+                live.recall(model.kept(since=time.time() - model.FORGET_AFTER, stop=halt.is_set))
+            except OSError as exc:
+                from rstools import errorlog
+                errorlog.note_once("Live times kept earlier could not be read", exc)
+
         halt = threading.Event()                         # (each session its own: an old download never carries on)
 
         def read_ref() -> None:
@@ -101,6 +108,7 @@ class LiveFeed(QObject):
                 from rstools import errorlog
                 self.q.put(("ref", None, live, errorlog.describe(exc)))
         workers.start(read_ref)
+        workers.start(recall)
         self._halt = halt
         from rstools.livefeed import schedule
         self.plans, self._carried, self._waiting = {}, set(), {}

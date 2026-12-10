@@ -784,7 +784,9 @@ Dot = Tuple                                     # (x, y, radius, fill, edge[, he
 #                                                 (radians), a pointer that way (a round body with a nose) instead
 #                                                 of a round dot; with a ring colour, a thin ring of it inside the
 #                                                 edge (so it shows on lines of any colour)
-Words = Tuple[float, float, str, int, RGB, bool]                         # centre x, centre y, text, px, colour, bold
+Words = Tuple                                   # (centre x, centre y, text, px, colour, bold[, anchor x, anchor y])
+#                                                 the anchor: the point the words belong to (a station's dot, a
+#                                                 train), kept with the map while it zooms (default: the centre)
 
 
 POLY_STEP = 1.5                     # a polyline's points closer than this (pixels) to the last kept are left out:
@@ -964,6 +966,35 @@ def sprite_points(dots: Sequence[Dot], sprites: Sprites, keys: Optional[List[Spr
 GROUPS = 6                          # the overlay's groups: bars, boxes, dots, words, moving dots, tags
 
 
+def _plain_words(words: list) -> list:
+    """Words without their anchors (as the text nodes take them)."""
+    return [w[:6] if len(w) > 6 else w for w in words] if any(len(w) > 6 for w in words) else words
+
+
+def _placed_for(items: Tuple[list, ...], k: float, tx: float, ty: float) -> Tuple[list, ...]:
+    """The overlay's items (screen pixels of one view) placed for a view zoomed by k and moved by (tx, ty) from it:
+    lines' points with the map (their widths kept), and each dot, box and word moved with its point (a box's
+    centre, a word's anchor) at its own size."""
+    polys, boxes, dots, words, moving, tags = items
+    p = [([(k * x + tx, k * y + ty) for x, y in pts], width, colour) for pts, width, colour in polys]
+    b = []
+    for x0, y0, x1, y1, *rest in boxes:
+        ox, oy = (k - 1.0) * (x0 + x1) / 2 + tx, (k - 1.0) * (y0 + y1) / 2 + ty
+        b.append((x0 + ox, y0 + oy, x1 + ox, y1 + oy, *rest))
+
+    def at(ds: list) -> list:
+        return [(k * d[0] + tx, k * d[1] + ty, *d[2:]) for d in ds]
+
+    def said(ws: list) -> list:
+        out = []
+        for w in ws:
+            ax, ay = (w[6], w[7]) if len(w) > 7 else (w[0], w[1])
+            ox, oy = (k - 1.0) * ax + tx, (k - 1.0) * ay + ty
+            out.append((w[0] + ox, w[1] + oy, w[2], w[3], w[4], w[5]))
+        return out
+    return p, b, at(dots), said(words), at(moving), said(tags)
+
+
 class OverlayLayer(QQuickItem):
     """What moves with the time shown, drawn in screen pixels over the map: bars, label boxes, dots and words, in
     the order given (bars, then boxes and dots, then words), and over them dots and labels that move every frame
@@ -983,6 +1014,8 @@ class OverlayLayer(QQuickItem):
         super().__init__(parent)
         self.setFlag(QQuickItem.Flag.ItemHasContents, True)
         self._items: Tuple[list, ...] = ([], [], [], [], [], [])
+        self._source: Tuple[list, ...] = self._items             # as given (words with their anchors)
+        self._replaced = False                                   # _items placed for a zoom under way (follow)
         self._changed = True
         self._dirty = set(range(GROUPS))                         # which groups changed (bars, boxes, dots, words,
         self._groups: List[QSGNode] = []                         # moving dots, tags; drawn in that order)
@@ -1095,30 +1128,48 @@ class OverlayLayer(QQuickItem):
         moved = not self.matrix.isIdentity()
         self.matrix = QMatrix4x4()
         items = (list(polys), list(boxes), list(dots), list(words), list(moving), list(tags))
-        changed = {n for n in range(GROUPS) if items[n] is not self._items[n] and items[n] != self._items[n]}
+        replaced, self._replaced = self._replaced, False
+        changed = {n for n in range(GROUPS) if items[n] is not self._source[n] and items[n] != self._source[n]}
+        if replaced:                                     # (placed for a zoom under way: all placed as given again)
+            changed = set(range(GROUPS))
         if not changed:
             if moved:
                 self.update()
             return
-        self._items = items
+        self._source = items
+        self._items = (items[0], items[1], items[2], _plain_words(items[3]), items[4], _plain_words(items[5]))
         self._dirty |= changed                           # (only those made again: a Live glide moves the dots alone)
         self._changed = True
         self.update()
 
     def follow(self, scale: float, dx: float, dy: float) -> None:
-        """The view has moved since the items were made: they are carried with it by the GPU (a transform), not made
-        again, until the map stops and they are drawn afresh. A screen point p of the old view is at
-        (s / s0) (p - d0) + d now."""
+        """The view has moved since the items were made, until the map stops and they are drawn afresh. Only moved:
+        carried by the GPU (a transform, nothing made again). Zoomed: each item placed where its point now is at
+        its own size (words, dots and boxes are pixels on the screen: scaled with the map they grew and shrank, and
+        jumped back when it stopped). A screen point p of the old view is at (s / s0) (p - d0) + d now."""
         if self.drawn_at is None:
             return
         s0, dx0, dy0 = self.drawn_at
         if s0 <= 0:
             return
         k = scale / s0
-        m = QMatrix4x4()
-        m.translate(dx - k * dx0, dy - k * dy0)
-        m.scale(k, k)
-        self.matrix = m
+        if abs(k - 1.0) <= 1e-9:
+            if self._replaced:                           # (zoomed back to where it was drawn: as drawn)
+                self._replaced = False
+                src = self._source
+                self._items = (src[0], src[1], src[2], _plain_words(src[3]), src[4], _plain_words(src[5]))
+                self._dirty |= set(range(GROUPS))
+                self._changed = True
+            m = QMatrix4x4()
+            m.translate(dx - dx0, dy - dy0)
+            self.matrix = m
+            self.update()
+            return
+        self._items = _placed_for(self._source, k, dx - k * dx0, dy - k * dy0)
+        self._replaced = True
+        self.matrix = QMatrix4x4()
+        self._dirty |= {n for n in range(GROUPS) if self._source[n]} | {n for n in range(GROUPS) if self._shown[n]}
+        self._changed = True
         self.update()
 
     def _mesh(self, group: int, key, points: array.array, colour: RGB) -> QSGGeometryNode:

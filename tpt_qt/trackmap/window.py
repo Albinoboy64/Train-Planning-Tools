@@ -1157,7 +1157,7 @@ class MapPage(QWidget):
                 else:
                     ink = label_ink
                 bold = (j == 0 and kind != "") or (j == head and show["headcodes"]) or j < head
-                words.append((cx, cy - h / 2 + 1 + line_h * (j + 0.5), text, font_px, ink, bold))
+                words.append((cx, cy - h / 2 + 1 + line_h * (j + 0.5), text, font_px, ink, bold, cx, cy))
         written = {where: (text, size) for where, text, size in self._names}
         for name, where, count in sc.counts:         # depots: how many units are there
             x, y = self._xy(where)
@@ -1169,7 +1169,7 @@ class MapPage(QWidget):
             words.append((x, y, str(count), font_px, (255, 255, 255), True))
             if where not in written:
                 half = bold_metrics.horizontalAdvance(name) / 2
-                words.append((x + r + 4 + half, y, name, font_px, rgb(style.DEPOT), True))
+                words.append((x + r + 4 + half, y, name, font_px, rgb(style.DEPOT), True, x, y))
         self._live_marks = []
         if self.feed is not None and self.feed.on and self.view is not None:   # Live: learned signalling
             from rstools.livefeed.onmap import SIGNAL_COLOURS, TRACK_COLOUR, track_near

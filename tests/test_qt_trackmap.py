@@ -1578,3 +1578,38 @@ def test_the_networks_details_are_sorted_in_a_helper_thread_the_first_time(qtbot
     go.set()
     qtbot.waitUntil(lambda: bool(drawn), timeout=5000)                 # sorted: drawn then
     assert asked == [False] and not view._detail_making
+
+
+def test_labels_keep_their_size_and_place_while_the_map_zooms():
+    """Zooming, the overlay's words, dots and boxes stay their own size, each at its point on the map (a name stays
+    beside its station's dot); lines follow the map. Only moved, nothing is placed again."""
+    from tpt_qt.trackmap import scene
+    items = ([([(10.0, 10.0), (20.0, 10.0)], 3.0, (1, 2, 3))],
+             [(0.0, 0.0, 10.0, 4.0, (1, 1, 1), None, 1)],
+             [(50.0, 50.0, 6.0, (9, 9, 9), None)],
+             [(120.0, 100.0, "Brighton", 11, (0, 0, 0), True, 100.0, 100.0), (30.0, 30.0, "7", 9, (0, 0, 0), False)],
+             [], [(60.0, 40.0, "1A23", 9, (0, 0, 0), True, 50.0, 50.0)])
+    polys, boxes, dots, words, _moving, tags = scene._placed_for(items, 2.0, 5.0, -5.0)
+    assert polys[0][0] == [(25.0, 15.0), (45.0, 15.0)] and polys[0][1] == 3.0
+    x0, y0, x1, y1 = boxes[0][:4]
+    assert (x1 - x0, y1 - y0) == (10.0, 4.0) and ((x0 + x1) / 2, (y0 + y1) / 2) == (15.0, -1.0)
+    assert dots[0][:3] == (105.0, 95.0, 6.0)
+    assert words[0] == (225.0, 195.0, "Brighton", 11, (0, 0, 0), True)          # (20 px right of its dot, still)
+    assert words[1] == (65.0, 55.0, "7", 9, (0, 0, 0), False)
+    assert tags[0][:2] == (115.0, 85.0) and len(tags[0]) == 6
+
+
+def test_the_overlay_follows_a_pan_by_the_gpu_and_a_zoom_item_by_item(qtbot):
+    from PySide6.QtGui import QMatrix4x4
+
+    from tpt_qt.trackmap import scene
+    layer = scene.OverlayLayer()
+    layer.set_items([], [], [(50.0, 50.0, 6.0, (9, 9, 9), None)], [(80.0, 50.0, "X", 9, (0, 0, 0), True, 50.0, 50.0)],
+                    view=(1.0, 0.0, 0.0))
+    layer.follow(1.0, 30.0, 0.0)                                       # (a pan: a transform, the items as given)
+    assert layer._items[2][0][:2] == (50.0, 50.0) and layer.matrix != QMatrix4x4()
+    layer.follow(2.0, 0.0, 0.0)                                        # (a zoom: each item where its point is)
+    assert layer.matrix == QMatrix4x4() and layer._items[2][0][:3] == (100.0, 100.0, 6.0)
+    assert layer._items[3][0][:2] == (130.0, 100.0)
+    layer.follow(1.0, 0.0, 0.0)                                        # (back where drawn: as given again)
+    assert layer._items[2][0][:2] == (50.0, 50.0) and layer._items[3][0] == (80.0, 50.0, "X", 9, (0, 0, 0), True)

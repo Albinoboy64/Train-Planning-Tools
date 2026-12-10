@@ -1258,3 +1258,26 @@ def test_a_train_first_heard_where_no_place_is_known_is_joined_once_it_reaches_o
     live.take("TD_ALL_SIG_AREA", _ca(1765102400, "0001", "0002", "4E11", "FF"))
     (t,) = live.now(at=1765102401)
     assert (t.key, t.tiploc, t.region, t.area, t.berth) == (first, "TESTF", "12", "FF", "0002")
+
+
+def test_times_kept_before_live_was_on_are_recalled(monkeypatch):
+    """Live switched on mid-journey: the reports kept earlier today give a train in the describers its times and
+    lateness at once (by headcode, in its own region, within the hour); another region's, or an old one, does not."""
+    live = _two_regions(monkeypatch)
+    kept = [model.Movement("872C12MX07", "2C12", "TESTA", "87001", "departure", 1765099000, 1765098880, 2, "1"),
+            model.Movement("872C12MX07", "2C12", "TESTA", "87001", "arrival", 1765098900, 1765098820, 1, "1"),
+            model.Movement("122C12MZ07", "2C12", "TESTF", "12001", "departure", 1765099500, 1765099500, 9, ""),
+            model.Movement("872D34MX07", "2D34", "TESTA", "87001", "departure", 1765090000, 1765090000, 5, "")]
+    live.recall(kept)
+    live.take("TD_ALL_SIG_AREA", _ca(1765100000, "0001", "0002", "2C12", "AA"))
+    live.take("TD_ALL_SIG_AREA", _ca(1765100000, "0001", "0002", "2D34", "AA"))
+    got = {t.headcode: t for t in live.now(at=1765100002)}
+    assert (got["2C12"].train_id, got["2C12"].late) == ("872C12MX07", 2)
+    assert [m.event for m in live.reports_of("872C12MX07")] == ["arrival", "departure"]
+    assert got["2D34"].train_id == "" and got["2D34"].late is None          # (kept nearly three hours before)
+    _trust_to(live, "0003", train_id="872C12MX07", loc_stanox="87001", actual_timestamp="1765100010000",
+              planned_timestamp="1765099890000", event_type="ARRIVAL",
+              timetable_variation="2", variation_status="LATE")
+    (t,) = [t for t in live.now(at=1765100020) if t.headcode == "2C12"]
+    assert t.key == got["2C12"].key and len(live.reports_of("872C12MX07")) == 3
+    assert live.movements and all(m.actual >= 1765100000 for m in live.movements)    # (the recalled not kept again)

@@ -63,6 +63,7 @@ GLIDE_PIXELS = 1.0                  # only trains in view moving at least this f
 GLIDE_SHARE = 0.25                  # the glide's frames slowed so redrawing takes at most this share of the window
 GLIDE_SLACK = 1.3                   # the glide lasts this much longer than placings come on average (they come
 #                                     unevenly: a glide as long as the last gap stopped the trains after a short one)
+NAMES_MARGIN = 240.0                # pixels round the screen whose names are placed too (ready for a pan)
 LONGEST_STRETCH = 400.0            # network units (40 km): no two timing points of a train are further apart
 
 
@@ -101,6 +102,7 @@ class NetworkView(QWidget):
         self.op_colours: Dict[str, str] = {}             # other operators' colours (the track map's legend)
         self._train_colours: List[RGB] = []              # each train's colour, by its place in net.routes
         self._words: list = []                           # the places' names for the view now (screen pixels)
+        self._tagged: Tuple[Any, set] = (None, set())    # the live trains labelled, and for which placing and view
         self._wide: Dict[str, float] = {}                # each place's name's width in pixels (measured once)
         self._name_order: Tuple[Any, List[str]] = (None, [])   # the places, the busiest first (see _names)
         self._bg_wide: Dict[Tuple[str, int], float] = {}  # a background name's width at its size (measured once)
@@ -678,7 +680,7 @@ class NetworkView(QWidget):
         cell = 64.0
         grid: Dict[Tuple[int, int], List[Tuple[float, float, float, float]]] = {}    # names written, by screen cell
         spots = set()
-        words = []
+        words: list = []
         for tip in order:
             station = net.stations.get(tip, False)
             if not (tip in busiest or (station and k >= NAMES_FROM) or k >= ALL_FROM):
@@ -687,9 +689,9 @@ class NetworkView(QWidget):
             if place in spots:
                 continue
             sx, sy = self.map.to_screen(place)
-            if not (-100 <= sx <= w + 20 and -20 <= sy <= h + 20):
-                continue
-            text = net.names.get(tip, tip)
+            if not (-NAMES_MARGIN <= sx <= w + NAMES_MARGIN and -NAMES_MARGIN <= sy <= h + NAMES_MARGIN):
+                continue                                 # (those just off the screen too: they keep their room, so
+            text = net.names.get(tip, tip)               # a pan does not change which are written, and are ready)
             wide = self._wide.get(tip)
             if wide is None:
                 wide = self._wide[tip] = metrics.horizontalAdvance(text)
@@ -703,11 +705,11 @@ class NetworkView(QWidget):
                 grid.setdefault(c, []).append(box)
             spots.add(place)
             calls = station and net.stops[tip] > 0
-            words.append((sx + 9 + wide / 2, sy, text, px, ink if station else quiet, calls))
+            words.append((sx + 9 + wide / 2, sy, text, px, ink if station else quiet, calls, sx, sy))
         bg = self._background if self.background_on else None
         if bg is not None:                               # the background's place names, under the stations', quiet
-            x0, y0 = self.map.to_page(0, 0)
-            x1, y1 = self.map.to_page(w, h)
+            x0, y0 = self.map.to_page(-NAMES_MARGIN, -NAMES_MARGIN)
+            x1, y1 = self.map.to_page(w + NAMES_MARGIN, h + NAMES_MARGIN)
             soft = _mix(ink, _rgb(self.colours.get("background", "#FFFFFF")), 0.45)
             for px_, py_, kind, text in self._bg_names(bg, (x0, y0, x1, y1), k):
                 size = (14, 13, 11, 10, 10)[kind]
@@ -801,7 +803,7 @@ class NetworkView(QWidget):
                         mx, my = way[len(way) // 2]
                         sp = got.restriction.passenger or got.restriction.freight
                         if sp:
-                            tsr_words.append((mx, my - 10, f"{sp}", 9, tsr_red, True))
+                            tsr_words.append((mx, my - 10, f"{sp}", 9, tsr_red, True, mx, my))
         if self.unit_routes:                             # a unit's whole day, its trains one after another
             day_ink = _mix(_rgb(style.PICKED), back, 0.6)
             for i in self.unit_routes:
@@ -847,7 +849,7 @@ class NetworkView(QWidget):
                 x, y = to(p)
                 dots.append((x, y, 2.6, signal, back))
                 if ref:
-                    crowd.append((x + 6, y - 6, ref, 8, signal, False))
+                    crowd.append((x + 6, y - 6, ref, 8, signal, False, x, y))
             crossing = _rgb(style.CROSSING_MARK)
             for p, _name in got.crossings:
                 x, y = to(p)
@@ -857,7 +859,7 @@ class NetworkView(QWidget):
             for p, elr, miles in got.posts:
                 x, y = to(p)
                 dots.append((x, y, 1.4, quiet, None))
-                crowd.append((x + 4, y - 7, f"{elr} {miles_chains(miles)}", 8, quiet, False))
+                crowd.append((x + 4, y - 7, f"{elr} {miles_chains(miles)}", 8, quiet, False, x, y))
             keep = model.labels_apart([(c[0], c[1], c[2], c[3]) for c in crowd])
             words.extend(crowd[n] for n in keep)
         close = k >= NAMES_FROM                          # zoomed out, a quiet station is a dot and a busy one a
@@ -884,7 +886,7 @@ class NetworkView(QWidget):
                     continue
                 dots.append((x, y, 6.0 + min(6.0, n ** 0.5), back, red))
                 if k >= NAMES_FROM / 2:
-                    words.append((x, y - 14, str(n), 9, red, True))
+                    words.append((x, y - 14, str(n), 9, red, True, x, y))
         for m in self.stabled + self.marks:              # other tools' results: a disc of the state's colour, and how
             spot = net.places.get(m.tip)                 # many are there
             if spot is None:
@@ -960,9 +962,9 @@ class NetworkView(QWidget):
             def seen(x: float, y: float, pad: float = 12) -> bool:
                 return -pad <= x <= w + pad and -pad <= y <= h + pad
             chosen = self.live_picked
-            named = k >= NAMES_FROM / 2 or len(self.live) < 60
-            taken: set = set()                           # (screen cells holding a headcode: one label a cell)
+            named = (k >= NAMES_FROM / 2 or len(self.live) < 60) and self.show_headcodes
             now = time.monotonic()
+            placed: list = []                            # (index, x, y, radius, picked) of the trains in view
             for i, spot in enumerate(self.live):
                 x, y = to(self.live_xy(i, now))
                 if not seen(x, y):
@@ -977,11 +979,28 @@ class NetworkView(QWidget):
                     fill = _rgb(late_colour(spot.train.late))
                 r = size + PICKED_MORE if mine else size
                 moving.append((x, y, r, fill, back, spot.heading, ring))
-                cell_xy = (int((x + r + 8) // 34), int((y - r - 5) // 14))
-                if mine or (named and self.show_headcodes and cell_xy not in taken):
-                    taken.add(cell_xy)
-                    tags.append((x + r + 8, y - r - 5, spot.train.headcode, 9, ink, True))
+                placed.append((i, x, y, r, mine))
+            named_now = self._headcodes_shown(placed, named, chosen)
+            for i, x, y, r, mine in placed:
+                if mine or i in named_now:
+                    tags.append((x + r + 8, y - r - 5, self.live[i].train.headcode, 9, ink, True, x, y))
         self.map.overlay.set_items(polys, [], dots, words, moving=moving, tags=tags)
+
+    def _headcodes_shown(self, placed: list, named: bool, chosen) -> set:
+        """Which live trains are labelled with their headcode: none overlapping another (the picked train's first,
+        then in the trains' order), decided once for each placing and view, not on each frame of a glide (a train
+        crossing a screen grid's line made its label come and go)."""
+        if not named:
+            return set()
+        key = (id(self.live), len(self.live), self._view_now(), chosen)
+        if self._tagged[0] == key:
+            return self._tagged[1]
+        order = sorted(placed, key=lambda p: not p[4])
+        labels = [(x + r + 8 - 2.6 * len(self.live[i].train.headcode), y - r - 2, self.live[i].train.headcode, 9.0)
+                  for i, x, y, r, _mine in order]
+        shown = {order[n][0] for n in model.labels_apart(labels)}
+        self._tagged = (key, shown)
+        return shown
 
     def _overview(self) -> None:
         """The overview corner's picture of the whole network (drawn again only when the plan or the colours have
