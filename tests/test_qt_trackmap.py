@@ -1523,8 +1523,9 @@ def test_live_trains_glide_to_their_new_places_instead_of_jumping(qtbot, monkeyp
     view.set_live([spot("2B02", 90.0, 0.0), spot("1A01", 2.0, 0.0), spot("3C03", 7.0, 7.0)])
     assert view._glide_timer.isActive()
     assert view.live_xy(1, 101.0) == (0.0, 0.0)                      # from where it was drawn ...
-    assert view.live_xy(1, 101.5) == pytest.approx((1.0, 0.0))       # ... half way after half the last placing's time
-    assert view.live_xy(1, 102.0) == (2.0, 0.0)                      # ... and there
+    span = N.GLIDE_SLACK * 1.0                                       # (a little longer than placings come)
+    assert view.live_xy(1, 101.0 + span / 2) == pytest.approx((1.0, 0.0))   # ... half way after half of it
+    assert view.live_xy(1, 101.0 + span) == pytest.approx((2.0, 0.0))   # ... and there
     assert view.live_xy(0, 101.2) == (90.0, 0.0)                     # moved too far (a new report): put there at once
     assert view.live_xy(2, 101.2) == (7.0, 7.0)                      # new: put there
     full = []
@@ -1558,7 +1559,7 @@ def test_the_networks_details_are_sorted_in_a_helper_thread_the_first_time(qtbot
     from tpt_qt.trackmap import network as N
     made, asked, drawn, go = [False], [], [], threading.Event()
 
-    def make(net):
+    def make(net, apart=False):
         asked.append(threading.current_thread() is threading.main_thread())
         go.wait(5)
         made[0] = True

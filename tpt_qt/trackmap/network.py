@@ -60,6 +60,8 @@ GLIDE_SHORTEST, GLIDE_LONGEST = 0.2, 2.0    # ... over this long (seconds; as lo
 GLIDE_FURTHEST = 30.0               # ... unless moved further than this (network units, 3 km): put there at once
 GLIDE_PIXELS = 1.0                  # only trains in view moving at least this far on screen glide (zoomed out, none)
 GLIDE_SHARE = 0.25                  # the glide's frames slowed so redrawing takes at most this share of the window
+GLIDE_SLACK = 1.3                   # the glide lasts this much longer than placings come on average (they come
+#                                     unevenly: a glide as long as the last gap stopped the trains after a short one)
 LONGEST_STRETCH = 400.0            # network units (40 km): no two timing points of a train are further apart
 
 
@@ -128,6 +130,7 @@ class NetworkView(QWidget):
         self._glide_from: List[Optional[Tuple[float, float]]] = []   # ... where each was drawn when it came (it
         self._glide_at, self._glide_span = 0.0, 0.0      # glides from there to its new place over the time the
         self._live_came = 0.0                            # last placing took: never a jump a second)
+        self._live_every = 0.0                           # (the time between placings, on average)
         self._base: Optional[Tuple[list, list, list]] = None    # the last drawing less the real trains (_draw)
         self._base_view: Tuple[float, ...] = ()
         self._glide_cost = 0.0                           # a glide frame's redraw, smoothed (seconds of this thread)
@@ -579,7 +582,7 @@ class NetworkView(QWidget):
 
         def make() -> None:
             try:
-                model.make_detail(net)
+                model.make_detail(net, apart=True)          # (sorted in a helper process)
             except Exception as exc:                     # noqa: BLE001 - logged; shown as no details
                 from rstools import errorlog
                 errorlog.note_once("The map's details could not be read", exc)
@@ -1059,6 +1062,9 @@ class NetworkView(QWidget):
         was = {live_key(s.train): self.live_xy(i, now) for i, s in enumerate(self.live)} if found else {}
         span = now - self._live_came if self._live_came else 0.0
         self._live_came = now if found else 0.0
+        if span > 0.0:
+            self._live_every = span if not self._live_every else 0.7 * self._live_every + 0.3 * span
+            span = max(span, GLIDE_SLACK * self._live_every)
         self.live = list(found)
         self._glide_from = []
         k, w, h = max(self.map.scale_, 1e-9), self.map.width(), self.map.height()

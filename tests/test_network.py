@@ -865,3 +865,22 @@ def test_mileposts_of_closed_lines_are_left_out(tmp_path, monkeypatch):
     assert [p[2] for p in got["posts"]] == ["AAA"] and got["points"] == [[500500, 100000, 3]]
     assert got["ends"] == [[501000, 100000]]
     assert [p[2] for p in infra.from_gpkg(str(path))["posts"]] == ["AAA", "OLD"]    # (no tracks given: all kept)
+
+
+def test_the_details_sorted_in_a_helper_process_are_the_same_as_sorted_here(monkeypatch):
+    from rstools.network import model
+    net = model.Network()
+    net.places = {"_": (0.0, 0.0)}
+    net.north = 1300000.0
+    model._DETAIL.clear()
+    model.detail_in(net, (0.0, 0.0, 0.0, 0.0), model.POINTS_FROM)
+    here = model._DETAIL[0][1]
+    model._DETAIL.clear()
+    model.make_detail(net, apart=True)
+    assert model.detail_made(net)
+    norm = lambda cells: sorted((k, sorted(map(repr, v))) for k, v in cells.items())    # noqa: E731
+    assert norm(model._DETAIL[0][1]) == norm(here)
+    (cx, cy) = next(iter(here))                                         # (one cell with details, and around it)
+    box = ((cx - 1) * 20.0, (cy - 1) * 20.0, (cx + 2) * 20.0, (cy + 2) * 20.0)
+    assert model.detail_in(net, box, model.POSTS_FROM) == model._in_box(here, box, model.POSTS_FROM, model.Detail())
+    model._DETAIL.clear()

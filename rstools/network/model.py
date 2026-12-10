@@ -751,7 +751,7 @@ TRACKS_FROM = 3.0                   # pixels per 100 m: every track of the railw
 POINTS_FROM = 8.0                   # ... its points, crossings and buffer stops from this one ...
 POSTS_FROM = 14.0                   # ... and its quarter-mile posts with their mileage from this one
 _DETAIL_CELL = 20.0                 # network units (2 km): the details are found by cells of this size
-_DETAIL: Dict[int, tuple] = {}     # 0 -> ((graph, infra, osm, north), cells): the last made
+_DETAIL: Dict[int, tuple] = {}     # 0 -> ((graph, infra, osm, north) or ("shipped", north), cells): the last made
 
 
 @dataclass
@@ -925,13 +925,83 @@ def detail_made(net: Network) -> bool:
     """The shipped details are sorted for this network's railway already (detail_in then takes no time; the first
     time takes a second or two, so a window makes them in a helper thread first: make_detail)."""
     kept = _DETAIL.get(0)
-    return kept is not None and kept[0][3] == net.north
+    return kept is not None and kept[0][-1] == net.north
 
 
-def make_detail(net: Network) -> None:
-    """The shipped details sorted for this network's railway (what detail_in does the first time)."""
-    if net.places:
+def make_detail(net: Network, apart: bool = False) -> None:
+    """The shipped details sorted for this network's railway (what detail_in does the first time); apart: in a
+    helper process (rstools.isolate), whose answer comes back packed (packed_detail), so building the cells here
+    never holds Python for long (growing a set of a million track cells did, 50 to 100 ms at a time, in a window's
+    helper thread). Here instead if no helper can be had."""
+    if not net.places:
+        return
+    if apart:
+        from rstools import isolate
+        try:
+            packed = isolate.run(packed_detail, net.north, name="the railway's details")
+        except Exception:      # noqa: BLE001 - sorted here instead
+            packed = None
+        if packed is not None:
+            from rstools import quietgc
+            with quietgc.held():                         # (half a million objects, kept: out of the collector's
+                cells = unpack_detail(packed)            # sight, so no later collection looks through them)
+            _DETAIL.clear()
+            _DETAIL[0] = (("shipped", net.north), cells)
+            return
+    from rstools import quietgc
+    with quietgc.held():
         detail_in(net, (0.0, 0.0, 0.0, 0.0), POINTS_FROM)
+
+
+_POINT_KINDS = ("point", "end", "post", "signal", "crossing")
+_LINE_KINDS = ("platforms", "tunnels", "bridges")
+
+
+def packed_detail(north) -> dict:
+    """In a helper process: the shipped details sorted for a railway (as detail_in), packed in arrays by kind (a
+    list of tuples would be unpacked in one long step)."""
+    from array import array
+    net = Network()
+    net.north = north
+    net.places = {"_": (0.0, 0.0)}
+    detail_in(net, (0.0, 0.0, 0.0, 0.0), POINTS_FROM)
+    out: dict = {k: {"xy": array("d"), "more": []} for k in _POINT_KINDS}
+    out.update({k: {"flat": array("d"), "ends": array("q"), "names": []} for k in _LINE_KINDS})
+    for items in _DETAIL[0][1].values():
+        for item in items:
+            kind = item[0]
+            got = out[kind]
+            if kind in _LINE_KINDS:
+                for x, y in item[2]:
+                    got["flat"].extend((x, y))
+                got["ends"].append(len(got["flat"]))
+                got["names"].append(item[3])
+            else:
+                got["xy"].extend(item[1])
+                got["more"].append(item[2:])
+    return out
+
+
+def unpack_detail(packed: dict) -> Dict[Tuple[int, int], List[tuple]]:
+    """The cells detail_in keeps, from packed_detail's answer (a loop, which lets the window in as it goes)."""
+    cells: Dict[Tuple[int, int], List[tuple]] = {}
+    for kind in _POINT_KINDS:
+        got = packed.get(kind) or {"xy": (), "more": []}
+        xy, more = got["xy"], got["more"]
+        for n, rest in enumerate(more):
+            x, y = xy[2 * n], xy[2 * n + 1]
+            cells.setdefault((int(x // _DETAIL_CELL), int(y // _DETAIL_CELL)), []).append((kind, (x, y)) + tuple(rest))
+    for kind in _LINE_KINDS:
+        got = packed.get(kind) or {"flat": (), "ends": (), "names": []}
+        flat, start = got["flat"], 0
+        for end, name in zip(got["ends"], got["names"]):
+            line = [(flat[i], flat[i + 1]) for i in range(start, end, 2)]
+            start = end
+            if line:
+                x, y = line[0]
+                cell = (int(x // _DETAIL_CELL), int(y // _DETAIL_CELL))
+                cells.setdefault(cell, []).append((kind, (x, y), line, name))
+    return cells
 
 
 def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, data=None, osm_data=None,
@@ -942,15 +1012,19 @@ def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, da
     out = Detail()
     if k < POINTS_FROM or not net.places:
         return out
+    shipped = graph is None and data is None and osm_data is None
+    kept = _DETAIL.get(0)                               # (only these decide the cells: a new plan's network on the
+    if shipped and kept is not None and kept[0] == ("shipped", net.north):    # same railway uses them again)
+        return _in_box(kept[1], box, k, out)
     from . import infra, osm
     if graph is None and data is None:
         from . import tracks
         graph = tracks.load()
     d = infra.load() if data is None else data
     o = osm.load() if osm_data is None else osm_data
-    made_of = (graph, d, o, net.north)                  # (only these decide the cells: a new plan's network on the
-    kept = _DETAIL.get(0)                               # same railway uses them again, not made again for it)
-    if kept is None or kept[0][3] != net.north or any(a is not b for a, b in zip(kept[0][:3], made_of[:3])):
+    made_of = ("shipped", net.north) if shipped else (graph, d, o, net.north)
+    if kept is None or kept[0][-1] != net.north or (not shipped and any(
+            a is not b for a, b in zip(kept[0][:3], made_of[:3]))) or (shipped and kept[0] != made_of):
         cells: Dict[Tuple[int, int], List[tuple]] = {}
         on_rails = track_cells(graph) if graph else None
 
@@ -981,7 +1055,11 @@ def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, da
                         (kind, (x, y), line, name))
         _DETAIL.clear()
         kept = _DETAIL[0] = (made_of, cells)
-    cells = kept[1]
+    return _in_box(kept[1], box, k, out)
+
+
+def _in_box(cells: Dict[Tuple[int, int], List[tuple]], box: Tuple[float, float, float, float], k: float,
+            out: Detail) -> Detail:
     x0, y0, x1, y1 = box
     for i in range(int(x0 // _DETAIL_CELL), int(x1 // _DETAIL_CELL) + 1):
         for j in range(int(y0 // _DETAIL_CELL), int(y1 // _DETAIL_CELL) + 1):
