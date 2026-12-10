@@ -1919,7 +1919,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "train is drawn by its timetable, or at its station.",
             "• Click a real train for its panel on the right: its operator, lateness and last report, then every "
             "timing point of its journey with its planned time, the time Network Rail reported and how late, the "
-            "point it is at picked. Keep in view follows it; Close puts the panel away. A train of the plan "
+            "point it is at picked. Times reported earlier today, while Live was on, are read back when it is "
+            "switched on again, so a train already running has its times and lateness at once. Keep in view "
+            "follows it; Close puts the panel away. A train of the plan "
             "clicked shows its journey there too. Hover for a short card; right-click to show its planned route. "
             "On a track diagram page a real train is shown at the signal its berth is named after. Live trains "
             "connects only while it is on, and switching it off goes back to the plan.",

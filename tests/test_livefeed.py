@@ -505,7 +505,7 @@ def test_live_trains_placed_by_their_timetable_with_their_journey():
     assert got[0].plan is plan
     hhmm = lambda s: f"{s // 3600:02d}{s % 3600 // 60:02d}"            # noqa: E731
     rows = onmap.journey(plan, live.reports_of("871A23MZ07"), net.names.get, hhmm)
-    assert rows[0][0] == "Test A" and rows[0][1] == "2" and rows[0][4] == "3 minutes late" and rows[0][3]
+    assert rows[0][0] == "Test A" and rows[0][1] == "2" and rows[0][4] == "3 min late" and rows[0][3]
     assert rows[1][2].startswith("pass") and rows[1][3] == ""
     title, lines, at = onmap.summary(got[0], net.names.get, str)
     assert title.startswith("1A23 Test A") and lines[0] == "Southern" and at == 0

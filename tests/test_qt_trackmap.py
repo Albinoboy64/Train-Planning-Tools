@@ -150,11 +150,12 @@ def test_the_map_is_exported_as_a_picture_and_a_pdf_never_over_a_file(page, qtbo
         assert fh.read(4) == b"%PDF"
     assert page.minimap.isVisible()
     shown = []
-    real = type(page.quick).grabWindow
-    monkeypatch.setattr(type(page.quick), "grabWindow",
-                        lambda self: (shown.append(page.minimap.isVisible()), real(self))[1])
-    page.picture()
+    from tpt_qt.trackmap import scene
+    real = scene.grab_scene
+    monkeypatch.setattr(scene, "grab_scene", lambda quick: (shown.append(page.minimap.isVisible()), real(quick))[1])
+    image = page.picture()
     assert shown == [False] and page.minimap.isVisible()          # the overview corner is left out, then back
+    assert not image.isNull() and image.width() >= int(page.quick.width())
 
 
 def test_a_wheel_turn_eases_and_turns_meanwhile_add_to_it(page, qtbot, world):

@@ -1350,3 +1350,36 @@ class OverlayLayer(QQuickItem):
         self._shown[5] = [n for n in self._shown[5] if any(n is h for h, _t in keep.values())]
         self._order(self._groups[5], wanted, self._shown[5])
         self._shown[5] = wanted
+
+
+GRAB_MS = 5000                      # the longest a picture of the map is waited for
+
+
+def grab_scene(quick: QQuickWindow, timeout_ms: int = GRAB_MS) -> QImage:
+    """A picture of a Qt Quick window's scene, at its pixels on the screen (a null image if none came in time).
+    Made by the scene graph's own render loop (QQuickItem.grabToImage), waited for with an event loop of its own:
+    QQuickWindow.grabWindow waits for the render thread while holding Python's lock, which the render thread needs
+    to update the map's items (they are Python), so it never returned while the map had something new to draw
+    (Live's trains gliding, the map playing)."""
+    from PySide6.QtCore import QEventLoop, QSize, QTimer
+    item = quick.contentItem()
+    dpr = quick.effectiveDevicePixelRatio() or 1.0
+    if not quick.isExposed() or item.width() < 1 or item.height() < 1:
+        return quick.grabWindow()                    # (not on the screen: no render thread draws it)
+    result: Any = item.grabToImage(QSize(max(1, round(item.width() * dpr)), max(1, round(item.height() * dpr))))
+    if result is None:
+        return QImage()
+    done: List[bool] = []
+    loop = QEventLoop()
+
+    def ready() -> None:
+        done.append(True)
+        loop.quit()
+    result.ready.connect(ready)
+    QTimer.singleShot(timeout_ms, loop.quit)
+    if not done:
+        loop.exec()
+    image = result.image() if done else QImage()
+    if not image.isNull():
+        image.setDevicePixelRatio(dpr)
+    return image

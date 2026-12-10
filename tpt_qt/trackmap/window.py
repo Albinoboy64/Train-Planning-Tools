@@ -1126,6 +1126,19 @@ class MapPage(QWidget):
                  for tr, lines in zip(sc.trains, texts)]
         items += [(self._xy(a), self._xy(b), max((bold_metrics.horizontalAdvance(t) for t in lines), default=0) + 8,
                    line_h * len(lines) + 2) for a, b, lines in ghost_items]
+        live_signs = []                              # Live: real trains at their berths' signals (placed first:
+        if self.feed is not None and self.feed.on:   # the plan's labels keep clear of them)
+            at_sign: Dict[int, int] = {}                 # trains already shown at a signal (a queue in one berth)
+            for sign, tr in self.live_on_page():
+                x, y = self._xy(sign.on)                 # (on the track at its signal, not where the number is)
+                if not (-20 <= x <= cw + 20 and -20 <= y <= ch + 20):
+                    continue
+                n = at_sign.get(id(sign), 0)
+                at_sign[id(sign)] = n + 1
+                y -= n * (line_h + 8)                    # (each one more stacked over the last, never on it)
+                w = bold_metrics.horizontalAdvance(tr.headcode) + 8
+                live_signs.append((x, y, w, tr))
+                bars.append((x - w / 2, y - line_h - 6, x + w / 2, y - 4))
         spots = place_labels(items, bars, (0, 0, cw, ch), names)
         label_fill, label_edge, label_ink = (rgb(colours["label"]), rgb(colours["label_edge"]),
                                              rgb(colours["label_text"]))
@@ -1193,17 +1206,9 @@ class MapPage(QWidget):
                 if -20 <= x <= cw + 20 and -20 <= y <= ch + 20:
                     dots.append((x, y, 5.0, rgb(SIGNAL_COLOURS[m.off]), label_edge))
                     self._live_marks.append((x, y, m))
-        if self.feed is not None and self.feed.on:      # Live: real trains at their berths' signals
+        if live_signs:
             from rstools.livefeed.onmap import colour as late_colour
-            at_sign: Dict[int, int] = {}                 # trains already shown at a signal (a queue in one berth)
-            for sign, tr in self.live_on_page():
-                x, y = self._xy(sign.on)                 # (on the track at its signal, not where the number is)
-                if not (-20 <= x <= cw + 20 and -20 <= y <= ch + 20):
-                    continue
-                n = at_sign.get(id(sign), 0)
-                at_sign[id(sign)] = n + 1
-                y -= n * (line_h + 8)                    # (each one more stacked over the last, never on it)
-                w = bold_metrics.horizontalAdvance(tr.headcode) + 8
+            for x, y, w, tr in live_signs:
                 edge = rgb(late_colour(tr.late))
                 boxes.append((x - w / 2, y - line_h - 6, x + w / 2, y - 4, label_fill, edge, 2))
                 words.append((x, y - line_h / 2 - 5, tr.headcode, font_px, edge, True))
@@ -3663,7 +3668,8 @@ class MapPage(QWidget):
         for item in shown:
             item.setVisible(False)
         try:
-            return quick.grabWindow()
+            from tpt_qt.trackmap import scene
+            return scene.grab_scene(quick)
         finally:
             for item in shown:
                 item.setVisible(True)
@@ -3725,6 +3731,9 @@ class MapPage(QWidget):
         ext = ext.lower() if ext.lower() in (".png", ".pdf") else ".png"
         final = os.path.join(folder, unique_stem(folder, stem, (ext,)) + ext)
         image = self.picture()
+        if image.isNull():
+            QMessageBox.warning(self, TITLE, "The map could not be drawn to save it. Try again in a moment.")
+            return None
         with atomic_new_path(final) as tmp:
             if ext == ".pdf":
                 from PySide6.QtGui import QPageSize, QPdfWriter
@@ -3752,6 +3761,9 @@ class MapPage(QWidget):
         printer.setPageOrientation(QPageLayout.Orientation.Landscape)      # (as the PDF is)
         if QPrintDialog(printer, self).exec():
             image = self.picture()
+            if image.isNull():
+                QMessageBox.warning(self, TITLE, "The map could not be drawn to print it. Try again in a moment.")
+                return
             painter = QPainter(printer)
             self._paint_page(painter, image)
             painter.end()

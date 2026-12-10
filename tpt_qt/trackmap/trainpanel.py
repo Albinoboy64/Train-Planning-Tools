@@ -22,8 +22,8 @@ class TrainPanel(QWidget):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setAccessibleName("Train details")
-        self.setMinimumWidth(340)
-        self.setMaximumWidth(460)
+        self.setMinimumWidth(430)                       # (the journey's columns whole: a place's name, its
+        self.setMaximumWidth(560)                       # arrival and departure, the times reported, how late)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(8, 8, 8, 8)
         self.title = QLabel("")

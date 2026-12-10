@@ -172,11 +172,15 @@ class MapCorner(QQuickPaintedItem):
             x0, y0, x1, y1 = self.view_box()
             box = QRectF(o.left() + x0 * self.k, o.top() + y0 * self.k, (x1 - x0) * self.k, (y1 - y0) * self.k)
             if not box.contains(o.adjusted(3, 3, -3, -3)):     # (the whole page in view: nothing to outline)
-                fill = QColor(style.PICKED)
-                fill.setAlpha(36)
-                p.setBrush(fill)
+                shown = box.intersected(o.adjusted(-2, -2, 2, 2))
+                if shown.width() * shown.height() < 0.6 * o.width() * o.height():
+                    fill = QColor(style.PICKED)                  # (most of the page in view: an outline alone,
+                    fill.setAlpha(36)                            # not the whole picture tinted)
+                    p.setBrush(fill)
+                else:
+                    p.setBrush(Qt.BrushStyle.NoBrush)
                 p.setPen(QPen(QColor(style.PICKED), 1.5))
-                p.drawRect(box.intersected(o.adjusted(-2, -2, 2, 2)))
+                p.drawRect(shown)
             p.restore()
             p.setPen(QPen(edge, 1))
             p.setBrush(Qt.BrushStyle.NoBrush)

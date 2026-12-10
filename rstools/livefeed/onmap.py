@@ -55,6 +55,15 @@ def late_text(late: Optional[int]) -> str:
     return f"{plural(abs(late), 'minute')} {'late' if late > 0 else 'early'}"
 
 
+def late_short(late: Optional[int]) -> str:
+    """How late, short enough for a table's column: '3 min late', '1 min early', 'On time' ('' not known)."""
+    if late is None:
+        return ""
+    if late == 0:
+        return "On time"
+    return f"{abs(late)} min {'late' if late > 0 else 'early'}"
+
+
 def place_of(net, tip: str, stations: Optional[Dict[str, Tuple[str, float, float]]] = None) -> Optional[Point]:
     """A TIPLOC's place on the network: the plan's own, else the shipped station list's, else Network Rail's timing
     points (BPLAN), else where TPS's tracks put it (junctions, yards and sidings: where freight and other operators'
@@ -424,7 +433,7 @@ def journey(plan, reports: Sequence, names: Callable[[str], str] = lambda s: s,
             m = next((x for x in got if x.event == "departure"), got[-1])
             lt = time.localtime(m.actual)
             actual = f"{lt.tm_hour:02d}:{lt.tm_min:02d}"
-            late = late_text(m.late) if m.late is not None else ""
+            late = late_short(m.late)
         rows.append((names(c.tiploc), c.platform, planned, actual, late))
     return rows
 

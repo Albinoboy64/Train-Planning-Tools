@@ -114,7 +114,8 @@ def render_check(timeout_ms: int = 10000) -> str:
         view.show()
         clock = QElapsedTimer()
         clock.start()
-        image = view.grabWindow()
+        from tpt_qt.trackmap.scene import grab_scene
+        image = grab_scene(view, timeout_ms)
         if clock.elapsed() > timeout_ms or image.isNull():
             return "the map scene could not be drawn"
         centre = image.pixelColor(80, 60)

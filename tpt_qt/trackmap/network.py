@@ -103,6 +103,7 @@ class NetworkView(QWidget):
         self._train_colours: List[RGB] = []              # each train's colour, by its place in net.routes
         self._words: list = []                           # the places' names for the view now (screen pixels)
         self._tagged: Tuple[Any, set] = (None, set())    # the live trains labelled, and for which placing and view
+        self._name_boxes: Tuple[Any, list] = (None, [])  # the stations' names' boxes, and for which view
         self._wide: Dict[str, float] = {}                # each place's name's width in pixels (measured once)
         self._name_order: Tuple[Any, List[str]] = (None, [])   # the places, the busiest first (see _names)
         self._bg_wide: Dict[Tuple[str, int], float] = {}  # a background name's width at its size (measured once)
@@ -681,6 +682,7 @@ class NetworkView(QWidget):
         grid: Dict[Tuple[int, int], List[Tuple[float, float, float, float]]] = {}    # names written, by screen cell
         spots = set()
         words: list = []
+        boxes: list = []                                 # (the stations' names written: Live's headcodes clear them)
         for tip in order:
             station = net.stations.get(tip, False)
             if not (tip in busiest or (station and k >= NAMES_FROM) or k >= ALL_FROM):
@@ -704,6 +706,7 @@ class NetworkView(QWidget):
             for c in cells:
                 grid.setdefault(c, []).append(box)
             spots.add(place)
+            boxes.append(box)
             calls = station and net.stops[tip] > 0
             words.append((sx + 9 + wide / 2, sy, text, px, ink if station else quiet, calls, sx, sy))
         bg = self._background if self.background_on else None
@@ -731,6 +734,7 @@ class NetworkView(QWidget):
                     grid.setdefault(c, []).append(box)
                 words.append((sx, sy, text, size, soft, kind <= 1))
         self._words = words
+        self._name_boxes = (self._view_now(), boxes)
         self._draw()
 
     def _bg_names(self, bg: Any, box: Tuple[float, float, float, float], k: float) -> list:
@@ -998,7 +1002,12 @@ class NetworkView(QWidget):
         order = sorted(placed, key=lambda p: not p[4])
         labels = [(x + r + 8 - 2.6 * len(self.live[i].train.headcode), y - r - 2, self.live[i].train.headcode, 9.0)
                   for i, x, y, r, _mine in order]
-        shown = {order[n][0] for n in model.labels_apart(labels)}
+        names_view, names = self._name_boxes             # (the stations' names, and the trains, stay readable: a
+        taken = list(names) if names_view == key[2] else []         # headcode gives way to them)
+        taken += [(x - r + 2, y - r + 2, x + r - 2, y + r - 2) for _i, x, y, r, _mine in placed]
+        shown = {order[n][0] for n in model.labels_apart(labels, taken)}
+        if chosen is not None:
+            shown |= {i for i, *_rest, mine in placed if mine}
         self._tagged = (key, shown)
         return shown
 
