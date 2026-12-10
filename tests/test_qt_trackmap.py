@@ -892,8 +892,9 @@ def test_the_network_in_detail_when_zoomed_in(page, qtbot, world):
     page.show_ticks["tph"].setChecked(True)
     assert net.tph
     qtbot.waitUntil(lambda: net.map.width() > 0, timeout=10000)
-    net._settled()
-    qtbot.waitUntil(lambda: net.map.backdrop.image is not None, timeout=10000)   # (painted in a helper thread)
+    qtbot.waitUntil(lambda: not net._detail_making, timeout=60000)  # (the details sorted in a helper thread first:
+    net._settled()                                                   # both at once share Python's lock, and a
+    qtbot.waitUntil(lambda: net.map.backdrop.image is not None, timeout=60000)   # build machine is slow)
     assert net.background_on
     page.show_ticks["background"].setChecked(False)
     assert not net.background_on and net.map.backdrop.image is None
