@@ -218,6 +218,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.34** - Map speed check
+* **Help > Check map speed**: for a PC where the map lags. Show the place or the network that is slow and choose it: for about 15 seconds the map plays, moves and zooms by itself, then a short report opens saying what the PC is, how the map is drawn (the graphics card, or without it), how smoothly it kept up and what slows it. Send it with a support request.
+
 **4.35.33** - Smoother Live map
 * **Live**: as Live trains glide to their new places, only the trains themselves are worked out again for each frame; the stations, lines, words and the plan's trains are kept from the last full drawing, and the map's overlay remakes only the parts that changed. Measured on a replay of 8 December's train describer messages with a graphics card: London in view went from about 25 to about 42 frames a second, and the whole country from about 30 to 35, with frames slower than a tenth of a second falling from 24 to 3.
 
@@ -261,14 +264,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track map page**: Previous, Play, Next, Network, Live trains, Follow, Show, Export and Print have icons, and the Find box a search icon you can click. The time, follow, export and print controls work only once a place or the network is shown, so they no longer look usable with nothing to act on. What to do first is said once, in the middle of the map, rather than twice. The empty side panel says what it will list, the status line takes no room while it has nothing to say, and the map has the same thin edge as the cards.
 * **Every tool page**: Stop and the open buttons (*Open output*, *Open report*, *Open folder*) have icons.
 * **Trains drawn over one another**: a train between two timing points the page draws at one spot (Selhurst Depot's points, found by the station's name, and the same at Victoria) was drawn as a dot that could not be moved aside, so trains waiting there were drawn on top of each other. It now stands at that spot, a train long, along the track it came by. A timing point is also looked for first by its own longer name (*Selhurst Depot*), which the page may label apart from its station. On the real books, trains drawn over another fell from 304 moments in a day to 18.
-
-**4.35.24** - Maps: trains that move like trains, newer railway data, less lag
-* **Movement**: on the track maps, the network view and Live, a train that stops now picks up speed as it leaves and brakes into its next stop, instead of running at one even speed from platform to platform. Trains are kept apart along the line and from units standing in platforms, so one no longer runs through another.
-* **The network view** runs each planned train on the track its timetable books where Network Rail's TPS knows it, keeping left: a stopping train on the outer line, a fast one on the inner. Trains passing the other way now run beside one another rather than through each other (about a tenth as many close passes on a busy day). The day before's trains still running after midnight are shown, on the track maps too.
-* **Track maps**: a shunt within one station runs along the tracks and turns back at the points, rather than vanishing or crossing the page in a straight line. A live train stands at its signal, with more than one at a signal laid side by side. A map with nothing to show says why (no track maps yet, choose a timetable, or choose a place).
-* **Less lag**: while a map is dragged or zoomed, the trains and overlays move with it and are redrawn once it settles; names are measured once and kept; playing skips a frame rather than falling behind when drawing a frame takes longer than the clock allows; the network view's booked tracks are worked out in the background after it opens.
-* **Newer railway data**: every track of Great Britain rebuilt (one copy of each, drawn true to within 1 m); Network Rail's TPS tracks and signals rebuilt with jumps, repeats and impossible speeds left out and each signal on its own track; mileages filled in between Network Rail's mileposts; timing points placed at their stations from NaPTAN, with bad places replaced; OpenStreetMap's signals, crossings and mileposts kept only near the tracks, duplicates merged and voltages read correctly. A signal on the network is no longer drawn twice when TPS and OpenStreetMap both have it.
-* **Section 4**: the built-in possessions rebuilt, now reading possessions that run overnight, ignoring red underlines and notes boxes (5,818 possessions on 706 sections). The 171 is listed as a DMU in the built-in fleet list. A wrong Southampton station code is left out of the capacity report's codes.
 
 ## Command line (optional)
 
