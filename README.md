@@ -218,6 +218,14 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.32** - Smoother maps and quicker tools
+* **Line edges**: busy lines on the network view had a fringe of fine hairs along their edges, where each short piece of line ended square. The pieces of a line now meet at a shared corner, so the edges are clean. Sharp bends keep their square ends.
+* **No more straight lines across the network**: zoomed in, a stretch of Network Rail's timetable (every operator's trains) is drawn only along the rails. One with no way along the rails, or only a long way round, is left out, rather than drawn as a straight line across the map. Zoomed out, the overview lines are as before.
+* **Smoother playing**: playing now makes each picture as soon as the screen has shown the last one, rather than on a fixed timer. On a graphics card the track map plays at about 150 frames a second (was 62), and the network view at 80 to 130 (was 65 to 100).
+* **Live trains glide**: Live trains now move smoothly to each new reported place, about 30 times a second, instead of jumping about twice a second. Only trains in view that move at least a pixel are redrawn, so the whole country in view costs almost nothing.
+* **No more freezes on the network view**: the first zoom in far enough for points and signals froze the window for about 2 seconds while they were sorted, and the first hover over a train made the map stutter for about 6 seconds while the line speeds loaded. Both are now done in the background (the line speeds in a separate process). The longest the window waits while they load fell from about a quarter of a second to 21 ms.
+* **Quicker tools**: putting variants in order takes 28 seconds on an 8 MB CWN (was 31), and the Timetable Planning Rules check 8.1 seconds on the Sussex TPR (was 9.0). Their outputs are the same, cell for cell.
+
 **4.35.31** - Less lag on the network view and the Live map
 * **Trains' dots**: each kind of train marker (its fill, edge, ring and nose) is now drawn once as a small picture the graphics card keeps, and every train is placed as one square of it. Before, the window worked out every corner of every train's circles in Python for each frame. With the whole of the Week 37 plan in view (4,247 trains), a frame's overlay took 18 ms and now takes 3 ms. Playing went from about 25 to about 45 frames a second when drawn without a graphics card, and should be smoother still on one. The markers look the same, with smoother edges.
 * **Train tails**: points less than 1.5 pixels apart are left out, and each colour's tail is worked out once a frame, not once a train.
@@ -262,10 +270,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **4.35.23** - Running checks no longer stopped by HSP's 504
 * **Check running against the plan**: a big question, such as a whole day of a busy line, stopped with *HSP did not answer (error 504)*. HSP gives up on any question that takes it more than about 55 seconds, and the app asked about four weeks of the chosen times in one go, then asked the same again twice. It now asks for a week and an hour of departures at a time, splits any piece that still takes too long and keeps the smaller size for the rest, and waits out the minute or so that HSP stays busy afterwards. East Croydon to Victoria for a whole day, weekdays 1 to 7 December 2026, now reads all 195 trains (887 runs) in about 13 minutes before the runs' details are read. The progress line shows which part it is on.
 * HSP's busy answers (503) are now waited out for longer when reading each run's details too, so a run is less likely to be listed as one HSP gave no details for.
-
-**4.35.22** - Delay reasons in words
-* **Check running against the plan**: the *Delay Reasons* tab now gives each Darwin reason code its reason in words beside it (832 is *A fault with the signalling system*, 841 *A speed restriction*), in a new *Reason* column between the code and the count. A code not in the list is left with its number alone.
-* The app has its own copy of Darwin's 502 late running reasons, taken from the Open Rail Data wiki's list of National Rail's Darwin reference data. The late running and cancellation lists use the same codes for the same causes, so one name serves both. The list is shared under the wiki's CC BY-SA 4.0 licence, credited in the third-party notices.
 
 ## Command line (optional)
 

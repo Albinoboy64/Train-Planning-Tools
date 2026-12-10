@@ -131,6 +131,10 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.22** - Delay reasons in words
+* **Check running against the plan**: the *Delay Reasons* tab now gives each Darwin reason code its reason in words beside it (832 is *A fault with the signalling system*, 841 *A speed restriction*), in a new *Reason* column between the code and the count. A code not in the list is left with its number alone.
+* The app has its own copy of Darwin's 502 late running reasons, taken from the Open Rail Data wiki's list of National Rail's Darwin reference data. The late running and cancellation lists use the same codes for the same causes, so one name serves both. The list is shared under the wiki's CC BY-SA 4.0 licence, credited in the third-party notices.
+
 **4.35.21** - Dwells in the running report counted from the booked arrival
 * **Check running against the plan**: on the *Dwells* tab, a train that arrived early and then waited for its booked departure was counted as standing over its dwell. It is now counted from its booked arrival, so only time it leaves later than it came in counts as over. Found on the first real run (Brighton to Victoria, 1 to 7 December 2026): Preston Park, Hassocks and Burgess Hill had shown 1.1 to 1.3 minutes over on average; counted this way it is 0.1 to 0.3. The other tabs are unchanged.
 
