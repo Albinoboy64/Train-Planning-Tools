@@ -1175,9 +1175,9 @@ class MapPage(QWidget):
                 x, y = self._xy(sign.on)                 # (on the track at its signal, not where the number is)
                 if not (-EDGE <= x <= cw + EDGE and -EDGE <= y <= ch + EDGE):
                     continue
-                n = at_sign.get(id(sign), 0)
-                at_sign[id(sign)] = n + 1
-                y -= n * (line_h + 8)                    # (each one more stacked over the last, never on it)
+                stacked = at_sign.get(id(sign), 0)       # (not n: that is how many of the labels are the plan's)
+                at_sign[id(sign)] = stacked + 1
+                y -= stacked * (line_h + 8)              # (each one more stacked over the last, never on it)
                 w = bold_metrics.horizontalAdvance(tr.headcode) + 8
                 live_signs.append((x, y, w, tr))
                 bars.append((x - w / 2, y - line_h - 6, x + w / 2, y - 4))
@@ -1203,6 +1203,7 @@ class MapPage(QWidget):
             (ax, ay), (bx, by), w, h = items[i]
             kind = kinds[i - n] if i >= n else ""
             ghost = kind == "ghost"
+            own = sc.trains[i] if i < n else None        # (a standing train of the plan; else a moving one's label)
             mx, my = mids[i]                             # (held to its train while the map zooms)
             if far:
                 polys.append(([(mx, my), (cx, cy, mx, my)], 1, rgb(style.LEADER), True))
@@ -1216,11 +1217,11 @@ class MapPage(QWidget):
                     ink = rgb(kind) if j == 0 else label_ink
                 elif ghost:
                     ink = rgb(style.GHOST_LINE)
-                elif sc.trains[i].over and j == len(lines) - 1:
+                elif own is not None and own.over and j == len(lines) - 1:
                     ink = rgb(style.OVER)
-                elif j == head and show["headcodes"] and ops:
+                elif own is not None and j == head and show["headcodes"] and ops:
                     from rstools.trackmap.operators import colour as op_colour
-                    ink = rgb(op_colour(style.operator_of(sc.trains[i].stands[0], self._ops), style.TEXT))
+                    ink = rgb(op_colour(style.operator_of(own.stands[0], self._ops), style.TEXT))
                 elif j < head:
                     ink = rgb(style.PICKED)
                 else:

@@ -1215,6 +1215,28 @@ def test_learned_signals_on_the_network_with_their_card(page, qtbot, world):
         page.feed = None
 
 
+def test_live_trains_at_a_pages_signals_leave_the_plans_labels_alone(page, qtbot, world, monkeypatch):
+    """Two real trains queued at one signal on a page: the plan's own train labels are still drawn as the plan's (the
+    count of them was overwritten by the queue's, and a later label looked past the plan's trains: an error box
+    when Show was changed with Live on)."""
+    from types import SimpleNamespace
+
+    from rstools.livefeed.model import LiveTrain
+    _shown(page, qtbot, world)
+    sc = page.scene
+    assert sc is not None and len(sc.trains) >= 2
+    sign = SimpleNamespace(on=sc.trains[0].a)
+    real = [LiveTrain("1A01", 0.0), LiveTrain("1A02", 0.0)]
+    monkeypatch.setattr(page, "live_on_page", lambda: [(sign, tr) for tr in real])
+    monkeypatch.setattr(page, "live_signalling_on_page", lambda: [])
+    page.feed = SimpleNamespace(on=True, trains=lambda: real, signalling=lambda: [], plates=lambda: None)
+    try:
+        page._draw_units()                                          # (no error)
+        page.show_ticks["livetsr"].setChecked(not page.show_ticks["livetsr"].isChecked())   # (as when it came)
+    finally:
+        page.feed = None
+
+
 def test_stabling_a_units_day_and_live_view_marks_on_the_network(page, qtbot, world):
     """Show > Network: units stabled overnight counts each place's units; a train's menu shows one unit's whole
     day, its train picked as the time moves; Live View's items are marked at their places (the XML read first when
