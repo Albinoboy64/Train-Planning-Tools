@@ -228,15 +228,27 @@ def _merged(rules: List[Headway]) -> List[Headway]:
 
 
 # ------------------------------------------------------------------------------------------- the check
-def _visits(route, tips: Set[str]) -> List[int]:
-    return [i for i, p in enumerate(route.points) if p.loc in tips]
+def _calls(route) -> Dict[str, List[int]]:
+    """Where each timing point comes in a train's points (made once a train, not looked through for every rule)."""
+    at: Dict[str, List[int]] = {}
+    for i, p in enumerate(route.points):
+        at.setdefault(p.loc, []).append(i)
+    return at
 
 
-def _through(route, a: Set[str], b: Set[str]) -> Optional[Tuple[int, int]]:
-    """The train's run from a to b (the nearest visits, a first, within 12 points), or None."""
+def _through(route, a: Set[str], b: Set[str], at: Optional[Dict[str, List[int]]] = None
+             ) -> Optional[Tuple[int, int]]:
+    """The train's run from a to b (the nearest visits, a first, within 12 points), or None (`at`: _calls(route),
+    when made already)."""
+    if at is None:
+        at = _calls(route)
+    starts = sorted(i for tip in a for i in at.get(tip, ()))
+    if not starts:
+        return None
+    ends = sorted(j for tip in b for j in at.get(tip, ()))
     best = None
-    for i in _visits(route, a):
-        for j in _visits(route, b):
+    for i in starts:
+        for j in ends:
             if 0 < j - i <= 12 and (best is None or j - i < best[1] - best[0]):
                 best = (i, j)
     return best
@@ -258,8 +270,10 @@ def check_headways(routes_by_day: Mapping[int, Sequence], rules: Sequence[Headwa
                    ) -> List[Breach]:
     """Each pair of following trains closer than a section's headway (module note)."""
     out: List[Breach] = []
+    calls: Dict[int, Dict[str, List[int]]] = {}
     for r in (r for routes in routes_by_day.values() for r in routes):
         _lines_of(r)
+        calls[id(r)] = _calls(r)
     for rule in rules:
         for way, (start, end), value in (("Down", (rule.tips_a, rule.tips_b), rule.down),
                                          ("Up", (rule.tips_b, rule.tips_a), rule.up)):
@@ -271,7 +285,7 @@ def check_headways(routes_by_day: Mapping[int, Sequence], rules: Sequence[Headwa
             for day, routes in routes_by_day.items():
                 runs = []
                 for r in routes:
-                    got = _through(r, start, end)
+                    got = _through(r, start, end, calls[id(r)])
                     if got is None:
                         continue
                     i, j = got

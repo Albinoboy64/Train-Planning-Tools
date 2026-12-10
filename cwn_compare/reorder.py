@@ -406,8 +406,9 @@ def _rewrite(ws, sm: SheetModel, new_order: List[Optional[Block]],
         for c in range(1, mc + 1):
             cell = cells_of.get((row, c))
             cells.append(None if cell is None else
-                         (cell.value, copy(cell._style), copy(cell.hyperlink) if cell.hyperlink else None,
-                          copy(cell.comment) if cell.comment else None))
+                         (cell.value, cell._style, cell.hyperlink,      # (taken, not copied: each row lands
+                          copy(cell.comment) if cell.comment else None))   # once, and every cell here is given
+        #                                                                    its new style and link below)
         dim = ws.row_dimensions.get(row)
         snap[row] = (cells, (dim.height, dim.hidden, dim.outlineLevel) if dim is not None else None)
     row_map: Dict[int, int] = {}
@@ -427,7 +428,7 @@ def _rewrite(ws, sm: SheetModel, new_order: List[Optional[Block]],
             cell.value = v
             if cell.data_type == "f":               # read as values, so this is text: never a live formula
                 cell.data_type = "s"
-            cell._style = style                     # a copy already, used once
+            cell._style = style                     # (its own: used by this cell alone)
             set_link(cell, link)
             cell.comment = comment
         if dim is not None:
