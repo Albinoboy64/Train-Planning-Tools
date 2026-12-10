@@ -218,6 +218,11 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.45** - Live trains shown where they were reported, with smooth movement as a choice
+* **Shown where reported**: Live trains are now shown only where Network Rail last reported them, and move when the next report comes: at the signal each is waiting at (its train describer berth), or else at the place it last passed. Nothing is estimated, so a train is never drawn racing ahead, crawling or somewhere it is not. Over a minute of 8 December's real train describer messages, every train drawn was on the rails.
+* **Smooth movement as a choice**: tick Show > Move smoothly between reports (estimated) to see trains run along the rails between reports, as before.
+* **Smooth movement improved**: a train is now placed by its train describer berth whenever the berth's signal is anywhere near its booked journey or the place it was last reported at, not only when its timetable estimate is within 3 km of the signal. Trains whose berth was known but which were still drawn from their timetable estimate fell from 24,876 placings a minute across Great Britain to 3,219, and trains drawn more than 30 m from any track fell from 2.8% of the time to 0.1%. A train whose estimated place leaps more than 500 m (as when Live or smooth movement is turned on) is put there at once rather than raced across the map, and a train stopping at a signal now brakes at under 2 m/s².
+
 **4.35.44** - Live trains that move like trains, and names that keep up with the map
 * **Names while the map moves**: with Live on, place and station names no longer drift away from the map while it is dragged or zoomed. Each frame of a moving train redrew the map for the new view but reused the names from where the map was before; they are now moved with the map until it stops and they are written afresh.
 * **No more racing and stopping**: a Live train that fell behind its estimated place used to make up the gap at up to 60 m/s (about 134 mph), then crawl to a stop. Each train now keeps about the pace it has kept over the last 20 seconds, speeds up or slows down gradually, catches up only a little faster than that pace, and brakes evenly to stop where the signalling says it waits. Over a minute of 8 December's real train describer messages in London, the share of moving time faster than 100 mph fell from 15.6% to 2.6%, and trains that raced and then stopped fell from 53 to 5.
@@ -273,12 +278,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Live**: *Follow a train* is put away with its box, and Show, Export and Print keep their size. The helper process that places the trains stays ended once Live is off, starts afresh after any failure, and gives a train matched to its timetable by headcode the same timetable as before (operator colour and journey panel). Signals no longer jump when the helper takes over, and the trains glide at their usual pace after a pause.
 * **Words**: the Timing Tools and Stats Pack pages now describe themselves as the others do, and the trains list's hint is no longer cut off.
 * **Builds**: the app is built with Python 3.14.11 (was 3.14.10). Every package was already at its latest version.
-
-**4.35.35** - Smoother Live and network maps
-* **Live trains are placed in a separate process**: working out where every train in Great Britain is along the rails now runs in a helper process at below-normal priority, so the window no longer waits on it. It starts when Live is turned on, takes a few seconds to get ready (the app places the trains itself meanwhile, as before) and ends with Live. Measured on a replay of 8 December's train describer messages with the whole country in view, the window's pauses over 50 ms fell from about 17 to about 4 in ten seconds.
-* **Steadier gliding**: new train places do not arrive at even intervals, and a glide sized to the last gap could end early, leaving the trains standing until the next places came. Each glide now runs a little longer than the average gap. With the whole country in view, the slowest 5% of frames now take about 40 ms (was about 100 ms).
-* **Points, signals and other details**: the first zoom far enough in for them sorts Great Britain's details in a separate process too. Before, this held the window for 50 to 100 ms at a time over a few seconds.
-* **Labels and lines**: trains' headcodes are laid out once and then only moved. A new zoom level's lines are built in the background while the old ones stay on screen, so the first zoom in no longer pauses. Large data loads also keep Python's memory clean-up from pausing the map later (one pause of 0.28 s seen during Live). The network view in London plays at about 140 frames a second with a graphics card (was about 80).
 
 ## Command line (optional)
 

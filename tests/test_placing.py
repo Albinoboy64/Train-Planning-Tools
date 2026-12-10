@@ -33,12 +33,13 @@ def _as_tuples(spots):
 def test_the_helpers_step_places_trains_as_placing_here_does():
     net, plan, trains = _world()
     t = 8 * 3600 + 165 + 180
-    here = placing.Placing().spots(net, list(trains), t, {"A1": plan}, None, set())
-    apart = placing.Apart()
-    job = apart.job(net, trains, t, {"A1": plan}, None, set())
-    got = placing.step(job)
-    rebuilt = placing.rebuilt(got, list(trains), {"A1": plan})
-    assert _as_tuples(rebuilt) == _as_tuples(here) and len(here) == 1
+    for smooth in (True, False):                     # (moved smoothly by its timetable; or only where reported:
+        here = placing.Placing().spots(net, list(trains), t, {"A1": plan}, None, set(), smooth=smooth)
+        apart = placing.Apart()                      #  no place known for its last report here, so not shown)
+        job = apart.job(net, trains, t, {"A1": plan}, None, set(), smooth=smooth)
+        got = placing.step(job)
+        rebuilt = placing.rebuilt(got, list(trains), {"A1": plan})
+        assert _as_tuples(rebuilt) == _as_tuples(here) and len(here) == int(smooth)
 
 
 def test_each_job_carries_only_what_changed():
@@ -82,9 +83,9 @@ def test_the_helper_process_places_the_trains_once_it_is_ready():
         while not apart.ready() and time.monotonic() < end:
             time.sleep(0.05)
         assert apart.ready()
-        got = apart.place(apart.job(net, trains, t, {"A1": plan}, None, set()))
-        here = placing.Placing().spots(net, list(trains), t, {"A1": plan}, None, set())
-        assert _as_tuples(placing.rebuilt(got, list(trains), {"A1": plan})) == _as_tuples(here)
+        got = apart.place(apart.job(net, trains, t, {"A1": plan}, None, set(), smooth=True))
+        here = placing.Placing().spots(net, list(trains), t, {"A1": plan}, None, set(), smooth=True)
+        assert _as_tuples(placing.rebuilt(got, list(trains), {"A1": plan})) == _as_tuples(here) and here
     finally:
         apart.close()
 

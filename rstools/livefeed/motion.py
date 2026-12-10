@@ -14,8 +14,9 @@ round) is moved along that stretch from the point on it nearest where it is draw
 across the land. A train placed behind where it is drawn waits for its placing to come past it rather than going
 back; it is taken back only when it is still behind after BACK_WAIT (it has really turned back, at a terminus say).
 A placing off to one side (another line) is not behind: the train moves across to it. A train placed more than
-JUMP away is put there at once: it is a train first heard of, or one the train describer has put somewhere its
-timetable did not."""
+JUMP away is put there at once: a train first heard of, one the train describer has put somewhere its timetable did
+not, or one whose placing has leapt on (as while the trains' ways are first found): catching up that far would race
+it across the map."""
 from __future__ import annotations
 
 import math
@@ -32,11 +33,15 @@ FASTEST = 0.6                       # ... and never more than this (60 m/s, abou
 ACCEL = 0.008                       # its speed rises by at most this a second (0.8 m/s per second) ...
 BRAKE = 0.01                        # ... and falls by this to stop where its placing stops (1 m/s per second), or
 #                                     by as much as it must to stop there when its placing stops sooner than that
+PLACING_BRAKE = 1.5 * BRAKE         # its placing is taken to stop this much harder (so it keeps about 130 m behind
+#                                     a placing running at 30 m/s, and has room to stop gently when that stops)
 RECENT_SECS = 2.0                   # (how fast its placing is going now: over about this long)
 ONTO = 0.6                          # placed on another stretch of rails within this (60 m): moved along it
 JOINED = 0.05                       # one stretch of rails starting within this (5 m) of where the last ended goes on
 FIRST_PLACINGS = 3                  # a train first heard of takes its placings' pace at once for this many placings
-JUMP = 20.0                         # further than this (2 km) from its place, it is put there at once
+JUMP = 5.0                          # further than this (500 m) from its place, it is put there at once (catching up
+#                                     a placing that far ahead, as when Live is turned on, raced it there)
+BEHIND_REACH = 20.0                 # a placing up to this far (2 km) behind is waited for (BACK_WAIT)
 BACK_WAIT = 20.0                    # seconds a train placed behind where it is drawn waits before it is taken back
 FORGET_SECS = 60.0                  # a train not placed for this long is placed afresh when it comes back
 MPH = 0.44704 / 100.0               # (a mile an hour in network units a second)
@@ -203,7 +208,7 @@ class Mover:
             run.behind = None
             return 0.0
         h = run.heading if run.heading is not None else s.heading
-        if h is not None and far <= JUMP:
+        if h is not None and far <= BEHIND_REACH:
             dx, dy = s.x - end[0], s.y - end[1]
             on = dx * math.cos(h) + dy * math.sin(h)     # (how far ahead along its heading; and to one side:)
             if on < 0.0 and abs(dx * math.sin(h) - dy * math.cos(h)) < -on:
@@ -233,9 +238,9 @@ class Mover:
             return
         pace = run.pace
         top = min(FASTEST, max(pace * MORE, pace + MORE_AT_LEAST))
-        stop = rest + min(run.recent, FASTEST) ** 2 / (2.0 * BRAKE)   # (where it would stop: its placing's place,
-        want = min(pace + rest / CATCH_SECS, top, math.sqrt(2.0 * BRAKE * stop))   # and on as far as its placing
-        if run.placings <= FIRST_PLACINGS:              # would go braking from its speed now) ...
+        stop = rest + min(run.recent, FASTEST) ** 2 / (2.0 * PLACING_BRAKE)   # (where it would stop: its placing's
+        want = min(pace + rest / CATCH_SECS, top, math.sqrt(2.0 * BRAKE * stop))   # place, and on as far as its
+        if run.placings <= FIRST_PLACINGS:              # placing would go braking from its speed now) ...
             speed = want                                # (just heard of: at its placings' pace from the start)
         elif want >= run.speed:
             speed = min(want, run.speed + ACCEL * dt)

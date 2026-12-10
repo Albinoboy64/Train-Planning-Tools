@@ -52,6 +52,7 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("livesignals", "Live trains: signals on the network (red or green, where learned)", True),
         ("livetrack", "Live trains: occupied track circuits in red (track diagrams and network, where learned)", False),
         ("liveplan", "Live trains: the plan's trains too, faint under the real ones", False),
+        ("livesmooth", "Live trains: move smoothly between reports (estimated)", False),
         ("tails", "Network: trains' tails (where each has just been)", True),
         ("livetsr", "Live trains: temporary speed restrictions", True),
         ("nationallines", "Network: every route coloured by trains in its busiest hour (Network Rail's timetable)",
@@ -62,7 +63,7 @@ SHOW_SECTIONS = (("Every map", ("headcodes", "diagrams", "types", "times", "leng
                  ("Network", ("netdetail", "planlines", "background", "nationallines", "tph", "seats", "speedps",
                               "speedmu", "speedeps", "gradients", "electric", "signalling", "spacing", "curves",
                               "possessions", "stabling")),
-                 ("Live trains", ("liveplan", "liveoperators", "livesignals", "livetrack", "livetsr")))
+                 ("Live trains", ("livesmooth", "liveplan", "liveoperators", "livesignals", "livetrack", "livetsr")))
 
 
 OVERLAYS = ("speedps", "speedmu", "speedeps", "gradients", "electric", "signalling", "spacing",

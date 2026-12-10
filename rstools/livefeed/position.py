@@ -177,6 +177,20 @@ class Positioner:
                     return Fix(p[0], p[1], h, False, i)                         # is looked for: where it set off)
         return Fix(x, y, h, False, i, ("leg", c.tiploc, d.tiploc, i), way, f * total)
 
+    def near_route(self, plan: Plan, p: Point, reach: float) -> bool:
+        """Whether p is within `reach` of the train's booked journey: of a straight line between two of its timing
+        points one after the other (the railway keeps near those lines between points a few kilometres apart)."""
+        pts = [q for c in plan.calls if (q := self._at(c.tiploc)) is not None]
+        if len(pts) == 1:
+            return math.dist(pts[0], p) <= reach
+        for a, b in zip(pts, pts[1:]):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            n = dx * dx + dy * dy
+            f = 0.0 if n <= 0 else min(max(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / n, 0.0), 1.0)
+            if math.dist(p, (a[0] + dx * f, a[1] + dy * f)) <= reach:
+                return True
+        return False
+
     def on_rails(self, p: Point) -> Point:
         """A place a train stands at, on the nearest track (worked out once for each place)."""
         return self._standing_on_rails(p)

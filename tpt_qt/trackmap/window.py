@@ -1904,6 +1904,7 @@ class MapPage(QWidget):
                 return                                   # time: the trains catch up when it stops)
             self._spots_asked = True
             plan_net, when = net.net, t + (time.time() % 1)
+            feed.smooth = self.show_ticks["livesmooth"].isChecked()
             due = time.monotonic() - self._signalling_at >= 1.0  # (signals change far less often)
             if due:
                 self._signalling_at = time.monotonic()
@@ -1927,6 +1928,7 @@ class MapPage(QWidget):
             errorlog.note_once("Live trains could not be placed", error)
             return
         if spots is not None and net is not None and net.net is plan_net and self.feed is not None and self.feed.on:
+            net.live_glide = self.show_ticks["livesmooth"].isChecked()
             net.set_live(spots)
             if marks is not None:
                 net.set_signalling(marks)
@@ -2702,6 +2704,9 @@ class MapPage(QWidget):
             self._backdrop()
         if key == "livetsr":
             self._live_restrictions()
+        if key == "livesmooth" and self.feed is not None:
+            self.feed.smooth = self.show_ticks["livesmooth"].isChecked()
+            self._live_moved()                           # (placed the new way now, not at the next tick)
         if key == "nationallines" and self.network is not None:
             self.network.national_on = self.show_ticks["nationallines"].isChecked()
             self.network._static()

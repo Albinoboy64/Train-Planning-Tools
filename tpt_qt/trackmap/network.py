@@ -148,6 +148,8 @@ class NetworkView(QWidget):
         self.live_picked: Optional[str] = None           # the real train clicked (live_key), in the panel
         self._live_wanted: Optional[str] = None          # a real train asked for before it was placed (show_live_train)
         self.live_by_operator = False                    # real trains coloured by operator, not lateness (Show)
+        self.live_glide = True                           # real trains glide to new places (Show: move smoothly), or
+        #                                                  are put there at once
         self.live_show_plan = False                      # in Live, the plan's trains too, faint (Show)
         self.tails = True                                # moving trains' tails, where each has just been (Show)
         self.show_headcodes = True                       # trains' headcodes written (Show)
@@ -1186,7 +1188,7 @@ class NetworkView(QWidget):
         for s in self.live:
             got = was.get(live_key(s.train))
             far = math.dist(got, (s.x, s.y)) if got is not None else 0.0
-            if got is not None and GLIDE_PIXELS <= far * k and far <= GLIDE_FURTHEST:
+            if got is not None and self.live_glide and GLIDE_PIXELS <= far * k and far <= GLIDE_FURTHEST:
                 (ax, ay), (bx, by) = to(got), to((s.x, s.y))
                 if not any(-20 <= x <= w + 20 and -20 <= y <= h + 20 for x, y in ((ax, ay), (bx, by))):
                     got = None                           # (out of view at both ends: nothing to see move)

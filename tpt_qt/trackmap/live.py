@@ -59,6 +59,8 @@ class LiveFeed(QObject):
         from rstools.livefeed.tsr import Restrictions
         self.tsr = Restrictions()                        # temporary speed restrictions (kept on this PC)
         self.ppm: Any = None                             # the last punctuality snapshot (rstools.livefeed.rtppm)
+        self.smooth = False                              # trains moved smoothly between reports (Show), or shown
+        #                                                  only where each was last reported
 
     @property
     def on(self) -> bool:
@@ -152,7 +154,7 @@ class LiveFeed(QObject):
         Network Rail's timetable is read, else where it was last reported (rstools.livefeed.placing.Placing), placed
         in this process."""
         ref = self.live.ref if self.live is not None else None
-        return self.placing.spots(net, self.trains(), t, self.plans, ref, self.bad)
+        return self.placing.spots(net, self.trains(), t, self.plans, ref, self.bad, smooth=self.smooth)
 
     def spots_and_marks(self, net, t: float, signalling: Optional[tuple] = None) -> tuple:
         """(spots, marks): the trains placed as spots() does, and (signalling: (signals, tracks) to show) the learned
@@ -163,19 +165,19 @@ class LiveFeed(QObject):
         ref = self.live.ref if self.live is not None else None
         states = self.signalling() if signalling is not None and any(signalling) else []
         sig = (states, *signalling) if signalling is not None else None
-        apart = self.apart
+        apart, smooth = self.apart, self.smooth
         mirrored = ref is None or bool(getattr(ref, "files", ()))   # (the helper reads the same files)
         if mirrored and not apart.gave_up:
             if apart.ready():                            # (what was placed here is kept: the signals' berth
                 try:                                     # places are drawn from it, and it is the fallback)
-                    placed = apart.place(apart.job(net, trains, t, plans, ref, bad, sig))
+                    placed = apart.place(apart.job(net, trains, t, plans, ref, bad, sig, smooth))
                     return placing.rebuilt(placed, trains, plans), placed.marks
                 except OSError as exc:
                     from rstools import errorlog
                     errorlog.note_once("Live's helper process stopped; the trains are placed in the app", exc)
             elif not apart.warming:
-                apart.warm_up(apart.job(net, trains, t, plans, ref, bad, sig))
-        spots = self.placing.spots(net, trains, t, plans, ref, bad)
+                apart.warm_up(apart.job(net, trains, t, plans, ref, bad, sig, smooth))
+        spots = self.placing.spots(net, trains, t, plans, ref, bad, smooth=smooth)
         marks = (self.placing.marks(net, states, ref, bad, signalling[0], signalling[1])
                  if signalling is not None else None)
         return spots, marks

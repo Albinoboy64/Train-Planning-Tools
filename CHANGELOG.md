@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.35** - Smoother Live and network maps
+* **Live trains are placed in a separate process**: working out where every train in Great Britain is along the rails now runs in a helper process at below-normal priority, so the window no longer waits on it. It starts when Live is turned on, takes a few seconds to get ready (the app places the trains itself meanwhile, as before) and ends with Live. Measured on a replay of 8 December's train describer messages with the whole country in view, the window's pauses over 50 ms fell from about 17 to about 4 in ten seconds.
+* **Steadier gliding**: new train places do not arrive at even intervals, and a glide sized to the last gap could end early, leaving the trains standing until the next places came. Each glide now runs a little longer than the average gap. With the whole country in view, the slowest 5% of frames now take about 40 ms (was about 100 ms).
+* **Points, signals and other details**: the first zoom far enough in for them sorts Great Britain's details in a separate process too. Before, this held the window for 50 to 100 ms at a time over a few seconds.
+* **Labels and lines**: trains' headcodes are laid out once and then only moved. A new zoom level's lines are built in the background while the old ones stay on screen, so the first zoom in no longer pauses. Large data loads also keep Python's memory clean-up from pausing the map later (one pause of 0.28 s seen during Live). The network view in London plays at about 140 frames a second with a graphics card (was about 80).
+
 **4.35.34** - Map speed check
 * **Help > Check map speed**: for a PC where the map lags. Show the place or the network that is slow and choose it: for about 15 seconds the map plays, moves and zooms by itself, then a short report opens saying what the PC is, how the map is drawn (the graphics card, or without it), how smoothly it kept up and what slows it. Send it with a support request.
 

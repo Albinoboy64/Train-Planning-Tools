@@ -1120,6 +1120,12 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
         assert net.panel.table.columnCount() == 5 and net.panel.table.item(0, 1).text() == "90%"
         page.show_ticks["livetsr"].setChecked(False)
         assert net.restrictions == []
+        assert not page.feed.smooth and not net.live_glide                 # (by default: only where reported)
+        page.show_ticks["livesmooth"].setChecked(True)                     # Show > Move smoothly between reports
+        assert page.feed.smooth
+        qtbot.waitUntil(lambda: net.live_glide, timeout=10000)
+        page.show_ticks["livesmooth"].setChecked(False)
+        assert not page.feed.smooth
         net.close_panel()
         assert abs(page.t - (clock_time.localtime().tm_hour * 3600 + clock_time.localtime().tm_min * 60)) < 120
         spot = net.live[0]
@@ -1594,6 +1600,12 @@ def test_live_trains_glide_to_their_new_places_instead_of_jumping(qtbot, monkeyp
     clock[0] = 104.5
     view.set_live([spot("1A01", 6.0, 0.0)])
     assert not view._glide_timer.isActive()
+    view.map.set_view(10.0, 100.0, 100.0)
+    view.live_glide = False                                          # (Show: not moved smoothly): put there at once
+    view.set_live([spot("1A01", 6.0, 0.0)])
+    clock[0] = 105.5
+    view.set_live([spot("1A01", 8.0, 0.0)])
+    assert view.live_xy(0, 105.5) == (8.0, 0.0) and not view._glide_timer.isActive()
     view.set_live([])
     assert view.live == [] and not view._glide_timer.isActive()
 

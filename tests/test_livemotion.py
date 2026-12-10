@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any, List, Optional
 
 import pytest
@@ -61,12 +62,14 @@ def test_a_train_follows_its_berths_way_round_a_bend_never_cutting_the_corner():
 
 
 def test_a_train_keeps_its_pace_and_changes_speed_gradually_when_its_placing_leaps_and_stands():
-    """The placing runs at 30 m/s, leaps 500 m on (its berth stepped sooner than thought), then stands at the next
+    """The placing runs at 30 m/s, leaps 300 m on (its berth stepped sooner than thought), then stands at the next
     signal: the train drawn neither races nor stops dead; it speeds up a little, then slows to stop at the signal."""
     mover = motion.Mover()
     way = [(0.0, 0.0), (100.0, 0.0)]
     placings = [i * 0.12 for i in range(60)]                             # (7.2 units in 24 s)
-    placings += [placings[-1] + 5.0 + i * 0.12 for i in range(1, 30)]    # (500 m on)
+    placings += [placings[-1] + 3.0 + i * 0.12 for i in range(1, 30)]    # (300 m on: under JUMP, caught up)
+    placings += [placings[-1] + 0.12 * i - 0.006 * i * i for i in range(1, 11)]   # (slowing to the signal, as a
+    #                                                                       berth's placing does: onmap.eased)
     placings += [placings[-1]] * 250                                     # (stands)
     got = _run(mover, [_along(way, g, ("TB", "0001", "0002")) for g in placings])
     speeds = [v * 100 for v in _speeds(got)]                             # (m/s)
@@ -75,8 +78,8 @@ def test_a_train_keeps_its_pace_and_changes_speed_gradually_when_its_placing_lea
     every2 = [v * 100 for v in _speeds(got[::5], 2.0)]                 # (over 2 s: m/s)
     changes = [(b - a) / 2.0 for a, b in zip(every2[1:], every2[2:])]    # (m/s each second)
     assert max(changes) <= motion.ACCEL * 100 + 0.2                     # (speeds up gently)
-    assert min(changes) >= -2.5                                          # (brakes evenly: its placing stood 400 m
-    assert min(changes[:16]) >= -motion.BRAKE * 100 - 0.2               # ahead; no harder while it ran on)
+    assert min(changes) >= -2.5                                          # (brakes evenly: its placing stood ahead;
+    assert min(changes[:16]) >= -motion.BRAKE * 100 - 0.2               # no harder while it ran on)
     assert got[-1][0] == pytest.approx(placings[-1], abs=0.05)                                 # (at the signal)
     assert all(x <= placings[-1] + 1e-6 for x, _y in got)                                       # (never past it)
 
@@ -189,3 +192,64 @@ def test_a_trains_berth_or_timetable_is_chosen_once_for_each_berth():
     tr.berth, pos.where = "0002", 60.0
     assert math.dist((pos.where, 0.0), signals["0002"][:2]) > onmap.SNAP_REACH
     assert how() == "timetable"                           # (without a choice kept: as before)
+    chosen.clear()
+    pos.near_route = lambda plan, p, reach: math.dist(p, (10.0, 0.0)) <= reach    # (its journey passes 0002)
+    assert how() == "signal"                              # (running early or late: its berth is used)
+    del pos.near_route
+    chosen.clear()
+    net.places = {"TESTA": (12.0, 0.0)}
+    tr.tiploc = "TESTA"                                   # (last reported beside that signal: its berth is used)
+    assert how() == "signal"
+
+
+def test_a_place_near_a_trains_booked_journey():
+    from rstools.livefeed import position
+    places = {"TESTA": (0.0, 0.0), "TESTJ": (50.0, 0.0), "TESTB": (50.0, 50.0)}
+    plan = SimpleNamespace(calls=[SimpleNamespace(tiploc=t) for t in ("TESTA", "TESTJ", "NOWHERE", "TESTB")])
+    pos = position.Positioner(places.get, lambda *a: None)
+    assert pos.near_route(plan, (25.0, 2.0), 3.0) and pos.near_route(plan, (52.0, 30.0), 3.0)
+    assert not pos.near_route(plan, (25.0, 20.0), 3.0) and not pos.near_route(plan, (-5.0, 0.0), 3.0)
+
+
+def test_trains_are_shown_only_where_reported_unless_moved_smoothly():
+    """Not smooth (the default): a train in a berth is drawn just before its signal, never run along toward it or
+    placed by its timetable; a train whose berth's signal is far from its timetable (matched wrongly), or with no
+    berth, is at the place last reported. Smooth: as before, placed by its timetable or along its berth's run."""
+    from rstools.network import model as network
+
+    class Fix:
+        def __init__(self, x):
+            self.x, self.y, self.heading = x, 0.0, 0.0
+            self.way_key, self.way, self.gone = None, None, 0.0
+
+    class Pos:
+        where = 50.0
+        asked = 0
+
+        def fix(self, plan, at):
+            self.asked += 1
+            return Fix(self.where)
+
+    pos = Pos()
+    signals = {"0002": (60.0, 0.0, 0.0)}
+    net = network.Network()
+    net.places = {"TESTA": (5.0, 5.0)}
+    run = [(0.0, 0.0), (60.0, 0.0)]
+    tr = LiveTrain("1A01", 0.0, area="TB", berth="0002", uid="A1", tiploc="TESTA", came_from="0001",
+                   stepped=990.0)
+
+    def placed(smooth, **kw):
+        return onmap.placed(net, [tr], 8 * 3600, {"A1": object()}, pos, berth_at=lambda a, b: signals.get(b),
+                            berth_way=lambda a, b, c: run, now=1000.0, smooth=smooth, **kw)
+    (s,) = placed(False)
+    assert s.how == "signal" and s.x == pytest.approx(60.0 - onmap.BEHIND_SIGNAL) and s.way is None
+    (s,) = placed(True)
+    assert s.how == "step" and s.x < 60.0 - onmap.BEHIND_SIGNAL                 # (smooth: on its way to it)
+    pos.where = 60.0 + onmap.SNAP_REACH + 5                                     # (its berth matched wrongly)
+    (s,) = placed(False)
+    assert s.how == "place" and (s.x, s.y) == (5.0, 5.0)
+    (s,) = placed(True)
+    assert s.how == "timetable"
+    tr.berth, asked = "", pos.asked                                             # (no berth: at its place, its
+    (s,) = placed(False)                                                        #  timetable not even asked)
+    assert s.how == "place" and pos.asked == asked
