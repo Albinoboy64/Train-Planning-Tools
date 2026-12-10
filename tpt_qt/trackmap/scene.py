@@ -204,9 +204,14 @@ class ImageLayer(QQuickItem):
 
 class LineLayer(QQuickItem):
     """Strokes drawn as triangle meshes, one per colour. set_lines() replaces them; the view's scale is passed to
-    set_scale() when it settles, so widths given in pixels stay that wide on screen."""
+    set_scale() when it settles, so widths given in pixels stay that wide on screen.
+
+    With `background` on, building for a new scale (and set_lines(later=True)) is done in a helper thread: the
+    strokes shown stay, carried by the view's transform, until the new ones are made (the whole railway's 80,000
+    strokes take a fifth of a second, which held the window still each time a zoom settled)."""
 
     REBASE_PX = 4096.0                  # the view moved this far (screen pixels) from the strokes' origin: built again
+    built = Signal(object)              # (a helper's meshes, to the window's thread)
 
     def __init__(self, parent: Optional[QQuickItem] = None) -> None:
         super().__init__(parent)
@@ -219,16 +224,22 @@ class LineLayer(QQuickItem):
         self._keep: list = []
         self.matrix = QMatrix4x4()
         self._view = (1.0, 0.0, 0.0)            # (scale, dx, dy): the view, as MapView.set_view gives it
+        self.background = False
+        self._asked = 0                         # builds asked for (a helper's result older than the last is dropped)
+        self._building = False
+        self._wanted: Optional[Tuple[int, List[Line], float, Tuple[float, float]]] = None
+        self.built.connect(self._built_in, Qt.ConnectionType.QueuedConnection)
         self._origin = (0.0, 0.0)               # the page point the strokes are measured from (the view's centre
         #                                         when they were last built): 32-bit floats far from it cannot hold
         #                                         a stroke a fraction of a millimetre wide, zoomed right in
 
-    def set_lines(self, lines: Sequence[Line], scale: float = 0.0) -> None:
-        """New strokes, built once (at `scale`, the view's now, when given: not again by set_scale after)."""
+    def set_lines(self, lines: Sequence[Line], scale: float = 0.0, later: bool = False) -> None:
+        """New strokes, built once (at `scale`, the view's now, when given: not again by set_scale after); later:
+        in the helper thread when `background` is on and something is shown meanwhile."""
         self._lines = list(lines)
         if scale > 0 and self.pixel_widths:
             self._scale = scale
-        self._rebuild()
+        self._rebuild(later)
 
     def set_scale(self, scale: float) -> None:
         """The view's scale once a zoom (or a move) has settled: pixel widths are rebuilt for it, and the strokes
@@ -237,12 +248,12 @@ class LineLayer(QQuickItem):
             return
         if self.pixel_widths and abs(scale - self._scale) > 1e-9:
             self._scale = scale
-            self._rebuild()
+            self._rebuild(True)
             return
         _s, dx, dy = self._view
         cx, cy = (self.width() / 2 - dx) / scale, (self.height() / 2 - dy) / scale
         if math.hypot(cx - self._origin[0], cy - self._origin[1]) * scale > self.REBASE_PX:
-            self._rebuild()
+            self._rebuild(True)
 
     def set_view(self, scale: float, dx: float, dy: float) -> None:
         self._view = (scale, dx, dy)
@@ -256,13 +267,56 @@ class LineLayer(QQuickItem):
         self.matrix = m
         self.update()
 
-    def _rebuild(self) -> None:
+    def _rebuild(self, later: bool = False) -> None:
         scale, dx, dy = self._view
+        origin = self._origin
         if scale > 0:
-            self._origin = ((self.width() / 2 - dx) / scale, (self.height() / 2 - dy) / scale)
-        self._meshes = quads(self._lines, self._scale if self.pixel_widths else 1.0, self._origin)
+            origin = ((self.width() / 2 - dx) / scale, (self.height() / 2 - dy) / scale)
+        width_scale = self._scale if self.pixel_widths else 1.0
+        self._asked += 1
+        if later and self.background and self._meshes is not None:
+            self._wanted = (self._asked, self._lines, width_scale, origin)
+            if not self._building:
+                self._build_next()
+            return
+        self._wanted = None                     # (built here and now: a helper's older result is dropped)
+        self._origin = origin
+        self._meshes = quads(self._lines, width_scale, origin)
         self._dirty = True
         self._place()
+
+    def _build_next(self) -> None:
+        wanted, self._wanted = self._wanted, None
+        if wanted is None:
+            return
+        self._building = True
+        asked, lines, width_scale, origin = wanted
+        signal = self.built
+
+        def build() -> None:
+            meshes = None
+            try:
+                meshes = quads(lines, width_scale, origin)
+            finally:
+                try:
+                    signal.emit((asked, meshes, origin))
+                except RuntimeError:            # (the layer has gone)
+                    pass
+        from tpt_qt import workers
+        workers.start(build, name="tpt-qt-lines")
+
+    def _built_in(self, got) -> None:
+        asked, meshes, origin = got
+        self._building = False
+        if asked == self._asked and meshes is not None:     # (the last asked for: shown)
+            self._origin, self._meshes = origin, meshes
+            self._dirty = True
+            self._place()
+        self._build_next()
+
+    def settled(self) -> bool:
+        """No build is waiting or under way (for the tests)."""
+        return not self._building and self._wanted is None
 
     def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802 (Qt's name)
         root = old if isinstance(old, QSGTransformNode) else QSGTransformNode()
@@ -432,6 +486,7 @@ class MapView(QQuickItem):
         super().__init__(parent)
         self.backdrop = ImageLayer(self)     # (first: under everything else)
         self.lines = LineLayer(self)
+        self.lines.background = True              # (a zoom settled: widths made again in a helper thread)
         self.labels = TextLayer(self)
         self.markers = MarkerLayer(self)
         self.overlay = OverlayLayer(self)
@@ -860,16 +915,32 @@ class Sprites:
         return cell
 
 
-def sprite_points(dots: Sequence[Dot], sprites: Sprites) -> array.array:
+def sprite_keys(dots: Sequence[Dot]) -> List[SpriteKey]:
+    """Each dot's kind of picture (its radius to a quarter pixel)."""
+    return [(round(d[2] * 4) / 4, d[3], d[4], d[6] if len(d) > 6 else None, len(d) > 5 and d[5] is not None)
+            for d in dots]
+
+
+def sprites_for(keys, sprites: Sprites) -> bool:
+    """Every kind of dot in keys drawn into the atlas; True when it had to start again (full), so pictures placed
+    from it before are out of date."""
+    cells = sprites.cells
+    wanted = set(keys)
+    if all(cells.get(k) is not None or sprites.cell(k) is not None for k in wanted):
+        return False
+    sprites.reset(sprites.dpr)                           # (full: only this frame's kinds of dot are kept)
+    for k in wanted:
+        sprites.cell(k)
+    return True
+
+
+def sprite_points(dots: Sequence[Dot], sprites: Sprites, keys: Optional[List[SpriteKey]] = None) -> array.array:
     """Two triangles a dot (x, y, u, v at each corner), in the order given: each dot whole over the ones before.
     The atlas starts again when it is full."""
-    keys = [(round(d[2] * 4) / 4, d[3], d[4], d[6] if len(d) > 6 else None, len(d) > 5 and d[5] is not None)
-            for d in dots]
+    if keys is None:
+        keys = sprite_keys(dots)
+        sprites_for(keys, sprites)
     cells = sprites.cells
-    if any(cells.get(k) is None and sprites.cell(k) is None for k in set(keys)):
-        sprites.reset(sprites.dpr)                       # (full: only this frame's kinds of dot are kept)
-        for k in set(keys):
-            sprites.cell(k)
     buf = array.array("f")
     put = buf.extend
     cos, sin = math.cos, math.sin
@@ -890,9 +961,16 @@ def sprite_points(dots: Sequence[Dot], sprites: Sprites) -> array.array:
     return buf
 
 
+GROUPS = 6                          # the overlay's groups: bars, boxes, dots, words, moving dots, tags
+
+
 class OverlayLayer(QQuickItem):
     """What moves with the time shown, drawn in screen pixels over the map: bars, label boxes, dots and words, in
-    the order given (bars, then boxes and dots, then words). set_items() replaces them all.
+    the order given (bars, then boxes and dots, then words), and over them dots and labels that move every frame
+    (Live's real trains and their headcodes: `moving` and `tags`). set_items() replaces them all.
+
+    Only the groups that changed are made again: a Live glide moves its trains and their labels alone. A tag (a
+    moving label) keeps its own laid-out text node, which is only moved (a transform), not laid out again.
 
     Its nodes are kept from frame to frame: a colour's mesh is refilled in place (its geometry is only made larger
     when it must be), a text node is cleared and refilled from laid-out words kept by text and font, and a frame
@@ -904,16 +982,17 @@ class OverlayLayer(QQuickItem):
     def __init__(self, parent: Optional[QQuickItem] = None) -> None:
         super().__init__(parent)
         self.setFlag(QQuickItem.Flag.ItemHasContents, True)
-        self._items: Tuple[list, list, list, list] = ([], [], [], [])
+        self._items: Tuple[list, ...] = ([], [], [], [], [], [])
         self._changed = True
-        self._dirty = {0, 1, 2, 3}                               # which of bars, boxes, dots, words changed
-        self._groups: List[QSGNode] = []                         # bars; boxes; dots; words (in that order)
+        self._dirty = set(range(GROUPS))                         # which groups changed (bars, boxes, dots, words,
+        self._groups: List[QSGNode] = []                         # moving dots, tags; drawn in that order)
+        self._tags: Dict[Tuple[Any, ...], Tuple[QSGTransformNode, Any]] = {}    # a tag's node and its text node
         self._meshes: List[Dict[Any, QSGGeometryNode]] = [{}, {}, {}]      # by colour ((layer, colour): boxes)
         self._texts: Dict[Tuple[RGB, bool, int], QSGTextNode] = {}
         self._layouts: Dict[Tuple[str, bool, int, str], Tuple[QTextLayout, float, float]] = {}
         self._keep: list = []
         self._parts: Dict[int, list] = {}
-        self._shown: List[List[QSGNode]] = [[], [], [], []]
+        self._shown: List[List[QSGNode]] = [[] for _ in range(GROUPS)]
         self.family = ""
         self.nodes_made = 0                                      # (for the tests: nodes made since the start)
         self.drawn_at: Optional[Tuple[float, float, float]] = None   # the view (scale, dx, dy) the items were made for
@@ -921,7 +1000,7 @@ class OverlayLayer(QQuickItem):
         self.sprites = Sprites()                                 # the dots' pictures (one texture: _sprite_texture)
         self._texture: Any = None                                # ... the texture made from them, and its material
         self._sprite_material: Any = None
-        self._sprite_nodes: List[QSGGeometryNode] = []           # ... the dots' meshes (MESH_MOST corners each)
+        self._sprite_nodes: Dict[int, List[QSGGeometryNode]] = {2: [], 4: []}   # ... the dots' meshes by group
         self._old_textures: list = []                            # textures replaced, deleted at the next frame
         self._watched: Any = None                                # the window whose scene graph's end frees them
         self._ending: Any = None
@@ -970,31 +1049,31 @@ class OverlayLayer(QQuickItem):
                 self._sprite_material.setFlag(QSGMaterial.Flag.Blending, True)
             self._sprite_material.setTexture(texture)
             self._sprite_material.setFiltering(QSGTexture.Filtering.Linear)
-            for node in self._sprite_nodes:
-                node.markDirty(QSGNode.DirtyStateBit.DirtyMaterial)
+            for nodes in self._sprite_nodes.values():
+                for node in nodes:
+                    node.markDirty(QSGNode.DirtyStateBit.DirtyMaterial)
         return self._sprite_material
 
-    def _dots(self, win: QQuickWindow, dots: Sequence[Dot]) -> List[QSGNode]:
-        """The dots' meshes, refilled in place (a node is made only when there are more dots than ever before)."""
-        dpr = win.effectiveDevicePixelRatio() or 1.0
-        if self.sprites.dpr != dpr:
-            self.sprites.reset(dpr)
-        points = sprite_points(dots, self.sprites)
+    def _dots(self, win: QQuickWindow, dots: Sequence[Dot], group: int, keys: List[SpriteKey]) -> List[QSGNode]:
+        """A group's dots' meshes, refilled in place (a node is made only when there are more dots than ever
+        before); keys: their kinds, already in the atlas (sprites_for)."""
+        points = sprite_points(dots, self.sprites, keys)
         material = self._sprite_texture(win)
         if material is None:
             return []
         step = MESH_MOST * 4                              # (x, y, u, v a corner)
         pieces = [points[i:i + step] for i in range(0, len(points), step)]
-        while len(self._sprite_nodes) < len(pieces):
+        nodes = self._sprite_nodes[group]
+        while len(nodes) < len(pieces):
             node = QSGGeometryNode()
             geometry = QSGGeometry(_Keep.textured, 0)
             geometry.setDrawingMode(QSGGeometry.DrawingMode.DrawTriangles)
             node.setGeometry(geometry)
             node.setMaterial(material)
             self._parts[id(node)] = [geometry, node]
-            self._sprite_nodes.append(node)
+            nodes.append(node)
             self.nodes_made += 1
-        for node, piece in zip(self._sprite_nodes, pieces):
+        for node, piece in zip(nodes, pieces):
             geometry = node.geometry()
             count = len(piece) // 4
             if geometry.vertexCount() != count:
@@ -1002,19 +1081,21 @@ class OverlayLayer(QQuickItem):
             if count:
                 ctypes.memmove(int(geometry.vertexData()), piece.buffer_info()[0], count * 16)
             node.markDirty(QSGNode.DirtyStateBit.DirtyGeometry)
-        return list(self._sprite_nodes[:len(pieces)])
+        return list(nodes[:len(pieces)])
 
     def set_items(self, polys: Sequence[Poly], boxes: Sequence[Box], dots: Sequence[Dot],
-                  words: Sequence[Words], view: Optional[Tuple[float, float, float]] = None) -> None:
-        """The items, in screen pixels of `view` (the map's view now when not given)."""
+                  words: Sequence[Words], view: Optional[Tuple[float, float, float]] = None,
+                  moving: Sequence[Dot] = (), tags: Sequence[Words] = ()) -> None:
+        """The items, in screen pixels of `view` (the map's view now when not given); moving and tags are drawn
+        over the rest (the class's note)."""
         if view is None:
             parent = self.parentItem()
             view = (parent.scale_, parent.dx, parent.dy) if isinstance(parent, MapView) else None
         self.drawn_at = view
         moved = not self.matrix.isIdentity()
         self.matrix = QMatrix4x4()
-        items = (list(polys), list(boxes), list(dots), list(words))
-        changed = {n for n in range(4) if items[n] != self._items[n]}
+        items = (list(polys), list(boxes), list(dots), list(words), list(moving), list(tags))
+        changed = {n for n in range(GROUPS) if items[n] is not self._items[n] and items[n] != self._items[n]}
         if not changed:
             if moved:
                 self.update()
@@ -1087,18 +1168,20 @@ class OverlayLayer(QQuickItem):
             root = old if isinstance(old, QSGTransformNode) else QSGTransformNode()
             root.removeAllChildNodes()
             self._keep = []
-            self._groups = [QSGNode(), QSGNode(), QSGNode(), QSGNode()]
+            self._groups = [QSGNode() for _ in range(GROUPS)]
             self._keep.extend(self._groups)
             for g in self._groups:
                 root.appendChildNode(g)
-            self._meshes, self._texts, self._parts, self._shown = [{}, {}, {}], {}, {}, [[], [], [], []]
-            self._sprite_nodes, self._sprite_material = [], None
+            self._meshes, self._texts, self._parts = [{}, {}, {}], {}, {}
+            self._shown = [[] for _ in range(GROUPS)]
+            self._tags = {}
+            self._sprite_nodes, self._sprite_material = {2: [], 4: []}, None
             if self._texture is not None:
                 self._old_textures.append(self._texture)
                 self._texture = None
             self.sprites.changed = self.sprites.image is not None
             self._changed = True
-            self._dirty = {0, 1, 2, 3}
+            self._dirty = set(range(GROUPS))
         else:
             root = old
         root.setMatrix(self.matrix)
@@ -1113,7 +1196,7 @@ class OverlayLayer(QQuickItem):
             return root
         self._changed = False
         dirty, self._dirty = self._dirty, set()
-        polys, boxes, dots, words = self._items
+        polys, boxes, dots, words, moving, tags = self._items
         meshes: List[Dict[Any, array.array]] = [quads(_poly_lines(polys)) if 0 in dirty else {},
                                                 _box_points(boxes) if 1 in dirty else {}]
         step = MESH_MOST * 2
@@ -1131,10 +1214,23 @@ class OverlayLayer(QQuickItem):
                 self._shown[group] = [n for n in self._shown[group] if n is not gone]
             self._order(self._groups[group], wanted, self._shown[group])
             self._shown[group] = wanted
-        if 2 in dirty:
-            dot_nodes = self._dots(window, dots) if window is not None and dots else []
-            self._order(self._groups[2], dot_nodes, self._shown[2])
-            self._shown[2] = dot_nodes
+        if window is not None and (2 in dirty or 4 in dirty):
+            dpr = window.effectiveDevicePixelRatio() or 1.0
+            if self.sprites.dpr != dpr:
+                self.sprites.reset(dpr)
+                dirty |= {2, 4}
+            keys = {2: sprite_keys(dots) if 2 in dirty else [], 4: sprite_keys(moving) if 4 in dirty else []}
+            if sprites_for(keys[2] + keys[4], self.sprites) and dirty & {2, 4} != {2, 4}:
+                dirty |= {2, 4}                          # (the atlas started again: both groups placed anew)
+                keys = {2: sprite_keys(dots), 4: sprite_keys(moving)}
+                sprites_for(keys[2] + keys[4], self.sprites)
+            for group, those in ((2, dots), (4, moving)):
+                if group in dirty:
+                    dot_nodes = self._dots(window, those, group, keys[group]) if those else []
+                    self._order(self._groups[group], dot_nodes, self._shown[group])
+                    self._shown[group] = dot_nodes
+        if 5 in dirty and window is not None:
+            self._place_tags(window, tags)
         if 3 not in dirty:
             return root
         wanted_text: List[QSGNode] = []
@@ -1166,3 +1262,40 @@ class OverlayLayer(QQuickItem):
         self._order(self._groups[3], wanted_text, self._shown[3])
         self._shown[3] = wanted_text
         return root
+
+    def _place_tags(self, window: QQuickWindow, tags: Sequence[Words]) -> None:
+        """The moving labels: each one's text node made once (by text, colour, weight and size, and which copy of
+        it), then only moved; those gone are freed."""
+        wanted: List[QSGNode] = []
+        seen: Dict[Tuple[Any, ...], int] = {}
+        keep: Dict[Tuple[Any, ...], Tuple[QSGTransformNode, Any]] = {}
+        for x, y, text, px, colour, bold in tags:
+            base = (text, colour, bold, px, self.family)
+            n = seen[base] = seen.get(base, -1) + 1
+            key = base + (n,)
+            got = self._tags.pop(key, None)
+            if got is None:
+                holder = QSGTransformNode()
+                node = window.createTextNode()
+                node.setColor(QColor(*colour))
+                font = QFont(self.family) if self.family else QFont()
+                font.setPixelSize(max(px, 1))
+                font.setBold(bold)
+                layout, width, height = self._layout(text, font, bold, px)
+                node.addTextLayout(QPointF(-width / 2, -height / 2), layout)
+                holder.appendChildNode(node)
+                got = (holder, node)
+                self.nodes_made += 1
+            keep[key] = got
+            m = QMatrix4x4()
+            m.translate(x, y)
+            got[0].setMatrix(m)
+            wanted.append(got[0])
+        for holder, node in self._tags.values():            # (labels no longer shown)
+            self._groups[5].removeChildNode(holder)
+            holder.removeChildNode(node)
+            _free(node)
+        self._tags = keep
+        self._shown[5] = [n for n in self._shown[5] if any(n is h for h, _t in keep.values())]
+        self._order(self._groups[5], wanted, self._shown[5])
+        self._shown[5] = wanted

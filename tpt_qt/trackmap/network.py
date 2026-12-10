@@ -484,7 +484,7 @@ class NetworkView(QWidget):
         over = self._speed_lines() if self.speed_overlay else []
         if over:                                         # (the plan's lines pale under line speeds or gradients)
             lines = [(ax, ay, bx, by, w, _mix(col, back, 0.7)) for ax, ay, bx, by, w, col in lines]
-        self.map.lines.set_lines(faint + casing + lines + over, max(self.map.scale_, 1e-6))
+        self.map.lines.set_lines(faint + casing + lines + over, max(self.map.scale_, 1e-6), later=True)
         busy = {t for t, _n in net.stops.most_common(NAMES_ALWAYS) if _n}
         self._marks = sorted(((net.places[t], t in busy, True, not net.stops[t]) for t in net.places
                               if net.stations.get(t)), key=lambda m: m[1])
@@ -936,7 +936,9 @@ class NetworkView(QWidget):
         if self._base is None or self._base_view != self._view_now():
             self._draw()                                 # (moved since: all of it placed again)
             return
-        polys, dots, words = (list(x) for x in self._base)
+        polys, dots, words = self._base
+        moving: list = []                                # (drawn over the rest, and alone made again)
+        tags: list = []
         if self.live:                                    # real trains: arrows the way they go, coloured by lateness
             from rstools.livefeed.onmap import colour as late_colour
             k = max(self.map.scale_, 1e-6)
@@ -965,12 +967,12 @@ class NetworkView(QWidget):
                 else:
                     fill = _rgb(late_colour(spot.train.late))
                 r = size + PICKED_MORE if mine else size
-                dots.append((x, y, r, fill, back, spot.heading, ring))
+                moving.append((x, y, r, fill, back, spot.heading, ring))
                 cell_xy = (int((x + r + 8) // 34), int((y - r - 5) // 14))
                 if mine or (named and self.show_headcodes and cell_xy not in taken):
                     taken.add(cell_xy)
-                    words.append((x + r + 8, y - r - 5, spot.train.headcode, 9, ink, True))
-        self.map.overlay.set_items(polys, [], dots, words)
+                    tags.append((x + r + 8, y - r - 5, spot.train.headcode, 9, ink, True))
+        self.map.overlay.set_items(polys, [], dots, words, moving=moving, tags=tags)
 
     def _overview(self) -> None:
         """The overview corner's picture of the whole network (drawn again only when the plan or the colours have

@@ -11,7 +11,7 @@ pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import QPointF, Qt  # noqa: E402
 from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
 from cwn_compare.options import Options  # noqa: E402
@@ -71,7 +71,7 @@ def test_a_place_is_found_on_its_best_page_and_its_trains_drawn(page, qtbot, wor
     assert page.window_.opts.trackmap_place == "Brighton"
     page.set_time(3 * 3600)
     assert page.scene is not None and page.scene.trains
-    polys, boxes, _dots, words = page.map.overlay._items
+    polys, boxes, _dots, words = page.map.overlay._items[:4]
     assert polys and boxes and words                         # bars, label boxes and their text
     assert page.map.lines.triangle_count() > 0               # the track
     assert "At Brighton at" in page.side_head.text()
@@ -272,6 +272,42 @@ def test_the_map_speed_check_measures_puts_the_view_back_and_saves_its_report(pa
         text = fh.read()
     for part in ("Playing (", "Dragged (", "Zoomed (", "Drawn by:", "Screen:", "Brighton"):
         assert part in text, part
+
+
+def test_moving_labels_are_laid_out_once_then_only_moved(page, qtbot, world, monkeypatch):
+    """Live's headcodes move every frame: each keeps its text node, only moved; the dots and words under them are
+    not made again, and a label no longer shown is freed."""
+    import shiboken6
+
+    from tpt_qt.trackmap import scene
+    _shown(page, qtbot, world)
+    overlay = page.map.overlay
+    station = [(50.0, 50.0, "Brighton", 9, (0, 0, 0), False)]
+    under = [(40.0, 40.0, 3.0, (0, 0, 0), None)]
+
+    def frame(moving, tags):
+        overlay.set_items([], [], under, station, moving=moving, tags=tags)
+        with qtbot.waitSignal(page.quick.frameSwapped, timeout=5000):
+            page.quick.update()
+        qtbot.waitUntil(lambda: not overlay._changed, timeout=5000)
+    train = (20.0, 20.0, 5.0, (0, 120, 0), (255, 255, 255), 0.5, (0, 0, 0))
+    frame([train], [(30.0, 15.0, "1A01", 9, (0, 0, 0), True), (60.0, 15.0, "1A01", 9, (0, 0, 0), True)])
+    first = {k: v for k, v in overlay._tags.items()}
+    assert len(first) == 2                                          # (two trains of one headcode: a node each)
+    laid = []
+    real = overlay._layout
+    monkeypatch.setattr(overlay, "_layout", lambda *a: (laid.append(a), real(*a))[1])
+    keys = []
+    monkeypatch.setattr(scene, "sprite_keys", lambda dots: (keys.append(len(dots)), [
+        (round(d[2] * 4) / 4, d[3], d[4], d[6] if len(d) > 6 else None, len(d) > 5 and d[5] is not None)
+        for d in dots])[1])
+    frame([train[:1] + (22.0,) + train[2:]], [(32.0, 15.0, "1A01", 9, (0, 0, 0), True)])
+    assert not laid and keys == [1]                                 # moved: nothing laid out, the dots under kept
+    holder, _node = overlay._tags[("1A01", (0, 0, 0), True, 9, overlay.family, 0)]
+    assert holder is first[("1A01", (0, 0, 0), True, 9, overlay.family, 0)][0]
+    assert holder.matrix().map(QPointF(0, 0)).x() == 32.0
+    gone = first[("1A01", (0, 0, 0), True, 9, overlay.family, 1)][1]
+    assert not shiboken6.isValid(gone)                              # (the second label's text node freed)
 
 
 def test_a_picture_under_the_map_replaced_is_freed_with_its_texture(page, qtbot, world):

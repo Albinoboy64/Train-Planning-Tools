@@ -248,3 +248,26 @@ def test_a_colour_with_more_strokes_than_one_mesh_holds_is_drawn_in_parts(qtbot)
         assert sum(g.vertexCount() for g in geometries) == strokes * 6
     finally:
         view.close()
+
+
+def test_a_new_scale_is_built_in_a_helper_thread_keeping_the_lines_shown(qtbot, monkeypatch):
+    """A zoom settled on a large railway: its strokes are made again for the new widths in a helper thread; until
+    they come, the ones shown stay. A build overtaken by a newer one is dropped."""
+    import threading
+    qt_app.make_app()
+    layer = scene.LineLayer()
+    layer.background = True
+    layer.set_lines([(0.0, 0.0, 100.0, 0.0, 2.0, (0, 0, 0))], scale=1.0)
+    first = layer._meshes
+    gate = threading.Event()
+    real = scene.quads
+    monkeypatch.setattr(scene, "quads", lambda *a, **k: (gate.wait(10), real(*a, **k))[1])
+    layer.set_scale(2.0)
+    layer.set_scale(4.0)                                              # (asked again while the first is made)
+    assert layer._meshes is first and not layer.settled()            # shown as it was meanwhile
+    gate.set()
+    qtbot.waitUntil(layer.settled, timeout=10000)
+    half = abs(layer._meshes[(0, 0, 0)][1])                          # (a corner's y: half the width, in page units)
+    assert half == pytest.approx(2.0 / 4.0 / 2.0)                    # built for the last scale asked for
+    layer.set_lines([(0.0, 0.0, 10.0, 0.0, 2.0, (9, 9, 9))])         # new strokes: made now, not later
+    assert (9, 9, 9) in layer._meshes
