@@ -1620,6 +1620,41 @@ def test_the_overlay_follows_a_pan_by_the_gpu_and_a_zoom_item_by_item(qtbot):
     assert layer._items[2][0][:2] == (50.0, 50.0) and layer._items[3][0] == (80.0, 50.0, "X", 9, (0, 0, 0), True)
 
 
+
+def test_a_train_labels_box_words_and_leader_stay_by_its_train_while_zooming():
+    from tpt_qt.trackmap import scene
+    box = (90.0, 40.0, 130.0, 60.0, (1, 1, 1), (2, 2, 2), 1, 100.0, 100.0)          # (held at its train, 100, 100)
+    leader = ([(100.0, 100.0), (110.0, 50.0, 100.0, 100.0)], 1, (3, 3, 3), True)
+    items = ([leader], [box], [], [(110.0, 50.0, "1A23", 11, (0, 0, 0), True, 100.0, 100.0)], [], [])
+    polys, boxes, _dots, words, _m, _t = scene._placed_for(items, 2.0, 0.0, 0.0)
+    assert boxes[0][:4] == (190.0, 140.0, 230.0, 160.0)                             # (50 px above it, still)
+    assert polys[0][0] == [(200.0, 200.0), (210.0, 150.0)] and words[0][:2] == (210.0, 150.0)
+    assert scene._plain_polys([leader])[0][0] == [(100.0, 100.0), (110.0, 50.0)]
+    assert scene._box_points([box])                                                 # (drawn with its anchor)
+
+
+def test_the_page_names_keep_their_place_and_settled_size_while_zooming(qtbot):
+    from PySide6.QtQuick import QQuickView
+
+    from rstools.trackmap import style
+    from tpt_qt.trackmap import scene
+    view = QQuickView()
+    view.resize(300, 200)
+    layer = scene.TextLayer(view.contentItem())
+    layer.sizer = style.map_font_size
+    px = style.map_font_px(4.5, 2.0)
+    layer.set_labels([(40.0, 45.0, "Brighton", px * 0.75 / 2.0, (0, 0, 0), 50.0, 50.0, 4.5)], 2.0)
+    layer.set_view(2.0, 0.0, 0.0)
+    view.show()
+    qtbot.waitUntil(lambda: bool(layer._holders), timeout=10000)
+    holder = layer._holders[0][0]
+    layer._place(4.0)                                         # (zoomed twice as far: at its point, its size there)
+    m = holder.matrix()
+    assert (m.column(3).x(), m.column(3).y()) == pytest.approx((200.0, 200.0))
+    assert m.column(0).x() == pytest.approx(style.map_font_size(4.5, 4.0) / px)
+    view.close()
+    view.deleteLater()
+
 def test_the_train_panels_times_are_never_cut_short(qtbot):
     from tpt_qt.trackmap.trainpanel import TrainPanel
     panel = TrainPanel()

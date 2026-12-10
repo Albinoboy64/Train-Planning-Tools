@@ -35,6 +35,8 @@ TITLE = f"{APP_TITLE} - Track map"
 MSAA = 4
 PLAY_WATCH_MS = 40                   # play is kept going by this watch when no frame has come (the map hidden)
 SETTLE_MS = 180                      # a zoom is settled when the wheel has been still this long
+EDGE = 200                          # what lies this many pixels off the screen is drawn too, so a pan shows it
+#                                     already in place (not popping in once the map stops)
 _UPKEEP = {"busy": False}            # a track map upkeep job (regenerate, trim, untrim, refresh) is running
 
 
@@ -133,6 +135,8 @@ class MapPage(QWidget):
         self._drawn_at, self._draw_cost = 0.0, 0.0        # when a frame was last drawn, how long one takes
         self._static_at: Tuple[int, float] = (0, 0.0)     # the page and zoom the track was last built for
         self.settle_timer = QTimer(self)
+        self._label_spots: Tuple[int, Dict[tuple, Tuple[float, float, bool]]] = (0, {})   # (page, each label's
+        #                                     offset from its train's middle): a label stays where it was
         self.settle_timer.setSingleShot(True)
         self.settle_timer.timeout.connect(self._settled)
         self.xml_timer = QTimer(self)
@@ -955,11 +959,12 @@ class MapPage(QWidget):
         shown = self._names if every else [n for n in self._names if legible(n[2], k)]
         text = rgb(colours["map_text"])
         labels = []
-        for (x, y), words, size in shown:
-            px = style.map_font_px(size, k)
+        for (x, y), words, size in shown:               # (each held at its place: while the map zooms it keeps
+            px = style.map_font_px(size, k)              # there, at the size it will settle at)
             labels.append((x - _advance(px, words) / 2 / k, y - px * 0.6 / k, words,
-                           px * 0.75 / k, text))
-        self.map.labels.set_labels(labels)
+                           px * 0.75 / k, text, x, y, size))
+        self.map.labels.sizer = style.map_font_size
+        self.map.labels.set_labels(labels, k)
         self._static_at = (id(self.view), self.map.scale_)
 
     def _show_flags(self) -> Dict[str, bool]:
@@ -1082,7 +1087,7 @@ class MapPage(QWidget):
             px = style.map_font_px(4.5, k)
             for s in signs_of(view.page, graph_of(view.page, self._graphs)):
                 x, y = self._xy(s.on)
-                if not (-20 <= x <= cw0 + 20 and -20 <= y <= ch0 + 20):
+                if not (-EDGE <= x <= cw0 + EDGE and -EDGE <= y <= ch0 + EDGE):
                     continue
                 dots.append((x, y, 3.5, mark[s.kind], (255, 255, 255)))
                 tx, ty = self._xy(s.at)
@@ -1102,7 +1107,7 @@ class MapPage(QWidget):
         for where, text, size in (self._names if show["alltext"] else
                                   [n for n in self._names if _legible(n[2], k)]):
             x, y = self._xy(where)
-            if -50 <= x <= cw + 50 and -20 <= y <= ch + 20:
+            if -EDGE <= x <= cw + EDGE and -EDGE <= y <= ch + EDGE:
                 px = style.map_font_px(size, k)
                 half = _advance(px, text) / 2
                 names.append((x - half, y - px / 2, x + half, y + px / 2))
@@ -1131,7 +1136,7 @@ class MapPage(QWidget):
             at_sign: Dict[int, int] = {}                 # trains already shown at a signal (a queue in one berth)
             for sign, tr in self.live_on_page():
                 x, y = self._xy(sign.on)                 # (on the track at its signal, not where the number is)
-                if not (-20 <= x <= cw + 20 and -20 <= y <= ch + 20):
+                if not (-EDGE <= x <= cw + EDGE and -EDGE <= y <= ch + EDGE):
                     continue
                 n = at_sign.get(id(sign), 0)
                 at_sign[id(sign)] = n + 1
@@ -1139,7 +1144,19 @@ class MapPage(QWidget):
                 w = bold_metrics.horizontalAdvance(tr.headcode) + 8
                 live_signs.append((x, y, w, tr))
                 bars.append((x - w / 2, y - line_h - 6, x + w / 2, y - 4))
-        spots = place_labels(items, bars, (0, 0, cw, ch), names)
+        keys = [("t", tr.stands[0].unit, tr.stands[0].start) for tr in sc.trains]
+        keys += [("r", lines[0] if lines else "", kinds[j]) for j, (_a, _b, lines) in enumerate(ghost_items)]
+        if self._label_spots[0] != id(view):             # (a new page: no spots kept)
+            self._label_spots = (id(view), {})
+        kept = self._label_spots[1]
+        mids = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b, _w, _h in items]
+        prefer = []
+        for key_, (mx, my) in zip(keys, mids):           # (each label where it was beside its train, while clear)
+            got = kept.get(key_)
+            prefer.append(((mx + got[0], my + got[1]), got[2]) if got is not None else None)
+        spots = place_labels(items, bars, (0, 0, cw, ch), names, prefer)
+        self._label_spots = (id(view), {key_: (cx - mx, cy - my, far) for key_, (mx, my), ((cx, cy), far)
+                                        in zip(keys, mids, spots)})
         label_fill, label_edge, label_ink = (rgb(colours["label"]), rgb(colours["label_edge"]),
                                              rgb(colours["label_text"]))
         for i, ((cx, cy), far) in enumerate(spots):
@@ -1149,11 +1166,13 @@ class MapPage(QWidget):
             (ax, ay), (bx, by), w, h = items[i]
             kind = kinds[i - n] if i >= n else ""
             ghost = kind == "ghost"
+            mx, my = mids[i]                             # (held to its train while the map zooms)
             if far:
-                polys.append(([((ax + bx) / 2, (ay + by) / 2), (cx, cy)], 1, rgb(style.LEADER)))
+                polys.append(([(mx, my), (cx, cy, mx, my)], 1, rgb(style.LEADER), True))
             edge = rgb(kind) if kind and not ghost else rgb(style.GHOST_LINE) if ghost else \
                 rgb(style.PICKED) if i == self.picked else label_edge
-            boxes.append((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, label_fill, edge, 2 if kind else 1))
+            boxes.append((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, label_fill, edge, 2 if kind else 1,
+                          mx, my))
             head = 1 if cmp is not None and not ghost and lines and lines[0].startswith(cmp.names[1]) else 0
             for j, text in enumerate(lines):
                 if kind and not ghost:
@@ -1170,7 +1189,7 @@ class MapPage(QWidget):
                 else:
                     ink = label_ink
                 bold = (j == 0 and kind != "") or (j == head and show["headcodes"]) or j < head
-                words.append((cx, cy - h / 2 + 1 + line_h * (j + 0.5), text, font_px, ink, bold, cx, cy))
+                words.append((cx, cy - h / 2 + 1 + line_h * (j + 0.5), text, font_px, ink, bold, mx, my))
         written = {where: (text, size) for where, text, size in self._names}
         for name, where, count in sc.counts:         # depots: how many units are there
             x, y = self._xy(where)
@@ -1595,6 +1614,7 @@ class MapPage(QWidget):
             if self.network is None:
                 from tpt_qt.trackmap.network import NetworkView
                 self.network = NetworkView(self)
+                self.network.is_playing = lambda: self.playing
                 self.network.quick.frameSwapped.connect(self._swapped, Qt.ConnectionType.QueuedConnection)
                 self.network.menuWanted.connect(self._network_menu)
                 self.network.networkMade.connect(self._network_status)
@@ -2675,6 +2695,8 @@ class MapPage(QWidget):
         else:
             self.play_timer.stop()
             self.clock.reset()
+            if self.network_shown():                     # (paused: what is just off the screen drawn too)
+                self.network._draw()
 
     def play_real_time(self) -> None:
         """Play in Real time from the time shown (as the Live View's route pane does)."""

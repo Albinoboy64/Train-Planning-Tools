@@ -103,10 +103,15 @@ def train_radius(k: float, large: bool = False) -> float:
     return r * LARGER if large else r
 
 
-def map_font_px(size: float, k: float) -> int:
+def map_font_size(size: float, k: float) -> float:
     """The map's own text at its size on the page as now zoomed, never too small to read nor larger than the
-    trains' labels (pixels)."""
-    return max(7, min(13, round((size or 4.5) * k * 1.1)))
+    trains' labels (pixels, unrounded: the size a name grows to smoothly while the map zooms)."""
+    return max(7.0, min(13.0, (size or 4.5) * k * 1.1))
+
+
+def map_font_px(size: float, k: float) -> int:
+    """map_font_size in whole pixels: the size the name is written at once the map settles."""
+    return round(map_font_size(size, k))
 
 
 def badge_spot(p0: Tuple[float, float], p1: Tuple[float, float], gap: float = 12.0) -> Tuple[float, float]:

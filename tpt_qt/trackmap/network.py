@@ -91,6 +91,7 @@ class NetworkView(QWidget):
         self.net = model.Network()
         self.spots: List[model.Spot] = []
         self.t = 8 * 3600.0
+        self.is_playing: Callable[[], bool] = lambda: False   # (the page's: playing, each frame is drawn afresh)
         self.picked: Optional[int] = None
         self.route_shown: Optional[int] = None           # a train whose whole way is drawn (Show its route)
         self.colours: Dict[str, str] = dict(style.LIGHT)
@@ -785,7 +786,10 @@ class NetworkView(QWidget):
         line = _rgb(c.get("running", "#6E6E80"))
         to = self.map.to_screen
 
-        def seen(x: float, y: float, pad: float = 12) -> bool:
+        edge = 12.0 if self.is_playing() else NAMES_MARGIN    # (still, just off the screen too: a pan shows it
+        #                                                       already there; playing, each frame is drawn anew)
+
+        def seen(x: float, y: float, pad: float = edge) -> bool:
             return -pad <= x <= w + pad and -pad <= y <= h + pad
         polys: list = []
         if self.bands:                                   # Section 4 possessions: grey, amber in force, red clashing
@@ -828,8 +832,8 @@ class NetworkView(QWidget):
         if self.detail and k >= model.POINTS_FROM and not model.detail_made(net):
             self._make_detail()                          # (sorted in a helper thread the first time: drawn then)
         elif self.detail and k >= model.POINTS_FROM:    # the railway's points, track ends and mileposts
-            x0, y0 = self.map.to_page(0, 0)
-            x1, y1 = self.map.to_page(w, h)
+            x0, y0 = self.map.to_page(-NAMES_MARGIN, -NAMES_MARGIN)       # (just off the screen too, as the names)
+            x1, y1 = self.map.to_page(w + NAMES_MARGIN, h + NAMES_MARGIN)
             got = model.detail_in(net, (x0, y0, x1, y1), k)
             pts_ink = _mix(line, ink, 0.4)
             for p, links in got.points:
@@ -864,7 +868,8 @@ class NetworkView(QWidget):
                 x, y = to(p)
                 dots.append((x, y, 1.4, quiet, None))
                 crowd.append((x + 4, y - 7, f"{elr} {miles_chains(miles)}", 8, quiet, False, x, y))
-            keep = model.labels_apart([(c[0], c[1], c[2], c[3]) for c in crowd])
+            crowd.sort(key=lambda c: (c[4] != signal, c[7], c[6]))   # (signals first, then by place: the same
+            keep = model.labels_apart([(c[0], c[1], c[2], c[3]) for c in crowd])    # ones kept wherever the view is)
             words.extend(crowd[n] for n in keep)
         close = k >= NAMES_FROM                          # zoomed out, a quiet station is a dot and a busy one a
         for place, busy, station, hushed in self._marks:  # small ring, so the lines are not strings of beads
@@ -909,7 +914,7 @@ class NetworkView(QWidget):
         tail_inks: Dict[RGB, RGB] = {}                   # (each colour's tail, worked out once a frame)
         for s in self.spots if not self.live or self.live_show_plan else ():   # (Live: the real trains alone,
             x, y = s.x * sc + ox, s.y * sc + oy                                  # unless Show asks for the plan's)
-            if not seen(x, y, 40) or (not s.standing and not self.show_moving):
+            if not seen(x, y) or (not s.standing and not self.show_moving):
                 continue
             colour = self._train_colours[s.index] if s.index < len(self._train_colours) else _rgb(style.UNIT[0])
             if not s.standing and self.tails:
@@ -963,7 +968,7 @@ class NetworkView(QWidget):
             size = style.train_radius(k, self.big_trains)
             to = self.map.to_screen
 
-            def seen(x: float, y: float, pad: float = 12) -> bool:
+            def seen(x: float, y: float, pad: float = NAMES_MARGIN) -> bool:
                 return -pad <= x <= w + pad and -pad <= y <= h + pad
             chosen = self.live_picked
             named = (k >= NAMES_FROM / 2 or len(self.live) < 60) and self.show_headcodes

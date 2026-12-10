@@ -1245,21 +1245,31 @@ def near_paths(points: Sequence[Point], paths: Sequence[Sequence[Point]], gap: f
 
 
 def place_labels(items: Sequence[Tuple[Point, Point, float, float]], obstacles: Sequence[Rect] = (),
-                 bounds: Optional[Rect] = None, soft: Sequence[Rect] = ()) -> List[Tuple[Point, bool]]:
+                 bounds: Optional[Rect] = None, soft: Sequence[Rect] = (),
+                 prefer: Sequence[Optional[Tuple[Point, bool]]] = ()) -> List[Tuple[Point, bool]]:
     """Where to write each train's label (on screen): beside the train, above or below it and further out until it
     overlaps no label already placed nor any train (nor, where it can, the map's names: `soft`); when nowhere is
     clear, the least crowded place, with a line back to the train (True). `items`: (train's one end, other end,
-    label width, height) in screen pixels."""
+    label width, height) in screen pixels. `prefer`: for each item, the spot its label had last time (its centre
+    and whether it needed a line), kept while it is still clear and partly in `bounds`, so a label stays put as
+    the map moves or zooms. A label is kept inside `bounds` only while its train is in them."""
     placed: List[Rect] = []
     out: List[Tuple[Point, bool]] = []
-    for a, b, w, h in items:
+    for n, (a, b, w, h) in enumerate(items):
         mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
         L = math.dist(a, b) or 1.0
         ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
         nx, ny = -uy, ux
         if ny > 0 or (ny == 0 and nx > 0):
             nx, ny = -nx, -ny                       # 'above' first
+        inside = bounds is None or (bounds[0] <= mx <= bounds[2] and bounds[1] <= my <= bounds[3])
         cands = []
+        was = prefer[n] if n < len(prefer) else None
+        if was is not None:
+            (px, py), pfar = was
+            if bounds is None or (px + w / 2 > bounds[0] and px - w / 2 < bounds[2] and py + h / 2 > bounds[1]
+                                  and py - h / 2 < bounds[3]) or not inside:
+                cands.append(((px, py), pfar))
         for gap in (6.0, 40.0):                     # past the train's far end, along its road (a terminus)
             d = gap + abs(ux) * w / 2 + abs(uy) * h / 2
             cands.append(((b[0] + ux * d, b[1] + uy * d), gap > 6))
@@ -1281,9 +1291,11 @@ def place_labels(items: Sequence[Tuple[Point, Point, float, float]], obstacles: 
         for (cx, cy), far in cands:
             r = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
             cost = sum(_overlap(r, o) for o in near_placed) * 3 + sum(_overlap(r, o) for o in near_obst)
-            if near_soft:
+            kept = was is not None and (cx, cy) == was[0]
+            if near_soft and not kept:                  # (a label kept where it was may lie over a name)
                 cost += 0.3 * sum(_overlap(r, o) for o in near_soft)
-            if bounds is not None and (r[0] < bounds[0] or r[1] < bounds[1] or r[2] > bounds[2] or r[3] > bounds[3]):
+            if inside and bounds is not None and not kept and (r[0] < bounds[0] or r[1] < bounds[1]
+                                                               or r[2] > bounds[2] or r[3] > bounds[3]):
                 cost += w * h * 0.5
             if cost < best_cost - 1e-6:
                 best, best_cost = ((cx, cy), far), cost

@@ -18,7 +18,7 @@ import ctypes
 import math
 import sys
 import time
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QEasingCurve, QPointF, QRect, QRectF, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QMatrix4x4, QPainter, QPainterPath, QPolygonF, QTextLayout
@@ -336,13 +336,16 @@ class LineLayer(QQuickItem):
         return sum(len(p) // 6 for p in (self._meshes or {}).values())
 
 
-# (x, y, text, point size, colour): a label in page units, its point size in page units too (it scales with the map)
-Label = Tuple[float, float, str, float, RGB]
+# (x, y, text, point size, colour): a label in page units, its point size in page units too (it scales with the
+# map). Or (x, y, text, point size, colour, ax, ay, size): one held at its point (ax, ay) on the page, written at
+# the size TextLayer.sizer gives the page's `size` at each zoom, not scaled with the map.
+Label = Tuple[Any, ...]
 
 
 class TextLayer(QQuickItem):
-    """The map's own names and numbers: one text node holding every label, under the view's transform, so it is
-    scaled by the GPU (Qt draws scalable text from distance fields: sharp at every zoom)."""
+    """The map's own names and numbers, each its own text node held at its place on the page. Panned, the GPU moves
+    them all (one transform). Zoomed, each stays at its point and takes the size it will have once the map settles
+    (`sizer`): scaled with the map they grew and shrank, then jumped back to a size that can be read."""
 
     def __init__(self, parent: Optional[QQuickItem] = None) -> None:
         super().__init__(parent)
@@ -350,50 +353,82 @@ class TextLayer(QQuickItem):
         self._labels: List[Label] = []
         self._dirty = True
         self._layouts: list = []                          # the text layouts and nodes in use
-        self.matrix = QMatrix4x4()
+        self._holders: List[Tuple[QSGTransformNode, float, float, Optional[float], float]] = []
+        self._k0 = 1.0                                    # the zoom the labels were laid out for
+        self._view = (1.0, 0.0, 0.0)
+        self._placed_at: Optional[float] = None           # the zoom the holders were last placed for
+        self.sizer: Optional[Callable[[float, float], float]] = None   # (page size, zoom) -> pixels
         self.family = ""
 
-    def set_labels(self, labels: Sequence[Label]) -> None:
+    def set_labels(self, labels: Sequence[Label], scale: Optional[float] = None) -> None:
+        """The labels, laid out for the zoom `scale` (the view's now when not given)."""
         self._labels = list(labels)
+        self._k0 = scale if scale is not None else self._view[0]
         self._dirty = True
         self.update()
 
-    def set_matrix(self, matrix: QMatrix4x4) -> None:
-        self.matrix = QMatrix4x4(matrix)
+    def set_view(self, scale: float, dx: float, dy: float) -> None:
+        self._view = (scale, dx, dy)
         self.update()
+
+    def _place(self, scale: float) -> None:
+        """Each label's holder: at its point for the zoom, at the size it has there."""
+        k0, sizer = self._k0, self.sizer
+        for holder, ax, ay, size, px0 in self._holders:
+            m = QMatrix4x4()
+            m.translate(ax * scale, ay * scale)
+            if size is None:                              # (a plain label: with the map)
+                f = scale / k0
+            else:
+                f = sizer(size, scale) / px0 if sizer is not None and px0 > 0 else 1.0
+            if f != 1.0:
+                m.scale(f, f)
+            holder.setMatrix(m)
+        self._placed_at = scale
 
     def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802
         root = old if isinstance(old, QSGTransformNode) else QSGTransformNode()
-        root.setMatrix(self.matrix)
         window = self.window()
-        if old is None:
-            self._dirty = True
         if old is None:                                  # (Qt deleted the last text nodes)
-            self._layouts = []
+            self._dirty = True
+            self._layouts, self._holders = [], []
+        scale, dx, dy = self._view
         if self._dirty and window is not None:
             root.removeAllChildNodes()
             for gone in self._layouts:
                 if isinstance(gone, QSGNode):
                     _free(gone)
-            self._layouts = []
-            by_colour: Dict[RGB, list] = {}
+            self._layouts, self._holders = [], []
+            k0 = self._k0
+            fonts: Dict[float, QFont] = {}
             for label in self._labels:
-                by_colour.setdefault(label[4], []).append(label)
-            for colour, labels in by_colour.items():
+                x, y, text, size, colour = label[:5]
+                anchored = len(label) > 7
+                ax, ay = (label[5], label[6]) if anchored else (x, y)
+                pt = max(size * k0, 0.5)                  # (laid out in pixels of the zoom k0)
+                font = fonts.get(pt)
+                if font is None:
+                    font = fonts[pt] = QFont(self.family) if self.family else QFont()
+                    font.setPointSizeF(pt)
+                layout = QTextLayout(text, font)
+                layout.beginLayout()
+                layout.createLine()
+                layout.endLayout()
                 node = window.createTextNode()
                 node.setColor(QColor(*colour))
-                for x, y, text, size, _c in labels:
-                    font = QFont(self.family) if self.family else QFont()
-                    font.setPointSizeF(max(size, 0.5))
-                    layout = QTextLayout(text, font)
-                    layout.beginLayout()
-                    layout.createLine()
-                    layout.endLayout()
-                    node.addTextLayout(QPointF(x, y), layout)
-                    self._layouts.append(layout)
-                root.appendChildNode(node)
-                self._layouts.append(node)       # (kept: a node Python lets go of is freed)
+                node.addTextLayout(QPointF((x - ax) * k0, (y - ay) * k0), layout)
+                holder = QSGTransformNode()
+                holder.appendChildNode(node)
+                root.appendChildNode(holder)
+                self._layouts += [layout, node, holder]   # (kept: a node Python lets go of is freed)
+                self._holders.append((holder, ax, ay, label[7] if anchored else None, pt / 0.75))
             self._dirty = False
+            self._placed_at = None
+        if self._placed_at is None or abs(self._placed_at - scale) > 1e-12:
+            self._place(scale)
+        m = QMatrix4x4()
+        m.translate(dx, dy)
+        root.setMatrix(m)
         return root
 
 
@@ -549,7 +584,7 @@ class MapView(QQuickItem):
         m.scale(self.scale_, self.scale_)
         self.backdrop.set_matrix(m)
         self.lines.set_view(self.scale_, dx, dy)
-        self.labels.set_matrix(m)
+        self.labels.set_view(self.scale_, dx, dy)
         self.markers.set_view(self.scale_, dx, dy)
         self.overlay.follow(self.scale_, dx, dy)
         self.viewChanged.emit()
@@ -778,8 +813,8 @@ def animations_on() -> bool:
 
 # ------------------------------------------------------------------------------------------------- the overlay
 # shapes in screen pixels, rebuilt each frame from the backend's scene (trains, their labels, badges, counts)
-Poly = Tuple[Sequence[Tuple[float, float]], float, RGB]                 # points, width, colour
-Box = Tuple[float, float, float, float, RGB, Optional[RGB], float]       # x0, y0, x1, y1, fill, edge, edge width
+Poly = Tuple                     # points, width, colour[, True: points may be (x, y, ax, ay), held at (ax, ay)]
+Box = Tuple                                 # x0, y0, x1, y1, fill, edge, edge width[, ax, ay: held at that point]
 Dot = Tuple                                     # (x, y, radius, fill, edge[, heading[, ring]]): with a heading
 #                                                 (radians), a pointer that way (a round body with a nose) instead
 #                                                 of a round dot; with a ring colour, a thin ring of it inside the
@@ -817,7 +852,7 @@ def _box_points(boxes: Sequence[Box]) -> Dict[Tuple[int, RGB], array.array]:
     colour once mixed them: a label with a coloured edge drew as a solid block when white had been used before)."""
     edges: Dict[Tuple[int, RGB], array.array] = {}
     fills: Dict[Tuple[int, RGB], array.array] = {}
-    for x0, y0, x1, y1, fill, edge, ew in boxes:
+    for x0, y0, x1, y1, fill, edge, ew, *_anchor in boxes:
         if edge is not None and ew > 0:
             buf = edges.setdefault((0, edge), array.array("f"))
             ex0, ey0, ex1, ey1 = x0 - ew, y0 - ew, x1 + ew, y1 + ew
@@ -971,15 +1006,29 @@ def _plain_words(words: list) -> list:
     return [w[:6] if len(w) > 6 else w for w in words] if any(len(w) > 6 for w in words) else words
 
 
+def _plain_polys(polys: list) -> list:
+    """Lines without their points' anchors: a line given a fourth item, True, may have points (x, y, ax, ay), each
+    (x, y) held at (ax, ay) while zooming (a label's leader). Only those are looked through: a network's trains'
+    tails have thousands of points, every frame."""
+    if not any(len(p) > 3 for p in polys):
+        return polys
+    return [([(pt[0], pt[1]) for pt in p[0]], p[1], p[2]) if len(p) > 3 else p for p in polys]
+
+
 def _placed_for(items: Tuple[list, ...], k: float, tx: float, ty: float) -> Tuple[list, ...]:
     """The overlay's items (screen pixels of one view) placed for a view zoomed by k and moved by (tx, ty) from it:
     lines' points with the map (their widths kept), and each dot, box and word moved with its point (a box's
-    centre, a word's anchor) at its own size."""
+    centre or its anchor, a word's anchor) at its own size. A point, box or word given an anchor (a train's label,
+    its leader) keeps its offset from that point in pixels."""
     polys, boxes, dots, words, moving, tags = items
-    p = [([(k * x + tx, k * y + ty) for x, y in pts], width, colour) for pts, width, colour in polys]
+    p = [([(k * x + tx, k * y + ty) for x, y in poly[0]], poly[1], poly[2]) if len(poly) < 4 else
+         ([(k * pt[0] + tx, k * pt[1] + ty) if len(pt) < 4 else
+           (pt[0] + (k - 1.0) * pt[2] + tx, pt[1] + (k - 1.0) * pt[3] + ty) for pt in poly[0]], poly[1], poly[2])
+         for poly in polys]
     b = []
     for x0, y0, x1, y1, *rest in boxes:
-        ox, oy = (k - 1.0) * (x0 + x1) / 2 + tx, (k - 1.0) * (y0 + y1) / 2 + ty
+        ax, ay = (rest[3], rest[4]) if len(rest) > 4 else ((x0 + x1) / 2, (y0 + y1) / 2)
+        ox, oy = (k - 1.0) * ax + tx, (k - 1.0) * ay + ty
         b.append((x0 + ox, y0 + oy, x1 + ox, y1 + oy, *rest))
 
     def at(ds: list) -> list:
@@ -1137,7 +1186,8 @@ class OverlayLayer(QQuickItem):
                 self.update()
             return
         self._source = items
-        self._items = (items[0], items[1], items[2], _plain_words(items[3]), items[4], _plain_words(items[5]))
+        self._items = (_plain_polys(items[0]), items[1], items[2], _plain_words(items[3]), items[4],
+                       _plain_words(items[5]))
         self._dirty |= changed                           # (only those made again: a Live glide moves the dots alone)
         self._changed = True
         self.update()
@@ -1157,7 +1207,8 @@ class OverlayLayer(QQuickItem):
             if self._replaced:                           # (zoomed back to where it was drawn: as drawn)
                 self._replaced = False
                 src = self._source
-                self._items = (src[0], src[1], src[2], _plain_words(src[3]), src[4], _plain_words(src[5]))
+                self._items = (_plain_polys(src[0]), src[1], src[2], _plain_words(src[3]), src[4],
+                               _plain_words(src[5]))
                 self._dirty |= set(range(GROUPS))
                 self._changed = True
             m = QMatrix4x4()

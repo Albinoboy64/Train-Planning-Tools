@@ -411,6 +411,22 @@ def test_labels_are_placed_clear_of_each_other_and_of_the_trains():
     assert all(_overlap(r, b) == 0 for r in rects for b in bars)
 
 
+
+def test_a_label_stays_where_it_was_while_that_is_clear():
+    from rstools.trackmap.scene import place_labels
+    items = [((100.0, 100.0), (200.0, 100.0), 80.0, 20.0)]
+    (first, _far), = place_labels(items, [], (0, 0, 400, 300))
+    kept = ((150.0, 40.0), True)                                  # (where it was: further out, over a name)
+    (spot, far), = place_labels(items, [], (0, 0, 400, 300), [(130.0, 30.0, 170.0, 50.0)], [kept])
+    assert spot == (150.0, 40.0) and far and spot != first
+    (spot, _far), = place_labels(items, [(110.0, 30.0, 190.0, 50.0)], (0, 0, 400, 300), (), [kept])
+    assert spot != (150.0, 40.0)                                  # (a train there now: placed again)
+    (spot, _far), = place_labels(items, [], (0, 0, 400, 300), (), [((-200.0, 40.0), True)])
+    assert spot != (-200.0, 40.0)                                 # (off the screen while its train is on it)
+    far_off = [((-300.0, 100.0), (-200.0, 100.0), 80.0, 20.0)]   # a train off the screen: its label beside it
+    (spot, _far), = place_labels(far_off, [], (0, 0, 400, 300))
+    assert spot[0] < 0
+
 def test_only_text_that_helps_planning_is_shown_on_the_map():
     from rstools.trackmap.pdfmap import map_text, useful_label
     for keep in ("WALL SIDING", "Plat 7", "PLATFORM 3", "DOWN MAIN", "Lovers Walk Depot", "Three Bridges"):
