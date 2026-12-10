@@ -54,7 +54,7 @@ def test_the_settings_menu_items():
 def test_the_help_menu():
     items = menus.help_menu()
     assert _labels(items) == ["User guide...", "Shortcuts and drag and drop...", "Project page on GitHub",
-                              "Check for updates...", "Error log...",
+                              "Check for updates...", "Error log...", "Check map speed",
                               "Third-party software and licences...", "About Train Planning Tools"]
     assert items[0].key == "F1" and all(i.enabled for i in items if not i.separator)
 

@@ -147,6 +147,7 @@ class MapPage(QWidget):
         self.files_row.setVisible(self.files_button.isChecked())
         self._fill_notes()
         self._warm_stop = threading.Event()   # (ends the kept maps' warm-up when the page closes)
+        self._speed: Any = None                  # the map speed check while it runs (speed_check)
         self._rest_timer = QTimer(self)        # the network's larger data let go while no map is shown (_rest)
         self._rest_timer.setSingleShot(True)
         self._rest_timer.setInterval(REST_AFTER_MS)
@@ -3776,7 +3777,49 @@ class MapPage(QWidget):
         gc.collect()
         self._rested = True
 
+    def speed_check(self) -> None:
+        """Help > Check map speed: the map shown plays, is moved and zoomed for a few seconds each, and a report of
+        how it kept up on this PC is saved and opened (rstools.speedcheck)."""
+        if self._speed is not None:
+            return
+        if not self.network_shown() and self.view is None:
+            QMessageBox.information(self, TITLE, "Show a place or the network on the track map first, then check the "
+                                                 "map's speed again.")
+            return
+        from tpt_qt.trackmap import speedcheck
+        self.status.setText(f"Checking the map's speed: it plays, moves and zooms by itself for about "
+                            f"{len(speedcheck.PARTS) * speedcheck.SECONDS:.0f} seconds. Leave the mouse still until "
+                            "it is done.")
+        self._speed = speedcheck.SpeedCheck(self, self._speed_done)
+        self._speed.start()
+
+    def _speed_done(self, phases: list, graphics: Dict[str, str]) -> None:
+        import datetime
+
+        from cwn_compare import __version__
+        from rstools import errorlog, speedcheck
+        from rstools.branding import APP_NAME
+        from rstools.fsutil import atomic_new_path, output_folder, unique_stem
+        self._speed = None
+        where = "the network" if self.network_shown() else f"the track map of {self.place.currentText() or 'a place'}"
+        text = speedcheck.report(APP_NAME, __version__, datetime.datetime.now().strftime("%d/%m/%Y %H:%M"), where,
+                                 graphics, phases)
+        folder = output_folder(self.window_.opts.output_dir)
+        path = os.path.join(folder, unique_stem(folder, "Map speed check", (".txt",)) + ".txt")
+        try:
+            with atomic_new_path(path) as tmp, open(tmp, "w", encoding="utf-8") as fh:
+                fh.write(text)
+        except OSError as exc:
+            QMessageBox.warning(self, TITLE, errorlog.file_problem(exc) or "The speed check's report could not be "
+                                "saved. Check the output folder can be written to, then try again.")
+            return
+        self.status.setText(f"Map speed check saved: {path}")
+        self.window_.open_outputs([path], force=True)
+
     def close_page(self) -> None:
+        if self._speed is not None:
+            self._speed.stop()
+            self._speed = None
         self._warm_stop.set()
         self._rest_timer.stop()
         if self.feed is not None:

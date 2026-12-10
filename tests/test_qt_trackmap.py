@@ -253,6 +253,27 @@ def test_the_overlay_makes_again_only_what_changed(page, qtbot, world, monkeypat
     assert not made and overlay._texts == texts and overlay._items[2][0][0] == 25.0
 
 
+def test_the_map_speed_check_measures_puts_the_view_back_and_saves_its_report(page, qtbot, world, monkeypatch):
+    from tpt_qt.trackmap import speedcheck
+    monkeypatch.setattr(speedcheck, "SECONDS", 0.4)
+    opened = []
+    monkeypatch.setattr(page.window_, "open_outputs", lambda paths, **k: opened.extend(paths))
+    page.window_.do("map_speed")                                     # (nothing shown yet: said what to do)
+    assert page.said and "first" in page.said[-1] and page._speed is None
+    page.said.clear()
+    _shown(page, qtbot, world)
+    view = (page.map.scale_, page.map.dx, page.map.dy)
+    page.window_.do("map_speed")
+    assert page._speed is not None
+    qtbot.waitUntil(lambda: page._speed is None, timeout=20000)
+    assert (page.map.scale_, page.map.dx, page.map.dy) == view and not page.playing
+    assert len(opened) == 1 and opened[0].endswith("Map speed check.txt")
+    with open(opened[0], encoding="utf-8") as fh:
+        text = fh.read()
+    for part in ("Playing (", "Dragged (", "Zoomed (", "Drawn by:", "Screen:", "Brighton"):
+        assert part in text, part
+
+
 def test_a_picture_under_the_map_replaced_is_freed_with_its_texture(page, qtbot, world):
     """The node and texture Qt's window makes for the picture under the map (the network's background, the original
     drawing) are not Python's, so Python never frees them: each one replaced was left in memory, a whole picture at

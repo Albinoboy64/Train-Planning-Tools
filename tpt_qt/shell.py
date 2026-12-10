@@ -319,6 +319,13 @@ class MainWindow(QMainWindow):
             self.shortcuts.append(sc)
 
     # ------------------------------------------------------------------------------------------------ actions
+    def check_map_speed(self) -> None:
+        """Help > Check map speed: on the track map, with what it shows (tpt_qt/trackmap/speedcheck.py)."""
+        self.show_tool("trackmap")
+        page = self.page("trackmap")
+        if hasattr(page, "speed_check"):
+            page.speed_check()
+
     def do(self, action: str, data=None) -> None:
         """What a menu item or shortcut does (tpt_qt.menus names them)."""
         from tpt_qt import dialogs
@@ -334,6 +341,7 @@ class MainWindow(QMainWindow):
             "shortcuts": lambda: dialogs.shortcuts(self), "updates": self.check_for_updates,
             "error_log": lambda: dialogs.error_log(self, self.opts.output_dir),
             "licences": lambda: dialogs.licences(self),
+            "map_speed": self.check_map_speed,
             "about": lambda: dialogs.about(self),
             "open_output": lambda: self.open_outputs([str(data)], force=True, remember=False),
             "open_folder": lambda: self.open_outputs([str(data)], force=True, remember=False),

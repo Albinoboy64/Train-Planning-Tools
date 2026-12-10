@@ -1842,6 +1842,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "brings everything back.",
             "• Drawing: the map is drawn by the graphics card, with smooth lines and names that stay sharp at "
             "every zoom. If the card cannot draw it, it is drawn without it from the next start.",
+            "• Map speed: if the map is slow on a PC, show the place or the network that is slow and choose Help > "
+            "Check map speed. For about 15 seconds the map plays, moves and zooms by itself; then a short report "
+            "opens, saying what the PC is, how the map is drawn, how smoothly it kept up and what slows it. Send "
+            "it with a support request.",
             "• Trains: hover over a train for a card saying where it goes next and its next stop, where it "
             "stands and from when to when, what it came in as, its units and length (and if it is too long for "
             "its platform). Click it to pick it (its units are listed in full), right-click to follow it or to pick "

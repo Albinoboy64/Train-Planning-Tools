@@ -96,7 +96,8 @@ def help_menu() -> List[Item]:
     from rstools.branding import APP_NAME
     return [Item("User guide...", "guide", key="F1"), Item("Shortcuts and drag and drop...", "shortcuts"),
             Item("Project page on GitHub", "project_page"), sep(),
-            Item("Check for updates...", "updates"), Item("Error log...", "error_log"), sep(),
+            Item("Check for updates...", "updates"), Item("Error log...", "error_log"),
+            Item("Check map speed", "map_speed"), sep(),
             Item("Third-party software and licences...", "licences"), Item(f"About {APP_NAME}", "about")]
 
 
