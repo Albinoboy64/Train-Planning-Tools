@@ -131,6 +131,14 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.32** - Smoother maps and quicker tools
+* **Line edges**: busy lines on the network view had a fringe of fine hairs along their edges, where each short piece of line ended square. The pieces of a line now meet at a shared corner, so the edges are clean. Sharp bends keep their square ends.
+* **No more straight lines across the network**: zoomed in, a stretch of Network Rail's timetable (every operator's trains) is drawn only along the rails. One with no way along the rails, or only a long way round, is left out, rather than drawn as a straight line across the map. Zoomed out, the overview lines are as before.
+* **Smoother playing**: playing now makes each picture as soon as the screen has shown the last one, rather than on a fixed timer. On a graphics card the track map plays at about 150 frames a second (was 62), and the network view at 80 to 130 (was 65 to 100).
+* **Live trains glide**: Live trains now move smoothly to each new reported place, about 30 times a second, instead of jumping about twice a second. Only trains in view that move at least a pixel are redrawn, so the whole country in view costs almost nothing.
+* **No more freezes on the network view**: the first zoom in far enough for points and signals froze the window for about 2 seconds while they were sorted, and the first hover over a train made the map stutter for about 6 seconds while the line speeds loaded. Both are now done in the background (the line speeds in a separate process). The longest the window waits while they load fell from about a quarter of a second to 21 ms.
+* **Quicker tools**: putting variants in order takes 28 seconds on an 8 MB CWN (was 31), and the Timetable Planning Rules check 8.1 seconds on the Sussex TPR (was 9.0). Their outputs are the same, cell for cell.
+
 **4.35.31** - Less lag on the network view and the Live map
 * **Trains' dots**: each kind of train marker (its fill, edge, ring and nose) is now drawn once as a small picture the graphics card keeps, and every train is placed as one square of it. Before, the window worked out every corner of every train's circles in Python for each frame. With the whole of the Week 37 plan in view (4,247 trains), a frame's overlay took 18 ms and now takes 3 ms. Playing went from about 25 to about 45 frames a second when drawn without a graphics card, and should be smoother still on one. The markers look the same, with smoother edges.
 * **Train tails**: points less than 1.5 pixels apart are left out, and each colour's tail is worked out once a frame, not once a train.

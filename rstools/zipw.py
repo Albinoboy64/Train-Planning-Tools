@@ -17,8 +17,9 @@ LEVEL = 6                                     # the same compression Excel and o
 
 
 def workers() -> int:
-    """Threads for compression: every core but one (so the PC stays responsive), at least one."""
-    return max(1, min(8, (os.cpu_count() or 2) - 1))
+    """Threads for compression: every thread but one (so the PC stays responsive), at least one."""
+    from rstools import cores
+    return cores.helpers()
 
 
 def _deflate(data: bytes) -> Tuple[int, bytes]:

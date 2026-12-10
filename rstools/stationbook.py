@@ -973,7 +973,8 @@ def make_books(xml: str, entries: Sequence[Tuple[str, str]], out_dir: str = "", 
               other_operators=None if other_operators is None else tuple(other_operators))
     import multiprocessing
     done: Dict[int, tuple] = {}
-    workers = min(max(1, (os.cpu_count() or 1) - 1), len(entries) // 2)
+    from rstools import cores
+    workers = cores.helpers(len(entries) // 2) if len(entries) >= 4 else 0
     if workers >= 2 and multiprocessing.parent_process() is None:
         from concurrent.futures import ProcessPoolExecutor, as_completed
         from multiprocessing import get_context

@@ -291,7 +291,8 @@ def _pdfium_lines(path: str) -> Optional[List[List[str]]]:
             return None
     from concurrent.futures import ProcessPoolExecutor
     from multiprocessing import get_context
-    workers = max(1, (os.cpu_count() or 1) - 1)
+    from rstools import cores
+    workers = cores.helpers()
     try:
         pool = ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn"))
     except Exception:
@@ -345,7 +346,8 @@ def _pdf_lines(path: str) -> List[List[str]]:
         count = len(reader.pages)
         limits.check_pages(count, path)
         pages = None
-        workers = min((os.cpu_count() or 1) - 1, count // PAGES_PER_WORKER)
+        from rstools import cores
+        workers = cores.helpers(count // PAGES_PER_WORKER) if count >= 2 * PAGES_PER_WORKER else 0
         import multiprocessing
         if workers >= 2 and multiprocessing.parent_process() is None:     # not already in a helper process
             pages = _parallel(_pdf_range, path, count, workers)

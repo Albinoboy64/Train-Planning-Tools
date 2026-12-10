@@ -478,7 +478,8 @@ def main(argv: Sequence[str]) -> int:
         print(__doc__)
         return 2
     from concurrent.futures import ProcessPoolExecutor
-    with ProcessPoolExecutor(max_workers=min(len(argv), os.cpu_count() or 1)) as pool:
+    from rstools import cores
+    with ProcessPoolExecutor(max_workers=min(len(argv), cores.threads())) as pool:
         parts = list(pool.map(from_pbf, [[p] for p in argv]))
     data = finish(parts)
     write(data)

@@ -218,6 +218,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.42** - Every processor thread put to work
+* **One rule for helpers**: the app now reads how many processor cores and threads Windows gives it, and how much memory is free, and every tool that works in parallel follows the same rule: one helper for every thread but one, which is left for the window. The helpers run below normal priority, so the PC stays easy to use while they work. Where a helper needs a lot of memory, only as many start as free memory holds. Before, each tool had its own rule, and some used only half the threads.
+* **Track maps**: reading track diagram books uses up to every thread but one (was half) and reads four books at once on a 16-thread processor (was three). Reading seven real books again took 16 seconds instead of 19 on a Ryzen 7 7800X3D.
+* **Saving large workbooks** compresses their tabs on every thread but one (was eight at most).
+* **Help > Check map speed** names the processor's cores and threads (*8 cores, 16 threads*), not only its logical processors.
+
 **4.35.41** - Live trains that move smoothly, and a faster Live map
 * **Movement**: real trains no longer leap ahead, slide back or stand still and then jump. Each train now runs on along the rails from where it is drawn to where it is placed, at the pace it has been moving, and makes up any gap over a few seconds rather than at once. A train placed a little behind where it is drawn waits for its place to catch up instead of going backwards. Only a train placed more than 2 km away is put there at once.
 * **Berths and timetables**: whether a train is drawn at its berth's signal or where its timetable puts it is now decided once for each berth it enters. Before, it was decided afresh several times a second, so a train waiting at a signal flicked between the two, often kilometres apart.
@@ -266,14 +272,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.35.33** - Smoother Live map
 * **Live**: as Live trains glide to their new places, only the trains themselves are worked out again for each frame; the stations, lines, words and the plan's trains are kept from the last full drawing, and the map's overlay remakes only the parts that changed. Measured on a replay of 8 December's train describer messages with a graphics card: London in view went from about 25 to about 42 frames a second, and the whole country from about 30 to 35, with frames slower than a tenth of a second falling from 24 to 3.
-
-**4.35.32** - Smoother maps and quicker tools
-* **Line edges**: busy lines on the network view had a fringe of fine hairs along their edges, where each short piece of line ended square. The pieces of a line now meet at a shared corner, so the edges are clean. Sharp bends keep their square ends.
-* **No more straight lines across the network**: zoomed in, a stretch of Network Rail's timetable (every operator's trains) is drawn only along the rails. One with no way along the rails, or only a long way round, is left out, rather than drawn as a straight line across the map. Zoomed out, the overview lines are as before.
-* **Smoother playing**: playing now makes each picture as soon as the screen has shown the last one, rather than on a fixed timer. On a graphics card the track map plays at about 150 frames a second (was 62), and the network view at 80 to 130 (was 65 to 100).
-* **Live trains glide**: Live trains now move smoothly to each new reported place, about 30 times a second, instead of jumping about twice a second. Only trains in view that move at least a pixel are redrawn, so the whole country in view costs almost nothing.
-* **No more freezes on the network view**: the first zoom in far enough for points and signals froze the window for about 2 seconds while they were sorted, and the first hover over a train made the map stutter for about 6 seconds while the line speeds loaded. Both are now done in the background (the line speeds in a separate process). The longest the window waits while they load fell from about a quarter of a second to 21 ms.
-* **Quicker tools**: putting variants in order takes 28 seconds on an 8 MB CWN (was 31), and the Timetable Planning Rules check 8.1 seconds on the Sussex TPR (was 9.0). Their outputs are the same, cell for cell.
 
 ## Command line (optional)
 

@@ -612,7 +612,8 @@ def _read_both(old_path: str, new_path: str):
     updated one is read here. Falls back to reading them one after the other."""
     from concurrent.futures import ProcessPoolExecutor
     from multiprocessing import get_context
-    if (os.cpu_count() or 1) < 2:
+    from rstools import cores
+    if cores.threads() < 2:
         return read_pack(old_path), read_pack(new_path)
     try:
         pool = ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn"))

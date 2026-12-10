@@ -49,10 +49,10 @@ def _workers(paths: Sequence[str], pdfs: bool = False) -> int:
         size = sum(os.path.getsize(p) for p in paths)
     except OSError:
         return 0
-    cores = os.cpu_count() or 1
-    if len(paths) < 2 or cores < 2 or (size < PARALLEL_BYTES and not pdfs):
+    from rstools import cores
+    if len(paths) < 2 or cores.threads() < 2 or (size < PARALLEL_BYTES and not pdfs):
         return 0
-    return min(len(paths), cores - 1)
+    return cores.helpers(len(paths))
 
 
 def read_all(reader: Callable, paths: Sequence[str], step: Optional[Callable[[int, int], None]] = None,

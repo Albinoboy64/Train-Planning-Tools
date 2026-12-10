@@ -117,45 +117,17 @@ def pair_files(orig_dir: str, upd_dir: str) -> Tuple[List[Tuple[str, str]], List
     return pairs, left, right
 
 
-def available_memory_mb() -> Optional[int]:
-    """Free memory in MB (None if it cannot be told)."""
-    try:
-        if os.name == "nt":
-            import ctypes
-
-            class Status(ctypes.Structure):
-                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
-                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
-                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
-                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
-                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
-            st = Status()
-            st.dwLength = ctypes.sizeof(Status)
-            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
-                return int(st.ullAvailPhys // (1024 * 1024))
-            return None
-        with open("/proc/meminfo") as fh:
-            for line in fh:
-                if line.startswith("MemAvailable:"):
-                    return int(line.split()[1]) // 1024
-    except Exception:
-        return None
-    return None
-
-
 def workers_for(pairs: List[Tuple[str, str]]) -> int:
     """How many pairs to compare at once: one per CPU core (one core left for the window), and only as
     many as fit in free memory (a CWN being written needs roughly 60x its file size)."""
-    cores = max(1, (os.cpu_count() or 1) - 1)
     def size(path: str) -> int:
         try:
             return os.path.getsize(path)
         except OSError:                       # gone since it was listed: its own run reports it
             return 0
     need = max((60 * size(u) + 20 * size(o) for o, u in pairs), default=0) / 1e6
-    free = available_memory_mb()
-    by_memory = int(0.7 * free // max(need, 300)) if free else cores
-    return max(1, min(cores, len(pairs), by_memory))
+    from rstools import cores
+    return cores.helpers(len(pairs), mb_each=need)
 
 
 def _distinct_names(pairs: List[Tuple[str, str]], folder: str, report_format: str = "xlsx") -> List[str]:

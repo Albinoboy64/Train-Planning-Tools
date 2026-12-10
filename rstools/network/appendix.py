@@ -534,7 +534,8 @@ def add_books(paths: Sequence[str], progress: Optional[Callable[[float, str], No
     books = load(where, strict=True)                    # (refused when the books read before cannot be opened)
     done: List[str] = []
     errors: List[str] = []
-    workers = max(1, min(6, (os.cpu_count() or 2) // 2))
+    from rstools import cores                           # (Windows' text recognition uses several threads a page
+    workers = cores.helpers(most=min(6, cores.cores()))  # itself: one helper a core, six at most)
     for k, pdf in enumerate(paths):
         if stop():
             break

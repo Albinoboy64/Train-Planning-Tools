@@ -767,7 +767,8 @@ def regenerate_maps(progress: Callable[[float, str], None] = lambda f, m: None,
     return done, missing, failed
 
 
-BOOKS_AT_ONCE = 3                        # books read again side by side (their helpers shared: pdfmap._readers)
+BOOKS_EACH = 4                           # threads for each book read again side by side (their helpers shared:
+#                                          pdfmap._readers; 16 threads: 4 books at once, 4 helpers each)
 
 
 def _read_books(todo: Sequence[Tuple[str, str]], progress: Callable[[float, str], None],
@@ -800,7 +801,8 @@ def _read_books(todo: Sequence[Tuple[str, str]], progress: Callable[[float, str]
             return exc
         finally:
             part(1.0)
-    with ThreadPoolExecutor(max_workers=min(BOOKS_AT_ONCE, len(todo))) as pool:
+    from rstools import cores
+    with ThreadPoolExecutor(max_workers=cores.helpers(len(todo), most=max(1, cores.threads() // BOOKS_EACH))) as pool:
         got = list(pool.map(one, range(len(todo))))
     return [(n, src, g) for (n, src), g in zip(todo, got)]
 

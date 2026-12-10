@@ -42,7 +42,7 @@ def test_the_report_names_the_pc_and_every_part():
                              {"Drawn by": "Direct3D 11", "Graphics": "Some card"},
                              [_phase("Playing", 10.0), _phase("Zoomed", 20.0)])
     assert text.startswith("Train Planning Tools 9.9.9 - map speed check\nMade 10/12/2026 09:00, on the network.")
-    for part in ("Processor:", "Logical processors:", "Memory:", "Graphics: Some card", "Playing (2 s): 100 frames",
+    for part in ("Processor:", "Processor cores:", "Memory:", "Graphics: Some card", "Playing (2 s): 100 frames",
                  "Zoomed (2 s): 50 frames", "What it shows"):
         assert part in text, part
 

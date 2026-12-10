@@ -4,12 +4,13 @@ the figures, the advice and the report's words are worked out here."""
 from __future__ import annotations
 
 import ctypes
-import os
 import platform
 import statistics
 import sys
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence
+
+from rstools import cores
 
 SMOOTH_FPS = 50          # frames a second that look smooth
 SLOW_FRAME_MS = 100      # a frame this late is a visible jerk
@@ -57,19 +58,8 @@ def processor() -> str:
 
 def memory_gb() -> Optional[float]:
     """This PC's memory in GB (None when it cannot be read)."""
-    if sys.platform != "win32":
-        return None
-
-    class Status(ctypes.Structure):
-        _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
-                    ("free", ctypes.c_ulonglong), ("page_total", ctypes.c_ulonglong),
-                    ("page_free", ctypes.c_ulonglong), ("virtual_total", ctypes.c_ulonglong),
-                    ("virtual_free", ctypes.c_ulonglong), ("extended", ctypes.c_ulonglong)]
-    status = Status()
-    status.length = ctypes.sizeof(Status)
-    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):    # type: ignore[attr-defined]
-        return None
-    return status.total / 2 ** 30
+    total = cores.memory_mb()[0]
+    return total / 1024 if total else None
 
 
 def on_battery() -> Optional[bool]:
@@ -91,7 +81,7 @@ def machine() -> Dict[str, str]:
     gb = memory_gb()
     battery = on_battery()
     return {"Processor": processor() or "not known",
-            "Logical processors": str(os.cpu_count() or "not known"),
+            "Processor cores": cores.describe(),
             "Memory": f"{gb:.0f} GB" if gb else "not known",
             "Windows": f"{platform.release()} ({platform.version()})",
             "Power": "battery" if battery else "mains" if battery is False else "not known"}

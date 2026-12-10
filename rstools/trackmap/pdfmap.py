@@ -2138,23 +2138,35 @@ def _noted(pages: List[dict], skip: Mapping[int, int]) -> List[dict]:
 
 
 READERS_MAX = 4        # helper processes reading one book, at most ...
-READERS_ALL = 12       # ... and all the books being read, at most - and never more than half the cores, below
-#                        normal priority, so the PC stays easy to use (16 cores: 8 helpers across 3 books)
-_READERS = threading.BoundedSemaphore(max(1, min(READERS_ALL, (os.cpu_count() or 2) // 2)))
+READERS_MEMORY_MB = 600  # ... and all the books being read, every thread but one, as free memory allows (below normal
+#                          priority, so the PC stays easy to use; rstools.cores: 16 threads, 15 helpers)
+_READERS: Optional[threading.BoundedSemaphore] = None
+_READERS_MADE = threading.Lock()
+
+
+def _all_readers() -> threading.BoundedSemaphore:
+    """The helpers all the books being read share (made when the first book is read)."""
+    global _READERS
+    with _READERS_MADE:
+        if _READERS is None:
+            from rstools import cores
+            _READERS = threading.BoundedSemaphore(cores.helpers(mb_each=READERS_MEMORY_MB))
+        return _READERS
 
 
 def _readers(want: int) -> int:
     """How many helper processes a book may be read with: up to `want`, less those other books being read hold
     (one always). Each one taken is given back with _readers_done."""
-    got = 1
-    while got < want and _READERS.acquire(blocking=False):
+    got, pool = 1, _all_readers()
+    while got < want and pool.acquire(blocking=False):
         got += 1
     return got
 
 
 def _readers_done(got: int) -> None:
+    pool = _all_readers()
     for _ in range(got - 1):
-        _READERS.release()
+        pool.release()
 
 
 def _read_book(pdf_path: str, progress: Callable[[float], None]) -> List[dict]:
