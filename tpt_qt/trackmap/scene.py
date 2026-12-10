@@ -30,16 +30,27 @@ RGB = Tuple[int, int, int]
 # (x1, y1, x2, y2, width, colour): a stroke in page units; width in page units, or in pixels for a layer that keeps
 # its widths on screen (LineLayer.pixel_widths)
 Line = Tuple[float, float, float, float, float, RGB]
+MITRE_MOST = 3.0                    # a mitre (where two strokes of a line meet) at most this many half widths long: a
+#                                     sharper bend keeps each stroke's square end
 
 
 def quads(lines: Sequence[Line], scale: float = 1.0, origin: Tuple[float, float] = (0.0, 0.0)
           ) -> Dict[RGB, array.array]:
     """{colour: the x, y floats of two triangles per stroke}, measured from `origin`. A width is divided by scale,
     so after the view's scale it comes out at its own size (pixels) on screen; a stroke of no length is a square dot
-    of its width."""
+    of its width.
+
+    A stroke that carries on from the one before (it starts where that one ended, as wide and the same colour) is
+    joined to it with a mitre: the two share their corners there, so a line of many short pieces is one smooth band
+    (each piece's own square end once stuck out of the band wherever it bent, a fringe of hairs along busy lines).
+    A bend sharper than MITRE_MOST allows keeps its square ends."""
     out: Dict[RGB, array.array] = {}
     ox, oy = origin
+    last: Optional[Tuple[float, float, float, RGB, float, float]] = None    # the stroke before: end, width, colour,
+    #                                                                         its half width across
+    most = MITRE_MOST * MITRE_MOST
     for x1, y1, x2, y2, width, colour in lines:
+        joins = last is not None and last[0] == x1 and last[1] == y1 and last[2] == width and last[3] == colour
         x1, y1, x2, y2 = x1 - ox, y1 - oy, x2 - ox, y2 - oy
         buf = out.get(colour)
         if buf is None:
@@ -51,12 +62,26 @@ def quads(lines: Sequence[Line], scale: float = 1.0, origin: Tuple[float, float]
             ux, uy = half, 0.0
             x1 -= half
             x2 += half
+            joins = False
         else:
             ux, uy = dx / length * half, dy / length * half
         nx, ny = -uy, ux                                   # the half width, across the stroke
         ax, ay, bx, by = x1 + nx, y1 + ny, x1 - nx, y1 - ny
+        if joins and last is not None:
+            px, py = last[4], last[5]
+            sx, sy = px + nx, py + ny                      # the mitre's way: between the two strokes' normals
+            dot = sx * nx + sy * ny
+            if dot > 0.0:
+                k = half * half / dot                      # (the mitre's corner is half a width from both edges)
+                mx, my = sx * k, sy * k
+                if (mx * mx + my * my) <= most * half * half:
+                    ax, ay, bx, by = x1 + mx, y1 + my, x1 - mx, y1 - my
+                    n = len(buf)                           # the stroke before ends at the same two corners
+                    buf[n - 8], buf[n - 7], buf[n - 6], buf[n - 5] = ax, ay, ax, ay
+                    buf[n - 2], buf[n - 1] = bx, by
         cx, cy, ex, ey = x2 + nx, y2 + ny, x2 - nx, y2 - ny
         buf.extend((ax, ay, bx, by, cx, cy, cx, cy, bx, by, ex, ey))
+        last = (x2 + ox, y2 + oy, width, colour, nx, ny) if length else None
     return out
 
 

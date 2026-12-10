@@ -18,7 +18,7 @@ import sys
 from itertools import accumulate
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
-from rstools import limits
+from rstools import jsonparts, limits, quietgc
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASEMAP_FILE = os.path.join(HERE, "basemap.json.gz")
@@ -167,21 +167,22 @@ def load(path: str = BASEMAP_FILE, keep: bool = True) -> dict:
     if keep and path in _CACHE:
         return _CACHE[path]
     out: dict = {}
-    try:
-        most = limits.get("BASEMAP_MAX_BYTES")
-        from rstools.fsutil import read_most
-        with gzip.open(path, "rb") as fh:
-            unpacked = read_most(fh, most)
-        if len(unpacked) <= most:
-            data = json.loads(unpacked.decode("utf-8"))
-            if isinstance(data, dict) and data.get("step") == STEP:
-                for layer in LAYERS:
-                    out[layer] = [[unpack(r) for r in shape if isinstance(r, list)]
-                                  for shape in data.get(layer, []) if isinstance(shape, list)]
-                out["names"] = [tuple(n) for n in data.get("names", [])
-                                if isinstance(n, list) and len(n) == 4 and isinstance(n[3], str)]
-    except (OSError, ValueError, EOFError, TypeError):
-        out = {}
+    with quietgc.held():                            # (no collection meanwhile: rstools.quietgc)
+        try:
+            most = limits.get("BASEMAP_MAX_BYTES")
+            from rstools.fsutil import read_most
+            with gzip.open(path, "rb") as fh:
+                unpacked = read_most(fh, most)
+            if len(unpacked) <= most:
+                data = jsonparts.loads(unpacked.decode("utf-8"))   # (in parts: rstools.jsonparts)
+                if isinstance(data, dict) and data.get("step") == STEP:
+                    for layer in LAYERS:
+                        out[layer] = [[unpack(r) for r in shape if isinstance(r, list)]
+                                      for shape in data.get(layer, []) if isinstance(shape, list)]
+                    out["names"] = [tuple(n) for n in data.get("names", [])
+                                    if isinstance(n, list) and len(n) == 4 and isinstance(n[3], str)]
+        except (OSError, ValueError, EOFError, TypeError):
+            out = {}
     if keep:
         _CACHE[path] = out
     return out

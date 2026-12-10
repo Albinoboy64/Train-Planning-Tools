@@ -23,7 +23,7 @@ import sys
 import zlib
 from typing import Any, Callable, Dict, Iterator, List, Sequence, Set, Tuple
 
-from rstools import limits
+from rstools import jsonparts, limits, quietgc
 from rstools.network.packing import PACKED, numbers, packed, steps, unsteps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -437,20 +437,21 @@ def load(path: str = OSM_FILE) -> dict:
     if path in _CACHE:
         return _CACHE[path]
     out: dict = {k: [] for k in KINDS}
-    try:
-        most = limits.get("NETWORK_DATA_MAX_BYTES")
-        from rstools.fsutil import read_most
-        with gzip.open(path, "rb") as fh:
-            unpacked = read_most(fh, most)
-        if len(unpacked) <= most:
-            data = json.loads(unpacked.decode("utf-8"))
-            if isinstance(data, dict):
-                unpack = packed(data)
-                out = {k: [r for r in ((_unpack_row(x) if unpack and k in LINES else x) for x in data.get(k) or [])
-                           if _row_ok(k, r)] if isinstance(data.get(k), list) else []
-                       for k in KINDS}
-    except (OSError, ValueError, EOFError):
-        pass
+    with quietgc.held():                            # (no collection meanwhile: rstools.quietgc)
+        try:
+            most = limits.get("NETWORK_DATA_MAX_BYTES")
+            from rstools.fsutil import read_most
+            with gzip.open(path, "rb") as fh:
+                unpacked = read_most(fh, most)
+            if len(unpacked) <= most:
+                data = jsonparts.loads(unpacked.decode("utf-8"))   # (in parts: rstools.jsonparts)
+                if isinstance(data, dict):
+                    unpack = packed(data)
+                    out = {k: [r for r in ((_unpack_row(x) if unpack and k in LINES else x) for x in data.get(k) or [])
+                               if _row_ok(k, r)] if isinstance(data.get(k), list) else []
+                           for k in KINDS}
+        except (OSError, ValueError, EOFError):
+            pass
     _CACHE[path] = out
     return out
 

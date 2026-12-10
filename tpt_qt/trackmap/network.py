@@ -6,6 +6,7 @@ or zoomed right into, and makes the menu a right-click asks for."""
 from __future__ import annotations
 
 import math
+import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, cast
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
@@ -52,7 +53,14 @@ def _mix(a: RGB, b: RGB, f: float) -> RGB:
     return (round(a[0] + (b[0] - a[0]) * f), round(a[1] + (b[1] - a[1]) * f), round(a[2] + (b[2] - a[2]) * f))
 
 
-LONGEST_STRETCH = 400.0             # network units (40 km): no two timing points of a train are further apart
+NAT_ROOM, NAT_SLACK = 2.0, 20.0     # a national stretch's way along the rails at most twice the straight distance
+#                                     plus 2 km (network units), else a long way round: not drawn zoomed in
+GLIDE_MS = 16                       # Live: trains glide to their new places a frame at a time ...
+GLIDE_SHORTEST, GLIDE_LONGEST = 0.2, 2.0    # ... over this long (seconds; as long as placing them took) ...
+GLIDE_FURTHEST = 30.0               # ... unless moved further than this (network units, 3 km): put there at once
+GLIDE_PIXELS = 1.0                  # only trains in view moving at least this far on screen glide (zoomed out, none)
+GLIDE_SHARE = 0.25                  # the glide's frames slowed so redrawing takes at most this share of the window
+LONGEST_STRETCH = 400.0            # network units (40 km): no two timing points of a train are further apart
 
 
 def _to_segment(p, a, b) -> float:
@@ -117,6 +125,9 @@ class NetworkView(QWidget):
         self.breaches: list = []                         # TPR breaches: (TIPLOC, how many, what) (tprcheck.on_map)
         self.day = 0                                     # the day shown (0 = Monday), for the possessions
         self.live: list = []                             # real trains now (rstools.livefeed.onmap.LiveSpot): Live
+        self._glide_from: List[Optional[Tuple[float, float]]] = []   # ... where each was drawn when it came (it
+        self._glide_at, self._glide_span = 0.0, 0.0      # glides from there to its new place over the time the
+        self._live_came = 0.0                            # last placing took: never a jump a second)
         self.live_picked: Optional[str] = None           # the real train clicked (live_key), in the panel
         self.live_by_operator = False                    # real trains coloured by operator, not lateness (Show)
         self.live_show_plan = False                      # in Live, the plan's trains too, faint (Show)
@@ -134,6 +145,10 @@ class NetworkView(QWidget):
         self._nat_place: Any = None                      # (place and way finders for the network now)
         self._nat_way: Any = None
         from PySide6.QtCore import QTimer
+        self._glide_timer = QTimer(self)
+        self._glide_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._glide_timer.setInterval(GLIDE_MS)
+        self._glide_timer.timeout.connect(self._glide_step)
         self._nat_timer = QTimer(self)
         self._nat_timer.setInterval(100)
         self._nat_timer.timeout.connect(self._warm_national)
@@ -149,7 +164,9 @@ class NetworkView(QWidget):
         self._bg_dispatcher = workers.Dispatcher(self._bg_queue, {"background": self._background_in,
                                                                     "speeds": self._speeds_in,
                                                                     "network": self._network_in,
-                                                                    "booked": self._booked_in}, self)
+                                                                    "booked": self._booked_in,
+                                                                    "detail": self._detail_in}, self)
+        self._detail_making = False                      # the shipped details being sorted in a helper thread
         self.marks: list = []                            # other tools' results (rstools.mapdata.marks.Mark) ...
         self.stabled: list = []                          # ... and units stabled overnight (Show)
         self.unit_routes: List[int] = []                 # the trains of the unit whose day is shown, in order
@@ -538,7 +555,7 @@ class NetworkView(QWidget):
         def read() -> None:
             from rstools.network import overlays
             try:
-                look = overlays.layer(source, north)
+                look = overlays.layer(source, north, apart=True)   # (TPS's fit: in a helper process)
             except Exception as exc:                     # noqa: BLE001 - logged; shown as nothing to draw
                 from rstools import errorlog
                 errorlog.note_once("A map overlay could not be read", exc)
@@ -546,6 +563,29 @@ class NetworkView(QWidget):
             self._bg_queue.put(("speeds", north, look, source))
         from tpt_qt import workers
         workers.start(read)
+
+    def _make_detail(self) -> None:
+        """The shipped details (points, signals, platforms...) sorted for this railway in a helper thread: about two
+        seconds the first time, which would hold the window still as it is zoomed in."""
+        if self._detail_making:
+            return
+        self._detail_making = True
+        net = self.net
+
+        def make() -> None:
+            try:
+                model.make_detail(net)
+            except Exception as exc:                     # noqa: BLE001 - logged; shown as no details
+                from rstools import errorlog
+                errorlog.note_once("The map's details could not be read", exc)
+            self._bg_queue.put(("detail",))
+        from tpt_qt import workers
+        workers.start(make)
+
+    def _detail_in(self) -> None:
+        self._detail_making = False
+        if model.detail_made(self.net):
+            self._draw()
 
     def _speeds_in(self, north: float, look, source: str = "tps") -> None:
         """An overlay's pieces read (in a helper thread): drawn, if still wanted."""
@@ -770,7 +810,9 @@ class NetworkView(QWidget):
                 polys.append((way, 6.0, _mix(_rgb(style.PICKED), back, 0.35)))
         dots: list = []
         words: list = list(tsr_words)
-        if self.detail and k >= model.POINTS_FROM:      # the railway's points, track ends and mileposts
+        if self.detail and k >= model.POINTS_FROM and not model.detail_made(net):
+            self._make_detail()                          # (sorted in a helper thread the first time: drawn then)
+        elif self.detail and k >= model.POINTS_FROM:    # the railway's points, track ends and mileposts
             x0, y0 = self.map.to_page(0, 0)
             x1, y1 = self.map.to_page(w, h)
             got = model.detail_in(net, (x0, y0, x1, y1), k)
@@ -886,8 +928,9 @@ class NetworkView(QWidget):
             chosen = self.live_picked
             named = k >= NAMES_FROM / 2 or len(self.live) < 60
             taken: set = set()                           # (screen cells holding a headcode: one label a cell)
-            for spot in self.live:
-                x, y = to((spot.x, spot.y))
+            now = time.monotonic()
+            for i, spot in enumerate(self.live):
+                x, y = to(self.live_xy(i, now))
                 if not seen(x, y):
                     continue
                 mine = chosen is not None and live_key(spot.train) == chosen
@@ -982,11 +1025,55 @@ class NetworkView(QWidget):
         return len(self.spots)
 
     def set_live(self, found: list) -> None:
-        """The real trains now (onmap.LiveSpot; [] takes them off)."""
+        """The real trains now (onmap.LiveSpot; [] takes them off). Each train already drawn glides from where it
+        is drawn to its new place over about as long as the next placing will take (the last one's time), so the
+        trains move smoothly between placings instead of jumping."""
+        now = time.monotonic()
+        was = {live_key(s.train): self.live_xy(i, now) for i, s in enumerate(self.live)} if found else {}
+        span = now - self._live_came if self._live_came else 0.0
+        self._live_came = now if found else 0.0
         self.live = list(found)
+        self._glide_from = []
+        k, w, h = max(self.map.scale_, 1e-9), self.map.width(), self.map.height()
+        to = self.map.to_screen
+        for s in self.live:
+            got = was.get(live_key(s.train))
+            far = math.dist(got, (s.x, s.y)) if got is not None else 0.0
+            if got is not None and GLIDE_PIXELS <= far * k and far <= GLIDE_FURTHEST:
+                (ax, ay), (bx, by) = to(got), to((s.x, s.y))
+                if not any(-20 <= x <= w + 20 and -20 <= y <= h + 20 for x, y in ((ax, ay), (bx, by))):
+                    got = None                           # (out of view at both ends: nothing to see move)
+            else:
+                got = None
+            self._glide_from.append(got)
+        self._glide_at, self._glide_span = now, min(max(span, GLIDE_SHORTEST), GLIDE_LONGEST)
+        if any(p is not None for p in self._glide_from):
+            self._glide_timer.start()
+        else:
+            self._glide_timer.stop()
         if self.live_picked is not None:
             self._show_panel()
         self._draw()
+
+    def live_xy(self, i: int, now: float) -> Tuple[float, float]:
+        """Where the real train self.live[i] is drawn at `now` (time.monotonic()): on its way from where it was
+        drawn to its place, while it glides."""
+        s = self.live[i]
+        start = self._glide_from[i] if i < len(self._glide_from) else None
+        f = (now - self._glide_at) / self._glide_span if self._glide_span > 0 else 1.0
+        if start is None or f >= 1.0:
+            return s.x, s.y
+        f = max(f, 0.0)
+        return start[0] + (s.x - start[0]) * f, start[1] + (s.y - start[1]) * f
+
+    def _glide_step(self) -> None:
+        start = time.monotonic()
+        if start >= self._glide_at + self._glide_span:
+            self._glide_timer.stop()                     # (one last frame, every train at its place)
+        self._draw()
+        cost = time.monotonic() - start                  # (a slow redraw, many trains in view: fewer frames, so
+        self._glide_timer.setInterval(                   # the window still answers at once)
+            max(GLIDE_MS, min(int(cost / GLIDE_SHARE * 1000), 100)))
 
     def set_signalling(self, marks: list) -> None:
         """The learned signals and occupied track circuits now (onmap.SignalMark; [] takes them off)."""
@@ -1251,22 +1338,36 @@ class NetworkView(QWidget):
         return self._nat_place, self._nat_way
 
     def national_leg(self, a: str, b: str, find: bool = False) -> List[Tuple[float, float]]:
-        """A stretch's way between two timing points: along the rails once found (`find` finds it now), else
-        straight (and queued to be found)."""
+        """A stretch's way between two timing points along the rails, once found (`find` finds it now; else it is
+        queued to be found); [] until then, and when there is none (or only a long way round). Zoomed in, a
+        stretch is never drawn straight: near junctions and depots straight strokes between timing points made a
+        web of lines across the map."""
         place, way = self._finders()
         pa, pb = place(a), place(b)
         if pa is None or pb is None:
             return []
         key = (a, b) if a < b else (b, a)
         if key not in self._nat_ways and find:
-            got = way(place(key[0]), place(key[1]))
-            self._nat_ways[key] = got
+            self._nat_ways[key] = self._nat_way_of(key)
         got = self._nat_ways.get(key)
         if got and len(got) > 1:
             return got if key == (a, b) else got[::-1]
         if key not in self._nat_ways and key not in self._nat_wanted:
             self._nat_wanted.append(key)
-        return [pa, pb]
+        return []
+
+    def _nat_way_of(self, key: Tuple[str, str]) -> Optional[List[Tuple[float, float]]]:
+        """A stretch's way along the rails, or None when there is none or it is a long way round
+        (NAT_ROOM times the straight distance plus NAT_SLACK)."""
+        place, way = self._finders()
+        pa, pb = place(key[0]), place(key[1])
+        if pa is None or pb is None:
+            return None
+        got = way(pa, pb)
+        if not got or len(got) < 2:
+            return None
+        run = sum(math.dist(p, q) for p, q in zip(got, got[1:]))
+        return got if run <= math.dist(pa, pb) * NAT_ROOM + NAT_SLACK else None
 
     def _national_lines(self, back) -> list:
         """The national stretches as strokes, coloured by their trains in the busiest hour: straight zoomed out,
@@ -1303,8 +1404,7 @@ class NetworkView(QWidget):
         while self._nat_wanted and _time.monotonic() < end:
             key = self._nat_wanted.pop()
             if key not in self._nat_ways:
-                pa, pb = place(key[0]), place(key[1])
-                self._nat_ways[key] = way(pa, pb) if pa is not None and pb is not None else None
+                self._nat_ways[key] = self._nat_way_of(key)
                 found += 1
         if not self._nat_wanted:
             self._nat_timer.stop()

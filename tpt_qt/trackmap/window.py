@@ -33,6 +33,7 @@ from tpt_qt.widgets import JobControls, NaturalItem
 
 TITLE = f"{APP_TITLE} - Track map"
 MSAA = 4
+PLAY_WATCH_MS = 40                   # play is kept going by this watch when no frame has come (the map hidden)
 SETTLE_MS = 180                      # a zoom is settled when the wheel has been still this long
 _UPKEEP = {"busy": False}            # a track map upkeep job (regenerate, trim, untrim, refresh) is running
 
@@ -125,9 +126,10 @@ class MapPage(QWidget):
                                                       "live_spots": self._live_spots_in, "late": self._late_in,
                                                       "national": self._national_in,
                                                       "outdated_ask": self._outdated_ask}, self)
-        self.play_timer = QTimer(self)
-        self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)
-        self.play_timer.timeout.connect(self._frame)
+        self.play_timer = QTimer(self)                    # (only a watch: frames are made as the screen shows
+        self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)   # the last one, _swapped)
+        self.play_timer.timeout.connect(self._play_watch)
+        self._swapped_at = 0.0                            # when the map last showed a new frame
         self._drawn_at, self._draw_cost = 0.0, 0.0        # when a frame was last drawn, how long one takes
         self._static_at: Tuple[int, float] = (0, 0.0)     # the page and zoom the track was last built for
         self.settle_timer = QTimer(self)
@@ -433,6 +435,7 @@ class MapPage(QWidget):
         hl.setContentsMargins(1, 1, 1, 1)
         self.quick = QQuickView()
         self.quick.sceneGraphError.connect(self._graphics_failed)
+        self.quick.frameSwapped.connect(self._swapped, Qt.ConnectionType.QueuedConnection)
         fmt = QSurfaceFormat()
         fmt.setSamples(MSAA)
         self.quick.setFormat(fmt)
@@ -1580,6 +1583,7 @@ class MapPage(QWidget):
             if self.network is None:
                 from tpt_qt.trackmap.network import NetworkView
                 self.network = NetworkView(self)
+                self.network.quick.frameSwapped.connect(self._swapped, Qt.ConnectionType.QueuedConnection)
                 self.network.menuWanted.connect(self._network_menu)
                 self.network.networkMade.connect(self._network_status)
                 self._map_holder.addWidget(self.network, 1)
@@ -2670,7 +2674,23 @@ class MapPage(QWidget):
     def _restart_play(self) -> None:
         self.clock.reset()
         self._live_last = time.monotonic()
-        self.play_timer.start(16)          # each picture in step with the screen's frames (Qt paces them)
+        self.play_timer.start(PLAY_WATCH_MS)
+        self._frame()
+
+    def _swapped(self) -> None:
+        """The map has shown a new frame: while playing, the next picture is made now, so play keeps in step with
+        the screen (144 frames a second on a 144 Hz screen) rather than with a timer of its own."""
+        self._swapped_at = time.monotonic()
+        if self.playing:
+            self._frame()
+
+    def _play_watch(self) -> None:
+        """Play goes on when no frame has come for a while (the map hidden, or nothing changed to draw)."""
+        if time.monotonic() - self._swapped_at >= PLAY_WATCH_MS / 1000:
+            self._frame()
+
+    def _shown_quick(self):
+        return self.network.quick if self.network_shown() else self.quick
 
     def _frame(self) -> None:
         if not self.playing:
@@ -2678,7 +2698,8 @@ class MapPage(QWidget):
             return
         now = time.monotonic()
         if now - self._drawn_at < self._draw_cost:      # a busy map: frames are left out so drawing takes at
-            return                                       # most half the time (the clock still keeps time)
+            self._shown_quick().update()                 # most half the time (the clock still keeps time; the
+            return                                       # screen is asked for the next frame all the same)
         if self._real_time():
             gone, self._live_last, part = playclock.real_time(self._live_last, now)
         else:

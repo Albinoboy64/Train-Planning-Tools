@@ -7,6 +7,7 @@ train (its velocity profiles): EMU, DMU, HST, the two tilting (EPS) classes, Spr
 from __future__ import annotations
 
 import math
+from array import array
 from typing import Dict, List, NamedTuple, Optional, Sequence, Set, Tuple, Union
 
 MPH = 1.609344
@@ -594,19 +595,60 @@ def _to_segment(x: float, y: float, p: Piece) -> float:
 _LOOKUP: Dict[float, Lookup] = {}
 
 
-def lookup(north: float) -> Optional[Lookup]:
+def lookup(north: float, apart: bool = False) -> Optional[Lookup]:
     """The shipped TPS model's pieces of track for a network whose grid starts at `north` (made once; None when
-    the model has no line speeds)."""
+    the model has no line speeds). apart: fitted in a helper process (rstools.isolate), as a window asks: the fit is
+    about 7 s of Python, which in a helper thread would take turns with the window and slow the map for as long;
+    only its result, as plain arrays of numbers, comes back here."""
     if north not in _LOOKUP:
-        from rstools.network import tps
-        model = tps.load_model()
-        if not model.speed_sets:
-            return None
-        from rstools.network import model as network, tracks
-        graph = tracks.load()
-        rail = network._railway(graph, north) if graph.get("edges") else None
-        _LOOKUP[north] = Lookup(fitted(model, north, rail) if rail else pieces(model, north))
+        packed = None
+        if apart:
+            from rstools import isolate
+            try:
+                packed = isolate.run(fitted_packed, north, name="the line speeds")
+            except Exception:                           # noqa: BLE001 - (no helper process: fitted here instead)
+                packed = None
+        if packed is None:
+            packed = fitted_packed(north)
+        from rstools import quietgc
+        with quietgc.held():                            # (no collection over its many pieces: rstools.quietgc)
+            found = unpack(packed)
+            if not found:
+                return None
+            from rstools.network import tps
+            tps.load_model()                            # (the model's speed sets, for the cards: read here too)
+            _LOOKUP[north] = Lookup(found)
     return _LOOKUP[north]
+
+
+def fitted_packed(north: float) -> Tuple[array, array, List[str]]:
+    """lookup()'s pieces packed (pack()), as a helper process gives them back (none when the model has no line
+    speeds)."""
+    from rstools.network import tps
+    model = tps.load_model()
+    if not model.speed_sets:
+        return pack([])
+    from rstools.network import model as network, tracks
+    graph = tracks.load()
+    rail = network._railway(graph, north) if graph.get("edges") else None
+    return pack(fitted(model, north, rail) if rail else pieces(model, north))
+
+
+def pack(found: Sequence[Piece]) -> Tuple[array, array, List[str]]:
+    """Pieces as two arrays of numbers (each piece's ends; its four figures) and its names: read back from a
+    helper process in a moment, where a list of tuples takes most of a second, all of it holding the window."""
+    ends, figures = array("d"), array("q")
+    for p in found:
+        ends.extend((p.x0, p.y0, p.x1, p.y1))
+        figures.extend((p.speeds, p.grade, p.value, p.more))
+    return ends, figures, [p.name for p in found] if any(p.name for p in found) else []
+
+
+def unpack(packed: Tuple[array, array, List[str]]) -> List[Piece]:
+    ends, figures, names = packed
+    return [Piece(ends[4 * i], ends[4 * i + 1], ends[4 * i + 2], ends[4 * i + 3], figures[4 * i],
+                  figures[4 * i + 1], figures[4 * i + 2], figures[4 * i + 3], names[i] if names else "")
+            for i in range(len(figures) // 4)]
 
 
 def speed_sets() -> List[SpeedSet]:

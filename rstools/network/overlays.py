@@ -180,14 +180,14 @@ def signal_pieces(model, north: float) -> List[Piece]:
 _LAYERS: Dict[Tuple[str, float], Optional[Lookup]] = {}
 
 
-def layer(source: str, north: float) -> Optional[Lookup]:
+def layer(source: str, north: float, apart: bool = False) -> Optional[Lookup]:
     """The pieces of one of SOURCE's sources for a network whose grid starts at `north` (made once; None when its
-    data is not shipped)."""
+    data is not shipped; apart: TPS's line speeds fitted in a helper process, linespeed.lookup)."""
     key = (source, north)
     if key not in _LAYERS:
         found: List[Piece] = []
         if source == "tps":
-            _LAYERS[key] = linespeed.lookup(north)
+            _LAYERS[key] = linespeed.lookup(north, apart)
             return _LAYERS[key]
         if source == "electric":
             from rstools.network import osm

@@ -109,6 +109,20 @@ def test_a_stroke_becomes_two_triangles_its_width_wide():
     assert min(dot[0::2]) == 3.0 and max(dot[0::2]) == 7.0       # a stroke of no length is a dot
 
 
+def test_strokes_that_carry_on_share_mitred_corners():
+    ink = (1, 2, 3)
+    bend = [(0.0, 0.0, 10.0, 0.0, 2.0, ink), (10.0, 0.0, 10.0, 10.0, 2.0, ink)]
+    pts = list(scene.quads(bend)[ink])
+    corners = lambda i: {(round(pts[j], 6), round(pts[j + 1], 6)) for j in range(i * 12, i * 12 + 12, 2)}  # noqa: E731
+    first, second = corners(0), corners(1)
+    assert {(9.0, 1.0), (11.0, -1.0)} <= first and {(9.0, 1.0), (11.0, -1.0)} <= second   # one band round the bend
+    assert (10.0, 1.0) not in first and (10.0, -1.0) not in first                       # no square end sticking out
+    apart = list(scene.quads([bend[0], (10.0, 0.0, 10.0, 10.0, 3.0, ink)])[ink])        # not as wide: not joined
+    assert (round(apart[4], 6), round(apart[5], 6)) == (10.0, 1.0)
+    back = list(scene.quads([bend[0], (10.0, 0.0, 0.0, 0.5, 2.0, ink)])[ink])           # doubles back: square ends
+    assert (round(back[4], 6), round(back[5], 6)) == (10.0, 1.0)
+
+
 def test_the_selftest_draws_a_map_scene(qtbot):
     qt_app.make_app()
     assert qt_app.render_check() == ""

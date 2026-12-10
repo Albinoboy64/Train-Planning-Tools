@@ -921,6 +921,19 @@ def near_track(cells: set, e: float, n: float) -> bool:
     return any((i + di, j + dj) in cells for di in range(-reach, reach + 1) for dj in range(-reach, reach + 1))
 
 
+def detail_made(net: Network) -> bool:
+    """The shipped details are sorted for this network's railway already (detail_in then takes no time; the first
+    time takes a second or two, so a window makes them in a helper thread first: make_detail)."""
+    kept = _DETAIL.get(0)
+    return kept is not None and kept[0][3] == net.north
+
+
+def make_detail(net: Network) -> None:
+    """The shipped details sorted for this network's railway (what detail_in does the first time)."""
+    if net.places:
+        detail_in(net, (0.0, 0.0, 0.0, 0.0), POINTS_FROM)
+
+
 def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, data=None, osm_data=None,
               graph=None) -> Detail:
     """The details to draw in the view `box` (network units) at zoom k (pixels per 100 m): none below POINTS_FROM,

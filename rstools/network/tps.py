@@ -49,7 +49,7 @@ import sys
 from collections import defaultdict
 from typing import IO, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
 
-from rstools import limits, safexml
+from rstools import jsonparts, limits, quietgc, safexml
 from rstools.network.packing import PACKED, numbers as _numbers, packed, steps, unsteps, whole as _whole
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -759,30 +759,31 @@ def load_model(path: str = TPS_FILE) -> Model:
     if path in _CACHE:
         return _CACHE[path]
     out = Model({}, [])
-    try:
-        most = limits.get("NETWORK_DATA_MAX_BYTES")
-        from rstools.fsutil import read_most
-        with gzip.open(path, "rb") as fh:
-            unpacked = read_most(fh, most)              # never more than the limit, however far it unpacks
-        if len(unpacked) <= most:
-            data = json.loads(unpacked.decode("utf-8"))
-            del unpacked                                # (its text is not needed once read: a lower peak)
-            data = data if isinstance(data, dict) else {}
-            tracks: Dict[str, List[Track]] = {}
-            for tip, rows in (data.get("places") or {}).items():
-                got = [t for t in (_track(r) for r in rows) if t is not None] if isinstance(rows, list) else []
-                if got:
-                    tracks[str(tip)] = got
-            read_chain = _packed_chain if packed(data) else _chain
-            chains = [c for c in map(read_chain, data.get("chains") or []) if c is not None]
-            signals = [sg for sg in (_signal(r) for r in data.get("signals") or []) if sg is not None]
-            sets = [_speed_set(r) for r in data.get("speedsets") or []]
-            out = Model(tracks, chains, signals, sets)
-    except (OSError, ValueError, EOFError):
-        out = Model({}, [])
-    finally:
-        _FLOATS.clear()
-        _INTS.clear()
+    with quietgc.held():                            # (no collection meanwhile: rstools.quietgc)
+        try:
+            most = limits.get("NETWORK_DATA_MAX_BYTES")
+            from rstools.fsutil import read_most
+            with gzip.open(path, "rb") as fh:
+                unpacked = read_most(fh, most)              # never more than the limit, however far it unpacks
+            if len(unpacked) <= most:
+                data = jsonparts.loads(unpacked.decode("utf-8"))   # (in parts: rstools.jsonparts)
+                del unpacked                                # (its text is not needed once read: a lower peak)
+                data = data if isinstance(data, dict) else {}
+                tracks: Dict[str, List[Track]] = {}
+                for tip, rows in (data.get("places") or {}).items():
+                    got = [t for t in (_track(r) for r in rows) if t is not None] if isinstance(rows, list) else []
+                    if got:
+                        tracks[str(tip)] = got
+                read_chain = _packed_chain if packed(data) else _chain
+                chains = [c for c in map(read_chain, data.get("chains") or []) if c is not None]
+                signals = [sg for sg in (_signal(r) for r in data.get("signals") or []) if sg is not None]
+                sets = [_speed_set(r) for r in data.get("speedsets") or []]
+                out = Model(tracks, chains, signals, sets)
+        except (OSError, ValueError, EOFError):
+            out = Model({}, [])
+        finally:
+            _FLOATS.clear()
+            _INTS.clear()
     _CACHE[path] = out
     return out
 

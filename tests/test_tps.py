@@ -705,3 +705,29 @@ def test_a_signal_where_its_elr_changes_or_its_edge_has_one_mileage_is_kept():
     assert tps._signal_mileage(raw, adj, "5", "4") == ("BBB1", 15.0, -1.0)
     lone = tps._Raw({"1": (0.0, 0.0, "AAA1", 1.0), "2": (0.0, 10.0, "AAA1", 1.0)}, {}, set(), {})
     assert tps._signal_mileage(lone, {"1": ["2"], "2": ["1"]}, "1", "2") is None
+
+
+def test_a_window_has_the_line_speeds_fitted_in_a_helper_process(monkeypatch):
+    from rstools import isolate
+    from rstools.network import linespeed, tps
+    pieces = [linespeed.Piece(1.0, 2.0, 3.0, 4.0, 0, -5, 0, 0), linespeed.Piece(5.5, 6.0, 7.0, 8.0, 3, 9, 1, 25000)]
+    assert linespeed.unpack(linespeed.pack(pieces)) == pieces           # (packed for the way back, the same)
+    named = pieces + [linespeed.Piece(0.0, 0.0, 0.0, 0.0, -1, 0, 2, 0, "T273")]
+    assert linespeed.unpack(linespeed.pack(named)) == named and linespeed.unpack(linespeed.pack([])) == []
+    asked = []
+    monkeypatch.setattr(linespeed, "_LOOKUP", {})
+    monkeypatch.setattr(tps, "load_model", lambda *a: asked.append("model"))
+    packed = linespeed.pack(pieces)
+    monkeypatch.setattr(linespeed, "fitted_packed", lambda north: asked.append(("here", north)) or packed)
+    monkeypatch.setattr(isolate, "run", lambda fn, *a, name="": asked.append(("apart", fn, a)) or packed)
+    got = linespeed.lookup(9.0, apart=True)
+    assert asked[0][0] == "apart" and asked[0][2] == (9.0,) and asked[1:] == ["model"]   # (the cards' speed sets)
+    assert got is not None and got.pieces == pieces
+    assert linespeed.lookup(9.0, apart=True) is got                     # (made once)
+
+    def broken(fn, *a, name=""):
+        raise isolate.ReaderCrashed("no helper")
+    monkeypatch.setattr(isolate, "run", broken)
+    asked.clear()
+    assert linespeed.lookup(10.0, apart=True).pieces == pieces          # no helper process: fitted here
+    assert asked == [("here", 10.0), "model"]

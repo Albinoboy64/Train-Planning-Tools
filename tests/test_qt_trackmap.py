@@ -1397,3 +1397,92 @@ def test_the_network_s_data_is_let_go_while_no_map_is_shown(page, qtbot, world, 
     assert net._background is None and page._rested
     page.window_.show_tool("trackmap")                        # back: made ready again
     assert woke == [1] and not page._rested
+
+
+def test_a_national_stretch_zoomed_in_is_drawn_only_along_the_rails(qtbot):
+    from tpt_qt.trackmap.network import NetworkView
+    qt_app.make_app()
+    view = NetworkView()
+    qtbot.addWidget(view)
+    spots = {"A": (0.0, 0.0), "B": (10.0, 0.0), "C": (0.0, 10.0), "D": (5.0, 5.0)}
+    ways = {("A", "B"): [(0.0, 0.0), (5.0, 1.0), (10.0, 0.0)],          # along the rails
+            ("A", "C"): None,                                          # no way along the rails
+            ("A", "D"): [(0.0, 0.0), (300.0, 0.0), (5.0, 5.0)]}        # only a long way round
+    by_place = {v: k for k, v in spots.items()}
+    view._finders = lambda: (spots.get, lambda pa, pb: ways.get((by_place[pa], by_place[pb])))
+    assert view.national_leg("A", "B") == []                           # not looked for yet: nothing, not straight
+    assert ("A", "B") in view._nat_wanted
+    assert view.national_leg("B", "A", find=True) == [(10.0, 0.0), (5.0, 1.0), (0.0, 0.0)]
+    assert view.national_leg("A", "C", find=True) == []
+    assert view.national_leg("A", "D", find=True) == []
+
+
+def test_live_trains_glide_to_their_new_places_instead_of_jumping(qtbot, monkeypatch):
+    from types import SimpleNamespace
+
+    from tpt_qt.trackmap import network as N
+    qt_app.make_app()
+    view = N.NetworkView()
+    qtbot.addWidget(view)
+    view.resize(800, 600)
+    view.show()
+    qtbot.waitExposed(view)
+    qtbot.waitUntil(lambda: view.map.width() > 400)
+    view.map.set_view(10.0, 100.0, 100.0)                            # (10 px a network unit: (0, 0) in view)
+    clock = [100.0]
+    monkeypatch.setattr(N.time, "monotonic", lambda: clock[0])
+
+    def spot(key, x, y):
+        return SimpleNamespace(x=x, y=y, train=SimpleNamespace(key=key, headcode=key, late=0), heading=None,
+                               plan=None, planned=None, speed=0.0)
+    view.set_live([spot("1A01", 0.0, 0.0), spot("2B02", 50.0, 0.0)])
+    assert view.live_xy(0, clock[0]) == (0.0, 0.0)                   # the first placing: put there
+    clock[0] = 101.0
+    view.set_live([spot("2B02", 90.0, 0.0), spot("1A01", 2.0, 0.0), spot("3C03", 7.0, 7.0)])
+    assert view._glide_timer.isActive()
+    assert view.live_xy(1, 101.0) == (0.0, 0.0)                      # from where it was drawn ...
+    assert view.live_xy(1, 101.5) == pytest.approx((1.0, 0.0))       # ... half way after half the last placing's time
+    assert view.live_xy(1, 102.0) == (2.0, 0.0)                      # ... and there
+    assert view.live_xy(0, 101.2) == (90.0, 0.0)                     # moved too far (a new report): put there at once
+    assert view.live_xy(2, 101.2) == (7.0, 7.0)                      # new: put there
+    clock[0] = 102.5
+    view._glide_step()
+    assert not view._glide_timer.isActive()
+    view.map.set_view(0.1, 100.0, 100.0)                             # zoomed out: a move under a pixel ...
+    clock[0] = 103.5
+    view.set_live([spot("1A01", 4.0, 0.0)])
+    assert view.live_xy(0, 103.5) == (4.0, 0.0) and not view._glide_timer.isActive()   # ... not glided
+    view.map.set_view(10.0, 5000.0, 5000.0)                          # out of view at both ends: not glided
+    clock[0] = 104.5
+    view.set_live([spot("1A01", 6.0, 0.0)])
+    assert not view._glide_timer.isActive()
+    view.set_live([])
+    assert view.live == [] and not view._glide_timer.isActive()
+
+
+def test_the_networks_details_are_sorted_in_a_helper_thread_the_first_time(qtbot, monkeypatch):
+    import threading
+
+    from rstools.network import model
+    from tpt_qt.trackmap import network as N
+    made, asked, drawn, go = [False], [], [], threading.Event()
+
+    def make(net):
+        asked.append(threading.current_thread() is threading.main_thread())
+        go.wait(5)
+        made[0] = True
+    monkeypatch.setattr(model, "detail_made", lambda net: made[0])
+    monkeypatch.setattr(model, "make_detail", make)
+    monkeypatch.setattr(model, "detail_in", lambda *a, **k: (drawn.append(1), model.Detail())[1])
+    qt_app.make_app()
+    view = N.NetworkView()
+    qtbot.addWidget(view)
+    view.net.places["A"] = (0.0, 0.0)
+    view.map.set_view(model.POINTS_FROM * 2, 0.0, 0.0)                # zoomed in far enough for points and signals
+    view._draw()
+    view._draw()                                                       # (asked for once, however often drawn)
+    qtbot.waitUntil(lambda: bool(asked))
+    assert asked == [False] and not drawn                              # sorting in a helper, not drawn yet
+    go.set()
+    qtbot.waitUntil(lambda: bool(drawn), timeout=5000)                 # sorted: drawn then
+    assert asked == [False] and not view._detail_making
