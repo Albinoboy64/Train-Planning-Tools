@@ -218,6 +218,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.33** - Smoother Live map
+* **Live**: as Live trains glide to their new places, only the trains themselves are worked out again for each frame; the stations, lines, words and the plan's trains are kept from the last full drawing, and the map's overlay remakes only the parts that changed. Measured on a replay of 8 December's train describer messages with a graphics card: London in view went from about 25 to about 42 frames a second, and the whole country from about 30 to 35, with frames slower than a tenth of a second falling from 24 to 3.
+
 **4.35.32** - Smoother maps and quicker tools
 * **Line edges**: busy lines on the network view had a fringe of fine hairs along their edges, where each short piece of line ended square. The pieces of a line now meet at a shared corner, so the edges are clean. Sharp bends keep their square ends.
 * **No more straight lines across the network**: zoomed in, a stretch of Network Rail's timetable (every operator's trains) is drawn only along the rails. One with no way along the rails, or only a long way round, is left out, rather than drawn as a straight line across the map. Zoomed out, the overview lines are as before.
@@ -266,10 +269,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Less lag**: while a map is dragged or zoomed, the trains and overlays move with it and are redrawn once it settles; names are measured once and kept; playing skips a frame rather than falling behind when drawing a frame takes longer than the clock allows; the network view's booked tracks are worked out in the background after it opens.
 * **Newer railway data**: every track of Great Britain rebuilt (one copy of each, drawn true to within 1 m); Network Rail's TPS tracks and signals rebuilt with jumps, repeats and impossible speeds left out and each signal on its own track; mileages filled in between Network Rail's mileposts; timing points placed at their stations from NaPTAN, with bad places replaced; OpenStreetMap's signals, crossings and mileposts kept only near the tracks, duplicates merged and voltages read correctly. A signal on the network is no longer drawn twice when TPS and OpenStreetMap both have it.
 * **Section 4**: the built-in possessions rebuilt, now reading possessions that run overnight, ignoring red underlines and notes boxes (5,818 possessions on 706 sections). The 171 is listed as a DMU in the built-in fleet list. A wrong Southampton station code is left out of the capacity report's codes.
-
-**4.35.23** - Running checks no longer stopped by HSP's 504
-* **Check running against the plan**: a big question, such as a whole day of a busy line, stopped with *HSP did not answer (error 504)*. HSP gives up on any question that takes it more than about 55 seconds, and the app asked about four weeks of the chosen times in one go, then asked the same again twice. It now asks for a week and an hour of departures at a time, splits any piece that still takes too long and keeps the smaller size for the rest, and waits out the minute or so that HSP stays busy afterwards. East Croydon to Victoria for a whole day, weekdays 1 to 7 December 2026, now reads all 195 trains (887 runs) in about 13 minutes before the runs' details are read. The progress line shows which part it is on.
-* HSP's busy answers (503) are now waited out for longer when reading each run's details too, so a run is less likely to be listed as one HSP gave no details for.
 
 ## Command line (optional)
 
