@@ -483,6 +483,35 @@ def _how(tr: LiveTrain) -> List[str]:
     return out
 
 
+def next_stop(plan, tr: LiveTrain) -> Optional[Tuple[str, int, Optional[int]]]:
+    """Where a real train calls next and when: (TIPLOC, the time it is booked, the time expected from how late it
+    was last reported, None when not known), after the place it was last at (its first stop when it is at none of
+    its journey's places); None at its last stop or without its timetable."""
+    calls = getattr(plan, "calls", None)
+    if not calls:
+        return None
+    here = None
+    if tr.tiploc:
+        here = next((i for i in range(len(calls) - 1, -1, -1) if calls[i].tiploc == tr.tiploc), None)
+    for c in calls[0 if here is None else here + 1:]:     # (at a stop, standing or leaving: the one after it)
+        if c.passes is None and (c.arr is not None or c.dep is not None):
+            due = c.arr if c.arr is not None else c.at
+            return c.tiploc, due, (due + tr.late * 60 if tr.late is not None else None)
+    return None
+
+
+def next_text(plan, tr: LiveTrain, names: Callable[[str], str], clock: Callable[[int], str]) -> str:
+    """'Next stop Gatwick Airport at 19:05, expected 19:08' (the expected time only when it differs); '' none."""
+    got = next_stop(plan, tr)
+    if got is None:
+        return ""
+    tip, due, expected = got
+    text = f"Next stop {names(tip)} at {clock(due)}"
+    if expected is not None and clock(expected) != clock(due):
+        text += f", expected {clock(expected)}"
+    return text
+
+
 def summary(spot: LiveSpot, names: Callable[[str], str] = lambda s: s,
             clock: Callable[[int], str] = str) -> Tuple[str, List[str], Optional[int]]:
     """The panel's title, its lines in words, and the journey row it is at or last passed (None when not known),
@@ -503,6 +532,9 @@ def summary(spot: LiveSpot, names: Callable[[str], str] = lambda s: s,
         title = f"{tr.headcode} (live)"
         lines.append("Network Rail's timetable for this train is not read yet.")
     lines.append(late_text(tr.late))
+    coming = next_text(plan, tr, names, clock) if plan is not None and not tr.ended else ""
+    if coming:
+        lines.append(coming)
     lines += _how(tr)
     if tr.tiploc:
         verb = {"arrival": "Arrived at", "departure": "Left", "pass": "Passed"}.get(tr.event, "Last seen at")
@@ -538,6 +570,9 @@ def card(spot: LiveSpot, net, names: Callable[[str], str] = lambda s: s,
     if tr.berth:
         rows.append((f"Berth {tr.area} {tr.berth}", ""))
     rows.append((late_text(tr.late), ""))
+    coming = next_text(spot.plan, tr, names, clock) if spot.plan is not None and not tr.ended else ""
+    if coming:
+        rows.append((coming, ""))
     service = _service_text(spot.plan) if spot.plan is not None else ""
     if service:
         rows.append((service, ""))

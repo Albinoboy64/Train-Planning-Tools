@@ -1281,3 +1281,23 @@ def test_times_kept_before_live_was_on_are_recalled(monkeypatch):
     (t,) = [t for t in live.now(at=1765100020) if t.headcode == "2C12"]
     assert t.key == got["2C12"].key and len(live.reports_of("872C12MX07")) == 3
     assert live.movements and all(m.actual >= 1765100000 for m in live.movements)    # (the recalled not kept again)
+
+
+def test_a_live_trains_next_stop_and_when_it_is_expected():
+    from rstools.livefeed import onmap, schedule
+    calls = [schedule.Call("TESTA", None, 8 * 3600, None, "1"), schedule.Call("TESTJ", None, None, 8 * 3600 + 300),
+             schedule.Call("TESTB", 8 * 3600 + 600, 8 * 3600 + 660, None, "2"),
+             schedule.Call("TESTC", 8 * 3600 + 1200, None, None, "1")]
+    plan = schedule.Plan("A1", "1A23", "SN", calls=calls)
+    hhmm = lambda s: f"{s // 3600:02d}:{s % 3600 // 60:02d}"            # noqa: E731
+    tr = model.LiveTrain("1A23", 0.0, tiploc="TESTA", event="departure", late=3)
+    assert onmap.next_stop(plan, tr) == ("TESTB", 8 * 3600 + 600, 8 * 3600 + 780)
+    assert onmap.next_text(plan, tr, str.lower, hhmm) == "Next stop testb at 08:10, expected 08:13"
+    tr = model.LiveTrain("1A23", 0.0, tiploc="TESTB", event="arrival", late=0)     # (standing there: the next)
+    assert onmap.next_text(plan, tr, str, hhmm) == "Next stop TESTC at 08:20"
+    tr = model.LiveTrain("1A23", 0.0, late=0)                                      # (not placed on its way)
+    assert onmap.next_stop(plan, tr)[0] == "TESTA"
+    tr = model.LiveTrain("1A23", 0.0, tiploc="TESTJ", event="pass", late=None)
+    assert onmap.next_stop(plan, tr) == ("TESTB", 8 * 3600 + 600, None)
+    tr = model.LiveTrain("1A23", 0.0, tiploc="TESTC", event="arrival", late=1)
+    assert onmap.next_stop(plan, tr) is None                                       # (its journey's end)
