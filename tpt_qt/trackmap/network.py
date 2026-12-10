@@ -238,8 +238,10 @@ class NetworkView(QWidget):
 
         def make() -> None:
             net: Optional[model.Network] = None
+            from rstools import quietgc
             try:
-                net = model.add_stations(model.build(trains))
+                with quietgc.held():                     # (a large plan's network: no collection meanwhile)
+                    net = model.add_stations(model.build(trains))
             finally:                                     # (an error is written to error.log by workers.start)
                 self._bg_queue.put(("network", asked, net, trains, True))
         from tpt_qt import workers

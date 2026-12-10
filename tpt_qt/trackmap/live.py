@@ -51,16 +51,9 @@ class LiveFeed(QObject):
         #                                                  running after midnight (rstools.livefeed.onmap.carried_over)
         self._waiting: Dict[str, Any] = {}               # ... and the new day's timetables of their UIDs, waiting
         self.bad: set = set()                            # its timing points placed wrongly (national.doubtful)
-        self._matches: Dict[str, str] = {}               # trains not activated while Live was on: their timetables
-        self._index: Dict[str, list] = {}                # ... found by headcode (the index made once)
-        self._index_for: Any = None
-        self._index_size = 0
-        self._stanox_of: Any = None
-        self._pos_bad: Any = None
-        self.positioner: Any = None                      # rstools.livefeed.position.Positioner for the network shown
-        self._pos_net: Any = None
-        self._placer: Any = None                         # ... its rstools.livefeed.position.Placer (TPS)
-        self._berths: Any = None                         # ... and BerthPlaces (each berth's signal, from TPS)
+        from rstools.livefeed.placing import Apart, Placing
+        self.placing = Placing()                         # the trains placed in this process (until the helper's
+        self.apart = Apart()                             # process is ready, or if it fails), and that helper
         self._plates_for: Any = None                     # the Reference whose berth plates are being made
         self._halt = threading.Event()                   # stops the timetable's download when Live goes off
         from rstools.livefeed.tsr import Restrictions
@@ -101,7 +94,9 @@ class LiveFeed(QObject):
                         from rstools import errorlog
                         errorlog.note_once(f"Live's {kind} file could not be fetched", exc)
             try:
-                self.q.put(("ref", model.Reference.read(got["SMART"], got["CORPUS"]), live, ""))
+                ref = model.Reference.read(got["SMART"], got["CORPUS"])
+                ref.files = (got["SMART"], got["CORPUS"])     # (read again by Live's helper process)
+                self.q.put(("ref", ref, live, ""))
             except Exception as exc:          # noqa: BLE001 - shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("ref", None, live, errorlog.describe(exc)))
@@ -109,6 +104,9 @@ class LiveFeed(QObject):
         self._halt = halt
         from rstools.livefeed import schedule
         self.plans, self._carried, self._waiting = {}, set(), {}
+        from rstools.livefeed.placing import Apart, Placing
+        self.apart.close()
+        self.placing, self.apart = Placing(), Apart()
         self.plans_day = day = schedule.today()
         workers.start(lambda: self._timetable(email, password, live, day, halt))
         import os
@@ -130,6 +128,7 @@ class LiveFeed(QObject):
 
     def stop(self) -> None:
         self.timer.stop()
+        self.apart.close()                               # (Live's helper process ends with it)
         self._halt.set()
         client, self.client = self.client, None
         if client is not None:
@@ -142,55 +141,45 @@ class LiveFeed(QObject):
 
     def spots(self, net, t: float) -> list:
         """Every live train on the network `net` at time t (seconds from midnight): along its timetabled way where
-        Network Rail's timetable is read, else where it was last reported (rstools.livefeed.onmap.placed)."""
-        from rstools.livefeed import onmap
-        plans = self.plans                               # (one timetable for the whole frame: the window's thread
-        #                                                  puts a new one in place, never changes this one)
-        self._position(net)
-        backlog = len(self.positioner.wanted) + len(self.positioner.wanted_spots)
-        self.positioner.warm(WARM_BUSY if backlog > BUSY_FROM else WARM_SECS)
-        trains = self._matched_up(self.trains(), t, plans)
-        berth_at = self.berth_places(net)
-        berth_way = self._berths.between if berth_at is not None else None
-        berth_time = self._berths.timing if berth_at is not None else None
-        return onmap.placed(net, trains, t, plans, self.positioner, berth_at=berth_at, berth_way=berth_way,
-                            berth_time=berth_time)
+        Network Rail's timetable is read, else where it was last reported (rstools.livefeed.placing.Placing), placed
+        in this process."""
+        ref = self.live.ref if self.live is not None else None
+        return self.placing.spots(net, self.trains(), t, self.plans, ref, self.bad)
 
-    def _matched_up(self, trains: list, t: float, plans: Optional[Dict[str, Any]] = None) -> list:
-        """Each train its timetable's UID: from its activation, else matched by headcode and time (remembered for
-        the train, so it is found once; rstools.livefeed.onmap.match_plan)."""
-        from rstools.livefeed import onmap
-        plans = self.plans if plans is None else plans
-        if not plans:
-            return trains
-        if self._index_for is not plans:
-            self._index, self._index_for, self._index_size = onmap.by_headcode(plans), plans, len(plans)
-            self._matches = {}                           # (the timetable has changed: match again)
-            if self._stanox_of is None:
-                from rstools.network import places
-                gb = places.load()
-                self._stanox_of = lambda tip: gb[tip].stanox if tip in gb else ""
-        for tr in trains:
-            if tr.uid and tr.uid in plans:
-                continue
-            key = tr.train_id or tr.key or tr.headcode
-            uid = self._matches.get(key)
-            if uid is None or uid not in plans:
-                plan = onmap.match_plan(tr, self._index, t, self._stanox_of)
-                uid = plan.uid if plan is not None else ""
-                self._matches[key] = uid
-            if uid:
-                tr.uid = uid
-        return trains
+    def spots_and_marks(self, net, t: float, signalling: Optional[tuple] = None) -> tuple:
+        """(spots, marks): the trains placed as spots() does, and (signalling: (signals, tracks) to show) the learned
+        signalling's marks, worked out in Live's helper process once it is ready (rstools.livefeed.placing.Apart),
+        here meanwhile or if it fails. On a helper thread of the window: it waits for the helper process."""
+        from rstools.livefeed import placing
+        trains, plans, bad = self.trains(), self.plans, self.bad
+        ref = self.live.ref if self.live is not None else None
+        states = self.signalling() if signalling is not None and any(signalling) else []
+        sig = (states, *signalling) if signalling is not None else None
+        apart = self.apart
+        mirrored = ref is None or bool(getattr(ref, "files", ()))   # (the helper reads the same files)
+        if mirrored and not apart.gave_up:
+            if apart.ready():
+                if self.placing.positioner is not None:  # (placed here until now: what it found let go)
+                    from rstools.livefeed.placing import Placing
+                    self.placing = Placing()
+                try:
+                    placed = apart.place(apart.job(net, trains, t, plans, ref, bad, sig))
+                    return placing.rebuilt(placed, trains, plans), placed.marks
+                except OSError as exc:
+                    from rstools import errorlog
+                    errorlog.note_once("Live's helper process stopped; the trains are placed in the app", exc)
+            elif not apart.warming:
+                apart.warm_up(apart.job(net, trains, t, plans, ref, bad, sig))
+        spots = self.placing.spots(net, trains, t, plans, ref, bad)
+        marks = (self.placing.marks(net, states, ref, bad, signalling[0], signalling[1])
+                 if signalling is not None else None)
+        return spots, marks
 
-    def _position(self, net) -> None:
-        from rstools.livefeed import position
-        if self.positioner is None or self._pos_net is not net or self._pos_bad is not self.bad:
-            placer = position.placer_for(net, self.bad)
-            track, leg = (placer.track, placer.leg) if placer is not None else (None, None)
-            self.positioner = position.Positioner(position.place_finder(net, self.bad), position.way_finder(net),
-                                                  track, leg)
-            self._pos_net, self._pos_bad, self._placer, self._berths = net, self.bad, placer, None
+    def berth_places(self, net, build: bool = True):
+        """Where each train describer berth's signal is on the network `net` (BerthPlaces.at), or None when TPS or
+        Network Rail's SMART file is not read; build False gives None until it is built (by placing here)."""
+        ref = self.live.ref if self.live is not None else None
+        return self.placing.berth_places(net, ref, self.bad, build)
 
     def plates(self):
         """Each berth's signal plate (rstools.livefeed.position.berth_signals), for the track diagram pages: None
@@ -211,24 +200,6 @@ class LiveFeed(QObject):
                     q.put(("plates", None, ""))
             workers.start(work)
         return made
-
-    def berth_places(self, net, build: bool = True):
-        """Where each train describer berth's signal is on the network `net` (BerthPlaces.at), or None when TPS or
-        Network Rail's SMART file is not read. Only the trains' helper thread (spots) builds it (`build`: reading
-        TPS takes about half a second); the window's own thread asks with build=False and gets None until it is
-        built."""
-        from rstools.livefeed import position
-        ref = self.live.ref if self.live is not None else None
-        if not build:
-            got = self._berths
-            ready = got is not None and self._pos_net is net and got.ref is ref and got.ready()
-            return got.at if ready else None
-        self._position(net)
-        if ref is None or not getattr(ref, "berths", None) or self._placer is None:
-            return None
-        if self._berths is None or self._berths.ref is not ref:
-            self._berths = position.BerthPlaces(self._placer, ref)
-        return self._berths.at
 
     def signalling(self) -> list:
         """The signalling bits whose meaning is learned, as they are now (rstools.livefeed.sclass.BitState)."""
@@ -270,11 +241,13 @@ class LiveFeed(QObject):
         after midnight."""
         import datetime as dt
 
+        from rstools import quietgc
         from rstools.livefeed import schedule
         day = day or schedule.today()
         halt = halt or self._halt
         try:
-            plans = schedule.load_day(day)
+            with quietgc.held():                         # (tens of thousands of trains: no collection meanwhile,
+                plans = schedule.load_day(day)           # and none looking through them later; rstools.quietgc)
             if plans is None:
                 self.q.put(("state", "Fetching Network Rail's timetable for today (once a day)...", live))
 
@@ -283,12 +256,18 @@ class LiveFeed(QObject):
                         self.q.put(("state", f"Fetching Network Rail's timetable: {n >> 20} MB...", live))
                 path = schedule.fetch(email, password, progress=said, stop=halt.is_set)
                 self.q.put(("state", "Reading today's trains from the timetable...", live))
-                plans = schedule.day_plans(schedule.lines_of(path), day, halt.is_set)
+                with quietgc.held():
+                    plans = schedule.day_plans(schedule.lines_of(path), day, halt.is_set)
                 if halt.is_set():
                     return
                 schedule.save_day(plans, day)
             from rstools.mapdata.national import doubtful, gb_place
-            before = schedule.load_day(day - dt.timedelta(days=1)) or []
+            with quietgc.held():
+                before = schedule.load_day(day - dt.timedelta(days=1)) or []
+            import os
+            folder = os.path.dirname(schedule.day_path(day))   # (Live's helper process reads them there itself)
+            self.apart.kept_day(day.isoformat(), plans, folder)
+            self.apart.kept_day((day - dt.timedelta(days=1)).isoformat(), before, folder)
             self.q.put(("plans", {p.uid: p for p in plans}, live, "", doubtful(plans + before, gb_place), day,
                         {p.uid: p for p in before}))
         except Exception as exc:              # noqa: BLE001 - said, and in the error log

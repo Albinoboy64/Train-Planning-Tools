@@ -1737,10 +1737,9 @@ class MapPage(QWidget):
                 self._signalling_at = time.monotonic()
             shown = self.show_ticks["livesignals"].isChecked(), self.show_ticks["livetrack"].isChecked()
 
-            def place() -> None:                         # (in a helper thread: the window only draws them)
-                try:
-                    spots = feed.spots(plan_net, when)          # (builds the berth places the signals use)
-                    marks = self._signalling_marks(feed, plan_net, *shown) if due else None
+            def place() -> None:                         # (in a helper thread, which waits for Live's helper
+                try:                                     # process: the window only draws them)
+                    spots, marks = feed.spots_and_marks(plan_net, when, shown if due else None)
                     self.q.put(("live_spots", spots, plan_net, None, marks))
                 except Exception as exc:      # noqa: BLE001 - in the error log once; the trains stay where they were
                     self.q.put(("live_spots", None, plan_net, exc, None))

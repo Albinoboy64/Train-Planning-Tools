@@ -55,6 +55,13 @@ def stoppable(pool):
             _LIVE.discard(pool)
 
 
+def track(pool) -> None:
+    """List a pool kept for a while (Live's placing helper) so closing the window ends it; stop_now ends it
+    sooner."""
+    with _LOCK:
+        _LIVE.add(pool)
+
+
 @contextmanager
 def tracked(pool):
     """Only list the pool so closing the window ends it (stop_all); the caller shuts it down itself."""

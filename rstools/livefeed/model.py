@@ -148,6 +148,7 @@ class Reference:
         self.tiplocs: Dict[str, str] = {}                                # STANOX -> TIPLOC
         self.use_places = True                                           # ... else the shipped timing points'
         self._places: Optional[Dict[str, str]] = None
+        self.files: Tuple[Optional[str], ...] = ()                       # the SMART and CORPUS files read
 
     def tiploc(self, stanox: str) -> str:
         """The TIPLOC of a STANOX: CORPUS's, else the shipped timing points' (BPLAN, rstools.network.places)."""
