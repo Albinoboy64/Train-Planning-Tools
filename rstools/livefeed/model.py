@@ -177,7 +177,7 @@ class Reference:
     @classmethod
     def read(cls, smart: Optional[str], corpus: Optional[str]) -> "Reference":
         ref = cls()
-        for row in _rows(smart, "BERTHDATA"):
+        for row in reference_rows(smart, "BERTHDATA"):
             area, a, b = str(row.get("TD", "")).strip(), str(row.get("FROMBERTH", "")).strip(), \
                 str(row.get("TOBERTH", "")).strip()
             stanox = str(row.get("STANOX", "")).strip()
@@ -202,14 +202,14 @@ class Reference:
                 by_region[stanox[:2]] = by_region.get(stanox[:2], 0) + n
             ref.regions[area] = max(sorted(by_region), key=lambda k: by_region[k])
             ref.spread[area] = tuple(sorted(c))
-        for row in _rows(corpus, "TIPLOCDATA"):
+        for row in reference_rows(corpus, "TIPLOCDATA"):
             stanox, tip = str(row.get("STANOX", "")).strip(), str(row.get("TIPLOC", "")).strip()
             if stanox and tip:
                 ref.tiplocs.setdefault(stanox, tip)
         return ref
 
 
-def _rows(path: Optional[str], key: str) -> List[dict]:
+def reference_rows(path: Optional[str], key: str) -> List[dict]:
     """The rows of a reference file (JSON, or JSON gzipped), size-checked; [] when there is none."""
     if not path or not os.path.isfile(path):
         return []

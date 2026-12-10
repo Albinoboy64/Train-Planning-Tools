@@ -149,17 +149,12 @@ class LiveFeed(QObject):
     def trains(self) -> list:
         return self.live.now() if self.live is not None else []
 
-    def spots(self, net, t: float) -> list:
-        """Every live train on the network `net` at time t (seconds from midnight): along its timetabled way where
-        Network Rail's timetable is read, else where it was last reported (rstools.livefeed.placing.Placing), placed
-        in this process."""
-        ref = self.live.ref if self.live is not None else None
-        return self.placing.spots(net, self.trains(), t, self.plans, ref, self.bad, smooth=self.smooth)
-
     def spots_and_marks(self, net, t: float, signalling: Optional[tuple] = None) -> tuple:
-        """(spots, marks): the trains placed as spots() does, and (signalling: (signals, tracks) to show) the learned
-        signalling's marks, worked out in Live's helper process once it is ready (rstools.livefeed.placing.Apart),
-        here meanwhile or if it fails. On a helper thread of the window: it waits for the helper process."""
+        """(spots, marks): every live train on the network `net` at time t (seconds from midnight), where it was
+        last reported or, with `smooth`, moved on between reports (rstools.livefeed.placing.Placing), and
+        (signalling: (signals, tracks) to show) the learned signalling's marks, worked out in Live's helper process
+        once it is ready (rstools.livefeed.placing.Apart), here meanwhile or if it fails. On a helper thread of the
+        window: it waits for the helper process."""
         from rstools.livefeed import placing
         trains, plans, bad = self.trains(), self.plans, self.bad
         ref = self.live.ref if self.live is not None else None

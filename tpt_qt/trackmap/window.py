@@ -668,6 +668,7 @@ class MapPage(QWidget):
         return self.day.currentText()
 
     def _read_places(self, then_show: bool = True) -> None:
+        from rstools.naming import plain_file_name
         xml = self.xml.text().strip()
         if not os.path.isfile(xml):
             self._hint()
@@ -675,7 +676,7 @@ class MapPage(QWidget):
         self.status.setText("")                         # (the loading bar says what is read, and how far)
         self._places_req += 1
         req, day, chosen, vpt = self._places_req, self._day_name(), self._day_chosen, self._vpt
-        self._loading_set("xml", f"Reading {os.path.basename(xml)}", 0.0)
+        self._loading_set("xml", f"Reading {plain_file_name(xml)}", 0.0)
 
         def work() -> None:
             from rstools import progress, quietgc
@@ -835,6 +836,13 @@ class MapPage(QWidget):
             first = (error.splitlines() or ["Failed"])[0]
             if self.following is not None and self.view is not None:
                 self.status.setText(f"{first} The map stays where it was while the train is followed.")
+                return
+            self._live_boxes = []
+            if self._from_network is not None and self.network is not None:   # (opened from the network, and no
+                name, self._from_network = self._from_network, None             #  page kept shows it: back there)
+                self.show_network(True)
+                self.status.setText(f"No track diagram kept shows {name}: add the PDF that does (Maps > Add "
+                                    "PDFs...).")
                 return
             self.status.setText(first)
             self.view = self.ghost = self.scene = None
@@ -1026,6 +1034,7 @@ class MapPage(QWidget):
         from rstools.trackmap.scene import near_paths, place_labels, train_text
         view = self.view
         if view is None:
+            self._live_boxes = []
             return
         sc = self.scene = view.at(self.t)
         key = self._pick_key
@@ -1203,7 +1212,7 @@ class MapPage(QWidget):
             (ax, ay), (bx, by), w, h = items[i]
             kind = kinds[i - n] if i >= n else ""
             ghost = kind == "ghost"
-            own = sc.trains[i] if i < n else None        # (a standing train of the plan; else a moving one's label)
+            plan_tr = sc.trains[i] if i < n else None        # (a standing train of the plan; else a moving one's label)
             mx, my = mids[i]                             # (held to its train while the map zooms)
             if far:
                 polys.append(([(mx, my), (cx, cy, mx, my)], 1, rgb(style.LEADER), True))
@@ -1217,11 +1226,11 @@ class MapPage(QWidget):
                     ink = rgb(kind) if j == 0 else label_ink
                 elif ghost:
                     ink = rgb(style.GHOST_LINE)
-                elif own is not None and own.over and j == len(lines) - 1:
+                elif plan_tr is not None and plan_tr.over and j == len(lines) - 1:
                     ink = rgb(style.OVER)
-                elif own is not None and j == head and show["headcodes"] and ops:
+                elif plan_tr is not None and j == head and show["headcodes"] and ops:
                     from rstools.trackmap.operators import colour as op_colour
-                    ink = rgb(op_colour(style.operator_of(own.stands[0], self._ops), style.TEXT))
+                    ink = rgb(op_colour(style.operator_of(plan_tr.stands[0], self._ops), style.TEXT))
                 elif j < head:
                     ink = rgb(style.PICKED)
                 else:
@@ -1496,8 +1505,9 @@ class MapPage(QWidget):
         words = suggestions(self.scene, self._routes, [t for _w, t in self._page_names()], self._places(),
                             self.day.currentIndex())
         if self._live_on() and self.network is not None:     # (the real trains' headcodes too)
-            words = live_headcodes(self.network.live) + [w for w in words if w not in
-                                                         set(live_headcodes(self.network.live))]
+            live = live_headcodes(self.network.live)
+            seen = set(live)
+            words = live + [w for w in words if w not in seen]
         if words != self._find_words.stringList():
             self._find_words.setStringList(words)
 
@@ -1626,7 +1636,7 @@ class MapPage(QWidget):
         if not busy:
             self._net_idle += 1
             if self._net_idle >= LOAD_GRACE or not self.network_shown():
-                self._net_seen = set()
+                self._net_seen, self._net_idle = set(), 0
                 self._load_timer.stop()
                 self._loading_end("network")
             elif not self._load_timer.isActive():
@@ -1883,8 +1893,8 @@ class MapPage(QWidget):
         self.status.setText(f"Live trains: {text}")
 
     def _live_moved(self) -> None:
-        """The map's clock to now, then the live trains drawn where they are now (moved along their timetabled way
-        between reports, several times a second)."""
+        """The map's clock to now, then the live trains drawn where they are now: where last reported, or with Show >
+        Move smoothly between reports, moved on between reports several times a second."""
         from rstools.livefeed.onmap import now_on_the_day
         feed = self.feed
         if feed is None or not feed.on:
@@ -2056,13 +2066,17 @@ class MapPage(QWidget):
             except Exception as exc:          # noqa: BLE001 - in the error log; said in the status line
                 from rstools import errorlog
                 errorlog.note_once("A train's track diagram could not be found", exc)
-                self.q.put(("live_page", tr, None, []))
+                self.q.put(("live_page", tr, None, None))
         workers.start(work)
 
     def _live_page_in(self, tr, pages, found) -> None:
         self._loading_end("place")
         if pages is not None:
             self._page_signals = pages
+        if found is None:
+            self.status.setText(f"{tr.headcode}'s track diagram could not be looked for. Try again; Help > Error "
+                                "log... has the details.")
+            return
         if not found:
             self.status.setText(f"No track diagram kept draws the signal of {tr.headcode}'s berth ({tr.area} "
                                 f"{tr.berth}).")
@@ -2159,7 +2173,8 @@ class MapPage(QWidget):
         return self._pages_for[name]
 
     def _open_from_network(self, name: str) -> None:
-        """A place double-clicked on the network: its track diagram page (the network stays when there is none)."""
+        """A place double-clicked on the network: its track diagram page (the network stays when there is none; in
+        Live, or with no plan, the page is looked for once opened, and the network comes back if none shows it)."""
         from rstools.trackmap.find import find
         got = find(name, None, [], [], self._places())
         alone = got.kind != "place" and (self._live_on() or not os.path.isfile(self.xml.text().strip()))

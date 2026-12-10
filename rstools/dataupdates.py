@@ -140,13 +140,17 @@ def _stamp_text(when) -> str:
 # the list in use
 # --------------------------------------------------------------------------- #
 def service_codes_date(where: Optional[str] = None) -> str:
-    """The date of the train service codes list in use ('yyyymmdd'): the file chosen in Settings > Live data if its
-    name says, else the kept copy's, else the built-in list's."""
+    """The date of the train service codes list in use ('yyyymmdd'): the file chosen in Settings > Live data (its
+    name's date, else the day it was saved, so a planner's own list renamed is not taken for an old one), else the
+    kept copy's, else the built-in list's."""
     from rstools.livefeed import account, servicecodes
     chosen = account.service_codes_file()
     if chosen and os.path.isfile(chosen):
         m = TSC_NAME.match(os.path.basename(chosen))
-        return m.group(1) if m else ""
+        if m:
+            return m.group(1)
+        import time
+        return time.strftime("%Y%m%d", time.localtime(os.path.getmtime(chosen)))
     kept = read_state(where).get(SERVICE_CODES, {})
     if os.path.isfile(in_use_path(SERVICE_CODES, where)) and isinstance(kept, dict) and kept.get("dated"):
         return str(kept["dated"])
@@ -253,7 +257,7 @@ def waiting(where: Optional[str] = None) -> List[Found]:
 def _rows(path: Optional[str], key: str) -> List[dict]:
     if not path or not os.path.isfile(path):
         return []
-    from rstools.livefeed.model import _rows as rows
+    from rstools.livefeed.model import reference_rows as rows
     return rows(path, key)
 
 

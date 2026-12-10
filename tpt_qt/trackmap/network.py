@@ -59,6 +59,7 @@ FIT_MARGIN = 40.0                   # pixels round the whole network when it is 
 GLIDE_MS = 16                       # Live: trains glide to their new places a frame at a time (the screen's own
 #                                     frame, at its refresh rate; this when it is not known) ...
 GLIDE_SHORTEST, GLIDE_LONGEST = 0.2, 2.0    # ... over this long (seconds; as long as placing them took) ...
+WANTED_SECS = 30.0                  # a real train asked for before it was placed is flown to if placed within this
 GLIDE_FURTHEST = 5.0                # ... unless moved further than this (network units, 500 m): put there at once
 #                                     (a train moved that far between placings was placed afresh, not running: a
 #                                     glide would streak it across the map)
@@ -147,6 +148,7 @@ class NetworkView(QWidget):
         self._live_n = 0                                 # (placings drawn: each a new set of glides)
         self.live_picked: Optional[str] = None           # the real train clicked (live_key), in the panel
         self._live_wanted: Optional[str] = None          # a real train asked for before it was placed (show_live_train)
+        self._wanted_at = 0.0                            # ... when (it is given up after WANTED_SECS)
         self.live_by_operator = False                    # real trains coloured by operator, not lateness (Show)
         self.live_glide = True                           # real trains glide to new places (Show: move smoothly), or
         #                                                  are put there at once
@@ -1166,9 +1168,9 @@ class NetworkView(QWidget):
         return len(self.spots)
 
     def set_live(self, found: list) -> None:
-        """The real trains now (onmap.LiveSpot; [] takes them off). Each train already drawn glides from where it
-        is drawn to its new place over about as long as the next placing will take (the last one's time), so the
-        trains move smoothly between placings instead of jumping."""
+        """The real trains now (onmap.LiveSpot; [] takes them off). With `live_glide` (Show > Move smoothly between
+        reports), each train already drawn glides from where it is drawn to its new place over about as long as the
+        next placing will take (the last one's time); without it, each is put at its new place."""
         now = time.monotonic()
         was = {live_key(s.train): self.live_xy(i, now) for i, s in enumerate(self.live)} if found else {}
         span = now - self._live_came if self._live_came else 0.0
@@ -1200,6 +1202,8 @@ class NetworkView(QWidget):
             self._glide_timer.start()
         else:
             self._glide_timer.stop()
+        if self._live_wanted is not None and (not found or time.monotonic() - self._wanted_at > WANTED_SECS):
+            self._live_wanted = None                     # (Live off, or not placed in time: not flown to later)
         if self._live_wanted is not None and self.show_live_train(self._live_wanted):
             self._live_wanted = None
         if self.live_picked is not None:
@@ -1607,7 +1611,7 @@ class NetworkView(QWidget):
         False when it is not placed yet (it is then shown as soon as it is)."""
         spot = next((s for s in self.live if live_key(s.train) == key), None)
         if spot is None:
-            self._live_wanted = key
+            self._live_wanted, self._wanted_at = key, time.monotonic()
             return False
         self._live_wanted = None
         self.live_picked, self.picked = key, None

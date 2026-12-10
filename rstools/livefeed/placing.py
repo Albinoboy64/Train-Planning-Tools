@@ -128,13 +128,13 @@ class Placing:
         berth_way = self._berths.between if berth_at is not None else None
         berth_time = self._berths.timing if berth_at is not None else None
         now = time.time() if now is None else now
-        got = onmap.placed(net, trains, t, plans, self.positioner, berth_at=berth_at, berth_way=berth_way,
-                           now=now, berth_time=berth_time, chosen=self.chosen,
-                           clocks=self.clocks, smooth=smooth)
         if smooth != self._smooth:                       # (turned on or off: every train starts afresh)
             from rstools.livefeed.motion import Mover
             self.mover, self._smooth = Mover(), smooth
             self.clocks.clear()
+        got = onmap.placed(net, trains, t, plans, self.positioner, berth_at=berth_at, berth_way=berth_way,
+                           now=now, berth_time=berth_time, chosen=self.chosen,
+                           clocks=self.clocks, smooth=smooth)
         if smooth:
             self.mover.move(got, now)
         return got

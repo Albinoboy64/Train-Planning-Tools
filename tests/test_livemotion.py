@@ -253,3 +253,91 @@ def test_trains_are_shown_only_where_reported_unless_moved_smoothly():
     tr.berth, asked = "", pos.asked                                             # (no berth: at its place, its
     (s,) = placed(False)                                                        #  timetable not even asked)
     assert s.how == "place" and pos.asked == asked
+
+
+def test_a_train_heard_of_twice_is_placed_by_its_timetable_once():
+    """Two records of one train (one train describer record lingering, say), both matched to its timetable: only
+    one is placed by it (the one in a berth whose signal is known, else the newest); the other is where it was
+    reported, not drawn on top of it."""
+    from rstools.network import model as network
+
+    class Fix:
+        def __init__(self):
+            self.x, self.y, self.heading = 40.0, 0.0, 0.0
+            self.way_key, self.way, self.gone = ("leg", "A", "B", 0), [(0.0, 0.0), (100.0, 0.0)], 40.0
+
+    class Pos:
+        def fix(self, plan, at):
+            return Fix()
+
+    net = network.Network()
+    net.places = {"TESTA": (5.0, 5.0)}
+    old = LiveTrain("1A01", 100.0, uid="A1", tiploc="TESTA", key="1A01-1")
+    new = LiveTrain("1A01", 200.0, uid="A1", key="1A01-2")
+    got = {s.train.key: s for s in onmap.placed(net, [old, new], 8 * 3600, {"A1": object()}, Pos(), smooth=True)}
+    assert got["1A01-2"].how == "timetable" and got["1A01-1"].how == "place"
+    assert (got["1A01-1"].x, got["1A01-1"].y) == (5.0, 5.0)
+    signals = {"0002": (60.0, 0.0, 0.0)}
+    old.area, old.berth = "TB", "0002"                    # (the older one in a known berth: that one is used)
+    got = {s.train.key: s for s in onmap.placed(net, [old, new], 8 * 3600, {"A1": object()}, Pos(),
+                                                   berth_at=lambda a, b: signals.get(b), smooth=True)}
+    assert got["1A01-1"].how == "signal" and "1A01-2" not in got
+
+
+def test_trains_waiting_at_a_signal_queue_back_along_the_run_they_came_in_by():
+    """A signal whose facing in TPS is the wrong way round (pi, against the trains): two trains waiting at it are
+    drawn short of it along the run they came in by, the second further back, never beyond the signal."""
+    from rstools.network import model as network
+    run = [(0.0, 0.0), (60.0, 0.0)]
+    signals = {"0002": (60.0, 0.0, math.pi)}
+    first = LiveTrain("1A01", 0.0, area="TB", berth="0002", came_from="0001", stepped=10.0, key="a")
+    second = LiveTrain("2B02", 0.0, area="TB", berth="0002", came_from="0001", stepped=20.0, key="b")
+    for smooth in (False, True):
+        got = {s.train.key: s for s in onmap.placed(network.Network(), [first, second], 8 * 3600, None, None,
+                                                       berth_at=lambda a, b: signals.get(b),
+                                                       berth_way=lambda a, b, c: run, now=1000.0, smooth=smooth)}
+        assert got["a"].x == pytest.approx(60.0 - onmap.BEHIND_SIGNAL) and got["a"].y == 0.0
+        assert got["b"].x == pytest.approx(60.0 - onmap.BEHIND_SIGNAL - onmap.SPREAD * 0.5)
+        assert got["b"].heading == pytest.approx(0.0)                    # (the way the trains run)
+
+
+def test_a_train_stepping_into_a_longer_berth_brakes_for_the_new_signal_not_the_old():
+    """The run's length the Mover brakes by is the berth it is in now: from a 400 m berth into a 1 km one, it keeps
+    running past where the first berth's signal was."""
+    from types import SimpleNamespace as NS
+    short, long_ = [(0.0, 0.0), (4.0, 0.0)], [(4.0, 0.0), (14.0, 0.0)]
+    mover = motion.Mover()
+    s = NS(train=LiveTrain("1A01", 0.0, key="k"), x=2.0, y=0.0, heading=0.0, way_key=("TB", "0001", "0002"),
+           way=short, gone=2.0, how="step", top=0.0)
+    mover.move([s], 0.0)
+    run = mover._runs["k"]
+    s2 = NS(train=s.train, x=8.0, y=0.0, heading=0.0, way_key=("TB", "0002", "0003"), way=long_, gone=4.0,
+            how="step", top=0.0)
+    mover.move([s2], 1.0)
+    assert run.way is long_ and run.way_len == pytest.approx(10.0)
+
+
+def test_a_short_berths_queue_carries_on_back_past_the_start_of_its_run():
+    """Three trains in a 100 m berth: each drawn further back than the one in front, none on top of another."""
+    from rstools.network import model as network
+    run = [(0.0, 0.0), (1.0, 0.0)]
+    signals = {"0002": (1.0, 0.0, 0.0)}
+    trains = [LiveTrain(h, 0.0, area="TB", berth="0002", came_from="0001", stepped=float(i), key=h)
+              for i, h in enumerate(("1A01", "2B02", "3C03"))]
+    got = onmap.placed(network.Network(), trains, 8 * 3600, None, None, berth_at=lambda a, b: signals.get(b),
+                       berth_way=lambda a, b, c: run, now=1000.0)
+    xs = sorted(s.x for s in got)
+    assert len(set(xs)) == 3 and xs[0] < 0.0
+
+
+def test_the_speed_over_the_last_berth_is_known_when_trains_are_shown_where_reported():
+    """Not smooth: the hover card still has the train's speed through the berth before (from TPS's timing)."""
+    from rstools.network import model as network
+    run = [(0.0, 0.0), (10.0, 0.0)]
+    signals = {"0002": (10.0, 0.0, 0.0)}
+    tr = LiveTrain("1A01", 0.0, area="TB", berth="0002", came_from="0001", before="0000", stepped=990.0,
+                   step_secs=30.0, key="k")
+    got = onmap.placed(network.Network(), [tr], 8 * 3600, None, None, berth_at=lambda a, b: signals.get(b),
+                       berth_way=lambda a, b, c: run, now=1000.0, smooth=False,
+                       berth_time=lambda a, b, c: ([0.0, 1000.0], [0.0, 30.0]))
+    assert got[0].how == "signal" and got[0].speed > 0

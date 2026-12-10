@@ -35,6 +35,8 @@ BRAKE = 0.01                        # ... and falls by this to stop where its pl
 #                                     by as much as it must to stop there when its placing stops sooner than that
 PLACING_BRAKE = 1.5 * BRAKE         # its placing is taken to stop this much harder (so it keeps about 130 m behind
 #                                     a placing running at 30 m/s, and has room to stop gently when that stops)
+SIGNAL_SHORT = 0.3                  # a train in a berth stops this far (30 m) short of its signal (as
+#                                     onmap.BEHIND_SIGNAL): it brakes for it in time, as for a signal at danger
 RECENT_SECS = 2.0                   # (how fast its placing is going now: over about this long)
 ONTO = 0.6                          # placed on another stretch of rails within this (60 m): moved along it
 JOINED = 0.05                       # one stretch of rails starting within this (5 m) of where the last ended goes on
@@ -52,7 +54,7 @@ class _Run:
     """One train as drawn: its point, heading and speed, the rails ahead to where it was last placed, and the
     stretch of rails it was placed along (its key, the stretch and how far along, network units)."""
 
-    __slots__ = ("x", "y", "heading", "path", "way_key", "way", "gone", "at", "pace", "recent", "speed",
+    __slots__ = ("x", "y", "heading", "path", "way_key", "way", "way_len", "gone", "at", "pace", "recent", "speed",
                  "placings", "behind")
 
     def __init__(self, x: float, y: float, heading: Optional[float], at: float, speed: float = 0.0) -> None:
@@ -60,6 +62,7 @@ class _Run:
         self.path: List[Point] = []
         self.way_key: Optional[tuple] = None
         self.way: Optional[Sequence[Point]] = None
+        self.way_len = 0.0
         self.gone = 0.0
         self.pace = speed                            # network units a second its placings have been moving ...
         self.recent = speed                          # ... and over the last few seconds
@@ -150,7 +153,10 @@ class Mover:
 
     @staticmethod
     def _placed_along(run: _Run, s) -> None:
-        run.way_key, run.way, run.gone = getattr(s, "way_key", None), getattr(s, "way", None), getattr(s, "gone", 0.0)
+        way = getattr(s, "way", None)
+        if way is not run.way:
+            run.way_len = _length(way) if way else 0.0
+        run.way_key, run.way, run.gone = getattr(s, "way_key", None), way, getattr(s, "gone", 0.0)
 
     def _ahead(self, run: _Run, s, now: float) -> float:
         """The rails from the end of the run's path to where the train is placed now, added to the path: their
@@ -183,7 +189,8 @@ class Mover:
             return self._straight(run, s, now)
         start = run.end()
         run.path += got
-        run.way_key, run.way, run.gone, run.behind = key, way, gone, None
+        self._placed_along(run, s)
+        run.behind = None
         return _length([start] + got)
 
     def _behind_on(self, run: _Run, s, now: float) -> float:
@@ -238,7 +245,12 @@ class Mover:
             return
         pace = run.pace
         top = min(FASTEST, max(pace * MORE, pace + MORE_AT_LEAST))
+        line = getattr(s, "top", 0.0)
+        if line > 0.0:
+            top = min(top, line)                        # (never over the line speed where it is known)
         stop = rest + min(run.recent, FASTEST) ** 2 / (2.0 * PLACING_BRAKE)   # (where it would stop: its placing's
+        if run.way and run.way_key and run.way_key[0] != "leg":   # (in a berth: by its signal at the latest)
+            stop = min(stop, rest + max(run.way_len - SIGNAL_SHORT - run.gone, 0.0))
         want = min(pace + rest / CATCH_SECS, top, math.sqrt(2.0 * BRAKE * stop))   # place, and on as far as its
         if run.placings <= FIRST_PLACINGS:              # placing would go braking from its speed now) ...
             speed = want                                # (just heard of: at its placings' pace from the start)
