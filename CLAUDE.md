@@ -218,7 +218,7 @@ them in new text; the README's version history has the detail.
   that change. A fix made on one line is offered to the owner for the other, never brought across unasked.
 - PySide6-Essentials, shiboken6 and pytest-qt are approved (pinned in `packaging/build-requirements.txt`); any other
   new dependency needs the owner's approval first.
-- **Working locally:** a worktree's own `.venv` (Python 3.14.10): `python -m venv .venv`, then
+- **Working locally:** a worktree's own `.venv` (Python 3.14.10 here; the builds use 3.14.11): `python -m venv .venv`, then
   `.venv\Scripts\python.exe -m pip install --require-hashes --no-deps -r packaging\build-requirements.txt`. Run
   commands from PowerShell with that venv's Python (`python` in Git Bash is the Microsoft Store stub). Run the window
   with `python -m tpt_qt` (or `python TrainPlanningTools.py`); `--selftest` opens it with every tool, draws a map
