@@ -1614,3 +1614,15 @@ def test_the_overlay_follows_a_pan_by_the_gpu_and_a_zoom_item_by_item(qtbot):
     assert layer._items[3][0][:2] == (130.0, 100.0)
     layer.follow(1.0, 0.0, 0.0)                                        # (back where drawn: as given again)
     assert layer._items[2][0][:2] == (50.0, 50.0) and layer._items[3][0] == (80.0, 50.0, "X", 9, (0, 0, 0), True)
+
+
+def test_the_train_panels_times_are_never_cut_short(qtbot):
+    from tpt_qt.trackmap.trainpanel import TrainPanel
+    panel = TrainPanel()
+    qtbot.addWidget(panel)
+    rows = [("Clacton-on-Sea", "2", "18:05", "", ""), ("Thorpe-le-Soken", "1", "18:13 - 18:14", "18:16", "3 min late")]
+    panel.show_train(("live", "x"), "1N55", ["Greater Anglia"], rows, 1)
+    head, metrics = panel.table.horizontalHeader(), panel.table.fontMetrics()
+    for j, text in ((2, "18:13 - 18:14"), (4, "3 min late")):
+        assert head.sectionSize(j) >= metrics.horizontalAdvance(text) + 16
+    assert panel.minimumWidth() >= 430

@@ -91,6 +91,7 @@ class TrainPanel(QWidget):
                     item.setText(text)
                     item.setTextAlignment((Qt.AlignmentFlag.AlignLeft if j == 0 else Qt.AlignmentFlag.AlignCenter)
                                           | Qt.AlignmentFlag.AlignVCenter)
+            self._fit_columns(columns, rows)
         if at is not None and 0 <= at < len(rows) and (key != self.key or self.table.currentRow() != at):
             self.table.selectRow(at)
             item = self.table.item(at, 0)
@@ -98,6 +99,17 @@ class TrainPanel(QWidget):
                 self.table.scrollToItem(item, QAbstractItemView.ScrollHint.PositionAtCenter)
         self.key = key
         self.show()
+
+    def _fit_columns(self, columns: Sequence[str], rows: Sequence[Tuple[str, ...]]) -> None:
+        """Every column but the place's as wide as its widest text and the cell's padding (Qt's own sizing leaves
+        the theme's padding out, so a time was cut short), the place's taking the rest."""
+        metrics = self.table.fontMetrics()
+        bold = self.table.horizontalHeader().fontMetrics()
+        head = self.table.horizontalHeader()
+        for j in range(1, len(columns)):
+            widest = max([metrics.horizontalAdvance(r[j]) for r in rows if j < len(r)] + [0])
+            head.setSectionResizeMode(j, QHeaderView.ResizeMode.Fixed)
+            head.resizeSection(j, max(widest, bold.horizontalAdvance(columns[j]) + 6) + 22)
 
     def clear(self) -> None:
         self.key = None
