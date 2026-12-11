@@ -218,6 +218,15 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.51** - Weather warnings, punctuality, station details and usage, and daylight on the network
+* **Data on the network**: the map layers read from other data are now together under *Maps > Data on the network*, which also takes each one off again.
+* **Weather warnings**: *Show Met Office weather warnings* draws a disc in each region of Great Britain with a severe weather warning, yellow, amber or red. Right-click one to open the Met Office's full warning.
+* **Punctuality**: *Show punctuality from Live's kept times* colours each place by its average lateness, from the real times kept on this PC while Live trains was on.
+* **Station details and service status**: with your own Rail Data Marketplace keys (Knowledgebase Stations and National Service Indicator, in *Settings > Live data*), station cards show staffing and step-free access, and *Operators' service status...* lists each operator's status, GTR's first.
+* **Station usage**: *Add station usage from the Office of Rail and Road...* reads its Table 1410. Zoomed in, busier stations then have larger rings, and each card gives the station's yearly entries and exits.
+* **Daylight**: every place's card and Details give today's sunrise and sunset there, for trains running in the dark in the railhead season.
+* **Engineering works**: right-click one to open it on National Rail's website.
+
 **4.35.50** - Delays, engineering works and flood warnings on the network, and the week's speed restrictions without a PC on
 * **Speed restrictions**: Network Rail sends them once a week, on Friday at 06:00, only to those connected then. A GitHub job of the project's own now listens each Friday and keeps the week's batch, and Live fetches it when it starts, so no PC needs to be on at 06:00. The job uses the project's own Network Rail account, added to the repository by the owner.
 * **Delays**: *Maps > Show delays from Network Rail's delay files...* reads Network Rail's historic delay attribution files (CSV, or a zip of them, from the Rail Data Marketplace) and colours each stretch of the network by its delay minutes, pale yellow to deep red. Cancellations are left out. Hover a stretch for its minutes, worst hour and main causes. *Maps > Delays shown* counts only a peak or the night, or one operator's trains.
@@ -272,12 +281,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track maps**: reading track diagram books uses up to every thread but one (was half) and reads four books at once on a 16-thread processor (was three). Reading seven real books again took 16 seconds instead of 19 on a Ryzen 7 7800X3D.
 * **Saving large workbooks** compresses their tabs on every thread but one (was eight at most).
 * **Help > Check map speed** names the processor's cores and threads (*8 cores, 16 threads*), not only its logical processors.
-
-**4.35.41** - Live trains that move smoothly, and a faster Live map
-* **Movement**: real trains no longer leap ahead, slide back or stand still and then jump. Each train now runs on along the rails from where it is drawn to where it is placed, at the pace it has been moving, and makes up any gap over a few seconds rather than at once. A train placed a little behind where it is drawn waits for its place to catch up instead of going backwards. Only a train placed more than 2 km away is put there at once.
-* **Berths and timetables**: whether a train is drawn at its berth's signal or where its timetable puts it is now decided once for each berth it enters. Before, it was decided afresh several times a second, so a train waiting at a signal flicked between the two, often kilometres apart.
-* **Lateness**: when a train's lateness changes, it slows down or hurries for a minute or two instead of jumping back or forward by a minute's running. A train running between two signals slows as it nears the next one and creeps on until the train describer says it has passed, rather than stopping dead.
-* **Speed**: over 50 seconds of a replay of 8 December's train describer messages, across Great Britain, trains turning back fell from 396 to 144 and jumps of more than 300 m from 367 to 42. Playing the Live map in London now runs at the screen's own rate (129 frames a second on a 144 Hz screen, up from about 45). The window works out each train's colour and screen place once a placing instead of every frame, and no longer compares the whole map's lines on every frame. A second copy of the national timetable is now kept out of Python's memory sweeps, which held the window for up to 0.2 seconds several times a minute.
 
 ## Command line (optional)
 
