@@ -137,7 +137,7 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "LOADINGS_MAX_ROWS": "Counts in a GTR loading file",
           "CONSISTS_MAX_BYTES": "PTAC archive file", "CONSISTS_MAX_MESSAGES": "Messages in a PTAC archive file",
           "DELAYS_MAX_BYTES": "Network Rail delay file",
-          "WEB_LAYER_MAX_BYTES": "Map layer from the web (works, flood or weather warnings)",
+          "WEB_LAYER_MAX_BYTES": "Map layer from the web (engineering works or flood warnings)",
           "HSP_MAX_BYTES": "One HSP answer", "HSP_MAX_TRAINS": "Runs in one HSP report",
           "HSP_MAX_DAYS": "Days in one HSP report", "SERVICE_CODES_MAX_BYTES": "Train service codes list",
           "UPDATE_MAX_BYTES": "Update download", "STATIONS_MAX_BYTES": "Network station places (unpacked)",

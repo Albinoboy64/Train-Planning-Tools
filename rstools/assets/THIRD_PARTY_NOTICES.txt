@@ -90,3 +90,14 @@ Formations run (the capacity report, only with the planner's own copy): the Pass
   archive by OpenTrainTimes Ltd, from Network Rail's Passenger Train Allocation and Consist feed, on the Rail Data
   Marketplace, used under its licence for purposes that are not for commercial gain. Nothing from it ships with the
   app.
+Weekly speed restrictions (Live): Network Rail's TSR feed, collected each Friday by the project's own GitHub job
+  and fetched by Live. Contains information of Network Rail Infrastructure Limited, licensed under Network Rail's
+  data feeds licence.
+Delays (the track map's network, only with the planner's own files): Network Rail's historic delay attribution
+  data, from the Rail Data Marketplace, used under its licence. Nothing from it ships with the app.
+Engineering works and disruption (the track map's network, only with the planner's own key or file): National
+  Rail Enquiries' Knowledgebase incidents, from the Rail Data Marketplace, used under its licence. Nothing from
+  it ships with the app.
+Flood warnings (the track map's network): this uses Environment Agency flood and river level data from the
+  real-time data API (Beta), released under the Open Government Licence v3.0. Nothing from it ships with the
+  app; each flood area's place is kept on the planner's PC.

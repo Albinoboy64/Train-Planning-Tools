@@ -1840,6 +1840,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "in purple, deeper while the works are on; a disruption is the deepest, and one 'at' a station is a disc. "
             "Hover one for its times, operators and details. Places are found by name, so check the details before "
             "relying on one.",
+            "• Flood warnings: Maps > Show flood warnings near the railway fetches the Environment Agency's flood "
+            "warnings in force in England (no account needed) and draws those within 3 km of a station or timing "
+            "point as blue discs, darker the more severe: flood alerts, flood warnings and severe flood warnings. "
+            "Hover one for the area, the nearest station and the Agency's message. Each flood area's place is asked "
+            "for once and kept on this PC. This uses Environment Agency flood and river level data from the "
+            "real-time data API (Beta); it is not for safety-critical use, so act on the Agency's own warnings.",
             "• Every route: the network has every station of Great Britain (one no train of the plan calls at shows "
             "once zoomed in). Once Live trains has fetched Network Rail's timetable for the day (it is kept on this "
             "PC), every route's stretches are coloured by their trains in the busiest hour, all operators (Show > "

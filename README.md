@@ -212,7 +212,7 @@ Train Planning Tools is free software under the [GNU General Public License v3.0
 
 ## Third-party software
 
-Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for Python, openpyxl, xlrd, pyxlsb, ReportLab, pypdf, pypdfium2 / PDFium, Pillow and PyInstaller), each used under its own licence. The network view's station locations come from the Department for Transport's NaPTAN data, and its railway lines from Network Rail's Infrastructure Network Model (both Open Government Licence v3.0). The list and licences are under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/rstools/assets/THIRD_PARTY_NOTICES.txt).
+Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for Python, openpyxl, xlrd, pyxlsb, ReportLab, pypdf, pypdfium2 / PDFium, Pillow and PyInstaller), each used under its own licence. The network view's station locations come from the Department for Transport's NaPTAN data, and its railway lines from Network Rail's Infrastructure Network Model (both Open Government Licence v3.0). Its flood warnings use Environment Agency flood and river level data from the real-time data API (Beta), also under the Open Government Licence v3.0. The list and licences are under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/rstools/assets/THIRD_PARTY_NOTICES.txt).
 
 ## Version history
 

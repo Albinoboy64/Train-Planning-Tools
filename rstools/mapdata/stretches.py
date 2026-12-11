@@ -47,6 +47,7 @@ class Placer:
 
     def __init__(self, net, place=None, way=None) -> None:
         from rstools.livefeed import position
+        self.net = net
         self.place = place or position.place_finder(net)
         self.way = way or position.way_finder(net)
         self._ways: Dict[Tuple[Point, Point], List[Point]] = {}

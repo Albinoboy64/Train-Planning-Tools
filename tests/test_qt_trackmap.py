@@ -1130,6 +1130,25 @@ def test_engineering_works_from_a_saved_incidents_file(page, qtbot, tmp_path):
     page.network_button.setChecked(False)
 
 
+def test_flood_warnings_near_the_railway(page, qtbot, tmp_path, monkeypatch):
+    """Maps > Show flood warnings near the railway fetches the Environment Agency's warnings (a stand-in here) and
+    draws those near a station as discs, crediting the Agency."""
+    import test_floods as tf
+
+    from rstools.mapdata import floods
+    monkeypatch.setattr(floods, "cache_path", lambda: str(tmp_path / "flood_areas.json"))
+    page.show_floods(tf.stand_in([]))
+    qtbot.waitUntil(lambda: page.status.text().startswith(("Flood warnings:", "The flood")), timeout=60000)
+    assert page.status.text().startswith("Flood warnings: 1 warning near the railway shown")
+    assert page.status.text().endswith(floods.CREDIT)
+    assert [d.card[0][0] for d in page.network.extra["floods"]] == ["Flood warning: River Ouse at Lewes Road"]
+    page._fill_maps_menu()
+    assert "Take the flood warnings off" in [a.text() for a in page.maps_menu.actions()]
+    page.clear_floods()
+    assert "floods" not in page.network.extra
+    page.network_button.setChecked(False)
+
+
 def test_speed_restrictions_none_received_says_when_they_come(page, qtbot):
     """Show > Temporary speed restrictions with none received yet says Network Rail sends them on Friday morning,
     not '0 restrictions'."""

@@ -39,12 +39,12 @@ EDGE = 200                          # what lies this many pixels off the screen 
 LOAD_LOOK_MS = 150                  # how often the network's pieces still loading are looked at (only while any is)
 LOAD_GRACE = 8                      # ... and for this many looks after none is (the next may not have started yet)
 KEY_EVERY = 5.0                     # seconds between counts of the real trains' operators for the key, in Live
-LOAD_ORDER = ("xml", "place", "others", "original", "possessions", "delays", "works", "weather",   # which loading
+LOAD_ORDER = ("xml", "place", "others", "original", "possessions", "delays", "works", "floods",    # which loading
               "live", "timetable", "network")     # the bar shows when several are under way (the rest are named
 #                                                   after it, LOAD_NAMES)
 LOAD_NAMES = {"xml": "the plan", "place": "the track diagram", "others": "other operators' trains",
               "original": "the page as drawn", "possessions": "Section 4", "delays": "the delays",
-              "works": "engineering works", "weather": "flood and weather warnings", "live": "Live trains",
+              "works": "engineering works", "floods": "flood warnings", "live": "Live trains",
               "timetable": "today's timetable",
               "network": "the network"}
 NET_STEPS = {"railway": ("Making the network and its trains", 3.0),      # the network's pieces as they load: the
@@ -157,6 +157,7 @@ class MapPage(QWidget):
                                                       "delays": self._delays_in,
                                                       "delays_drawn": self._delays_drawn_in,
                                                       "works": self._works_in, "layer": self._layer_in,
+                                                      "floods": self._floods_in,
                                                       "live_spots": self._live_spots_in, "late": self._late_in,
                                                       "national": self._national_in, "loading": self._xml_loading,
                                                       "live_page": self._live_page_in,
@@ -403,6 +404,7 @@ class MapPage(QWidget):
         self._layer_asked: Dict[str, int] = {}           # each layer's latest placing asked for (stale ones dropped)
         self._works: Any = None                          # National Rail's incidents shown (mapdata.works)
         self._works_find: Any = None                     # (placer, possessions.end_finder): names to TIPLOCs
+        self._floods = False                             # the flood warnings are shown
         self._net_seen: set = set()                      # the network's pieces seen loading since it was opened
         self._net_idle = 0                               # ... and looks since the last of them was done
         self._plans_got = 0                              # the last plans read asked for (_plans_req) that came in
@@ -3738,6 +3740,12 @@ class MapPage(QWidget):
             lambda _c=False: self._ask_works(True))
         if self._works is not None:
             m.addAction("Take the engineering works off").triggered.connect(self.clear_works)
+        floods = m.addAction("Show flood warnings near the railway")
+        floods.setToolTip("The Environment Agency's flood warnings in force in England, near stations and timing "
+                          "points")
+        floods.triggered.connect(lambda _c=False: self.show_floods())
+        if self._floods:
+            m.addAction("Take the flood warnings off").triggered.connect(self.clear_floods)
         late = m.addAction("Late running report")
         late.setToolTip("An Excel report of each place's late running, from the real times kept with Live trains on")
         late.triggered.connect(lambda _c=False: self.late_running())
@@ -3980,6 +3988,49 @@ class MapPage(QWidget):
         self._loading_end("works")
         if self.network is not None:
             self.network.extra.pop("works", None)
+            self.network._draw()
+        self.status.setText("")
+
+    def show_floods(self, opener: Optional[Callable] = None) -> None:
+        """The Environment Agency's flood warnings fetched in a helper thread (`opener`: the tests' stand-in for
+        the web), then those near the railway drawn as discs."""
+        self.show_network(True)
+        self._loading_set("floods", "Fetching the flood warnings")
+        self.status.setText("")
+
+        def work() -> None:
+            from rstools.mapdata import floods
+            try:
+                self.q.put(("floods", floods.fetch(opener), ""))
+            except floods.FloodError as exc:
+                self.q.put(("floods", None, str(exc)))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("floods", None, errorlog.describe(exc)))
+        workers.start(work)
+
+    def _floods_in(self, value, error: str) -> None:
+        if error or value is None:
+            self._loading_end("floods")
+            self.status.setText("The flood warnings could not be shown.")
+            QMessageBox.warning(self, TITLE, (error or "The flood warnings could not be read.").splitlines()[0])
+            return
+        found, centres = value
+        self._floods = True
+        self._loading_set("floods", "Placing the flood warnings")
+
+        def make(placer) -> Tuple[list, str]:
+            from rstools.mapdata import floods
+            got, unknown = floods.stretches(found, centres, placer)
+            return got, floods.summary(found, got, unknown)
+        self._place_layer("floods", make)
+
+    def clear_floods(self) -> None:
+        self._floods = False
+        self._layer_asked["floods"] = self._layer_asked.get("floods", 0) + 1
+        self._loading_end("floods")
+        if self.network is not None:
+            self.network.extra.pop("floods", None)
             self.network._draw()
         self.status.setText("")
 
