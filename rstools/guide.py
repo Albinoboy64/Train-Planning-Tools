@@ -1970,8 +1970,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "• Speed restrictions: Network Rail's temporary speed restrictions in force are drawn in red along the "
             "rails with their speed; hover one for its line, dates and reason (Show > Temporary speed "
             "restrictions). Network Rail sends them once a week, on Friday at 06:00, and only to those connected "
-            "then, so the last ones are kept on this PC and shown at once next time. Have Live trains on at that time "
-            "to get the new week's.",
+            "then. The project's own job on GitHub listens at that time every week and publishes what it hears, and "
+            "Live trains fetches that file when it starts, so the week's are shown whether or not this PC was on. "
+            "The last ones are kept on this PC and shown at once next time.",
             "• Punctuality: with Live trains on, right-click the network and choose Punctuality today for Network "
             "Rail's live figures "
             "in the panel: the share of trains reaching their destination on time today (PPM) for the country and "

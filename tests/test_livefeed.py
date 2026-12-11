@@ -636,6 +636,98 @@ def test_temporary_speed_restrictions_read_kept_and_placed(tmp_path):
     assert "Reason: Track" in [c for c, _k in card]
 
 
+def test_the_weekly_speed_restrictions_are_merged_newest_first(tmp_path):
+    """A route group's batch is taken from the weekly file only where it is newer than the one held; a file kept
+    by an older version ({route: rows}) still loads."""
+    from rstools.livefeed import tsr
+    held = tsr.Restrictions()
+    held.take(TSR, at=1000.0)
+    weekly = tsr.Restrictions()
+    weekly.take(TSR.replace(b'"SX/1"', b'"SX/9"'), at=2000.0)
+    weekly.take(TSR.replace(b'"routeGroup": "Sussex"', b'"routeGroup": "Kent"').replace(b'"Sussex"', b'"Kent"'),
+                at=500.0)
+    data = weekly.as_data()
+    assert sorted(held.merge(data)) == ["Kent", "Sussex"]
+    assert held.by_route["Sussex"][0].reference == "SX/9" and held.received["Sussex"] == 2000.0
+    assert held.merge(data) == []                                       # (nothing newer the second time)
+    older = tsr.Restrictions()
+    older.take(TSR, at=3000.0)
+    assert older.merge(data) == ["Kent"]                                # (its own Sussex is newer)
+    old_file = tmp_path / "tsr.json"
+    old_file.write_text(json.dumps({"Sussex": data["routes"]["Sussex"]}))
+    again = tsr.Restrictions()
+    again.load(str(old_file))
+    assert [r.reference for r in again.by_route["Sussex"]] == ["SX/9", ""]
+
+
+def test_the_weekly_file_is_fetched_from_a_web_address(monkeypatch):
+    """fetch_weekly reads the file from the project's own release (the web answered here by a stand-in), merges it,
+    and raises OSError when it is not there or too large; nothing of the planner's goes in the request."""
+    import io
+    import urllib.error
+    import urllib.request
+    from rstools import limits, updater
+    from rstools.livefeed import tsr
+    assert tsr.WEEKLY_URL == f"https://github.com/{updater.REPO}/releases/download/tsr-weekly/tsr.json"
+    weekly = tsr.Restrictions()
+    weekly.take(TSR, at=2000.0)
+    body = json.dumps(weekly.as_data()).encode()
+    asked = []
+
+    def answer(req, timeout=0):
+        asked.append(req)
+        if req.full_url.endswith("/missing.json"):
+            raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, io.BytesIO(b""))
+        return io.BytesIO(body)
+    monkeypatch.setattr(urllib.request, "urlopen", answer)
+    into = tsr.Restrictions()
+    assert tsr.fetch_weekly(into) == ["Sussex"] and len(into.by_route["Sussex"]) == 2
+    assert asked[0].full_url == tsr.WEEKLY_URL and not asked[0].has_header("Authorization")
+    with pytest.raises(OSError, match="HTTP 404"):
+        tsr.fetch_weekly(into, "https://example.invalid/missing.json")
+    monkeypatch.setattr(limits, "get", lambda name: 10)
+    with pytest.raises(OSError, match="larger than the File limits"):
+        tsr.fetch_weekly(tsr.Restrictions())
+
+
+def test_the_weekly_job_collects_the_batches_and_writes_them(tmp_path, monkeypatch):
+    """packaging/tsr_weekly.py listens to the TSR topic alone, stops once the batches have stopped, and writes them;
+    with no batch it writes nothing; with no account it refuses."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("tsr_weekly", os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "packaging", "tsr_weekly.py"))
+    job = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(job)
+    out = tmp_path / "tsr.json"
+    monkeypatch.delenv("NR_FEED_USERNAME", raising=False)
+    assert job.main(["--out", str(out)]) == 2
+    monkeypatch.setenv("NR_FEED_USERNAME", "me@example.com")
+    monkeypatch.setenv("NR_FEED_PASSWORD", "right")
+    feed = FakeFeed(frames=[("TSR_ALL_ROUTE", TSR), ("TD_ALL_SIG_AREA", TD)])
+    try:
+        from rstools.livefeed import tsr
+        start = time.time()
+        got = tsr.collect("me@example.com", "right", start + 30, quiet=0.5, host="127.0.0.1", port=feed.port,
+                          tick=0.05)
+        assert time.time() - start < 10 and list(got.by_route) == ["Sussex"]
+        assert feed.subscribed == ["/topic/TSR_ALL_ROUTE"]
+        assert job.main(["--out", str(out), "--host", "127.0.0.1", "--port", str(feed.port), "--quiet", "0.5",
+                         "--until", "23:59"]) == 0
+        data = json.loads(out.read_text())
+        assert list(data["routes"]) == ["Sussex"] and data["received"]["Sussex"] > 0
+    finally:
+        feed.close()
+    quiet = FakeFeed()
+    try:
+        out.unlink()
+        start = time.time()
+        got = tsr.collect("me@example.com", "right", start + 1.0, quiet=0.5, host="127.0.0.1", port=quiet.port,
+                          tick=0.05)
+        assert got.by_route == {} and time.time() - start < 5
+    finally:
+        quiet.close()
+
+
 RTPPM = json.dumps({"RTPPMDataMsgV1": {"RTPPMData": {
     "snapshotTStamp": "1765100000000",
     "NationalPage": {"NationalPPM": {"Total": "12000", "OnTime": "10800", "Late": "1000", "CancelVeryLate": "200",

@@ -58,6 +58,7 @@ class LiveFeed(QObject):
         self._halt = threading.Event()                   # stops the timetable's download when Live goes off
         from rstools.livefeed.tsr import Restrictions
         self.tsr = Restrictions()                        # temporary speed restrictions (kept on this PC)
+        self._weekly_at = 0.0                            # when the week's file was last looked for (monotonic)
         self.ppm: Any = None                             # the last punctuality snapshot (rstools.livefeed.rtppm)
         self.smooth = False                              # trains moved smoothly between reports (Show), or shown
         #                                                  only where each was last reported
@@ -121,10 +122,22 @@ class LiveFeed(QObject):
         workers.start(lambda: self._timetable(email, password, live, day, halt))
         import os
 
-        from rstools.livefeed import download
+        from rstools.livefeed import download, tsr
         self.tsr.load(os.path.join(download.store_dir(), "tsr.json"))
         if self.tsr.by_route:
             self.restrictionsChanged.emit()
+        if time.monotonic() - self._weekly_at >= tsr.WEEKLY_EVERY or not self._weekly_at:
+            self._weekly_at = time.monotonic()           # (the week's file from GitHub, heard at 06:00 on Friday
+            restrictions = self.tsr                      # whether or not this PC was on: looked for once a while)
+
+            def weekly() -> None:
+                try:
+                    if tsr.fetch_weekly(restrictions):
+                        self.q.put(("tsr", live))
+                except OSError as exc:
+                    from rstools import errorlog
+                    errorlog.note_once("Live could not fetch the week's speed restrictions", exc)
+            workers.start(weekly)
         self.client = stomp.Client(email, password, stomp.topics_for(True, True, ["VSTP_ALL", "TSR_ALL_ROUTE",
                                                                                  "RTPPM_ALL"]),
                                    lambda topic, body: self._message(topic, body, live),

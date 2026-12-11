@@ -1,0 +1,59 @@
+name: Weekly speed restrictions
+
+# Network Rail sends the week's temporary speed restrictions once, at 06:00 UTC on Friday, only to clients connected
+# then. This job listens from before then (GitHub may start a scheduled job late) until the batches stop, and puts
+# them on the tsr-weekly release as tsr.json, which Live fetches (rstools.livefeed.tsr.fetch_weekly), so planners
+# have them whether or not their PC was on. The release is a pre-release never marked latest, so the updater never
+# takes it. The account is the repository's secrets NR_FEED_USERNAME and NR_FEED_PASSWORD (Network Rail's open
+# data feeds); with none set the job does nothing. A week with no batch keeps the last file.
+
+on:
+  schedule:
+    - cron: "5 5 * * 5"      # Fridays, 05:05 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsr-weekly
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    timeout-minutes: 180
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write          # (the tsr-weekly release only)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14.11"
+      - name: Listen for Network Rail's weekly speed restrictions
+        env:
+          NR_FEED_USERNAME: ${{ secrets.NR_FEED_USERNAME }}
+          NR_FEED_PASSWORD: ${{ secrets.NR_FEED_PASSWORD }}
+        run: |
+          if [ -z "$NR_FEED_USERNAME" ] || [ -z "$NR_FEED_PASSWORD" ]; then
+            echo "The NR_FEED_USERNAME and NR_FEED_PASSWORD secrets are not set: nothing to do."
+            exit 0
+          fi
+          python packaging/tsr_weekly.py --out "$RUNNER_TEMP/tsr.json" --until 07:50
+      - name: Publish them on the tsr-weekly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ ! -f "$RUNNER_TEMP/tsr.json" ]; then
+            echo "No speed restrictions this week: last week's file is kept."
+            exit 0
+          fi
+          if ! gh release view tsr-weekly --repo "$REPO" > /dev/null 2>&1; then
+            gh release create tsr-weekly --repo "$REPO" --prerelease --latest=false --target main \
+              --title "Weekly speed restrictions" \
+              --notes "Network Rail's temporary speed restrictions, collected each Friday at 06:00 UTC for Live (contains Network Rail data, used under its data feeds licence). Not a release of the app."
+          fi
+          gh release upload tsr-weekly "$RUNNER_TEMP/tsr.json" --repo "$REPO" --clobber

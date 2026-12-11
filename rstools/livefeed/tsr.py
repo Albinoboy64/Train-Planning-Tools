@@ -113,31 +113,37 @@ def parse(body: bytes) -> Tuple[str, List[Restriction]]:
 
 
 class Restrictions:
-    """The restrictions heard of, by route group (each new batch replaces its group's), safe to read from another
-    thread."""
+    """The restrictions heard of, by route group (each new batch replaces its group's, with when it came), safe to
+    read from another thread."""
 
     def __init__(self) -> None:
         self.by_route: Dict[str, List[Restriction]] = {}
+        self.received: Dict[str, float] = {}             # when each route group's batch came (seconds since 1970)
         self._lock = threading.Lock()
 
-    def take(self, body: bytes) -> int:
+    def take(self, body: bytes, at: Optional[float] = None) -> int:
         route, rows = parse(body)
         if not rows:
             return 0
         with self._lock:
-            self.by_route[route or rows[0].route] = rows
+            key = route or rows[0].route
+            self.by_route[key] = rows
+            self.received[key] = time.time() if at is None else at
         return len(rows)
 
     def now(self, at: Optional[float] = None) -> List[Restriction]:
         with self._lock:
             return [r for rows in self.by_route.values() for r in rows if r.in_force(at)]
 
+    def as_data(self) -> dict:
+        with self._lock:
+            return {"routes": {route: [vars(r) for r in rows] for route, rows in self.by_route.items()},
+                    "received": dict(self.received)}
+
     def save(self, path: str) -> None:
         """Kept on this PC (Network Rail publishes them weekly, so the last batches are shown at once next time)."""
         from rstools.fsutil import write_json
-        with self._lock:
-            data = {route: [vars(r) for r in rows] for route, rows in self.by_route.items()}
-        write_json(path, data)
+        write_json(path, self.as_data())
 
     def load(self, path: str) -> None:
         try:
@@ -145,15 +151,93 @@ class Restrictions:
             data = read_json(path, "SETTINGS_MAX_BYTES", "speed restrictions file")
         except (OSError, ValueError):
             return
-        got: Dict[str, List[Restriction]] = {}
-        for route, rows in (data.items() if isinstance(data, dict) else ()):
-            try:
-                got[str(route)] = [Restriction(**r) for r in rows if isinstance(r, dict)]
-            except TypeError:
+        self.merge(data, keep_own=True)
+
+    def merge(self, data, keep_own: bool = False) -> List[str]:
+        """Route groups from saved data (a file of this app's, or the weekly file: as_data's form, or the older
+        {route: rows}): each taken where it is newer than the one held (`keep_own`: only where none is held).
+        Returns the route groups taken."""
+        if not isinstance(data, dict):
+            return []
+        got_routes, got_when = data.get("routes"), data.get("received")
+        routes: dict = got_routes if isinstance(got_routes, dict) else data
+        when: dict = got_when if isinstance(got_when, dict) else {}
+        got: Dict[str, Tuple[List[Restriction], float]] = {}
+        for route, rows in routes.items():
+            if not isinstance(rows, list) or route in ("routes", "received"):
                 continue
+            try:
+                kept = [Restriction(**r) for r in rows if isinstance(r, dict)]
+                at = float(when.get(route, 0.0) or 0.0)
+            except (TypeError, ValueError):
+                continue
+            got[str(route)] = (kept, at)
+        taken: List[str] = []
         with self._lock:
-            for route, rows in got.items():
-                self.by_route.setdefault(route, rows)
+            for route, (rows, at) in got.items():
+                held = route in self.by_route
+                if (keep_own and held) or (held and at <= self.received.get(route, 0.0)):
+                    continue
+                self.by_route[route], self.received[route] = rows, at
+                taken.append(route)
+        return taken
+
+
+WEEKLY_URL = "https://github.com/Albinoboy64/Train-Planning-Tools/releases/download/tsr-weekly/tsr.json"
+WEEKLY_EVERY = 6 * 3600             # seconds: the weekly file is looked for again after this
+
+
+def fetch_weekly(into: Restrictions, url: str = WEEKLY_URL, limit: str = "SETTINGS_MAX_BYTES") -> List[str]:
+    """The week's restrictions as the project's GitHub job heard them at 06:00 on Friday (the tsr-weekly release's
+    file, made by packaging/tsr_weekly.py), merged into `into`: the route groups taken (newer than those held).
+    Raises OSError when it cannot be fetched. Nothing of the planner's is sent: a plain request for a public file."""
+    import urllib.error
+    import urllib.request              # (web code, loaded only when Live looks for the weekly file)
+    from rstools import limits
+    most = limits.get(limit)
+    req = urllib.request.Request(url, headers={"User-Agent": "TrainPlanningTools-live"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = resp.read(most + 1)
+    except urllib.error.HTTPError as exc:
+        code = exc.code
+        exc.close()
+        raise OSError(f"the weekly speed restrictions could not be fetched (HTTP {code})") from None
+    except (urllib.error.URLError, ValueError) as exc:
+        raise OSError(f"the weekly speed restrictions could not be fetched ({exc})") from None
+    if len(body) > most:
+        raise OSError("the weekly speed restrictions file is larger than the File limits allow")
+    try:
+        data = json.loads(body.decode("utf-8"))
+    except ValueError:
+        raise OSError("the weekly speed restrictions file could not be read") from None
+    return into.merge(data)
+
+
+def collect(login: str, passcode: str, until: float, quiet: float = 900.0, host: str = "", port: int = 0,
+            tls: bool = False, tick: float = 5.0, say: Callable[[str], None] = lambda s: None) -> Restrictions:
+    """Listen to the TSR topic alone until `until` (seconds since 1970), or until `quiet` seconds have passed with
+    no new batch once one has come; the batches heard. Used by the weekly GitHub job (packaging/tsr_weekly.py), so
+    the app has them even when no PC was connected at 06:00 on Friday."""
+    from rstools.livefeed import stomp
+    got = Restrictions()
+    last = [0.0]
+
+    def heard(topic: str, body: bytes) -> None:
+        if topic == "TSR_ALL_ROUTE" and got.take(body):
+            last[0] = time.time()
+            say(f"batch received: {', '.join(sorted(got.by_route))}")
+    client = stomp.Client(login, passcode, ["TSR_ALL_ROUTE"], heard, say, host=host, port=port, tls=tls)
+    client.start()
+    try:
+        while True:
+            now = time.time()
+            if now >= until or (last[0] and now - last[0] >= quiet):
+                break
+            time.sleep(min(tick, max(0.05, until - now)))
+    finally:
+        client.stop()
+    return got
 
 
 @dataclass

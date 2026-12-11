@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(ROOT, "packaging"))
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "build-windows.yml")
 CODEQL = os.path.join(ROOT, ".github", "workflows", "codeql.yml")
 LOWEST = os.path.join(ROOT, ".github", "workflows", "lowest.yml")
+TSR_WEEKLY = os.path.join(ROOT, ".github", "workflows", "tsr-weekly.yml")
 
 
 def _read(*parts):
@@ -57,7 +58,7 @@ def _step(job, name_start):
 # --------------------------------------------------------------------------- the workflow text
 def test_every_action_is_pinned_to_a_commit():
     """MED-24: every `uses:` names a full commit SHA, with the version it is in a comment (Dependabot keeps both)."""
-    for path in (WORKFLOW, CODEQL, LOWEST):
+    for path in (WORKFLOW, CODEQL, LOWEST, TSR_WEEKLY):
         with open(path, encoding="utf-8") as fh:
             uses = re.findall(r"uses:\s*(\S+)(.*)$", fh.read(), re.M)
         assert uses, path
@@ -66,6 +67,21 @@ def test_every_action_is_pinned_to_a_commit():
                 continue
             assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", ref), (path, ref)
             assert re.fullmatch(r"\s+# v\d+(\.\d+)*", rest), (path, ref, rest)
+
+
+def test_the_weekly_speed_restrictions_job_never_makes_a_release_of_the_app():
+    """tsr-weekly.yml runs on Fridays before 06:00 UTC, takes the account only from the repository's secrets (in the
+    environment, never on a command line), and publishes on the tsr-weekly pre-release, never marked latest, so the
+    updater (releases/latest) never takes it; it may write the repository's releases, nothing more."""
+    text = _read(".github", "workflows", "tsr-weekly.yml")
+    m = re.search(r'- cron: "(\d+) (\d+) \* \* 5"', text)
+    assert m and int(m.group(2)) * 60 + int(m.group(1)) < 6 * 60 - 30
+    assert "NR_FEED_PASSWORD: ${{ secrets.NR_FEED_PASSWORD }}" in text
+    for line in (ln for ln in text.splitlines() if "secrets." in ln):    # (only ever set as the step's environment)
+        assert re.fullmatch(r"\s+NR_FEED_\w+: \$\{\{ secrets\.NR_FEED_\w+ \}\}", line), line
+    assert "--prerelease --latest=false" in text and "gh release upload tsr-weekly" in text
+    assert "permissions:\n  contents: read" in text and "contents: write" in text
+    assert "persist-credentials: false" in text
 
 
 def test_windows_steps_stop_at_a_failing_command():

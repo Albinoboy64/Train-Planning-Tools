@@ -1078,7 +1078,7 @@ def test_speed_restrictions_none_received_says_when_they_come(page, qtbot):
     try:
         page._live_restrictions()
         assert page.status.text().startswith("Speed restrictions: none received yet. Network Rail sends them once "
-                                             "a week, on Friday at 06:00")
+                                             "a week, on Friday at 06:00; Live fetches the week's when it starts")
     finally:
         page.feed = None
 

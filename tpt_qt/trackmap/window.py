@@ -2031,7 +2031,7 @@ class MapPage(QWidget):
         net._draw()
         if not feed.tsr.by_route:
             self.status.setText("Speed restrictions: none received yet. Network Rail sends them once a week, on "
-                                "Friday at 06:00, only to those connected then; they are kept on this PC after that.")
+                                "Friday at 06:00; Live fetches the week's when it starts, and keeps them on this PC.")
             return
         text = f"Speed restrictions: {plural(len(net.restrictions), 'restriction')} in force on the map"
         self.status.setText(text + (f" ({lost} could not be placed)." if lost else ".") +
