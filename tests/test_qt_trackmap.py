@@ -1068,6 +1068,41 @@ def test_section4_possessions_for_today_without_a_plan(page, qtbot, monkeypatch)
     page.show_ticks["possessions"].setChecked(False)
 
 
+def test_delays_from_network_rails_files_on_the_network(page, qtbot, tmp_path):
+    """Maps > Show delays from Network Rail's delay files... reads the file in a helper thread and colours the
+    network's stretches; hovering one shows its card; Maps > Delays shown picks the hours and operator, and takes
+    them off."""
+    import test_delays as td
+    from PySide6.QtWidgets import QMenu
+    page.show_delays([td.write(tmp_path / "p01.csv")])
+    qtbot.waitUntil(lambda: page.status.text().startswith(("Delays from", "The delays could not")), timeout=60000)
+    assert page.status.text().startswith("Delays from 01/04/2025 to 03/04/2025: 24 minutes in the file; 2 stretches")
+    net = page.network
+    worst = net.extra["delays"][-1]
+    a, b = worst.way[0], worst.way[-1]
+    k = 4.0
+    mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    net.map.set_view(k, net.map.width() / 2 - mid[0] * k, net.map.height() / 2 - mid[1] * k)
+    net._draw()
+    x, y = net.map.to_screen(min(worst.way, key=lambda p: (p[0] - mid[0]) ** 2 + (p[1] - mid[1]) ** 2))
+    what = net.what_at(x, y)
+    assert what is not None and what[0] == "stretch" and what[1].key == "delay"
+    net._hovered(x, y)
+    assert net.card.isVisible() and net.card.rows[0][0].startswith("Delays: ")
+    menu = QMenu()
+    page._delays_menu(menu)
+    names = [act.text() for act in menu.actions()]
+    assert names[:4] == ["All day", "Morning peak (07:00 to 10:00)", "Evening peak (16:00 to 19:00)",
+                         "Night (22:00 to 06:00)"]
+    assert "Operator ET: 19 minutes" in names and "Take the delays off" in names
+    next(act for act in menu.actions() if act.text() == "Operator HU: 5 minutes").trigger()
+    qtbot.waitUntil(lambda: "operator HU" in page.status.text(), timeout=30000)
+    assert len(net.extra["delays"]) == 1
+    page.clear_delays()
+    assert "delays" not in net.extra and page._delays is None
+    page.network_button.setChecked(False)
+
+
 def test_speed_restrictions_none_received_says_when_they_come(page, qtbot):
     """Show > Temporary speed restrictions with none received yet says Network Rail sends them on Friday morning,
     not '0 restrictions'."""

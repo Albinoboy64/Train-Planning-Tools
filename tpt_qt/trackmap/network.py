@@ -135,6 +135,8 @@ class NetworkView(QWidget):
         self._speeds_zoomed = False                      # ... drawn round the view (zoomed in), not all of them
         self._speeds_coarse: Tuple[Any, list] = (None, [])    # ... every one zoomed out, for the choice made
         self.bands: list = []                            # Section 4 possessions (rstools.mapdata.possessions)
+        self.extra: Dict[str, list] = {}                 # other data's layers by name: delays, engineering works,
+        #                                                  flood and weather warnings (rstools.mapdata.stretches)
         self.breaches: list = []                         # TPR breaches: (TIPLOC, how many, what) (tprcheck.on_map)
         self.day = 0                                     # the day shown (0 = Monday), for the possessions
         self.live: list = []                             # real trains now (rstools.livefeed.onmap.LiveSpot): Live
@@ -861,6 +863,18 @@ class NetworkView(QWidget):
                 colour = shade.get(state, _mix(_rgb(style.POSSESSION_ON), back, 0.75))
                 polys.append(([to(p) for p in band.path], (9.0 if state != "off" else 7.0) if wide else
                               (4.0 if state != "off" else 3.0), colour))
+        extra_dots: list = []
+        for items in self.extra.values():                # other data's layers: a colour and width for each level
+            for st in items:
+                way = [to(p) for p in st.way]
+                if not any(seen(x, y, 200) for x, y in way):
+                    continue
+                colour = _rgb(st.colour)
+                if len(way) == 1:
+                    extra_dots.append((way[0][0], way[0][1], 4.0 + st.level, colour, back))
+                else:
+                    polys.append((way, (3.0 + 1.5 * st.level) if k >= NAMES_FROM else (2.0 + 0.6 * st.level),
+                                  colour))
         tsr_words: list = []
         if self.restrictions:                            # temporary speed restrictions: red along the rails
             tsr_red = _rgb(style.POSSESSION_CLASH)
@@ -888,7 +902,7 @@ class NetworkView(QWidget):
             way = [to(p) for p in model.route_way(net, self.route_shown)]
             if len(way) > 1:
                 polys.append((way, 6.0, _mix(_rgb(style.PICKED), back, 0.35)))
-        dots: list = []
+        dots: list = list(extra_dots)
         words: list = list(tsr_words)
         if self.detail and k >= model.POINTS_FROM and not model.detail_made(net):
             self._make_detail()                          # (sorted in a helper thread the first time: drawn then)
@@ -1419,6 +1433,15 @@ class NetworkView(QWidget):
             sig = signal_at(self.signalling, here, self._reach(8))
             if sig is not None:
                 return "livesignal", sig
+        if self.extra:
+            reach = self._reach(6)
+            for items in self.extra.values():
+                for st in reversed(items):               # (the worst, drawn last, found first)
+                    if len(st.way) == 1:
+                        if math.hypot(st.way[0][0] - here[0], st.way[0][1] - here[1]) <= reach + self._reach(4):
+                            return "stretch", st
+                    elif any(_to_segment(here, a, b) <= reach for a, b in zip(st.way, st.way[1:])):
+                        return "stretch", st
         if self.restrictions:
             reach = self._reach(6)
             for item in self.restrictions:
@@ -1438,6 +1461,11 @@ class NetworkView(QWidget):
         from rstools.trackmap.engine import clock
         self._pointer = (x, y)
         what = self.what_at(x, y)
+        if what is not None and what[0] == "stretch":
+            st: Any = what[1]
+            self.container.setCursor(Qt.CursorShape.ArrowCursor)
+            self.card.show_at(("stretch", st.key, id(st)), st.card, x, y, self.colours)
+            return
         if what is not None and what[0] == "tsr":
             from rstools.livefeed.tsr import card as tsr_card
             item: Any = what[1]

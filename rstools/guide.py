@@ -1827,6 +1827,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "amber while in force now (no trains are checked against them); a section whose ends are not found "
             "on the railway is counted in the status line. Network Rail publishes no live possession feed, so "
             "these are Section 4's planned possessions, not those actually taken.",
+            "• Delays: Maps > Show delays from Network Rail's delay files... reads Network Rail's historic delay "
+            "attribution files (CSV, or a zip of them: 'Historic Delay Attribution' on the Rail Data Marketplace, "
+            "one file for each railway period) and colours each stretch of the network by its delay minutes, pale "
+            "yellow to deep red, the worst on top. Cancellations are left out. Hover a stretch for its minutes, its "
+            "worst hour and the main causes; Maps > Delays shown counts only a peak or the night, or one operator's "
+            "trains (by the code the file gives), and takes them off. Only the totals are kept, on this PC.",
             "• Every route: the network has every station of Great Britain (one no train of the plan calls at shows "
             "once zoomed in). Once Live trains has fetched Network Rail's timetable for the day (it is kept on this "
             "PC), every route's stretches are coloured by their trains in the busiest hour, all operators (Show > "

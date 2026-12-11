@@ -39,10 +39,12 @@ EDGE = 200                          # what lies this many pixels off the screen 
 LOAD_LOOK_MS = 150                  # how often the network's pieces still loading are looked at (only while any is)
 LOAD_GRACE = 8                      # ... and for this many looks after none is (the next may not have started yet)
 KEY_EVERY = 5.0                     # seconds between counts of the real trains' operators for the key, in Live
-LOAD_ORDER = ("xml", "place", "others", "original", "possessions", "live", "timetable",   # which loading the bar
-              "network")            # shows when several are under way (the rest are named after it, LOAD_NAMES)
+LOAD_ORDER = ("xml", "place", "others", "original", "possessions", "delays", "works", "weather",   # which loading
+              "live", "timetable", "network")     # the bar shows when several are under way (the rest are named
+#                                                   after it, LOAD_NAMES)
 LOAD_NAMES = {"xml": "the plan", "place": "the track diagram", "others": "other operators' trains",
-              "original": "the page as drawn", "possessions": "Section 4", "live": "Live trains",
+              "original": "the page as drawn", "possessions": "Section 4", "delays": "the delays",
+              "works": "engineering works", "weather": "flood and weather warnings", "live": "Live trains",
               "timetable": "today's timetable",
               "network": "the network"}
 NET_STEPS = {"railway": ("Making the network and its trains", 3.0),      # the network's pieces as they load: the
@@ -152,6 +154,8 @@ class MapPage(QWidget):
                                                       "plans": self._plans_in, "table_a": self._table_a_in,
                                                       "backdrop": self._backdrop_in,
                                                       "possessions": self._possessions_in, "tpr": self._tpr_in,
+                                                      "delays": self._delays_in,
+                                                      "delays_drawn": self._delays_drawn_in,
                                                       "live_spots": self._live_spots_in, "late": self._late_in,
                                                       "national": self._national_in, "loading": self._xml_loading,
                                                       "live_page": self._live_page_in,
@@ -389,6 +393,11 @@ class MapPage(QWidget):
                                                   "they were.")       # the upkeep jobs' progress and Stop
         self.loading = LoadingBar(self)                  # what is still being got ready, and how far it has got
         self._loads: Dict[str, Tuple[str, Optional[float]]] = {}    # each piece loading: (its words, share done)
+        self._delays: Any = None                         # Network Rail's delay files read (mapdata.delays.Delays)
+        self._delay_hours: str = "day"                   # ... the hours and operators shown (Maps > Delays shown)
+        self._delay_ops: Optional[tuple] = None
+        self._delays_asked = 0
+        self._placer: Any = None                         # (network, mapdata.stretches.Placer): ways found once
         self._net_seen: set = set()                      # the network's pieces seen loading since it was opened
         self._net_idle = 0                               # ... and looks since the last of them was done
         self._plans_got = 0                              # the last plans read asked for (_plans_req) that came in
@@ -2271,7 +2280,7 @@ class MapPage(QWidget):
         menu = QMenu(self)
         if what is not None and what[0] == "mark":     # (a mark is at a place: that place's menu)
             what = ("place", what[1].tip)
-        if what is not None and what[0] == "livesignal":     # (a learned signal: the whole network's menu)
+        if what is not None and what[0] in ("livesignal", "stretch", "tsr"):    # (the whole network's menu)
             what = None
         if what is not None and what[0] == "live":
             tr = what[1].train
@@ -3710,6 +3719,12 @@ class MapPage(QWidget):
         tpr.setToolTip("Mark on the network where trains break the Timetable Planning Rules' headways or run faster "
                        "than BPLAN's running times")
         tpr.triggered.connect(self._ask_tpr)
+        delays = m.addAction("Show delays from Network Rail's delay files...")
+        delays.setToolTip("Colour the network by delay minutes from Network Rail's historic delay attribution files "
+                          "(CSV or zip, from the Rail Data Marketplace)")
+        delays.triggered.connect(self._ask_delays)
+        if self._delays is not None:
+            self._delays_menu(m.addMenu("Delays shown"))
         late = m.addAction("Late running report")
         late.setToolTip("An Excel report of each place's late running, from the real times kept with Live trains on")
         late.triggered.connect(lambda _c=False: self.late_running())
@@ -3730,6 +3745,128 @@ class MapPage(QWidget):
         trim.addAction("Trim to the pages this XML's trains use...").triggered.connect(self._ask_trim)
         if trimmed_maps():
             trim.addAction("Include all pages again").triggered.connect(self._untrim)
+
+    # ------------------------------------------------------------------------------------------- delays
+    def _ask_delays(self) -> None:
+        paths, _f = QFileDialog.getOpenFileNames(self, "Choose Network Rail's delay files", "",
+                                                 "Delay files (*.csv *.zip);;All files (*.*)")
+        if paths:
+            self.show_delays([os.path.normpath(p) for p in paths])
+
+    def show_delays(self, paths: Sequence[str]) -> None:
+        """Network Rail's delay attribution files read in a helper thread (only totals are kept), then drawn on
+        the network: every operator, all day, until another choice is made (Maps > Delays shown)."""
+        self.show_network(True)
+        self._loading_set("delays", "Reading the delay file")
+        self.status.setText("")
+
+        def work() -> None:
+            from rstools.fsutil import UnsafeFileError
+            from rstools.mapdata import delays
+            try:
+                self.q.put(("delays", delays.read(paths), ""))
+            except (delays.DelayFileError, UnsafeFileError) as exc:
+                self.q.put(("delays", None, str(exc)))
+            except (OSError, UnicodeError, ValueError) as exc:
+                self.q.put(("delays", None, f"The delay file could not be read: {exc}"))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("delays", None, errorlog.describe(exc)))
+        workers.start(work)
+
+    def _delays_in(self, found, error: str) -> None:
+        self._loading_end("delays")
+        if error or found is None:
+            self.status.setText("The delays could not be shown.")
+            QMessageBox.warning(self, TITLE, (error or "The delay file could not be read.").splitlines()[0])
+            return
+        if not found.sections:
+            self.status.setText("The delay file holds no delays (only cancellations, or no rows).")
+            return
+        self._delays, self._delay_hours, self._delay_ops = found, "day", None
+        self._draw_delays()
+
+    def _delays_menu(self, menu: QMenu) -> None:
+        """Maps > Delays shown: the hours and operators counted, and taking them off."""
+        from rstools.mapdata.delays import HOUR_NAMES
+        found = self._delays
+        if found is None:
+            return
+        for key, name in HOUR_NAMES.items():
+            act = menu.addAction(name)
+            act.setCheckable(True)
+            act.setChecked(self._delay_hours == key)
+            act.triggered.connect(lambda _c=False, k=key: self._delay_choice(hours=k))
+        menu.addSeparator()
+        every = menu.addAction("Every operator")
+        every.setCheckable(True)
+        every.setChecked(self._delay_ops is None)
+        every.triggered.connect(lambda _c=False: self._delay_choice(ops=()))
+        from rstools.naming import plural
+        from rstools.mapdata.delays import most
+        for code, mins in most(found.operators, 15):
+            act = menu.addAction(f"Operator {code or '(not given)'}: {plural(round(mins), 'minute')}")
+            act.setCheckable(True)
+            act.setChecked(self._delay_ops == (code,))
+            act.triggered.connect(lambda _c=False, c=code: self._delay_choice(ops=(c,)))
+        menu.addSeparator()
+        menu.addAction("Take the delays off").triggered.connect(self.clear_delays)
+
+    def _delay_choice(self, hours: Optional[str] = None, ops: Optional[tuple] = None) -> None:
+        if hours is not None:
+            self._delay_hours = hours
+        if ops is not None:
+            self._delay_ops = tuple(ops) or None
+        self._draw_delays()
+
+    def clear_delays(self) -> None:
+        self._delays = None
+        if self.network is not None:
+            self.network.extra.pop("delays", None)
+            self.network._draw()
+        self.status.setText("")
+
+    def _draw_delays(self) -> None:
+        """The delays chosen placed along the rails in a helper thread (each way found once), then drawn."""
+        net, found = self.network, self._delays
+        if net is None or found is None:
+            return
+        from rstools.mapdata import delays
+        hours, ops = delays.HOURS[self._delay_hours], self._delay_ops
+        self._loading_set("delays", "Placing the delays on the network")
+        asked = self._delays_asked = self._delays_asked + 1
+
+        def place() -> None:
+            from rstools.mapdata.stretches import Placer
+            try:
+                plan_net = net.net
+                if self._placer is None or self._placer[0] is not plan_net:
+                    self._placer = (plan_net, Placer(plan_net))
+                got, lost = delays.stretches(found, self._placer[1], hours, ops)
+                self.q.put(("delays_drawn", (asked, found, got, lost), ""))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("delays_drawn", None, errorlog.describe(exc)))
+        net.when_made(lambda: workers.start(place))
+
+    def _delays_drawn_in(self, value, error: str) -> None:
+        if value is None or error:
+            self._loading_end("delays")
+            self.status.setText("The delays could not be placed: " + (error.splitlines() or ["failed"])[0])
+            return
+        asked, found, got, lost = value
+        if asked != self._delays_asked or found is not self._delays:
+            return                                       # (another choice since: its own placing follows)
+        self._loading_end("delays")
+        net = self.network
+        if net is None:
+            return
+        from rstools.mapdata.delays import HOUR_NAMES, summary
+        net.extra["delays"] = got
+        net._draw()
+        which = HOUR_NAMES[self._delay_hours].lower() if self._delay_hours != "day" else "all day"
+        ops = f", operator {', '.join(self._delay_ops)}" if self._delay_ops else ""
+        self.status.setText(summary(found, got, lost) + f" Shown: {which}{ops} (Maps > Delays shown).")
 
     def _ask_tpr(self) -> None:
         xml = self.xml.text().strip()
