@@ -107,7 +107,7 @@ def _date(text: str) -> str:
         return ""
     months = "jan feb mar apr may jun jul aug sep oct nov dec".split()
     mon = m.group(2)
-    mm = months.index(mon.lower()) + 1 if mon.lower() in months else int(mon) if mon.isdigit() else 0
+    mm = months.index(mon.lower()) + 1 if mon.lower() in months else int(mon) if mon.isdecimal() else 0
     year = int(m.group(3)) + (2000 if len(m.group(3)) == 2 else 0)
     return f"{year:04d}-{mm:02d}-{int(m.group(1)):02d}" if 1 <= mm <= 12 else ""
 

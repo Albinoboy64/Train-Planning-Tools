@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.40** - Data updates
+* **Help > Data updates**: Network Rail's reference lists are kept up to date on each PC, without waiting for a new version of the app. Location codes (CORPUS) and train describer berths (SMART) are fetched with your Network Rail open data account. Train service codes are taken from the newest TSC file in your Downloads folder: the Rail Data Marketplace lets its files be downloaded only from its website, and *Train service codes on the Marketplace* opens the page.
+* About once a day at start-up the app checks for newer lists (Settings > Updates can turn this off). A newer list is mentioned at the top of the window and marked on the Help menu. *Update* reads each one before putting it in place, then lists what changed: locations, berths or codes added, removed or changed. A list that cannot be read is left as it was.
+* The capacity report's station codes (for GTR's loadings) are made again from the newer CORPUS, as the built-in list is made. Live uses the new lists the next time it is switched on.
+
 **4.35.39** - Map text that stays put when the map stops
 * **Track diagram pages**: the page's own names no longer grow and shrink while zooming and then jump back to their reading size when the zoom stops. Each name stays at its place, taking the size it will settle at as the zoom goes.
 * **Train labels**: a label keeps its spot beside its train while that spot is clear, so labels no longer hop to the other side of a train after a zoom, a pan or as the time plays. A label's box, words and leader line stay with the train while zooming.

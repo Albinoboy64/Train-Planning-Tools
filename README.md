@@ -218,6 +218,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.50** - Delays, engineering works and flood warnings on the network, and the week's speed restrictions without a PC on
+* **Speed restrictions**: Network Rail sends them once a week, on Friday at 06:00, only to those connected then. A GitHub job of the project's own now listens each Friday and keeps the week's batch, and Live fetches it when it starts, so no PC needs to be on at 06:00. The job uses the project's own Network Rail account, added to the repository by the owner.
+* **Delays**: *Maps > Show delays from Network Rail's delay files...* reads Network Rail's historic delay attribution files (CSV, or a zip of them, from the Rail Data Marketplace) and colours each stretch of the network by its delay minutes, pale yellow to deep red. Cancellations are left out. Hover a stretch for its minutes, worst hour and main causes. *Maps > Delays shown* counts only a peak or the night, or one operator's trains.
+* **Engineering works and disruption**: *Maps > Show engineering works and disruption* fetches National Rail's incidents for the next week with your own Rail Data Marketplace key (Knowledgebase Incidents; add its address and key in *Settings > Live data*), or reads a copy saved from the Marketplace. Each "between X and Y" is drawn along the rails in purple, deeper while the works are on.
+* **Flood warnings**: *Maps > Show flood warnings near the railway* draws the Environment Agency's flood warnings in force in England within 3 km of a station or timing point, as blue discs by severity. No account is needed.
+
 **4.35.49** - Quieter zoomed-out network, possessions in Live, and speed restrictions explained
 * **Station names**: the plan's stations are now named from the same zoom as every other station, rather than GTR's busiest at every zoom.
 * **Live signals**: on the network, the red and green signals now show only once zoomed in as far as the points and crossings. On a track diagram page they show once zoomed in, as the plan's signals do. Occupied track circuits still show at any zoom.
@@ -272,11 +278,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Berths and timetables**: whether a train is drawn at its berth's signal or where its timetable puts it is now decided once for each berth it enters. Before, it was decided afresh several times a second, so a train waiting at a signal flicked between the two, often kilometres apart.
 * **Lateness**: when a train's lateness changes, it slows down or hurries for a minute or two instead of jumping back or forward by a minute's running. A train running between two signals slows as it nears the next one and creeps on until the train describer says it has passed, rather than stopping dead.
 * **Speed**: over 50 seconds of a replay of 8 December's train describer messages, across Great Britain, trains turning back fell from 396 to 144 and jumps of more than 300 m from 367 to 42. Playing the Live map in London now runs at the screen's own rate (129 frames a second on a 144 Hz screen, up from about 45). The window works out each train's colour and screen place once a placing instead of every frame, and no longer compares the whole map's lines on every frame. A second copy of the national timetable is now kept out of Python's memory sweeps, which held the window for up to 0.2 seconds several times a minute.
-
-**4.35.40** - Data updates
-* **Help > Data updates**: Network Rail's reference lists are kept up to date on each PC, without waiting for a new version of the app. Location codes (CORPUS) and train describer berths (SMART) are fetched with your Network Rail open data account. Train service codes are taken from the newest TSC file in your Downloads folder: the Rail Data Marketplace lets its files be downloaded only from its website, and *Train service codes on the Marketplace* opens the page.
-* About once a day at start-up the app checks for newer lists (Settings > Updates can turn this off). A newer list is mentioned at the top of the window and marked on the Help menu. *Update* reads each one before putting it in place, then lists what changed: locations, berths or codes added, removed or changed. A list that cannot be read is left as it was.
-* The capacity report's station codes (for GTR's loadings) are made again from the newer CORPUS, as the built-in list is made. Live uses the new lists the next time it is switched on.
 
 ## Command line (optional)
 
