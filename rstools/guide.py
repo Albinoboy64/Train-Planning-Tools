@@ -125,6 +125,23 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Every day is ticked again whenever new files are chosen, so a day filter is never left on by '
              'accident.'),
         ]),
+        ('Splitting a CWN by date', [
+            ("A timetable often has date splits: diagrams that run only between some dates, as Attune exports them "
+             "with their start and end dates. A CWN shows only one of the parts. Choose Split a CWN into its date "
+             "splits, choose the CWN and the Attune XML it was made from (with the STP XML if there is one), and "
+             "press Split CWN by date."),
+            ("Each train's units are matched to the XML's diagrams by headcode and diagram number. The part most of "
+             "the CWN's rows run in is the CWN's own. For every other part, each location tab where something "
+             "changes gets a copy beside it: a unit whose diagram does not run then shows the diagram that works the "
+             "same place in the same train in that part (highlighted in the Highlight colour), and a train no "
+             "diagram works then is left off. The CWN's own tab and each copy are named with their dates (BAL "
+             "16.05-15.09, BAL 16.09-06.10), or with the name you give the part under Name the date splits..., and "
+             "the title on each says when it runs. Tabs that are the same in every part are left as they are. A "
+             "row the XML has nothing for (a day it does not cover, or a train it does not have) is the same on "
+             "every tab, and the run says how many; use an XML covering every day of the CWN. Links between tabs "
+             "follow a renamed tab. Command line: cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour NAME] "
+             "[--out FOLDER] [--name NAME]."),
+        ]),
         ('Putting day variants in order', [
             ('A multi-day CWN often lists the day variants of the same train (for example 1A23 MO, 1A23 TWThO '
              "and 1A23 FO) in no particular order. Choose Put each train's day variants in order (one CWN), "
@@ -342,6 +359,40 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'for TLGN). Command line: berthing --blank [--operator SNGX|TLGN] [--xml PLAN.xml] [--layout '
              'CHART.xlsx] [--leave-out SHEET ...] [--add LOCATION ...] [--issue "Proof 1"] [--timetable "May '
              '2027"] [--from YYYY-MM-DD --to YYYY-MM-DD] (--timetable, --from and --to only without --xml).'),
+            ("• Next-day workings from: Attune's next-working notes (the default) or The berths. With Attune's "
+             "notes, each unit's next diagram is the one Attune names, and the app checks it can work: that the "
+             "unit is on the platform or road the train leaves from, at the end it leaves by, in the right place in "
+             "the formation and of the right type. With The berths, the app works each one out itself from where "
+             "the units stand, ignoring Attune's notes: the platform or siding road each unit berths on, the order "
+             "units came in (front first, as Attune lists a coupled train) and which end of each road is closed. A "
+             "train entering at one end puts its units at that end; a train leaving takes the units nearest the "
+             "end it leaves by, front first. Where the order cannot be known (no platform in the XML, or a road "
+             "open at both ends with no way to tell which end a train used), Attune's pairing is kept. Either way, "
+             "a unit whose next working does not work at the berth is filled light orange on the chart and listed "
+             "in the Notes sheet with why, and the run's message says how many. Where Attune's notes give another "
+             "diagram than the berths, the Notes list both. An earlier round's highlight goes over the orange."),
+            ("• Road ends...: which end of each platform or siding road is closed, for working out next-day "
+             "workings. Each road units berth on in the XML is listed with its guess: from Network Rail's track "
+             "model (a buffer stop at one end), else from the trains using it (every train comes in and leaves at "
+             "the same end), else not known. Choose another under Use to correct it; As guessed takes your choice "
+             "away again. Your choices are kept in berth_ends.json in the settings folder and used for every "
+             "chart and list."),
+            ("• Split tabs by date where the diagrams differ (option): a timetable with date splits (diagrams "
+             "that run only between some dates, as Attune exports them) gets, for each sheet that differs between "
+             "the parts, a tab for each part beside it: the part most of the timetable runs in first, each named "
+             "with its dates (Brighton 16.05-15.09) or the name you give it. A sheet the same in every part keeps "
+             "one tab. Name the date splits... lists the parts found in the XML; type a name for any (Autumn A) "
+             "or leave it blank to use its dates. Names are kept in date_splits.json in the settings folder. "
+             "Without the option, a timetable with date splits is shown as one chart and the run says so."),
+            ("• Create next-day diagram numbers from an Attune XML: a workbook listing every unit that ends a "
+             "diagram, one row each, by location, night, platform or road and place in the formation: the diagram "
+             "it arrives on, the next-day diagram, the train it leaves on, Attune's own number and whether they "
+             "agree, and a Check column saying what does not work. Red rows do not work at the berth, amber ones "
+             "differ from Attune's notes. Next-day workings from chooses how: The berths works each one out, "
+             "Attune's next-working notes checks Attune's own. With Split tabs by date, each part of a date "
+             "split has a sheet of its own. A Road ends sheet shows the ends used for each road. An export "
+             "without every day of the week cannot work out next-day workings into or across the missing days, "
+             "and the run says so."),
             ('• Add a round of changes to a berthing chart: the chart, the original XML it was made from and '
              'the updated XML (for an STP chart, the LTP and STP XMLs separated by ;). The chart is remade '
              'from the updated XML, every cell that differs is filled in the chosen colour, earlier highlights'
@@ -2069,8 +2120,10 @@ TASK_SECTIONS = {
     ("Stock Tools", "cumulative"): "Add a new round to an earlier comparison",
     ("Stock Tools", "work_berth"): "Platform workings",
     ("Stock Tools", "add_others"): "Platform workings",
+    ("Stock Tools", "cwn_split"): "Splitting a CWN by date",
     ("Stock Tools", "reorder"): "Putting day variants in order",
     ("Stock Tools", "berth_make"): "Berthing charts",
+    ("Stock Tools", "berth_next"): "Berthing charts",
     ("Stock Tools", "berth_blank"): "Berthing charts",
     ("Stock Tools", "berth_round"): "Berthing charts",
     ("Stock Tools", "berth_compare"): "Berthing charts",

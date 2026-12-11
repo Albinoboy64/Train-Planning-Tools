@@ -1,0 +1,303 @@
+"""Next-day workings worked out from the berths, date splits on berthing charts and CWNs, and the next-day list
+(synthetic Attune XML only)."""
+import datetime
+import os
+import sys
+from types import SimpleNamespace
+
+import openpyxl
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rstools import datesplit as DS  # noqa: E402
+from rstools.berthing import engine, nextday  # noqa: E402
+from rstools.berthing.xmlread import read_xml  # noqa: E402
+from test_berthing import diagram, train, xml  # noqa: E402
+
+# Brighton stands for a place nearer London, Hove Yard for a siding further out: the trains come in from London
+PLACES = nextday.Places({"BRGHTN": (530000.0, 170000.0), "HOVEY36": (530000.0, 150000.0)})
+NO_MODEL = SimpleNamespace(tracks={}, chains=[])
+
+
+def dated(text, start, end):
+    """A unit diagram with Attune's start and end dates."""
+    return text.replace("<unitDiagram ", f'<unitDiagram startdate="{start}" enddate="{end}" ', 1)
+
+
+def dead_end(front_note="BI3 05+00 (F)", rear_note="BI4 05+00 (R)"):
+    """BI1 (front) and BI2 come into Hove Yard road S3 from London at night; in the morning BI3 (front) and BI4
+    leave the same way. S3 is closed at the Country end, so the train reverses: BI2 is now at the front."""
+    trains = [train("5A01", "1", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "S3")]),
+              train("5A02", "2", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "S3", "")])]
+    diagrams = [diagram(1, "377/4", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [1, 2])],
+                        front_note),
+                diagram(2, "377/4", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [1, 2])],
+                        rear_note),
+                diagram(3, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [3, 4])], "Stabld"),
+                diagram(4, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [3, 4])], "Stabld")]
+    return trains, diagrams
+
+
+@pytest.fixture
+def plan(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    monkeypatch.setattr(nextday, "Places", lambda at=None: PLACES)        # (the app's own places: as in the town)
+    monkeypatch.setattr(nextday, "model_ends", lambda locs, places, model=None: {})
+    trains, diagrams = dead_end()
+    (tmp_path / "plan.xml").write_text(xml(trains, diagrams))
+    return tmp_path
+
+
+def worked(path, mode, ends=None):
+    return nextday.from_xmls([read_xml(str(path))], mode, set_ends=ends if ends is not None else {}, places=PLACES,
+                             model=NO_MODEL)
+
+
+def by_key(w, day=0):
+    return {lk.key: lk for lk in w.links if lk.day == day}
+
+
+def test_a_dead_end_road_reverses_the_order_units_leave_in(plan):
+    w = worked(plan / "plan.xml", "berths")
+    links = by_key(w)
+    assert links["BI2"].next_key == "BI3" and links["BI1"].next_key == "BI4"     # the rear unit leaves in front
+    assert links["BI2"].position == 1 and links["BI1"].position == 2
+    assert links["BI1"].agrees is False and links["BI1"].attune == (1, "BI3")
+    assert w.ends[("HOVEY36", "S3")] == ("C", "trains")                         # all in and out at the London end
+    assert not links["BI1"].faults
+
+
+def test_attune_mode_flags_the_wrong_order_and_keeps_attunes_links(plan):
+    w = worked(plan / "plan.xml", "attune")
+    links = by_key(w)
+    assert links["BI1"].next_key == "BI3" and links["BI2"].next_key == "BI4"
+    assert any(f.startswith("Would leave on 5A02 as its 2nd unit") for f in links["BI1"].faults)
+    assert w.counts()["flagged"] >= 1
+
+
+def test_a_road_open_at_the_far_end_keeps_the_order(plan):
+    """Set as open at both ends, a train that comes in from London and leaves towards London still takes the
+    units nearest London first; set closed at the London end, units come in and go out at the Country end."""
+    w = worked(plan / "plan.xml", "berths", {("HOVEY36", "S3"): "L"})
+    links = by_key(w)
+    assert w.ends[("HOVEY36", "S3")] == ("L", "set")
+    assert links["BI1"].next_key == "BI4" and links["BI2"].next_key == "BI3"
+
+
+def test_road_ends_are_kept_and_merged(tmp_path):
+    path = str(tmp_path / "ends.json")
+    assert nextday.load_ends(path) == {}
+    assert nextday.save_ends({("HOVEY36", "S3"): "C", ("BRGHTN", "7F"): "L"}, path)
+    assert nextday.load_ends(path) == {("HOVEY36", "S3"): "C", ("BRGHTN", "7"): "L"}       # (7F is road 7)
+    merged = nextday.merge_ends(nextday.load_ends(path), {("HOVEY36", "S3"): None, ("BRGHTN", "1"): ""})
+    assert merged == {("BRGHTN", "7"): "L", ("BRGHTN", "1"): ""}
+
+
+def test_road_ends_list_shows_the_guess_and_the_setting(plan):
+    roads = nextday.road_ends([read_xml(str(plan / "plan.xml"))], {("HOVEY36", "S3"): "L"}, PLACES, NO_MODEL)
+    assert [(r.loc, r.road, r.guess, r.source, r.set_to) for r in roads] == [("HOVEY36", "S3", "C", "trains", "L")]
+    assert roads[0].guess_words() == "Closed at the Country end (the trains using it)"
+
+
+def test_a_unit_nothing_takes_out_is_flagged_with_why(plan):
+    trains, diagrams = dead_end(front_note="BI9 05+00 (F)")
+    (plan / "odd.xml").write_text(xml(trains, diagrams))
+    links = by_key(worked(plan / "odd.xml", "attune"))
+    assert links["BI1"].faults and "BI9" in links["BI1"].faults[0]
+
+
+def test_the_chart_marks_what_does_not_work_and_lists_it(plan):
+    r = engine.generate([str(plan / "plan.xml")], out_dir=str(plan),
+                        next_day="attune")
+    assert any("checked against the berths" in w for w in r.warnings)
+    wb = openpyxl.load_workbook(r.chart)
+    notes = [c.value for row in wb["Notes"].iter_rows() for c in row if isinstance(c.value, str)]
+    assert any("Would leave on 5A02" in n for n in notes)
+    fills = {c.fill.fgColor.rgb for ws in wb.worksheets for row in ws.iter_rows() for c in row if c.value}
+    assert "FFFCE4D6" in fills
+
+
+def test_from_the_berths_the_chart_uses_the_worked_out_workings(plan):
+    r = engine.generate([str(plan / "plan.xml")], out_dir=str(plan),
+                        next_day="berths")
+    assert any("worked out from the berths" in w and "differ" in w for w in r.warnings)
+
+
+def test_an_unknown_next_day_mode_is_refused(plan):
+    with pytest.raises(engine.BerthingError, match="not a way to find next-day workings"):
+        engine.generate([str(plan / "plan.xml")], out_dir=str(plan), next_day="guess")
+
+
+def test_the_next_day_list(plan):
+    r = engine.next_day_list([str(plan / "plan.xml")], str(plan), next_day="berths")
+    wb = openpyxl.load_workbook(r.chart)
+    assert wb.sheetnames == ["Summary", "Next-day workings", "Road ends"]
+    ws = wb["Next-day workings"]
+    head = next(i for i in range(1, 10) if ws.cell(i, 1).value == "Night")
+    rows = [[c.value for c in row] for row in ws.iter_rows(min_row=head + 1, values_only=False)]
+    mon = [r for r in rows if r[0] == "Mon" and r[6] in ("BI1", "BI2")]
+    assert {(r[6], r[10]) for r in mon} == {("BI1", "BI4"), ("BI2", "BI3")}
+    assert all(r[15] == "No" for r in mon)                                  # not as Attune's notes have it
+    assert "differ from Attune's notes" in r.summary
+
+
+# ------------------------------------------------------------------------------------------- date splits
+def test_date_splits_are_found_and_named():
+    d = datetime.date
+    items = [DS.Dated(d(2027, 5, 16), d(2027, 12, 11), frozenset(range(7)), "same"),
+             DS.Dated(d(2027, 5, 16), d(2027, 9, 15), frozenset(range(7)), "summer"),
+             DS.Dated(d(2027, 9, 16), d(2027, 12, 11), frozenset(range(7)), "autumn")]
+    spans = DS.spans(items, d(2027, 5, 16), d(2027, 12, 11))
+    assert [s.dates() for s in spans] == ["16/05/27 to 15/09/27", "16/09/27 to 11/12/27"]
+    assert DS.main(spans).dates() == "16/05/27 to 15/09/27"
+    named = DS.name_all(spans, {"16/09/27 to 11/12/27": "Autumn"})
+    assert named[1].label() == "Autumn" and named[0].label() == spans[0].label()
+    tab = DS.tab_name("Brighton Platforms and Wall Sidings", named[1], ["Brighton Platforms and Wall Si"])
+    assert len(tab) <= 31 and tab.endswith("Autumn") and "/" not in tab
+    assert DS.tab_name("BTN", spans[0]) == "BTN 16.05-15.09"
+
+
+def test_date_split_names_are_kept(tmp_path):
+    path = str(tmp_path / "names.json")
+    assert DS.save_names({"16/09/27 to 11/12/27": " Autumn A ", "x": ""}, path)
+    assert DS.load_names(path) == {"16/09/27 to 11/12/27": "Autumn A"}
+    assert DS.merge_names({"a": "A", "b": "B"}, {"a": "", "c": "C"}) == {"b": "B", "c": "C"}
+
+
+def split_plan():
+    """BI1 berths at Hove Yard road S3 all timetable, but from 16/09/27 it comes in later (5A04) and works BI5 in the
+    morning, not BI3."""
+    trains = [train("5A01", "1", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "S3")]),
+              train("5A04", "4", [("BRGHTN", "22:30:00", "HOVEY36", "23:00:00", "", "S3")]),
+              train("5A02", "2", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "S3", "")])]
+    diagrams = [dated(diagram(1, "377/4", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [1])],
+                              "BI3 05+00"), "2027-05-16", "2027-09-15"),
+                dated(diagram(1, "377/4", [("BRGHTN", "22:30:00", "HOVEY36", "23:00:00", "5A04", "4", [1])],
+                              "BI5 05+00"), "2027-09-16", "2027-12-11"),
+                dated(diagram(3, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [3])],
+                              "Stabld"), "2027-05-16", "2027-09-15"),
+                dated(diagram(5, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [5])],
+                              "Stabld"), "2027-09-16", "2027-12-11")]
+    return xml(trains, diagrams, start="2027-05-16", end="2027-12-11")
+
+
+def test_a_chart_gets_a_tab_for_each_date_split_that_changes_it(plan):
+    (plan / "split.xml").write_text(split_plan())
+    r = engine.generate([str(plan / "split.xml")], out_dir=str(plan),
+                        split_dates=True, split_names={"16/09/27 to 11/12/27": "Autumn"})
+    names = openpyxl.load_workbook(r.chart, read_only=True).sheetnames
+    split = [n for n in names if n.endswith(("16.05-15.09", "Autumn"))]
+    assert len(split) == 2 and names.index(split[1]) == names.index(split[0]) + 1
+    assert any(w.startswith("Date splits:") for w in r.warnings)
+    plain = engine.generate([str(plan / "split.xml")], out_dir=str(plan))
+    assert any("has date splits" in w for w in plain.warnings)
+
+
+def write_cwn(path):
+    """A CWN tab for Hove Yard: 5A02 worked by diagram 3, and 5Z99 (not in the XML)."""
+    wb = openpyxl.Workbook()
+    wb.active.title = "Cover"
+    ws = wb.create_sheet("HOVEY36")
+    ws["A1"] = "Hove Yard (HOVEY36)"
+    for c, h in enumerate(["ID", "DAYS", "TIME", "PL", "DESTINATION", "UNIT", "AM", "PM", "DIAG"], 1):
+        ws.cell(2, c, h)
+    for c, v in enumerate(["5A02", "", "05/00", "S3", "Brighton", "377/4", "", "XBI", "3"], 1):
+        ws.cell(3, c, v)
+    for c, v in enumerate(["5Z99", "", "06/00", "S3", "Brighton", "377/4", "", "XBI", "77"], 1):
+        ws.cell(4, c, v)
+    link = wb["Cover"].cell(1, 1, "Hove Yard")
+    link.hyperlink = "#'HOVEY36'!A1"
+    wb.save(path)
+
+
+def test_a_cwn_is_split_by_date(plan):
+    from cwn_compare.datesplit import split_cwn
+    (plan / "split.xml").write_text(split_plan())
+    write_cwn(str(plan / "cwn.xlsx"))
+    r = split_cwn(str(plan / "cwn.xlsx"), [str(plan / "split.xml")], str(plan), colour="92D050",
+                  names={"16/09/27 to 11/12/27": "Autumn"})
+    wb = openpyxl.load_workbook(r["path"])
+    assert wb.sheetnames == ["Cover", "HOVEY36 16.05-15.09", "HOVEY36 Autumn"]
+    own, autumn = wb["HOVEY36 16.05-15.09"], wb["HOVEY36 Autumn"]
+    assert own["I3"].value == "3" and autumn["I3"].value == "5"
+    assert autumn["I3"].fill.fgColor.rgb == "FF92D050"
+    assert autumn["I4"].value == "77"                                       # not in the XML: the same
+    assert autumn["A1"].value == "Hove Yard (HOVEY36) - Autumn (16/09/27 to 11/12/27)"
+    link = wb["Cover"]["A1"].hyperlink
+    assert (link.location or link.target).lstrip("#") == "'HOVEY36 16.05-15.09'!A1"     # links follow the tab
+    assert r["warnings"] and "could not be matched" in r["warnings"][0]
+
+
+def test_a_cwn_without_date_splits_is_left_alone(plan):
+    from cwn_compare.datesplit import split_cwn
+    write_cwn(str(plan / "cwn.xlsx"))
+    r = split_cwn(str(plan / "cwn.xlsx"), [str(plan / "plan.xml")], str(plan))
+    assert r["path"] == "" and "no date splits" in r["summary"]
+
+
+def make_smoke(folder):
+    """The exe smoke tests' files: an XML with a date split and a CWN made from it."""
+    with open(os.path.join(folder, "split.xml"), "w") as fh:
+        fh.write(split_plan())
+    write_cwn(os.path.join(folder, "split_cwn.xlsx"))
+
+
+def test_rows_left_off_move_the_rest_up_with_their_links_and_heights():
+    from cwn_compare.datesplit import _drop_rows
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    for r in range(1, 11):
+        ws.cell(r, 1, f"r{r}")
+    ws.cell(8, 2, "link").hyperlink = "#'Other'!A1"
+    ws.row_dimensions[9].height = 30
+    ws.merge_cells("C9:D10")
+    ws.merge_cells("C3:D3")
+    _drop_rows(ws, [(7, 7), (3, 4)])
+    assert [ws.cell(r, 1).value for r in range(1, 8)] == ["r1", "r2", "r5", "r6", "r8", "r9", "r10"]
+    assert ws.cell(5, 2).hyperlink.ref == "B5" and ws.row_dimensions[6].height == 30
+    assert [str(m) for m in ws.merged_cells.ranges] == ["C6:D7"]
+
+
+def test_a_train_with_no_diagram_in_a_part_is_marked_or_left_off(plan):
+    """With no diagram for 5A02 from 16/09/27: kept and marked while the train runs, left off once it ends."""
+    from cwn_compare.datesplit import split_cwn
+    text = split_plan()
+    start = text.index('<unitDiagram startdate="2027-09-16" enddate="2027-12-11" id="5"')
+    text = text[:start] + text[text.index("</unitDiagram>", start) + len("</unitDiagram>"):]
+    (plan / "bare.xml").write_text(text)
+    (plan / "ends.xml").write_text(text.replace('<train id="5A02"', '<train validFrom="2027-05-16" '
+                                                'validUntil="2027-09-15" id="5A02"'))
+    write_cwn(str(plan / "cwn.xlsx"))
+    r = split_cwn(str(plan / "cwn.xlsx"), [str(plan / "bare.xml")], str(plan), name="bare")
+    autumn = openpyxl.load_workbook(r["path"])["HOVEY36 16.09-11.12"]
+    assert autumn["A3"].value == "5A02" and autumn["I3"].value == "3" and "No unit diagram" in autumn["I3"].comment.text
+    assert any("no diagram in the XML" in w for w in r["warnings"])
+    r = split_cwn(str(plan / "cwn.xlsx"), [str(plan / "ends.xml")], str(plan), name="ends")
+    autumn = openpyxl.load_workbook(r["path"])["HOVEY36 16.09-11.12"]
+    assert autumn["A3"].value == "5Z99"                                   # 5A02 has stopped running: left off
+
+
+def test_arrivals_right_departures_left_and_no_gap_between_units_leaving_together(plan):
+    """BI6 (21:30) and BI1 (22:30) come in apart, with BI8 (22:00) between them, and leave coupled on 5A02: they
+    sit on rows next to each other, BI8 after them; FINISH cells are aligned right, START cells left."""
+    trains = [train("5A05", "5", [("BRGHTN", "21:00:00", "HOVEY36", "21:30:00", "", "S3")]),
+              train("5A06", "6", [("BRGHTN", "21:30:00", "HOVEY36", "22:00:00", "", "S3")]),
+              train("5A01", "1", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "S3")]),
+              train("5A02", "2", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "S3", "")]),
+              train("5A07", "7", [("HOVEY36", "06:00:00", "BRGHTN", "06:30:00", "S3", "")])]
+    dg = [diagram(1, "377/4", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [])], "BI3 05+00 (F)"),
+          diagram(6, "377/4", [("BRGHTN", "21:00:00", "HOVEY36", "21:30:00", "5A05", "5", [])], "BI4 05+00 (R)"),
+          diagram(8, "377/4", [("BRGHTN", "21:30:00", "HOVEY36", "22:00:00", "5A06", "6", [])], "BI9 06+00"),
+          diagram(3, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [3, 4])], "Stabld"),
+          diagram(4, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [3, 4])], "Stabld"),
+          diagram(9, "377/4", [("HOVEY36", "06:00:00", "BRGHTN", "06:30:00", "5A07", "7", [])], "Stabld")]
+    (plan / "gap.xml").write_text(xml(trains, dg))
+    ws = openpyxl.load_workbook(engine.generate([str(plan / "gap.xml")], out_dir=str(plan)).chart)["Hove Yard"]
+    mon = [c.value for c in ws[1]].index("MON FINISH") + 1
+    rows = {ws.cell(r, mon).value: r for r in range(2, ws.max_row + 1) if ws.cell(r, mon).value}
+    assert rows["4 377 21+30"] == rows["4 377 22+30"] + 1 and rows["4 377 22+00"] == rows["4 377 21+30"] + 1
+    assert ws.cell(rows["4 377 22+30"], mon).alignment.horizontal == "right"
+    assert ws.cell(rows["4 377 22+30"], mon + 1).alignment.horizontal == "left"

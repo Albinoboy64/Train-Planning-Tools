@@ -855,6 +855,15 @@ def berthing_cli(argv):
     ap.add_argument("--no-notes", action="store_true",
                     help="leave the location notes off the chart (by default they are shown, with any changed for "
                          "the XML's timetable in the app's Settings > Berthing notes)")
+    ap.add_argument("--next-day", default="attune", choices=["attune", "berths"],
+                    help="with --xml or --chart: next-day workings from Attune's notes, each checked against the "
+                         "berths (attune, default), or worked out from the berths: platform or road, order of units "
+                         "and the closed end of each road (berths). Either way, any that cannot work is marked")
+    ap.add_argument("--next-list", action="store_true",
+                    help="with --xml: make the next-day diagram numbers list (a workbook) instead of a chart")
+    ap.add_argument("--split-dates", action="store_true",
+                    help="with --xml: where the XML has date splits, give each sheet that differs a tab for each "
+                         "part (named with the names kept in the app, else the part's dates)")
     ap.add_argument("--original", nargs="+", help="the Attune XML(s) the chart was made from")
     ap.add_argument("--updated", nargs="+", help="the changed Attune XML(s)")
     ap.add_argument("--issue", default="", help="the issue shown under the cover's title, e.g. 'Proof 2' or 'Final' "
@@ -868,7 +877,9 @@ def berthing_cli(argv):
     if a.blank:
         extra = [flag for flag, value in [("--chart", a.chart), ("--compare", a.compare), ("--original", a.original),
                                           ("--updated", a.updated), ("--colour", a.colour), ("--others", a.others),
-                                          ("--counts", a.counts)] if value]
+                                          ("--counts", a.counts), ("--next-list", a.next_list),
+                                          ("--split-dates", a.split_dates),
+                                          ("--next-day", a.next_day != "attune")] if value]
         if a.xml:
             extra += [flag for flag, value in blank_only if value]
         if extra:
@@ -901,13 +912,24 @@ def berthing_cli(argv):
                              ("--updated", a.updated), ("--others", a.others), ("--no-notes", a.no_notes)]
                 + chart_only,
                "--xml": [("--original", a.original), ("--updated", a.updated), ("--colour", a.colour)],
-               "--chart": [("--layout", a.layout)] + chart_only}
+               "--chart": [("--layout", a.layout), ("--next-list", a.next_list), ("--split-dates", a.split_dates)]
+               + chart_only}
+    ignored["--compare"] += [("--next-day", a.next_day != "attune"), ("--next-list", a.next_list),
+                             ("--split-dates", a.split_dates)]
     used = "--compare" if a.compare else "--xml" if a.xml else "--chart"
     extra = [flag for flag, value in ignored[used] if value]
     if extra:
         ap.error(f"{', '.join(extra)} cannot be used with {used}")
     if a.xml and a.layout and a.operator != "SNGX":
         ap.error(f"--layout cannot be used with --operator {a.operator} (its chart is laid out from the XML)")
+    if a.next_list:
+        chart_flags = [flag for flag, value in [("--layout", a.layout), ("--issue", a.issue), ("--counts", a.counts),
+                                                ("--summary", a.summary), ("--others", a.others),
+                                                ("--leave-out", a.leave_out), ("--add", a.add),
+                                                ("--no-notes", a.no_notes), ("--operator", a.operator != "SNGX")]
+                       if value]
+        if chart_flags:
+            ap.error(f"{', '.join(chart_flags)} cannot be used with --next-list (it makes a list, not a chart)")
     named = {k.lower(): v for k, v in PRESET_COLOURS.items()}
     colour = named.get(a.colour.lower(), a.colour.lstrip("#")) if a.colour else ""
     if colour and not (len(colour) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in colour)):
@@ -916,15 +938,22 @@ def berthing_cli(argv):
         ap.error("--chart needs --original XML and --updated XML")
     from rstools.berthing import engine
     from rstools.berthing.xmlread import BerthingError
+    names = {}
+    if a.split_dates:
+        from rstools.datesplit import load_names
+        names = load_names()
     try:
-        if a.xml:
+        if a.xml and a.next_list:
+            res = engine.next_day_list(a.xml, a.out, a.name, a.next_day, a.split_dates, names, log=print)
+        elif a.xml:
             res = engine.generate(a.xml, a.layout, a.out, a.name, a.issue, log=print, counts=a.counts,
                                   operator=a.operator, leave_out=a.leave_out, add=a.add, others=a.others,
-                                  show_notes=not a.no_notes, summary=a.summary)
+                                  show_notes=not a.no_notes, summary=a.summary, next_day=a.next_day,
+                                  split_dates=a.split_dates, split_names=names)
         elif a.chart:
             res = engine.add_round(a.chart, a.original, a.updated, colour or "92D050", a.out, a.name, a.issue,
                                    log=print, counts=a.counts, others=a.others, show_notes=not a.no_notes,
-                                   summary=a.summary)
+                                   summary=a.summary, next_day=a.next_day)
         else:
             res = engine.compare_charts(a.compare[0], a.compare[1], colour or "FFFF00", a.out, a.name, log=print,
                                         counts=a.counts, summary=a.summary)
@@ -936,6 +965,37 @@ def berthing_cli(argv):
     print("Saved:", res.chart)
     if res.report:
         print("Saved:", res.report)
+
+
+def cwn_split_cli(argv):
+    from cwn_compare.options import PRESET_COLOURS
+
+    ap = _parser(prog="TrainPlanningTools cwn-split",
+                 description="Save a copy of a CWN where each location tab that changes part way through the "
+                             "timetable (a date split in the Attune XML's diagrams) has a tab for each part beside it")
+    ap.add_argument("cwn", help="the CWN")
+    ap.add_argument("--xml", nargs="+", required=True, help="the Attune XML the CWN was made from (and the STP XML)")
+    ap.add_argument("--colour", default="", help="the colour changed diagrams are highlighted in: a name ("
+                                                 + ", ".join(PRESET_COLOURS) + ") or RRGGBB (default yellow)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    named = {k.lower(): v for k, v in PRESET_COLOURS.items()}
+    colour = named.get(a.colour.lower(), a.colour.lstrip("#")) if a.colour else "FFFF00"
+    if not (len(colour) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in colour)):
+        ap.error(f"--colour: '{a.colour}' is not a colour: use a name ({', '.join(PRESET_COLOURS)}) or RRGGBB")
+    for path in [a.cwn, *a.xml]:
+        if not os.path.isfile(path):
+            ap.error(f"this file could not be found: {path}")
+    from cwn_compare.datesplit import SplitError, split_cwn
+    from rstools.datesplit import load_names
+    try:
+        res = split_cwn(a.cwn, a.xml, a.out, a.name, colour, load_names(), log=print)
+    except SplitError as exc:
+        _fail(exc)
+    print(res["summary"])
+    for w in res["warnings"]:
+        print("WARNING:", w)
 
 
 def workings_berthing_cli(argv):
@@ -1208,8 +1268,9 @@ def selftest_cli(argv):
         sys.exit(1)
 
 
-COMMANDS = ("stationbook", "reorder", "statspack", "timetable", "section4", "berthing", "workings-berthing",
-            "other-trains", "associations", "tovr", "day-merge", "running", "live-learn", "selftest")
+COMMANDS = ("stationbook", "reorder", "cwn-split", "statspack", "timetable", "section4", "berthing",
+            "workings-berthing", "other-trains", "associations", "tovr", "day-merge", "running", "live-learn",
+            "selftest")
 
 
 def main(argv):
@@ -1229,6 +1290,7 @@ def main(argv):
         attach(_NO_STDOUT, _NO_STDERR)   # what it prints shows in the Command Prompt that started it
     first = argv[0].lower() if argv else ""
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
+               "cwn-split": cwn_split_cli,
                "timetable": timetable_cli, "section4": section4_cli, "berthing": berthing_cli,
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
                "associations": associations_cli, "tovr": tovr_cli,

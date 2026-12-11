@@ -76,6 +76,8 @@ class RawDiagram:
     activities: Counter = field(default_factory=Counter)    # its own WASH / CET / FUEL ... activities
     # each of its own <diagStatic> stops: (location, time in seconds or None, its activity ids), in order
     stops: List[Tuple[str, Optional[int], List[str]]] = field(default_factory=list)
+    start: str = ""                 # the dates it runs between, 'yyyy-mm-dd' ('' when the XML gives none): one
+    end: str = ""                   # diagram of a date split (rstools.datesplit)
 
     @property
     def key(self) -> str:
@@ -121,7 +123,8 @@ class UnitDiagramParser:
     def feed(self, event: str, tag: str, el: ET.Element) -> Optional[RawDiagram]:
         if event == "start":
             if tag == "unitDiagram":
-                self.cur = RawDiagram(el.get("id", "").strip(), "", "", el.get("daysrun", ""), el.get("type", ""))
+                self.cur = RawDiagram(el.get("id", "").strip(), "", "", el.get("daysrun", ""), el.get("type", ""),
+                                      start=el.get("startdate", "").strip(), end=el.get("enddate", "").strip())
                 self._depth = 0
             elif self.cur is None:
                 return None

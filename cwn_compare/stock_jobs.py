@@ -85,6 +85,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
     from rstools.berthing import engine
     from rstools.berthing.xmlread import BerthingError
 
+    from .datesplit import SplitError
     from .other_trains import OtherTrainsError
     from .workings_berthing import WorkingsError
     log, prog = _log(q), _prog(q)
@@ -103,7 +104,17 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                   o.output_dir, o.output_name, o.berth_issue, log, counts=o.berth_counts,
                                   progress=prog, operator=op, leave_out=o.berth_leave_out.get(op, []),
                                   add=o.berth_add.get(op, []), others=mine(3),
-                                  show_notes=o.berth_notes, summary=o.berth_summary)
+                                  show_notes=o.berth_notes, summary=o.berth_summary, next_day=o.berth_next,
+                                  split_dates=o.berth_split, split_names=_split_names(o))
+        elif mode == "cwn_split":
+            from rstools.datesplit import load_names
+            from .datesplit import split_cwn
+            done = split_cwn(files[0], [p for p in files[1:3] if p], o.output_dir, o.output_name, o.colour,
+                             load_names(), log, prog)
+            res = engine.Result(done["path"], "", done["summary"], done["warnings"])
+        elif mode == "berth_next":
+            res = engine.next_day_list([p for p in files[:2] if p], o.output_dir, o.output_name, o.berth_next,
+                                       o.berth_split, _split_names(o), log, prog)
         elif mode == "berth_blank":
             op = o.berth_operator
             res = engine.blank(op, files[1] if op == "SNGX" else "", [p for p in files[:1] if p],
@@ -114,15 +125,23 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             res = engine.add_round(files[0], _split(files[1]), _split(files[2]), o.colour, o.output_dir,
                                    o.output_name, o.berth_issue, log, counts=o.berth_counts,
                                    progress=prog, others=mine(3), show_notes=o.berth_notes,
-                                   summary=o.berth_summary)
+                                   summary=o.berth_summary, next_day=o.berth_next)
         else:
             res = engine.compare_charts(files[0], files[1], o.colour, o.output_dir, o.output_name, log,
                                         counts=o.berth_counts, progress=prog, summary=o.berth_summary)
         q.put(("berth_done", res))
-    except (BerthingError, WorkingsError, OtherTrainsError) as exc:
+    except (BerthingError, WorkingsError, OtherTrainsError, SplitError) as exc:
         q.put(("error", str(exc)))
     except Exception as exc:
         q.put(("error", errorlog.describe(exc)))
+
+
+def _split_names(o: Options) -> dict:
+    """The planner's names for date splits (Name the date splits...), when tabs are split by date."""
+    if not o.berth_split:
+        return {}
+    from rstools.datesplit import load_names
+    return load_names()
 
 
 def batch_pairs(o: Options, q) -> None:
@@ -220,6 +239,32 @@ def chart_layout(op: str, xmls: List[str], layout: str, q) -> None:
         q.put(("berth_layout", op, xmls, layout, None, str(exc)))
     except Exception as exc:              # noqa: BLE001 - shown, and the button is usable again
         q.put(("berth_layout", op, xmls, layout, None, errorlog.describe(exc)))
+
+
+def road_ends(xmls: List[str], q) -> None:
+    """Each road units berth on in the XML(s), with its guessed ends (for Road ends...): 'road_ends' (roads or
+    None, problem)."""
+    from rstools.berthing import engine, nextday
+    from rstools.berthing.xmlread import BerthingError, read_xml
+    try:
+        engine._check_paths(xmls, "Attune XML")
+        q.put(("road_ends", nextday.road_ends([read_xml(p, i) for i, p in enumerate(xmls)]), ""))
+    except BerthingError as exc:
+        q.put(("road_ends", None, str(exc)))
+    except Exception as exc:              # noqa: BLE001 - shown, and the button is usable again
+        q.put(("road_ends", None, errorlog.describe(exc)))
+
+
+def date_splits(xmls: List[str], q) -> None:
+    """The XML(s)' date splits (for Name the date splits...): 'date_splits' (spans or None, problem)."""
+    from rstools.berthing import engine
+    from rstools.berthing.xmlread import BerthingError
+    try:
+        q.put(("date_splits", engine.find_date_splits(xmls), ""))
+    except BerthingError as exc:
+        q.put(("date_splits", None, str(exc)))
+    except Exception as exc:              # noqa: BLE001 - shown, and the button is usable again
+        q.put(("date_splits", None, errorlog.describe(exc)))
 
 
 def book_operators(paths: List[str], token: int, q, xml: str = "") -> None:

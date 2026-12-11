@@ -92,15 +92,44 @@ def _pairs(night: int) -> List[int]:
 
 
 def _formations(stays: Sequence[Stay]) -> List[List[Stay]]:
-    """Stays grouped by the train they arrived on (coupled units together, front first)."""
-    groups: Dict[Tuple, List[Stay]] = defaultdict(list)
-    for s in stays:
-        key = (s.arrive.group, s.first_night) if len(s.arrive.coupled) > 1 else (id(s),)
-        groups[key].append(s)
+    """Stays grouped into the units that stand coupled: those that arrive on the same train, and those that leave
+    on the same train (units that come in apart and go out together stand next to each other, so the chart shows
+    no gap between them). Each group is in train order, front first: the order they leave in where they leave
+    together, else the order they came in."""
+    parent = list(range(len(stays)))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    first: Dict[Tuple, int] = {}
+    for i, s in enumerate(stays):
+        keys = []
+        if len(s.arrive.coupled) > 1:
+            keys.append(("in", s.arrive.group, s.first_night))
+        if s.depart is not None and len(s.depart.coupled) > 1:
+            keys.append(("out", s.depart.group, s.depart.day))
+        for k in keys:
+            if k in first:
+                parent[root(i)] = root(first[k])
+            else:
+                first[k] = i
+    groups: Dict[int, List[Stay]] = defaultdict(list)
+    for i, s in enumerate(stays):
+        groups[root(i)].append(s)
     out = []
     for members in groups.values():
-        order = members[0].arrive.coupled
-        members.sort(key=lambda s: order.index(s.unit) if s.unit in order else len(order))
+        out_groups = {(s.depart.group, s.depart.day) for s in members if s.depart is not None}
+        one_out = members[0].depart
+        if len(out_groups) == 1 and all(s.depart is not None for s in members) and one_out is not None \
+                and len(one_out.coupled) > 1:
+            order = one_out.coupled
+            members.sort(key=lambda s: order.index(s.depart.unit) if s.depart is not None and
+                         s.depart.unit in order else len(order))
+        else:
+            members.sort(key=lambda s: (-s.arrive.time, s.arrive.coupled.index(s.unit)
+                                        if s.unit in s.arrive.coupled else 0))
         out.append(members)
     out.sort(key=lambda g: (NIGHT_ORDER.index(g[0].first_night), -g[0].arrive.time, g[0].unit))
     return out
@@ -201,6 +230,9 @@ def _assign(sheet: GridSheet, blocks: List[int], stays: List[Stay], units: Units
         _write_stay(sheet.blocks[p.block], p, units, placed)
 
 
+FLAG_FILL = "FCE4D6"                    # light orange: a next-day working that does not work at the berth
+
+
 def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed]):
     s = p.stay
     row = blk.units.setdefault(p.row, [None] * 16)
@@ -242,6 +274,11 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed]):
                     row[sta] = Cell(text, colour, d.stp, STP_FILL if d.stp else "")
             else:
                 row[sta] = Cell(unit(s.arrive, coupled_in) + (" Berth" if first_in else ""), colour)
+    if s.flag:
+        for i, cell in enumerate(row):
+            if cell is not None and cell.text and not cell.fill and any(2 * q <= i <= 2 * q + 1
+                                                                         for n in nights for q in _pairs(n)):
+                row[i] = Cell(cell.text, cell.colour, cell.bold, FLAG_FILL, cell.italic)
 
 
 def _depot_columns() -> List[Tuple[str, int]]:

@@ -38,6 +38,9 @@ ABOUT = ("Compare CWNs and platform workings, put day variants in order, and mak
          "berthing charts.")
 
 
+PARAS = "\n\n"
+
+
 class StockTab(QWidget):
     def __init__(self, window) -> None:
         super().__init__()
@@ -65,7 +68,8 @@ class StockTab(QWidget):
         self.dispatcher = workers.Dispatcher(self.q, {
             "prog": self._progress, "log": self.log_line, "days": self._days_read, "previnfo": self._prev_info_read,
             "done": self._compare_done, "bookxml": self._book_xml_read, "pairs": self._pairs_found,
-            "batch_pairs": self._batch_paired, "berth_layout": self._layout_read, "bookops": self._book_ops_listed,
+            "batch_pairs": self._batch_paired, "berth_layout": self._layout_read,
+            "road_ends": self._road_ends_read, "date_splits": self._date_splits_read, "bookops": self._book_ops_listed,
             "book_done": self._book_done, "berth_done": self._berth_done, "books_done": self._books_done,
             "reorder_done": self._reorder_done, "batch_one": self._batch_one, "batch_stopped": self._batch_stopped,
             "batch_done": self._batch_done, "stopped": self._stopped, "error": self._failed}, self)
@@ -218,6 +222,34 @@ class StockTab(QWidget):
         lay.addWidget(self.counts)
         lay.addLayout(notes_row)
         lay.addWidget(self.summary)
+        from cwn_compare.stock_specs import NEXT_DAY_FROM
+        next_row = QHBoxLayout()
+        self.next_lbl = QLabel("Next-day workings from:")
+        self.next_from = QComboBox()
+        self.next_from.setAccessibleName("Next-day workings from")
+        for key, words in NEXT_DAY_FROM:
+            self.next_from.addItem(words, key)
+        self.next_from.setToolTip("Attune's notes are often wrong. The berths way works each one out from where the "
+                                  "units stand, and marks any that cannot work.")
+        self.next_from.currentIndexChanged.connect(lambda _i: self._boxes_changed())
+        self.road_ends = QPushButton("Road ends...")
+        self.road_ends.setToolTip("Which end of each platform or road is closed (guessed, and yours to correct).")
+        self.road_ends.clicked.connect(self._choose_road_ends)
+        next_row.addWidget(self.next_lbl)
+        next_row.addWidget(self.next_from, 1)
+        next_row.addWidget(self.road_ends)
+        lay.addLayout(next_row)
+        split_row = QHBoxLayout()
+        self.split = QCheckBox("Split tabs by date where the diagrams differ")
+        self.split.setToolTip("Where the timetable has date splits, a tab that changes gets a tab for each part "
+                              "beside it, named with the part's dates or the name you give it.")
+        self.split.toggled.connect(lambda _on: self._boxes_changed())
+        self.name_splits = QPushButton("Name the date splits...")
+        self.name_splits.clicked.connect(self._name_date_splits)
+        split_row.addWidget(self.split)
+        split_row.addWidget(self.name_splits)
+        split_row.addStretch(1)
+        lay.addLayout(split_row)
         left.addWidget(self.berth_card)
 
     def _build_output(self, left: QVBoxLayout) -> None:
@@ -494,6 +526,8 @@ class StockTab(QWidget):
         self.operator.set_chosen([f.berth_operator])
         self.berth_leave_out, self.berth_add = f.berth_leave_out, f.berth_add
         self.notes.setChecked(f.berth_notes)
+        self.next_from.setCurrentIndex(max(0, self.next_from.findData(f.berth_next)))
+        self.split.setChecked(f.berth_split)
         for key in ("station", "platforms", "timetable", "services", "label"):
             self.book[key].setText(f.book[key])
         self._set_list("list", f.book["list"])
@@ -537,6 +571,7 @@ class StockTab(QWidget):
             berth_counts=self.counts.isChecked(), berth_summary=self.summary.isChecked(),
             use_others=self.use_others.isChecked(), berth_operator=self.operator.value() or "SNGX",
             berth_leave_out=self.berth_leave_out, berth_add=self.berth_add, berth_notes=self.notes.isChecked(),
+            berth_next=self.next_from.currentData() or "attune", berth_split=self.split.isChecked(),
             output_type=next((k for k, b in self.out_types.items() if b.isChecked()), "full"),
             colour=self.colour.value, highlight_tabs=self.tabs.isChecked(), make_report=self.report.isChecked(),
             keep_links=self.links.isChecked(), report_format=self.report_fmt.value() or "xlsx",
@@ -696,7 +731,9 @@ class StockTab(QWidget):
                         ("counts", (self.counts,)), ("timetable", (self.tt_lbl, self.timetable)),
                         ("use_others", (self.use_others,)),
                         ("operator", (self.op_lbl, self.operator, self.places, self.places_lbl)),
-                        ("notes", (self.notes, self.edit_notes)), ("summary", (self.summary,))):
+                        ("notes", (self.notes, self.edit_notes)), ("summary", (self.summary,)),
+                        ("next_day", (self.next_lbl, self.next_from, self.road_ends)),
+                        ("split", (self.split,)), ("name_splits", (self.name_splits,))):
             for w in ws:
                 w.setVisible(bool(getattr(card, key)) and mode in BERTH_MODES)
         self.places_lbl.setText(stock_state.places_text(self.berth_leave_out.get(op, []),
@@ -978,6 +1015,61 @@ class StockTab(QWidget):
             self.berth_leave_out[op], self.berth_add[op] = chosen
             self._operator_changed()
 
+    def _timetable_xmls(self) -> List[str]:
+        """The task's Attune XMLs as chosen (the updated ones when adding a round)."""
+        from rstools.fsutil import split_paths
+        mode = self.mode()
+        files = self._berth_paths(mode)
+        picked = files[2:3] if mode == "berth_round" else files[1:3] if mode == "cwn_split" else files[:2]
+        return [p for f in picked for p in split_paths(f) if p and os.path.isfile(p)]
+
+    def _choose_road_ends(self) -> None:
+        xmls = self._timetable_xmls()
+        if not xmls:
+            QMessageBox.information(self, APP_TITLE, "Choose the Attune XML first: the roads are those its units "
+                                                     "berth on.")
+            return
+        self.road_ends.setEnabled(False)
+        workers.start(lambda: stock_jobs.road_ends(xmls, self.q))
+
+    def _road_ends_read(self, roads, error: str) -> None:
+        from rstools.berthing import nextday
+        from tpt_qt.stock.nextday_dialogs import RoadEndsDialog
+        self.road_ends.setEnabled(True)
+        if roads is None:
+            QMessageBox.warning(self, APP_TITLE, error)
+            return
+        dlg = RoadEndsDialog(self, roads)
+        chosen = dlg.result_ if dlg.exec() else None
+        dlg.deleteLater()
+        if chosen is not None and not nextday.save_ends(nextday.merge_ends(nextday.load_ends(), chosen)):
+            QMessageBox.warning(self, APP_TITLE, "The road ends could not be saved. Check the settings folder can "
+                                                 "be written to, then try again.")
+
+    def _name_date_splits(self) -> None:
+        xmls = self._timetable_xmls()
+        if not xmls:
+            QMessageBox.information(self, APP_TITLE, "Choose the Attune XML first: the date splits are found in "
+                                                     "its diagrams.")
+            return
+        self.name_splits.setEnabled(False)
+        workers.start(lambda: stock_jobs.date_splits(xmls, self.q))
+
+    def _date_splits_read(self, spans, error: str) -> None:
+        from rstools import datesplit
+        from tpt_qt.stock.nextday_dialogs import DateSplitsDialog
+        self.name_splits.setEnabled(True)
+        if spans is None:
+            QMessageBox.warning(self, APP_TITLE, error)
+            return
+        kept = datesplit.load_names()
+        dlg = DateSplitsDialog(self, spans, kept)
+        typed = dlg.result_ if dlg.exec() else None
+        dlg.deleteLater()
+        if typed and not datesplit.save_names(datesplit.merge_names(kept, typed)):
+            QMessageBox.warning(self, APP_TITLE, "The names could not be saved. Check the settings folder can be "
+                                                 "written to, then try again.")
+
     # ================================================================================================ drops
     def take_files(self, paths: Sequence[str], target) -> None:
         """Files dropped on a box replace what it holds; dropped elsewhere, each goes to an empty box that takes
@@ -1212,6 +1304,13 @@ class StockTab(QWidget):
 
     def _berth_done(self, res) -> None:
         from rstools.fsutil import excel_warning
+        if not res.chart:                         # (nothing to save: e.g. a CWN with no date splits)
+            self._finish()
+            for w in res.warnings:
+                self.log_line("WARNING: " + w)
+            self.log_line(res.summary)
+            self._box(PARAS.join([res.summary, *res.warnings[:3]]), warn=bool(res.warnings))
+            return
         self._finish()
         self._result({"cwn": res.chart, "report": res.report})
         for w in res.warnings:

@@ -215,7 +215,10 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
                          sections=[fix_text(n) for n in sheet.sections])
     from openpyxl.utils import get_column_letter
     from rstools.fsutil import clean_cell
-    fit = Alignment(horizontal="left", vertical="center", shrink_to_fit=True)    # a long unit shrinks, never spills
+    # a long unit shrinks, never spills; each night reads across its night line: the arrival (a FINISH column)
+    # against the right of its cell, the departure (a START column) against the left
+    fit = Alignment(horizontal="left", vertical="center", shrink_to_fit=True)
+    fit_right = Alignment(horizontal="right", vertical="center", shrink_to_fit=True)
     r = 0
     for a, b in sheet.preface:
         r += 1
@@ -270,7 +273,7 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
                     elif (off, i) in blk.data_notes and len(blk.data_notes[(off, i)]) <= LONG_DATA_NOTE:
                         cell.value = fix_text(blk.data_notes[(off, i)])
                         cell.font = _font(10, True, NOTE_COLOUR)
-                    cell.alignment = fit
+                    cell.alignment = fit_right if i % 2 == 0 and unit is not None and unit.text else fit
                 _frame(ws, r, bottom="thin" if off == height - 1 else "")
                 ws.row_dimensions[r].height = ROW_HEIGHT
                 if first <= off < first + len(notes):   # a long note: across the day columns, in this berth's box
@@ -535,3 +538,5 @@ LEGEND = ["Text colour: 387/2 Gatwick Express red, 387/3 Southern green.",
           "Berth: the unit stays berthed all that day."]
 STP_LEGEND = "STP trains are shown in bold on a lavender fill."
 OTHERS_LEGEND = "Other operators' units are shown in grey, by headcode where their unit type is not known."
+FLAG_LEGEND = ("A light orange fill marks a unit whose next-day working does not work at the berth (see Notes for "
+               "why).")

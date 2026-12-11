@@ -596,7 +596,8 @@ _LIVE_TASK = {"compare": "cwn", "cumulative": "cwn_round", "berth_compare": "ber
               "plans": "sp_plans", "packs": "sp_packs", "units": "units", "seats": "capacity", "section4": "s4check"}
 _NOT_LIVE = {"batch": "two folders of CWNs: compare a pair in Live View",
              "work_berth": "makes a file", "add_others": "makes a file", "reorder": "makes a file",
-             "berth_make": "makes a file", "berth_blank": "makes a file", "station": "makes a file",
+             "berth_make": "makes a file", "berth_blank": "makes a file", "berth_next": "makes a file",
+             "cwn_split": "makes a file", "station": "makes a file",
              "create": "makes a file", "mileage": "makes a file"}
 
 

@@ -1,0 +1,76 @@
+"""The Qt window's next-day and date-split controls: Next-day workings from, Road ends..., Split tabs by date and
+Name the date splits... (synthetic data only; skipped where PySide6 is not installed)."""
+import datetime
+import os
+import sys
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from cwn_compare import stock_state  # noqa: E402
+from rstools import datesplit as DS  # noqa: E402
+from rstools.berthing.nextday import RoadEnd  # noqa: E402
+from test_qt_stock import boxes, tab  # noqa: E402,F401,F811
+from tpt_qt.stock.nextday_dialogs import DateSplitsDialog, RoadEndsDialog  # noqa: E402
+
+
+def test_the_controls_show_for_the_tasks_that_use_them(tab):  # noqa: F811
+    for mode in ("berth_make", "berth_next", "berth_round", "cwn_split", "berth_blank", "berth_compare"):
+        tab.set_mode(mode)
+        card = stock_state.berth_card(mode, "SNGX")
+        assert tab.next_from.isVisibleTo(tab) == card.next_day == (mode in ("berth_make", "berth_next",
+                                                                            "berth_round")), mode
+        assert tab.road_ends.isVisibleTo(tab) == card.next_day, mode
+        assert tab.split.isVisibleTo(tab) == card.split == (mode in ("berth_make", "berth_next")), mode
+        assert tab.name_splits.isVisibleTo(tab) == (mode in ("berth_make", "berth_next", "cwn_split")), mode
+
+
+def test_the_choices_go_into_the_settings(tab):  # noqa: F811
+    tab.set_mode("berth_make")
+    tab.next_from.setCurrentIndex(tab.next_from.findData("berths"))
+    tab.split.setChecked(True)
+    f = tab._fields()
+    assert f.berth_next == "berths" and f.berth_split
+    o = stock_state.collect(f, tab.window_.opts)
+    assert o.berth_next == "berths" and o.berth_split
+    tab.load(stock_state.collect(stock_state.fields_from(o), o))
+    assert tab.next_from.currentData() == "berths" and tab.split.isChecked()
+
+
+def test_road_ends_and_date_splits_buttons_ask_for_the_xml_first(tab):  # noqa: F811
+    tab.set_mode("berth_next")
+    tab.road_ends.click()
+    tab.name_splits.click()
+    assert sum("Choose the Attune XML first" in s for s in tab.said) == 2
+
+
+def test_the_road_ends_window(qtbot):
+    roads = [RoadEnd("HOVEY36", "Hove Yard", "S3", "C", "trains"),
+             RoadEnd("BRGHTN", "Brighton", "1", "", "", set_to="L")]
+    dlg = RoadEndsDialog(None, roads)
+    qtbot.addWidget(dlg)
+    assert dlg.table.rowCount() == 2 and dlg.table.item(0, 2).text() == "Closed at the Country end (the trains " \
+                                                                         "using it)"
+    assert dlg.choices[1].currentData() == "L" and dlg.choices[0].currentData() is None
+    dlg.choices[0].setCurrentIndex(dlg.choices[0].findData(""))
+    dlg.choices[1].setCurrentIndex(0)
+    dlg.accept()
+    assert dlg.result_ == {("HOVEY36", "S3"): "", ("BRGHTN", "1"): None}
+
+
+def test_the_date_splits_window(qtbot):
+    d = datetime.date
+    spans = [DS.Span(d(2027, 5, 16), d(2027, 9, 15)), DS.Span(d(2027, 9, 16), d(2027, 12, 11))]
+    dlg = DateSplitsDialog(None, spans, {"16/09/27 to 11/12/27": "Autumn"})
+    qtbot.addWidget(dlg)
+    assert dlg.boxes[1].text() == "Autumn" and dlg.boxes[0].placeholderText() == "16/05/27 to 15/09/27"
+    dlg.boxes[0].setText("Summer")
+    dlg.boxes[1].setText("")
+    dlg.accept()
+    assert dlg.result_ == {"16/05/27 to 15/09/27": "Summer", "16/09/27 to 11/12/27": ""}
+    one = DateSplitsDialog(None, spans[:1], {})
+    qtbot.addWidget(one)
+    assert not one.boxes

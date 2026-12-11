@@ -218,6 +218,13 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.53** - Next-day workings from the berths, date splits and the berthing chart's layout
+* **Next-day workings** (berthing charts): *Next-day workings from* chooses Attune's notes (as before) or the berths. With the berths, each unit's next diagram is worked out from where it stands: its platform or siding road, the order units came in (front first, as Attune lists a coupled train) and which end of each road is closed, so a train that reverses into a dead-end road leaves rear unit first. Either way, a unit whose next working cannot work at the berth (behind another unit, on the wrong road, the wrong type, or sent to a diagram that is not in the XML) is filled light orange and listed with why on the Notes sheet. Checked on a real week: of 784 units whose next diagram Attune's notes give, the berths agree on 716 and differ on 68, and 46 of Attune's own links could not work as written.
+* **Road ends...**: lists every platform and road units berth on with its closed end, guessed from Network Rail's track model or from the trains using it, for you to correct. Your choices are kept for every run.
+* **Next-day diagram numbers**: a new task, *Create next-day diagram numbers from an Attune XML*, lists every unit that ends a diagram, where it berths and its place in the formation, the next-day diagram, Attune's own and whether they agree, with red rows for any that cannot work.
+* **Date splits**: *Split tabs by date where the diagrams differ* gives each berthing chart sheet that changes part way through the timetable a tab for each part beside it, named with its dates or a name you give under *Name the date splits...*. A new task, *Split a CWN into its date splits*, does the same for a CWN: each changed tab gets a copy for each part, with the diagrams that change then highlighted and trains that do not run left off. Command line: `berthing --next-day`, `--next-list`, `--split-dates`, and `cwn-split`.
+* **Berthing chart layout**: arrivals (FINISH) are aligned to the right of their cell and departures (START) to the left, and units that leave coupled together sit on rows next to each other with no gap.
+
 **4.35.52** - National Rail's feeds read as the Rail Data Marketplace sends them
 * **Engineering works, station details and service status** fetched from the Rail Data Marketplace can now be read: it sends them packed (gzip), which the app now unpacks.
 * **Station details**: the stations feed is one file a station operator, so an address with *{TOC}* in it is fetched for every operator. Its stations are matched to the map's places by their station code.
@@ -276,12 +283,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **On the rails**: a train placed by its timetable on a stretch whose way along the rails is still being worked out, or was not found, used to be drawn on a straight line across the land; it now waits where it set off, or is kept on the nearest track. So is a train standing at a timing point beside the railway, or shown at the place it was last reported. Across Great Britain, timetable-placed trains more than 300 m from any track fell from 9.2% of the time to 0.4%.
 * **No running on and coming back**: about a quarter of the ways found between timing points doubled back on themselves where a train's booked track joins the railway, so a train ran past the junction and came back. Those out-and-back pieces are now cut, from the ways between timing points and between train describer berths alike (320 of 1,240 ways before, 24 of 1,716 after).
 
-**4.35.43** - Live on every map, and maps that open faster
-* **Live on the track diagrams**: switching Live trains on keeps the track diagram you are looking at, and the Page box stays, so the place's other pages are a click away. A real train drawn on a page now has a card when you hover over it; click it for its journey on the network, or right-click it. A place's track diagram opens without an Attune XML: type any station in Place, or right-click a place on the network and choose *Open its track diagram*.
-* **Live on the network**: type a headcode in Find to go straight to that real train, with its journey beside the map and the map keeping it in view; Find suggests the headcodes running now. A real train's right-click menu adds *Keep it in view* and *Show it on its track diagram*, which opens the page that draws its berth's signal.
-* **Loading bar**: while the Attune XML is read, a bar above the map fills as the file is read. Opening the network shows each piece still being made: the network and its trains, the background map, and the trains' booked tracks.
-* **Faster start**: measured with a 48 MB Attune XML. The XML is read in 7.1 seconds instead of 9.4, and the window no longer pauses for up to 0.3 seconds at a time while it is read. The network's railway shows in 1.0 seconds instead of 3.8: it was made twice, and drawing the overview corner held the window for 0.9 seconds. The background map follows 1.8 seconds later instead of 7 to 9, because it is now drawn before the trains are put on their booked tracks, which takes about 7 seconds.
-
 ## Command line (optional)
 
 ```
@@ -292,6 +293,7 @@ TrainPlanningTools.exe --previous EARLIER_COMPARISON.xlsx --updated NEWEST.xlsx 
 TrainPlanningTools.exe --original OLD.xlsx --updated NEW.xlsx --days MO,FO        (Monday and Friday trains only)
 TrainPlanningTools.exe --original-folder OLD_CWNS --updated NEW_CWNS [--out FOLDER]   (batch: every pair of CWNs in two folders)
 TrainPlanningTools.exe reorder CWN.xlsx [--by-time] [--merge [--merge-diagrams] [--merge-berths [--merge-berth-diagrams]]] [--name NAME] [--out FOLDER]    (day variants in order)
+TrainPlanningTools.exe cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow|RRGGBB] [--name NAME] [--out FOLDER]   (a tab for each date split; names kept in the app are used)
 
 TrainPlanningTools.exe statspack --xml PLAN.xml --trent VehicleLayout29.docx [--days MO,TO,WO] [--operators SNGX,TLGN]
                [--fleets 377/4,387/3] [--output totals_days|totals|days] [--name NAME] [--out FOLDER]
@@ -338,10 +340,12 @@ TrainPlanningTools.exe stationbook --xml PLAN.xml --station "Cambridge; London B
 TrainPlanningTools.exe berthing --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [--counts] [--summary] [--no-notes] [--issue "Proof 2"]
                [--chart-operator SNGX|TLGN] [--leave-out SHEET ...] [--add LOCATION ...] [--others OTHER.cif ...]
                [--name NAME] [--out FOLDER]                                         (make a berthing chart)
+               [--next-day attune|berths] [--split-dates]   (next-day workings checked against, or worked out from, the berths; a tab per date split)
+TrainPlanningTools.exe berthing --xml LTP.xml [STP.xml] --next-list [--next-day berths|attune] [--split-dates]   (the next-day diagram numbers list)
 TrainPlanningTools.exe berthing --blank [--xml LTP.xml] [--chart-operator SNGX|TLGN] [--add LOCATION ...]
                [--timetable "May 2027"] [--from 2027-05-16 --to 2027-12-11]          (a blank chart to fill in)
 TrainPlanningTools.exe berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"|RRGGBB]
-               [--issue "Proof 3"] [--counts] [--summary]                            (add a round of changes)
+               [--issue "Proof 3"] [--counts] [--summary] [--next-day attune|berths]   (add a round of changes)
 TrainPlanningTools.exe berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Yellow|RRGGBB] [--summary]  (compare two charts)
                (--summary, with any of these or --blank: a front page with each location's counts, as Excel formulas)
 TrainPlanningTools.exe workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...] [--out FOLDER] [--name NAME]   (berthing arrangements for platform workings)

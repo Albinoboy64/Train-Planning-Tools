@@ -1,0 +1,206 @@
+"""Date splits: a timetable whose diagrams change part way through, so the same day (say Mondays) runs one way
+until a date and another way after it. Attune gives each unit diagram the dates it runs between (startdate,
+enddate); a split is wherever the diagrams that run change. The berthing chart and the CWN split
+(cwn_compare.datesplit) use these to give each such part of the timetable tabs of its own.
+
+A part is a Span: the dates it runs between and, if the planner gave one, its name (e.g. 'Summer' or 'Engineering
+works'). Without a name it is shown by its dates."""
+from __future__ import annotations
+
+import datetime as _dt
+from dataclasses import dataclass
+from typing import Callable, Dict, FrozenSet, Hashable, Iterable, List, Optional, Sequence, Set, Tuple
+
+DAY = _dt.timedelta(days=1)
+
+
+def parse(text: str) -> Optional[_dt.date]:
+    """'yyyy-mm-dd' (Attune's dates, a time after it ignored); None when blank or not a date."""
+    try:
+        return _dt.date.fromisoformat((text or "").strip()[:10])
+    except ValueError:
+        return None
+
+
+@dataclass(frozen=True)
+class Span:
+    """A part of the timetable: the dates it runs between (both included) and its name ('' to show the dates)."""
+    start: _dt.date
+    end: _dt.date
+    name: str = ""
+
+    def dates(self) -> str:
+        """'19/05/27 to 15/09/27' (one date when it is one day)."""
+        if self.start == self.end:
+            return f"{self.start:%d/%m/%y}"
+        return f"{self.start:%d/%m/%y} to {self.end:%d/%m/%y}"
+
+    def label(self) -> str:
+        """Its name, else its dates: as a heading or a note."""
+        return self.name or self.dates()
+
+    def tab(self) -> str:
+        """A short form for a tab's name (Excel allows no '/' in one): its name, else '19.05-15.09'."""
+        if self.name:
+            return self.name
+        if self.start == self.end:
+            return f"{self.start:%d.%m}"
+        return f"{self.start:%d.%m}-{self.end:%d.%m}"
+
+    def weekdays(self) -> Set[int]:
+        """The weekdays (0 = Monday) it has: all seven once it is a week long."""
+        days = (self.end - self.start).days + 1
+        return set(range(7)) if days >= 7 else {(self.start + DAY * i).weekday() for i in range(max(days, 0))}
+
+    def named(self, name: str) -> "Span":
+        return Span(self.start, self.end, (name or "").strip())
+
+
+@dataclass(frozen=True)
+class Dated:
+    """Something that runs only between two dates, on some weekdays: a diagram, say. `what` says what it is (two
+    with the same `what` are the same thing, so a part where only the dates differ is no split)."""
+    start: Optional[_dt.date]
+    end: Optional[_dt.date]
+    days: FrozenSet[int]
+    what: Hashable
+
+
+def overlaps(start: Optional[_dt.date], end: Optional[_dt.date], span: Span) -> bool:
+    """Whether something running from `start` to `end` (None: open) runs at all in `span`."""
+    return (start is None or start <= span.end) and (end is None or end >= span.start)
+
+
+def runs_in(item: Dated, span: Span) -> bool:
+    """Whether `item` runs on some day of `span`: a date inside both, on one of its weekdays."""
+    a = max(span.start, item.start) if item.start else span.start
+    b = min(span.end, item.end) if item.end else span.end
+    if b < a:
+        return False
+    if (b - a).days >= 6:
+        return bool(item.days)
+    return any((a + DAY * i).weekday() in item.days for i in range((b - a).days + 1))
+
+
+def _occurrence(item: Dated, day: _dt.date, step: int) -> Optional[_dt.date]:
+    """The nearest day before (`step` -1) or after (+1) `day` that is one of `item`'s weekdays."""
+    for i in range(1, 8):
+        d = day + DAY * (i * step)
+        if d.weekday() in item.days:
+            return d
+    return None
+
+
+def _windows(item: Dated, first: _dt.date, last: _dt.date) -> List[Tuple[_dt.date, _dt.date]]:
+    """Where a cut for `item` may go: a diagram that runs from a Wednesday changes nothing on the days between the
+    Wednesday before and it, so its start can be marked anywhere from the day after that Wednesday to its first
+    day; its end likewise from the day after its last day to its next weekday. Windows reaching the timetable's
+    own first or last day need no cut."""
+    out = []
+    if item.start and item.start > first:
+        before = _occurrence(item, item.start, -1)
+        lo = before + DAY if before else first
+        if lo > first:
+            out.append((lo, item.start))
+    if item.end and item.end < last:
+        after = _occurrence(item, item.end, 1)
+        hi = after if after else last + DAY
+        if hi <= last:
+            out.append((item.end + DAY, hi))
+    return out
+
+
+def spans(items: Iterable[Dated], first: _dt.date, last: _dt.date) -> List[Span]:
+    """The parts of the timetable from `first` to `last`: cut wherever the things that run change, each cut put
+    at the first day it can go for every change it marks (so diagrams of different weekdays ending in the same
+    week make one cut, not one a weekday), and parts that run the same things joined. One span (the whole
+    timetable) when nothing changes."""
+    items = [i for i in items if i.days and overlaps(i.start, i.end, Span(first, last))]
+    windows = sorted(w for i in items for w in _windows(i, first, last))
+    cuts: List[_dt.date] = []
+    lo = hi = None
+    for a, b in windows:                # the fewest cuts that fall inside every window, each as early as it can
+        if lo is not None and hi is not None and a > hi:
+            cuts.append(lo)
+            lo = hi = None
+        lo = a if lo is None else max(lo, a)
+        hi = b if hi is None else min(hi, b)
+    if lo is not None:
+        cuts.append(lo)
+    edges = [first] + sorted(set(cuts)) + [last + DAY]
+    parts: List[Tuple[Span, FrozenSet[Hashable]]] = []
+    for a, b in zip(edges, edges[1:]):
+        if b <= a:
+            continue
+        part = Span(a, b - DAY)
+        running = frozenset(i.what for i in items if runs_in(i, part))
+        if parts and parts[-1][1] == running:
+            parts[-1] = (Span(parts[-1][0].start, part.end), running)
+        else:
+            parts.append((part, running))
+    return [p for p, _r in parts]
+
+
+def main(found: Sequence[Span], days: Callable[[Span], int] = lambda s: (s.end - s.start).days) -> Span:
+    """The part most of the timetable runs in (the longest; the first of equals): the chart or CWN as it is."""
+    return max(found, key=lambda s: (days(s), -s.start.toordinal()))
+
+
+def name_all(found: Sequence[Span], names: Dict[str, str]) -> List[Span]:
+    """The spans with the planner's names (keyed by Span.dates()); a blank name keeps the dates."""
+    return [s.named(names.get(s.dates(), "")) for s in found]
+
+
+def tab_name(base: str, span: Span, taken: Iterable[str] = ()) -> str:
+    """A tab name for `base`'s copy for `span`: 'BTN 19.05-15.09', cut to Excel's 31 characters and made unique
+    among `taken` (case ignored, as Excel does). A long name is cut, never the part's dates or name."""
+    bad = set('[]:*?/\\')
+    tag = "".join(ch for ch in span.tab() if ch not in bad).strip()[:20]
+    head = "".join(ch for ch in base.strip() if ch not in bad).strip("' ")
+    used = {t.lower() for t in taken}
+    name, n, tail = "", 2, ""
+    while not name or name.lower() in used:
+        if name:
+            tail, n = f" ({n})", n + 1
+        name = f"{head[:31 - len(tag) - 1 - len(tail)].rstrip()} {tag}{tail}".strip()
+    return name
+
+
+# ------------------------------------------------------------------------------------------- names kept
+def names_path() -> str:
+    import os
+
+    from rstools.branding import settings_dir
+    return os.path.join(settings_dir(), "date_splits.json")
+
+
+def load_names(path: str = "") -> Dict[str, str]:
+    """The planner's names for date splits: a part's dates ('16/09/27 to 06/10/27') -> its name. {} when none."""
+    import os
+
+    from rstools.fsutil import read_json
+    path = path or names_path()
+    if not os.path.isfile(path):
+        return {}
+    try:
+        data = read_json(path, "SETTINGS_MAX_BYTES", "Date split names file")
+    except (OSError, ValueError):
+        return {}
+    return {str(k): str(v).strip()[:40] for k, v in (data.items() if isinstance(data, dict) else ())
+            if isinstance(v, str) and v.strip()}
+
+
+def save_names(names: Dict[str, str], path: str = "") -> bool:
+    from rstools.fsutil import write_json
+    return write_json(path or names_path(), {k: v.strip()[:40] for k, v in sorted(names.items()) if v.strip()})
+
+
+def merge_names(kept: Dict[str, str], typed: Dict[str, str]) -> Dict[str, str]:
+    """The names kept with those typed put in (a name cleared is taken out)."""
+    out = dict(kept)
+    for dates, name in typed.items():
+        if name:
+            out[dates] = name
+        else:
+            out.pop(dates, None)
+    return out

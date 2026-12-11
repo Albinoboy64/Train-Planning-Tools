@@ -60,6 +60,8 @@ class Options:
     berth_counts: bool = False       # berthing chart: unit counts under each siding location
     berth_summary: bool = False      # berthing chart: a front page with each location's counts (berthing.summary)
     berth_notes: bool = True         # berthing chart: location notes shown (with those edited for the timetable)
+    berth_next: str = "attune"       # berthing chart: next-day workings from Attune's notes or worked out from berths
+    berth_split: bool = False        # berthing chart: a tab for each part of a date split where the sheet differs
     berth_timetable: str = ""        # blank berthing chart with no XML: the timetable on the cover, e.g. 'May 2027'
     use_others: bool = True          # include the other operators' files given (berthing charts, workings)
     berth_operator: str = "SNGX"     # berthing chart: SNGX (built-in layout) or TLGN (laid out from the XML)

@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools.days import DAY_NAMES, days_of_code
 from rstools.statspack.model import plan_rank
@@ -46,6 +46,7 @@ class Stay:
     depart: Optional[End]       # None when the XML does not say what the unit works next
     other: str = ""             # another operator's unit: its operator code ('' for the chart's own)
     by_headcode: bool = False   # no unit type known: the headcodes are shown in its place
+    flag: str = ""              # why its next-day working does not work at the berth ('' when it does)
 
 
 @dataclass
@@ -67,15 +68,20 @@ class Berthing:
     days: Set[int]                          # weekdays the XML(s) have diagrams for
     warnings: List[str] = field(default_factory=list)
     unlinked: int = 0                       # stays whose next working is not in the XML
+    notes: List[str] = field(default_factory=list)      # lines for the chart's Notes only (each next-day flag)
 
 
-def _choose(xmls: Sequence[BerthXML]) -> Dict[Tuple[int, str], UnitDiagram]:
+def _choose(xmls: Sequence[BerthXML], keep: Optional[Callable[[UnitDiagram], bool]] = None
+            ) -> Dict[Tuple[int, str], UnitDiagram]:
     """The diagram that runs for each (weekday, diagram): STP over LTP, then the later XML (an STP export
-    attached after the LTP one) over the earlier."""
+    attached after the LTP one) over the earlier. `keep` leaves out the diagrams it refuses (those of another
+    part of a date split)."""
     best: Dict[Tuple[int, str], UnitDiagram] = {}
     rank: Dict[Tuple[int, str], Tuple[int, int]] = {}
     for x in xmls:
         for d in x.diagrams:
+            if keep is not None and not keep(d):
+                continue
             r = (plan_rank(d.plan), d.source)
             for day in d.days:
                 if (day, d.key) not in rank or r >= rank[(day, d.key)]:
@@ -89,10 +95,15 @@ def _next_day(day: int, code: str) -> int:
     return next((day + k) % 7 for k in range(1, 8) if (day + k) % 7 in allowed)
 
 
-def build(xmls: Sequence[BerthXML], mark_stp: bool = False) -> Berthing:
+def build(xmls: Sequence[BerthXML], mark_stp: bool = False,
+          links: Optional[Dict[Tuple[int, str], Tuple[int, str]]] = None,
+          keep: Optional[Callable[[UnitDiagram], bool]] = None) -> Berthing:
     """Every overnight stay in the XML(s). With several XMLs (an LTP and an STP export), each day's STP
-    diagrams replace the LTP ones; `mark_stp` flags the arrivals and departures that come from STP."""
-    best = _choose(xmls)
+    diagrams replace the LTP ones; `mark_stp` flags the arrivals and departures that come from STP.
+    links: each unit's next-day working as worked out from the berths (rstools.berthing.nextday: (arrival weekday,
+    diagram) -> (next weekday, diagram)), used in place of Attune's notes. keep: only the diagrams of one part of a
+    date split."""
+    best = _choose(xmls, keep)
     trains: Dict[Tuple[int, str], TrainVersion] = {(x.diagrams[0].source if x.diagrams else 0, k): t
                                                    for x in xmls for k, t in x.trains.items()}
 
@@ -124,12 +135,19 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False) -> Berthing:
         nights, at, notes, depart, nxt = 0, day, d.notes, None, None
         stood = 0                               # nights through diagrams in which the unit only stands
         for _hop in range(7):
-            m = next((m for m in (_NOTE.match(n) for n in notes) if m), None)
-            if m is None:
-                break
-            nday = _next_day(at, m.group(5))
-            nights += (nday - at) % 7 or 7
-            nxt = best.get((nday, m.group(1) + m.group(2)))
+            if links is not None:
+                target = links.get((day, key))
+                if target is None:
+                    break
+                nday, nights = target[0], (target[0] - day) % 7 or 7
+                nxt = best.get(target)
+            else:
+                m = next((m for m in (_NOTE.match(n) for n in notes) if m), None)
+                if m is None:
+                    break
+                nday = _next_day(at, m.group(5))
+                nights += (nday - at) % 7 or 7
+                nxt = best.get((nday, m.group(1) + m.group(2)))
             if nxt is None:
                 break
             if nxt.moves:
@@ -141,6 +159,8 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False) -> Berthing:
                 depart.rp = _moved_in_front(best, nday, nxt.key, fm)
                 depart.unit = nxt.key
                 break
+            if links is not None:
+                break                           # (worked out from the berths: the departure is always a move)
             at, notes, stood = nday, nxt.notes, nights
             if nights >= 7:
                 break

@@ -377,6 +377,13 @@ jobs:
           if (!(Test-Path smoke\berth_default.xlsx)) { throw "exe did not make a berthing chart in its built-in layout" }
           $p = Run-Exe @('berthing','--xml','smoke\berth.xml','--no-notes','--out','smoke','--name','berth_nonotes')
           if ($p.ExitCode -ne 0 -or !(Test-Path smoke\berth_nonotes.xlsx)) { throw "exe did not make a berthing chart without notes" }
+          python -c "import sys; sys.path.insert(0,'tests'); import test_nextday as t; t.make_smoke('smoke')"
+          $p = Run-Exe @('berthing','--xml','smoke\berth.xml','--next-list','--next-day','berths','--out','smoke','--name','berth_next')
+          if ($p.ExitCode -ne 0 -or !(Test-Path smoke\berth_next.xlsx)) { throw "exe did not make the next-day diagram numbers list" }
+          $p = Run-Exe @('berthing','--xml','smoke\split.xml','--split-dates','--next-day','berths','--out','smoke','--name','berth_split')
+          if ($p.ExitCode -ne 0 -or !(Test-Path smoke\berth_split.xlsx)) { throw "exe did not make a berthing chart split by date" }
+          $p = Run-Exe @('cwn-split','smoke\split_cwn.xlsx','--xml','smoke\split.xml','--out','smoke','--name','cwn_split')
+          if ($p.ExitCode -ne 0 -or !(Test-Path smoke\cwn_split.xlsx)) { throw "exe did not split a CWN by date" }
           $p = Run-Exe @('berthing','--compare','smoke\berth_layout.xlsx','smoke\berth.xlsx','--out','smoke','--name','berth_cmp')
           if (!(Test-Path "smoke\berth_cmp - Change Report.xlsx")) { throw "exe did not compare two berthing charts" }
           $p = Run-Exe @('berthing','--blank','--leave-out','Barnham','--issue','Smoke','--out','smoke','--name','berth_blank')

@@ -118,6 +118,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["--original-folder", "a", "--updated", "b"],
     ["stationbook", "--xml", "a.xml", "--station", "Alpha"],
     ["reorder", "a.xlsx"],
+    ["cwn-split", "a.xlsx", "--xml", "a.xml"],
     ["statspack", "--xml", "a.xml", "--trent", "t.docx"],
     ["timetable", "--gtr", "a.xlsx", "--nr", "b.xlsx"],
     ["section4", "--xml", "a.xml"],
@@ -138,9 +139,9 @@ def test_a_network_out_folder_is_refused_by_every_command(argv, no_reads):
 
 def test_every_command_with_files_takes_out():
     """The list above covers every command that saves a file (selftest saves none)."""
-    assert set(T.COMMANDS) - {"selftest"} <= {"stationbook", "reorder", "statspack", "timetable", "section4",
-                                              "berthing", "workings-berthing", "other-trains", "associations",
-                                              "live-learn", "running", "tovr", "day-merge"}
+    assert set(T.COMMANDS) - {"selftest"} <= {"stationbook", "reorder", "cwn-split", "statspack", "timetable",
+                                              "section4", "berthing", "workings-berthing", "other-trains",
+                                              "associations", "live-learn", "running", "tovr", "day-merge"}
 
 
 # --------------------------------------------------------------------------- #

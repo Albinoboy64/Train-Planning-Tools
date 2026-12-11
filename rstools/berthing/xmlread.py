@@ -38,6 +38,8 @@ class UnitDiagram:
     moves: List[Move] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)
     static_loc: str = ""        # where the diagram ends (its last fixed activity)
+    start: str = ""             # the dates it runs between, 'yyyy-mm-dd' ('' when not given: the whole export)
+    end: str = ""
 
 
 @dataclass
@@ -47,6 +49,8 @@ class TrainVersion:
     plan: str
     days: Set[int]
     calls: List[Call]
+    start: str = ""             # validFrom and validUntil, 'yyyy-mm-dd' ('' when not given)
+    end: str = ""
 
 
 @dataclass
@@ -84,7 +88,8 @@ def from_records(path: str, records: Iterable[AttuneRecord], source: int = 0) ->
         if kind == "diagram":
             raw = cast(AX.RawDiagram, item)
             cur = UnitDiagram(raw.key, raw.fleet, days_of_mask(raw.days_mask), raw.type, source,
-                              notes=list(raw.static_notes), static_loc=raw.static_loc)
+                              notes=list(raw.static_notes), static_loc=raw.static_loc, start=raw.start,
+                              end=raw.end)
             cur.moves = [Move(m.train, m.key, m.origin, m.dest, dep, arr, m.coupled)
                          for m, dep, arr in AX.timed_moves(raw)]
             if cur.key and cur.days:
@@ -95,7 +100,8 @@ def from_records(path: str, records: Iterable[AttuneRecord], source: int = 0) ->
             if rt.legs and a.get("trainKey", ""):
                 trains[a.get("trainKey", "")] = TrainVersion(a.get("id", ""), a.get("trainKey", ""),
                                                             AX.plan_type(a), days_of_mask(a.get("daysRun", "")),
-                                                            _calls(rt.legs))
+                                                            _calls(rt.legs), a.get("validFrom", ""),
+                                                            a.get("validUntil", ""))
         elif kind == "location":
             tip, desc = cast(Tuple[str, str], item)
             locations[tip] = desc

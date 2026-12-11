@@ -210,10 +210,12 @@ def highlight(layout: Layout, marked: Dict[Key, set], colour: str):
                         unit.fill = colour
 
 
-def carry_colours(earlier: Layout, layout: Layout, skip: Iterable[str] = ()):
+def carry_colours(earlier: Layout, layout: Layout, skip: Iterable[str] = (), over: Iterable[str] = ()):
     """Earlier rounds' fills put back on the same unit and time in the same berth and column (a cell this
-    round changes gets the new colour instead). Fills in `skip` (e.g. the STP fill) are not carried."""
+    round changes gets the new colour instead). Fills in `skip` (e.g. the STP fill) are not carried; an earlier
+    fill goes over one in `over` (the mark of a next-day working that does not work: it is in the Notes too)."""
     skip = {s.upper() for s in skip}
+    under = {s.upper() for s in over}
     old: Dict[Tuple[str, str, int, str], List[str]] = defaultdict(list)
     for key, items in cells(earlier).items():
         for _r, c in items:
@@ -222,7 +224,7 @@ def carry_colours(earlier: Layout, layout: Layout, skip: Iterable[str] = ()):
     for key, items in cells(layout).items():
         for _r, c in items:
             fills = old.get(key + (canonical(c.text),))
-            if fills and not c.fill:
+            if fills and (not c.fill or c.fill.upper() in under):
                 c.fill = fills.pop(0)
 
 

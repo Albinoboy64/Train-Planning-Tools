@@ -36,6 +36,8 @@ class Fields:
     berth_leave_out: Dict[str, List[str]] = field(default_factory=dict)
     berth_add: Dict[str, List[str]] = field(default_factory=dict)
     berth_notes: bool = True
+    berth_next: str = "attune"
+    berth_split: bool = False
     output_type: str = "full"
     colour: str = "FFFF00"
     highlight_tabs: bool = True
@@ -75,6 +77,8 @@ def collect(f: Fields, current: Options) -> Options:
     o.berth_leave_out = {k: list(v) for k, v in f.berth_leave_out.items()}
     o.berth_add = {k: list(v) for k, v in f.berth_add.items()}
     o.berth_notes = bool(f.berth_notes)
+    o.berth_next = f.berth_next if f.berth_next in ("attune", "berths") else "attune"
+    o.berth_split = bool(f.berth_split)
     util = o.mode in ("reorder", "station")
     o.original = _clean(f.util if util else f.original)
     o.updated = "" if util else _clean(f.updated)
@@ -177,9 +181,11 @@ def section_of(mode: str) -> str:
 
 TASK_NAMES = {"compare": "CWN comparison", "batch": "Batch comparison", "cumulative": "New round",
               "reorder": "Putting variants in order", "station": "Station working book",
-              "berth_make": "Berthing chart", "berth_blank": "Blank berthing chart",
+              "berth_make": "Berthing chart", "berth_next": "Next-day diagram numbers",
+              "berth_blank": "Blank berthing chart",
               "berth_round": "Berthing chart round", "berth_compare": "Berthing chart comparison",
-              "work_berth": "Berthing arrangements", "add_others": "Adding other operators' trains"}
+              "cwn_split": "Splitting a CWN by date", "work_berth": "Berthing arrangements",
+              "add_others": "Adding other operators' trains"}
 
 
 def task_name(mode: str) -> str:
@@ -189,6 +195,8 @@ def task_name(mode: str) -> str:
 
 def berth_status(mode: str) -> str:
     return ("Working on the platform workings..." if mode == "work_berth"
+            else "Working out the next-day diagram numbers..." if mode == "berth_next"
+            else "Splitting the CWN by date..." if mode == "cwn_split"
             else "Adding other operators' trains..." if mode == "add_others" else "Working on the berthing chart...")
 
 
@@ -220,6 +228,8 @@ def default_output_name(f: Fields) -> str:
         issue, op = f.berth_issue.strip(), f.berth_operator
         if mode == "berth_make":
             return berth_name("make", split_paths(files[0]), op, issue, "[timetable]")
+        if mode == "berth_next":
+            return berth_name("next", [], timetable="[timetable]")
         if mode == "berth_blank":
             return berth_name("blank", [], op, issue, "[timetable]" if files[0] else f.berth_timetable.strip())
         if mode == "berth_round":
@@ -230,6 +240,9 @@ def default_output_name(f: Fields) -> str:
         if mode == "add_others":
             from .other_trains import default_stem as others_stem
             return others_stem(files[0])
+        if mode == "cwn_split":
+            from .datesplit import default_stem as split_stem
+            return split_stem(files[0])
         return berth_name("compare", files[:2])
     if mode == "reorder":
         from .reorder import default_stem as reorder_stem
@@ -329,6 +342,9 @@ class BerthCard:
     operator: bool
     notes: bool
     summary: bool
+    next_day: bool = False       # where next-day workings come from (and Road ends...)
+    split: bool = False          # Split tabs by date
+    name_splits: bool = False    # Name the date splits...
 
 
 def berth_card(mode: str, operator: str) -> BerthCard:
@@ -337,10 +353,13 @@ def berth_card(mode: str, operator: str) -> BerthCard:
     if mode in LAYOUT_ROW and operator != "SNGX":
         rows.remove(LAYOUT_ROW[mode])
     chart = mode in ("berth_make", "berth_round", "berth_blank")
-    return BerthCard(tuple(rows), chart, mode not in ("work_berth", "add_others"),
-                     mode not in ("work_berth", "add_others", "berth_blank"), mode == "berth_blank",
+    files_only = ("work_berth", "add_others", "cwn_split")
+    return BerthCard(tuple(rows), chart, mode not in files_only,
+                     mode not in files_only + ("berth_blank",), mode == "berth_blank",
                      mode in ("berth_make", "berth_round", "work_berth"), mode in ("berth_make", "berth_blank"), chart,
-                     mode in ("berth_make", "berth_round", "berth_blank", "berth_compare"))
+                     mode in ("berth_make", "berth_round", "berth_blank", "berth_compare"),
+                     mode in ("berth_make", "berth_round", "berth_next"), mode in ("berth_make", "berth_next"),
+                     mode in ("berth_make", "berth_next", "cwn_split"))
 
 
 def places_text(leave_out: Sequence[str], add: Sequence[str]) -> str:
@@ -445,6 +464,8 @@ def fields_from(o: Options) -> Fields:
                   use_others=bool(o.use_others), berth_operator=o.berth_operator,
                   berth_leave_out={k: list(v) for k, v in o.berth_leave_out.items()},
                   berth_add={k: list(v) for k, v in o.berth_add.items()}, berth_notes=bool(o.berth_notes),
+                  berth_next=o.berth_next if o.berth_next in ("attune", "berths") else "attune",
+                  berth_split=bool(o.berth_split),
                   output_type=o.output_type if o.output_type in ("full", "highlight", "acwn") else "full",
                   colour=o.colour, highlight_tabs=o.highlight_tabs, make_report=o.make_report,
                   keep_links=o.keep_links, report_format=o.report_format if o.report_format in REPORT_FORMATS

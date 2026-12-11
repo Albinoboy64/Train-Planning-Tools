@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime
 import os
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional, Sequence
+from typing import Callable, List, Optional, Sequence, Tuple
 
 from rstools import naming
 from rstools.fsutil import output_folder, unique_stem
@@ -66,6 +66,8 @@ def default_name(mode: str, files: Sequence[str], operator: str = "SNGX", issue:
     if mode == "make":
         name = f"{prefix}Berthing Chart {timetable or naming.today()}{tail}"
         return name + (" STP" if len(files) > 1 and "stp" not in name.lower() else "")     # an LTP + STP chart
+    if mode == "next":
+        return f"Next-day diagram numbers {timetable or naming.today()}"
     if mode == "blank":
         return f"{prefix}Blank Berthing Chart" + (f" {timetable}" if timetable else "") + tail
     if mode == "round":
@@ -80,12 +82,180 @@ def _out(folder: str, name: str, default: str, tails=(".xlsx",)) -> str:
     return os.path.join(folder, unique_stem(folder, naming.clip(name or default), tails) + tails[0])
 
 
-def _stays(paths: Sequence[str], log: Log):
+NEXT_DAY = ("attune", "berths")         # where next-day workings come from: Attune's notes, or the berths
+
+
+def _stays(paths: Sequence[str], log: Log, next_day: str = "", keep=None, xmls=None):
+    """The XML(s) and their stays. next_day: 'attune' (Attune's next-day notes, each checked against the berths),
+    'berths' (worked out from the berths: rstools.berthing.nextday) or '' (Attune's, unchecked). keep: only the
+    diagrams of one part of a date split. xmls: already read."""
+    if xmls is None:
+        xmls = []
+        for i, p in enumerate(paths):
+            log(f"Reading {os.path.basename(p)}")
+            xmls.append(read_xml(p, i))
+    worked, links = None, None
+    if next_day in NEXT_DAY:
+        from . import nextday
+        log("Working out the next-day workings from the berths" if next_day == "berths" else
+            "Checking Attune's next-day workings against the berths")
+        worked = nextday.from_xmls(xmls, next_day, keep)
+        if next_day == "berths":
+            links = worked.by_arrival()
+    berthing = build(xmls, mark_stp=len(xmls) > 1, links=links, keep=keep)
+    if worked is not None:
+        _mark_next(berthing, worked, _names(xmls))
+    return xmls, berthing
+
+
+def _mark_next(berthing, worked, names: dict) -> None:
+    """Each stay whose next-day working does not work at the berth is flagged (orange on the chart), with a line
+    for each in the Notes, and a summary in the warnings."""
+    from rstools.days import DAY_NAMES
+    from . import nextday
+    by = {(lk.day, lk.key): lk for lk in worked.links}
+    flagged = differ = 0
+    detail: List[str] = []
+    for s in berthing.stays:
+        lk = by.get((s.first_night, s.unit))
+        if lk is None:
+            continue
+        wrong = lk.faults
+        place = f"{names.get(lk.loc, lk.loc)}" + (f", {nextday._road_words(lk.road)}" if lk.road else "")
+        head = f"{place}, {DAY_NAMES[lk.day]} night: {lk.key} ({lk.fleet}) in on {lk.train_in}"
+        if wrong:
+            s.flag = " ".join(wrong)
+            flagged += 1
+            detail.append(f"{head}: {s.flag}")
+        if worked.mode == "berths" and lk.agrees is False and lk.attune is not None:
+            differ += 1
+            detail.append(f"{head}: worked out to {nextday._label(lk.next_day, lk.next_key)}; Attune's notes give "
+                          f"{nextday._label(*lk.attune)}.")
+    for f in worked.flags:
+        detail.append(f)
+    c = worked.counts()
+    if worked.mode == "berths":
+        line = (f"Next-day workings were worked out from the berths (each road's platform or siding, the order units "
+                f"came in and which end each road is left by), not from Attune's notes: {c['agree']} agree with "
+                f"Attune's notes and {differ} differ.")
+    else:
+        line = "Attune's next-day workings were checked against the berths."
+    n = flagged + len(worked.flags)
+    line += (f" {plural(n, 'working')} {naming.agree(n, 'does', 'do')} not work at the berth: units marked in light "
+             "orange, each listed below." if n else " Every one works at the berth.")
+    berthing.warnings.append(line)
+    if detail:
+        berthing.notes.extend(["Next-day workings:"] + detail)
+
+
+def date_spans(xmls) -> list:
+    """The parts of the XML(s)' timetable where the diagrams differ (rstools.datesplit): one Span when none do."""
+    from rstools import datesplit as DS
+    first, last = (DS.parse(t) for t in _span(xmls))
+    if first is None or last is None:
+        return []
+    items = [DS.Dated(DS.parse(d.start), DS.parse(d.end), frozenset(d.days),
+                      (d.key, d.plan, tuple(sorted(d.days)), d.fleet,
+                       tuple((m.train, m.origin, m.dest, m.dep, m.arr, tuple(m.coupled)) for m in d.moves),
+                       tuple(d.notes)))
+             for x in xmls for d in x.diagrams]
+    return DS.spans(items, first, last)
+
+
+def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", next_day: str = "berths",
+                  split_dates: bool = False, split_names: Optional[dict] = None, log: Log = lambda m: None,
+                  progress: Callable[[float, str], None] = lambda f, m: None) -> Result:
+    """The next-day diagram numbers of an XML (or LTP and STP XMLs) as a workbook: every unit that ends a diagram,
+    where it berths, the diagram it works next as worked out from the berths ('berths') or as Attune's notes give
+    it, checked against the berths ('attune'), and Attune's own. With split_dates, a sheet for each part of a date
+    split."""
+    from rstools import datesplit as DS
+    from rstools.days import DAY_NAMES
+    from . import nextday
+    if next_day not in NEXT_DAY:
+        raise BerthingError(f"'{next_day}' is not a way to find next-day workings: use attune or berths.")
+    _check_paths(list(xml_paths), "Attune XML")
     xmls = []
-    for i, p in enumerate(paths):
+    for i, p in enumerate(xml_paths):
         log(f"Reading {os.path.basename(p)}")
         xmls.append(read_xml(p, i))
-    return xmls, build(xmls, mark_stp=len(xmls) > 1)
+    progress(0.3, "Working out the next-day workings...")
+    spans = date_spans(xmls) if split_dates else []
+    spans = DS.name_all(spans, split_names or {}) if len(spans) > 1 else []
+    ends = nextday.load_ends()
+    parts = [(s.label(), nextday.from_xmls(xmls, next_day, _keep_for(s), ends)) for s in spans] or \
+        [("", nextday.from_xmls(xmls, next_day, None, ends))]
+    progress(0.7, "Writing the list...")
+    path = _out(out_dir, name, default_name("next", xml_paths, timetable=_timetable(xmls)))
+    about = [["Made from", ", ".join(os.path.basename(p) for p in xml_paths)],
+             ["Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}"],
+             ["Next-day workings", "Worked out from the berths" if next_day == "berths" else
+              "Attune's notes, checked against the berths"]]
+    if spans:
+        about.append(["Date splits", ", ".join(s.label() for s in spans)])
+    _save(lambda: nextday.write_list(parts, _names(xmls), path, about), path)
+    total = sum(w.counts()["links"] for _l, w in parts)
+    differ = sum(w.counts()["differ"] for _l, w in parts)
+    check = sum(w.counts()["flagged"] for _l, w in parts)
+    warnings = []
+    days = {day for x in xmls for d in x.diagrams for day in d.days}
+    missing = [DAY_NAMES[i] for i in range(7) if i not in days]
+    if missing:
+        warnings.append("The XML has no diagrams for " + ", ".join(missing) + ", so no next-day working can be "
+                        "worked out into or across those days. Use an export covering the whole week.")
+    return Result(path, "", f"{plural(total, 'next-day working')} listed: {differ} differ from Attune's notes and "
+                  f"{check} need checking.", warnings)
+
+
+def find_date_splits(xml_paths: Sequence[str], log: Log = lambda m: None) -> list:
+    """The date splits of an XML (or LTP and STP XMLs), for naming them before the chart is made."""
+    _check_paths(list(xml_paths), "Attune XML")
+    xmls = [read_xml(p, i) for i, p in enumerate(xml_paths)]
+    return date_spans(xmls)
+
+
+def _keep_for(span):
+    from rstools import datesplit as DS
+    return lambda d: DS.runs_in(DS.Dated(DS.parse(d.start), DS.parse(d.end), frozenset(d.days), d.key), span)
+
+
+def _sheet_sig(sheet) -> tuple:
+    """What a filled sheet shows (to tell whether a date split changes it)."""
+    if not isinstance(sheet, GridSheet):
+        return ()
+    return tuple((b.label, tuple(sorted((o, tuple((c.text, c.fill) if c else None for c in row))
+                                        for o, row in b.units.items()))) for b in sheet.blocks)
+
+
+def _split_sheets(main_layout: Layout, main_span, others: list) -> Tuple[Layout, int]:
+    """The chart with every sheet that a date split changes given a tab for each part, beside it: the main part's
+    tab and each other's, named with the part's name or dates. Returns it and how many sheets were split."""
+    import copy
+    from rstools import datesplit as DS
+    out = copy.deepcopy(main_layout)
+    sheets: list = []
+    split = 0
+    names = [s.name for s in out.sheets]
+    for i, sheet in enumerate(out.sheets):
+        if not isinstance(sheet, GridSheet):
+            sheets.append(sheet)
+            continue
+        differ = [(span, lay.sheets[i]) for span, lay in others
+                  if i < len(lay.sheets) and _sheet_sig(lay.sheets[i]) != _sheet_sig(sheet)]
+        if not differ:
+            sheets.append(sheet)
+            continue
+        split += 1
+        base = sheet.name
+        for span, part in [(main_span, sheet)] + differ:
+            part = copy.deepcopy(part)
+            part.name = DS.tab_name(base, span, names)
+            names.append(part.name)
+            runs = f"Runs {span.label()}" + (f" ({span.dates()})" if span.name else "")
+            part.preface = [(runs, "")] + list(part.preface)
+            sheets.append(part)
+    out.sheets = sheets
+    return out, split
 
 
 def _ltp(xmls):
@@ -254,7 +424,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
              log: Log = lambda m: None, counts: bool = False,
              progress: Callable[[float, str], None] = lambda f, m: None, operator: str = "SNGX",
              leave_out: Sequence[str] = (), add: Sequence[str] = (), others: Sequence[str] = (),
-             show_notes: bool = True, summary: bool = False) -> Result:
+             show_notes: bool = True, summary: bool = False, next_day: str = "attune",
+             split_dates: bool = False, split_names: Optional[dict] = None) -> Result:
     """A new chart from an LTP XML (or an LTP and an STP XML: STP trains in bold on lavender), laid out like
     `layout_path` - or like the app's built-in layout when none is given. No change colours: the chart starts
     clean. `counts` adds the unit counts of each siding location.
@@ -263,10 +434,15 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     (by name or TIPLOC). The cover's title is the timetable the XML is for and its issue line `issue`.
     others: other operators' files (Attune XML, VPT or CIF) whose units are added in grey (rstools.berthing.others).
     show_notes: the location notes, with any edited in the app for the XML's timetable (berthing.notes); False
-    leaves every note off. summary: a front page with each location's counts (berthing.summary)."""
+    leaves every note off. summary: a front page with each location's counts (berthing.summary).
+    next_day: 'attune' (Attune's next-day notes, checked against the berths) or 'berths' (worked out from the
+    berths: rstools.berthing.nextday). split_dates: where the XML has date splits, each sheet a split changes gets
+    a tab for each part, named from `split_names` (a part's dates -> its name) or by its dates."""
     operator = (operator or "SNGX").upper()
     if operator not in auto.OPERATORS:
         raise BerthingError(f"'{operator}' is not a chart type: use " + " or ".join(auto.OPERATORS) + ".")
+    if next_day not in NEXT_DAY:
+        raise BerthingError(f"'{next_day}' is not a way to find next-day workings: use attune or berths.")
     _check_paths(list(xml_paths), "Attune XML")
     if layout_path and operator != "SNGX":
         raise BerthingError(f"A {operator} chart is laid out from the XML, so it cannot take the layout of a chart.")
@@ -281,7 +457,17 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
             else f"Making the {operator} sheets from the XML")
     _clear_units(layout)
     progress(0.1, "Reading the timetable...")
-    read = _stays(xml_paths, log)
+    from rstools import datesplit as DS
+    xmls = []
+    for i, p in enumerate(xml_paths):
+        log(f"Reading {os.path.basename(p)}")
+        xmls.append(read_xml(p, i))
+    spans = date_spans(xmls)
+    main_span = DS.main(spans) if len(spans) > 1 else None
+    if main_span is not None and split_dates:
+        spans = DS.name_all(spans, split_names or {})
+        main_span = DS.main(spans)
+    read = _stays(xml_paths, log, next_day, _keep_for(main_span) if main_span and split_dates else None, xmls)
     xmls, berthing = read
     table = _table()
     if operator != "SNGX":
@@ -295,16 +481,41 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     first, span = _ltp(xmls), _span(xmls)
     layout.cover = auto.set_cover(layout.cover, auto.timetable_name(first.start), issue, clear_issue=True)
     extra = _others(others, log)
-    _x, filled, warnings = _fill(layout, xml_paths, log, auto.operator_fleets(operator, table), read, extra)
+    fleets = auto.operator_fleets(operator, table)
+    _x, filled, warnings = _fill(layout, xml_paths, log, fleets, read, extra)
     warnings = picked + warnings
+    notes_only = list(berthing.notes)
+    flagged = any(s.flag for s in berthing.stays)
+    if main_span is not None and split_dates:
+        parts = []
+        for other in spans:
+            if other == main_span:
+                continue
+            progress(0.4, f"Making the {other.label()} part...")
+            part = _stays(xml_paths, lambda m: None, next_day, _keep_for(other), xmls)
+            _p, lay, more = _fill(layout, xml_paths, lambda m: None, fleets, part, extra)
+            parts.append((other, lay))
+            warnings += [f"{other.label()}: {w}" for w in more if w not in warnings]
+            notes_only += [f"{other.label()}: {n}" for n in part[1].notes if not n.endswith(":")]
+            flagged = flagged or any(s.flag for s in part[1].stays)
+        filled, n_split = _split_sheets(filled, main_span, parts)
+        warnings.append(f"Date splits: {', '.join(s.label() for s in spans)}. "
+                        + (f"{plural(n_split, 'sheet')} {naming.agree(n_split, 'differs', 'differ')} between them, "
+                           f"so each has a tab for each part; the other sheets are the same throughout."
+                           if n_split else "No sheet differs between them, so the chart has one tab for each "
+                           "location."))
+    elif main_span is not None:
+        warnings.append(f"The XML has date splits ({', '.join(s.dates() for s in spans)}); this chart shows the "
+                        "diagrams of every part together. Tick Split tabs by date to give each part tabs of its own.")
     _location_notes(filled, xmls, show_notes, log, operator)
     progress(0.6, "Writing the chart...")
     stp = len(xml_paths) > 1
     path = _out(out_dir, name, default_name("make", xml_paths, operator, issue, _timetable(xmls)))
     where = layout_path or (layout.path if not layout.path.startswith("the built-in") or operator == "SNGX"
                             else f"the {operator} locations in the XML")
-    _save(lambda: writer.write(filled, path, writer.cover_rewriter("", *span),
-                               _legend(stp, operator, bool(others)), _notes(xml_paths, where, warnings, others),
+    legend = _legend(stp, operator, bool(others)) + ([writer.FLAG_LEGEND] if flagged else [])
+    _save(lambda: writer.write(filled, path, writer.cover_rewriter("", *span), legend,
+                               _notes(xml_paths, where, warnings, others) + notes_only,
                                counts, _front(summary, _timetable(xmls), xmls, operator, table)), path)
     n = _count(filled)
     return Result(path, "", f"{plural(n, 'unit stay')} placed on {plural(len(filled.sheets), 'sheet')}." +
@@ -390,7 +601,8 @@ def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str
 
 
 def round_layouts(chart_path: str, original: Sequence[str], updated: Sequence[str], others: Sequence[str] = (),
-                  log: Log = lambda m: None, progress: Callable[[float, str], None] = lambda f, m: None):
+                  log: Log = lambda m: None, progress: Callable[[float, str], None] = lambda f, m: None,
+                  next_day: str = ""):
     """A chart filled from the original XML(s) and again from the updated XML(s), as 'Add changes to a chart'
     compares them (and the Live View shows them): (chart, updated xmls, before, after, warnings)."""
     log(f"Reading {os.path.basename(chart_path)}")
@@ -400,29 +612,38 @@ def round_layouts(chart_path: str, original: Sequence[str], updated: Sequence[st
     log("Original timetable:")
     progress(0.15, "Reading the original timetable...")
     extra = _others(others, log)            # the same on both sides: only the chart's own trains are compared
-    _x0, before, _w0 = _fill(chart, original, log, fleets, extra=extra)
+    # (worked out from the berths on both sides, so only real changes show; checked on the updated side only)
+    _x0, before, _w0 = _fill(chart, original, log, fleets, _stays(original, log, "berths" if next_day == "berths"
+                                                                  else ""), extra=extra)
     log("Updated timetable:")
     progress(0.4, "Reading the updated timetable...")
-    xmls, after, warnings = _fill(chart, updated, log, fleets, extra=extra)
+    read = _stays(updated, log, next_day)
+    xmls, after, warnings = _fill(chart, updated, log, fleets, read, extra=extra)
+    if read[1].notes:
+        warnings = warnings + [n for n in read[1].notes]
     return chart, xmls, before, after, warnings
 
 
 def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], colour: str, out_dir: str = "",
               name: str = "", issue: str = "", log: Log = lambda m: None, counts: bool = False,
               progress: Callable[[float, str], None] = lambda f, m: None, others: Sequence[str] = (),
-              show_notes: bool = True, summary: bool = False) -> Result:
+              show_notes: bool = True, summary: bool = False, next_day: str = "attune") -> Result:
     """The chart remade from the updated XML(s), with every cell that differs from the original XML(s)
     filled in `colour`, and the chart's earlier highlights kept where nothing changed. Plus a change report.
-    `show_notes` as for generate."""
+    `show_notes` and `next_day` as for generate."""
     _check_paths([chart_path], "berthing chart to add the changes to")
     _check_paths(list(original), "original Attune XML")
     _check_paths(list(updated), "updated Attune XML")
-    chart, xmls, before, after, warnings = round_layouts(chart_path, original, updated, others, log, progress)
+    if next_day not in NEXT_DAY:
+        raise BerthingError(f"'{next_day}' is not a way to find next-day workings: use attune or berths.")
+    chart, xmls, before, after, warnings = round_layouts(chart_path, original, updated, others, log, progress,
+                                                         next_day)
     operator = _operator_of(chart)
     progress(0.65, "Finding the changes...")
     changes, marked = diff(before, after)
     highlight(after, marked, colour.upper())
-    carry_colours(chart, after, skip=[STP_FILL])
+    from .chart import FLAG_FILL
+    carry_colours(chart, after, skip=[STP_FILL, FLAG_FILL], over=[FLAG_FILL])
     _location_notes(after, xmls, show_notes, log, operator)
     path = _out(out_dir, name, default_name("round", [chart_path], issue=issue), WITH_REPORT)
     report = os.path.splitext(path)[0] + " - Change Report.xlsx"
