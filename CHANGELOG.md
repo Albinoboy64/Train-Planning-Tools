@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.42** - Every processor thread put to work
+* **One rule for helpers**: the app now reads how many processor cores and threads Windows gives it, and how much memory is free, and every tool that works in parallel follows the same rule: one helper for every thread but one, which is left for the window. The helpers run below normal priority, so the PC stays easy to use while they work. Where a helper needs a lot of memory, only as many start as free memory holds. Before, each tool had its own rule, and some used only half the threads.
+* **Track maps**: reading track diagram books uses up to every thread but one (was half) and reads four books at once on a 16-thread processor (was three). Reading seven real books again took 16 seconds instead of 19 on a Ryzen 7 7800X3D.
+* **Saving large workbooks** compresses their tabs on every thread but one (was eight at most).
+* **Help > Check map speed** names the processor's cores and threads (*8 cores, 16 threads*), not only its logical processors.
+
 **4.35.41** - Live trains that move smoothly, and a faster Live map
 * **Movement**: real trains no longer leap ahead, slide back or stand still and then jump. Each train now runs on along the rails from where it is drawn to where it is placed, at the pace it has been moving, and makes up any gap over a few seconds rather than at once. A train placed a little behind where it is drawn waits for its place to catch up instead of going backwards. Only a train placed more than 2 km away is put there at once.
 * **Berths and timetables**: whether a train is drawn at its berth's signal or where its timetable puts it is now decided once for each berth it enters. Before, it was decided afresh several times a second, so a train waiting at a signal flicked between the two, often kilometres apart.

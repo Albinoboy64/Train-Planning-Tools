@@ -218,6 +218,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.52** - National Rail's feeds read as the Rail Data Marketplace sends them
+* **Engineering works, station details and service status** fetched from the Rail Data Marketplace can now be read: it sends them packed (gzip), which the app now unpacks.
+* **Station details**: the stations feed is one file a station operator, so an address with *{TOC}* in it is fetched for every operator. Its stations are matched to the map's places by their station code.
+* **Service status**: an address that gives the incidents instead now says so.
+* **Weekly speed restrictions**: until the GitHub job has made its first file, the app no longer notes the missing file in the error log.
+
 **4.35.51** - Weather warnings, punctuality, station details and usage, and daylight on the network
 * **Data on the network**: the map layers read from other data are now together under *Maps > Data on the network*, which also takes each one off again.
 * **Weather warnings**: *Show Met Office weather warnings* draws a disc in each region of Great Britain with a severe weather warning, yellow, amber or red. Right-click one to open the Met Office's full warning.
@@ -275,12 +281,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Live on the network**: type a headcode in Find to go straight to that real train, with its journey beside the map and the map keeping it in view; Find suggests the headcodes running now. A real train's right-click menu adds *Keep it in view* and *Show it on its track diagram*, which opens the page that draws its berth's signal.
 * **Loading bar**: while the Attune XML is read, a bar above the map fills as the file is read. Opening the network shows each piece still being made: the network and its trains, the background map, and the trains' booked tracks.
 * **Faster start**: measured with a 48 MB Attune XML. The XML is read in 7.1 seconds instead of 9.4, and the window no longer pauses for up to 0.3 seconds at a time while it is read. The network's railway shows in 1.0 seconds instead of 3.8: it was made twice, and drawing the overview corner held the window for 0.9 seconds. The background map follows 1.8 seconds later instead of 7 to 9, because it is now drawn before the trains are put on their booked tracks, which takes about 7 seconds.
-
-**4.35.42** - Every processor thread put to work
-* **One rule for helpers**: the app now reads how many processor cores and threads Windows gives it, and how much memory is free, and every tool that works in parallel follows the same rule: one helper for every thread but one, which is left for the window. The helpers run below normal priority, so the PC stays easy to use while they work. Where a helper needs a lot of memory, only as many start as free memory holds. Before, each tool had its own rule, and some used only half the threads.
-* **Track maps**: reading track diagram books uses up to every thread but one (was half) and reads four books at once on a 16-thread processor (was three). Reading seven real books again took 16 seconds instead of 19 on a Ryzen 7 7800X3D.
-* **Saving large workbooks** compresses their tabs on every thread but one (was eight at most).
-* **Help > Check map speed** names the processor's cores and threads (*8 cores, 16 threads*), not only its logical processors.
 
 ## Command line (optional)
 
