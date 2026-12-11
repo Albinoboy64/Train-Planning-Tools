@@ -1351,3 +1351,52 @@ def test_a_day_variant_that_stops_running_is_reported_as_such(tmp_path):
                      [row("MFO", "9", "00.02+1"), row("WO", "3", "00.02+1")])
     assert merged and all("former" in d or c == "DAYS" for c, _t, d in merged)   # a merge, as before
     assert not any("No longer runs" in d or "Now also runs" in d for _c, _t, d in merged)
+
+
+def _variants(tmp_path, variants, name="week.xlsx"):
+    """2C02BT's variants on BTN: (days, platform, diagram) each; merged, and its rows read back."""
+    from cwn_compare.reorder import reorder_cwn
+    rows = [list(r) for r in BTN_ORIG]
+
+    def v(days, pl, diag):
+        r = list(rows[2]); r[1], r[3], r[8] = days, pl, diag; return r
+    src = os.path.join(str(tmp_path), name)
+    make(src, rows[:2] + [v(*x) for x in variants] + rows[3:], VIC_ORIG)
+    res = reorder_cwn(src, str(tmp_path), merge=True)
+    ws = openpyxl.load_workbook(res["path"] or src)["BTN"]
+    return res, [(r[1], r[3]) for r in ws.iter_rows(min_row=3, values_only=True) if r[0] == "2C02BT"]
+
+
+def test_saturday_and_sunday_variants_never_merge_into_the_week(tmp_path):
+    res, got = _variants(tmp_path, [("MO", "7", "311"), ("SO", "7", "311"), ("FO", "7", "311"), ("SuO", "7", "311")])
+    assert got == [("MFO", "7"), ("SO", "7"), ("SuO", "7")] and res["merged"] == 1
+    assert not res["apart"]                                   # (weekend variants are not listed as kept apart)
+
+
+def test_kept_apart_is_split_into_the_timings_and_the_diagramming_side(tmp_path):
+    logged = []
+    from cwn_compare.reorder import reorder_cwn
+    res, got = _variants(tmp_path, [("MO", "7", "311"), ("TO", "8", "311"), ("WO", "7", "312"), ("ThO", "8", "312")])
+    assert res["merged"] == 0
+    assert [a.split(": ", 1)[1].split(" (")[0] for a in res["apart_timings"]] == ["2C02BT", "2C02BT"]
+    assert any("(TO)" in a and "platform: 7 vs 8" in a for a in res["apart_timings"])
+    assert any("(ThO)" in a and "platform" in a for a in res["apart_timings"])     # timings named first
+    assert len(res["apart_diagrams"]) == 1 and "(WO)" in res["apart_diagrams"][0] and "diagram" in \
+        res["apart_diagrams"][0]
+    assert res["apart"] == res["apart_timings"] + res["apart_diagrams"]
+    reorder_cwn(os.path.join(str(tmp_path), "week.xlsx"), str(tmp_path), merge=True, log=logged.append)
+    at = {line.split(":")[0]: i for i, line in enumerate(logged)}
+    assert any("Check the timings side first" in line for line in logged)
+    assert at["Timings side (individual trains)"] < at["Diagramming side (unit diagrams; the timings are the same)"]
+
+
+def test_a_berth_for_a_saturday_working_never_joins_the_weeks():
+    from cwn_compare.reorder import MergeRules
+    week = [("MO", "Berth HE317 05.17TO", "Berth HE316 04.49TO"),
+            ("TO", "Berth HE317 05.17WO", "Berth HE316 04.49WO"),
+            ("ThO", "Berth HE317 05.17FO", "Berth HE316 04.49FO"),
+            ("FO", "Berth HE317 05.17SO", "Berth HE316 04.49SO")]
+    res, ws = _merged(MergeRules(berths=True), week)
+    got = [(r[1], r[4]) for r in ws.iter_rows(min_row=3, values_only=True) if r[13] == "1T66HS"]
+    assert got == [("WFX", "Berth HE317 05.17TWFO"), ("FO", "Berth HE317 05.17SO")]
+    assert any("berths, FO)" in a and "05.17SO" in a for a in res["apart_diagrams"])

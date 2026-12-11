@@ -301,3 +301,27 @@ def test_arrivals_right_departures_left_and_no_gap_between_units_leaving_togethe
     assert rows["4 377 21+30"] == rows["4 377 22+30"] + 1 and rows["4 377 22+00"] == rows["4 377 21+30"] + 1
     assert ws.cell(rows["4 377 22+30"], mon).alignment.horizontal == "right"
     assert ws.cell(rows["4 377 22+30"], mon + 1).alignment.horizontal == "left"
+
+
+def test_a_coupled_arrivals_later_unit_sits_right_under_the_first(plan):
+    """BI1 and BI6 come in coupled on 5A01 at 22:30: the first row shows '(4 377) 22+30' aligned right, the second
+    '(4 377)' with blank room as wide as ' 22+30' after it, so the two units line up."""
+    from rstools.berthing.writer import pad_format
+    trains = [train("5A01", "1", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "S3")]),
+              train("5A02", "2", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "S3", "")]),
+              train("5A07", "7", [("HOVEY36", "06:00:00", "BRGHTN", "06:30:00", "S3", "")])]
+    dg = [diagram(1, "377/4", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [1, 6])], "BI3 06+00"),
+          diagram(6, "377/4", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [1, 6])], "BI4 05+00"),
+          diagram(3, "377/4", [("HOVEY36", "06:00:00", "BRGHTN", "06:30:00", "5A07", "7", [])], "Stabld"),
+          diagram(4, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [])], "Stabld")]
+    (plan / "pair.xml").write_text(xml(trains, dg))
+    ws = openpyxl.load_workbook(engine.generate([str(plan / "pair.xml")], out_dir=str(plan)).chart)["Hove Yard"]
+    mon = [c.value for c in ws[1]].index("MON FINISH") + 1
+    rows = [r for r in range(2, ws.max_row + 1) if ws.cell(r, mon).value]
+    first, second = ws.cell(rows[0], mon), ws.cell(rows[1], mon)
+    assert first.value == "(4 377) 22+30" and second.value == "(4 377)" and rows[1] == rows[0] + 1
+    assert second.alignment.horizontal == "right" and second.number_format == pad_format(" 22+30") == "@_ _2_2_+_3_0"
+    assert first.number_format == "General"
+    for c in range(3, 19, 2):                                           # every FINISH column, every night
+        if ws.cell(rows[1], c).value:
+            assert ws.cell(rows[1], c).number_format.startswith("@_ ")

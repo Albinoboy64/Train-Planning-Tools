@@ -207,6 +207,13 @@ def _rows_needed(blk: Block) -> int:
     return max([MIN_ROWS, 1 + len(short)] + [o + 1 for o in used] + ([_notes_start(blk) + len(notes)] if notes else []))
 
 
+def pad_format(tail: str) -> str:
+    """A number format showing a cell's text with blank room after it as wide as `tail` (Excel's '_x' leaves the
+    width of character x): a coupled train's later unit, aligned right, then sits right under the first unit,
+    whose time is in that room on the row above."""
+    return "@" + "".join("_" + ch for ch in tail if ch not in '"\\')
+
+
 def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), counts: bool = False):
     """A location sheet. Returns where its berths are, for the front page (berthing.summary)."""
     from openpyxl.styles import Alignment
@@ -274,6 +281,8 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
                         cell.value = fix_text(blk.data_notes[(off, i)])
                         cell.font = _font(10, True, NOTE_COLOUR)
                     cell.alignment = fit_right if i % 2 == 0 and unit is not None and unit.text else fit
+                    if i % 2 == 0 and unit is not None and unit.text and unit.pad:
+                        cell.number_format = pad_format(unit.pad)
                 _frame(ws, r, bottom="thin" if off == height - 1 else "")
                 ws.row_dimensions[r].height = ROW_HEIGHT
                 if first <= off < first + len(notes):   # a long note: across the day columns, in this berth's box

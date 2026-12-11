@@ -311,7 +311,9 @@ def reorder_cli(argv):
         _fail(exc)
     if res["trains"]:                                 # (none: the run's log already said so)
         from cwn_compare.stock_jobs import reorder_text
-        print(reorder_text(res["trains"], res["tabs"], res.get("merged", 0), bool(a.merge)))
+        from cwn_compare.stock_jobs import apart_text
+        print(reorder_text(res["trains"], res["tabs"], res.get("merged", 0), bool(a.merge))
+              + (apart_text(res.get("apart_timings", []), res.get("apart_diagrams", [])) if a.merge else ""))
 
 
 def _reorder_flags(a):

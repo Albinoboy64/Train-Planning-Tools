@@ -38,6 +38,8 @@ class Cell:
     bold: bool = False
     fill: str = ""              # fill colour 'RRGGBB' ('' = none)
     italic: bool = False
+    pad: str = ""               # an arrival's later unit of a coupled train: the first unit's text after its unit
+    #                             (' 22+30'), as blank room on the right, so the units line up when aligned right
 
 
 @dataclass

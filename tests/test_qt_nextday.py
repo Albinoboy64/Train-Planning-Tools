@@ -74,3 +74,18 @@ def test_the_date_splits_window(qtbot):
     one = DateSplitsDialog(None, spans[:1], {})
     qtbot.addWidget(one)
     assert not one.boxes
+
+
+def test_merging_shows_the_timings_side_then_the_diagramming_side(tab):  # noqa: F811
+    from cwn_compare import stock_jobs
+    tab.set_mode("reorder")
+    tab.merge.setChecked(False)
+    assert not tab.merge_timings.isEnabled() and not tab.merge_diag.isEnabled()
+    tab.merge.setChecked(True)
+    assert tab.merge_timings.isEnabled() and tab.merge_diagramming.isEnabled() and tab.merge_diag.isEnabled()
+    assert tab.merge_timings.y() < tab.merge_diagramming.y() < tab.merge_diag.y() < tab.merge_first.y()
+    assert "Check the timings side first" in tab.merge_first.text()
+    assert stock_jobs.apart_text(["a", "b"], ["c"]) == ("\n\nKept apart: 2 variants on the timings side (check these "
+                                                        "first) and 1 variant on the diagramming side. The run log "
+                                                        "lists each one.")
+    assert stock_jobs.apart_text([], []) == ""

@@ -309,6 +309,24 @@ def chart_message(summary: str, chart: str, report: str, notes: Sequence[str], n
             + "".join(f"\n\n{w}" for w in notes[:4]) + (more if len(notes) > 4 else ""))
 
 
+MERGE_TIMINGS_NOTE = ("A train's times, platforms, route and notes must be the same on its tab. Saturday and "
+                      "Sunday variants never merge into the week.")
+MERGE_FIRST_NOTE = ("Check the timings side first: a variant whose timings differ never merges, whatever its "
+                    "diagrams. The run log lists the variants kept apart under each side.")
+
+
+def apart_text(timings: Sequence[str], diagrams: Sequence[str]) -> str:
+    """After merging: how many variants were kept apart on each side, timings first (the side to check first)."""
+    if not timings and not diagrams:
+        return ""
+    parts = []
+    if timings:
+        parts.append(f"{plural(len(timings), 'variant')} on the timings side (check these first)")
+    if diagrams:
+        parts.append(f"{plural(len(diagrams), 'variant')} on the diagramming side")
+    return "\n\nKept apart: " + " and ".join(parts) + ". The run log lists each one."
+
+
 def reorder_text(n: int, tabs: int, merged: int, merge: bool = False) -> str:
     """Putting variants in order: what changed. `n` counts the trains whose variants moved or merged (K21: with
     merging, more trains change than are only put in order, so the words say both)."""

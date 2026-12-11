@@ -261,11 +261,12 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed]):
         for pair in _pairs(n):
             fin, sta = 2 * pair, 2 * pair + 1
             if n == s.first_night:
-                text = unit(s.arrive, coupled_in) + (f" {clock(s.arrive.time, s.arrive.ecs)}{suffix}"
-                                                     if first_in else "")
-                row[fin] = Cell(text, colour, s.arrive.stp, STP_FILL if s.arrive.stp else "")
+                tail = f" {clock(s.arrive.time, s.arrive.ecs)}{suffix}"
+                row[fin] = Cell(unit(s.arrive, coupled_in) + (tail if first_in else ""), colour, s.arrive.stp,
+                                STP_FILL if s.arrive.stp else "", pad="" if first_in else tail)
             else:
-                row[fin] = Cell(unit(s.arrive, coupled_in) + (" Berth" if first_in else ""), colour)
+                row[fin] = Cell(unit(s.arrive, coupled_in) + (" Berth" if first_in else ""), colour,
+                                pad="" if first_in else " Berth")
             if n == nights[-1]:
                 # Friday night is shown twice (pairs 0 and 7): a stay that began before Saturday and leaves after
                 # Friday night is shown leaving once, in the second Friday pair, not also in the week-opening one
@@ -278,7 +279,7 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed]):
         for i, cell in enumerate(row):
             if cell is not None and cell.text and not cell.fill and any(2 * q <= i <= 2 * q + 1
                                                                          for n in nights for q in _pairs(n)):
-                row[i] = Cell(cell.text, cell.colour, cell.bold, FLAG_FILL, cell.italic)
+                row[i] = Cell(cell.text, cell.colour, cell.bold, FLAG_FILL, cell.italic, cell.pad)
 
 
 def _depot_columns() -> List[Tuple[str, int]]:

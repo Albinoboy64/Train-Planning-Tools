@@ -12,7 +12,10 @@ row heights and links - and links from other tabs are re-pointed to the rows' ne
 Optionally, variants of a train that are the same on a tab apart from their days (e.g. 1A23 MO and 1A23 FO
 with the same times, units and workings) are merged into one, whose DAYS cell lists both (MFO); when the
 merged variant runs every day the CWN covers, its DAYS cell is left blank, as for any other train. The
-rows of the variants merged away are removed and the rows below move up.
+rows of the variants merged away are removed and the rows below move up. Only weekday variants merge: a
+Saturday or Sunday variant never joins the week, and nor does a berth line for a Saturday or Sunday working.
+Variants kept apart are listed in two parts: the timings side (the train itself differs: its times, platforms,
+route, notes), to be checked first, and the diagramming side (its units, diagrams, berths, inward working).
 """
 from __future__ import annotations
 
@@ -30,7 +33,7 @@ from .sheetrows import move_ranges, set_link
 from rstools.cells import MARKER
 
 from .model import Block, SheetModel, cell_text
-from rstools.naming import agree, plural
+from rstools.naming import plural
 
 
 class ReorderError(Exception):
@@ -39,6 +42,15 @@ class ReorderError(Exception):
 
 def _days_of(b: Block, base) -> Set[int]:
     return code_days(b.days or b.variant, base) or set()
+
+
+WEEKDAYS = frozenset(range(5))      # Monday to Friday: only these variants merge (never SO or Su into the week)
+
+
+def _mergeable(b: Block, base) -> bool:
+    """A variant that may merge: it has a DAYS code and runs on weekdays only."""
+    days = _days_of(b, base)
+    return bool(b.days) and bool(days) and days <= WEEKDAYS
 
 
 def _day_key(days: Set[int]) -> Tuple[int, ...]:
@@ -138,6 +150,9 @@ def _norm(text: str, col: int, cols: Dict[str, int], rules: MergeRules):
     if rules.berths and col == cols.get("dest"):
         d = _nw(text)
         if d is not None:
+            weekend = bool((code_days(d["days"], range(7)) or set()) - WEEKDAYS) if d["days"] else False
+            if weekend:                            # a Saturday or Sunday working never joins the week's
+                return ("nw-weekend", text.casefold())
             return ("nw", d["pre"].casefold(), "" if rules.berth_diagrams else d["diag"].casefold(), d["time"],
                     d["rest"].strip().casefold())
     return text
@@ -157,22 +172,48 @@ def _field_names(cols: Dict[str, int]) -> Dict[int, str]:
     return {c: FIELD_LABELS.get(f, f).lower() for f, c in cols.items()}
 
 
-def why_not_merged(a: Block, b: Block, cols: Dict[str, int], rules: MergeRules) -> str:
-    """Why two variants of a train stay apart on a tab: the first thing that differs, e.g. 'units: 3 rows vs 2'
-    or 'platform: 13 vs 12'."""
-    if len(a.rows) != len(b.rows):
-        return f"{len(a.rows)} rows (units and notes) vs {len(b.rows)}"
+TIMINGS, DIAGRAMMING = "timings", "diagramming"
+# the columns about the unit diagrams rather than the train itself: its units and formation, diagram numbers,
+# berths and next-day workings, and the inward working that forms it
+DIAGRAM_FIELDS = frozenset({"unit", "cars", "diag", "am", "pm", "nw", "footer", "fp", "portion", "dep", "from",
+                            "inwards", "in_id", "in_line"})
+
+
+def difference(a: Block, b: Block, cols: Dict[str, int], rules: MergeRules) -> Tuple[str, str]:
+    """Why two variants of a train stay apart on a tab, and which side it is for: (TIMINGS, 'platform: 13 vs
+    12') when the train itself differs anywhere (its times, platforms, route or notes), else (DIAGRAMMING,
+    'units: 2 rows vs 1') for its units, diagrams, berths or inward working."""
     names = _field_names(cols)
+    field = {c: f for f, c in cols.items()}
     days_col = cols.get("days")
+    first: Dict[str, str] = {}
+    if len(a.units) != len(b.units):
+        first[DIAGRAMMING] = f"units: {plural(len(a.units), 'row')} vs {len(b.units)}"
+    elif len(a.rows) != len(b.rows):
+        first[TIMINGS] = f"{len(a.rows)} rows (units and notes) vs {len(b.rows)}"
     for ra, rb in zip(a.rows, b.rows):
         for c in range(1, max(len(ra["v"]), len(rb["v"])) + 1):
             if c == days_col:
                 continue
             ta = cell_text(ra["v"][c - 1]) if c - 1 < len(ra["v"]) else ""
             tb = cell_text(rb["v"][c - 1]) if c - 1 < len(rb["v"]) else ""
-            if _norm(ta, c, cols, rules) != _norm(tb, c, cols, rules):
-                return f"{names.get(c, 'column ' + str(c))}: {ta or 'blank'} vs {tb or 'blank'}"
-    return "highlighting or change notes"
+            if _norm(ta, c, cols, rules) == _norm(tb, c, cols, rules):
+                continue
+            f = field.get(c, "")
+            side = DIAGRAMMING if f in DIAGRAM_FIELDS or (f == "dest" and (_nw(ta) or _nw(tb))) else TIMINGS
+            first.setdefault(side, f"{names.get(c, 'column ' + str(c))}: {ta or 'blank'} vs {tb or 'blank'}")
+        if TIMINGS in first:
+            break
+    if TIMINGS in first:
+        return TIMINGS, first[TIMINGS]
+    if DIAGRAMMING in first:
+        return DIAGRAMMING, first[DIAGRAMMING]
+    return TIMINGS, "highlighting or change notes"
+
+
+def why_not_merged(a: Block, b: Block, cols: Dict[str, int], rules: MergeRules) -> str:
+    """Why two variants of a train stay apart on a tab: e.g. 'units: 2 rows vs 1' or 'platform: 13 vs 12'."""
+    return difference(a, b, cols, rules)[1]
 
 
 @dataclass
@@ -247,17 +288,20 @@ def _merged_cells(group: List[Block], cols: Dict[str, int], base, sx_style: bool
     return out
 
 
+Apart = Tuple[str, str]             # (TIMINGS or DIAGRAMMING, 'X (TO) kept apart from X (MO) (platform: 7 vs 8)')
+
+
 def _merge(blocks: List[Block], sm: SheetModel, base, rules: MergeRules, sx_style: bool, extra=None
-           ) -> Tuple[List[Block], Dict[str, Set[int]], Dict[str, Tuple[List[Block], dict]], List[str]]:
+           ) -> Tuple[List[Block], Dict[str, Set[int]], Dict[str, Tuple[List[Block], dict]], List[Apart]]:
     """Merge a train's variants that are the same apart from their days (and what `rules` let differ): (the
     variants left, in sheet order; the days of each merged one; the variants merged into each and the cells of
-    the merged one that change; why the variants left with days stay apart). Only variants with a DAYS code
-    merge."""
+    the merged one that change; why the weekday variants left stay apart, and on which side). Only weekday
+    variants with a DAYS code merge."""
     if not sm.cols.get("days"):
         return blocks, {}, {}, []
     groups: Dict[tuple, List[Block]] = defaultdict(list)
     for b in blocks:
-        if b.days and _days_of(b, base):
+        if _mergeable(b, base):
             groups[("same", _signature(b, sm.cols, rules, extra))].append(b)
         else:
             groups[("own", b.key)].append(b)
@@ -270,11 +314,11 @@ def _merge(blocks: List[Block], sm: SheetModel, base, rules: MergeRules, sx_styl
             days[keep.key] = set().union(*(_days_of(b, base) for b in g))
             merged[keep.key] = (g[1:], _merged_cells(g, sm.cols, base, sx_style))
     left.sort(key=lambda b: b.start_row)
-    dated = [b for b in left if b.days and _days_of(b, base)]
-    apart = []
+    dated = [b for b in left if _mergeable(b, base)]
+    apart: List[Apart] = []
     for b in dated[1:]:
-        reason = why_not_merged(dated[0], b, sm.cols, rules)
-        apart.append(f"{b.label()} kept apart from {dated[0].label()} ({reason})")
+        side, reason = difference(dated[0], b, sm.cols, rules)
+        apart.append((side, f"{b.label()} kept apart from {dated[0].label()} ({reason})"))
     return left, days, merged, apart
 
 
@@ -283,10 +327,11 @@ Merges = Dict[str, Tuple[str, List[Block], dict]]
 
 def plan_sheet(sm: SheetModel, base, by_time: bool, merge: bool = False, sx_style: bool = False,
                rules: Optional[MergeRules] = None, extra=None
-               ) -> Tuple[List[Optional[Block]], int, Merges, List[str]]:
+               ) -> Tuple[List[Optional[Block]], int, Merges, List[Apart]]:
     """The sheet's blocks in their new order (None where a variant was merged away), how many trains were
     changed, the merges: kept block key -> (its new DAYS code, the blocks merged into it, its cells that
-    change: (row offset, column) -> Varies or text), and why variants that could not merge stay apart."""
+    change: (row offset, column) -> Varies or text), and why variants that could not merge stay apart (with
+    their side, TIMINGS or DIAGRAMMING)."""
     rules = rules or MergeRules()
     groups: Dict[tuple, List[Block]] = defaultdict(list)
     for b in sm.blocks:
@@ -294,7 +339,7 @@ def plan_sheet(sm: SheetModel, base, by_time: bool, merge: bool = False, sx_styl
             groups[(b.base_id, b.is_berth)].append(b)
     replacement: Dict[str, Optional[Block]] = {}
     merges: Merges = {}
-    apart: List[str] = []
+    apart: List[Apart] = []
     moved = 0
     for blocks in (t for g in groups.values() for t in _trains(g, base)):
         if len(blocks) < 2:
@@ -498,7 +543,8 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
     """Write a copy of the CWN at `path` with every train's day variants in order (and, if `merge`, variants
     that are the same apart from their days merged into one). A comparison CWN made by this app can be put in
     order too: its highlights, struck-through previous values and change notes move with their rows.
-    Returns {'path', 'trains', 'merged', 'tabs', 'warnings', 'apart', 'merge'}."""
+    Returns {'path', 'trains', 'merged', 'tabs', 'warnings', 'apart' (every variant kept apart, the timings
+    side first), 'apart_timings', 'apart_diagrams', 'merge'}."""
     from rstools.fsutil import output_folder, unique_stem
     from .loader import load_any
     from .meta import is_comparison_output
@@ -519,7 +565,7 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
     # a weekday CWN that writes 'every day but Friday' as FSX gets merged codes written the same way
     sx_style = any(re.fullmatch(r"(?i)[a-z]*sx", b.days or "") for sm in model.sheets.values() for b in sm.blocks)
     warnings, row_maps, trains, tabs, merged_n = list(model.warnings), {}, 0, 0, 0
-    apart_all: List[str] = []
+    apart_all: List[Apart] = []
     sheets = [sm for sm in model.sheets.values() if sm.blocks]
     for n, sm in enumerate(sheets):
         progress(0.55 + 0.3 * n / max(len(sheets), 1), f"Putting variants in order: {sm.title}")
@@ -529,7 +575,7 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
                   and m.min_row <= max(b.end_row for b in sm.blocks)]
         new_order, moved, merges, apart = plan_sheet(sm, base, by_time, merge, sx_style, rules,
                                                      _highlights(ws, sm) if comparison else None)
-        apart_all += [f"{sm.title}: {a}" for a in apart]
+        apart_all += [(side, f"{sm.title}: {a}") for side, a in apart]
         if not moved:
             continue
         if merged:
@@ -542,20 +588,28 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
         merged_n += gone
         log(f"{sm.title}: {plural(moved, 'train')} with variants put in order"
             + (f", {plural(gone, 'variant')} merged into another the same apart from its days" if gone else ""))
+    timings = [a for side, a in apart_all if side == TIMINGS]
+    diagramming = [a for side, a in apart_all if side == DIAGRAMMING]
     if merge and apart_all:
-        log(f"{plural(len(apart_all), 'variant')} {agree(len(apart_all), 'differs', 'differ')} on "
-            f"{agree(len(apart_all), 'its tab, so it was', 'their tab, so they were')} kept apart:")
-        for a in apart_all[:APART_SHOWN]:
-            log("  " + a)
-        if len(apart_all) > APART_SHOWN:
-            log(f"  ... and {len(apart_all) - APART_SHOWN} more")
+        log("Variants kept apart. Check the timings side first: a variant whose timings differ never merges, "
+            "whatever its diagrams.")
+        for title, items in (("Timings side (individual trains)", timings),
+                             ("Diagramming side (unit diagrams; the timings are the same)", diagramming)):
+            if not items:
+                continue
+            log(f"{title}: {plural(len(items), 'variant')}")
+            for a in items[:APART_SHOWN]:
+                log("  " + a)
+            if len(items) > APART_SHOWN:
+                log(f"  ... and {len(items) - APART_SHOWN} more")
     for w in warnings:
         log("WARNING: " + w)
     if not trains:
         log("Every train's day variants are already in order" + (" and none can be merged" if merge else "")
             + " - no copy was saved.")
         progress(1.0, "Nothing to change")
-        return {"path": "", "trains": 0, "merged": 0, "tabs": 0, "warnings": warnings, "apart": apart_all,
+        return {"path": "", "trains": 0, "merged": 0, "tabs": 0, "warnings": warnings,
+                "apart": timings + diagramming, "apart_timings": timings, "apart_diagrams": diagramming,
                 "merge": merge}
     _fix_hyperlinks(wb, row_maps, set())
     _unlink_diagram_cells(wb, model)
@@ -569,7 +623,8 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
     log(f"Saved: {out}")
     progress(1.0, "Done")
     return {"path": out, "trains": trains, "merged": merged_n, "tabs": tabs, "warnings": warnings,
-            "apart": apart_all, "merge": merge}
+            "apart": timings + diagramming, "apart_timings": timings, "apart_diagrams": diagramming,
+            "merge": merge}
 
 
 def _unlink_diagram_cells(wb, model):

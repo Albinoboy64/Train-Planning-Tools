@@ -152,9 +152,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Variants are put in order even when they run hours apart or either side of midnight.'),
             ('• By departure time: the earliest-departing variant first (an FO train at 05.30 before an MO '
              'train at 06.10), then day order for variants at the same time.'),
-            ('• Merge variants that are the same apart from their days (optional), tab by tab: on each tab, '
-             'two or more variants of a train with the same times, platforms, destination, activity, units, '
-             'inward working and notes on that tab become one, with the days of both in its DAYS cell (MO and '
+            ('• Merge weekday variants that are the same apart from their days (optional), tab by tab: on '
+             'each tab, two or more weekday variants of a train with the same times, platforms, destination, '
+             'activity, units, inward working and notes on that tab become one, with the days of both in its '
+             'DAYS cell (MO and '
              'FO become MFO; MTWThO and FO in a weekday CWN become one with no days code, like any every-day '
              'train). The DAYS column is widened when a merged code needs more room. AM / PM berths never keep'
              ' variants apart: they say where the unit starts and ends its day, not anything about this '
@@ -164,7 +165,17 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'apart and the first thing that differs on that tab (e.g. 2C02BT (TO) kept apart from 2C02BT (MO)'
              ' (platform: 7 vs 8)). The rows of the variants merged away are removed, the rows below move up, '
              'and links to them lead to the merged variant. The copy is named e.g. Proof 2 (variants in day '
-             'order, merged).xlsx. Three further options widen what may differ:'),
+             'order, merged).xlsx.'),
+            ('• Only weekdays merge: a Saturday or Sunday variant (SO, SuO) is never merged into the week, and '
+             'nor is a berth line for a Saturday or Sunday working (Berth HE317 05.17SO stays apart from '
+             '05.17TO).'),
+            ('• The option is in two parts. The timings side (individual trains) is the train itself: its '
+             'times, platforms, route and notes must be the same. The diagramming side (unit diagrams) is its '
+             'units, diagram numbers, berths and inward working, with the three options below to let some of '
+             'them differ. Check the timings side first: a variant whose timings differ never merges, whatever '
+             'its diagrams. The run log lists the variants kept apart under Timings side first, then under '
+             'Diagramming side those whose timings are the same, and the closing message counts each.'),
+            ('• The diagramming side has three further options that widen what may differ:'),
             ('• Also when only the diagram numbers differ: the DIAG cell shows the diagram used on most days '
              "with a ▾; click it to see each day's diagram (e.g. WSX: 549, WO: 549A). A diagram used by one "
              "variant keeps that variant's own code."),

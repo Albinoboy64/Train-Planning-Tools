@@ -267,16 +267,27 @@ class StockTab(QWidget):
             self.order_group.addButton(b)
             ol.addWidget(b)
             b.toggled.connect(lambda _on: self._boxes_changed())
-        self.merge = QCheckBox("Merge variants that are the same apart from their days")
+        self.merge = QCheckBox("Merge weekday variants that are the same apart from their days")
         self.merge_diag = QCheckBox("Also when only the diagram numbers differ")
         self.merge_berth = QCheckBox("Also when they berth for the same next working")
         self.merge_bdiag = QCheckBox("Also when that next working's diagram number differs")
         ol.addWidget(self.merge)
-        for i, cb in enumerate((self.merge_diag, self.merge_berth, self.merge_bdiag)):
+
+        def indented(widget, by: int = 24) -> None:
             row = QHBoxLayout()
-            row.addSpacing(24 if i < 2 else 44)
-            row.addWidget(cb)
+            row.addSpacing(by)
+            row.addWidget(widget, 1)
             ol.addLayout(row)
+        # two sides, checked in this order: the train itself (timings), then its units (diagramming)
+        self.merge_timings = QLabel("Timings side (individual trains):")
+        indented(self.merge_timings)
+        indented(_small(stock_jobs.MERGE_TIMINGS_NOTE))
+        self.merge_diagramming = QLabel("Diagramming side (unit diagrams):")
+        indented(self.merge_diagramming)
+        for i, cb in enumerate((self.merge_diag, self.merge_berth, self.merge_bdiag)):
+            indented(cb, 24 if i < 2 else 44)
+        self.merge_first = _small(stock_jobs.MERGE_FIRST_NOTE)
+        indented(self.merge_first)
         for cb in (self.merge, self.merge_berth):
             cb.toggled.connect(lambda _on: self._merge_options())
         self.merge.toggled.connect(lambda _on: self._boxes_changed())
@@ -742,6 +753,8 @@ class StockTab(QWidget):
 
     def _merge_options(self) -> None:
         on = self.merge.isChecked()
+        for label in (self.merge_timings, self.merge_diagramming, self.merge_first):
+            label.setEnabled(on)
         for i, cb in enumerate((self.merge_diag, self.merge_berth, self.merge_bdiag)):
             cb.setEnabled(on and (i < 2 or self.merge_berth.isChecked()))
 
@@ -1346,6 +1359,8 @@ class StockTab(QWidget):
         self._finish()
         n, tabs, path = res["trains"], res["tabs"], res["path"]
         text = stock_jobs.reorder_text(n, tabs, res.get("merged", 0), bool(res.get("merge")))
+        if res.get("merge"):
+            text += stock_jobs.apart_text(res.get("apart_timings", []), res.get("apart_diagrams", []))
         self.window_.notify_done(f"{self._run_task} finished", text)
         notes = list(res["warnings"])
         if path:
