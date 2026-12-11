@@ -131,6 +131,15 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.38** - Live's times from earlier, steady map text, and Export that never freezes
+* **Live times**: Live reads back the times Network Rail reported earlier today (kept while Live was on) when it is switched on again, so a train already running shows its actual times and lateness at once, not after its next report.
+* **Next stop**: a real train's card and panel say where it calls next, when it is booked there and, when it is running late or early, when it is expected.
+* **Map text**: while the map zooms, names, headcodes, train markers and labels keep their size and stay at their places (a station's name beside its dot); they grew and shrank with the map and jumped back when it stopped. Names just off the screen keep their room, so a pan no longer changes which names are shown at the edges.
+* **Live labels**: headcodes are chosen once for each placing, so they no longer come and go as trains glide; they give way to station names and to other trains (the picked train's always shows). On track diagram pages the real trains' labels are placed first and the plan's labels keep clear of them.
+* **Export and Print**: they could freeze the app for good while Live was on or the map was playing. The map is now pictured without waiting on the graphics thread.
+* **Train panel**: wide enough for each place's name, its arrival and departure times and how late it was (*3 min late*).
+* **Overview corner**: only an outline, not a tint over the whole picture, when most of the page is in view.
+
 **4.35.37** - Stats Packs no longer flagged by Excel as unoptimized
 * **Stats Pack**: Excel's *Check Performance* counts every blank cell that carries formatting, and calls a workbook with very many of them unoptimized. The Stats Pack gave a font and alignment to every blank cell of its lists, mostly in the columns of *Formation Data* and *Diagram Data* that are empty on every row: 420,883 of them in a Stats Pack for the May 27 SNGX diagrams. Blank cells are now left out unless they have a fill or a border, so the same Stats Pack has 2,471 (each a bordered blank) and is 13% smaller (10.1 MB to 8.8 MB). Every value and everything that shows on screen or in print is the same as before.
 

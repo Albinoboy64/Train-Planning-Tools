@@ -532,8 +532,14 @@ def test_find_glides_to_a_train_drawn_now_and_picks_it_and_shows_another_place(p
     assert page.status.text().startswith("No train or place called")
 
 
-def test_the_side_panel_hides_and_is_remembered_and_full_screen_hides_the_controls(page, qtbot, world):
+def test_the_side_panel_hides_and_is_remembered_and_full_screen_hides_the_controls(page, qtbot, world, monkeypatch):
+    """... and full screen is asked of Qt through its queue, never called from Python: in the app (Qt Quick's
+    threaded render loop) a call from Python left the window stopped for good as it left full screen."""
     _shown(page, qtbot, world)
+    called = []
+    host = page.window()
+    for name in ("showFullScreen", "showNormal", "showMaximized"):
+        monkeypatch.setattr(host, name, lambda *a, n=name: called.append(n))
     page.side_button.setChecked(False)
     assert not page.side.isVisible() and page.window_.opts.trackmap_side is False
     page.side_button.setChecked(True)
@@ -551,6 +557,7 @@ def test_the_side_panel_hides_and_is_remembered_and_full_screen_hides_the_contro
     page._escape()                                                              # Esc: back as it was
     qtbot.waitUntil(lambda: not host.isFullScreen(), timeout=5000)
     assert page.controls.isVisible() and page.side.isVisible() and host.rail.isVisible()
+    assert called == []                                                         # (never from Python)
 
 
 def test_the_overview_and_zoom_buttons_move_the_map_and_the_files_fold_away(page, qtbot, world):

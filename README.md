@@ -218,6 +218,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.48** - Fixes for full screen and the key in Live
+* **Fixed**: the app stopped responding, and Windows closed it, when the track map came back from full screen. Windows resized the window while the map was being drawn, and the two waited on each other for good. This had been there since earlier versions, not only 4.35.47.
+* **Key in Live**: the key now counts the real trains as they are drawn on the map, each by the timetable it was matched to. Before, it looked for a train ID that most trains do not carry, so nearly every one was listed as *Operator not known*. Hiding an operator on a track diagram page in Live uses the same match.
+* **Live trains coloured by operator**: freight trains are now coloured by their company, as in the key, rather than all grey.
+* The key keeps its height when the window changes size.
+
 **4.35.47** - Every operator in the key, with a tick box to show or hide its trains
 * **Key under the map**: a tick box for each operator with trains on the map, in its colour. Untick one to hide its trains on the track diagram and the network, in the plan and in Live; right-click one for *Show only* that operator, and *Show all* brings every one back. The choice is remembered. The key has a row of its own under the map and takes at most two lines; any operators that do not fit are under a *More* button at its end.
 * **Every operator in Great Britain** has a name and colour of its own: the other passenger operators, charter and heritage operators (West Coast Railways, Locomotive Services, the steam railways), freight companies, and Network Rail and engineering trains. Network Rail's timetable gives every freight company the same code, so the app now tells them apart by the train's service code (GB Railfreight, DB Cargo, Freightliner, Colas, DRS, Rail Operations Group, Devon and Cornwall Railways and the rest). The built-in train service codes list now carries each code's sector for this; a list of your own from Data updates gets the sectors from the built-in one. Live's train cards name the freight company too.
@@ -271,15 +277,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Train labels**: a label keeps its spot beside its train while that spot is clear, so labels no longer hop to the other side of a train after a zoom, a pan or as the time plays. A label's box, words and leader line stay with the train while zooming.
 * **Panning**: trains, labels, station dots, signals and mileposts just off the screen are drawn too, so a pan shows them already in place rather than popping in once the map stops. A train off the screen keeps its label beside it instead of pulling it in to the edge.
 * **Network view**: signal numbers and mileposts are thinned in a fixed order, so the same ones show wherever the view is.
-
-**4.35.38** - Live's times from earlier, steady map text, and Export that never freezes
-* **Live times**: Live reads back the times Network Rail reported earlier today (kept while Live was on) when it is switched on again, so a train already running shows its actual times and lateness at once, not after its next report.
-* **Next stop**: a real train's card and panel say where it calls next, when it is booked there and, when it is running late or early, when it is expected.
-* **Map text**: while the map zooms, names, headcodes, train markers and labels keep their size and stay at their places (a station's name beside its dot); they grew and shrank with the map and jumped back when it stopped. Names just off the screen keep their room, so a pan no longer changes which names are shown at the edges.
-* **Live labels**: headcodes are chosen once for each placing, so they no longer come and go as trains glide; they give way to station names and to other trains (the picked train's always shows). On track diagram pages the real trains' labels are placed first and the plan's labels keep clear of them.
-* **Export and Print**: they could freeze the app for good while Live was on or the map was playing. The map is now pictured without waiting on the graphics thread.
-* **Train panel**: wide enough for each place's name, its arrival and departure times and how late it was (*3 min late*).
-* **Overview corner**: only an outline, not a tint over the whole picture, when most of the page is in view.
 
 ## Command line (optional)
 

@@ -1,6 +1,8 @@
 """The key under the track map: what the trains' colours mean, and a tick box for each operator with trains on the
 map, to show or hide its trains (rstools.trackmap.operators gives the operators, their names, colours and order).
-The tick boxes wrap onto as many lines as they need, each kept whole."""
+The tick boxes wrap onto at most MAX_LINES lines, each kept whole; the key's height is set when they are laid out,
+never asked of Qt by width (a height-for-width widget made Qt resize the window back and forth for ever as it left
+full screen)."""
 from __future__ import annotations
 
 from typing import Collection, Dict, List, Optional, Sequence, Tuple
@@ -42,7 +44,7 @@ class FlowLayout(QLayout):
         return Qt.Orientation(0)
 
     def hasHeightForWidth(self) -> bool:                        # noqa: N802 - Qt's name
-        return True
+        return False
 
     def heightForWidth(self, width: int) -> int:                # noqa: N802 - Qt's name
         return self._lay_out(QRect(0, 0, width, 0), False)
@@ -100,9 +102,8 @@ class OperatorKey(QWidget):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setAccessibleName("Key: operator colours, each with a tick box to show or hide its trains")
-        sp = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-        sp.setHeightForWidth(True)
-        self.setSizePolicy(sp)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)   # (never widens the window)
+        self.setFixedHeight(0)
         self.flow = FlowLayout(self)
         from PySide6.QtWidgets import QLabel
         self.lead = QLabel("")
@@ -208,7 +209,7 @@ class OperatorKey(QWidget):
             self.more_button.setAccessibleName(f"{plural(len(self.overflow), 'more operator')}, to show or hide")
         self.more_button.setVisible(bool(self.overflow))
         self.all_button.setVisible(bool(tail))
-        self.updateGeometry()
+        self.setFixedHeight(self.flow.heightForWidth(width) if self._items or self.lead.text() else 0)
 
     def _fill_more(self) -> None:
         """The 'more' menu: a tick for each operator that does not fit, under its group's heading."""

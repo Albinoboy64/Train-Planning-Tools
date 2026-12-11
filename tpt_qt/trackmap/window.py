@@ -55,6 +55,15 @@ NET_STEPS = {"railway": ("Making the network and its trains", 3.0),      # the n
 _UPKEEP = {"busy": False}            # a track map upkeep job (regenerate, trim, untrim, refresh) is running
 
 
+def _window_state(win: QWidget, how: str) -> None:
+    """The window full screen, maximised or normal ('showFullScreen'...), asked of Qt through its queue, never called
+    from Python: Windows resizes the window inside that call and the map's Qt Quick render thread then draws it at
+    once, running the map's Python drawing code, which waits for Python's lock this thread would be holding (the
+    window stopped for good when it left full screen)."""
+    from PySide6.QtCore import QMetaObject
+    QMetaObject.invokeMethod(win, how, Qt.ConnectionType.QueuedConnection)
+
+
 def rgb(colour: str) -> Tuple[int, int, int]:
     c = colour.lstrip("#")
     return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
@@ -1616,17 +1625,14 @@ class MapPage(QWidget):
             for w in hide:
                 w.hide()
             self._full = (hide, host.isMaximized())
-            host.showFullScreen()
+            _window_state(host, "showFullScreen")
         else:
             shown, was_max = self._full
             self._full = None
             for w in shown:
                 w.show()
             self.side.setVisible(self.side_button.isChecked() and not self.network_shown())
-            if was_max:
-                host.showMaximized()
-            else:
-                host.showNormal()
+            _window_state(host, "showMaximized" if was_max else "showNormal")
         self._button_icons()
 
     # ================================================================================================ loading
@@ -2152,11 +2158,13 @@ class MapPage(QWidget):
         if not index or plates is None:
             return []
         out = []
-        hidden, plans = self._hidden_ops, feed.plans or {}
+        hidden, plans = self._hidden_ops, {}
         if hidden:
             from rstools.trackmap.operators import live_key
+            plans = {(s.train.headcode, s.train.area, s.train.berth): s.plan    # (each train's timetable, as
+                     for s in self._live_all or ()}                            # matched for the network)
         for tr in feed.trains():
-            if hidden and live_key(plans.get(tr.uid) if tr.uid else None) in hidden:
+            if hidden and live_key(plans.get((tr.headcode, tr.area, tr.berth))) in hidden:
                 continue                                 # (its operator ticked off in the key)
             sign = berth_signal(index, tr.area, tr.berth, plates)
             if sign is not None:
@@ -3038,10 +3046,8 @@ class MapPage(QWidget):
                 self._brands = (routes, Counter(ops.route_key(r) for r in routes))
             out.update(self._brands[1])
             out.update(ops.route_key(r) for r in self._other_routes)
-        if live and self.feed is not None:
-            plans = self.feed.plans or {}
-            out.update(ops.live_key(plans.get(tr.uid) if tr.uid else None) for tr in self.feed.trains()
-                       if not tr.cancelled)
+        if live and self._live_all is not None:          # (the real trains as drawn, each by the timetable it was
+            out.update(ops.live_key(s.plan) for s in self._live_all)   # matched to: most carry no train ID)
         return dict(out)
 
     def _operator_keys_changed(self) -> bool:

@@ -1073,7 +1073,9 @@ class NetworkView(QWidget):
             if mine:
                 fill = picked_fill
             elif self.live_by_operator:
-                fill = _rgb(operator_colour(spot.plan.operator if spot.plan is not None else ""))
+                plan = spot.plan
+                fill = _rgb(operator_colour(plan.operator, getattr(plan, "service", "")) if plan is not None
+                            else operator_colour(""))
             else:
                 fill = _rgb(late_colour(spot.train.late))
             frame.append((i, ax, ay, bx, by, size + PICKED_MORE if mine else size, fill, back, spot.heading, mine))
