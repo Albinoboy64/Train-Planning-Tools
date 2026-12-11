@@ -1846,6 +1846,25 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "Hover one for the area, the nearest station and the Agency's message. Each flood area's place is asked "
             "for once and kept on this PC. This uses Environment Agency flood and river level data from the "
             "real-time data API (Beta); it is not for safety-critical use, so act on the Agency's own warnings.",
+            "• These layers are under Maps > Data on the network, which also takes each one off again.",
+            "• Weather warnings: Show Met Office weather warnings draws a disc in each region of Great Britain with a "
+            "severe weather warning, yellow, amber or red. Hover one for the warnings; right-click it to open the "
+            "Met Office's full warning on its website. Heat, wind, snow and ice warnings often bring blanket speed "
+            "restrictions.",
+            "• Punctuality: Show punctuality from Live's kept times colours each place by its average lateness, from "
+            "the real times kept on this PC while Live trains was on (the same times as the late running report). A "
+            "place needs at least 10 reports to be shown.",
+            "• Station details: Fetch station details from National Rail keeps each station's staffing and step-free "
+            "access on this PC (Knowledgebase Stations on the Rail Data Marketplace, with its address and key in "
+            "Settings > Live data). They show on a station's card and in its Details.",
+            "• Station usage: Add station usage from the Office of Rail and Road... reads its Table 1410, Passenger "
+            "entries and exits and interchanges by station (download it from dataportal.orr.gov.uk as CSV, "
+            "OpenDocument or Excel). Zoomed in, busier stations have larger rings, and each station's card gives its "
+            "latest year's entries and exits.",
+            "• Operators' service status... shows each operator's status from National Rail (Knowledgebase National "
+            "Service Indicator), GTR's operators first.",
+            "• Every place's card and Details also give today's sunrise and sunset there, worked out in the app: "
+            "useful for trains running in the dark in the autumn railhead season.",
             "• Every route: the network has every station of Great Britain (one no train of the plan calls at shows "
             "once zoomed in). Once Live trains has fetched Network Rail's timetable for the day (it is kept on this "
             "PC), every route's stretches are coloured by their trains in the busiest hour, all operators (Show > "

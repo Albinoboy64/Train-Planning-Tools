@@ -126,11 +126,11 @@ def test_the_works_are_placed_between_their_ends():
 def test_the_incidents_key_is_kept_protected(tmp_path):
     from rstools.livefeed import account
     where = str(tmp_path / "live.json")
-    account.save_incidents("https://example.test/incidents", "secret-key", where)
-    assert account.incidents_url(where) == "https://example.test/incidents"
-    assert account.incidents_key(where) == "secret-key"
+    account.save_kb("incidents", "https://example.test/incidents", "secret-key", where)
+    assert account.kb_url("incidents", where) == "https://example.test/incidents"
+    assert account.kb_key("incidents", where) == "secret-key"
     assert "secret-key" not in (tmp_path / "live.json").read_text(encoding="utf-8")
-    account.save_incidents("https://example.test/other", "", where)
-    assert account.incidents_key(where) == "secret-key"
+    account.save_kb("incidents", "https://example.test/other", "", where)
+    assert account.kb_key("incidents", where) == "secret-key"
     account.forget(where)
-    assert account.incidents_key(where) == "" and account.incidents_url(where) == "https://example.test/other"
+    assert account.kb_key("incidents", where) == "" and account.kb_url("incidents", where) == "https://example.test/other"

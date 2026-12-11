@@ -101,3 +101,11 @@ Engineering works and disruption (the track map's network, only with the planner
 Flood warnings (the track map's network): this uses Environment Agency flood and river level data from the
   real-time data API (Beta), released under the Open Government Licence v3.0. Nothing from it ships with the
   app; each flood area's place is kept on the planner's PC.
+Weather warnings (the track map's network): Met Office Weather Warnings, from the Met Office website's
+  regional RSS feeds (metoffice.gov.uk), used under the Met Office's terms for them: each warning credits the
+  Met Office and links to its full warning. (c) Crown copyright. Nothing from them ships with the app.
+Station details and service status (only with the planner's own key): National Rail Enquiries'
+  Knowledgebase stations and national service indicator, from the Rail Data Marketplace, used under its
+  licence. Nothing from them ships with the app.
+Station usage (only with the planner's own copy): the Office of Rail and Road's Estimates of station usage,
+  released under the Open Government Licence v3.0. Nothing from it ships with the app.

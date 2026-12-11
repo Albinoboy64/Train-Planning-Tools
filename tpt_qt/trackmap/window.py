@@ -39,14 +39,18 @@ EDGE = 200                          # what lies this many pixels off the screen 
 LOAD_LOOK_MS = 150                  # how often the network's pieces still loading are looked at (only while any is)
 LOAD_GRACE = 8                      # ... and for this many looks after none is (the next may not have started yet)
 KEY_EVERY = 5.0                     # seconds between counts of the real trains' operators for the key, in Live
-LOAD_ORDER = ("xml", "place", "others", "original", "possessions", "delays", "works", "floods",    # which loading
-              "live", "timetable", "network")     # the bar shows when several are under way (the rest are named
-#                                                   after it, LOAD_NAMES)
+# which loading the bar shows when several are under way (the rest are named after it, LOAD_NAMES)
+LOAD_ORDER = ("xml", "place", "others", "original", "possessions", "delays", "works", "floods", "weather",
+              "punctuality", "live", "timetable", "network")
 LOAD_NAMES = {"xml": "the plan", "place": "the track diagram", "others": "other operators' trains",
               "original": "the page as drawn", "possessions": "Section 4", "delays": "the delays",
-              "works": "engineering works", "floods": "flood warnings", "live": "Live trains",
+              "works": "engineering works", "floods": "flood warnings", "weather": "weather warnings",
+              "punctuality": "the punctuality", "live": "Live trains",
               "timetable": "today's timetable",
               "network": "the network"}
+LAYER_OFF = (("delays", "Take the delays off"), ("punctuality", "Take the punctuality off"),
+             ("works", "Take the engineering works off"), ("floods", "Take the flood warnings off"),
+             ("weather", "Take the weather warnings off"))      # (Maps > Data on the network, while shown)
 NET_STEPS = {"railway": ("Making the network and its trains", 3.0),      # the network's pieces as they load: the
              "background": ("Drawing the background map", 2.0),         # words, and about how long each takes
              "booked": ("Putting the trains on their booked tracks", 4.0),   # (shares of the bar)
@@ -157,7 +161,9 @@ class MapPage(QWidget):
                                                       "delays": self._delays_in,
                                                       "delays_drawn": self._delays_drawn_in,
                                                       "works": self._works_in, "layer": self._layer_in,
-                                                      "floods": self._floods_in,
+                                                      "floods": self._floods_in, "usage": self._usage_in,
+                                                      "kb_status": self._kb_status_in,
+                                                      "kb_stations": self._kb_stations_in,
                                                       "live_spots": self._live_spots_in, "late": self._late_in,
                                                       "national": self._national_in, "loading": self._xml_loading,
                                                       "live_page": self._live_page_in,
@@ -404,7 +410,6 @@ class MapPage(QWidget):
         self._layer_asked: Dict[str, int] = {}           # each layer's latest placing asked for (stale ones dropped)
         self._works: Any = None                          # National Rail's incidents shown (mapdata.works)
         self._works_find: Any = None                     # (placer, possessions.end_finder): names to TIPLOCs
-        self._floods = False                             # the flood warnings are shown
         self._net_seen: set = set()                      # the network's pieces seen loading since it was opened
         self._net_idle = 0                               # ... and looks since the last of them was done
         self._plans_got = 0                              # the last plans read asked for (_plans_req) that came in
@@ -2285,6 +2290,11 @@ class MapPage(QWidget):
         and the way back to the track diagram. Made, not shown, so the tests can use it."""
         net = self.network
         menu = QMenu(self)
+        if what is not None and what[0] == "stretch" and getattr(what[1], "link", ""):
+            link = what[1].link                         # (a warning or works: its own page, then the network's menu)
+            site = "the Met Office website" if "metoffice.gov.uk" in link else "National Rail's website"
+            menu.addAction(f"Open on {site}").triggered.connect(lambda _c=False, u=link: self._open_link(u))
+            menu.addSeparator()
         if what is not None and what[0] == "mark":     # (a mark is at a place: that place's menu)
             what = ("place", what[1].tip)
         if what is not None and what[0] in ("livesignal", "stretch", "tsr"):    # (the whole network's menu)
@@ -2391,6 +2401,7 @@ class MapPage(QWidget):
             title = f"{entry[2].get('name', '')}: {os.path.basename(pdf)} page {number + 1}"
             page = (lambda: self._table_a_page(pdf, number, title))
         rows = place_details(net, tip, clock=clock_day, appendix=appendix)
+        rows += self.network.place_extra_rows(tip)     # (station usage, National Rail's details, daylight)
         if self.network.national is not None:         # every route's trains, from Network Rail's timetable
             rows += self.network.national.place_rows(tip, self.t, self.network.place_name, clock_day)
         return show(self, net.names.get(tip, tip), rows, page)
@@ -3726,26 +3737,7 @@ class MapPage(QWidget):
         tpr.setToolTip("Mark on the network where trains break the Timetable Planning Rules' headways or run faster "
                        "than BPLAN's running times")
         tpr.triggered.connect(self._ask_tpr)
-        delays = m.addAction("Show delays from Network Rail's delay files...")
-        delays.setToolTip("Colour the network by delay minutes from Network Rail's historic delay attribution files "
-                          "(CSV or zip, from the Rail Data Marketplace)")
-        delays.triggered.connect(self._ask_delays)
-        if self._delays is not None:
-            self._delays_menu(m.addMenu("Delays shown"))
-        works = m.addAction("Show engineering works and disruption")
-        works.setToolTip("National Rail's engineering works and disruption for the next week, fetched with your "
-                         "Rail Data Marketplace key (Settings > Live data)")
-        works.triggered.connect(lambda _c=False: self._ask_works(False))
-        m.addAction("Show engineering works from a saved file...").triggered.connect(
-            lambda _c=False: self._ask_works(True))
-        if self._works is not None:
-            m.addAction("Take the engineering works off").triggered.connect(self.clear_works)
-        floods = m.addAction("Show flood warnings near the railway")
-        floods.setToolTip("The Environment Agency's flood warnings in force in England, near stations and timing "
-                          "points")
-        floods.triggered.connect(lambda _c=False: self.show_floods())
-        if self._floods:
-            m.addAction("Take the flood warnings off").triggered.connect(self.clear_floods)
+        self._data_menu(m.addMenu("Data on the network"))
         late = m.addAction("Late running report")
         late.setToolTip("An Excel report of each place's late running, from the real times kept with Live trains on")
         late.triggered.connect(lambda _c=False: self.late_running())
@@ -3766,6 +3758,205 @@ class MapPage(QWidget):
         trim.addAction("Trim to the pages this XML's trains use...").triggered.connect(self._ask_trim)
         if trimmed_maps():
             trim.addAction("Include all pages again").triggered.connect(self._untrim)
+
+    # ------------------------------------------------------------------------------------------- other data
+    def _data_menu(self, m: QMenu) -> QMenu:
+        """Maps > Data on the network: the layers read from other data (delays, engineering works, flood and
+        weather warnings, punctuality), station details, station usage and operators' service status. Made, not
+        shown, so the tests can use it."""
+        delays = m.addAction("Show delays from Network Rail's delay files...")
+        delays.setToolTip("Colour the network by delay minutes from Network Rail's historic delay attribution files "
+                          "(CSV or zip, from the Rail Data Marketplace)")
+        delays.triggered.connect(self._ask_delays)
+        if self._delays is not None:
+            self._delays_menu(m.addMenu("Delays shown"))
+        punct = m.addAction("Show punctuality from Live's kept times")
+        punct.setToolTip("Colour each place by its average lateness, from the real times kept with Live trains on")
+        punct.triggered.connect(lambda _c=False: self.show_lateness())
+        m.addSeparator()
+        works = m.addAction("Show engineering works and disruption")
+        works.setToolTip("National Rail's engineering works and disruption for the next week, fetched with your "
+                         "Rail Data Marketplace key (Settings > Live data)")
+        works.triggered.connect(lambda _c=False: self._ask_works(False))
+        m.addAction("Show engineering works from a saved file...").triggered.connect(
+            lambda _c=False: self._ask_works(True))
+        floods = m.addAction("Show flood warnings near the railway")
+        floods.setToolTip("The Environment Agency's flood warnings in force in England, near stations and timing "
+                          "points")
+        floods.triggered.connect(lambda _c=False: self.show_floods())
+        weather = m.addAction("Show Met Office weather warnings")
+        weather.setToolTip("The Met Office's severe weather warnings for each region of Great Britain")
+        weather.triggered.connect(lambda _c=False: self.show_weather())
+        m.addSeparator()
+        status = m.addAction("Operators' service status...")
+        status.setToolTip("Each operator's service status from National Rail, fetched with your Rail Data "
+                          "Marketplace key (Settings > Live data)")
+        status.triggered.connect(lambda _c=False: self.service_status())
+        kb = m.addAction("Fetch station details from National Rail")
+        kb.setToolTip("Staffing and step-free access for each station's card and Details, kept on this PC")
+        kb.triggered.connect(lambda _c=False: self.fetch_station_details())
+        usage = m.addAction("Add station usage from the Office of Rail and Road...")
+        usage.setToolTip("Each station's yearly entries and exits (Table 1410), for larger rings at busier "
+                         "stations")
+        usage.triggered.connect(self._ask_usage)
+        shown = [(name, words) for name, words in LAYER_OFF if self.network is not None and name in self.network.extra]
+        if shown:
+            m.addSeparator()
+            for name, words in shown:
+                m.addAction(words).triggered.connect(lambda _c=False, n=name: self.clear_layer(n))
+        return m
+
+    def _open_link(self, url: str) -> None:
+        """A layer's web page in the planner's browser: only the Met Office's or National Rail's own https pages."""
+        import re
+
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        if re.match(r"https://(www\.|weather\.)?(metoffice\.gov\.uk|nationalrail\.co\.uk)/", url):
+            QDesktopServices.openUrl(QUrl(url))
+
+    def clear_layer(self, name: str) -> None:
+        """Take a layer off the network (a placing under way is dropped)."""
+        if name == "delays":
+            self.clear_delays()
+            return
+        if name == "works":
+            self._works = None
+        self._layer_asked[name] = self._layer_asked.get(name, 0) + 1
+        self._loading_end(name)
+        if self.network is not None:
+            self.network.extra.pop(name, None)
+            self.network._draw()
+        self.status.setText("")
+
+    def show_lateness(self) -> None:
+        """Each place's lateness from the real times kept (read in a helper thread), as discs."""
+        self.show_network(True)
+        self._loading_set("punctuality", "Reading Live's kept times")
+        net = self.network
+
+        def make(placer) -> Tuple[list, str]:
+            from rstools.mapdata import punctuality
+            places, days = punctuality.tallies()
+            names = dict(net.net.names) if net is not None else {}
+            got, lost = punctuality.stretches(places, placer, lambda t: names.get(t, t), days)
+            return got, punctuality.summary(got, places, days, lost)
+        self._place_layer("punctuality", make)
+
+    def show_weather(self, opener: Optional[Callable] = None) -> None:
+        """The Met Office's warnings for each region, fetched in a helper thread (`opener`: the tests' stand-in for
+        the web), as a disc in each region with warnings."""
+        self.show_network(True)
+        self._loading_set("weather", "Fetching the Met Office's weather warnings")
+        self.status.setText("")
+
+        def make(placer) -> Tuple[list, str]:
+            from rstools.mapdata import metoffice
+            found, pages = metoffice.fetch(opener)
+            got = metoffice.stretches(found, pages, placer)
+            return got, metoffice.summary(found, got)
+        self._place_layer("weather", make)
+
+    def service_status(self, opener: Optional[Callable] = None) -> None:
+        """Each operator's service status (National Rail's national service indicator), fetched in a helper thread
+        and shown in a window, GTR's operators first."""
+        self.status.setText("Fetching the operators' service status...")
+
+        def work() -> None:
+            from rstools.livefeed import account
+            from rstools.mapdata import kb
+            try:
+                data = kb.fetch("status", account.kb_url("status"), account.kb_key("status"), opener=opener)
+                self.q.put(("kb_status", kb.status_rows(kb.service_status(data)), ""))
+            except kb.KbError as exc:
+                self.q.put(("kb_status", None, str(exc)))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("kb_status", None, errorlog.describe(exc)))
+        workers.start(work)
+
+    def _kb_status_in(self, rows, error: str):
+        if error or rows is None:
+            self.status.setText("The operators' service status could not be fetched.")
+            QMessageBox.warning(self, TITLE, (error or "The service status could not be read.").splitlines()[0])
+            return None
+        from tpt_qt.dialogs import place_details as show
+        self.status.setText("Operators' service status from National Rail Enquiries.")
+        return show(self, "Operators' service status", rows or [("Operators", "None listed")])
+
+    def fetch_station_details(self, opener: Optional[Callable] = None, where: str = "") -> None:
+        """National Rail's stations feed fetched in a helper thread, each station's staffing and step-free access
+        kept on this PC (kb_stations.json) for the network's place cards and Details."""
+        self.status.setText("Fetching the station details from National Rail...")
+
+        def work() -> None:
+            from rstools.livefeed import account
+            from rstools.mapdata import kb
+            try:
+                data = kb.fetch("stations", account.kb_url("stations"), account.kb_key("stations"),
+                                limit="KB_STATIONS_MAX_BYTES", opener=opener, timeout=120.0)
+                found = kb.stations(data)
+                if not kb.save_stations(found, where):
+                    raise kb.KbError("The station details could not be kept: check the settings folder can be "
+                                     "written to.")
+                self.q.put(("kb_stations", found, ""))
+            except kb.KbError as exc:
+                self.q.put(("kb_stations", None, str(exc)))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("kb_stations", None, errorlog.describe(exc)))
+        workers.start(work)
+
+    def _kb_stations_in(self, found, error: str) -> None:
+        if error or found is None:
+            self.status.setText("The station details could not be fetched.")
+            QMessageBox.warning(self, TITLE, (error or "The station details could not be read.").splitlines()[0])
+            return
+        from rstools.naming import plural
+        if self.network is not None:
+            self.network.kb_stations = found
+        crs = {s.crs for s in found.values()}
+        self.status.setText(f"Station details: {plural(len(crs), 'station')} from National Rail Enquiries, kept "
+                            "on this PC. Hover a station, or open its Details, to see them.")
+
+    def _ask_usage(self) -> None:
+        path, _f = QFileDialog.getOpenFileName(self, "Choose the Office of Rail and Road's station usage table", "",
+                                               "Station usage (*.ods *.xlsx *.csv);;All files (*.*)")
+        if path:
+            self.add_usage(os.path.normpath(path))
+
+    def add_usage(self, path: str, where: str = "") -> None:
+        """The station usage table read in a helper thread; the totals by TIPLOC kept on this PC."""
+        self.status.setText("Reading the station usage...")
+
+        def work() -> None:
+            from rstools.fsutil import UnsafeFileError
+            from rstools.mapdata import usage
+            from rstools.statspack.loadings import crs_table
+            try:
+                found, year = usage.read(path)
+                tips = usage.by_tiploc(found, crs_table())
+                usage.save(tips, year, path, where)
+                self.q.put(("usage", (tips, year, usage.summary(tips, found, year)), ""))
+            except (usage.UsageError, UnsafeFileError) as exc:
+                self.q.put(("usage", None, str(exc)))
+            except OSError as exc:
+                self.q.put(("usage", None, f"The station usage file could not be read: {exc}"))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("usage", None, errorlog.describe(exc)))
+        workers.start(work)
+
+    def _usage_in(self, value, error: str) -> None:
+        if error or value is None:
+            self.status.setText("The station usage could not be added.")
+            QMessageBox.warning(self, TITLE, (error or "The station usage could not be read.").splitlines()[0])
+            return
+        tips, year, words = value
+        if self.network is not None:
+            self.network.usage, self.network.usage_year = tips, year
+            self.network._draw()
+        self.status.setText(words)
 
     # ------------------------------------------------------------------------------------------- delays
     def _ask_delays(self) -> None:
@@ -3930,7 +4121,7 @@ class MapPage(QWidget):
 
     def _ask_works(self, from_file: bool) -> None:
         from rstools.livefeed import account
-        if not from_file and account.incidents_url() and account.incidents_key():
+        if not from_file and account.kb_url("incidents") and account.kb_key("incidents"):
             self.show_works()
             return
         if not from_file:
@@ -3953,8 +4144,8 @@ class MapPage(QWidget):
             from rstools.livefeed import account
             from rstools.mapdata import works
             try:
-                data = works.read_file(path) if path else works.fetch(account.incidents_url(),
-                                                                      account.incidents_key())
+                data = works.read_file(path) if path else works.fetch(account.kb_url("incidents"),
+                                                                      account.kb_key("incidents"))
                 self.q.put(("works", works.parse(data, os.path.basename(path) or "incidents"), ""))
             except works.WorksError as exc:
                 self.q.put(("works", None, str(exc)))
@@ -3983,13 +4174,7 @@ class MapPage(QWidget):
         self._place_layer("works", make)
 
     def clear_works(self) -> None:
-        self._works = None
-        self._layer_asked["works"] = self._layer_asked.get("works", 0) + 1
-        self._loading_end("works")
-        if self.network is not None:
-            self.network.extra.pop("works", None)
-            self.network._draw()
-        self.status.setText("")
+        self.clear_layer("works")
 
     def show_floods(self, opener: Optional[Callable] = None) -> None:
         """The Environment Agency's flood warnings fetched in a helper thread (`opener`: the tests' stand-in for
@@ -4016,7 +4201,6 @@ class MapPage(QWidget):
             QMessageBox.warning(self, TITLE, (error or "The flood warnings could not be read.").splitlines()[0])
             return
         found, centres = value
-        self._floods = True
         self._loading_set("floods", "Placing the flood warnings")
 
         def make(placer) -> Tuple[list, str]:
@@ -4026,13 +4210,7 @@ class MapPage(QWidget):
         self._place_layer("floods", make)
 
     def clear_floods(self) -> None:
-        self._floods = False
-        self._layer_asked["floods"] = self._layer_asked.get("floods", 0) + 1
-        self._loading_end("floods")
-        if self.network is not None:
-            self.network.extra.pop("floods", None)
-            self.network._draw()
-        self.status.setText("")
+        self.clear_layer("floods")
 
     def _ask_tpr(self) -> None:
         xml = self.xml.text().strip()

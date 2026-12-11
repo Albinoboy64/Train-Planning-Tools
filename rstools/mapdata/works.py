@@ -19,8 +19,7 @@ AHEAD_DAYS = 7                      # planned works shown from now to this many 
 SHOWN_PERIODS = 3                   # periods named on a card (the rest counted)
 
 
-class WorksError(Exception):
-    """Plain words for the planner: the incidents could not be had or read."""
+from rstools.mapdata.kb import KbError as WorksError       # noqa: E402 - (one error for every Knowledgebase feed)
 
 
 @dataclass
@@ -34,6 +33,7 @@ class Incident:
     periods: List[Tuple[Optional[_dt.datetime], Optional[_dt.datetime]]] = field(default_factory=list)
     cleared: bool = False
     priority: int = 2
+    link: str = ""                                          # its page on National Rail's website (https only)
 
     def in_force(self, when: _dt.datetime) -> bool:
         return any((a is None or a <= when) and (b is None or when < b) for a, b in self.periods)
@@ -102,6 +102,13 @@ def parse(data: bytes, name: str = "incidents") -> List[Incident]:
                        routes=_text(words("Affects", "RoutesAffected")),
                        cleared=(words("ClearedIncident").strip().lower() == "true"
                                 or words("Progress").strip().lower() == "closed"))
+        links = first("InfoLinks")
+        for info in (e for e in (links if links is not None else ()) if _local(e.tag) == "InfoLink"):
+            uri = first("Uri", within=info)
+            text = (uri.text or "").strip() if uri is not None else ""
+            if re.match(r"https://(www\.)?nationalrail\.co\.uk/", text):
+                inc.link = text
+                break
         try:
             inc.priority = int(words("IncidentPriority").strip() or 2)
         except ValueError:
@@ -133,40 +140,10 @@ def read_file(path: str) -> bytes:
 
 
 def fetch(url: str, key: str, opener: Optional[Callable] = None, timeout: float = 30.0) -> bytes:
-    """The incidents XML from the Rail Data Marketplace: a GET of the planner's own address with their key in the
-    x-apikey header (as HSP's). WorksError in plain words when it cannot be had."""
-    import urllib.error
-    import urllib.request              # (web code, loaded only when the works are asked for)
-    url, key = (url or "").strip(), (key or "").strip()
-    if not url or not key:
-        raise WorksError("Add the incidents address and key in Settings > Live data, or choose a saved incidents "
-                         "file.")
-    if not url.lower().startswith("https://"):
-        raise WorksError("The incidents address must start with https://. Check it in Settings > Live data.")
-    req = urllib.request.Request(url, headers={"x-apikey": key, "Accept": "application/xml",
-                                               "User-Agent": "TrainPlanningTools-incidents"})
-    most = limits.get("WEB_LAYER_MAX_BYTES")
-    try:
-        with (opener or urllib.request.urlopen)(req, timeout=timeout) as resp:
-            raw = resp.read(most + 1)
-    except urllib.error.HTTPError as exc:
-        code = exc.code
-        exc.close()
-        if code in (401, 403):
-            raise WorksError(f"The Rail Data Marketplace refused the key (error {code}). Check the incidents key "
-                             "in Settings > Live data, and that you are subscribed to Knowledgebase Incidents."
-                             ) from None
-        if code == 404:
-            raise WorksError("The incidents address was not found (error 404). Check it in Settings > Live data."
-                             ) from None
-        raise WorksError(f"The Rail Data Marketplace did not answer (error {code}). Try again in a few minutes."
-                         ) from None
-    except (urllib.error.URLError, OSError) as exc:
-        raise WorksError("The Rail Data Marketplace could not be reached. Check this PC is online, then try "
-                         "again.") from exc
-    if len(raw) > most:
-        raise WorksError("The incidents are larger than the File limits allow.")
-    return raw
+    """The incidents XML from the Rail Data Marketplace with the planner's own address and key (rstools.mapdata.kb).
+    WorksError in plain words when it cannot be had."""
+    from rstools.mapdata import kb
+    return kb.fetch("incidents", url, key, opener=opener, timeout=timeout)
 
 
 _STOP = (r"(?=\s*(?:[,.;:()\n]|$)|\s+(?:on|from|until|till|will|due|is|are|was|all|lines?|trains?|buses|"
@@ -213,6 +190,8 @@ def _card(inc: Incident, now: _dt.datetime) -> List[Tuple[str, str]]:
     if inc.description:
         text = inc.description.replace("\n", " ")
         rows.append((text if len(text) <= 240 else text[:237].rsplit(" ", 1)[0] + "...", ""))
+    if inc.link:
+        rows.append(("Right-click to open it on National Rail's website", ""))
     return rows
 
 
@@ -242,7 +221,7 @@ def stretches(incidents: Sequence[Incident], placer, find, now: Optional[_dt.dat
                 if not spots:
                     continue
                 way = [spots[0]]
-            out.append(Stretch("works", way, level, card, WORKS_COLOURS))
+            out.append(Stretch("works", way, level, card, WORKS_COLOURS, link=inc.link))
             placed = True
         lost += not placed
     out.sort(key=lambda s: s.level)                         # (the most serious drawn last, on top)

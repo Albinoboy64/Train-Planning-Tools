@@ -116,7 +116,13 @@ class NetworkView(QWidget):
         self._bg_wide: Dict[Tuple[str, int], float] = {}  # a background name's width at its size (measured once)
         self._metrics: Dict[int, QFontMetricsF] = {}     # the names' font metrics, by size
         self._bg_index: Any = None                       # the background's names by kind and grid cell (_bg_names)
-        self._marks: List[Tuple[Tuple[float, float], bool, bool, bool]] = []   # (place, busy, a station, quiet)
+        self._marks: List[Tuple[Tuple[float, float], bool, bool, bool, str]] = []   # (place, busy, a station,
+        #                                                                                  quiet, TIPLOC)
+        self.usage: Dict[str, float] = {}                # yearly entries and exits by TIPLOC (mapdata.usage)
+        self.usage_year = ""
+        self.kb_stations: Dict[str, Any] = {}            # National Rail's station details by TIPLOC (mapdata.kb)
+        self._extras_read = False                        # (both read from the settings folder once, when first
+        #                                                  wanted)
         self._ov_origin = (0.0, 0.0)                     # the overview picture's top left, in network units
         self._ov_key: tuple = ()                         # ... what it was drawn for (the plan and the colours)
         self._pointer: Optional[Tuple[float, float]] = None     # where the pointer last was on the map
@@ -544,9 +550,9 @@ class NetworkView(QWidget):
             lines = [(ax, ay, bx, by, w, _mix(col, back, 0.7)) for ax, ay, bx, by, w, col in lines]
         self.map.lines.set_lines(faint + casing + lines + over, max(self.map.scale_, 1e-6), later=True)
         busy = {t for t, _n in net.stops.most_common(NAMES_ALWAYS) if _n}
-        self._marks = sorted(((net.places[t], t in busy, True, not net.stops[t]) for t in net.places
+        self._marks = sorted(((net.places[t], t in busy, True, not net.stops[t], t) for t in net.places
                               if net.stations.get(t)), key=lambda m: m[1])
-        self._marks += [(net.places[t], False, False, False) for t in net.places if not net.stations.get(t)]
+        self._marks += [(net.places[t], False, False, False, t) for t in net.places if not net.stations.get(t)]
         self._names()
         self._overview()
 
@@ -947,7 +953,9 @@ class NetworkView(QWidget):
             keep = model.labels_apart([(c[0], c[1], c[2], c[3]) for c in crowd])    # ones kept wherever the view is)
             words.extend(crowd[n] for n in keep)
         close = k >= NAMES_FROM                          # zoomed out, a quiet station is a dot and a busy one a
-        for place, busy, station, hushed in self._marks:  # small ring, so the lines are not strings of beads
+        self._read_extras()
+        usage = self.usage
+        for place, busy, station, hushed, tip in self._marks:  # small ring, so the lines are not strings of beads
             if (not station and k < ALL_FROM) or (hushed and k < NAMES_FROM):
                 continue                                 # (a station no train of the plan calls at: zoomed in)
             x, y = to(place)
@@ -956,7 +964,11 @@ class NetworkView(QWidget):
             if not station:
                 dots.append((x, y, 1.6, line, None))
             elif close or busy:
-                dots.append((x, y, (4.0 if busy else 3.0) if close else 2.5, back, ink))
+                size = (4.0 if busy else 3.0) if close else 2.5
+                if close and tip in usage:               # (busier stations, larger rings: the year's footfall)
+                    from rstools.mapdata.usage import ring as ring_size
+                    size = ring_size(usage[tip])
+                dots.append((x, y, size, back, ink))
             else:
                 dots.append((x, y, 1.8, ink, None))
         if self.breaches:                                # TPR breaches: a red ring and how many at each place
@@ -1515,7 +1527,7 @@ class NetworkView(QWidget):
                         "No train calls here today" if self.national is not None else "No train of the plan calls here")
             else:
                 said = f"{plural(calls, 'call')} on this day" if calls else "Trains pass without stopping"
-            rows = [(name, "title"), (said, "")]
+            rows = [(name, "title"), (said, "")] + self.place_extra_rows(tip, short=True)
             rows.append(("Right-click to open its track diagram, and more" if self.has_page(name) else
                          "Right-click for more", ""))
             self.card.show_at(("place", tip), rows, x, y, self.colours)
@@ -1526,6 +1538,46 @@ class NetworkView(QWidget):
             self.card.show_at(("speed", id(piece)), overlay_card(self.speed_overlay, piece), x, y, self.colours)
         else:
             self.card.hide_card()
+
+    def _read_extras(self) -> None:
+        """The station usage and National Rail's station details kept on this PC, read once."""
+        if self._extras_read:
+            return
+        self._extras_read = True
+        from rstools.mapdata import kb, usage
+        if not self.usage:
+            self.usage, self.usage_year = usage.load()
+        if not self.kb_stations:
+            self.kb_stations = kb.load_stations()
+
+    def place_extra_rows(self, tip: str, short: bool = False) -> List[Tuple[str, str]]:
+        """A place's rows from other data: its yearly entries and exits, National Rail's staffing and step-free
+        access, and today's sunrise and sunset there. `short`: hover card rows (text, kind); otherwise Details rows
+        (heading, text)."""
+        import datetime as _dt
+
+        from rstools.mapdata import sun, usage
+        self._read_extras()
+        rows: List[Tuple[str, str]] = []
+        if tip in self.usage:
+            said = usage.words(self.usage[tip], self.usage_year)
+            rows.append((said, "") if short else ("Station usage", said.split(": ", 1)[-1] +
+                                                   (f" ({self.usage_year})" if self.usage_year else "")))
+        info = self.kb_stations.get(tip)
+        if info is not None:
+            details = info.rows()
+            if short:
+                said = "; ".join(t for _h, t in details if _h != "Station operator")
+                if said:
+                    rows.append((said if len(said) <= 120 else said[:117].rsplit(" ", 1)[0] + "...", ""))
+            else:
+                rows += details
+        spot = self.net.places.get(tip)
+        if spot is not None and self.net.north:
+            east, north = spot[0] * model.UNIT, self.net.north - spot[1] * model.UNIT
+            said = sun.words(*sun.at_grid(east, north, _dt.date.today()))
+            rows.append((said, "") if short else ("Daylight today", said))
+        return rows
 
     def _clicked(self, x: float, y: float, button) -> None:
         if button == Qt.MouseButton.RightButton:

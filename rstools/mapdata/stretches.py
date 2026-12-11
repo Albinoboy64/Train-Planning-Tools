@@ -22,6 +22,7 @@ class Stretch:
     level: int                                  # 0 .. LEVELS - 1
     card: List[Tuple[str, str]] = field(default_factory=list)    # (text, kind) rows, the first the title
     colours: Sequence[str] = COLOURS
+    link: str = ""                              # a web page about it, opened from its right-click menu
 
     @property
     def colour(self) -> str:

@@ -115,33 +115,37 @@ def hsp_key(where: Optional[str] = None) -> str:
     return updater.unprotect(secret)
 
 
-def save_incidents(url: str, key: str, where: Optional[str] = None) -> None:
-    """Keep the address of National Rail's incidents feed on the Rail Data Marketplace and the planner's key for it
-    (protected by Windows; a key of '' leaves the saved one). OSError when they cannot be kept."""
+def save_kb(product: str, url: str, key: str, where: Optional[str] = None) -> None:
+    """Keep the address of a National Rail Knowledgebase feed on the Rail Data Marketplace ('incidents', 'stations'
+    or 'status': rstools.mapdata.kb.PRODUCTS) and the planner's key for it (protected by Windows; a key of '' leaves
+    the saved one). OSError when they cannot be kept."""
     data = _read(where)
-    data["incidents_url"] = (url or "").strip()
+    data[f"{product}_url"] = (url or "").strip()
     if (key or "").strip():
-        data["incidents_key"] = _protect(key.strip())
+        data[f"{product}_key"] = _protect(key.strip())
     _write(where or path(), data)
 
 
-def incidents_url(where: Optional[str] = None) -> str:
-    return str(_read(where).get("incidents_url", ""))
+def kb_url(product: str, where: Optional[str] = None) -> str:
+    return str(_read(where).get(f"{product}_url", ""))
 
 
-def incidents_key(where: Optional[str] = None) -> str:
-    """The incidents key as saved; '' when none is (or it cannot be read on this PC)."""
-    secret = str(_read(where).get("incidents_key", ""))
+def kb_key(product: str, where: Optional[str] = None) -> str:
+    """A Knowledgebase feed's key as saved; '' when none is (or it cannot be read on this PC)."""
+    secret = str(_read(where).get(f"{product}_key", ""))
     if not secret.startswith("dpapi:"):
         return ""
     from rstools import updater
     return updater.unprotect(secret)
 
 
+KB_KEYS = ("incidents_key", "stations_key", "status_key")
+
+
 def forget(where: Optional[str] = None) -> None:
-    """Remove the saved account, HSP key and incidents key (the days to keep stay); OSError when the settings folder
-    cannot be written."""
+    """Remove the saved account, HSP key and Knowledgebase keys (the days to keep stay); OSError when the settings
+    folder cannot be written."""
     data = _read(where)
-    for key in ("email", "password", "hsp_key", "incidents_key"):
+    for key in ("email", "password", "hsp_key") + KB_KEYS:
         data.pop(key, None)
     _write(where or path(), data)

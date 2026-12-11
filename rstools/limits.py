@@ -45,6 +45,7 @@ DEFAULTS: Dict[str, int] = {
     #                                     ~1 GB as CSV)
     "WEB_LAYER_MAX_BYTES": 32 * MB,     # one answer for a map layer from the web: engineering works, flood or weather
     #                                     warnings (real ones are well under 1 MB)
+    "KB_STATIONS_MAX_BYTES": 256 * MB,  # National Rail's stations feed (every station's details, as XML)
     "HSP_MAX_BYTES": 64 * MB,           # one HSP answer (a month of a busy corridor's trains is ~1 MB)
     "HSP_MAX_TRAINS": 20_000,           # runs asked for in one HSP report (a month of BTN-VIC peaks is ~1,500)
     "HSP_MAX_DAYS": 366,                # days in one HSP report
@@ -137,7 +138,8 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "LOADINGS_MAX_ROWS": "Counts in a GTR loading file",
           "CONSISTS_MAX_BYTES": "PTAC archive file", "CONSISTS_MAX_MESSAGES": "Messages in a PTAC archive file",
           "DELAYS_MAX_BYTES": "Network Rail delay file",
-          "WEB_LAYER_MAX_BYTES": "Map layer from the web (engineering works or flood warnings)",
+          "WEB_LAYER_MAX_BYTES": "Map layer from the web (works, warnings, station usage)",
+          "KB_STATIONS_MAX_BYTES": "National Rail's station details",
           "HSP_MAX_BYTES": "One HSP answer", "HSP_MAX_TRAINS": "Runs in one HSP report",
           "HSP_MAX_DAYS": "Days in one HSP report", "SERVICE_CODES_MAX_BYTES": "Train service codes list",
           "UPDATE_MAX_BYTES": "Update download", "STATIONS_MAX_BYTES": "Network station places (unpacked)",

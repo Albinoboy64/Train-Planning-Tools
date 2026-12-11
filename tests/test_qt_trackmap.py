@@ -1122,8 +1122,10 @@ def test_engineering_works_from_a_saved_incidents_file(page, qtbot, tmp_path):
                                          "works notice and 0 disruptions, 1 stretch shown")
     shown = page.network.extra["works"]
     assert len(shown) == 1 and shown[0].card[0][0] == "Engineering works between Brighton and Haywards Heath"
+    from PySide6.QtWidgets import QMenu
     page._fill_maps_menu()
-    names = [a.text() for a in page.maps_menu.actions()]
+    assert "Data on the network" in [a.text() for a in page.maps_menu.actions()]
+    names = [a.text() for a in page._data_menu(QMenu(page)).actions()]
     assert "Show engineering works and disruption" in names and "Take the engineering works off" in names
     page.clear_works()
     assert "works" not in page.network.extra and page._works is None
@@ -1142,10 +1144,89 @@ def test_flood_warnings_near_the_railway(page, qtbot, tmp_path, monkeypatch):
     assert page.status.text().startswith("Flood warnings: 1 warning near the railway shown")
     assert page.status.text().endswith(floods.CREDIT)
     assert [d.card[0][0] for d in page.network.extra["floods"]] == ["Flood warning: River Ouse at Lewes Road"]
-    page._fill_maps_menu()
-    assert "Take the flood warnings off" in [a.text() for a in page.maps_menu.actions()]
+    from PySide6.QtWidgets import QMenu
+    assert "Take the flood warnings off" in [a.text() for a in page._data_menu(QMenu(page)).actions()]
     page.clear_floods()
     assert "floods" not in page.network.extra
+    page.network_button.setChecked(False)
+
+
+def test_weather_warnings_open_the_met_offices_page(page, qtbot, monkeypatch):
+    """Maps > Data on the network > Show Met Office weather warnings draws a disc for each region with warnings;
+    its right-click menu opens the Met Office's own page, as the feeds' terms ask."""
+    import test_mapdata_more as tm
+    from PySide6.QtWidgets import QMenu
+    page.show_weather(tm.stand_in([]))
+    qtbot.waitUntil(lambda: page.status.text().startswith(("Weather warnings:", "The weather")), timeout=60000)
+    assert page.status.text().startswith("Weather warnings: 2 warnings in 1 region.")
+    disc = page.network.extra["weather"][0]
+    opened = []
+    monkeypatch.setattr(page, "_open_link", opened.append)
+    menu = page.network_menu_for(("stretch", disc))
+    first = menu.actions()[0]
+    assert first.text() == "Open on the Met Office website"
+    first.trigger()
+    assert opened == ["https://www.metoffice.gov.uk/weather/warnings-and-advice/uk-warnings"]
+    assert "Take the weather warnings off" in [a.text() for a in page._data_menu(QMenu(page)).actions()]
+    page.clear_layer("weather")
+    assert "weather" not in page.network.extra
+    page.network_button.setChecked(False)
+
+
+def test_station_details_usage_and_daylight_on_a_place(page, qtbot, tmp_path, monkeypatch):
+    """National Rail's station details (fetched) and the Office of Rail and Road's usage (a chosen table) are kept
+    on this PC and shown on a station's card and in its Details, with today's sunrise and sunset there."""
+    import csv
+
+    import test_mapdata_more as tm
+
+    from rstools.mapdata import kb, usage
+    monkeypatch.setattr(kb, "stations_path", lambda: str(tmp_path / "kb_stations.json"))
+    monkeypatch.setattr(usage, "path", lambda: str(tmp_path / "station_usage.json"))
+    from rstools.livefeed import account
+    monkeypatch.setattr(account, "kb_url", lambda product, where=None: "https://example.test/" + product)
+    monkeypatch.setattr(account, "kb_key", lambda product, where=None: "k")
+    page.show_network(True)
+    net = page.network
+    qtbot.waitUntil(lambda: bool(net.net.places), timeout=60000)
+    tip = next(t for t in net.net.places if net.net.stations.get(t))
+    body = tm.STATIONS.replace(b"<Tiploc>BRGHTN</Tiploc>", f"<Tiploc>{tip}</Tiploc>".encode())
+    page.fetch_station_details(lambda req, timeout=0: tm.Answer(body))
+    qtbot.waitUntil(lambda: page.status.text().startswith(("Station details:", "The station")), timeout=30000)
+    assert page.status.text().startswith("Station details: 2 stations from National Rail Enquiries")
+    from rstools.statspack import loadings
+    monkeypatch.setattr(loadings, "crs_table", lambda path=None: {"BTN": [tip]})
+    table = tmp_path / "1410.csv"
+    with open(table, "w", newline="", encoding="utf-8") as fh:
+        csv.writer(fh).writerows([tm.HEADER] + tm.ROWS)
+    page.add_usage(str(table))
+    qtbot.waitUntil(lambda: page.status.text().startswith(("Station usage", "The station usage")), timeout=30000)
+    assert page.status.text().startswith("Station usage 2024-25: 2 stations read, 1 timing point")
+    short = [t for t, _k in net.place_extra_rows(tip, short=True)]
+    assert short[0] == "Entries and exits 2024-25: 17.5 million"
+    assert short[1].startswith("Staffed full time; Step-free: the whole station")
+    assert short[2].startswith("Sunrise ")
+    heads = [h for h, _t in net.place_extra_rows(tip)]
+    assert heads == ["Station usage", "Staffing", "Step-free access", "Station operator", "Daylight today"]
+    page.network_button.setChecked(False)
+
+
+def test_operators_service_status_and_lateness_with_nothing_kept(page, qtbot, monkeypatch):
+    import test_mapdata_more as tm
+
+    from rstools.livefeed import account
+    monkeypatch.setattr(account, "kb_url", lambda product, where=None: "https://example.test/" + product)
+    monkeypatch.setattr(account, "kb_key", lambda product, where=None: "k")
+    shown = []
+    monkeypatch.setattr(page, "_kb_status_in", lambda rows, error: shown.append((rows, error)))
+    page.dispatcher.handlers["kb_status"] = page._kb_status_in
+    page.service_status(lambda req, timeout=0: tm.Answer(tm.NSI))
+    qtbot.waitUntil(lambda: bool(shown), timeout=30000)
+    rows, error = shown[0]
+    assert error == "" and [r[0] for r in rows] == ["Southern", "Great Western Railway", "CrossCountry"]
+    page.show_lateness()
+    qtbot.waitUntil(lambda: "kept" in page.status.text(), timeout=60000)
+    assert page.status.text().startswith("No live times are kept yet")
     page.network_button.setChecked(False)
 
 
