@@ -231,6 +231,16 @@ class LiveDataPage(QWidget):
         self.hsp_key.setPlaceholderText("Saved (type to change it)" if account.hsp_key() else
                                         "Consumer key from HSP's API access page")
         form.addRow("HSP key:", self.hsp_key)
+        self.incidents_url = QLineEdit(account.incidents_url())
+        self.incidents_url.setAccessibleName("Address of National Rail's incidents feed")
+        self.incidents_url.setPlaceholderText("https://... from Knowledgebase Incidents' specification page")
+        form.addRow("Incidents address:", self.incidents_url)
+        self.incidents_key = QLineEdit()
+        self.incidents_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.incidents_key.setAccessibleName("Rail Data Marketplace key for incidents")
+        self.incidents_key.setPlaceholderText("Saved (type to change it)" if account.incidents_key() else
+                                              "Consumer key from Knowledgebase Incidents' API access page")
+        form.addRow("Incidents key:", self.incidents_key)
         lay.addLayout(form)
         buttons = QHBoxLayout()
         save = QPushButton("Save")
@@ -239,7 +249,7 @@ class LiveDataPage(QWidget):
         self.test_button = QPushButton("Test the connection")
         self.test_button.clicked.connect(self.test)
         forget = QPushButton("Forget the account")
-        forget.setToolTip("Removes the saved Network Rail account and HSP key from this PC")
+        forget.setToolTip("Removes the saved Network Rail account, HSP key and incidents key from this PC")
         forget.clicked.connect(self.forget)
         for b in (save, self.test_button, forget):
             buttons.addWidget(b)
@@ -266,6 +276,10 @@ class LiveDataPage(QWidget):
             "Historical Service Performance (HSP): subscribe to HSP at raildata.org.uk and copy the Consumer key from "
             "its API access page. It is kept protected for your Windows login and is only sent to the Rail Data "
             "Marketplace."))
+        lay.addWidget(_note(
+            "Incidents: for the track map's engineering works and disruption (Maps menu), subscribe to "
+            "Knowledgebase Incidents at raildata.org.uk, then copy its address and Consumer key from the product's "
+            "pages. The key is kept the same way as the HSP key."))
         self.status = _note("")
         self.status.setAccessibleName("Live data status")
         lay.addWidget(self.status)
@@ -335,6 +349,7 @@ class LiveDataPage(QWidget):
             key = self.hsp_key.text().strip()
             if key:
                 account.save_hsp_key(key)
+            account.save_incidents(self.incidents_url.text(), self.incidents_key.text())
         except OSError as exc:
             from rstools import errorlog
             errorlog.note_once("Saving the Live account", exc)
@@ -344,9 +359,10 @@ class LiveDataPage(QWidget):
         self.password.clear()
         if typed:
             self.password.setPlaceholderText("Saved (type to change it)")
-        if self.hsp_key.text().strip():
-            self.hsp_key.clear()
-            self.hsp_key.setPlaceholderText("Saved (type to change it)")
+        for box in (self.hsp_key, self.incidents_key):
+            if box.text().strip():
+                box.clear()
+                box.setPlaceholderText("Saved (type to change it)")
         from rstools.livefeed import servicecodes
         servicecodes.forget()
         said = "Saved." if email else "Saved. Add your account's email to use Live trains."
@@ -373,6 +389,8 @@ class LiveDataPage(QWidget):
         self.password.setPlaceholderText("")
         self.hsp_key.clear()
         self.hsp_key.setPlaceholderText("Consumer key from HSP's API access page")
+        self.incidents_key.clear()
+        self.incidents_key.setPlaceholderText("Consumer key from Knowledgebase Incidents' API access page")
         self.status.setText("The account and the HSP key are forgotten. The days to keep and the reference files "
                             "stay.")
 

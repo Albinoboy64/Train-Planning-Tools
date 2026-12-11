@@ -1833,6 +1833,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "yellow to deep red, the worst on top. Cancellations are left out. Hover a stretch for its minutes, its "
             "worst hour and the main causes; Maps > Delays shown counts only a peak or the night, or one operator's "
             "trains (by the code the file gives), and takes them off. Only the totals are kept, on this PC.",
+            "• Engineering works and disruption: Maps > Show engineering works and disruption fetches National Rail's "
+            "incidents for the next week with your own Rail Data Marketplace key (subscribe to Knowledgebase "
+            "Incidents, then add its address and key in Settings > Live data), or Maps > Show engineering works from "
+            "a saved file... reads a copy saved from the Marketplace. Each 'between X and Y' is drawn along the rails "
+            "in purple, deeper while the works are on; a disruption is the deepest, and one 'at' a station is a disc. "
+            "Hover one for its times, operators and details. Places are found by name, so check the details before "
+            "relying on one.",
             "• Every route: the network has every station of Great Britain (one no train of the plan calls at shows "
             "once zoomed in). Once Live trains has fetched Network Rail's timetable for the day (it is kept on this "
             "PC), every route's stretches are coloured by their trains in the busiest hour, all operators (Show > "

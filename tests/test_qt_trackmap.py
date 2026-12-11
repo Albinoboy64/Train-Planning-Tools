@@ -1103,6 +1103,33 @@ def test_delays_from_network_rails_files_on_the_network(page, qtbot, tmp_path):
     page.network_button.setChecked(False)
 
 
+def test_engineering_works_from_a_saved_incidents_file(page, qtbot, tmp_path):
+    """Maps > Show engineering works from a saved file... reads National Rail's incidents and draws each 'between X
+    and Y' along the rails; Maps then offers to take them off."""
+    import datetime as dt
+
+    import test_works as tw
+    soon = dt.datetime.now() + dt.timedelta(days=1)
+    later = soon + dt.timedelta(hours=5)
+    path = tmp_path / "incidents.xml"
+    path.write_bytes(tw.feed(tw.incident("A1", "true", "Engineering works between Brighton and Haywards Heath",
+                                         "between Brighton and Haywards Heath",
+                                         [(f"{soon:%Y-%m-%dT%H:%M}:00.000Z", f"{later:%Y-%m-%dT%H:%M}:00.000Z")])))
+    page.show_works(str(path))
+    qtbot.waitUntil(lambda: page.status.text().startswith(("Engineering works and", "The engineering")),
+                    timeout=60000)
+    assert page.status.text().startswith("Engineering works and disruption for the next 7 days: 1 engineering "
+                                         "works notice and 0 disruptions, 1 stretch shown")
+    shown = page.network.extra["works"]
+    assert len(shown) == 1 and shown[0].card[0][0] == "Engineering works between Brighton and Haywards Heath"
+    page._fill_maps_menu()
+    names = [a.text() for a in page.maps_menu.actions()]
+    assert "Show engineering works and disruption" in names and "Take the engineering works off" in names
+    page.clear_works()
+    assert "works" not in page.network.extra and page._works is None
+    page.network_button.setChecked(False)
+
+
 def test_speed_restrictions_none_received_says_when_they_come(page, qtbot):
     """Show > Temporary speed restrictions with none received yet says Network Rail sends them on Friday morning,
     not '0 restrictions'."""

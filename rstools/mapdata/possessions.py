@@ -155,6 +155,18 @@ def end_finder(net) -> Callable[[str], Set[str]]:
     return find
 
 
+def nearest_ends(find, place, a_name: str, b_name: str) -> Optional[Tuple[Point, Point]]:
+    """The places of two ends named (end_finder's `find`, placed with `place`): of the places each name may be, the
+    two nearest each other, if within FAR_APART; None when they are not found or too far apart."""
+    a_spots = [q for q in (place(t) for t in sorted(find(a_name))) if q is not None]
+    b_spots = [q for q in (place(t) for t in sorted(find(b_name))) if q is not None]
+    pairs = [(math.dist(a, b), a, b) for a in a_spots for b in b_spots if a != b]
+    if not pairs:
+        return None
+    far, a, b = min(pairs)
+    return (a, b) if far <= FAR_APART else None
+
+
 def rule_bands(possessions: Sequence, net, place, way, find=None) -> Tuple[List[Band], int]:
     """The possessions of a rule set alone, with no plan checked (Live, or no Attune XML chosen): each section along
     the rails between its two ends, found by name (end_finder; of the places a name may be, the two ends nearest
@@ -167,13 +179,7 @@ def rule_bands(possessions: Sequence, net, place, way, find=None) -> Tuple[List[
     lost = set()
 
     def ends_of(a_name: str, b_name: str) -> Optional[Tuple[Point, Point]]:
-        a_spots = [q for q in (place(t) for t in sorted(find(a_name))) if q is not None]
-        b_spots = [q for q in (place(t) for t in sorted(find(b_name))) if q is not None]
-        pairs = [(math.dist(a, b), a, b) for a in a_spots for b in b_spots if a != b]
-        if not pairs:
-            return None
-        far, a, b = min(pairs)
-        return (a, b) if far <= FAR_APART else None
+        return nearest_ends(find, place, a_name, b_name)
     for p in possessions:
         if len(p.ends) < 2:
             continue

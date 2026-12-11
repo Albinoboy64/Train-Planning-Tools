@@ -12,6 +12,7 @@ LEVELS = 5
 # from the least to the most: pale yellow to deep red (as the busiest-hour colours, read in every theme)
 COLOURS = ("#F2D16B", "#F0A848", "#E07B39", "#C9472C", "#8E1B1B")
 FLOOD_COLOURS = ("#7FB3D5", "#5499C7", "#2471A3", "#1A5276", "#0B2E4A")    # (water: blues)
+WORKS_COLOURS = ("#C3A6E0", "#A57FD0", "#8457BF", "#6A35A8", "#4B1D80")    # (engineering works: purples)
 
 
 @dataclass
@@ -48,7 +49,7 @@ class Placer:
         from rstools.livefeed import position
         self.place = place or position.place_finder(net)
         self.way = way or position.way_finder(net)
-        self._ways: Dict[Tuple[Point, Point], Optional[List[Point]]] = {}
+        self._ways: Dict[Tuple[Point, Point], List[Point]] = {}
 
     def between(self, a: str, b: str) -> Optional[List[Point]]:
         """The way from TIPLOC a to TIPLOC b along the rails (one point when they are the same place; a straight
@@ -58,6 +59,10 @@ class Placer:
             return None
         if pb is None or pb == pa:
             return [pa] if pb is not None or not b else None
+        return self.along(pa, pb)
+
+    def along(self, pa: Point, pb: Point) -> List[Point]:
+        """The way between two points along the rails (a straight line when none is found)."""
         key = (pa, pb)
         if key not in self._ways:
             got = self.way(pa, pb)

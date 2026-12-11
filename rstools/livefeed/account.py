@@ -115,10 +115,33 @@ def hsp_key(where: Optional[str] = None) -> str:
     return updater.unprotect(secret)
 
 
-def forget(where: Optional[str] = None) -> None:
-    """Remove the saved account and HSP key (the days to keep stay); OSError when the settings folder cannot be
-    written."""
+def save_incidents(url: str, key: str, where: Optional[str] = None) -> None:
+    """Keep the address of National Rail's incidents feed on the Rail Data Marketplace and the planner's key for it
+    (protected by Windows; a key of '' leaves the saved one). OSError when they cannot be kept."""
     data = _read(where)
-    for key in ("email", "password", "hsp_key"):
+    data["incidents_url"] = (url or "").strip()
+    if (key or "").strip():
+        data["incidents_key"] = _protect(key.strip())
+    _write(where or path(), data)
+
+
+def incidents_url(where: Optional[str] = None) -> str:
+    return str(_read(where).get("incidents_url", ""))
+
+
+def incidents_key(where: Optional[str] = None) -> str:
+    """The incidents key as saved; '' when none is (or it cannot be read on this PC)."""
+    secret = str(_read(where).get("incidents_key", ""))
+    if not secret.startswith("dpapi:"):
+        return ""
+    from rstools import updater
+    return updater.unprotect(secret)
+
+
+def forget(where: Optional[str] = None) -> None:
+    """Remove the saved account, HSP key and incidents key (the days to keep stay); OSError when the settings folder
+    cannot be written."""
+    data = _read(where)
+    for key in ("email", "password", "hsp_key", "incidents_key"):
         data.pop(key, None)
     _write(where or path(), data)

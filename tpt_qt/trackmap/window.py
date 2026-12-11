@@ -156,6 +156,7 @@ class MapPage(QWidget):
                                                       "possessions": self._possessions_in, "tpr": self._tpr_in,
                                                       "delays": self._delays_in,
                                                       "delays_drawn": self._delays_drawn_in,
+                                                      "works": self._works_in, "layer": self._layer_in,
                                                       "live_spots": self._live_spots_in, "late": self._late_in,
                                                       "national": self._national_in, "loading": self._xml_loading,
                                                       "live_page": self._live_page_in,
@@ -398,6 +399,10 @@ class MapPage(QWidget):
         self._delay_ops: Optional[tuple] = None
         self._delays_asked = 0
         self._placer: Any = None                         # (network, mapdata.stretches.Placer): ways found once
+        self._placer_lock = threading.Lock()             # (one helper thread at a time places a layer)
+        self._layer_asked: Dict[str, int] = {}           # each layer's latest placing asked for (stale ones dropped)
+        self._works: Any = None                          # National Rail's incidents shown (mapdata.works)
+        self._works_find: Any = None                     # (placer, possessions.end_finder): names to TIPLOCs
         self._net_seen: set = set()                      # the network's pieces seen loading since it was opened
         self._net_idle = 0                               # ... and looks since the last of them was done
         self._plans_got = 0                              # the last plans read asked for (_plans_req) that came in
@@ -3725,6 +3730,14 @@ class MapPage(QWidget):
         delays.triggered.connect(self._ask_delays)
         if self._delays is not None:
             self._delays_menu(m.addMenu("Delays shown"))
+        works = m.addAction("Show engineering works and disruption")
+        works.setToolTip("National Rail's engineering works and disruption for the next week, fetched with your "
+                         "Rail Data Marketplace key (Settings > Live data)")
+        works.triggered.connect(lambda _c=False: self._ask_works(False))
+        m.addAction("Show engineering works from a saved file...").triggered.connect(
+            lambda _c=False: self._ask_works(True))
+        if self._works is not None:
+            m.addAction("Take the engineering works off").triggered.connect(self.clear_works)
         late = m.addAction("Late running report")
         late.setToolTip("An Excel report of each place's late running, from the real times kept with Live trains on")
         late.triggered.connect(lambda _c=False: self.late_running())
@@ -3867,6 +3880,108 @@ class MapPage(QWidget):
         which = HOUR_NAMES[self._delay_hours].lower() if self._delay_hours != "day" else "all day"
         ops = f", operator {', '.join(self._delay_ops)}" if self._delay_ops else ""
         self.status.setText(summary(found, got, lost) + f" Shown: {which}{ops} (Maps > Delays shown).")
+
+    # ------------------------------------------------------------------------------------------- layers
+    def _place_layer(self, name: str, make: Callable[[Any], Tuple[list, str]]) -> None:
+        """A layer's stretches placed along the rails in a helper thread (`make(placer)` -> (stretches, status
+        words)), then drawn as net.extra[name]; a placing asked for since replaces it."""
+        net = self.network
+        if net is None:
+            self._loading_end(name)
+            return
+        asked = self._layer_asked[name] = self._layer_asked.get(name, 0) + 1
+
+        def place() -> None:
+            from rstools.mapdata.stretches import Placer
+            try:
+                with self._placer_lock:
+                    plan_net = net.net
+                    if self._placer is None or self._placer[0] is not plan_net:
+                        self._placer = (plan_net, Placer(plan_net))
+                    got, words = make(self._placer[1])
+                self.q.put(("layer", (name, asked, got, words), ""))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("layer", (name, asked, None, ""), errorlog.describe(exc)))
+        net.when_made(lambda: workers.start(place))
+
+    def _layer_in(self, value, error: str) -> None:
+        name, asked, got, words = value
+        if asked != self._layer_asked.get(name):
+            return
+        self._loading_end(name)
+        net = self.network
+        if got is None or error:
+            self.status.setText(f"The {LOAD_NAMES.get(name, name)} could not be placed: "
+                                + (error.splitlines() or ["failed"])[0])
+            return
+        if net is not None:
+            net.extra[name] = got
+            net._draw()
+        self.status.setText(words)
+
+    def _ask_works(self, from_file: bool) -> None:
+        from rstools.livefeed import account
+        if not from_file and account.incidents_url() and account.incidents_key():
+            self.show_works()
+            return
+        if not from_file:
+            QMessageBox.information(self, TITLE, "Add the incidents address and key in Settings > Live data to "
+                                    "fetch the works. You can choose an incidents XML saved from the Rail Data "
+                                    "Marketplace instead.")
+        path, _f = QFileDialog.getOpenFileName(self, "Choose National Rail's incidents XML", "",
+                                               "XML (*.xml);;All files (*.*)")
+        if path:
+            self.show_works(os.path.normpath(path))
+
+    def show_works(self, path: str = "") -> None:
+        """National Rail's incidents (fetched with the planner's key, or a saved copy) read in a helper thread, then
+        placed on the network by their 'between X and Y'."""
+        self.show_network(True)
+        self._loading_set("works", "Reading the engineering works" if path else "Fetching the engineering works")
+        self.status.setText("")
+
+        def work() -> None:
+            from rstools.livefeed import account
+            from rstools.mapdata import works
+            try:
+                data = works.read_file(path) if path else works.fetch(account.incidents_url(),
+                                                                      account.incidents_key())
+                self.q.put(("works", works.parse(data, os.path.basename(path) or "incidents"), ""))
+            except works.WorksError as exc:
+                self.q.put(("works", None, str(exc)))
+            except OSError as exc:
+                self.q.put(("works", None, f"The incidents file could not be read: {exc}"))
+            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
+                from rstools import errorlog
+                self.q.put(("works", None, errorlog.describe(exc)))
+        workers.start(work)
+
+    def _works_in(self, found, error: str) -> None:
+        if error or found is None:
+            self._loading_end("works")
+            self.status.setText("The engineering works could not be shown.")
+            QMessageBox.warning(self, TITLE, (error or "The incidents could not be read.").splitlines()[0])
+            return
+        self._works = found
+        self._loading_set("works", "Placing the engineering works on the network")
+
+        def make(placer) -> Tuple[list, str]:
+            from rstools.mapdata import possessions, works
+            if self._works_find is None or self._works_find[0] is not placer:
+                self._works_find = (placer, possessions.end_finder(self._placer[0]))
+            got, lost = works.stretches(found, placer, self._works_find[1])
+            return got, works.summary(got, lost, found)
+        self._place_layer("works", make)
+
+    def clear_works(self) -> None:
+        self._works = None
+        self._layer_asked["works"] = self._layer_asked.get("works", 0) + 1
+        self._loading_end("works")
+        if self.network is not None:
+            self.network.extra.pop("works", None)
+            self.network._draw()
+        self.status.setText("")
 
     def _ask_tpr(self) -> None:
         xml = self.xml.text().strip()
