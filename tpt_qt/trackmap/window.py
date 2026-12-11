@@ -1289,8 +1289,8 @@ class MapPage(QWidget):
                 self._track_near = (page, {})
             near = self._track_near[1]
             show_track = self.show_ticks["livetrack"].isChecked()
-            show_signals = self.show_ticks["livesignals"].isChecked()
-            for m in self.live_signalling_on_page():
+            show_signals = self.show_ticks["livesignals"].isChecked() and self.map.scale_ >= style.SIGNS_FROM
+            for m in self.live_signalling_on_page():     # (signals zoomed in only, as the plan's: style.SIGNS_FROM)
                 if m.kind == "track" and not show_track or m.kind != "track" and not show_signals:
                     continue                             # (Show: either may be taken away)
                 if m.kind == "track":                    # an occupied track circuit: its track by the signal
@@ -1866,6 +1866,9 @@ class MapPage(QWidget):
                 self._legend()
                 self._draw_units()
                 self.status.setText(said)
+                if self.show_ticks["possessions"].isChecked():
+                    self._possessions()                  # (the plan's again, checked; the status line kept)
+                    self.status.setText(said)
             return
         if self.feed is None:
             from tpt_qt.trackmap.live import LiveFeed
@@ -1893,6 +1896,8 @@ class MapPage(QWidget):
         self.status.setText("Live trains: connecting...")
         self._live_moved()
         self._live_restrictions()
+        if self.show_ticks["possessions"].isChecked():
+            self._possessions()                          # (today's, from the rule set alone)
 
     def _live_layout(self, on: bool) -> None:
         """While Live is on, the controls for the plan's time (day, mode, play, the time bar, following a train,
@@ -2024,6 +2029,10 @@ class MapPage(QWidget):
         net.restrictions, lost = tsr.placed(net.net, feed.tsr.now(), position.place_finder(net.net),
                                             position.way_finder(net.net))
         net._draw()
+        if not feed.tsr.by_route:
+            self.status.setText("Speed restrictions: none received yet. Network Rail sends them once a week, on "
+                                "Friday at 06:00, only to those connected then; they are kept on this PC after that.")
+            return
         text = f"Speed restrictions: {plural(len(net.restrictions), 'restriction')} in force on the map"
         self.status.setText(text + (f" ({lost} could not be placed)." if lost else ".") +
                             " Hover one for its speed, dates and reason.")
@@ -2871,7 +2880,8 @@ class MapPage(QWidget):
 
     def _possessions(self) -> None:
         """Section 4 possessions on the network (Show): the plan checked against the rule set in use in a helper
-        thread, then drawn; taken away when unticked."""
+        thread, then drawn; taken away when unticked. With Live trains on, or no Attune XML chosen, the rule set's
+        possessions for today are drawn alone (no plan to check: no clashes)."""
         net = self.network
         if net is None:
             return
@@ -2880,10 +2890,30 @@ class MapPage(QWidget):
             net._draw()
             return
         xml = self.xml.text().strip()
-        if not os.path.isfile(xml):
-            self.status.setText("Choose the Attune XML first: its trains are checked against Section 4.")
-            return
         self.status.setText("")                         # (said on the loading bar)
+        if self._live_on() or not os.path.isfile(xml):
+            self._loading_set("possessions", "Placing today's Section 4 possessions")
+            plan_net = net.net
+
+            def alone() -> None:
+                from datetime import date
+
+                from rstools import rules
+                from rstools.livefeed import position
+                from rstools.mapdata import possessions as P
+                try:
+                    statement = rules.load_set()
+                    if statement is None:
+                        raise OSError("No Section 4 rule set could be read. Add one in Settings > Rules.")
+                    today = date.today()
+                    got, lost = P.rule_bands(P.in_force_on(statement, today), plan_net,
+                                             position.place_finder(plan_net), position.way_finder(plan_net))
+                    self.q.put(("possessions", ("today", got, lost, today, P.next_start(statement, today)), ""))
+                except Exception as exc:      # noqa: BLE001 - shown, and in the error log
+                    from rstools import errorlog
+                    self.q.put(("possessions", None, errorlog.describe(exc)))
+            workers.start(alone)
+            return
         self._loading_set("possessions", "Checking the trains against Section 4")
         vpt = self._vpt
 
@@ -2902,9 +2932,27 @@ class MapPage(QWidget):
         if error or value is None or net is None:
             self.status.setText("Section 4 could not be checked: " + (error.splitlines() or ["failed"])[0])
             return
-        from rstools.mapdata.possessions import bands
+        if not self.show_ticks["possessions"].isChecked():
+            return                                       # (unticked while it was being made)
         from rstools.naming import plural
-        net.bands = bands(value, net.net)
+        if isinstance(value, tuple):                     # the rule set alone, for today
+            from rstools.mapdata.possessions import Band
+            _today, got, lost, today, starts = value
+            bands: List[Band] = got
+            net.bands = bands
+            net.day = today.weekday()
+            net._draw()
+            if not bands and starts is not None and not lost:
+                self.status.setText(f"Section 4: no possession of the rule set in use applies today. Its periods "
+                                    f"start on {starts:%A} {starts.day} {starts:%B %Y}.")
+                return
+            text = f"Section 4 today: {plural(len(bands), 'possession section')} on the network"
+            if lost:
+                text += f" ({lost} could not be placed)"
+            self.status.setText(text + ". Amber: in force now. Live trains are not checked against them.")
+            return
+        from rstools.mapdata.possessions import bands as plan_bands
+        net.bands = plan_bands(value, net.net)
         net.day = self.day.currentIndex()
         net._draw()
         self.status.setText(f"Section 4: {plural(len(net.bands), 'possession section')} on the network, "

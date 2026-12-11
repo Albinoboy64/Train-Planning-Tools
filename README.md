@@ -218,6 +218,12 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.49** - Quieter zoomed-out network, possessions in Live, and speed restrictions explained
+* **Station names**: the plan's stations are now named from the same zoom as every other station, rather than GTR's busiest at every zoom.
+* **Live signals**: on the network, the red and green signals now show only once zoomed in as far as the points and crossings. On a track diagram page they show once zoomed in, as the plan's signals do. Occupied track circuits still show at any zoom.
+* **Section 4 possessions in Live**: with Live trains on, or with no Attune XML chosen, *Show > Section 4 possessions* now draws the rule set's possessions for today, amber while in force. Before, it drew nothing without a plan. When none applies today, the status line says when the rule set's periods start (the built-in 2027 set starts on Sunday 13 December 2026). Network Rail publishes no live possessions, so these are the planned ones from Section 4.
+* **Speed restrictions**: when none has been received yet, the status line says that Network Rail sends them once a week, on Friday at 06:00, only to those connected then, rather than showing *0 restrictions*.
+
 **4.35.48** - Fixes for full screen and the key in Live
 * **Fixed**: the app stopped responding, and Windows closed it, when the track map came back from full screen. Windows resized the window while the map was being drawn, and the two waited on each other for good. This had been there since earlier versions, not only 4.35.47.
 * **Key in Live**: the key now counts the real trains as they are drawn on the map, each by the timetable it was matched to. Before, it looked for a train ID that most trains do not carry, so nearly every one was listed as *Operator not known*. Hiding an operator on a track diagram page in Live uses the same match.
@@ -271,12 +277,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Help > Data updates**: Network Rail's reference lists are kept up to date on each PC, without waiting for a new version of the app. Location codes (CORPUS) and train describer berths (SMART) are fetched with your Network Rail open data account. Train service codes are taken from the newest TSC file in your Downloads folder: the Rail Data Marketplace lets its files be downloaded only from its website, and *Train service codes on the Marketplace* opens the page.
 * About once a day at start-up the app checks for newer lists (Settings > Updates can turn this off). A newer list is mentioned at the top of the window and marked on the Help menu. *Update* reads each one before putting it in place, then lists what changed: locations, berths or codes added, removed or changed. A list that cannot be read is left as it was.
 * The capacity report's station codes (for GTR's loadings) are made again from the newer CORPUS, as the built-in list is made. Live uses the new lists the next time it is switched on.
-
-**4.35.39** - Map text that stays put when the map stops
-* **Track diagram pages**: the page's own names no longer grow and shrink while zooming and then jump back to their reading size when the zoom stops. Each name stays at its place, taking the size it will settle at as the zoom goes.
-* **Train labels**: a label keeps its spot beside its train while that spot is clear, so labels no longer hop to the other side of a train after a zoom, a pan or as the time plays. A label's box, words and leader line stay with the train while zooming.
-* **Panning**: trains, labels, station dots, signals and mileposts just off the screen are drawn too, so a pan shows them already in place rather than popping in once the map stops. A train off the screen keeps its label beside it instead of pulling it in to the edge.
-* **Network view**: signal numbers and mileposts are thinned in a fixed order, so the same ones show wherever the view is.
 
 ## Command line (optional)
 

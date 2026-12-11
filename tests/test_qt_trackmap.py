@@ -1038,6 +1038,70 @@ def test_section4_possessions_shown_on_the_network(page, qtbot, world):
     page.network_button.setChecked(False)
 
 
+def test_section4_possessions_for_today_without_a_plan(page, qtbot, monkeypatch):
+    """With no Attune XML (as in Live), Show > Section 4 possessions draws the rule set's possessions for today
+    alone; when none applies today it says when the rule set's periods start."""
+    from datetime import date, timedelta
+    from types import SimpleNamespace as NS
+    from rstools import rules
+    today = date.today()
+
+    def statement(start, end):
+        return NS(possessions=[NS(number="520.1", section="Brighton and Preston Park",
+                                  ends=("Brighton", "Preston Park"), windows=[NS(start=60, end=300, text="")],
+                                  periods=[NS(start=start, end=end)])])
+    monkeypatch.setattr(rules, "load_set", lambda name="": statement(today - timedelta(days=1), today))
+    page.show_network(True)
+    page.show_ticks["possessions"].setChecked(True)
+    qtbot.waitUntil(lambda: page.status.text().startswith(("Section 4", "Section 4 could not")), timeout=60000)
+    assert page.status.text().startswith("Section 4 today: 1 possession section on the network")
+    assert [b.label for b in page.network.bands] == ["520.1 Brighton and Preston Park"]
+    assert page.network.day == today.weekday()
+    page.show_ticks["possessions"].setChecked(False)
+    assert page.network.bands == []
+    later = today + timedelta(days=2)
+    monkeypatch.setattr(rules, "load_set", lambda name="": statement(later, later + timedelta(days=30)))
+    page.show_ticks["possessions"].setChecked(True)
+    qtbot.waitUntil(lambda: page.status.text().startswith("Section 4"), timeout=60000)
+    assert page.status.text() == ("Section 4: no possession of the rule set in use applies today. Its periods start "
+                                  f"on {later:%A} {later.day} {later:%B %Y}.")
+    page.show_ticks["possessions"].setChecked(False)
+
+
+def test_speed_restrictions_none_received_says_when_they_come(page, qtbot):
+    """Show > Temporary speed restrictions with none received yet says Network Rail sends them on Friday morning,
+    not '0 restrictions'."""
+    from types import SimpleNamespace as NS
+    from rstools.livefeed.tsr import Restrictions
+    page.show_network(True)
+    page.feed = NS(on=True, tsr=Restrictions())
+    try:
+        page._live_restrictions()
+        assert page.status.text().startswith("Speed restrictions: none received yet. Network Rail sends them once "
+                                             "a week, on Friday at 06:00")
+    finally:
+        page.feed = None
+
+
+def test_the_plans_stations_are_named_from_the_same_zoom_as_the_rest(page, qtbot, world):
+    """Zoomed out, the network names none of the stations, the plan's busiest included; zoomed in to
+    NAMES_FROM, the plan's stations are named with the rest."""
+    from tpt_qt.trackmap.network import NAMES_FROM
+    _shown(page, qtbot, world)
+    page.network_button.setChecked(True)
+    net = page.network
+    qtbot.waitUntil(lambda: bool(net.net.places) and "BRGHTN" in net.net.places, timeout=30000)
+    px, py = net.net.places["BRGHTN"]
+
+    def named(k):
+        net.map.set_view(k, net.map.width() / 2 - px * k, net.map.height() / 2 - py * k)
+        net._names()
+        return {w[2] for w in net._words if len(w) > 7}
+    assert "Brighton" not in named(NAMES_FROM / 3)
+    assert "Brighton" in named(NAMES_FROM * 2)
+    page.network_button.setChecked(False)
+
+
 def test_tpr_breaches_marked_on_the_network(page, qtbot, world):
     """Maps > Check the trains against the Timetable Planning Rules... runs the check in a helper thread and marks
     the places."""
@@ -1201,10 +1265,17 @@ def test_learned_signals_on_the_network_with_their_card(page, qtbot, world):
         page.show_ticks["livetrack"].setChecked(True)
         assert sorted(m.kind for m in net.signalling) == ["signal"] * 5 + ["track"]
         assert [m.berth for m in net.signalling if m.off and m.kind == "signal"] == ["0103"]
-        px, py = net.net.places[tip]                         # (close in on the place, where signals show)
-        net.map.set_view(2.0, net.map.width() / 2 - px * 2.0, net.map.height() / 2 - py * 2.0)
-        net._draw()
+        from rstools.network.model import POINTS_FROM
+        px, py = net.net.places[tip]                         # (zoomed out, the signals are not drawn ...
         m = next(m for m in net.signalling if m.berth == "0103")
+        far = POINTS_FROM / 2
+        net.map.set_view(far, net.map.width() / 2 - px * far, net.map.height() / 2 - py * far)
+        net._draw()
+        x, y = net.map.to_screen((m.x, m.y))
+        assert (net.what_at(x, y) or ("",))[0] != "livesignal"
+        k = POINTS_FROM                                      # ... close in on the place, they show)
+        net.map.set_view(k, net.map.width() / 2 - px * k, net.map.height() / 2 - py * k)
+        net._draw()
         x, y = net.map.to_screen((m.x, m.y))
         what = net.what_at(x, y)
         assert what is not None and what[0] == "livesignal" and what[1].berth == "0103"

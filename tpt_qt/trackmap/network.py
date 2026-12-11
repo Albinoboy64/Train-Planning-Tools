@@ -22,7 +22,7 @@ from tpt_qt.trackmap.scene import MapView
 PICKED_MORE = 2.0                    # the picked train is this much bigger (pixels of radius; style.train_radius)
 OVERVIEW_STEP = 0.75                  # pixels: the overview picture keeps a line's points this far apart
 TRAIN_PX = 2 * (7.0 + 3)             # the size the pointer finds a train within
-NAMES_ALWAYS = 24                    # the busiest places named at any zoom ...
+NAMES_ALWAYS = 24                    # the busiest places drawn as rings at any zoom (named with the rest) ...
 NAMES_FROM = 1.2                     # ... every station from this zoom (pixels per 100 m) ...
 ALL_FROM = 4.0                       # ... and every other point (junctions, sidings) from this one
 
@@ -721,7 +721,6 @@ class NetworkView(QWidget):
         quiet = _mix(ink, _rgb(self.colours.get("background", "#FFFFFF")), 0.35)
         px = 11
         metrics = QFontMetricsF(_font(px))
-        busiest = {t for t, _n in net.stops.most_common(NAMES_ALWAYS) if _n}    # (no plan: none is busiest)
         key = (id(net), len(net.places), id(net.stops), sum(net.stops.values()))
         if self._name_order[0] != key:                   # (sorted once for each network and plan, not every frame)
             self._name_order = (key, sorted(net.places, key=lambda t: (not net.stations.get(t), -net.stops[t], t)))
@@ -734,7 +733,7 @@ class NetworkView(QWidget):
         boxes: list = []                                 # (the stations' names written: Live's headcodes clear them)
         for tip in order:
             station = net.stations.get(tip, False)
-            if not (tip in busiest or (station and k >= NAMES_FROM) or k >= ALL_FROM):
+            if not ((station and k >= NAMES_FROM) or k >= ALL_FROM):    # (the plan's stations as the rest)
                 continue
             place = net.places[tip]
             if place in spots:
@@ -856,10 +855,12 @@ class NetworkView(QWidget):
             from rstools.mapdata.possessions import CLASH, ON, state_at
             minute = int(self.day * 1440 + self.t // 60)
             shade = {ON: _rgb(style.POSSESSION_ON), CLASH: _rgb(style.POSSESSION_CLASH)}
+            wide = k >= NAMES_FROM                       # (zoomed out, thinner: many sections side by side)
             for band in self.bands:
                 state = state_at(band, minute)
                 colour = shade.get(state, _mix(_rgb(style.POSSESSION_ON), back, 0.75))
-                polys.append(([to(p) for p in band.path], 9.0 if state != "off" else 7.0, colour))
+                polys.append(([to(p) for p in band.path], (9.0 if state != "off" else 7.0) if wide else
+                              (4.0 if state != "off" else 3.0), colour))
         tsr_words: list = []
         if self.restrictions:                            # temporary speed restrictions: red along the rails
             tsr_red = _rgb(style.POSSESSION_CLASH)
@@ -996,7 +997,7 @@ class NetworkView(QWidget):
         dots += trains
         if picked is not None:
             dots.append((picked[0], picked[1], size + PICKED_MORE, _rgb(style.PICKED), back, None, ring))
-        if self.signalling and k >= NAMES_FROM / 2:      # Live: learned signals, red or green, and occupied track
+        if self.signalling and k >= model.POINTS_FROM:   # Live: learned signals, red or green, and occupied track
             from rstools.livefeed.onmap import SIGNAL_COLOURS, TRACK_COLOUR
             for m in self.signalling:
                 x, y = to((m.x, m.y))
@@ -1413,7 +1414,7 @@ class NetworkView(QWidget):
             got = at_point(self.live, here, self._reach(TRAIN_PX))
             if got is not None:
                 return "live", got
-        if self.signalling and self.map.scale_ >= NAMES_FROM / 2:
+        if self.signalling and self.map.scale_ >= model.POINTS_FROM:
             from rstools.livefeed.onmap import signal_at
             sig = signal_at(self.signalling, here, self._reach(8))
             if sig is not None:

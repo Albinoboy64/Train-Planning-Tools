@@ -504,6 +504,40 @@ def test_section4_possessions_on_the_network():
     assert P.state_at(band, 92 + P.WEEK) == P.CLASH                    # (the week round)
 
 
+def test_section4_possessions_placed_from_the_rule_set_alone():
+    """With no plan (Live, or no Attune XML), the rule set's possessions for a date are placed by their ends' names:
+    'L/End' and 'Jn' taken off, a longer name found from its start, and of two places of one name the one nearest
+    the other end; a section's possessions share one band; one place alone, or ends far apart, are left out."""
+    from datetime import date
+    from types import SimpleNamespace as NS
+    from rstools.livefeed import position
+    from rstools.mapdata import possessions as P
+    net = model.railway_only()
+    find = P.end_finder(net)
+    assert find("Colchester L/End") == {"CLCHSTR"} and "ASHFKY" in find("Ashford")
+    assert {"GLNGHMK", "GLHM"} <= find("Gillingham") and find("Nowhere At All Jn") == set()
+
+    def poss(number, a, b, start, end=None, when=(date(2026, 12, 13), date(2027, 2, 14))):
+        ends = (a, b) if b else (a,)
+        return NS(number=number, section=f"{a} and {b}", ends=ends, windows=[NS(start=start, end=end or start + 60)],
+                  periods=[NS(start=when[0], end=when[1])])
+    rows = [poss("1", "Gillingham", "Rainham (Kent)", 60), poss("1", "Gillingham", "Rainham (Kent)", 1500),
+            poss("2", "Colchester L/End", "Marks Tey", 60), poss("3", "Liverpool Street Station", "", 60),
+            poss("4", "Brighton", "Inverness", 60), poss("5", "Colchester", "Witham", 60,
+                                                         when=(date(2027, 5, 1), date(2027, 6, 1)))]
+    statement = NS(possessions=rows)
+    today = P.in_force_on(statement, date(2026, 12, 14))
+    assert [p.number for p in today] == ["1", "1", "2", "3", "4"]
+    assert P.in_force_on(statement, date(2026, 12, 11)) == []
+    assert P.next_start(statement, date(2026, 12, 11)) == date(2026, 12, 13)
+    place = position.place_finder(net)
+    bands, lost = P.rule_bands(today, net, place, lambda a, b: [a, b], find)
+    assert [b.label for b in bands] == ["1 Gillingham and Rainham (Kent)", "2 Colchester L/End and Marks Tey"]
+    assert bands[0].windows == [(60, 120), (1500, 1560)] and lost == 1     # (Brighton - Inverness: far apart)
+    assert bands[0].path[0] == place("GLNGHMK")                         # (Kent's Gillingham: by Rainham)
+    assert P.state_at(bands[0], 1510) == P.ON and P.state_at(bands[0], 200) == P.OFF
+
+
 def test_other_tools_results_marked_on_the_network():
     """Live View items that say where they are are marked at their places (by TIPLOC or name) in the worst state
     there; units stabled overnight are counted where their last train ends; a unit's day is its trains in order,
