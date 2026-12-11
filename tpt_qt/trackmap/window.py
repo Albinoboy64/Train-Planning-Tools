@@ -164,6 +164,7 @@ class MapPage(QWidget):
                                                       "floods": self._floods_in, "usage": self._usage_in,
                                                       "kb_status": self._kb_status_in,
                                                       "kb_stations": self._kb_stations_in,
+                                                      "status_note": lambda words: self.status.setText(words),
                                                       "live_spots": self._live_spots_in, "late": self._late_in,
                                                       "national": self._national_in, "loading": self._xml_loading,
                                                       "live_page": self._live_page_in,
@@ -3893,9 +3894,11 @@ class MapPage(QWidget):
             from rstools.livefeed import account
             from rstools.mapdata import kb
             try:
-                data = kb.fetch("stations", account.kb_url("stations"), account.kb_key("stations"),
-                                limit="KB_STATIONS_MAX_BYTES", opener=opener, timeout=120.0)
-                found = kb.stations(data)
+                def progress(code: str, n: int, of: int) -> None:
+                    self.q.put(("status_note", f"Fetching the station details from National Rail ({n} of {of} "
+                                               "station operators)..."))
+                found = kb.fetch_stations(account.kb_url("stations"), account.kb_key("stations"), opener=opener,
+                                          progress=progress)
                 if not kb.save_stations(found, where):
                     raise kb.KbError("The station details could not be kept: check the settings folder can be "
                                      "written to.")

@@ -109,8 +109,11 @@ NSI = b"""<NSI xmlns="http://nationalrail.co.uk/xml/serviceindicator">
 
 
 def test_national_rails_station_details_by_tiploc(tmp_path):
-    found = kb.stations(STATIONS)
+    from rstools.statspack.loadings import crs_table
+    found = kb.stations(STATIONS, {})
     assert set(found) == {"BRGHTN", "PRP"}
+    # The real feed seldom lists TIPLOCs: a station without is keyed by its CRS's TIPLOCs (CORPUS's, shipped)
+    assert set(kb.stations(STATIONS)) == {"BRGHTN", *crs_table()["PRP"]}
     btn = found["BRGHTN"]
     assert (btn.crs, btn.name, btn.staffing, btn.step_free) == ("BTN", "Brighton", "fullTime", "wholeStation")
     assert btn.rows() == [("Staffing", "Staffed full time"),
@@ -129,6 +132,8 @@ def test_operators_service_status_trouble_and_gtr_first():
     assert rows[0] == ("Southern", "Minor delays on some routes\nBrighton Main Line: Signalling problem at "
                                    "Haywards Heath")
     assert [r[0] for r in rows] == ["Southern", "Great Western Railway", "CrossCountry"]
+    with pytest.raises(kb.KbError, match="gives National Rail's incidents"):    # the incidents address pasted twice
+        kb.service_status(b'<Incidents xmlns="http://nationalrail.co.uk/xml/incident"/>')
 
 
 class Answer:
@@ -163,6 +168,47 @@ def test_each_knowledgebase_feed_is_fetched_with_its_own_key(tmp_path):
     assert "k-st" not in (tmp_path / "live.json").read_text(encoding="utf-8")
     account.forget(where)
     assert account.kb_key("stations", where) == "" and account.kb_url("status", where) == "https://example.test/nsi"
+
+
+def test_a_gzipped_answer_is_unpacked_within_the_limit(monkeypatch):
+    """The Rail Data Marketplace sends its Knowledgebase files gzipped: they are unpacked, and one that would
+    unpack past the limit is refused, not unpacked into memory."""
+    import gzip
+    assert kb.fetch("status", "https://example.test/nsi", "k", opener=lambda req, timeout=0: Answer(
+        gzip.compress(NSI))) == NSI
+    assert kb.service_status(kb.fetch("status", "https://example.test/nsi", "k",
+                                      opener=lambda req, timeout=0: Answer(gzip.compress(NSI))))
+    from rstools import limits
+    monkeypatch.setattr(limits, "_cache", {**limits.current(), "WEB_LAYER_MAX_BYTES": 1000})
+    with pytest.raises(kb.KbError, match="larger than the File limits"):
+        kb.fetch("status", "https://example.test/nsi", "k",
+                 opener=lambda req, timeout=0: Answer(gzip.compress(b" " * 100_000)))
+    with pytest.raises(kb.KbError, match="could not be unpacked"):
+        kb.fetch("status", "https://example.test/nsi", "k", opener=lambda req, timeout=0: Answer(kb.GZIP + b" junk"))
+
+
+def test_the_stations_feed_is_fetched_for_each_station_operator():
+    """An address with {TOC} in it (the feed's own form) is fetched for each station operator; one the feed does not
+    know is refused and skipped; a refusal of every one is the planner's (a wrong key)."""
+    import gzip
+    import io
+    import urllib.error
+    asked = []
+
+    def opener(req, timeout=0):
+        asked.append(req.full_url.rsplit("-", 1)[-1])
+        if not req.full_url.endswith("stations-SN.xml"):
+            raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, io.BytesIO(b""))
+        return Answer(gzip.compress(STATIONS))
+    seen = []
+    found = kb.fetch_stations("https://example.test/4.0/stations-{TOC}.xml", "k", opener=opener,
+                              progress=lambda code, n, of: seen.append((code, n, of)))
+    assert asked[0] == "SN.xml" and len(asked) == len(kb.OPERATORS) and seen[-1][1:] == (len(kb.OPERATORS),) * 2
+    assert found == kb.stations(STATIONS)
+    with pytest.raises(kb.KbError, match="refused the key"):
+        kb.fetch_stations("https://example.test/4.0/stations-{toc}.xml", "wrong",
+                          opener=lambda req, timeout=0: opener(type("R", (), {"full_url": "x"})(), timeout))
+    assert kb.fetch_stations("https://example.test/st.xml", "k", opener=lambda req, timeout=0: Answer(STATIONS))
 
 
 # ----------------------------------------------------------------------------------------------- Met Office

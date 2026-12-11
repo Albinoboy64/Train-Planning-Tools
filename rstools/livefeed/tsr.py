@@ -190,7 +190,8 @@ WEEKLY_EVERY = 6 * 3600             # seconds: the weekly file is looked for aga
 def fetch_weekly(into: Restrictions, url: str = WEEKLY_URL, limit: str = "SETTINGS_MAX_BYTES") -> List[str]:
     """The week's restrictions as the project's GitHub job heard them at 06:00 on Friday (the tsr-weekly release's
     file, made by packaging/tsr_weekly.py), merged into `into`: the route groups taken (newer than those held).
-    Raises OSError when it cannot be fetched. Nothing of the planner's is sent: a plain request for a public file."""
+    None taken while there is no such file yet (the job has not run: error 404). Raises OSError when it cannot be
+    fetched. Nothing of the planner's is sent: a plain request for a public file."""
     import urllib.error
     import urllib.request              # (web code, loaded only when Live looks for the weekly file)
     from rstools import limits
@@ -202,6 +203,8 @@ def fetch_weekly(into: Restrictions, url: str = WEEKLY_URL, limit: str = "SETTIN
     except urllib.error.HTTPError as exc:
         code = exc.code
         exc.close()
+        if code == 404:                    # (no weekly file yet: nothing wrong to note in the error log)
+            return []
         raise OSError(f"the weekly speed restrictions could not be fetched (HTTP {code})") from None
     except (urllib.error.URLError, ValueError) as exc:
         raise OSError(f"the weekly speed restrictions could not be fetched ({exc})") from None

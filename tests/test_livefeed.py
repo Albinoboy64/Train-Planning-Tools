@@ -662,7 +662,8 @@ def test_the_weekly_speed_restrictions_are_merged_newest_first(tmp_path):
 
 def test_the_weekly_file_is_fetched_from_a_web_address(monkeypatch):
     """fetch_weekly reads the file from the project's own release (the web answered here by a stand-in), merges it,
-    and raises OSError when it is not there or too large; nothing of the planner's goes in the request."""
+    takes nothing while there is no file yet, and raises OSError when it cannot be had or is too large; nothing of
+    the planner's goes in the request."""
     import io
     import urllib.error
     import urllib.request
@@ -678,13 +679,16 @@ def test_the_weekly_file_is_fetched_from_a_web_address(monkeypatch):
         asked.append(req)
         if req.full_url.endswith("/missing.json"):
             raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, io.BytesIO(b""))
+        if req.full_url.endswith("/down.json"):
+            raise urllib.error.HTTPError(req.full_url, 503, "Unavailable", {}, io.BytesIO(b""))
         return io.BytesIO(body)
     monkeypatch.setattr(urllib.request, "urlopen", answer)
     into = tsr.Restrictions()
     assert tsr.fetch_weekly(into) == ["Sussex"] and len(into.by_route["Sussex"]) == 2
     assert asked[0].full_url == tsr.WEEKLY_URL and not asked[0].has_header("Authorization")
-    with pytest.raises(OSError, match="HTTP 404"):
-        tsr.fetch_weekly(into, "https://example.invalid/missing.json")
+    assert tsr.fetch_weekly(into, "https://example.invalid/missing.json") == []
+    with pytest.raises(OSError, match="HTTP 503"):
+        tsr.fetch_weekly(into, "https://example.invalid/down.json")
     monkeypatch.setattr(limits, "get", lambda name: 10)
     with pytest.raises(OSError, match="larger than the File limits"):
         tsr.fetch_weekly(tsr.Restrictions())

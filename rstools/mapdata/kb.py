@@ -20,8 +20,21 @@ STEP_FREE = {"wholestation": "Step-free: the whole station", "partialstation": "
              "unknown": "Step-free access not known"}
 
 
+# The stations feed is one file a station operator: an address with {TOC} in it is fetched for each of these
+# (GTR's first). An operator the feed does not know is refused (error 403), the same as a wrong key, so a refusal
+# of one is skipped, and only a refusal of every one is the planner's to fix.
+OPERATORS = ("SN", "GX", "TL", "GN", "AW", "CC", "CH", "EM", "ES", "GR", "GW", "HX", "IL", "LE", "LM", "LO", "LT",
+             "ME", "NR", "NT", "SE", "SR", "SW", "TP", "VT", "XC", "XR")
+GZIP = bytes((0x1F, 0x8B))
+
+
 class KbError(Exception):
-    """Plain words for the planner: a Knowledgebase feed could not be had or read."""
+    """Plain words for the planner: a Knowledgebase feed could not be had or read (`code`: the HTTP error, when
+    the Rail Data Marketplace gave one)."""
+
+    def __init__(self, message: str, code: int = 0):
+        super().__init__(message)
+        self.code = code
 
 
 def local(tag: str) -> str:
@@ -66,21 +79,64 @@ def fetch(product: str, url: str, key: str, limit: str = "WEB_LAYER_MAX_BYTES", 
         exc.close()
         if code in (401, 403):
             raise KbError(f"The Rail Data Marketplace refused the key (error {code}). Check the key for {name} in "
-                          f"Settings > Live data, and that you are subscribed to {name}.") from None
+                          f"Settings > Live data, and that you are subscribed to {name}.", code) from None
         if code == 404:
-            raise KbError(f"The address for {name} was not found (error 404). Check it in Settings > Live data."
-                          ) from None
-        raise KbError(f"The Rail Data Marketplace did not answer (error {code}). Try again in a few minutes."
-                      ) from None
+            raise KbError(f"The address for {name} was not found (error 404). Check it in Settings > Live data.",
+                          code) from None
+        raise KbError(f"The Rail Data Marketplace did not answer (error {code}). Try again in a few minutes.",
+                      code) from None
     except (urllib.error.URLError, OSError) as exc:
         raise KbError("The Rail Data Marketplace could not be reached. Check this PC is online, then try again."
                       ) from exc
     if len(raw) > most:
         raise KbError(f"{name} is larger than the File limits allow.")
+    raw = _ungzip(raw, most, name)
     if raw.lstrip()[:1] in (b"{", b"["):
         raise KbError(f"The answer was not {name}'s XML (it looks like JSON). Check its address in Settings > "
                       "Live data.")
     return raw
+
+
+def _ungzip(raw: bytes, most: int, name: str) -> bytes:
+    """The Rail Data Marketplace sends its Knowledgebase files gzipped whatever is asked for: unpacked here, never
+    to more than `most` bytes (so a small answer cannot unpack to fill the memory)."""
+    if not raw.startswith(GZIP):
+        return raw
+    import zlib
+    unpack = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    try:
+        out = unpack.decompress(raw, most + 1)
+    except zlib.error:
+        raise KbError(f"{name} came packed but could not be unpacked. Try again in a few minutes.") from None
+    if len(out) > most or unpack.unconsumed_tail:
+        raise KbError(f"{name} is larger than the File limits allow.")
+    return out
+
+
+def fetch_stations(url: str, key: str, opener: Optional[Callable] = None, timeout: float = 120.0,
+                   progress: Callable[[str, int, int], None] = lambda code, n, of: None) -> Dict[str, StationInfo]:
+    """Every station of the stations feed, by TIPLOC. An address with {TOC} in it (the feed's own form: one file a
+    station operator) is fetched for each of OPERATORS; one without is a single file."""
+    if "{toc}" not in (url or "").lower():
+        return stations(fetch("stations", url, key, limit="KB_STATIONS_MAX_BYTES", opener=opener, timeout=timeout))
+    import re
+    found: Dict[str, StationInfo] = {}
+    refused: Optional[KbError] = None
+    for n, code in enumerate(OPERATORS, 1):
+        progress(code, n, len(OPERATORS))
+        try:
+            data = fetch("stations", re.sub(r"(?i)\{toc\}", code, url), key, limit="KB_STATIONS_MAX_BYTES",
+                         opener=opener, timeout=timeout)
+        except KbError as exc:
+            if exc.code in (403, 404):     # an operator with no file of its own (or a wrong key: see below)
+                refused = refused or exc
+                continue
+            raise
+        for tip, info in stations(data).items():
+            found.setdefault(tip, info)
+    if not found and refused is not None:
+        raise refused
+    return found
 
 
 def _root(data: bytes, name: str):
@@ -117,8 +173,16 @@ class StationInfo:
         return out
 
 
-def stations(data: bytes) -> Dict[str, StationInfo]:
-    """The stations feed's stations by TIPLOC (each of a station's TIPLOCs; CRS when it lists none)."""
+def stations(data: bytes, crs_tiplocs: Optional[Dict[str, List[str]]] = None) -> Dict[str, StationInfo]:
+    """The stations feed's stations by TIPLOC: each of a station's TIPLOCs. The feed itself seldom lists them, so a
+    station without is keyed by the TIPLOCs of its CRS (`crs_tiplocs`, CORPUS's table shipped with the app:
+    rstools.statspack.loadings.crs_table), and by its CRS when that has none either."""
+    if crs_tiplocs is None:
+        try:
+            from rstools.statspack.loadings import crs_table
+            crs_tiplocs = crs_table()
+        except (OSError, ValueError, KeyError):
+            crs_tiplocs = {}
     root = _root(data, "Knowledgebase Stations")
     if local(root.tag) != "StationList":
         raise KbError("This is not the Knowledgebase stations feed (it has no station list).")
@@ -133,7 +197,7 @@ def stations(data: bytes) -> Dict[str, StationInfo]:
                            step_note=_note(child(st, "Accessibility", "StepFreeAccess", "Annotation")))
         if not info.crs:
             continue
-        for tip in info.tiplocs or [info.crs]:
+        for tip in info.tiplocs or crs_tiplocs.get(info.crs) or [info.crs]:
             out.setdefault(tip, info)
     return out
 
@@ -191,6 +255,10 @@ def service_status(data: bytes) -> List[OperatorStatus]:
     """The national service indicator: each operator's status, those with trouble first."""
     root = _root(data, "Knowledgebase National Service Indicator")
     if local(root.tag) != "NSI":
+        if local(root.tag) == "Incidents":
+            raise KbError("The service status address gives National Rail's incidents, not the national service "
+                          "indicator. Copy the address of Knowledgebase National Service Indicator from the Rail Data "
+                          "Marketplace into Settings > Live data.")
         raise KbError("This is not the Knowledgebase national service indicator (it has no NSI).")
     out = []
     for toc in (e for e in root if local(e.tag) == "TOC"):
