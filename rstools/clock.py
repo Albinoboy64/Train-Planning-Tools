@@ -11,6 +11,8 @@ midnight (a half minute as 30 s) or HHMM text, and None for what is not a time:
   plain_hhmm  a print time as HHMM: '05a52½' -> '0552½' (anything else as it is)
   plain_secs  '0552', '05a52½', '05:52', '0552H' (00 to 29 h: a print runs on past midnight)
   cell_hhmm   a timetable or train list cell (text with footnotes, a number, an Excel time) as HHMM['½']
+  cwn_text    a CWN or platform workings time cell as the CWN writes it, 'HH.MM' / 'HH+MM' (text not a time as is)
+  cwn_minutes a CWN time's text ('05.34', '05+34', '5/34', '05:34') as minutes after midnight (00 to 29 h)
   typed_secs  a time the user typed, '07:00', '7.00', '0700' (00:00 to 24:00)"""
 from __future__ import annotations
 
@@ -90,13 +92,17 @@ def cell_hhmm(value) -> Optional[str]:
     """A timetable cell as HHMM (with '½' kept for a half minute: '0634½'), or None when it is not a
     time. Footnote characters before, within or after the digits are ignored ('0634a', '06a34', 'a0634',
     '05 10' -> 0634/0510); blanks, dots, dashes and footnote-only cells are not times. A half minute is
-    '½', 'H' after the minutes ('0634H'), or 30 seconds in an Excel time."""
+    '½', 'H' after the minutes ('0634H'), or 30 seconds in an Excel time. An [h]:mm cell (openpyxl reads it as a
+    timedelta) up to 48 hours is a time, wrapped to the clock as one past 24:00 is ('24:30' -> 0030)."""
     if value is None:
         return None
     if isinstance(value, (_dt.time, _dt.datetime)):
         return f"{value.hour:02d}{value.minute:02d}" + (HALF if value.second >= 30 else "")
+    if isinstance(value, _dt.timedelta):
+        days = value.total_seconds() / DAY_SECONDS
+        return cell_hhmm(days) if 0 <= days < 2 else None
     if isinstance(value, float) and 0 <= value < 2 and (value < 1 or value != int(value) or value == 1):
-        # an Excel time stored as a fraction of a day; 1 to 2 is an [h]:mm time from 24:00 (after midnight)
+        # an Excel time stored as a fraction of a day; 1 to 2 is a time from 24:00 (after midnight)
         halves = round(value * 2880)
         minutes = halves // 2
         return f"{minutes // 60 % 24:02d}{minutes % 60:02d}" + (HALF if halves % 2 else "")
@@ -113,6 +119,45 @@ def cell_hhmm(value) -> Optional[str]:
         return None
     hh, mm = int(digits[:2]), int(digits[2:])
     return digits + (HALF if half else "") if hh <= 23 and mm <= 59 else None
+
+
+CWN_TIME = re.compile(r"^(\d{1,2})\s*([.+/:hH])\s*(\d{2})(.*)$")    # '05.34', '05+34', '5/34', '05:34'...
+_CWN_HHMM = re.compile(r"^(\d{2})(\d{2})$")
+
+
+def cwn_text(value, sep: str = ".") -> str:
+    """A CWN (or platform workings) time cell as the CWN writes it: always HH<sep>MM ('.' for a passenger train,
+    '+' for an empty one), never an Excel serial; an Excel time is rounded to the minute and an [h]:mm cell
+    (a timedelta) up to 48 hours wraps to the clock. Text that is not a time is kept as written ('2460', '123')."""
+    from rstools.cells import cell_text
+    if isinstance(value, _dt.timedelta) and 0 <= value.total_seconds() < 2 * DAY_SECONDS:
+        mins = int((value.total_seconds() + 30) // 60) % 1440       # rounded to the minute, as a time is below
+        return "%02d%s%02d" % (mins // 60, sep, mins % 60)
+    if isinstance(value, (_dt.time, _dt.datetime)):
+        mins = (value.hour * 60 + value.minute + (value.second * 1_000_000 + value.microsecond >= 30_000_000)) % 1440
+        return "%02d%s%02d" % (mins // 60, sep, mins % 60)
+    if isinstance(value, float) and 0 <= value < 1:
+        mins = int(round(value * 1440)) % 1440
+        return "%02d%s%02d" % (mins // 60, sep, mins % 60)
+    t = cell_text(value)
+    m = _CWN_HHMM.match(t)
+    if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:      # '2359', written with no separator
+        return "%s%s%s" % (m.group(1), sep, m.group(2))
+    m = CWN_TIME.match(t)
+    if m:
+        s = m.group(2)
+        s = sep if s in ":hH" else s
+        return "%02d%s%s%s" % (int(m.group(1)), s, m.group(3), m.group(4).strip())
+    return t
+
+
+def cwn_minutes(text) -> Optional[int]:
+    """A CWN time's text ('05.34', '05+34', '29.15', with anything after it) as minutes after midnight; None for
+    anything else, a time past 29:59 or with more than 59 minutes ('99.99') included."""
+    m = CWN_TIME.match(text or "") if isinstance(text, str) else None
+    if not m or int(m.group(1)) > 29 or int(m.group(3)) > 59:
+        return None
+    return int(m.group(1)) * 60 + int(m.group(3))
 
 
 def typed_secs(text: str) -> Optional[int]:

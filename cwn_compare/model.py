@@ -18,7 +18,17 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 from rstools.cells import MARKER, cell_text  # noqa: F401  (MARKER: re-exported)
+from rstools.clock import cwn_minutes
 from rstools.days import canon_code, split_code as _day_tokens
+
+
+def logged(what: str, exc: BaseException) -> str:
+    """For a message about a fault no reader explained: its details go to the error log, and the message says so
+    (' The details are in the error log.'), never the exception's own words or type."""
+    from rstools import errorlog
+    where = errorlog.write(f"{what}:\n" + "".join(errorlog._format(exc)))
+    return " The details are in the error log." if where else ""
+
 
 # Logical field -> accepted header captions (upper-case, stripped)
 HEADER_SYNONYMS = {
@@ -63,9 +73,6 @@ FIELD_LABELS = {
     "nw": "Next-day working",
 }
 
-TIME_RE = re.compile(r"^(\d{1,2})\s*([.+/:hH])\s*(\d{2})(.*)$")
-_HHMM_RE = re.compile(r"^(\d{2})(\d{2})$")
-
 
 # A "next-day working" line, e.g. "Berth BI104 05+59MO (1)" or "SU305 05+32MO (2)"
 _NW_RE = re.compile(r"^(berth\b|[a-z]{1,4}\d{1,4}\s+\d{1,2}[.+:]\d{2})", re.I)
@@ -87,35 +94,16 @@ def is_ecs(headcode_text: str) -> bool:
 
 
 def time_text(v, ecs: bool = False) -> str:
-    """Display text for a time cell: always HH.MM (or HH+MM for ECS), never an Excel serial."""
-    sep = "+" if ecs else "."
-    if isinstance(v, (_dt.time, _dt.datetime)):       # rounded to the minute, as a float time is below
-        mins = (v.hour * 60 + v.minute + (v.second * 1_000_000 + v.microsecond >= 30_000_000)) % 1440
-        return "%02d%s%02d" % (mins // 60, sep, mins % 60)
-    if isinstance(v, float) and 0 <= v < 1:
-        mins = int(round(v * 1440)) % 1440
-        return "%02d%s%02d" % (mins // 60, sep, mins % 60)
-    t = cell_text(v)
-    m = _HHMM_RE.match(t)
-    if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:      # '2359', written with no separator
-        return "%s%s%s" % (m.group(1), sep, m.group(2))
-    m = TIME_RE.match(t)
-    if m:
-        s = m.group(2)
-        s = sep if s in ":hH" else s
-        return "%02d%s%s%s" % (int(m.group(1)), s, m.group(3), m.group(4).strip())
-    return t
-
-
-def canon_day_code(code: str) -> str:
-    """'ThFO' == 'FThO', 'SU' == 'Su': day letters put in week order, case normalised (rstools.days.canon_code)."""
-    return canon_code(code)
+    """Display text for a time cell: always HH.MM (or HH+MM for ECS), never an Excel serial (rstools.clock.cwn_text,
+    the one reader of CWN times)."""
+    from rstools.clock import cwn_text
+    return cwn_text(v, "+" if ecs else ".")
 
 
 def canon_days(text: str) -> str:
     """Normalise a days-run field such as 'SX', 'FSX', 'MO FO' (order of codes ignored)."""
     parts = [p for p in re.split(r"[\s,/&+;]+", text) if p]
-    return " ".join(sorted(canon_day_code(p) for p in parts))
+    return " ".join(sorted(canon_code(p) for p in parts))
 
 
 def is_next_working(text: str) -> bool:
@@ -136,7 +124,7 @@ def canon_next_working(text: str) -> str:
 
 def next_working_days(texts) -> str:
     """Canonical day codes mentioned in next-day working lines, e.g. 'MO' - identifies a day variant."""
-    codes = {canon_day_code(m.group(2)) for t in texts for m in _TIME_DAYS_RE.finditer(t)
+    codes = {canon_code(m.group(2)) for t in texts for m in _TIME_DAYS_RE.finditer(t)
              if _day_tokens(m.group(2))}
     return " ".join(sorted(codes))
 
@@ -144,13 +132,6 @@ def next_working_days(texts) -> str:
 def norm_bracket(text: str) -> str:
     """Units/diagrams in coupled formations are wrapped in ( ... ) across rows."""
     return text.strip("()[] ").casefold()
-
-
-def time_minutes(t: str) -> Optional[int]:
-    m = TIME_RE.match(t or "")
-    if not m:
-        return None
-    return int(m.group(1)) * 60 + int(m.group(3))
 
 
 def sheet_key(title: str) -> str:
@@ -315,7 +296,8 @@ def parse_workbook(wb) -> CWNModel:
         try:
             sm = parse_sheet(ws)
         except Exception as exc:   # one odd tab must not stop the whole comparison
-            warnings.append(f"Tab '{ws.title}' could not be read and was skipped ({exc}).")
+            warnings.append(f"Tab '{ws.title}' could not be read and was skipped."
+                            + logged(f"Reading tab '{ws.title}' failed", exc))
             others.append(ws.title)
             unread.append(ws.title)
             continue
@@ -383,6 +365,10 @@ def _spec_value(v):
         return v
     if _is_clock(v):
         return (v.hour * 60 + v.minute) / 1440
+    if isinstance(v, _dt.timedelta):            # an [h]:mm cell (24:30 and on): read as the CWN time it shows
+        from rstools.clock import cwn_text
+        mins = cwn_minutes(cwn_text(v))
+        return mins / 1440 if mins is not None else cell_text(v)
     return cell_text(v)
 
 
@@ -473,7 +459,7 @@ def build_sheet(title: str, header_row: int, cols: Dict[str, int], max_col: int,
             k = f"{k}|{b.main.get('in_id', '')}"
         seen[k] = seen.get(k, 0) + 1
         b.key = k if seen[k] == 1 else f"{k}#{seen[k]}"
-        b.sort_time = time_minutes(b.main.get("time") or b.main.get("inwards") or "")
+        b.sort_time = cwn_minutes(b.main.get("time") or b.main.get("inwards") or "")
     return SheetModel(key, title, header_row, cols, max_col, blocks)
 
 

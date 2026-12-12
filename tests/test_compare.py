@@ -1400,3 +1400,26 @@ def test_a_berth_for_a_saturday_working_never_joins_the_weeks():
     got = [(r[1], r[4]) for r in ws.iter_rows(min_row=3, values_only=True) if r[13] == "1T66HS"]
     assert got == [("WFX", "Berth HE317 05.17TWFO"), ("FO", "Berth HE317 05.17SO")]
     assert any("berths, FO)" in a and "05.17SO" in a for a in res["apart_diagrams"])
+
+
+def test_a_removed_x_variant_names_only_the_cwns_own_days():
+    """MO + MX in a Monday to Friday CWN, MO only in the updated one: MX no longer runs Tuesday to Friday, not
+    Saturday too; a seven-day CWN's SX covers Sunday as well."""
+    from cwn_compare.compare import compare_models
+    from cwn_compare.model import CWNModel, build_sheet
+    cols = {"id": 1, "days": 2, "time": 3, "dest": 4}
+
+    def m(rows, hint):
+        specs = [{"r": i + 2, "v": list(r), "b": False, "i": False, "fill": None} for i, r in enumerate(rows)]
+        sh = build_sheet("Brighton", 1, cols, 4, specs)
+        return CWNModel({sh.key: sh}, [], day_hint=hint)
+    old = m([("1A01", "MO", 0.4, "Victoria"), ("1A01", "MX", 0.4, "Victoria"), ("1B02", "", 0.5, "Bedford")],
+            "Mondays to Fridays")
+    new = m([("1A01", "MO", 0.4, "Victoria"), ("1B02", "", 0.5, "Bedford")], "Mondays to Fridays")
+    said = [c.description for c in compare_models(old, new) if c.category == "DAYS"]
+    assert said == ["No longer runs on Tuesday, Wednesday, Thursday and Friday (09.36 Victoria)"]
+    said = [c.description for c in compare_models(new, old) if c.category == "DAYS"]
+    assert said == ["Now also runs on Tuesday, Wednesday, Thursday and Friday (09.36 Victoria)"]
+    week = [c.description for c in compare_models(old, new, cover_old=set(range(7)), cover_new=set(range(7)))
+            if c.category == "DAYS"]
+    assert week == ["No longer runs on Tuesday, Wednesday, Thursday, Friday, Saturday and Sunday (09.36 Victoria)"]

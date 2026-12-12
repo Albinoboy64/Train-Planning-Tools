@@ -83,6 +83,11 @@ def test_statspack_unit_reports_may_compare_with_a_trent_print_alone(monkeypatch
     (["tovr", "--vpt", "p.vpt"], "the following arguments are required: --report"),
     (["tovr", "--report", "missing.pdf"], "could not be found"),
     (["nonsense"], "unknown command"),
+    (["--original", "a.xlsx", "--updated", "b.xlsx", "--no-report", "--report-format", "pdf"],
+     "leave it out with --no-report"),
+    (["statspack", "--xml", "a.xml", "--trent", "t.docx", "--flag-miles", "3"], "--flag-miles used with a comparison"),
+    (["statspack", "--xml", "a.xml", "--trent", "t.docx", "--days", ""], "--days needs at least one day"),
+    (["stationbook", "--xml", "a.xml", "--station", "Alpha", "--sheets", "sx,XX"], "unknown XX"),
 ])
 def test_option_mistakes_are_usage_errors(argv, says, no_reads):
     code, out, err = _run(argv)
@@ -270,3 +275,31 @@ def test_flags_another_task_would_ignore_are_refused_first(argv, says, no_reads)
     """--tpr-pdf is never dropped by --s4-check, and a timetable summary refuses the stats pack's own flags."""
     code, out, err = _run(argv)
     assert code == 2 and says in err and "ERROR:" not in out, (code, out, err)
+
+
+def test_a_missing_statspack_xml_is_named_not_asked_for(no_reads):
+    """A given --xml that is not there said 'Choose the Attune XML file.', as if none had been given."""
+    for argv in (["--xml", "missing.xml", "--trent", "t.docx"],
+                 ["--xml", "missing.xml", "--trent", "t.docx", "--old-xml", "old.xml", "--old-trent", "o.docx"]):
+        code, out, _err = _run(["statspack", *argv])
+        assert code == 1 and "The Attune XML could not be found:\nmissing.xml\nCheck the path" in out, out
+
+
+def test_day_lists_are_read_in_any_case_with_suo_or_su(tmp_path, monkeypatch):
+    """statspack --days took 'tho' but refused 'SuO' (the CWN command takes both); stationbook --sheets refused 'sx'.
+    Both now read days as the CWN command does, each keeping its own choices."""
+    seen = []
+    monkeypatch.setattr("rstools.statspack.engine.run_task", lambda mode, files, o, *a, **k: seen.append(o.days)
+                        or (_ for _ in ()).throw(SystemExit(0)))
+    xml, trent = tmp_path / "a.xml", tmp_path / "t.docx"
+    xml.write_text("x")
+    trent.write_text("x")
+    code, _out, err = _run(["statspack", "--xml", str(xml), "--trent", str(trent), "--days", "SuO,tho,mo",
+                            "--out", str(tmp_path)])
+    assert code == 0 and seen == [[0, 3, 6]], (code, _out, err)
+    books = []
+    monkeypatch.setattr("rstools.stationbook.make_book", lambda *a, **k: books.append(list(a[9]))
+                        or (_ for _ in ()).throw(SystemExit(0)))
+    code, _out, err = _run(["stationbook", "--xml", str(xml), "--station", "Alpha", "--sheets", "sx,so,SuO",
+                            "--out", str(tmp_path)])
+    assert code == 0 and books == [["SX", "SO", "Su"]], (code, _out, err)

@@ -187,7 +187,6 @@ def plain_file_name(name: str) -> str:
     """A file name as words, to show in a sentence: no folder or extension, underscores as spaces
     ('SNGX_Berthing_Char_Traffic_Dec_26_Proof__2.xlsx' -> 'SNGX Berthing Char Traffic Dec 26 Proof 2'). Text that
     is not a file name ('edited in Settings') comes back as it is."""
-    import os
     base = os.path.basename(name.strip())
     stem, ext = os.path.splitext(base)
     if ext.lower() not in (".xlsx", ".xlsm", ".xls", ".xlsb", ".xml", ".csv", ".docx", ".pdf", ".vpt", ".txt"):

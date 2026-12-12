@@ -70,7 +70,7 @@ def write(layout: Layout, path: str, cover: Callable[[str], str] = lambda t: t,
     after the cover, its counts Excel formulas over the location sheets."""
     import openpyxl
     from rstools.xlsave import save_workbook
-    from rstools.fsutil import plain_text, sheet_title
+    from rstools.fsutil import sheet_title
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
     _cover(wb.create_sheet(sheet_title(layout.cover_name or "Cover", wb.sheetnames)), layout.cover, cover, legend)
@@ -98,9 +98,8 @@ def write(layout: Layout, path: str, cover: Callable[[str], str] = lambda t: t,
             from openpyxl.styles import Alignment
             c.alignment = Alignment(wrap_text=True, vertical="top")
     wb.properties.creator = wb.properties.lastModifiedBy = "Train Planning Tools"
-    for ws in wb.worksheets:
-        plain_text(ws)                       # text from the inputs is never stored as a formula
-    if summary is not None:                  # (the app's own formulas: added after that)
+    if summary is not None:                  # its formulas are the app's own: save_workbook keeps them and saves
+                                             # any other formula-looking text as text
         from . import summary as front
         for ws, rows in located:
             front.add_helpers(ws, rows)

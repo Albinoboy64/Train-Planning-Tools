@@ -208,6 +208,35 @@ def test_sidings_come_from_the_trains_that_take_the_units_out(tmp_path):
     assert section(res.chart, "SO")["NO 1 CARRIAGE SIDING"] == "8 377 for 05+28 SUN"
 
 
+SIDING_SCRIPT = """
+from cwn_compare.model import build_sheet
+from cwn_compare.workings_berthing import LAYOUTS, _siding_units
+cols = {"id": 1, "time": 2, "plat": 3, "dest": 4, "cars": 5, "unit": 6, "op": 7, "dep": 8, "from": 9}
+def tab(title, rows):
+    specs = [{"r": i + 2, "v": list(r), "b": False, "i": False, "fill": None} for i, r in enumerate(rows)]
+    return build_sheet(title, 1, cols, 9, specs)
+mo = tab("MO", [("5A01", "21.40", "4", "Brighton Wall Siding", "4", "377", "SN", "", ""),
+                ("", "", "", "", "4", "387", "SN", "", "")])
+to = tab("TO", [("1A01", "05.50", "4", "Victoria", "4", "377", "SN", "05.45", "Brighton Wall Siding"),
+                ("", "", "", "", "4", "387", "SN", "", "")])
+print(_siding_units({0: mo, 1: to}, LAYOUTS["brighton"], None, lambda m: None)[0])
+"""
+
+
+def test_siding_roads_are_the_same_every_run():
+    """Two classes leaving a siding on one departure (no XML roads) were put on the roads in set order, which
+    changes with Python's hash seed: the same files gave different berthing arrangements."""
+    import subprocess
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    seen = set()
+    for seed in ("1", "2", "3", "4", "5"):
+        res = subprocess.run([sys.executable, "-c", SIDING_SCRIPT], cwd=root, capture_output=True, text=True,
+                             timeout=60, env=dict(os.environ, PYTHONHASHSEED=seed))
+        assert res.returncode == 0, res.stderr
+        seen.add(res.stdout)
+    assert len(seen) == 1
+
+
 def test_the_road_comes_from_an_attune_xml(tmp_path):
     from test_berthing import diagram, train, xml
     trains = [train("5V74", "1", [("VICT", "23:30:00", "VICTCS", "23:50:00", "10", "S2")]),

@@ -155,15 +155,22 @@ def _instead(found: List[tuple], span: DS.Span, legs) -> Optional[str]:
 
 
 # ------------------------------------------------------------------------------------------------ writing
+# a tab named in a link or formula: quoted ('St John''s'!, an apostrophe doubled) or bare (BTN!, never the end of
+# another name such as XBTN!)
+_TAB_REF = re.compile(r"'((?:[^']|'')+)'!|(?<![\w.'\]])([\w.]+)!")
+
+
 def _retitle(links_to: Dict[str, str], wb) -> None:
     """Links inside the workbook to a renamed tab follow it."""
     if not links_to:
         return
-    pat = re.compile("|".join(re.escape(f"'{old}'!") + "|" + re.escape(f"{old}!") for old in links_to))
 
     def swap(m: re.Match) -> str:
-        old = m.group(0).rstrip("!").strip("'")
-        return f"'{links_to[old]}'!"
+        old = m.group(1).replace("''", "'") if m.group(1) is not None else m.group(2)
+        if old not in links_to:
+            return m.group(0)
+        return "'" + links_to[old].replace("'", "''") + "'!"
+    pat = _TAB_REF
     for ws in wb.worksheets:
         for c in list(ws._cells.values()):         # (only the cells there are: iter_rows makes every one)
             link = c.hyperlink
@@ -200,9 +207,33 @@ def _apply(ws, part: TabPlan, col: int, colour: str, when: str) -> None:
         _drop_rows(ws, part.drop)
 
 
+def _copy_sheet(wb, ws):
+    """A copy of tab `ws` with what openpyxl's copy_worksheet leaves behind: frozen headings and the view, print
+    titles, print area, page header and footer, page breaks, the filter, protection, data validations and
+    conditional formats."""
+    import copy
+    out = wb.copy_worksheet(ws)
+    out.views = copy.deepcopy(ws.views)
+    for view in out.views.sheetView:
+        view.tabSelected = False
+    out._print_rows, out._print_cols = copy.copy(ws._print_rows), copy.copy(ws._print_cols)
+    out._print_area = copy.deepcopy(ws._print_area)
+    out.HeaderFooter = copy.deepcopy(ws.HeaderFooter)
+    out.row_breaks, out.col_breaks = copy.deepcopy(ws.row_breaks), copy.deepcopy(ws.col_breaks)
+    out.auto_filter = copy.deepcopy(ws.auto_filter)
+    out.protection = copy.copy(ws.protection)
+    for dv in ws.data_validations.dataValidation:
+        out.add_data_validation(copy.deepcopy(dv))
+    for cf in ws.conditional_formatting:
+        for rule in cf.rules:
+            out.conditional_formatting.add(str(cf.sqref), copy.copy(rule))
+    return out
+
+
 def _drop_rows(ws, ranges: Sequence[Tuple[int, int]]) -> None:
     """Rows taken out of a sheet and those below moved up, in one pass (openpyxl's delete_rows moves every cell
-    below for each range): cells, row heights, merged cells and links' cell references."""
+    below for each range): cells, row heights, merged cells, links' cell references, data validations, conditional
+    formats and the filter."""
     import bisect
     spans = sorted(ranges)
     starts = [a for a, _b in spans]
@@ -244,6 +275,12 @@ def _drop_rows(ws, ranges: Sequence[Tuple[int, int]]) -> None:
             ws.merged_cells.remove(rng)
         elif top != rng.min_row:
             rng.shift(0, top - rng.min_row)
+    from openpyxl.worksheet.cell_range import MultiCellRange
+    from .sheetrows import _moved, move_ranges
+    move_ranges(ws, new_row)
+    if ws.auto_filter.ref:
+        kept = _moved(MultiCellRange(ws.auto_filter.ref), new_row)
+        ws.auto_filter.ref = kept[0] if kept else None
 
 
 def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str = "", colour: str = "FFFF00",
@@ -317,7 +354,7 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
             if s.dates() == main.dates() or not part:
                 continue
             placed += 1
-            copy = wb.copy_worksheet(ws)
+            copy = _copy_sheet(wb, ws)
             copy.title = DS.tab_name(title, s, taken)
             taken.append(copy.title)
             copy.sheet_properties.tabColor = ws.sheet_properties.tabColor

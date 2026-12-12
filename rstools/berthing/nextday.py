@@ -21,16 +21,15 @@ track model where it shows the road ending at buffer stops, else the trains them
 into and leaves from the same end is taken as closed at the other."""
 from __future__ import annotations
 
-import json
 import math
 import os
-import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from rstools.days import days_of_code
 
+from .stays import _NOTE           # an Attune note naming the next-day diagram, read as unit stays read it
 from .xmlread import BerthXML, Move, TrainVersion, UnitDiagram
 
 LONDON = (530000.0, 180000.0)       # British National Grid: Charing Cross, near enough
@@ -43,7 +42,6 @@ SOURCES = {"set": "set by you", "model": "Network Rail's track model", "trains":
            "": "not known"}
 LEFT_OUT = {"MAINT"}                # fleets that are not units (fleet moves, ghost trains)
 
-_NOTE = re.compile(r"^\s*([A-Z]{1,4})\s*(\d+[A-Z]?)\s+(\d{1,2})[:+.](\d{2})\s*([A-Za-z]*)\s*(?:\(([FMR])\))?")
 
 Key = Tuple[int, str]                # (weekday, diagram)
 
@@ -671,12 +669,6 @@ def road_ends(xmls: Sequence[BerthXML], set_ends: Optional[Dict[Tuple[str, str],
     return sorted((RoadEnd(loc, names.get(loc, loc), road, g, src, set_ends.get((loc, road)))
                    for (loc, road), (g, src) in guessed.items() if road),
                   key=lambda r: (r.name, r.loc, (len(r.road), r.road)))
-
-
-def dumps(worked: Worked) -> str:
-    """(for checking by hand) the links as JSON lines."""
-    return "\n".join(json.dumps({"day": lk.day, "key": lk.key, "loc": lk.loc, "road": lk.road, "next": lk.next_key,
-                                 "attune": lk.attune, "flags": lk.flags}) for lk in worked.links)
 
 
 # ------------------------------------------------------------------------------------------- the list

@@ -213,12 +213,6 @@ def _groups(placed: List[Tuple[int, int, "NewRow"]]) -> List[Tuple[int, List["Ne
     return out
 
 
-def _insert(ws, at: int, n: int):
-    """Rows inserted above `at`; merged cells, row formats and hyperlinks below move down with their rows."""
-    from .sheetrows import insert_rows
-    insert_rows(ws, at, n)
-
-
 def _write_row(ws, r: int, sm: SheetModel, row: NewRow, like: int):
     from copy import copy
 
@@ -270,7 +264,9 @@ def add_other_trains(path: str, other_paths: Sequence[str], out_dir: str = "", n
     try:
         model = parse_workbook(wb)
     except Exception as exc:
-        raise OtherTrainsError(f"{os.path.basename(path)} could not be read as a CWN or platform workings ({exc}).")
+        from .model import logged
+        raise OtherTrainsError(f"{os.path.basename(path)} could not be read as a CWN or platform workings."
+                               + logged(f"Reading {path} failed", exc))
     if not model.sheets:
         raise OtherTrainsError(f"No CWN or platform workings tabs were found in {os.path.basename(path)}.")
     cover, _assumed = coverage(model, path)
@@ -312,10 +308,10 @@ def add_to_workbook(wb, model, plans, cover: Set[int], log: Log = lambda _m: Non
         # bottom up, so the rows found for the earlier ones stay where they were
         placed = sorted(((_target_row(sm, r), i, r) for i, r in enumerate(rows)), key=lambda x: (-x[0], -x[1]))
         like = sm.blocks[0].start_row if sm.blocks else 0
-        from .sheetrows import row_map
+        from .sheetrows import insert_rows, row_map
         moved[sm.title] = row_map([(at, 1) for at, _i, _r in placed], ws.max_row)
         for at, group in _groups(placed):          # the rows for one place inserted together (IMP-18)
-            _insert(ws, at, len(group))
+            insert_rows(ws, at, len(group))      # merged cells, formats and links below move down too
             like += len(group) if like >= at else 0
             for k, r in enumerate(group):          # in the order they were found, as one at a time gave
                 _write_row(ws, at + k, sm, r, like)

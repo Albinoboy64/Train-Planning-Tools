@@ -112,6 +112,16 @@ def _variant_days(b: Block) -> set:
     return days_of_code(b.variant or "")
 
 
+def _days_within(b: Block, cover: set) -> set:
+    """The days a day variant runs, an 'X' code read within the CWN's own days (cwn_compare.days.code_days): MX in a
+    Monday to Friday CWN is Tuesday to Friday, not Saturday too."""
+    days = _variant_days(b)
+    if not days:
+        return days
+    from .days import code_days
+    return code_days(b.variant, cover) or days
+
+
 def _days_of(blocks) -> set:
     out: set = set()
     for b in blocks:
@@ -267,13 +277,19 @@ def workings_tab_pairs(old: CWNModel, new: CWNModel) -> Dict[str, str]:
 
 def compare_models(old: CWNModel, new: CWNModel, progress=None, loose: bool = False,
                    full_old: Optional[CWNModel] = None, full_new: Optional[CWNModel] = None,
-                   chosen_days: int = 0) -> List[Change]:
+                   chosen_days: int = 0, cover_old: Optional[set] = None,
+                   cover_new: Optional[set] = None) -> List[Change]:
     """All changes between two CWNs. loose: ignore differences only in spacing or punctuation in
     free-text fields (destinations, routing, notes); capitals are always ignored.
     full_old / full_new: the whole CWNs when old / new hold only the trains of chosen days, so a train
     that still runs on other days is reported as a days change, not as cancelled or new. chosen_days: how many
-    days were chosen (said as 'the chosen day' for one)."""
+    days were chosen (said as 'the chosen day' for one). cover_old / cover_new: the days each CWN covers
+    (cwn_compare.days.coverage; worked out from the CWNs when not given), so a day variant's days are named within
+    them."""
     chosen = "the chosen day" if chosen_days == 1 else "the chosen days"
+    from .days import coverage
+    cover_o = set(cover_old) if cover_old is not None else coverage(full_old or old)[0]
+    cover_n = set(cover_new) if cover_new is not None else coverage(full_new or new)[0]
     old_ids = (full_old or old).all_train_ids()
     new_ids = (full_new or new).all_train_ids()
     # a one-day CWN (e.g. an STP week's WO CWN) gives no day codes: its trains all run that day, so a blank
@@ -322,7 +338,7 @@ def compare_models(old: CWNModel, new: CWNModel, progress=None, loose: bool = Fa
             if full_new is not None and o.base_id and o.base_id in at(full_new, sk):
                 cat, desc = "DAYS", f"No longer runs on {chosen} ({info})"
             elif o.base_id and o.base_id in at(new, sk) and _variant_days(o):
-                cat, desc = "DAYS", f"No longer runs on {_day_names(_variant_days(o))} ({info})"
+                cat, desc = "DAYS", f"No longer runs on {_day_names(_days_within(o, cover_o))} ({info})"
             elif o.base_id and o.base_id not in new_ids:
                 cat, desc = "CANCELLED", f"Train cancelled ({info})"
             else:
@@ -339,7 +355,7 @@ def compare_models(old: CWNModel, new: CWNModel, progress=None, loose: bool = Fa
             if full_old is not None and n.base_id and n.base_id in at(full_old, ok):
                 cat, desc = "DAYS", f"Now runs on {chosen} ({info})"
             elif n.base_id and n.base_id in at(old, ok) and _variant_days(n):
-                cat, desc = "DAYS", f"Now also runs on {_day_names(_variant_days(n))} ({info})"
+                cat, desc = "DAYS", f"Now also runs on {_day_names(_days_within(n, cover_n))} ({info})"
             elif n.base_id and n.base_id not in old_ids:
                 cat, desc = "NEW", f"New train ({info})"
             else:

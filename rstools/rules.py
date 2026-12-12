@@ -58,6 +58,24 @@ def _save_index(data: dict):
     write_json(_index_path(), data)
 
 
+def _sets(idx: dict) -> List[dict]:
+    """The added rule sets in the index: only its dict entries, and none when "section4" is not a list (rules.json
+    can be edited by hand or damaged)."""
+    sets = idx.get("section4")
+    return [s for s in sets if isinstance(s, dict)] if isinstance(sets, list) else []
+
+
+def _set_file(s: dict) -> Optional[str]:
+    """The full path of an added set's file, or None when the index names anything other than a plain .json.gz file
+    name in the rules folder: a path elsewhere (hand-edited, or a data folder from someone else) must never be read
+    or removed."""
+    name = s.get("file")
+    if (not isinstance(name, str) or not name.casefold().endswith(".json.gz") or ":" in name
+            or os.path.basename(name) != name or name.strip(" .") != name or name in (".json.gz",)):
+        return None
+    return os.path.join(_dir(), name)
+
+
 # --------------------------------------------------------------------------- timetables
 def _sunday_on_or_after(d: date) -> date:
     return d + timedelta(days=(6 - d.weekday()) % 7)
@@ -105,7 +123,8 @@ def new_timetable_reminder(start: str) -> Optional[str]:
     if _tt_key(tt) < _tt_key(REMIND_FROM):
         return None
     idx = _load_index()
-    seen = idx.get("timetables_seen") or []
+    seen = idx.get("timetables_seen")
+    seen = [t for t in seen if isinstance(t, str)] if isinstance(seen, list) else []    # damaged: start again
     if tt in seen:
         return None
     idx["timetables_seen"] = sorted(set(seen) | {tt}, key=_tt_key)
@@ -177,9 +196,9 @@ def list_sets() -> List[dict]:
     idx = _load_index()
     active = idx.get("active_section4", "")
     out = []
-    sets = idx.get("section4")
-    for s in sets if isinstance(sets, list) else []:
-        if isinstance(s, dict) and isinstance(s.get("file"), str) and os.path.isfile(os.path.join(_dir(), s["file"])):
+    for s in _sets(idx):
+        path = _set_file(s)
+        if path is not None and os.path.isfile(path):
             out.append(dict(s, name=str(s.get("name", "")), possessions=_count(s.get("possessions")),
                             active=s.get("name") == active, built_in=False))
     out.sort(key=lambda s: s.get("added", ""), reverse=True)
@@ -266,11 +285,12 @@ def add_section4_set(name: str, pdfs: Sequence[str], log=lambda m: None) -> dict
     name = stored_name(name)
     data, summary = _read_set(name, pdfs, log)
     idx = _load_index()
-    replaced = next((s for s in idx.get("section4", []) if s.get("name") == name), None)
-    if replaced and replaced.get("file"):
+    sets = _sets(idx)
+    replaced = next((s for s in sets if s.get("name") == name), None)
+    if replaced and _set_file(replaced):
         fname = replaced["file"]                   # the same set again: its own file is written anew
     else:                                          # another set's name can make the same file name ('A/B', 'A-B')
-        others = {str(s.get("file", "")).casefold() for s in idx.get("section4", [])}
+        others = {str(s.get("file", "")).casefold() for s in sets}
         from rstools.fsutil import safe_stem
         stem = safe_stem(_safe(name))              # (never a name Windows keeps for a device: CON, NUL, COM1...)
         fname, n = stem + ".json.gz", 1
@@ -279,7 +299,7 @@ def add_section4_set(name: str, pdfs: Sequence[str], log=lambda m: None) -> dict
             fname = f"{stem} ({n}).json.gz"
     _write_gz(os.path.join(_dir(), fname), data)
     info = dict(summary, name=name, file=fname, files=data["files"], added=datetime.now().isoformat(timespec="seconds"))
-    idx["section4"] = [s for s in idx.get("section4", []) if s.get("name") != name] + [info]
+    idx["section4"] = [s for s in sets if s.get("name") != name] + [info]
     idx["active_section4"] = name
     _save_index(idx)
     return info
@@ -290,22 +310,23 @@ def remove_set(name: str):
     if name == BUILT_IN_S4:
         return
     idx = _load_index()
-    sets = idx.get("section4")
-    for s in sets if isinstance(sets, list) else []:
-        if s.get("name") == name:
+    sets = _sets(idx)
+    for s in sets:
+        path = _set_file(s) if s.get("name") == name else None
+        if path is not None:                       # only a file in the rules folder, never a path rules.json names
             try:
-                os.remove(os.path.join(_dir(), s.get("file", "")))
+                os.remove(path)
             except OSError:
                 pass
-    idx["section4"] = [s for s in idx.get("section4", []) if s.get("name") != name]
+    idx["section4"] = [s for s in sets if s.get("name") != name]
     if idx.get("active_section4") == name:
-        idx["active_section4"] = idx["section4"][-1]["name"] if idx["section4"] else ""
+        idx["active_section4"] = str(idx["section4"][-1].get("name", "")) if idx["section4"] else ""
     _save_index(idx)
 
 
 def use_set(name: str):
     idx = _load_index()
-    if name == BUILT_IN_S4 or any(s.get("name") == name for s in idx.get("section4", [])):
+    if name == BUILT_IN_S4 or any(s.get("name") == name for s in _sets(idx)):
         idx["active_section4"] = name
         _save_index(idx)
 
@@ -323,9 +344,12 @@ def load_set(name: str = ""):
     else:
         from rstools import limits
         limit = limits.get("RULESET_MAX_BYTES")
+        path = _set_file(info)
+        if path is None:
+            return None
         try:
             from rstools.fsutil import read_most
-            with gzip.open(os.path.join(_dir(), info["file"]), "rb") as fh:
+            with gzip.open(path, "rb") as fh:
                 raw = read_most(fh, limit)               # never more than the limit unpacked (a 'gzip bomb')
             if len(raw) > limit:
                 return None

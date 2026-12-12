@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass, field, asdict
 from typing import Dict, List, Optional
 
@@ -149,6 +150,58 @@ class Options:
         from rstools.fsutil import write_json
         return write_json(path or self.settings_path(), asdict(self))
 
+    def clean(self, saved_cats=None) -> None:
+        """Values of the right type but the wrong shape put right, as settings.json (or a Saved settings state in
+        it) can be damaged or edited by hand: lists keep only their strings, choices not offered go back to the
+        default, a highlight colour that is not 6 or 8 hex digits is the default, and the change categories are
+        the built-in ones with the saved ticks (`saved_cats`, the file's 'categories') laid over them."""
+        defaults = type(self)()
+        if not isinstance(self.colour, str) or not re.fullmatch(r"#?(?:[0-9A-Fa-f]{2})?[0-9A-Fa-f]{6}", self.colour):
+            self.colour = defaults.colour
+        if self.book_group not in ("TLGN", "SNGX", "GTR"):
+            self.book_group = "TLGN"
+        self.recent = {k: [p for p in v if isinstance(p, str)] for k, v in self.recent.items()
+                       if isinstance(k, str) and isinstance(v, list)}
+        from rstools.recent_outputs import KEEP
+        self.recent_outputs = [p for p in self.recent_outputs if isinstance(p, str) and p.strip()][:KEEP]
+        for name in ("berth_leave_out", "berth_add"):
+            setattr(self, name, {k: [p for p in v if isinstance(p, str)] for k, v in getattr(self, name).items()
+                                 if isinstance(k, str) and isinstance(v, list)})
+        if self.berth_operator not in ("SNGX", "TLGN"):
+            self.berth_operator = "SNGX"
+        if self.theme not in ("light", "dark", "contrast", "system"):
+            self.theme = defaults.theme
+        self.days = sorted({x for x in self.days if isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 6})
+        self.book_days = [x for x in self.book_days if isinstance(x, str)] or list(defaults.book_days)
+        self.trackmap_others = [p for p in self.trackmap_others if isinstance(p, str)]
+        if not isinstance(self.trackmap_vpt, str):
+            self.trackmap_vpt = ""
+        if not isinstance(self.trackmap_others_national, bool):
+            self.trackmap_others_national = False
+        if not isinstance(self.trackmap_vpt_by_hand, bool):
+            self.trackmap_vpt_by_hand = False
+        if not isinstance(self.trackmap_side, bool):
+            self.trackmap_side = True
+        if not isinstance(self.trackmap_hidden_operators, list):
+            self.trackmap_hidden_operators = []
+        self.trackmap_hidden_operators = [k for k in self.trackmap_hidden_operators if isinstance(k, str)][:200]
+        self.network_plans = [p for p in self.network_plans if isinstance(p, str)][:12] \
+            if isinstance(self.network_plans, list) else []
+        if not isinstance(self.live_window_state, str):
+            self.live_window_state = ""
+        widths = self.live_widths if isinstance(self.live_widths, dict) else {}
+        kept = [(k, v[:40]) for k, v in widths.items()      # pixels; the 50 column sets used last
+                if isinstance(k, str) and isinstance(v, list) and all(type(w) is int and 0 <= w <= 4000 for w in v)]
+        self.live_widths = dict(kept[-50:])
+        self.trackmap_show = {k: v for k, v in self.trackmap_show.items() if isinstance(k, str) and isinstance(v, bool)}
+        self.saved = {k: v for k, v in self.saved.items() if isinstance(k, str) and isinstance(v, dict)
+                      and isinstance(v.get("tab"), int) and isinstance(v.get("state"), dict)}
+        cats = default_categories()
+        for k, v in (saved_cats.items() if isinstance(saved_cats, dict) else ()):
+            if k in cats and isinstance(v, dict):
+                cats[k].update({kk: bool(vv) for kk, vv in v.items() if kk in cats[k]})
+        self.categories = cats
+
     @classmethod
     def load(cls, path: Optional[str] = None) -> "Options":
         """Read from settings.json (or from path); any file that cannot be read gives the defaults."""
@@ -167,50 +220,7 @@ class Options:
             if "book_group" not in d and isinstance(d.get("book_operator"), str):     # settings before 3.38
                 from rstools.stationbook import book_operator_of
                 o.book_group = book_operator_of(d["book_operator"]) or "TLGN"
-            if o.book_group not in ("TLGN", "SNGX", "GTR"):
-                o.book_group = "TLGN"
-            o.recent = {k: [p for p in v if isinstance(p, str)] for k, v in o.recent.items()
-                        if isinstance(k, str) and isinstance(v, list)}
-            from rstools.recent_outputs import KEEP
-            o.recent_outputs = [p for p in o.recent_outputs if isinstance(p, str) and p.strip()][:KEEP]
-            for name in ("berth_leave_out", "berth_add"):
-                setattr(o, name, {k: [p for p in v if isinstance(p, str)] for k, v in getattr(o, name).items()
-                                  if isinstance(k, str) and isinstance(v, list)})
-            if o.berth_operator not in ("SNGX", "TLGN"):
-                o.berth_operator = "SNGX"
-            if o.theme not in ("light", "dark", "contrast", "system"):
-                o.theme = defaults.theme
-            o.days = sorted({x for x in o.days if isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 6})
-            o.book_days = [x for x in o.book_days if isinstance(x, str)] or list(defaults.book_days)
-            o.trackmap_others = [p for p in o.trackmap_others if isinstance(p, str)]
-            if not isinstance(o.trackmap_vpt, str):
-                o.trackmap_vpt = ""
-            if not isinstance(o.trackmap_others_national, bool):
-                o.trackmap_others_national = False
-            if not isinstance(o.trackmap_vpt_by_hand, bool):
-                o.trackmap_vpt_by_hand = False
-            if not isinstance(o.trackmap_side, bool):
-                o.trackmap_side = True
-            if not isinstance(o.trackmap_hidden_operators, list):
-                o.trackmap_hidden_operators = []
-            o.trackmap_hidden_operators = [k for k in o.trackmap_hidden_operators if isinstance(k, str)][:200]
-            o.network_plans = [p for p in o.network_plans if isinstance(p, str)][:12] \
-                if isinstance(o.network_plans, list) else []
-            if not isinstance(o.live_window_state, str):
-                o.live_window_state = ""
-            widths = o.live_widths if isinstance(o.live_widths, dict) else {}
-            kept = [(k, v[:40]) for k, v in widths.items()      # pixels; the 50 column sets used last
-                    if isinstance(k, str) and isinstance(v, list) and all(type(w) is int and 0 <= w <= 4000 for w in v)]
-            o.live_widths = dict(kept[-50:])
-            o.trackmap_show = {k: v for k, v in o.trackmap_show.items() if isinstance(k, str) and isinstance(v, bool)}
-            o.saved = {k: v for k, v in o.saved.items() if isinstance(k, str) and isinstance(v, dict)
-                       and isinstance(v.get("tab"), int) and isinstance(v.get("state"), dict)}
-            cats = default_categories()
-            saved_cats = d.get("categories")
-            for k, v in (saved_cats.items() if isinstance(saved_cats, dict) else ()):
-                if k in cats and isinstance(v, dict):
-                    cats[k].update({kk: bool(vv) for kk, vv in v.items() if kk in cats[k]})
-            o.categories = cats
+            o.clean(d.get("categories"))
             o._kept_copies()
         except (OSError, ValueError, TypeError, AttributeError):
             pass                           # an unreadable or odd file: the window still opens, with defaults

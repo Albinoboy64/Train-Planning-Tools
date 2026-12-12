@@ -14,9 +14,6 @@ from typing import Callable, Dict, List, Optional, Tuple
 from .loader import SUPPORTED_EXT
 from .options import Options
 
-# Underscores and hyphens are read as spaces first: they are word characters to a regular expression, so
-# 'BTN_CWN_v1.2' or '..._14-12-2026' would otherwise keep their version or date and never pair. Digits joined by
-# an underscore ('V1_2', '14_12_2026') are read as one number ('1.2', '14.12.2026').
 class BatchError(Exception):
     """Two folders that cannot be compared (a plain message for the window and the command line)."""
 
@@ -32,6 +29,9 @@ def check_folders(original: str, updated: str) -> None:
                          "CWNs.")
 
 
+# Underscores and hyphens are read as spaces first: they are word characters to a regular expression, so
+# 'BTN_CWN_v1.2' or '..._14-12-2026' would otherwise keep their version or date and never pair. Digits joined by
+# an underscore ('V1_2', '14_12_2026') are read as one number ('1.2', '14.12.2026').
 _DIGIT_JOIN = re.compile(r"(?<=\d)_(?=\d)")
 _SEPARATORS = re.compile(r"[_\-]+")
 _NOISE = re.compile(
@@ -152,6 +152,17 @@ def _helper_start(progress_q) -> None:
     _PROGRESS = progress_q
 
 
+def _pair_error(exc: BaseException) -> str:
+    """What one pair's failure says: a message written for the user as it is; anything else is an unexpected error,
+    logged with its details (errorlog.describe) as a single run's is."""
+    from .engine import RunError
+    from .loader import LoadError
+    if isinstance(exc, (RunError, LoadError)) and str(exc):
+        return str(exc)
+    from rstools import errorlog
+    return errorlog.describe(exc)
+
+
 def _one(opts: Options, limits_in_force: Optional[Dict[str, int]] = None, index: int = -1,
          progress: Optional[Callable[[float, str], None]] = None) -> dict:
     from rstools import limits
@@ -201,7 +212,7 @@ def run_batch(pairs: List[Tuple[str, str]], base: Options,
         try:
             res, err = _one(job, progress=one), ""
         except Exception as exc:
-            res, err = None, str(exc) or type(exc).__name__
+            res, err = None, _pair_error(exc)
         results.append(res or {})
         done(n, total, job.original, job.updated, res, err)
     return results
@@ -265,7 +276,7 @@ def _pool_loop(pool, jobs: List[Options], pairs: List[Tuple[str, str]], done, te
             try:
                 res, err = fut.result(), ""
             except Exception as exc:              # one bad file does not stop the others
-                res, err = None, str(exc) or type(exc).__name__
+                res, err = None, _pair_error(exc)
             results.append(res or {})
             done(n, total, pairs[i][0], pairs[i][1], res, err)
         try:
@@ -284,10 +295,11 @@ def _pool_loop(pool, jobs: List[Options], pairs: List[Tuple[str, str]], done, te
                     tell((n + sum(part.values())) / total, f"Comparing {n + 1} of {total}")
         except Cancelled:
             # a pair whose helper had saved its CWN as Stop came is kept and reported, as the pairs done before it
-            # are (its result may still be on its way back): only the pairs still being compared are ended
+            # are (its result may still be on its way back), and one that failed just before is reported as not
+            # compared: only the pairs still being compared are ended
             late, _rest = wait([f for f, i in futures.items() if i not in ended], timeout=0.5)
             for fut in sorted(late, key=futures.__getitem__):
-                if fut.exception() is None:
+                if not fut.cancelled():
                     try:
                         report(fut)
                     except Cancelled:

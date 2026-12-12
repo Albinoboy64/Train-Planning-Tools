@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import queue
 import threading
+from contextlib import contextmanager
+from typing import Iterator
 
 REPORTS = ("log", "prog", "progress", "status", "phase", "step")     # messages a worker sends while it works
 MOST_NOTED = 20                     # outputs a queue remembers as saved since its run started (the last ones)
@@ -46,7 +48,8 @@ class StopQueue(queue.Queue):
     def put(self, item, block=True, timeout=None):
         if threading.current_thread() is not threading.main_thread():
             _run.queue = self
-            if self._stop.is_set() and isinstance(item, tuple) and item and item[0] in REPORTS:
+            if (self._stop.is_set() and isinstance(item, tuple) and item and item[0] in REPORTS
+                    and not getattr(_run, "finishing", 0)):
                 self._say_stopped()
         super().put(item, block, timeout)
 
@@ -78,8 +81,21 @@ def before_save():
     """Just before a finished output takes its name: a run stopped meanwhile ends here, so nothing is saved (as
     the window will say)."""
     q = getattr(_run, "queue", None)
-    if q is not None and q.stopping and threading.current_thread() is not threading.main_thread():
+    if (q is not None and q.stopping and not getattr(_run, "finishing", 0)
+            and threading.current_thread() is not threading.main_thread()):
         q._say_stopped()
+
+
+@contextmanager
+def finishing() -> Iterator[None]:
+    """Work that must finish once it has begun (a CWN's change report, once the CWN is saved): a Stop meanwhile does
+    not end it on this thread, and the run goes on to say what it made."""
+    before = getattr(_run, "finishing", 0)
+    _run.finishing = before + 1
+    try:
+        yield
+    finally:
+        _run.finishing = before
 
 
 def saved(path: str):

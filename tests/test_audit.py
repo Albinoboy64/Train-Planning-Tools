@@ -90,6 +90,29 @@ def test_options_load_survives_odd_settings(tmp_path, monkeypatch, text):
     assert all(isinstance(d, str) for d in opts.book_days)
 
 
+
+@pytest.mark.parametrize("state", [{"berth_leave_out": {"SNGX": 5}}, {"categories": {"NEW": 5}},
+                                   {"berth_add": {"SNGX": [1, "Hove"]}}, {"colour": "red"}, {"book_days": [1, 2]},
+                                   {"days": ["MO", 9]}, {"categories": [1]}])
+def test_a_damaged_saved_settings_state_or_colour_is_checked(tmp_path, monkeypatch, state):
+    """A Saved settings state in settings.json is checked as the file's own top level is: a damaged one fills the
+    boxes with what can be used, never a crash; a highlight colour that is not hex is the default."""
+    import json
+    from cwn_compare import stock_state
+    from cwn_compare.options import Options
+    p = tmp_path / "settings.json"
+    p.write_text(json.dumps({"colour": "red", "saved": {"Mine": {"tab": 0, "state": state}}}), encoding="utf-8")
+    monkeypatch.setattr(Options, "settings_path", staticmethod(lambda: str(p)))
+    opts = Options.load()
+    assert opts.colour == "FFFF00"
+    back = stock_state.options_from_state(opts.saved["Mine"]["state"], opts)
+    fields = stock_state.fields_from(back)
+    assert fields.colour == "FFFF00" and all(isinstance(v, bool) for c in fields.categories.values()
+                                             for v in c.values())
+    assert all(isinstance(x, str) for v in back.berth_add.values() for x in v)
+    good = stock_state.options_from_state({"colour": "92d050", "categories": {"NEW": {"cwn": False}}}, opts)
+    assert good.colour == "92d050" and good.cat("NEW", "cwn") is False and good.cat("NEW", "report") is True
+
 def test_live_confirmation_survives_a_view_option_change():
     """Ticking 'check header/timing differences' or error checking on / off changes how a train is marked,
     not its details: its confirmation stays. A corrected detail still takes the tick off."""

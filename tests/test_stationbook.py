@@ -419,6 +419,59 @@ def test_an_empty_sheet_says_why(tmp_path, monkeypatch):
         raise AssertionError("a platform the station does not have made an empty book")
 
 
+def test_platform_n_includes_its_front_nf(tmp_path):
+    """Attune writes the front of platform 7 as 7F: a book for platform 1 includes the departures from 1F, as the
+    berthing chart treats them; asking for 1F itself gives only those."""
+    x = tmp_path / "plan.xml"
+    write_xml(str(x))
+    x.write_text(x.read_text(encoding="utf-8").replace('depPlat="2"', 'depPlat="1F"'), encoding="utf-8")
+    plan = SB.read_plan(str(x))
+    heads = lambda plats: [r.cells[1].split("\n")[0] for r in SB.Builder(plan, {"AAA"}, "Alpha", plats).build(0)]
+    assert heads({"1"}) == ["1A02XX", "1C04XX", "1F06XX"]
+    assert heads({"1F"}) == ["1C04XX"]
+    assert heads({"2"}) == []
+
+
+def test_long_station_tabs_keep_their_day_type_and_a_typed_xlsx_is_dropped(tmp_path, monkeypatch):
+    """'London St Pancras International (TLGN) SX/SO/Su' kept their day type out of the tab name (three tabs told
+    apart only by ' (2)'); a typed 'My book.xlsx' was saved as 'My book.xlsx.xlsx'."""
+    import openpyxl
+    assert SB.day_sheet_title("London St Pancras International (TLGN)", "SX") == "London St Pancras Internatio SX"
+    assert SB.day_sheet_title("Alpha (TLGN)", "Su") == "Alpha (TLGN) Su"
+    d = str(tmp_path)
+    monkeypatch.setenv("LOCALAPPDATA", d)
+    x = os.path.join(d, "plan.xml")
+    write_xml(x)
+    path, _w, _s = SB.make_book(x, "Alpha", d, out_name="My book.xlsx", label="Alpha Station With A Long Name Here",
+                                day_types=["SX", "SO", "Su"])
+    assert os.path.basename(path) == "My book.xlsx"
+    names = openpyxl.load_workbook(path).sheetnames
+    assert [n[-3:] for n in names] == [" SX", " SO", " Su"] and all(len(n) <= 31 for n in names)
+
+
+def test_station_book_messages_say_what_to_do(tmp_path):
+    """Each message says what happened and what to do next; a typed XML path that is not there says so."""
+    missing = str(tmp_path / "gone.xml")
+    for call in (lambda: SB.make_book(missing, "Alpha", str(tmp_path)),
+                 lambda: SB.make_books(missing, [("Alpha", "")], str(tmp_path))):
+        with pytest.raises(SB.StationBookError, match="could not be found") as err:
+            call()
+        assert missing in str(err.value)
+    not_attune = tmp_path / "other.xml"
+    not_attune.write_text("<root/>", encoding="utf-8")
+    with pytest.raises(SB.StationBookError, match="'other.xml' is not an Attune diagram XML. Choose"):
+        SB.read_plan(str(not_attune))
+    empty = tmp_path / "empty.xml"
+    empty.write_text(f'<diagramExchange {NS} version="1.0" plantype="L" startdate="2023-12-10"><trainList/>'
+                     "</diagramExchange>", encoding="utf-8")
+    with pytest.raises(SB.StationBookError, match="'empty.xml' has no trains.*Export the XML"):
+        SB.read_plan(str(empty))
+    x = tmp_path / "plan.xml"
+    write_xml(str(x))
+    with pytest.raises(SB.StationBookError, match="'Nowhere' is not a location in the XML. Check"):
+        SB.make_book(str(x), "Nowhere", str(tmp_path))
+
+
 def test_empty_sheet_notes():
     groups = [("SX", [0, 1, 2, 3, 4]), ("SO", [5]), ("Su", [6])]
     notes = SB.empty_sheet_notes(groups, [[], ["row"], []], {5, 6}, "train departs Beta from platform(s) 1")

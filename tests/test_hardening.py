@@ -199,7 +199,7 @@ def test_save_failures_become_one_plain_message(tmp_path):
 
 # --------------------------------------------------------------------------- command-line options checked up front
 @pytest.mark.parametrize("cmd, argv, msg", [
-    ("compare", ["--original", "a.xlsx", "--updated", "b.xlsx", "--colour", "yellowish"], "hex colour"),
+    ("compare", ["--original", "a.xlsx", "--updated", "b.xlsx", "--colour", "yellowish"], "is not a colour"),
     ("compare", ["--original", "a.xlsx", "--updated", "b.xlsx", "--acwn", "--highlight-only"], "together"),
     ("compare", ["--original", "a.xlsx", "--updated", "b.xlsx", "--exclude", "PLATFORM,NOPE"], "NOPE"),
     ("berthing", ["--compare", "a.xlsx", "b.xlsx", "--layout", "c.xlsx"], "--layout"),

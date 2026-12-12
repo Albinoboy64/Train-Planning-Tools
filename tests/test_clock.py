@@ -122,3 +122,35 @@ def test_a_public_time_before_midnight_does_not_move_the_train_a_day(tmp_path):
     train = train[0] if isinstance(train, list) else train
     assert [(c.arr, c.dep) for c in train.calls] == [(None, 30), (1800, 2400), (3600, None)]
     assert train.calls[0].dep_pub == 86340                       # shown as 23:59
+
+
+def test_cwn_and_timetable_times_held_as_h_mm_past_24_00():
+    """openpyxl reads an [h]:mm cell as a timedelta: 24:30 was 'not a time' in a timetable check, and in a CWN it
+    was written as '1 day, 0:30:00' and sorted last. CWN time text past 29:59 or 59 minutes is not a time."""
+    from datetime import timedelta
+    from rstools import clock
+    assert clock.cell_hhmm(timedelta(days=1, seconds=1800)) == "0030"
+    assert clock.cell_hhmm(timedelta(hours=6, minutes=34, seconds=30)) == "0634" + clock.HALF
+    assert clock.cell_hhmm(timedelta(days=3)) is None
+    assert clock.cwn_text(timedelta(days=1, seconds=1800)) == "00.30"
+    assert clock.cwn_text(timedelta(hours=5, minutes=7), "+") == "05+07"
+    assert clock.cwn_minutes("05.34") == 334 and clock.cwn_minutes("29.15") == 29 * 60 + 15
+    assert clock.cwn_minutes("99.99") is None and clock.cwn_minutes("05.60") is None and clock.cwn_minutes(None) is None
+
+
+def test_a_cwn_time_held_as_h_mm_is_read_as_its_time(tmp_path):
+    from datetime import timedelta
+    import openpyxl
+    from cwn_compare.model import parse_workbook
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Brighton"
+    ws.append(["ID", "DAYS", "TIME", "PL", "DESTINATION", "UNIT"])
+    ws.append(["1A01", "", timedelta(days=1, minutes=30), "1", "Victoria", "377"])
+    ws.append(["1A02", "", timedelta(hours=23, minutes=50), "2", "Victoria", "377"])
+    ws["C2"].number_format = ws["C3"].number_format = "[h]:mm"
+    p = tmp_path / "hm.xlsx"
+    wb.save(p)
+    sheet = next(iter(parse_workbook(openpyxl.load_workbook(p)).sheets.values()))
+    got = {b.base_id.upper(): (b.main["time"], b.sort_time) for b in sheet.blocks}
+    assert got == {"1A01": ("00.30", 30), "1A02": ("23.50", 23 * 60 + 50)}

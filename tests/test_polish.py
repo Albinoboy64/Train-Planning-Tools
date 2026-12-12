@@ -90,6 +90,43 @@ def test_every_domain_error_is_shown_as_written():
     assert {ReorderError, OtherTrainsError, OthersError, UpdateError, CifError} <= set(user_errors())
 
 
+def test_every_error_a_command_shows_is_shown_as_written():
+    """Each error class a command line command hands to _fail (except X as exc: _fail(exc)) is a user error, so it
+    is shown as written, not as an 'Unexpected error' with error.log."""
+    import ast
+    import importlib
+    from rstools.errors import user_errors
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "TrainPlanningTools.py")
+    with open(path, encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    where = {}                                          # imported name -> its module
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            for alias in node.names:
+                where[alias.asname or alias.name] = (node.module, alias.name)
+    found = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ExceptHandler) or node.type is None:
+            continue
+        fails = any(isinstance(c, ast.Call) and getattr(c.func, "id", "") == "_fail"
+                    and any(isinstance(a, ast.Name) and a.id == node.name for a in c.args)
+                    for b in node.body for c in ast.walk(b))
+        if not fails:
+            continue
+        for t in (node.type.elts if isinstance(node.type, ast.Tuple) else [node.type]):
+            if isinstance(t, ast.Attribute):             # hsp.HspError
+                mod, name = where[t.value.id]
+                cls = getattr(importlib.import_module(f"{mod}.{name}"), t.attr)
+            elif t.id == "Exception":
+                continue
+            else:
+                mod, name = where[t.id]
+                cls = getattr(importlib.import_module(mod), name)
+            found.add(cls)
+    assert len(found) > 10
+    assert [c.__name__ for c in found if not issubclass(c, user_errors())] == []
+
+
 # ------------------------------------------------------------------ LOW-35: silent failures logged
 def test_stabling_learning_failures_go_to_the_error_log(monkeypatch):
     from rstools import errorlog

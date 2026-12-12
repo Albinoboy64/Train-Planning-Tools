@@ -1245,3 +1245,62 @@ def test_two_siding_locations_on_a_sheet_never_share_a_name():
     assert _section_names(same, {}, 2) == ["Siding", "Siding (2)"]
     assert _name_from(["Sdg 1 (BTN)", "Sdg 2 (BTN)"]) == "Sidings (BTN)"
     assert _name_from(["-", "-"]) == "- to -"
+
+
+def test_a_chart_with_one_stray_cell_far_down_is_read_at_once(tmp_path):
+    """One stray value in Excel's last row made a 5 KB chart take minutes and gigabytes to read: only rows that
+    hold cells are walked, and rows with no cells between them still count as the berth's empty rows."""
+    import time
+    from rstools.berthing.layout import read_chart
+    p = tmp_path / "tall.xlsx"
+    wb = openpyxl.Workbook()
+    wb.active.title = "Cover"
+    wb.active["A1"] = "Berthing Chart"
+    ws = wb.create_sheet("Brighton")
+    ws.append(["Siding", "Capacity", "FRI FINISH", "SAT START"])
+    ws["A2"] = "Plat 1"
+    ws["A6"] = "Plat 2"                     # rows 3 to 5 have no cells at all: Plat 1 is four rows high
+    ws.cell(1048576, 1, "x")
+    wb.save(p)
+    start = time.perf_counter()
+    lay = read_chart(str(p))
+    assert time.perf_counter() - start < 10
+    sheet = next(s for s in lay.sheets if s.name == "Brighton")
+    assert [(b.label, b.height) for b in sheet.blocks][0] == ("Plat 1", 4)
+    assert sheet.blocks[1].label == "Plat 2"
+
+
+def test_unit_stays_count_friday_night_once():
+    """The chart shows Friday night first and last (layout.NIGHTS): one unit there every night is 7 stays, not 8."""
+    from rstools.berthing.layout import Block, Cell, GridSheet, Layout
+    blk = Block("Plat 1")
+    row = []
+    for _night in range(8):
+        row += [Cell("4 377"), Cell("5A01 05+00")]
+    blk.units = {0: row}
+    assert engine._count(Layout("x", sheets=[GridSheet("Brighton", blocks=[blk])])) == 7
+
+
+def test_a_typed_chart_name_ending_xlsx_is_not_doubled(tmp_path):
+    assert os.path.basename(engine._out(str(tmp_path), "My chart.xlsx", "x")) == "My chart.xlsx"
+    assert os.path.basename(engine._out(str(tmp_path), "", "Default name")) == "Default name.xlsx"
+
+
+def test_berthing_picks_a_days_diagram_by_the_shared_rule(tmp_path):
+    """Two LTP versions of BI1 running on one day in one XML: the first of equals is kept, as
+    statspack.model.on_day keeps it (berthing kept the last); a later XML still wins over an earlier one."""
+    from rstools.berthing.stays import _choose
+    from rstools.statspack.model import on_day
+    trains = [train("5H73BV", "1", [("HOVE", "01:50:00", "BRGHTN", "02:02:00", "", "1")]),
+              train("5H74BV", "9", [("HOVE", "22:50:00", "BRGHTN", "23:02:00", "", "2")])]
+    main = diagram(1, "387/3", [("HOVE", "01:50:00", "BRGHTN", "02:02:00", "5H73BV", "1", [])], "Stabld")
+    main = main.replace('daysrun=', 'startdate="2026-12-13" enddate="2027-05-15" daysrun=')
+    week = diagram(1, "387/3", [("HOVE", "22:50:00", "BRGHTN", "23:02:00", "5H74BV", "9", [])], "Stabld")
+    week = week.replace('daysrun=', 'startdate="2026-12-20" enddate="2026-12-26" daysrun=')
+    p = tmp_path / "tie.xml"
+    p.write_text(xml(trains, [main, week]))
+    x = read_xml(str(p))
+    shared = next(d for d in on_day(x.diagrams, 0)[0] if d.key == "BI1")
+    assert _choose([x])[(0, "BI1")] is shared and shared.moves[-1].train == "5H73BV"
+    later = read_xml(str(p), 1)
+    assert _choose([x, later])[(0, "BI1")].source == 1

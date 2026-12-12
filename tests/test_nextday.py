@@ -261,6 +261,62 @@ def test_rows_left_off_move_the_rest_up_with_their_links_and_heights():
     assert [str(m) for m in ws.merged_cells.ranges] == ["C6:D7"]
 
 
+def test_split_tabs_keep_frozen_headings_print_titles_filter_validations_and_formats(plan):
+    """openpyxl's copy left these behind on every split tab; rows left off a part take theirs with them."""
+    from openpyxl.formatting.rule import CellIsRule
+    from openpyxl.styles import PatternFill
+    from openpyxl.worksheet.datavalidation import DataValidation
+    from cwn_compare.datesplit import split_cwn
+    text = split_plan()
+    start = text.index('<unitDiagram startdate="2027-09-16" enddate="2027-12-11" id="5"')
+    text = text[:start] + text[text.index("</unitDiagram>", start) + len("</unitDiagram>"):]
+    (plan / "ends.xml").write_text(text.replace('<train id="5A02"', '<train validFrom="2027-05-16" '
+                                                'validUntil="2027-09-15" id="5A02"'))
+    write_cwn(str(plan / "cwn.xlsx"))
+    wb = openpyxl.load_workbook(plan / "cwn.xlsx")
+    ws = wb["HOVEY36"]
+    ws.freeze_panes = "A3"
+    ws.print_title_rows = "2:2"
+    ws.auto_filter.ref = "A2:I4"
+    ws.oddHeader.center.text = "Hove Yard"
+    dv = DataValidation(type="list", formula1='"S3,S4"')
+    ws.add_data_validation(dv)
+    dv.add("D3:D4")
+    ws.conditional_formatting.add("A3:A4", CellIsRule(operator="equal", formula=['"5Z99"'],
+                                                      fill=PatternFill("solid", fgColor="FFFF0000")))
+    wb.save(plan / "cwn.xlsx")
+    r = split_cwn(str(plan / "cwn.xlsx"), [str(plan / "ends.xml")], str(plan), name="kept")
+    wb = openpyxl.load_workbook(r["path"])
+    own, autumn = wb["HOVEY36 16.05-15.09"], wb["HOVEY36 16.09-11.12"]
+    assert autumn["A3"].value == "5Z99"                                 # 5A02 left off: 5Z99 moved up a row
+    for tab, last, rows in ((own, 4, "3:4"), (autumn, 3, "3")):
+        assert tab.freeze_panes == "A3" and tab.print_title_rows == "$2:$2" and tab.oddHeader.center.text == "Hove Yard"
+        assert tab.auto_filter.ref == f"A2:I{last}"
+        validations = [str(d.sqref) for d in tab.data_validations.dataValidation]
+        assert validations == [":".join("D" + r for r in rows.split(":"))]
+        assert [str(cf.sqref) for cf in tab.conditional_formatting] == [":".join("A" + r for r in rows.split(":"))]
+    assert not autumn.sheet_view.tabSelected
+
+
+def test_split_links_follow_only_their_own_tab_names():
+    """A link or formula to BTN follows it, one to XBTN does not, and a name with an apostrophe (written doubled
+    in a link) is found and written back doubled."""
+    from cwn_compare.datesplit import _retitle
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Cover"
+    for t in ("BTN", "XBTN", "St John's"):
+        wb.create_sheet(t)
+    ws["A1"].hyperlink = "#XBTN!A5"
+    ws["A2"].hyperlink = "#BTN!A5"
+    ws["A3"].hyperlink = "#'St John''s'!A5"
+    ws["A4"] = "=XBTN!A5+BTN!B2+'St John''s'!C3"
+    _retitle({"BTN": "BTN 14.12-20.12", "St John's": "St John's 14.12"}, wb)
+    got = [(ws[c].hyperlink.location or ws[c].hyperlink.target) for c in ("A1", "A2", "A3")]
+    assert [g.lstrip("#") for g in got] == ["XBTN!A5", "'BTN 14.12-20.12'!A5", "'St John''s 14.12'!A5"]
+    assert ws["A4"].value == "=XBTN!A5+'BTN 14.12-20.12'!B2+'St John''s 14.12'!C3"
+
+
 def test_a_train_with_no_diagram_in_a_part_is_marked_or_left_off(plan):
     """With no diagram for 5A02 from 16/09/27: kept and marked while the train runs, left off once it ends."""
     from cwn_compare.datesplit import split_cwn
@@ -325,3 +381,10 @@ def test_a_coupled_arrivals_later_unit_sits_right_under_the_first(plan):
     for c in range(3, 19, 2):                                           # every FINISH column, every night
         if ws.cell(rows[1], c).value:
             assert ws.cell(rows[1], c).number_format.startswith("@_ ")
+
+
+def test_the_next_day_summary_leaves_out_zero_counts_and_agrees():
+    assert engine.next_day_summary(0, 0, 7) == "0 next-day workings listed: 7 need checking."
+    assert engine.next_day_summary(5, 1, 1) == ("5 next-day workings listed: 1 differs from Attune's notes, "
+                                                "1 needs checking.")
+    assert engine.next_day_summary(1, 0, 0) == "1 next-day working listed."

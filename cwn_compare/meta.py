@@ -51,8 +51,8 @@ def is_comparison_output(path: str, quiet: bool = False) -> bool:
         if quiet:
             return False
         from .loader import LoadError
-        raise LoadError(str(exc) if "not opened" in str(exc) else
-                        f"Could not read '{os.path.basename(path)}' ({exc}).") from exc
+        from rstools import errorlog
+        raise LoadError(str(exc) if "not opened" in str(exc) else errorlog.workbook_problem(path, exc)) from exc
 
 
 def read_meta_file(path: str):

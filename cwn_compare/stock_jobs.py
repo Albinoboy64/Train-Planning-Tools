@@ -224,8 +224,10 @@ def previous_rounds(path: str, token: int, q) -> None:
                 f"Round {r['round']} (" + ", ".join(x for x in (colour_name(r['colour']), r.get('updated', '')) if x)
                 + ")" for r in rs)
         q.put(("previnfo", token, msg, cols))
-    except Exception as exc:
-        q.put(("previnfo", token, f"This file could not be read: {exc}", []))
+    except LoadError as exc:
+        q.put(("previnfo", token, str(exc), []))
+    except Exception as exc:              # the details go to the error log, not the exception's words
+        q.put(("previnfo", token, errorlog.workbook_problem(path, exc), []))
 
 
 def chart_layout(op: str, xmls: List[str], layout: str, q) -> None:

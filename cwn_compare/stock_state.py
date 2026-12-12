@@ -489,8 +489,9 @@ def options_from_state(s: dict, current: Options) -> Options:
     defaults = Options()
     o = dataclasses.replace(current, **{k: getattr(defaults, k) for k in STOCK_KEYS})
     for k, v in s.items():
-        if k in STOCK_KEYS and isinstance(v, type(getattr(defaults, k))):
+        if k in STOCK_KEYS and k != "categories" and isinstance(v, type(getattr(defaults, k))):
             setattr(o, k, v)
+    o.clean(s.get("categories"))       # checked as settings.json is: a state can be damaged or edited by hand
     return o
 
 

@@ -11,7 +11,7 @@ from rstools import naming
 from rstools.fsutil import output_folder, unique_stem
 
 from . import auto, writer
-from .chart import Units, place
+from .chart import STP_FILL, Units, place
 from .compare import carry_colours, colour_name, diff, highlight, write_report
 from .layout import GridSheet, Layout, read_chart
 from .mapping import load as load_locations
@@ -19,7 +19,6 @@ from .stays import build
 from .xmlread import BerthingError, read_xml
 from rstools.naming import plural
 
-STP_FILL = "E4DFEC"
 Log = Callable[[str], None]
 
 
@@ -79,7 +78,8 @@ def default_name(mode: str, files: Sequence[str], operator: str = "SNGX", issue:
 
 def _out(folder: str, name: str, default: str, tails=(".xlsx",)) -> str:
     folder = output_folder(folder)
-    return os.path.join(folder, unique_stem(folder, naming.clip(name or default), tails) + tails[0])
+    stem = naming.output_stem(name) or naming.clip(default)     # a typed '.xlsx' is dropped, the name made safe
+    return os.path.join(folder, unique_stem(folder, stem, tails) + tails[0])
 
 
 NEXT_DAY = ("attune", "berths")         # where next-day workings come from: Attune's notes, or the berths
@@ -203,8 +203,14 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
     if missing:
         warnings.append("The XML has no diagrams for " + ", ".join(missing) + ", so no next-day working can be "
                         "worked out into or across those days. Use an export covering the whole week.")
-    return Result(path, "", f"{plural(total, 'next-day working')} listed: {differ} differ from Attune's notes and "
-                  f"{check} need checking.", warnings)
+    return Result(path, "", next_day_summary(total, differ, check), warnings)
+
+
+def next_day_summary(total: int, differ: int, check: int) -> str:
+    """The run summary of a next-day list: counts of 0 left out, each verb agreeing with its count."""
+    details = naming.nonzero([(differ, lambda n: naming.agree(n, "differs", "differ") + " from Attune's notes"),
+                              (check, lambda n: naming.agree(n, "needs", "need") + " checking")])
+    return f"{plural(total, 'next-day working')} listed" + (f": {details}." if details else ".")
 
 
 def find_date_splits(xml_paths: Sequence[str], log: Log = lambda m: None) -> list:
@@ -712,11 +718,13 @@ def _clear_units(layout: Layout):
 
 
 def _count(layout: Layout) -> int:
+    """The unit stays placed: each night's FINISH cell, Friday night once (the chart shows it first and last,
+    layout.NIGHTS)."""
     n = 0
     for sheet in layout.sheets:
         for blk in sheet.blocks:
             for row in getattr(blk, "units", {}).values():
-                n += sum(1 for c in row[::2] if c is not None and c.text and "Berth" not in c.text
+                n += sum(1 for c in row[2::2] if c is not None and c.text and "Berth" not in c.text
                          and c.text.split(")")[-1].strip()[:1].isdecimal())
     return n
 

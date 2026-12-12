@@ -6,10 +6,10 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple, cast
 
 from rstools.days import DAY_NAMES, days_of_code
-from rstools.statspack.model import plan_rank
+from rstools.statspack.model import on_day
 from rstools.statspack.trent import is_empty_headcode
 
 from .xmlread import BerthXML, Move, TrainVersion, UnitDiagram, platform
@@ -73,19 +73,15 @@ class Berthing:
 
 def _choose(xmls: Sequence[BerthXML], keep: Optional[Callable[[UnitDiagram], bool]] = None
             ) -> Dict[Tuple[int, str], UnitDiagram]:
-    """The diagram that runs for each (weekday, diagram): STP over LTP, then the later XML (an STP export
-    attached after the LTP one) over the earlier. `keep` leaves out the diagrams it refuses (those of another
-    part of a date split)."""
+    """The diagram that runs for each (weekday, diagram), by the one rule every reader uses
+    (rstools.statspack.model.on_day): STP over LTP, the first of equals in a file, and the later XML (an STP export
+    attached after the LTP one) over the earlier. `keep` leaves out the diagrams it refuses (those of another part
+    of a date split)."""
+    items = sorted((d for x in xmls for d in x.diagrams if keep is None or keep(d)), key=lambda d: -d.source)
     best: Dict[Tuple[int, str], UnitDiagram] = {}
-    rank: Dict[Tuple[int, str], Tuple[int, int]] = {}
-    for x in xmls:
-        for d in x.diagrams:
-            if keep is not None and not keep(d):
-                continue
-            r = (plan_rank(d.plan), d.source)
-            for day in d.days:
-                if (day, d.key) not in rank or r >= rank[(day, d.key)]:
-                    best[(day, d.key)], rank[(day, d.key)] = d, r
+    for day in range(7):
+        for d in on_day(items, day)[0]:
+            best[(day, d.key)] = cast(UnitDiagram, d)
     return best
 
 

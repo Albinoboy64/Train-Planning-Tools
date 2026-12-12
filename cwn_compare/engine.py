@@ -17,7 +17,7 @@ from .loader import load_any
 from .meta import is_comparison_output, read_meta_file, write_meta
 from .model import CWNModel, leave_out_unread, parse_workbook, model_to_dict, model_from_dict
 from rstools import pools
-from rstools.cancel import Cancelled
+from rstools.cancel import Cancelled, finishing
 from rstools.docexport import ext_for
 from rstools.naming import plural
 
@@ -84,8 +84,9 @@ def baseline_model(meta: dict, path: str) -> CWNModel:
     that round checked chosen days only), so a later round on other days finds no false 'New train'."""
     try:
         return model_from_dict(meta.get("full_baseline") or meta["baseline"])
-    except (KeyError, ValueError, TypeError, AttributeError) as exc:
-        raise RunError(f"The comparison data inside '{os.path.basename(path)}' could not be used: {exc}")
+    except (KeyError, ValueError, TypeError, AttributeError):
+        raise RunError(f"The comparison data inside '{os.path.basename(path)}' could not be used: it is damaged. "
+                       "Compare the original and updated CWNs again instead.") from None
 
 
 def _history(meta: dict, path: str):
@@ -254,9 +255,9 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
     if not m_old.sheets or not m_new.sheets:
         raise RunError(NOTHING_LEFT)
     full_old = full_new = None
+    base_old, guess_old = coverage(m_old, opts.original)       # the days each CWN covers
+    base_new, guess_new = coverage(m_new, opts.updated)
     if opts.days:                                   # only the trains running on the chosen days
-        base_old, guess_old = coverage(m_old, opts.original)
-        base_new, guess_new = coverage(m_new, opts.updated)
         chosen = set(opts.days)
         for label, base, guess in (("original", base_old, guess_old), ("updated", base_new, guess_new)):
             lg(f"The {label} CWN covers {day_label(base)}" + (" (assumed from its DAYS codes)" if guess else ""))
@@ -276,7 +277,7 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
     changes = compare_models(m_old, m_new,
                              progress=lambda i, n, t: p(0.5 + 0.15 * i / max(n, 1), f"Comparing {t}..."),
                              loose=opts.ignore_spacing, full_old=full_old, full_new=full_new,
-                             chosen_days=len(set(opts.days or ())))
+                             chosen_days=len(set(opts.days or ())), cover_old=base_old, cover_new=base_new)
     for c in changes:
         c.round = this_round
         c.colour = opts.colour
@@ -351,22 +352,22 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
         cwn_path, rep_path = output_paths(opts)
         _save(lambda: save_cwn(cwn_path, False), cwn_path)
     saved.append(cwn_path)
-    lg(f"Saved CWN: {cwn_path}")
-
-    result = {"cwn": cwn_path, "report": None, "changes": len(changes) - sum(left_out.values()),
-              "carried": len(kept_prev), "tabs": len(summary)}
-    if opts.make_report:
-        p(0.93, "Writing change report...")
-        rep_changes = [c for c in all_changes if opts.cat(c.category, "report")]
-        info = {
-            "mode_label": ("Add a new round to an earlier comparison CWN"
-                           if cumulative else "Compare two CWNs"),
-            "original": opts.original, "updated": opts.updated, "output": cwn_path,
-            "output_type_label": OUTPUT_LABELS.get(opts.output_type, "Full CWN"),
-            "days_label": day_label(opts.days) if opts.days else "All days in the CWNs",
-        }
-        _save(lambda: write_report(rep_path, rep_changes, rounds, info), rep_path)
-        result["report"] = rep_path
-        lg(f"Saved report: {rep_path}")
-    p(1.0, "Done")
+    with finishing():               # the CWN is saved: a Stop now is too late, and the report is written too
+        lg(f"Saved CWN: {cwn_path}")
+        result = {"cwn": cwn_path, "report": None, "changes": len(changes) - sum(left_out.values()),
+                  "carried": len(kept_prev), "tabs": len(summary)}
+        if opts.make_report:
+            p(0.93, "Writing change report...")
+            rep_changes = [c for c in all_changes if opts.cat(c.category, "report")]
+            info = {
+                "mode_label": ("Add a new round to an earlier comparison CWN"
+                               if cumulative else "Compare two CWNs"),
+                "original": opts.original, "updated": opts.updated, "output": cwn_path,
+                "output_type_label": OUTPUT_LABELS.get(opts.output_type, "Full CWN"),
+                "days_label": day_label(opts.days) if opts.days else "All days in the CWNs",
+            }
+            _save(lambda: write_report(rep_path, rep_changes, rounds, info), rep_path)
+            result["report"] = rep_path
+            lg(f"Saved report: {rep_path}")
+        p(1.0, "Done")
     return result

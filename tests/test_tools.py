@@ -204,6 +204,122 @@ def test_a_stopped_batch_says_what_was_kept(tmp_path, monkeypatch):
     assert kinds[-1] == ("batch_stopped", 1, 2)
 
 
+def test_stop_during_the_change_report_still_writes_it(tmp_path, monkeypatch):
+    """Once the CWN is saved a Stop is too late: the change report is written too, and no 'stopped' is said."""
+    import threading
+    from cwn_compare import engine
+    from cwn_compare.options import Options
+    from rstools.cancel import StopQueue
+    (o, u), = _batch_pairs(tmp_path, 1)
+    out = tmp_path / "out"
+    out.mkdir()
+    q = StopQueue()
+    real = engine.write_report
+
+    def stop_then_write(*a, **k):                    # Stop pressed as the report starts
+        q.stop()
+        return real(*a, **k)
+    monkeypatch.setattr(engine, "write_report", stop_then_write)
+    res: dict = {}
+
+    def work():
+        res["r"] = engine.run(Options(original=o, updated=u, output_dir=str(out)),
+                              progress=lambda f, m: q.put(("prog", f, m)), log=lambda m: q.put(("log", m)))
+    t = threading.Thread(target=work)
+    t.start()
+    t.join(60)
+    kinds = []
+    while not q.empty():
+        kinds.append(q.get_nowait()[0])
+    assert res["r"]["report"] and os.path.isfile(res["r"]["report"]) and os.path.isfile(res["r"]["cwn"])
+    assert "stopped" not in kinds
+    assert len(os.listdir(out)) == 2
+
+
+def test_stop_during_a_batch_pairs_report_keeps_and_reports_it(tmp_path, monkeypatch):
+    """A one-core batch stopped while the last pair's report is written: that pair is finished and reported, not
+    left as a CWN with no report (and no 'stopped' message)."""
+    from cwn_compare import batch, engine, stock_jobs
+    from cwn_compare.options import Options
+    from rstools.cancel import StopQueue
+    pairs = _batch_pairs(tmp_path, 2)
+    monkeypatch.setattr(batch, "workers_for", lambda _p: 1)
+    q = StopQueue()
+    real = engine.write_report
+    calls = []
+
+    def stop_in_second(*a, **k):
+        calls.append(1)
+        if len(calls) == 2:
+            q.stop()
+        return real(*a, **k)
+    monkeypatch.setattr(engine, "write_report", stop_in_second)
+    out = tmp_path / "out"
+    out.mkdir()
+    import threading                                        # (a Stop is seen on a worker thread, as in the window)
+    t = threading.Thread(target=stock_jobs.batch, args=(pairs, Options(output_dir=str(out)), q))
+    t.start()
+    t.join(60)
+    msgs = []
+    while not q.empty():
+        msgs.append(q.get_nowait())
+    assert [m[0] for m in msgs if m[0] != "prog"] == ["batch_one", "batch_one", "batch_done"]
+    assert all(m[5]["report"] for m in msgs if m[0] == "batch_one")
+    assert len(os.listdir(out)) == 4                        # each pair's CWN and report
+
+
+def test_a_pair_that_failed_just_before_stop_is_reported(tmp_path, monkeypatch):
+    """A helper that failed in the moment before Stop is reported as not compared, not left out of the log."""
+    import queue
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace as NS
+    from cwn_compare import batch
+    from cwn_compare.engine import RunError
+    from rstools.cancel import Cancelled
+    stopped = threading.Event()
+
+    def fake_one(job, _limits, i):
+        if i == 1:
+            stopped.wait(5)
+            raise RunError("Choose both files.")
+        return {"cwn": "x"}
+    monkeypatch.setattr(batch, "_one", fake_one)
+    pairs = [(f"a{i}", f"b{i}") for i in range(2)]
+    jobs = [NS(original=a, updated=b, output_dir=str(tmp_path), output_name=f"P{i}", report_format="xlsx")
+            for i, (a, b) in enumerate(pairs)]
+    seen = []
+
+    def stop(_f, _m):
+        stopped.set()
+        raise Cancelled()
+    out = batch._run_pool(ThreadPoolExecutor(2), jobs, pairs, lambda *a: seen.append(a), stop, queue.Queue())
+    assert sorted((a[2], a[5]) for a in seen) == [("a0", ""), ("a1", "Choose both files.")]
+    assert len(out) == 2
+
+
+def test_an_unexpected_fault_in_one_batch_pair_is_logged(tmp_path, monkeypatch):
+    """One pair's unexpected fault is written to the error log as a single run's is; a plain RunError is said as
+    it is."""
+    from cwn_compare import batch
+    from cwn_compare.engine import RunError
+    from rstools import errorlog
+    pairs = _batch_pairs(tmp_path, 2)
+    monkeypatch.setattr(batch, "workers_for", lambda _p: 1)
+
+    def fail(opts, *a, **k):
+        if opts.original == pairs[0][0]:
+            raise KeyError("baseline")
+        raise RunError("Choose both files.")
+    monkeypatch.setattr(batch, "_one", fail)
+    errs = []
+    from cwn_compare.options import Options
+    batch.run_batch(pairs, Options(output_dir=str(tmp_path / "out")), lambda *a: errs.append(a[5]))
+    assert errs[0].startswith("Unexpected error") and "Details were saved to" in errs[0]
+    assert "KeyError" in errorlog.read()
+    assert errs[1] == "Choose both files."
+
+
 def test_output_paths_fit_and_never_overwrite(tmp_path):
     from rstools import fsutil
     d = str(tmp_path)

@@ -13,7 +13,7 @@ import os
 import re
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from rstools.days import DAY_CODES, DAY_LABELS  # noqa: F401  (used by others)
+from rstools.days import DAY_CODES, DAY_LABELS
 from rstools.days import days_of_tokens, split_code
 
 from .loader import LoadError

@@ -29,7 +29,8 @@ from rstools import naming
 from rstools.fsutil import clean_cell, output_folder, unique_stem
 
 from .days import sheet_day
-from .model import Block, CWNModel, SheetModel, parse_workbook, time_minutes
+from .model import Block, CWNModel, SheetModel, parse_workbook
+from rstools.clock import cwn_minutes
 from rstools.days import DAY_CODES, DAY_NAMES
 from rstools.naming import agree, plural
 
@@ -130,7 +131,7 @@ def _tt(text: str) -> str:
 
 
 def _minutes(text: str) -> int:
-    n = time_minutes(text or "")
+    n = cwn_minutes(text or "")
     if n is None:
         return 0
     return n + (1440 if "+1" in (text or "").replace(" ", "")[5:] else 0)
@@ -374,7 +375,7 @@ def _siding_units(tabs: Dict[int, SheetModel], lay: Layout, roads, log: Log) -> 
     for si, siding in enumerate(lay.sidings):
         classes = {(e.cls, e.op) for d in order for e in events[d] if e.siding == si}
         end_stock: Dict[int, Dict[Tuple[str, str], int]] = {d: {} for d in order}
-        for key in classes:
+        for key in sorted(classes):                   # (sorted: the same files give the same roads every run)
             flow, run, low = [], 0, 0
             for d in order:
                 for e in events[d]:
@@ -434,7 +435,7 @@ def _assign_roads(d: int, siding: Siding, groups: List[Unit], roads, lay: Layout
             one[k].cars += u.cars
         else:
             one[k] = Unit(u.cars, u.cls, u.op, u.time, u.day, u.minutes, u.rp, u.source)
-    for i, u in enumerate(sorted(one.values(), key=lambda u: u.minutes)):
+    for i, u in enumerate(sorted(one.values(), key=lambda u: (u.minutes, u.cls, u.op, u.time, u.day, u.source))):
         if u.source == "no train":
             log(f"CHECK: {DAY_NAMES[d]} {siding.location}: {u.cars} {u.cls} stand there at the end of the day but "
                 "no train takes them out within the week")
@@ -591,7 +592,9 @@ def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", na
     try:
         model = parse_workbook(wb)
     except Exception as exc:                   # an unexpected layout: a message, not a traceback
-        raise WorkingsError(f"{os.path.basename(path)} could not be read as platform workings ({exc}).")
+        from .model import logged
+        raise WorkingsError(f"{os.path.basename(path)} could not be read as platform workings."
+                            + logged(f"Reading {path} failed", exc))
     tabs = day_tabs(model)
     if not tabs:
         raise WorkingsError("No platform workings day tabs (MO, TO, WO, ThO, FO, SO, SuO) were found in "

@@ -190,10 +190,12 @@ def plan_from_records(path: str, records: Iterable[AttuneRecord]) -> Plan:
             locations[tip] = name
         elif kind == "meta":
             meta = cast(Dict[str, str], item)
+    name = os.path.basename(path)
     if not meta:
-        raise StationBookError("This is not an Attune diagram XML.")
+        raise StationBookError(f"'{name}' is not an Attune diagram XML. Choose the diagram XML exported from Attune.")
     if not trains:
-        raise StationBookError("The XML contains no trains.")
+        raise StationBookError(f"'{name}' has no trains, so there are no departures to list. Export the XML from "
+                               "Attune with its trains and choose it again.")
     plan = Plan(path, meta.get("startdate", ""), locations, dict(trains), diagrams, meta.get("enddate", ""))
     plan.operator = next((meta[k].strip() for k in meta if k.lower() in _OPERATOR_KEYS and meta[k].strip()), "")
     return plan
@@ -353,6 +355,7 @@ class Builder:
             for d in ds:
                 for i, m in enumerate(d.moves):
                     self._index[k][m.train].append((d, i))
+        from rstools.berthing.nextday import road_of     # '7F' (the front of platform 7) is platform 7
         rows = []
         for hc in self.plan.trains:
             for cal, t in ((day, self.train(hc, day)), (nxt, self.train(hc, nxt))):
@@ -364,7 +367,7 @@ class Builder:
                 for i, c in enumerate(t.calls[:-1]):
                     if c.loc not in self.tips or not c.stops or c.dep is None:
                         continue
-                    if self.platforms and c.plat not in self.platforms:
+                    if self.platforms and c.plat not in self.platforms and road_of(c.plat) not in self.platforms:
                         continue
                     rows.append(self._row(t, i, day))
         rows.sort(key=lambda r: r.sort)
@@ -645,11 +648,11 @@ def timetable_name(plan: Plan) -> str:
     m = re.match(r"(\d{4})-(\d{2})", plan.start or "")
     if not m:
         return ""
-    months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+    from rstools.naming import MONTHS
     month = int(m.group(2))
     if not 1 <= month <= 12:                        # a damaged date: no name rather than a wrong one
         return ""
-    return f"{months[month - 1]}{m.group(1)[2:]}"
+    return f"{MONTHS[month - 1].title()}{m.group(1)[2:]}"
 
 
 PAGE_HEADER_MAX = 120       # Excel's limit for a header is 255 characters, codes included: room for every '&' doubled
@@ -687,6 +690,14 @@ def parse_platforms(text: str) -> Optional[Set[str]]:
     return out or None
 
 
+def _check_xml(xml: str) -> None:
+    """The XML box: none chosen, or a path given that is not there (said as such, not 'Choose the Attune XML')."""
+    if not xml:
+        raise StationBookError("Choose the Attune XML.")
+    if not os.path.isfile(xml):
+        raise StationBookError(f"The Attune XML could not be found:\n{xml}\nCheck the path and choose it again.")
+
+
 def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", operator: str = "",
               timetable: str = "", services: str = "", label: str = "", platforms: str = "",
               day_types: Sequence[str] = ("SX", "SO", "Su"),
@@ -703,8 +714,7 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     from rstools.statspack.seats import Stations
     from rstools.fsutil import unique_stem
     plats = parse_platforms(platforms)          # a range too wide is refused before the XML is read
-    if not xml or not os.path.isfile(xml):
-        raise StationBookError("Choose the Attune XML.")
+    _check_xml(xml)
     if not station.strip():
         raise StationBookError("Choose the station.")
     missing = [p for p in merge_xml if not os.path.isfile(p)]
@@ -740,10 +750,12 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     progress(0.45, f"Finding the trains at {station.strip()}...")
     tips = Stations(plan.locations).find(station.strip())
     if not tips:
-        raise StationBookError(f"'{station}' is not a location in the XML.")
+        raise StationBookError(f"'{station}' is not a location in the XML. Check the name is spelt as the XML "
+                               "spells it, or choose the XML that covers that station.")
     if plats:                                   # platforms the station does not have: said, not an empty book
         there = {c.plat for vs in plan.trains.values() for t in vs for c in t.calls if c.loc in tips and c.plat}
-        if there and not plats & there:
+        from rstools.berthing.nextday import road_of
+        if there and not plats & (there | {road_of(p) for p in there}):
             raise StationBookError(f"{station.strip()} has no {_plat_label(plats)} in the XML. Its platforms are "
                                    + ", ".join(sorted(there, key=_plat_order)) + ".")
     timetable = timetable.strip() or timetable_name(plan)
@@ -776,7 +788,7 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
         missing_days |= no_diag
         log(f"{dt}: {plural(len(rows), 'row')}")
         total += len(rows)
-        sheets.append((f"{label} {dt}", rows))
+        sheets.append((day_sheet_title(label, dt), rows))
     vpts = [os.path.basename(p) for p in merge_xml
             if p.lower().endswith((".vpt", ".cif", ".mca", ".pdf", ".docx", ".docm"))]
     if vpts:
@@ -809,7 +821,8 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     header = (f"{operator.strip() + ' ' if operator.strip() else ''}{timetable + ' ' if timetable else ''}"
               f"Station Working Book - {station.strip()}" + (f" ({services.strip()})" if services.strip() else ""))
     folder = output_folder(out_dir)
-    stem = out_name.strip() or (f"{operator.strip() + ' ' if operator.strip() else ''}"
+    from rstools.naming import output_stem
+    stem = output_stem(out_name) or (f"{operator.strip() + ' ' if operator.strip() else ''}"
                                 f"{timetable + ' ' if timetable else ''}Station Working Book - {station.strip()}"
                                 + (f" {_plat_label(plats)}" if plats else ""))
     path = os.path.join(folder, unique_stem(folder, stem, (".xlsx",)) + ".xlsx")
@@ -820,6 +833,14 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     progress(1.0, "Done")
     summary = f"{plural(total, 'departure row')} on {plural(len(sheets), 'sheet')} for {station.strip()}."
     return path, warnings, summary
+
+
+def day_sheet_title(label: str, day_type: str) -> str:
+    """A day type's tab: the label shortened so the day type always fits in Excel's 31 characters ('London St
+    Pancras Internatio SX', never three tabs that differ only by ' (2)')."""
+    from rstools.fsutil import sheet_title
+    tail = f" {day_type}"
+    return sheet_title(sheet_title(label)[:31 - len(tail)].rstrip("' ") + tail)
 
 
 def empty_sheet_notes(day_groups: Sequence[Tuple[str, Sequence[int]]], sheet_rows: Sequence[Sequence[object]],
@@ -963,8 +984,7 @@ def make_books(xml: str, entries: Sequence[Tuple[str, str]], out_dir: str = "", 
     """A Station Working Book for each (station, platforms), one file each, shared over the CPU cores (each
     helper reads the XML once). Returns [(station, path, warnings, summary, error)] in the order given; a
     station that cannot be made gives its error, the others are still made."""
-    if not xml or not os.path.isfile(xml):
-        raise StationBookError("Choose the Attune XML.")
+    _check_xml(xml)
     entries = list(dict.fromkeys((s.strip(), p.strip()) for s, p in entries if s.strip()))   # each book once
     if not entries:
         raise StationBookError("Choose the stations.")

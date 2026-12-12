@@ -10,6 +10,7 @@ Command-line use:
                                        [--sheets SX,SO,Su] [--book-operator TLGN|SNGX|GTR]
                                        [--merge OTHER_OPERATOR.xml|.vpt|.cif|F3.pdf ...] [--other-operators XC,SE]
     TrainPlanningTools.exe reorder CWN.xlsx [--by-time] [--merge ...] [--name NAME] [--out DIR]  (day variants in order)
+    TrainPlanningTools.exe cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow]   (a tab for each date split)
     TrainPlanningTools.exe berthing --xml LTP.xml [STP.xml] --layout CHART.xlsx [--issue "Proof 1"]
     TrainPlanningTools.exe berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"]
     TrainPlanningTools.exe berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Orange]
@@ -106,22 +107,19 @@ def cli(argv):
                     help="keep the headcode hyperlinks between tabs (output opens more slowly)")
     ap.add_argument("--highlight-only", action="store_true",
                     help="highlight new and changed items only: no previous values, notes or cancelled trains")
-    ap.add_argument("--report-format", choices=["xlsx", "pdf", "docx"], default="xlsx",
+    ap.add_argument("--report-format", choices=["xlsx", "pdf", "docx"], default=None,
                     help="change report as Excel (default), PDF or Word")
     ap.add_argument("--exact-text", action="store_true",
                     help="report differences in spacing / punctuation in destinations and notes")
     ap.add_argument("--exclude", default="", help="comma-separated categories to strip, e.g. PLATFORM,STOCK")
     ap.add_argument("--days", default="", help="check and output only trains running on these days, e.g. MO,FO")
     a = _local_out(ap, ap.parse_args(argv))
-    import re
-    if a.colour:                             # a preset name (as in the window) or RRGGBB
-        from cwn_compare.options import PRESET_COLOURS
-        a.colour = {k.lower(): v for k, v in PRESET_COLOURS.items()}.get(a.colour.strip().lower(), a.colour)
-    if a.colour and not re.fullmatch(r"#?[0-9A-Fa-f]{6}", a.colour):
-        ap.error(f"--colour must be a colour name ({', '.join(PRESET_COLOURS)}) or a hex colour such as FFFF00, "
-                 f"not '{a.colour}'")
+    a.colour = _colour(ap, a.colour)
     if a.acwn and a.highlight_only:
         ap.error("--acwn and --highlight-only cannot be used together (an ACWN has only the changed trains)")
+    if a.no_report and a.report_format:
+        ap.error("--report-format chooses how the change report is saved: leave it out with --no-report")
+    a.report_format = a.report_format or "xlsx"
     if a.original_folder:
         extra = [f for f, v in (("--name", a.name), ("--days", a.days)) if v]
         if extra:
@@ -143,7 +141,7 @@ def cli(argv):
     o.updated = a.updated
     o.output_type = "acwn" if a.acwn else "highlight" if a.highlight_only else "full"
     if a.colour:
-        o.colour = a.colour.lstrip("#")
+        o.colour = a.colour
     elif a.previous:
         o.colour = "92D050"
     o.output_name = a.name
@@ -176,7 +174,7 @@ def cli(argv):
 
         def done(n, total, orig, upd, res, err):
             print(f"[{n}/{total}] {os.path.basename(upd)}: "
-                  + (f"{plural(res['changes'], 'change')} -> {res['cwn']}" if res else f"ERROR {err}"))
+                  + (f"{plural(res['changes'], 'change')} -> {res['cwn']}" if res else f"ERROR: {err}"))
             if not res:
                 bad.append(upd)
         try:
@@ -221,8 +219,12 @@ def stationbook_cli(argv):
     a = _local_out(ap, ap.parse_args(argv))
     if a.other_operators is not None and not a.merge:
         ap.error("--other-operators chooses among the merged operators: give their files with --merge")
+    from rstools.days import DAY_CODES
     from rstools.stationbook import DAY_GROUPS, SINGLE_DAYS
-    sheets = [s.strip() for s in a.sheets.split(",") if s.strip()]
+    known = {k.casefold(): k for k in [*DAY_GROUPS, *SINGLE_DAYS]}       # any case; SuO as Su (rstools.days)
+    known.update({code.casefold(): next(k for k, v in SINGLE_DAYS.items() if v == (i,))
+                  for i, code in enumerate(DAY_CODES)})
+    sheets = [known.get(s.strip().casefold(), s.strip()) for s in a.sheets.split(",") if s.strip()]
     bad = [s for s in sheets if s not in DAY_GROUPS and s not in SINGLE_DAYS]
     if bad or not sheets:                    # refused before the XML is read, not left out silently
         ap.error(f"--sheets: {'unknown ' + ', '.join(bad) if bad else 'none given'} (use any of "
@@ -316,6 +318,19 @@ def reorder_cli(argv):
               + (apart_text(res.get("apart_timings", []), res.get("apart_diagrams", [])) if a.merge else ""))
 
 
+def _colour(ap, text: str, default: str = "") -> str:
+    """--colour as RRGGBB: a preset name as in the window (any case) or a hex colour, with or without '#'; `default`
+    when it is not given. Anything else is a usage error."""
+    from cwn_compare.options import PRESET_COLOURS
+    if not text:
+        return default
+    named = {k.lower(): v for k, v in PRESET_COLOURS.items()}
+    colour = named.get(text.strip().lower(), text.strip().lstrip("#"))
+    if not (len(colour) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in colour)):
+        ap.error(f"--colour: '{text}' is not a colour: use a name ({', '.join(PRESET_COLOURS)}) or RRGGBB")
+    return colour
+
+
 def _reorder_flags(a):
     """The --merge-* flags checked up front: each one that only refines another needs it, so a flag that would be
     ignored is an error instead. Raises ReorderError (reported by the caller); nothing here ends the process."""
@@ -351,7 +366,7 @@ def statspack_cli(argv):
     ap.add_argument("--no-summary", action="store_true", help="comparisons: leave out the summary of key figures")
     ap.add_argument("--changed-tabs-only", action="store_true", help="comparisons: only tabs with differences")
     ap.add_argument("--changed-rows-only", action="store_true", help="comparisons: only rows that changed")
-    ap.add_argument("--flag-miles", type=float, default=10.0,
+    ap.add_argument("--flag-miles", type=float, default=None,
                     help="comparisons: flag mileage increases over this many miles (0 = off, default 10)")
     ap.add_argument("--format", choices=["xlsx", "pdf", "docx"], default="xlsx",
                     help="save outputs as Excel (default), PDF or Word")
@@ -423,7 +438,7 @@ def statspack_cli(argv):
                                           ("--corridor-direction", a.corridor_direction != "both"),
                                           ("--no-summary", a.no_summary), ("--changed-tabs-only", a.changed_tabs_only),
                                           ("--changed-rows-only", a.changed_rows_only),
-                                          ("--flag-miles", a.flag_miles != 10.0)) if value]
+                                          ("--flag-miles", a.flag_miles is not None)) if value]
         if clash:
             ap.error(f"{', '.join(clash)} cannot be used with --timetable-summary")
         if not a.xml:
@@ -453,7 +468,8 @@ def statspack_cli(argv):
         ap.error("--month, --rail-period, --period-from and --period-to are used with --mileage-period")
     from rstools.statspack.compare import CompareOptions
     cmp = CompareOptions(summary=not a.no_summary, changed_tabs_only=a.changed_tabs_only,
-                         changed_rows_only=a.changed_rows_only, flag_miles=a.flag_miles or None)
+                         changed_rows_only=a.changed_rows_only,
+                         flag_miles=(10.0 if a.flag_miles is None else a.flag_miles) or None)
     if a.unit_period and not a.unit_reports:
         ap.error("--unit-period is used with --unit-reports")
     if a.possible and not a.unit_reports:
@@ -469,16 +485,21 @@ def statspack_cli(argv):
         ap.error("--per-day is used with --unit-reports or a capacity report")
     _statspack_combinations(ap, a, capacity)  # every mix of flags checked before any file is read
     from rstools.statspack.engine import (PackOptions, StatsPackError, compare_packs)
-    codes = {c.strip().upper(): i for i, c in enumerate(DAYS)}
     try:
         window = _capacity_window(a)          # checked before the (slow) timetable is read
         _capacity_names(a)
-        try:
-            days = sorted({codes[c.strip().upper()] for c in a.days.split(",") if c.strip()})
-        except KeyError as exc:
-            raise StatsPackError(f"--days: unknown day {exc}; use {','.join(DAYS)}")
+        from cwn_compare.days import parse_day_list
+        try:                                  # as the CWN command reads days: MO,TO / Mon Tue / SuO or Su
+            days = sorted(parse_day_list(a.days))
+        except ValueError as exc:
+            raise StatsPackError(f"--days: {str(exc)[:1].lower()}{str(exc)[1:]}")
+        if not days:
+            raise StatsPackError(f"--days needs at least one day, e.g. {','.join(DAYS)}")
     except StatsPackError as exc:
         ap.error(str(exc))
+    for path in (a.xml, a.old_xml):
+        if path and not os.path.isfile(path):          # said as the station book says it, not 'Choose the XML'
+            _fail(StatsPackError(f"The Attune XML could not be found:\n{path}\nCheck the path and choose it again."))
     try:
         from cwn_compare import __version__ as version
         if a.old_pack or a.new_pack:
@@ -576,18 +597,22 @@ def _statspack_combinations(ap, a, capacity: bool):
             ap.error("--old-pack / --new-pack compare two stats packs: leave out the capacity and unit report flags")
     comparing = bool(a.old_pack or a.new_pack or a.old_xml or a.old_trent)
     used = [f for f, v in (("--no-summary", a.no_summary), ("--changed-tabs-only", a.changed_tabs_only),
-                           ("--changed-rows-only", a.changed_rows_only)) if v]
+                           ("--changed-rows-only", a.changed_rows_only), ("--flag-miles", a.flag_miles is not None))
+            if v]
     if used and not comparing:
         ap.error(f"{', '.join(used)} used with a comparison (--old-xml / --old-trent or --old-pack / --new-pack)")
     if a.between:
         start, _sep, end = (part.strip() for part in a.between.partition("-"))
         if start and start == end:
             ap.error("--between: the two times are the same, so nothing can be in the window")
-    if a.flag_miles < 0:
+    if a.flag_miles is not None and a.flag_miles < 0:
         ap.error("--flag-miles must be 0 (off) or more")
     packs = bool(a.old_pack or a.new_pack)
-    from rstools.days import DAYS
-    every_day = {d.strip().upper() for d in a.days.split(",") if d.strip()} == {d.upper() for d in DAYS}
+    from cwn_compare.days import parse_day_list
+    try:
+        every_day = parse_day_list(a.days) == set(range(7))
+    except ValueError:
+        every_day = False                                # (refused by statspack_cli with the day it does not know)
     if a.output != "totals_days" and (packs or capacity or a.unit_reports or a.mileage_period):
         ap.error("--output chooses how a stats pack is saved: leave it out of capacity, unit and mileage-period "
                  "reports and stats pack comparisons")
@@ -932,10 +957,7 @@ def berthing_cli(argv):
                        if value]
         if chart_flags:
             ap.error(f"{', '.join(chart_flags)} cannot be used with --next-list (it makes a list, not a chart)")
-    named = {k.lower(): v for k, v in PRESET_COLOURS.items()}
-    colour = named.get(a.colour.lower(), a.colour.lstrip("#")) if a.colour else ""
-    if colour and not (len(colour) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in colour)):
-        ap.error(f"--colour: '{a.colour}' is not a colour: use a name ({', '.join(PRESET_COLOURS)}) or RRGGBB")
+    colour = _colour(ap, a.colour)
     if a.chart and not (a.original and a.updated):
         ap.error("--chart needs --original XML and --updated XML")
     from rstools.berthing import engine
@@ -982,10 +1004,7 @@ def cwn_split_cli(argv):
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))
-    named = {k.lower(): v for k, v in PRESET_COLOURS.items()}
-    colour = named.get(a.colour.lower(), a.colour.lstrip("#")) if a.colour else "FFFF00"
-    if not (len(colour) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in colour)):
-        ap.error(f"--colour: '{a.colour}' is not a colour: use a name ({', '.join(PRESET_COLOURS)}) or RRGGBB")
+    colour = _colour(ap, a.colour, "FFFF00")
     for path in [a.cwn, *a.xml]:
         if not os.path.isfile(path):
             ap.error(f"this file could not be found: {path}")

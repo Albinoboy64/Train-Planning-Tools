@@ -211,11 +211,6 @@ def difference(a: Block, b: Block, cols: Dict[str, int], rules: MergeRules) -> T
     return TIMINGS, "highlighting or change notes"
 
 
-def why_not_merged(a: Block, b: Block, cols: Dict[str, int], rules: MergeRules) -> str:
-    """Why two variants of a train stay apart on a tab: e.g. 'units: 2 rows vs 1' or 'platform: 13 vs 12'."""
-    return difference(a, b, cols, rules)[1]
-
-
 @dataclass
 class Varies:
     """A merged cell whose value differs by day: shown as the value for most days and a marker; clicking it

@@ -236,6 +236,26 @@ def test_damaged_meta_gives_a_plain_error(tmp_path, monkeypatch, damage):
                            mode="cumulative"))
 
 
+def test_damaged_comparison_data_and_odd_tabs_say_no_internal_names(monkeypatch):
+    """Messages name no exception or key ('baseline', KeyError): the details go to the error log instead."""
+    import openpyxl
+    from cwn_compare import engine, model
+    from cwn_compare.engine import RunError
+    from rstools import errorlog
+    with pytest.raises(RunError) as err:
+        engine.baseline_model({}, "x.xlsx")
+    assert "baseline" not in str(err.value) and "Compare the original and updated CWNs again" in str(err.value)
+    wb = openpyxl.Workbook()
+    wb.active.title = "Odd"
+
+    def boom(_ws):
+        raise KeyError("secret_key")
+    monkeypatch.setattr(model, "parse_sheet", boom)
+    warning = model.parse_workbook(wb).warnings[0]
+    assert warning.startswith("Tab 'Odd' could not be read and was skipped.") and "secret_key" not in warning
+    assert "secret_key" in errorlog.read()
+
+
 @pytest.mark.parametrize("stored", [[], {"possessions": [1, "x", None]}, {"possessions": "x"},
                                     {"possessions": [{"route": 5, "ends": 3, "periods": [1], "windows": [None]}]},
                                     {"possessions": [], "files": [1], "warnings": "x"}])
@@ -264,6 +284,51 @@ def test_rule_set_gzip_bomb_is_not_unpacked(tmp_path, small_limits):
     assert rules.load_set("Bomb") is None
     limits.reload()
     assert rules.load_set("Bomb") is not None                        # under the default limit it is read
+
+
+@pytest.mark.parametrize("named", ["abs", "up", "sub", "drive"])
+def test_rules_json_never_names_a_file_outside_the_rules_folder(tmp_path, named):
+    """A rules.json entry (hand-edited, or a data folder from someone else) that names a file anywhere else is
+    neither read nor removed: removing the rule set leaves that file alone."""
+    import gzip
+    import json
+    from rstools import rules
+    victim = tmp_path / "victim.json.gz"
+    with gzip.open(victim, "wt", encoding="utf-8") as fh:
+        json.dump({"possessions": []}, fh)
+    os.makedirs(rules._dir(), exist_ok=True)
+    rel = os.path.relpath(victim, rules._dir())
+    file = {"abs": str(victim), "up": rel, "sub": os.path.join("sub", "x.json.gz"),
+            "drive": os.path.splitdrive(str(victim))[0] + "victim.json.gz"}[named]
+    rules._save_index({"section4": [{"name": "X", "file": file, "added": "2027-01-01"}], "active_section4": "X"})
+    assert [s["name"] for s in rules.list_sets() if not s["built_in"]] == []
+    assert rules.load_set("X") is None
+    rules.remove_set("X")
+    assert victim.exists()
+    assert rules._load_index()["section4"] == []
+
+
+@pytest.mark.parametrize("index", [{"section4": "oops", "active_section4": "X"}, {"section4": [1, "x", None]},
+                                   {"section4": {"name": "X"}}, {"timetables_seen": [27, None, "DEC27"]},
+                                   {"timetables_seen": "DEC27"}, {"timetables_seen": 5}])
+def test_a_damaged_rules_index_does_not_crash(monkeypatch, index):
+    from datetime import date
+    from rstools import rules
+    from rstools.timetable import section4 as S4
+    rules._save_index(index)
+    assert rules.list_sets()[-1]["built_in"]
+    rules.use_set("X")
+    rules.remove_set("X")
+    rules._save_index(index)
+    assert rules.new_timetable_reminder("2028-05-21") is not None        # MAY28 not seen yet
+    assert rules._load_index()["timetables_seen"][-1] == "MAY28"
+    rules._save_index(index)
+    per = S4.Period("Periods A and B", date(2026, 12, 13), date(2027, 2, 14))
+    pos = S4.Possession("XX1 TEST", "A and B", "1.1", ("A", "B"), "WEEK END", [per],
+                        S4.parse_windows("0100 Sun to 0600 Sun"), "BLOCKED", "", "t")
+    monkeypatch.setattr(S4, "read_statement", lambda pdfs, log=None: S4.Statement([pos], list(pdfs)))
+    info = rules.add_section4_set("New", ["/x/KS.pdf"])
+    assert info["file"] == "New.json.gz" and rules.load_set("New") is not None
 
 
 def test_damaged_live_progress_file_is_ignored(tmp_path):

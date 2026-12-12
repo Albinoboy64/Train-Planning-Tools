@@ -235,7 +235,15 @@ def _read_sheet(ws, locations: Optional[Locations]) -> Optional[Sheet]:
             ended = True
         if name and sheet.blocks:
             names.setdefault(section, name)
-    for r in range(hdr + 1, ws.max_row + 1):
+    last = hdr
+    for r in _rows_with_cells(ws, hdr + 1):
+        if r > last + 1:                            # rows with no cells at all, read as empty rows are:
+            if counting:                            # inside the old counts they end the location,
+                end_section()
+            elif cur is not None:                   # otherwise they are empty rows of the current berth
+                offset += r - last - 1
+                cur.height = offset + 1
+        last = r
         a, b = _text(ws.cell(r, 1).value), _text(ws.cell(r, 2).value) if col0 > 2 else ""
         data = [ws.cell(r, col0 + i) for i in range(16)]
         if a.startswith(SECTION_HEAD + " \u2013 ") and not any(_text(c.value) for c in data):
@@ -419,6 +427,15 @@ def _capacity(text: str) -> bool:
     return bool(re.fullmatch(r"\d{1,2}(\s*(gx|\(\d+\)|/\d+))?", text.strip(), re.I))
 
 
+def _rows_with_cells(ws, first: int) -> List[int]:
+    """The rows from `first` on that hold any cell (a value or a format), in order: a chart with one stray value far
+    down is read in a moment, not row by row through a million empty ones (each ws.cell() call makes a cell)."""
+    cells = getattr(ws, "_cells", None)
+    if cells is None:                               # (a read-only sheet: every row)
+        return list(range(first, ws.max_row + 1))
+    return sorted({r for r, _c in cells if r >= first})
+
+
 def _is_label(a: str, b: str, known: dict) -> bool:
     """Whether column A starts a berth: a label in the berth list for this sheet, or (for a sheet not in the
     list) one that reads like a berth and not like a note."""
@@ -432,7 +449,13 @@ def _is_label(a: str, b: str, known: dict) -> bool:
 def _read_depot(ws, col0: int) -> DepotSheet:
     sheet = DepotSheet(ws.title.strip(), ws.sheet_state != "visible", _tab(ws), widths=_widths(ws))
     cur: Optional[DepotBlock] = None
-    for r in range(1, ws.max_row + 1):
+    last = 0
+    for r in _rows_with_cells(ws, 1):
+        if r > last + 1 and cur is not None:        # rows with no cells at all: empty rows of the current block
+            for _ in range(r - last - 1):
+                cur.rows += 1
+                cur.cells.append([None] * 16)
+        last = r
         a = _text(ws.cell(r, col0).value)
         if _DEPOT_TITLE.match(a) and not _text(ws.cell(r, col0 + 1).value):
             cur = DepotBlock(" ".join(a.split()))
