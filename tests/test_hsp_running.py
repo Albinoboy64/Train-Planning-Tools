@@ -137,9 +137,9 @@ def test_a_piece_hsp_times_out_on_is_split_and_the_smaller_size_kept():
 
 def test_the_report_counts_arrivals_time_lost_and_dwells():
     svcs = hsp.services("k", "BTN", "VIC", "0700", "0800", D1, D2, "WEEKDAY", opener=fake([]))
-    runs, missing = hsp.all_details("k", [r for s in svcs for r in s.rids], opener=fake([]))
-    assert missing == []
-    res = running.analyse(svcs, runs, "BTN", "VIC")
+    got = hsp.all_details("k", [r for s in svcs for r in s.rids], opener=fake([]))
+    assert got.missing == [] and got.unread == [] and got.ended == ""
+    res = running.analyse(svcs, got.runs, "BTN", "VIC")
     first, second = (dict(zip(running.TRAIN_HEADERS, r)) for r in res.by_train)
     assert (first["Booked departure"], first["Days run"], first["Arrivals recorded"], first["On time"],
             first["More than 5 min late"], first["Average min late"], first["Most min late"]) == \
@@ -171,8 +171,8 @@ def test_going_offline_part_way_ends_the_rest_at_once(monkeypatch):
         return inner(req, timeout)
     rids = ["202611020001"] + ["202611030001"] * 40
     began = time.monotonic()
-    with pytest.raises(hsp.HspError, match="could not be reached"):    # the cause, not the 'Stopped' it led to
-        hsp.all_details("k", rids, opener=opener)
+    got = hsp.all_details("k", rids, opener=opener)                     # (audit 4: the run read is kept)
+    assert "could not be reached" in got.ended                          # the cause, not the 'Stopped' it led to
     assert time.monotonic() - began < 3 and len(asked) < 40             # (all 40 would take 8 s and 200 asks)
     monkeypatch.setattr(hsp, "WAIT", (30.0,))
     stop = threading.Event()
@@ -211,7 +211,9 @@ def test_queries_are_checked_in_plain_words():
 def test_run_saves_the_report(monkeypatch):
     with tempfile.TemporaryDirectory() as d:
         monkeypatch.setenv("LOCALAPPDATA", d)
-        path, summary = running.run("k", "btn", "vic", "0700", "0800", D1, D2, "WEEKDAY", d, opener=fake([]))
+        path, summary, warning = running.run("k", "btn", "vic", "0700", "0800", D1, D2, "WEEKDAY", d,
+                                             opener=fake([]))
+        assert warning == ""
         assert os.path.basename(path) == "Running against the plan BTN-VIC 02-11-2026 to 03-11-2026.xlsx"
         assert summary.startswith("2 trains, 3 runs; most time lost")
         wb = openpyxl.load_workbook(path)
@@ -368,3 +370,99 @@ def test_answers_of_the_wrong_shape_are_passed_over():
     assert svc.rids == []
     run = hsp.details("k", "1", opener_for({}, {"serviceAttributesDetails": {"rid": "1", "locations": 5}}))
     assert run.calls == []
+
+
+# ------------------------------------------------------------------------------------------- audit 4 decisions
+def test_a_stretch_pairs_arrival_with_arrival_and_departure_with_departure():
+    """Booked to the arrival but actual to the departure put the dwell into Lost. With no actual arrival the run is
+    left out of that stretch; a call with no arrival at all (booked or recorded) is measured departure to
+    departure."""
+    def run(rid, ata, atd):
+        calls = [hsp.Call("AAA", "", "0800", "", "0800"), hsp.Call("BBB", "0810", "0812", ata, atd),
+                 hsp.Call("CCC", "", "0830", "", "0831"), hsp.Call("DDD", "0840", "", "0841", "")]
+        return hsp.Run(rid, D1, "SN", calls)
+    runs = [run("1", "0810", "0812"), run("2", "", "0812")]        # the second: only the departure recorded
+    res = running.analyse([hsp.Service("AAA", "DDD", "0800", "0840", "SN", ["1", "2"])], runs, "AAA", "DDD")
+    lost = {(r[1], r[3]): dict(zip(running.STRETCH_HEADERS, r)) for r in res.stretches}
+    first = lost[("AAA", "BBB")]
+    assert (first["Runs"], first["Booked (min)"], first["Actual (min)"], first["Lost (min)"]) == (1, 10.0, 10.0, 0.0)
+    middle = lost[("BBB", "CCC")]                                  # CCC has no arrival: departure to departure
+    assert (middle["Runs"], middle["Booked (min)"], middle["Actual (min)"]) == (2, 18.0, 19.0)
+    assert lost[("CCC", "DDD")]["Lost (min)"] == 0.0
+    assert running._ends(hsp.Call("X", "0810", "0812", "", "0813")) == (None, None)
+
+
+def test_a_date_range_without_the_chosen_days_is_explained_before_hsp_is_asked():
+    mon, fri = dt.date(2026, 11, 2), dt.date(2026, 11, 6)
+    assert hsp.check_query("BTN", "VIC", "0700", "1000", mon, fri, "SATURDAY") == \
+        "There is no Saturday between those dates."
+    assert hsp.check_query("BTN", "VIC", "0700", "1000", mon, fri, "SUNDAY") == \
+        "There is no Sunday between those dates."
+    sat, sun = dt.date(2026, 11, 7), dt.date(2026, 11, 8)
+    assert hsp.check_query("BTN", "VIC", "0700", "1000", sat, sun, "WEEKDAY") == \
+        "There is no weekday between those dates."
+    assert hsp.check_query("BTN", "VIC", "0700", "1000", mon, sat, "SATURDAY") == ""
+    assert hsp.check_query("BTN", "VIC", "0700", "1000", sun, sun, "SUNDAY") == ""
+    from rstools.timetable import choices
+    state = {**choices.defaults(), "mode": choices.RUNNING, "rn_from": "BTN", "rn_to": "VIC", "rn_t1": "0700",
+             "rn_t2": "1000", "rn_d1": "02/11/2026", "rn_d2": "06/11/2026", "rn_days": "SATURDAY"}
+    assert choices.check_running(state, True) == "There is no Saturday between those dates."
+    script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "TrainPlanningTools.py")
+    out = subprocess.run([sys.executable, script, "running", "--from", "BTN", "--to", "VIC", "--times", "0700-1000",
+                          "--dates", "2026-11-02:2026-11-06", "--days", "saturday"], capture_output=True, text=True)
+    assert out.returncode != 0 and "There is no Saturday between those dates." in out.stdout + out.stderr
+
+
+def lost_after_first(monkeypatch):
+    """HSP answering the first run's details, then lost (the network gone)."""
+    monkeypatch.setattr(hsp, "WAIT", (0.0,))
+    inner = fake([])
+
+    def opener(req, timeout=0):
+        if req.full_url.endswith("serviceDetails") and json.loads(req.data)["rid"] != "202611020001":
+            raise urllib.error.URLError("no network")
+        return inner(req, timeout)
+    return opener
+
+
+def test_runs_read_before_hsp_was_lost_are_kept_and_the_rest_counted_missing(monkeypatch):
+    monkeypatch.setattr(hsp, "WORKERS", 1)                    # (one at a time: the first run is read before the rest)
+    opener = lost_after_first(monkeypatch)
+    rids = ["202611020001", "202611030001", "202611020002", "202611030002"]
+    got = hsp.all_details("k", rids, opener=opener)
+    assert [r.rid for r in got.runs] == ["202611020001"] and got.missing == []
+    assert got.unread == rids[1:] and "could not be reached" in got.ended
+    with tempfile.TemporaryDirectory() as d:
+        monkeypatch.setenv("LOCALAPPDATA", d)
+        path, summary, warning = running.run("k", "BTN", "VIC", "0700", "0800", D1, D2, "WEEKDAY", d, opener=opener)
+        assert summary.startswith("2 trains, 1 run")
+        assert warning.startswith("The query to HSP ended part way, so 3 runs were not read; they count as no "
+                                  "arrival recorded. HSP could not be reached.")
+        wb = openpyxl.load_workbook(path)
+        notes = [str(r[0].value) for r in wb["Notes"].iter_rows() if r[0].value]
+        assert ("The query to HSP ended part way, so 3 runs were not read; they count as no arrival recorded. Run "
+                "the check again for complete figures.") in notes
+    stop = [False]
+
+    def stopping(req, timeout=0):
+        if json.loads(req.data)["rid"] != "202611020001":
+            stop[0] = True                                    # Stop pressed: nothing is kept
+        return opener(req, timeout)
+    with pytest.raises(hsp.HspError, match="Stopped"):
+        hsp.all_details("k", rids, opener=stopping, stop=lambda: stop[0])
+    with pytest.raises(hsp.HspError, match="could not be reached"):      # nothing read: as before
+        hsp.all_details("k", rids[1:], opener=opener)
+
+
+def test_the_command_line_says_when_the_query_ended_part_way(monkeypatch, tmp_path, capsys):
+    import TrainPlanningTools as cli
+    from rstools.livefeed import account
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(hsp, "WORKERS", 1)
+    monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
+    real, opener = running.run, lost_after_first(monkeypatch)
+    monkeypatch.setattr(running, "run", lambda *a, **k: real(*a, **k, opener=opener))
+    cli.running_cli(["--from", "BTN", "--to", "VIC", "--times", "0700-0800", "--dates", "2026-11-02:2026-11-03",
+                     "--out", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert "WARNING: The query to HSP ended part way, so 3 runs were not read" in out and "Saved:" in out

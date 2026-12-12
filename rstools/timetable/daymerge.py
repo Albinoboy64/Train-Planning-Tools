@@ -431,22 +431,21 @@ def default_stem(xml: str, vpt: str = "") -> str:
     return f"{base} - days that could merge"
 
 
-def run(xml: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log = lambda _m: None,
-        progress: Progress = lambda _f, _m: None) -> Result:
-    """Find the trains and diagrams that could be merged across days and save them as a workbook."""
+def read(xml: str = "", vpt: str = "") -> Found:
+    """find(), with a plan that cannot be read raised as DayMergeError in plain words."""
     import xml.etree.ElementTree as ET
-
-    from rstools import naming
-    from rstools.fsutil import output_folder, save_output, unique_stem
     if not xml and not vpt:
         raise DayMergeError("Choose the plan's Attune XML (and, for every detail of its trains, its VPT).")
-    progress(0.1, "Reading the XML..." if xml else "Reading the VPT...")
     try:
-        found = find(xml, vpt)
+        return find(xml, vpt)
     except ET.ParseError as exc:
         raise DayMergeError(f"'{os.path.basename(xml)}' could not be read as an Attune XML ({exc}).") from None
     except OSError as exc:
         raise DayMergeError(f"The plan could not be read ({exc}).") from None
+
+
+def place_names(found: Found) -> Dict[str, str]:
+    """TIPLOC -> name: the built-in list, then the XML's own names."""
     names: Dict[str, str] = {}
     try:
         from .base import load_tiplocs
@@ -454,11 +453,11 @@ def run(xml: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log = l
     except OSError:
         pass
     names.update(found.names)
-    progress(0.8, "Writing the workbook...")
-    folder = output_folder(out_dir)
-    stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(xml, vpt)))
-    out = os.path.join(folder, stem + ".xlsx")
-    save_output(lambda: write(found, out, names), out, DayMergeError)
+    return names
+
+
+def summary_of(found: Found, xml: str, vpt: str) -> str:
+    """The check's result in a few sentences (the window, the command line and Live View)."""
     ntv = sum(len(g.versions) for g in found.trains)
     ndv = sum(len(g.versions) for g in found.diagrams)
     parts = " and ".join(([f"{plural(len(found.trains), 'train')} ({plural(ntv, 'version')})"] if found.trains else [])
@@ -476,5 +475,23 @@ def run(xml: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log = l
         summary += " Without the VPT, trains are compared by times, platforms, stops and formation only."
     elif not xml:
         summary += " Without the XML, formations are not compared."
+    return summary
+
+
+def run(xml: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log = lambda _m: None,
+        progress: Progress = lambda _f, _m: None) -> Result:
+    """Find the trains and diagrams that could be merged across days and save them as a workbook."""
+    from rstools import naming
+    from rstools.fsutil import output_folder, save_output, unique_stem
+    if not xml and not vpt:
+        raise DayMergeError("Choose the plan's Attune XML (and, for every detail of its trains, its VPT).")
+    progress(0.1, "Reading the XML..." if xml else "Reading the VPT...")
+    found = read(xml, vpt)
+    names = place_names(found)
+    progress(0.8, "Writing the workbook...")
+    folder = output_folder(out_dir)
+    stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(xml, vpt)))
+    out = os.path.join(folder, stem + ".xlsx")
+    save_output(lambda: write(found, out, names), out, DayMergeError)
     log(f"Saved: {out}")
-    return Result(out, summary, found)
+    return Result(out, summary_of(found, xml, vpt), found)

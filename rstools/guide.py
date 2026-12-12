@@ -1248,7 +1248,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• The workbook: Trains and Diagrams list what could be merged, with the days now and the merged '
              'days (SX for Monday to Friday, MSX, FSX, SuX, else the days themselves). Nearly the same lists the '
              'pairs that differ in one thing only, and diagrams whose trains differ, with what differs, for you to '
-             'look at. Command line:'),
+             'look at.'),
+            ('• Live View has the same check (Check which day-only trains and diagrams could be merged, under '
+             'Timing Tools in its Task list), with each train, diagram and nearly-the-same pair as an item. Command '
+             'line:'),
             (' TrainPlanningTools.exe day-merge --xml "May 27 SNGX.xml" --vpt "May 27 SNGX.vpt" --out '
              '"C:\\Planning"'),
         ]),
@@ -1280,7 +1283,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'calls between the two stations, each with its reason in words (832 is a fault with the signalling '
              'system).'),
             ('• Notes lists what was asked, any runs (a train on one day) HSP gave no details for, and where the '
-             'data comes from. The '
+             'data comes from. If HSP is lost part way (the network drops, say), the runs read by then are kept '
+             'and the rest count as no arrival recorded; Notes and the message after the run say how many. The '
              'data may be shared, but not resold as it is. Command line:'),
             (' TrainPlanningTools.exe running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 '
              '--days weekday --operators GX,SN --out "C:\\Planning"'),
@@ -1511,7 +1515,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'screen).'),
             ('The Live View uses exactly the same reading and matching as the other tools, so it always agrees '
              'with their reports. Every comparison task of the other tools has a Live View task, except Compare'
-             ' two folders of CWNs (batch): compare a pair of its CWNs here. For CWNs it has the same day '
+             ' two folders of CWNs (batch): compare a pair of its CWNs here, and Check running against the plan, '
+             'which asks HSP for typed stations and dates rather than comparing files. For CWNs it has the same day '
              "tickboxes as Stock Tools, and follows Stock Tools' Ignore differences only in spacing or "
              'punctuation tick. It never changes the '
              'files it compares: what it saves is your ticks (kept automatically in the settings folder), progress'

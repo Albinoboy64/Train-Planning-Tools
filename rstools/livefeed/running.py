@@ -105,6 +105,15 @@ def _part(run: Run, frm: str, to: str) -> List[Call]:
     return run.calls[a:b + 1] if b > a else []
 
 
+def _ends(c: Call) -> Tuple[Optional[int], Optional[int]]:
+    """Where a stretch ends at a call, booked and actual, like with like so both cover the same span: the arrivals,
+    or the departures when the call has no arrival at all (neither booked nor recorded). (None, None) when only one
+    arrival is known: an actual departure would add the dwell to the actual time."""
+    if c.pta or c.ata:
+        return (_mins(c.pta), _mins(c.ata)) if c.pta and c.ata else (None, None)
+    return _mins(c.ptd), _mins(c.atd)
+
+
 @dataclass
 class Result:
     by_train: List[list]
@@ -141,7 +150,7 @@ def analyse(svcs: Sequence[Service], runs: Sequence[Run], frm: str, to: str,
                     reasons[c.reason] += 1
             for a, b in itertools.pairwise(part):
                 dep_b, dep_a = _mins(a.ptd), _mins(a.atd)
-                arr_b, arr_a = _mins(b.pta or b.ptd), _mins(b.ata or b.atd)
+                arr_b, arr_a = _ends(b)
                 if None in (dep_b, dep_a, arr_b, arr_a):
                     continue
                 booked = _after(dep_b, arr_b)
@@ -186,7 +195,7 @@ def default_stem(frm: str, to: str, d1: _dt.date, d2: _dt.date) -> str:
     return f"Running against the plan {frm}-{to} {d1:%d-%m-%Y} to {d2:%d-%m-%Y}"
 
 
-def write(path: str, res: Result, query: dict, missing: Sequence[str] = ()) -> str:
+def write(path: str, res: Result, query: dict, missing: Sequence[str] = (), unread: int = 0) -> str:
     """The report as Excel (the path's ending .xlsx), written safely; the path."""
     from rstools.docexport import Section
     from rstools.fsutil import clean_cell
@@ -212,6 +221,8 @@ def write(path: str, res: Result, query: dict, missing: Sequence[str] = ()) -> s
     if missing:
         notes.append([f"HSP gave no details for {plural(len(missing), 'run')} (e.g. "
                       f"{', '.join(list(missing)[:5])}); they count as no arrival recorded."])
+    if unread:
+        notes.append([cut_short(unread) + " Run the check again for complete figures."])
     secs.append(Section("Notes", ["Note"], notes))
     wb = new_workbook()
     widths = {"Running by Train": [10, 20, 10, 20, 20, 20, 9], "Time Lost Between Stations": [22, 9, 22, 9],
@@ -244,8 +255,9 @@ def station_names() -> Callable[[str], str]:
 def run(key: str, frm: str, to: str, from_time: str, to_time: str, from_date: _dt.date, to_date: _dt.date,
         days: str, out_dir: str, name: str = "", tocs: Sequence[str] = (),
         progress: Callable[[float, str], None] = lambda f, m: None, log: Callable[[str], None] = lambda m: None,
-        stop: Callable[[], bool] = lambda: False, opener=None) -> Tuple[str, str]:
-    """Ask HSP and save the report: (path, summary). HspError in plain words."""
+        stop: Callable[[], bool] = lambda: False, opener=None) -> Tuple[str, str, str]:
+    """Ask HSP and save the report: (path, summary, warning). The warning is '' unless the query ended part way (the
+    runs read by then are reported). HspError in plain words."""
     import os
 
     from rstools.fsutil import output_folder, unique_stem
@@ -264,20 +276,27 @@ def run(key: str, frm: str, to: str, from_time: str, to_time: str, from_date: _d
         raise hsp.HspError(f"HSP has no trains from {frm} to {to} at those times and dates. Check the stations "
                            "(three-letter codes), times and dates.")
     log(f"HSP: {plural(len(svcs), 'train')}, {plural(len(rids), 'run')}.")
-    runs, missing = hsp.all_details(key, rids, lambda n, of: progress(0.2 + 0.7 * n / of,
-                                                                      f"Reading run {n:,} of {of:,}..."),
-                                    opener, stop)
+    got = hsp.all_details(key, rids, lambda n, of: progress(0.2 + 0.7 * n / of, f"Reading run {n:,} of {of:,}..."),
+                          opener, stop)
     names = station_names()
-    res = analyse(svcs, runs, frm, to, names)
+    res = analyse(svcs, got.runs, frm, to, names)
     folder = output_folder(out_dir)
     os.makedirs(folder, exist_ok=True)
     stem = unique_stem(folder, name or default_stem(frm, to, from_date, to_date), (".xlsx",))
     path = os.path.join(folder, stem + ".xlsx")
     progress(0.95, "Saving...")
     write(path, res, {"from_name": names(frm), "to_name": names(to), "from_time": from_time, "to_time": to_time,
-                      "from_date": from_date, "to_date": to_date, "days": days, "tocs": list(tocs)}, missing)
+                      "from_date": from_date, "to_date": to_date, "days": days, "tocs": list(tocs)}, got.missing,
+          len(got.unread))
     worst = max(res.stretches, key=lambda r: r[7], default=None)
     summary = f"{plural(res.trains, 'train')}, {plural(res.runs, 'run')}"
     if worst is not None and worst[7] > 0:
         summary += f"; most time lost {worst[0]} to {worst[2]}, {worst[7]:.1f} min on average"
-    return path, summary + "."
+    warning = f"{cut_short(len(got.unread))} {got.ended}" if got.unread else ""
+    return path, summary + ".", warning
+
+
+def cut_short(unread: int) -> str:
+    """The note for a query that ended part way, with this many runs not read."""
+    return (f"The query to HSP ended part way, so {plural(unread, 'run')} {'was' if unread == 1 else 'were'} not "
+            "read; they count as no arrival recorded.")

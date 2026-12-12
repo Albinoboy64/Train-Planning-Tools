@@ -318,3 +318,31 @@ def test_the_running_check_asks_for_the_key_then_runs_with_a_made_up_hsp(tab, qt
     monkeypatch.setattr(running, "run", lambda *a, **k: real(*a, **k, opener=tr.fake([])))
     _run(tab, qtbot)
     assert os.path.basename(tab.outputs[0]).startswith("Running against the plan BTN-VIC")
+    shown = tab.action_bar.result.text.text()
+    assert "ended part way" not in shown and "WARNING" not in tab.log.toPlainText()
+
+
+def test_the_running_check_explains_an_empty_day_choice_and_a_query_cut_short(tab, qtbot, monkeypatch, tmp_path):
+    """Audit 4: a weekday range with Saturdays chosen says so before HSP is asked; a query HSP is lost from part
+    way keeps the runs read and says how many were not."""
+    import test_hsp_running as tr
+    from rstools.livefeed import account, hsp, running
+    monkeypatch.setattr(hsp, "WORKERS", 1)                    # (one at a time: the first run is read before the rest)
+    tab.set_mode(choices.RUNNING)
+    for key, text in (("rn_from", "BTN"), ("rn_to", "VIC"), ("rn_t1", "0700"), ("rn_t2", "0800"),
+                      ("rn_d1", "02/11/2026"), ("rn_d2", "03/11/2026"), ("rn_tocs", "")):
+        tab.rn_boxes[key].setText(text)
+    tab.out_dir.setText(str(tmp_path))
+    monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
+    asked = []
+    real = running.run
+    monkeypatch.setattr(running, "run", lambda *a, **k: asked.append(a) or real(*a, **k,
+                                                                                 opener=tr.lost_after_first(monkeypatch)))
+    tab.rn_days.setCurrentIndex(tab.rn_days.findData("SATURDAY"))
+    tab.run()
+    assert tab.said[-1] == "There is no Saturday between those dates." and not tab.running and not asked
+    tab.rn_days.setCurrentIndex(tab.rn_days.findData("WEEKDAY"))
+    _run(tab, qtbot)
+    shown = tab.action_bar.result.text.text()
+    assert "The query to HSP ended part way, so 3 runs were not read" in shown
+    assert "WARNING: The query to HSP ended part way" in tab.log.toPlainText()

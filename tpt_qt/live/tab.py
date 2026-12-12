@@ -466,6 +466,8 @@ class LiveTab(QWidget):
                 s4 = timing.s4_boxes
                 return {"xa": s4["xml"].text(), "a": s4["pdf"].text(), "xb": s4["vpt"].text(),
                         "tb": s4["others"].text()}
+            if mode == "daymerge":
+                return {"xa": timing.dm_boxes["xml"].text(), "xb": timing.dm_boxes["vpt"].text()}
             if mode == timing.mode():
                 return {"a": timing.cmp_boxes["a"].text(), "b": timing.cmp_boxes["b"].text()}
         except (AttributeError, KeyError):

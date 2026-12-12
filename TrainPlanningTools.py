@@ -1248,11 +1248,13 @@ def running_cli(argv):
         _fail(hsp.HspError("Add your Rail Data Marketplace key for HSP in Settings > Live data (in the window), "
                            "then run this again."))
     try:
-        path, summary = running.run(key, a.frm, a.to, times.group(1), times.group(2), first, last, days, a.out,
-                                    a.name, tocs, log=print)
+        path, summary, warning = running.run(key, a.frm, a.to, times.group(1), times.group(2), first, last, days,
+                                             a.out, a.name, tocs, log=print)
     except hsp.HspError as exc:
         _fail(exc)
     print(summary)
+    if warning:
+        print("WARNING:", warning)
     print("Saved:", path)
 
 

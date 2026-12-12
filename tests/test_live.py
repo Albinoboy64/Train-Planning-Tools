@@ -345,6 +345,7 @@ def test_live_progress_confirmations(tmp_path, monkeypatch):
     kept, changed = P.reconcile(confirmed, [a, b2])
     assert kept == {"k1": confirmed["k1"]} and changed == {"k2"}
     assert P.comparison_id("cwn", files) != P.comparison_id("prints", files)
+    assert os.path.dirname(path) == P.autosave_folder()
     bad = tmp_path / "bad.json"
     bad.write_text("{}")
     try:
@@ -358,6 +359,36 @@ def test_live_progress_confirmations(tmp_path, monkeypatch):
     import openpyxl
     ws = openpyxl.load_workbook(out)["Trains Listed"]
     assert [ws.cell(r, 6).value for r in (2, 3)] == ["Yes", None]
+
+
+def test_progress_files_unused_for_a_year_are_removed_but_never_the_open_one(tmp_path, monkeypatch):
+    """Live View's progress saved automatically (one file per comparison ever opened) is pruned: a file not saved
+    or opened for a year goes, the comparison being opened never does, and opening one counts as using it."""
+    import time
+
+    from rstools.live import progress as P
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    year_ago = time.time() - (P.KEEP_DAYS + 1) * 86400
+    files = {"a": [str(tmp_path / "x.xlsx")], "b": [str(tmp_path / "y.xlsx")]}
+    other = {"a": [str(tmp_path / "old.xlsx")], "b": [str(tmp_path / "y.xlsx")]}
+    recent = {"a": [str(tmp_path / "new.xlsx")], "b": [str(tmp_path / "y.xlsx")]}
+    mine, old, new = P.autosave_path("cwn", files), P.autosave_path("cwn", other), P.autosave_path("cwn", recent)
+    for path, which in ((mine, files), (old, other), (new, recent)):
+        assert P.save(path, "cwn", which, {"k1": "v2:x"})
+    for path in (mine, old):
+        os.utime(path, (year_ago, year_ago))
+    notes = os.path.join(P.autosave_folder(), "notes.txt")                 # (not a progress file: left alone)
+    with open(notes, "w") as fh:
+        fh.write("x")
+    os.utime(notes, (year_ago, year_ago))
+    back = P.load_auto("cwn", files)                                        # (opening this comparison...)
+    assert back is not None and back["confirmed"] == {"k1": "v2:x"}         # (...keeps its file, though a year old,
+    assert os.path.exists(mine) and os.path.getmtime(mine) > year_ago + 86400   # and counts as using it)
+    assert not os.path.exists(old) and os.path.exists(new) and os.path.exists(notes)
+    os.utime(mine, (year_ago, year_ago))
+    assert P.prune(keep=mine) == 0 and os.path.exists(mine)                 # (the open comparison is never removed)
+    assert P.prune() == 1 and not os.path.exists(mine)
+    assert P.prune(folder=str(tmp_path / "missing")) == 0
 
 
 def test_live_cwn_ignores_spacing_like_the_report(tmp_path):
@@ -675,3 +706,33 @@ def test_live_tpr_check_shows_the_checks_notes(monkeypatch):
     got = adapters.tpr_check("p.xml", ["t.pdf"], lambda _m: None)
     assert got.warnings[0] == "Read 1 PDF." and "not checked." in got.warnings[1]
     assert not any("Not checked" in w for w in got.warnings)
+
+
+def test_the_day_merge_check_is_in_live_view_as_on_timing_tools(tmp_path):
+    """Audit 4 (Live View parity): the day merge check runs on the same engine as Timing Tools, one item for each
+    train or diagram that could be merged and each pair nearly the same; either file will do, but not neither."""
+    import test_daymerge as td
+    from rstools.live import choices
+    from rstools.live.adapters import MODE_GROUPS, compute
+    from rstools.timetable import daymerge as dm
+    from rstools.timetable.choices import TASK_GROUPS
+    live = dict(t for _g, group in MODE_GROUPS for t in group)
+    tab = dict(t for _g, group in TASK_GROUPS for t in group)
+    assert live["daymerge"] == tab["daymerge"]                            # the same task name on both
+    xml, vpt = td.write_xml(tmp_path / "p.xml"), td.write_vpt(tmp_path / "p.vpt")
+    files, problem = choices.files_for_run("daymerge", {"xa": xml, "xb": ""})
+    assert problem == "" and files == {"xa": [xml]}
+    assert choices.files_for_run("daymerge", {"xa": "", "xb": ""}) == ({}, "Choose the Attune XML.")
+    assert not choices.layout("daymerge").paired
+    res = compute("daymerge", files)
+    found = dm.find(xml)
+    by = {(i.group, i.label): i for i in res.items}
+    assert by[("Trains", "1A01XX (L)")].status == "Could merge into TWThO"
+    assert by[("Trains", "1A01XX (L)")].state == "changed"
+    assert {k[1] for k in by if k[0] == "Diagrams"} == {"XX1 (377/4)", "XX4 (377/4)"}
+    assert len([i for i in res.items if i.group == "Nearly the same"]) == len(found.near) + len(found.blocked)
+    assert by[("Nearly the same", "1A02XX (train)")].status == "Differs only in platforms"
+    assert by[("Nearly the same", "XX3 (diagram)")].status.startswith("Nearly the same: its trains differ")
+    assert res.warnings == [dm.summary_of(found, xml, "")]
+    both = compute("daymerge", {"xa": [xml], "xb": [vpt]})
+    assert [i.status for i in both.items if i.group == "Trains"] == ["Could merge into TWO"]

@@ -96,6 +96,8 @@ def files_for_run(mode: str, boxes: Dict[str, str]) -> Tuple[Dict[str, List[str]
             if not p.lower().endswith(exts):
                 return {}, f"The {what} should be a {' / '.join(exts)} file:\n{p}"
         out[key] = paths
+    if not out:                                         # (every box optional, but one is needed: the day merge)
+        return {}, f"Choose the {file_label(FILES[mode][0][1])}."
     problem = same_file_problem(out)
     return ({}, problem) if problem else (out, "")
 

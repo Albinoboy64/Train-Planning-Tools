@@ -366,3 +366,22 @@ def test_audit4_the_route_panes_real_time_ticks_only_while_the_train_moves_and_i
     assert pane.live_timer.isActive()
     pane.live.setChecked(False)
     assert not pane.live_timer.isActive()
+
+
+def test_the_day_merge_check_takes_timing_tools_files_and_lists_what_could_merge(tab, qtbot, tmp_path):
+    """Audit 4 (Live View parity): the day merge task picks up the files last chosen for it on Timing Tools and
+    lists the same items as adapters.compute."""
+    import test_daymerge as td
+    from rstools.live.adapters import compute
+    xml, vpt = td.write_xml(tmp_path / "p.xml"), td.write_vpt(tmp_path / "p.vpt")
+    timing = tab.window_.page("timing")
+    timing.dm_boxes["xml"].set_text(xml)
+    timing.dm_boxes["vpt"].set_text(vpt)
+    tab.set_mode("daymerge")
+    assert tab.boxes["xa"].text() == xml and tab.boxes["xb"].text() == vpt
+    assert not tab.ignore.isVisibleTo(tab) and not tab.check.isVisibleTo(tab)
+    tab.run()
+    qtbot.waitUntil(lambda: not tab.running, timeout=60000)
+    assert tab.result is not None, tab.said
+    want = compute("daymerge", {"xa": [xml], "xb": [vpt]})
+    assert [(i.key, i.status) for i in tab.result.items] == [(i.key, i.status) for i in want.items]

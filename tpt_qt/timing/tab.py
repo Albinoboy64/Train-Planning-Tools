@@ -631,11 +631,12 @@ class TimingTab(QWidget):
                 from rstools.livefeed.hsp import HspError
                 from rstools.livefeed.running import run as run_running
                 try:
-                    path, summary = run_running(key, query["frm"], query["to"], query["t1"], query["t2"],
-                                                query["d1"], query["d2"], query["days"], out_dir, name,
-                                                query["tocs"], progress=lambda f, m: q.put(("prog", f, m)),
-                                                log=lambda m: q.put(("log", m, None)), stop=lambda: q.stopping)
-                    q.put(("rndone", path, summary))
+                    path, summary, warning = run_running(key, query["frm"], query["to"], query["t1"], query["t2"],
+                                                         query["d1"], query["d2"], query["days"], out_dir, name,
+                                                         query["tocs"], progress=lambda f, m: q.put(("prog", f, m)),
+                                                         log=lambda m: q.put(("log", m, None)),
+                                                         stop=lambda: q.stopping)
+                    q.put(("rndone", path, summary, warning))
                 except HspError as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
@@ -799,11 +800,13 @@ class TimingTab(QWidget):
         self.log_line(summary, "ok")              # (the run's own log already said where it saved)
         self._finished([path], summary, "Days to merge check finished")
 
-    def _rn_done(self, path: str, summary: str) -> None:
+    def _rn_done(self, path: str, summary: str, warning: str = "") -> None:
         self._finish("done")
         self.log_line(summary, "ok")
+        if warning:
+            self.log_line("WARNING: " + warning, "warn")
         self.log_line("Saved: " + path)
-        self._finished([path], summary, "Running check finished")
+        self._finished([path], summary, "Running check finished", f"\n\n{warning}" if warning else "")
 
     def _stopped(self, saved: Sequence[str] = ()) -> None:
         self._finish("stopped")

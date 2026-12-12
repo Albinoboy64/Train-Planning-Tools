@@ -26,6 +26,8 @@ from rstools import limits
 
 BASE = "https://api1.raildata.org.uk/1010-historical-service-performance-_hsp_1_1/"
 DAY_TYPES = {"WEEKDAY": "Weekdays", "SATURDAY": "Saturdays", "SUNDAY": "Sundays"}
+DAY_NAMES = {"WEEKDAY": "weekday", "SATURDAY": "Saturday", "SUNDAY": "Sunday"}            # one of them, in a sentence
+WEEKDAYS = {"WEEKDAY": range(5), "SATURDAY": (5,), "SUNDAY": (6,)}                       # (Monday is 0)
 SOURCE = "Historical Service Performance (HSP), Rail Data Marketplace, from Darwin"
 CHUNK_DAYS = 7                      # dates in one serviceMetrics call, at first
 CHUNK_MINUTES = 60                  # minutes of departures in one call, at first (a busy hour, a week: ~25 s)
@@ -103,6 +105,8 @@ def check_query(frm: str, to: str, t1: str, t2: str, d1: _dt.date, d2: _dt.date,
         return f"Choose at most {limits.get('HSP_MAX_DAYS'):,} days."
     if days not in DAY_TYPES:
         return "Choose weekdays, Saturdays or Sundays."
+    if not any((d1 + _dt.timedelta(days=n)).weekday() in WEEKDAYS[days] for n in range(min(7, (d2 - d1).days + 1))):
+        return f"There is no {DAY_NAMES[days]} between those dates."      # (HSP would be asked for nothing)
     return ""
 
 
@@ -294,12 +298,21 @@ def details(key: str, rid: str, opener: Optional[Callable] = None, stop: Callabl
     return Run(str(attrs.get("rid", rid)), date, str(attrs.get("toc_code", "")), calls)
 
 
+@dataclass
+class Details:
+    """What all_details read: the runs, the RIDs HSP gave nothing for, and, when the query ended part way, the RIDs
+    not read and why it ended (in words)."""
+    runs: List[Run]
+    missing: List[str]
+    unread: List[str] = field(default_factory=list)
+    ended: str = ""
+
+
 def all_details(key: str, rids: Sequence[str], progress: Callable[[int, int], None] = lambda n, of: None,
-                opener: Optional[Callable] = None, stop: Callable[[], bool] = lambda: False
-                ) -> Tuple[List[Run], List[str]]:
-    """Each RID's details, a few at a time: (runs, RIDs HSP gave nothing for). A failure every call would meet
-    (_GiveUp) ends the rest at once, so going offline part way does not leave every RID still queued to wait out its
-    own tries."""
+                opener: Optional[Callable] = None, stop: Callable[[], bool] = lambda: False) -> Details:
+    """Each RID's details, a few at a time. A failure every call would meet (_GiveUp) ends the rest at once, so going
+    offline part way does not leave every RID still queued to wait out its own tries; the runs read by then are
+    kept, and the rest are unread. Stop, or a failure before any run was read, raises instead."""
     import threading
     from concurrent.futures import ThreadPoolExecutor
     runs: List[Run] = []
@@ -321,17 +334,33 @@ def all_details(key: str, rids: Sequence[str], progress: Callable[[int, int], No
         except HspError:
             return None
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        futures = [pool.submit(one, rid) for rid in rids]
+        i = 0
         try:
-            for i, (rid, run) in enumerate(zip(rids, pool.map(one, rids), strict=True), 1):
+            for i, fut in enumerate(futures):
+                run = fut.result()
                 if run is None:
-                    missing.append(rid)
+                    missing.append(rids[i])
                 else:
                     runs.append(run)
-                progress(i, len(rids))
+                progress(i + 1, len(rids))
         except BaseException as exc:
             halt.set()
             pool.shutdown(wait=True, cancel_futures=True)
-            if isinstance(exc, _GiveUp) and first and first[0] is not exc:
-                raise first[0] from None
+            cause = first[0] if isinstance(exc, _GiveUp) and first else exc
+            unread: List[str] = []
+            if isinstance(cause, _GiveUp) and not stop():
+                for rid, fut in zip(rids[i:], futures[i:]):           # (all done or cancelled now)
+                    got = None if fut.cancelled() or fut.exception() is not None else fut.result()
+                    if got is not None:
+                        runs.append(got)                      # (read alongside, before the query ended)
+                    elif fut.cancelled() or fut.exception() is not None:
+                        unread.append(rid)
+                    else:
+                        missing.append(rid)
+                if runs:
+                    return Details(runs, missing, unread, str(cause))
+            if cause is not exc:
+                raise cause from None
             raise
-    return runs, missing
+    return Details(runs, missing)

@@ -69,13 +69,15 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
               ("ta", "Original TRENT VL29 prints:", (".docx",), True),
               ("xb", "Updated Attune XML (optional):", (".xml",), False),
               ("tb", "Updated TRENT VL29 prints:", (".docx",), True)],
+    "daymerge": [("xa", "Attune XML:", (".xml",), False), ("xb", "VPT of the same plan (optional):", (".vpt",), False)],
 }
 DROP_EXTS = {("s4check", "tb"): (".vpt",)}   # ...where a dropped PDF belongs in another box (the Section 4 PDFs)
 OPTIONAL = {("s4check", "a"), ("s4check", "xb"), ("s4check", "tb"),          # boxes that may be left blank
-            ("units", "xa"), ("units", "xb"), ("berth_round", "tb")}
+            ("units", "xa"), ("units", "xb"), ("berth_round", "tb"),
+            ("daymerge", "xa"), ("daymerge", "xb")}     # (day merge: either, but not neither: choices.files_for_run)
 PASSENGER_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "prints")  # "passenger times only"
 CHECK_MODES = ("timetables", "print_tt", "list_tt", "prints")      # where header / timing differences can be switched
-UNPAIRED_MODES = ("associations", "s4check", "tprcheck")      # a check of one set of files: nothing is paired
+UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "daymerge")     # a check of one set of files: not paired
 FILTERS = {"Differences only": DIFF_STATES, "All": None,                      # then by result, then by progress, A-Z
            "Added": (ADDED,), "Changed": (CHANGED,), "Issues": (ISSUE,), "Paired (check by eye)": (PAIRED,),
            "Removed / missing": (REMOVED,), "Unchanged": (SAME,),

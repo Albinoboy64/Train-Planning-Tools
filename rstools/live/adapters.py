@@ -32,7 +32,8 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("s4docs", "Compare two sets of Section 4 documents"),
                       ("tprs", "Compare two sets of Timetable Planning Rules"),
                       ("tprcheck", "Check an Attune XML against the Timetable Planning Rules"),
-                      ("associations", "Check associations and RSIDs against the tracker")]),
+                      ("associations", "Check associations and RSIDs against the tracker"),
+                      ("daymerge", "Check which day-only trains and diagrams could be merged")]),
 ]
 Log = Callable[[str], None]
 
@@ -73,6 +74,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
                           " ; ".join(files["tb"]), log, pack)
     if mode == "tprcheck":
         return tpr_check(files["xa"][0], files["a"], log)
+    if mode == "daymerge":
+        return day_merge((files.get("xa") or [""])[0], (files.get("xb") or [""])[0], log)
     from rstools.timetable.engine import compare_files
     cmp = compare_files(mode, files["a"], files["b"], log=log, passenger_only=passenger_only)
     if mode == "prints":
@@ -106,6 +109,55 @@ def tpr_check(xml: str, pdfs: Sequence[str], log: Log) -> LiveResult:
     said = [n.replace(" (see 'Not checked').", ".") for n in notes(res)]     # (the report's sheet: not listed here)
     return LiveResult(title, ["Rule", "Days", "Where", "At", "Needs (min)", "Given (min)", "Train ahead / rule"], items,
                       said)
+
+
+def day_merge(xml: str, vpt: str, log: Log) -> LiveResult:
+    """The day merge check (the same as Timing Tools'): each train or diagram that could be merged across days is
+    one item, then each pair nearly the same, with what differs."""
+    from rstools.timetable import daymerge as dm
+    log(f"Reading {os.path.basename(xml or vpt)}")
+    found = dm.read(xml, vpt)
+    names = dm.place_names(found)
+
+    def place(code: str) -> str:
+        return names.get(code, code)
+    items: List[LiveItem] = []
+    for g in sorted(found.trains, key=lambda g: (g.versions[0].name, sorted(g.days))):
+        v = g.versions[0]
+        rows = [LiveRow(["Plan", v.plan, ""], SAME), LiveRow(["From", place(v.origin), ""], SAME),
+                LiveRow(["To", place(v.dest), ""], SAME), LiveRow(["Departs", dm._hhmm(v.time), ""], SAME),
+                LiveRow(["Days", dm._list(g.versions), dm.days_text(g.days)], CHANGED),
+                LiveRow(["Versions", str(len(g.versions)), "1"], CHANGED),
+                LiveRow(["Formation", dm._formation(g), ""], SAME)]
+        items.append(LiveItem(f"Train|{v.name}|{v.plan}|{sorted(g.days)}", "Trains", f"{v.name} ({v.plan})", CHANGED,
+                              f"Could merge into {dm.days_text(g.days)}", rows, [], len(items),
+                              where=tuple(t for t in (v.origin, v.dest) if t)))
+    for g in sorted(found.diagrams, key=lambda g: (g.versions[0].name, sorted(g.days))):
+        v = g.versions[0]
+        rows = [LiveRow(["Fleet", v.fleet, ""], SAME), LiveRow(["Plan", v.plan, ""], SAME),
+                LiveRow(["Days", dm._list(g.versions), dm.days_text(g.days)], CHANGED),
+                LiveRow(["Versions", str(len(g.versions)), "1"], CHANGED),
+                LiveRow(["Trains worked", str(v.moves), ""], SAME),
+                LiveRow(["First train", f"{v.trains[0]} {dm._hhmm(v.time)}" if v.trains else "", ""], SAME),
+                LiveRow(["Last train", v.trains[-1] if v.trains else "", ""], SAME),
+                *([LiveRow(["Merge with its trains", ", ".join(g.needs), ""], CHANGED)] if g.needs else []),
+                *[LiveRow(["Note", note, merged], CHANGED if note != merged else SAME)
+                  for note, merged in zip(v.notes, dm.merged_notes(g.versions))]]
+        items.append(LiveItem(f"Diagram|{v.name}|{v.fleet}|{v.plan}|{sorted(g.days)}", "Diagrams",
+                              f"{v.name} ({v.fleet})" if v.fleet else v.name, CHANGED,
+                              f"Could merge into {dm.days_text(g.days)}", rows,
+                              [f"Merge with its trains: {', '.join(g.needs)}."] if g.needs else [], len(items)))
+    for n in sorted(found.near + found.blocked, key=lambda n: (n.kind != "Diagram", n.a.name, sorted(n.a.days))):
+        why = "; ".join(n.differs)
+        rows = [LiveRow(["Kind", n.kind, ""], SAME), LiveRow(["Plan", n.a.plan, ""], SAME),
+                LiveRow(["Days", dm.days_text(n.a.days), ""], SAME),
+                LiveRow(["Other days", dm.days_text(n.b.days), ""], SAME),
+                LiveRow(["What differs", why, ""], ISSUE)]
+        status = f"Nearly the same: {why}" if any(n is b for b in found.blocked) else f"Differs only in {why}"
+        items.append(LiveItem(f"Near|{n.kind}|{n.a.name}|{sorted(n.a.days)}|{sorted(n.b.days)}", "Nearly the same",
+                              f"{n.a.name} ({n.kind.lower()})", ISSUE, status, rows, [why], len(items)))
+    return LiveResult(f"Days that could merge - {os.path.basename(xml or vpt)}", ["Detail", "Now", "After merging"],
+                      items, [dm.summary_of(found, xml, vpt)])
 
 
 def _same(a: str, b: str) -> bool:
