@@ -1730,3 +1730,15 @@ def test_symbol_font_glyphs_are_left_out_of_what_the_window_shows():
                    [("Section", "A \uf08c to B", "")])
     res = documents(DocComparison("Section 4", ["a.pdf"], ["b.pdf"], [item]))
     assert res.items[0].label == "101.01 SUN/MON - BLOCKED" and res.items[0].rows[0].cells[1] == "A to B"
+
+
+def test_a_half_minute_train_list_time_reads_the_same_from_every_kind_of_cell():
+    """06:34:30 is 0634½ as an Excel time, as text (a CSV) and as a date-time, so comparing a CSV export with an
+    xlsx one flags no false change (audit 4)."""
+    import datetime as dt
+
+    from rstools.timetable.trainlist import _text
+    half = [_text(v, True) for v in ("06:34:30", "0634H", dt.time(6, 34, 30), dt.datetime(1899, 12, 30, 6, 34, 30),
+                                     (6 * 60 + 34.5) / 1440)]
+    assert half == ["0634½"] * 5
+    assert [_text(v, True) for v in ("06:34:29", "06:34", dt.datetime(1899, 12, 30, 6, 34, 29))] == ["0634"] * 3

@@ -74,7 +74,7 @@ def _text(value, timeish: bool) -> str:
         return ""
     if isinstance(value, _dt.datetime):
         if timeish or value.date() == _dt.date(1899, 12, 30):          # a time typed into a date cell
-            return f"{value.hour:02d}{value.minute:02d}"
+            return f"{value.hour:02d}{value.minute:02d}" + ("½" if value.second >= 30 else "")
         return value.strftime("%d/%m/%Y") + (f" {value:%H:%M}" if value.hour or value.minute else "")
     if isinstance(value, _dt.date):
         return value.strftime("%d/%m/%Y")
@@ -87,9 +87,10 @@ def _text(value, timeish: bool) -> str:
         return f"{value:g}" if value != int(value) else str(int(value))
     text = " ".join(str(value).split())
     if timeish:
-        m = re.fullmatch(r"(\d{1,2})[:.]?(\d{2})(?::\d{2})?\s*(½|H)?", text)
-        if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
-            return f"{int(m.group(1)):02d}{m.group(2)}" + ("½" if m.group(3) else "")
+        m = re.fullmatch(r"(\d{1,2})[:.]?(\d{2})(?::(\d{2}))?\s*(½|H)?", text)
+        if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:      # 06:34:30 is 0634½, as an Excel time is
+            half = m.group(4) or (m.group(3) and int(m.group(3)) >= 30)
+            return f"{int(m.group(1)):02d}{m.group(2)}" + ("½" if half else "")
     return text
 
 
