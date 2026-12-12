@@ -1,6 +1,7 @@
 """The errors the app's readers and engines raise with a message meant for the user (a file that cannot be read, a
-choice that does not fit). The window shows these as they are; anything else is an unexpected error, written to the
-error log (errorlog.describe). The classes are imported only when asked for, so the window opens quickly."""
+choice that does not fit, a web service that could not be reached). The window shows these as they are; anything
+else is an unexpected error, written to the error log (errorlog.describe). The classes are imported only when asked
+for, so the window opens quickly."""
 from __future__ import annotations
 
 from typing import Tuple
@@ -21,8 +22,14 @@ def user_errors() -> Tuple[type, ...]:
     from cwn_compare.workings_berthing import WorkingsError
     from rstools.associations.find import AssociationsError
     from rstools.associations.tracker import TrackerError
+    from rstools.install import InstallError
     from rstools.livefeed.hsp import HspError
     from rstools.livefeed.solve import SignallingError
+    from rstools.mapdata.delays import DelayFileError
+    from rstools.mapdata.floods import FloodError
+    from rstools.mapdata.kb import KbError
+    from rstools.mapdata.metoffice import WeatherError
+    from rstools.mapdata.usage import UsageError
     from rstools.others import OthersError
     from rstools.timetable.cif import CifError
     from rstools.updater import UpdateError
@@ -36,8 +43,25 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.timetable.prints import PrintError
     from rstools.timetable.section4 import Section4Error
     from rstools.timetable.tpr import TPRError
+    from rstools.timetable.tprcheck import TPRCheckError
     from rstools.timetable.trainlist import TrainListError
+    from rstools.trackmap.pdfmap import TrackMapError
+    from rstools.trackmap.route import RouteError
     return (RunError, LoadError, TimetableError, TimetableRunError, PrintError, TrainListError, StatsPackError,
             PackReadError, TrentFormatError, Section4Error, TPRError, BerthingError, StationBookError, LiveError,
             HspError, ReorderError, OtherTrainsError, OthersError, UpdateError, CifError, BatchError, AssociationsError,
-            TrackerError, SignallingError, SplitError, WorkingsError)
+            TrackerError, SignallingError, SplitError, WorkingsError, FloodError, KbError, WeatherError, UsageError,
+            DelayFileError, TrackMapError, RouteError, TPRCheckError, InstallError)
+
+
+def own_words() -> Tuple[type, ...]:
+    """Every error whose words are written for the user: the domain errors above and the app's own file and web
+    checks, which are OSErrors (too large, unsafe, a PDF reader stopped, Network Rail not reached or refusing the
+    account). The window (tpt_qt.workers.problem) and the tools' rules (timetable.choices.readable_error) share this
+    one list."""
+    from rstools.fsutil import UnsafeFileError
+    from rstools.isolate import ReaderCrashed
+    from rstools.limits import TooLargeError
+    from rstools.livefeed.download import GiveUp
+    from rstools.safexml import UnsafeXMLError
+    return user_errors() + (UnsafeFileError, TooLargeError, ReaderCrashed, UnsafeXMLError, GiveUp)

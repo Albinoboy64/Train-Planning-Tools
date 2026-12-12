@@ -407,9 +407,11 @@ class LiveDataPage(QWidget):
         from rstools.mapdata.kb import PRODUCTS
         for product, (_url_box, key_box) in self.kb_boxes.items():
             key_box.clear()
-            key_box.setPlaceholderText(f"Consumer key from {PRODUCTS[product]}' API access page")
-        self.status.setText("The account and the HSP key are forgotten. The days to keep and the reference files "
-                            "stay.")
+            name = PRODUCTS[product]
+            owner = f"{name}'" if name.endswith("s") else f"{name}'s"    # (as the boxes are made)
+            key_box.setPlaceholderText(f"Consumer key from {owner} API access page")
+        self.status.setText("The Network Rail account, the Knowledgebase keys and the HSP key are forgotten. The days "
+                            "to keep and the reference files stay.")
 
     def test(self) -> None:
         """Connect with the account typed (or saved) for a moment, and say what the feed answered."""

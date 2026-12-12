@@ -21,10 +21,10 @@ KEEP_EVERY = 60.0                   # seconds between adding the real times to t
 
 
 def fetch_problem(kind: str, exc: OSError) -> str:
-    """A SMART or CORPUS file that could not be fetched, in words: the download's own (a plain OSError it raised
-    with a message, such as a refusal or an answer cut short), else that Network Rail could not be reached."""
-    said = str(exc) if type(exc) is OSError and exc.errno is None and str(exc) else \
-        "Network Rail could not be reached. Check this PC is online."
+    """A SMART or CORPUS file that could not be fetched, in words: the download's own (rstools.livefeed.download
+    in_words: a refusal, an answer cut short, too large), else that Network Rail could not be reached."""
+    from rstools.livefeed import download
+    said = download.in_words(exc)
     return (f"Network Rail's {kind} file could not be fetched: {said} Switch Live off and on to fetch it again, or "
             "add the file in Settings > Live data.")
 
@@ -120,28 +120,7 @@ class LiveFeed(QObject):
                 from rstools import errorlog
                 errorlog.note_once("Live times kept earlier could not be read", exc)
 
-        def read_ref() -> None:
-            got = {"SMART": smart, "CORPUS": corpus}
-            missed: List[str] = []                    # (the fetches that failed, said once the files are read)
-            for kind, chosen in got.items():          # (not chosen in Settings: fetched with the account, weekly)
-                if not chosen and not halt.is_set():
-                    try:
-                        from rstools.livefeed import download
-                        self.q.put(("state", f"Fetching Network Rail's {kind} file...", live))
-                        got[kind] = download.reference(email, password, kind, stop=halt.is_set)
-                    except OSError as exc:
-                        from rstools import errorlog
-                        errorlog.note_once(f"Live's {kind} file could not be fetched", exc)
-                        if not halt.is_set():
-                            missed.append(fetch_problem(kind, exc))
-            try:
-                ref = model.Reference.read(got["SMART"], got["CORPUS"])
-                ref.files = (got["SMART"], got["CORPUS"])     # (read again by Live's helper process)
-                self.q.put(("ref", ref, live, "", " ".join(missed)))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                self.q.put(("ref", None, live, errorlog.describe(exc)))
-        workers.start(read_ref)
+        workers.start(lambda: self._read_ref(email, password, smart, corpus, live, halt))
         workers.start(recall)
         self._halt = halt
         from rstools.livefeed import schedule
@@ -282,6 +261,37 @@ class LiveFeed(QObject):
         if plan is not None:
             self.q.put(("vstp", plan, live))
 
+    def _read_ref(self, email: str, password: str, smart: str, corpus: str, live, halt: threading.Event) -> None:
+        """SMART and CORPUS read for Live (in a helper thread): each as chosen in Settings, else fetched with the
+        account (weekly). A failure every fetch would meet (Network Rail not reached, the account refused) leaves
+        the other unasked."""
+        from rstools.livefeed import model
+        got = {"SMART": smart, "CORPUS": corpus}
+        missed: List[str] = []                    # (the fetches that failed, said once the files are read)
+        gave_up = False                           # (Network Rail not reached or the account refused: the
+        for kind, chosen in got.items():          # other file is not asked for; not chosen in Settings:
+            if not chosen and not halt.is_set():  # fetched with the account, weekly)
+                from rstools.livefeed import download
+                if gave_up:
+                    missed.append(f"Network Rail's {kind} file was not fetched either.")
+                    continue
+                try:
+                    self.q.put(("state", f"Fetching Network Rail's {kind} file...", live))
+                    got[kind] = download.reference(email, password, kind, stop=halt.is_set)
+                except OSError as exc:
+                    from rstools import errorlog
+                    errorlog.note_once(f"Live's {kind} file could not be fetched", exc)
+                    gave_up = isinstance(exc, download.GiveUp)
+                    if not halt.is_set():
+                        missed.append(fetch_problem(kind, exc))
+        try:
+            ref = model.Reference.read(got["SMART"], got["CORPUS"])
+            ref.files = (got["SMART"], got["CORPUS"])     # (read again by Live's helper process)
+            self.q.put(("ref", ref, live, "", " ".join(missed)))
+        except Exception as exc:          # noqa: BLE001 - shown (a file check's own words), else logged
+            self.q.put(("ref", None, live, workers.problem(exc, "Network Rail's reference files could not be "
+                                                                "read")))
+
     def _timetable(self, email: str, password: str, live, day=None, halt: Optional[threading.Event] = None) -> None:
         """The day's timetable (in a helper thread): as kept, else fetched from Network Rail with the account and
         the day's trains picked out and kept; with the day before's as kept, if it is, for its trains still running
@@ -318,9 +328,8 @@ class LiveFeed(QObject):
             self.apart.kept_day((day - dt.timedelta(days=1)).isoformat(), before, folder)
             self.q.put(("plans", {p.uid: p for p in plans}, live, "", doubtful(plans + before, gb_place), day,
                         {p.uid: p for p in before}))
-        except Exception as exc:              # noqa: BLE001 - said, and in the error log
-            from rstools import errorlog
-            self.q.put(("plans", {}, live, errorlog.describe(exc), set(), day, {}))
+        except Exception as exc:              # noqa: BLE001 - said (the fetch's own words), else in the error log
+            self.q.put(("plans", {}, live, workers.problem(exc), set(), day, {}))
 
     def _plans_in(self, plans: dict, live, error: str, bad: set, day=None, before: Optional[dict] = None) -> None:
         if live is not self.live or (day is not None and day != self.plans_day):

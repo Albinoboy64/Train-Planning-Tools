@@ -202,7 +202,9 @@ def check(email: str, password: str, where: Optional[str] = None, downloads: Opt
           now: Optional[float] = None) -> Tuple[List[Found], List[str]]:
     """Look for newer lists: (what was found, problems in words). CORPUS and SMART are fetched with the account
     (when one is saved and no file of the planner's own is chosen for them in Settings); train service codes are
-    looked for in `downloads` (the Downloads folder)."""
+    looked for in `downloads` (the Downloads folder). A failure every fetch would meet (Network Rail not reached,
+    the account refused) leaves the rest unasked. A check stopped part way records nothing (the last check's finds
+    stay waiting)."""
     from rstools.fsutil import downloads_dir
     from rstools.livefeed import account, download
     found: List[Found] = []
@@ -212,15 +214,25 @@ def check(email: str, password: str, where: Optional[str] = None, downloads: Opt
     if email and password:
         pend = pending_dir(base)
         os.makedirs(pend, exist_ok=True)
-        for key, kind, own in ((CORPUS, "CORPUS", corpus_own), (SMART, "SMART", smart_own)):
-            if own or stop():
-                continue
+        wanted = [(key, kind) for key, kind, own in ((CORPUS, "CORPUS", corpus_own), (SMART, "SMART", smart_own))
+                  if not own]
+        for n, (key, kind) in enumerate(wanted):
+            if stop():
+                break
             progress(f"Fetching Network Rail's {kind} file...")
             try:
                 got = download.fetch(email, password, download.REFERENCE_URL.format(kind=kind),
                                      f"{key}.json.gz", pend, "LIVE_REFERENCE_MAX_BYTES", stop=stop)
+            except download.GiveUp as exc:
+                if not stop():
+                    rest = [NAMES[k] for k, _kind in wanted[n:]]
+                    named = " and ".join([rest[0]] + [r[0].lower() + r[1:] for r in rest[1:]])
+                    problems.append(f"{named} {'were' if len(rest) > 1 else 'was'} not checked: {exc}")
+                break
             except OSError as exc:
-                problems.append(f"{NAMES[key]}: {exc}")
+                if stop():
+                    break
+                problems.append(f"{NAMES[key]}: {download.in_words(exc)}")
                 continue
             kept = in_use_path(key, base)
             if os.path.isfile(kept) and _sha(kept) == _sha(got):
@@ -230,6 +242,8 @@ def check(email: str, password: str, where: Optional[str] = None, downloads: Opt
     else:
         problems.append("Location codes and berths are kept up to date with your own Network Rail open data account."
                         " Add it in Settings > Live data.")
+    if stop():
+        return found, problems
     progress("Looking for a newer train service codes file...")
     tsc = newest_service_codes(downloads if downloads is not None else [downloads_dir()],
                                service_codes_date(base))

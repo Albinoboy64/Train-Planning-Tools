@@ -341,13 +341,19 @@ class RoutePane(QWidget):
         item = self.table.itemAt(pos)
         if item is None or self.route is None:
             return
-        p = self.route.points[self.table.indexOfTopLevelItem(item)]
+        self.row_menu_for(self.table.indexOfTopLevelItem(item)).exec(self.table.viewport().mapToGlobal(pos))
+
+    def row_menu_for(self, row: int) -> QMenu:
+        """A stop's right-click menu (`row`: its row in the list): the time moved to the train there, or the place
+        shown on the track map then. Made, not shown, so the tests can use it."""
+        assert self.route is not None
+        p = self.route.points[row]
         menu = QMenu(self)
         menu.addAction(f"Go to {routeview.hhmm(p.first)} (the train at {p.name})").triggered.connect(
             lambda _c=False: self.at(p.first))
         menu.addAction(f"Show {p.name} on the track map at {routeview.hhmm(p.first)}").triggered.connect(
             lambda _c=False: self.to_map(False, p.first))
-        menu.exec(self.table.viewport().mapToGlobal(pos))
+        return menu
 
     # ------------------------------------------------------------------------------------------------ real time
     def _live_toggled(self, on: bool) -> None:

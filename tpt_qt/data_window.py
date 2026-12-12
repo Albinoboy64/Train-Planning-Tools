@@ -7,7 +7,7 @@ from __future__ import annotations
 import threading
 from typing import Callable, List, Optional
 
-from PySide6.QtWidgets import (QDialog, QHBoxLayout, QHeaderView, QLabel, QProgressBar, QPushButton, QTableWidget,
+from PySide6.QtWidgets import (QDialog, QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableWidget,
                                QTableWidgetItem, QTextBrowser, QVBoxLayout)
 
 from rstools import dataupdates
@@ -49,11 +49,8 @@ class DataWindow(QDialog):
         self.changes_head.setAccessibleName("What changed heading")
         self.changes = QTextBrowser()
         self.changes.setAccessibleName("What changed")
-        self.bar = QProgressBar()
-        self.bar.setRange(0, 0)
-        self.bar.setTextVisible(False)
-        self.bar.setAccessibleName("Progress")
-        self.bar.hide()
+        from tpt_qt.widgets import JobControls
+        self.job = JobControls(self.sub, self, "Stop the check after the file being fetched. Nothing is changed.")
         buttons = QHBoxLayout()
         self.check_button = QPushButton("Check now")
         self.update_button = QPushButton("Update")
@@ -69,7 +66,7 @@ class DataWindow(QDialog):
         for w in (self.head, self.sub, self.table, self.changes_head):
             lay.addWidget(w)
         lay.addWidget(self.changes, 1)
-        lay.addWidget(self.bar)
+        lay.addWidget(self.job)
         lay.addLayout(buttons)
         self.check_button.clicked.connect(self.check)
         self.update_button.clicked.connect(self.apply)
@@ -87,9 +84,12 @@ class DataWindow(QDialog):
 
     def _closed(self) -> None:
         """Closed: the window is freed (Help > Data updates... makes a new one), unless its check or update is still
-        going: then it still gets the result (the Help menu is marked), and is freed once that has been dealt with."""
+        going: a check is stopped (a download half done is left), an update finishes; either way the window still
+        gets the result (the Help menu is marked), and is freed once that has been dealt with."""
         self.closed_ = True
-        if not self.running:
+        if self.running:
+            self.q.stop()
+        else:
             self.deleteLater()
 
     def _then_free(self, handler: Callable[..., None]) -> Callable[..., None]:
@@ -129,8 +129,13 @@ class DataWindow(QDialog):
             text = heading + ("\n\n" + text if text else "")
         self.changes.setPlainText(text or "No updates have been put in place on this PC yet.")
 
-    def _busy(self, on: bool) -> None:
-        self.bar.setVisible(on)
+    def _busy(self, on: bool, text: str = "", stoppable: bool = False) -> None:
+        if on:
+            self.q.reset()
+            self.job.begin(self.q, text)
+            self.job.stop.setVisible(stoppable)          # (an update reads and moves files here: it is not stopped)
+        else:
+            self.job.end()
         self.check_button.setEnabled(not on)
         self.update_button.setEnabled(not on and bool(self.found))
 
@@ -141,24 +146,31 @@ class DataWindow(QDialog):
         from rstools.livefeed import account
         _BUSY.set()
         self.running = True
-        self._busy(True)
+        self._busy(True, "Checking for newer lists...", stoppable=True)
         q = self.q
         email, password = account.load()
 
         def work() -> None:
             try:
-                found, problems = dataupdates.check(email, password, progress=lambda t: q.put(("state", t)))
-            except Exception as exc:                     # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                errorlog.write("Data updates check: " + errorlog.format_exc())
-                found, problems = [], [errorlog.describe(exc)]
+                found, problems = dataupdates.check(email, password, stop=lambda: q.stopping,
+                                                    progress=lambda t: q.put(("state", t)))
+            except Exception as exc:                     # noqa: BLE001 - shown (own words), else in the error log
+                found, problems = [], [workers.problem(exc)]
             finally:
                 _BUSY.clear()
             q.put(("checked", found, problems))
         workers.start(work, "tpt-data-check")
 
     def checked(self, found: List[dataupdates.Found], problems: List[str]) -> None:
+        stopped = self.q.stopping
         self._busy(False)
+        if stopped:                                      # (nothing recorded: the last check's finds still wait)
+            self.found = dataupdates.waiting()
+            self.show_state()
+            mark(self.window_, bool(self.found))
+            self.head.setText("Check stopped")
+            self.sub.setText("Nothing was changed. Press Check now to look again.")
+            return
         self.found = list(found)
         self.show_state()
         mark(self.window_, bool(found))
@@ -174,16 +186,14 @@ class DataWindow(QDialog):
             return
         _BUSY.set()
         self.running = True
-        self._busy(True)
+        self._busy(True, "Putting the newer lists in place...")
         q, found = self.q, list(self.found)
 
         def work() -> None:
             try:
                 changes, problems = dataupdates.apply(found, progress=lambda t: q.put(("state", t)))
-            except Exception as exc:                     # noqa: BLE001
-                from rstools import errorlog
-                errorlog.write("Data updates: " + errorlog.format_exc())
-                changes, problems = [], [errorlog.describe(exc)]
+            except Exception as exc:                     # noqa: BLE001 - shown (own words), else in the error log
+                changes, problems = [], [workers.problem(exc)]
             finally:
                 _BUSY.clear()
             q.put(("applied", changes, problems))
@@ -259,7 +269,7 @@ def startup_check(window) -> None:
                 email, password = account.load()
                 _BUSY.set()
                 try:
-                    got, _problems = dataupdates.check(email, password)
+                    got, _problems = dataupdates.check(email, password, stop=lambda: q.stopping)
                 finally:
                     _BUSY.clear()
             q.put(("found", got))
@@ -268,4 +278,8 @@ def startup_check(window) -> None:
             errorlog.write("Data updates check at start-up: " + errorlog.format_exc())
         finally:
             q.put(("checked",))
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance()
+    if app is not None:                                 # (closing the app ends the check, never waits for it)
+        app.aboutToQuit.connect(q.stop)
     workers.start(work, "tpt-data-startup")

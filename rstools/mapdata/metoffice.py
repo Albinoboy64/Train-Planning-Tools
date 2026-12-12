@@ -26,11 +26,17 @@ REGIONS = {"os": ("Orkney & Shetland", 59.4, -2.6), "he": ("Highlands & Eilean S
            "ee": ("East of England", 52.4, 0.7), "sw": ("South West England", 50.9, -3.6),
            "se": ("London & South East England", 51.3, -0.4)}
 LEVELS = {"yellow": 1, "amber": 2, "red": 4}
+UNREACHABLE = "The Met Office could not be reached. Check this PC is online, then try again."
 WARNING_COLOURS = ("#F2C200", "#F2C200", "#F08A00", "#E0561F", "#C8161D")     # yellow, amber, red (by level)
 
 
 class WeatherError(Exception):
     """Plain words for the planner: the warnings could not be had."""
+
+
+class _Unreachable(WeatherError):
+    """The Met Office could not be reached at all (offline, no name lookup, refused or timed out): every other
+    region's feed would fail the same way, so the rest are not asked."""
 
 
 @dataclass
@@ -57,9 +63,11 @@ def _get(url: str, opener: Optional[Callable], timeout: float) -> bytes:
         code = exc.code
         exc.close()
         raise WeatherError(f"The Met Office did not answer (error {code}). Try again in a few minutes.") from None
-    except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
+    except (urllib.error.URLError, TimeoutError, ConnectionRefusedError) as exc:
+        raise _Unreachable(UNREACHABLE) from exc
+    except (OSError, http.client.HTTPException) as exc:
         # (HTTPException: an answer cut off part way, IncompleteRead, which is not an OSError)
-        raise WeatherError("The Met Office could not be reached. Check this PC is online, then try again.") from exc
+        raise WeatherError(UNREACHABLE) from exc
     if len(raw) > most:
         raise WeatherError("The weather warnings are larger than the File limits allow.")
     return raw
@@ -103,7 +111,7 @@ def warnings_in(data: bytes, region: str) -> Tuple[List[WeatherWarning], str]:
 def fetch(opener: Optional[Callable] = None, timeout: float = 30.0, stop: Callable[[], bool] = lambda: False
           ) -> Tuple[List[WeatherWarning], Dict[str, str]]:
     """Every Great Britain region's warnings, and each region's warnings page. A region that cannot be had is left
-    out; WeatherError when none can."""
+    out; WeatherError when none can. Once the Met Office cannot be reached at all, the rest are not asked."""
     found: List[WeatherWarning] = []
     pages: Dict[str, str] = {}
     failed: Optional[WeatherError] = None
@@ -112,6 +120,9 @@ def fetch(opener: Optional[Callable] = None, timeout: float = 30.0, stop: Callab
             break
         try:
             got, page = warnings_in(_get(FEED.format(code=code), opener, timeout), code)
+        except _Unreachable as exc:
+            failed = exc
+            break
         except WeatherError as exc:
             failed = exc
             continue

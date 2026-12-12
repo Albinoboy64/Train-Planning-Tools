@@ -98,14 +98,10 @@ def run_job(q: StopQueue, key: str, fn: Callable[[Callable[[str], None]], object
 
 
 def own_words() -> tuple:
-    """The errors whose words are written for the user: the readers' domain errors (rstools.errors.user_errors) and
-    the app's own file checks (too large, unsafe, a PDF reader stopped), which are OSErrors."""
-    from rstools.errors import user_errors
-    from rstools.fsutil import UnsafeFileError
-    from rstools.isolate import ReaderCrashed
-    from rstools.limits import TooLargeError
-    from rstools.safexml import UnsafeXMLError
-    return user_errors() + (UnsafeFileError, TooLargeError, ReaderCrashed, UnsafeXMLError)
+    """The errors whose words are written for the user (rstools.errors.own_words: the one list, shared with the
+    tools' own rules)."""
+    from rstools.errors import own_words as listed
+    return listed()
 
 
 def problem(exc: BaseException, failed: str = "", own: tuple = ()) -> str:

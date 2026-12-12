@@ -35,6 +35,10 @@ TITLE = f"{APP_TITLE} - Track map"
 MSAA = 4
 PLAY_WATCH_MS = 40                   # play is kept going by this watch when no frame has come (the map hidden)
 SETTLE_MS = 180                      # a zoom is settled when the wheel has been still this long
+XML_SETTLE_MS = 400                 # the XML box is settled (the VPT beside it looked for, the XML read) when
+#                                     typing has stopped this long
+WARM_AFTER_MS = 300                 # the warm-ups start this long after the map's first frame...
+WARM_LATEST_MS = 3000               # ... or this long after the page was first shown, if no frame came
 EDGE = 200                          # what lies this many pixels off the screen is drawn too, so a pan shows it
 LOAD_LOOK_MS = 150                  # how often the network's pieces still loading are looked at (only while any is)
 LOAD_GRACE = 8                      # ... and for this many looks after none is (the next may not have started yet)
@@ -159,7 +163,7 @@ class MapPage(QWidget):
                                                       "possessions": self._possessions_in, "tpr": self._tpr_in,
                                                       "delays_drawn": self._delays_drawn_in,
                                                       "works": self._works_in, "layer": self._layer_in,
-                                                      "floods": self._floods_in, "usage": self._usage_in,
+                                                      "layer_data": self._layer_data_in, "usage": self._usage_in,
                                                       "kb_status": self._kb_status_in,
                                                       "kb_stations": self._kb_stations_in,
                                                       "status_note": lambda words: self.status.setText(words),
@@ -186,9 +190,10 @@ class MapPage(QWidget):
         #                                     offset from its train's middle): a label stays where it was
         self.settle_timer.setSingleShot(True)
         self.settle_timer.timeout.connect(self._settled)
-        self.xml_timer = QTimer(self)
-        self.xml_timer.setSingleShot(True)
-        self.xml_timer.timeout.connect(lambda: self._read_places(True))
+        self.xml_timer = QTimer(self)                    # (the XML box settled: the VPT beside it looked for, and
+        self.xml_timer.setSingleShot(True)               # the XML read, once typing stops; _xml_settled)
+        self.xml_timer.timeout.connect(self._xml_settled)
+        self._warm_waiting = self._warm_soon = False     # (the warm-ups wait for the map's first frame: _warm)
         self._build()
         self._dark = False
         self._contrast: Optional[Dict[str, str]] = None   # the map in high contrast (recolour)
@@ -230,16 +235,28 @@ class MapPage(QWidget):
             self.place.setCurrentText(opts.trackmap_place or "")
         else:
             self._hint()
-        from rstools.network import model as network_model
-        workers.start(network_model.warm)                # (the network view's railway ready before it is opened)
+        self._warm_waiting = True                        # (the warm-ups start once the map has shown a frame)
+        QTimer.singleShot(WARM_LATEST_MS, self, self._warm)
         if not self.in_window:            # (once, on the main window's map on opening)
+            QTimer.singleShot(200, self, self._check_outdated)
+
+    def _warm(self) -> None:
+        """The network view's railway and (on the main window's map) the kept maps read ahead in helper threads, so
+        the network opens and the first place is found quickly. Started WARM_AFTER_MS after the map's first frame
+        (or WARM_LATEST_MS after the page was first shown, if no frame came): started with the page they held
+        Python from the scene graph, and the first frame came 942 ms after the click rather than 363 ms."""
+        if not self._warm_waiting or self._warm_stop.is_set():
+            return
+        self._warm_waiting = False
+        from rstools.network import model as network_model
+        workers.start(network_model.warm)
+        if not self.in_window:
             from rstools.trackmap import engine
             stop = self._warm_stop
 
             def warm_up() -> None:                       # the kept maps read ahead, so the first place found is quick
                 engine.warm_up(stop)
             workers.start(warm_up, name="tpt-trackmap-warm-up")
-            QTimer.singleShot(200, self, self._check_outdated)
 
     # ================================================================================================ layout
     def _build(self) -> None:
@@ -714,13 +731,18 @@ class MapPage(QWidget):
         self._controls_state()
 
     def _xml_changed(self) -> None:
+        self.xml_timer.start(XML_SETTLE_MS)              # (no look at the disk for each key typed)
+
+    def _xml_settled(self) -> None:
+        """The XML box has stopped changing: the VPT beside the XML looked for (unless one was chosen by hand), then
+        the XML read."""
         if not self._vpt_by_hand:
             from rstools.trackmap.otherops import vpt_beside
             xml = self.xml.text().strip()
             found = vpt_beside(xml) if os.path.isfile(xml) else ""
             if found != self._vpt:
                 self._set_vpt(found, by_hand=False, read=False)
-        self.xml_timer.start(400)
+        self._read_places(True)
 
     def _day_name(self) -> str:
         return self.day.currentText()
@@ -2575,13 +2597,13 @@ class MapPage(QWidget):
         def work() -> None:
             from rstools.fsutil import output_folder, unique_stem
             from rstools.livefeed import model, report
+            folder = output_folder(out)
             try:
                 if not any(day for day in model.kept_by_day()):     # (any kept at all? stops at the first day
                     #                                                  with reports, not reading every day twice)
                     self.q.put(("late", "", "No live times are kept yet: switch Live trains on, and the real times are "
                                             "kept as trains run."))
                     return
-                folder = output_folder(out)
                 os.makedirs(folder, exist_ok=True)
                 path = os.path.join(folder, unique_stem(folder, "Late running", (".xlsx",)) + ".xlsx")
                 report.write(path, (m for day in model.kept_by_day() for m in day), lambda tip: names.get(tip, tip))
@@ -2589,8 +2611,7 @@ class MapPage(QWidget):
             except OSError as exc:
                 from rstools import errorlog
                 errorlog.note_once("Late running report", exc)
-                self.q.put(("late", "", errorlog.file_problem(exc) or "The late running report could not be saved. "
-                                        "Check the output folder in Settings can be written to, then try again."))
+                self.q.put(("late", "", errorlog.file_problem(exc) or save_failed("The late running report", folder)))
             except Exception as exc:                # noqa: BLE001 - shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("late", "", errorlog.describe(exc)))
@@ -2707,10 +2728,30 @@ class MapPage(QWidget):
             menu = self.live_menu_for(real)
             menu.exec(self.container.mapToGlobal(_point(x, y)))
             return
-        from rstools.trackmap.panel import trains_at
-        menu = QMenu(self)
         i = self._train_under(x, y)
         moving = self._run_under(x, y) if i is None else None
+        name: Optional[str] = None
+        if i is None and moving is None and self.view is not None:
+            from rstools.trackmap.placemenu import place_at
+            name = place_at(self.view.page.labels, self.map.to_page(x, y), self._places(), 40.0)
+        if name:
+            menu = self.place_menu_for(name)
+            if self.following is not None:             # (kept: the place's menu took the whole menu's place)
+                menu.addSeparator()
+                menu.addAction(f"Stop following {self.following.headcode}").triggered.connect(self.stop_following)
+        else:
+            menu = self.train_menu_for(i, moving)
+            if i is None and moving is None and self.view is not None:
+                menu.addAction("Show the page as drawn...").triggered.connect(lambda _c=False: self.show_original())
+        if not menu.isEmpty():
+            menu.exec(self.container.mapToGlobal(_point(x, y)))
+
+    def train_menu_for(self, i: Optional[int], moving=None) -> QMenu:
+        """The right-click menu of a planned train on a track diagram page (`i`: its index in the scene) or of one
+        running between places (`moving`, _run_under's): follow it, copy its ID, pick or forget the track it
+        stands on; and Stop following. Made, not shown, so the tests can use it."""
+        from rstools.trackmap.panel import trains_at
+        menu = QMenu(self)
         if moving is not None:
             route = moving[0]
             head = menu.addAction(f"{route.headcode} {route.points[0].name} to {route.points[-1].name}"
@@ -2739,19 +2780,7 @@ class MapPage(QWidget):
                             lambda: self._forget_track(key[0], key[1]))
         if self.following is not None:
             menu.addAction(f"Stop following {self.following.headcode}").triggered.connect(self.stop_following)
-        if i is None and moving is None and self.view is not None:
-            from rstools.trackmap.placemenu import place_at
-            name = place_at(self.view.page.labels, self.map.to_page(x, y), self._places(), 40.0)
-            if name:
-                menu = self.place_menu_for(name)
-                if self.following is not None:         # (kept: the place's menu took the whole menu's place)
-                    menu.addSeparator()
-                    menu.addAction(f"Stop following {self.following.headcode}").triggered.connect(
-                        self.stop_following)
-            else:
-                menu.addAction("Show the page as drawn...").triggered.connect(lambda _c=False: self.show_original())
-        if not menu.isEmpty():
-            menu.exec(self.container.mapToGlobal(_point(x, y)))
+        return menu
 
     def live_menu_for(self, tr) -> QMenu:
         """A real train's right-click menu on a track diagram page: it on the network (its journey), and its
@@ -3223,6 +3252,9 @@ class MapPage(QWidget):
         """The map has shown a new frame: while playing, the next picture is made now, so play keeps in step with
         the screen (144 frames a second on a 144 Hz screen) rather than with a timer of its own."""
         self._swapped_at = time.monotonic()
+        if self._warm_waiting and not self._warm_soon:
+            self._warm_soon = True                       # (the first frame is on the screen: the warm-ups a moment
+            QTimer.singleShot(WARM_AFTER_MS, self, self._warm)   # later, not fighting it for Python)
         if self.playing:
             self._frame()
 
@@ -3852,27 +3884,41 @@ class MapPage(QWidget):
         self._loading_set("punctuality", "Reading Live's kept times")
         net = self.network
 
-        def make(placer) -> Tuple[list, str]:
+        def read(stop: Callable[[], bool]):
             from rstools.mapdata import punctuality
-            places, days = punctuality.tallies()
-            names = dict(net.net.names) if net is not None else {}
-            got, lost = punctuality.stretches(places, placer, lambda t: names.get(t, t), days)
-            return got, punctuality.summary(got, places, days, lost)
-        self._place_layer("punctuality", make)
+            return punctuality.tallies(stop)
+
+        def place(value) -> None:
+            places, days = value
+
+            def make(placer) -> Tuple[list, str]:
+                from rstools.mapdata import punctuality
+                names = dict(net.net.names) if net is not None else {}
+                got, lost = punctuality.stretches(places, placer, lambda t: names.get(t, t), days)
+                return got, punctuality.summary(got, places, days, lost)
+            self._place_layer("punctuality", make)
+        self._fetch_layer("punctuality", read, place)
 
     def show_weather(self, opener: Optional[Callable] = None) -> None:
         """The Met Office's warnings for each region, fetched in a helper thread (`opener`: the tests' stand-in for
-        the web), as a disc in each region with warnings."""
+        the web), then placed as a disc in each region with warnings."""
         self.show_network(True)
         self._loading_set("weather", "Fetching the Met Office's weather warnings")
         self.status.setText("")
 
-        def make(placer) -> Tuple[list, str]:
+        def fetch(stop: Callable[[], bool]):
             from rstools.mapdata import metoffice
-            found, pages = metoffice.fetch(opener)
-            got = metoffice.stretches(found, pages, placer)
-            return got, metoffice.summary(found, got)
-        self._place_layer("weather", make)
+            return metoffice.fetch(opener, stop=stop)
+
+        def place(value) -> None:
+            found, pages = value
+
+            def make(placer) -> Tuple[list, str]:
+                from rstools.mapdata import metoffice
+                got = metoffice.stretches(found, pages, placer)
+                return got, metoffice.summary(found, got)
+            self._place_layer("weather", make)
+        self._fetch_layer("weather", fetch, place)
 
     def service_status(self, opener: Optional[Callable] = None) -> None:
         """Each operator's service status (National Rail's national service indicator), fetched in a helper thread
@@ -4121,6 +4167,41 @@ class MapPage(QWidget):
         self.status.setText(summary(found, got, lost) + f" Shown: {which}{ops} (Maps > Delays shown).")
 
     # ------------------------------------------------------------------------------------------- layers
+    def _fetch_layer(self, name: str, fetch: Callable[[Callable[[], bool]], Any], then: Callable[[Any], None],
+                     failed: Optional[Callable[[str], None]] = None) -> None:
+        """A layer's data had in a helper thread of its own first (`fetch(stop)`: from the web, or Live's kept days
+        read), never inside the placing (which holds the placer's lock), then `then(data)` on the window's thread
+        to place it. Asking again, taking the layer off or closing the page stops it; a failure is said in its own
+        words (`failed(words)`, else on the status line)."""
+        asked = self._layer_asked[name] = self._layer_asked.get(name, 0) + 1
+        closing = self._warm_stop
+
+        def stop() -> bool:
+            return self._layer_asked.get(name) != asked or closing.is_set()
+
+        def work() -> None:
+            try:
+                got = fetch(stop)
+            except Exception as exc:          # noqa: BLE001 - shown (a web service's own words), else logged
+                self.q.put(("layer_data", (name, asked, None, then, failed), workers.problem(exc)))
+            else:
+                self.q.put(("layer_data", (name, asked, got, then, failed), ""))
+        workers.start(work)
+
+    def _layer_data_in(self, value, error: str) -> None:
+        name, asked, got, then, failed = value
+        if asked != self._layer_asked.get(name):
+            return                                       # (asked again, or taken off, meanwhile)
+        if error or got is None:
+            self._loading_end(name)
+            if failed is not None:
+                failed(error)
+            else:
+                self.status.setText(f"The {LOAD_NAMES.get(name, name)} could not be shown: "
+                                    + (error.splitlines() or ["failed"])[0])
+            return
+        then(got)
+
     def _place_layer(self, name: str, make: Callable[[Any], Tuple[list, str]]) -> None:
         """A layer's stretches placed along the rails in a helper thread (`make(placer)` -> (stretches, status
         words)), then drawn as net.extra[name]; a placing asked for since replaces it."""
@@ -4140,8 +4221,7 @@ class MapPage(QWidget):
                     got, words = make(self._placer[1])
                 self.q.put(("layer", (name, asked, got, words), ""))
             except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                self.q.put(("layer", (name, asked, None, ""), errorlog.describe(exc)))
+                self.q.put(("layer", (name, asked, None, ""), workers.problem(exc)))
         net.when_made(lambda: workers.start(place))
 
     def _layer_in(self, value, error: str) -> None:
@@ -4224,22 +4304,19 @@ class MapPage(QWidget):
         self._loading_set("floods", "Fetching the flood warnings")
         self.status.setText("")
 
-        def work() -> None:
+        def fetch(stop: Callable[[], bool]):
             from rstools.mapdata import floods
-            try:
-                self.q.put(("floods", floods.fetch(opener), ""))
-            except floods.FloodError as exc:
-                self.q.put(("floods", None, str(exc)))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                self.q.put(("floods", None, errorlog.describe(exc)))
-        workers.start(work)
+            return floods.fetch(opener, stop=stop)
+        self._fetch_layer("floods", fetch, lambda value: self._floods_in(value, ""), self._floods_failed)
+
+    def _floods_failed(self, error: str) -> None:
+        self.status.setText("The flood warnings could not be shown.")
+        QMessageBox.warning(self, TITLE, (error or "The flood warnings could not be read.").splitlines()[0])
 
     def _floods_in(self, value, error: str) -> None:
         if error or value is None:
             self._loading_end("floods")
-            self.status.setText("The flood warnings could not be shown.")
-            QMessageBox.warning(self, TITLE, (error or "The flood warnings could not be read.").splitlines()[0])
+            self._floods_failed(error)
             return
         found, centres = value
         self._loading_set("floods", "Placing the flood warnings")
@@ -4867,8 +4944,8 @@ class MapPage(QWidget):
             with atomic_new_path(path) as tmp, open(tmp, "w", encoding="utf-8") as fh:
                 fh.write(text)
         except OSError as exc:
-            QMessageBox.warning(self, TITLE, errorlog.file_problem(exc) or "The speed check's report could not be "
-                                "saved. Check the output folder can be written to, then try again.")
+            QMessageBox.warning(self, TITLE, errorlog.file_problem(exc) or save_failed("The speed check's report",
+                                                                                      folder))
             return
         self.status.setText(f"Map speed check saved: {path}")
         self.window_.open_outputs([path], force=True)
@@ -4891,6 +4968,13 @@ class MapPage(QWidget):
         if self.network is not None:
             self.network.map.stop(settle=False)
         self.window_.save_app_settings()
+
+
+def save_failed(what: str, folder: str) -> str:
+    """`what` (a report the map saves in the output folder) could not be saved there, in words: that folder is
+    Stock Tools' Save to folder (Downloads when it is blank); Settings has none."""
+    return (f"{what} could not be saved in {folder}. Check that folder can be written to, or choose another in "
+            "Stock Tools' Save to folder.")
 
 
 def _keeps_up_down() -> tuple:

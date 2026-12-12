@@ -17,7 +17,7 @@ class StretchSeats(QDialog):
 
     def __init__(self, parent: QWidget, saved: Callable[[str], None], folder: Callable[[], str] = lambda: "") -> None:
         super().__init__(parent)
-        self.folder = folder                     # the output folder chosen in the app (Settings)
+        self.folder = folder                     # the output folder (Stock Tools' Save to folder)
         self.setWindowTitle(f"{APP_TITLE} - Seats on a stretch")
         self.saved = saved
         self.routes: Sequence = ()
@@ -110,8 +110,8 @@ class StretchSeats(QDialog):
         from rstools.trackmap.engine import clock
         a, b = self.names.get(self.a, self.a), self.names.get(self.b, self.b)
         start, end = self.span()
+        folder = output_folder(self.folder())
         try:
-            folder = output_folder(self.folder())
             os.makedirs(folder, exist_ok=True)
             stem = unique_stem(folder, f"Seats {a} - {b}", (ext,))
             path = os.path.join(folder, stem + ext)
@@ -119,9 +119,8 @@ class StretchSeats(QDialog):
         except OSError as exc:
             from rstools import errorlog
             errorlog.note_once("Seats on a stretch", exc)
-            self.note.setText(errorlog.file_problem(exc).split("\n\n")[0] or
-                              "The seats could not be saved. Check the output folder in Settings can be written to, "
-                              "then try again.")
+            from tpt_qt.trackmap.window import save_failed
+            self.note.setText(errorlog.file_problem(exc).split("\n\n")[0] or save_failed("The seats", folder))
             return None
         self.saved(path)
         return path

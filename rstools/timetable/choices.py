@@ -682,12 +682,13 @@ def associations_issues(res: Any) -> int:
 
 
 def readable_error(exc: BaseException, readers: bool = True) -> str:
-    """A run's error for the window: the tool's own message (and, with `readers`, any file reader's), else the error
-    log's description (which keeps the details there)."""
+    """A run's error for the window: the tool's own message (and, with `readers`, any file reader's or file check's:
+    rstools.errors.own_words, the window's own list), else the error log's description (which keeps the details
+    there)."""
     from rstools import errorlog
-    from rstools.errors import user_errors
+    from rstools.errors import own_words
     from .engine import TimetableRunError
     from .section4 import Section4Error
-    if isinstance(exc, (TimetableRunError, Section4Error)) or (readers and isinstance(exc, user_errors())):
+    if isinstance(exc, (TimetableRunError, Section4Error)) or (readers and isinstance(exc, own_words())):
         return str(exc)
     return errorlog.describe(exc)

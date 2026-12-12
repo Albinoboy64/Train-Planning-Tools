@@ -2418,3 +2418,159 @@ def test_audit4_a_reference_file_not_fetched_is_said_in_plain_words():
     feed = SimpleNamespace(live=live, stateChanged=SimpleNamespace(emit=told.append))
     LiveFeed._ref_in(feed, SimpleNamespace(tiplocs={}), live, "", said)
     assert told == [said]                                   # (not 'Add the files in Settings', as if none chosen)
+
+# ------------------------------------------------------------------------------------------------- UI overhaul
+def test_overhaul_a_planned_trains_menu_is_made_by_a_function(page, qtbot, world):
+    """Menus are made by a function that returns the QMenu, so they are tested without being shown."""
+    _shown(page, qtbot, world)
+    page.set_time(3 * 3600)
+    i = page._hit[0][0]
+    texts = [a.text() for a in page.train_menu_for(i).actions()]
+    assert any(t.startswith("Follow ") and t.endswith(" through its journey") for t in texts)
+    assert page.following is None and page.train_menu_for(None).isEmpty()
+
+
+def test_overhaul_the_weather_is_fetched_outside_the_placing_and_said_in_its_own_words(page, qtbot):
+    """The Met Office's feeds were fetched inside the placing, holding the placer's lock, and a failure showed as
+    'Unexpected error'. Now they are fetched first in a helper thread of their own; one region not reached ends the
+    rest, and the failure is said in the Met Office's words."""
+    import urllib.error
+    asked = []
+
+    def offline(req, timeout=0):
+        asked.append(req.full_url)
+        raise urllib.error.URLError(OSError(11001, "getaddrinfo failed"))
+    with page._placer_lock:                                   # (held: a fetch inside the placing would wait)
+        page.show_weather(offline)
+        qtbot.waitUntil(lambda: bool(asked), timeout=20000)
+    qtbot.waitUntil(lambda: page.status.text().startswith("The weather warnings could not be shown"), timeout=20000)
+    assert page.status.text() == ("The weather warnings could not be shown: The Met Office could not be reached. "
+                                  "Check this PC is online, then try again.")
+    assert len(asked) == 1 and "weather" not in page._loads
+    page.network_button.setChecked(False)
+
+
+def test_overhaul_punctuality_reads_the_kept_days_outside_the_placing(page, qtbot, monkeypatch):
+    from rstools.mapdata import punctuality
+    read = []
+    monkeypatch.setattr(punctuality, "tallies", lambda stop=lambda: False: read.append(stop) or ({}, ""))
+    with page._placer_lock:
+        page.show_lateness()
+        qtbot.waitUntil(lambda: bool(read), timeout=20000)
+    qtbot.waitUntil(lambda: "kept" in page.status.text(), timeout=60000)
+    assert page.status.text().startswith("No live times are kept yet")
+    page.network_button.setChecked(False)
+
+
+def test_overhaul_flood_warnings_stop_when_taken_off(page, qtbot, monkeypatch):
+    """The flood areas (up to 150 lookups) were asked with no stop: taking the layer off now stops them."""
+    import threading
+    import time
+
+    from rstools.mapdata import floods
+    began, stopped = threading.Event(), threading.Event()
+
+    def fetch(opener=None, cache="", timeout=30.0, stop=lambda: False):
+        began.set()
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            if stop():
+                stopped.set()
+                break
+            time.sleep(0.02)
+        return [], {}
+    monkeypatch.setattr(floods, "fetch", fetch)
+    page.show_floods()
+    qtbot.waitUntil(began.is_set, timeout=20000)
+    page.clear_layer("floods")
+    qtbot.waitUntil(stopped.is_set, timeout=5000)
+    page.network_button.setChecked(False)
+
+
+def test_overhaul_the_warm_ups_wait_for_the_maps_first_frame(page, qtbot, monkeypatch):
+    """Started with the page, the network's and the kept maps' warm-ups held Python from the scene graph (the first
+    frame came 942 ms after the click, not 363 ms): they now start just after the map's first frame."""
+    from rstools.network import model as network_model
+    from rstools.trackmap import engine
+    started = []
+    monkeypatch.setattr(network_model, "warm", lambda: started.append("network"))
+    monkeypatch.setattr(engine, "warm_up", lambda stop: started.append("maps"))
+    page._warm_waiting = page._warm_soon = False
+    page._start_up()
+    assert started == []
+    page.quick.update()
+    qtbot.waitUntil(lambda: sorted(started) == ["maps", "network"], timeout=10000)
+
+
+def test_overhaul_the_xml_box_looks_at_the_disk_once_typing_stops(page, qtbot, world, monkeypatch):
+    from rstools.trackmap import otherops
+    looked = []
+    real = otherops.vpt_beside
+    monkeypatch.setattr(otherops, "vpt_beside", lambda xml: looked.append(xml) or real(xml))
+    xml = str(world / "plan.xml")
+    for typed in (xml[:5], xml[:-4], xml):
+        page.xml.setText(typed)
+    assert looked == []                                       # (nothing looked at for each key)
+    qtbot.waitUntil(lambda: page.place.count() > 0, timeout=30000)
+    assert looked == [xml]
+
+
+def test_overhaul_a_report_not_saved_names_stock_tools_save_to_folder(page, qtbot, world, monkeypatch):
+    """Settings has no output folder: the map's reports go to Stock Tools' Save to folder (Downloads when blank)."""
+    import errno
+
+    from rstools.livefeed import model, report
+    monkeypatch.setattr(model, "kept_by_day", lambda *a, **k: iter([[object()]]))
+
+    def fail(*a, **k):
+        raise OSError(errno.EIO, "Input/output error")
+    monkeypatch.setattr(report, "write", fail)
+    page.late_running()
+    qtbot.waitUntil(lambda: "could not be saved" in page.status.text(), timeout=20000)
+    assert page.status.text() == (f"The late running report could not be saved in {world}. Check that folder can be "
+                                  "written to, or choose another in Stock Tools' Save to folder.")
+
+
+def test_overhaul_lives_files_end_at_the_first_failure_every_fetch_would_meet(monkeypatch):
+    """Network Rail not reached for SMART: CORPUS is not asked for too (each waited up to 2 minutes), and both are
+    said in plain words, never 'Unexpected error'."""
+    import threading
+    from types import SimpleNamespace
+
+    from rstools.livefeed import download, model
+    from tpt_qt.trackmap.live import LiveFeed
+    asked, items = [], []
+
+    def reference(email, password, kind, stop=None):
+        asked.append(kind)
+        raise download.GiveUp(download.UNREACHABLE)
+    monkeypatch.setattr(download, "reference", reference)
+    monkeypatch.setattr(model.Reference, "read", staticmethod(lambda smart, corpus: SimpleNamespace()))
+    feed = SimpleNamespace(q=SimpleNamespace(put=items.append))
+    live = object()
+    LiveFeed._read_ref(feed, "me@example.com", "pw", "", "", live, threading.Event())
+    assert asked == ["SMART"]
+    ref = next(i for i in items if i[0] == "ref")
+    assert ref[3] == "" and "could not be reached" in ref[4] and "CORPUS file was not fetched either" in ref[4]
+
+
+def test_overhaul_lives_timetable_not_fetched_is_said_in_its_own_words(monkeypatch):
+    import datetime as dt
+    import threading
+    from types import SimpleNamespace
+
+    from rstools import errorlog
+    from rstools.livefeed import download, schedule
+    from tpt_qt.trackmap.live import LiveFeed
+    logged, items = [], []
+    monkeypatch.setattr(errorlog, "write", lambda text: logged.append(text) or "")
+    monkeypatch.setattr(schedule, "load_day", lambda day: None)
+
+    def refused(*a, **k):
+        raise download.GiveUp("Network Rail refused the download (401). Check the account in Settings > Live data.")
+    monkeypatch.setattr(schedule, "fetch", refused)
+    feed = SimpleNamespace(q=SimpleNamespace(put=items.append), _halt=threading.Event())
+    LiveFeed._timetable(feed, "me@example.com", "pw", object(), dt.date(2026, 12, 12), threading.Event())
+    plans = next(i for i in items if i[0] == "plans")
+    assert plans[3] == "Network Rail refused the download (401). Check the account in Settings > Live data."
+    assert logged == []

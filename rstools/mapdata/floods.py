@@ -23,11 +23,17 @@ NEAR = 3000.0                       # metres from a station or timing point: a w
 MOST_AREAS = 150                    # flood areas asked for at one time (the rest the next time)
 SEVERITY = {1: ("Severe flood warning", "Danger to life", 4), 2: ("Flood warning", "Flooding is expected", 3),
             3: ("Flood alert", "Flooding is possible", 1)}
+UNREACHABLE = "The Environment Agency could not be reached. Check this PC is online, then try again."
 CELL = 5000.0                       # metres: the grid squares the places are sorted into, to find the nearest
 
 
 class FloodError(Exception):
     """Plain words for the planner: the warnings could not be had or read."""
+
+
+class _Unreachable(FloodError):
+    """The Environment Agency could not be reached at all (offline, no name lookup, refused or timed out): every
+    other lookup would fail the same way, so the rest are not asked."""
 
 
 @dataclass
@@ -56,10 +62,11 @@ def _get(url: str, opener: Optional[Callable], timeout: float):
         exc.close()
         raise FloodError(f"The Environment Agency did not answer (error {code}). Try again in a few minutes."
                          ) from None
-    except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
+    except (urllib.error.URLError, TimeoutError, ConnectionRefusedError) as exc:
+        raise _Unreachable(UNREACHABLE) from exc
+    except (OSError, http.client.HTTPException) as exc:
         # (HTTPException: an answer cut off part way, IncompleteRead, which is not an OSError)
-        raise FloodError("The Environment Agency could not be reached. Check this PC is online, then try again."
-                         ) from exc
+        raise FloodError(UNREACHABLE) from exc
     if len(raw) > most:
         raise FloodError("The flood warnings are larger than the File limits allow.")
     try:
@@ -124,18 +131,24 @@ def _read_cache(path: str) -> Dict[str, Tuple[float, float]]:
 def fetch(opener: Optional[Callable] = None, cache: str = "", timeout: float = 30.0,
           stop: Callable[[], bool] = lambda: False) -> Tuple[List[FloodWarning], Dict[str, Tuple[float, float]]]:
     """The warnings in force and their areas' centres (latitude, longitude), each area asked for once and kept in
-    `cache` (the settings folder's flood_areas.json); at most MOST_AREAS new ones at a time."""
+    `cache` (the settings folder's flood_areas.json); at most MOST_AREAS new ones at a time. An area the Agency
+    does not answer for (error 404) is passed over; once it cannot be reached at all (or `stop()`), the rest are
+    left for next time."""
     import urllib.parse
     found = warnings_in(_get(WARNINGS, opener, timeout))
     cache = cache or cache_path()
     centres = _read_cache(cache)
     asked = 0
     for w in found:
-        if w.area in centres or asked >= MOST_AREAS or stop():
+        if stop():
+            break
+        if w.area in centres or asked >= MOST_AREAS:
             continue
         asked += 1
         try:
             got = _get(BASE + "id/floodAreas/" + urllib.parse.quote(w.area, safe=""), opener, timeout)
+        except _Unreachable:
+            break
         except FloodError:
             continue
         item = got.get("items") if isinstance(got, dict) else None      # (an answer that is not an object: skipped)

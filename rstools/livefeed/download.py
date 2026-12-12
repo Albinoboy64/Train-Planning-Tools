@@ -15,6 +15,13 @@ BASE = "https://publicdatafeeds.networkrail.co.uk/ntrod/"
 SCHEDULE_URL = BASE + "CifFileAuthenticate?type=CIF_ALL_FULL_DAILY&day=toc-full"
 REFERENCE_URL = BASE + "SupportingFileAuthenticate?type={kind}"
 REFERENCE_KEPT = 7 * 86400          # seconds: SMART and CORPUS fetched again after a week
+TIMEOUT = 120                       # seconds a read may wait (connecting takes at most hsp.CONNECT_TIMEOUT)
+UNREACHABLE = "Network Rail could not be reached. Check this PC is online, then try again."
+
+
+class GiveUp(OSError):
+    """A failure every other fetch would meet too (Network Rail not reached, or the account refused), in plain
+    words: the files still to fetch after it are not asked for."""
 
 
 def store_dir() -> str:
@@ -22,10 +29,32 @@ def store_dir() -> str:
     return os.path.join(settings_dir(), "livefeed")
 
 
+def in_words(exc: OSError) -> str:
+    """A fetch that failed, in plain words: the fetch's own (a refusal, an answer cut short, too large), a file
+    problem on this PC, else that Network Rail could not be reached (never '<urlopen error ...>')."""
+    if exc.errno is None and str(exc) and not isinstance(exc, (TimeoutError, ConnectionError)):
+        return str(exc)                         # (the app's own words: OSError("Network Rail refused..."))
+    from rstools import errorlog
+    return errorlog.file_problem(exc) or UNREACHABLE
+
+
+def _open(req):
+    """The answer to `req`, connecting within hsp.CONNECT_TIMEOUT (hsp's quick-connect opener), so a network that
+    drops everything is found out, and Stop noticed, in seconds rather than minutes; then reading with TIMEOUT. A
+    stand-in for urllib's urlopen (the tests') is used as it is."""
+    import urllib.request
+    opener = urllib.request.urlopen
+    if getattr(opener, "__module__", "") == "urllib.request":
+        from rstools.livefeed import hsp
+        opener = hsp._quick_opener().open
+    return opener(req, timeout=TIMEOUT)
+
+
 def fetch(email: str, password: str, url: str, name: str, folder: Optional[str] = None, limit: str =
           "LIVE_SCHEDULE_MAX_BYTES", progress: Callable[[int], None] = lambda n: None,
           stop: Callable[[], bool] = lambda: False) -> str:
-    """Download `url` with the account into `name` in the settings folder (written safely); the path."""
+    """Download `url` with the account into `name` in the settings folder (written safely); the path. An OSError
+    in plain words when it cannot be had (GiveUp when no other fetch would fare better)."""
     import base64
     import http.client
     import urllib.error
@@ -41,39 +70,60 @@ def fetch(email: str, password: str, url: str, name: str, folder: Optional[str] 
     req.add_unredirected_header("Authorization", f"Basic {token}")
     most = limits.get(limit)
     try:
-        opened = urllib.request.urlopen(req, timeout=120)
+        opened = _open(req)
     except urllib.error.HTTPError as exc:
         code = exc.code
         exc.close()
-        raise OSError(f"Network Rail refused the download ({code}). Check the account in Settings > Live data.") \
-            from None
+        if code in (401, 403):
+            raise GiveUp(f"Network Rail refused the download ({code}). Check the account in Settings > Live data."
+                         ) from None
+        raise OSError(f"Network Rail did not answer (error {code}). Try again later.") from None
     except http.client.HTTPException:                   # (not an OSError: a garbled or missing answer)
         raise OSError("Network Rail's server did not answer properly. Try again later.") from None
-    got = 0
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+        # (offline, no name lookup, refused or timed out connecting: '<urlopen error [Errno 11001] getaddrinfo
+        # failed>' in urllib's words; the details go to the error log)
+        from rstools import errorlog
+        errorlog.note_once("Network Rail could not be reached", exc)
+        raise GiveUp(UNREACHABLE) from None
     ends = _GzipEnds()
-    with opened as resp, atomic_path(path) as tmp:
+    with opened as resp:
         stated = _stated_length(resp)
-        with open(tmp, "wb") as out:
-            while True:
-                if stop():
-                    raise OSError("Stopped.")
-                try:
-                    chunk = resp.read(1 << 20)
-                except http.client.HTTPException:        # (a chunked answer cut off: IncompleteRead)
-                    raise OSError(CUT_SHORT) from None
-                if not chunk:
-                    break
-                got += len(chunk)
-                if got > most:
-                    raise OSError("The file is larger than the File limits allow.")
-                out.write(chunk)
-                ends.feed(chunk)
-                progress(got)
-        # (a connection closed early gives b"" with no error: a cut-short file must never take the real name, or
-        # SMART and CORPUS would be kept, unreadable, for a week)
-        if (stated is not None and got != stated) or not ends.whole():
-            raise OSError(CUT_SHORT)
+        if stated is not None and stated > most:      # (refused at once, as the updater does: nothing downloaded)
+            raise limits.TooLargeError(f"Network Rail's file is {limits.size_text(stated)}, larger than the File "
+                                       f"limits allow ('{limits.label(limit)}' in Settings > File limits), so it "
+                                       "was not downloaded.")
+        with atomic_path(path) as tmp:
+            got = _copy(resp, tmp, most, ends, progress, stop)
+            # (a connection closed early gives b"" with no error: a cut-short file must never take the real name,
+            # or SMART and CORPUS would be kept, unreadable, for a week)
+            if (stated is not None and got != stated) or not ends.whole():
+                raise OSError(CUT_SHORT)
     return path
+
+
+def _copy(resp, tmp: str, most: int, ends: "_GzipEnds", progress: Callable[[int], None],
+          stop: Callable[[], bool]) -> int:
+    """The answer's body written to `tmp` (at most `most` bytes, each piece fed to `ends`); the bytes written."""
+    import http.client
+    got = 0
+    with open(tmp, "wb") as out:
+        while True:
+            if stop():
+                raise OSError("Stopped.")
+            try:
+                chunk = resp.read(1 << 20)
+            except (http.client.HTTPException, ConnectionError, TimeoutError):
+                raise OSError(CUT_SHORT) from None      # (a chunked answer cut off, IncompleteRead, or dropped)
+            if not chunk:
+                break
+            got += len(chunk)
+            if got > most:
+                raise OSError("The file is larger than the File limits allow.")
+            out.write(chunk)
+            ends.feed(chunk)
+            progress(got)
+    return got
 
 
 CUT_SHORT = "Network Rail's download was cut short. Try again later."

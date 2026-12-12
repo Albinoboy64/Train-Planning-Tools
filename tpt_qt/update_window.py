@@ -233,8 +233,9 @@ def startup_check(window) -> None:
 
 
 def tidy_at_start(window) -> None:
-    """Remove the temporary files of a save stopped by closing the app (in Downloads and the output folders) and
-    what an update left behind, and refresh Windows' icons after an update; in the background."""
+    """Remove the temporary files of a save or download stopped by closing the app (in Downloads, the output folder,
+    the settings folder and Live's folders, where a timetable half fetched can be hundreds of MB) and what an update
+    left behind, and refresh Windows' icons after an update; in the background."""
     from cwn_compare.options import Options
     from rstools import errorlog
     from rstools.fsutil import downloads_dir, remove_stale_temps
@@ -243,7 +244,11 @@ def tidy_at_start(window) -> None:
 
     def work() -> None:
         try:
-            remove_stale_temps(*[f for f in folders if f])
+            from rstools import dataupdates
+            from rstools.branding import settings_dir
+            from rstools.livefeed import download
+            remove_stale_temps(*[f for f in folders if f], settings_dir(), download.store_dir(),
+                               dataupdates.pending_dir())
         except Exception:                                # noqa: BLE001
             errorlog.write(errorlog.format_exc())
         updater.after_start(stamp)

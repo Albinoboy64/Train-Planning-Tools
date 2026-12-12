@@ -116,9 +116,14 @@ def latest_release(token: str = "") -> Release:
     import http.client
     import urllib.error
     import urllib.request
+    from rstools import errorlog, limits
+    most = limits.get("WEB_LAYER_MAX_BYTES")       # (GitHub's reply about a release is a few KB: never read unbounded)
     try:
         with urllib.request.urlopen(_request(API, token), timeout=TIMEOUT) as resp:
-            data = json.load(resp)
+            raw = resp.read(most + 1)
+        if len(raw) > most:
+            raise UpdateError("GitHub's reply about the latest release could not be read. Try again later.")
+        data = json.loads(raw)
     except urllib.error.HTTPError as exc:
         exc.close()                                   # the error reply is a response too: close it
         if exc.code in (401, 403, 404):
@@ -127,8 +132,11 @@ def latest_release(token: str = "") -> Release:
                               f"Settings > Updates. (HTTP {exc.code})")
         raise UpdateError(f"GitHub returned an error (HTTP {exc.code}).")
     except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
-        # (HTTPException: an answer cut off part way, IncompleteRead, which is not an OSError)
-        raise UpdateError(f"Could not reach GitHub - check the internet connection or proxy. ({exc})")
+        # (HTTPException: an answer cut off part way, IncompleteRead, which is not an OSError; urllib's own words,
+        # '<urlopen error [Errno 11001] getaddrinfo failed>', go to the error log, not the message)
+        errorlog.note_once("GitHub could not be reached for the latest release", exc)
+        raise UpdateError("Could not reach GitHub. Check this PC is online (and the proxy, if one is used), then "
+                          "try again.") from None
     try:
         if str(data.get("tag_name") or "").lower().startswith("classic-"):
             # Train Planning Tools Classic's releases (the tk-classic branch) are never GitHub's latest; one that
@@ -224,7 +232,13 @@ def download(rel: Release, dest: str, token: str = "", progress: Callable[[float
             pass
         if isinstance(exc, UpdateError) or not isinstance(exc, Exception):
             raise
-        raise UpdateError(f"The download failed: {exc}")
+        from rstools import errorlog
+        errorlog.note_once("The update download failed", exc)
+        if isinstance(exc, urllib.error.HTTPError):
+            raise UpdateError(f"The download failed (GitHub answered with error {exc.code}). Try again later."
+                              ) from None
+        raise UpdateError(errorlog.file_problem(exc) or "The download failed. Check this PC is online, then try "
+                          "again.") from None
     if rel.asset_size and done != rel.asset_size:
         os.remove(tmp)
         raise UpdateError("The download was incomplete. Try again.")

@@ -217,9 +217,9 @@ def test_files_dropped_on_the_window_go_to_the_page_and_keep_the_focus(window, t
     assert QApplication.focusWidget() is box
 
 
-def test_the_taskbar_stop_button_reaches_the_window(window, monkeypatch):
+def test_the_taskbar_stop_button_reaches_the_window(window, monkeypatch, qtbot):
     """The window's messages go to winshell through nativeEvent (no subclassing): the preview's Stop button stops
-    the current run."""
+    the current run, once Windows' message handling is over (never from inside it)."""
     import ctypes
     from rstools import winshell
     from tpt_qt.winhost import _MSG
@@ -229,7 +229,8 @@ def test_the_taskbar_stop_button_reaches_the_window(window, monkeypatch):
     assert window.host.attached
     msg = _MSG(int(window.winId()), 0x0111, (0x1800 << 16) | winshell.STOP_ID, 0)
     handled = window.host.native(b"windows_generic_MSG", ctypes.addressof(msg))
-    assert handled == 0 and stopped == [1]
+    assert handled == 0 and stopped == []
+    qtbot.waitUntil(lambda: stopped == [1], timeout=5000)
     other = _MSG(int(window.winId()), 0x0005, 0, 0)
     assert window.host.native(b"windows_generic_MSG", ctypes.addressof(other)) is None
 
@@ -1055,7 +1056,7 @@ def test_audit4_data_updates_opened_during_the_start_up_check_wake_up_when_it_en
     from tpt_qt import data_window
     go = threading.Event()
 
-    def check(email, password):
+    def check(email, password, stop=lambda: False):
         go.wait(10)
         return [], []
     monkeypatch.setattr(dataupdates, "waiting", lambda: [])
@@ -1126,7 +1127,7 @@ def test_audit4_a_closed_data_updates_window_is_freed_after_its_check(window, qt
     from tpt_qt import data_window
     go, marked = threading.Event(), []
 
-    def check(email, password, progress=lambda text: None):
+    def check(email, password, stop=lambda: False, progress=lambda text: None):
         go.wait(10)
         return [], []
     monkeypatch.setattr(dataupdates, "waiting", lambda: [])
@@ -1211,3 +1212,68 @@ def test_audit4_enter_in_add_a_location_adds_it_and_keeps_the_dialog_open(window
     assert dlg.typed.text() == ""
     dlg._ok()
     assert dlg.result_ is not None and not dlg.isVisible()
+
+# ------------------------------------------------------------------------------------------------- UI overhaul
+def test_overhaul_the_taskbar_stop_is_acted_on_after_windows_message_handling(window, qtbot, monkeypatch):
+    """The preview's Stop was acted on inside Windows' message handling (nativeEvent), calling back into Qt there;
+    it is now handed to the window once that has returned."""
+    import ctypes
+
+    from rstools import winshell
+    from tpt_qt import winhost
+    stopped: list = []
+    host = winhost.Host(lambda: 0, lambda: stopped.append(1))
+    host.attached = True
+    monkeypatch.setattr(winshell, "handle_message", lambda message, wparam, lparam, event: event("stop") or 0)
+    msg = winhost._MSG(0, 0x0111, 0, 0)
+    host.native(b"windows_generic_MSG", ctypes.addressof(msg))
+    assert stopped == []                                         # (not inside the message's handling)
+    qtbot.waitUntil(lambda: stopped == [1], timeout=5000)
+
+
+def _data_window_with(window, monkeypatch, check):
+    from rstools import dataupdates
+    from rstools.livefeed import account
+    from tpt_qt import data_window
+    monkeypatch.setattr(dataupdates, "waiting", lambda: [])
+    monkeypatch.setattr(dataupdates, "check", check)
+    monkeypatch.setattr(account, "load", lambda: ("planner@example.com", "not-a-password"))
+    return data_window.open_data_updates(window)
+
+
+def test_overhaul_a_data_updates_check_can_be_stopped(window, qtbot, monkeypatch):
+    """Data updates had no Stop (two downloads of up to 2 minutes each): Stop ends the check, nothing is changed."""
+    import threading
+    import time
+    began = threading.Event()
+
+    def check(email, password, stop=lambda: False, progress=lambda text: None):
+        began.set()
+        end = time.monotonic() + 10
+        while not stop() and time.monotonic() < end:
+            time.sleep(0.02)
+        return [], []
+    win = _data_window_with(window, monkeypatch, check)
+    win.check_button.click()
+    qtbot.waitUntil(began.is_set, timeout=5000)
+    assert win.job.isVisible() and win.job.stop.isVisible() and not win.check_button.isEnabled()
+    win.job.stop.click()
+    qtbot.waitUntil(lambda: win.head.text() == "Check stopped", timeout=5000)
+    assert win.sub.text().startswith("Nothing was changed") and not win.job.isVisible()
+    assert win.check_button.isEnabled()
+    win.close()
+
+
+def test_overhaul_a_data_updates_failure_is_said_in_its_own_words(window, qtbot, monkeypatch):
+    from rstools import errorlog
+    from rstools.livefeed import download
+    logged: list = []
+    monkeypatch.setattr(errorlog, "write", lambda text: logged.append(text) or "")
+
+    def check(email, password, stop=lambda: False, progress=lambda text: None):
+        raise download.GiveUp(download.UNREACHABLE)
+    win = _data_window_with(window, monkeypatch, check)
+    win.check_button.click()
+    qtbot.waitUntil(lambda: win.sub.text() == download.UNREACHABLE, timeout=5000)
+    assert logged == []
+    win.close()

@@ -42,7 +42,13 @@ class Host:
             msg = _MSG.from_address(int(message))
         except (TypeError, ValueError):
             return None
-        return winshell.handle_message(msg.message, int(msg.wParam), int(msg.lParam), self._event)
+        return winshell.handle_message(msg.message, int(msg.wParam), int(msg.lParam), self._later)
+
+    def _later(self, what: str) -> None:
+        """A shell event heard inside Windows' message handling (native): handed to the window once that has
+        returned, never acted on there (CLAUDE.md: a window procedure never calls back into Qt)."""
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(0, lambda: self._event(what))
 
     def _event(self, what: str) -> None:
         if what == "stop":

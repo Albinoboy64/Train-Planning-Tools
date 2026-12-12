@@ -44,7 +44,7 @@ def tallies(stop: Callable[[], bool] = lambda: False) -> Tuple[Dict[str, object]
     seen: List[str] = []
 
     def movements():
-        for day in model.kept_by_day():
+        for day in model.kept_by_day(stop=stop):
             if stop():
                 return
             for m in day:

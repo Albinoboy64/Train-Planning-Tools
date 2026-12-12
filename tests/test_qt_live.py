@@ -385,3 +385,21 @@ def test_the_day_merge_check_takes_timing_tools_files_and_lists_what_could_merge
     assert tab.result is not None, tab.said
     want = compute("daymerge", {"xa": [xml], "xb": [vpt]})
     assert [(i.key, i.status) for i in tab.result.items] == [(i.key, i.status) for i in want.items]
+
+def test_overhaul_a_stops_menu_on_the_route_pane_is_made_by_a_function(tab, qtbot, tmp_path):
+    """Menus are made by a function that returns the QMenu, so they are tested without being shown."""
+    import test_route
+    from types import SimpleNamespace
+    tab.window_.opts.live_route_xml = test_route._plan(tmp_path)
+    tab.route_tick.setChecked(True)
+    pane = tab.route_pane
+    pane.show_item(SimpleNamespace(label="1A23 SX", key="1A23|SX", versions=(None, None), names=(), status="",
+                                   group="", notes=[]))
+    qtbot.waitUntil(lambda: pane.route is not None, timeout=20000)
+    p = pane.route.points[1]
+    actions = pane.row_menu_for(1).actions()
+    assert [a.text() for a in actions][0].startswith("Go to ") and p.name in actions[0].text()
+    assert actions[1].text().startswith(f"Show {p.name} on the track map at ")
+    actions[0].trigger()
+    assert pane.t == p.first
+    tab.route_tick.setChecked(False)
