@@ -1,6 +1,7 @@
-"""The Qt window's Timing Tools tab (tpt_qt 0.9): what each task shows, drops, saved settings, and output parity: a
-timetable check, a train print comparison and an associations check run through the Qt tab give the same files, cell
-for cell, as the engines given the same files directly (the tab's rules are
+"""The Qt window's Timing Tools tab (tpt_qt 0.9): what each task shows, drops, saved settings, and output parity:
+every task (each comparison, the TPR check, the running check, associations, TOVR, days to merge and the Section 4
+check) run through the Qt tab gives the same files, cell for cell, as the engines given the same files directly (the
+tab's rules are
 rstools.timetable.choices). Synthetic data only (tests/test_timetable.py's and test_associations.py's); skipped where
 PySide6 is not installed."""
 import os
@@ -160,6 +161,112 @@ def test_the_files_are_the_same_as_the_engines_give(tab, qtbot, tmp_path):
     _run(tab, qtbot)
     from rstools.naming import output_stem
     run_assoc(base, x, v, direct_out, output_stem(""))
+    assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
+
+
+def _pdf_notes(d):
+    """{name: the notes of its highlights} of every PDF in folder d (the highlighted copies)."""
+    import pypdf
+    return {n: [str(a.get_object()["/Contents"]) for pg in pypdf.PdfReader(os.path.join(d, n)).pages
+                for a in pg.get("/Annots", [])]
+            for n in sorted(os.listdir(d)) if n.endswith(".pdf")}
+
+
+def _train_list(path, version):
+    """An Attune train list (tests/test_timetable.py's test_train_lists): the second retimes, reclasses, drops and
+    adds a train."""
+    import datetime as dt
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Attune export"])
+    ws.append(["Headcode", "UID", "Days", "Origin", "Origin Dep", "Destination", "Class"])
+    for i in range(5):
+        dep = dt.time(6, 10 * i + (3 if version == 2 and i == 1 else 0))
+        if not (version == 2 and i == 4):
+            ws.append([f"1A0{i}", f"C1000{i}", "SX", "Brighton", dep, "Bedford",
+                       377 if i != 2 or version == 1 else 700])
+    if version == 2:
+        ws.append(["2B00", "D20000", "SO", "Horsham", "07:15", "Victoria", 377])
+    wb.save(path)
+
+
+def test_every_comparison_gives_the_same_files_as_its_engine(tab, qtbot, tmp_path):
+    """Owner's parity rule for the comparisons the first parity test leaves out: a print or a train list against a
+    timetable, two train lists, two sets of Section 4 or TPR PDFs (with their highlighted copies) and the TPR check,
+    each through the Qt tab and straight through rstools.timetable.engine.run, give the same files, cell for cell."""
+    pytest.importorskip("reportlab")
+    import openpyxl
+    import test_timetable as tt
+    from rstools.naming import output_stem
+    from rstools.timetable.engine import run as run_compare
+    d = str(tmp_path / "in")
+    os.makedirs(d)
+    pdf, tt_wrong = os.path.join(d, "print.pdf"), os.path.join(d, "wrong.xlsx")
+    tt.write_attune_pdf(pdf)
+    tt._gtr_from(tt.ATTUNE[:1], tt_wrong, lambda n, s, r, v: {("East Croydon", "dep"): "0621",
+                                                            ("Haywards Heath", "arr"): ""}.get((s, r), v))
+    lst = os.path.join(d, "list.xlsx")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["TrainID", "SignalID", "Days Pattern", "Origin Loc", "Origin Time", "Destination Loc",
+               "Destination Time"])
+    ws.append(["1H05BS", "1H05", "SX", "Brighton", "05:37", "London Victoria", "06:37"])
+    ws.append(["5H07BV", "5H07", "FSX", "Brighton", "07:00", "Lovers Walk", "07:05"])
+    ws.append(["1H09BS", "1H09", "SX", "Brighton", "06:40", "London Victoria", "07:40"])
+    wb.save(lst)
+    l1, l2 = os.path.join(d, "l1.xlsx"), os.path.join(d, "l2.xlsx")
+    _train_list(l1, 1)
+    _train_list(l2, 2)
+    docs = tt.write_rule_docs(d)
+    xml = os.path.join(d, "s4plan.xml")
+    tt.write_s4_xml(xml)
+    runs = [("print_tt", [pdf], [tt_wrong], {}), ("list_tt", [lst], [tt_wrong], {}), ("lists", [l1], [l2], {}),
+            ("s4docs", [docs["s4_old"]], [docs["s4_new"]], {"highlight_pdfs": True}),
+            ("tprs", [docs["tpr_old"]], [docs["tpr_new"]], {"highlight_pdfs": True}),
+            ("tprcheck", [xml], [docs["tpr_new"]], {})]
+    for i, (mode, first, second, more) in enumerate(runs):
+        qt_out, direct_out = str(tmp_path / f"qt{i}"), str(tmp_path / f"direct{i}")
+        os.makedirs(qt_out)
+        os.makedirs(direct_out)
+        tab.set_mode(mode)
+        tab.cmp_boxes["a"].set_text(choices.SEP.join(first))
+        tab.cmp_boxes["b"].set_text(choices.SEP.join(second))
+        if mode in ("s4docs", "tprs"):
+            tab.hl.setChecked(bool(more.get("highlight_pdfs")))
+        tab.out_dir.setText(qt_out)
+        _run(tab, qtbot)
+        run_compare(mode, first, second, direct_out, output_stem(""), highlight_pdfs=bool(more.get("highlight_pdfs")))
+        assert sorted(os.listdir(qt_out)) == sorted(os.listdir(direct_out)), mode
+        assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out), mode
+        assert _pdf_notes(qt_out) == _pdf_notes(direct_out), mode
+        if more.get("highlight_pdfs"):
+            assert len(_pdf_notes(qt_out)) == 2 and all(_pdf_notes(qt_out).values()), mode
+        tab.clear_inputs()
+
+
+def test_the_running_check_gives_the_same_file_as_its_engine(tab, qtbot, monkeypatch, tmp_path):
+    """The running check through the Qt tab and straight through rstools.livefeed.running.run, both asking the
+    made-up HSP of tests/test_hsp_running.py: the same file, cell for cell."""
+    import test_hsp_running as tr
+    from rstools.livefeed import account, running
+    from rstools.naming import output_stem
+    qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
+    os.makedirs(qt_out)
+    os.makedirs(direct_out)
+    tab.set_mode(choices.RUNNING)
+    for key, text in (("rn_from", "btn"), ("rn_to", "VIC"), ("rn_t1", "0700"), ("rn_t2", "08:00"),
+                      ("rn_d1", "02/11/2026"), ("rn_d2", "03/11/2026"), ("rn_tocs", "gx")):
+        tab.rn_boxes[key].setText(text)
+    tab.rn_days.setCurrentIndex(tab.rn_days.findData("WEEKDAY"))
+    tab.out_dir.setText(qt_out)
+    monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
+    real = running.run
+    monkeypatch.setattr(running, "run", lambda *a, **k: real(*a, **k, opener=tr.fake([])))
+    _run(tab, qtbot)
+    real("k", "BTN", "VIC", "0700", "0800", tr.D1, tr.D2, "WEEKDAY", direct_out, output_stem(""), ["GX"],
+         opener=tr.fake([]))
+    assert sorted(os.listdir(qt_out)) == sorted(os.listdir(direct_out))
     assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
 
 

@@ -238,11 +238,9 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
             except LoadError:                  # not a workbook: read here, where it says so in plain words
                 m_old = None
             except Exception:
-                import traceback
-
                 from rstools import errorlog
                 errorlog.write("The original CWN could not be read in a helper process, so it is read here:\n"
-                               + traceback.format_exc())
+                               + errorlog.format_exc())
                 m_old = None
             if m_old is None:                  # parallel read unavailable - read it here instead
                 m_old = load_model(opts.original)

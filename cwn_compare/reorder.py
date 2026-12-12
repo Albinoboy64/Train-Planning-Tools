@@ -190,7 +190,7 @@ def difference(a: Block, b: Block, cols: Dict[str, int], rules: MergeRules) -> T
     if len(a.units) != len(b.units):
         first[DIAGRAMMING] = f"units: {plural(len(a.units), 'row')} vs {len(b.units)}"
     elif len(a.rows) != len(b.rows):
-        first[TIMINGS] = f"{len(a.rows)} rows (units and notes) vs {len(b.rows)}"
+        first[TIMINGS] = f"{plural(len(a.rows), 'row')} (units and notes) vs {len(b.rows)}"
     for ra, rb in zip(a.rows, b.rows):
         for c in range(1, max(len(ra["v"]), len(rb["v"])) + 1):
             if c == days_col:

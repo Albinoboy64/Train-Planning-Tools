@@ -16,6 +16,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Sequence, Tuple
 
+from rstools import clock
 from rstools.naming import plural
 
 from .parse import norm_headcode
@@ -72,18 +73,20 @@ class TrainList:
 def _text(value, timeish: bool) -> str:
     if value is None:
         return ""
+    # an Excel time (a time, a time typed into a date cell, a fraction of a day or an [h]:mm timedelta past 24:00)
+    # is read by the one time-cell reader, clock.cell_hhmm
+    if (isinstance(value, _dt.time)
+            or (isinstance(value, _dt.datetime) and (timeish or value.date() == _dt.date(1899, 12, 30)))
+            or (timeish and isinstance(value, _dt.timedelta))
+            or (timeish and isinstance(value, float) and 0 <= value < 2)):
+        got = clock.cell_hhmm(value)
+        if got is not None:
+            return got
     if isinstance(value, _dt.datetime):
-        if timeish or value.date() == _dt.date(1899, 12, 30):          # a time typed into a date cell
-            return f"{value.hour:02d}{value.minute:02d}" + ("½" if value.second >= 30 else "")
         return value.strftime("%d/%m/%Y") + (f" {value:%H:%M}" if value.hour or value.minute else "")
     if isinstance(value, _dt.date):
         return value.strftime("%d/%m/%Y")
-    if isinstance(value, _dt.time):
-        return f"{value.hour:02d}{value.minute:02d}" + ("½" if value.second >= 30 else "")
     if isinstance(value, float):
-        if timeish and 0 <= value < 2 and (value < 1 or value != int(value) or value == 1):   # [h]:mm past 24:00
-            minutes = round(value * 1440 * 2) / 2
-            return f"{int(minutes) // 60 % 24:02d}{int(minutes) % 60:02d}" + ("½" if minutes % 1 else "")
         return f"{value:g}" if value != int(value) else str(int(value))
     text = " ".join(str(value).split())
     if timeish:

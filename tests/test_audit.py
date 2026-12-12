@@ -260,3 +260,60 @@ def test_a_rule_set_is_the_same_bytes_each_time_it_is_written(tmp_path):
     assert first.read_bytes() == second.read_bytes() and b"tpt" not in first.read_bytes()[:40]
     with gzip.open(first, "rt", encoding="utf-8") as fh:
         assert json.load(fh) == {"a": [1, "é"]}
+
+
+def _no_name_or_time(data: bytes) -> bool:
+    """A gzip header with no file name, comment or extra field (FLG 0) and no time (MTIME 0)."""
+    return data[:3] == b"\x1f\x8b\x08" and data[3] == 0 and data[4:8] == b"\0\0\0\0"
+
+
+def _write_service_codes(path):
+    from rstools.livefeed.servicecodes import Service, save
+    save({"12345678": Service("12345678", "Brighton - Victoria", "GX", "1")}, path)
+
+
+def _write_crs(path):
+    from rstools.statspack.loadings import write_crs
+    write_crs({"BTN": ["BRGHTN"], "VIC": ["VICTRIC", "VICTRIE"]}, path)
+
+
+def _write_stations(path):
+    from rstools.network.stations import write
+    write({"BRGHTN": ("Brighton", 531000.0, 105000.0)}, path)
+
+
+def _write_layout(path, monkeypatch=None):
+    from types import SimpleNamespace
+    from rstools.berthing import layout, mapping
+    monkeypatch.setattr(mapping, "load", lambda *a, **k: {})
+    monkeypatch.setattr(layout, "read_chart", lambda chart, mapped: SimpleNamespace(sheets=[]))
+    monkeypatch.setattr(layout, "to_dict", lambda lay: {"sheets": []})
+    layout.save_default("CHART.xlsx", path)
+
+
+@pytest.mark.parametrize("write", [_write_service_codes, _write_crs, _write_stations, _write_layout])
+def test_built_in_data_files_are_the_same_bytes_each_time_with_no_name_or_time(write, tmp_path, monkeypatch):
+    """Overhaul: the service codes and CRS writers kept the random temporary file's name in the gzip header (the
+    shipped service_codes.json.gz carried '~tpt....tmp'); the station places and berthing layout kept the name and
+    the time and were not saved safely. Each writes as rules._write_gz does: the same data, the same bytes."""
+    first, second = str(tmp_path / "one.json.gz"), str(tmp_path / "other.json.gz")
+    for path in (first, second):
+        if write is _write_layout:
+            write(path, monkeypatch)
+        else:
+            write(path)
+    with open(first, "rb") as fh:
+        data = fh.read()
+    with open(second, "rb") as fh:
+        assert fh.read() == data
+    assert _no_name_or_time(data), data[:40]
+    assert json.loads(gzip.decompress(data))
+    assert sorted(os.listdir(tmp_path)) == ["one.json.gz", "other.json.gz"]        # (no temporary file left)
+
+
+@pytest.mark.parametrize("rel", ["rstools/livefeed/service_codes.json.gz", "rstools/statspack/crs.json.gz",
+                                 "rstools/network/stations.json.gz", "rstools/berthing/default_layout.json.gz"])
+def test_the_shipped_data_files_of_those_writers_hold_no_name_or_time(rel):
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, rel), "rb") as fh:
+        assert _no_name_or_time(fh.read(16))

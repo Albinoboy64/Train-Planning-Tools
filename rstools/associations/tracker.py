@@ -23,7 +23,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
-from rstools.clock import typed_secs
+from rstools.clock import cell_hhmm, typed_secs
 from rstools.fsutil import clean_cell
 
 TABS = ("SX", "SO", "Sun")
@@ -128,10 +128,14 @@ def _mins(t: str) -> Optional[int]:
 
 def _time(v) -> str:
     """The Time column as 'hh.mm' (Excel may hold it as text '05.37', a number 5.37 or a time). A whole number from
-    25 up is a time typed without its point, 1510 or 0030 (Excel keeps 30): it is read as HHMM, as the text is."""
+    25 up is a time typed without its point, 1510 or 0030 (Excel keeps 30): it is read as HHMM, as the text is. An
+    Excel time (a time, an [h]:mm timedelta, or a time past 24:00 that openpyxl dates 1899) is read by
+    clock.cell_hhmm, so 24:30 is 00.30."""
     import datetime
-    if isinstance(v, datetime.time):
-        return f"{v.hour:02d}.{v.minute:02d}"
+    if isinstance(v, (datetime.time, datetime.timedelta)) or (isinstance(v, datetime.datetime) and v.year < 1900):
+        got = cell_hhmm(v)
+        if got is not None:
+            return f"{got[:2]}.{got[2:4]}"          # (to the minute, as the column is written)
     if isinstance(v, (int, float)) and not isinstance(v, bool) and float(v).is_integer() and 25 <= v <= 2400:
         h, m = divmod(int(v), 100)
         return f"{h:02d}.{m:02d}"

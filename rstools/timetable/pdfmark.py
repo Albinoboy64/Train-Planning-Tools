@@ -48,11 +48,18 @@ def marks_by_file(cmp: DocComparison) -> Tuple[Dict[str, Dict[int, List[Mark]]],
     return old, new, lost
 
 
-def _annotate(src: str, dest: str, pages: Dict[int, List[Mark]]) -> int:
+def _annotate(src: str, dest: str, pages: Dict[int, List[Mark]], limit_values=None) -> int:
+    """The highlighted copy of `src` written to `dest`; the number of highlights. Run in a helper process
+    (highlight_pdfs, through rstools.isolate): the planner's PDF is parsed here, so a damaged or hostile one ends the
+    helper, never the app, and is held to the app's PDF limits."""
     from pypdf import PdfReader, PdfWriter
     from pypdf.generic import (ArrayObject, DictionaryObject, FloatObject, NameObject, NumberObject,
                                TextStringObject)
+    from rstools import limits
+    limits.use(limit_values)                     # the same limits as the app (a helper process starts afresh)
+    limits.check_pdf(src)
     reader = PdfReader(src)
+    limits.check_pages(len(reader.pages), src)
     writer = PdfWriter(clone_from=reader)
     count = 0
     for pno, marks in pages.items():
@@ -86,6 +93,7 @@ def _annotate(src: str, dest: str, pages: Dict[int, List[Mark]]) -> int:
 
 def highlight_pdfs(cmp: DocComparison, out_dir: str, log: Callable[[str], None] = lambda m: None) -> List[str]:
     """Write the highlighted copies; returns their paths."""
+    from rstools import isolate, limits
     from rstools.fsutil import atomic_new_path, unique_stem
     old, new, lost = marks_by_file(cmp)
     out: List[str] = []
@@ -102,8 +110,9 @@ def highlight_pdfs(cmp: DocComparison, out_dir: str, log: Callable[[str], None] 
             stem = unique_stem(out_dir, f"{base} - highlighted", (".pdf",))
             dest = os.path.join(out_dir, stem + ".pdf")
             try:
-                with atomic_new_path(dest) as tmp:
-                    n = _annotate(src, tmp, pages)
+                with atomic_new_path(dest) as tmp:            # (the PDF parsed in a helper process)
+                    n = isolate.run(_annotate, src, tmp, {p: list(m) for p, m in pages.items()}, limits.current(),
+                                    name=f"'{os.path.basename(src)}'")
             except Exception as exc:
                 log(f"WARNING: could not highlight {os.path.basename(src)} ({exc}).")
                 continue

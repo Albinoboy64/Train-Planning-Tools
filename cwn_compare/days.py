@@ -176,11 +176,9 @@ LARGE_CWN = 3 * 1024 * 1024         # a CWN this big is read in a helper process
 
 def _note_failure():
     """Keep the reason a helper process could not be used in the error log (the file is then read here)."""
-    import traceback
-
     from rstools import errorlog
     errorlog.write("Reading a CWN's days in a helper process failed; read in the app instead.\n"
-                   + traceback.format_exc())
+                   + errorlog.format_exc())
 
 
 def _read_here(path: str, mtime: float) -> Optional[tuple]:
@@ -248,8 +246,6 @@ def read_days_cached(paths: Sequence[str], cache: Dict[str, tuple]) -> Dict[str,
 def days_of_files(paths) -> set:
     """Every day the CWNs cover (for the Live View's day tick boxes). The CWNs are taken from the app's store of
     files read (they were just read for the comparison). A file that cannot be read adds no days (and is logged)."""
-    import traceback
-
     from rstools import errorlog
     from rstools.live.adapters import model_of
     from rstools.timetable.engine import read_jobs
@@ -259,5 +255,5 @@ def days_of_files(paths) -> set:
             (model,) = read_jobs([(model_of, path)])
             days |= set(coverage(model, path)[0])
         except Exception:
-            errorlog.write(f"The days of a CWN could not be read for the day tickboxes:\n{traceback.format_exc()}")
+            errorlog.write(f"The days of a CWN could not be read for the day tickboxes:\n{errorlog.format_exc()}")
     return days

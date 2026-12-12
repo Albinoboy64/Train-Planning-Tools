@@ -57,6 +57,17 @@ def _member_path(name: str) -> Optional[str]:
     return "/".join(parts) or None
 
 
+def _to_disk(fh) -> None:
+    """A file just unpacked put on the disk, not only in Windows' write cache, before the swap gives it the app's
+    name: a power cut just after an update then cannot leave an empty or damaged exe or DLL in place (as
+    fsutil.flush_to_disk; a drive that cannot do this is left to its own caching)."""
+    fh.flush()
+    try:
+        os.fsync(fh.fileno())
+    except OSError:
+        pass
+
+
 def unpack(zip_path: str, dest: str, max_bytes: int = 0, max_entries: int = 0) -> str:
     """Unpack a release zip into the empty folder `dest` (an older one there is removed first) and check it holds
     the whole app. Returns dest. Raises InstallError (nothing left in dest) when the zip is not a whole, safe copy.
@@ -83,6 +94,7 @@ def unpack(zip_path: str, dest: str, max_bytes: int = 0, max_entries: int = 0) -
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 with z.open(info) as src, open(target, "xb") as out:     # a new file: never over another
                     shutil.copyfileobj(src, out, 1024 * 1024)
+                    _to_disk(out)
     except (OSError, zipfile.BadZipFile, RuntimeError, ValueError) as exc:
         remove(dest)
         if isinstance(exc, zipfile.BadZipFile):

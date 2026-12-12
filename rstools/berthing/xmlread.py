@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import os
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, Iterable, List, Optional, Set, Tuple, cast
 
 from rstools.days import days_of_mask
@@ -64,11 +64,23 @@ class BerthXML:
 
 
 def read_xml(path: str, source: int = 0) -> BerthXML:
-    """Read one Attune XML. Raises BerthingError with a plain message for a file that cannot be used."""
+    """Read one Attune XML. Raises BerthingError with a plain message for a file that cannot be used. The file is
+    parsed once while it is unchanged (rstools.filecache: one can be 400 MB, and the berthing chart, CWN tools and
+    track maps each read it); the result is shared, so it is never changed by its users. Another `source` gets its
+    own diagrams (the same moves) marked with it."""
+    from rstools import filecache
+    got = filecache.remember(_read, path)
+    if source == 0:
+        return got
+    return replace(got, diagrams=[replace(d, source=source) for d in got.diagrams])
+
+
+def _read(path: str) -> BerthXML:
+    """read_xml's parse of the file (as source 0), the one remembered."""
     from rstools import attune_xml as AX
     name = os.path.basename(path)
     try:
-        return from_records(path, AX.records(path), source)
+        return from_records(path, AX.records(path), 0)
     except ET.ParseError as exc:
         raise BerthingError(f"'{name}' could not be read as XML ({exc}). Check it is a complete Attune export.")
     except OSError as exc:

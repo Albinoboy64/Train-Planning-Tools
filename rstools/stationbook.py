@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple, cast
 
 from rstools.attune_xml import Record as AttuneRecord
+from rstools.clock import roll_on
 from rstools.fsutil import output_folder
 from rstools.days import DAY_NAMES, days_of_mask
 from rstools.naming import agree, plural
@@ -407,7 +408,9 @@ class Builder:
         d, i, _through = units[0]
         m = d.moves[i]
         t = m.dep // 86400 * 86400 + dep % 86400
-        return t + 86400 if t < m.dep - 6 * 3600 else t          # a through train reaching here after midnight
+        # a through train reaching here after midnight: the six-hour rule (t is on the same day as m.dep, so it moves
+        # on at most one day)
+        return roll_on(t, m.dep)
 
     def _formation(self, units) -> List[str]:
         for d, i, _through in units:

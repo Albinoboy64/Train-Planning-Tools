@@ -1,6 +1,7 @@
 """The Qt window's Stock Tools tab (tpt_qt 0.3): what each task shows, its checks, drops, saved settings, and output
-parity: each of the 11 tasks run through the Qt tab gives the same files, cell for cell (date stamps and the folder
-aside), as the same task run straight through cwn_compare.stock_jobs with the Options stock_state makes.
+parity: every task run through the Qt tab (with the next-day and date-split choices of the tasks that take them)
+gives the same files, cell for cell (date stamps and the folder aside), as the same task run straight through
+cwn_compare.stock_jobs with the Options stock_state makes.
 Synthetic data only; skipped where PySide6 is not installed."""
 import os
 import sys
@@ -144,6 +145,9 @@ def _inputs(d: str) -> dict:
     wb.save(f["chart2"])
     workings_fixture.make_smoke(d)
     f["wk"] = os.path.join(d, "wk_a.xlsx")
+    import test_nextday
+    test_nextday.make_smoke(d)                      # an XML with a date split and a CWN made from it
+    f["split"], f["split_cwn"] = os.path.join(d, "split.xml"), os.path.join(d, "split_cwn.xlsx")
     others_fixture.southeastern_cif(f["cif"])
     from cwn_compare.engine import run as compare_run
     prev = os.path.join(d, "prev")
@@ -158,10 +162,17 @@ def _inputs(d: str) -> dict:
 
 
 def _tasks(f: dict, d: str):
-    """(mode, the boxes to fill as {box: text}, the Options stock_state makes from them)."""
-    berth = {"berth_make": [f["berth"], "", "", ""], "berth_blank": ["", ""],
-             "berth_round": [f["chart"], f["berth"], f["berth"], ""], "berth_compare": [f["chart"], f["chart2"]],
-             "work_berth": [f["wk"], "", ""], "add_others": [f["wk"], f["cif"]]}
+    """(mode, the boxes to fill as {box: text}, the Options stock_state makes from them). Every task is here, and
+    the next-day choice (Attune's notes or the berths) and Split tabs by date of the tasks that take them."""
+    by_berths = dict(berth_next="berths", berth_split=True)
+    berth = [("berth_make", [f["berth"], "", "", ""], {}), ("berth_blank", ["", ""], {}),
+             ("berth_round", [f["chart"], f["berth"], f["berth"], ""], {}),
+             ("berth_compare", [f["chart"], f["chart2"]], {}),
+             ("work_berth", [f["wk"], "", ""], {}), ("add_others", [f["wk"], f["cif"]], {}),
+             ("berth_next", [f["berth"], ""], {}),
+             ("berth_next", [f["split"], ""], by_berths),
+             ("berth_make", [f["split"], "", "", ""], by_berths),
+             ("cwn_split", [f["split_cwn"], f["split"], ""], {})]
     out = [("compare", {"orig": f["a"], "upd": f["b"]}, dict(original=f["a"], updated=f["b"])),
            ("batch", {"orig": os.path.join(d, "bo"), "upd": os.path.join(d, "bu")},
             dict(original=os.path.join(d, "bo"), updated=os.path.join(d, "bu"))),
@@ -169,9 +180,12 @@ def _tasks(f: dict, d: str):
             dict(original=f["prev"], updated=f["b"], colour=_next_colour())),
            ("reorder", {"util": f["multi"]}, dict(original=f["multi"])),
            ("station", {"util": f["swb"], "station": "Alpha"}, dict(original=f["swb"], book_station="Alpha"))]
-    for mode, files in berth.items():
-        out.append((mode, {"berth": files}, dict(berth_files={m: list(v) if m == mode else [""] * len(v)
-                                                              for m, v in berth.items()})))
+    empty = {m: [""] * len(spec[1]) for m, spec in BERTH_MODES.items()}
+    for mode, files, choices in berth:
+        fill = {"berth": files, "next": choices.get("berth_next", "attune"),
+                "split": choices.get("berth_split", False)}
+        out.append((mode, fill, dict(berth_files={**empty, mode: list(files)}, **choices)))
+    assert {m for m, _f, _o in out} == {m for m, _label in STOCK_TASKS}          # (every task of the tab)
     return out
 
 
@@ -239,6 +253,10 @@ def test_every_task_gives_the_same_files_from_the_qt_tab(tab, qtbot, tmp_path):
                     box.set_text(text)
             elif key == "station":
                 tab.book["station"].setText(value)
+            elif key == "next":
+                tab.next_from.setCurrentIndex(tab.next_from.findData(value))
+            elif key == "split":
+                tab.split.setChecked(value)
             else:
                 getattr(tab, key).set_text(value)
         tab.out_dir.set_text(qt_out)
@@ -253,8 +271,10 @@ def test_every_task_gives_the_same_files_from_the_qt_tab(tab, qtbot, tmp_path):
                                                                                      "Stopped")), timeout=120000)
         assert tab.status.text().startswith("Finished"), (mode, tab.log.toPlainText())
         expected = Options(mode=mode, output_dir=direct_out, output_name=f"out{i}", **made)
-        assert stock_state.collect(tab._fields(), Options()).berth_files == stock_state.collect(
-            stock_state.fields_from(expected), Options()).berth_files
+        got = stock_state.collect(tab._fields(), Options())
+        want = stock_state.collect(stock_state.fields_from(expected), Options())
+        assert (got.berth_files, got.berth_next, got.berth_split) == (want.berth_files, want.berth_next,
+                                                                       want.berth_split), mode
         _direct(expected, mode)
         qt_files, direct_files = _outputs(qt_out), _outputs(direct_out)
         assert qt_files, (mode, os.listdir(qt_out))

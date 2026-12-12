@@ -60,8 +60,10 @@ def from_naptan(path: str) -> Dict[str, Station]:
 
 def write(stations: Dict[str, Station], path: str = STATIONS_FILE) -> None:
     data = {"source": ATTRIBUTION, "stations": {k: [n, int(e), int(nn)] for k, (n, e, nn) in sorted(stations.items())}}
-    with gzip.open(path, "wt", encoding="utf-8") as fh:
-        json.dump(data, fh, separators=(",", ":"))
+    from rstools.fsutil import atomic_path
+    with (atomic_path(path) as tmp, open(tmp, "xb") as raw,                # (written safely, with no file name or
+          gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as fh):         # time in the gzip header)
+        fh.write(json.dumps(data, separators=(",", ":")).encode("utf-8"))
 
 
 def load(path: str = STATIONS_FILE) -> Dict[str, Station]:

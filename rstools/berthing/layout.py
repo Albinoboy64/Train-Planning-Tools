@@ -544,8 +544,10 @@ def save_default(chart: str, out: str = DEFAULT_FILE) -> dict:
     data = to_dict(layout)
     data["source"] = os.path.basename(chart)
     data["made"] = datetime.date.today().isoformat()
-    with gzip.open(out, "wt", encoding="utf-8") as fh:
-        json.dump(data, fh, separators=(",", ":"))
+    from rstools.fsutil import atomic_path
+    with (atomic_path(out) as tmp, open(tmp, "xb") as raw,                 # (written safely, with no file name or
+          gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as fh):         # time in the gzip header)
+        fh.write(json.dumps(data, separators=(",", ":")).encode("utf-8"))
     _default_cache.clear()
     return {"source": data["source"], "sheets": len(layout.sheets),
             "berths": sum(len(s.blocks) for s in layout.sheets if isinstance(s, GridSheet))}

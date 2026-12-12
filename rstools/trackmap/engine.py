@@ -61,10 +61,9 @@ NIGHT = END - 60                        # the overnight picture: just before the
 
 
 def _read_xml(path: str):
-    from rstools import filecache
     from rstools.berthing.xmlread import BerthingError, read_xml
     try:
-        return filecache.remember(read_xml, path)
+        return read_xml(path)                    # (read_xml remembers the file itself)
     except BerthingError as exc:
         raise TrackMapError(str(exc))
 

@@ -200,9 +200,9 @@ def near_station(table: Dict[str, List[str]], places: Optional[Where] = None,
 def write_crs(table: Dict[str, List[str]], path: str = CRS_FILE) -> None:
     from rstools.fsutil import atomic_path
     data = {"source": ATTRIBUTION, "crs": table}
-    with atomic_path(path) as tmp:
-        with gzip.GzipFile(tmp, "wb", mtime=0) as fh:        # the same bytes from the same table
-            fh.write(json.dumps(data, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+    with (atomic_path(path) as tmp, open(tmp, "xb") as raw,     # the same bytes from the same table: no file
+          gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as fh):  # name or time in the header
+        fh.write(json.dumps(data, separators=(",", ":"), sort_keys=True).encode("utf-8"))
 
 
 # --------------------------------------------------------------------------- #
