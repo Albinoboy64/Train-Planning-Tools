@@ -63,6 +63,16 @@ def _shown(page, qtbot, world):
     qtbot.waitUntil(lambda: page.view is not None, timeout=30000)
 
 
+def _not_near_midnight(margin: int = 20) -> None:
+    """For a test that reads today's date or the time of day once and checks the page against it later (Live's
+    timetable, Section 4 for today): within `margin` minutes of midnight the day can change part way through."""
+    import time
+    now = time.localtime()
+    minute = now.tm_hour * 60 + now.tm_min
+    if minute < margin or minute >= 24 * 60 - margin:
+        pytest.skip(f"reads today's date and time: not run within {margin} minutes of midnight")
+
+
 def test_a_place_is_found_on_its_best_page_and_its_trains_drawn(page, qtbot, world):
     _shown(page, qtbot, world)
     labels = [page.page_box.itemText(i) for i in range(page.page_box.count())]
@@ -1042,6 +1052,7 @@ def test_section4_possessions_shown_on_the_network(page, qtbot, world):
 def test_section4_possessions_for_today_without_a_plan(page, qtbot, monkeypatch):
     """With no Attune XML (as in Live), Show > Section 4 possessions draws the rule set's possessions for today
     alone; when none applies today it says when the rule set's periods start."""
+    _not_near_midnight()
     from datetime import date, timedelta
     from types import SimpleNamespace as NS
     from rstools import rules
@@ -1286,6 +1297,7 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
     keeping the track diagram shown (its other pages still to hand), puts the real trains on the network at
     today's time, in their lateness colours, with a card and menu of their own; Find finds one by its headcode and
     follows it; switched off, they go and the connection closes."""
+    _not_near_midnight()
     import json
     import time as clock_time
 
@@ -1686,6 +1698,7 @@ def test_a_maps_jobs_result_stays_in_front_when_its_page_is_shown_again(page, qt
 def test_other_operators_from_network_rails_timetable_are_an_option(page, qtbot, world):
     """With no other operators' files, the Other operators' files menu can take them from the timetable Live keeps
     (on the same weekday only); the choice is remembered."""
+    _not_near_midnight()
     from rstools.livefeed import schedule
     _shown(page, qtbot, world)
     today = schedule.today()
@@ -2053,6 +2066,7 @@ def test_the_key_has_a_tick_box_for_each_operator_that_shows_or_hides_its_trains
     """The key under the map: a tick box for each operator with trains on the map (the plan's GTR brands first, then the
     other operators, a freight company named from its service code); unticking one hides its trains on the page and
     the network, and is remembered; right-click for only one; Show all brings every one back."""
+    _not_near_midnight()
     from types import SimpleNamespace as NS
 
     from rstools import trackmap
