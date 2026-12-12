@@ -119,9 +119,8 @@ def unpack(flat: Sequence[int]) -> Ring:
 def from_gpkg(path: str) -> dict:
     """The background's layers and names from OS_Open_Zoomstack.gpkg: {layer: [[packed ring or line, ...] for each
     shape], "names": [[e, n, kind, name], ...]}."""
-    import sqlite3                  # (only to make the background: the built app leaves sqlite3 out)
-    from rstools.network.tracks import _simplify
-    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    from rstools.network.tracks import _simplify, open_gpkg
+    db = open_gpkg(path)
     out: dict = {}
     for layer, (table, types, tol, least, kind) in LAYERS.items():
         shapes = []

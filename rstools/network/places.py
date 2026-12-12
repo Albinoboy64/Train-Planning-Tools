@@ -191,7 +191,7 @@ def load(path: str = PLACES_FILE) -> Dict[str, Place]:
                 if (isinstance(row, list) and len(row) == 4 and isinstance(row[0], str) and isinstance(row[3], str)
                         and all(type(v) in (int, float) for v in row[1:3])):
                     out[str(tip)] = Place(row[0], float(row[1]), float(row[2]), row[3])
-    except (OSError, ValueError, EOFError):
+    except (OSError, ValueError, EOFError, TypeError, AttributeError):    # (unreadable, or not the list's shape)
         out = {}
     _CACHE[path] = out
     return out

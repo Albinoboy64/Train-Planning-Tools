@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import os
 import re
 import zipfile
@@ -160,6 +161,8 @@ def read(paths: Iterable[str], stop: Callable[[], bool] = lambda: False,
                 try:
                     minutes = float(_cell(row, col, "minutes") or 0)
                 except ValueError:
+                    minutes = 0.0
+                if not math.isfinite(minutes):                   # 'nan', 'inf', '1e999': not a delay
                     minutes = 0.0
                 start, end = _cell(row, col, "start"), _cell(row, col, "end")
                 if (event and event not in DELAYS) or minutes <= 0 or not start:

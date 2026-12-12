@@ -49,12 +49,11 @@ def from_gpkg(path: str, graph: Optional[dict] = None) -> dict:
     graph, a milepost more than about POST_NEAR metres from every track (a closed line's) is left out."""
     from rstools.network.grid import utm30_to_bng
     from rstools.network.mileage import post_miles
-    from rstools.network.tracks import BOX
+    from rstools.network.tracks import BOX, open_gpkg
 
     def inside(p: Tuple[float, float]) -> bool:
         return BOX[0] <= p[0] <= BOX[2] and BOX[1] <= p[1] <= BOX[3]
-    import sqlite3                  # (only to rebuild from the model file: the built app leaves sqlite3 out)
-    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    db = open_gpkg(path)
     points: List[list] = []
     ends: List[list] = []
     posts: List[list] = []

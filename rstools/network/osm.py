@@ -126,12 +126,13 @@ def _blocks(path: str) -> Iterator[bytes]:
                 raise bad("it is cut short")
             kind, length = "", 0
             try:
-                for f, _w, v in _fields(header):
+                for f, w, v in _fields(header):
+                    _wire(f, w, {1: 2, 3: 0})
                     if f == 1:
                         kind = bytes(v).decode("ascii", "replace")
                     elif f == 3:
                         length = int(v)
-            except (IndexError, ValueError):
+            except (IndexError, ValueError, TypeError, OverflowError):
                 raise bad("a block's header is damaged") from None
             if length > most:
                 raise bad(f"a block is larger than {limits.size_text(most)}")
@@ -142,7 +143,8 @@ def _blocks(path: str) -> Iterator[bytes]:
                 continue
             raw, said, over = b"", -1, False
             try:
-                for f, _w, v in _fields(blob):
+                for f, w, v in _fields(blob):
+                    _wire(f, w, {1: 2, 2: 0, 3: 2})
                     if f == 1:
                         raw = bytes(v)
                     elif f == 2:
@@ -153,13 +155,20 @@ def _blocks(path: str) -> Iterator[bytes]:
                         over = over or bool(unpack.unconsumed_tail) or len(raw) >= most and not unpack.eof
                         if not over and not unpack.eof:
                             raise ValueError("a block's packed data is cut short")
-            except (IndexError, ValueError, zlib.error):
+            except (IndexError, ValueError, TypeError, OverflowError, zlib.error):
                 raise bad("a block is damaged") from None
             if over:
                 raise bad(f"a block unpacks to more than {limits.size_text(most)}")
             if said >= 0 and len(raw) != said:
                 raise bad("a block unpacks to another size than it says")
             yield raw
+
+
+def _wire(field: int, wire: int, want: Dict[int, int]) -> None:
+    """A field of a known number must come as its kind (0 a number, 2 bytes): a number where bytes belong would be
+    taken as a size to make (audit 4: a header asking for 2**34 bytes)."""
+    if field in want and wire != want[field]:
+        raise ValueError(f"field {field} is not of its kind")
 
 
 def _block(raw: bytes):

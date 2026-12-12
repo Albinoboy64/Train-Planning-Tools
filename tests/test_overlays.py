@@ -82,3 +82,25 @@ def test_every_overlay_has_a_source_colour_and_words():
 @pytest.mark.parametrize("volts,said", [(25000, "25 kV"), (750, "750 V"), (1500, "1.5 kV")])
 def test_voltages_read_as_people_write_them(volts, said):
     assert overlays._volts(volts) == said
+
+
+def _varint(n):
+    out = b""
+    while True:
+        out += bytes([(n & 0x7F) | (0x80 if n > 0x7F else 0)])
+        n >>= 7
+        if not n:
+            return out
+
+
+@pytest.mark.parametrize("header", [
+    _varint(1 << 3 | 0) + _varint(2 ** 34),               # the block's type as a number: 2**34 bytes to make
+    _varint(1 << 3 | 0) + _varint(2 ** 63),               # ... too large for bytes() at all
+    _varint(3 << 3 | 2) + _varint(1) + b"x"])             # the block's size as bytes
+def test_a_pbf_field_of_the_wrong_kind_is_damage_not_a_size(tmp_path, header):
+    """The PBF reader took a number where bytes belong as a size to make (audit 4); it is a damaged file."""
+    from rstools.network import osm
+    path = tmp_path / "bad.osm.pbf"
+    path.write_bytes(len(header).to_bytes(4, "big") + header)
+    with pytest.raises(ValueError, match="damaged"):
+        list(osm._blocks(str(path)))

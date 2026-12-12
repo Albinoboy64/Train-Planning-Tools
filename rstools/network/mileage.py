@@ -134,9 +134,8 @@ def from_gpkg(path: str) -> List[Line]:
     """Each ELR's reference line across tracks.BOX (its newest version) with the mileage at every point."""
     from rstools.network.grid import utm30_to_bng
     from rstools.network.infra import _point
-    from rstools.network.tracks import BOX, _clip, _simplify, _wkb_lines
-    import sqlite3                  # (only to rebuild from the model file: the built app leaves sqlite3 out)
-    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    from rstools.network.tracks import BOX, _clip, _simplify, _wkb_lines, open_gpkg
+    db = open_gpkg(path)
     newest: Dict[str, Tuple[float, float, float, bytes]] = {}
     posts: Dict[str, List[Tuple[float, float, float]]] = {}
     try:

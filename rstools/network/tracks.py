@@ -40,6 +40,16 @@ _CACHE: Dict[str, Graph] = {}
 
 
 # ------------------------------------------------------------------------------------------- reading the release
+def open_gpkg(path: str):
+    """A GeoPackage opened read-only (never made or changed): its address escaped, so a '#' or '?' in the folder's
+    name is part of the name (audit 4: 'file:{path}' opened, and made, an empty file instead)."""
+    import pathlib
+    import sqlite3                  # (only to rebuild from the model file: the built app leaves sqlite3 out)
+    if not os.path.isfile(path):
+        raise OSError(f"{os.path.basename(path)} could not be found.")
+    return sqlite3.connect(pathlib.Path(os.path.abspath(path)).as_uri() + "?mode=ro", uri=True)
+
+
 def _wkb_lines(blob: bytes) -> Iterator[List[Point]]:
     """The line strings of a GeoPackage geometry (a LineString or MultiLineString, any Z or M dropped)."""
     if blob[:2] != b"GP":
@@ -125,8 +135,7 @@ def from_gpkg(path: str) -> Graph:
 def read_links(path: str) -> List[List[Point]]:
     """Every track link of network-model.gpkg inside BOX, in British National Grid metres."""
     from rstools.network.grid import utm30_to_bng
-    import sqlite3                  # (only to rebuild from the model file: the built app leaves sqlite3 out)
-    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    db = open_gpkg(path)
     lines: List[List[Point]] = []
     seen: set = set()
     for asset, blob in db.execute("SELECT ASSETID, geom FROM NetworkLinks ORDER BY fid"):

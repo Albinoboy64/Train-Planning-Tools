@@ -779,7 +779,7 @@ def load_model(path: str = TPS_FILE) -> Model:
                 signals = [sg for sg in (_signal(r) for r in data.get("signals") or []) if sg is not None]
                 sets = [_speed_set(r) for r in data.get("speedsets") or []]
                 out = Model(tracks, chains, signals, sets)
-        except (OSError, ValueError, EOFError):
+        except (OSError, ValueError, EOFError, TypeError, AttributeError):    # (unreadable, or not the model's shape)
             out = Model({}, [])
         finally:
             _FLOATS.clear()

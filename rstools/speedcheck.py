@@ -10,7 +10,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence
 
-from rstools import cores
+from rstools import cores, naming
 
 SMOOTH_FPS = 50          # frames a second that look smooth
 SLOW_FRAME_MS = 100      # a frame this late is a visible jerk
@@ -102,7 +102,7 @@ def advice(phases: Sequence[Phase], graphics: Dict[str, str]) -> List[str]:
         if len(p.frames) < 2:                     # (nothing moved, so nothing was drawn: not slow)
             continue
         if f["stalls"]:
-            said.append(f"{p.name}: the window stopped answering {f['stalls']} times (the longest "
+            said.append(f"{p.name}: the window stopped answering {naming.plural(int(f['stalls']), 'time')} (the longest "
                         f"{f['stall']:.0f} ms), which makes clicks and hovers late.")
         if f["fps"] < SMOOTH_FPS:
             busy = "the app's own work" if f["window"] >= 60 or f["app"] >= 80 else "drawing the frames"

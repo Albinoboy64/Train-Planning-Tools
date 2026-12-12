@@ -926,3 +926,39 @@ def test_crowded_detail_labels_are_written_only_where_clear():
               (300.0, 100.0, "T301", 8.0)]
     assert model.labels_apart(labels) == [0, 2, 3]                     # the second sat on the first
     assert model.labels_apart(labels, taken=[(290.0, 90.0, 340.0, 104.0)]) == [0, 2]   # (clear of a name too)
+
+
+def test_a_geopackage_in_a_folder_with_a_hash_is_opened_read_only(tmp_path):
+    """'file:{path}' cut the name at a '#', so SQLite made an empty file and said it had no tables (audit 4)."""
+    import sqlite3
+
+    from rstools.network.tracks import open_gpkg
+    folder = tmp_path / "maps #2"
+    folder.mkdir()
+    made = sqlite3.connect(folder / "model.gpkg")
+    made.execute("CREATE TABLE t (x)")
+    made.execute("INSERT INTO t VALUES (7)")
+    made.commit()
+    made.close()
+    db = open_gpkg(str(folder / "model.gpkg"))
+    try:
+        assert db.execute("SELECT x FROM t").fetchall() == [(7,)]
+        with pytest.raises(sqlite3.OperationalError):
+            db.execute("INSERT INTO t VALUES (8)")                   # read-only
+    finally:
+        db.close()
+    with pytest.raises(OSError):
+        open_gpkg(str(folder / "missing.gpkg"))
+    assert sorted(p.name for p in folder.iterdir()) == ["model.gpkg"]   # nothing made beside it
+
+
+@pytest.mark.parametrize("data", [{"places": [1]}, {"places": {"X": 5}}, {"chains": 5}, {"chains": [5]}, [1, 2]])
+def test_shipped_data_of_the_wrong_shape_reads_as_empty(tmp_path, data):
+    """Valid JSON that is not the list's shape is no list, as an unreadable file is, not an error (audit 4)."""
+    from rstools.network import places, tps
+    path = str(tmp_path / "x.json.gz")
+    with gzip.open(path, "wt", encoding="utf-8") as fh:
+        json.dump(data, fh)
+    assert places.load(path) == {}
+    got = tps.load_model(path)
+    assert got.chains == [] or all(c is not None for c in got.chains)

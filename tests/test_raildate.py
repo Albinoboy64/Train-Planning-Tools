@@ -37,7 +37,7 @@ def test_every_year_has_13_periods_end_to_end():
         assert all((e - s).days == 27 and s.weekday() == 6 for s, e in spans[1:12])
         assert 26 <= (spans[0][1] - spans[0][0]).days + 1 <= 32 and spans[0][1].weekday() == 5
         for s, e in spans:
-            assert R.rail_date(s).day == 1 and R.rail_date(e) == R.rail_date(e)
+            assert R.rail_date(s).day == 1
             assert (R.rail_date(e).period, R.rail_date(e).day) == (R.rail_date(s).period, (e - s).days + 1)
 
 

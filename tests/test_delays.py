@@ -103,3 +103,12 @@ def test_levels_share_the_colours_out_by_quantile():
     level = S.levels([1, 2, 3, 4, 5, 100, 200, 300, 400, 500])
     assert level(1) == 0 and level(500) == S.LEVELS - 1 and level(0) == 0
     assert S.levels([])(10) == 0
+
+
+def test_minutes_that_are_not_a_number_are_left_out(tmp_path):
+    """'nan', 'inf' and '1e999' read as floats; they used to reach round() on the window's thread and fail
+    (audit 4)."""
+    data = rows()[:1] + [r[:11] + [m] for r in rows()[:1] for m in ("nan", "inf", "1e999", "-inf")]
+    found = D.read([write(tmp_path / "p01.csv", data=data)])
+    assert found.rows == 5 and found.left_out == 4
+    assert found.sections[(BRIGHTON, PRESTON_PARK, "ET")].minutes == 12
