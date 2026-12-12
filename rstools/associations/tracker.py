@@ -127,10 +127,14 @@ def _mins(t: str) -> Optional[int]:
 
 
 def _time(v) -> str:
-    """The Time column as 'hh.mm' (Excel may hold it as text '05.37', a number 5.37 or a time)."""
+    """The Time column as 'hh.mm' (Excel may hold it as text '05.37', a number 5.37 or a time). A whole number from
+    25 up is a time typed without its point, 1510 or 0030 (Excel keeps 30): it is read as HHMM, as the text is."""
     import datetime
     if isinstance(v, datetime.time):
         return f"{v.hour:02d}.{v.minute:02d}"
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and float(v).is_integer() and 25 <= v <= 2400:
+        h, m = divmod(int(v), 100)
+        return f"{h:02d}.{m:02d}"
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         h, m = divmod(round(float(v) * 100), 100)
         return f"{h:02d}.{m:02d}"

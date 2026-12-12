@@ -583,3 +583,12 @@ def test_a_workbook_that_is_not_a_tracker_is_refused(tmp_path):
     res = engine.run(base, x, v, str(tmp_path), log=said.append, progress=lambda f, m: steps.append(m))
     assert steps[0] == "Reading the base tracker..." and steps[-1] == "Saving the tracker..."
     assert said[0].endswith(": 2 associations") and res.summary.startswith("2 associations in the timetable")
+
+
+def test_a_tracker_time_held_as_a_whole_number_is_read_as_hhmm():
+    """1510 typed into a Time cell is the number 1510 to Excel (0030 is 30): it is 15.10, as the text '1510' is,
+    not 1510 hours (audit 4). A number with a point stays h.mm, and 1575 is still not a time."""
+    from rstools.associations.tracker import _mins, _time
+    assert [_time(v) for v in (1510, 537, 30, 2400, 5.37, 5, 1575)] == \
+        ["15.10", "05.37", "00.30", "24.00", "05.37", "05.00", "15.75"]
+    assert _mins(_time(1510)) == 15 * 60 + 10 and _mins(_time(1575)) is None
