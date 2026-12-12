@@ -106,12 +106,13 @@ def _request(url: str, token: str = "", accept: str = "application/vnd.github+js
     import urllib.request          # (the web code, with http and email, loads only for a check: not at start-up)
     req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "TrainPlanningTools-updater",
                                                "X-GitHub-Api-Version": "2022-11-28"})
-    if token:
-        req.add_header("Authorization", f"Bearer {token}")
+    if token:                      # (to that address only: never carried on to where a redirect points)
+        req.add_unredirected_header("Authorization", f"Bearer {token}")
     return req
 
 
 def latest_release(token: str = "") -> Release:
+    import http.client
     import urllib.error
     import urllib.request
     try:
@@ -124,7 +125,8 @@ def latest_release(token: str = "") -> Release:
                               "you use a private copy of the repository, add a read-only access token in "
                               f"Settings > Updates. (HTTP {exc.code})")
         raise UpdateError(f"GitHub returned an error (HTTP {exc.code}).")
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
+        # (HTTPException: an answer cut off part way, IncompleteRead, which is not an OSError)
         raise UpdateError(f"Could not reach GitHub - check the internet connection or proxy. ({exc})")
     try:
         if str(data.get("tag_name") or "").lower().startswith("classic-"):
@@ -179,6 +181,9 @@ def download(rel: Release, dest: str, token: str = "", progress: Callable[[float
             return None
     opener = urllib.request.build_opener(_NoRedirect)
     from rstools import limits
+    most = limits.get("UPDATE_MAX_BYTES")            # (the size GitHub states is a limit too, never above this one)
+    if rel.asset_size > most:
+        raise UpdateError("The update is larger than the File limits allow, so it was not downloaded.")
     req = _request(rel.asset_api, token, accept="application/octet-stream")
     fd, tmp = tempfile.mkstemp(prefix="~tptdl", suffix=".part", dir=os.path.dirname(os.path.abspath(dest)))
     os.close(fd)                             # a new, unique file: nothing already there is overwritten
@@ -205,7 +210,7 @@ def download(rel: Release, dest: str, token: str = "", progress: Callable[[float
                 fh.write(chunk)
                 sha.update(chunk)
                 done += len(chunk)
-                if done > (rel.asset_size or limits.get("UPDATE_MAX_BYTES")):
+                if done > min(rel.asset_size or most, most):
                     raise UpdateError("The download was larger than expected, so it was not used.")
                 if rel.asset_size:
                     progress(min(done / rel.asset_size, 1.0))
@@ -437,7 +442,8 @@ def _install_with_script(staging: str, root: str, pid: int = 0, waits: int = 120
     # went straight on without waiting for the app to end
     tool = '"%SystemRoot%\\System32\\{}"'.format
     wait = f"{tool('PING.EXE')} -n 2 127.0.0.1 >nul"                   # 'timeout' needs a console: ping waits
-    lines = ["@echo off", "set /a waits=0", "set /a tries=0",
+    # (delayed expansion off whatever the registry says: a folder named with '!' was mangled with it on)
+    lines = ["@echo off", "setlocal DisableDelayedExpansion", "set /a waits=0", "set /a tries=0",
              ":wait", f'{tool("tasklist.exe")} /FI "PID eq {pid}" | {tool("find.exe")} "{pid}" >nul || goto swap',
              "set /a waits+=1", f"if %waits% geq {waits} goto end", wait, "goto wait",
              ":swap"]
@@ -480,8 +486,14 @@ def _install_with_script(staging: str, root: str, pid: int = 0, waits: int = 120
                           f"from the release page instead. ({exc})")
     # a hidden console of its own (CREATE_NO_WINDOW), not none (DETACHED_PROCESS): without a console, tasklist never
     # finished and the script waited for ever, so the update was never put in place
-    subprocess.Popen(["cmd.exe", "/c", script], env=_fresh_env(), close_fds=True,
+    # cmd by its full path (never one in the app's or the current folder), and /d: the user's AutoRun command (a
+    # 'chcp 65001', say) would make cmd misread the script's OEM-written folder names
+    subprocess.Popen([_cmd_exe(), "/d", "/c", script], env=_fresh_env(), close_fds=True,
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def _cmd_exe() -> str:
+    return os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "cmd.exe")
 
 
 def remove_previous_version(older_than: float = 3600):

@@ -19,6 +19,7 @@ WARM_BUSY, BUSY_FROM = 0.05, 20     # ... or more while many are still wanted (j
 WARM_APART = 0.1                    # ... and more in the helper process, where it holds nothing up
 TIMEOUT = 30.0                      # seconds a placing may take in the helper before it is taken to have failed
 FAILS_MOST = 2                      # helper failures in a session before the trains are placed here for good
+RESTART_AFTER = 60.0                # seconds after a helper failure before it is started again (placed here meanwhile)
 
 
 @dataclass
@@ -264,7 +265,8 @@ class Apart:
         self._closed = False
         self.session = next(_SESSIONS)
         self.fails = 0
-        self._net_src: Any = None                        # the network sent (the window's own), as sent
+        self._failed_at: Optional[float] = None         # (time.monotonic) when the helper last failed
+        self._net_src: Any = None                       # the network sent (the window's own), as sent
         self._net: Optional[NetLite] = None
         self._bad: Any = None
         self._links: Any = None
@@ -337,8 +339,8 @@ class Apart:
         return True
 
     def ready(self) -> bool:
-        """The helper has done its first placing (one that failed is logged, and the helper started again at the
-        next warm_up, up to FAILS_MOST times)."""
+        """The helper has done its first placing (one that failed is logged, and the helper started again at a
+        warm_up RESTART_AFTER seconds later, up to FAILS_MOST failures)."""
         first = self._first
         if self.gave_up or self._closed or first is None or not first.done():
             return False
@@ -363,6 +365,9 @@ class Apart:
         waits for it: the trains are placed here meanwhile)."""
         if self.gave_up or self._warming or self._closed:
             return                                       # (closed: Live is off, or the window going)
+        import time
+        if self._failed_at is not None and time.monotonic() - self._failed_at < RESTART_AFTER:
+            return                                       # (failed just now: placed here a while first)
         self._warming = True
 
         def start() -> None:
@@ -393,8 +398,11 @@ class Apart:
             raise OSError(f"Live's trains could not be placed in their helper process: {exc!r}") from exc
 
     def _failed(self) -> None:
+        """The helper failed: it is ended (not closed for good, so a later warm_up starts a new one)."""
+        import time
         self.fails += 1
-        self.close()
+        self._failed_at = time.monotonic()
+        self._end_pool()
         self._first = None
         self._warming = False
         self.session = next(_SESSIONS)                   # (a new helper is told everything again)
@@ -403,6 +411,9 @@ class Apart:
     def close(self) -> None:
         """The helper ended (Live off; for good: Live on again makes a new Apart). A start under way ends too."""
         self._closed = True
+        self._end_pool()
+
+    def _end_pool(self) -> None:
         pool, self._pool = self._pool, None
         if pool is not None:
             from rstools import pools

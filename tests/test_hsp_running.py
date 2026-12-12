@@ -278,3 +278,93 @@ def test_waiting_after_arriving_early_is_not_dwell_over():
     dwell = dict(zip(running.DWELL_HEADERS, res.dwells[0]))
     assert (dwell["Booked dwell (min)"], dwell["Over (min)"], dwell["Most over (min)"]) == (0.0, round(5 / 3, 1), 3)
     assert dwell[f"Runs {running.LOST} min or more over"] == 2
+
+
+# ------------------------------------------------------------------------------------------- audit 4
+def test_an_answer_cut_off_part_way_is_asked_again(monkeypatch):
+    """An answer cut off when the network drops part way (http.client's IncompleteRead, not an OSError) is asked
+    again like a connection that failed, and one that never comes ends the query in words, not as an unexpected
+    error."""
+    import http.client
+    monkeypatch.setattr(hsp, "WAIT", (0.0,))
+    inner, cuts = fake([]), [1]
+
+    def opener(req, timeout=0):
+        if cuts:
+            cuts.pop()
+            raise http.client.IncompleteRead(b"{")
+        return inner(req, timeout)
+    run = hsp.details("k", "202611020001", opener)
+    assert [c.crs for c in run.calls] == ["BTN", "GTW", "VIC"]
+
+    def never(req, timeout=0):
+        raise http.client.IncompleteRead(b"{")
+    with pytest.raises(hsp.HspError, match="could not be reached"):
+        hsp.all_details("k", ["202611020001", "202611030001"], opener=never)
+
+
+def test_connects_that_time_out_end_the_query_soon(monkeypatch):
+    """With no route out each connect waits for its timeout: two in a row end the query rather than five tries at
+    the full timeout (about seven minutes)."""
+    monkeypatch.setattr(hsp, "WAIT", (0.0,))
+    asked = []
+
+    def black_hole(req, timeout=0):
+        asked.append(timeout)
+        raise urllib.error.URLError(TimeoutError("timed out"))
+    with pytest.raises(hsp.HspError, match="could not be reached"):
+        hsp.details("k", "202611020001", black_hole)
+    assert len(asked) == hsp.CONNECT_TIMEOUTS < hsp.TRIES
+
+
+def test_the_quick_opener_connects_within_the_connect_timeout_then_reads_with_the_calls_own(monkeypatch):
+    import http.client
+    import urllib.request
+    seen = []
+
+    class Sock:
+        def settimeout(self, t):
+            seen.append(("read", t))
+
+    def connect(self):                                         # (http.client's own, without the network)
+        seen.append(("connect", self.timeout))
+        self.sock = Sock()
+    monkeypatch.setattr(http.client.HTTPConnection, "connect", connect)
+    handler = next(h for h in hsp._quick_opener().handlers if isinstance(h, urllib.request.HTTPSHandler))
+    monkeypatch.setattr(handler, "do_open", lambda cls, req, **kw: cls)
+    conn_class = handler.https_open(None)
+
+    class Context:
+        def wrap_socket(self, sock, server_hostname=""):
+            return sock
+    conn = conn_class("example.invalid", timeout=hsp.TIMEOUT, context=Context())
+    conn.connect()
+    assert seen == [("connect", hsp.CONNECT_TIMEOUT), ("read", hsp.TIMEOUT)] and conn.timeout == hsp.TIMEOUT
+
+
+def test_the_key_goes_to_hsp_only_never_on_to_a_redirect():
+    """urllib copies a request's ordinary headers onto the request a redirect makes (an http:// one included)."""
+    seen = []
+
+    def opener(req, timeout=0):
+        seen.append((dict(req.headers), dict(req.unredirected_hdrs)))
+        return Answer(json.dumps(METRICS).encode())
+    hsp.services("secret-key", "BTN", "VIC", "0700", "0759", D1, D2, "WEEKDAY", opener=opener)
+    headers, unredirected = seen[0]
+    assert unredirected.get("X-apikey") == "secret-key" and "secret-key" not in headers.values()
+
+
+def test_answers_of_the_wrong_shape_are_passed_over():
+    def opener_for(metrics, details):
+        def opener(req, timeout=0):
+            return Answer(json.dumps(metrics if req.full_url.endswith("serviceMetrics") else details).encode())
+        return opener
+    attrs = {"origin_location": "BTN", "destination_location": "VIC", "gbtt_ptd": "0706", "gbtt_pta": "0811",
+             "toc_code": "GX"}
+    assert hsp.services("k", "BTN", "VIC", "0700", "0759", D1, D1, "WEEKDAY", opener=opener_for({"Services": 3}, {}))\
+        == []
+    (svc,) = hsp.services("k", "BTN", "VIC", "0700", "0759", D1, D1, "WEEKDAY",
+                          opener=opener_for({"Services": [{"serviceAttributesMetrics": {**attrs, "rids": 5}}]}, {}))
+    assert svc.rids == []
+    run = hsp.details("k", "1", opener_for({}, {"serviceAttributesDetails": {"rid": "1", "locations": 5}}))
+    assert run.calls == []

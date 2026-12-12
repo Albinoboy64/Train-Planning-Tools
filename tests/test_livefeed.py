@@ -21,8 +21,9 @@ class FakeFeed:
     subscriber."""
 
     def __init__(self, passcode: str = "right", frames=(), busy: int = 0,
-                 refusal: str = "Bad login or passcode") -> None:
+                 refusal: str = "Bad login or passcode", then_error: str = "") -> None:
         self.passcode, self.frames, self.busy, self.refusal = passcode, list(frames), busy, refusal
+        self.then_error = then_error                   # (an ERROR sent straight after CONNECTED, then closed)
         self.srv = socket.socket()
         self.srv.bind(("127.0.0.1", 0))
         self.srv.listen(4)
@@ -65,6 +66,10 @@ class FakeFeed:
                             return
                         conn.sendall(stomp.encode(stomp.Frame("CONNECTED", {"version": "1.2",
                                                                             "heart-beat": "15000,15000"})))
+                        if self.then_error:
+                            conn.sendall(stomp.encode(stomp.Frame("ERROR", {"message": self.then_error})))
+                            conn.close()
+                            return
                     elif f.command == "SUBSCRIBE":
                         self.subscribed.append(f.headers["destination"])
                         for topic, body in self.frames:
@@ -1204,15 +1209,17 @@ def test_an_account_refused_in_artemis_words_is_not_tried_again():
 
 
 def test_a_drop_after_a_good_connection_is_tried_again_soon(monkeypatch):
-    """The wait before connecting again starts short once a connection was made, however many failed before."""
+    """The wait before connecting again starts short once a connection has lasted (SETTLED), however many failed
+    before."""
     monkeypatch.setattr(stomp, "WAITS", (0.05, 30))
+    monkeypatch.setattr(stomp, "SETTLED", 0.3)
     feed = FakeFeed(busy=1)                                                    # (the first is refused)
     c = stomp.Client("me@example.com", "right", ["TD_ALL_SIG_AREA"], lambda t, b: None, host="127.0.0.1",
                      port=feed.port)
     try:
         c.start()
         assert _wait(lambda: c.connected and len(feed.conns) == 2)
-        assert c.tries == 0
+        time.sleep(0.4)                                                        # (it has lasted)
         feed.conns[1].close()
         assert _wait(lambda: len(feed.connects) >= 3, 3.0)                     # (not after 30 seconds)
     finally:
@@ -1453,3 +1460,196 @@ def test_a_live_trains_next_stop_and_when_it_is_expected():
     assert onmap.next_stop(plan, tr) == ("TESTB", 8 * 3600 + 600, None)
     tr = model.LiveTrain("1A23", 0.0, tiploc="TESTC", event="arrival", late=1)
     assert onmap.next_stop(plan, tr) is None                                       # (its journey's end)
+
+
+# ------------------------------------------------------------------------------------------- audit 4
+def _local_web(monkeypatch, handler):
+    """A web server on this PC answering with `handler` (a BaseHTTPRequestHandler's do_GET); its address and a
+    function that closes it. urllib is let through to this PC only."""
+    import http.client
+    import http.server
+    import urllib.request
+
+    def local_only(self):
+        assert self.host == "127.0.0.1"
+        self.sock = socket.create_connection((self.host, self.port), self.timeout)
+    monkeypatch.setattr(http.client.HTTPConnection, "connect", local_only)
+    monkeypatch.setattr(urllib.request, "urlopen",
+                        lambda req, timeout=None: urllib.request.build_opener().open(req, timeout=timeout))
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        do_GET = handler                                                       # noqa: N815
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+
+    def close():
+        srv.shutdown()
+        srv.server_close()
+        t.join(2)
+    return f"http://127.0.0.1:{srv.server_address[1]}/ntrod", close
+
+
+def test_a_download_cut_short_never_takes_the_files_name(tmp_path, monkeypatch):
+    """A connection that closes early gives no error in http.client: a SMART file cut short must not be kept (for a
+    week) as if whole. The stated length is checked, and a gzipped file must unpack to its end."""
+    import gzip
+
+    from rstools.livefeed import download
+    whole = gzip.compress(json.dumps({"TIPLOCDATA": [{"n": i} for i in range(20000)]}).encode())
+    how = {}
+
+    def answer(self):
+        mode = how["mode"]
+        self.send_response(200)
+        if mode != "unstated":
+            self.send_header("Content-Length", str(len(whole)))
+        self.end_headers()
+        self.wfile.write(whole if mode == "whole" else whole[:len(whole) // 2])
+    url, close = _local_web(monkeypatch, answer)
+    try:
+        for mode in ("short", "unstated"):                 # (unstated: no length, so the gzip's own end tells)
+            how["mode"] = mode
+            with pytest.raises(OSError, match="cut short"):
+                download.fetch("me@example.com", "pw", url, "smart.json.gz", str(tmp_path),
+                               "LIVE_REFERENCE_MAX_BYTES")
+            assert os.listdir(tmp_path) == [], mode       # (nothing kept, not even the temporary file)
+        how["mode"] = "whole"
+        path = download.fetch("me@example.com", "pw", url, "smart.json.gz", str(tmp_path), "LIVE_REFERENCE_MAX_BYTES")
+        with open(path, "rb") as fh:
+            assert fh.read() == whole
+    finally:
+        close()
+
+
+def test_a_kept_reference_file_that_cannot_be_read_to_its_end_is_fetched_again(tmp_path, monkeypatch):
+    import gzip
+
+    from rstools.livefeed import download
+    asked = []
+    monkeypatch.setattr(download, "fetch", lambda e, p, url, name, folder, limit, stop=None: asked.append(url) or
+                        os.path.join(folder, name))
+    whole = gzip.compress(json.dumps({"TIPLOCDATA": [{"n": i} for i in range(5000)]}).encode())
+    kept = tmp_path / "smart.json.gz"
+    kept.write_bytes(whole[:len(whole) // 2])                          # (cut short by an older version)
+    download.reference("me@example.com", "pw", "SMART", str(tmp_path))
+    assert len(asked) == 1                                             # (not reused for a week)
+    kept.write_bytes(whole)
+    download.reference("me@example.com", "pw", "SMART", str(tmp_path))
+    assert len(asked) == 1                                             # (a whole one is kept)
+
+
+class _CutOff:
+    """A web answer whose body is cut off part way (http.client's IncompleteRead, which is not an OSError)."""
+    headers: dict = {}
+
+    def read(self, n=-1):
+        import http.client
+        raise http.client.IncompleteRead(b"{")
+
+    def close(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_an_answer_cut_off_part_way_is_said_as_an_oserror(tmp_path, monkeypatch):
+    import urllib.request
+
+    from rstools.livefeed import download, tsr
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=None: _CutOff())
+    with pytest.raises(OSError, match="cut short"):
+        download.fetch("me@example.com", "pw", "https://example.invalid/f", "f.gz", str(tmp_path),
+                       "LIVE_REFERENCE_MAX_BYTES")
+    assert os.listdir(tmp_path) == []
+    with pytest.raises(OSError, match="weekly speed restrictions could not be fetched"):
+        tsr.fetch_weekly(tsr.Restrictions(), "https://example.invalid/tsr.json")
+
+
+def test_an_error_just_after_connecting_is_waited_out_longer_each_time(monkeypatch):
+    """A feed that accepts the login and then sends ERROR at once (a topic the account lacks, a session clash) was
+    asked again every 2 seconds for as long as Live was on: the wait now grows, as for any failure."""
+    monkeypatch.setattr(stomp, "WAITS", (0.05, 30))
+    feed = FakeFeed(then_error="AMQ229213: no permission='CONSUME' on address RTPPM_ALL")
+    states: list = []
+    c = stomp.Client("me@example.com", "right", ["TD_ALL_SIG_AREA"], lambda t, b: None, states.append,
+                     host="127.0.0.1", port=feed.port)
+    try:
+        c.start()
+        assert _wait(lambda: len(feed.connects) == 2)
+        time.sleep(0.5)
+        assert len(feed.connects) == 2 and c._thread.is_alive()           # (now waiting 30 seconds, still on)
+        assert states.count("Connected") == 2
+    finally:
+        c.stop()
+        feed.close()
+
+
+def test_the_account_test_does_not_say_it_will_try_again():
+    feed = FakeFeed(busy=1)
+    states: list = []
+    c = stomp.Client("me@example.com", "right", [], lambda t, b: None, states.append, host="127.0.0.1",
+                     port=feed.port, once=True)
+    try:
+        c.start()
+        assert _wait(lambda: not c._thread.is_alive())
+        assert len(feed.connects) == 1 and states and "trying again" not in states[0]
+    finally:
+        c.stop()
+        feed.close()
+
+
+def test_trains_long_gone_are_let_go_every_minute_while_nothing_reads_them():
+    """The window reads the trains only while a view shows them; the reports are taken every minute whatever it
+    shows, so what is long gone is let go there too."""
+    live = model.LiveState(_ref())
+    later = 1765100000 + model.FORGET_AFTER + 600
+
+    def step(at, descr, to):
+        return json.dumps([{"CA_MSG": {"time": str(at * 1000), "area_id": "ZZ", "msg_type": "CA", "from": "0101",
+                                       "to": to, "descr": descr}}]).encode()
+    live.take("TD_ALL_SIG_AREA", step(1765100000, "1A23", "0103"))
+    live.take("TD_ALL_SIG_AREA", step(later, "2B45", "0200"))
+    assert {t.headcode for t in live.trains.values()} == {"1A23", "2B45"}
+    live.take_movements()
+    assert {t.headcode for t in live.trains.values()} == {"2B45"}
+
+
+def test_a_malformed_train_movement_does_not_drop_the_rest_of_its_batch():
+    from rstools.livefeed import rtppm
+    good = json.loads(TRUST)[0]
+    live = model.LiveState(_ref())
+    live.take("TRAIN_MVT_ALL_TOC", json.dumps([{"header": "x", "body": {}},
+                                               {"header": {"msg_type": "0003"}, "body": [1]}, good]).encode())
+    assert [t.headcode for t in live.now(at=1765100100)] == ["1A23"]
+    snap = rtppm.parse(RTPPM.replace('"text": "90"', '"text": "inf"').encode())
+    assert snap is not None and snap.national is not None and snap.national.ppm is None
+
+
+def test_a_damaged_minute_in_a_recording_does_not_hide_the_rest_of_the_day(tmp_path):
+    """Live adds a gzip member a minute to the day's recording: one cut short by a crash, with later minutes added
+    after it, is passed over and the rest of the day still read."""
+    import gzip
+
+    from rstools.livefeed import recording
+
+    def minute(first):
+        rows = [f"{1765100000000 + (first + i) * 1000}\tZZ\tCA\t0101\t0103\t1A{i % 100:02d}" for i in range(100)]
+        return gzip.compress(("\n".join(rows) + "\n").encode()), {1765100000000 + (first + i) * 1000
+                                                                   for i in range(100)}
+    (a, at_a), (b, at_b), (c, at_c), (d, at_d) = minute(0), minute(100), minute(200), minute(300)
+    path = tmp_path / "td-2025-12-07.txt.gz"
+    path.write_bytes(a + b[:len(b) // 2] + c + d)
+    got = list(recording.read([str(path)]))
+    times = [m[0] for m in got]
+    assert at_a | at_c | at_d <= set(times) <= at_a | at_b | at_c | at_d     # (only whole lines, each once)
+    assert len(times) == len(set(times)) and all(m[1:5] == ("ZZ", "CA", "0101", "0103") for m in got)
+    path.write_bytes(a + c)                                                     # (an undamaged day, as before)
+    assert [m[0] for m in recording.read([str(path)])] == sorted(at_a | at_c)

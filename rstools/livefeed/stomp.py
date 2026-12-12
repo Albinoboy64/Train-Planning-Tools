@@ -18,6 +18,7 @@ from rstools import limits
 HOST, PORT = "publicdatafeeds.networkrail.co.uk", 61618
 HEARTBEAT = 15000                   # milliseconds each way
 WAITS = (2, 5, 10, 30, 60, 120)     # seconds before connecting again, longer each time it fails
+SETTLED = 60.0                      # seconds a session must last before a drop counts as fresh (the wait starts short)
 REFUSALS = ("login", "password", "passcode", "auth", "credential", "amq229031", "validate user", "security")
 #                                     words of a refused account (ActiveMQ Artemis: 'AMQ229031: Unable to validate
 #                                     user from ...'), which is not tried again
@@ -134,6 +135,7 @@ class Client:
         self.connected = False
         self.tries = 0                                   # failed connections in a row (the wait grows with them)
         self._beat_at = 0.0                              # when a heart-beat was last sent
+        self._connected_at = 0.0                         # when the session was last opened (CONNECTED)
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="tpt-livefeed", daemon=True)
@@ -164,8 +166,12 @@ class Client:
                 if any(w in words for w in REFUSALS):
                     self.on_state(f"Account refused: {e}")
                     return                              # (a wrong account is not tried again and again)
-                wait = WAITS[min(self.tries, len(WAITS) - 1)]
-                self.on_state(f"{plain(str(e))}; trying again in {wait} seconds" + weekly_break())
+                if self.once:                           # (the account test: not tried again)
+                    self.on_state(plain(str(e)))
+                else:
+                    self._settle()
+                    wait = WAITS[min(self.tries, len(WAITS) - 1)]
+                    self.on_state(f"{plain(str(e))}; trying again in {wait} seconds" + weekly_break())
             except OSError as e:
                 if self._stop.is_set():
                     return
@@ -175,11 +181,19 @@ class Client:
                 self._close()
             if self.once:
                 return
-            self.connected = False
+            self._settle()
             wait = WAITS[min(self.tries, len(WAITS) - 1)]
             self.tries += 1
             if self._stop.wait(wait):
                 return
+
+    def _settle(self) -> None:
+        """After a session ends: one that lasted SETTLED seconds starts the waits short again; one refused just after
+        CONNECTED (an ERROR at once: a topic the account lacks, a session clash) keeps them growing, so the feed is
+        not asked every 2 seconds for as long as Live is on."""
+        if self.connected and time.monotonic() - self._connected_at >= SETTLED:
+            self.tries = 0
+        self.connected = False
 
     def _close(self) -> None:
         sock, self._sock = self._sock, None
@@ -212,7 +226,7 @@ class Client:
         if first.command != "CONNECTED":
             raise StompError(f"the feed answered {first.command}")
         self.connected = True
-        self.tries = 0                                  # (a drop after a good connection is tried again soon)
+        self._connected_at = time.monotonic()           # (a drop after it has lasted is tried again soon: _settle)
         self.on_state("Connected")
         if self.once:
             sock.sendall(encode(Frame("DISCONNECT", {"receipt": "bye"})))

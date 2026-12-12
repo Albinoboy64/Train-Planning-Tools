@@ -86,3 +86,27 @@ def test_a_wrong_answer_is_said_in_plain_words():
         raise OSError("no network")
     with pytest.raises(F.FloodError, match="could not be reached"):
         F.fetch(offline, "unused.json")
+
+
+class _CutOff:
+    """An answer cut off part way (http.client's IncompleteRead, which is not an OSError)."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self, n=-1):
+        import http.client
+        raise http.client.IncompleteRead(b"{")
+
+
+def test_an_answer_cut_off_or_of_the_wrong_shape_is_passed_over(tmp_path):
+    with pytest.raises(F.FloodError, match="could not be reached"):
+        F.fetch(lambda req, timeout=0: _CutOff(), str(tmp_path / "flood_areas.json"))
+
+    def opener(req, timeout=0):                                # (an area answered with a list, not an object)
+        return Answer(WARNINGS) if req.full_url == F.WARNINGS else Answer([1, 2])
+    found, centres = F.fetch(opener, str(tmp_path / "flood_areas.json"))
+    assert len(found) == 3 and centres == {}

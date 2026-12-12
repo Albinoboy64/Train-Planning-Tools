@@ -44,6 +44,7 @@ class WeatherWarning:
 
 
 def _get(url: str, opener: Optional[Callable], timeout: float) -> bytes:
+    import http.client
     import urllib.error
     import urllib.request              # (web code, loaded only when the warnings are asked for)
     req = urllib.request.Request(url, headers={"Accept": "application/rss+xml, application/xml",
@@ -56,7 +57,8 @@ def _get(url: str, opener: Optional[Callable], timeout: float) -> bytes:
         code = exc.code
         exc.close()
         raise WeatherError(f"The Met Office did not answer (error {code}). Try again in a few minutes.") from None
-    except (urllib.error.URLError, OSError) as exc:
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
+        # (HTTPException: an answer cut off part way, IncompleteRead, which is not an OSError)
         raise WeatherError("The Met Office could not be reached. Check this PC is online, then try again.") from exc
     if len(raw) > most:
         raise WeatherError("The weather warnings are larger than the File limits allow.")

@@ -50,9 +50,11 @@ DEFAULTS: Dict[str, int] = {
     "HSP_MAX_TRAINS": 20_000,           # runs asked for in one HSP report (a month of BTN-VIC peaks is ~1,500)
     "HSP_MAX_DAYS": 366,                # days in one HSP report
     "SERVICE_CODES_MAX_BYTES": 256 * MB,  # Network Rail's train service codes list, unpacked (~10 MB)
+    "DELAY_REASONS_MAX_BYTES": 16 * MB,  # the late running reasons: the wiki page (~85 KB) or the built-in list
+    #                                     (~10 KB, unpacked)
     "IMPORT_KEEP_MAX_BYTES": 4 * GB,    # a file copied into 'Imported files' (as large as the largest XML read)
     "IMPORT_TOTAL_MAX_BYTES": 2 * GB,   # every copy in 'Imported files' together (least recently used go first)
-    "UPDATE_MAX_BYTES": 1 * GB,        # an update download when GitHub gives no size (the real zip is ~23 MB)
+    "UPDATE_MAX_BYTES": 1 * GB,        # an update download, whatever size GitHub gives (the release zip is kept under 70 MB)
     "BPLAN_MAX_BYTES": 1 * GB,          # a BPLAN geography file (the whole network is ~90 MB)
     "TPS_MAX_BYTES": 8 * GB,            # Network Rail's TPS network model XML, unpacked (the whole network is ~650 MB)
     "OSM_MAX_BYTES": 4 * GB,            # an OpenStreetMap extract (Great Britain's is ~2.2 GB)
@@ -142,6 +144,7 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "KB_STATIONS_MAX_BYTES": "National Rail's station details",
           "HSP_MAX_BYTES": "One HSP answer", "HSP_MAX_TRAINS": "Runs in one HSP report",
           "HSP_MAX_DAYS": "Days in one HSP report", "SERVICE_CODES_MAX_BYTES": "Train service codes list",
+          "DELAY_REASONS_MAX_BYTES": "Late running reasons list",
           "UPDATE_MAX_BYTES": "Update download", "STATIONS_MAX_BYTES": "Network station places (unpacked)",
           "BPLAN_MAX_BYTES": "BPLAN file", "TPS_MAX_BYTES": "TPS network model",
           "OSM_MAX_BYTES": "OpenStreetMap file",

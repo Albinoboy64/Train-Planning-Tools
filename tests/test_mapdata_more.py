@@ -280,3 +280,30 @@ def test_punctuality_discs_from_the_kept_times():
     assert punctuality.summary(got, {"a": busy}, "01/12/2026", 1) == (
         "Punctuality from Live's kept times, 01/12/2026: 2 places shown (each with at least 10 reports); 1 place "
         "not on the map.")
+
+
+class _CutOff(Answer):
+    """An answer cut off part way (http.client's IncompleteRead, which is not an OSError)."""
+
+    def read(self, n=-1):
+        import http.client
+        raise http.client.IncompleteRead(b"<")
+
+
+def test_answers_cut_off_part_way_are_said_in_words():
+    with pytest.raises(kb.KbError, match="could not be reached"):
+        kb.fetch("status", "https://example.test/nsi", "k", opener=lambda req, timeout=0: _CutOff(b""))
+    with pytest.raises(metoffice.WeatherError, match="could not be reached"):
+        metoffice._get("https://example.test/se", lambda req, timeout=0: _CutOff(b""), 5.0)
+
+
+def test_the_knowledgebase_key_is_never_carried_on_to_a_redirect():
+    """urllib copies a request's ordinary headers onto the request a redirect makes (an http:// one included)."""
+    seen = []
+
+    def opener(req, timeout=0):
+        seen.append((dict(req.headers), dict(req.unredirected_hdrs)))
+        return Answer(NSI)
+    kb.fetch("status", "https://example.test/nsi", "secret-key", opener=opener)
+    headers, unredirected = seen[0]
+    assert unredirected.get("X-apikey") == "secret-key" and "secret-key" not in headers.values()

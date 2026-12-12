@@ -20,7 +20,7 @@ import json
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, List, Optional, Sequence, Tuple
 
 from rstools import limits
 
@@ -33,6 +33,8 @@ LEAST_MINUTES = 15                  # a piece is not split below one day and thi
 TRIES = 5                           # the service answers 502 / 503 / 429 for a while when busy: tried again
 WAIT = (5.0, 10.0, 20.0, 30.0)      # seconds before each try again
 TIMEOUT = 75                        # (longer than the gateway's own 55 seconds, so its 504 is what ends a slow call)
+CONNECT_TIMEOUT = 20                # seconds to connect (then TIMEOUT to answer): with no route out, Stop and giving up
+CONNECT_TIMEOUTS = 2                # do not wait a whole TIMEOUT a try; this many connects timing out ends the query
 WORKERS = 4                         # serviceDetails calls at once
 
 
@@ -107,6 +109,7 @@ def check_query(frm: str, to: str, t1: str, t2: str, d1: _dt.date, d2: _dt.date,
 def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
           stop: Callable[[], bool] = lambda: False) -> dict:
     """The JSON answer to one call; HspError in plain words when it cannot be had."""
+    import http.client
     import urllib.error
     import urllib.request              # (web code, loaded only when HSP is asked)
     if not key:
@@ -114,9 +117,11 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
     data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(BASE + call, data=data, method="POST",
                                  headers={"Content-Type": "application/json", "Accept": "application/json",
-                                          "x-apikey": key, "User-Agent": "TrainPlanningTools-hsp"})
+                                          "User-Agent": "TrainPlanningTools-hsp"})
+    req.add_unredirected_header("x-apikey", key)        # (to HSP only: never carried on to where a redirect points)
     most = limits.get("HSP_MAX_BYTES")
-    opener = opener or urllib.request.urlopen
+    opener = opener or _quick_opener().open
+    timeouts = 0
     for attempt in range(TRIES):
         if stop():
             raise _GiveUp("Stopped.")
@@ -142,13 +147,14 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
         except TimeoutError:
             raise _TooSlow("HSP took too long to answer. Ask for fewer days or a shorter time, or try again "
                            "later.") from None
-        except (urllib.error.URLError, OSError) as exc:
-            if attempt + 1 < TRIES:
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
+            # (HTTPException: an answer cut off part way, IncompleteRead, which is not an OSError)
+            if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, TimeoutError):
+                timeouts += 1                                 # (could not connect in time: no route out)
+            if attempt + 1 < TRIES and timeouts < CONNECT_TIMEOUTS:
                 _pause(WAIT[min(attempt, len(WAIT) - 1)], stop)
                 continue
             raise _GiveUp("HSP could not be reached. Check this PC is online, then try again.") from exc
-    else:                                                     # (every try was used)
-        raise HspError("HSP did not answer. Try again in a few minutes.")
     if len(raw) > most:
         raise HspError("HSP's answer is larger than the File limits allow. Ask for fewer days or a shorter time.")
     try:
@@ -158,6 +164,34 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
     if not isinstance(got, dict):
         raise HspError("HSP's answer could not be read. Try again in a few minutes.")
     return got
+
+
+_OPENER: Any = None
+
+
+def _quick_opener():
+    """urllib's opener, but connecting within CONNECT_TIMEOUT (and then reading with the call's own timeout), so a
+    network that drops everything is found out, and Stop noticed, in seconds rather than minutes."""
+    global _OPENER
+    if _OPENER is None:
+        import http.client
+        import urllib.request
+
+        class QuickConnection(http.client.HTTPSConnection):
+            def connect(self) -> None:
+                final = self.timeout
+                self.timeout = CONNECT_TIMEOUT if final is None else min(final, CONNECT_TIMEOUT)
+                try:
+                    super().connect()
+                finally:
+                    self.timeout = final
+                self.sock.settimeout(final)
+
+        class QuickHttps(urllib.request.HTTPSHandler):
+            def https_open(self, req):
+                return self.do_open(QuickConnection, req, context=getattr(self, "_context", None))
+        _OPENER = urllib.request.build_opener(QuickHttps())
+    return _OPENER
 
 
 def _pause(seconds: float, stop: Callable[[], bool]) -> None:
@@ -228,14 +262,16 @@ def services(key: str, frm: str, to: str, t1: str, t2: str, d1: _dt.date, d2: _d
             continue
         done += 1
         progress(done, done + len(todo))
-        for s in got.get("Services") or []:
+        listed = got.get("Services")
+        for s in listed if isinstance(listed, list) else []:
             attrs = s.get("serviceAttributesMetrics") if isinstance(s, dict) else None
             if not isinstance(attrs, dict):
                 continue
             k = (str(attrs.get("origin_location", "")), str(attrs.get("destination_location", "")),
                  _hhmm(attrs.get("gbtt_ptd")), _hhmm(attrs.get("gbtt_pta")), str(attrs.get("toc_code", "")))
             svc = found.setdefault(k, Service(*k))
-            svc.rids += [str(r) for r in attrs.get("rids") or [] if re.fullmatch(r"\d{8,20}", str(r))]
+            rids = attrs.get("rids")
+            svc.rids += [str(r) for r in (rids if isinstance(rids, list) else []) if re.fullmatch(r"\d{8,20}", str(r))]
     out = sorted(found.values(), key=lambda s: (s.ptd, s.pta, s.origin, s.destination, s.toc))
     for s in out:
         s.rids = sorted(dict.fromkeys(s.rids))
@@ -251,9 +287,10 @@ def details(key: str, rid: str, opener: Optional[Callable] = None, stop: Callabl
         date: Optional[_dt.date] = _dt.date.fromisoformat(str(attrs.get("date_of_service", ""))[:10])
     except ValueError:
         date = None
+    locs = attrs.get("locations")
     calls = [Call(str(c.get("location", "")), _hhmm(c.get("gbtt_pta")), _hhmm(c.get("gbtt_ptd")),
                   _hhmm(c.get("actual_ta")), _hhmm(c.get("actual_td")), str(c.get("late_canc_reason") or "").strip())
-             for c in attrs.get("locations") or [] if isinstance(c, dict)]
+             for c in (locs if isinstance(locs, list) else []) if isinstance(c, dict)]
     return Run(str(attrs.get("rid", rid)), date, str(attrs.get("toc_code", "")), calls)
 
 

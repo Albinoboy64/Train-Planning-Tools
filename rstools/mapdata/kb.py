@@ -60,6 +60,7 @@ def fetch(product: str, url: str, key: str, limit: str = "WEB_LAYER_MAX_BYTES", 
           timeout: float = 60.0) -> bytes:
     """One Knowledgebase feed: a GET of the planner's address with their key in the x-apikey header (as HSP's).
     KbError in plain words when it cannot be had."""
+    import http.client
     import urllib.error
     import urllib.request              # (web code, loaded only when a feed is asked for)
     name = PRODUCTS.get(product, product)
@@ -68,8 +69,8 @@ def fetch(product: str, url: str, key: str, limit: str = "WEB_LAYER_MAX_BYTES", 
         raise KbError(f"Add the address and key for {name} in Settings > Live data.")
     if not url.lower().startswith("https://"):
         raise KbError(f"The address for {name} must start with https://. Check it in Settings > Live data.")
-    req = urllib.request.Request(url, headers={"x-apikey": key, "Accept": "application/xml",
-                                               "User-Agent": "TrainPlanningTools-kb"})
+    req = urllib.request.Request(url, headers={"Accept": "application/xml", "User-Agent": "TrainPlanningTools-kb"})
+    req.add_unredirected_header("x-apikey", key)        # (to that address only: never carried on to a redirect)
     most = limits.get(limit)
     try:
         with (opener or urllib.request.urlopen)(req, timeout=timeout) as resp:
@@ -85,7 +86,8 @@ def fetch(product: str, url: str, key: str, limit: str = "WEB_LAYER_MAX_BYTES", 
                           code) from None
         raise KbError(f"The Rail Data Marketplace did not answer (error {code}). Try again in a few minutes.",
                       code) from None
-    except (urllib.error.URLError, OSError) as exc:
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
+        # (HTTPException: an answer cut off part way, IncompleteRead, which is not an OSError)
         raise KbError("The Rail Data Marketplace could not be reached. Check this PC is online, then try again."
                       ) from exc
     if len(raw) > most:

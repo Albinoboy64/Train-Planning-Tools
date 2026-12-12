@@ -101,6 +101,23 @@ def test_a_failed_helper_is_told_everything_again_then_given_up():
     assert apart.gave_up and not apart.ready()
 
 
+def test_a_failed_helper_is_started_again_after_a_pause(monkeypatch):
+    """One failure (a placing that took too long under load, say) ended the helper for the rest of the session, so
+    every train was placed in the window's own process: it is started again at a warm_up RESTART_AFTER later."""
+    import threading
+    net, plan, trains = _world()
+    apart = placing.Apart()
+    started = threading.Event()
+    monkeypatch.setattr(apart, "_start", lambda: started.set() or False)       # (no process started here)
+    apart._failed()
+    assert not apart.gave_up and not apart._closed
+    apart.warm_up(apart.job(net, trains, 0.0, {"A1": plan}, None, set()))
+    assert not started.wait(0.3)                                               # (failed just now: not yet)
+    monkeypatch.setattr(placing, "RESTART_AFTER", 0.0)
+    apart.warm_up(apart.job(net, trains, 0.0, {"A1": plan}, None, set()))
+    assert started.wait(5)
+
+
 def test_a_closed_helper_stays_closed():
     """Live off ends the helper for good: a placing thread still running can neither start it again nor use it."""
     net, plan, trains = _world()

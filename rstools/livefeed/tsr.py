@@ -192,6 +192,7 @@ def fetch_weekly(into: Restrictions, url: str = WEEKLY_URL, limit: str = "SETTIN
     file, made by packaging/tsr_weekly.py), merged into `into`: the route groups taken (newer than those held).
     None taken while there is no such file yet (the job has not run: error 404). Raises OSError when it cannot be
     fetched. Nothing of the planner's is sent: a plain request for a public file."""
+    import http.client
     import urllib.error
     import urllib.request              # (web code, loaded only when Live looks for the weekly file)
     from rstools import limits
@@ -206,7 +207,8 @@ def fetch_weekly(into: Restrictions, url: str = WEEKLY_URL, limit: str = "SETTIN
         if code == 404:                    # (no weekly file yet: nothing wrong to note in the error log)
             return []
         raise OSError(f"the weekly speed restrictions could not be fetched (HTTP {code})") from None
-    except (urllib.error.URLError, ValueError) as exc:
+    except (urllib.error.URLError, ValueError, http.client.HTTPException) as exc:
+        # (HTTPException: an answer cut off part way, IncompleteRead, which is not an OSError)
         raise OSError(f"the weekly speed restrictions could not be fetched ({exc})") from None
     if len(body) > most:
         raise OSError("the weekly speed restrictions file is larger than the File limits allow")

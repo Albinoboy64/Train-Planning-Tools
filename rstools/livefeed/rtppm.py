@@ -54,7 +54,7 @@ def _pct(v) -> Tuple[Optional[int], str]:
         text = str(v.get("text", "")).strip()
         try:
             return (int(float(text)) if text and float(text) >= 0 else None), str(v.get("rag", "")).strip()
-        except ValueError:
+        except (ValueError, OverflowError):            # (OverflowError: "inf")
             return None, str(v.get("rag", "")).strip()
     return None, ""
 

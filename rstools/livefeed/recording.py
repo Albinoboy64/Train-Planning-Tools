@@ -91,19 +91,108 @@ Message = Tuple[int, str, str, str, str, str]     # (time ms, area, kind, from o
 
 
 def read(paths: Iterable[str], areas: Optional[Iterable[str]] = None) -> Iterator[Message]:
-    """Every message in the recordings (in the areas given, or all), file by file; a damaged line or the damaged end
-    of a file is passed over."""
+    """Every message in the recordings (in the areas given, or all), file by file; a damaged line, a damaged minute
+    (a gzip member cut short by a crash, with later minutes appended after it) or the damaged end of a file is passed
+    over, and what comes after it is still read."""
     wanted = {a.upper() for a in areas} if areas else None
     for path in paths:
         limits.check_size(path, "LIVE_RECORDING_MAX_BYTES", "train describer recording")
         try:
-            with gzip.open(path, "rt", encoding="ascii", errors="replace") as fh:
-                for line in fh:
-                    parts = line.rstrip("\n").split("\t")
-                    if len(parts) < 5 or not parts[0].isdecimal():
+            with open(path, "rb") as fh:
+                rest = b""
+                for piece in _unpacked(fh):
+                    if piece is None:                   # (a damaged member: its unfinished line is let go)
+                        rest = b""
                         continue
-                    if wanted is not None and parts[1] not in wanted:
-                        continue
-                    yield (int(parts[0]), parts[1], parts[2], parts[3], parts[4], parts[5] if len(parts) > 5 else "")
-        except (OSError, EOFError):             # (a file cut short: what was read is kept)
+                    rows = (rest + piece).split(b"\n")
+                    rest = rows.pop()
+                    yield from _messages(rows, wanted)
+                yield from _messages([rest], wanted)    # (a last line with no line end, the file ending cleanly)
+        except OSError:                         # (a file that cannot be read: what was read is kept)
             continue
+
+
+def _messages(rows: List[bytes], wanted: Optional[set]) -> Iterator[Message]:
+    for row in rows:
+        parts = row.decode("ascii", "replace").rstrip("\r").split("\t")
+        if len(parts) < 5 or not parts[0].isdecimal():
+            continue
+        if wanted is not None and parts[1] not in wanted:
+            continue
+        yield (int(parts[0]), parts[1], parts[2], parts[3], parts[4], parts[5] if len(parts) > 5 else "")
+
+
+_MEMBER = b"\x1f\x8b\x08"                       # the start of a gzip member (deflate)
+
+
+MEMBER_HELD = 64 * 1024 * 1024                  # unpacked bytes of one member held until it is known to be whole
+
+
+def _unpacked(fh) -> Iterator[Optional[bytes]]:
+    """A gzipped file's unpacked bytes, member by member, each given once it has been read to its end (its checksum
+    right). Where a member is damaged or cut short, None, and the next member after its start is read on: Live
+    appends a member a minute, so a crash part way through one must not hide the rest of the day. (A damaged
+    member's bytes are not given: read on into the next member, they unpack to lines that look real.)"""
+    import zlib
+    pos = 0
+    while True:
+        fh.seek(pos)
+        inflate = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        used, whole = 0, False
+        held: List[bytes] = []
+        size = 0
+        try:
+            while not whole:
+                chunk = fh.read(1 << 16)
+                if not chunk:
+                    break
+                out = inflate.decompress(chunk, 1 << 20)
+                while True:
+                    held.append(out)
+                    size += len(out)
+                    if size > MEMBER_HELD:              # (far more than one of Live's minutes: given as it comes)
+                        yield b"".join(held)
+                        held, size = [], 0
+                    if not inflate.unconsumed_tail:
+                        break
+                    out = inflate.decompress(inflate.unconsumed_tail, 1 << 20)
+                if inflate.eof:
+                    used += len(chunk) - len(inflate.unused_data)
+                    whole = True
+                else:
+                    used += len(chunk)
+        except zlib.error:
+            pass
+        if whole:
+            yield b"".join(held)
+            pos += used
+            fh.seek(pos)
+            while True:                                 # (zero padding after a member, as gzip itself allows)
+                b = fh.read(1)
+                if b != b"\x00":
+                    break
+                pos += 1
+            if not b:
+                return
+            continue
+        yield None
+        nxt = _find(fh, pos + 1, _MEMBER)
+        if nxt < 0:
+            return
+        pos = nxt
+
+
+def _find(fh, start: int, what: bytes) -> int:
+    """Where `what` next comes in the file at or after `start` (-1 when it does not)."""
+    fh.seek(start)
+    tail, base = b"", start
+    while True:
+        chunk = fh.read(1 << 20)
+        if not chunk:
+            return -1
+        data = tail + chunk
+        at = data.find(what)
+        if at >= 0:
+            return base - len(tail) + at
+        tail = data[-(len(what) - 1):]
+        base += len(chunk)

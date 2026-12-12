@@ -42,6 +42,7 @@ class FloodWarning:
 
 
 def _get(url: str, opener: Optional[Callable], timeout: float):
+    import http.client
     import urllib.error
     import urllib.request              # (web code, loaded only when the warnings are asked for)
     req = urllib.request.Request(url, headers={"Accept": "application/json",
@@ -55,7 +56,8 @@ def _get(url: str, opener: Optional[Callable], timeout: float):
         exc.close()
         raise FloodError(f"The Environment Agency did not answer (error {code}). Try again in a few minutes."
                          ) from None
-    except (urllib.error.URLError, OSError) as exc:
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
+        # (HTTPException: an answer cut off part way, IncompleteRead, which is not an OSError)
         raise FloodError("The Environment Agency could not be reached. Check this PC is online, then try again."
                          ) from exc
     if len(raw) > most:
@@ -133,9 +135,10 @@ def fetch(opener: Optional[Callable] = None, cache: str = "", timeout: float = 3
             continue
         asked += 1
         try:
-            item = _get(BASE + "id/floodAreas/" + urllib.parse.quote(w.area, safe=""), opener, timeout).get("items")
+            got = _get(BASE + "id/floodAreas/" + urllib.parse.quote(w.area, safe=""), opener, timeout)
         except FloodError:
             continue
+        item = got.get("items") if isinstance(got, dict) else None      # (an answer that is not an object: skipped)
         item = item[0] if isinstance(item, list) and item else item
         if isinstance(item, dict) and isinstance(item.get("lat"), (int, float)) and \
                 isinstance(item.get("long"), (int, float)):

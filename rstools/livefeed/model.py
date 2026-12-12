@@ -356,7 +356,13 @@ class LiveState:
                     continue
                 self.messages += 1
                 if "header" in item and "body" in item:
-                    self._trust(item["header"] or {}, item["body"] or {})
+                    head, body_ = item["header"] or {}, item["body"] or {}
+                    if not (isinstance(head, dict) and isinstance(body_, dict)):
+                        continue                        # (not a TRUST report: skipped, the rest of the batch read)
+                    try:
+                        self._trust(head, body_)
+                    except (TypeError, ValueError, AttributeError, KeyError, OverflowError):
+                        continue                        # (one malformed report never drops the others)
                 else:
                     for kind, msg in item.items():
                         if not isinstance(msg, dict):
@@ -700,30 +706,38 @@ class LiveState:
 
     def now(self, at: Optional[float] = None) -> List[LiveTrain]:
         """The trains heard of in the last STALE seconds (copies, safe to read in another thread)."""
-        cut = (at if at is not None else time.time()) - STALE
+        at = at if at is not None else time.time()
+        cut = at - STALE
         with self._lock:
-            if len(self.actuals) > 2 * len(self.trains) + 100 and cut - self._pruned_at > 60:   # (reports of
-                self._pruned_at = cut                                              # trains long gone, let go)
-                live = {t.train_id for t in self.trains.values() if t.seen >= cut - 3 * STALE}
-                recent = cut + STALE - RECALL_SECS                                 # (kept ones still linkable)
-                self.actuals = {k: v for k, v in self.actuals.items()
-                                if k in live or (k in self._kept_last and v and v[-1].actual >= recent)}
-                self._kept_last = {k: m for k, m in self._kept_last.items() if m.actual >= recent}
-                self._kept_heads = {}
-                for k, m in self._kept_last.items():
-                    self._kept_heads.setdefault(m.headcode or k[2:6].upper(), []).append(k)
-            if len(self.uids) + len(self.original) > ID_KEPT:               # (activations of days gone, let go)
-                days = {time.strftime("%d", time.localtime(cut + STALE - d * 86400)) for d in (0, 1)}
-                for held in (self.uids, self.original, self.renamed):
-                    for k in [k for k in held if k[8:10] not in days]:
-                        del held[k]
-            gone =[t for t in self.trains.values() if t.seen < cut + STALE - FORGET_AFTER]
-            for t in gone:                                          # (trains long gone, forgotten)
-                self._drop(t)
-                self._by_id.pop(t.train_id, None)
+            self._prune(at)
             now = cut + STALE
             return [LiveTrain(**vars(t)) for t in self.trains.values()
                     if t.seen >= cut and not (t.ended and now - t.ended > ENDED_SHOWN)]
+
+    def _prune(self, at: float) -> None:
+        """Let go of what is long gone as at `at` (the lock held): reports of trains long gone, activations of
+        days gone, trains not heard of for FORGET_AFTER. Called by now() and, every minute, by take_movements(),
+        so the state does not grow all day while nothing reads it."""
+        cut = at - STALE
+        if len(self.actuals) > 2 * len(self.trains) + 100 and cut - self._pruned_at > 60:   # (reports of
+            self._pruned_at = cut                                              # trains long gone, let go)
+            live = {t.train_id for t in self.trains.values() if t.seen >= cut - 3 * STALE}
+            recent = cut + STALE - RECALL_SECS                                 # (kept ones still linkable)
+            self.actuals = {k: v for k, v in self.actuals.items()
+                            if k in live or (k in self._kept_last and v and v[-1].actual >= recent)}
+            self._kept_last = {k: m for k, m in self._kept_last.items() if m.actual >= recent}
+            self._kept_heads = {}
+            for k, m in self._kept_last.items():
+                self._kept_heads.setdefault(m.headcode or k[2:6].upper(), []).append(k)
+        if len(self.uids) + len(self.original) > ID_KEPT:               # (activations of days gone, let go)
+            days = {time.strftime("%d", time.localtime(cut + STALE - d * 86400)) for d in (0, 1)}
+            for held in (self.uids, self.original, self.renamed):
+                for k in [k for k in held if k[8:10] not in days]:
+                    del held[k]
+        gone =[t for t in self.trains.values() if t.seen < cut + STALE - FORGET_AFTER]
+        for t in gone:                                          # (trains long gone, forgotten)
+            self._drop(t)
+            self._by_id.pop(t.train_id, None)
 
     def reports_of(self, train_id: str) -> List[Movement]:
         """The train's TRUST reports heard today (copies)."""
@@ -739,8 +753,13 @@ class LiveState:
         return out
 
     def take_movements(self) -> List[Movement]:
+        """The TRUST reports heard since last time. Asked for every minute whatever the window shows, so what is
+        long gone is let go here too, as at the latest time heard (never ahead of this PC's clock)."""
         with self._lock:
             out, self.movements = self.movements, []
+            latest = max((t.seen for t in self.trains.values()), default=0.0)
+            if latest:
+                self._prune(min(self.clock(), latest))
         return out
 
 

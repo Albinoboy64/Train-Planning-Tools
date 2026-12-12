@@ -14,17 +14,18 @@ import os
 import re
 from typing import Dict, Optional
 
+from rstools import limits
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILT_IN = os.path.join(HERE, "delay_reasons.json.gz")
 LEAD = "This train has been delayed by "
-MOST_BYTES = 16 * 1024 * 1024           # the wiki page (~85 KB) or the built-in list (~10 KB)
 
 
 def from_page(path: str) -> Dict[str, str]:
     """The codes and their reasons from the wiki page saved as HTML (a table of Lateness Code and Reason Text).
     OSError when it has none."""
     with open(path, "rb") as fh:
-        text = fh.read(MOST_BYTES).decode("utf-8", "replace")
+        text = fh.read(limits.get("DELAY_REASONS_MAX_BYTES")).decode("utf-8", "replace")
     out: Dict[str, str] = {}
     for row in re.findall(r"<tr>(.*?)</tr>", text, re.S):
         cells = [html.unescape(re.sub(r"<[^>]+>", "", c)).strip()
@@ -57,7 +58,7 @@ def names(path: str = BUILT_IN) -> Dict[str, str]:
         from rstools.fsutil import read_most
         try:
             with gzip.open(path, "rb") as fh:
-                data = json.loads(read_most(fh, MOST_BYTES).decode("utf-8"))
+                data = json.loads(read_most(fh, limits.get("DELAY_REASONS_MAX_BYTES")).decode("utf-8"))
         except (OSError, ValueError, EOFError):
             data = {}
         got = {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}

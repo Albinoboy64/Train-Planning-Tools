@@ -476,6 +476,30 @@ def test_a_download_redirected_to_plain_http_is_refused(tmp_path, monkeypatch):
     assert os.listdir(tmp_path) == []
 
 
+def test_the_size_github_states_is_capped_by_the_file_limits(tmp_path, monkeypatch):
+    """A reply claiming a huge download is refused before anything is downloaded, and a download is never let grow
+    past the File limits whatever size GitHub states."""
+    from rstools import limits, updater
+    monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "UPDATE_MAX_BYTES": 1000})
+    serve(monkeypatch, error=AssertionError("nothing is asked for"))
+    with pytest.raises(updater.UpdateError, match="larger than the File limits"):
+        updater.download(_release(asset_size=50 * 1024 ** 3, digest="sha256:" + "0" * 64), str(tmp_path / "a.zip"))
+    assert os.listdir(tmp_path) == []
+    serve(monkeypatch, Stream([b"x" * 600, b"x" * 600]))                 # (no size stated: the limit alone)
+    with pytest.raises(updater.UpdateError, match="larger than expected"):
+        updater.download(_release(asset_size=0, digest="sha256:" + "0" * 64), str(tmp_path / "a.zip"))
+    assert os.listdir(tmp_path) == []
+
+
+def test_the_access_token_is_never_carried_on_to_a_redirect():
+    """urllib copies a request's ordinary headers onto the request a redirect makes: the token is kept to the
+    address it was meant for."""
+    from rstools import updater
+    req = updater._request(updater.API, "secret-token")
+    assert req.unredirected_hdrs.get("Authorization") == "Bearer secret-token"
+    assert "Authorization" not in req.headers and "secret-token" not in str(req.headers)
+
+
 def test_unexpected_release_replies_become_update_errors(monkeypatch):
     import json
     from rstools import updater
@@ -628,7 +652,9 @@ def test_the_update_script_swaps_each_part_after_the_app_has_ended(install, monk
     assert script.index("TrainPlanningTools-app.old") < script.index('start ""')
     assert f'"%SystemRoot%\\System32\\tasklist.exe" /FI "PID eq {os.getpid()}"' in script     # Windows' own tools,
     assert '| "%SystemRoot%\\System32\\find.exe"' in script         # never another 'find' on PATH (Git's)
-    assert launched == [["cmd.exe", "/c", str(tmp_path / "s.cmd")]]
+    cmd = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "cmd.exe")
+    assert launched == [[cmd, "/d", "/c", str(tmp_path / "s.cmd")]]     # (cmd by its full path; no AutoRun)
+    assert script.splitlines()[1] == "setlocal DisableDelayedExpansion"
     raw = (tmp_path / "s.cmd").read_bytes()
     assert b"\r\n" in raw and b"\r\r\n" not in raw                 # each line ends CR LF once
 
@@ -636,7 +662,7 @@ def test_the_update_script_swaps_each_part_after_the_app_has_ended(install, monk
 _POPEN = subprocess.Popen          # the real one: the install fixture mocks subprocess.Popen for the updater
 
 
-def _run_update_script(updater, monkeypatch, tmp_path, staging, root, tries):
+def _run_update_script(updater, monkeypatch, tmp_path, staging, root, tries, cmd=("cmd.exe", "/c")):
     """Write the real update script for an app that has already ended, with its 'start' lines recorded in a log
     in place of starting the app, and run it to the end."""
     hidden = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -652,7 +678,7 @@ def _run_update_script(updater, monkeypatch, tmp_path, staging, root, tries):
     script = script.replace(":again\r\n", f':again\r\necho retry>>"{tmp_path / "retries.log"}"\r\n')
     with open(written[0], "w", encoding="oem", newline="") as fh:
         fh.write(script)
-    _POPEN(["cmd.exe", "/c", written[0]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    _POPEN([*cmd, written[0]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
            creationflags=hidden).wait(120)
     return log.read_text(encoding="oem").split() if log.exists() else []
 
@@ -680,6 +706,32 @@ def test_the_update_script_tries_a_locked_part_again_and_moves_nothing_twice(ins
     assert (root / "TrainPlanningTools-app" / "python314.dll").read_bytes() == b"dll new"
     assert (root / "TrainPlanningTools-app.old" / "python314.dll").read_bytes() == b"dll old"
     assert not staging.exists()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("win"), reason="cmd.exe")
+def test_the_update_script_works_in_a_folder_named_with_marks_cmd_reads(monkeypatch, tmp_path):
+    """A folder named with '!', '%', '&' (and an accent where the console's code page has it) is still updated,
+    even where delayed expansion is switched on for cmd in the registry (run here with /v:on): '!x!' was read as a
+    variable and every move failed."""
+    from test_install import app_zip, installed
+
+    from rstools import install as inst
+    from rstools import updater
+    name = "Tools!x!y & 50%"
+    try:
+        name += " café" if "café".encode("oem") else ""
+    except (UnicodeError, LookupError):
+        pass
+    root = tmp_path / name
+    installed(str(root))
+    z = tmp_path / "rel.zip"
+    z.write_bytes(app_zip())
+    staging = root / inst.STAGING
+    inst.unpack(str(z), str(staging))
+    _run_update_script(updater, monkeypatch, tmp_path, staging, root, tries=2, cmd=("cmd.exe", "/v:on", "/d", "/c"))
+    assert (root / "TrainPlanningTools.exe").read_bytes() == b"exe new" and not staging.exists()
+    assert (root / "TrainPlanningTools-app" / "python314.dll").read_bytes() == b"dll new"
+    assert (tmp_path / "started.log").read_text(encoding="oem").strip() == f'"{root / "TrainPlanningTools.exe"}"'
 
 
 @pytest.mark.skipif(not sys.platform.startswith("win"), reason="cmd.exe")

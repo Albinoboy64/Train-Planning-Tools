@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import time
+import zlib
 from typing import Callable, Optional
 
 from rstools import limits
@@ -26,6 +27,7 @@ def fetch(email: str, password: str, url: str, name: str, folder: Optional[str] 
           stop: Callable[[], bool] = lambda: False) -> str:
     """Download `url` with the account into `name` in the settings folder (written safely); the path."""
     import base64
+    import http.client
     import urllib.error
     import urllib.request              # (web code, loaded only when Live fetches a file)
     from rstools.fsutil import atomic_path
@@ -45,30 +47,110 @@ def fetch(email: str, password: str, url: str, name: str, folder: Optional[str] 
         exc.close()
         raise OSError(f"Network Rail refused the download ({code}). Check the account in Settings > Live data.") \
             from None
+    except http.client.HTTPException:                   # (not an OSError: a garbled or missing answer)
+        raise OSError("Network Rail's server did not answer properly. Try again later.") from None
     got = 0
+    ends = _GzipEnds()
     with opened as resp, atomic_path(path) as tmp:
+        stated = _stated_length(resp)
         with open(tmp, "wb") as out:
             while True:
                 if stop():
                     raise OSError("Stopped.")
-                chunk = resp.read(1 << 20)
+                try:
+                    chunk = resp.read(1 << 20)
+                except http.client.HTTPException:        # (a chunked answer cut off: IncompleteRead)
+                    raise OSError(CUT_SHORT) from None
                 if not chunk:
                     break
                 got += len(chunk)
                 if got > most:
                     raise OSError("The file is larger than the File limits allow.")
                 out.write(chunk)
+                ends.feed(chunk)
                 progress(got)
+        # (a connection closed early gives b"" with no error: a cut-short file must never take the real name, or
+        # SMART and CORPUS would be kept, unreadable, for a week)
+        if (stated is not None and got != stated) or not ends.whole():
+            raise OSError(CUT_SHORT)
     return path
+
+
+CUT_SHORT = "Network Rail's download was cut short. Try again later."
+
+
+def _stated_length(resp) -> Optional[int]:
+    """The answer's Content-Length, when it gives one (None otherwise)."""
+    try:
+        text = resp.headers.get("Content-Length")
+        return int(text) if text is not None and int(text) >= 0 else None
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+class _GzipEnds:
+    """Fed a file's bytes in pieces: whether a gzipped file runs to the end of its last member (a file that is not
+    gzipped passes). The unpacked bytes are thrown away a piece at a time, so it needs little memory."""
+
+    def __init__(self) -> None:
+        self.head = b""
+        self.gzipped: Optional[bool] = None
+        self.inflate: Optional["zlib._Decompress"] = None
+        self.damaged = False
+
+    def feed(self, data: bytes) -> None:
+        if self.damaged:
+            return
+        if self.gzipped is None:
+            self.head += data
+            if len(self.head) < 2:
+                return
+            self.gzipped = self.head[:2] == b"\x1f\x8b"
+            data, self.head = self.head, b""
+        if not self.gzipped:
+            return
+        try:
+            while data:
+                if self.inflate is None:
+                    data = data.lstrip(b"\x00")       # (zero padding after a member, as gzip itself allows)
+                    if not data:
+                        break
+                    self.inflate = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                self.inflate.decompress(data, 1 << 22)
+                while self.inflate.unconsumed_tail:
+                    self.inflate.decompress(self.inflate.unconsumed_tail, 1 << 22)
+                if self.inflate.eof:
+                    data = self.inflate.unused_data       # (the next member, if any)
+                    self.inflate = None
+                else:
+                    data = b""
+        except zlib.error:
+            self.damaged = True
+
+    def whole(self) -> bool:
+        return not self.damaged and not (self.gzipped and self.inflate is not None)
+
+
+def readable_to_end(path: str) -> bool:
+    """Whether a kept file can be read to its end (a gzipped one unpacks to the end of its last member)."""
+    ends = _GzipEnds()
+    try:
+        with open(path, "rb") as fh:
+            while chunk := fh.read(1 << 20):
+                ends.feed(chunk)
+    except OSError:
+        return False
+    return ends.whole()
 
 
 def reference(email: str, password: str, kind: str, folder: Optional[str] = None,
               now: Optional[float] = None, stop: Callable[[], bool] = lambda: False) -> str:
-    """Network Rail's SMART or CORPUS file, fetched with the account when there is none from the last week; the
-    path."""
+    """Network Rail's SMART or CORPUS file, fetched with the account when there is none from the last week (or the
+    kept one cannot be read to its end); the path."""
     folder = folder or store_dir()
     path = os.path.join(folder, f"{kind.lower()}.json.gz")
-    if os.path.isfile(path) and (now if now is not None else time.time()) - os.path.getmtime(path) < REFERENCE_KEPT:
+    if (os.path.isfile(path) and (now if now is not None else time.time()) - os.path.getmtime(path) < REFERENCE_KEPT
+            and readable_to_end(path)):
         return path
     return fetch(email, password, REFERENCE_URL.format(kind=kind), f"{kind.lower()}.json.gz", folder,
                  "LIVE_REFERENCE_MAX_BYTES", stop=stop)
