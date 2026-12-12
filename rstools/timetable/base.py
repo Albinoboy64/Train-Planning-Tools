@@ -63,53 +63,51 @@ def _user_tiplocs() -> str:
 
 def load_tiplocs() -> Dict[str, str]:
     """Location code -> station name: the built-in list, plus every code learnt from train prints read
-    on this PC (kept in the settings folder)."""
-    import csv
+    on this PC (kept in the settings folder). Read through rstools.csvfile, so a copy Excel saved in its own
+    encoding is read too; a list that cannot be read is left out."""
+    from rstools import csvfile
     table = {}
-    from rstools import limits
-    from rstools.csvfile import unguard
     for path in (TIPLOCS, _user_tiplocs()):
         try:
-            limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "TIPLOC list")
-            with open(path, encoding="utf-8-sig", newline="") as fh:
-                rows = csv.reader(fh)
-                next(rows, None)                   # the heading row
-                for row in rows:
-                    code, name = (row[0] if row else ""), ",".join(row[1:])   # a name may hold a comma
-                    code, name = unguard(code.strip()), unguard(name.strip())
-                    if code and name:
-                        table[code.upper()] = name
-        except (OSError, UnicodeDecodeError, csv.Error):   # e.g. re-saved from Excel in another encoding: skipped
-            pass
+            headings, rows = csvfile.raw(path, what="TIPLOC list")
+        except OSError:
+            continue
+        if not headings:
+            continue
+        code_col, name_col = headings[0], headings[1] if len(headings) > 1 else None
+        for r in rows:
+            extra = [v for v in (r.get(None) or []) if isinstance(v, str)]      # a name with a comma, unquoted
+            name = ",".join([str(r.get(name_col) or "") if name_col else ""] + extra)
+            code, name = csvfile.unguard(str(r.get(code_col) or "").strip()), csvfile.unguard(name.strip())
+            if code and name:
+                table[code.upper()] = name
     return table
 
 
 def learn_tiplocs(atrains):
-    """Remember the location codes and names seen in an Attune print, for train lists that use codes."""
+    """Remember the location codes and names seen in an Attune print, for train lists that use codes. The list is
+    saved whole and atomically (rstools.csvfile.write), keeping what it held."""
     known = load_tiplocs()
     new = {r.tiploc: r.name for t in atrains for r in t.rows if r.tiploc and r.tiploc not in known}
     if not new:
         return
-    import csv
-    from rstools import limits
-    from rstools.csvfile import guard, unguard
+    from rstools import csvfile
     path = _user_tiplocs()
-    try:
-        fresh = not os.path.exists(path)
-        if not fresh:                          # what this run (or another) already added is not added again
-            limits.check_size(path, "SETTINGS_CSV_MAX_BYTES", "TIPLOC list")
-            with open(path, newline="", encoding="utf-8-sig") as fh:      # Excel may have added a BOM
-                have = {unguard(str(r.get("TIPLOC") or "").strip()) for r in csv.DictReader(fh)}
-            new = {k: v for k, v in new.items() if k not in have}
-            if not new:
-                return
-        with open(path, "a", encoding="utf-8", newline="") as fh:
-            w = csv.writer(fh)                 # a name with a comma is quoted, not split or left out
-            if fresh:
-                w.writerow(["TIPLOC", "Name"])
-            w.writerows((guard(k), guard(v)) for k, v in sorted(new.items()))   # names from a print: no formulas
-    except (OSError, UnicodeDecodeError, csv.Error):
-        pass
+    headings: List[str] = ["TIPLOC", "Name"]
+    rows: List[Dict[str, str]] = []
+    if os.path.exists(path):
+        try:
+            headings, rows = csvfile.read(path, what="TIPLOC list")
+        except OSError:
+            return                              # (unreadable or too large: left as it is, nothing learnt)
+        if len(headings) < 2:
+            return
+        have = {r.get(headings[0], "") for r in rows}
+        new = {k: v for k, v in new.items() if k not in have}  # what this run (or another) added is not added again
+        if not new:
+            return
+    rows += [{headings[0]: k, headings[1]: v} for k, v in sorted(new.items())]
+    csvfile.write(path, headings, rows)         # (names from a print: guarded, never formulas)
 
 
 def _public(text: str, role: str, keep_half: bool = False) -> str:

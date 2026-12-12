@@ -1742,3 +1742,19 @@ def test_a_half_minute_train_list_time_reads_the_same_from_every_kind_of_cell():
                                      (6 * 60 + 34.5) / 1440)]
     assert half == ["0634½"] * 5
     assert [_text(v, True) for v in ("06:34:29", "06:34", dt.datetime(1899, 12, 30, 6, 34, 29))] == ["0634"] * 3
+
+
+def test_a_learnt_tiploc_list_saved_by_excel_in_its_own_encoding_is_read_and_kept(tmp_path, monkeypatch):
+    """The list was read as UTF-8 only, so a copy Excel saved in cp1252 was skipped without a word and learning
+    appended to it (audit 4): it is read through rstools.csvfile and saved whole, keeping its rows."""
+    from types import SimpleNamespace
+    from rstools.timetable import base
+    path = tmp_path / "tiplocs.csv"
+    path.write_bytes("TIPLOC,Name\r\nZZCAFE,Caf\xe9 sidings\r\n".encode("cp1252"))
+    monkeypatch.setattr(base, "_user_tiplocs", lambda: str(path))
+    assert base.load_tiplocs()["ZZCAFE"] == "Café sidings"
+    base.learn_tiplocs([SimpleNamespace(rows=[SimpleNamespace(tiploc="ZZNEW", name="=New")])])
+    table = base.load_tiplocs()
+    assert table["ZZCAFE"] == "Café sidings" and table["ZZNEW"] == "=New"
+    assert "'=New" in path.read_text(encoding="utf-8-sig")              # a formula never written as one
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["tiplocs.csv"]
