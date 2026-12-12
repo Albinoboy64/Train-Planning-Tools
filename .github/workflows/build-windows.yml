@@ -239,15 +239,21 @@ jobs:
         with:
           ref: ${{ inputs.sha || '' }}
 
+      - name: Name the build's own pip cache
+        # setup-python keys a cache on files only: this fixed file gives the build a key of its own, so the
+        # PyInstaller compiled with its own bootloader is kept apart from the checks' packages. The key changes only
+        # with the pins (build-requirements.txt), never with the spec, so it is reused until a pin changes.
+        run: |
+          New-Item -ItemType Directory -Force build | Out-Null
+          Set-Content -NoNewline -Path build/pip-cache-key.txt -Value "pyinstaller with its own bootloader"
+
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.14.11"
-          # its own key (the spec is in it), so the PyInstaller compiled with its own bootloader is kept apart from the
-          # test job's packages and reused until the pin changes
           cache: pip
           cache-dependency-path: |
             packaging/build-requirements.txt
-            packaging/TrainPlanningTools.spec
+            build/pip-cache-key.txt
 
       - name: Install the pinned build packages
         # Exact versions from packaging/build-requirements.txt, each file checked against its pinned SHA-256
@@ -677,16 +683,20 @@ jobs:
   # Automatic merge into main and release. After a green build (lint, type-check, tests, exe, smoke tests) of any
   # branch other than main, pushed from any account, the branch is merged into main and the new version is built and
   # released as the portable app. Dependabot's branches are built and tested but left for review (its runs have no
-  # write access).
+  # write access). Two jobs do it: 'promote' merges and checks with a read-only token, then 'promote-push' pushes.
   #   * When main has moved on since the branch was made (another branch was merged first), the merge result itself is
   #     linted, type-checked and tested before it is pushed, so main only ever gets code that passed. A branch that
   #     would take __version__ backwards (one made from an old main) is refused.
   #   * If main moves while this runs (another branch merged first, or a push by hand), the merge and checks are done
   #     again on the new main, up to five times. There is no concurrency group: several branches that pass at the same
   #     time are each merged in turn (a waiting run in a group would be replaced by a newer one and never merged).
-  #   * The token that pushes (AUTO_MERGE_TOKEN, else GitHub's own) is given only to the push step, after the checks.
-  #     The checkout keeps no credentials, and the install and checks of the merged code run in a child process
-  #     without the token that fetches main. The push is refused unless main is still the commit that was checked.
+  #   * The merge is a commit made from git's objects alone (merge-tree and commit-tree, with a date 'promote' passes
+  #     on), so 'promote-push' makes the same commit again from main and the tested commit and pushes it only when its
+  #     SHA is the one 'promote' checked. Only SHAs and that date pass between the jobs, never files.
+  #   * The token that pushes (AUTO_MERGE_TOKEN, else GitHub's own) is given only to 'promote-push', on a fresh runner
+  #     that runs no code of the repository (no Python, no checks, git with hooks turned off). 'promote', which runs
+  #     the merged code's checks, may only read the repository; its checks also run without the token that fetches
+  #     main or the step's outputs file. The push is refused unless main is still the commit that was checked.
   #   * With no setup, GitHub's own token does the merge. GitHub does not let that token change files in
   #     .github/workflows, and a push it makes does not start the build on main, so main is built and released by
   #     starting the workflow on main directly (below). A branch that edits a workflow is then merged by a pull request.
@@ -697,6 +707,7 @@ jobs:
   promote:
     # After every check that applies has passed: the build and all the checks, or for a prose-only push lint and the
     # prose tests. A skipped job never counts as passed (the oldest-versions tests only when ci_scope left them out).
+    # 'promote-push' runs only when this job passed, so it inherits every one of these conditions.
     needs: [reuse, build, lint, typecheck, test, audit, lowest, prose]
     if: >-
       !cancelled()
@@ -709,10 +720,11 @@ jobs:
     timeout-minutes: 60
     runs-on: windows-latest        # the same system as the tests, so the merge result is checked like the branch
     permissions:
-      contents: write
-      actions: write
-    env:
-      HAS_AUTO_MERGE_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN != '' }}
+      contents: read               # no write token here: the merged branch's code runs in this job
+    outputs:
+      target: ${{ steps.merge.outputs.target }}       # the commit checked: what main becomes
+      main_sha: ${{ steps.merge.outputs.main_sha }}   # main when it was checked: the push is refused if main moved
+      stamp: ${{ steps.merge.outputs.stamp }}         # the merge commit's date, so promote-push can make it again
     defaults:
       run:
         shell: bash
@@ -731,26 +743,37 @@ jobs:
       - name: Merge the tested commit into main and check the result (the checks run without any token)
         id: merge
         env:
-          FETCH_TOKEN: ${{ github.token }}     # only to fetch main; the checks run in a child without it
+          FETCH_TOKEN: ${{ github.token }}     # read-only, only to fetch main; the checks run in a child without it
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w0)"
           echo "::add-mask::$header"
           fetch_main() { git -c http.https://github.com/.extraheader= -c "http.https://github.com/.extraheader=$header" fetch -q origin main; }
           tested="$GITHUB_SHA"
+          stamp=$(date +%s)
+          # the merge of $2 into $1, made from git's objects alone (no working tree, hooks or signing) with a fixed
+          # author and date, so promote-push makes the very same commit again (the same step is there)
+          merge_commit() {
+            local tree
+            tree=$(git merge-tree --write-tree --no-messages "$1" "$2") || return 1
+            GIT_AUTHOR_NAME="github-actions[bot]" GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com" \
+            GIT_COMMITTER_NAME="github-actions[bot]" GIT_COMMITTER_EMAIL="41898282+github-actions[bot]@users.noreply.github.com" \
+            GIT_AUTHOR_DATE="$stamp +0000" GIT_COMMITTER_DATE="$stamp +0000" \
+              git commit-tree --no-gpg-sign "$tree" -p "$1" -p "$2" -m "Merge $GITHUB_REF_NAME into main (build passed)"
+          }
           version_of() { git show "$1:cwn_compare/__init__.py" | python -c "import re, sys; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', sys.stdin.read()).group(1))"; }
           installed=""
-          check_merge() {     # in a child process without the token: the merged code's checks never see it
-            env -u FETCH_TOKEN bash -c '
+          check_merge() {     # in a child process without the token or the outputs file: the merged code sees neither
+            # '|| return 1': this function is called after '!', where bash ignores set -e, so without it a failed
+            # check was taken as passed (the function returned the status of its last line)
+            env -u FETCH_TOKEN -u GITHUB_OUTPUT bash -c '
               set -e
               if [[ -z "$1" ]]; then
                 python -m pip install pip==26.3
                 pip install --require-hashes --no-deps -r packaging/build-requirements.txt
                 pip check
               fi
-              ruff check . && mypy && python packaging/run_tests.py --visible -q tests' check "$installed"
+              ruff check . && mypy && python packaging/run_tests.py --visible -q tests' check "$installed" || return 1
             installed=1
           }
           # main can move while the checks run (another branch merged first, or a push by hand): the merge and its
@@ -763,23 +786,23 @@ jobs:
               target="$main_sha"; merged=false                 # main already has this commit
             elif git merge-base --is-ancestor "$main_sha" "$tested"; then
               target="$tested"; merged=false                   # main is behind the branch: a fast-forward
+            elif ! target=$(merge_commit "$main_sha" "$tested"); then
+              echo "::error::$GITHUB_REF_NAME and main changed the same lines, so it cannot be merged automatically. Merge main into the branch (resolve the conflict), push, and this runs again."
+              exit 1
             else
-              git checkout -q --detach "$main_sha"
-              if ! git merge --no-ff -m "Merge $GITHUB_REF_NAME into main (build passed)" "$tested"; then
-                git merge --abort || true
-                echo "::error::$GITHUB_REF_NAME and main changed the same lines, so it cannot be merged automatically. Merge main into the branch (resolve the conflict), push, and this runs again."
-                exit 1
-              fi
-              target=$(git rev-parse HEAD); merged=true
+              merged=true
             fi
             old=$(version_of "$main_sha"); new=$(version_of "$target")
             if ! python -c "import sys; v=lambda s: tuple(int(x) for x in s.split('.')); sys.exit(0 if v(sys.argv[2]) >= v(sys.argv[1]) else 1)" "$old" "$new"; then
               echo "::error::Merging $GITHUB_REF_NAME would take the version from $old back to $new (the branch was made from an older main). Merge main into the branch, bump __version__, push, and this runs again."
               exit 1
             fi
-            if [[ "$merged" == true ]] && ! check_merge; then
-              echo "::error::main has changed since $GITHUB_REF_NAME was made, and the two merged together fail the checks above. Merge main into the branch, fix what fails, push, and this runs again. main is unchanged."
-              exit 1
+            if [[ "$merged" == true ]]; then
+              git checkout -q --detach "$target"
+              if ! check_merge; then
+                echo "::error::main has changed since $GITHUB_REF_NAME was made, and the two merged together fail the checks above. Merge main into the branch, fix what fails, push, and this runs again. main is unchanged."
+                exit 1
+              fi
             fi
             fetch_main
             if [[ "$(git rev-parse origin/main)" == "$main_sha" ]]; then
@@ -794,25 +817,78 @@ jobs:
           fi
           echo "target=$target" >> "$GITHUB_OUTPUT"
           echo "main_sha=$main_sha" >> "$GITHUB_OUTPUT"
+          echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
+
+  promote-push:
+    # Only after 'promote' passed (so after every check it needs). This job holds the write token and runs nothing of
+    # the repository: git (hooks off), sed and gh only, on a runner the branch's code never ran on.
+    needs: promote
+    if: needs.promote.result == 'success' && needs.promote.outputs.target != ''
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      HAS_AUTO_MERGE_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN != '' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0               # the tested commit and its history, to make the merge again
+          persist-credentials: false
 
       - name: Push the checked commit to main (only if main is still the commit it was checked against)
         id: push
         env:
           PUSH_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN || github.token }}
-          TARGET: ${{ steps.merge.outputs.target }}
-          MAIN_SHA: ${{ steps.merge.outputs.main_sha }}
+          TARGET: ${{ needs.promote.outputs.target }}
+          MAIN_SHA: ${{ needs.promote.outputs.main_sha }}
+          STAMP: ${{ needs.promote.outputs.stamp }}
         run: |
           set -euo pipefail
+          sha='^[0-9a-f]{40}$'
+          if ! [[ "$TARGET" =~ $sha && "$MAIN_SHA" =~ $sha && "$STAMP" =~ ^[0-9]+$ ]]; then
+            echo "::error::promote passed on no commit to push. Re-run the promote job (this job runs again after it)."
+            exit 1
+          fi
           header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)"
           echo "::add-mask::$header"
-          remote() { git -c http.https://github.com/.extraheader= -c "http.https://github.com/.extraheader=$header" "$@"; }
-          version_of() { git show "$1:cwn_compare/__init__.py" | python -c "import re, sys; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', sys.stdin.read()).group(1))"; }
+          plain() { git -c core.hooksPath=/dev/null "$@"; }
+          remote() { plain -c http.https://github.com/.extraheader= -c "http.https://github.com/.extraheader=$header" "$@"; }
+          version_of() { plain show "$1:cwn_compare/__init__.py" | sed -n -E 's/^__version__[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p'; }
+          tested="$GITHUB_SHA"
+          remote fetch -q origin main
+          main_now=$(plain rev-parse origin/main)
+          if [[ "$main_now" != "$MAIN_SHA" ]]; then
+            echo "::error::main moved after the merge was checked (from $MAIN_SHA to $main_now), so nothing was pushed. Re-run the promote job: it merges and checks again on the new main, then this job pushes."
+            exit 1
+          fi
+          # what promote checked, made again here from main and the tested commit: the same rules and the same
+          # merge commit (made as in promote's merge step), so the SHAs agree only if it is the very commit checked
+          if plain merge-base --is-ancestor "$tested" "$MAIN_SHA"; then
+            expected="$MAIN_SHA"
+          elif plain merge-base --is-ancestor "$MAIN_SHA" "$tested"; then
+            expected="$tested"
+          else
+            tree=$(plain merge-tree --write-tree --no-messages "$MAIN_SHA" "$tested")
+            expected=$(GIT_AUTHOR_NAME="github-actions[bot]" GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com" \
+              GIT_COMMITTER_NAME="github-actions[bot]" GIT_COMMITTER_EMAIL="41898282+github-actions[bot]@users.noreply.github.com" \
+              GIT_AUTHOR_DATE="$STAMP +0000" GIT_COMMITTER_DATE="$STAMP +0000" \
+              plain commit-tree --no-gpg-sign "$tree" -p "$MAIN_SHA" -p "$tested" -m "Merge $GITHUB_REF_NAME into main (build passed)")
+          fi
+          if [[ "$expected" != "$TARGET" ]]; then
+            echo "::error::The commit promote checked ($TARGET) is not the one made here from main and $GITHUB_REF_NAME ($expected), so nothing was pushed. Re-run the promote job."
+            exit 1
+          fi
           if [[ "$TARGET" == "$MAIN_SHA" ]]; then
             echo "main already has this commit; nothing to merge."
           # --force-with-lease: refused unless main is still the commit the merge was checked against (the target
           # is built on it, so this is a fast-forward)
           elif ! remote push --force-with-lease="refs/heads/main:$MAIN_SHA" origin "$TARGET:refs/heads/main"; then
-            echo "::error::GitHub refused the push to main. If main moved at that moment, re-run this job (it merges and checks again). If the message above mentions workflow files, this change edits .github/workflows: merge this branch into main once by hand (a pull request), or add the AUTO_MERGE_TOKEN secret (see the notes on this job). If it mentions protected branch or required checks, allow this push in Settings > Rules / Branches."
+            echo "::error::GitHub refused the push to main. If main moved at that moment, re-run the promote job (it merges and checks again). If the message above mentions workflow files, this change edits .github/workflows: merge this branch into main once by hand (a pull request), or add the AUTO_MERGE_TOKEN secret (see the notes on this job). If it mentions protected branch or required checks, allow this push in Settings > Rules / Branches."
             exit 1
           fi
           version=$(version_of "$TARGET")

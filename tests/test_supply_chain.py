@@ -267,7 +267,12 @@ def test_a_pushed_tag_must_name_the_version_being_built(tmp_path):
 
 # --------------------------------------------------------------------------- promote, run on a local repository
 def _git(cwd, *args):
-    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+    """git as the workflow's steps see it (`_run_step`): without the system config. Git for Windows sets
+    core.autocrlf there, so files committed with it looked changed to a step without it and the merge's checkout
+    refused to run (audit 4: why the promote tests were skipped on Windows)."""
+    env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1")
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True,
+                          env=env).stdout.strip()
 
 
 def _repo(tmp_path):
@@ -291,10 +296,11 @@ def _commit(work, version, name, text):
     return _git(work, "rev-parse", "HEAD")
 
 
-def _stubs(tmp_path, origin, move_main_once=False):
-    """pip, ruff and mypy that do nothing, and `python -m pytest` that (when asked) pushes another commit to
-    origin's main the first time it runs, as if another branch were merged while the checks ran. Each check run is
-    logged with whether the fetch token could be seen."""
+def _stubs(tmp_path, origin, move_main_once=False, fail_checks=False):
+    """pip, ruff and mypy that do nothing, and `python packaging/run_tests.py` (the workflow's tests) that, when asked,
+    pushes another commit to origin's main the first time it runs, as if another branch were merged while the checks
+    ran, or fails. Each check run is logged with whether the fetch token and the step's outputs file could be seen.
+    Paths are written with forward slashes so Git's bash on Windows reads them as they are."""
     folder = tmp_path / "stubs"
     folder.mkdir()
     log = tmp_path / "checks.log"
@@ -304,42 +310,49 @@ def _stubs(tmp_path, origin, move_main_once=False):
         _git(mover, "config", "user.name", "t")
         _git(mover, "config", "user.email", "t@example.invalid")
     for name in ("pip", "ruff", "mypy"):
-        (folder / name).write_text("#!/bin/sh\nexit 0\n")
+        (folder / name).write_text("#!/bin/sh\nexit 0\n", newline="\n")
         (folder / name).chmod(0o755)
-    move = (f'if [ ! -f "{tmp_path}/moved" ]; then touch "{tmp_path}/moved"; cd "{mover}" && '
+    moved, mover_dir = (tmp_path / "moved").as_posix(), mover.as_posix()
+    move = (f'if [ ! -f "{moved}" ]; then touch "{moved}"; cd "{mover_dir}" && '
             f'echo more > other.txt && git add -A && git commit -q -m other && git push -q origin HEAD:main; fi'
             if move_main_once else ":")
     (folder / "python").write_text(textwrap.dedent(f"""\
         #!/bin/sh
         if [ "$1" = "-m" ] && [ "$2" = "pip" ]; then exit 0; fi
-        if [ "$1" = "-m" ] && [ "$2" = "pytest" ]; then
-          echo "check token=${{FETCH_TOKEN:-none}}" >> "{log}"
+        if [ "$1" = "packaging/run_tests.py" ]; then
+          echo "check token=${{FETCH_TOKEN:-none}} outputs=${{GITHUB_OUTPUT:-none}}" >> "{log.as_posix()}"
           {move}
-          exit 0
+          exit {1 if fail_checks else 0}
         fi
-        exec "{sys.executable}" "$@"
-        """))
+        exec "{sys.executable.replace(os.sep, "/")}" "$@"
+        """), newline="\n")
     (folder / "python").chmod(0o755)
     return str(folder), log
 
 
-def _promote(tmp_path, origin, work, tested, branch="claude/x", move_main_once=False):
-    stubs, log = _stubs(tmp_path, origin, move_main_once)
+def _promote(tmp_path, origin, work, tested, branch="claude/x", move_main_once=False, fail_checks=False):
+    stubs, log = _stubs(tmp_path, origin, move_main_once, fail_checks)
     merge = _run_block(_step("promote", "Merge the tested commit"))
     env = {"GITHUB_SHA": tested, "GITHUB_REF_NAME": branch, "FETCH_TOKEN": "fetch-secret", "PATH_FIRST": stubs}
     proc, out = _run_step(tmp_path, merge, str(work), env)
     return proc, out, log
 
 
-skip_windows = pytest.mark.skipif(sys.platform.startswith("win"), reason="the stub commands are shell scripts")
+def _push(tmp_path, work, out, tested, branch="claude/x", **change):
+    """promote-push's push step, given promote's outputs (as GitHub passes them between the jobs)."""
+    push = _run_block(_step("promote-push", "Push the checked commit to main"))
+    env = {"PUSH_TOKEN": "push-secret", "TARGET": out["target"], "MAIN_SHA": out["main_sha"],
+           "STAMP": out["stamp"], "GITHUB_SHA": tested, "GITHUB_REF_NAME": branch}
+    return _run_step(tmp_path, push, str(work), dict(env, **change))
 
 
 @needs_bash
-@skip_windows
 def test_promote_merges_checks_again_when_main_moves_and_pushes_with_a_lease(tmp_path):
     """MED-20 / MED-21: a branch made from an older main is merged and checked; when main moves during the checks
     (another branch merged first), it is merged and checked again on the new main rather than dropped. The checks
-    never see the fetch token, and the push step pushes only if main is still the commit that was checked."""
+    never see the fetch token or the outputs file. Audit 4: promote-push, a job of its own, makes the merge again
+    from main and the tested commit, pushes it only when it is the very commit promote checked, and only if main is
+    still the commit that was checked. Runs on Windows too (Git's bash)."""
     origin, work = _repo(tmp_path)
     base = _git(work, "rev-parse", "HEAD")
     _commit(work, "1.0.0", "b.txt", "main moved on\n")           # the version line: only the branch changes it
@@ -350,26 +363,46 @@ def test_promote_merges_checks_again_when_main_moves_and_pushes_with_a_lease(tmp
     proc, out, log = _promote(tmp_path, origin, work, tested, move_main_once=True)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "main moved while this ran" in proc.stdout
-    assert log.read_text().splitlines() == ["check token=none", "check token=none"]   # checked twice, no token
+    assert log.read_text().splitlines() == ["check token=none outputs=none"] * 2   # checked twice, no token
     main_now = _git(origin, "rev-parse", "main")
-    assert out["main_sha"] == main_now and out["target"] != main_now
+    assert out["main_sha"] == main_now and out["target"] != main_now and out["stamp"].isdigit()
     assert _git(work, "merge-base", "--is-ancestor", tested, out["target"]) == ""
     assert _git(work, "show", f"{out['target']}:other.txt") == "more"      # the commit that moved main is kept
+    assert _git(work, "rev-list", "--parents", "-n", "1", out["target"]).split()[1:] == [main_now, tested]
 
-    push = _run_block(_step("promote", "Push the checked commit to main"))
-    env = {"PUSH_TOKEN": "push-secret", "TARGET": out["target"], "MAIN_SHA": out["main_sha"]}
-    proc, pushed = _run_step(tmp_path, push, str(work), dict(env))
+    # a forged or mistaken commit (here: the same merge with another date) is never pushed
+    proc, _ = _push(tmp_path, work, dict(out, stamp=str(int(out["stamp"]) + 1)), tested)
+    assert proc.returncode == 1 and "is not the one made here" in proc.stdout
+    proc, _ = _push(tmp_path, work, dict(out, target="not-a-commit"), tested)
+    assert proc.returncode == 1 and "no commit to push" in proc.stdout
+    assert _git(origin, "rev-parse", "main") == main_now
+
+    proc, pushed = _push(tmp_path, work, out, tested)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert _git(origin, "rev-parse", "main") == out["target"]
     assert pushed["tag"] == "v1.0.2" and pushed["moved"] == "true" and pushed["sha"] == out["target"]
 
-    # main moved again between the check and the push: the lease refuses it and main is left as it is
-    stale = dict(env, MAIN_SHA=main_now)
+    # main moved again between the check and the push: nothing is pushed and main is left as it is
     _git(work, "checkout", "-q", out["target"])
     newer = _commit(work, "1.0.3", "d.txt", "later\n")
-    proc, _ = _run_step(tmp_path, push, str(work), dict(stale, TARGET=newer))
-    assert proc.returncode == 1 and "refused the push" in proc.stdout
+    proc, _ = _push(tmp_path, work, dict(out, main_sha=main_now, target=newer), newer)
+    assert proc.returncode == 1 and "main moved after the merge was checked" in proc.stdout
     assert _git(origin, "rev-parse", "main") == out["target"]
+
+
+@needs_bash
+def test_promote_refuses_a_merge_that_fails_its_checks(tmp_path):
+    """Audit 4: the check was called after '!', where bash ignores `set -e`, so a merge whose checks failed was taken
+    as passed and pushed. Now it is refused and nothing is given to promote-push."""
+    origin, work = _repo(tmp_path)
+    base = _git(work, "rev-parse", "HEAD")
+    _commit(work, "1.0.0", "b.txt", "main moved on\n")
+    _git(work, "push", "-q", "origin", "HEAD:main")
+    _git(work, "checkout", "-q", "-b", "claude/x", base)
+    tested = _commit(work, "1.0.2", "c.txt", "the branch\n")
+    proc, out, log = _promote(tmp_path, origin, work, tested, fail_checks=True)
+    assert proc.returncode == 1 and "fail the checks above" in proc.stdout, proc.stdout + proc.stderr
+    assert "target" not in out and log.read_text().splitlines() == ["check token=none outputs=none"]
 
 
 @needs_bash
@@ -378,7 +411,9 @@ def test_promote_refuses_a_version_going_backwards_and_skips_checks_for_a_fast_f
     ahead = _commit(work, "1.0.1", "b.txt", "two\n")                 # main is behind the branch: no checks needed
     proc, out, log = _promote(tmp_path, origin, work, ahead)
     assert proc.returncode == 0 and out["target"] == ahead and not log.exists(), proc.stdout + proc.stderr
-    _git(work, "push", "-q", "origin", "HEAD:main")
+    proc, pushed = _push(tmp_path, work, out, ahead)                 # a fast-forward is pushed as it was tested
+    assert proc.returncode == 0 and pushed["sha"] == ahead, proc.stdout + proc.stderr
+    assert _git(origin, "rev-parse", "main") == ahead
     back = _commit(work, "1.0.0", "c.txt", "takes the version back\n")
     shutil.rmtree(tmp_path / "stubs")
     proc, out, _ = _promote(tmp_path, origin, work, back, branch="old")
@@ -517,17 +552,56 @@ def test_ci_scope_compares_a_branch_with_main_and_main_with_its_last_commit(tmp_
 
 
 def test_promote_has_no_concurrency_group_and_keeps_tokens_apart():
-    """MED-20 / MED-21 in the job's text: no group (a waiting run would be replaced and its branch never merged),
-    no stored credentials, AUTO_MERGE_TOKEN only in the push step."""
-    job = _jobs(_read(".github", "workflows", "build-windows.yml"))["promote"]
-    assert "concurrency:" not in job and "persist-credentials: false" in job
-    steps = _steps(job)
-    with_pat = [s for s in steps if "secrets.AUTO_MERGE_TOKEN ||" in s]
-    assert len(with_pat) == 1 and with_pat[0].startswith("      - name: Push the checked commit")
-    assert job.count("secrets.AUTO_MERGE_TOKEN") == 2          # that step, and the HAS_AUTO_MERGE_TOKEN flag
+    """MED-20 / MED-21 in the jobs' text: no group (a waiting run would be replaced and its branch never merged),
+    no stored credentials. Audit 4: the write token is in a job of its own (promote-push), which runs only after
+    promote passed and runs no code of the repository; promote, which runs the merged code's checks, may only read.
+    Only SHAs and the merge's date pass between them, never files."""
+    jobs = _jobs(_read(".github", "workflows", "build-windows.yml"))
+    check, push = jobs["promote"], jobs["promote-push"]
+    for job in (check, push):
+        assert "concurrency:" not in job and "persist-credentials: false" in job
+    assert "    permissions:\n      contents: read" in check
+    assert "secrets.AUTO_MERGE_TOKEN" not in check and "contents: write" not in check and "actions: write" not in check
+    assert "upload-artifact" not in check and "download-artifact" not in push
+    assert re.findall(r"^      (\w+): \$\{\{ steps\.merge\.outputs\.(\w+) \}\}(?:\s+#.*)?$", check, re.M) == [
+        ("target", "target"), ("main_sha", "main_sha"), ("stamp", "stamp")]
     merge = _step("promote", "Merge the tested commit")
-    assert "env -u FETCH_TOKEN bash -c" in merge and "for attempt in 1 2 3 4 5" in merge
+    assert "env -u FETCH_TOKEN -u GITHUB_OUTPUT bash -c" in merge and "for attempt in 1 2 3 4 5" in merge
+    assert "check \"$installed\" || return 1" in merge                 # a failed check is never taken as passed
+
+    assert ("    needs: promote\n    if: needs.promote.result == 'success' && needs.promote.outputs.target != ''\n"
+            in push)
+    assert "contents: write" in push and "actions: write" in push and "runs-on: ubuntu-latest" in push
+    with_pat = [s for s in _steps(push) if "secrets.AUTO_MERGE_TOKEN ||" in s]
+    assert len(with_pat) == 1 and with_pat[0].startswith("      - name: Push the checked commit")
+    assert push.count("secrets.AUTO_MERGE_TOKEN") == 2          # that step, and the HAS_AUTO_MERGE_TOKEN flag
+    assert "setup-python" not in push and not re.search(r"\bpip\b", push) and "run_tests" not in push
+    for step in _steps(push):
+        assert not re.search(r"python", _run_block(step)), step[:80]     # no code of the repository runs
+    assert "git -c core.hooksPath=/dev/null" in with_pat[0]
     assert "--force-with-lease=\"refs/heads/main:$MAIN_SHA\"" in with_pat[0]
+    assert 'if [[ "$expected" != "$TARGET" ]]' in with_pat[0]
+    # the merge commit is made the same way in both jobs, so its SHA can be compared
+    made = re.compile(r'GIT_AUTHOR_DATE="\$(?:stamp|STAMP) \+0000" GIT_COMMITTER_DATE="\$(?:stamp|STAMP) \+0000"')
+    assert made.search(merge) and made.search(with_pat[0])
+    for step in (merge, with_pat[0]):
+        assert "merge-tree --write-tree --no-messages" in step and "commit-tree --no-gpg-sign" in step
+        assert '-m "Merge $GITHUB_REF_NAME into main (build passed)"' in step
+
+
+def test_the_builds_pip_cache_is_keyed_on_the_pins_only():
+    """Audit 4: the build's pip cache key held the spec, so any spec edit threw away the PyInstaller compiled with its
+    own bootloader. It is keyed on build-requirements.txt and a fixed file of its own (kept apart from the checks'
+    cache, which is keyed on build-requirements.txt alone)."""
+    jobs = _jobs(_read(".github", "workflows", "build-windows.yml"))
+    steps = _steps(jobs["build"])
+    setup = next(i for i, s in enumerate(steps) if "actions/setup-python@" in s)
+    paths = re.search(r"cache-dependency-path: \|\n((?:            \S.*\n)+)", steps[setup])
+    assert paths and paths.group(1).split() == ["packaging/build-requirements.txt", "build/pip-cache-key.txt"]
+    named = [s for s in steps[:setup] if "build/pip-cache-key.txt" in s]
+    assert len(named) == 1 and '-Value "pyinstaller with its own bootloader"' in _run_block(named[0])
+    for name in ("lint", "test", "audit", "promote"):
+        assert "pip-cache-key" not in jobs[name] and ".spec" not in jobs[name], name
 
 
 # --------------------------------------------------------------------------- pins, SBOM, version file, updater
