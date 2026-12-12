@@ -193,6 +193,7 @@ def fetch_weekly(url: str = WEEKLY_URL, where: str = "", now: Optional[float] = 
     WEEKLY_EVERY seconds; True when a new copy was kept. False when there is none yet (the job has not run: 404).
     Raises OSError when it cannot be fetched or is not a shared file. Nothing of the planner's is sent: a plain
     request for a public file."""
+    import http.client
     import urllib.error
     import urllib.request              # (web code, loaded only when Live looks for the weekly file)
     from rstools import limits
@@ -214,6 +215,8 @@ def fetch_weekly(url: str = WEEKLY_URL, where: str = "", now: Optional[float] = 
         raise OSError(f"the shared signalling could not be fetched (HTTP {code})") from None
     except (urllib.error.URLError, ValueError) as exc:
         raise OSError(f"the shared signalling could not be fetched ({exc})") from None
+    except http.client.HTTPException:            # (an answer cut off part way: IncompleteRead, not an OSError)
+        raise OSError("the shared signalling could not be fetched (the answer was cut short)") from None
     if len(body) > most:
         raise OSError("the shared signalling file is larger than the File limits allow")
     import zlib

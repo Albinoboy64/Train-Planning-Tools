@@ -224,3 +224,26 @@ def test_a_weekly_file_that_unpacks_past_the_limit_is_refused_without_unpacking_
     except OSError as exc:
         assert "could not be read" in str(exc)
     assert not seen and not os.path.exists(kept)
+
+
+def test_a_weekly_file_cut_off_part_way_is_an_oserror(monkeypatch, tmp_path):
+    """An answer cut off part way raises http.client.IncompleteRead, which is not an OSError: Live expects one."""
+    import http.client
+
+    class Reply:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, *_a):
+            raise http.client.IncompleteRead(b"partial", 1000)
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=0: Reply())
+    kept = str(tmp_path / "kept.json.gz")
+    try:
+        shared.fetch_weekly(where=kept)
+        raise AssertionError("a cut-off answer was not refused")
+    except OSError as exc:
+        assert "cut short" in str(exc)
+    assert not os.path.exists(kept)
