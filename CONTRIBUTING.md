@@ -18,17 +18,19 @@ Install the exact packages from `packaging/build-requirements.txt` in a clean en
 ```powershell
 ruff check .
 mypy
-python -m pytest -q tests --cov --cov-report=term-missing
+python packaging/run_tests.py --cov --cov-report=term-missing
 ```
 
-The coverage run fails under the floor set in `pyproject.toml`; raise the floor as coverage grows. The dependency audit uses its own pins:
+`run_tests.py` runs the whole suite in parallel on a private desktop, so the windows the tests open never show
+on your screen (about 5 minutes); any pytest arguments may follow it, such as one test file. The coverage run fails
+under the floor set in `pyproject.toml`; raise the floor as coverage grows. The dependency audit uses its own pins:
 
 ```powershell
 python -m pip install --require-hashes -r packaging/audit-requirements.txt
 pip-audit --strict --disable-pip --require-hashes -r packaging/build-requirements.txt
 ```
 
-CI (`.github/workflows/build-windows.yml`) runs these as separate jobs: **lint**, **typecheck**, **test** (with coverage), **audit** and **lowest** (the tests with the oldest versions `requirements.txt` allows). The **build** job runs at the same time: it makes the portable executable, runs the packaged-app smoke tests and makes the CycloneDX SBOM and checksums. Nothing it makes is released or merged until all five checks pass: on `main`, the **release** job then publishes a new version; on any other branch, the **promote** job merges it (apart from Dependabot's, which go through a pull request) into `main`, checking the merge result again first when `main` has moved on. A push to `main` of a commit a branch run has already built and checked is not built again: the **reuse** job finds that run and **release-reused** publishes its executable. `.github/workflows/codeql.yml` runs CodeQL code scanning separately. `build_windows.bat` runs the same checks and smoke tests locally (Python 3.14 needed). For changes to packaging, CLI entry points, file readers, or output generation, add or check the smoke tests in both the workflow and `build_windows.bat` as well as the unit tests. Test data must be synthetic; do not commit real CWNs, XML exports, train prints, timetables, or other sensitive operational data.
+CI (`.github/workflows/build-windows.yml`) runs these as separate jobs: **lint**, **typecheck**, **test** (with coverage), **audit** and **lowest** (the tests with the oldest versions `requirements.txt` allows). The **build** job runs at the same time: it makes the portable executable, runs the packaged-app smoke tests and makes the CycloneDX SBOM and checksums. Nothing it makes is released or merged until every check that ran has passed (**lowest** runs only when `requirements.txt` or `pyproject.toml` change, on runs that are not plain pushes, and every Monday on `main`): on `main`, the **release** job then publishes a new version; on any other branch, the **promote** job merges it (apart from Dependabot's, which go through a pull request) into `main`, checking the merge result again first when `main` has moved on. A push to `main` of a commit a branch run has already built and checked is not built again: the **reuse** job finds that run and **release-reused** publishes its executable. `.github/workflows/codeql.yml` runs CodeQL code scanning separately. `build_windows.bat` runs the same checks and smoke tests locally (Python 3.14 needed). For changes to packaging, CLI entry points, file readers, or output generation, add or check the smoke tests in both the workflow and `build_windows.bat` as well as the unit tests. Test data must be synthetic; do not commit real CWNs, XML exports, train prints, timetables, or other sensitive operational data.
 
 ## Repository settings for maintainers
 

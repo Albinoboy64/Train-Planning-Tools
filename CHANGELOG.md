@@ -129,7 +129,7 @@ The new window was built as a preview beside the Tk window, downloaded from each
 - A first test of the GPU-drawn track map: a made-up busy page pans, zooms and plays at the screen's full refresh
   rate.
 
-## Train Planning Tools 3.x
+## Train Planning Tools 4.x
 
 **4.35.49** - Quieter zoomed-out network, possessions in Live, and speed restrictions explained
 * **Station names**: the plan's stations are now named from the same zoom as every other station, rather than GTR's busiest at every zoom.
@@ -627,6 +627,8 @@ The new window was built as a preview beside the Tk window, downloaded from each
 * **Quicker and smaller**: the window opens in about 0.6 seconds (1.4 seconds before), and the download is 52 MB.
 * **Train Planning Tools Classic**: the previous window is kept, as Train Planning Tools Classic, for anyone who prefers it. It is released on its own (TrainPlanningTools-classic-portable.zip on the Releases page) and makes the same files; a Classic copy is only ever offered Classic updates.
 * **Checked**: the full test suite passes, including every output compared with 3.42.161's and an automated walk through every tool, task, menu item and window.
+
+## Train Planning Tools 3.x
 
 **3.42.161** - Drag and drop on a busy PC, and the tests' clipboard and stuck tests
 * **Drag and drop**: on a busy PC Windows could, for a moment, report drag and drop's own start-up file as missing although it was there, and the window then opened without drag and drop. The file is now read again in that case, as it already was when Windows refused it for a moment; a file that is really missing is still reported at once.

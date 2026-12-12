@@ -193,9 +193,9 @@ them in new text; the README's version history has the detail.
   `build_windows.bat` locally first when the packaging, the workflow smoke tests or the exe's start-up changed.
   Don't wait on GitHub between items.
 - **What a push runs** (the owner's choice, 2026-12-06; `packaging/ci_scope.py` decides, in the `reuse` job): a push
-  that changes only prose (README, CHANGELOG, CLAUDE.md, CONTRIBUTING, SECURITY,
-  the pull request template) runs lint and `tests/test_release.py` / `tests/test_audit.py` only (about 2 minutes),
-  is merged, and is never released. The tests with the oldest versions `requirements.txt` allows
+  that changes only prose (README, CHANGELOG, CLAUDE.md, CONTRIBUTING, SECURITY; nothing under `.github/`, the pull
+  request template included, counts as prose) runs lint and the release, audit, hygiene and supply-chain tests only
+  (about 2 minutes), is merged, and is never released. The tests with the oldest versions `requirements.txt` allows
   (`.github/workflows/lowest.yml`, the slowest job) run only when `requirements.txt` or `pyproject.toml` changed, on
   any run that is not a plain push, and every Monday on `main`; without them a push takes about 4½ minutes, not 6½.
   `release` and `promote` name every result they need, so a skipped check never counts as passed.
