@@ -7,8 +7,6 @@ import urllib.request
 
 import pytest
 
-_SEEN: list = []
-
 
 def test_the_network_is_blocked():
     from rstools import updater
@@ -18,16 +16,44 @@ def test_the_network_is_blocked():
         updater.latest_release()                                     # what the window's start-up check calls
 
 
-@pytest.mark.parametrize("run", [1, 2])
-def test_each_test_has_its_own_folders(run, tmp_path_factory):
+def test_raw_sockets_reach_only_this_pc():
+    """Live's STOMP client connects with a raw socket: off this PC it is refused; this PC's own ports still work."""
+    import socket
+    from rstools.livefeed import stomp
+    with pytest.raises(OSError, match="blocked"):
+        socket.create_connection(("192.0.2.1", stomp.PORT), timeout=1)      # (TEST-NET-1: never routed)
+    server = socket.socket()
+    try:
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        socket.create_connection(server.getsockname(), timeout=5).close()
+    finally:
+        server.close()
+
+
+def test_each_test_has_its_own_folders(tmp_path_factory):
+    """This test's folders, then a second test's as conftest gives them (made here, in the same process: the
+    parallel run would otherwise put the two in different workers, with nothing to compare)."""
+    import conftest
     from rstools import branding, fsutil
+
+    def folders():
+        return [branding.settings_dir(), os.path.expanduser("~"), fsutil.downloads_dir(), tempfile.mkdtemp()]
     base = str(tmp_path_factory.getbasetemp())
-    folders = [branding.settings_dir(), os.path.expanduser("~"), fsutil.downloads_dir(), tempfile.mkdtemp()]
-    assert all(os.path.abspath(f).startswith(base) for f in folders), folders
+    first = folders()
+    assert all(os.path.abspath(f).startswith(base) for f in first), first
     assert not os.listdir(fsutil.downloads_dir())
-    for earlier in _SEEN:
-        assert not set(earlier) & set(folders), (earlier, folders)   # nothing shared with the other run
-    _SEEN.append(folders)
+    other = pytest.MonkeyPatch()
+    setup = conftest._private_folders.__wrapped__(tmp_path_factory, other)
+    try:
+        next(setup)
+        second = folders()
+        assert all(os.path.abspath(f).startswith(base) for f in second), second
+        assert not set(first) & set(second), (first, second)        # nothing shared with the other test
+    finally:
+        setup.close()
+        other.undo()
+    assert folders()[:3] == first[:3]                                # this test's own are back
 
 
 def test_run_tests_runs_the_whole_suite_in_parallel_once():

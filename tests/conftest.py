@@ -3,7 +3,9 @@ Downloads folder and temporary files folder, all inside pytest's temporary folde
 user's files and never see what an earlier test left. The network is blocked (a test that needs a reply fakes
 `urllib.request.urlopen` itself), the clipboard is the test's own, and the app's module caches are reset. A test
 stuck for STUCK_AFTER seconds prints what it was waiting on and ends its process."""
+import ipaddress
 import os
+import socket
 import sys
 import tempfile
 import urllib.error
@@ -63,6 +65,22 @@ def _blocked(*_a, **_k):
     raise urllib.error.URLError("network blocked in tests")
 
 
+_CONNECT = socket.socket.connect
+
+
+def _local_only(sock, address):
+    """A raw socket (Live's STOMP client, say) reaches only this PC: a test that forgot to point Live at FakeFeed
+    must not reach Network Rail's real feed."""
+    if isinstance(address, tuple) and address:
+        try:
+            local = ipaddress.ip_address(str(address[0]).split("%")[0]).is_loopback
+        except ValueError:
+            local = address[0] == "localhost"
+        if not local:
+            raise OSError(f"network blocked in tests ({address[0]})")
+    return _CONNECT(sock, address)
+
+
 @pytest.fixture(autouse=True)
 def _private_folders(tmp_path_factory, monkeypatch):
     base = tmp_path_factory.mktemp("user")
@@ -78,6 +96,7 @@ def _private_folders(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", _blocked)
     import http.client
     monkeypatch.setattr(http.client.HTTPConnection, "connect", _blocked)
+    monkeypatch.setattr(socket.socket, "connect", _local_only)
     clipboard = pytest.MonkeyPatch()        # its own: a test's monkeypatch.undo() must not give it the real one
     _private_clipboard(clipboard)
     _reset_caches()
