@@ -215,6 +215,7 @@ def import_tpr(pdf_path: str, log: Callable[[str], None] = lambda m: None) -> in
 
 
 _CACHE: Dict[str, Dict[str, StationLengths]] = {}
+_STAMP: Dict[str, Tuple[int, int]] = {}
 
 
 def _load_raw() -> Dict[str, dict]:
@@ -230,7 +231,16 @@ def _load_raw() -> Dict[str, dict]:
 
 
 def stored() -> Dict[str, StationLengths]:
-    """Every station's lengths kept from the TPRs added (by its name as compared: norm_place)."""
+    """Every station's lengths kept from the TPRs added (by its name as compared: norm_place). Read again when the
+    file changes (another copy of the app may have added a TPR)."""
+    try:
+        st = os.stat(store_path())
+        stamp: Tuple[int, int] = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        stamp = (0, 0)
+    if _STAMP.get("all") != stamp:
+        _CACHE.clear()
+        _STAMP["all"] = stamp
     if "all" not in _CACHE:
         out: Dict[str, StationLengths] = {}
         for key, v in _load_raw().items():

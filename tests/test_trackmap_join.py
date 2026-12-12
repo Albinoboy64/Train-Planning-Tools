@@ -141,3 +141,22 @@ def test_a_joined_view_is_reused_only_for_the_very_same_pages(monkeypatch):
         engine.page_of(name, 0)
     monkeypatch.setitem(engine._JOINS, name, ((a, b), stale))
     assert engine.page_of(name, 0) is stale                 # the same pages: the view made before
+
+
+def test_copy_groups_and_page_quality_are_reused_only_for_the_very_same_pages(monkeypatch):
+    """TM-3: the caches keep the objects they were worked out for, so a new edition's pages that happen to get the
+    freed pages' id() are worked out afresh."""
+    from types import SimpleNamespace as NS
+    from rstools.trackmap import copies
+    calls = []
+    monkeypatch.setattr(copies, "group_of", lambda items: calls.append(1) or {})
+    pages = [NS(index=0, width=1, height=1, labels=[], tracks=[1, 2, 3, 4])]
+    copies.groups({"Sussex": pages})
+    copies.groups({"Sussex": pages})
+    assert len(calls) == 1                                           # the very same pages: reused
+    copies.groups({"Sussex": list(pages)})                           # another list, same length and name
+    assert len(calls) == 2
+    page = NS(index=3, labels=[], tracks=[])
+    copies._QUALITY[("Sussex", 3)] = (NS(index=3), (9.0, 9.0, 9.0))  # an old page's result under the same key
+    assert copies.quality("Sussex", page) != (9.0, 9.0, 9.0)
+    assert copies.quality("Sussex", page) == copies._QUALITY[("Sussex", 3)][1]

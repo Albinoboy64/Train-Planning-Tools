@@ -761,7 +761,7 @@ def regenerate_maps(progress: Callable[[float, str], None] = lambda f, m: None,
             if got is None:                                     # not started: stopped
                 continue
             if isinstance(got, str):
-                done.append(got)                                # (the PDF renamed since: kept under its new name)
+                done.append(got)                                # (kept under its own name, whatever its PDF's)
             else:
                 errorlog.write(f"Track map '{name}' could not be read again from {src}: {got}")
                 failed.append(name)
@@ -800,7 +800,7 @@ def _read_books(todo: Sequence[Tuple[str, str]], progress: Callable[[float, str]
                          "way)..." if len(todo) > 1 else f"Reading {name} again...")
         part(0.0)
         try:
-            return import_map(src, progress=part)
+            return import_map(src, progress=part, name=name)
         except (TrackMapError, OSError) as exc:
             return exc
         finally:

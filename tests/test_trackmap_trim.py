@@ -68,7 +68,7 @@ def test_a_failed_read_when_bringing_pages_back_leaves_the_map_listed_as_trimmed
     pdfmap.trim_map(name, {0, 1})
     before = sorted(os.listdir(pdfmap.store_dir()))
 
-    def broken(path):
+    def broken(path, name=""):
         assert pdfmap.kept_pages(name) is None                  # (every page is read: the note is set aside)
         raise pdfmap.TrackMapError("could not be read")
     monkeypatch.setattr(pdfmap, "import_map", broken)

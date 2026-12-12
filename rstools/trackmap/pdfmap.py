@@ -2214,9 +2214,11 @@ def store_dir() -> str:
 
 
 def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None,
-               progress: Optional[Callable[[float], None]] = None) -> str:
+               progress: Optional[Callable[[float], None]] = None, name: str = "") -> str:
     """Read a track diagram PDF and keep its layout in the data folder; returns the name it is kept under. The PDF
-    itself is not copied. progress(fraction of the pages read), when given: the book is read a few pages at a time."""
+    itself is not copied. progress(fraction of the pages read), when given: the book is read a few pages at a time.
+    name: a kept map read again, kept under its own name (its PDF may now be the Imported files copy, which can be
+    named 'Sussex (2).pdf'); a new map is named after its PDF."""
     from rstools import limits
     from rstools.fsutil import safe_stem
     from rstools.isolate import run
@@ -2237,9 +2239,10 @@ def import_map(pdf_path: str, log: Callable[[str], None] = lambda m: None,
     if not any(p["tracks"] for p in pages):
         raise TrackMapError(f"'{os.path.basename(pdf_path)}' has no track drawn as lines that the app can read "
                             "(a scanned or picture-only PDF cannot be used).")
-    name = safe_stem(os.path.splitext(os.path.basename(pdf_path))[0])[:80]
-    if name + ".json.gz" == NOT_A_MAP:
-        name += " map"                       # never over the TPR lengths kept beside the maps
+    if not name:
+        name = safe_stem(os.path.splitext(os.path.basename(pdf_path))[0])[:80]
+        if name + ".json.gz" == NOT_A_MAP:
+            name += " map"                   # never over the TPR lengths kept beside the maps
     try:
         os.makedirs(store_dir(), exist_ok=True)
     except OSError as exc:
@@ -2326,7 +2329,7 @@ def untrim_map(name: str) -> str:
     except OSError as exc:
         raise TrackMapError(f"The settings folder could not be written ({exc}).")
     try:
-        done = import_map(path)
+        done = import_map(path, name=name)
     except BaseException:
         if aside:
             try:

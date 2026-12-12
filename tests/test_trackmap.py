@@ -1056,11 +1056,11 @@ def test_refresh_outdated_carries_on_and_remembers_failures(world, monkeypatch):
     real = pdfmap.import_map
     tried = []
 
-    def flaky(path, log=lambda m: None, progress=None):
+    def flaky(path, log=lambda m: None, progress=None, name=""):
         tried.append(os.path.basename(path))
         if path.endswith("map.pdf"):
             raise PermissionError("locked")
-        return real(path, log, progress)
+        return real(path, log, progress, name)
     monkeypatch.setattr(pdfmap, "import_map", flaky)
     assert engine.refresh_outdated() == ([names[1]], [names[0]])
     assert sorted(tried) == ["map.pdf", "other.pdf"]
@@ -1399,6 +1399,19 @@ def test_regenerate_reads_every_map_again_and_names_a_moved_pdf(world):
     assert [f for f, _m in seen] == sorted(f for f, _m in seen)
 
 
+def test_a_map_read_again_from_a_renamed_copy_keeps_its_own_name(world, monkeypatch):
+    """TM-4: a map whose PDF is now its Imported files copy, named 'map (2).pdf' beside another kept file, is read
+    again under its own name: never kept a second time as 'map (2)'."""
+    import shutil
+    from rstools.trackmap import engine, pdfmap
+    name = pdfmap.import_map(str(world / "map.pdf"))
+    copy = world / "map (2).pdf"
+    shutil.copy(world / "map.pdf", copy)
+    real = pdfmap.map_source
+    monkeypatch.setattr(pdfmap, "map_source", lambda n: (real(n)[0], str(copy)) if n == name else real(n))
+    assert engine.regenerate_maps() == ([name], [], [])
+    assert pdfmap.stored_maps() == [name]
+
 def test_regenerate_stopped_starts_no_more_maps_and_keeps_the_rest(world):
     """Stop: a map not yet started is not read (in none of the lists), and the stored reads are still cleared."""
     from rstools.trackmap import engine, pdfmap
@@ -1502,3 +1515,20 @@ def test_a_moving_train_has_an_arrow_ahead_of_its_front_the_way_it_goes():
     left, tip, right = arrow_head([(0.0, 0.0), (10.0, 0.0)], (10.0, 0.0), 5.0)
     assert tip[0] > 10 + 5 and abs(tip[1]) < 1e-9 and left[1] * right[1] < 0    # ahead, along the way, either side
     assert arrow_head([(10.0, 0.0)], (10.0, 0.0), 5.0) is None                   # no way to tell
+
+
+def test_tpr_lengths_are_read_again_when_their_file_changes():
+    """TM-10: a TPR added by another copy of the app shows without a restart."""
+    import gzip
+    import json
+    from rstools.trackmap import lengths
+    os.makedirs(os.path.dirname(lengths.store_path()), exist_ok=True)
+
+    def write(stations):
+        with open(lengths.store_path(), "wb") as fh:
+            fh.write(gzip.compress(json.dumps({k: {"name": k.title(), "platforms": {"1": 200.0}, "berths": {}}
+                                               for k in stations}).encode()))
+    write(["brighton"])
+    assert list(lengths.stored()) == ["brighton"]
+    write(["brighton", "hove"])                                      # (another copy of the app adds a TPR)
+    assert sorted(lengths.stored()) == ["brighton", "hove"]

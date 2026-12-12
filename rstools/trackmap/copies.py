@@ -22,8 +22,10 @@ SAME_PLACE = 3.0                    # a name this near the same place on both pa
 RARE = 8                            # pages are compared when they share one of each one's rarest names
 
 Key = Tuple[str, int]               # (kept map's name, page index)
-_CACHE: Dict[tuple, Dict[Key, int]] = {}
-_QUALITY: Dict[Tuple[str, int, int], Tuple[float, ...]] = {}
+# Both keep the very objects they were worked out for and compare them with `is`: an id() alone can come back for
+# a new edition's pages once the old ones are freed.
+_CACHE: Dict[tuple, Tuple[tuple, Dict[Key, int]]] = {}
+_QUALITY: Dict[Tuple[str, int], Tuple[MapPage, Tuple[float, ...]]] = {}
 _LOCK = threading.Lock()
 
 
@@ -91,17 +93,19 @@ def in_book(pages: Sequence[Tuple[int, float, float, Sequence[Tuple[str, float, 
 def groups(maps: Mapping[str, Sequence[MapPage]]) -> Dict[Key, int]:
     """Each page that has a copy among the kept maps' pages -> its group of copies (a number); pages with none are
     left out. Worked out once for the same pages."""
-    stamp = tuple((n, id(pages), len(pages)) for n, pages in sorted(maps.items()))
+    named = sorted(maps.items())
+    stamp = tuple((n, len(pages)) for n, pages in named)
+    held = tuple(pages for _n, pages in named)
     with _LOCK:
-        got = _CACHE.get(stamp)
-    if got is not None:
-        return got
+        hit = _CACHE.get(stamp)
+    if hit is not None and len(hit[0]) == len(held) and all(a is b for a, b in zip(hit[0], held)):
+        return hit[1]
     found = group_of([((n, p.index), p.width, p.height, names_once((lb.text, lb.x, lb.y) for lb in p.labels))
                       for n, ps in maps.items() for p in ps if len(p.tracks) >= 4])
     got = {k: g for k, g in found.items() if isinstance(k, tuple)}
     with _LOCK:
         _CACHE.clear()                  # (only the latest set of pages is kept)
-        _CACHE[stamp] = got
+        _CACHE[stamp] = (held, got)
     return got
 
 
@@ -111,11 +115,11 @@ def quality(map_name: str, p: MapPage) -> Tuple[float, ...]:
     book."""
     from .pdfmap import map_source
     from .running import TrackGraph
-    key = (map_name, p.index, id(p))
+    key = (map_name, p.index)
     with _LOCK:
-        got = _QUALITY.get(key)
-    if got is not None:
-        return got
+        hit = _QUALITY.get(key)
+    if hit is not None and hit[0] is p:
+        return hit[1]
     g = TrackGraph(p)
     parent = list(range(len(g.nodes)))
 
@@ -135,5 +139,5 @@ def quality(map_name: str, p: MapPage) -> Tuple[float, ...]:
     with _LOCK:
         if len(_QUALITY) > 4000:
             _QUALITY.clear()
-        _QUALITY[key] = got
+        _QUALITY[key] = (p, got)
     return got
