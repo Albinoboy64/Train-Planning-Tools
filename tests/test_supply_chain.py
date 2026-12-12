@@ -569,8 +569,15 @@ def test_promote_has_no_concurrency_group_and_keeps_tokens_apart():
     assert "env -u FETCH_TOKEN -u GITHUB_OUTPUT bash -c" in merge and "for attempt in 1 2 3 4 5" in merge
     assert "check \"$installed\" || return 1" in merge                 # a failed check is never taken as passed
 
-    assert ("    needs: promote\n    if: needs.promote.result == 'success' && needs.promote.outputs.target != ''\n"
-            in push)
+    # '!cancelled()' first: with no status function GitHub adds success(), which skips this job whenever a job up
+    # the chain was skipped (lowest and prose are, on most runs), so main was never pushed (4.35.61's first run)
+    assert ("    needs: promote\n    if: \"!cancelled() && needs.promote.result == 'success' "
+            "&& needs.promote.outputs.target != ''\"\n" in push)
+    for name, job in jobs.items():
+        needs = re.search(r"^    needs: (.+)$", job, re.M)
+        cond = re.search(r"^    if: (.+)$", job, re.M)
+        if needs and "promote" in needs.group(1) and cond:
+            assert "!cancelled()" in cond.group(1) or "always()" in cond.group(1), name
     assert "contents: write" in push and "actions: write" in push and "runs-on: ubuntu-latest" in push
     with_pat = [s for s in _steps(push) if "secrets.AUTO_MERGE_TOKEN ||" in s]
     assert len(with_pat) == 1 and with_pat[0].startswith("      - name: Push the checked commit")

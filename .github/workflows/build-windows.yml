@@ -821,9 +821,11 @@ jobs:
 
   promote-push:
     # Only after 'promote' passed (so after every check it needs). This job holds the write token and runs nothing of
-    # the repository: git (hooks off), sed and gh only, on a runner the branch's code never ran on.
+    # the repository: git (hooks off), sed and gh only, on a runner the branch's code never ran on. '!cancelled()':
+    # without a status function GitHub adds success(), which needs every job up the chain to have passed, and
+    # promote's own needs include jobs skipped on most runs (lowest, prose), so this job was skipped too.
     needs: promote
-    if: needs.promote.result == 'success' && needs.promote.outputs.target != ''
+    if: "!cancelled() && needs.promote.result == 'success' && needs.promote.outputs.target != ''"
     timeout-minutes: 10
     runs-on: ubuntu-latest
     permissions:
