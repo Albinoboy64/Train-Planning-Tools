@@ -6,11 +6,11 @@ from typing import Callable, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-                               QPushButton, QVBoxLayout)
+                               QPushButton)
 
 from rstools.berthing import auto
 from tpt_qt import APP_TITLE, workers
-from tpt_qt.widgets import JobControls
+from tpt_qt.widgets import JobControls, dialog_buttons, dialog_layout, note
 
 
 class LocationsDialog(QDialog):
@@ -23,7 +23,7 @@ class LocationsDialog(QDialog):
         self.operator, self.rows, self.find_places = operator, rows, find
         self.result_: Optional[Tuple[List[str], List[str]]] = None
         self.setWindowTitle(f"{APP_TITLE} - Locations on the {operator} berthing chart")
-        lay = QVBoxLayout(self)
+        lay = dialog_layout(self)
         text = QLabel(auto.intro(operator))
         text.setWordWrap(True)
         lay.addWidget(text)
@@ -36,7 +36,8 @@ class LocationsDialog(QDialog):
         self.find_button = QPushButton(auto.FIND_BUTTON)
         self.find_button.setEnabled(find is not None)
         self.find_button.clicked.connect(self._find)
-        self.status = QLabel("" if find else "Choose the Attune XML first to list where units berth.")
+        self.status = note("" if find else "Choose the Attune XML first to list where units berth.")
+        self.status.setAccessibleName("Locations status")
         self.job = JobControls(self.status, self)
         tools.addWidget(self.find_button)
         tools.addWidget(self.job)
@@ -56,14 +57,9 @@ class LocationsDialog(QDialog):
         reset = QPushButton("Back to built-in")
         reset.setToolTip("Tick the usual locations again and take off any you added.")
         reset.clicked.connect(self._reset)
-        ok, cancel = QPushButton("OK"), QPushButton("Cancel")
-        ok.setDefault(True)
-        ok.clicked.connect(self._ok)
-        cancel.clicked.connect(self.reject)
         bar.addWidget(reset)
         bar.addStretch(1)
-        bar.addWidget(ok)
-        bar.addWidget(cancel)
+        bar.addWidget(dialog_buttons(self, on_ok=self._ok))
         lay.addLayout(bar)
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"found": self._found, "progress": self.job.step,

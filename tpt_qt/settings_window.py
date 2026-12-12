@@ -1,23 +1,24 @@
-"""Settings: the pages down the left, the chosen page on the right. General (theme, text size, notices, recent files,
-Imported files), Updates, File limits, the settings lists (fleet data, depots, stabling locations, corridors, track
-map names), each list in a table that draws only the rows in view, Berthing locations, Berthing notes and Rules. The
-lists, their checks, words and files are the backend's (rstools.list_pages, rstools.table_rows, rstools.limits_edit,
-rstools.berthing.sets and notes, rstools.rules)."""
+"""Settings: the pages down the left (styled as the main window's navigation), the chosen page on the right, its
+sections in cards and its Save at its foot. General (theme, text size, notices, recent files, Imported files),
+Updates, Live data, File limits, the settings lists (fleet data, depots, stabling locations, corridors, track map
+names), each list in a table that draws only the rows in view, Berthing locations, Berthing notes and Rules. F1 opens
+the user guide at the page's section. The lists, their checks, words and files are the backend's (rstools.list_pages,
+rstools.table_rows, rstools.limits_edit, rstools.berthing.sets and notes, rstools.rules)."""
 from __future__ import annotations
 
 import os
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QStandardItem, QStandardItemModel
+from PySide6.QtGui import QKeySequence, QShortcut, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
-                               QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+                               QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea,
                                QStackedWidget, QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from rstools.naming import plural
-from tpt_qt import APP_TITLE, workers
-from tpt_qt.widgets import JobControls
+from tpt_qt import APP_TITLE, theme, workers
+from tpt_qt.widgets import Form, JobControls, LabelColumn, Pills, card, fit_table, note, search_box
 
 START_PIN = ("right-click TrainPlanningTools.exe in its folder and choose Pin to Start, or Show more options > "
              "Send to > Desktop (create shortcut)")
@@ -25,24 +26,88 @@ TITLE = f"{APP_TITLE} - Settings"
 PAGES = ("General", "Updates", "Live data", "File limits", "Fleet data", "Depots", "Stabling locations", "Corridors",
          "Berthing locations", "Berthing notes", "Track map names", "Rules")
 CHART_TYPES = ("SNGX", "TLGN")
+NOTE_MOST = 640                     # px: a note wraps at this width
+SAVED_PLACEHOLDER = "Saved (type to change it)"
+# the user guide's place for each page, F1 in Settings: (chapter, start of the section's name; None: the chapter)
+GUIDE = {"General": ("Saved settings, notifications and help", "Appearance"),
+         "Updates": ("Saved settings, notifications and help", None),
+         "Live data": ("Track map", "Live trains"),
+         "File limits": ("Saved settings, notifications and help", None),
+         "Fleet data": ("Stats Pack", "Fleet data"), "Depots": ("Stats Pack", "Unit reports"),
+         "Stabling locations": ("Stats Pack", "Unit reports"), "Corridors": ("Stats Pack", "Capacity report"),
+         "Berthing locations": ("Stock Tools", "Berthing charts"), "Berthing notes": ("Stock Tools", "Berthing charts"),
+         "Track map names": ("Track map", "Track map names"),
+         "Rules": ("Timing Tools", "Check an Attune XML against Section 4")}
 
 
 FOLDER_NEXT = "Check the app's folder is not read-only (or move the app to a folder of your own), then save again."
 
 
-def _fit_columns(table, least: Sequence[int], most: int = 320) -> None:
-    """Each column as wide as its widest text (never narrower than `least` gives it, nor wider than `most`); the
-    last one takes the space left."""
-    table.resizeColumnsToContents()
-    for i in range(table.model().columnCount()):
-        table.setColumnWidth(i, min(max(table.columnWidth(i) + 12, least[i] if i < len(least) else 60), most))
+def guide_place(page: str) -> Tuple[Optional[str], Optional[str]]:
+    """(chapter, section) of the user guide for a Settings page: the first section whose name starts as GUIDE says
+    (the guide's own words, looked up when asked), else its chapter."""
+    chapter, start = GUIDE.get(page, ("Saved settings, notifications and help", None))
+    if start:
+        from rstools import guide
+        for name, sections in guide.GUIDE:
+            if name == chapter:
+                found = next((s for s, _p in sections if s.startswith(start)), None)
+                return chapter, found
+    return chapter, None
 
 
-def _note(text: str) -> QLabel:
-    label = QLabel(text)
-    label.setWordWrap(True)
-    label.setMaximumWidth(620)
+def _owner(name: str) -> str:
+    """A product's name as an owner: Incidents' page, Indicator's page."""
+    return f"{name}'" if name.endswith("s") else f"{name}'s"
+
+
+def _note(text: str = "") -> QLabel:
+    label = note(text)
+    label.setMaximumWidth(NOTE_MOST)
     return label
+
+
+def _frame(page: QWidget, scroll: bool = True) -> Tuple[QVBoxLayout, QHBoxLayout]:
+    """A page's body (its cards, in a scroll area when `scroll`, so a tall page never makes the window taller than
+    the screen) and its foot (Save on the right, kept in view)."""
+    outer = QVBoxLayout(page)
+    outer.setContentsMargins(0, 0, 0, 0)
+    outer.setSpacing(theme.CARD_GAP)
+    if scroll:
+        area = QScrollArea(page)
+        area.setObjectName("settingsScroll")
+        area.setWidgetResizable(True)
+        area.setFrameShape(QScrollArea.Shape.NoFrame)
+        inner = QWidget()
+        inner.setObjectName("settingsBody")
+        body = QVBoxLayout(inner)
+        body.setContentsMargins(0, 0, theme.GAP, 0)          # (room for the scroll bar beside the cards)
+        area.setWidget(inner)
+        outer.addWidget(area, 1)
+    else:
+        body = QVBoxLayout()
+        outer.addLayout(body, 1)
+    body.setSpacing(theme.CARD_GAP)
+    foot = QHBoxLayout()
+    foot.setSpacing(theme.GAP)
+    outer.addLayout(foot)
+    return body, foot
+
+
+def _vcard(title: str) -> Tuple[QGroupBox, QVBoxLayout]:
+    """A card with its rows one under another (the look's spacing: widgets.card_layout)."""
+    from tpt_qt.widgets import card_layout
+    box = card(title)
+    lay = QVBoxLayout(box)
+    card_layout(lay)
+    return box, lay
+
+
+def _save_button(slot) -> QPushButton:
+    save = QPushButton("Save")
+    save.setProperty("role", "primary")
+    save.clicked.connect(slot)
+    return save
 
 
 class GeneralPage(QWidget):
@@ -50,14 +115,18 @@ class GeneralPage(QWidget):
         super().__init__()
         from rstools.palette import MODES, TEXT_SIZES
         self.window_ = window
-        lay = QVBoxLayout(self)
-        form = QFormLayout()
+        body, _foot = _frame(self)
+        labels = LabelColumn()
+        look = card("Appearance")
+        form = Form(look, labels)
         self.theme_group, self.size_group = QButtonGroup(self), QButtonGroup(self)
         for group, items, current, setting in ((self.theme_group, [(k, v) for k, v in MODES.items()],
                                                 window.opts.theme, "theme"),
                                                (self.size_group, [(k, v[0]) for k, v in TEXT_SIZES.items()],
                                                 window.opts.text_size, "text_size")):
-            row = QHBoxLayout()
+            row = QWidget()
+            row_lay = QHBoxLayout(row)
+            row_lay.setContentsMargins(0, 0, 0, 0)
             for key, label in items:
                 b = QRadioButton(label)
                 b.setChecked(key == current)
@@ -65,33 +134,40 @@ class GeneralPage(QWidget):
                                   and window.do(s, k))
                 b.setProperty("key", key)
                 group.addButton(b)
-                row.addWidget(b)
-            row.addStretch(1)
-            form.addRow("Theme:" if setting == "theme" else "Text size:", row)
-        lay.addLayout(form)
+                row_lay.addWidget(b)
+            row_lay.addStretch(1)
+            form.add_row("Theme" if setting == "theme" else "Text size", row,
+                         key=setting)
+        body.addWidget(look)
         self.ticks: Dict[str, QCheckBox] = {}
-        for key, text in (("open_when_done", "Open outputs when finished"),
-                          ("notify_done", "Show a notification when a run finishes in the background"),
-                          ("recent_full_path", "Show full paths in the file boxes' lists"),
-                          ("keep_imported", "Keep a copy of each file brought in (Imported files), so remembered "
-                                            "files still open after the original is moved")):
+        runs, runs_lay = _vcard("When a run finishes")
+        files, files_lay = _vcard("Files brought in")
+        for key, text, holder in (("open_when_done", "Open outputs when finished", runs_lay),
+                                  ("notify_done", "Show a notification when a run finishes in the background",
+                                   runs_lay),
+                                  ("recent_full_path", "Show full paths in the file boxes' lists", files_lay),
+                                  ("keep_imported", "Keep a copy of each file brought in (Imported files), so "
+                                                    "remembered files still open after the original is moved",
+                                   files_lay)):
             tick = QCheckBox(text)
             tick.setChecked(bool(getattr(window.opts, key)))
             tick.toggled.connect(lambda on, k=key: window.set_option(k, bool(on)))
             self.ticks[key] = tick
-            lay.addWidget(tick)
+            holder.addWidget(tick)
         changed = getattr(window, "option_changed", None)
         if changed is not None:                          # (the Settings menu, or a tool's tick, changed one)
             changed.connect(self._follow)
         clear = QPushButton("Clear remembered inputs...")
         clear.clicked.connect(lambda: window.do("clear_remembered"))
-        lay.addSpacing(10)
-        lay.addWidget(clear, 0, Qt.AlignmentFlag.AlignLeft)
-        lay.addWidget(_note("Empties the files, folders, names, stations and locations filled in from earlier runs. "
-                            "Colours, options and saved settings are kept."))
-        lay.addWidget(_note("To open the app from the Start menu or the desktop, " + START_PIN + "."))
-        lay.addStretch(1)
-
+        files_lay.addSpacing(theme.GAP // 2)
+        files_lay.addWidget(clear, 0, Qt.AlignmentFlag.AlignLeft)
+        files_lay.addWidget(_note("Empties the files, folders, names, stations and locations filled in from earlier "
+                                  "runs. Colours, options and saved settings are kept."))
+        start, start_lay = _vcard("Opening the app")
+        start_lay.addWidget(_note("To open the app from the Start menu or the desktop, " + START_PIN + "."))
+        for c in (runs, files, start):
+            body.addWidget(c)
+        body.addStretch(1)
 
     def _follow(self, key: str) -> None:
         from tpt_qt.widgets import alive
@@ -113,17 +189,18 @@ class UpdatesPage(QWidget):
         super().__init__()
         from rstools import updater
         self.window_ = window
-        lay = QVBoxLayout(self)
+        body, _foot = _frame(self)
+        checks, checks_lay = _vcard("Automatic checks")
         self.at_start = QCheckBox("Check for updates when the app starts")
         self.at_start.setChecked(bool(window.opts.check_updates))
         self.at_start.toggled.connect(lambda on: window.set_option("check_updates", bool(on)))
-        lay.addWidget(self.at_start)
+        checks_lay.addWidget(self.at_start)
         self.data_at_start = QCheckBox("Check for data updates when the app starts (about once a day)")
         self.data_at_start.setToolTip("Network Rail's location codes, berths and train service codes, kept up to "
                                       "date on this PC (Help > Data updates).")
         self.data_at_start.setChecked(bool(window.opts.check_data_updates))
         self.data_at_start.toggled.connect(lambda on: window.set_option("check_data_updates", bool(on)))
-        lay.addWidget(self.data_at_start)
+        checks_lay.addWidget(self.data_at_start)
         now = QPushButton("Check for updates now...")
         now.clicked.connect(window.check_for_updates)
         data_now = QPushButton("Data updates...")
@@ -132,10 +209,11 @@ class UpdatesPage(QWidget):
         row.addWidget(now)
         row.addWidget(data_now)
         row.addStretch(1)
-        lay.addLayout(row)
-        lay.addSpacing(12)
-        tokens = QHBoxLayout()
-        tokens.addWidget(QLabel("GitHub access token (optional):"))
+        checks_lay.addSpacing(theme.GAP // 2)
+        checks_lay.addLayout(row)
+        body.addWidget(checks)
+        token_card = card("GitHub access token")
+        form = Form(token_card)
         self.token = QLineEdit(updater.unprotect(window.opts.github_token))
         self.token.setEchoMode(QLineEdit.EchoMode.Password)
         self.token.setAccessibleName("GitHub access token")
@@ -143,16 +221,15 @@ class UpdatesPage(QWidget):
         save = QPushButton("Save token")
         save.setProperty("role", "primary")
         save.clicked.connect(self.save)
-        tokens.addWidget(self.token, 1)
-        tokens.addWidget(save)
-        lay.addLayout(tokens)
-        lay.addWidget(_note("Not needed for updates from the public project page. Add one only for a private copy of "
-                            "the repository: a fine-grained token with read-only 'Contents' access to "
-                            f"{updater.REPO}. It is stored encrypted for your Windows login; clear the box and save "
-                            "to remove it."))
-        self.status = _note("")
-        lay.addWidget(self.status)
-        lay.addStretch(1)
+        form.add_row("Access token", self.token, save, optional=True)
+        form.add_note("Not needed for updates from the public project page. Add one only for a private copy of the "
+                      "repository: a fine-grained token with read-only 'Contents' access to "
+                      f"{updater.REPO}. It is stored encrypted for your Windows login; clear the box and save to "
+                      "remove it.").setMaximumWidth(NOTE_MOST)
+        self.status = form.add_note()
+        self.status.setAccessibleName("Token status")
+        body.addWidget(token_card)
+        body.addStretch(1)
 
     def save(self) -> None:
         from rstools import updater
@@ -165,9 +242,9 @@ class UpdatesPage(QWidget):
 
 
 class LiveDataPage(QWidget):
-    """The planner's own Network Rail open data account for Live (rstools.livefeed.account: the password kept with
-    Windows' protection), the SMART and CORPUS reference files, the days of real train times to keep, and a test
-    of the connection."""
+    """The planner's own Network Rail open data account for Live trains (rstools.livefeed.account: the password kept
+    with Windows' protection), the SMART and CORPUS reference files, the days of real train times to keep, a test of
+    the connection, and the Rail Data Marketplace keys (HSP, Knowledgebase), each section in its card."""
 
     TEST_SECS = 20
 
@@ -175,19 +252,45 @@ class LiveDataPage(QWidget):
         super().__init__()
         from rstools.livefeed import account
         self.window_ = window
-        lay = QVBoxLayout(self)
+        body, foot = _frame(self)
         email, password = account.load()
         smart, corpus = account.files()
-        form = QFormLayout()
+        labels = LabelColumn()
+        acct = card("Network Rail open data account")
+        form = Form(acct, labels)
         self.email = QLineEdit(email)
         self.email.setAccessibleName("Account email")
         self.email.setMinimumWidth(320)
         self.password = QLineEdit()
         self.password.setEchoMode(QLineEdit.EchoMode.Password)
         self.password.setAccessibleName("Account password")
-        self.password.setPlaceholderText("Saved (type to change it)" if password else "")
-        form.addRow("Email:", self.email)
-        form.addRow("Password:", self.password)
+        self.password.setPlaceholderText(SAVED_PLACEHOLDER if password else "")
+        form.add_row("Email", self.email)
+        form.add_row("Password", self.password)
+        self.test_button = QPushButton("Test the connection")
+        self.test_button.setToolTip("Connect to Network Rail with this account for a moment and say what it answered.")
+        self.test_button.clicked.connect(self.test)
+        forget = QPushButton("Forget the account and keys")
+        forget.setToolTip("Remove the saved Network Rail open data account, HSP key and Knowledgebase keys from this "
+                          "PC. The days to keep and the reference files stay.")
+        forget.clicked.connect(self.forget)
+        row = QWidget()
+        buttons = QHBoxLayout(row)
+        buttons.setContentsMargins(0, 0, 0, 0)
+        buttons.addWidget(self.test_button)
+        buttons.addWidget(forget)
+        buttons.addStretch(1)
+        form.add_full(row, under_label=True)
+        form.add_note(
+            "Live trains shows real trains now on the track map's network and track diagrams. It needs your own free "
+            f"Network Rail open data account ({account.SIGN_UP}), with the TD, train movements, VSTP and SCHEDULE "
+            "feeds switched on for it. The password is kept protected for your Windows login and is only sent to "
+            "Network Rail. Network Rail's live feeds connect without encryption, so give this account a password you "
+            "use nowhere else.").setMaximumWidth(NOTE_MOST)
+        body.addWidget(acct)
+
+        files = card("Reference files")
+        form = Form(files, labels)
         self.smart, self.corpus = QLineEdit(smart), QLineEdit(corpus)
         self.service_codes = QLineEdit(account.service_codes_file())
         self.service_codes.setPlaceholderText("Built-in list")
@@ -196,13 +299,12 @@ class LiveDataPage(QWidget):
         for box, name in ((self.smart, "SMART file"), (self.corpus, "CORPUS file"),
                           (self.service_codes, "Service codes file")):
             box.setAccessibleName(name)
-            row = QHBoxLayout()
-            row.addWidget(box, 1)
+            if box is not self.service_codes:
+                box.setPlaceholderText("Fetched each week with your account")
             browse = QPushButton("Browse...")
             browse.setAccessibleName(f"Choose the {name}")
             browse.clicked.connect(lambda _c=False, b=box, n=name: self._browse(b, n))
-            row.addWidget(browse)
-            form.addRow(f"{name}:", row)
+            form.add_row(name, box, browse, optional=True)
         from PySide6.QtWidgets import QSpinBox
         self.days = QSpinBox()
         self.days.setRange(1, 3650)
@@ -210,88 +312,82 @@ class LiveDataPage(QWidget):
         self.days.setSuffix(" days")
         self.days.setAccessibleName("Days of real train times to keep")
         self.days.setMaximumWidth(120)
-        form.addRow("Keep real times for:", self.days)
-        tables = QHBoxLayout()
+        form.add_row("Keep real times for", self.days)
+        form.add_note(
+            "SMART and CORPUS are Network Rail's reference files (where each signal berth and each TIPLOC is): Live "
+            "trains fetches them with your account each week, so choose files here only to use your own copies. "
+            "Trains are named by their service from Network Rail's train service codes: the app has a list of its "
+            "own, and a newer copy (from CORPUS Train Service Codes on the Rail Data Marketplace) can be chosen. Real "
+            "train times are kept on this PC only, one file a day, for the days set here.").setMaximumWidth(NOTE_MOST)
+        body.addWidget(files)
+
+        signalling = card("Signalling tables")
+        form = Form(signalling, labels)
         self.tables = QLabel("")
         self.tables.setAccessibleName("Signalling tables added")
-        tables.addWidget(self.tables, 1)
         add_tables = QPushButton("Add tables...")
         add_tables.setToolTip("Network Rail's signalling (S-class) tables for train describer areas: an area's "
                               "Open Rail Data wiki page saved from the browser, or text with one line for each bit, "
                               "e.g. XA0D:3 R505A(M).")
         add_tables.clicked.connect(self.add_tables)
-        tables.addWidget(add_tables)
         self.remove_tables_button = QPushButton("Remove all tables")
+        self.remove_tables_button.setToolTip("Remove every signalling table added. Live trains goes on learning "
+                                             "signals itself.")
         self.remove_tables_button.clicked.connect(self.remove_tables)
+        holder = QWidget()
+        tables = QHBoxLayout(holder)
+        tables.setContentsMargins(0, 0, 0, 0)
+        tables.addWidget(self.tables, 1)
+        tables.addWidget(add_tables)
         tables.addWidget(self.remove_tables_button)
-        form.addRow("Signalling tables:", tables)
+        form.add_row("Tables added", holder)
+        form.add_note(
+            "Signalling tables say what each bit of an area's signalling data means (Network Rail's S-class "
+            "definitions, as the Open Rail Data wiki lists some areas). Live trains shows those signals from the table "
+            "and learns the rest itself.").setMaximumWidth(NOTE_MOST)
+        body.addWidget(signalling)
+
+        keys = card("Rail Data Marketplace keys")
+        form = Form(keys, labels)
         self.hsp_key = QLineEdit()
         self.hsp_key.setEchoMode(QLineEdit.EchoMode.Password)
         self.hsp_key.setAccessibleName("Rail Data Marketplace key for HSP")
-        self.hsp_key.setPlaceholderText("Saved (type to change it)" if account.hsp_key() else
+        self.hsp_key.setPlaceholderText(SAVED_PLACEHOLDER if account.hsp_key() else
                                         "Consumer key from HSP's API access page")
-        form.addRow("HSP key:", self.hsp_key)
+        form.add_row("HSP key", self.hsp_key, optional=True)
+        form.add_note(
+            "For Timing Tools' Check running against the plan: your own Rail Data Marketplace key for Historical "
+            "Service Performance (HSP). Subscribe to HSP at raildata.org.uk and copy the Consumer key from its API "
+            "access page. It is kept protected for your Windows login and is only sent to the Rail Data "
+            "Marketplace.").setMaximumWidth(NOTE_MOST)
         from rstools.mapdata.kb import PRODUCTS
         self.kb_boxes: Dict[str, Tuple[QLineEdit, QLineEdit]] = {}
-        labels = {"incidents": "Incidents", "stations": "Stations", "status": "Service status"}
+        names = {"incidents": "Incidents", "stations": "Stations", "status": "Service status"}
         for product, name in PRODUCTS.items():
             url_box = QLineEdit(account.kb_url(product))
             url_box.setAccessibleName(f"Address of {name}")
-            owner = f"{name}'" if name.endswith("s") else f"{name}'s"    # (Incidents' page; Indicator's page)
+            owner = _owner(name)
             url_box.setPlaceholderText(f"https://... from {owner} specification page")
             key_box = QLineEdit()
             key_box.setEchoMode(QLineEdit.EchoMode.Password)
             key_box.setAccessibleName(f"Rail Data Marketplace key for {name}")
-            key_box.setPlaceholderText("Saved (type to change it)" if account.kb_key(product) else
+            key_box.setPlaceholderText(SAVED_PLACEHOLDER if account.kb_key(product) else
                                        f"Consumer key from {owner} API access page")
-            form.addRow(f"{labels[product]} address:", url_box)
-            form.addRow(f"{labels[product]} key:", key_box)
+            form.add_row(f"{names[product]} address", url_box, optional=True)
+            form.add_row(f"{names[product]} key", key_box, optional=True)
             self.kb_boxes[product] = (url_box, key_box)
-        lay.addLayout(form)
-        buttons = QHBoxLayout()
-        save = QPushButton("Save")
-        save.setProperty("role", "primary")
-        save.clicked.connect(self.save)
-        self.test_button = QPushButton("Test the connection")
-        self.test_button.clicked.connect(self.test)
-        forget = QPushButton("Forget the account")
-        forget.setToolTip("Removes the saved Network Rail account, HSP key and Knowledgebase keys from this PC")
-        forget.clicked.connect(self.forget)
-        for b in (save, self.test_button, forget):
-            buttons.addWidget(b)
-        buttons.addStretch(1)
-        lay.addLayout(buttons)
-        lay.addWidget(_note(
-            "Live trains shows real trains now on the track map's network and track diagrams. It needs your own free "
-            f"account on Network Rail's open data platform ({account.SIGN_UP}), with the TD, train movements, VSTP "
-            "and SCHEDULE feeds switched on for it. The password is kept protected for your Windows login and is "
-            "only sent to Network Rail. Network Rail's live feeds connect without encryption, so give this account a "
-            "password you use nowhere else."))
-        lay.addWidget(_note(
-            "SMART and CORPUS are Network Rail's reference files (where each signal berth and each TIPLOC is): "
-            "Live trains fetches them with your account each week, so choose files here only to use your own copies. "
-            "Trains are named by their service from Network Rail's train service codes: the app has a list of its "
-            "own, and a newer copy (from CORPUS Train Service Codes on the Rail Data Marketplace) can be chosen. "
-            "Real train times are kept on this PC only, one file a day, for the days set here."))
-        lay.addWidget(_note(
-            "Signalling tables say what each bit of an area's signalling data means (Network Rail's S-class "
-            "definitions, as the Open Rail Data wiki lists some areas). Live trains shows those signals from the table "
-            "and learns the rest itself."))
-        lay.addWidget(_note(
-            "HSP key: for Timing Tools' Check running against the plan, your own Rail Data Marketplace key for "
-            "Historical Service Performance (HSP): subscribe to HSP at raildata.org.uk and copy the Consumer key from "
-            "its API access page. It is kept protected for your Windows login and is only sent to the Rail Data "
-            "Marketplace."))
-        lay.addWidget(_note(
+        form.add_note(
             "Incidents, stations and service status: National Rail's Knowledgebase feeds, for the track map's "
             "engineering works, station details and operators' service status (Maps menu). Subscribe to each at "
             "raildata.org.uk (Knowledgebase Incidents, Knowledgebase Stations, Knowledgebase National Service "
             "Indicator), then copy its address and Consumer key from the product's pages. The keys are kept the same "
-            "way as the HSP key."))
+            "way as the HSP key.").setMaximumWidth(NOTE_MOST)
+        body.addWidget(keys)
+        body.addStretch(1)
         self.status = _note("")
         self.status.setAccessibleName("Live data status")
-        lay.addWidget(self.status)
-        lay.addStretch(1)
+        foot.addWidget(self.status, 1)
+        foot.addWidget(_save_button(self.save), 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom)
         self._test: Optional[object] = None             # rstools.livefeed.stomp.Client while a test runs
         self._show_tables()
         self.q = workers.SignalQueue()
@@ -367,17 +463,17 @@ class LiveDataPage(QWidget):
                 account.save_kb(product, url_box.text(), key_box.text())
         except OSError as exc:
             from rstools import errorlog
-            errorlog.note_once("Saving the Live account", exc)
+            errorlog.note_once("Saving the Network Rail open data account", exc)
             self.status.setText("The account could not be saved. Check the settings folder can be written to and "
                                 "the disk is not full, then try again.")
             return False
         self.password.clear()
         if typed:
-            self.password.setPlaceholderText("Saved (type to change it)")
+            self.password.setPlaceholderText(SAVED_PLACEHOLDER)
         for box in (self.hsp_key, *(k for _u, k in self.kb_boxes.values())):
             if box.text().strip():
                 box.clear()
-                box.setPlaceholderText("Saved (type to change it)")
+                box.setPlaceholderText(SAVED_PLACEHOLDER)
         from rstools.livefeed import servicecodes
         servicecodes.forget()
         said = "Saved." if email else "Saved. Add your account's email to use Live trains."
@@ -407,11 +503,9 @@ class LiveDataPage(QWidget):
         from rstools.mapdata.kb import PRODUCTS
         for product, (_url_box, key_box) in self.kb_boxes.items():
             key_box.clear()
-            name = PRODUCTS[product]
-            owner = f"{name}'" if name.endswith("s") else f"{name}'s"    # (as the boxes are made)
-            key_box.setPlaceholderText(f"Consumer key from {owner} API access page")
-        self.status.setText("The Network Rail account, the Knowledgebase keys and the HSP key are forgotten. The days "
-                            "to keep and the reference files stay.")
+            key_box.setPlaceholderText(f"Consumer key from {_owner(PRODUCTS[product])} API access page")
+        self.status.setText("The Network Rail open data account, the Knowledgebase keys and the HSP key are "
+                            "forgotten. The days to keep and the reference files stay.")
 
     def test(self) -> None:
         """Connect with the account typed (or saved) for a moment, and say what the feed answered."""
@@ -460,41 +554,36 @@ class LimitsPage(QWidget):
         from rstools import limits
         from rstools.limits_edit import COMMON_LIMITS, _is_mb, _limit_label, _show
         self.dirty = False
-        lay = QVBoxLayout(self)
-        lay.addWidget(_note("The largest files the app reads. A file over a limit is refused with a message saying "
-                            "which limit to raise."))
-        inner = QWidget()
-        form = QFormLayout(inner)
+        body, foot = _frame(self)
+        intro = _note("The largest files the app reads. A file over a limit is refused with a message saying which "
+                      "limit to raise.")
+        body.addWidget(intro)
         self.boxes: Dict[str, QLineEdit] = {}
         now = limits.current()
         more = [n for n in limits.DEFAULTS if n not in COMMON_LIMITS]     # (every limit a refusal can name is here)
-        for name in (*COMMON_LIMITS, *more):
-            if name == (more[0] if more else None):
-                heading = QLabel("More limits")
-                heading.setProperty("role", "subtitle")
-                form.addRow(heading)
-            box = QLineEdit(_show(now[name], _is_mb(name)))
-            box.setAccessibleName(_limit_label(name))
-            box.setMaximumWidth(120)
-            box.textEdited.connect(lambda _t: setattr(self, "dirty", True))
-            self.boxes[name] = box
-            form.addRow(_limit_label(name) + (" (MB):" if _is_mb(name) else ":"), box)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setWidget(inner)
-        lay.addWidget(scroll, 1)
-        bar = QHBoxLayout()
-        reset, save = QPushButton("Back to built-in"), QPushButton("Save")
-        save.setProperty("role", "primary")
+        labels = LabelColumn(most=380)
+        for title, names in (("Common limits", COMMON_LIMITS), ("More limits", more)):
+            if not names:
+                continue
+            box_card = card(title)
+            form = Form(box_card, labels)
+            for name in names:
+                box = QLineEdit(_show(now[name], _is_mb(name)))
+                box.setAccessibleName(_limit_label(name))
+                box.setMaximumWidth(120)
+                box.textEdited.connect(lambda _t: setattr(self, "dirty", True))
+                self.boxes[name] = box
+                form.add_row(_limit_label(name) + (" (MB)" if _is_mb(name) else ""), box, key=name)
+            body.addWidget(box_card)
+        body.addStretch(1)
+        reset = QPushButton("Back to built-in")
+        reset.setToolTip("Put every limit back to the app's own. Press Save to keep them.")
         reset.clicked.connect(self.reset)
-        save.clicked.connect(self.save)
-        bar.addWidget(reset)
-        bar.addStretch(1)
-        bar.addWidget(save)
-        lay.addLayout(bar)
-        self.status = QLabel("")
-        lay.addWidget(self.status)
+        self.status = _note("")
+        self.status.setAccessibleName("File limits status")
+        foot.addWidget(reset, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
+        foot.addWidget(self.status, 1)
+        foot.addWidget(_save_button(self.save), 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom)
 
     def save(self) -> bool:
         from rstools import limits
@@ -520,7 +609,7 @@ class LimitsPage(QWidget):
         for name, box in self.boxes.items():
             box.setText(_show(limits.DEFAULTS[name], _is_mb(name)))
         self.dirty = True
-        self.status.setText("Back to the built-in limits - press Save to keep them.")
+        self.status.setText("Back to the built-in limits. Press Save to keep them.")
 
 
 class ListPage(QWidget):
@@ -536,14 +625,11 @@ class ListPage(QWidget):
         self.path = self.spec.user_copy()
         self.columns = list_pages.columns(self.path, self.spec.default, self.spec.numbers, self.spec.widths)
         self.dirty = False
-        lay = QVBoxLayout(self)
+        lay, foot = _frame(self, scroll=False)
+        lay.setSpacing(theme.GAP)
         lay.addWidget(_note(self.spec.text))
         find = QHBoxLayout()
-        self.search = QLineEdit()
-        self.search.setPlaceholderText("Search this list")
-        self.search.setAccessibleName(f"Search {name}")
-        self.search.setClearButtonEnabled(True)
-        self.search.setMaximumWidth(320)
+        self.search = search_box("Search this list", f"Search {name}")
         self.search.textChanged.connect(lambda _t: self.filter())
         self.shown = QLabel("")
         self.shown.setProperty("role", "note")
@@ -570,20 +656,20 @@ class ListPage(QWidget):
             self.table.setColumnWidth(i, c.width)
         self.table.horizontalHeader().setStretchLastSection(True)
         lay.addWidget(self.table, 1)
-        bar = QHBoxLayout()
-        for text, slot in (("Add row", self.add_row), ("Remove rows", self.remove_rows),
-                           ("Back to built-in", self.reset), ("Open in Excel", self.open_file)):
-            b = QPushButton(text)
-            b.clicked.connect(slot)
-            bar.addWidget(b)
-        bar.addStretch(1)
-        save = QPushButton("Save")
-        save.setProperty("role", "primary")
-        save.clicked.connect(self.save)
-        bar.addWidget(save)
-        lay.addLayout(bar)
-        self.status = QLabel("")
+        self.status = _note("")
+        self.status.setAccessibleName(f"{name} status")
         lay.addWidget(self.status)
+        for text, slot, tip in (("Add row", self.add_row, "Add an empty row at the end of the list."),
+                                ("Remove rows", self.remove_rows, "Remove the rows selected."),
+                                ("Back to built-in", self.reset, "Show the app's own list again. Press Save to "
+                                                                 "keep it."),
+                                ("Open in Excel", self.open_file, "Open your copy of the list in Excel.")):
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            b.clicked.connect(slot)
+            foot.addWidget(b)
+        foot.addStretch(1)
+        foot.addWidget(_save_button(self.save))
         self.load(self._read(self.path))
         if self.problem:
             self.status.setText(self.problem)
@@ -620,7 +706,7 @@ class ListPage(QWidget):
             self.model.appendRow([QStandardItem(row.get(col.name, "")) for col in self.columns])
         self.model.blockSignals(False)
         self.proxy.invalidate()
-        _fit_columns(self.table, [c.width for c in self.columns])
+        fit_table(self.table, least=[c.width for c in self.columns])
         self.dirty = False
         self.filter()
 
@@ -664,7 +750,7 @@ class ListPage(QWidget):
     def reset(self) -> None:
         self.load(self._read(self.spec.default))
         self.dirty = True
-        self.status.setText("Back to the built-in list - press Save to keep it.")
+        self.status.setText("Back to the built-in list. Press Save to keep it.")
 
     def open_file(self) -> None:
         self.window_.open_outputs([self.path], force=True)
@@ -686,32 +772,26 @@ class ListPage(QWidget):
         return True
 
 
-def _operator_row(page: QWidget, operator: str, changed) -> Tuple[QHBoxLayout, QButtonGroup]:
-    """'Chart for: (o) SNGX ( ) TLGN', calling changed() when the other one is chosen."""
+def _operator_row(page: QWidget, operator: str, changed) -> Tuple[QHBoxLayout, Pills]:
+    """'Chart for: [SNGX] [TLGN]' as pills (the same control as Stock Tools' choice), calling changed() when the
+    other one is chosen."""
     row = QHBoxLayout()
-    row.addWidget(QLabel("Chart for:"))
-    group = QButtonGroup(page)
-    for op in CHART_TYPES:
-        b = QRadioButton(op)
-        b.setChecked(op == operator)
-        b.toggled.connect(lambda on: on and changed())
-        group.addButton(b)
-        row.addWidget(b)
-    row.addStretch(1)
-    return row, group
+    label = QLabel("Chart for:")
+    row.addWidget(label)
+    pills = Pills([(op, op) for op in CHART_TYPES], exclusive=True, label="Chart for")
+    pills.set_chosen([operator])
+    pills.toggled.connect(changed)
+    label.setBuddy(pills.buttons[CHART_TYPES[0]])
+    row.addWidget(pills, 1)
+    return row, pills
 
 
-def _chosen(group: QButtonGroup) -> str:
-    b = group.checkedButton()
-    return b.text() if b is not None else CHART_TYPES[0]
+def _chosen(group: Pills) -> str:
+    return group.value() or CHART_TYPES[0]
 
 
-def _choose(group: QButtonGroup, op: str) -> None:
-    for b in group.buttons():
-        if b.text() == op:
-            b.blockSignals(True)
-            b.setChecked(True)
-            b.blockSignals(False)
+def _choose(group: Pills, op: str) -> None:
+    group.set_chosen([op])                     # (no signal: only a click sends one)
 
 
 class BerthingPage(QWidget):
@@ -728,7 +808,8 @@ class BerthingPage(QWidget):
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"made": self._made, "progress": self._step,
                                                       "stopped": self._make_stopped}, self)
-        lay = QVBoxLayout(self)
+        lay, bottom = _frame(self, scroll=False)
+        lay.setSpacing(theme.GAP)
         row, self.op = _operator_row(self, self._shown, self._operator)
         lay.addLayout(row)
         self.info = _note("")
@@ -737,10 +818,12 @@ class BerthingPage(QWidget):
         bar = QHBoxLayout()
         self.make_button = QPushButton("Make from XML...")
         self.make_button.clicked.connect(self.make)
+        self.make_button.setToolTip("Find the locations units berth at overnight in an Attune XML.")
         reset = QPushButton("Back to built-in")
         reset.setToolTip(sets.RESET_TIP)
         reset.clicked.connect(self.reset)
         berth_list = QPushButton("Open berth list in Excel")
+        berth_list.setToolTip("Open the list of berths and their codes in Excel.")
         berth_list.clicked.connect(self._berth_list)
         bar.addWidget(self.make_button)
         self.job = JobControls(self.info, self)
@@ -748,11 +831,7 @@ class BerthingPage(QWidget):
         bar.addStretch(1)
         lay.addLayout(bar)
         find = QHBoxLayout()                               # (on the left above the list, as on every list page)
-        self.search = QLineEdit()
-        self.search.setPlaceholderText("Search this list")
-        self.search.setAccessibleName("Search berthing locations")
-        self.search.setClearButtonEnabled(True)
-        self.search.setMaximumWidth(320)
+        self.search = search_box("Search this list", "Search berthing locations")
         self.search.textChanged.connect(lambda _t: self.filter())
         self.shown = QLabel("")
         self.shown.setProperty("role", "note")
@@ -768,21 +847,19 @@ class BerthingPage(QWidget):
             self.table.setColumnWidth(i, w)
         self.table.itemChanged.connect(lambda _i: setattr(self, "dirty", True))
         lay.addWidget(self.table, 1)
-        bottom = QHBoxLayout()
-        for text, slot in (("Add row", self.add_row), ("Remove rows", self.remove_rows)):
+        self.status = _note("")
+        self.status.setAccessibleName("Berthing locations status")
+        lay.addWidget(self.status)
+        for text, slot, tip in (("Add row", self.add_row, "Add an empty row at the end of the list."),
+                                ("Remove rows", self.remove_rows, "Remove the rows selected.")):
             b = QPushButton(text)
+            b.setToolTip(tip)
             b.clicked.connect(slot)
             bottom.addWidget(b)
         bottom.addWidget(reset)
         bottom.addWidget(berth_list)
         bottom.addStretch(1)
-        save = QPushButton("Save")
-        save.setProperty("role", "primary")
-        save.clicked.connect(self.save)
-        bottom.addWidget(save)
-        lay.addLayout(bottom)
-        self.status = QLabel("")
-        lay.addWidget(self.status)
+        bottom.addWidget(_save_button(self.save))
         self.reload()
 
     def operator(self) -> str:
@@ -802,7 +879,7 @@ class BerthingPage(QWidget):
                 value = row.get(name, "")
                 self.table.setItem(r, c, QTableWidgetItem("" if value is None else str(value)))
         self.table.blockSignals(False)
-        _fit_columns(self.table, (120, 120, 100, 70, 80, 90))
+        fit_table(self.table, least=(120, 120, 100, 70, 80, 90))
         self.filter()
 
     def filter(self) -> None:
@@ -956,15 +1033,19 @@ class NotesPage(QWidget):
         self.data = notes.load()
         self.timetables = notes.upcoming_timetables()
         self.berths: Dict[str, tuple] = {}
-        lay = QVBoxLayout(self)
+        lay, bar = _frame(self, scroll=False)
+        lay.setSpacing(theme.GAP)
         row, self.op = _operator_row(self, operator if operator in CHART_TYPES else "SNGX", self._operator)
         lay.addLayout(row)
-        form = QFormLayout()
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(theme.GAP + 4)
+        form = Form(grid=grid)
         self.timetable = QComboBox()
         self.timetable.setAccessibleName("Timetable")
         self.timetable.addItems([notes.timetable_label(t) for t in self.timetables])
         self.timetable.activated.connect(lambda _i: self._show())
-        form.addRow("Timetable:", self.timetable)
+        form.add_row("Timetable", self.timetable)
         self.location = QComboBox()
         self.location.setEditable(True)
         self.location.setAccessibleName("Location")
@@ -973,12 +1054,12 @@ class NotesPage(QWidget):
         line = self.location.lineEdit()
         if line is not None:
             line.returnPressed.connect(self._show)
-        form.addRow("Location:", self.location)
+        form.add_row("Location", self.location)
         self.side = QLineEdit()
         self.side.setAccessibleName("Beside the name (if no capacity)")
-        form.addRow("Beside the name (if no capacity):", self.side)
-        lay.addLayout(form)
-        lay.addWidget(QLabel(f"Notes - one per line ('A{notes.SPLIT}B' for the two columns; a long note goes across "
+        form.add_row("Beside the name (if no capacity)", self.side)
+        lay.addLayout(grid)
+        lay.addWidget(QLabel(f"Notes, one per line ('A{notes.SPLIT}B' for the two columns; a long note goes across "
                              "the day columns):"))
         self.text = QPlainTextEdit()
         self.text.setAccessibleName("Notes")
@@ -986,18 +1067,17 @@ class NotesPage(QWidget):
         self.state = _note("")
         self.state.setAccessibleName("Notes state")
         lay.addWidget(self.state)
-        bar = QHBoxLayout()
-        for label, slot in (("Copy from previous timetable", self.copy), ("Remove notes", self.remove),
-                            ("Back to built-in", self.reset)):
+        for label, slot, tip in (
+                ("Copy from previous timetable", self.copy, "Put the previous timetable's notes for this location in "
+                                                            "the boxes, to change. Press Save to keep them."),
+                ("Remove notes", self.remove, "Show no notes for this location in this timetable."),
+                ("Back to built-in", self.reset, "Use the built-in layout's notes for this location again.")):
             b = QPushButton(label)
+            b.setToolTip(tip)
             b.clicked.connect(slot)
             bar.addWidget(b)
         bar.addStretch(1)
-        save = QPushButton("Save")
-        save.setProperty("role", "primary")
-        save.clicked.connect(self.save)
-        bar.addWidget(save)
-        lay.addLayout(bar)
+        bar.addWidget(_save_button(self.save))
         self._operator()
 
     def _operator(self) -> None:
@@ -1083,7 +1163,7 @@ class NotesPage(QWidget):
         e = self._saved(self.timetables[i - 1]).get(berth[0]) or notes.entry_of(berth[1])
         self.side.setText(e["label_note"])
         self.text.setPlainText("\n".join(e["notes"]))
-        self.state.setText(f"Copied from {notes.timetable_label(self.timetables[i - 1])} - press Save to keep it.")
+        self.state.setText(f"Copied from {notes.timetable_label(self.timetables[i - 1])}. Press Save to keep it.")
 
 
 class RulesPage(QWidget):
@@ -1099,15 +1179,13 @@ class RulesPage(QWidget):
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"added": self._added, "progress": self._step,
                                                       "stopped": self._add_stopped}, self)
-        lay = QVBoxLayout(self)
+        lay, _foot = _frame(self)
         lay.addWidget(_note(rules.INTRO))
-        built = QGroupBox("Built into the app")
-        bl = QVBoxLayout(built)
+        built, bl = _vcard("Built into the app")
         for line in rules.built_in_lines(date.today()):
             bl.addWidget(_note(line))
         lay.addWidget(built)
-        sets_box = QGroupBox("Section 4 rule sets")
-        sl = QVBoxLayout(sets_box)
+        sets_box, sl = _vcard("Section 4 rule sets")
         self.table = QTableWidget(0, len(rules.SET_COLUMNS))
         self.table.setAccessibleName("Section 4 rule sets")
         self.table.setHorizontalHeaderLabels([t for _c, t, _w in rules.SET_COLUMNS])
@@ -1119,14 +1197,18 @@ class RulesPage(QWidget):
         for i, (_c, _t, w) in enumerate(rules.SET_COLUMNS):
             self.table.setColumnWidth(i, w)
         self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setMinimumHeight(150)
         self.table.itemSelectionChanged.connect(self._buttons)
         sl.addWidget(self.table, 1)
         bar = QHBoxLayout()
         self.add_button = QPushButton("Add Section 4 rule set...")
+        self.add_button.setToolTip("Read a set of Section 4 PDFs (one for each route) as a rule set of its own.")
         self.add_button.clicked.connect(self.add)
         self.use_button = QPushButton("Use this set")
+        self.use_button.setToolTip("Check Section 4 possessions against the rule set selected.")
         self.use_button.clicked.connect(self.use)
-        self.remove_button = QPushButton("Remove")
+        self.remove_button = QPushButton("Remove...")
+        self.remove_button.setToolTip("Remove the rule set selected. The PDFs it was read from are not touched.")
         self.remove_button.clicked.connect(self.remove)
         for b in (self.add_button, self.use_button, self.remove_button):
             bar.addWidget(b)
@@ -1138,12 +1220,17 @@ class RulesPage(QWidget):
         sl.addLayout(bar)
         sl.addWidget(self.status)
         lay.addWidget(sets_box, 1)
-        lay.addWidget(QLabel("Latest rules (Timetable Planning Rules, Engineering Access Statement):"))
+        latest, ll = _vcard("Latest rules")
+        ll.addWidget(_note("The latest Timetable Planning Rules and Engineering Access Statement are on Network "
+                           "Rail's website."))
         link = QLabel(f'<a href="{rules.RULES_URL}">Network Rail\'s operational rules page</a>')
         link.setToolTip(rules.RULES_URL)
+        link.setAccessibleName("Network Rail's operational rules page")
         link.setOpenExternalLinks(True)
         link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        lay.addWidget(link)
+        ll.addWidget(link)
+        lay.addWidget(latest)
+        lay.addStretch(0)
         self.fill()
 
     def selected(self) -> str:
@@ -1162,6 +1249,7 @@ class RulesPage(QWidget):
                 self.table.setItem(r, c, QTableWidgetItem(value))
             if s["name"] == select:
                 self.table.selectRow(r)
+        fit_table(self.table, least=[w for _c, _t, w in rules.SET_COLUMNS])
         if not found:
             self.status.setText(rules.NO_SETS)
         self._buttons()
@@ -1173,7 +1261,7 @@ class RulesPage(QWidget):
         self.remove_button.setEnabled(bool(name) and name != rules.BUILT_IN_S4)   # built in: cannot be removed
 
     def add(self) -> None:
-        pdfs, _f = QFileDialog.getOpenFileNames(self, "Section 4 PDFs - one per route", "",
+        pdfs, _f = QFileDialog.getOpenFileNames(self, "Section 4 PDFs, one for each route", "",
                                                 "PDF (*.pdf);;All files (*.*)")
         if not pdfs:
             return
@@ -1248,27 +1336,45 @@ class SettingsWindow(QDialog):
         self.setWindowTitle(TITLE)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         lay = QHBoxLayout(self)
+        lay.setContentsMargins(theme.GAP, theme.PAGE_PAD - 4, theme.PAGE_PAD, theme.PAGE_PAD - 4)
+        lay.setSpacing(theme.PAGE_PAD)
         self.nav = QListWidget()
+        self.nav.setObjectName("settingsNav")           # (styled as the main window's navigation: tpt_qt.theme)
         self.nav.setAccessibleName("Settings pages")
         self.nav.addItems(list(PAGES))
-        self.nav.setMaximumWidth(200)
+        self.nav.setFixedWidth(theme.NAV_WIDTH - 16)
+        self.nav.setSpacing(1)
         self.stack = QStackedWidget()
         self.heading = QLabel("")
         self.heading.setProperty("role", "title")
-        from tpt_qt import theme
-        self.heading.setFont(theme.section_font(self.heading.font()))
+        self.heading.setFont(theme.title_font(self.heading.font()))
         self.heading.setAccessibleName("Settings page")
-        from PySide6.QtWidgets import QStyle
-        inset = self.style().pixelMetric(QStyle.PixelMetric.PM_LayoutLeftMargin)
-        self.heading.setContentsMargins(inset, 4, 0, 0)    # (in line with the page below, which keeps that margin)
         right = QVBoxLayout()
+        right.setSpacing(theme.GAP + 2)
         right.addWidget(self.heading)
         right.addWidget(self.stack, 1)
         lay.addWidget(self.nav)
         lay.addLayout(right, 1)
         self.pages: Dict[str, QWidget] = {}
         self.nav.currentTextChanged.connect(self.show_page)
-        self.resize(940, 600)
+        help_key = QShortcut(QKeySequence("F1"), self)     # (the main window's F1 never reaches this window)
+        help_key.activated.connect(self.open_guide)
+        self.help_key = help_key
+        # one size for every page (a tall page scrolls inside it), within the screen: 150% on a 1080p screen included
+        screen = self.screen().availableGeometry() if self.screen() is not None else None
+        width, height = 980, 660
+        if screen is not None:
+            width, height = min(width, screen.width() - 40), min(height, screen.height() - 60)
+        self.resize(width, height)
+
+    def open_guide(self) -> None:
+        """F1: the user guide at the section for the page shown."""
+        from tpt_qt import dialogs
+        chapter, section = guide_place(self.current_page())
+        dialogs.guide_window(self.window_, chapter, section)
+
+    def current_page(self) -> str:
+        return self.heading.text() or "General"
 
     def _make(self, page: str) -> QWidget:
         maker: Dict[str, Callable[[], QWidget]] = {"General": lambda: GeneralPage(self.window_),

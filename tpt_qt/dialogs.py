@@ -50,10 +50,12 @@ def _simple(parent: QWidget, attr: str, title: str) -> Tuple[QDialog, QVBoxLayou
 
 
 def _close_button(win: QDialog, lay: QVBoxLayout, text: str = "Close") -> QPushButton:
+    """The window's Close at its foot on the right, pressed by Enter and Esc (nothing else to do there)."""
     box = QDialogButtonBox()
     button = box.addButton(text, QDialogButtonBox.ButtonRole.AcceptRole)
     button.setDefault(True)
     box.accepted.connect(win.accept)
+    lay.addSpacing(theme.GAP // 2)
     lay.addWidget(box)
     return button
 
@@ -88,12 +90,12 @@ def place_details(parent: QWidget, name: str, rows, page: Optional[Callable[[], 
         win.table = table                                                               # type: ignore[attr-defined]
         row = QHBoxLayout()
         copy = QPushButton("Copy")
-        copy.setToolTip("Copy these details as text")
+        copy.setToolTip("Copy these details as text.")
         copy.clicked.connect(lambda: QGuiApplication.clipboard().setText(
             "\n".join(f"{a}: {b}" for a, b in getattr(win, "rows", []))))
         row.addWidget(copy)
         show = QPushButton("Show Table A page...")
-        show.setToolTip("The Sectional Appendix page these line speeds and signalling were read from")
+        show.setToolTip("Show the Sectional Appendix page these line speeds and signalling were read from.")
         show.clicked.connect(lambda: (getattr(win, "page", None) or (lambda: None))())
         row.addWidget(show)
         win.page_button = show                                                          # type: ignore[attr-defined]
@@ -148,14 +150,14 @@ def table_a_page(parent: QWidget, title: str, pixels: bytes, width: int, height:
             picture.resize(picture.sizeHint())
         win.show_at = show_at                                                           # type: ignore[attr-defined]
         row = QHBoxLayout()
-        for text, tip, factor in (("Zoom in", "Make the page larger", 1.25), ("Zoom out", "Make the page smaller",
-                                                                             0.8)):
+        for text, tip, factor in (("Zoom in", "Make the page larger.", 1.25), ("Zoom out", "Make the page smaller.",
+                                                                              0.8)):
             button = QPushButton(text)
             button.setToolTip(tip)
             button.clicked.connect(lambda _c=False, f=factor: show_at(win.zoom * f))   # type: ignore[attr-defined]
             row.addWidget(button)
         fit_button = QPushButton("Fit to width")
-        fit_button.setToolTip("Show the page as wide as the window")
+        fit_button.setToolTip("Show the page as wide as the window.")
         fit_button.clicked.connect(lambda: show_at(1.0))
         row.addWidget(fit_button)
         row.addStretch(1)
@@ -207,7 +209,7 @@ def about(parent: QWidget) -> QDialog:
     link.setAccessibleName("Project page on GitHub")
     link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
     lay.addWidget(link)
-    _close_button(win, lay, "OK")
+    _close_button(win, lay)
     win.show()
     return win
 
@@ -289,6 +291,11 @@ def licences(parent: QWidget) -> QDialog:
     if (open_ := _one(parent, "licences_win")) is not None:
         return open_
     win, lay = _simple(parent, "licences_win", f"{APP_TITLE} - Third-party software and licences")
+    lay.addWidget(heading("Third-party software and licences"))
+    about = QLabel(f"{APP_TITLE} is built with the software below. Each part's licence and notices follow its name.")
+    about.setProperty("role", "note")
+    about.setWordWrap(True)
+    lay.addWidget(about)
     box = QPlainTextEdit(notices_text())
     box.setReadOnly(True)
     box.setFont(mono())
@@ -316,6 +323,7 @@ class ErrorLogDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD)
         lay.setSpacing(theme.GAP)
+        lay.addWidget(heading("Error log"))
         row = QHBoxLayout()
         self.hide_ticks: Dict[str, QCheckBox] = {}
         for key, label in (("paths", "Hide file paths"), ("user", "Hide user and computer names"),
@@ -340,12 +348,21 @@ class ErrorLogDialog(QDialog):
         self.box.setMinimumSize(820, 460)
         lay.addWidget(self.box, 1)
         bar = QHBoxLayout()
-        for text, slot in (("Export...", self.export), ("Copy", self.copy), ("Open log folder", self.open_folder),
-                           ("Clear log", self.clear), ("Close", self.close)):
+        self.buttons: Dict[str, QPushButton] = {}
+        for text, slot, tip in (("Copy", self.copy, "Copy the log as shown, to paste into a support request."),
+                                ("Export...", self.export, "Save the log as shown to a text file."),
+                                ("Open log folder", self.open_folder, "Open the folder the error log is kept in."),
+                                ("Clear log...", self.clear, "Delete every entry in the error log."),
+                                ("Close", self.close, "")):
             b = QPushButton(text)
             b.clicked.connect(slot)
+            b.setToolTip(tip)
+            b.setAutoDefault(False)
             bar.addWidget(b)
-        bar.insertStretch(4, 1)
+            self.buttons[text] = b
+        self.buttons["Copy"].setProperty("role", "primary")        # (the main action: never Export's focus ring)
+        self.buttons["Copy"].setDefault(True)
+        bar.insertStretch(3, 1)
         lay.addLayout(bar)
         self.show_text()
 

@@ -20,10 +20,11 @@ GLYPHS: Dict[str, str] = {
     "trackmap": chr(0xE826),    # Map
     "settings": chr(0xE713),    # Setting
     "help": chr(0xE897),        # Help
-    "open": chr(0xE8E5),        # OpenFile
+    "open": chr(0xE8A7),        # OpenInNewWindow (OpenFile read poorly at 16 px beside the folder)
     "folder": chr(0xE838),      # FolderOpen
     "play": chr(0xE768),        # Play
-    "stop": chr(0xE73B),        # a solid square (Stop's own E71A is an outline, read as a tick box beside one)
+    "stop": chr(0xE71A),        # Stop (drawn as a small rounded square instead: icon(); both fonts' squares read
+    #                             as a tick box beside the 'Open outputs when finished' one)
     "ok": chr(0xE73E),          # CheckMark
     "warn": chr(0xE7BA),        # Warning
     "error": chr(0xEA39),       # ErrorBadge
@@ -52,6 +53,20 @@ GLYPHS: Dict[str, str] = {
 _cache: Dict[Tuple[str, str, int, float, int], QIcon] = {}
 
 
+def _stop(painter: QPainter, size: int, colour: QColor) -> None:
+    """Stop: a filled square a little over half the icon's size, with rounded corners (a media player's stop, never
+    a tick box)."""
+    side = round(size * 0.58)
+    off = (size - side) / 2
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(colour)
+    painter.drawRoundedRect(QRectF(off, off, side, side), 2, 2)
+
+
+DRAWN = {"stop": _stop}             # icons drawn as shapes rather than taken from the icon font
+
+
 @functools.lru_cache(maxsize=1)
 def family() -> str:
     """The icon font installed ('' when none is), looked up once: listing every font takes ~12 ms."""
@@ -63,6 +78,8 @@ def icon(name: str, colour: str, size: int = 16, gap: int = 0) -> QIcon:
     """The named icon in a colour, `size` device-independent pixels square with `gap` pixels of space to its right
     (room before a button's text), or an empty icon when there is no icon font or no such name."""
     glyph, fam = GLYPHS.get(name, ""), family()
+    if name in DRAWN:
+        fam = fam or "-"                             # (drawn shapes need no icon font)
     if not glyph or not fam:
         return QIcon()
     screen = QGuiApplication.primaryScreen()
@@ -75,11 +92,14 @@ def icon(name: str, colour: str, size: int = 16, gap: int = 0) -> QIcon:
     px.fill(Qt.GlobalColor.transparent)
     painter = QPainter(px)
     painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-    font = QFont(fam)
-    font.setPixelSize(size)
-    painter.setFont(font)
-    painter.setPen(QColor(colour))
-    painter.drawText(QRectF(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, glyph)
+    if name in DRAWN:
+        DRAWN[name](painter, size, QColor(colour))
+    else:
+        font = QFont(fam)
+        font.setPixelSize(size)
+        painter.setFont(font)
+        painter.setPen(QColor(colour))
+        painter.drawText(QRectF(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, glyph)
     painter.end()
     result = QIcon(px)
     _cache[key] = result

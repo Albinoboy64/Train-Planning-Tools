@@ -10,10 +10,12 @@ from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Sequence, Tupl
 
 from PySide6.QtCore import QEvent, QSortFilterProxyModel, QStringListModel, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPalette, QStandardItem, QStandardItemModel, QTextCharFormat
-from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QCheckBox, QColorDialog, QComboBox, QCompleter,
-                               QFileDialog, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
-                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QBoxLayout, QCheckBox, QColorDialog, QComboBox,
+                               QCompleter, QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QGroupBox,
+                               QHBoxLayout, QHeaderView, QLabel, QLayout, QLineEdit, QMessageBox, QPlainTextEdit,
+                               QProgressBar, QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate,
+                               QStyleOptionComboBox, QStylePainter, QTableView, QTableWidget, QTableWidgetItem,
+                               QToolButton, QVBoxLayout, QWidget)
 
 from rstools.naming import first_lower  # noqa: F401 - a label inside a sentence (other pages import it from here)
 from tpt_qt import theme
@@ -95,25 +97,29 @@ FILE_BOX_MIN = 200                  # px: a file box is never squeezed narrower 
 
 class FileBox(QWidget):
     """A file box: a text box that offers the recent files of its kind as one types (by name, or by full path), or
-    all of them on a click in the empty box or the Down key; a Browse... button that starts in the folder of the
-    file shown; and files dropped on it replace what it holds (dropped elsewhere, the page routes them). A path
-    pasted with quotes round it (Windows' Copy as path) loses them. `choose()` returns the path(s) Browse picks
-    ('' or [] when cancelled)."""
+    all of them on a click in the empty box or the Down key; a Browse... button (Add... where it holds several files)
+    that starts in the folder of the file shown; the field's own clear button; and files dropped on it replace what
+    it holds (dropped elsewhere, the page routes them). A path pasted with quotes round it (Windows' Copy as path)
+    loses them. `choose()` returns the path(s) Browse picks ('' or [] when cancelled). Enter in the box sends
+    `submitted` (a page runs its task with it: enter_runs)."""
 
     changed = Signal(str)
     dropped = Signal(list)
+    submitted = Signal()
 
     def __init__(self, label: str, recent: Callable[[], List[str]], choose: Callable[[QWidget], object],
-                 parent: Optional[QWidget] = None, multi: bool = False) -> None:
+                 parent: Optional[QWidget] = None, multi: bool = False, clearable: bool = True) -> None:
         super().__init__(parent)
         self.recent, self.choose, self.multi = recent, choose, multi
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.edit = QLineEdit(self)
-        self.edit.setPlaceholderText("Drop files here" if multi else "Drop a file here")
         self.edit.setMinimumWidth(FILE_BOX_MIN)         # (a narrow page puts its cards one under the other)
         self.edit.textChanged.connect(self.changed)
+        self.edit.setClearButtonEnabled(clearable)      # (one way to empty a box, on every page)
+        self.edit.returnPressed.connect(self.submitted)
         self.browse = QPushButton("Browse...", self)
+        self.set_multi(multi)
         self.set_label(label)
         self.browse.clicked.connect(self._browse)
         lay.addWidget(self.edit, 1)
@@ -129,11 +135,23 @@ class FileBox(QWidget):
         self._checking = False            # a helper thread is looking at the network files listed
         self._q: Optional["SignalQueue"] = None     # its queue (made the first time one is needed)
 
-    def set_label(self, label: str) -> None:
+    def set_label(self, label: str, multi: Optional[bool] = None) -> None:
         """The box's name for a screen reader, and its Browse button's (Browse for original CWN): changed with the
-        label shown beside it when a task changes."""
-        self.edit.setAccessibleName(label.rstrip(":"))
-        self.browse.setAccessibleName(f"Browse for {first_lower(label.rstrip(':'))}")
+        label shown beside it when a task changes (and whether it holds several files, when `multi` is given)."""
+        if multi is not None:
+            self.set_multi(multi)
+        name = plain_label(label)
+        self.edit.setAccessibleName(name)
+        self.browse.setAccessibleName(f"Browse for {first_lower(name)}")
+        for b in self.edit.findChildren(QToolButton):   # (the field's clear button)
+            b.setAccessibleName(f"Clear {first_lower(name)}")
+
+    def set_multi(self, multi: bool) -> None:
+        """A box for several files says so ('Drop files here', Add...); a box for one, 'Drop a file here', Browse...
+        (a plural label over a singular box read as a mistake)."""
+        self.multi = multi
+        self.edit.setPlaceholderText("Drop files here" if multi else "Drop a file here")
+        self.browse.setText("Add..." if multi else "Browse...")
 
     def eventFilter(self, obj, event) -> bool:    # noqa: N802
         if obj is self.edit:
@@ -340,6 +358,8 @@ class CheckGrid(QTableWidget):
             head = self.horizontalHeaderItem(i)
             if head is not None:
                 head.setToolTip(column[2])
+                if i == 0:                                              # (over the left-aligned names)
+                    head.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.verticalHeader().hide()
         corner = self.findChild(QWidget, "qt_tableview_cornerbutton")     # Qt's own (unused: no row headings)
         if corner is not None:
@@ -462,7 +482,8 @@ class ColourPicker(QWidget):
 
 
 class TaskBox(QComboBox):
-    """The task list, its tasks in groups (a group's heading cannot be chosen)."""
+    """The task list, its tasks in groups (a group's heading cannot be chosen). A task is indented under its heading
+    in the list only: the closed box shows it from its left edge."""
 
     def __init__(self, groups, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -483,6 +504,19 @@ class TaskBox(QComboBox):
 
     def mode(self) -> str:
         return self.currentData(Qt.ItemDataRole.UserRole) or ""
+
+    def shown_text(self) -> str:
+        """The words the closed box shows (the task, without its indent in the list)."""
+        return self.currentText().strip()
+
+    def paintEvent(self, _event) -> None:    # noqa: N802 (Qt's name)
+        painter = QStylePainter(self)
+        opt = QStyleOptionComboBox()
+        self.initStyleOption(opt)
+        opt.currentText = self.shown_text()
+        painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, opt)
+        painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, opt)
+        painter.end()
 
     def show_mode(self, mode: str) -> None:
         i = self.findData(mode, Qt.ItemDataRole.UserRole)
@@ -677,9 +711,38 @@ class LoadingBar(QWidget):
         self.hide()
 
 
+Action = Tuple[str, Callable[[], object]]         # a next-step button: its words and what it does
+RESULT_STATES = ("ok", "warn", "error")
+
+
+def finish_title(task: str) -> str:
+    """The title of a run's result and its notification: '<task name> finished' (the same on every page)."""
+    return f"{task.strip()} finished"
+
+
+def open_actions(paths: Sequence[str], window=None) -> List[Action]:
+    """Open and Open folder for a run's outputs (the first one's folder), for ResultBar.say's `actions`. Opened as
+    Recent outputs opens them (the main window's open_outputs when `window` is given, else Windows' own)."""
+    paths = [p for p in paths if p]
+    if not paths:
+        return []
+
+    def go(targets: List[str]) -> None:
+        if window is not None and hasattr(window, "open_outputs"):
+            window.open_outputs(targets, force=True, remember=False)
+            return
+        from tpt_qt.winhost import open_path
+        for t in targets[:6]:
+            open_path(t)
+    folder = os.path.dirname(paths[0]) if os.path.splitext(paths[0])[1] else paths[0]
+    acts: List[Action] = [("Open", lambda: go(paths))] if os.path.splitext(paths[0])[1] else []
+    return acts + [("Open folder", lambda: go([folder]))]
+
+
 class ResultBar(QFrame):
-    """What a run made, said on the page (in place of a message box): green when it finished, amber with warnings.
-    Closed with its button, or by the next run."""
+    """What a run made, said on the page (in place of a message box): green when it finished, amber with warnings,
+    red when it failed. Next-step buttons (Open, Open folder, Browse train by train in Live View...) go under the
+    words. Closed with its button, or by the next run."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -691,32 +754,70 @@ class ResultBar(QFrame):
         self.mark = QLabel(self)
         self.mark.setFixedSize(18, 18)
         self.mark.setAccessibleName("Result mark")
+        body = QVBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(theme.GAP)
         self.text = QLabel(self)
         self.text.setWordWrap(True)
         self.text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.text.setAccessibleName("Result")
+        self.actions_row = QWidget(self)
+        self._actions = QHBoxLayout(self.actions_row)
+        self._actions.setContentsMargins(0, 0, 0, 0)
+        self._actions.setSpacing(theme.GAP)
+        self._actions.addStretch(1)
+        self.actions_row.hide()
+        self.buttons: List[QPushButton] = []
+        body.addWidget(self.text)
+        body.addWidget(self.actions_row)
         close = QPushButton("Close", self)
         close.setProperty("role", "quiet")
         close.setAccessibleName("Close the result")
         close.clicked.connect(self.hide)
         lay.addWidget(self.mark, 0, Qt.AlignmentFlag.AlignTop)
-        lay.addWidget(self.text, 1)
+        lay.addLayout(body, 1)
         lay.addWidget(close, 0, Qt.AlignmentFlag.AlignTop)
+        self.state = ""
         self.hide()
 
-    def say(self, summary: str, details: str = "", warn: bool = False) -> None:
+    def say(self, summary: str, details: str = "", warn: bool = False, *, state: str = "",
+            actions: Sequence[Action] = ()) -> None:
+        """Show what a run made: `state` 'ok', 'warn' or 'error' (else 'warn' with `warn`, 'ok' without), and the
+        next-step buttons `actions` ((words, what it does) each)."""
         from html import escape
 
         from tpt_qt import icons
-        self.setProperty("state", "warn" if warn else "ok")
+        state = state if state in RESULT_STATES else ("warn" if warn else "ok")
+        self.state = state
+        self.setProperty("state", state)
         self.style().unpolish(self)
         self.style().polish(self)
         colours = theme.colours(theme.current_setting())
-        self.mark.setPixmap(icons.icon("warn" if warn else "ok", colours["warn" if warn else "ok"], 18).pixmap(18, 18))
+        self.mark.setPixmap(icons.icon(state, colours[state], 18).pixmap(18, 18))
+        self.mark.setAccessibleName({"ok": "Finished", "warn": "Finished with warnings", "error": "Failed"}[state])
         body = escape(details).replace("\n", "<br>")
         self.text.setText(f"<b>{escape(summary)}</b>" + (f"<br>{body}" if body else ""))
-        self.setAccessibleDescription(f"{summary} {details}")
+        self.setAccessibleDescription(f"{summary} {details}".strip())
+        self.set_actions(actions)
         self.show()
+
+    def fail(self, summary: str, details: str = "", actions: Sequence[Action] = ()) -> None:
+        """A run that failed, said on the page in red (in place of a message box)."""
+        self.say(summary, details, state="error", actions=actions)
+
+    def set_actions(self, actions: Sequence[Action]) -> None:
+        for b in self.buttons:
+            self._actions.removeWidget(b)
+            b.deleteLater()
+        self.buttons = []
+        for i, (text, do) in enumerate(actions):
+            b = QPushButton(text, self.actions_row)
+            b.setAccessibleName(text)
+            b.setAutoDefault(False)
+            b.clicked.connect(lambda _c=False, d=do: d())
+            self._actions.insertWidget(i, b)
+            self.buttons.append(b)
+        self.actions_row.setVisible(bool(self.buttons))
 
 
 class StatusLine(QLabel):
@@ -795,7 +896,7 @@ class ActionBar(QFrame):
         self.details_button = QPushButton("Details", self)
         self.details_button.setCheckable(True)
         self.details_button.setAccessibleName("Show the run's details")
-        self.details_button.setToolTip("Show or hide what each run did")
+        self.details_button.setToolTip("Show or hide what each run did.")
         self.details_button.toggled.connect(self.details.setVisible)
         if log is not None:
             run_bar.add(self.details_button)
@@ -817,9 +918,14 @@ class ActionBar(QFrame):
         self.details_button.setChecked(on)
 
 
+SUBTITLE_MOST = 760                 # px: a page's subtitle wraps at this width, never across the whole page
+TASK_MOST = 520                     # px: the task list's widest
+
+
 def page_header(title: str, subtitle: str, task: Optional[QWidget] = None, parent: Optional[QWidget] = None
                 ) -> QWidget:
-    """A tool page's header: its name, one line on what it is for, and its task list (when it has tasks)."""
+    """A tool page's header: its name, one line on what it is for, and its task list (when it has tasks; Alt+T
+    goes to it)."""
     head = QWidget(parent)
     head.setObjectName("pageHeader")
     lay = QVBoxLayout(head)
@@ -830,46 +936,524 @@ def page_header(title: str, subtitle: str, task: Optional[QWidget] = None, paren
     name.setFont(theme.title_font(name.font()))
     name.setAccessibleName(title)
     lay.addWidget(name)
-    about = QLabel(subtitle, head)
+    about = CappedLabel(subtitle, head)
     about.setProperty("role", "subtitle")
     about.setWordWrap(True)
+    about.setMaximumWidth(SUBTITLE_MOST)
     about.setAccessibleName(subtitle)
     lay.addWidget(about)
     if task is not None:
         row = QHBoxLayout()
         row.setContentsMargins(0, theme.GAP, 0, 0)
-        label = QLabel("Task", head)
+        label = QLabel(form_label_text("&Task"), head)
+        label.setAccessibleName("Task")
         label.setBuddy(task)
         row.addWidget(label)
         row.addWidget(task, 1)
         row.addStretch(0)
-        task.setMaximumWidth(520)
+        task.setMaximumWidth(TASK_MOST)
         lay.addLayout(row)
     return head
 
 
-def card(title: str) -> QGroupBox:
-    """One of a page's cards (styled by tpt_qt.theme), named for screen readers by its title."""
+def card_layout(layout: QLayout) -> QLayout:
+    """A card's layout with the look's spacing: CARD_PAD in from the card's edges (the card's own edge band is
+    tpt_qt.theme.CARD_EDGE of it) and GAP between rows."""
+    side = theme.CARD_PAD - theme.CARD_EDGE
+    layout.setContentsMargins(side, theme.GAP - 2, side, side)
+    layout.setSpacing(theme.GAP)
+    if isinstance(layout, QGridLayout):
+        layout.setHorizontalSpacing(theme.GAP + 4)
+    return layout
+
+
+def card(title: str, layout: str = "") -> QGroupBox:
+    """One of a page's cards (styled by tpt_qt.theme), named for screen readers by its title. `layout` 'v', 'h' or
+    'grid' gives it that layout with the look's spacing (card_layout), kept as `card.lay`; '' leaves it to the page."""
     box = QGroupBox(title)
     box.setAccessibleName(title)
+    makers = {"v": QVBoxLayout, "h": QHBoxLayout, "grid": QGridLayout}
+    if layout in makers:
+        box.lay = card_layout(makers[layout](box))                                    # type: ignore[attr-defined]
     return box
 
 
-class Note(QLabel):
-    """A note whose name for screen readers is always its text (changed as its text is)."""
+class CappedLabel(QLabel):
+    """A word-wrapped label with a maximum width that is tall enough for its lines: its layout asks its height for
+    the whole row, wider than it is drawn, and the last line was cut off."""
+
+    def heightForWidth(self, width: int) -> int:    # noqa: N802 (Qt's name)
+        return super().heightForWidth(min(width, self.maximumWidth()))
+
+
+class Note(CappedLabel):
+    """A note whose name for screen readers is always its text (changed as its text is). An empty note takes no
+    room: it is hidden until it has something to say (a note the page hides or shows itself stays as the page set
+    it)."""
+
+    _auto_hidden = False
+    _own = False
+    _page_set = False                        # the page showed or hid it itself: left as the page set it
 
     def setText(self, text: str) -> None:    # noqa: N802 (Qt's name)
         super().setText(text)
         self.setAccessibleName(text or "Note")
+        if self._page_set:
+            return
+        if not text and not self.isHidden():
+            self._auto_hide(True)
+        elif text and self._auto_hidden:
+            self._auto_hide(False)
+
+    def _auto_hide(self, on: bool) -> None:
+        self._own = True
+        try:
+            self.setVisible(not on)
+        finally:
+            self._own = False
+        self._auto_hidden = on
+
+    def setVisible(self, visible: bool) -> None:    # noqa: N802 (Qt's name)
+        if not self._own:
+            self._auto_hidden = False
+            if visible != bool(self.text()):         # (hidden with words, or shown empty: the page's own choice from
+                self._page_set = True                # now on; a layout showing a note with words is not one)
+        super().setVisible(visible)
 
 
 def note(text: str = "", warn: bool = False) -> QLabel:
-    """A short note under a control, in the theme's muted colour (its warning colour with warn)."""
+    """A short note under a control, in the theme's muted colour (its warning colour with warn); hidden while it
+    is empty (Note)."""
     label = Note(text)
     label.setWordWrap(True)
     label.setAccessibleName(text or "Note")
     set_warn(label, warn)
+    if not text:
+        label._auto_hide(True)
     return label
+
+
+def subheading(text: str) -> QLabel:
+    """A heading inside a card ('Order of each train's day variants'): semibold, no colon (role 'subhead')."""
+    label = QLabel(text.rstrip(": "))
+    label.setProperty("role", "subhead")
+    label.setAccessibleName(label.text())
+    return label
+
+
+# ------------------------------------------------------------------------------------------------ form labels
+# The rule (UI overhaul): a label beside a box or choice ends with a colon ('Attune XML:'); headings, card titles,
+# sub-headings, buttons and tick boxes never do. An optional box says so in its label ('VPT (optional):'), never in
+# its placeholder, which says what to do ('Drop a file here'). Alt letters: S, A, R and H are the menus' and T the
+# task list's, so a page never uses them (RESERVED_LETTERS; mnemonic_clashes finds any clash).
+OPTIONAL = " (optional)"
+LABEL_MOST = 260                    # px: a form's label column is never wider; a longer label wraps
+RESERVED_LETTERS = {"S": "the Settings menu", "A": "the Saved settings menu", "R": "the Recent outputs menu",
+                    "H": "the Help menu", "T": "the task list"}
+
+
+def plain_label(text: str) -> str:
+    """A label as a screen reader names its box: no Alt-letter '&' and no colon ('&Original CWN:' -> 'Original
+    CWN')."""
+    return text.replace("&&", "\0").replace("&", "").replace("\0", "&").strip().rstrip(":").strip()
+
+
+def form_label_text(text: str, optional: bool = False) -> str:
+    """A form label as shown: one colon at its end, and '(optional)' before it for an optional box."""
+    words = text.strip().rstrip(":").rstrip()
+    if optional and not words.lower().endswith(OPTIONAL.strip()):
+        words += OPTIONAL
+    return words + ":"
+
+
+class FormLabel(QLabel):
+    """A form's label: its text kept to the label rule (form_label_text), and its form's label column made as wide
+    as the widest label on the page whenever its words or font change."""
+
+    def __init__(self, text: str, column: Optional["LabelColumn"] = None, optional: bool = False,
+                 parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.column, self.optional = column, optional
+        self.setText(text)
+
+    def setText(self, text: str) -> None:    # noqa: N802 (Qt's name)
+        super().setText(form_label_text(text, self.optional) if text else "")
+        if self.column is not None:
+            self.column.refit()
+
+    def changeEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange and self.column is not None:
+            self.column.refit()
+
+
+QWIDGETSIZE_MAX = (1 << 24) - 1    # Qt's 'no maximum' width
+
+
+class LabelColumn:
+    """The label column every form on a page shares: as wide as the widest label any of its forms holds (whichever
+    task shows it, so switching task never moves a box), never wider than `most` (a longer label wraps)."""
+
+    def __init__(self, most: int = LABEL_MOST) -> None:
+        self.most = most
+        self.grids: List[QGridLayout] = []
+        self.labels: List[QLabel] = []
+        self.width = 0
+
+    def add(self, grid: QGridLayout, label: Optional[QLabel] = None) -> None:
+        if grid not in self.grids:
+            self.grids.append(grid)
+        if label is not None and label not in self.labels:
+            self.labels.append(label)
+        self.refit()
+
+    def refit(self) -> None:
+        live = [lab for lab in self.labels if alive(lab)]
+        self.labels = live
+        wide = 0
+        for lab in live:
+            need = lab.fontMetrics().horizontalAdvance(plain_label(lab.text()) + ":") + 2
+            lab.setWordWrap(need > self.most)
+            wide = max(wide, min(need, self.most))
+        self.width = wide
+        for grid in self.grids:
+            grid.setColumnMinimumWidth(0, wide)
+
+
+class Form:
+    """A card's rows, label beside box: one grid (label, box, a trailing button), its label column shared with the
+    page's other forms (LabelColumn), so every box on the page starts on one line. Made on a card (QGroupBox or any
+    widget without a layout yet) or on a grid the page has (`grid`)."""
+
+    def __init__(self, holder: Optional[QWidget] = None, column: Optional[LabelColumn] = None,
+                 grid: Optional[QGridLayout] = None) -> None:
+        if grid is None:
+            grid = QGridLayout(holder) if holder is not None else QGridLayout()
+            card_layout(grid)
+        self.grid = grid
+        self.column = column if column is not None else LabelColumn()
+        grid.setColumnStretch(1, 1)
+        self.column.add(grid)
+        self.rows: Dict[str, Tuple[QLabel, QWidget, Optional[QWidget]]] = {}
+        self._next = grid.rowCount() if grid.count() else 0
+
+    def _row(self) -> int:
+        r = self._next
+        self._next += 1
+        return r
+
+    def add_row(self, label: str, field: QWidget, trailing: Optional[QWidget] = None, optional: bool = False,
+                key: str = "", tip: str = "") -> FormLabel:
+        """A row: the label (the colon and '(optional)' added), the box, and a button after it (kept at its own
+        width, on the left of its column). The box gets the label's name for screen readers when it has none;
+        Alt and the label's '&' letter go to the box. `key` names the row (else the label without its colon)."""
+        lab = FormLabel(label, self.column, optional)
+        name = plain_label(label)
+        if isinstance(field, FileBox):
+            lab.setBuddy(field.edit)
+            field.set_label(name)
+        else:
+            lab.setBuddy(field)
+            if not field.accessibleName():
+                field.setAccessibleName(name)
+        if tip:
+            lab.setToolTip(tip)
+            field.setToolTip(field.toolTip() or tip)
+        r = self._row()
+        self.grid.addWidget(lab, r, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        if field.maximumWidth() < QWIDGETSIZE_MAX:          # (a narrow box sits at the start of its column)
+            self.grid.addWidget(field, r, 1, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        else:
+            self.grid.addWidget(field, r, 1)
+        if trailing is not None:
+            trailing.setSizePolicy(QSizePolicy.Policy.Fixed, trailing.sizePolicy().verticalPolicy())
+            self.grid.addWidget(trailing, r, 2, Qt.AlignmentFlag.AlignLeft)
+        self.rows[key or name] = (lab, field, trailing)
+        self.column.add(self.grid, lab)
+        return lab
+
+    def add_full(self, widget: QWidget, under_label: bool = False) -> QWidget:
+        """A widget across the form (or, `under_label` False and a note, under the boxes only: add_note)."""
+        r = self._row()
+        self.grid.addWidget(widget, r, 0 if not under_label else 1, 1, 3 if not under_label else 2)
+        return widget
+
+    def add_note(self, text: str = "", warn: bool = False) -> QLabel:
+        """A note under the boxes (in line with them, not the labels); hidden while empty."""
+        label = note(text, warn)
+        r = self._row()
+        self.grid.addWidget(label, r, 1, 1, 2)
+        return label
+
+    def set_row_visible(self, key: str, on: bool) -> None:
+        for w in self.rows[key]:
+            if w is not None:
+                w.setVisible(on)
+
+    def label(self, key: str) -> QLabel:
+        return self.rows[key][0]
+
+
+# ------------------------------------------------------------------------------------------------ small helpers
+def open_settings_at(widget: QWidget, page: str) -> bool:
+    """Settings opened at `page` from anywhere in the window (the main window's open_settings); False when the
+    widget is not in it."""
+    up: Optional[QWidget] = widget
+    while up is not None:
+        for owner in (up, getattr(up, "window_", None)):
+            opener = getattr(owner, "open_settings", None)
+            if callable(opener) and not isinstance(owner, QDialog):
+                opener(page)
+                return True
+        up = up.parentWidget()
+    return False
+
+
+def settings_link(text: str, page: str, window=None, parent: Optional[QWidget] = None) -> QPushButton:
+    """A quiet button for words that name a Settings page ('Rule sets...', 'Add key...'): it opens Settings at
+    `page` (`window`: the main window, else the one the button is in)."""
+    button = QPushButton(text, parent)
+    button.setProperty("role", "quiet")
+    button.setAccessibleName(plain_label(text))
+    button.setToolTip(f"Open Settings > {page}.")
+    button.setAutoDefault(False)
+
+    def go() -> None:
+        if window is not None and hasattr(window, "open_settings"):
+            window.open_settings(page)
+        else:
+            open_settings_at(button, page)
+    button.clicked.connect(go)
+    button.settings_page = page                                                         # type: ignore[attr-defined]
+    return button
+
+
+def set_enabled(widget: QWidget, on: bool, why: str = "") -> None:
+    """Grey a control, saying why in its tooltip (and to a screen reader); usable again, its own tooltip is back."""
+    if widget.property("tpt_tip") is None:
+        widget.setProperty("tpt_tip", widget.toolTip())
+    widget.setEnabled(on)
+    own = str(widget.property("tpt_tip") or "")
+    widget.setToolTip(own if on or not why else why)
+    widget.setAccessibleDescription("" if on else why)
+
+
+def search_box(placeholder: str, name: str, parent: Optional[QWidget] = None) -> QLineEdit:
+    """A search box: the search icon at its start, its clear button at the end, wide enough to read."""
+    from tpt_qt import icons
+    box = QLineEdit(parent)
+    box.setPlaceholderText(placeholder)
+    box.setAccessibleName(name)
+    box.setClearButtonEnabled(True)
+    box.setMinimumWidth(260)
+    box.setMaximumWidth(400)
+    ink = theme.colours(theme.current_setting()).get("muted", "#606060")
+    box.addAction(icons.icon("search", ink, 14), QLineEdit.ActionPosition.LeadingPosition)
+    for b in box.findChildren(QToolButton):          # (the icon and the clear button are buttons inside the box)
+        act = b.defaultAction()
+        clear = act is not None and act.objectName() == "_q_qlineeditclearaction"
+        b.setAccessibleName("Clear the search" if clear else name)
+    return box
+
+
+def dialog_layout(dialog: QDialog) -> QVBoxLayout:
+    """A dialog's layout with the look's margins (PAGE_PAD) and spacing (GAP)."""
+    lay = QVBoxLayout(dialog)
+    lay.setContentsMargins(theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD)
+    lay.setSpacing(theme.GAP)
+    return lay
+
+
+def dialog_buttons(dialog: QDialog, ok: str = "OK", cancel: str = "Cancel",
+                   on_ok: Optional[Callable[[], object]] = None) -> QDialogButtonBox:
+    """A dialog's buttons as Windows orders them: the main one (`ok`, the dialog's one primary button, pressed by
+    Enter) then Cancel ('' leaves it out). `on_ok` in place of accept()."""
+    box = QDialogButtonBox()
+    main = box.addButton(ok, QDialogButtonBox.ButtonRole.AcceptRole)
+    main.setProperty("role", "primary")
+    main.setDefault(True)
+    main.clicked.connect(on_ok if on_ok is not None else dialog.accept)
+    if cancel:
+        other = box.addButton(cancel, QDialogButtonBox.ButtonRole.RejectRole)
+        other.clicked.connect(dialog.reject)
+    box.main = main                                                                    # type: ignore[attr-defined]
+    return box
+
+
+def enter_runs(run: Callable[[], object], *boxes: QWidget) -> None:
+    """Enter in these boxes (file boxes, name boxes, an editable list's text) runs the page's task, as F5 does;
+    Enter that picks a recent file from a box's list only picks it."""
+    for box in boxes:
+        if isinstance(box, FileBox):
+            box.submitted.connect(lambda: run())
+            continue
+        edit = box.lineEdit() if isinstance(box, QComboBox) else box
+        if isinstance(edit, QLineEdit):
+            edit.returnPressed.connect(lambda: run())
+
+
+def mnemonics(root: QWidget) -> Dict[str, List[str]]:
+    """The Alt letters set on the labels and buttons inside `root` (letter -> their words), for finding clashes."""
+    import re
+    found: Dict[str, List[str]] = {}
+    for w in root.findChildren(QWidget):
+        if isinstance(w, (QLabel, QAbstractButton)):
+            m = re.search(r"&([^&\s])", w.text().replace("&&", ""))
+            if m:
+                found.setdefault(m.group(1).upper(), []).append(plain_label(w.text()))
+    return found
+
+
+def mnemonic_clashes(root: QWidget, reserved: Optional[Dict[str, str]] = None) -> List[str]:
+    """Alt letters used twice inside `root`, or used for a reserved one (the menus' and the task list's)."""
+    out = []
+    for letter, words in mnemonics(root).items():
+        taken = [w for w in words if w != "Task"]
+        if len(words) > 1:
+            out.append(f"Alt+{letter}: {', '.join(words)}")
+        elif taken and letter in (RESERVED_LETTERS if reserved is None else reserved):
+            out.append(f"Alt+{letter}: {taken[0]} (kept for {(reserved or RESERVED_LETTERS)[letter]})")
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ tables
+NUMBER_LIKE = r"^\s*[-+]?[\d,]*\.?\d+\s*$"
+
+
+class _RightAligned(QStyledItemDelegate):
+    """A number column's cells on the right, so the digits line up."""
+
+    def initStyleOption(self, option, index) -> None:    # noqa: N802 (Qt's name)
+        super().initStyleOption(option, index)
+        option.displayAlignment = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+
+
+def number_columns(view: QTableView, rows: int = 200) -> List[int]:
+    """The columns whose filled cells (of the first `rows`) are all numbers."""
+    import re
+    model = view.model()
+    if model is None:
+        return []
+    out = []
+    for c in range(model.columnCount()):
+        seen = [str(model.index(r, c).data() or "") for r in range(min(rows, model.rowCount()))]
+        filled = [v for v in seen if v.strip()]
+        if filled and all(re.match(NUMBER_LIKE, v) for v in filled):
+            out.append(c)
+    return out
+
+
+def fit_table(view: QTableView, numbers: Optional[Sequence[int]] = None, least: Sequence[int] = (),
+              most: int = 320, stretch_last: bool = True) -> None:
+    """A table's columns fitted to what they hold: headings on the left like the cells under them, never cut short;
+    each column as wide as its widest text and 12 px (Qt measures a little short), within `least` (per column) and
+    `most`; number columns (`numbers`, else those whose cells are all numbers) on the right. The last column takes
+    the space left (`stretch_last`)."""
+    header = view.horizontalHeader()
+    header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+    model = view.model()
+    if model is None:
+        return
+    nums = list(number_columns(view) if numbers is None else numbers)
+    view.resizeColumnsToContents()
+    for i in range(model.columnCount()):
+        if i in nums:
+            if not isinstance(view.itemDelegateForColumn(i), _RightAligned):
+                view.setItemDelegateForColumn(i, _RightAligned(view))
+            model.setHeaderData(i, Qt.Orientation.Horizontal,
+                                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                                Qt.ItemDataRole.TextAlignmentRole)
+        head = header.sectionSizeFromContents(i).width() + 12
+        low = least[i] if i < len(least) else 60
+        view.setColumnWidth(i, min(max(view.columnWidth(i) + 12, head, low), max(most, head)))
+    header.setStretchLastSection(stretch_last)
+
+
+# ------------------------------------------------------------------------------------------------ output and days
+class OutputCard(QGroupBox):
+    """The Output card every tool shows the same way: Save to folder (a file box with the recent folders), the
+    output's name (its hint, the name made when it is left blank, in the box) and, when the task offers more than
+    one, Save as. `folder`, `name` and `formats` are the boxes; `note` a note under them."""
+
+    def __init__(self, title: str = "Output", recent: Callable[[], List[str]] = lambda: [],
+                 formats: Sequence[Tuple[str, str]] = (), column: Optional[LabelColumn] = None,
+                 folder_hint: str = "Downloads", parent: Optional[QWidget] = None) -> None:
+        super().__init__(title, parent)
+        self.setAccessibleName(title)
+        self.form = Form(self, column)
+        self.folder = FileBox("Save to folder", recent, open_folder("Choose the output folder"))
+        self.folder.edit.setPlaceholderText(folder_hint)
+        self.form.add_row("Save to folder", self.folder, key="folder")
+        self.name = QLineEdit()
+        self.name.setAccessibleName("Output name")
+        self.form.add_row("Output name", self.name, optional=True, key="name")
+        self.formats: Optional[Pills] = None
+        if formats:
+            self.formats = Pills(formats, exclusive=True, label="Save as")
+            self.form.add_row("Save as", self.formats, key="formats")
+        self.note = self.form.add_note()
+
+    def set_hint(self, hint: str) -> None:
+        """The name made when the box is left blank, with its parts in square brackets."""
+        self.name.setPlaceholderText(hint)
+        self.name.setToolTip(f"Left blank, the output is named {hint}." if hint else "")
+
+    def folder_text(self) -> str:
+        return self.folder.text()
+
+    def name_text(self) -> str:
+        return self.name.text().strip()
+
+
+class DayPicker(QWidget):
+    """The days of the week as pills, with All, Weekdays, Weekend and None to pick them quickly, and a note under
+    them (hidden while empty). Days are '0' (Monday) to '6'. `toggled` is sent whenever the days chosen change."""
+
+    toggled = Signal()
+
+    def __init__(self, label: str = "Day", quick: bool = True, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        from rstools.days import DAY_LABELS
+        from rstools.run_texts import DAY_PICKS
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
+        self.days = Pills([(str(i), d) for i, d in enumerate(DAY_LABELS)], label=label)
+        self.days.toggled.connect(self.toggled)
+        lay.addWidget(self.days)
+        self.picks: List[QPushButton] = []
+        if quick:
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(2)
+            for text, test in DAY_PICKS:
+                pick = QPushButton(text, self)
+                pick.setProperty("role", "quiet")
+                pick.setAccessibleName(f"Days: {text}")
+                pick.setAutoDefault(False)
+                pick.clicked.connect(lambda _c=False, t=test: self.pick(t))
+                self.picks.append(pick)
+                row.addWidget(pick)
+            row.addStretch(1)
+            lay.addLayout(row)
+        self.note = note()
+        lay.addWidget(self.note)
+
+    def pick(self, test: Callable[[int], bool]) -> None:
+        """Choose the usable days `test` passes (All, Weekdays...)."""
+        for k, b in self.days.buttons.items():
+            if b.isEnabled():
+                b.setChecked(test(int(k)))
+        self.toggled.emit()
+
+    def chosen(self) -> List[str]:
+        return self.days.chosen()
+
+    def set_chosen(self, keys) -> None:
+        self.days.set_chosen([str(k) for k in keys])
+
+    def set_enabled_keys(self, keys) -> None:
+        self.days.set_enabled_keys([str(k) for k in keys])
 
 
 def set_warn(label: QLabel, warn: bool) -> None:
@@ -882,7 +1466,7 @@ def set_warn(label: QLabel, warn: bool) -> None:
 def open_when_done_tick(window) -> QCheckBox:
     """'Open outputs when finished' for a page's action bar, the same setting as Settings' tick (open_when_done)."""
     tick = QCheckBox("Open outputs when finished")
-    tick.setToolTip("Open the output as soon as a run finishes")
+    tick.setToolTip("Open the output as soon as a run finishes.")
     tick.setChecked(bool(window.opts.open_when_done))
     tick.toggled.connect(lambda on: window.set_option("open_when_done", bool(on)))
     changed = getattr(window, "option_changed", None)

@@ -21,11 +21,14 @@ TEXT_SIZES = {key: scale for key, (_label, scale) in palette.TEXT_SIZES.items()}
 SCHEMES = {"light": Qt.ColorScheme.Light, "dark": Qt.ColorScheme.Dark, "system": Qt.ColorScheme.Unknown,
            "contrast": Qt.ColorScheme.Unknown}
 
-# spacing (px): the gap inside a card and between controls, between cards, around the page
+# spacing (px): the gap inside a card and between controls, between cards, around the page; a card's own edge
+# band (its layout adds the rest of CARD_PAD: widgets.card_layout)
 GAP, CARD_PAD, CARD_GAP, PAGE_PAD = 8, 14, 12, 18
+CARD_EDGE = 6
 RADIUS, CONTROL_RADIUS, PILL_RADIUS = 8, 4, 13
 NAV_WIDTH, NAV_NARROW = 196, 52
 TITLE_SCALE, SECTION_SCALE = 1.75, 1.08           # page title and card heading, against the body text
+MIN_WINDOW = (880, 560)                           # the main window is never smaller (every page fits it)
 
 
 @functools.lru_cache(maxsize=1)
@@ -210,6 +213,7 @@ def stylesheet(c: Dict[str, str]) -> str:
         if isinstance(app, QApplication):             # (a stylesheet cannot name the disabled colours' group)
             c["disabled"] = app.palette().color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText).name()
     edge = c["border"] if contrast else c["card_edge"]
+    head_pt, band = _card_title()
     nav_sel = c["accent"] if contrast else c["hover"]
     nav_sel_fg = c["accent_fg"] if contrast else c["fg"]
     pill_on = c.get("select", c["accent"])
@@ -224,12 +228,12 @@ QStatusBar::item {{ border: none; }}
 
 QGroupBox {{
     font-weight: 600; background: {c["card"]}; border: 1px solid {edge}; border-radius: {RADIUS}px;
-    margin-top: 0px; padding: 24px 6px 4px 6px; }}
+    margin-top: 0px; padding: {band}px {CARD_EDGE}px 4px {CARD_EDGE}px; }}
 QGroupBox#mapControls {{ padding-top: 6px; }}
 QFrame#mapFrame {{ border: 1px solid {edge}; background: {c["card"]}; }}
 QGroupBox::title {{
-    subcontrol-origin: padding; subcontrol-position: top left; left: 15px; top: 11px;
-    padding: 0; color: {c["fg"]}; font-weight: 600; }}
+    subcontrol-origin: padding; subcontrol-position: top left; left: {CARD_PAD + 1}px; top: 11px;
+    padding: 0; color: {c["fg"]}; font-weight: 600;{head_pt} }}
 
 QWidget#nav {{ background: {c["bg"]}; }}
 QToolButton[role="nav"] {{
@@ -243,6 +247,14 @@ QLabel#appName {{ color: {c["fg"]}; font-weight: 600; }}
 QLabel[role="title"] {{ color: {c["fg"]}; }}
 QLabel[role="subtitle"], QLabel[role="note"] {{ color: {c["muted"]}; }}
 QLabel[role="warn"] {{ color: {c["warn"]}; }}
+QLabel[role="subhead"] {{ color: {c["fg"]}; font-weight: 600; }}
+
+QListWidget#settingsNav {{ background: {c["bg"]}; border: none; outline: none; }}
+QListWidget#settingsNav::item {{ border: none; border-radius: 6px; padding: 7px 10px; color: {c["fg"]}; }}
+QListWidget#settingsNav::item:hover {{ background: {c["hover"]}; }}
+QListWidget#settingsNav::item:selected {{ background: {nav_sel}; color: {nav_sel_fg};
+    border-left: 3px solid {c["accent"]}; padding-left: 7px; }}
+QScrollArea#settingsScroll, QWidget#settingsBody {{ background: {c["bg"]}; }}
 
 QPushButton:checked {{
     background: {pill_on}; color: {pill_on_fg}; border: 1px solid {c["accent"]}; border-radius: {CONTROL_RADIUS}px;
@@ -261,6 +273,8 @@ QPushButton[role="pill"] {{
 QPushButton[role="pill"]:hover {{ background: {c["control_hover"]}; }}
 QPushButton[role="pill"]:checked {{ background: {pill_on}; color: {pill_on_fg}; border: 1px solid {c["accent"]}; }}
 QPushButton[role="pill"]:disabled {{ color: {c["disabled"]}; border-color: {c["control_edge"]}; }}
+QPushButton[role="pill"]:checked:disabled {{ background: {c["control"]}; color: {c["disabled"]};
+    border: 1px dashed {c["disabled"]}; }}
 
 QPushButton[role="quiet"] {{
     background: transparent; border: 1px solid transparent; border-radius: {CONTROL_RADIUS}px;
@@ -277,6 +291,17 @@ QFrame#resultBar[state="error"] {{ background: {c["d_removed"]}; border-color: {
 QFrame#resultBar QPushButton[role="quiet"] {{ color: {c["fg"]}; }}
 QFrame#banner {{ background: {c["d_changed"]}; border: 1px solid {c["warn"]}; border-radius: 6px; }}
 """ + (_CONTRAST_EDGES.format(disabled=c["disabled"]) if contrast else "")
+
+
+def _card_title() -> "tuple[str, int]":
+    """The cards' titles at SECTION_SCALE of the app's text (its size in the stylesheet, '' before there is an app),
+    and the band above a card's first row that holds the title."""
+    app = QApplication.instance()
+    if not isinstance(app, QApplication):
+        return "", 24
+    from PySide6.QtGui import QFontMetrics
+    font = section_font(app.font())
+    return f" font-size: {font.pointSizeF():.1f}pt;", max(24, 11 + QFontMetrics(font).height() + 2)
 
 
 # high contrast only: every box, button and list gets an edge in the text colour (Qt's own style draws them nearly
@@ -298,6 +323,18 @@ QPushButton:hover {{ background: palette(highlight); color: palette(highlighted-
 QPushButton:focus {{ border: 2px solid palette(highlight); }}
 QPushButton:checked {{ background: palette(highlight); color: palette(highlighted-text); }}
 QPushButton:disabled {{ color: {disabled}; border-color: {disabled}; background: palette(button); }}
+QPushButton[role="primary"] {{
+    background: palette(highlight); color: palette(highlighted-text); border: 2px solid palette(button-text);
+    font-weight: 600; }}
+QPushButton[role="primary"]:disabled {{ background: palette(button); color: {disabled}; border: 1px solid {disabled}; }}
+QPushButton[role="quiet"] {{
+    background: transparent; color: palette(link); border: 1px solid transparent; text-decoration: underline;
+    padding: 3px 8px; }}
+QPushButton[role="quiet"]:hover {{ background: palette(highlight); color: palette(highlighted-text); }}
+QPushButton[role="quiet"]:focus {{ border: 2px solid palette(highlight); }}
+QPushButton[role="quiet"]:disabled {{ color: {disabled}; text-decoration: none; }}
+QPushButton[role="pill"]:checked:disabled {{ background: palette(button); color: {disabled};
+    border: 1px dashed {disabled}; }}
 QListWidget::item:selected, QTreeView::item:selected, QTableView::item:selected {{
     background: palette(highlight); color: palette(highlighted-text); }}
 """

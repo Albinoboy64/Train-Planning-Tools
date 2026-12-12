@@ -7,8 +7,9 @@ from __future__ import annotations
 import threading
 from typing import Callable, List, Optional
 
-from PySide6.QtWidgets import (QDialog, QHBoxLayout, QHeaderView, QLabel, QPushButton, QTableWidget,
-                               QTableWidgetItem, QTextBrowser, QVBoxLayout)
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem,
+                               QTextBrowser, QVBoxLayout)
 
 from rstools import dataupdates
 from tpt_qt import APP_TITLE, theme, workers
@@ -42,10 +43,10 @@ class DataWindow(QDialog):
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
-        self.changes_head = QLabel("What changed")
+        self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        from tpt_qt.widgets import subheading
+        self.changes_head = subheading("What changed")
         self.changes_head.setAccessibleName("What changed heading")
         self.changes = QTextBrowser()
         self.changes.setAccessibleName("What changed")
@@ -56,9 +57,13 @@ class DataWindow(QDialog):
         self.update_button = QPushButton("Update")
         self.update_button.setProperty("role", "primary")
         self.page_button = QPushButton("Train service codes on the Marketplace")
-        self.page_button.setToolTip("The Rail Data Marketplace page with Network Rail's weekly files. Download the "
-                                    "newest to your Downloads folder, then press Check now.")
+        self.page_button.setToolTip("Open the Rail Data Marketplace page with Network Rail's weekly files. Download "
+                                    "the newest to your Downloads folder, then press Check now.")
+        self.check_button.setToolTip("Look for newer lists now. Nothing is changed until you press Update.")
+        self.update_button.setToolTip("Put the newer lists in place. Each is read and checked first.")
         close = QPushButton("Close")
+        for b in (self.page_button, self.check_button, self.update_button, close):
+            b.setAutoDefault(False)              # (the first button held the focus ring and read as the main one)
         buttons.addWidget(self.page_button)
         buttons.addStretch(1)
         for b in (self.check_button, self.update_button, close):
@@ -81,6 +86,7 @@ class DataWindow(QDialog):
         self.show_state()
         when, last = dataupdates.last_changes()
         self.show_changes(last, f"Last updated {when}." if when else "")
+        (self.update_button if self.update_button.isEnabled() else self.check_button).setFocus()
 
     def _closed(self) -> None:
         """Closed: the window is freed (Help > Data updates... makes a new one), unless its check or update is still
@@ -110,6 +116,12 @@ class DataWindow(QDialog):
                 item = QTableWidgetItem(text)
                 item.setToolTip(f"Used for {dataupdates.USES[key]}." if col == 0 else text)
                 self.table.setItem(row, col, item)
+        from tpt_qt.widgets import fit_table
+        fit_table(self.table, numbers=(), most=420)        # (whole names and dates: never cut short)
+        wide = sum(self.table.columnWidth(c) for c in range(3)) + 2 * self.table.frameWidth() + 4
+        self.table.setMinimumWidth(wide)
+        self.table.setFixedHeight(self.table.horizontalHeader().height() + 2 * self.table.frameWidth()
+                                  + sum(self.table.rowHeight(r) for r in range(self.table.rowCount())))
         busy = _BUSY.is_set()
         self.update_button.setEnabled(bool(self.found) and not busy)
         self.check_button.setEnabled(not busy)
@@ -206,7 +218,8 @@ class DataWindow(QDialog):
         mark(self.window_, bool(self.found))
         if changes:
             self.head.setText(dataupdates.updated_line(changes))
-            self.sub.setText("The new lists are used from now on. Live uses them the next time it is switched on.")
+            self.sub.setText("The new lists are used from now on. Live trains uses them the next time it is "
+                             "switched on.")
             self.show_changes(changes)
         if problems:
             self.sub.setText(" ".join(problems))

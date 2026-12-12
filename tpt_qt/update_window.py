@@ -41,24 +41,33 @@ class UpdateWindow(QDialog):
         self.sub = QLabel(f"You have version {__version__}.")
         self.sub.setProperty("role", "subtitle")
         self.sub.setWordWrap(True)
+        from tpt_qt.widgets import subheading
+        self.notes_head = subheading("What's new")
         self.notes = QTextBrowser()
         self.notes.setAccessibleName("What's new")
         self.notes.setOpenExternalLinks(False)
-        self.bar = QProgressBar()
-        self.bar.setRange(0, 0)
+        self.bar = QProgressBar()                     # (shown only while checking or downloading: idle, it read as a
+        self.bar.setRange(0, 0)                       # line across the window)
         self.bar.setTextVisible(False)
         self.bar.setAccessibleName("Progress")
+        self.bar.setVisible(release is None)
         buttons = QHBoxLayout()
         self.install_button = QPushButton("Download and install")
         self.install_button.setProperty("role", "primary")
         self.install_button.setEnabled(False)
         self.page_button = QPushButton("Open release page")
+        self.page_button.setToolTip("Open the release's page on GitHub.")
         close = QPushButton("Close")
+        buttons.addWidget(self.page_button)
         buttons.addStretch(1)
-        for b in (self.install_button, self.page_button, close):
+        for b in (self.install_button, close):
             buttons.addWidget(b)
+        for b in (self.install_button, self.page_button, close):
+            b.setAutoDefault(False)
         for w in (self.head, self.sub):
             lay.addWidget(w)
+        lay.addSpacing(theme.GAP // 2)
+        lay.addWidget(self.notes_head)
         lay.addWidget(self.notes, 1)
         lay.addWidget(self.bar)
         lay.addLayout(buttons)
@@ -107,13 +116,16 @@ class UpdateWindow(QDialog):
         self.release = rel
         self.bar.setRange(0, 1000)
         self.bar.setValue(0)
-        self.notes.setPlainText(rel.notes or "No release notes.")
+        self.bar.setVisible(self.downloading)
+        self.notes.setMarkdown(rel.notes or "No release notes.")     # (GitHub release notes are Markdown)
         if updater.is_newer(rel.version, __version__):
             self.head.setText(f"Version {rel.version} is available")
             plan = updater.install_plan()             # in place, or saved to Downloads (and why)
             self.install_button.setText(plan.button)
             self.sub.setText(f"You have version {__version__}. {plan.how}")
             self.install_button.setEnabled(not _DOWNLOADING.is_set())
+            if self.install_button.isEnabled():
+                self.install_button.setFocus()
             if _DOWNLOADING.is_set() and not self.downloading:
                 self.sub.setText("The new version is already being downloaded.")
         else:
@@ -125,6 +137,7 @@ class UpdateWindow(QDialog):
     def failed(self, text: str) -> None:
         self.bar.setRange(0, 1000)
         self.bar.setValue(0)
+        self.bar.hide()
         self.head.setText("The download failed" if self.downloading else "Could not check for updates")
         self.downloading = False
         self.sub.setText(text)
@@ -144,6 +157,7 @@ class UpdateWindow(QDialog):
         self.install_button.setEnabled(False)
         self.downloading = True
         _DOWNLOADING.set()
+        self.bar.show()
         self.sub.setText("Downloading...")
         rel, token, q = self.release, _token(self.window_), self.q
         target = updater.download_target(rel)
@@ -164,6 +178,7 @@ class UpdateWindow(QDialog):
 
     def downloaded(self, path: str) -> None:
         self.bar.setValue(1000)
+        self.bar.hide()
         self.downloading = False
         rel = self.release
         if rel is not None and updater.can_replace_in_place() and path == updater.download_target(rel):

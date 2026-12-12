@@ -134,6 +134,7 @@ class MainWindow(QMainWindow):
         row.addWidget(self.rail)
         row.addWidget(right, 1)
         self.setCentralWidget(body)
+        self.setMinimumSize(*theme.MIN_WINDOW)
         self.statusBar().setSizeGripEnabled(True)
         self._build_menus()
         self._build_shortcuts()
@@ -395,9 +396,20 @@ class MainWindow(QMainWindow):
         return saved
 
     def add_recent(self, kind: str, *paths: str) -> None:
-        """Files a run used, first in their kind's recent files (eight kept)."""
-        lst = [p for p in self.opts.recent.get(kind, []) if p not in paths]
-        self.opts.recent[kind] = ([os.path.normpath(p) for p in paths if p] + lst)[:8]
+        """Files a run used, first in their box's recent files and their file type's (rstools.recent_types: an
+        Attune XML used anywhere is offered in every Attune XML box); eight kept in each."""
+        from rstools import recent_types
+        recent_types.add(self.opts.recent, kind, paths)
+
+    def recent_files(self, kind: str, exts: Sequence[str] = (), ftype: Optional[str] = None) -> List[str]:
+        """The recent files box `kind` offers (its file type's, then its own; `exts` limits them to its extensions,
+        `ftype` names its file type where its kind does not), those no longer there left out (widgets.recent_present:
+        a file on a network drive is looked at on a helper thread)."""
+        from rstools import recent_types
+
+        from tpt_qt.widgets import recent_present
+        return recent_present(recent_types.files_for(self.opts.recent, kind, exts, ftype),
+                              bool(self.opts.recent_full_path))
 
     def colours(self) -> Dict[str, str]:
         return theme.colours(self.opts.theme)
@@ -442,6 +454,8 @@ class MainWindow(QMainWindow):
         self.option_changed.emit("text_size")
 
     def open_settings(self, page: str = "General") -> None:
+        """Settings, at `page` (any page's name: 'Rules', 'Live data'...; an unknown one opens General). Pages reach
+        it with widgets.settings_link or widgets.open_settings_at."""
         from tpt_qt.settings_window import PAGES, open_settings
         open_settings(self, page if page in PAGES else "General")
 
@@ -475,6 +489,9 @@ class MainWindow(QMainWindow):
         page = self.current_page()
         task = getattr(page, "mode", None)          # (a tool's task; the track map's 'mode' is its time box)
         mode = task() if callable(task) else ""
+        view = getattr(page, "guide_view", None)    # (the track map: the place, network or Live trains section)
+        if callable(view):
+            mode = view()
         chapter, section = guide.place_for(GUIDE_CHAPTERS[tool], mode or "")
         dialogs.guide_window(self, chapter, section)
 
@@ -627,8 +644,8 @@ class MainWindow(QMainWindow):
             return
         page = self.made[tool]
         if getattr(page, "running", False):
-            QMessageBox.warning(self, APP_TITLE, f"{menus.TAB_NAMES[tab]} is still running. Wait for it to finish "
-                                                 "(or stop it), then load the settings.")
+            QMessageBox.warning(self, APP_TITLE, f"A run is in progress in {menus.TAB_NAMES[tab]}. Wait for it to "
+                                                 "finish (or stop it), then load the settings.")
             return
         try:
             page.set_state(state)                                                     # type: ignore[attr-defined]
@@ -792,7 +809,7 @@ class MainWindow(QMainWindow):
                 win.close()
 
     def closeEvent(self, event) -> None:    # noqa: N802
-        if self.running() and QMessageBox.question(self, APP_TITLE, "A run is still going. Stop it and close?") != \
+        if self.running() and QMessageBox.question(self, APP_TITLE, "A run is in progress. Stop it and close?") != \
                 QMessageBox.StandardButton.Yes:
             event.ignore()
             return

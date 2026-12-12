@@ -10,6 +10,9 @@ from typing import Callable, List, Optional, Sequence, Tuple
 from rstools.palette import MODES, TEXT_SIZES
 
 TAB_NAMES = ("Stock Tools", "Stats Pack", "Timing Tools", "Live View")      # Saved settings' tabs
+# Alt letters: the menu bar's (&Settings, S&aved settings, &Recent outputs, &Help) and the task list's (&Task), which
+# no page control may use (widgets.RESERVED_LETTERS)
+MENU_LETTERS = ("S", "A", "R", "H")
 
 
 @dataclass
@@ -56,8 +59,10 @@ def saved_menu(saved: dict, tab: Optional[int], ready: Sequence[int] = (0,)) -> 
     def one(key: str, name: str, ready: bool) -> Item:
         return Item(name, children=[Item("Load", "saved_load", key, enabled=ready),
                                     Item("Load and run", "saved_run", key, enabled=ready),
-                                    Item("Replace with the current settings", "saved_replace", key, enabled=ready),
-                                    Item("Rename...", "saved_rename", key), sep(), Item("Delete", "saved_delete", key)])
+                                    Item("Replace with the current settings...", "saved_replace", key,
+                                         enabled=ready),
+                                    Item("Rename...", "saved_rename", key), sep(),
+                                    Item("Delete...", "saved_delete", key)])
     items: List[Item] = []
     if tab is None:
         items.append(Item("This tool has no saved settings", enabled=False))
@@ -122,7 +127,7 @@ SHORTCUTS: Tuple[Tuple[str, str, object, str], ...] = (
     ("Ctrl++", "text_step", 1, "Larger text"),
     ("Ctrl+-", "text_step", -1, "Smaller text"),
     ("Ctrl+0", "text_step", 0, "Text back to normal"),
-    ("F1", "guide", None, "The user guide for the tool shown"),
+    ("F1", "guide", None, "The user guide for the tool shown (in Settings, for the page shown)"),
     ("Ctrl+,", "settings", "General", "Settings"),
 )
 
@@ -132,10 +137,10 @@ SHORTCUTS: Tuple[Tuple[str, str, object, str], ...] = (
 PAGE_SHORTCUTS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
     ("Live View", (("F3 or Shift+F3", "The next or previous train"), ("Ctrl+F", "Find a train"),
                    ("Space", "Confirm the train selected (in the list)"),
-                   ("F11", "Full screen (the window of its own)"),
+                   ("F11", "Full screen (pop-out window)"),
                    ("Ctrl+Shift+P", "Pop out the results, or bring them back"))),
     ("Track map", (("Space", "Play or pause"), ("Left or Right", "The previous or next time something happens"),
-                   ("+ or -", "Zoom in or out"), ("Home", "Show the whole place again"),
+                   ("+ or -", "Zoom in or out"), ("Home", "Fit the place in view"),
                    ("Up, Down, Ctrl+Left, Ctrl+Right", "Move the map"), ("Ctrl+F", "Find a train or place"),
                    ("N", "Show or hide the network"), ("F9", "Show or hide the side panel"), ("F11", "Full screen"),
                    ("Esc", "Leave full screen, or stop picking a track"))),

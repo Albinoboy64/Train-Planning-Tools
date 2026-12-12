@@ -5,12 +5,13 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTableWidget,
+                               QTableWidgetItem)
 
 from rstools.berthing.nextday import CLOSED, RoadEnd
 from rstools.datesplit import Span
 from tpt_qt import APP_TITLE
+from tpt_qt.widgets import dialog_buttons, dialog_layout, fit_table
 
 ROAD_ENDS_INTRO = ("Units leave a road in the order they stand, so working out next-day workings from the berths "
                    "needs to know which end of each platform or road is closed. Each is guessed from Network Rail's "
@@ -23,14 +24,16 @@ DATE_SPLITS_INTRO = ("The timetable's diagrams change on these dates. Each part'
 
 def _bar(dlg: QDialog, ok_text: str = "OK") -> QHBoxLayout:
     bar = QHBoxLayout()
-    ok, cancel = QPushButton(ok_text), QPushButton("Cancel")
-    ok.setDefault(True)
-    ok.clicked.connect(dlg.accept)
-    cancel.clicked.connect(dlg.reject)
     bar.addStretch(1)
-    bar.addWidget(ok)
-    bar.addWidget(cancel)
+    bar.addWidget(dialog_buttons(dlg, ok_text))
     return bar
+
+
+def _fit(table: QTableWidget, most: int = 480) -> None:
+    """The table's columns fitted to their words (headings never cut short), and the table as wide as that."""
+    fit_table(table, most=most)
+    wide = sum(table.columnWidth(c) for c in range(table.columnCount())) + 2 * table.frameWidth() + 24
+    table.setMinimumWidth(min(max(wide, table.minimumWidth()), 1100))
 
 
 class RoadEndsDialog(QDialog):
@@ -42,7 +45,7 @@ class RoadEndsDialog(QDialog):
         self.roads = list(roads)
         self.result_: Optional[Dict[Tuple[str, str], Optional[str]]] = None
         self.setWindowTitle(f"{APP_TITLE} - Road ends")
-        lay = QVBoxLayout(self)
+        lay = dialog_layout(self)
         text = QLabel(ROAD_ENDS_INTRO)
         text.setWordWrap(True)
         lay.addWidget(text)
@@ -51,9 +54,6 @@ class RoadEndsDialog(QDialog):
         self.table.setHorizontalHeaderLabels(["Location", "Platform or road", "Guessed", "Use"])
         self.table.verticalHeader().setVisible(False)
         self.table.setMinimumSize(720, 360)
-        header = self.table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header.setStretchLastSection(True)
         self.choices: List[QComboBox] = []
         for row, road in enumerate(self.roads):
             for col, text_ in enumerate((road.name, road.road, road.guess_words())):
@@ -69,6 +69,7 @@ class RoadEndsDialog(QDialog):
                 combo.setCurrentIndex(combo.findData(road.set_to))
             self.table.setCellWidget(row, 3, combo)
             self.choices.append(combo)
+        _fit(self.table)
         if not self.roads:
             text.setText("No units berth on a named platform or road in this XML, so there are no ends to set.")
         lay.addWidget(self.table, 1)
@@ -98,7 +99,7 @@ class DateSplitsDialog(QDialog):
         self.spans = list(spans)
         self.result_: Optional[Dict[str, str]] = None
         self.setWindowTitle(f"{APP_TITLE} - Date splits")
-        lay = QVBoxLayout(self)
+        lay = dialog_layout(self)
         text = QLabel(DATE_SPLITS_INTRO if len(self.spans) > 1 else
                       "This timetable has no date splits: its diagrams are the same on every date it runs.")
         text.setWordWrap(True)
@@ -110,8 +111,6 @@ class DateSplitsDialog(QDialog):
             self.table.setHorizontalHeaderLabels(["Runs", "Name (blank: its dates)"])
             self.table.verticalHeader().setVisible(False)
             self.table.setMinimumSize(520, 40 + 34 * len(self.spans))
-            self.table.horizontalHeader().setStretchLastSection(True)
-            self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
             for row, span in enumerate(self.spans):
                 item = QTableWidgetItem(span.dates())
                 item.setFlags(item.flags() & ~item.flags().ItemIsEditable)
@@ -122,6 +121,7 @@ class DateSplitsDialog(QDialog):
                 box.setPlaceholderText(span.dates())
                 self.table.setCellWidget(row, 1, box)
                 self.boxes.append(box)
+            _fit(self.table)
             lay.addWidget(self.table, 1)
         lay.addLayout(_bar(self))
 

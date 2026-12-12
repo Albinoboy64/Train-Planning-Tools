@@ -67,7 +67,7 @@ def test_saved_settings_menu_lists_this_tabs_first_and_greys_tabs_not_here():
     names = [i.label for i in items[3:5]]
     assert names == ["a", "B"]                                  # A-Z, case ignored
     assert [c.label for c in items[3].children if not c.separator] == [
-        "Load", "Load and run", "Replace with the current settings", "Rename...", "Delete"]
+        "Load", "Load and run", "Replace with the current settings...", "Rename...", "Delete..."]
     stats = next(i for i in items if i.label == "Stats Pack")
     pack = stats.children[0]
     assert not pack.children[0].enabled and pack.children[3].enabled          # can't load here, can rename
@@ -369,7 +369,7 @@ def test_berthing_notes_are_changed_removed_and_put_back_per_timetable(window, q
     page.timetable.setCurrentIndex(1)
     page.copy()
     assert page.state.text().startswith("Copied from")
-    page.op.buttons()[1].setChecked(True)                           # TLGN has no location set yet
+    page.op.buttons["TLGN"].click()                                  # TLGN has no location set yet
     assert page.location.count() == 0 and "TLGN has no location set yet" in page.state.text()
     win.close()
 
