@@ -2104,6 +2104,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "any route set from them, and the card says the meaning is from the table. Bits a table does not cover "
             "are still learned. Tables can be old: an area resignalled since may show some signals wrongly, so "
             "remove a table (Remove all tables) if its signals do not match the trains.",
+            "• Where a table's signals and track sections show: a table's signal is placed at the signal of its own "
+            "plate (S(TW)103 is TW103) from Network Rail's list of signals, else from OpenStreetMap's numbered "
+            "signals. One found in neither is put near its berth's timing point, or halfway between the signals "
+            "numbered either side of it on the same line, and its card says so. A table's track sections (TCEN) are "
+            "placed in the berth a train has just entered whenever the section occupies: the first time Live trains "
+            "is on with such a table, they are counted from the recordings kept on this PC (a minute or two, in the "
+            "background), and after that as Live hears them. A placed section shows with Show > Occupied track "
+            "circuits, as its berth's track. A section used by trains of two routes (points at a junction) is not "
+            "placed.",
             "• Working the signals out faster: while Live trains is on, the train describer's messages are recorded on "
             "this PC (one file a day, kept for 14 days). TrainPlanningTools-cli.exe live-learn --hours 48 listens "
             "without the window, for as long as you like, learning and recording as it goes. Then live-learn "

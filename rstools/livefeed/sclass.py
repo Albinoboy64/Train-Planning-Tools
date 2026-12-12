@@ -32,7 +32,7 @@ import time
 from html.parser import HTMLParser
 from collections import deque
 from dataclasses import dataclass
-from typing import Deque, Dict, Iterable, List, Optional, Tuple
+from typing import Deque, Dict, Iterable, List, Optional, Sequence, Tuple
 
 
 REPLACE = 15.0                      # seconds: a signal goes back to danger within this of the train stepping past it
@@ -42,6 +42,10 @@ EARLY = 2.0                         # (a change heard up to this long before the
 TOGETHER = 3.0                      # a change this near a train stepping into a berth is its track, not its signal
 SETTLE = CLEAR_TO + 5.0             # a change is counted once the steps this long after it have been heard
 STEPS_KEPT = SETTLE + 60.0          # an area's berth steps are kept this long
+SECTION_SETTLE = 10.0               # a track section occupied is counted once the steps this long after it are heard
+SECTION_EARLY = 10.0                # (a train steps into a berth up to this long after its first section occupies)
+INSIDE_MOST = 5 * 60.0              # a train stepped in longer ago than this is not the one moving on to a section
+MOST_AREA_COUNTS = 4000             # an area's count of sections occupied is halved once it reaches this
 AHEAD_MOST = 5 * 60.0               # the feed's time is never taken as more than this past this PC's clock (one
 #                                     message dated in the future would otherwise empty the steps and stall learning)
 MOST_CHANGES = 400                  # a bit's counts are halved once it has changed this often (relearning)
@@ -113,6 +117,13 @@ class Learner:
         self.links: Dict[str, set] = {}                  # area -> the berth steps (from, to) heard in it
         self.solved: Dict[BitKey, Meaning] = {}          # worked out from the recordings (rstools.livefeed.solve)
         self._cache: Dict[BitKey, Optional[Meaning]] = {}
+        # a signalling table's track sections: how often each was occupied, and in which berths a train was then
+        self.occupied: Dict[BitKey, int] = {}
+        self.inside: Dict[BitKey, Dict[str, int]] = {}
+        # ... and for each area, how often any of its sections was occupied and each berth had a train in then (how
+        # often a berth has a train in at all, which a section's own berth must beat)
+        self.area_occupied: Dict[str, int] = {}
+        self.area_inside: Dict[str, Dict[str, int]] = {}
 
     def link(self, area: str, a: str, b: str) -> None:
         """A berth step from a to b heard: a track circuit of b is just past a's signal."""
@@ -187,7 +198,72 @@ class Learner:
             for a, b in steps:
                 self.link(area, a, b)
         self.solved.update(other.solved)
+        for key, n in other.occupied.items():
+            self.occupied[key] = min(self.occupied.get(key, 0) + n, MOST_CHANGES)
+            got = self.inside.setdefault(key, {})
+            for berth, c in other.inside.get(key, {}).items():
+                got[berth] = min(got.get(berth, 0) + c, self.occupied[key])
+        for area, n in other.area_occupied.items():
+            self.area_occupied[area] = self.area_occupied.get(area, 0) + n
+            here = self.area_inside.setdefault(area, {})
+            for berth, c in other.area_inside.get(area, {}).items():
+                here[berth] = min(here.get(berth, 0) + c, self.area_occupied[area])
         self._cache.clear()
+
+    # ------------------------------------------------------------------------------------------- track sections
+    def count_section(self, key: BitKey, berths: Iterable[str]) -> None:
+        """A signalling table's track section occupied, with the berths a train had just stepped into then
+        (Signalling.trains_in): the section is in the berth a train is always in when it occupies, far more often
+        than that berth has a train in when the area's other sections occupy."""
+        berths = list(berths)
+        n = self.occupied.get(key, 0) + 1
+        got = self.inside.setdefault(key, {})
+        for berth in berths:
+            got[berth] = got.get(berth, 0) + 1
+        area = key[0]
+        an = self.area_occupied.get(area, 0) + 1
+        here = self.area_inside.setdefault(area, {})
+        for berth in berths:
+            here[berth] = here.get(berth, 0) + 1
+        if an >= MOST_AREA_COUNTS:
+            an //= 2
+            for b in list(here):
+                here[b] //= 2
+                if not here[b]:
+                    del here[b]
+        self.area_occupied[area] = an
+        if n >= MOST_CHANGES:                                 # (old evidence counts for less, as `count`)
+            n //= 2
+            for b in list(got):
+                got[b] //= 2
+                if not got[b]:
+                    del got[b]
+        if len(got) > 4 * KEPT_GUESSES:
+            for b in sorted(got, key=lambda x: (-got[x], x))[KEPT_GUESSES:]:
+                del got[b]
+        self.occupied[key] = n
+
+    def section_berth(self, key: BitKey) -> Optional[Tuple[str, int, int, float]]:
+        """(berth, times a train was in it, times occupied, how sure) for a track section, else None. Each berth's
+        lift is how much more often it had a train in when the section occupied than when any of the area's sections
+        did (a siding a train stands in all day has one in every time, and means nothing); the best is taken when it
+        had a train in at least LEAST_FITS times, and its lift, less when another berth's comes near, is at least
+        LEAST_SURE."""
+        got, n = self.inside.get(key), self.occupied.get(key, 0)
+        an, here = self.area_occupied.get(key[0], 0), self.area_inside.get(key[0], {})
+        if not got or not n or not an:
+            return None
+
+        def lift(berth: str) -> float:                # (0: no more often than any time, 1: every time)
+            chance = min(here.get(berth, 0) / an, 0.99)
+            return max(0.0, (got[berth] / (n + 2) - chance) / (1.0 - chance))
+        order = sorted(got, key=lambda b: (-lift(b), b))
+        best = lift(order[0])
+        rival = lift(order[1]) if len(order) > 1 else 0.0
+        sure = best * min(1.0, 2.0 * (1.0 - rival / best)) if best else 0.0
+        if got[order[0]] < LEAST_FITS or sure < LEAST_SURE:
+            return None
+        return order[0], got[order[0]], n, round(sure, 3)
 
     def known(self) -> Dict[BitKey, Meaning]:
         """Each bit's meaning: worked out from the recordings where it was, else counted."""
@@ -211,7 +287,14 @@ class Learner:
         links = {area: sorted(f"{a}>{b}" for a, b in got) for area, got in sorted(self.links.items())}
         solved = {f"{k[0]}:{k[1]:02X}:{k[2]}": [m.kind, m.berth, m.level, m.fits, m.changes, m.confidence]
                   for k, m in sorted(self.solved.items())}
-        return {"version": FILE_VERSION, "bits": bits, "links": links, "solved": solved}
+        sections = {f"{k[0]}:{k[1]:02X}:{k[2]}": {"n": n, "in": dict(sorted(self.inside.get(k, {}).items(),
+                                                                               key=lambda x: (-x[1], x[0]))
+                                                                        [:KEPT_GUESSES])}
+                    for k, n in sorted(self.occupied.items()) if n >= LEAST_KEPT and self.inside.get(k)}
+        areas = {area: {"n": n, "in": dict(sorted(self.area_inside.get(area, {}).items()))}
+                 for area, n in sorted(self.area_occupied.items())}
+        return {"version": FILE_VERSION, "bits": bits, "links": links, "solved": solved, "sections": sections,
+                "section_areas": areas}
 
     @classmethod
     def from_json(cls, data) -> "Learner":
@@ -243,6 +326,25 @@ class Learner:
                 a, sep, b = str(step).partition(">")
                 if sep and a and b:
                     out.link(area, a, b)
+        sections = data.get("sections") if isinstance(data, dict) and bits is not None else None
+        for name, row in (sections.items() if isinstance(sections, dict) else ()):
+            key = _bit_key(name)
+            n = row.get("n") if isinstance(row, dict) else None
+            inside = row.get("in") if isinstance(row, dict) else None
+            if key is None or not isinstance(n, int) or n < 1 or not isinstance(inside, dict):
+                continue
+            out.occupied[key] = min(n, MOST_CHANGES)
+            out.inside[key] = {b: c for b, c in inside.items() if isinstance(b, str) and b and isinstance(c, int)
+                               and 0 < c <= n}
+        areas = data.get("section_areas") if isinstance(data, dict) and bits is not None else None
+        for area, row in (areas.items() if isinstance(areas, dict) else ()):
+            n = row.get("n") if isinstance(row, dict) else None
+            inside = row.get("in") if isinstance(row, dict) else None
+            if not isinstance(area, str) or not isinstance(n, int) or n < 1 or not isinstance(inside, dict):
+                continue
+            out.area_occupied[area] = n
+            out.area_inside[area] = {b: c for b, c in inside.items() if isinstance(b, str) and b
+                                     and isinstance(c, int) and 0 < c <= n}
         return out
 
 
@@ -300,6 +402,8 @@ class Signalling:
         self.changed: Dict[BitKey, float] = {}                         # bit -> when it last changed (SF)
         self.steps: Dict[str, Deque[Tuple[float, str, str]]] = {}     # area -> (time, from berth, to berth)
         self.waiting: Deque[Tuple[float, BitKey, int]] = deque()      # changes not counted yet: (time, bit, value)
+        self.sections_waiting: Deque[Tuple[float, BitKey]] = deque()  # track sections occupied, not counted yet
+        self.trains: Dict[str, Dict[str, List[Optional[float]]]] = {}  # area -> berth -> [stepped in, stepped out]
         self.latest = 0.0                                              # the feed's time, as last heard
         self.messages = 0
         self.dirty = False                                             # learned more since last kept
@@ -338,6 +442,9 @@ class Signalling:
                         self.changed[key] = when
                         if kind == "SF":                    # (a refresh's change has no time of its own: not learned)
                             self.waiting.append((when, key, byte >> bit & 1))
+                            t = self.table.get(key)
+                            if t is not None and t.kind == "section" and byte >> bit & 1 == t.level:
+                                self.sections_waiting.append((when, key))
             self._settle()
 
     def step(self, area: str, a: str, b: str, when: float) -> None:
@@ -352,6 +459,14 @@ class Signalling:
             got.append((when, a, b))
             if a and b:
                 self.learner.link(area, a, b)
+            here = self.trains.setdefault(area, {})
+            if a in here and here[a][1] is None:
+                here[a][1] = when
+            if b:
+                here[b] = [when, None]
+            if len(here) > MOST_LINKS:                   # (berths no train has stepped into for long, let go)
+                for berth in [k for k, v in here.items() if v[0] is not None and v[0] < when - INSIDE_MOST]:
+                    del here[berth]
             while got and got[0][0] < self.latest - STEPS_KEPT:
                 got.popleft()
             self._settle()
@@ -362,6 +477,21 @@ class Signalling:
             when, key, value = self.waiting.popleft()
             self.learner.count(key, guesses(self.steps.get(key[0], ()), when, value))
             self.dirty = True
+        while self.sections_waiting and self.sections_waiting[0][0] <= self.latest - SECTION_SETTLE:
+            when, key = self.sections_waiting.popleft()
+            self.learner.count_section(key, self.trains_in(key[0], when))
+            self.dirty = True
+
+    def trains_in(self, area: str, when: float) -> List[str]:
+        """The berths of an area a train had stepped into by `when` (or just after: SECTION_EARLY), within
+        INSIDE_MOST, and was still in a while after: a train stepping out of a berth just after the section
+        occupies is the one moving on to it, into the next berth."""
+        out = []
+        for berth, (t_in, t_out) in self.trains.get(area, {}).items():
+            if t_in is not None and when - INSIDE_MOST <= t_in <= when + SECTION_EARLY and \
+                    (t_out is None or t_out > when + SECTION_EARLY):
+                out.append(berth)
+        return sorted(out)
 
     def learned(self) -> Dict[BitKey, Meaning]:
         """Each bit whose meaning is learned (a copy, safe while the feed's thread learns more)."""
@@ -374,11 +504,17 @@ class Signalling:
 
     def known(self, area: Optional[str] = None) -> List[BitState]:
         """Each bit whose meaning is known (from a table, else learned) and whose value has been heard (in one area,
-        or all)."""
+        or all). A table's track section whose berth is learned (Learner.section_berth) is that berth's track
+        circuit, named as the table names it."""
         with self._lock:
             out = []
             meanings = dict(self.learner.known())
             meanings.update(self.table)
+            for key, m in self.table.items():
+                placed = self.learner.section_berth(key) if m.kind == "section" else None
+                if placed is not None:
+                    meanings[key] = Meaning("track", placed[0], m.level, placed[1], placed[2], placed[3], m.name,
+                                            True)
             for key, m in meanings.items():
                 if area is not None and key[0] != area:
                     continue
@@ -386,6 +522,17 @@ class Signalling:
                 if v is not None:
                     out.append(BitState(key[0], key[1], key[2], m, v == m.level, self.changed.get(key)))
             return out
+
+    def take_sections(self, counted: Learner) -> None:
+        """Track sections counted from the recordings (rstools.livefeed.learn.sections_at_start): they hold all
+        Live heard, so they take the place of the counts of the same sections and areas."""
+        with self._lock:
+            got = self.learner
+            got.occupied.update(counted.occupied)
+            got.inside.update(counted.inside)
+            got.area_occupied.update(counted.area_occupied)
+            got.area_inside.update(counted.area_inside)
+            self.dirty = True
 
     def to_json(self) -> dict:
         with self._lock:
@@ -454,9 +601,10 @@ def is_off(bits: List[BitState]) -> bool:
     return any(b.on for b in bits if b.meaning.kind == "signal")
 
 
-def signal_card(name: str, bits: List[BitState], clock=None) -> List[Tuple[str, str]]:
+def signal_card(name: str, bits: List[BitState], clock=None, where: str = "") -> List[Tuple[str, str]]:
     """The hover card rows of a signal whose state is learned: its state, when it last changed and how sure the
-    meaning is. `clock(seconds since 1970)` writes a time."""
+    meaning is, and `where` (how its place was found, when it is not the signal's own). `clock(seconds since 1970)`
+    writes a time."""
     import time as _time
 
     def at(t: float) -> str:
@@ -482,6 +630,8 @@ def signal_card(name: str, bits: List[BitState], clock=None) -> List[Tuple[str, 
         rows.append((f"{how}: {best.meaning.sure} ({best.meaning.fits} of "
                      f"{plural(best.meaning.changes, 'change')} fit)", ""))
     rows.append((f"Train describer {own[0].area}, " + ", ".join(f"{b.address:02X} bit {b.bit}" for b in own), ""))
+    if where:
+        rows.append((where + " (its own place is not known)", ""))
     return rows
 
 
@@ -511,6 +661,17 @@ def table_meaning(identity: str) -> Meaning:
     if m:
         return Meaning("section", m.group(1), 1, 0, 0, 1.0, text, True)
     return Meaning("other", text, 1, 0, 0, 1.0, text, True)
+
+
+def plate_of(bits: Sequence[BitState]) -> str:
+    """The plate of a signal whose bits come from a signalling table, as the table writes it ('S(TW)103' is TW103,
+    'S160' is 160: tps.BerthSignals.find with plated), or '' for a learned one (named after its berth). Its
+    `berth` keeps the number alone, as its routes give it ('RT103BS' is a route from signal VS103's 103)."""
+    for b in bits:
+        m = _SIGNAL.match(b.meaning.name) if b.meaning.table and b.meaning.kind == "signal" else None
+        if m:
+            return (m.group(1) or m.group(2) or "") + m.group(3) + (m.group(4) or "")
+    return ""
 
 
 def _route_text(text: str) -> str:

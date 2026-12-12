@@ -4,6 +4,7 @@ import io
 import math
 import tarfile
 import xml.etree.ElementTree as ET
+from types import SimpleNamespace
 
 import pytest
 
@@ -365,6 +366,45 @@ def test_each_berth_is_matched_to_the_signal_it_is_named_after():
     assert berths.find("XX", "0273") is None                           # an area SMART knows nothing of
 
 
+def test_a_signalling_tables_signal_is_found_by_its_own_plate():
+    """A signal a signalling table names (plated) is matched by the plate's own letters well beyond the area's
+    berths; without letters, by the area's letters, else the one signal of its number near; a suffix TPS does not
+    write is the signal of its number; and OpenStreetMap's numbered signals are tried when TPS has none. A train
+    describer berth never uses those (berth A273 is not signal A273)."""
+    def sig(name, east, north, of=2):
+        return tps.Signal(name, east, north, 90.0, 0.5, of)
+    near = sig("T273", 530000, 180000)
+    known = {("TB", "0273"): (530100.0, 180000.0), ("TB", "0275"): (530500.0, 180100.0),
+             ("TB", "T999"): (531000.0, 180000.0)}
+    tw = sig("TW103", 538000, 180000)                                   # 7.5 km from the area's berths
+    plain = sig("T111", 530600, 180000)
+    only = sig("Q160", 530700, 180000)
+    twins = [sig("Q161", 530700, 180000), sig("R161", 530800, 180000)]
+    osm = sig("BEF2462", 532000, 180000, of=0)
+    berths = tps.BerthSignals([near, tw, plain, only, sig("T275", 530500, 180000)] + twins, known, [osm])
+    assert berths.find("TB", "TW103", True) is tw and berths.find("TB", "TW103") is None
+    assert berths.find("TB", "111R", True) is plain                    # (S111R: TPS writes T111)
+    assert berths.find("TB", "160", True) is only and berths.find("TB", "161", True) is None
+    assert berths.find("TB", "BEF2462", True) is osm and berths.find("TB", "2462") is None
+    assert berths.find("TB", "XY999", True) is None and berths.find("ZZ", "TW103", True) is None
+    assert berths.find("TB", "273", True) is near                       # (by the place SMART gives berth 0273)
+
+
+def test_a_tables_signal_neither_source_places_goes_between_its_numbered_neighbours():
+    from rstools.livefeed import onmap
+    placed = [onmap.SignalMark("signal", "B1", "2460", [], 10.0, 10.0, plate="BEF2460"),
+              onmap.SignalMark("signal", "B1", "2464", [], 12.0, 10.0, plate="BEF2464"),
+              onmap.SignalMark("signal", "B1", "2501", [], 10.0, 10.0, plate="BEF2501"),
+              onmap.SignalMark("signal", "B1", "2505", [], 90.0, 10.0, plate="BEF2505")]
+    lost = [onmap.SignalMark("signal", "B1", "2462", [], plate="BEF2462"),
+            onmap.SignalMark("signal", "B1", "2503", [], plate="BEF2503"),     # (its neighbours 8 km apart)
+            onmap.SignalMark("signal", "B1", "2466", [], plate="BEF2466"),     # (none above it)
+            onmap.SignalMark("signal", "B1", "462", [], plate="TW462")]        # (other letters)
+    got = onmap.between_numbers(lost, placed)
+    assert [(m.plate, m.x, m.y) for m in got] == [("BEF2462", 11.0, 10.0)]
+    assert got[0].where == "Placed between signals BEF2460 and BEF2464"
+
+
 def test_live_trains_and_learned_signals_are_drawn_at_their_berths_signal():
     from rstools.livefeed import onmap
     from rstools.livefeed.model import LiveTrain
@@ -386,6 +426,7 @@ def test_live_trains_and_learned_signals_are_drawn_at_their_berths_signal():
 
     class Bit:
         on = True
+        meaning = SimpleNamespace(kind="signal", table=False, name="")     # (learned: named after its berth)
     marks = onmap.network_signalling(net, [], None, berth_at=berth_at)
     assert marks == []
     import rstools.livefeed.sclass as sclass

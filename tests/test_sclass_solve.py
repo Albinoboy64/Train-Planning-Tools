@@ -164,3 +164,28 @@ def test_the_live_learn_command(tmp_path, monkeypatch):
                                "--out", str(tmp_path), "--name", "learned"])
     assert code is None and "Worked out 10 bits of 11" in out and os.path.isfile(tmp_path / "learned.csv")
     assert not sclass.load().solved                       # (--no-keep)
+
+
+def test_track_sections_are_placed_in_their_berths_from_the_recordings(tmp_path, monkeypatch):
+    """The made-up line's track circuits named as a table's track sections: each is placed in its own berth from the
+    recordings, by work-out (kept with what was learned) and when Live first starts (once: after that Live counts
+    them as it hears them)."""
+    rec = str(tmp_path / "rec")
+    recording.append(recorded(), rec, keep_days=10 ** 6)
+    names = ["TAA", "TBB", "TCC", "TDD", "TEE"]
+    table = {("ZZ", 1, i): sclass.table_meaning(n) for i, n in enumerate(names)}
+    got = learn.sections(recording.files(rec), table, lambda _t: None)
+    assert {k[2]: got.section_berth(k)[0] for k in table} == dict(enumerate(ts.BERTHS))
+    assert learn.sections(recording.files(rec), table, lambda _t: None, stop=lambda: True) is None
+    path = tmp_path / "table.txt"
+    path.write_text("".join(f"ZZ01:{i} {n}\n" for i, n in enumerate(names)), encoding="utf-8")
+    sclass.add_table(str(path))
+    res = learn.work_out(rec, out=str(tmp_path), name="learned", said=lambda _t: None)
+    assert res.sections == 5 and res.summary.endswith("Placed 5 track sections of the signalling tables in their "
+                                                      "berths.")
+    assert sclass.load().section_berth(("ZZ", 1, 0))[0] == "0101"
+    monkeypatch.setattr(recording, "folder", lambda: rec)
+    first = learn.sections_at_start(sclass.Learner(), table)
+    assert first is not None and first.section_berth(("ZZ", 1, 4))[0] == "0109"
+    assert learn.sections_at_start(sclass.load(), table) is None      # (counted already)
+    assert learn.sections_at_start(sclass.Learner(), {}) is None      # (no tables with sections)

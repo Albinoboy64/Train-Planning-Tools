@@ -1506,8 +1506,8 @@ class NetworkView(QWidget):
             self.container.setCursor(Qt.CursorShape.ArrowCursor)
             m: Any = what[1]
             changed = max((b.changed or 0 for b in m.bits), default=0)
-            self.card.show_at(("livesignal", m.area, m.berth, m.off, changed), signal_card(m.name, m.bits), x, y,
-                              self.colours)
+            self.card.show_at(("livesignal", m.area, m.berth, m.off, changed),
+                              signal_card(m.name, m.bits, where=m.where), x, y, self.colours)
             return
         if what is not None and what[0] == "train":
             spot = next(s for s in self.spots if s.index == what[1])

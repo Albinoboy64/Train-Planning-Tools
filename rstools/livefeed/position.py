@@ -462,10 +462,23 @@ def berth_signals(ref) -> Optional[tps.BerthSignals]:
         p = gb.get(ref.tiploc(stanox))
         if p is not None:
             known[(area, berth)] = (p.east, p.north)
-    made = tps.BerthSignals(model.signals, known)
+    made = tps.BerthSignals(model.signals, known, mapped_signals())
     _PLATES.clear()
     _PLATES[id(ref)] = (ref, made)
     return made
+
+
+def mapped_signals() -> List[tps.Signal]:
+    """OpenStreetMap's numbered signals (rstools.network.osm), for a signalling table's signal TPS does not have:
+    no track or facing is known for them (`of` 0)."""
+    from rstools.network import osm
+    if not os.path.isfile(osm.OSM_FILE):
+        return []
+    out = []
+    for row in osm.load().get("signals", ()):
+        if len(row) == 3 and row[2]:
+            out.append(tps.Signal(str(row[2]).replace(" ", "").upper(), float(row[0]), float(row[1]), 0.0, 0.5, 0))
+    return out
 
 
 def berth_signals_made(ref) -> Optional[tps.BerthSignals]:
@@ -482,7 +495,7 @@ class BerthPlaces:
     def __init__(self, placer: Placer, ref):
         self.placer, self.ref = placer, ref
         self._signals: Optional[tps.BerthSignals] = None
-        self._at: Dict[Tuple[str, str], Optional[Tuple[float, float, float]]] = {}
+        self._at: Dict[Tuple[str, str, bool], Optional[Tuple[float, float, float]]] = {}
         self._ways: Dict[Tuple[str, str, str], Optional[List[Point]]] = {}
         self._times: Dict[Tuple[str, str, str], Optional[Tuple[List[float], List[float]]]] = {}
 
@@ -497,10 +510,11 @@ class BerthPlaces:
         """The berths are matched to their signals (so `at` reads nothing more)."""
         return self._signals is not None
 
-    def at(self, area: str, berth: str) -> Optional[Tuple[float, float, float]]:
-        key = (area, berth)
+    def at(self, area: str, berth: str, plated: bool = False) -> Optional[Tuple[float, float, float]]:
+        """Berth `berth`'s signal, or with `plated` the signal a signalling table names (tps.BerthSignals.find)."""
+        key = (area, berth, plated)
         if key not in self._at:
-            self._at[key] = self._place(area, berth)
+            self._at[key] = self._place(area, berth, plated)
         return self._at[key]
 
     def between(self, area: str, a: str, b: str) -> Optional[List[Point]]:
@@ -551,13 +565,15 @@ class BerthPlaces:
         far = sum(math.dist(p, q) for p, q in zip(way, way[1:]))
         return way if far <= math.dist(pa[:2], pb[:2]) * STEP_ROOM + STEP_SLACK else None
 
-    def _place(self, area: str, berth: str) -> Optional[Tuple[float, float, float]]:
+    def _place(self, area: str, berth: str, plated: bool = False) -> Optional[Tuple[float, float, float]]:
         from rstools.network.model import UNIT
         signals = self._ready()
-        sg = signals.find(area, berth) if signals is not None else None
+        sg = signals.find(area, berth, plated) if signals is not None else None
         if sg is None:
             return None
         here = (sg.east / UNIT, (self.placer.north - sg.north) / UNIT)
+        if not sg.of:                                               # (OpenStreetMap's: where it is, no more known)
+            return here[0], here[1], 0.0
         a = math.radians(sg.heading)
         way = (math.cos(a), -math.sin(a))                           # (the grid's north is up; the network's y down)
         got = self.placer._across(here, (here[0] - way[0], here[1] - way[1]), here, sg.frac, sg.of, MID_REACH)

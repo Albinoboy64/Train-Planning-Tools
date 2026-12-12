@@ -1073,6 +1073,7 @@ class Router:
 BERTH_REACH = 3000.0                        # metres: a berth's signal is this near the place SMART gives the berth
 AREA_ROOM = 1000.0                          # ... or, for a berth SMART does not list, this near its area's berths
 PREFIX_SHARE = 0.2                          # a plate letter this share of an area's matched berths is one it uses
+PLATE_ROOM = 10000.0                        # ... and a signal a signalling table names, this near its area's berths
 
 
 def plate(text: str) -> Optional[Tuple[str, int, str]]:
@@ -1089,13 +1090,21 @@ class BerthSignals:
     (learned from the berths with one signal of their number near); a berth SMART does not list is matched only
     when one signal of its number, with its area's letters, is near the area's other berths."""
 
-    def __init__(self, signals: Sequence[Signal], known: Dict[Tuple[str, str], Tuple[float, float]]):
+    def __init__(self, signals: Sequence[Signal], known: Dict[Tuple[str, str], Tuple[float, float]],
+                 mapped: Sequence[Signal] = ()):
         self.known = known
         self.by_number: Dict[int, List[Tuple[str, str, Signal]]] = defaultdict(list)
         for sg in signals:
             got = plate(sg.name)
             if got is not None:
                 self.by_number[got[1]].append((got[0], got[2], sg))
+        # signals OpenStreetMap numbers (`mapped`, of 0: no track or facing known), for a signalling table's signal
+        # TPS does not have
+        self.mapped_by_number: Dict[int, List[Tuple[str, str, Signal]]] = defaultdict(list)
+        for sg in mapped:
+            got = plate(sg.name)
+            if got is not None:
+                self.mapped_by_number[got[1]].append((got[0], got[2], sg))
         places: Dict[str, List[Tuple[float, float]]] = defaultdict(list)
         votes: Dict[str, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
         for (area, berth), at in known.items():
@@ -1111,7 +1120,7 @@ class BerthSignals:
         for area, count in votes.items():
             total = sum(count.values())
             self.prefixes[area] = {k for k, n in count.items() if n >= PREFIX_SHARE * total}
-        self._found: Dict[Tuple[str, str], Optional[Signal]] = {}
+        self._found: Dict[Tuple[str, str, bool], Optional[Signal]] = {}
 
     def _near(self, berth: str, at: Tuple[float, float], reach: float) -> List[Tuple[str, str, Signal, float]]:
         got = plate(berth)
@@ -1124,12 +1133,61 @@ class BerthSignals:
                 out.append((prefix, suffix, sg, d))
         return sorted(out, key=lambda c: c[3])
 
-    def find(self, area: str, berth: str) -> Optional[Signal]:
-        """The signal the berth is named after, or None when it is not known."""
-        key = (area, berth)
+    def find(self, area: str, berth: str, plated: bool = False) -> Optional[Signal]:
+        """The signal the berth is named after, or None when it is not known. `plated`: `berth` is a signal's plate
+        as Network Rail's signalling table writes it (TW103, or 160 where the table gives no letters), so its
+        letters are the plate's own (a train describer berth's letters are not: berth A273 is not signal A273)."""
+        key = (area, berth, plated)
         if key not in self._found:
-            self._found[key] = self._find(area, berth)
+            self._found[key] = self._find_plate(area, berth) if plated else self._find(area, berth)
         return self._found[key]
+
+    def _find_plate(self, area: str, name: str) -> Optional[Signal]:
+        """A signal named in a signalling table: near the place SMART gives its berth, else anywhere near its area's
+        berths (PLATE_ROOM: a plate's letters and number are one signal for miles round). Without letters, the
+        area's own letters are tried first, then a signal of that number of any letters when it is the only one
+        near. A suffix TPS does not write (S111R where TPS has A111) is the signal of that number."""
+        got = plate(name)
+        if got is None:
+            return None
+        letters, number, suffix = got
+        at = next((self.known[(area, b)] for b in (name, f"{number:04d}{suffix}", f"{number:04d}", str(number))
+                   if (area, b) in self.known), None)
+        if at is not None:
+            reach = tight = BERTH_REACH
+        elif area in self.areas:
+            cx, cy, spread = self.areas[area]
+            at, reach, tight = (cx, cy), spread + PLATE_ROOM, spread + AREA_ROOM
+        else:
+            return None
+        for source in (self.by_number, self.mapped_by_number):     # (TPS's own first)
+            near = []
+            for prefix, end, sg in source.get(number, ()):
+                d = math.hypot(sg.east - at[0], sg.north - at[1])
+                if d <= reach:
+                    near.append((prefix, end, sg, d))
+            near.sort(key=lambda c: c[3])
+            found = self._pick(near, area, letters, suffix, tight == reach, tight)
+            if found is not None:
+                return found
+        return None
+
+    def _pick(self, near: List[Tuple[str, str, Signal, float]], area: str, letters: str, suffix: str, smart: bool,
+              tight: float) -> Optional[Signal]:
+        for ends in ((suffix,), ("",)) if suffix else (("",),):
+            same = [c for c in near if c[1] in ends]
+            if letters:
+                own = [c for c in same if c[0] == letters]
+                if own:
+                    return own[0][2]
+                continue
+            own = [c for c in same if c[0] in self.prefixes.get(area, set())]
+            if own and (len(own) == 1 or smart):                    # (by its SMART place: the nearest)
+                return own[0][2]
+            close = [c for c in same if c[3] <= tight]
+            if len(close) == 1:
+                return close[0][2]
+        return None
 
     def _find(self, area: str, berth: str) -> Optional[Signal]:
         got = plate(berth)

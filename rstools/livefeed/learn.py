@@ -66,6 +66,7 @@ class Worked:
     found: Dict = field(default_factory=dict)      # BitKey -> Meaning
     tried: Dict[str, int] = field(default_factory=dict)
     score: str = ""
+    sections: int = 0                               # track sections of the tables placed in their berths
     report: str = ""
     summary: str = ""
 
@@ -90,16 +91,61 @@ def work_out(folder: str = "", areas: Optional[List[str]] = None, out: str = "",
             changed += [(area_name, k[0], k[1]) for k, c in area.changes.items() if len(c) >= solve.LEAST_CHANGES]
     res = Worked(found, tried)
     res.score = solve.score_words(solve.score(found, table, changed)) if table else ""
+    placed = sections(paths, table, said) if any(m.kind == "section" for m in table.values()) else None
+    if placed is not None:
+        res.sections = sum(1 for key in placed.occupied if placed.section_berth(key) is not None)
     if keep:
         learner = sclass.load()
         learner.solved.update(found)
+        if placed is not None:                      # (the recordings hold all Live heard: they replace the counts)
+            learner.occupied.update(placed.occupied)
+            learner.inside.update(placed.inside)
+            learner.area_occupied.update(placed.area_occupied)
+            learner.area_inside.update(placed.area_inside)
         if not sclass.save(learner):
             said("WARNING: what was worked out could not be kept in the Live data folder.")
     res.report = _report(found, table, out, name)
     total = sum(tried.values())
     res.summary = (f"Worked out {plural(len(found), 'bit')} of {total} that changed often enough, in "
                    f"{plural(len([a for a in tried if tried[a]]), 'area')}.")
+    if placed is not None:
+        res.summary += f" Placed {plural(res.sections, 'track section')} of the signalling tables in their berths."
     return res
+
+
+def sections(paths: List[str], table: Dict, said: Callable[[str], None] = print,
+             stop: Optional[Callable[[], bool]] = None):
+    """The signalling tables' track sections counted against the berths trains were in, from the recordings
+    (played through a Signalling of its own, as Live would have heard them): a sclass.Learner with those counts, or
+    None when `stop` says so part way."""
+    from rstools.livefeed import recording, sclass
+    said("Placing the track sections in their berths...")
+    sig = sclass.Signalling()
+    sig.table = dict(table)
+    sig.clock = lambda: float("inf")              # (the recordings' own times: never ahead of this PC)
+    areas = sorted({k[0] for k, m in table.items() if m.kind == "section"})
+    for n, (ms, area, kind, a, b, _descr) in enumerate(recording.read(paths, areas)):
+        if stop is not None and n % 100000 == 0 and stop():
+            return None
+        when = ms / 1000.0
+        if kind == "CA":
+            sig.step(area, a, b, when)
+        elif kind in ("SF", "SG", "SH"):
+            sig.take(kind, {"area_id": area, "address": a, "data": b}, when)
+    sig.latest = float("inf")                     # (every change counted, the last ones too)
+    sig._settle()
+    return sig.learner
+
+
+def sections_at_start(learner, table: Dict, stop: Optional[Callable[[], bool]] = None):
+    """When Live starts with signalling tables that have track sections, none of them counted yet (`learner`, as
+    kept) and recordings kept: their counts from the recordings (`sections`), so the sections show at once rather
+    than once Live has heard them for a while; else None. Once kept, they are counted as Live hears them."""
+    from rstools.livefeed import recording
+    if learner.occupied or not any(m.kind == "section" for m in table.values()):
+        return None
+    paths = recording.files()
+    return sections(paths, table, lambda _text: None, stop) if paths else None
 
 
 def _report(found: Dict, table: Dict, out: str, name: str) -> str:

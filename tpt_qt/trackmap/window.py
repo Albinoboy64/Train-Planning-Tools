@@ -1484,7 +1484,7 @@ class MapPage(QWidget):
             from rstools.livefeed.sclass import signal_card
             changed = max((b.changed or 0 for b in mark.bits), default=0)
             self.card.show_at(("livesignal", mark.area, mark.berth, mark.off, changed),
-                              signal_card(mark.name, mark.bits), x, y, self.colours())
+                              signal_card(mark.name, mark.bits, where=mark.where), x, y, self.colours())
         elif (sign := self._sign_under(x, y)) is not None:
             from rstools.trackmap.running import graph_of
             from rstools.trackmap.signs import card as sign_card

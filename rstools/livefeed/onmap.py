@@ -779,12 +779,13 @@ def berth_pages(pages: Sequence[Tuple[str, int, Dict[str, Any]]], area: str, ber
             if berth_signal(signals, area, berth, plates) is not None]
 
 
-def berth_signal(index: Dict, area: str, berth: str, plates=None):
+def berth_signal(index: Dict, area: str, berth: str, plates=None, plated: bool = False):
     """The signal on a track diagram page a berth is named after (rstools.trackmap.signs.Sign), or None; `index` is
     the page's signs.signal_index. `plates` (tps.BerthSignals) gives the berth's own signal plate (berth 0273 in
     area TB is T273): the page must write that plate. A berth TPS does not know is matched by its number only with
     the plate letters its area uses (a number alone is in many areas: 0273 in any of them is not Three Bridges'
-    T273). With no plates (TPS not read yet) nothing is matched."""
+    T273). With no plates (TPS not read yet) nothing is matched. `plated`: `berth` is the plate a signalling
+    table names (sclass.plate_of): one with its letters is the page's signal of that plate."""
     if plates is None:
         return None
     from rstools.network.tps import plate
@@ -792,9 +793,13 @@ def berth_signal(index: Dict, area: str, berth: str, plates=None):
     got = plate(berth)
     if got is None:
         return None
-    sg = plates.find(area, berth)
+    if plated and got[0] and berth in index:
+        return index[berth]
+    sg = plates.find(area, berth, True) if plated else plates.find(area, berth)
     if sg is not None:
         return index.get(sg.name.replace(" ", "").upper())
+    if plated and got[0]:
+        return None
     for letters in sorted(plates.prefixes.get(area, ())):
         hit = index.get(f"{letters}{got[1]}{got[2]}")
         if hit is not None:
@@ -826,6 +831,8 @@ class SignalMark:
     x: float = 0.0
     y: float = 0.0
     sign: Any = None
+    plate: str = ""                         # the signal's plate, where a signalling table names it (TW103)
+    where: str = ""                         # how its place was found, when it is not the signal's own (for its card)
 
     @property
     def off(self) -> bool:
@@ -834,21 +841,23 @@ class SignalMark:
 
     @property
     def name(self) -> str:
-        return self.sign.text if self.sign is not None else f"{self.berth} ({self.area})"
+        return self.sign.text if self.sign is not None else f"{self.plate or self.berth} ({self.area})"
 
 
 def page_signalling(index: Dict, states: Sequence, plates=None) -> List[SignalMark]:
     """The learned signals on a page (`index`: its signs.signal_index), and its occupied track circuits, each at the
     signal its berth is named after (berth_signal, with `plates`)."""
-    from rstools.livefeed.sclass import signals_by_berth, tracks_by_berth
+    from rstools.livefeed.sclass import plate_of, signals_by_berth, tracks_by_berth
     out: List[SignalMark] = []
     for kind, groups in (("signal", signals_by_berth(states)), ("track", tracks_by_berth(states))):
         for (area, berth), bits in sorted(groups.items()):
             if kind == "track" and not any(b.on for b in bits):
                 continue
-            sign = berth_signal(index, area, berth, plates)
+            named = plate_of(bits) if kind == "signal" else ""
+            sign = (berth_signal(index, area, named, plates, plated=True) if named else
+                    berth_signal(index, area, berth, plates))
             if sign is not None:
-                out.append(SignalMark(kind, area, berth, bits, sign.on[0], sign.on[1], sign))
+                out.append(SignalMark(kind, area, berth, bits, sign.on[0], sign.on[1], sign, named))
     return out
 
 
@@ -887,13 +896,16 @@ def _to_segment(p: Point, a: Point, b: Point) -> float:
 
 def network_signalling(net, states: Sequence, ref, signals: bool = True, tracks: bool = False,
                        stations: Optional[Dict[str, Tuple[str, float, float]]] = None,
-                       berth_at: Optional[BerthAt] = None) -> List[SignalMark]:
+                       berth_at: Optional[Callable[..., Optional[Tuple[float, float, float]]]] = None
+                       ) -> List[SignalMark]:
     """The learned signals (and occupied track circuits) on the network: at the signal each berth is named after
-    (berth_at, from TPS; a track circuit just before it), else in a small ring round the place SMART gives the berth.
-    Berths neither names are left out."""
-    from rstools.livefeed.sclass import signals_by_berth, tracks_by_berth
+    (berth_at, from TPS; a track circuit just before it), or a signalling table's signal at its plate (berth_at
+    with plated), else in a small ring round the place SMART gives the berth, else (a table's signal) between the
+    placed signals numbered either side of it (`between_numbers`). Berths none of these place are left out."""
+    from rstools.livefeed.sclass import plate_of, signals_by_berth, tracks_by_berth
     at: Dict[str, List[SignalMark]] = {}
     out_now: List[SignalMark] = []
+    unplaced: List[SignalMark] = []
     groups = []
     if signals:
         groups.append(("signal", signals_by_berth(states)))
@@ -903,17 +915,21 @@ def network_signalling(net, states: Sequence, ref, signals: bool = True, tracks:
         for (area, berth), bits in sorted(got.items()):
             if kind == "track" and not any(b.on for b in bits):
                 continue
-            sig = berth_at(area, berth) if berth_at is not None else None
+            named = plate_of(bits) if kind == "signal" else ""
+            sig = None if berth_at is None else berth_at(area, named, True) if named else berth_at(area, berth)
             if sig is not None:
                 back = BEHIND_SIGNAL if kind == "track" else 0.0
                 out_now.append(SignalMark(kind, area, berth, bits, sig[0] - back * math.cos(sig[2]),
-                                          sig[1] - back * math.sin(sig[2])))
+                                          sig[1] - back * math.sin(sig[2]), plate=named))
                 continue
             stanox = ref.berths.get((area, berth)) or ref.berths.get((area, berth.zfill(4)), "") if ref else ""
             tip = ref.tiploc(stanox) if stanox else ""
             if tip:
-                at.setdefault(tip, []).append(SignalMark(kind, area, berth, bits))
-    out: List[SignalMark] = out_now
+                at.setdefault(tip, []).append(SignalMark(kind, area, berth, bits, plate=named,
+                                                         where="Placed near its berth's timing point"))
+            elif named:
+                unplaced.append(SignalMark(kind, area, berth, bits, plate=named))
+    out: List[SignalMark] = out_now + between_numbers(unplaced, out_now)
     for tip, here in sorted(at.items()):
         p = place_of(net, tip, stations)
         if p is None:
@@ -922,6 +938,37 @@ def network_signalling(net, states: Sequence, ref, signals: bool = True, tracks:
             a = n * 2 * math.pi / max(len(here), 6)
             m.x, m.y = p[0] + SPREAD * 0.7 * math.cos(a), p[1] + SPREAD * 0.7 * math.sin(a)
             out.append(m)
+    return out
+
+
+NEIGHBOUR_NUMBERS = 4                       # a signal is placed between signals numbered this near it either side...
+NEIGHBOURS_APART = 30.0                     # ... when those two are this near each other (network units of 100 m)
+
+
+def between_numbers(unplaced: Sequence[SignalMark], placed: Sequence[SignalMark]) -> List[SignalMark]:
+    """Signals of a signalling table found neither in TPS nor SMART, each put halfway between the placed signals of
+    its area and plate letters numbered nearest below and above it (within NEIGHBOUR_NUMBERS, of the same odd or even
+    number, so the same way: consecutive signals of a line are numbered so), when those two are near each other.
+    Their cards say so."""
+    from rstools.network.tps import plate
+    by: Dict[Tuple[str, str], Dict[int, SignalMark]] = {}
+    for m in placed:
+        got = plate(m.plate or m.berth) if m.kind == "signal" else None
+        if got is not None:
+            by.setdefault((m.area, got[0]), {}).setdefault(got[1], m)
+    out: List[SignalMark] = []
+    for m in unplaced:
+        got = plate(m.plate)
+        if got is None:
+            continue
+        here = by.get((m.area, got[0]), {})
+        below = next((here[n] for n in range(got[1] - 2, got[1] - NEIGHBOUR_NUMBERS - 1, -2) if n in here), None)
+        above = next((here[n] for n in range(got[1] + 2, got[1] + NEIGHBOUR_NUMBERS + 1, 2) if n in here), None)
+        if below is None or above is None or math.hypot(below.x - above.x, below.y - above.y) > NEIGHBOURS_APART:
+            continue
+        m.x, m.y = (below.x + above.x) / 2, (below.y + above.y) / 2
+        m.where = f"Placed between signals {below.plate or below.berth} and {above.plate or above.berth}"
+        out.append(m)
     return out
 
 

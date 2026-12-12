@@ -360,3 +360,63 @@ def test_the_pages_drawing_a_berths_signal_are_found_and_a_train_by_its_headcode
     assert onmap.find_live([old, other, new], " 2c08 ") == [new, old]
     assert onmap.find_live([old, other, new], "872c08mz10") == [old]
     assert onmap.find_live([old, other, new], "") == [] and onmap.find_live([other], "9Z99") == []
+
+
+def test_a_tables_signal_keeps_its_plate_and_its_card_says_how_it_was_placed():
+    table = {k: sclass.table_meaning(n) for k, n in ((("ZZ", 0, 0), "S(TW)103"), (("ZZ", 0, 1), "RT103BS"),
+                                                      (("ZZ", 0, 2), "SBEF2149"), (("ZZ", 0, 3), "S160"))}
+    states = [sclass.BitState(k[0], k[1], k[2], m, False, None) for k, m in table.items()]
+    signals = sclass.signals_by_berth(states)
+    assert set(signals) == {("ZZ", "103"), ("ZZ", "2149"), ("ZZ", "160")}     # (its routes still with it)
+    assert [sclass.plate_of(signals[("ZZ", b)]) for b in ("103", "2149", "160")] == ["TW103", "BEF2149", "160"]
+    learned = sclass.Meaning("signal", "0103", 1, 5, 6, 0.8)
+    assert sclass.plate_of([sclass.BitState("ZZ", 1, 0, learned, False, None)]) == ""
+    rows = sclass.signal_card("BEF2149", signals[("ZZ", "2149")], where="Placed between signals BEF2147 and BEF2151")
+    assert rows[-1][0] == "Placed between signals BEF2147 and BEF2151 (its own place is not known)"
+
+
+def _sections(learner, counts):
+    for key, berths, times in counts:
+        for _ in range(times):
+            learner.count_section(key, berths)
+
+
+def test_a_track_section_is_in_the_berth_a_train_has_just_entered_whenever_it_occupies():
+    """Each time a table's track section occupies, the berths a train had just stepped into are counted; its berth
+    is the one that has a train in far more often then than when the area's other sections occupy (a siding with a
+    train in all day has one every time, and means nothing)."""
+    a, b, c = ("ZZ", 1, 0), ("ZZ", 1, 1), ("ZZ", 1, 2)
+    got = sclass.Learner()
+    _sections(got, [(a, ["0101", "SID"], 10), (b, ["0103", "SID"], 10), (c, ["0105", "SID"], 8),
+                    (c, ["0107", "SID"], 8)])
+    assert got.section_berth(a)[:3] == ("0101", 10, 10) and got.section_berth(b)[0] == "0103"
+    assert got.section_berth(c) is None                                  # (two berths alike: neither is sure)
+    assert sclass.Learner().section_berth(a) is None
+    back = sclass.Learner.from_json(json.loads(json.dumps(got.to_json())))
+    assert back.section_berth(a) == got.section_berth(a) and back.area_occupied == {"ZZ": 36}
+    more = sclass.Learner()
+    more.merge(back)
+    assert more.occupied[a] == 10 and more.inside[a]["0101"] == 10
+
+
+def test_live_counts_a_sections_occupation_against_the_trains_just_in_their_berths():
+    """A section occupied as a train steps on into the next berth counts that berth, not the one it leaves; once
+    placed, the section shows as that berth's track circuit, named as the table names it."""
+    sig = sclass.Signalling()
+    key = ("ZZ", 1, 0)
+    sig.adopt(sclass.Learner(), {key: sclass.table_meaning("TAB"), ("ZZ", 1, 1): sclass.table_meaning("TCD")})
+    sig.take("SG", {"area_id": "ZZ", "address": "00", "data": "00000000"}, 50.0)   # (the refresh: all clear)
+    sig.step("ZZ", "", "0101", 100.0)
+    sig.step("ZZ", "", "SID", 100.0)                                     # (a train standing in a siding)
+    sig.take("SF", {"area_id": "ZZ", "address": "01", "data": "01"}, 160.0)    # TAB occupied...
+    sig.step("ZZ", "0101", "0103", 161.0)                                # ... as the train steps on into 0103
+    assert sig.trains_in("ZZ", 160.0) == ["0103", "SID"]
+    sig.step("ZZ", "", "0201", 200.0)
+    assert sig.learner.occupied == {key: 1} and sig.learner.inside[key] == {"0103": 1, "SID": 1}
+    counted = sclass.Learner()
+    _sections(counted, [(key, ["0103", "SID"], 10), (("ZZ", 1, 1), ["0105", "SID"], 10)])
+    sig.take_sections(counted)
+    assert sig.dirty and sig.learner.occupied[key] == 10
+    track = [s for s in sig.known("ZZ") if (s.address, s.bit) == (1, 0)]
+    assert [(s.meaning.kind, s.meaning.berth, s.meaning.name, s.on) for s in track] == [("track", "0103", "TAB", True)]
+    assert ("ZZ", "0103") in sclass.tracks_by_berth(track)

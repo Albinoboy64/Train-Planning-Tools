@@ -36,6 +36,7 @@ class LiveFeed(QObject):
                                                       "plans": self._plans_in, "vstp": self._vstp_in,
                                                       "tsr": self._tsr_in, "rtppm": self._rtppm_in,
                                                       "learned": self._learned_in,
+                                                      "sections": self._sections_in,
                                                       "plates": lambda _v, _e: self.changed.emit()}, self)
         self.timer = QTimer(self)
         self.timer.setInterval(REDRAW_MS)
@@ -81,7 +82,21 @@ class LiveFeed(QObject):
         self.live.recording = []                         # (the TD messages kept, to work the signalling out again)
         smart, corpus = account.files()
         live = self.live
-        workers.start(lambda: self.q.put(("learned", sclass.load(), sclass.load_tables(), live)))
+        halt = threading.Event()                         # (each session its own: an old download never carries on)
+
+        def learned() -> None:
+            from rstools.livefeed import learn
+            kept, table = sclass.load(), sclass.load_tables()
+            self.q.put(("learned", kept, table, live))
+            try:                                         # (the tables' track sections, the first time: from the
+                counted = learn.sections_at_start(kept, table, halt.is_set)     # recordings, in this thread)
+            except (OSError, ValueError) as exc:
+                from rstools import errorlog
+                errorlog.note_once("The track sections could not be counted from the recordings", exc)
+                counted = None
+            if counted is not None:
+                self.q.put(("sections", counted, live))
+        workers.start(learned)
 
         def recall() -> None:                            # (today's times from before Live was on: the panel's
             try:                                         # actual times, and how late trains already running are)
@@ -89,8 +104,6 @@ class LiveFeed(QObject):
             except OSError as exc:
                 from rstools import errorlog
                 errorlog.note_once("Live times kept earlier could not be read", exc)
-
-        halt = threading.Event()                         # (each session its own: an old download never carries on)
 
         def read_ref() -> None:
             got = {"SMART": smart, "CORPUS": corpus}
@@ -384,6 +397,10 @@ class LiveFeed(QObject):
     def _learned_in(self, learner, table, live) -> None:
         if live is self.live and live.signalling is not None:
             live.signalling.adopt(learner, table)
+
+    def _sections_in(self, counted, live) -> None:
+        if live is self.live and live.signalling is not None:
+            live.signalling.take_sections(counted)
 
     def _tick(self) -> None:
         from rstools.livefeed import onmap, schedule
