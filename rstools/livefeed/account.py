@@ -149,3 +149,15 @@ def forget(where: Optional[str] = None) -> None:
     for key in ("email", "password", "hsp_key") + KB_KEYS:
         data.pop(key, None)
     _write(where or path(), data)
+
+
+def tested_text(state: str) -> str:
+    """What Settings > Live data says after Test the account: the feed client's state ('Connected', 'Account refused:
+    ...', any other state as it is), or with '' (no answer in time) that Network Rail did not answer."""
+    if not state:
+        return "Network Rail did not answer. Check the internet connection and try again."
+    if state.startswith("Account refused"):
+        return "Network Rail refused the account. Check the email and password above."
+    if state == "Connected":
+        return "Connected: the account works."
+    return state

@@ -1,12 +1,21 @@
 """A made-up busy map page for measuring the drawing and for tests: tracks, names and moving trains, the same for
-the same seed. No real track book or timetable is used."""
+the same seed. No real track book or timetable is used. The trains are drawn by a layer of their own (Trains), laid
+over a MapView by the timing script and the tests; the app's own trains are the map's overlay."""
 from __future__ import annotations
 
+import array
 import math
 import random
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
-from tpt_qt.trackmap.scene import Label, Line, Marker
+from PySide6.QtGui import QMatrix4x4
+from PySide6.QtQuick import QQuickItem, QSGNode, QSGTransformNode
+
+from tpt_qt.trackmap.scene import RGB, Label, Line, MapView, _mesh_node
+
+# a train's shape: (width, height, colour) of a rectangle centred on its place, in pixels (it keeps its size at every
+# zoom)
+Marker = Tuple[float, float, RGB]
 
 WIDTH, HEIGHT = 4000.0, 2500.0
 KINDS = [((40, 40, 40), 2.0), ((90, 90, 90), 1.0), ((200, 170, 0), 2.5), ((0, 110, 200), 1.5),
@@ -59,3 +68,62 @@ def places(routes: List[List[Tuple[float, float]]], keys: List[str], t: float) -
         (x1, y1), (x2, y2) = pts[j], pts[j + 1]
         out[key] = (x1 + (x2 - x1) * f, y1 + (y2 - y1) * f)
     return out
+
+
+class Trains(QQuickItem):
+    """The made-up trains over a MapView, each a node kept from frame to frame: move() sets where each one is (page
+    units) and the frame only changes each node's transform, so nothing is rebuilt while the page plays."""
+
+    def __init__(self, view: MapView) -> None:
+        super().__init__(view)
+        self.setFlag(QQuickItem.Flag.ItemHasContents, True)
+        self.setSize(view.size())
+        self._shapes: Dict[str, Marker] = {}
+        self._places: Dict[str, Tuple[float, float]] = {}
+        self._view = (view.scale_, view.dx, view.dy)
+        self._nodes: Dict[str, QSGTransformNode] = {}
+        self._rebuild = True
+        self._keep: list = []
+        view.viewChanged.connect(lambda: self.set_view(view.scale_, view.dx, view.dy))
+        view.widthChanged.connect(lambda: self.setSize(view.size()))
+        view.heightChanged.connect(lambda: self.setSize(view.size()))
+
+    def set_markers(self, shapes: Dict[str, Marker]) -> None:
+        self._shapes = dict(shapes)
+        self._rebuild = True
+        self.update()
+
+    def move(self, places: Dict[str, Tuple[float, float]]) -> None:
+        """Where each train is now, in page units (one left out is hidden)."""
+        self._places = places
+        self.update()
+
+    def set_view(self, scale: float, dx: float, dy: float) -> None:
+        self._view = (scale, dx, dy)
+        self.update()
+
+    def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802
+        root = old if old is not None else QSGNode()
+        if self._rebuild or old is None:
+            root.removeAllChildNodes()
+            self._nodes, self._keep = {}, []
+            for key, (w, h, colour) in self._shapes.items():
+                pts = array.array("f", (-w / 2, -h / 2, w / 2, -h / 2, -w / 2, h / 2,
+                                        -w / 2, h / 2, w / 2, -h / 2, w / 2, h / 2))
+                holder = QSGTransformNode()
+                holder.appendChildNode(_mesh_node(pts, colour, self._keep))
+                root.appendChildNode(holder)
+                self._nodes[key] = holder
+            self._rebuild = False
+        scale, dx, dy = self._view
+        far = QMatrix4x4()
+        far.translate(-1e6, -1e6)                         # a train with no place is moved off the view
+        for key, holder in self._nodes.items():
+            place = self._places.get(key)
+            m = QMatrix4x4()
+            if place is None:
+                holder.setMatrix(far)
+                continue
+            m.translate(place[0] * scale + dx, place[1] * scale + dy)
+            holder.setMatrix(m)
+        return root

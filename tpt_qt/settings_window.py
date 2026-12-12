@@ -441,13 +441,8 @@ class LiveDataPage(QWidget):
         if client is None:
             return
         client.stop(wait=2.0)                            # type: ignore[attr-defined]
-        if not text:
-            text = "Network Rail did not answer. Check the internet connection and try again."
-        elif text.startswith("Account refused"):
-            text = "Network Rail refused the account. Check the email and password above."
-        elif text == "Connected":
-            text = "Connected: the account works."
-        self.status.setText(text)
+        from rstools.livefeed import account
+        self.status.setText(account.tested_text(text))
         self.test_button.setEnabled(True)
 
     def leave(self) -> None:

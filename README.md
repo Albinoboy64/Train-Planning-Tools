@@ -212,7 +212,34 @@ Train Planning Tools is free software under the [GNU General Public License v3.0
 
 ## Third-party software
 
-Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for Python, openpyxl, xlrd, pyxlsb, ReportLab, pypdf, pypdfium2 / PDFium, Pillow and PyInstaller), each used under its own licence. The network view's station locations come from the Department for Transport's NaPTAN data, and its railway lines from Network Rail's Infrastructure Network Model (both Open Government Licence v3.0). Its flood warnings use Environment Agency flood and river level data from the real-time data API (Beta), also under the Open Government Licence v3.0. Its weather warnings are Met Office Weather Warnings, from the Met Office website. The list and licences are under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/rstools/assets/THIRD_PARTY_NOTICES.txt).
+Train Planning Tools is built with open-source software, each used under its own licence:
+
+* Python (Python Software Foundation License).
+* Qt 6 and Qt for Python (PySide6-Essentials and shiboken6), under the GNU Lesser General Public License v3.
+* openpyxl and et_xmlfile (MIT), xlrd (BSD) and pyxlsb (LGPL v3 or later), for Excel workbooks.
+* ReportLab (BSD), pypdf (BSD 3-Clause), pypdfium2 with PDFium (BSD 3-Clause / Apache 2.0) and Pillow (MIT-CMU), for PDFs and pictures.
+* The PyInstaller bootloader (GPL 2.0 with the PyInstaller exception), which starts the app.
+
+Data that comes with the app:
+
+* Section 4 possessions (the Section 4 check's built-in rule set): Network Rail's Engineering Access Statement, 2027 timetable, version 4.
+* Station locations: the Department for Transport's NaPTAN rail stops (Open Government Licence v3.0).
+* Railway lines, route mileages, points, buffer stops and mileposts: Network Rail's Infrastructure Network Model (Open Government Licence v3.0).
+* Signals, level crossings, platforms, tunnels, bridges, electrified lines and some tracks: © OpenStreetMap contributors (Open Database Licence).
+* Background map: Ordnance Survey's OS Open Zoomstack. Contains OS data © Crown copyright and database right (Open Government Licence v3.0).
+* Running lines, sectional running times and timing points: Network Rail's BPLAN geography (Open Government Licence v3.0).
+* Platforms, running lines and signals for Live: Network Rail's TPS network model (Network Rail's data feeds licence).
+* Station codes for the capacity report: Network Rail's CORPUS (data feeds licence). Train service codes: Network Rail's CORPUS Train Service Codes, from the Rail Data Marketplace.
+* Delay reasons, and the names of the train describer's signalling bits: the Open Rail Data wiki (CC BY-SA 4.0). What the bits mean is learned from Network Rail's train describer feed (data feeds licence).
+
+Data fetched or read only when a planner uses it (none of it ships with the app):
+
+* Network Rail's open data feeds and reference files, for Live, with the planner's own account; and the weekly speed restrictions the project's own job collects from them.
+* From the Rail Data Marketplace, with the planner's own key or files: National Rail Enquiries' Knowledgebase (engineering works, stations and service status), Historical Service Performance, Network Rail's historic delay attribution, and the Passenger Train Allocation and Consist archive by OpenTrainTimes.
+* Environment Agency flood and river level data from the real-time data API (Beta), under the Open Government Licence v3.0, and Met Office Weather Warnings, from the Met Office website.
+* The Office of Rail and Road's Estimates of station usage (Open Government Licence v3.0).
+
+The network view shows the OpenStreetMap and Ordnance Survey credits in its bottom left corner while their data is drawn. The full list, with each licence, is under **Help > Third-party software and licences**, and in [`rstools/assets/THIRD_PARTY_NOTICES.txt`](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/rstools/assets/THIRD_PARTY_NOTICES.txt).
 
 ## Version history
 

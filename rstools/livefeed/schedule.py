@@ -187,6 +187,14 @@ def vstp_plan(body: dict, day: dt.date) -> Optional[Plan]:
     return _plan_of(s, short=True)
 
 
+def vstp_plan_from_bytes(body: bytes, day: dt.date) -> Optional[Plan]:
+    """A VSTP feed message as it arrives (JSON bytes): its train, as vstp_plan; None too when it cannot be read."""
+    try:
+        return vstp_plan(json.loads(body.decode("utf-8", "replace")), day)
+    except ValueError:
+        return None
+
+
 # ------------------------------------------------------------------------------------------- kept on this PC
 def store_dir() -> str:
     from rstools.branding import settings_dir

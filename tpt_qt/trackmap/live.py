@@ -277,13 +277,8 @@ class LiveFeed(QObject):
         if topic != "VSTP_ALL":
             live.take(topic, body)
             return
-        import json
-
         from rstools.livefeed import schedule
-        try:
-            plan = schedule.vstp_plan(json.loads(body.decode("utf-8", "replace")), schedule.today())
-        except ValueError:
-            return
+        plan = schedule.vstp_plan_from_bytes(body, schedule.today())
         if plan is not None:
             self.q.put(("vstp", plan, live))
 

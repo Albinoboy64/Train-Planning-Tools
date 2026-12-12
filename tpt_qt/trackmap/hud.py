@@ -2,7 +2,8 @@
 
 * MapCorner: in the bottom right corner, zoom in, zoom out and fit buttons beside an overview of the whole page, with
   the part in view outlined; a click or a drag on the overview moves the view there;
-* HoverCard: the card beside the pointer over a train (what panel.card says about it).
+* HoverCard: the card beside the pointer over a train (what panel.card says about it);
+* Credit: on the network view, the credit for the map data drawn, small, in the bottom left corner.
 
 Both are QQuickPaintedItems: Qt keeps each as one texture and paints it again only when update() is called (the view
 moved, the pointer went over another train), so an idle map does no work for them."""
@@ -347,3 +348,47 @@ class MapHint(QQuickPaintedItem):
         p.setFont(text_font)
         p.setPen(self.quiet)
         p.drawText(QRectF(left, top + title_box.height() + 10, width, text_box.height()), flags, self.text)
+
+
+class Credit(QQuickPaintedItem):
+    """The credit for the map data drawn (rstools.network.credits), a line each, small and quiet in the bottom left
+    corner over a band of the map's own colour; hidden when there is nothing to credit."""
+
+    PX = 11                                  # the text's size
+
+    def __init__(self, parent: QQuickItem) -> None:
+        super().__init__(parent)
+        self.lines: List[str] = []
+        self.colours: Dict[str, str] = {}
+        self.setAntialiasing(True)
+        self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+        self.setVisible(False)
+
+    def set_lines(self, lines: Sequence[str], colours: Dict[str, str]) -> None:
+        if list(lines) == self.lines and dict(colours) == self.colours:
+            return
+        self.lines, self.colours = list(lines), dict(colours)
+        self.place()
+        self.update()
+
+    def place(self) -> None:
+        parent = self.parentItem()
+        if parent is None:
+            return
+        metrics = QFontMetricsF(_font(self.PX))
+        w = max((metrics.horizontalAdvance(line) for line in self.lines), default=0.0) + 2 * GAP
+        h = metrics.height() * len(self.lines) + GAP
+        self.setSize(QRectF(0, 0, w, h).size())
+        self.setPosition(QPointF(0, parent.height() - h))
+        self.setVisible(bool(self.lines))
+
+    def paint(self, p: QPainter) -> None:     # noqa: D401 (Qt's name)
+        back = QColor(self.colours.get("background", "#FFFFFF"))
+        back.setAlpha(190)
+        p.fillRect(QRectF(0, 0, self.width(), self.height()), back)
+        p.setFont(_font(self.PX))
+        p.setPen(QColor(self.colours.get("map_text", "#6E6E6E")))
+        line_h = QFontMetricsF(p.font()).height()
+        for i, line in enumerate(self.lines):
+            p.drawText(QRectF(GAP, GAP / 2 + i * line_h, self.width() - 2 * GAP, line_h),
+                       int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), line)

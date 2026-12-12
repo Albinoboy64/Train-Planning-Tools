@@ -1827,6 +1827,35 @@ def test_a_national_stretch_zoomed_in_is_drawn_only_along_the_rails(qtbot):
     assert view.national_leg("A", "D", find=True) == []
 
 
+def test_audit4_the_network_view_credits_the_map_data_it_draws(qtbot):
+    """Audit 4: OpenStreetMap's and Ordnance Survey's terms ask for a credit where their data is shown; the network
+    view had none. It is small, in the bottom left corner, and names only what is drawn now."""
+    from rstools.network import credits
+    from tpt_qt.trackmap.network import NetworkView
+    qt_app.make_app()
+    view = NetworkView()
+    qtbot.addWidget(view)
+    view.resize(800, 600)
+    view.show()
+    qtbot.waitExposed(view)
+    qtbot.waitUntil(lambda: view.map.width() > 400)
+    view._credit()
+    assert view.credit.lines == [] and not view.credit.isVisible()      # (nothing drawn from either)
+    view._track_mode = "tracks"                                         # zoomed in: every track round the view
+    view._credit()
+    assert view.credit.lines == [credits.OSM] and view.credit.isVisible()
+    top = view.quick.contentItem().height() - view.credit.height()
+    assert view.credit.x() == 0 and view.credit.y() == pytest.approx(top)
+    assert view.credit.width() < view.map.width() / 2                   # (small)
+    view._track_mode, view.speed_overlay = "", "electric"               # an overlay made from OpenStreetMap
+    view.background_on, view.net.north = True, 1.0                      # and the background map under it
+    view._credit()
+    assert view.credit.lines == [credits.OSM, credits.OS]
+    view.speed_overlay = "gradients"
+    view._credit()
+    assert view.credit.lines == [credits.OS]
+
+
 def test_live_trains_glide_to_their_new_places_instead_of_jumping(qtbot, monkeypatch):
     from types import SimpleNamespace
 

@@ -47,6 +47,11 @@ under any licence)
 Data
 ====
 
+Section 4 possessions (the built-in rule set of the Section 4 check, rstools/timetable/section4_builtin.json.gz):
+  the possessions and their times, read from Section 4 (Standard Possession Opportunities) of Network Rail's
+  Engineering Access Statement, 2027 timetable, version 4, for Anglia, East Coast, East Midlands, Kent & Sussex
+  and Wessex, as published by Network Rail. Contains information of Network Rail Infrastructure Limited. A rule set
+  a planner adds from newer PDFs stays on their PC.
 Station locations (the network view of the track map): NaPTAN rail stops, Department for Transport.
   https://beta-naptan.dft.gov.uk/  Contains public sector information licensed under the Open Government
   Licence v3.0: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
@@ -68,11 +73,12 @@ Running lines, sectional running times and timing points (the track map's choice
 Background map (the network view, Show): Contains OS data (c) Crown copyright and database right. Made from Ordnance
   Survey's OS Open Zoomstack, released under the Open Government Licence v3.0.
 Platforms, running lines and signals (where Live places each train on the railway, and each train describer berth):
-  Network Rail's TPS (Train Planning System) network model, from Network Rail's open data platform. Contains information of Network Rail
-  Infrastructure Limited, licensed under Network Rail's data feeds licence.
-Live trains (Live, only with the planner's own account): Network Rail's open data feeds (train describer and train
-  movements) and reference files (SMART, CORPUS). Contains information of Network Rail Infrastructure Limited,
-  licensed under Network Rail's data feeds licence. Nothing from them ships with the app.
+  Network Rail's TPS (Train Planning System) network model, from Network Rail's open data platform. Contains
+  information of Network Rail Infrastructure Limited, licensed under Network Rail's data feeds licence.
+Live trains (Live, only with the planner's own account): Network Rail's open data feeds (train describer, train
+  movements, the day's timetable and short-notice trains, and live punctuality) and reference files (SMART,
+  CORPUS). Contains information of Network Rail Infrastructure Limited, licensed under Network Rail's data feeds
+  licence. Nothing from them ships with the app.
 Station codes (the capacity report's match of GTR's loadings to the plan's stations): CRS codes and their TIPLOCs
   (rstools/statspack/crs.json.gz), from Network Rail's CORPUS reference file. Contains information of Network Rail
   Infrastructure Limited, licensed under Network Rail's data feeds licence. GTR's passenger loading data is the
@@ -114,5 +120,8 @@ Weather warnings (the track map's network): Met Office Weather Warnings, from th
 Station details and service status (only with the planner's own key): National Rail Enquiries'
   Knowledgebase stations and national service indicator, from the Rail Data Marketplace, used under its
   licence. Nothing from them ships with the app.
+Running against the plan (Timing Tools, only with the planner's own key): Historical Service Performance, from
+  National Rail Enquiries' Darwin records on the Rail Data Marketplace, used under its licence. Nothing from it
+  ships with the app.
 Station usage (only with the planner's own copy): the Office of Rail and Road's Estimates of station usage,
   released under the Open Government Licence v3.0. Nothing from it ships with the app.

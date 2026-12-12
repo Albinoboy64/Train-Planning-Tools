@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 
 from rstools.network import model
 from rstools.trackmap import style
-from tpt_qt.trackmap.hud import OVERVIEW, HoverCard, MapCorner
+from tpt_qt.trackmap.hud import OVERVIEW, Credit, HoverCard, MapCorner
 from tpt_qt.trackmap.scene import MapView
 
 PICKED_MORE = 2.0                    # the picked train is this much bigger (pixels of radius; style.train_radius)
@@ -224,6 +224,7 @@ class NetworkView(QWidget):
         self.map.hovered.connect(self._hovered)
         self.map.clicked.connect(self._clicked)
         self.map.doubleClicked.connect(self._double_clicked)
+        self.credit = Credit(self.quick.contentItem())  # (the map data's credit: under the corner and the card)
         self.corner = MapCorner(self.quick.contentItem(), self._view_box, self._page_size)
         self.corner.zoomIn.connect(lambda: self.zoom(1.25))
         self.corner.zoomOut.connect(lambda: self.zoom(1 / 1.25))
@@ -428,6 +429,7 @@ class NetworkView(QWidget):
             self._static()
             self.set_time(self.t)
         self._paint_background()
+        self._credit()
 
     def _background_wanted(self) -> bool:
         """The background map is shown but its shapes are not made yet (read from helper threads too)."""
@@ -555,6 +557,16 @@ class NetworkView(QWidget):
         self._marks += [(net.places[t], False, False, False, t) for t in net.places if not net.stations.get(t)]
         self._names()
         self._overview()
+        self._credit()
+
+    def _credit(self) -> None:
+        """The credit for the map data drawn now (rstools.network.credits), in the bottom left corner."""
+        import os
+
+        from rstools.network import basemap, credits, overlays
+        source = overlays.SOURCE.get(self.speed_overlay, "") if self.speed_overlay else ""
+        background = self.background_on and bool(self.net.north) and os.path.isfile(basemap.BASEMAP_FILE)
+        self.credit.set_lines(credits.map_credit(self._track_mode, source, background), self.colours)
 
     def _layer(self, source: str):
         """An overlay source's pieces (rstools.network.overlays.layer) if read for this network, else None (and
@@ -1388,6 +1400,7 @@ class NetworkView(QWidget):
     def _resized(self) -> None:
         self.map.setSize(self.quick.contentItem().size())
         self.corner.place()
+        self.credit.place()
         if self.net.places and (self.map.scale_ == 1.0 or self.map.at_fit()):    # (still as fitted: fitted again)
             self.fit()
         self._paint_background()

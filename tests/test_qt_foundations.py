@@ -162,15 +162,18 @@ def test_a_page_draws_and_markers_move_without_being_rebuilt(qtbot):
         lines, labels, routes = sample.page(tracks=40, labels=20)
         item.set_page(lines, labels, QRectF(0, 0, sample.WIDTH, sample.HEIGHT))
         markers = sample.trains(routes, count=10)
-        item.markers.set_markers(markers)
+        assert not hasattr(item, "markers") and not hasattr(scene, "MarkerLayer")   # (no layer the app never used in
+        #                                                                             every map: audit 4)
+        trains = sample.Trains(item)                            # (the timing script's trains, laid over the map)
+        trains.set_markers(markers)
         item.fit()
-        item.markers.move(sample.places(routes, list(markers), 0.0))
+        trains.move(sample.places(routes, list(markers), 0.0))
         first = view.grabWindow()
-        nodes = dict(item.markers._nodes)
+        nodes = dict(trains._nodes)
         assert len(nodes) == 10 and item.lines.triangle_count() == 2 * len(lines)
-        item.markers.move(sample.places(routes, list(markers), 30.0))
+        trains.move(sample.places(routes, list(markers), 30.0))
         second = view.grabWindow()
-        assert item.markers._nodes == nodes                     # the same nodes, moved
+        assert trains._nodes == nodes                           # the same nodes, moved
         assert first != second
         dark = sum(1 for x in range(0, 400, 3) for y in range(0, 300, 3) if first.pixelColor(x, y).lightness() < 200)
         assert dark > 50                                        # the track was drawn
@@ -183,10 +186,11 @@ def test_the_scene_survives_pages_replaced_many_times(qtbot):
     references (a freed attribute set or node ended the process in the first spike)."""
     view, item = _view(qtbot)
     try:
+        trains = sample.Trains(item)
         for seed in range(12):
             lines, labels, routes = sample.page(seed=seed, tracks=20, labels=10)
             item.set_page(lines, labels, QRectF(0, 0, sample.WIDTH, sample.HEIGHT))
-            item.markers.set_markers(sample.trains(routes, count=5, seed=seed))
+            trains.set_markers(sample.trains(routes, count=5, seed=seed))
             item.fit()
             assert not view.grabWindow().isNull()
     finally:

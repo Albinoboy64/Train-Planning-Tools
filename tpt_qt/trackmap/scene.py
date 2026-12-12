@@ -1,11 +1,9 @@
 """The track map drawn by the GPU: Qt Quick's scene graph (Direct3D 11 on Windows, or Qt's software renderer).
 
-A page is three layers under one view transform, built once and then only moved:
+A page is drawn in layers under one view transform, built once and then only moved; among them:
   * LineLayer: the track, one triangle mesh per colour (a line of any width is two triangles), built from plain
     float arrays, so a page of tens of thousands of strokes is copied to the GPU in well under a millisecond;
-  * TextLayer: the map's names and numbers as Qt's distance-field text, sharp at every zoom;
-  * MarkerLayer: trains, bars and badges: one small node each that keeps its geometry, and is only moved (its
-    transform changed) from frame to frame, never rebuilt.
+  * TextLayer: the map's names and numbers as Qt's distance-field text, sharp at every zoom.
 Pan and zoom change one transform (MapView.set_view): nothing is rebuilt and the Python side does almost no work per
 frame. Lines keep their width in screen pixels when the zoom settles (MapView.settle rebuilds the meshes once).
 
@@ -432,68 +430,8 @@ class TextLayer(QQuickItem):
         return root
 
 
-# a marker's shape: (width, height, colour) of a rectangle centred on its place, in pixels (it keeps its size at
-# every zoom, as trains do today)
-Marker = Tuple[float, float, RGB]
-
-
-class MarkerLayer(QQuickItem):
-    """Trains, bars, badges: each a node kept from frame to frame. move() sets where each one is (page units) and
-    the frame only changes each node's transform: nothing is rebuilt while a timetable plays."""
-
-    def __init__(self, parent: Optional[QQuickItem] = None) -> None:
-        super().__init__(parent)
-        self.setFlag(QQuickItem.Flag.ItemHasContents, True)
-        self._shapes: Dict[str, Marker] = {}
-        self._places: Dict[str, Tuple[float, float]] = {}
-        self._view = (1.0, 0.0, 0.0)
-        self._nodes: Dict[str, QSGTransformNode] = {}
-        self._rebuild = True
-        self._keep: list = []
-
-    def set_markers(self, shapes: Dict[str, Marker]) -> None:
-        self._shapes = dict(shapes)
-        self._rebuild = True
-        self.update()
-
-    def move(self, places: Dict[str, Tuple[float, float]]) -> None:
-        """Where each marker is now, in page units (one left out is hidden)."""
-        self._places = places
-        self.update()
-
-    def set_view(self, scale: float, dx: float, dy: float) -> None:
-        self._view = (scale, dx, dy)
-        self.update()
-
-    def updatePaintNode(self, old: Optional[QSGNode], _data) -> QSGNode:    # noqa: N802
-        root = old if old is not None else QSGNode()
-        if self._rebuild or old is None:
-            root.removeAllChildNodes()
-            self._nodes, self._keep = {}, []
-            for key, (w, h, colour) in self._shapes.items():
-                pts = array.array("f", (-w / 2, -h / 2, w / 2, -h / 2, -w / 2, h / 2,
-                                        -w / 2, h / 2, w / 2, -h / 2, w / 2, h / 2))
-                holder = QSGTransformNode()
-                holder.appendChildNode(_mesh_node(pts, colour, self._keep))
-                root.appendChildNode(holder)
-                self._nodes[key] = holder
-            self._rebuild = False
-        scale, dx, dy = self._view
-        far = QMatrix4x4()
-        far.translate(-1e6, -1e6)                         # a marker with no place is moved off the view
-        for key, holder in self._nodes.items():
-            place = self._places.get(key)
-            m = QMatrix4x4()
-            if place is None:
-                holder.setMatrix(far)
-                continue
-            m.translate(place[0] * scale + dx, place[1] * scale + dy)
-            holder.setMatrix(m)
-        return root
-
-
 class MapView(QQuickItem):
-    """A page: track, names, markers and the overlay under one pan and zoom. set_view() moves them all (a transform
+    """A page: track, names and the overlay under one pan and zoom. set_view() moves them all (a transform
     each) and emits viewChanged; settled says the zoom has stopped (line widths and names are rebuilt for it).
     Pointer: drag to pan, the wheel to zoom about the pointer; a click (no drag) emits clicked(x, y, button), the
     pointer's place hovered(x, y) (and left() when it goes), and files dropped on the map filesDropped(paths).
@@ -523,7 +461,6 @@ class MapView(QQuickItem):
         self.lines = LineLayer(self)
         self.lines.background = True              # (a zoom settled: widths made again in a helper thread)
         self.labels = TextLayer(self)
-        self.markers = MarkerLayer(self)
         self.overlay = OverlayLayer(self)
         self.scale_, self.dx, self.dy = 1.0, 0.0, 0.0
         self.setAcceptedMouseButtons(Qt.MouseButton.LeftButton | Qt.MouseButton.RightButton)
@@ -560,7 +497,7 @@ class MapView(QQuickItem):
 
     def geometryChange(self, new: QRectF | QRect, old: QRectF | QRect) -> None:    # noqa: N802
         super().geometryChange(new, old)
-        for layer in (self.backdrop, self.lines, self.labels, self.markers, self.overlay):
+        for layer in (self.backdrop, self.lines, self.labels, self.overlay):
             layer.setSize(QRectF(new).size())
         self.viewChanged.emit()
 
@@ -585,7 +522,6 @@ class MapView(QQuickItem):
         self.backdrop.set_matrix(m)
         self.lines.set_view(self.scale_, dx, dy)
         self.labels.set_view(self.scale_, dx, dy)
-        self.markers.set_view(self.scale_, dx, dy)
         self.overlay.follow(self.scale_, dx, dy)
         self.viewChanged.emit()
 

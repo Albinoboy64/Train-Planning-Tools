@@ -214,7 +214,8 @@ def map_frames(frames: int) -> Dict[str, Dict[str, object]]:
     item.setSize(view.contentItem().size())
     t = time.perf_counter()
     item.set_page(lines, labels, QRectF(0, 0, sample.WIDTH, sample.HEIGHT))
-    item.markers.set_markers(markers)
+    trains = sample.Trains(item)
+    trains.set_markers(markers)
     build = time.perf_counter() - t
     view.show()
     item.setSize(view.contentItem().size())
@@ -228,7 +229,7 @@ def map_frames(frames: int) -> Dict[str, Dict[str, object]]:
         elif n < 2 * third:                               # zoom in and out about the centre
             k = 1.0 + 3.0 * abs(((n - third) % 120) - 60) / 60.0
             item.zoom_at(k * s0 / item.scale_, 800, 500)
-        item.markers.move(sample.places(routes, keys, n / 60.0 * 15))   # playing at 15 min/s
+        trains.move(sample.places(routes, keys, n / 60.0 * 15))         # playing at 15 min/s
         view.update()
 
     results["scene graph"] = {**run(view, gpu_step), "build ms": 1000 * build,
