@@ -1012,7 +1012,7 @@ def along_steps(unplaced: Sequence[SignalMark], anchors: Dict[Tuple[str, str], T
         left = []
         for m in todo:
             back, ahead = ways(m.area)
-            names = [m.berth] + ([m.berth.zfill(4)] if m.plate and m.berth.isdigit() else [])
+            names = [m.berth] + ([m.berth.zfill(4)] if m.plate and m.berth.isdecimal() else [])
             berth = next((b for b in names if b in back or b in ahead), "")
             behind = nearest(m.area, berth, back) if berth else None
             before = nearest(m.area, berth, ahead) if berth else None
