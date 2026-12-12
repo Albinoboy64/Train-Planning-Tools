@@ -394,18 +394,21 @@ class UnsafeFileError(OSError):          # an OSError, so every reader reports i
     pass
 
 
-def check_zip(z, name: str = ""):
+def check_zip(z, name: str = "", most_bytes: int = 0, what: str = "Office file"):
     """Refuse an Office file (a zip) that would unpack to far more than any real one - a 'zip bomb'
     that could fill the memory or disk of the PC. Checks the sizes recorded in the zip, before
-    anything is unpacked."""
+    anything is unpacked. A zip of something else (`what`, such as a zip of CSVs) gives its own limit,
+    `most_bytes`, for a part and for the whole, in place of an Office file's."""
     from rstools import limits
     part, whole, most = limits.get("ZIP_PART_LIMIT"), limits.get("ZIP_TOTAL_LIMIT"), limits.get("ZIP_RATIO_LIMIT")
+    if most_bytes:
+        part = whole = most_bytes
     big = limits.get("ZIP_RATIO_FROM")
     infos = [z.getinfo(name)] if name else z.infolist()
     zname = os.path.basename(str(z.filename))
     if len(infos) > limits.get("ZIP_MAX_ENTRIES"):
-        raise UnsafeFileError(f"'{zname}' holds {len(infos):,} parts, far more than any real Office file, so it was "
-                              "not opened. It may be damaged or not a genuine Office file.")
+        raise UnsafeFileError(f"'{zname}' holds {len(infos):,} parts, far more than any real {what}, so it was "
+                              f"not opened. It may be damaged or not a genuine {what}.")
     total = 0
     for info in infos:
         if info.flag_bits & 0x1:
@@ -416,7 +419,7 @@ def check_zip(z, name: str = ""):
         if info.file_size > part or (info.file_size > big and ratio > most):
             raise UnsafeFileError(f"'{os.path.basename(str(z.filename))}' unpacks to an unrealistic size "
                                   f"({info.file_size // (1024 * 1024)} MB in one part), so it was not opened. It "
-                                  "may be damaged or not a genuine Office file.")
+                                  f"may be damaged or not a genuine {what}.")
     if total > whole:
         raise UnsafeFileError(f"'{os.path.basename(str(z.filename))}' unpacks to over {limits.size_text(whole)}, so "
                               "it was not opened.")
