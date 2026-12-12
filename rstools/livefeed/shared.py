@@ -216,11 +216,15 @@ def fetch_weekly(url: str = WEEKLY_URL, where: str = "", now: Optional[float] = 
         raise OSError(f"the shared signalling could not be fetched ({exc})") from None
     if len(body) > most:
         raise OSError("the shared signalling file is larger than the File limits allow")
+    import zlib
     try:
-        unpacked = gzip.decompress(body)
-        if len(unpacked) > most or not from_data(json.loads(unpacked.decode("utf-8"))):
+        unpack = zlib.decompressobj(16 + zlib.MAX_WBITS)         # never more than the limit, however far it unpacks
+        unpacked = unpack.decompress(body, most + 1)
+        if len(unpacked) > most or unpack.unconsumed_tail or not unpack.eof:
             raise ValueError
-    except (OSError, ValueError, EOFError):
+        if not from_data(json.loads(unpacked.decode("utf-8"))):
+            raise ValueError
+    except (OSError, ValueError, EOFError, zlib.error):
         raise OSError("the shared signalling file could not be read") from None
     os.makedirs(os.path.dirname(where), exist_ok=True)
     with atomic_path(where) as tmp, open(tmp, "xb") as fh:

@@ -198,3 +198,29 @@ def test_the_berth_steps_are_shared_and_sent_to_lives_helper_only_when_more_are_
     apart = placing.Apart()
     assert apart.job(None, [], 0.0, {}, None, set(), links=second).links is second
     assert apart.job(None, [], 0.0, {}, None, set(), links=second).links is None      # (as before: not sent)
+
+
+def test_a_weekly_file_that_unpacks_past_the_limit_is_refused_without_unpacking_it_all(monkeypatch, tmp_path):
+    """A small download may unpack to gigabytes: it is unpacked only as far as the limit (audit 4)."""
+    from rstools import limits
+    body = gzip.compress(b" " * 5_000_000)
+    monkeypatch.setitem(limits.DEFAULTS, "LIVE_SIGNALLING_MAX_BYTES", 1_000_000)
+    monkeypatch.setattr(limits, "get", lambda key: limits.DEFAULTS[key])
+
+    class Reply(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=0: Reply(body))
+    seen = []
+    real = gzip.decompress
+    monkeypatch.setattr(gzip, "decompress", lambda data, *a, **k: seen.append(1) or real(data, *a, **k))
+    kept = str(tmp_path / "kept.json.gz")
+    try:
+        shared.fetch_weekly(where=kept)
+        raise AssertionError("an oversized file was kept")
+    except OSError as exc:
+        assert "could not be read" in str(exc)
+    assert not seen and not os.path.exists(kept)
