@@ -160,6 +160,14 @@ if not exist "smoke\cmp_pdf - Change Report.pdf" (
     goto :failed
 )
 call :run berthing --blank --xml smoke\berth.xml --out smoke --name berth_blank_xml || goto :failed
+python -c "import sys; sys.path.insert(0, 'tests'); import test_consists as c, test_loadings as l; c.write_archive('smoke/passenger-consist-20261026.log.gz'); l.write_book('smoke/loads.xlsx')" || goto :failed
+call :run --original smoke\a.xlsx --updated smoke\b.xlsx --acwn --out smoke --name cwn_acwn || goto :failed
+call :run --original smoke\a.xlsx --updated smoke\b.xlsx --highlight-only --exclude PLATFORM --keep-links --out smoke --name cwn_hl || goto :failed
+call :run berthing --xml smoke\berth.xml --summary --out smoke --name berth_summary || goto :failed
+call :run statspack --xml smoke\sp.xml --trent smoke\sp.docx --mileage-period rail_period --rail-period "2026-27 P10" --out smoke --name sp_rp || goto :failed
+call :run statspack --xml smoke\sp.xml --trent smoke\sp.docx --days MO,TO --unit-reports ran --consists smoke\passenger-consist-20261026.log.gz --out smoke --name units_ran || goto :failed
+call :run statspack --xml smoke\sp.xml --trent smoke\sp.docx --days MO,TO --capacity-group 1A --loadings smoke\loads.xlsx --consists smoke\passenger-consist-20261026.log.gz --out smoke --name cap_loads || goto :failed
+call :run statspack --xml smoke\sp.xml --trent smoke\sp.docx --unit-reports washes,depots --unit-period timetable --out smoke --name units_tt || goto :failed
 call :run section4 --xml smoke\s4plan.xml --out smoke --name s4builtin || goto :failed
 call :run section4 --xml smoke\s4plan.xml --pdf smoke\s4_old.pdf --format pdf --out smoke --name s4pdf || goto :failed
 call :run timetable --s4 smoke\s4_old.pdf --vs-s4 smoke\s4_new.pdf --format docx --out smoke --name s4cmp_docx || goto :failed
@@ -214,7 +222,7 @@ findstr /c:"--original" smoke\cli.txt >nul || (
     echo With no options the console exe did not show them.
     goto :failed
 )
-for %%f in (sp seats swb prints prints_pax print_tt reordered berth_default units_cmp units_week wk_berth lists base_list cumulative sp_mo packs cap_group cap_ft berth_round wk_xml berth_tlgn berth_places wk_others wk_berth_others berth_others berth_blank berth_blank_tlgn sp_tt sp_month sp_custom swb_sngx s4check_f3 berth_nonotes sp_cmp reordered_merged berth_blank_xml s4builtin reordered_time cmp_pdf sp_totals units_noxml assoc tt_summary tt_summary_cmp berth_next berth_split cwn_split tovr daymerge) do if not exist smoke\%%f.xlsx (
+for %%f in (sp seats swb prints prints_pax print_tt reordered berth_default units_cmp units_week wk_berth lists base_list cumulative sp_mo packs cap_group cap_ft berth_round wk_xml berth_tlgn berth_places wk_others wk_berth_others berth_others berth_blank berth_blank_tlgn sp_tt sp_month sp_custom swb_sngx s4check_f3 berth_nonotes sp_cmp reordered_merged berth_blank_xml s4builtin reordered_time cmp_pdf sp_totals units_noxml assoc tt_summary tt_summary_cmp berth_next berth_split cwn_split tovr daymerge cwn_acwn cwn_hl berth_summary sp_rp units_ran cap_loads units_tt) do if not exist smoke\%%f.xlsx (
     echo The built exe did not produce smoke\%%f.xlsx.
     goto :failed
 )
