@@ -16,7 +16,7 @@ def test_stock_jobs_and_drops_need_no_window():
     """The tab's work and drop routing load without a window toolkit (so they can be tested and reused without a
     display)."""
     code = ("import sys; import cwn_compare.stock_jobs, cwn_compare.stock_drop, cwn_compare.stock_specs; "
-            "bad = [m for m in sys.modules if m == 'tkinter' or m.startswith('tkinter.')]; "
+            "bad = [m for m in sys.modules if m.split('.')[0] in ('tkinter', 'PySide6', 'shiboken6', 'tpt_qt')]; "
             "assert not bad, bad")
     subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True)
 

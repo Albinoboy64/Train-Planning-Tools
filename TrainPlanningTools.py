@@ -101,7 +101,7 @@ def cli(argv):
                                                    "or hex RRGGBB, e.g. FFFF00")
     ap.add_argument("--name", default="", help="output name (default: today's date)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
-    ap.add_argument("--no-report", action="store_true")
+    ap.add_argument("--no-report", action="store_true", help="make no change report")
     ap.add_argument("--keep-links", action="store_true",
                     help="keep the headcode hyperlinks between tabs (output opens more slowly)")
     ap.add_argument("--highlight-only", action="store_true",

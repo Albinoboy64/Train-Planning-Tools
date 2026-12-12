@@ -12,7 +12,8 @@ sys.path.insert(0, ROOT)
 
 def test_live_listing_and_watching_need_no_window():
     code = ("import sys; import rstools.live.specs, rstools.live.listing, rstools.live.watch; "
-            "bad = [m for m in sys.modules if m == 'tkinter' or m.startswith('tkinter.')]; assert not bad, bad")
+            "bad = [m for m in sys.modules if m.split('.')[0] in ('tkinter', 'PySide6', 'shiboken6', 'tpt_qt')]; "
+            "assert not bad, bad")
     subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True)
 
 

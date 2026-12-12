@@ -42,7 +42,7 @@ def package_texts(name: str) -> List[Tuple[str, str]]:
 
 
 def python_texts() -> List[Tuple[str, str]]:
-    """Python's licence text, where this installation has it."""
+    """Python's licence text (an error, as for a package's, when this installation has none)."""
     out = []
     ver = f"python{sys.version_info.major}.{sys.version_info.minor}"
     for path in (os.path.join(sys.base_prefix, "LICENSE.txt"), os.path.join(sys.base_prefix, "lib", ver, "LICENSE.txt"),
@@ -51,6 +51,8 @@ def python_texts() -> List[Tuple[str, str]]:
             with open(path, encoding="utf-8", errors="replace") as fh:
                 out.append(("Python", fh.read().strip()))
             break
+    if not out:
+        raise SystemExit(f"Python's LICENSE.txt was not found under {sys.base_prefix}")
     return out
 
 

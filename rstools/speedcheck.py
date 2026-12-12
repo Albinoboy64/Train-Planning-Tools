@@ -102,7 +102,8 @@ def advice(phases: Sequence[Phase], graphics: Dict[str, str]) -> List[str]:
         if len(p.frames) < 2:                     # (nothing moved, so nothing was drawn: not slow)
             continue
         if f["stalls"]:
-            said.append(f"{p.name}: the window stopped answering {naming.plural(int(f['stalls']), 'time')} (the longest "
+            stalls = naming.plural(int(f["stalls"]), "time")
+            said.append(f"{p.name}: the window stopped answering {stalls} (the longest "
                         f"{f['stall']:.0f} ms), which makes clicks and hovers late.")
         if f["fps"] < SMOOTH_FPS:
             busy = "the app's own work" if f["window"] >= 60 or f["app"] >= 80 else "drawing the frames"

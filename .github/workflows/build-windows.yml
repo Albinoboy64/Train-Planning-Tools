@@ -477,7 +477,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           python packaging/make_portable.py dist\TrainPlanningTools TrainPlanningTools-portable.zip
           $mb = (Get-Item TrainPlanningTools-portable.zip).Length / 1MB
-          "TrainPlanningTools-portable.zip: {0:N1} MB (the aim is 45 MB or less)" -f $mb
+          "TrainPlanningTools-portable.zip: {0:N1} MB (the limit is 70 MB)" -f $mb
           if ($mb -gt 70) { throw ("the release zip has grown to {0:N1} MB: check the spec's DROP list" -f $mb) }
 
       - name: SBOM (CycloneDX) and checksums

@@ -11,6 +11,7 @@ and --label after."""
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 import tempfile
 
@@ -86,6 +87,7 @@ def main(argv) -> int:
     combos = [("light", "1")] if "--quick" in argv else [(t, s) for t in THEMES for s in SCALES]
     sys.path.insert(0, os.path.join(ROOT, "packaging"))
     from run_tests import run_hidden
+    failed = 0
     for theme_name, scale in combos:
         home = tempfile.mkdtemp(prefix="tpt_shots_")
         env = dict(os.environ, LOCALAPPDATA=home, APPDATA=home, QT_SCALE_FACTOR=scale,
@@ -98,9 +100,11 @@ def main(argv) -> int:
         finally:
             os.environ.clear()
             os.environ.update(old)
+            shutil.rmtree(home, ignore_errors=True)
+        failed += code != 0
         print(f"{theme_name} at {scale}x: {'done' if code == 0 else f'failed ({code})'}")
     print(f"pictures in {out}")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
