@@ -72,6 +72,11 @@ def test_a_zip_of_period_files_is_read_after_its_checks(tmp_path, monkeypatch):
     assert found.files == ["P01.csv", "P02.csv"] and found.operators["ET"] == 38
     from rstools import limits
     real = limits.get
+    # a CSV larger than any part of an Office file is still read (audit 4: a zipped year was refused as "not a
+    # genuine Office file"); the delay file's own limit is what counts
+    monkeypatch.setattr(limits, "get", lambda name: 10 if name in ("ZIP_PART_LIMIT", "ZIP_TOTAL_LIMIT") else
+                        real(name))
+    assert D.read([str(z)]).operators["ET"] == 38
     monkeypatch.setattr(limits, "get", lambda name: 10 if name == "DELAYS_MAX_BYTES" else real(name))
     with pytest.raises(D.DelayFileError, match="larger than the File limits"):
         D.read([str(z)])

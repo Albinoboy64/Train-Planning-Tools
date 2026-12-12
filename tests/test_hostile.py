@@ -377,6 +377,18 @@ def test_unknown_extension_says_why_it_was_not_opened(tmp_path, monkeypatch, sma
         load_any(str(p))
 
 
+def test_a_large_file_of_another_extension_that_is_not_a_zip_is_refused_before_it_is_read(tmp_path, small_limits,
+                                                                                              monkeypatch):
+    """Only a zip was size-checked, so a large file that is not one was read whole into memory first (audit 4)."""
+    from cwn_compare import loader
+    p = tmp_path / "cwn.dat"
+    p.write_bytes(b"x" * 1000)
+    small_limits(OFFICE_MAX_BYTES=100)
+    monkeypatch.setattr(loader, "_load_native", lambda *a, **k: pytest.fail("read before its size was checked"))
+    with pytest.raises(loader.LoadError, match="File limits"):
+        loader.load_any(str(p))
+
+
 def test_a_workbook_with_another_extension_is_read_as_asked(tmp_path):
     """LOW-13: a workbook whose extension is not a known one is read like a .xlsx: read-only when asked, keeping
     the text formatting within cells (a comparison CWN's struck-through values) and saying how far it has got."""

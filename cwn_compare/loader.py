@@ -108,6 +108,8 @@ def load_any(path: str, read_only: bool = False, rich_text: bool = False, progre
     from rstools.fsutil import check_office_file
     try:
         check_office_file(path)     # refuse a 'zip bomb' before unpacking
+        from rstools import limits
+        limits.check_size(path, "OFFICE_MAX_BYTES", "Office file")      # (a file that is not a zip: before it is read)
         with open(path, "rb") as fh:    # openpyxl refuses a path with any other extension: read from memory
             data = io.BytesIO(fh.read())
         wb = _load_native(data, read_only, rich_text, progress)    # read as asked, like a .xlsx (LOW-13)

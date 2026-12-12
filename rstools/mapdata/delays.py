@@ -116,10 +116,15 @@ def _date(text: str) -> str:
 def _texts(path: str, most: int) -> Iterator[Tuple[str, io.TextIOBase]]:
     """Each CSV in the file (itself, or each one inside a zip), as text, after the size checks."""
     if zipfile.is_zipfile(path):
-        from rstools.fsutil import check_zip
+        from rstools import limits
         with zipfile.ZipFile(path) as z:
-            check_zip(z)
-            names = [i for i in z.infolist() if not i.is_dir() and i.filename.lower().endswith((".csv", ".txt"))]
+            infos = z.infolist()            # (a zip of CSVs: not check_zip, whose Office part sizes refused a year)
+            if len(infos) > limits.get("ZIP_MAX_ENTRIES"):
+                raise DelayFileError("The delay file holds far more files than a delay zip does.")
+            if any(i.flag_bits & 0x1 for i in infos):
+                raise DelayFileError("The delay file is password-protected (encrypted). Save a copy without a "
+                                     "password and use that.")
+            names = [i for i in infos if not i.is_dir() and i.filename.lower().endswith((".csv", ".txt"))]
             if sum(i.file_size for i in names) > most:
                 raise DelayFileError("The delay file is larger than the File limits allow.")
             for info in names:
