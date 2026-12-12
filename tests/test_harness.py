@@ -67,10 +67,9 @@ def test_run_tests_runs_the_whole_suite_in_parallel_once():
     spec.loader.exec_module(rt)
     py = [sys.executable, "-m", "pytest"]
     assert 1 <= rt.workers() <= rt.MOST_WORKERS
-    assert rt.pytest_commands([]) == [py + ["-q", "tests", "-n", str(rt.workers())]]
-    assert rt.pytest_commands(["-q", "tests", "--cov", "-n", "4"]) == [py + ["-q", "tests", "--cov", "-n", "4"]]
-    assert rt.pytest_commands(["tests/test_x.py"], serial=True) == [py + ["tests/test_x.py"]]
-    assert rt.combined([0]) == 0 and rt.combined([5]) == 5 and rt.combined([1]) == 1 and rt.combined([0, 2]) == 2
+    assert rt.pytest_command([]) == py + ["-q", "tests", "-n", str(rt.workers())]
+    assert rt.pytest_command(["-q", "tests", "--cov", "-n", "4"]) == py + ["-q", "tests", "--cov", "-n", "4"]
+    assert rt.pytest_command(["tests/test_x.py"], serial=True) == py + ["tests/test_x.py"]
 
 
 def test_a_stuck_test_reports_the_native_stack_and_the_windows_not_responding():

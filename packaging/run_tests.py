@@ -30,25 +30,14 @@ def workers() -> int:
     return max(1, min(os.cpu_count() or 1, MOST_WORKERS))
 
 
-def pytest_commands(args: Sequence[str], serial: bool = False) -> List[List[str]]:
+def pytest_command(args: Sequence[str], serial: bool = False) -> List[str]:
     """The python -m pytest run for the arguments given (or `-q tests`): in parallel (one process per logical core,
     at most MOST_WORKERS) unless -n is given or serial."""
     rest = list(args) or ["-q", "tests"]
     base = [sys.executable, "-m", "pytest"]
     if serial or any(a in ("-n", "--numprocesses") or a.startswith(("-n", "--numprocesses=")) for a in rest):
-        return [base + rest]
-    return [base + rest + ["-n", str(workers())]]
-
-
-NO_TESTS = 5                                # pytest's exit code when the selection has no tests
-
-
-def combined(codes: Sequence[int]) -> int:
-    """One exit code for the runs: the first failure, else 0 when any run had tests, else NO_TESTS."""
-    bad = [c for c in codes if c not in (0, NO_TESTS)]
-    if bad:
-        return bad[0]
-    return 0 if 0 in codes else NO_TESTS
+        return base + rest
+    return base + rest + ["-n", str(workers())]
 
 
 def run_hidden(argv: Sequence[str], cwd: Optional[str] = None) -> int:
@@ -140,15 +129,10 @@ def main(argv: Sequence[str]) -> int:
     visible = "--visible" in args
     serial = "--serial" in args
     args = [a for a in args if a not in ("--visible", "--serial")]
-    codes = []
-    for command in pytest_commands(args, serial):
-        if sys.platform == "win32" and not visible:
-            codes.append(run_hidden(command, ROOT))
-        else:
-            codes.append(subprocess.call(command, cwd=ROOT))
-        if codes[-1] not in (0, NO_TESTS):
-            break                           # (the parallel run failed: its report is the one to read)
-    return combined(codes)
+    command = pytest_command(args, serial)
+    if sys.platform == "win32" and not visible:
+        return run_hidden(command, ROOT)
+    return subprocess.call(command, cwd=ROOT)
 
 
 if __name__ == "__main__":
