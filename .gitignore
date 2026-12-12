@@ -66,6 +66,14 @@ dist/
 *.[mM][sS][gG]
 *.[eE][mM][lL]
 *.[tT][sS][vV]
+# Live's kept real train times (one JSON object a line) and the downloads the maintenance builders read
+*.[jJ][sS][oO][nN][lL]
+*.[nN][dD][jJ][sS][oO][nN]
+*.[bB][zZ]2
+*.[tT][aA][rR]
+*.[tT][gG][zZ]
+*.[gG][pP][kK][gG]
+*.[pP][bB][fF]
 # Never commit local app data or generated smoke-test inputs/outputs.
 TrainPlanningTools-data/
 smoke/

@@ -177,7 +177,7 @@ def test_gitignore_covers_planning_data_in_any_letter_case():
     import shutil
     import subprocess
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if shutil.which("git") is None or not os.path.isdir(os.path.join(root, ".git")):
+    if shutil.which("git") is None or not os.path.exists(os.path.join(root, ".git")):    # (a worktree's .git is a file)
         pytest.skip("not a git checkout")
 
     def ignored(path):
@@ -189,7 +189,9 @@ def test_gitignore_covers_planning_data_in_any_letter_case():
                  "deep/pack.XLSB", "print.doc", "x/y/PRINT.DOC", "a/b/c/plan.Xml", "list.xlsx.csv",
                  "x.cif.gz", "deep/progress.json", "a.xls", "b.XLSB", "c.doc", "live/ticks.JSON", "plan.ods",
                  "notes.odt", "print.rtf", "brief.pptx", "old.ppt", "data.7z", "data.rar", "mail.msg", "mail.eml",
-                 "list.tsv", "rstools/statspack/other.json", "rstools/timetable/real.json.gz"):
+                 "list.tsv", "rstools/statspack/other.json", "rstools/timetable/real.json.gz",
+                 "livefeed/trust-2026-12-12.jsonl", "x/feed.NDJSON", "TPS_Data.tar.bz2", "x.tar", "y.tgz",
+                 "network-model.gpkg", "great-britain-latest.osm.pbf"):
         assert ignored(path), path
     for path in ("rstools/statspack/fleet_default.csv", "rstools/timetable/template.xlsx",
                  "tests/fixtures/synthetic_cwn.xls", "tests/fixtures/synthetic_cwn_full.xls",
@@ -210,7 +212,7 @@ def test_every_built_in_data_file_is_in_the_repository():
     import shutil
     import subprocess
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if shutil.which("git") is None or not os.path.isdir(os.path.join(root, ".git")):
+    if shutil.which("git") is None or not os.path.exists(os.path.join(root, ".git")):    # (a worktree's .git is a file)
         pytest.skip("not a git checkout")
     tracked = set(subprocess.run(["git", "ls-files", "rstools"], cwd=root, capture_output=True, text=True,
                                  check=True).stdout.split("\n"))
