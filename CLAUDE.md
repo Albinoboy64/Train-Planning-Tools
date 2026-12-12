@@ -9,8 +9,10 @@
   3. `python packaging/run_tests.py` (the whole suite in parallel, on a hidden desktop so no test window shows on the
      owner's screen; any pytest arguments may follow). Stage new files with `git add` first: `tests/test_audit.py`
      checks tracked files.
-- **Run the full suite only when it is useful** (about 1.5 minutes with `run_tests.py` as of 4.0.0, the window
-  tests included):
+- **Run the full suite only when it is useful** (about 5 minutes with `run_tests.py` as of 4.35.59: 1,784 tests,
+  the window tests included, on the owner's 8-core Ryzen 7 7800X3D; it was 1.5 minutes at 4.0.0). If the window
+  tests show as skipped (about 220 fewer tests), the `.venv` has no Qt: install the pinned packages as in *Working
+  locally* below.
   - No code changed (only notes, the README, `CHANGELOG.md`, `CLAUDE.md`, comments or other prose): no checks are
     needed, apart from `pytest -q tests/test_release.py tests/test_audit.py` when the README's version history,
     the version number or the set of tracked files changed.
@@ -186,7 +188,7 @@ them in new text; the README's version history has the detail.
   branch build, with the exe built while the tests run, then promote; `main` reuses the branch's exe in about 30
   seconds, so it is not tested twice). For a request with several items, work through them locally with one
   commit per item, each checked with ruff, mypy and the tests for the code it touches. Then run the full suite once
-  (`python packaging/run_tests.py`, never plain `pytest -q tests`: in parallel it takes about 4 minutes),
+  (`python packaging/run_tests.py`, never plain `pytest -q tests`: in parallel it takes about 5 minutes),
   bump the version once, write one *Version history* entry covering every item, and push at the end. Run
   `build_windows.bat` locally first when the packaging, the workflow smoke tests or the exe's start-up changed.
   Don't wait on GitHub between items.
