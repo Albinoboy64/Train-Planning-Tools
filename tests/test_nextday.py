@@ -388,3 +388,15 @@ def test_the_next_day_summary_leaves_out_zero_counts_and_agrees():
     assert engine.next_day_summary(5, 1, 1) == ("5 next-day workings listed: 1 differs from Attune's notes, "
                                                 "1 needs checking.")
     assert engine.next_day_summary(1, 0, 0) == "1 next-day working listed."
+
+
+def test_the_charts_notes_line_leaves_out_zero_counts_and_agrees():
+    """Audit 4 (the owner's choice): the chart's Notes line on next-day workings worked out from the berths said
+    '0 agree with Attune's notes and 1 differ.'; it now words its counts as the run summary does."""
+    head = ("Next-day workings were worked out from the berths (each road's platform or siding, the order units came "
+            "in and which end each road is left by), not from Attune's notes")
+    assert engine.berths_note(5, 1) == head + ": 5 agree with Attune's notes, 1 differs from Attune's notes."
+    assert engine.berths_note(0, 1) == head + ": 1 differs from Attune's notes."
+    assert engine.berths_note(1, 0) == head + ": 1 agrees with Attune's notes."
+    assert engine.berths_note(1200, 2) == head + ": 1,200 agree with Attune's notes, 2 differ from Attune's notes."
+    assert engine.berths_note(0, 0) == head + "."

@@ -1676,3 +1676,23 @@ def test_a_chosen_xml_that_has_gone_is_named_not_asked_for():
             load_plan(PlanInputs(gone, plan.trent.path))
         with pytest.raises(StatsPackError, match="Choose the Attune XML file"):
             load_plan(PlanInputs("", plan.trent.path))
+
+
+def test_trent_times_after_midnight_are_continued_as_before():
+    """Audit 4: a TRENT print's times are continued past 24:00 with rstools.clock (they had a copy of the rule of
+    their own); these are the results that copy gave. Each time is put on from the one before it, so a time the
+    print already writes past midnight ('24.46') stays as printed."""
+    from rstools.statspack.trent import TrentDiagram, TrentRow, _unroll_times
+
+    def unrolled(times):
+        d = TrentDiagram("SL", "601", "SX", "LTP", "", "", "377")
+        d.rows = [TrentRow("X", a, b, "", "", [], None) for a, b in times]
+        _unroll_times(d)
+        return [(r.arr, r.dep) for r in d.rows]
+    h = 60
+    assert unrolled([(None, 23 * h + 50), (10, 15), (5 * h, None)]) == [(None, 1430), (1450, 1455), (1740, None)]
+    assert unrolled([(23 * h + 50, 30), (24 * h + 46, None)]) == [(1430, 1470), (1486, None)]   # '24.46' as printed
+    assert unrolled([(23 * h + 50, 10), (23 * h + 55, None)]) == [(1430, 1450), (1435, None)]   # a step back < 6 h
+    assert unrolled([(6 * h, 20 * h), (h, 12 * h), (2 * h, None)]) == [(360, 1200), (1500, 2160), (3000, None)]
+    assert unrolled([(99 * h + 99, 0), (None, None)]) == [(6039, 5760), (None, None)]          # the most a print holds
+    assert unrolled([]) == []

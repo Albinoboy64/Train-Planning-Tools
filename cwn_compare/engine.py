@@ -79,6 +79,17 @@ def load_model(path: str) -> CWNModel:
             close()
 
 
+READ_APART = 1024 * 1024            # an original CWN this big is read in a helper process while the updated one
+#                                     is read here (smaller: as quick or quicker to read here, measured in audit 4)
+
+
+def _read_apart(path: str) -> bool:
+    try:
+        return os.path.getsize(path) >= READ_APART
+    except OSError:
+        return False
+
+
 def baseline_model(meta: dict, path: str) -> CWNModel:
     """The trains a comparison CWN compares on from: every train of its updated CWN ('full_baseline', kept when
     that round checked chosen days only), so a later round on other days finds no false 'New train'."""
@@ -199,10 +210,11 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
         else:
             lg("The original file is a comparison output - using the clean CWN data stored inside it.")
     else:
-        # read the original in a second process while the updated CWN loads here (not when this run
-        # is itself one of a batch running in helper processes - each already has its own core)
+        # read a large original in a second process while the updated CWN loads here (not when this run
+        # is itself one of a batch running in helper processes - each already has its own core); a small one is
+        # read here, after it, as starting the process takes longer than reading it (audit 4)
         import multiprocessing
-        if multiprocessing.parent_process() is None:
+        if multiprocessing.parent_process() is None and _read_apart(opts.original):
             try:
                 executor = ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn"))
                 tracking.enter_context(pools.tracked(executor))

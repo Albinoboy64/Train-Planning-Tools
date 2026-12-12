@@ -866,22 +866,30 @@ def xml_summary(xml: str) -> Tuple[List[str], str, List[int], str]:
     """What the window shows about an XML chosen for a station book: (its stations, its timetable name, the days
     it has unit diagrams for, its start date). The plan read is kept (plan_of), so making the book does not read
     the XML again."""
-    from rstools.statspack.attune import parse_attune_xml
+    from rstools import filecache
+    from rstools.fsutil import long_path
+    from rstools.statspack.attune import from_records, parse_attune_xml
     from rstools.statspack.engine import cached
     from rstools.statspack.seats import network_stations
-    plan = plan_of(xml)
+    key, stamp = filecache.key_of(parse_attune_xml, xml)
+    records: list = []
+    plan = plan_of(xml, records)
+    if records and filecache.get(key, stamp) is None:   # the XML was read just now: the Stats Pack's view of it
+        filecache.put(key, stamp, from_records(long_path(xml), records))   # from the same reading (audit 4)
+    del records
     stations = network_stations(cached(parse_attune_xml, xml))
     return stations, timetable_name(plan), sorted(plan.diagram_days), plan.start
 
 
-def plan_of(xml: str) -> Plan:
+def plan_of(xml: str, records: Optional[list] = None) -> Plan:
     """read_plan, kept while the file is unchanged (several books from one XML read it once), in the app's
-    shared store of files read (rstools.filecache). A file that fails to read is never kept."""
+    shared store of files read (rstools.filecache). A file that fails to read is never kept. `records`: a list
+    to keep an Attune XML's records in when it is read now (read_plan)."""
     from rstools import filecache
     key, stamp = filecache.key_of(plan_of, xml)
     plan = filecache.get(key, stamp)
     if plan is None:
-        plan = read_plan(xml)
+        plan = read_plan(xml, records)
         filecache.put(key, stamp, plan)
     return plan
 

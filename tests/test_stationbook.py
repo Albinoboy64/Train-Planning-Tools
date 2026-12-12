@@ -479,3 +479,35 @@ def test_empty_sheet_notes():
         "The SX sheet is empty: no train departs Beta from platform(s) 1 on Monday to Friday in this XML, and it "
         "has no unit diagrams for Monday to Friday either. Check that it was exported for those days.",
         "The Su sheet is empty: no train departs Beta from platform(s) 1 on Sunday in this XML."]
+
+
+def test_choosing_an_xml_reads_it_once_with_the_same_summary(tmp_path):
+    """Audit 4: choosing a station book's XML read it twice, once for the book's plan and once more for its station
+    list (the Stats Pack's reader). It is read once; the summary, and the Stats Pack's view kept, are the same."""
+    from rstools import attune_xml, filecache
+    from rstools.statspack.attune import parse_attune_xml
+    from rstools.statspack.seats import network_stations
+    x = str(tmp_path / "plan.xml")
+    write_xml(x)
+    with open(x, "a", encoding="utf-8") as fh:
+        fh.write(" ")                                   # (a file of its own in the store of files read)
+    expected = (network_stations(parse_attune_xml(x)), SB.timetable_name(SB.read_plan(x)),
+                sorted(SB.read_plan(x).diagram_days), SB.read_plan(x).start)
+    reads = []
+    real = attune_xml.records
+
+    def counted(path):
+        reads.append(path)
+        return real(path)
+    filecache.clear()
+    try:
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(attune_xml, "records", counted)
+            assert SB.xml_summary(x) == expected
+            assert expected[0] == ["Alpha", "Alpha Depot", "Beta", "Delta Town", "Gamma"]
+            assert len(reads) == 1
+            kept = filecache.remember(parse_attune_xml, x)       # the Stats Pack finds it read already
+            assert len(reads) == 1 and network_stations(kept) == expected[0] and kept.path.endswith("plan.xml")
+            assert SB.xml_summary(x) == expected and len(reads) == 1
+    finally:
+        filecache.clear()

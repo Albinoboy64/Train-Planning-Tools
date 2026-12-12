@@ -138,11 +138,13 @@ def read_lines(path: str) -> List[str]:
 
 
 def secs(text: str) -> int:
-    """'05:43', '23+33:00', '22:01:30' -> seconds from midnight."""
-    m = re.match(r"(\d\d)[:+](\d\d)(?::(\d\d))?", text)
-    if not m:
+    """'05:43', '23+33:00', '22:01:30' -> seconds from midnight (rstools.clock.report_secs); ValueError if not a
+    time."""
+    from rstools.clock import report_secs
+    sec = report_secs(text)
+    if sec is None:
         raise ValueError(text)
-    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3) or 0)
+    return sec
 
 
 def _page_furniture(line: str) -> bool:

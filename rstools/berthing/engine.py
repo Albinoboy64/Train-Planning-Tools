@@ -135,9 +135,7 @@ def _mark_next(berthing, worked, names: dict) -> None:
         detail.append(f)
     c = worked.counts()
     if worked.mode == "berths":
-        line = (f"Next-day workings were worked out from the berths (each road's platform or siding, the order units "
-                f"came in and which end each road is left by), not from Attune's notes: {c['agree']} agree with "
-                f"Attune's notes and {differ} differ.")
+        line = berths_note(c["agree"], differ)
     else:
         line = "Attune's next-day workings were checked against the berths."
     n = flagged + len(worked.flags)
@@ -204,6 +202,15 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
         warnings.append("The XML has no diagrams for " + ", ".join(missing) + ", so no next-day working can be "
                         "worked out into or across those days. Use an export covering the whole week.")
     return Result(path, "", next_day_summary(total, differ, check), warnings)
+
+
+def berths_note(agree: int, differ: int) -> str:
+    """The chart's Notes line on next-day workings worked out from the berths: counts of 0 left out, each verb
+    agreeing with its count, as the run summary (next_day_summary)."""
+    details = naming.nonzero([(agree, lambda n: naming.agree(n, "agrees", "agree") + " with Attune's notes"),
+                              (differ, lambda n: naming.agree(n, "differs", "differ") + " from Attune's notes")])
+    return ("Next-day workings were worked out from the berths (each road's platform or siding, the order units came "
+            "in and which end each road is left by), not from Attune's notes" + (f": {details}." if details else "."))
 
 
 def next_day_summary(total: int, differ: int, check: int) -> str:

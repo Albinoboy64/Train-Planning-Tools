@@ -291,14 +291,14 @@ def _totals_match(d: TrentDiagram, tol: float = 0.5) -> bool:
 
 
 def _unroll_times(d: TrentDiagram):
-    """Times after midnight continue past 24:00 (00+23 -> 24:23)."""
-    last = None
+    """Times after midnight continue past 24:00 (00+23 -> 24:23), each from the one before it (rstools.clock
+    .roll_on), so a time the print already writes past midnight ('24.46') stays as printed."""
+    from rstools.clock import roll_on
+    last: Optional[int] = None
     for r in d.rows:
         for attr in ("arr", "dep"):
             v = getattr(r, attr)
             if v is None:
                 continue
-            while last is not None and v < last - 6 * 60:
-                v += 1440
-            setattr(r, attr, v)
-            last = v
+            last = roll_on(v * 60, last)
+            setattr(r, attr, last // 60)

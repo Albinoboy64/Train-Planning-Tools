@@ -237,7 +237,7 @@ def test_repeated_section4_checks_read_the_xml_once(tmp_path, monkeypatch):
     filecache.clear()
     reads = []
     real = SB.read_plan
-    monkeypatch.setattr(SB, "read_plan", lambda path: reads.append(path) or real(path))
+    monkeypatch.setattr(SB, "read_plan", lambda path, *rest: reads.append(path) or real(path, *rest))
 
     def run(name):
         path, res, st, start = S4.run_check(xml, [pdf], str(tmp_path), name)
@@ -267,7 +267,7 @@ def test_section4_check_reports_a_cut_off_xml_every_time(tmp_path, monkeypatch):
     filecache.clear()
     reads = []
     real = SB.read_plan
-    monkeypatch.setattr(SB, "read_plan", lambda path: reads.append(path) or real(path))
+    monkeypatch.setattr(SB, "read_plan", lambda path, *rest: reads.append(path) or real(path, *rest))
     for _ in range(2):
         with pytest.raises(S4.Section4Error, match="could not be read"):
             S4.run_check(xml, [pdf], str(tmp_path), "cut")

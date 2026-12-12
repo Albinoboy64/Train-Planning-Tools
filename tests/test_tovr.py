@@ -425,3 +425,16 @@ def test_the_planners_own_words_go_in_other_information(report, tmp_path):
 def test_the_note_says_how_to_make_the_report():
     from rstools.timetable import choices
     assert "Compare to previous timetable by date" in choices.TOVR_NOTE and "Print preview" in choices.TOVR_NOTE
+
+
+def test_report_times_are_read_as_before():
+    """Audit 4: the changes report's times are read by rstools.clock (they had a reader of their own); these are
+    the results it gave: a working time's '+' is a separator, seconds are optional and anything after is ignored."""
+    assert tovr.secs("05:43") == 5 * 3600 + 43 * 60
+    assert tovr.secs("23+33:00") == 23 * 3600 + 33 * 60
+    assert tovr.secs("22:01:30") == 22 * 3600 + 60 + 30
+    assert tovr.secs("00:00") == 0 and tovr.secs("29:59:59") == 29 * 3600 + 59 * 60 + 59
+    assert tovr.secs("05:43:3") == tovr.secs("05:43,") == tovr.secs("05:43") and tovr.secs("05+43+10") == 20580
+    for bad in ("", "5:43", "05.43", "0543", " 05:43", "ab:cd"):
+        with pytest.raises(ValueError):
+            tovr.secs(bad)

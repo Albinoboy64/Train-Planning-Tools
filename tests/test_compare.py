@@ -1423,3 +1423,27 @@ def test_a_removed_x_variant_names_only_the_cwns_own_days():
     week = [c.description for c in compare_models(old, new, cover_old=set(range(7)), cover_new=set(range(7)))
             if c.category == "DAYS"]
     assert week == ["No longer runs on Tuesday, Wednesday, Thursday, Friday, Saturday and Sunday (09.36 Victoria)"]
+
+
+def test_a_small_original_is_read_here_and_a_large_one_in_a_helper(tmp_path, monkeypatch):
+    """Audit 4: every comparison started a helper process to read the original CWN beside the updated one; for a
+    small CWN starting it took longer than the read (0.5 s against 0.1 s). A small original is read here now, a
+    large one (READ_APART) still in the helper, with the same result."""
+    from cwn_compare import engine
+    d = str(tmp_path)
+    o_p, u_p = os.path.join(d, "orig.xlsx"), os.path.join(d, "upd.xlsx")
+    make(o_p, BTN_ORIG, VIC_ORIG)
+    btn, vic = _upd_rows()
+    make(u_p, btn, vic)
+    started = []
+    real = engine.ProcessPoolExecutor
+
+    def pool(*a, **kw):
+        started.append(1)
+        return real(*a, **kw)
+    monkeypatch.setattr(engine, "ProcessPoolExecutor", pool)
+    here = read_meta_file(run(Options(original=o_p, updated=u_p, output_dir=d, output_name="here"))["cwn"])
+    assert started == []
+    monkeypatch.setattr(engine, "READ_APART", 1)
+    apart = read_meta_file(run(Options(original=o_p, updated=u_p, output_dir=d, output_name="apart"))["cwn"])
+    assert started == [1] and apart["changes"] == here["changes"] and here["changes"]

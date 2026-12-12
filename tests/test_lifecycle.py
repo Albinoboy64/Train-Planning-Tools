@@ -180,6 +180,7 @@ def test_updated_cwn_error_returns_without_waiting_for_original(tmp_path, monkey
         def submit(self, fn, *args, **kwargs):
             return super().submit(_sleep, 60)
     monkeypatch.setattr(engine, "ProcessPoolExecutor", SlowRead)
+    monkeypatch.setattr(engine, "READ_APART", 1)          # (a small original is read here since audit 4)
     orig, upd = tmp_path / "o.xlsx", tmp_path / "u.xlsx"
     tc.make(str(orig), tc.BTN_ORIG, tc.VIC_ORIG)
     upd.write_bytes(b"PK\x03\x04 not really a workbook")
