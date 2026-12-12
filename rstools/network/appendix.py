@@ -130,7 +130,12 @@ def read_pages(path: str, pages: Sequence[int]) -> List[Dict[str, Any]]:
                 if max(w, h) > ocr.max_size:
                     continue
                 clean, rails = _cleaned(data, w, h)
-                lines = ocr.read(clean, w, h)
+                try:
+                    lines = ocr.read(clean, w, h)
+                except winocr.OcrUnavailable:
+                    raise
+                except (OSError, RuntimeError, ValueError):     # (one page Windows could not read: the rest are)
+                    continue
                 words = [(wd.text, (wd.x + wd.w / 2) / w, (wd.y + wd.h / 2) / h, wd.w / w)
                          for line in lines for wd in line.words]
                 got = read_page(words, rails)
@@ -548,7 +553,7 @@ def add_books(paths: Sequence[str], progress: Optional[Callable[[float, str], No
             book = read_book(pdf, told, stop, workers=workers)
         except Stopped:
             break
-        except (OSError, ValueError) as e:
+        except (OSError, ValueError, RuntimeError) as e:   # (RuntimeError: PDFium's own, for a damaged PDF)
             errors.append(f"{name}: {e}")
             continue
         if not book["tables"]:

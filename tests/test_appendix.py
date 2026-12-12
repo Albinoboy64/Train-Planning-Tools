@@ -232,6 +232,49 @@ def test_a_page_too_large_to_read_is_skipped_before_it_is_drawn(tmp_path, monkey
     assert appendix.read_pages(str(pdf), [0]) == []
 
 
+def test_one_page_windows_cannot_read_leaves_the_others_and_a_damaged_book_the_next(tmp_path, monkeypatch):
+    """A page Windows' text recognition failed on lost the whole book, and PDFium's own error (a RuntimeError) for
+    a damaged PDF ended the run, so the books after it were never read (audit 4)."""
+    import pypdfium2 as pdfium
+
+    from rstools import winocr
+    doc = pdfium.PdfDocument.new()
+    for _ in range(2):
+        doc.new_page(200.0, 100.0)
+    pdf = tmp_path / "two.pdf"
+    doc.save(str(pdf))
+    doc.close()
+    read = []
+
+    class Ocr:
+        max_size = 10000
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, data, w, h):
+            read.append(len(read))
+            if len(read) == 1:
+                raise TimeoutError("Windows' text recognition took too long on one page.")
+            return []
+    monkeypatch.setattr(winocr, "Recognizer", Ocr)
+    assert appendix.read_pages(str(pdf), [0, 1]) == [] and read == [0, 1]       # the second page still read
+
+    def damaged(path, *a, **k):
+        if "bad" in path:
+            raise RuntimeError("Failed to load document (PDFium: Data format error).")
+        return {"tables": {"X": []}}
+    monkeypatch.setattr(appendix, "read_book", damaged)
+    monkeypatch.setattr(appendix, "merged", lambda books, book: books)
+    monkeypatch.setattr(appendix, "save", lambda books, where: None)
+    monkeypatch.setattr(appendix, "load", lambda where, strict=False: {})
+    done, errors = appendix.add_books([str(tmp_path / "bad.pdf"), str(tmp_path / "good.pdf")])
+    assert done == ["good.pdf"] and errors[0].startswith("bad.pdf: ")
+
+
 def _scanned_book(path):
     """A made-up Sectional Appendix: an index page of text, then a Table A page drawn as text, turned into a picture
     and put in as a scan (as Network Rail's are)."""
