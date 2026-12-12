@@ -23,6 +23,7 @@ from .consists import Consists, Unit
 from .units_model import DayDiagram
 from .units_report import Report
 
+LATE_MIN = 30           # minutes a train ending a diagram after midnight may run late and still be its work
 PARTIAL = 0.25          # a date with fewer trains than this share of the fullest date's is a few late messages only
 
 
@@ -36,14 +37,34 @@ def _depot(key: str) -> str:
     return m.group(0).upper() if m else ""
 
 
-def worked(book: Consists) -> Dict[_dt.date, Dict[str, List[Tuple[int, str, Unit]]]]:
-    """date -> diagram -> [(time the unit joins the train, headcode, unit)], in time order."""
+def _night_before(per_day: Dict[int, List[DayDiagram]], date: _dt.date, key: str, start: int) -> bool:
+    """Whether work at `start` (seconds from the date's midnight) is the end of the night before's diagram of the
+    same number, which the plan runs on past 24:00 (Wednesday's BI1 at 24:46 is a train dated Thursday 00:46): it
+    is before that number's start on the date, and within the night before's diagram's end."""
+    mins = start // 60
+    if mins >= 24 * 60:
+        return False
+    before = {x.key.upper(): x for x in per_day.get((date.weekday() - 1) % 7, [])}.get(key)
+    if before is None or before.end_min <= 24 * 60 or mins + 24 * 60 > before.end_min + LATE_MIN:
+        return False
+    today = {x.key.upper(): x for x in per_day.get(date.weekday(), [])}.get(key)
+    return today is None or mins < today.start_min
+
+
+def worked(book: Consists, per_day: Optional[Dict[int, List[DayDiagram]]] = None
+           ) -> Dict[_dt.date, Dict[str, List[Tuple[int, str, Unit]]]]:
+    """date -> diagram -> [(time the unit joins the train, headcode, unit)], in time order. With the plan's
+    diagrams (`per_day`), a train after midnight that ends the night before's diagram is that date's, at its time
+    past 24:00."""
     out: Dict[_dt.date, Dict[str, List[Tuple[int, str, Unit]]]] = defaultdict(lambda: defaultdict(list))
     for (code, _day), runs in book.trains.items():
         for ran in runs:
             for u in ran.units:
                 if u.diagram:
-                    out[ran.date][u.diagram.upper()].append((u.start, code, u))
+                    key, date, start = u.diagram.upper(), ran.date, u.start
+                    if per_day and _night_before(per_day, date, key, start):
+                        date, start = date - _dt.timedelta(days=1), start + 86400
+                    out[date][key].append((start, code, u))
     for diagrams in out.values():
         for rows in diagrams.values():
             rows.sort(key=lambda r: (r[0], r[1], r[2].number))
@@ -87,7 +108,7 @@ def diagrams_run(per_day: Dict[int, List[DayDiagram]], book: Consists,
     """The Diagrams Run, Unit Swaps and Diagrams Run Summary tabs, and notes for the Notes tab."""
     days = sorted(per_day)
     dates, partial = full_dates(book, days)
-    by_date = worked(book)
+    by_date = worked(book, per_day)
     rows: List[list] = []
     swaps: List[list] = []
     summary: List[list] = []

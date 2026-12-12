@@ -35,8 +35,13 @@ def book(*trains):
     return out
 
 
+def dg(key, fleet, start="05:00", end="23:00"):
+    """A plan's diagram: its key, fleet and first and last times (minutes, past 24:00 for one that runs on)."""
+    return SimpleNamespace(key=key, fleet=fleet, start_min=hm(start) // 60, end_min=hm(end) // 60)
+
+
 def plan(*keys):
-    return {3: [SimpleNamespace(key=k, fleet=f) for k, f in keys]}
+    return {3: [dg(k, f) for k, f in keys]}
 
 
 def rows(report):
@@ -76,13 +81,13 @@ def test_each_diagram_gets_its_units_in_order_and_a_result():
 def test_only_full_days_of_the_chosen_weekdays_are_used_and_dates_outside_the_plan_are_said():
     many = [(f"1A{i:02d}", THU, "08:00", [(f"3774{i:02d}", "377/4", f"BI{i}")]) for i in range(1, 9)]
     b = book(*many, ("1Z01", FRI, "00:30", [("377499", "377/4", "BI1")]))   # a late message for Friday
-    reports, notes = R.diagrams_run({3: [SimpleNamespace(key="BI1", fleet="377/4")],
-                                     4: [SimpleNamespace(key="BI1", fleet="377/4")]}, b,
+    reports, notes = R.diagrams_run({3: [dg("BI1", "377/4")],
+                                     4: [dg("BI1", "377/4")]}, b,
                                     (dt.date(2027, 5, 16), dt.date(2027, 12, 11)))
     assert {r["Date"] for r in rows(reports[0])} == {"03/12/2026"}
     assert any(n.startswith("Left out: 04/12/2026") for n in notes)
     assert any("outside this plan's dates (16/05/2027 to 11/12/2027)" in n for n in notes)
-    reports, _n = R.diagrams_run({4: [SimpleNamespace(key="BI1", fleet="377/4")]}, b)   # Friday only: left out
+    reports, _n = R.diagrams_run({4: [dg("BI1", "377/4")]}, b)   # Friday only: left out
     assert reports[0].rows == [] and reports[2].rows == []
 
 
@@ -135,3 +140,26 @@ def test_window_rules_for_diagrams_run():
         assert choices.pack_state(state, None)["which"] == []
         state["seats"]["consists"] = [os.path.join(d, "gone.log.gz")]
         assert "PTAC archive file could not be found" in choices.check(state, None, "after")
+
+
+def test_work_after_midnight_belongs_to_the_night_before_s_diagram():
+    """Wednesday's BI1 runs on to 24:46 (a train the archive dates Thursday 00:46); Thursday's BI1 starts at 04:35
+    with another unit. That is no swap on Thursday: the 00:46 train is Wednesday's diagram's (audit 4)."""
+    wed = THU - dt.timedelta(days=1)
+    b = book(("1A01", wed, "18:00", [("387172", "387/2", "BI1")]),
+             ("5P67", THU, "00:46", [("387172", "387/2", "BI1")]),
+             ("1A03", THU, "04:35", [("387205", "387/2", "BI1")]),
+             ("1A05", THU, "09:00", [("387205", "387/2", "BI1")]))
+    per_day = {2: [dg("BI1", "387/2", "17:30", "24:50")], 3: [dg("BI1", "387/2", "04:30", "23:00")]}
+    reports, _n = R.diagrams_run(per_day, b)
+    got = {(r["Date"], r["Diagram"]): r for r in rows(reports[0])}
+    thu = got[("03/12/2026", "BI1")]
+    assert (thu["Units that worked it"], thu["Result"], thu["Trains"]) == ("387205", "As planned", 2)
+    wednesday = got[("02/12/2026", "BI1")]
+    assert (wednesday["Units that worked it"], wednesday["Result"], wednesday["Trains"]) == ("387172", "As planned",
+                                                                                             2)
+    assert rows(reports[1]) == []
+    # without the night before's diagram running on, an early unit is still a swap on the day
+    reports, _n = R.diagrams_run({2: [dg("BI1", "387/2", "17:30", "23:50")], 3: per_day[3]}, b)
+    thu = {(r["Date"], r["Diagram"]): r for r in rows(reports[0])}[("03/12/2026", "BI1")]
+    assert thu["Result"] == "Unit swapped"
