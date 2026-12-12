@@ -151,6 +151,29 @@ def test_the_client_connects_subscribes_and_hands_on_each_message():
     assert not c._thread.is_alive()
 
 
+def test_a_message_handler_that_fails_is_logged_once_and_the_feed_carries_on(monkeypatch):
+    """A reader's fault on a message is in the error log once, not hidden; the next messages are still handed on."""
+    from rstools import errorlog
+    logged: list = []
+    monkeypatch.setattr(errorlog, "write", lambda text: logged.append(text) or "")
+    monkeypatch.setattr(errorlog, "_NOTED", set())
+    feed = FakeFeed(frames=[("TD_ALL_SIG_AREA", TD), ("TD_ALL_SIG_AREA", TD), ("TRAIN_MVT_ALL_TOC", TRUST)])
+    got = []
+
+    def handler(topic, body):
+        if topic == "TD_ALL_SIG_AREA":
+            raise KeyError("area")
+        got.append(topic)
+    c = stomp.Client("me@example.com", "right", stomp.topics_for(True, True), handler, lambda s: None,
+                     host="127.0.0.1", port=feed.port)
+    try:
+        c.start()
+        assert _wait(lambda: got == ["TRAIN_MVT_ALL_TOC"])
+    finally:
+        c.stop()
+        feed.close()
+    assert len(logged) == 1 and "TD_ALL_SIG_AREA" in logged[0] and "KeyError" in logged[0]
+
 def test_a_wrong_password_is_reported_once_and_not_tried_again():
     feed = FakeFeed(passcode="right")
     states: list = []

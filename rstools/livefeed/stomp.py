@@ -241,8 +241,9 @@ class Client:
                 topic = frame.headers.get("destination", "").rsplit("/", 1)[-1]
                 try:
                     self.on_message(topic, frame.body)
-                except Exception:                       # noqa: BLE001 - one bad message never ends the feed
-                    pass
+                except Exception as exc:                # noqa: BLE001 - one bad message never ends the feed
+                    from rstools import errorlog        # (a reader's fault is in the log once, not hidden)
+                    errorlog.note_once(f"A Live message on {topic} could not be read", exc)
             elif frame.command == "ERROR":
                 raise StompError(frame.headers.get("message") or "the feed ended the connection")
 
