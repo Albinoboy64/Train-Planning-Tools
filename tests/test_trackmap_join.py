@@ -101,7 +101,10 @@ def test_the_best_view_joins_pages_that_together_show_every_road_used(tmp_path, 
     assert parts_of(best.map_name) and best.found == frozenset(keys)
     assert parts_of(best.map_name) == [("Sussex", 0), ("Sussex", 3)] and best.book == "Sussex"
     assert best.name.startswith("Sussex 25 + Sussex 27") and books_of("Kent") == "Kent"
-    page = engine.page_of(best.map_name, best.page.index)        # the view is made again from its name
+    page = engine.page_of(best.map_name, best.page.index)        # the view joined while choosing is used again
+    assert page is best.page                                      # (audit 4: it was kept by ids, never matched)
+    engine._JOINS.clear()
+    page = engine.page_of(best.map_name, best.page.index)        # ... or made again from its name
     assert len(page.tracks) == len(best.page.tracks)
     assert engine.page_of(best.map_name, 0) is page               # once while its pages are unchanged
     full = engine.choose_pages(maps, "Brighton", keys[:2], names, ["BTN"], {})

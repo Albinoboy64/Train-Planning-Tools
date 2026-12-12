@@ -59,6 +59,24 @@ def test_a_trimmed_map_keeps_its_pages_when_read_again_and_all_come_back(world):
     assert kept_pages(name) is None and [p.index for p in load_map(name)] == [0, 1, 2]
 
 
+def test_a_failed_read_when_bringing_pages_back_leaves_the_map_listed_as_trimmed(world, monkeypatch):
+    """The trim note was removed before the PDF was read again, so a read that failed left the map trimmed but
+    no longer listed as trimmed (audit 4). The note is put back; nothing is left beside it."""
+    from rstools.trackmap import pdfmap
+    make_book(str(world / "book.pdf"), [("BRIGHTON", 0), ("ELSEWHERE", 7), ("FARAWAY", 13)])
+    name = pdfmap.import_map(str(world / "book.pdf"))
+    pdfmap.trim_map(name, {0, 1})
+    before = sorted(os.listdir(pdfmap.store_dir()))
+
+    def broken(path):
+        assert pdfmap.kept_pages(name) is None                  # (every page is read: the note is set aside)
+        raise pdfmap.TrackMapError("could not be read")
+    monkeypatch.setattr(pdfmap, "import_map", broken)
+    with pytest.raises(pdfmap.TrackMapError):
+        pdfmap.untrim_map(name)
+    assert pdfmap.kept_pages(name) == {0, 1} and sorted(os.listdir(pdfmap.store_dir())) == before
+
+
 def test_the_trim_keeps_the_pages_the_trains_use_their_neighbours_and_one_copy(world):
     """BRIGHTON (where the XML's trains call) is drawn the same in two books: one copy is kept (drawn twice in one
     book, its copy is not even read). Page 2 is kept as the next page (trains run off the edge there); page 3 names

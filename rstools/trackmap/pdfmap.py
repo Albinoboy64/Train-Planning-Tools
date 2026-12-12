@@ -2317,13 +2317,29 @@ def untrim_map(name: str) -> str:
     if not path or not os.path.isfile(path):
         raise TrackMapError(f"The PDF of the track map '{name}' is no longer at {path or 'its old place'}: add it "
                             "again to bring back all its pages.")
-    try:
-        os.remove(_trim_path(name))
-    except FileNotFoundError:
-        pass
+    from rstools.fsutil import temp_path
+    note, aside = _trim_path(name), ""
+    try:                                 # set aside (so every page is read), put back if the read fails
+        if os.path.exists(note):
+            aside = temp_path(note)
+            os.replace(note, aside)
     except OSError as exc:
         raise TrackMapError(f"The settings folder could not be written ({exc}).")
-    return import_map(path)
+    try:
+        done = import_map(path)
+    except BaseException:
+        if aside:
+            try:
+                os.replace(aside, note)  # (still trimmed, and still listed as trimmed)
+            except OSError:
+                pass
+        raise
+    if aside:
+        try:
+            os.remove(aside)
+        except OSError:
+            pass
+    return done
 
 
 def plural_pages(n: int) -> str:
@@ -2458,7 +2474,9 @@ def _load(name: str) -> Tuple[List[MapPage], Info]:
     except (OSError, ValueError, EOFError) as exc:
         raise TrackMapError(f"The track map '{name}' could not be read ({exc}). Add the PDF again.")
     except (KeyError, TypeError, AttributeError, IndexError) as exc:
-        raise TrackMapError(f"The track map '{name}' is damaged ({type(exc).__name__}). Add the PDF again.")
+        from rstools.errorlog import note_once
+        note_once(f"Reading the kept track map '{name}'", exc)    # (the detail for the error log, not the message)
+        raise TrackMapError(f"The track map '{name}' is damaged. Add the PDF again.")
     with _LOAD_LOCK:
         _LOADED[path] = (stamp, pages, info)
         _LOADED.move_to_end(path)

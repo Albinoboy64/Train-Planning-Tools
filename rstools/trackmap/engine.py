@@ -222,11 +222,16 @@ def page_of(map_name: str, page_index: int) -> MapPage:
             raise TrackMapError("These pages of the track maps can no longer be lined up: "
                                 + " + ".join(q.title or f"page {q.index + 1}" for q in pages) + ".")
         page = join(page, p, shift)
+    _keep_join(map_name, tuple(pages), page)
+    return page
+
+
+def _keep_join(map_name: str, pages: tuple, page: MapPage) -> None:
+    """Keep a joined view with the very pages it was made from (at most 16 views)."""
     with _JOINS_LOCK:
         if len(_JOINS) > 16:
             _JOINS.clear()
-        _JOINS[map_name] = (tuple(pages), page)
-    return page
+        _JOINS[map_name] = (pages, page)
 
 
 @holding
@@ -537,8 +542,7 @@ def _joined_choice(shown: Sequence[PageChoice], place: str, keys: Sequence[Tuple
     if len(parts) < 2:
         return None
     name = joined_name(parts)
-    with _JOINS_LOCK:
-        _JOINS[name] = (tuple(id(page_of(n, i)) for n, i in parts), page)
+    _keep_join(name, tuple(page_of(n, i) for n, i in parts), page)     # (page_of uses it: not joined again)
     return PageChoice(name, page, found, len(keys), best.named, best.head)
 
 
