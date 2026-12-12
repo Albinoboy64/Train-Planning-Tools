@@ -1664,3 +1664,15 @@ def test_blank_cells_are_written_only_where_their_fill_or_border_shows():
     row = sw.rows[0]
     assert 'r="A1"' in row and 'r="F1"' in row and 'r="D1"' in row and 'r="E1"' in row
     assert 'r="B1"' not in row and 'r="C1"' not in row
+
+
+def test_a_chosen_xml_that_has_gone_is_named_not_asked_for():
+    """The window's Stats Pack said 'Choose the Attune XML file.' for an XML chosen but since moved (audit 4)."""
+    from rstools.statspack.engine import StatsPackError
+    with tempfile.TemporaryDirectory() as d:
+        plan = setup_plan(d)
+        gone = os.path.join(d, "gone.xml")
+        with pytest.raises(StatsPackError, match="The Attune XML could not be found:\n.*gone.xml"):
+            load_plan(PlanInputs(gone, plan.trent.path))
+        with pytest.raises(StatsPackError, match="Choose the Attune XML file"):
+            load_plan(PlanInputs("", plan.trent.path))

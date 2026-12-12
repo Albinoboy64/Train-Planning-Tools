@@ -121,6 +121,9 @@ def load_plan(inputs: PlanInputs, log: Callable[[str], None] = lambda m: None,
         if not os.path.isfile(p):
             raise StatsPackError(f"The TRENT print could not be found:\n{p}")
     if not (xml_optional and not inputs.xml) and (not inputs.xml or not os.path.isfile(inputs.xml)):
+        if inputs.xml:                              # (chosen, but no longer there: say which)
+            raise StatsPackError(f"The Attune XML could not be found:\n{inputs.xml}\nCheck the path and choose it "
+                                 "again.")
         raise StatsPackError("Choose the Attune XML file.")
     try:
         trent = _read_trents(trents, log)
