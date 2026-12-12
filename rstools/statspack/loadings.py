@@ -104,8 +104,14 @@ def crs_table(path: Optional[str] = None) -> Dict[str, List[str]]:
     """CRS -> the TIPLOCs of that station (most stations have one; a few large ones several)."""
     path = path or crs_file()
     if path not in _CRS:
-        with gzip.open(path, "rt", encoding="utf-8") as fh:
-            _CRS[path] = {k: list(v) for k, v in json.load(fh)["crs"].items()}
+        from rstools import limits
+        from rstools.fsutil import read_most
+        most = limits.get("NETWORK_DATA_MAX_BYTES")
+        with gzip.open(path, "rb") as fh:
+            body = read_most(fh, most)                  # (never more than the limit, however far it unpacks)
+        if len(body) > most:
+            raise OSError(f"{os.path.basename(path)} is larger than the File limits allow.")
+        _CRS[path] = {k: list(v) for k, v in json.loads(body.decode("utf-8"))["crs"].items()}
     return _CRS[path]
 
 
@@ -127,8 +133,13 @@ def from_corpus(path: str) -> Dict[str, List[str]]:
     limits.check_size(path, "LIVE_REFERENCE_MAX_BYTES", "CORPUS file")
     with open(path, "rb") as raw:
         gz = raw.read(2) == b"\x1f\x8b"
-    with (gzip.open(path, "rt", encoding="utf-8") if gz else open(path, encoding="utf-8")) as fh:
-        data = json.load(fh)
+    from rstools.fsutil import read_most
+    most = limits.get("LIVE_REFERENCE_UNPACKED_MAX_BYTES")
+    with (gzip.open(path, "rb") if gz else open(path, "rb")) as fh:
+        body = read_most(fh, most)                      # (a small gzip may unpack to far more)
+    if len(body) > most:
+        raise OSError(f"{os.path.basename(path)} unpacks to more than the File limits allow.")
+    data = json.loads(body.decode("utf-8"))
     out: Dict[str, Set[str]] = defaultdict(set)
     stanox_crs: Dict[str, str] = {}
     rows = data.get("TIPLOCDATA", [])

@@ -190,12 +190,13 @@ def keep_now(paths: Iterable[str], base: str = "") -> List[str]:
 def _copy(src: str, dest: str) -> None:
     """Copy src to dest through a new, uniquely named file beside dest (removed if the copy fails; one left by an
     app closed mid-copy is removed a day later by keep_now)."""
-    from rstools.fsutil import temp_path
+    from rstools.fsutil import flush_to_disk, temp_path
     tmp = temp_path(dest)
     out = open(tmp, "xb")                           # a new file only (someone else's file there is never touched)
     try:
         with out, open(src, "rb") as fh:
             shutil.copyfileobj(fh, out, 1024 * 1024)
+        flush_to_disk(tmp)                          # (whole on the disk before it takes the name)
         os.replace(tmp, dest)
     except BaseException:
         try:

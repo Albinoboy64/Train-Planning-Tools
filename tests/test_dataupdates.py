@@ -156,3 +156,21 @@ def test_a_refused_download_is_said_plainly(monkeypatch):
     monkeypatch.setattr(download, "fetch", refuse)
     found, problems = du.check("me@example.com", "wrong", downloads=[])
     assert found == [] and problems[0].startswith("Location codes (CORPUS): Network Rail refused the download")
+
+
+def test_a_list_moved_from_another_drive_goes_through_a_unique_temporary_name(tmp_path, monkeypatch):
+    """When the rename fails (another drive), the copy is made under a new, unique name, flushed, then put in
+    place: never at the fixed name '<list>.new', which another file could hold (audit 4)."""
+    from rstools import dataupdates
+    src, dest = tmp_path / "new.json.gz", tmp_path / "kept" / "list.json.gz"
+    dest.parent.mkdir()
+    src.write_bytes(b"new list")
+    dest.write_bytes(b"old list")
+    (tmp_path / "kept" / "list.json.gz.new").write_bytes(b"someone else's")
+    real = os.replace
+    monkeypatch.setattr(os, "replace", lambda a, b: (_ for _ in ()).throw(OSError(17, "another drive"))
+                        if a == str(src) else real(a, b))
+    dataupdates._move(str(src), str(dest))
+    assert dest.read_bytes() == b"new list" and not src.exists()
+    assert (tmp_path / "kept" / "list.json.gz.new").read_bytes() == b"someone else's"
+    assert sorted(p.name for p in dest.parent.iterdir()) == ["list.json.gz", "list.json.gz.new"]

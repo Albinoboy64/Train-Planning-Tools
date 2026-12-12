@@ -196,3 +196,15 @@ def test_copying_can_be_turned_off_and_kept_copies_are_still_found(tmp_path, mon
     assert _kept() == ["kept.xml"]
     os.remove(src)
     assert imported.find(src).endswith(os.path.join("Imported files", "kept.xml"))
+
+
+def test_a_copy_is_whole_on_the_disk_before_it_takes_its_name(tmp_path, monkeypatch):
+    """Every new way of saving flushes the finished file first (CLAUDE.md); the Imported files copy did not
+    (audit 4)."""
+    from rstools import fsutil
+    flushed = []
+    real = fsutil.flush_to_disk
+    monkeypatch.setattr(fsutil, "flush_to_disk", lambda p: flushed.append(os.path.basename(p)) or real(p))
+    src = _file(tmp_path / "in", "Week 38.xml", "<a/>")
+    imported.keep_now([src])
+    assert any(n.startswith("~tpt") for n in flushed)

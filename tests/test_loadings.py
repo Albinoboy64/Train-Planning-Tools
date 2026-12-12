@@ -189,3 +189,18 @@ def test_window_rules_keep_the_files_in_saved_settings_only():
         assert "loading" not in choices.check(state, None, "after")
         state["seats"]["loadings"] = [os.path.join(d, "gone.xlsx")]
         assert "could not be found" in choices.check(state, None, "after")
+
+
+def test_a_corpus_file_that_unpacks_past_the_limit_is_refused(tmp_path, monkeypatch):
+    """CORPUS was read whole, however far a small gzip unpacked (audit 4)."""
+    from rstools import limits
+    path = tmp_path / "CORPUS.json.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as fh:
+        json.dump({"TIPLOCDATA": [{"TIPLOC": "BRGHTN", "3ALPHA": "BTN", "STANOX": "87980"}], "pad": " " * 5000}, fh)
+    real = limits.get
+    monkeypatch.setattr(limits, "get", lambda name: 1000 if name == "LIVE_REFERENCE_UNPACKED_MAX_BYTES" else
+                        real(name))
+    with pytest.raises(OSError, match="File limits"):
+        L.from_corpus(str(path))
+    monkeypatch.setattr(limits, "get", real)
+    assert L.from_corpus(str(path)) == {"BTN": ["BRGHTN"]}

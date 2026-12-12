@@ -401,9 +401,17 @@ def _move(src: str, dest: str) -> None:
     try:
         os.replace(src, dest)
     except OSError:                                     # (another drive: copied, then taken away)
-        shutil.copyfile(src, dest + ".new")
-        flush_to_disk(dest + ".new")
-        os.replace(dest + ".new", dest)
+        from rstools.fsutil import temp_path
+        tmp = temp_path(dest)                           # (a new, unique name: never one already there)
+        try:
+            with open(src, "rb") as fh, open(tmp, "xb") as out:
+                shutil.copyfileobj(fh, out, 1024 * 1024)
+            flush_to_disk(tmp)
+            os.replace(tmp, dest)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            raise
         os.remove(src)
 
 
