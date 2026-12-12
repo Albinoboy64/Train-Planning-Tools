@@ -1021,7 +1021,7 @@ def along_steps(unplaced: Sequence[SignalMark], anchors: Dict[Tuple[str, str], T
                 if math.hypot(pa[0] - pb[0], pa[1] - pb[1]) <= HOP_MOST * (hb + ha):
                     f = hb / (hb + ha)
                     m.x, m.y = pb[0] + (pa[0] - pb[0]) * f, pb[1] + (pa[1] - pb[1]) * f
-                    m.where = f"Placed between berths {nb} and {na}, which trains step through it from and to"
+                    m.where = f"Placed between berths {nb} and {na} (trains pass through it between them)"
                     out.append(m)
                     places[(m.area, berth)] = places[(m.area, m.berth)] = (m.x, m.y, None)
                     continue
@@ -1031,8 +1031,8 @@ def along_steps(unplaced: Sequence[SignalMark], anchors: Dict[Tuple[str, str], T
                 if heading is not None and hop <= PAST_HOPS:
                     d = PAST_HOP * hop * (1 if behind else -1)
                     m.x, m.y = x + d * math.cos(heading), y + d * math.sin(heading)
-                    m.where = (f"Placed past berth {near}'s signal, which trains step from to it" if behind else
-                               f"Placed before berth {near}'s signal, which trains step on to from it")
+                    m.where = (f"Placed just past berth {near}'s signal" if behind else
+                               f"Placed just before berth {near}'s signal")
                     out.append(m)
                     continue
             left.append(m)

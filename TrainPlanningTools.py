@@ -1,55 +1,55 @@
-"""Train Planning Tools - entry point.
+"""Train Planning Tools: the entry point.
 
 Double-click (or run with no arguments) to open the desktop app.
-Command-line use:
-    TrainPlanningTools.exe --original OLD.xlsx --updated NEW.xlsx [--acwn] [--name NAME] [--out DIR]
-    TrainPlanningTools.exe --previous PREVIOUS_OUTPUT.xlsx --updated NEW.xlsx --colour 92D050
-    TrainPlanningTools.exe --original OLD.xlsx --updated NEW.xlsx --days FO   (Friday trains only)
-    TrainPlanningTools.exe --original-folder OLD_FOLDER --updated NEW_FOLDER    (every pair of CWNs)
-    TrainPlanningTools.exe stationbook --xml PLAN.xml --station "London Kings Cross" [--platforms 10-15]
+Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-cli.exe):
+    TrainPlanningTools-cli --original OLD.xlsx --updated NEW.xlsx [--acwn] [--name NAME] [--out DIR]
+    TrainPlanningTools-cli --previous PREVIOUS_OUTPUT.xlsx --updated NEW.xlsx --colour 92D050
+    TrainPlanningTools-cli --original OLD.xlsx --updated NEW.xlsx --days FO   (Friday trains only)
+    TrainPlanningTools-cli --original-folder OLD_FOLDER --updated NEW_FOLDER    (every pair of CWNs)
+    TrainPlanningTools-cli stationbook --xml PLAN.xml --station "London Kings Cross" [--platforms 10-15]
                                        [--sheets SX,SO,Su] [--book-operator TLGN|SNGX|GTR]
                                        [--merge OTHER_OPERATOR.xml|.vpt|.cif|F3.pdf ...] [--other-operators XC,SE]
-    TrainPlanningTools.exe reorder CWN.xlsx [--by-time] [--merge ...] [--name NAME] [--out DIR]  (day variants in order)
-    TrainPlanningTools.exe cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow]   (a tab for each date split)
-    TrainPlanningTools.exe berthing --xml LTP.xml [STP.xml] --layout CHART.xlsx [--issue "Proof 1"]
-    TrainPlanningTools.exe berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"]
-    TrainPlanningTools.exe berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Orange]
-    TrainPlanningTools.exe berthing --blank [--operator TLGN] [--xml LTP.xml] [--leave-out ...] [--add ...]
-    TrainPlanningTools.exe statspack --xml PLAN.xml --trent VehicleLayout29.docx [--days MO,TO]
+    TrainPlanningTools-cli reorder CWN.xlsx [--by-time] [--merge ...] [--name NAME] [--out DIR]  (day variants in order)
+    TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow]   (a tab for each date split)
+    TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --layout CHART.xlsx [--issue "Proof 1"]
+    TrainPlanningTools-cli berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"]
+    TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Orange]
+    TrainPlanningTools-cli berthing --blank [--operator TLGN] [--xml LTP.xml] [--leave-out ...] [--add ...]
+    TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx [--days MO,TO]
                                      [--output totals_days|totals|days]
-    TrainPlanningTools.exe statspack --trent "LTP_VL29.docx;STP_VL29.docx" --unit-reports washes,depots,captive
-    TrainPlanningTools.exe statspack --xml NEW.xml --trent NEW.docx --old-xml OLD.xml --old-trent OLD.docx
-    TrainPlanningTools.exe statspack --old-pack OLD.xlsx --new-pack NEW.xlsx
-    TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --capacity-group 1W --between 07:00-10:00
+    TrainPlanningTools-cli statspack --trent "LTP_VL29.docx;STP_VL29.docx" --unit-reports washes,depots,captive
+    TrainPlanningTools-cli statspack --xml NEW.xml --trent NEW.docx --old-xml OLD.xml --old-trent OLD.docx
+    TrainPlanningTools-cli statspack --old-pack OLD.xlsx --new-pack NEW.xlsx
+    TrainPlanningTools-cli statspack --xml PLAN.xml --trent VL29.docx --capacity-group 1W --between 07:00-10:00
                                      --at "London Victoria"
-    TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --capacity-from Brighton
+    TrainPlanningTools-cli statspack --xml PLAN.xml --trent VL29.docx --capacity-from Brighton
                                      --capacity-to "London Victoria" --no-standing
-    TrainPlanningTools.exe timetable --gtr GTR.xlsx --nr NR.xlsx [--format xlsx|pdf|docx]
-    TrainPlanningTools.exe timetable --prints OLD.pdf [OLD2.pdf ...] --vs NEW.pdf [NEW2.docx ...] [--passenger-only]
-    TrainPlanningTools.exe timetable --prints OLD.vpt --vs NEW.vpt          (Attune VPT exports, or a VPT with prints)
-    TrainPlanningTools.exe timetable --lists OLD.xlsx --vs NEW.xlsx
-    TrainPlanningTools.exe timetable --base-prints PRINT.pdf [...] --check TIMETABLE.xlsx
-    TrainPlanningTools.exe timetable --base-list ATTUNE_LIST.xlsx --check TIMETABLE.xlsx
-    TrainPlanningTools.exe timetable --s4-check PLAN.xml [--s4 SECTION4.pdf ...] [--vpt OURS.vpt]
+    TrainPlanningTools-cli timetable --gtr GTR.xlsx --nr NR.xlsx [--format xlsx|pdf|docx]
+    TrainPlanningTools-cli timetable --prints OLD.pdf [OLD2.pdf ...] --vs NEW.pdf [NEW2.docx ...] [--passenger-only]
+    TrainPlanningTools-cli timetable --prints OLD.vpt --vs NEW.vpt          (Attune VPT exports, or a VPT with prints)
+    TrainPlanningTools-cli timetable --lists OLD.xlsx --vs NEW.xlsx
+    TrainPlanningTools-cli timetable --base-prints PRINT.pdf [...] --check TIMETABLE.xlsx
+    TrainPlanningTools-cli timetable --base-list ATTUNE_LIST.xlsx --check TIMETABLE.xlsx
+    TrainPlanningTools-cli timetable --s4-check PLAN.xml [--s4 SECTION4.pdf ...] [--vpt OURS.vpt]
                                      [--other-vpt OTHER.vpt ...]
-    TrainPlanningTools.exe section4 --xml PLAN.xml [--pdf SECTION4.pdf ...] [--vpt OURS.vpt]
+    TrainPlanningTools-cli section4 --xml PLAN.xml [--pdf SECTION4.pdf ...] [--vpt OURS.vpt]
                                     [--other-vpt OTHER.vpt ...] [--out DIR] [--name NAME] [--format xlsx|pdf|docx]
-    TrainPlanningTools.exe timetable --s4 OLD_S4.pdf [...] --vs-s4 NEW_S4.pdf [...] [--highlight-pdfs]
-    TrainPlanningTools.exe timetable --tpr OLD_TPR.pdf [...] --vs-tpr NEW_TPR.pdf [...] [--highlight-pdfs]
-    TrainPlanningTools.exe timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...]   (headways and BPLAN running times)
-    TrainPlanningTools.exe statspack --xml PLAN.xml --trent VL29.docx --mileage-period timetable|month|custom
-    TrainPlanningTools.exe statspack --xml NEW.xml [--old-xml OLD.xml] --timetable-summary   (no TRENT print needed)
-    TrainPlanningTools.exe workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...]
-    TrainPlanningTools.exe other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...]
-    TrainPlanningTools.exe associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out DIR] [--name NAME]
-    TrainPlanningTools.exe tovr --report CHANGES.pdf [--vpt PLAN.vpt] [--tracker TRACKER.xlsx]
+    TrainPlanningTools-cli timetable --s4 OLD_S4.pdf [...] --vs-s4 NEW_S4.pdf [...] [--highlight-pdfs]
+    TrainPlanningTools-cli timetable --tpr OLD_TPR.pdf [...] --vs-tpr NEW_TPR.pdf [...] [--highlight-pdfs]
+    TrainPlanningTools-cli timetable --tpr-check PLAN.xml --tpr-pdf TPR.pdf [...]   (headways and BPLAN running times)
+    TrainPlanningTools-cli statspack --xml PLAN.xml --trent VL29.docx --mileage-period timetable|month|custom
+    TrainPlanningTools-cli statspack --xml NEW.xml [--old-xml OLD.xml] --timetable-summary   (no TRENT print needed)
+    TrainPlanningTools-cli workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...]
+    TrainPlanningTools-cli other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...]
+    TrainPlanningTools-cli associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out DIR] [--name NAME]
+    TrainPlanningTools-cli tovr --report CHANGES.pdf [--vpt PLAN.vpt] [--tracker TRACKER.xlsx]
                            [--merge-hours] [--other TEXT]
-    TrainPlanningTools.exe day-merge --xml PLAN.xml [--vpt PLAN.vpt]   (day-only trains and diagrams that could merge)
-    TrainPlanningTools.exe running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27
+    TrainPlanningTools-cli day-merge --xml PLAN.xml [--vpt PLAN.vpt]   (day-only trains and diagrams that could merge)
+    TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27
                            [--days weekday|saturday|sunday] [--operators GX,SN]   (past running, from HSP)
-    TrainPlanningTools.exe live-learn --hours HOURS [--no-record]       (learn Live's signalling data)
-    TrainPlanningTools.exe live-learn --work-out [--areas TB,XA] [--no-keep]
-    TrainPlanningTools.exe selftest ATTUNE_PRINT.pdf     (checks a built exe)
+    TrainPlanningTools-cli live-learn --hours HOURS [--no-record]       (learn Live trains' signalling data)
+    TrainPlanningTools-cli live-learn --work-out [--areas TB,XA] [--no-keep]
+    TrainPlanningTools-cli selftest ATTUNE_PRINT.pdf     (checks a built exe)
 The README's "Command line" section lists every option.
 """
 import argparse
@@ -390,11 +390,11 @@ def statspack_cli(argv):
     ap.add_argument("--capacity-corridor", "--seats-corridor", dest="seats_corridor", default="",
                     help="capacity report for this corridor (name as in the list)")
     ap.add_argument("--loadings", nargs="+", default=[], metavar="FILE",
-                    help="capacity report: GTR's passenger loading files (from the Rail Data Marketplace) - each "
+                    help="capacity report: GTR's passenger loading files (from the Rail Data Marketplace): each "
                          "train's counted load is added, with a Busiest Trains tab")
     ap.add_argument("--consists", nargs="+", default=[], metavar="FILE",
                     help="capacity report: days of the PTAC archive (Passenger Train Allocation and Consist, from the "
-                         "Rail Data Marketplace) - the formations each train ran, with a Short-formed Trains tab")
+                         "Rail Data Marketplace): the formations each train ran, with a Short-formed Trains tab")
     ap.add_argument("--no-seating", action="store_true", help="capacity report: leave out seats")
     ap.add_argument("--no-standing", action="store_true", help="capacity report: leave out standing room")
     ap.add_argument("--corridor-direction", choices=["forward", "reverse", "both"], default="both",
@@ -676,30 +676,30 @@ def timetable_cli(argv):
     ap = _parser(prog="TrainPlanningTools timetable", description="Timing Tools")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--gtr", help="GTR timetable check workbook (compared with --nr)")
-    g.add_argument("--prints", nargs="+", help="original train print(s), PDF or Word, or Attune VPT export(s) "
+    g.add_argument("--prints", nargs="+", help="original train prints (PDF or Word) or Attune VPT exports "
                                                "(compared with --vs)")
     g.add_argument("--lists", help="original Attune train list export (compared with --vs)")
-    g.add_argument("--base-prints", nargs="+", help="Attune Single Train Report print(s) as the reference "
+    g.add_argument("--base-prints", nargs="+", help="Attune Single Train Report prints as the reference "
                                                    "(checked against --check)")
     g.add_argument("--base-list", help="Attune train list as the reference (checked against --check)")
-    g.add_argument("--tpr", nargs="+", help="original Timetable Planning Rules PDF(s) (compared with --vs-tpr)")
+    g.add_argument("--tpr", nargs="+", help="original Timetable Planning Rules PDFs (compared with --vs-tpr)")
     g.add_argument("--tpr-check", metavar="XML", help="check an Attune XML against the Timetable Planning Rules "
                                                       "(headways, and BPLAN's running times) in --tpr-pdf")
     g.add_argument("--s4-check", metavar="XML", help="Section 4 check: the Attune XML to check against the Section 4 "
-                                                     "PDF(s) in --s4 (or the rule set in use)")
+                                                     "PDFs in --s4 (or the rule set in use)")
     ap.add_argument("--check", help="timetable workbook (GTR or Network Rail layout) to check")
     ap.add_argument("--nr", help="Network Rail timetable workbook (the reference)")
-    ap.add_argument("--vs", nargs="+", help="updated train print(s) or train list")
-    ap.add_argument("--vpt", metavar="VPT", help="with --s4-check: a VPT of the same timetable, whose running lines "
+    ap.add_argument("--vs", nargs="+", help="updated train prints or train list")
+    ap.add_argument("--vpt", metavar="VPT", help="with --s4-check: a VPT of the same plan, whose running lines "
                                                  "settle clashes where only some lines are blocked")
     ap.add_argument("--other-vpt", "--other", "--others", nargs="+", default=[], metavar="FILE", dest="other_vpt",
-                    help="with --s4-check: other operators' VPT(s) (preferred) or Attune Single Train Report (F3) "
+                    help="with --s4-check: other operators' VPTs (preferred) or Attune Single Train Report (F3) "
                          "prints (.pdf / .docx), whose trains are checked too")
-    ap.add_argument("--s4", nargs="+", default=[], help="Section 4 PDF(s): for --s4-check, or the original set "
+    ap.add_argument("--s4", nargs="+", default=[], help="Section 4 PDFs: for --s4-check, or the original set "
                                                         "compared with --vs-s4")
-    ap.add_argument("--vs-s4", nargs="+", default=[], help="updated Section 4 PDF(s), compared with --s4")
-    ap.add_argument("--vs-tpr", nargs="+", default=[], help="updated TPR PDF(s), compared with --tpr")
-    ap.add_argument("--tpr-pdf", nargs="+", default=[], help="route TPR PDF(s) for --tpr-check")
+    ap.add_argument("--vs-s4", nargs="+", default=[], help="updated Section 4 PDFs, compared with --s4")
+    ap.add_argument("--vs-tpr", nargs="+", default=[], help="updated TPR PDFs, compared with --tpr")
+    ap.add_argument("--tpr-pdf", nargs="+", default=[], help="route TPR PDFs for --tpr-check")
     ap.add_argument("--highlight-pdfs", action="store_true",
                     help="with --s4 / --vs-s4 or --tpr / --vs-tpr: also save the PDFs with the changes highlighted")
     ap.add_argument("--passenger-only", action="store_true",
@@ -736,7 +736,7 @@ def timetable_cli(argv):
     if a.tpr_pdf and not a.tpr_check:
         ap.error("--tpr-pdf is used with --tpr-check")
     if a.tpr_check and not a.tpr_pdf:
-        ap.error("--tpr-check needs the route TPR PDF(s) after --tpr-pdf")
+        ap.error("--tpr-check needs the route TPR PDFs after --tpr-pdf")
     if a.s4_check:
         _check_s4_files(ap, a.s4_check, a.s4, a.vpt, a.other_vpt, "--s4")
         _run_section4(a)
@@ -778,11 +778,11 @@ def section4_cli(argv):
                                              "the clashes, the trains the remarks exempt and those not checked")
     ap.add_argument("--xml", required=True, help="the Attune XML to check")
     ap.add_argument("--pdf", nargs="+", default=[], metavar="PDF",
-                    help="Network Rail Section 4 PDF(s) (default: the Section 4 rule set in use)")
-    ap.add_argument("--vpt", metavar="VPT", help="a VPT of the same timetable, whose running lines settle clashes "
+                    help="Network Rail Section 4 PDFs (default: the Section 4 rule set in use)")
+    ap.add_argument("--vpt", metavar="VPT", help="a VPT of the same plan, whose running lines settle clashes "
                                                  "where only some lines are blocked")
     ap.add_argument("--other-vpt", "--other", "--others", nargs="+", default=[], metavar="FILE", dest="other_vpt",
-                    help="other operators' VPT(s) (preferred) or Attune Single Train Report (F3) prints "
+                    help="other operators' VPTs (preferred) or Attune Single Train Report (F3) prints "
                          "(.pdf / .docx), whose trains are checked too")
     ap.add_argument("--name", default="", help="output name (default chosen from the XML)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
@@ -849,7 +849,7 @@ def berthing_cli(argv):
     ap = _parser(prog="TrainPlanningTools berthing", description="Berthing charts")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--xml", nargs="+", help="make a chart: the LTP Attune XML, then optionally the STP XML "
-                                            "(with --blank: the XML(s) to take the locations and dates from)")
+                                            "(with --blank: the XMLs to take the locations and dates from)")
     g.add_argument("--chart", help="add a round of changes to this chart (with --original and --updated)")
     g.add_argument("--compare", nargs=2, metavar=("OLD", "NEW"), help="compare two charts")
     ap.add_argument("--blank", action="store_true",
@@ -891,8 +891,8 @@ def berthing_cli(argv):
     ap.add_argument("--split-dates", action="store_true",
                     help="with --xml: where the XML has date splits, give each sheet that differs a tab for each "
                          "part (named with the names kept in the app, else the part's dates)")
-    ap.add_argument("--original", nargs="+", help="the Attune XML(s) the chart was made from")
-    ap.add_argument("--updated", nargs="+", help="the changed Attune XML(s)")
+    ap.add_argument("--original", nargs="+", help="the Attune XMLs the chart was made from")
+    ap.add_argument("--updated", nargs="+", help="the changed Attune XMLs")
     ap.add_argument("--issue", default="", help="the issue shown under the cover's title, e.g. 'Proof 2' or 'Final' "
                                                 "(the title is the timetable the XML is for)")
     ap.add_argument("--colour", default="",
@@ -1024,7 +1024,7 @@ def workings_berthing_cli(argv):
                                  description="Save a copy of platform workings (Victoria, London Bridge or "
                                              "Brighton) with each day's Berthing Arrangements made from its trains")
     ap.add_argument("--workings", required=True, help="the platform workings (.xlsx)")
-    ap.add_argument("--xml", nargs="+", default=[], help="optional Attune XML(s): gives the siding road each "
+    ap.add_argument("--xml", nargs="+", default=[], help="optional Attune XMLs: they give the siding road each "
                                                          "unit stands on")
     ap.add_argument("--others", nargs="+", default=[], metavar="FILE",
                     help="other operators' files (Attune XML, VPT or Network Rail CIF): their units berthed at the "
@@ -1159,15 +1159,16 @@ def other_trains_cli(argv):
 
 def live_learn_cli(argv):
     ap = _parser(prog="TrainPlanningTools live-learn",
-                 description="Learn what each bit of the train describer's signalling data means, for Live's signals "
-                             "and track circuits. --hours listens with the Network Rail account saved in Settings > "
+                 description="Learn what each bit of the train describer's signalling data means, for Live trains' "
+                             "signals and track circuits. --hours listens with the Network Rail open data account "
+                             "saved in Settings > "
                              "Live data, learning and recording as it goes (Ctrl+C stops it early); --work-out tries "
                              "every answer for every bit over the recordings, keeps the answers and saves a report")
     ap.add_argument("--hours", type=float, help="listen for this many hours (up to 720)")
     ap.add_argument("--no-record", action="store_true", help="with --hours: learn only, keep no recording")
     ap.add_argument("--work-out", action="store_true", help="work every bit out from the recordings")
     ap.add_argument("--recordings", default="", help="with --work-out: the folder of recordings (default: the ones "
-                                                     "Live keeps)")
+                                                     "Live trains keeps)")
     ap.add_argument("--areas", default="", help="with --work-out: only these train describer areas, e.g. TB,XA")
     ap.add_argument("--no-keep", action="store_true", help="with --work-out: report only, keep nothing learned")
     ap.add_argument("--out", default="", help="with --work-out: the report's folder on this PC (default: Downloads)")

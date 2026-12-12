@@ -8,522 +8,525 @@ from typing import List, Optional, Tuple
 GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ('Stock Tools', [
         ('Stock Tools', [
-            ('Task - Choose the task from the Task list at the top. The list has a heading for each group - '
-             'CWNs and platform workings, Berthing charts, Station books - and the tasks in the order the work'
-             ' goes. Only what the chosen task needs is shown below.'),
-            ('Input - Choose the files the task needs, with Browse... or by dropping them on the section. To '
-             'compare, choose the Original CWN and the Updated CWN: if you drop both at once, the older file '
-             'becomes the original, and Swap the two files puts them the other way round. To add a new round, '
-             'the first file is a comparison CWN this app made earlier. To compare two folders of CWNs or '
-             "workings (batch), choose the two folders. The tasks that take one file (putting each train's day "
-             'variants in order, the station working book) have their own box, described below.'),
-            ('Output - Full CWN with changes highlighted and noted (previous values struck through, change '
-             'notes and cancelled trains put back, as set under Changes to include), Full CWN with new or '
-             'changed items highlighted only (the updated CWN as it is, with anything new or changed '
-             'highlighted and no original versions: no previous values, notes or cancelled trains, which are '
-             'still in the change report), or ACWN (amended trains only, with unchanged trains and unchanged '
-             'tabs removed). Pick the highlight colour, the output folder (blank: Downloads) and the output '
-             "name. If you leave the name blank, today's date and the two CWN names are used, e.g. 19-11-2026 "
-             "Proof 1 vs Proof 2. Keep links between tabs keeps the clickable headcode links; it's off by "
-             'default because they make the file much slower to open in Excel.'),
+            ('Task - Choose the task from the Task list at the top. Its groups (CWNs and platform workings,'
+             ' Berthing charts, Station books) list the tasks in the order the work goes. Only what the chosen'
+             ' task needs is shown below.'),
+            ('Input - Choose the files the task needs, with Browse... or by dropping them on the section. To'
+             ' compare, choose the Original CWN and the Updated CWN: if you drop both at once, the older file'
+             ' becomes the original, and Swap the two files puts them the other way round. To add a new round,'
+             ' the first file is a comparison CWN this app made earlier. To compare two folders of CWNs or'
+             " workings (batch), choose the two folders. The tasks that take one file (putting each train's day"
+             ' variants in order, the station working book) have their own box, described below.'),
+            ('Output - Full CWN with changes highlighted and noted (previous values struck through, change notes'
+             ' and cancelled trains put back, as set under Changes to include), Full CWN with new or changed'
+             ' items highlighted only (the updated CWN as it is, with anything new or changed highlighted and no'
+             ' original versions: no previous values, notes or cancelled trains, which are still in the change'
+             ' report), or ACWN (amended trains only, with unchanged trains and unchanged tabs removed). Choose'
+             ' the Highlight colour, Save to folder (blank: Downloads) and the Output name; Highlight tabs that'
+             " contain changes colours those tabs too. If you leave the name blank, today's date and the two CWN"
+             ' names are used, e.g. 19-11-2026 Proof 1 vs Proof 2. Keep links between tabs keeps the clickable'
+             ' headcode links. It is off by default, because the links make the file much slower to open in Excel.'),
             ('Changes to include - For each change type, choose whether it is shown in the CWN, whether the'
-             ' previous value / note is shown, and whether it is included in the report. Click a change'
-             " type's name to tick or clear its whole row, or a heading to tick or clear its whole column. With"
-             ' the keyboard, Tab to the table, move with the arrow keys and press Space to tick.'),
-            ('Run - Press Compare (or Compare folders / Add round), then use Open output, Open report or '
-             'Open folder.'),
-            ('Supported input formats are .xlsx, .xlsm, .xls, .xlsb, .xltx and .xltm. The output is always '
-             '.xlsx.'),
+             " previous value / note is shown, and whether it is included in the report. Click a change type's"
+             ' name to tick or clear its whole row, or a heading to tick or clear its whole column. With the'
+             ' keyboard, Tab to the table, move with the arrow keys and press Space to tick. Ignore differences'
+             ' only in spacing or punctuation (on by default) and Highlight only (no previous values) are in the'
+             ' same card, with Back to built-in.'),
+            ('Run - Press Compare (or Compare folders / Add round), then use Open output, Open report or Open'
+             ' folder.'),
+            'Supported input formats are .xlsx, .xlsm, .xls, .xlsb, .xltx and .xltm. The output is always .xlsx.',
         ]),
         ('How trains are compared', [
             'The comparison is train to train, not row to row:',
-            ('• Each location tab is split into train entries. An entry is the headcode row plus its '
-             'coupled-unit rows and note rows, such as (via Redhill).'),
-            ('• Entries are matched by headcode (and days run) within the same location tab. A train that has '
-             'moved to a different line, or a tab that has moved position in the workbook, is not treated as a'
+            ('• Each location tab is split into train entries. An entry is the headcode row plus its coupled-unit'
+             ' rows and note rows, such as (via Redhill).'),
+            ('• Entries are matched by headcode (and days run) within the same location tab. A train that has'
+             ' moved to a different line, or a tab that has moved position in the workbook, is not treated as a'
              ' change.'),
             ('• Day splits are not treated as new or changed trains. For example, an SX train might become FSX'
-             ' and FO entries. Each new part is compared with the original train, ignoring the days code, and '
-             'only real differences, such as a different time or platform on the FO part, are highlighted. '
-             'Merges work the same way, for example FSX + FO becoming SX.'),
-            ('• Unit diagram numbers (DIAG) are only used to line up coupled units. Diagram changes are not '
-             'checked or highlighted.'),
-            ('• Values are normalised before they are compared. Fonts, bold, italics, fills, spacing, case, '
-             'the bracket markers on coupled units, and 5.10 vs 05.10 are all ignored, so formatting-only '
-             'edits are not reported.'),
+             ' and FO entries. Each new part is compared with the original train, ignoring the days code, and'
+             ' only real differences, such as a different time or platform on the FO part, are highlighted.'
+             ' Merges work the same way, for example FSX + FO becoming SX.'),
+            ('• Unit diagram numbers (DIAG) are only used to line up coupled units. Diagram changes are not'
+             ' checked or highlighted.'),
+            ('• Values are normalised before they are compared. Fonts, bold, italics, fills, spacing, case, the'
+             ' bracket markers on coupled units, and 5.10 vs 05.10 are all ignored, so formatting-only edits are'
+             ' not reported.'),
         ]),
         ('Change types', [
             'Each change type below says when it is found, then how the CWN shows it.',
-            ('Cancelled train - The headcode no longer appears anywhere in the updated CWN - The train is '
-             're-inserted struck through and highlighted. You can switch this off to remove it entirely.'),
-            'New train - The headcode was not in the original CWN - The whole train entry is highlighted',
-            ('Time change - TIME, inward departure or INWARDS time changed - The new time is highlighted, with'
-             ' the old time struck through above it'),
-            ('Location change - Destination, FROM, start/call/pass (LOC) changed, or the train was added to / '
-             'removed from a location tab - New value highlighted, old value struck through. A train removed '
-             'from a tab is re-inserted struck through.'),
-            'Platform change - PL changed - New platform highlighted, old platform struck through above',
-            ('Stock / unit change - Unit type changed, or a unit was added or removed - New value highlighted,'
-             ' old value struck through. Removed units are shown struck through.'),
-            ('Inbound / outbound working change - An inbound service now forms a different outbound service, '
-             'or vice versa - Both affected trains are highlighted, and a note is added, e.g. "Amended: '
-             'previously formed from 1W08BT" or "Amended: inbound 5C02BT previously formed 2C02BT"'),
-            ('Berthing / next-day working change - AM/PM berth changed, or a next-day working or berth line '
-             'really changed (berth road or next time). Re-ordered lines and day-of-week-only differences are '
-             'ignored. - New value highlighted, old value struck through'),
-            ('Days run change - DAYS changed - If nothing else about the train changed, only the days cell is '
-             'highlighted, with no old value. Otherwise the new value is highlighted with the old value struck'
-             ' through above it.'),
-            ('Notes / routing change - A note row was added or removed - Added notes are highlighted. Removed '
-             'notes are shown struck through.'),
-            ('Old values are written in the same cell: the previous value is struck through on the line above '
-             "the new one, in the cell's own font, so it reads like the rest of the sheet. The row height is "
-             'increased to fit, and a column is only widened if a value would otherwise wrap. Times are always'
+            ('Cancelled train - The headcode no longer appears anywhere in the updated CWN. In the CWN: the train'
+             ' is re-inserted struck through and highlighted. You can switch this off to remove it entirely.'),
+            ('New train - The headcode was not in the original CWN. In the CWN: the whole train entry is'
+             ' highlighted.'),
+            ('Time change - TIME, inward departure or INWARDS time changed. In the CWN: the new time is'
+             ' highlighted, with the old time struck through above it.'),
+            ('Location change - Destination, FROM, start/call/pass (LOC) changed, or the train was added to /'
+             ' removed from a location tab. In the CWN: new value highlighted, old value struck through. A train'
+             ' removed from a tab is re-inserted struck through.'),
+            ('Platform change - PL changed. In the CWN: new platform highlighted, old platform struck through'
+             ' above.'),
+            ('Stock / unit change - Unit type changed, or a unit was added or removed. In the CWN: new value'
+             ' highlighted, old value struck through. Removed units are shown struck through.'),
+            ('Inbound / outbound working change - An inbound service now forms a different outbound service, or'
+             ' vice versa. In the CWN: both affected trains are highlighted, and a note is added, e.g. "Amended:'
+             ' previously formed from 1W08BT" or "Amended: inbound 5C02BT previously formed 2C02BT".'),
+            ('Berthing / next-day working change - AM/PM berth changed, or a next-day working or berth line'
+             ' really changed (berth road or next time). Re-ordered lines and day-of-week-only differences are'
+             ' ignored. In the CWN: new value highlighted, old value struck through.'),
+            ('Days run change - DAYS changed. In the CWN: if nothing else about the train changed, only the days'
+             ' cell is highlighted, with no old value. Otherwise the new value is highlighted with the old value'
+             ' struck through above it.'),
+            ('Notes / routing change - A note row was added or removed. In the CWN: added notes are highlighted.'
+             ' Removed notes are shown struck through.'),
+            ('Old values are written in the same cell: the previous value is struck through on the line above the'
+             " new one, in the cell's own font, so it reads like the rest of the sheet. The row height is"
+             ' increased to fit, and a column is only widened if a value would otherwise wrap. Times are always'
              ' shown as HH.MM, or HH+MM for ECS moves.'),
             'For each type you can:',
-            ('• Show in CWN. Untick to strip that change type out of the CWN entirely. For cancelled trains, '
-             'unticking removes them from the CWN instead of showing them struck through.'),
-            ('• Show previous value / note. Untick to only highlight the new data. No previous values, '
-             'struck-through rows or notes are added. The Highlight only button unticks this for every type.'),
-            ('• Notes explaining a change (e.g. Amended: previously formed from 1W08BT) go in a Change notes '
-             'column just to the right of the CWN, on the row of the change they explain.'),
-            ('• Only cells that hold text are coloured. A new or re-inserted train is not coloured across its '
-             'empty cells.'),
+            ('• Show in CWN. Untick to strip that change type out of the CWN entirely. For cancelled trains,'
+             ' unticking removes them from the CWN instead of showing them struck through.'),
+            ('• Show previous value / note. Untick to only highlight the new data. No previous values,'
+             ' struck-through rows or notes are added. The Highlight only button unticks this for every type.'),
+            ('• Notes explaining a change (e.g. Amended: previously formed from 1W08BT) go in a Change notes'
+             ' column just to the right of the CWN, on the row of the change they explain.'),
+            ('• Only cells that hold text are coloured. A new or re-inserted train is not coloured across its'
+             ' empty cells.'),
             '• Include in report. Untick to strip that change type out of the report entirely.',
         ]),
         ('Comparing two folders of CWNs (batch)', [
-            ('Choose Compare two folders of CWNs or workings (batch) under Task (or drop two folders on the '
-             'tab), then choose the folder of original CWNs and the folder of updated CWNs.'),
-            ('• Each updated CWN is paired with its original: the same file name first, then the same name '
-             'ignoring proof, draft and version numbers (Proof 2, v1.2, V1_2, D12), dates (14-12-2026, '
-             '14_12_2026, a 260918_ stamp) and words such as final or CWN, then the clearly most similar name.'
-             ' Underscores and hyphens count as spaces, so 260918_-_GTRTLGN_Dec26_D12_Draft_CWN_-_SX pairs '
-             'with 261002_-_GTRTLGN_Dec26_D13_Draft_CWN_-_SX. The pairs found are shown under the folders, and'
-             " you confirm the list before it starts. Files that can't be paired are listed and left out."),
-            ('• Every pair gets the same options (output type, colour, report, change types) and its own '
-             'comparison CWN and change report, named as usual.'),
-            ('• Several pairs are compared at once, one per CPU core with one core left free for the window, '
-             "and only as many as fit in free memory. One file that can't be read doesn't stop the others; it "
-             'is shown in the log.'),
+            ('Choose Compare two folders of CWNs or workings (batch) under Task (or drop two folders on the tab),'
+             ' then choose the folder of original CWNs and the folder of updated CWNs.'),
+            ('• Each updated CWN is paired with its original: the same file name first, then the same name'
+             ' ignoring proof, draft and version numbers (Proof 2, v1.2, V1_2, D12), dates (14-12-2026,'
+             ' 14_12_2026, a 260918_ stamp) and words such as final or CWN, then the clearly most similar name.'
+             ' Underscores and hyphens count as spaces, so 260918_-_GTRTLGN_Dec26_D12_Draft_CWN_-_SX pairs with'
+             ' 261002_-_GTRTLGN_Dec26_D13_Draft_CWN_-_SX. The pairs found are shown under the folders, and you'
+             ' confirm the list before it starts. Files that cannot be paired are listed and left out.'),
+            ('• Every pair gets the same options (output type, colour, report, change types) and its own'
+             ' comparison CWN and change report, named as usual.'),
+            ('• Several pairs are compared at once, one per CPU core with one core left free for the window, and'
+             ' only as many as fit in free memory. One file that cannot be read does not stop the others: it is'
+             ' shown in the log.'),
             '• The days are not used for folders: every day is checked.',
         ]),
         ('Checking only some days of the week', [
-            ('Under Output, Days to check lists Mon-Sun. Once both CWNs are chosen, the app reads which '
-             'days they cover and greys out the others. Click a day to tick or untick it (a ticked day is '
-             'filled in), and check and output only the trains running on the ticked days; All, Weekdays, '
-             'Weekend and None under them tick those days at once. For example, tick only Fri to get just '
-             'the Friday trains from a Monday-Friday CWN.'),
-            ("• A train's days come from its DAYS cell: blank = every day the CWN covers, MO / FO / ThFO = "
-             "those days only, MX / FSX = the CWN's days except those. The days a CWN covers come from its "
-             'wording (e.g. Mondays to Fridays on the cover or above the headings), its file name (SX, SO, '
-             'Su...) and the DAYS codes used. If none of these say, the note under the days says the days'
-             ' were judged from the DAYS codes.'),
-            ('• The comparison CWN then holds only those trains, the change report says which days were '
-             'checked, and the default name ends with the days, e.g. ... (Fri).'),
-            ('• A train that still runs on other days but no longer on a chosen day is reported as a Days '
-             'change ("No longer runs on the chosen days"), never as cancelled.'),
-            ('• Every day is ticked again whenever new files are chosen, so a day filter is never left on by '
-             'accident.'),
+            ('Under Output, Days to check lists Mon-Sun. Once both CWNs are chosen, the app reads which days they'
+             ' cover and greys out the others. Click a day to tick or untick it (a ticked day is filled in), and'
+             ' check and output only the trains running on the ticked days; All, Weekdays, Weekend and None under'
+             ' them tick those days at once. For example, tick only Fri to get just the Friday trains from a'
+             ' Monday-Friday CWN.'),
+            ("• A train's days come from its DAYS cell: blank = every day the CWN covers, MO / FO / ThFO = those"
+             " days only, MX / FSX = the CWN's days except those. The days a CWN covers come from its wording"
+             ' (e.g. Mondays to Fridays on the cover or above the headings), its file name (SX, SO, Su...) and'
+             ' the DAYS codes used. If none of these say, the note under the days says the days were judged from'
+             ' the DAYS codes.'),
+            ('• The comparison CWN then holds only those trains, the change report says which days were checked,'
+             ' and the default name ends with the days, e.g. ... (Fri).'),
+            ('• A train that still runs on other days but no longer on a chosen day is reported as a Days run'
+             ' change ("No longer runs on the chosen days"), never as cancelled.'),
+            ('• Every day is ticked again whenever new files are chosen, so a day filter is never left on by'
+             ' accident.'),
         ]),
         ('Splitting a CWN by date', [
-            ("A timetable often has date splits: diagrams that run only between some dates, as Attune exports them "
-             "with their start and end dates. A CWN shows only one of the parts. Choose Split a CWN into its date "
-             "splits, choose the CWN and the Attune XML it was made from (with the STP XML if there is one), and "
-             "press Split CWN by date."),
-            ("Each train's units are matched to the XML's diagrams by headcode and diagram number. The part most of "
-             "the CWN's rows run in is the CWN's own. For every other part, each location tab where something "
-             "changes gets a copy beside it: a unit whose diagram does not run then shows the diagram that works the "
-             "same place in the same train in that part (highlighted in the Highlight colour), and a train no "
-             "diagram works then is left off. The CWN's own tab and each copy are named with their dates (BAL "
-             "16.05-15.09, BAL 16.09-06.10), or with the name you give the part under Name the date splits..., and "
-             "the title on each says when it runs. Tabs that are the same in every part are left as they are. A "
-             "row the XML has nothing for (a day it does not cover, or a train it does not have) is the same on "
-             "every tab, and the run says how many; use an XML covering every day of the CWN. Links between tabs "
-             "follow a renamed tab. Command line: cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour NAME] "
-             "[--out FOLDER] [--name NAME]."),
+            ('A timetable often has date splits: diagrams that run only between some dates, as Attune exports'
+             ' them with their start and end dates. A CWN shows only one of the parts. Choose Split a CWN by'
+             ' date, choose the CWN and the Attune XML it was made from (with the STP XML if there is one), and'
+             ' press Split CWN by date.'),
+            ("Each train's units are matched to the XML's diagrams by headcode and diagram number. The part most"
+             " of the CWN's rows run in is the CWN's own. For every other part, each location tab where something"
+             ' changes gets a copy beside it: a unit whose diagram does not run then shows the diagram that works'
+             ' the same place in the same train in that part (highlighted in the Highlight colour), and a train'
+             " no diagram works then is left off. The CWN's own tab and each copy are named with their dates (BAL"
+             ' 16.05-15.09, BAL 16.09-06.10), or with the name you give the part under Name the date splits...,'
+             ' and the title on each says when it runs. Tabs that are the same in every part are left as they'
+             ' are. A row the XML has nothing for (a day it does not cover, or a train it does not have) is the'
+             ' same on every tab, and the run says how many; use an XML covering every day of the CWN. Links'
+             ' between tabs follow a renamed tab. Command line: cwn-split CWN.xlsx --xml PLAN.xml [STP.xml]'
+             ' [--colour NAME] [--out FOLDER] [--name NAME].'),
         ]),
         ('Putting day variants in order', [
-            ('A multi-day CWN often lists the day variants of the same train (for example 1A23 MO, 1A23 TWThO '
-             "and 1A23 FO) in no particular order. Choose Put each train's day variants in order (one CWN), "
-             'choose the CWN (or drop it on the Input box) and press Put variants in order. A copy is saved, '
-             'e.g. Proof 2 (variants in day order).xlsx; the CWN itself is not touched.'),
-            ('• By first day run (default): the first day each variant runs decides its place, whatever the '
-             'departure times: an MO or MWO variant first, then TO, then WO, ThFO, FO, then SO and Su. '
-             'Variants are put in order even when they run hours apart or either side of midnight.'),
-            ('• By departure time: the earliest-departing variant first (an FO train at 05.30 before an MO '
-             'train at 06.10), then day order for variants at the same time.'),
-            ('• Merge weekday variants that are the same apart from their days (optional), tab by tab: on '
-             'each tab, two or more weekday variants of a train with the same times, platforms, destination, '
-             'activity, units, inward working and notes on that tab become one, with the days of both in its '
-             'DAYS cell (MO and '
-             'FO become MFO; MTWThO and FO in a weekday CWN become one with no days code, like any every-day '
-             'train). The DAYS column is widened when a merged code needs more room. AM / PM berths never keep'
-             ' variants apart: they say where the unit starts and ends its day, not anything about this '
-             'location. Where they differ, the cell shows the berth used on most days followed by a teal ▼; '
-             "click the cell to see every day's berth (Excel shows a small box listing e.g. MTWThO: THBDTGS "
-             'and FO: EBOUSID, and a drop-down with the same list). The log lists each variant that was kept '
-             'apart and the first thing that differs on that tab (e.g. 2C02BT (TO) kept apart from 2C02BT (MO)'
-             ' (platform: 7 vs 8)). The rows of the variants merged away are removed, the rows below move up, '
-             'and links to them lead to the merged variant. The copy is named e.g. Proof 2 (variants in day '
-             'order, merged).xlsx.'),
-            ('• Only weekdays merge: a Saturday or Sunday variant (SO, SuO) is never merged into the week, and '
-             'nor is a berth line for a Saturday or Sunday working (Berth HE317 05.17SO stays apart from '
-             '05.17TO).'),
-            ('• The option is in two parts. The timings side (individual trains) is the train itself: its '
-             'times, platforms, route and notes must be the same. The diagramming side (unit diagrams) is its '
-             'units, diagram numbers, berths and inward working, with the three options below to let some of '
-             'them differ. Check the timings side first: a variant whose timings differ never merges, whatever '
-             'its diagrams. The run log lists the variants kept apart under Timings side first, then under '
-             'Diagramming side those whose timings are the same, and the closing message counts each.'),
-            ('• The diagramming side has three further options that widen what may differ:'),
-            ('• Also when only the diagram numbers differ: the DIAG cell shows the diagram used on most days '
-             "with a ▼; click it to see each day's diagram (e.g. WSX: 549, WO: 549A). A diagram used by one "
-             "variant keeps that variant's own code."),
-            ('• Also when they berth for the same next working: variants whose berth lines lead to the same '
-             'train next day (e.g. Berth HE317 05.17TO on MO, ...05.17WO on TO, ...05.17ThO on WO, ...05.17FO '
-             "on ThO) become one, and the berth line's day code covers them all: Berth HE317 05.17TWThFO. A "
-             'variant berthing for a different next working (another time or train, e.g. Berth HE317 04.49SO '
-             'on FO) stays separate.'),
-            ("• ... also when that next working's diagram number differs: berthing for the same next working "
-             'on a different diagram (HE317 one day, HE318 another) still merges; the berth line shows the '
-             'diagram for most days with a ▼ (Berth HE317 ▼ 05.17TWThFO), and clicking it lists each one with '
-             'its next-day days.'),
-            ('• On the command line the three extra options only refine --merge, so --merge-diagrams and '
-             '--merge-berths need --merge, and --merge-berth-diagrams needs --merge-berths; a flag that would '
-             'be ignored stops the run with a message, before the CWN is read.'),
-            ('• Only the variants of the same train swap places, within the rows they already used, so every '
-             'other train stays exactly where it was. Rows move whole: values, formatting, row heights, notes '
-             "and coupled-unit rows. Links from other tabs are re-pointed to the rows' new positions. Nothing "
-             'else is changed or removed.'),
-            ('• A tab with merged cells or formulas among its trains is left as it was (moving rows could '
-             'break them), and the log says so.'),
-            ('• A comparison CWN made by this app can be put in order too. Its highlights, struck-through '
-             'previous values and change notes move with their rows; variants merge only if their changes are '
-             'shown exactly the same way, so no highlighted change is hidden. The comparison data inside it is'
-             ' kept, so it can still have rounds added (a new round is laid out like its updated CWN, so put '
-             'that in order again afterwards).'),
-            ('• Put the variants in order before comparing if you want the comparison CWN to follow the same '
-             'order.'),
+            ('A multi-day CWN often lists the day variants of the same train (for example 1A23 MO, 1A23 TWThO and'
+             " 1A23 FO) in no particular order. Choose Put each train's day variants in order (one CWN), choose"
+             ' the CWN (or drop it on the Input box) and press Put variants in order. A copy is saved, e.g. Proof'
+             ' 2 (variants in day order).xlsx; the CWN itself is not touched.'),
+            ('• By first day run (default): the first day each variant runs decides its place, whatever the'
+             ' departure times: an MO or MWO variant first, then TO, then WO, ThFO, FO, then SO and Su. Variants'
+             ' are put in order even when they run hours apart or either side of midnight.'),
+            ('• By departure time: the earliest-departing variant first (an FO train at 05.30 before an MO train'
+             ' at 06.10), then day order for variants at the same time.'),
+            ('• Merge weekday variants that are the same apart from their days (optional), tab by tab: on each'
+             ' tab, two or more weekday variants of a train with the same times, platforms, destination,'
+             ' activity, units, inward working and notes on that tab become one, with the days of both in its'
+             ' DAYS cell (MO and FO become MFO; MTWThO and FO in a weekday CWN become one with no days code, like'
+             ' any every-day train). The DAYS column is widened when a merged code needs more room. AM / PM'
+             ' berths never keep variants apart: they say where the unit starts and ends its day, not anything'
+             ' about this location. Where they differ, the cell shows the berth used on most days followed by a'
+             " teal ▼; click the cell to see every day's berth (Excel shows a small box listing e.g. MTWThO:"
+             ' THBDTGS and FO: EBOUSID, and a drop-down with the same list). The log lists each variant that was'
+             ' kept apart and the first thing that differs on that tab (e.g. 2C02BT (TO) kept apart from 2C02BT'
+             ' (MO) (platform: 7 vs 8)). The rows of the variants merged away are removed, the rows below move'
+             ' up, and links to them lead to the merged variant. The copy is named e.g. Proof 2 (variants in day'
+             ' order, merged).xlsx.'),
+            ('• Only weekdays merge: a Saturday or Sunday variant (SO, SuO) is never merged into the week, and'
+             ' nor is a berth line for a Saturday or Sunday working (Berth HE317 05.17SO stays apart from'
+             ' 05.17TO).'),
+            ('• The option is in two parts. The timings side (individual trains) is the train itself: its times,'
+             ' platforms, route and notes must be the same. The diagramming side (unit diagrams) is its units,'
+             ' diagram numbers, berths and inward working, with the three options below to let some of them'
+             ' differ. Check the timings side first: a variant whose timings differ never merges, whatever its'
+             ' diagrams. The run log lists the variants kept apart under Timings side first, then under'
+             ' Diagramming side those whose timings are the same, and the closing message counts each.'),
+            '• The diagramming side has three further options that widen what may differ:',
+            ('• Also when only the diagram numbers differ: the DIAG cell shows the diagram used on most days with'
+             " a ▼; click it to see each day's diagram (e.g. WSX: 549, WO: 549A). A diagram used by one variant"
+             " keeps that variant's own code."),
+            ('• Also when they berth for the same next working: variants whose berth lines lead to the same train'
+             ' next day (e.g. Berth HE317 05.17TO on MO, ...05.17WO on TO, ...05.17ThO on WO, ...05.17FO on ThO)'
+             " become one, and the berth line's day code covers them all: Berth HE317 05.17TWThFO. A variant"
+             ' berthing for a different next working (another time or train, e.g. Berth HE317 04.49SO on FO)'
+             ' stays separate.'),
+            ("• ... also when that next working's diagram number differs: berthing for the same next working on a"
+             ' different diagram (HE317 one day, HE318 another) still merges; the berth line shows the diagram'
+             ' for most days with a ▼ (Berth HE317 ▼ 05.17TWThFO), and clicking it lists each one with its'
+             ' next-day days.'),
+            ('• On the command line the three extra options only refine --merge, so --merge-diagrams and'
+             ' --merge-berths need --merge, and --merge-berth-diagrams needs --merge-berths; a flag that would be'
+             ' ignored stops the run with a message, before the CWN is read.'),
+            ('• Only the variants of the same train swap places, within the rows they already used, so every'
+             ' other train stays exactly where it was. Rows move whole: values, formatting, row heights, notes'
+             " and coupled-unit rows. Links from other tabs are re-pointed to the rows' new positions. Nothing"
+             ' else is changed or removed.'),
+            ('• A tab with merged cells or formulas among its trains is left as it was (moving rows could break'
+             ' them), and the log says so.'),
+            ('• A comparison CWN made by this app can be put in order too. Its highlights, struck-through'
+             ' previous values and change notes move with their rows; variants merge only if their changes are'
+             ' shown exactly the same way, so no highlighted change is hidden. The comparison data inside it is'
+             ' kept, so it can still have rounds added (a new round is laid out like its updated CWN, so put that'
+             ' in order again afterwards).'),
+            ('• Put the variants in order before comparing if you want the comparison CWN to follow the same'
+             ' order.'),
             '• The ▼ marker is ignored when a tidied CWN is read again (compared, or put in order again).',
-            ('• Diagram numbers (DIAG, AM and PM cells) are not links in the copy: clicking one stays on the '
-             'cell, so its each-day values (the ▼ box) can be read. Tab links on headcodes are kept and follow'
+            ('• Diagram numbers (DIAG, AM and PM cells) are not links in the copy: clicking one stays on the'
+             ' cell, so its each-day values (the ▼ box) can be read. Tab links on headcodes are kept and follow'
              ' their rows.'),
         ]),
         ('Station working book (TRACS-RS layout)', [
-            ('Choose Create a station working book from an Attune XML (TRACS-RS layout) then the Attune XML '
-             '(in the Input box, or drop it there; an Attune XML with the unit diagrams is preferred, a VPT '
-             'export also works but gives no stock), the station, and optionally:'),
+            ('Choose Create a station working book from an Attune XML (TRACS-RS layout) then the Attune XML (in'
+             ' the Input box, or drop it there; an Attune XML with the unit diagrams is preferred, a VPT export'
+             ' also works but gives no stock), the station, and optionally:'),
             '• Platforms, e.g. 10-15 for the London Bridge low level book, or 1, 2, 4A.',
-            ('• Operator: TLGN (Thameslink and Great Northern), SNGX (Southern and Gatwick Express) or All '
-             "GTR. It decides which of GTR's trains the book has and its page header, file name and sheet "
-             'names (e.g. GTR(SNGX) Dec26 Station Working Book - Brighton (Southern and Gatwick Express '
-             "services only)). Each train's operator comes from the depot of the unit diagrams that work it "
-             "(SNGX: BI, SU, SL; TLGN: HE, TB). Trains worked by neither operator's diagrams are only in an "
-             "All GTR book; the run's messages list any left out, and say how many trains there are the other "
-             "operator's (an SNGX XML read for a TLGN book, say). Command line: --book-operator TLGN|SNGX|GTR "
-             '(default TLGN).'),
-            ('• Timetable for the page header and file name, e.g. Dec23 (filled in from the XML), and the '
-             "Services line for the header (left blank, the operator's own, shown greyed in the box, e.g. "
-             'Thameslink and Great Northern services only).'),
-            ('• Sheet name, e.g. London Bridge LL (default: the station and the operator in brackets, e.g. '
-             'London Kings Cross (TLGN)), and which sheets: SX, SO, Su.'),
-            ('• Other operators (optional): one or more files from other operators - an Attune XML (preferred:'
-             ' it has the unit diagrams, so it gives the stock), an Attune VPT export (.vpt), a Network Rail '
-             'CIF schedule file (.cif, as TPS exports them) or an Attune Single Train Report (F3) print (PDF '
-             'or Word). A VPT, CIF or print has no unit diagrams, so its trains show working times and a blank'
-             " stock; a print names each train's own operator (e.g. SN from Greater Thameslink Railway "
-             '(Southern)). Drop .vpt files (or prints, while the Station book task is chosen) to add them. '
-             'Their trains calling at the station are merged into the book, each marked with its operator '
-             'under the stock (e.g. [XC]); a train or diagram ID the book already has is renamed ID/OPERATOR. '
-             'The files must cover the same dates. Command line: --merge OTHER.xml|.vpt|.cif|F3.pdf [...].'),
-            ('• Operators shown: tick which of the operators found in those files are shown (all by '
-             'default; one ticked off stays off for files added later). Add... adds files to the list and Remove'
-             ' takes off the ones picked. Command line: --other-operators XC,SE (needs --merge).'),
-            ('• Several stations at once: pick a station (and any platforms) and press Add to list; each one '
-             'goes into Stations to make (Remove takes off the ones picked, Clear empties it). Each station gets '
-             'its own book (named after the station), made on several CPU cores at once; a station that cannot '
-             'be found is reported and the others are still made. With the list empty, one book is made for the'
+            ('• Operator: TLGN (Thameslink and Great Northern), SNGX (Southern and Gatwick Express) or All GTR.'
+             " It decides which of GTR's trains the book has and its page header, file name and sheet names (e.g."
+             ' GTR(SNGX) Dec26 Station Working Book - Brighton (Southern and Gatwick Express services only)).'
+             " Each train's operator comes from the depot of the unit diagrams that work it (SNGX: BI, SU, SL;"
+             " TLGN: HE, TB). Trains worked by neither operator's diagrams are only in an All GTR book; the run's"
+             " messages list any left out, and say how many trains there are the other operator's (an SNGX XML"
+             ' read for a TLGN book, say). Command line: --book-operator TLGN|SNGX|GTR (default TLGN).'),
+            ('• Timetable for the page header and file name, e.g. Dec23 (filled in from the XML), and the'
+             " Services line for the header (left blank, the operator's own, shown greyed in the box, e.g."
+             ' Thameslink and Great Northern services only).'),
+            ('• Sheet name, e.g. London Bridge LL (default: the station and the operator in brackets, e.g. London'
+             ' Kings Cross (TLGN)), and which sheets: SX, SO, Su.'),
+            ('• Other operators (optional): one or more files from other operators: an Attune XML (preferred: it'
+             ' has the unit diagrams, so it gives the stock), an Attune VPT export (.vpt), a Network Rail CIF'
+             ' schedule file (.cif, as TPS exports them) or an Attune Single Train Report (F3) print (PDF or'
+             ' Word). A VPT, CIF or print has no unit diagrams, so its trains show working times and a blank'
+             " stock; a print names each train's own operator (e.g. SN from Greater Thameslink Railway"
+             ' (Southern)). Drop .vpt files (or prints, while Create a station working book is chosen) to add'
+             ' them. Their trains calling at the station are merged into the book, each marked with its operator'
+             ' under the stock (e.g. [XC]); a train or diagram ID the book already has is renamed ID/OPERATOR.'
+             ' The files must cover the same dates. Command line: --merge OTHER.xml|.vpt|.cif|F3.pdf [...].'),
+            ('• Operators shown: tick which of the operators found in those files are shown (all by default; one'
+             ' ticked off stays off for files added later). Add... adds files to the list and Remove takes off'
+             ' the ones picked. Command line: --other-operators XC,SE (needs --merge).'),
+            ('• Several stations at once: pick a station (and any platforms) and press Add to list; each one goes'
+             ' into Stations to make (Remove takes off the ones picked, Clear empties it). Each station gets its'
+             ' own book (named after the station), made on several CPU cores at once; a station that cannot be'
+             ' found is reported and the others are still made. With the list empty, one book is made for the'
              ' station chosen. Command line: --station "London Kings Cross; Cambridge".'),
-            ('The book has the TRACS-RS layout: one row per train leaving the station, in departure order by '
-             "stock day (as in the CWN): each day starts with the first train of that day's unit diagrams, and"
-             " a train worked after midnight by the previous day's diagram is at the end of that previous day,"
-             ' not the start of the next. Trains with no unit diagram stay on the day they run. It uses '
-             'Calibri 13, the blue heading row repeated on each page, row heights fitted to the text, the page'
-             ' header and page/pages footer:'),
+            ('The book has the TRACS-RS layout: one row per train leaving the station, in departure order by'
+             " stock day (as in the CWN): each day starts with the first train of that day's unit diagrams, and a"
+             " train worked after midnight by the previous day's diagram is at the end of that previous day, not"
+             ' the start of the next. Trains with no unit diagram stay on the day they run. It uses Calibri 13,'
+             ' the blue heading row repeated on each page, row heights fitted to the text, the page header and'
+             ' page/pages footer:'),
             'Column - What it shows',
-            ('Train ID / Origin Time / Station of Origin / Arrival Time - The train or trains the units arrive on (in'
-             ' their order in the departing train, front first), Berth when a unit starts the day in the '
-             'platform, and RP / FP when the departing train is the rear / front portion of a train that '
-             'divides here. For a train calling here, its own origin and arrival.'),
+            ('Train ID / Origin Time / Station of Origin / Arrival Time - The train or trains the units arrive on'
+             ' (in their order in the departing train, front first), Berth when a unit starts the day in the'
+             ' platform, and RP / FP when the departing train is the rear / front portion of a train that divides'
+             ' here. For a train calling here, its own origin and arrival.'),
             'Train ID (Stock) - The departing headcode and one line per unit, front first, e.g. (387/1)',
             'Origin Time, Origin, Destination - Of the departing train',
             'Departure Time (Platform) - e.g. 05 02 (9)',
-            ('Calling points - Every later passenger stop with its public arrival time, the destination in '
-             'capitals; Empty to ... for empty stock; The train divides at Purley / The front 5 coaches call '
-             'at: ... / The rear 5 coaches call at: ...; and Runs Monday and Friday only (etc.) where a row is'
-             ' not the same on every day of the sheet.'),
-            ('Passenger trains (classes 1, 2 and 9) show public times as HH MM; other trains show working '
-             'times as HH+MM. Checked against the TRACS-RS London Bridge 10-15 book from the same timetable: '
-             "every train's inward working, attaching and dividing trains, stock, berthing and RP / FP "
-             'portions came out in the same form; the differences were from the example being an earlier '
-             "version of that timetable (a minute here, a platform there) and TRACS-RS's own location names "
-             '(see below).'),
+            ('Calling points - Every later passenger stop with its public arrival time, the destination in'
+             ' capitals; Empty to ... for empty stock; The train divides at Purley / The front 5 coaches call at:'
+             ' ... / The rear 5 coaches call at: ...; and Runs Monday and Friday only (etc.) where a row is not'
+             ' the same on every day of the sheet.'),
+            ('Passenger trains (classes 1, 2 and 9) show public times as HH MM; other trains show working times'
+             ' as HH+MM. Checked against the TRACS-RS London Bridge 10-15 book from the same timetable: every'
+             " train's inward working, attaching and dividing trains, stock, berthing and RP / FP portions came"
+             ' out in the same form; the differences were from the example being an earlier version of that'
+             " timetable (a minute here, a platform there) and TRACS-RS's own location names (see below)."),
             ('The best input data. One Attune diagram XML export of the timetable, including the unit diagrams'
-             ' for every day the book covers (Monday to Sunday for SX, SO and Su sheets). It holds everything '
-             "the book needs: every train's times, public times, platforms and stops, and the unit diagrams - "
-             'which units work each train (front to rear), the train each unit arrives on, where trains attach'
-             ' and divide, and where units stable. Export it from the same plan as the book, with all '
-             "operators' trains you want shown (e.g. EMR at Bedford). The app warns if a day's unit diagrams "
-             'are missing (the stock and inward workings are blank on those days). Seats and coach counts (for'
-             ' the front 5 coaches) come from the fleet data. Locations are named as in the XML; TRACS-RS uses'
-             ' its own location names (e.g. Selhurst TRSMD where Attune has Selhurst T&R.S.M.D, and sometimes '
-             'a TIPLOC such as STWTBS), so names can differ slightly from older books.'),
-            ('Command line: stationbook --xml PLAN.xml --station "London Kings Cross" [--platforms 10-15] '
-             '[--book-operator TLGN|SNGX|GTR] [--title-operator "title text"] [--timetable Dec23] [--services '
-             '"..."] [--label "..."] [--sheets SX,SO,Su] [--merge OTHER.xml|.vpt|.cif|F3.pdf ...] '
-             '[--other-operators XC,SE].'),
+             ' for every day the book covers (Monday to Sunday for SX, SO and Su sheets). It holds everything the'
+             " book needs: every train's times, public times, platforms and stops, and the unit diagrams: which"
+             ' units work each train (front to rear), the train each unit arrives on, where trains attach and'
+             " divide, and where units stable. Export it from the same plan as the book, with all operators'"
+             " trains you want shown (e.g. EMR at Bedford). The app warns if a day's unit diagrams are missing"
+             ' (the stock and inward workings are blank on those days). Seats and coach counts (for the front 5'
+             ' coaches) come from the fleet data. Locations are named as in the XML; TRACS-RS uses its own'
+             ' location names (e.g. Selhurst TRSMD where Attune has Selhurst T&R.S.M.D, and sometimes a TIPLOC'
+             ' such as STWTBS), so names can differ slightly from older books.'),
+            ('Command line: stationbook --xml PLAN.xml --station "London Kings Cross" [--platforms 10-15]'
+             ' [--book-operator TLGN|SNGX|GTR] [--title-operator "title text"] [--timetable Dec23] [--services'
+             ' "..."] [--label "..."] [--sheets SX,SO,Su] [--merge OTHER.xml|.vpt|.cif|F3.pdf ...]'
+             ' [--other-operators XC,SE].'),
         ]),
         ('Berthing charts', [
             'Under Berthing charts in Stock Tools (drop XMLs and charts on that box):',
             ('• Create a berthing chart from an Attune XML: where every unit berths each night at the outberth'
-             " platforms and sidings. Choose the Attune XML (an export with every day's unit diagrams). The "
-             "chart is laid out in the app's built-in layout (taken from the SNGX Dec 26 Proof 2 chart: 26 "
-             "sheets, 131 berths, with each sheet's siding locations, capacities and notes); or choose an "
-             'earlier chart under Layout from chart (optional) to follow that one instead. Its sheets, berths,'
-             ' capacities and notes are kept, the units come from the XML, and the old formulas, counting rows'
-             ' (Start1 ... Finish1, *\\*4 377\\ rows) and damaged formatting are left out. Issue on cover (e.g. '
-             "Proof 1) goes on the cover with the XML's dates. A new chart starts without highlights."),
-            ('• The cover: the title is the timetable the XML is for, from its start date (December 2026 '
-             'Berthing Chart, May 2027 Berthing Chart), and the line under it is the issue: pick Proof 1 ... '
-             'Proof 6 or Final from Issue on cover, type your own, or leave it blank for none (the built-in '
-             "layout's own Proof 2 is never copied onto a new chart). Add a round of changes keeps the chart's"
-             ' issue unless you choose another.'),
-            ('• Chart for: SNGX or TLGN. SNGX uses the built-in layout (or a chart you choose). TLGN has no '
-             'built-in layout: the chart gets a sheet for every place Thameslink / Great Northern units berth '
-             'overnight in the XML, except depots (as the depot list and depot names say), with a berth for '
-             'each platform or siding road the XML uses there, only TLGN units on it (the TLGN types in the '
-             'fleet data), and a TLGN cover listing its own unit types.'),
+             " platforms and sidings. Choose the Attune XML (an export with every day's unit diagrams). The chart"
+             " is laid out in the app's built-in layout (taken from the SNGX Dec 26 Proof 2 chart: 26 sheets, 131"
+             " berths, with each sheet's siding locations, capacities and notes); or choose an earlier chart"
+             ' under Layout from chart (optional) to follow that one instead. Its sheets, berths, capacities and'
+             ' notes are kept, the units come from the XML, and the old formulas, counting rows (Start1 ...'
+             ' Finish1, *\\*4 377\\ rows) and damaged formatting are left out. Issue on cover (e.g. Proof 1) goes'
+             " on the cover with the XML's dates. A new chart starts without highlights."),
+            ('• The cover: the title is the timetable the XML is for, from its start date (December 2026 Berthing'
+             ' Chart, May 2027 Berthing Chart), and the line under it is the issue: pick Proof 1 ... Proof 6 or'
+             " Final from Issue on cover, type your own, or leave it blank for none (the built-in layout's own"
+             " Proof 2 is never copied onto a new chart). Add a round of changes keeps the chart's issue unless"
+             ' you choose another.'),
+            ('• Chart for: SNGX or TLGN. SNGX uses the built-in layout (or a chart you choose). TLGN has no'
+             ' built-in layout: the chart gets a sheet for every place Thameslink / Great Northern units berth'
+             ' overnight in the XML, except depots (as the depot list and depot names say), with a berth for each'
+             ' platform or siding road the XML uses there, only TLGN units on it (the TLGN types in the fleet'
+             ' data), and a TLGN cover listing its own unit types.'),
             ('• Other operators (optional): their Attune XML, VPT or Network Rail CIF files (use Browse... to add'
-             ' several). Their units are put on the chart in grey wherever they berth at a location the chart '
-             "has. An Attune XML with unit diagrams and next-day workings is followed like the chart's own XML"
-             ' (with its unit types). Any other file is matched by place: a train ending at a location forms '
-             'the next train starting there (from the same platform or road where both say), and a pair that '
-             'runs into another day is a stay; with no unit type known, the headcodes are shown in its place '
-             '(1X50 2300 ... 1X51 0600). A round of changes uses the same files on both sides, so only the '
-             "chart's own trains are compared. Include other operators' trains turns them off without emptying"
-             ' the box. Command line: --others FILE ....'),
-            ('• Locations on this chart...: untick a sheet to leave it off the chart, or press Find berthing '
-             'locations in the XML to list every place units berth overnight, with how many stays, and tick '
-             'one to add it (a TLGN chart lists them all ticked, depots unticked). A location can also be '
-             'typed by name or TIPLOC. An added location gets its own sheet, laid out from the XML like a TLGN'
-             ' sheet, with a TIPLOC line at the top so later rounds of changes find it again. The choice is '
-             'kept for each of SNGX and TLGN; the line under the button says how many are left out and added.'),
-            ('• Layout: the siding names and capacities are shaded light blue as on the original charts, and '
-             'notes about the sidings (NO ATTACH /DETACH Allowed, CE, 4 car MAX) are in red bold; long notes '
-             "get a full-width row under their siding location. Every berth's box on a sheet is the same "
-             'height (enough for the fullest berth on that sheet) and every day column the same width, whether'
-             " or not stock is there. A darker line separates the nights and a thin one each night's FINISH "
-             "and START, and a dark blue line separates the siding locations on a sheet (e.g. Brighton's "
-             "platforms and Wall Sidings; Three Bridges' Back Road, Up Horsham Siding, Up Siding North and "
-             'Tilgate Sidings).'),
-            ('• Show unit counts for each siding location (option): under each siding location, the number of '
-             "units of each type (e.g. 4 377, 4 387, 12 700) every night's FINISH and START, and a Cars row "
-             "against the location's capacity, filled red where there are more cars than it holds."),
-            ("• Add a front page with each location's counts (option, or --summary): a Summary sheet after the "
-             "cover with a row for every siding location (each group of sidings or platforms on a sheet gets its "
-             "own row, e.g. Streatham Shed and Streatham Down Sidings) and, for each day, Out (units "
-             "leaving in the morning), In (units arriving at night), Stabled (units there all day without "
-             "moving; In plus Stabled is every unit there that night) and Full (sidings and platforms over their "
-             "capacity that night). Each name links to its place on the chart. In is red when the location's cars "
-             "are more than all its sidings and platforms hold, Full is red when one of them is over (its cells are "
-             "red on its own sheet too), and Out is amber when the number of units there in the morning is not the "
-             "number there the night before (a unit appears or vanishes, e.g. one with no next working in the XML). "
-             "A siding whose capacity is a note, not a number, is not checked. Saturday is read from the pair of "
-             "columns at the end of the week, where every Saturday departure is shown. Below it, each unit "
-             "type's units on the chart each night against its "
-             "diagrams in the XML (the most it has on any day of the week), red where the chart has more. The "
-             "counts are Excel formulas over hidden columns of the location sheets, so they change as you change "
-             "the chart in Excel. Units are counted from their type, e.g. 4 377 or (4 377); a cell you add "
-             "outside a berth's rows, or a type written without its space (12700), is not counted."),
+             ' several). Their units are put on the chart in grey wherever they berth at a location the chart'
+             " has. An Attune XML with unit diagrams and next-day workings is followed like the chart's own XML"
+             ' (with its unit types). Any other file is matched by place: a train ending at a location forms the'
+             ' next train starting there (from the same platform or road where both say), and a pair that runs'
+             ' into another day is a stay; with no unit type known, the headcodes are shown in its place (1X50'
+             " 2300 ... 1X51 0600). A round of changes uses the same files on both sides, so only the chart's own"
+             " trains are compared. Include other operators' trains turns them off without emptying the box."
+             ' Command line: --others FILE ....'),
+            ('• Locations on this chart...: untick a sheet to leave it off the chart, or press Find berthing'
+             ' locations in the XML to list every place units berth overnight, with how many stays, and tick one'
+             ' to add it (a TLGN chart lists them all ticked, depots unticked). A location can also be typed by'
+             ' name or TIPLOC. An added location gets its own sheet, laid out from the XML like a TLGN sheet,'
+             ' with a TIPLOC line at the top so later rounds of changes find it again. The choice is kept for'
+             ' each of SNGX and TLGN; the line under the button says how many are left out and added.'),
+            ('• Layout: the siding names and capacities are shaded light blue as on the original charts, and'
+             ' notes about the sidings (NO ATTACH /DETACH Allowed, CE, 4 car MAX) are in red bold; long notes get'
+             " a full-width row under their siding location. Every berth's box on a sheet is the same height"
+             ' (enough for the fullest berth on that sheet) and every day column the same width, whether or not'
+             " stock is there. A darker line separates the nights and a thin one each night's FINISH and START,"
+             " and a dark blue line separates the siding locations on a sheet (e.g. Brighton's platforms and Wall"
+             " Sidings; Three Bridges' Back Road, Up Horsham Siding, Up Siding North and Tilgate Sidings)."),
+            ('• Show unit counts for each siding location (option): under each siding location, the number of'
+             " units of each type (e.g. 4 377, 4 387, 12 700) every night's FINISH and START, and a Cars row"
+             " against the location's capacity, filled red where there are more cars than it holds."),
+            ("• Add a front page with each location's counts (option, or --summary): a Summary sheet after the"
+             ' cover with a row for every siding location (each group of sidings or platforms on a sheet gets its'
+             ' own row, e.g. Streatham Shed and Streatham Down Sidings) and, for each day, Out (units leaving in'
+             ' the morning), In (units arriving at night), Stabled (units there all day without moving; In plus'
+             ' Stabled is every unit there that night) and Full (sidings and platforms over their capacity that'
+             " night). Each name links to its place on the chart. In is red when the location's cars are more"
+             ' than all its sidings and platforms hold, Full is red when one of them is over (its cells are red'
+             ' on its own sheet too), and Out is amber when the number of units there in the morning is not the'
+             ' number there the night before (a unit appears or vanishes, e.g. one with no next working in the'
+             ' XML). A siding whose capacity is a note, not a number, is not checked. Saturday is read from the'
+             ' pair of columns at the end of the week, where every Saturday departure is shown. Below it, each'
+             " unit type's units on the chart each night against its diagrams in the XML (the most it has on any"
+             ' day of the week), red where the chart has more. The counts are Excel formulas over hidden columns'
+             ' of the location sheets, so they change as you change the chart in Excel. Units are counted from'
+             " their type, e.g. 4 377 or (4 377); a cell you add outside a berth's rows, or a type written"
+             ' without its space (12700), is not counted.'),
             ("• Location notes: Show location notes on the chart (on by default) puts each location's notes on"
-             ' the chart; untick it (or --no-notes) to leave every note off. Settings > Berthing notes (or '
-             'Edit notes...) changes them for a timetable: choose the timetable (the current one and the next '
-             'five, e.g. May 26, Dec 26, May 27 ...) and the location (every berth of the built-in layout), '
-             'then edit the note beside its name (shown where the berth has no capacity) and its notes, one '
-             'per line (A | B for the two columns; a long note goes across the day columns). Remove notes '
-             "leaves that berth without notes for the timetable, Back to built-in uses the layout's own again "
-             'and Copy from previous timetable starts from the timetable before. Every chart made for that '
-             "timetable (from the XML's start date) uses them; a berth not changed keeps its notes. They are "
-             'kept in berth_notes.json in the settings folder.'),
-            ("• STP charts: attach the STP XML as well. Each day's STP diagrams replace the LTP ones, and STP "
-             'trains are shown in bold on a lavender fill.'),
-            ('• Create a blank berthing chart: a chart with no units, to fill in by hand. SNGX has every '
-             'sheet, berth, capacity and note of the built-in layout (or of a chart chosen under Layout from '
-             'chart) and the cover with all its notes; TLGN has a sheet for every place TLGN units berth '
-             'overnight in an Attune XML if you choose one (not depots), or with no XML only the locations you'
-             ' add. Locations on this chart... leaves sheets off and adds any location by name or TIPLOC (found in '
-             "the XML, else in the app's location list); an added location's berths come from the XML, else "
-             'from the berth list (Settings > Berthing locations), else one berth with no road given. The '
-             "cover's title and dates come from the XML; with no XML, type the timetable under Timetable on "
-             "cover (May 2027 gives May 2027 Berthing Chart) and the built-in chart's own issue and dates are "
-             'left off. Saved as Blank Berthing Chart <timetable> <issue>.xlsx (TLGN Blank Berthing Chart ... '
-             'for TLGN). Command line: berthing --blank [--operator SNGX|TLGN] [--xml PLAN.xml] [--layout '
-             'CHART.xlsx] [--leave-out SHEET ...] [--add LOCATION ...] [--issue "Proof 1"] [--timetable "May '
-             '2027"] [--from YYYY-MM-DD --to YYYY-MM-DD] (--timetable, --from and --to only without --xml).'),
-            ("• Next-day workings from: Attune's next-working notes (the default) or The berths. With Attune's "
-             "notes, each unit's next diagram is the one Attune names, and the app checks it can work: that the "
-             "unit is on the platform or road the train leaves from, at the end it leaves by, in the right place in "
-             "the formation and of the right type. With The berths, the app works each one out itself from where "
-             "the units stand, ignoring Attune's notes: the platform or siding road each unit berths on, the order "
-             "units came in (front first, as Attune lists a coupled train) and which end of each road is closed. A "
-             "train entering at one end puts its units at that end; a train leaving takes the units nearest the "
-             "end it leaves by, front first. Where the order cannot be known (no platform in the XML, or a road "
-             "open at both ends with no way to tell which end a train used), Attune's pairing is kept. Either way, "
-             "a unit whose next working does not work at the berth is filled light orange on the chart and listed "
-             "in the Notes sheet with why, and the run's message says how many. Where Attune's notes give another "
-             "diagram than the berths, the Notes list both. An earlier round's highlight goes over the orange."),
-            ("• Road ends...: which end of each platform or siding road is closed, for working out next-day "
-             "workings. Each road units berth on in the XML is listed with its guess: from Network Rail's track "
-             "model (a buffer stop at one end), else from the trains using it (every train comes in and leaves at "
-             "the same end), else not known. Choose another under Use to correct it; As guessed takes your choice "
-             "away again. Your choices are kept in berth_ends.json in the settings folder and used for every "
-             "chart and list."),
-            ("• Split tabs by date where the diagrams differ (option): a timetable with date splits (diagrams "
-             "that run only between some dates, as Attune exports them) gets, for each sheet that differs between "
-             "the parts, a tab for each part beside it: the part most of the timetable runs in first, each named "
-             "with its dates (Brighton 16.05-15.09) or the name you give it. A sheet the same in every part keeps "
-             "one tab. Name the date splits... lists the parts found in the XML; type a name for any (Autumn A) "
-             "or leave it blank to use its dates. Names are kept in date_splits.json in the settings folder. "
-             "Without the option, a timetable with date splits is shown as one chart and the run says so."),
-            ("• Create next-day diagram numbers from an Attune XML: a workbook listing every unit that ends a "
-             "diagram, one row each, by location, night, platform or road and place in the formation: the diagram "
-             "it arrives on, the next-day diagram, the train it leaves on, Attune's own number and whether they "
-             "agree, and a Check column saying what does not work. Red rows do not work at the berth, amber ones "
-             "differ from Attune's notes. Next-day workings from chooses how: The berths works each one out, "
-             "Attune's next-working notes checks Attune's own. With Split tabs by date, each part of a date "
-             "split has a sheet of its own. A Road ends sheet shows the ends used for each road. An export "
-             "without every day of the week cannot work out next-day workings into or across the missing days, "
-             "and the run says so."),
-            ('• Add a round of changes to a berthing chart: the chart, the original XML it was made from and '
-             'the updated XML (for an STP chart, the LTP and STP XMLs separated by ;). The chart is remade '
-             'from the updated XML, every cell that differs is filled in the chosen colour, earlier highlights'
-             " are kept, and a change report lists each change. The cover's Updates highlighted in ... line "
-             'follows the colour.'),
+             ' the chart; untick it (or --no-notes) to leave every note off. Settings > Berthing notes (or Edit'
+             ' notes...) changes them for a timetable: choose the timetable (the current one and the next five,'
+             ' e.g. May 26, Dec 26, May 27 ...) and the location (every berth of the built-in layout), then edit'
+             ' the note beside its name (shown where the berth has no capacity) and its notes, one per line (A |'
+             ' B for the two columns; a long note goes across the day columns). Remove notes leaves that berth'
+             " without notes for the timetable, Back to built-in uses the layout's own again and Copy from"
+             ' previous timetable starts from the timetable before. Every chart made for that timetable (from the'
+             " XML's start date) uses them; a berth not changed keeps its notes. They are kept in"
+             ' berth_notes.json in the settings folder.'),
+            ("• STP charts: attach the STP XML as well. Each day's STP diagrams replace the LTP ones, and STP"
+             ' trains are shown in bold on a lavender fill.'),
+            ('• Create a blank berthing chart: a chart with no units, to fill in by hand. SNGX has every sheet,'
+             ' berth, capacity and note of the built-in layout (or of a chart chosen under Layout from chart) and'
+             ' the cover with all its notes; TLGN has a sheet for every place TLGN units berth overnight in an'
+             ' Attune XML if you choose one (not depots), or with no XML only the locations you add. Locations on'
+             ' this chart... leaves sheets off and adds any location by name or TIPLOC (found in the XML, else in'
+             " the app's location list); an added location's berths come from the XML, else from the berth list"
+             " (Settings > Berthing locations), else one berth with no road given. The cover's title and dates"
+             ' come from the XML; with no XML, type the timetable under Timetable on cover (May 2027 gives May'
+             " 2027 Berthing Chart) and the built-in chart's own issue and dates are left off. Saved as Blank"
+             ' Berthing Chart <timetable> <issue>.xlsx (TLGN Blank Berthing Chart ... for TLGN). Command line:'
+             ' berthing --blank [--operator SNGX|TLGN] [--xml PLAN.xml] [--layout CHART.xlsx] [--leave-out SHEET'
+             ' ...] [--add LOCATION ...] [--issue "Proof 1"] [--timetable "May 2027"] [--from YYYY-MM-DD --to'
+             ' YYYY-MM-DD] (--timetable, --from and --to only without --xml).'),
+            ("• Next-day workings from: Attune's next-working notes (the default) or The berths. With Attune's"
+             " notes, each unit's next diagram is the one Attune names, and the app checks it can work: that the"
+             ' unit is on the platform or road the train leaves from, at the end it leaves by, in the right place'
+             ' in the formation and of the right type. With The berths, the app works each one out itself from'
+             " where the units stand, ignoring Attune's notes: the platform or siding road each unit berths on,"
+             ' the order units came in (front first, as Attune lists a coupled train) and which end of each road'
+             ' is closed. A train entering at one end puts its units at that end; a train leaving takes the units'
+             ' nearest the end it leaves by, front first. Where the order cannot be known (no platform in the'
+             " XML, or a road open at both ends with no way to tell which end a train used), Attune's pairing is"
+             ' kept. Either way, a unit whose next working does not work at the berth is filled light orange on'
+             " the chart and listed in the Notes sheet with why, and the run's message says how many. Where"
+             " Attune's notes give another diagram than the berths, the Notes list both. An earlier round's"
+             ' highlight goes over the orange.'),
+            ('• Road ends...: which end of each platform or siding road is closed, for working out next-day'
+             " workings. Each road units berth on in the XML is listed with its guess: from Network Rail's track"
+             ' model (a buffer stop at one end), else from the trains using it (every train comes in and leaves'
+             ' at the same end), else not known. Choose another under Use to correct it; As guessed takes your'
+             ' choice away again. Your choices are kept in berth_ends.json in the settings folder and used for'
+             ' every chart and list.'),
+            ('• Split tabs by date where the diagrams differ (option): a timetable with date splits (diagrams'
+             ' that run only between some dates, as Attune exports them) gets, for each sheet that differs'
+             ' between the parts, a tab for each part beside it: the part most of the timetable runs in first,'
+             ' each named with its dates (Brighton 16.05-15.09) or the name you give it. A sheet the same in'
+             ' every part keeps one tab. Name the date splits... lists the parts found in the XML; type a name'
+             ' for any (Autumn A) or leave it blank to use its dates. Names are kept in date_splits.json in the'
+             ' settings folder. Without the option, a timetable with date splits is shown as one chart and the'
+             ' run says so.'),
+            ('• Create next-day diagram numbers from an Attune XML: a workbook listing every unit that ends a'
+             ' diagram, one row each, by location, night, platform or road and place in the formation: the'
+             " diagram it arrives on, the next-day diagram, the train it leaves on, Attune's own number and"
+             ' whether they agree, and a Check column saying what does not work. Red rows do not work at the'
+             " berth, amber ones differ from Attune's notes. Next-day workings from chooses how: The berths works"
+             " each one out, Attune's next-working notes checks Attune's own. With Split tabs by date, each part"
+             ' of a date split has a sheet of its own. A Road ends sheet shows the ends used for each road. An'
+             ' export without every day of the week cannot work out next-day workings into or across the missing'
+             ' days, and the run says so.'),
+            ('• Add a round of changes to a berthing chart: the chart, the original XML it was made from and the'
+             ' updated XML (for an STP chart, the LTP and STP XMLs separated by ;). The chart is remade from the'
+             ' updated XML, every cell that differs is filled in the chosen colour, earlier highlights are kept,'
+             " and a change report lists each change. The cover's Updates highlighted in ... line follows the"
+             ' colour.'),
             ('• Compare two berthing charts: every unit or time in the newer chart that differs from the older'
-             ' one is highlighted, with a change report. Spacing slips ((4 387) 00 45), the old L marker and '
-             '12700 / 12 700 are not differences.'),
-            ("Each row is one unit's stay: its arrival in the night's FINISH column and its departure in the "
-             'next START column (02+02 an empty move, 0500 a passenger train), Berth on any day it stays put, '
-             'and RP when it leaves as the rear portion of another train, attached to by a unit that moved '
-             'onto it that day. Coupled units sit on consecutive rows in brackets, front first, with the time '
-             'on the first row; the latest arrival is at the top. 387/2 (Gatwick Express) are in red, 387/3 '
-             '(Southern) in green, and Thameslink 700s end TLK. The depot sheet (Lovers Walk) lists each unit '
-             "type's arrivals and departures in time order."),
-            ('Berthing locations (Settings > Berthing locations, or Edit location sets... on the main screen) '
-             'are the sheets and berths each chart starts from, shown as rows of Sheet / Berth / Capacity / '
-             "TIPLOC / Codes. SNGX starts from the app's built-in layout; change rows and Save to keep your "
-             'own (Back to built-in returns to the built-in one). TLGN has no built-in set: press Make from '
-             'XML..., choose a TLGN Attune XML, and every place TLGN units berth overnight (not depots) is '
-             'listed with a berth for each platform or road used, the locations of one station or siding '
-             "together on one sheet (a Location each, as on SNGX's charts); add capacities, rename or remove "
-             'rows, then Save. From then on every TLGN chart (and blank TLGN chart, even without an XML) uses '
-             "that set, in the same layout as SNGX's, and Locations on this chart... leaves some out or adds others "
-             'for one chart. Until a TLGN set is saved, each TLGN chart takes its locations from its own XML, '
-             'as before. Notes for TLGN locations are edited the same way in Settings > Berthing notes (choose'
-             ' TLGN). Make from XML... and Find berthing locations in the XML (in Locations on this chart...) '
-             'name each XML as they read it, with Stop beside them: it ends after that file and changes nothing.'),
-            ('Which XML location each berth is comes from the berth list (Open berth list in Excel on the '
-             'Berthing locations page): sheet, berth as written on the chart, TIPLOC and the platform or road '
-             'codes Attune uses (e.g. Brighton Plat 7 = BRGHTN 7 / 7F, Eastbourne No 3 Siding = EBOUSID S3). '
-             'Units berthing on a platform or road the sheet has no berth for are listed at the bottom of that'
-             " sheet, and everything that needs checking is on the chart's Notes sheet. Command line: "
-             'TrainPlanningTools.exe berthing --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [--counts] '
-             '[--issue "Proof 1"] [--operator SNGX|TLGN] [--leave-out SHEET ...] [--add LOCATION ...] '
-             '[--no-notes] (--leave-out takes sheet names or TIPLOCs, --add location names or TIPLOCs from the'
-             ' XML; --layout is for SNGX only). The built-in layout can be remade from a newer chart with '
-             'python -m rstools.berthing.layout CHART.xlsx (for a new release).'),
+             ' one is highlighted, with a change report. Spacing slips ((4 387) 00 45), the old L marker and'
+             ' 12700 / 12 700 are not differences.'),
+            ("Each row is one unit's stay: its arrival in the night's FINISH column and its departure in the next"
+             ' START column (02+02 an empty move, 0500 a passenger train), Berth on any day it stays put, and RP'
+             ' when it leaves as the rear portion of another train, attached to by a unit that moved onto it that'
+             ' day. Coupled units sit on consecutive rows in brackets, front first, with the time on the first'
+             ' row; the latest arrival is at the top. 387/2 (Gatwick Express) are in red, 387/3 (Southern) in'
+             " green, and Thameslink 700s end TLK. The depot sheet (Lovers Walk) lists each unit type's arrivals"
+             ' and departures in time order.'),
+            ('Berthing locations (Settings > Berthing locations, or Berthing locations... in Stock Tools) are the'
+             ' sheets and berths each chart starts from, shown as rows of Sheet / Berth / Capacity / TIPLOC /'
+             " Codes. SNGX starts from the app's built-in layout; change rows and Save to keep your own (Back to"
+             ' built-in returns to the built-in one). TLGN has no built-in set: press Make from XML..., choose a'
+             ' TLGN Attune XML, and every place TLGN units berth overnight (not depots) is listed with a berth'
+             ' for each platform or road used, the locations of one station or siding together on one sheet (a'
+             " Location each, as on SNGX's charts); add capacities, rename or remove rows, then Save. From then"
+             ' on every TLGN chart (and blank TLGN chart, even without an XML) uses that set, in the same layout'
+             " as SNGX's, and Locations on this chart... leaves some out or adds others for one chart. Until a"
+             ' TLGN set is saved, each TLGN chart takes its locations from its own XML, as before. Notes for TLGN'
+             ' locations are edited the same way in Settings > Berthing notes (choose TLGN). Make from XML... and'
+             ' Find berthing locations in the XML (in Locations on this chart...) name each XML as they read it,'
+             ' with Stop beside them: it ends after that file and changes nothing.'),
+            ('Which XML location each berth is comes from the berth list (Open berth list in Excel on the'
+             ' Berthing locations page): sheet, berth as written on the chart, TIPLOC and the platform or road'
+             ' codes Attune uses (e.g. Brighton Plat 7 = BRGHTN 7 / 7F, Eastbourne No 3 Siding = EBOUSID S3).'
+             ' Units berthing on a platform or road the sheet has no berth for are listed at the bottom of that'
+             " sheet, and everything that needs checking is on the chart's Notes sheet. Command line: berthing"
+             ' --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [--counts] [--issue "Proof 1"] [--operator'
+             ' SNGX|TLGN] [--leave-out SHEET ...] [--add LOCATION ...] [--no-notes] (--leave-out takes sheet'
+             ' names or TIPLOCs, --add location names or TIPLOCs from the XML; --layout is for SNGX only). The'
+             ' built-in layout can be remade from a newer chart with python -m rstools.berthing.layout CHART.xlsx'
+             ' (for a new release).'),
         ]),
         ('Platform workings', [
-            ('The platform workings sent to Victoria, London Bridge and Brighton (one workbook per station: a '
-             'Cover and a tab for each day, with the Thameslink trains at London Bridge and Brighton) work in '
-             'the same tasks as CWNs:'),
-            ('• Compare two CWNs or platform workings, Compare two folders of CWNs or workings (batch) and Add'
-             ' a new round to an earlier comparison read them by their headings (Train, Time, Ln, Plat, '
-             'Destination, cars, Stock, Op, Time, From, Pos, Ln, Due, Train). Trains are matched by headcode '
-             "within each day's tab. As well as the changes listed above, a change of line (Ln), number of "
-             "cars or operator (Op) is reported, and so is each line of a day's Berthing Arrangements "
-             '(Platform 14, NO 2 CARRIAGE SIDING ...), shown highlighted with the old text struck through. The'
-             " cover's Updates highlighted in ... line names the colour of each round. Days to check picks day"
-             ' tabs. Supplement numbers (Supp 1, Supplement No 2) are ignored when folders are paired.'),
-            ('• Add berthing arrangements to platform workings makes the Berthing Arrangements section under '
-             'each day, which the CWN export does not make. Choose the workings (and, optionally, the Attune '
-             'XML); a copy is saved as ... (berthing added).xlsx, and the file itself is not touched.'),
-            ('• Platforms: every unit that berths at a platform (the Berth BI151 05.50TO (3) lines) is added '
-             'up by platform and by the train it works next, e.g. 12 377 for 05 50 TO. Platforms 15 and 15F '
-             "are one platform; longest wait first. The next day's tab is checked: the train must leave that "
-             'platform from Berth (if the berthed unit leaves as the rear portion it reads for RP 06 20 TO), '
-             'and a unit berthed for more than a night is added from the tab it leaves on. Anything that does '
-             'not match is in the log as CHECK.'),
-            ('• Sidings (Victoria and Battersea Pier carriage sidings, Brighton Wall Siding): units stand '
-             'there from when they arrive until a train takes them out, carried across the days of the week; '
-             'each is matched to the first train that leaves the siding (8 377 for 05+28 TO), looking on to '
-             'the days after if none leaves the next day. The working does not say which road (No 1 / No 2, '
-             'Rec / 2) a unit is on: give the Attune XML and the road comes from it; without one, groups are '
-             'put on the roads in order and the log says check the road.'),
+            ('The platform workings sent to Victoria, London Bridge and Brighton (one workbook per station: a'
+             ' Cover and a tab for each day, with the Thameslink trains at London Bridge and Brighton) work in'
+             ' the same tasks as CWNs:'),
+            ('• Compare two CWNs or platform workings, Compare two folders of CWNs or workings (batch) and Add a'
+             ' new round to an earlier comparison read them by their headings (Train, Time, Ln, Plat,'
+             ' Destination, cars, Stock, Op, Time, From, Pos, Ln, Due, Train). Trains are matched by headcode'
+             " within each day's tab. As well as the changes listed above, a change of line (Ln), number of cars"
+             " or operator (Op) is reported, and so is each line of a day's Berthing Arrangements (Platform 14,"
+             " NO 2 CARRIAGE SIDING ...), shown highlighted with the old text struck through. The cover's Updates"
+             ' highlighted in ... line names the colour of each round. Days to check picks day tabs. Supplement'
+             ' numbers (Supp 1, Supplement No 2) are ignored when folders are paired.'),
+            ('• Add berthing arrangements to platform workings makes the Berthing Arrangements section under each'
+             ' day, which the CWN export does not make. Choose the workings (and, optionally, the Attune XML); a'
+             ' copy is saved as ... (berthing added).xlsx, and the file itself is not touched.'),
+            ('• Platforms: every unit that berths at a platform (the Berth BI151 05.50TO (3) lines) is added up'
+             ' by platform and by the train it works next, e.g. 12 377 for 05 50 TO. Platforms 15 and 15F are one'
+             " platform; longest wait first. The next day's tab is checked: the train must leave that platform"
+             ' from Berth (if the berthed unit leaves as the rear portion it reads for RP 06 20 TO), and a unit'
+             ' berthed for more than a night is added from the tab it leaves on. Anything that does not match is'
+             ' in the log as CHECK.'),
+            ('• Sidings (Victoria and Battersea Pier carriage sidings, Brighton Wall Siding): units stand there'
+             ' from when they arrive until a train takes them out, carried across the days of the week; each is'
+             ' matched to the first train that leaves the siding (8 377 for 05+28 TO), looking on to the days'
+             ' after if none leaves the next day. The working does not say which road (No 1 / No 2, Rec / 2) a'
+             ' unit is on: give the Attune XML and the road comes from it; without one, groups are put on the'
+             ' roads in order and the log says check the road.'),
             ('• Wording follows each station: Victoria writes Sunday as SUN, London Bridge adds TLK to 700s (8'
-             ' 700 TLK for 09 10 SuO) and joins two lines on a platform with &, Brighton leaves TLK out. '
-             'Platforms and sidings with nothing on them say EMPTY.'),
+             ' 700 TLK for 09 10 SuO) and joins two lines on a platform with &, Brighton leaves TLK out.'
+             ' Platforms and sidings with nothing on them say EMPTY.'),
             ('• If a tab already has a hand-made section, it is replaced and every line that differs is in the'
              ' log (DIFFERENT: Monday Platform 14: was ..., now ...), so the hand-made lines can be checked.'),
-            ('• Other operators (optional): their units berthed at the platforms are in the arrangements too, '
-             'with the operator code in place of the unit type (SE for 05 40 TO). Give their Attune XML, VPT '
-             "or CIF; their trains are added to a copy of the workings in memory (as Add other operators' "
-             "trains would add them) and the arrangements made from that, so the workings' own rows are not "
-             "changed. A platform the station's layout does not have (e.g. Southeastern's at Victoria) is "
-             "added at the end. Include other operators' trains turns them off without emptying the box."),
-            ('• Command line: workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others FILE '
-             '...] [--out FOLDER] [--name NAME].'),
-            ("• Add other operators' trains to a CWN or platform workings saves a copy (... (other operators "
-             "added).xlsx) with other operators' trains added from their Attune XML, VPT or Network Rail CIF "
-             "files (Other operators: use Browse... to add several, or drop them on the box). The existing"
-             ' rows keep their text and formatting; the new rows go in among them in time order, in grey '
-             'italics:'),
-            ("• Which station: each tab's station comes from its name or the title above its headings "
-             '(Victoria, London Victoria, BRGHTN), matched to the location names in the files. A tab whose '
-             'station is not found is left as it is and says so.'),
-            ('• Each train leaving the station gets a row: headcode, time (public times for passenger trains, '
-             'HH+MM working times for empty stock), platform, destination, and the operator code as the stock '
-             '(and in Op). Where it came from: the same train if it runs through; else the train that ended '
-             'there and formed it (the last one to arrive before it, from the same platform where both say: '
-             'these files have no unit diagrams); or Berth if that train arrived the day before.'),
-            ('• A train ending there overnight gets a berth row naming the train it forms next: Berth 1T05 '
-             '05.40TO.'),
-            ("• Days: on platform workings, each day tab gets that day's trains; on a CWN each train has its "
-             'days in the DAYS column (SO, MX, MTWThFO).'),
-            ('• Running it again adds nothing twice (a train already there with the same headcode and time is '
-             'skipped). Command line: other-trains --file CWN.xlsx --others OTHER.cif [OTHER.vpt ...] [--out '
-             'FOLDER] [--name NAME].'),
+            ('• Other operators (optional): their units berthed at the platforms are in the arrangements too,'
+             ' with the operator code in place of the unit type (SE for 05 40 TO). Give their Attune XML, VPT or'
+             " CIF; their trains are added to a copy of the workings in memory (as Add other operators' trains"
+             " would add them) and the arrangements made from that, so the workings' own rows are not changed. A"
+             " platform the station's layout does not have (e.g. Southeastern's at Victoria) is added at the end."
+             " Include other operators' trains turns them off without emptying the box."),
+            ('• Command line: workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others FILE ...]'
+             ' [--out FOLDER] [--name NAME].'),
+        ]),
+        ("Adding other operators' trains", [
+            ("Choose Add other operators' trains to a CWN or platform workings under Task. It saves a copy (..."
+             " (other operators added).xlsx) with other operators' trains added from their Attune XML, VPT or"
+             ' Network Rail CIF files (Other operators: use Browse... to add several, or drop them on the box).'
+             ' The existing rows keep their text and formatting; the new rows go in among them in time order, in'
+             ' grey italics:'),
+            ("• Which station: each tab's station comes from its name or the title above its headings (Victoria,"
+             ' London Victoria, BRGHTN), matched to the location names in the files. A tab whose station is not'
+             ' found is left as it is and says so.'),
+            ('• Each train leaving the station gets a row: headcode, time (public times for passenger trains,'
+             ' HH+MM working times for empty stock), platform, destination, and the operator code as the stock'
+             ' (and in Op). Where it came from: the same train if it runs through; else the train that ended'
+             ' there and formed it (the last one to arrive before it, from the same platform where both say:'
+             ' these files have no unit diagrams); or Berth if that train arrived the day before.'),
+            ('• A train ending there overnight gets a berth row naming the train it forms next: Berth 1T05'
+             ' 05.40TO.'),
+            ("• Days: on platform workings, each day tab gets that day's trains; on a CWN each train has its days"
+             ' in the DAYS column (SO, MX, MTWThFO).'),
+            ('• Running it again adds nothing twice (a train already there with the same headcode and time is'
+             ' skipped). Command line: other-trains --file CWN.xlsx --others OTHER.cif [OTHER.vpt ...] [--out'
+             ' FOLDER] [--name NAME].'),
         ]),
         ('Add a new round to an earlier comparison', [
-            ('Every comparison CWN stores a hidden data sheet containing the clean data it was built from. To '
-             'add a further round:'),
+            ('Every comparison CWN stores a hidden data sheet containing the clean data it was built from. To add'
+             ' a further round:'),
             '• Choose Add a new round to an earlier comparison.',
             '• Select the earlier comparison CWN as the first file, and the latest CWN as the updated file.',
             ('• Choose a different colour for the new amendments. The app picks one automatically if you leave'
              ' the colour that was already used.'),
-            ('The new output contains the earlier amendments in their original colour and the latest '
-             'amendments in the new colour. If a value changed in both rounds, both old values are shown '
-             'struck through above the current value. The report has a Round column and a colour key. You can '
-             'repeat this for as many rounds as you need.'),
+            ('The new output contains the earlier amendments in their original colour and the latest amendments'
+             ' in the new colour. If a value changed in both rounds, both old values are shown struck through'
+             ' above the current value. The report has a Round column and a colour key. You can repeat this for'
+             ' as many rounds as you need.'),
             'The first file can be a full comparison CWN or an ACWN.',
         ]),
         ('Change report contents', [
-            ('• Summary. Run details, the colour key for each round, counts by category, and counts by '
-             'location tab.'),
-            ('• All Changes. One line per change, filterable: Tab, Train, Category, Field, Was, Now, Details. '
-             "Details only says what the other columns don't (e.g. now formed from 1W10BT (previously formed "
-             "from 1W08BT), or a cancelled train's time and destination). A Round column is added when the "
-             'report covers more than one round.'),
+            ('• Summary. Run details, the colour key for each round, counts by category, and counts by location'
+             ' tab.'),
+            ('• All Changes. One line per change, filterable: Tab, Train, Category, Field, Was, Now, Details.'
+             ' Details only says what the other columns do not (e.g. now formed from 1W10BT (previously formed'
+             " from 1W08BT), or a cancelled train's time and destination). A Round column is added when the"
+             ' report covers more than one round.'),
             '• Changes by Train. Each affected train with its change types, tabs and details.',
             '• New and Cancelled Trains. One list in time order, with a Status column.',
         ]),
@@ -532,1617 +535,1493 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Input files', [
             'You need two files from the same plan:',
             'File - Where it comes from',
-            ('Attune XML - The rolling stock diagram export (diagramExchange) from Attune. LTP, STP and draft '
-             'diagrams can all be read; where a train has an STP version for a day it is used instead of the '
-             'LTP one.'),
-            ('TRENT diagram print - The TRENT VehicleLayout29 unit diagram print, saved as Word (.docx): '
-             'TIPLOCs, full headcodes (e.g. 1F93BT), LTP/STP, platforms and the miles of each service. It '
-             'covers SNGX and TLGN diagrams. Several VL29 prints can go in one box (Browse... lets you pick '
-             "several; dropping several onto the box adds them all), e.g. the LTP print with a week's STP "
-             'print; a diagram in two prints is read once. Other TRENT layouts (VehicleLayout23 - also the '
-             'TLGN unit diagram print - 11 and 05) are refused with a message saying to use VehicleLayout29.'),
-            ('The Attune XML must be exported from the same plan as the TRENT diagram print. The TRENT print '
-             'gives the diagrams, formations and mileage; the XML adds calling points, passes, public times '
-             "and seconds. If the two don't match, the app warns you and lists the trains it could not find in"
-             ' the XML. A train leaving after midnight in a diagram is found under the next day in the XML, as'
-             ' Attune files it. Unit reports can be made from the TRENT print alone (leave the XML blank).'),
+            ('Attune XML - The rolling stock diagram export (diagramExchange) from Attune. LTP, STP and draft'
+             ' diagrams can all be read; where a train has an STP version for a day it is used instead of the LTP'
+             ' one.'),
+            ('TRENT VL29 print - The TRENT VehicleLayout29 unit diagram print, saved as Word (.docx): TIPLOCs,'
+             ' full headcodes (e.g. 1F93BT), LTP/STP, platforms and the miles of each service. It covers SNGX and'
+             ' TLGN diagrams. Several VL29 prints can go in one box (Browse... lets you pick several; dropping'
+             " several onto the box adds them all), e.g. the LTP print with a week's STP print; a diagram in two"
+             ' prints is read once. Other TRENT layouts (VehicleLayout23, which is also the TLGN unit diagram'
+             ' print, and VehicleLayouts 11 and 05) are refused with a message saying to use VehicleLayout29.'),
+            ('The Attune XML must be exported from the same plan as the TRENT VL29 print. The TRENT print gives'
+             ' the diagrams, formations and mileage; the XML adds calling points, passes, public times and'
+             ' seconds. If the two do not match, the app warns you and lists the trains it could not find in the'
+             ' XML. A train leaving after midnight in a diagram is found under the next day in the XML, as Attune'
+             ' files it. Unit reports can be made from the TRENT print alone (leave the XML blank).'),
         ]),
         ('Using Stats Pack', [
-            ('Task - Stats packs: Create a stats pack, Create mileage for a period, Compare two plans (XML and '
-             'TRENT print each) or Compare two stats pack files; Reports: Create unit reports, Create a capacity '
-             'report; Timetable summaries: Create a timetable summary, Compare two timetable summaries. Only what '
-             'the task needs is shown below.'),
+            ('Task - Stats packs: Create a stats pack, Create mileage for a period, Compare two plans (XML and'
+             ' TRENT print each) or Compare two stats pack files; Reports: Create unit reports, Create a capacity'
+             ' report; Timetable summaries: Create a timetable summary, Compare two timetable summaries. Only'
+             ' what the task needs is shown below.'),
             ('Input - Choose the files with Browse..., or drag and drop them onto the boxes or anywhere on the'
-             ' tool: each file goes to the right box by its type (.xml, .docx, .xlsx). Dropping two XMLs '
-             'switches to Compare two plans (from a timetable summary task, to Compare two timetable '
-             'summaries), with the older file as the original; several TRENT prints dropped together go into '
-             'one box and are read as one; dropping two stats packs switches to Compare two stats pack files.'),
-            ('Options - For mileage, unit and capacity reports: the period, which reports, and comparing two '
-             'timetables'),
-            'Output - Where to save, the name and the format',
-            ('Days, operators and fleets - Tick the diagram days (MO, TO, WO, ThO, FO, SO, Su), the '
-             'operators and the fleets. Days missing from the chosen TRENT print or XML are listed straight '
-             'away. SNGX is diagrams from depots BI, SU and SL; TLGN is depots HE and TB (any other depot '
-             'counts under the operator of its stock in the fleet data, or Other). Each operator has a row of '
-             'its fleets (SNGX: 171/7, 171/8, 377/x, 387/2, 387/3; TLGN: 379/0, 387/1, 700/0, 700/1, 717/0). '
-             'Click a day, operator or fleet to tick or untick it (ticked ones are filled in, and Tab, the '
-             'arrow keys and Space work them too); '
-             "ticking an operator ticks its fleets. Fleets that aren't in the TRENT print are greyed out, and "
-             'MAINT is unticked by default.'),
-            ("Output choices - Choose one workbook with the totals for the ticked days, then every day's tabs "
-             '(MO Fleet, MO Service Miles...), one workbook with the totals only, or a separate workbook for '
-             'each day. A single ticked day always gives a single-day pack laid out like the TRACS-RS one. '
-             'Leave the name blank for Stats pack for DEC26 (comparisons: DEC26 vs MAY27).'),
-            ('Run - Press Create stats pack (or Compare plans / Compare stats packs), then Open output or '
-             'Open folder. Your choices (mode, days, operators, fleets, output type and folder) are remembered'
-             ' for next time.'),
-            ("If a ticked day isn't in the TRENT print or the XML, you're told which ones before the pack is "
-             'written. Days missing from the TRENT print are left out. Problems reading either file (wrong '
-             'TRENT layout, damaged XML, a file open elsewhere) are shown as a message, and anything unusual '
-             'is listed as a warning in the log.'),
-            ("Values the app can't work out (for example a fleet with no capacity data, or an unknown coupled "
-             'diagram) are shown as ???, as TRACS-RS does, and carry through to the totals.'),
-            ('MAINT diagrams (runs to and from maintenance) count in the unit miles and times but have no '
-             'vehicles, so they add nothing to the vehicle figures and the vehicle totals still add up.'),
+             ' tool: each file goes to the right box by its type (.xml, .docx, .xlsx). Dropping two XMLs switches'
+             ' to Compare two plans (from a timetable summary task, to Compare two timetable summaries), with the'
+             ' older file as the original; several TRENT prints dropped together go into one box and are read as'
+             ' one; dropping two stats packs switches to Compare two stats pack files.'),
+            ('Options - For mileage, unit and capacity reports: the period, which reports, and comparing two'
+             ' plans.'),
+            'Output - Where to save, the name and the format.',
+            ('Days, operators and fleets - Tick the diagram days (MO, TO, WO, ThO, FO, SO, Su), the operators and'
+             ' the fleets. Days missing from the chosen TRENT print or XML are listed straight away. SNGX is'
+             ' diagrams from depots BI, SU and SL; TLGN is depots HE and TB (any other depot counts under the'
+             ' operator of its stock in the fleet data, or Other). Each operator has a row of its fleets (SNGX:'
+             ' 171/7, 171/8, 377/x, 387/2, 387/3; TLGN: 379/0, 387/1, 700/0, 700/1, 717/0). Click a day, operator'
+             ' or fleet to tick or untick it (ticked ones are filled in, and Tab, the arrow keys and Space work'
+             ' them too); ticking an operator ticks its fleets. Fleets that are not in the TRENT print are greyed'
+             ' out, and MAINT is unticked by default.'),
+            ("Output choices - Choose one workbook with the totals for the ticked days, then every day's tabs (MO"
+             ' Fleet, MO Service Miles...), one workbook with the totals only, or a separate workbook for each'
+             ' day. A single ticked day always gives a single-day pack laid out like the TRACS-RS one. Leave the'
+             ' name blank for Stats pack for DEC26 (comparisons: DEC26 vs MAY27).'),
+            ('Run - Press Create stats pack (or Compare plans / Compare stats packs), then Open output or Open'
+             ' folder. Your choices (mode, days, operators, fleets, output type and folder) are remembered for'
+             ' next time.'),
+            ('If a ticked day is not in the TRENT print or the XML, the app says which ones before the pack is'
+             ' written. Days missing from the TRENT print are left out. Problems reading either file (wrong TRENT'
+             ' layout, damaged XML, a file open elsewhere) are shown as a message, and anything unusual is listed'
+             ' as a warning in the log.'),
+            ('Values the app cannot work out (for example a fleet with no capacity data, or an unknown coupled'
+             ' diagram) are shown as ???, as TRACS-RS does, and carry through to the totals.'),
+            ('MAINT diagrams (runs to and from maintenance) count in the unit miles and times but have no'
+             ' vehicles, so they add nothing to the vehicle figures and the vehicle totals still add up.'),
         ]),
         ('Mileage for a period', [
-            ("Create mileage for a period (Stats Pack task) adds up the stats pack's mileage tabs over the "
-             "whole timetable, one month (picked from the months the TRENT print's diagrams run in, or typed, "
-             "e.g. January 2027; a month the timetable starts or ends in is cut to the timetable's dates), one "
-             'rail period (picked or typed the same way, e.g. 2026-27 P09) or any dates (From ... to, '
-             'DD/MM/YYYY). Rail periods are the railway calendar: 13 a year from 1 April, period 1 ending on '
-             'the first Saturday on or after 26 April, periods 2 to 12 four weeks each (Sunday to Saturday) and '
-             "period 13 ending on 31 March. The app works them out itself; the rule matches OpenTrainTimes' "
-             'Rail Date API. Each date counts the diagrams that run on it: those for its'
-             ' day of the week whose dates in the TRENT print cover it, with an STP or draft version only on '
-             "the dates it is valid for (attach the week's STP print with the LTP one, separated by ;). The "
-             'operators and fleets ticked are used; the day ticks are not. The workbook (or PDF / Word) has:'),
-            ('• Mileage by Date: every date with its day, diagrams, STP / draft diagrams, unit miles (empty, '
-             'in service, total) and vehicle miles, and a total row. A date with no diagrams (e.g. Christmas '
-             'Day, or a day the print has no diagrams for) counts as no miles and is listed in the warnings.'),
-            ('• Mileage by Rail Period (whole timetable only): Mileage by Date added up for each rail period, '
-             "with its first and last dates and days; the first and last periods are cut to the timetable's "
-             'dates.'),
-            ('• Mileage by Formation, Mileage by Unit, Mileage by Vehicle, Formation / Unit / Vehicle Mileage '
-             "by Service Code: the stats pack's tabs added up over the period, titled with it."),
-            ('Saved as <timetable> Mileage <period>.xlsx, e.g. DEC26 Mileage January 2027.xlsx, DEC26 Mileage '
-             '2026-27 P10.xlsx or DEC26 Mileage 13-12-2026 to 15-05-2027.xlsx. Command line: statspack --xml '
-             'PLAN.xml --trent PRINT.docx --mileage-period timetable|month|rail_period|custom [--month '
-             '"January 2027"] [--rail-period "2026-27 P10"] [--period-from DD/MM/YYYY --period-to DD/MM/YYYY].'),
+            ("Create mileage for a period (Stats Pack task) adds up the stats pack's mileage tabs over the whole"
+             " timetable, one month (picked from the months the TRENT print's diagrams run in, or typed, e.g."
+             " January 2027; a month the timetable starts or ends in is cut to the timetable's dates), one rail"
+             ' period (picked or typed the same way, e.g. 2026-27 P09) or any dates (From ... to, DD/MM/YYYY).'
+             ' Rail periods are the railway calendar: 13 a year from 1 April, period 1 ending on the first'
+             ' Saturday on or after 26 April, periods 2 to 12 four weeks each (Sunday to Saturday) and period 13'
+             " ending on 31 March. The app works them out itself; the rule matches OpenTrainTimes' Rail Date API."
+             ' Each date counts the diagrams that run on it: those for its day of the week whose dates in the'
+             ' TRENT print cover it, with an STP or draft version only on the dates it is valid for (attach the'
+             " week's STP print with the LTP one, separated by ;). The operators and fleets ticked are used; the"
+             ' day ticks are not. The workbook (or PDF / Word) has:'),
+            ('• Mileage by Date: every date with its day, diagrams, STP / draft diagrams, unit miles (empty, in'
+             ' service, total) and vehicle miles, and a total row. A date with no diagrams (e.g. Christmas Day,'
+             ' or a day the print has no diagrams for) counts as no miles and is listed in the warnings.'),
+            ('• Mileage by Rail Period (whole timetable only): Mileage by Date added up for each rail period,'
+             " with its first and last dates and days; the first and last periods are cut to the timetable's"
+             ' dates.'),
+            ('• Mileage by Formation, Mileage by Unit, Mileage by Vehicle, Formation / Unit / Vehicle Mileage by'
+             " Service Code: the stats pack's tabs added up over the period, titled with it."),
+            ('Saved as <timetable> Mileage <period>.xlsx, e.g. DEC26 Mileage January 2027.xlsx, DEC26 Mileage'
+             ' 2026-27 P10.xlsx or DEC26 Mileage 13-12-2026 to 15-05-2027.xlsx. Command line: statspack --xml'
+             ' PLAN.xml --trent PRINT.docx --mileage-period timetable|month|rail_period|custom [--month "January'
+             ' 2027"] [--rail-period "2026-27 P10"] [--period-from DD/MM/YYYY --period-to DD/MM/YYYY].'),
         ]),
         ('Comparisons', [
-            ('• Compare two plans builds both stats packs with the same days, operators and fleets, then '
-             "writes the updated plan's pack with every difference highlighted."),
-            ('• Compare two stats pack files reads two stats packs (made by this app or by TRACS-RS) and '
-             'compares them in the same way.'),
-            ('In both, changed cells are amber, rows only in the updated pack are green, and rows only in the '
-             'original pack are added at the bottom of each tab in red, struck through. A Differences tab at '
-             'the front has:'),
-            ('• a summary of key figures, original vs updated and the change: trains, train miles (loaded / '
-             'empty / total), unit and vehicle miles, diagrammed and wheel-turning time, diagrams, and units '
-             'and vehicles in use - the mileage impact of a plan at a glance;'),
+            ('• Compare two plans builds both stats packs with the same days, operators and fleets, then writes'
+             " the updated plan's pack with every difference highlighted."),
+            ('• Compare two stats pack files reads two stats packs (made by this app or by TRACS-RS) and compares'
+             ' them in the same way.'),
+            ('In both, changed cells are amber, rows only in the updated pack are green, and rows only in the'
+             ' original pack are added at the bottom of each tab in red, struck through. A Differences tab at the'
+             ' front has:'),
+            ('• a summary of key figures, original vs updated and the change: trains, train miles (loaded / empty'
+             ' / total), unit and vehicle miles, diagrammed and wheel-turning time, diagrams, and units and'
+             ' vehicles in use (the mileage impact of a plan at a glance);'),
             '• the number of differences on each tab;',
-            ('• every difference with the old value, the new value and the change (e.g. +12.40 miles or '
-             '+0:35:00).'),
-            ('Comparison options (in the Output card): Flag mileage increases over 10 miles (on by default; '
-             'change the number as needed), Summary of key figures (on by default), Changed tabs only (leave '
-             'out tabs with no differences) and Changed rows only (on each tab, only rows that changed, plus '
-             'totals) - the last two make large comparisons much smaller and quicker to review.'),
+            '• every difference with the old value, the new value and the change (e.g. +12.40 miles or +0:35:00).',
+            ('Comparison options (in the Output card): Flag mileage increases over 10 miles (on by default;'
+             ' change the number as needed), Summary of key figures (on by default), Changed tabs only (leave out'
+             ' tabs with no differences) and Changed rows only (on each tab, only rows that changed, plus'
+             ' totals). The last two make large comparisons much smaller and quicker to review.'),
         ]),
-        ('Unit reports (washes and CETs, depot returns / swaps, captive units, fuel check)', [
-            ('Choose Create unit reports under Task, tick the reports you want, the days, operators and fleets, then '
-             'Create unit reports (Unit report for DEC26). Choose the period: Whole week (each unit is '
-             'followed from day to day), Each day separately (each diagram, and the totals by fleet for '
-             'every day with a total for each day and for all the days) or Whole timetable (only the totals '
-             'by fleet, all the ticked days together).'),
-            ('• Washes and CETs are separate reports with their own tabs (Washes by Unit, Washes by Fleet, '
-             'CETs by Unit, CETs by Fleet, or by Diagram for each day separately). A unit followed through the'
-             ' week lists its diagrams (e.g. MO BI105 > TO BI112 > ...) and the most days in a row without a '
-             'wash. A unit should not go more than 3 days without a wash: the Washes by Unit tab says which '
-             'units do, and so do the log and the Notes tab. A summary by fleet shows the washes per unit and '
-             'how many units get no wash (or no CET). The Inferred Links tab lists every link made by matching'
-             ' where a unit stabled to where a diagram starts: where it stabled, what it forms next, how it '
-             'matched and why it had to be inferred. Tabs are in A-Z order.'),
-            ('• Depot returns / swaps: every diagram classed as a Return (starts and ends at the same depot, '
-             'e.g. Lovers Walk to Lovers Walk), a Swap (e.g. Lovers Walk to Selhurst), Leaves depot, Back to '
-             'depot or Away from depot, with a summary per day and a table of depot pairs.'),
-            ("• Captive units: units that never start or end a diagram at a depot all week, so they can't get "
-             'back to one. Per day, it lists the diagrams that neither start nor end at a depot.'),
-            ('• Fuel check (171s): every diesel unit (171/7, 171/8, and any fleet with a diesel power type in '
-             'the fleet data) followed through the ticked days, checking it is fuelled at least once every 48 '
-             'hours. Each unit shows its fuels, its longest gap between fuels (h:mm, from / to), and OK, Over '
-             "48 hours or No fuel; problems are listed first. A fuel's time is the arrival just before the "
-             'FUEL line in the TRENT print. A unit followed for the whole week is taken to repeat weekly, so '
-             'the gap from its last fuel to its first fuel the next week counts too; for a unit followed for '
-             'part of the week, the time before its first fuel and after its last is measured from the start '
-             'of its first diagram / to the end of its last (Part week), so check those across the week '
-             'boundary. The check always looks across the ticked days, even with Each day separately, '
-             'and is only as exact as the next-day links (see below).'),
-            ("• Diagrams run (PTAC archive): which unit actually worked each diagram on the days of the PTAC "
-             'archive (choose its day files in the PTAC archive box under the ticks; the capacity report uses the '
-             "same files). Diagrams Run lists every diagram of the plan for each archive day: the units that worked "
-             "it in order (a later one with the train and time it took over), the fleet run, its trains and As "
-             'planned, Unit swapped, Other fleet or Not in the archive. A diagram the archive names for one of the '
-             "plan's depots that the plan does not have that day is listed as Not in the plan. Unit Swaps lists "
-             'every change of unit, and Diagrams Run Summary counts each day. Diagrams are matched by their number '
-             '(e.g. BI117), so choose archive days from the timetable the plan is for; the Notes tab says when '
-             "they are outside the plan's dates. A day with only a few trains in the files chosen (late messages "
-             'about the day before or after) is left out. It is not part of Live View.'),
-            ("How units are followed: each diagram's WASH / CET / FUEL lines and start and end locations come "
-             'from the TRENT print; the next-day working of each diagram comes from the note at the end of its'
+        ('Unit reports (washes and CETs, depot returns / swaps, captive units, fuel check, diagrams run)', [
+            ('Choose Create unit reports under Task, tick the reports you want, the days, operators and fleets,'
+             ' then Create unit reports (Unit report for DEC26). Choose the period: Whole week (each unit is'
+             ' followed from day to day), Each day separately (each diagram, and the totals by fleet for every'
+             ' day with a total for each day and for all the days) or Whole timetable (only the totals by fleet,'
+             ' all the ticked days together).'),
+            ('• Washes and CETs are separate reports with their own tabs (Washes by Unit, Washes by Fleet, CETs'
+             ' by Unit, CETs by Fleet, or by Diagram for each day separately). A unit followed through the week'
+             ' lists its diagrams (e.g. MO BI105 > TO BI112 > ...) and the most days in a row without a wash. A'
+             ' unit should not go more than 3 days without a wash: the Washes by Unit tab says which units do,'
+             ' and so do the log and the Notes tab. A summary by fleet shows the washes per unit and how many'
+             ' units get no wash (or no CET). The Inferred Links tab lists every link made by matching where a'
+             ' unit stabled to where a diagram starts: where it stabled, what it forms next, how it matched and'
+             ' why it had to be inferred. Tabs are in A-Z order.'),
+            ('• Depot returns / swaps: every diagram classed as a Return (starts and ends at the same depot, e.g.'
+             ' Lovers Walk to Lovers Walk), a Swap (e.g. Lovers Walk to Selhurst), Leaves depot, Back to depot or'
+             ' Away from depot, with a summary per day and a table of depot pairs.'),
+            ('• Captive units: units that never start or end a diagram at a depot all week, so they cannot get'
+             ' back to one. Per day, it lists the diagrams that neither start nor end at a depot.'),
+            ('• Fuel check (171s): every diesel unit (171/7, 171/8, and any fleet with a diesel power type in the'
+             ' fleet data) followed through the ticked days, checking it is fuelled at least once every 48 hours.'
+             ' Each unit shows its fuels, its longest gap between fuels (h:mm, from / to), and OK, Over 48 hours'
+             " or No fuel; problems are listed first. A fuel's time is the arrival just before the FUEL line in"
+             ' the TRENT print. A unit followed for the whole week is taken to repeat weekly, so the gap from its'
+             ' last fuel to its first fuel the next week counts too; for a unit followed for part of the week,'
+             ' the time before its first fuel and after its last is measured from the start of its first diagram'
+             ' / to the end of its last (Part week), so check those across the week boundary. The check always'
+             ' looks across the ticked days, even with Each day separately, and is only as exact as the next-day'
+             ' links (see below).'),
+            ('• Diagrams run (PTAC archive): which unit actually worked each diagram on the days of the PTAC'
+             ' archive (choose its day files in the PTAC archive box under the ticks; the capacity report uses'
+             ' the same files). Diagrams Run lists every diagram of the plan for each archive day: the units that'
+             ' worked it in order (a later one with the train and time it took over), the fleet run, its trains'
+             ' and As planned, Unit swapped, Other fleet or Not in the archive. A diagram the archive names for'
+             " one of the plan's depots that the plan does not have that day is listed as Not in the plan. Unit"
+             ' Swaps lists every change of unit, and Diagrams Run Summary counts each day. Diagrams are matched'
+             ' by their number (e.g. BI117), so choose archive days from the timetable the plan is for; the Notes'
+             " tab says when they are outside the plan's dates. A day with only a few trains in the files chosen"
+             ' (late messages about the day before or after) is left out. It is not part of Live View.'),
+            ("How units are followed: each diagram's WASH / CET / FUEL lines and start and end locations come"
+             ' from the TRENT print; the next-day working of each diagram comes from the note at the end of its'
              ' unit diagram in the Attune XML (e.g. BI20 04+29ThO (F)). For exact results the XML must contain'
-             " the unit diagrams for every day you tick. For a day the XML doesn't cover, or a diagram that "
-             'ends Stabld, the unit is matched to a diagram on the same fleet starting where it stabled (same '
-             'place, then the same depot, then the same station area); those links are shown as >? and counted'
-             ' under Linked by as inferred, and the Notes tab says which days were inferred.'),
-            ("Lovers Walk, Stewarts Lane and Selhurst end a unit's cycle. Those depots do whatever the units "
-             'need, so a unit stabling there could form anything the next day: no next-day working is inferred'
-             " from them, and the unit's cycle ends there (shown as the end of its chain). A next-day working "
-             'the XML or TRENT print states is still followed.'),
-            ("Which locations are depots: the depot list in Settings > Depots has every road of GTR's depots -"
-             ' SNGX: Lovers Walk, Selhurst, St Leonards and Stewarts Lane; TLGN: Hornsey, Three Bridges (with '
-             'its Down Thameslink and Tilgate sidings), Bedford Cauldwell and Cricklewood - grouped by depot '
-             '(so every road at Selhurst counts as Selhurst). Any other location named T&RSMD, TMD, EMUD, '
-             'Depot, Shed or Traincare counts as a depot too. Add a TIPLOC with its depot name to make a '
-             'location a depot.'),
-            ('Stabling locations (Settings > Stabling locations) are the sidings, yards and stations where '
-             'units stable overnight that are not depots - Littlehampton and Streatham Hill, for example, '
-             'though their names say Shed. A location listed here never counts as a depot. When a unit report '
-             'or berthing chart finds units stabling somewhere that is in neither list, it is added here '
-             'automatically, with the file and date it was found in, and the run log says so; change or remove'
-             ' rows as you like. (A depot list from an earlier version has its not a depot rows moved here the'
-             ' first time it is used.)'),
+             ' the unit diagrams for every day you tick. For a day the XML does not cover, or a diagram that ends'
+             ' Stabld, the unit is matched to a diagram on the same fleet starting where it stabled (same place,'
+             ' then the same depot, then the same station area); those links are shown as >? and counted under'
+             ' Linked by as inferred, and the Notes tab says which days were inferred.'),
+            ("Lovers Walk, Stewarts Lane and Selhurst end a unit's cycle. Those depots do whatever the units"
+             ' need, so a unit stabling there could form anything the next day: no next-day working is inferred'
+             " from them, and the unit's cycle ends there (shown as the end of its chain). A next-day working the"
+             ' XML or TRENT print states is still followed.'),
+            ("Which locations are depots: the depot list in Settings > Depots has every road of GTR's depots"
+             ' (SNGX: Lovers Walk, Selhurst, St Leonards and Stewarts Lane; TLGN: Hornsey, Three Bridges with its'
+             ' Down Thameslink and Tilgate sidings, Bedford Cauldwell and Cricklewood), grouped by depot (so'
+             ' every road at Selhurst counts as Selhurst). Any other location named T&RSMD, TMD, EMUD, Depot,'
+             ' Shed or Traincare counts as a depot too. Add a TIPLOC with its depot name to make a location a'
+             ' depot.'),
+            ('Stabling locations (Settings > Stabling locations) are the sidings, yards and stations where units'
+             ' stable overnight that are not depots: Littlehampton and Streatham Hill, for example, though their'
+             ' names say Shed. A location listed here never counts as a depot. When a unit report or berthing'
+             ' chart finds units stabling somewhere that is in neither list, it is added here automatically, with'
+             ' the file and date it was found in, and the run log says so; change or remove rows as you like. (A'
+             ' depot list from an earlier version has its not a depot rows moved here the first time it is used.)'),
             'Next-day numbers, berths and limits',
-            ("• Where the XML and TRENT print give no next-day number, a unit is linked to the next day's "
-             'diagram only if it is the only one it could form (same fleet, starting where it stabled, best '
-             'match first: same place, same depot, same station area); it is marked inferred with the reason '
-             'next-day number missing. If more than one could be formed, or another unit could form the same '
-             'one, the unit is not followed further: it is listed on Next-Day Checks with the candidates. A '
-             'unit that stands (berths) all day is followed to the diagram that leaves where it stands, on the'
-             ' days after; if it stands somewhere other than where it arrived (a different siding), or the '
-             'diagram it forms starts somewhere else, that is flagged there too.'),
+            ("• Where the XML and TRENT print give no next-day number, a unit is linked to the next day's diagram"
+             ' only if it is the only one it could form (same fleet, starting where it stabled, best match first:'
+             ' same place, same depot, same station area); it is marked inferred with the reason next-day number'
+             ' missing. If more than one could be formed, or another unit could form the same one, the unit is'
+             ' not followed further: it is listed on Next-Day Checks with the candidates. A unit that stands'
+             ' (berths) all day is followed to the diagram that leaves where it stands, on the days after; if it'
+             ' stands somewhere other than where it arrived (a different siding), or the diagram it forms starts'
+             ' somewhere else, that is flagged there too.'),
             ('• CETs by Unit: Days in service without a CET (most) counts only days the unit works a passenger'
-             ' train (class 1, 2 or 9), and the limit is 3 days. Fuel check: a gap over 48 hours counts only '
-             'if the unit moves for two hours or more on two or more days of it (Days running in the gap); '
-             'otherwise it says Over 48 hours, but mostly stationary.'),
-            ('• Possible Washes, CETs, Fuel (whole-week reports): a stop at a location where the TRENT print '
-             'does that activity (FUEL: diesel units only), at least as long as the shortest stop where it is '
-             'done there (20 / 30 / 30 minutes for a WASH / CET / FUEL where that is not known), at which the '
-             'unit does not do it. Each unit also has a Could be added at note. Choose Every unit, Only units '
-             'overdue for it or Off in Show where a wash, CET or fuel could be added, in the Options card '
-             '(--possible every|over|off). Check that the '
-             'activity can really be done there before adding it.'),
+             ' train (class 1, 2 or 9), and the limit is 3 days. Fuel check: a gap over 48 hours counts only if'
+             ' the unit moves for two hours or more on two or more days of it (Days running in the gap);'
+             ' otherwise it says Over 48 hours, but mostly stationary.'),
+            ('• Possible Washes, CETs, Fuel (whole-week reports): a stop at a location where the TRENT print does'
+             ' that activity (FUEL: diesel units only), at least as long as the shortest stop where it is done'
+             ' there (20 / 30 / 30 minutes for a WASH / CET / FUEL where that is not known), at which the unit'
+             ' does not do it. Each unit also has a Could be added at note. Choose Every unit, Only units overdue'
+             ' for it or Off in Show where a wash, CET or fuel could be added, in the Options card (--possible'
+             ' every|over|off). Check that the activity can really be done there before adding it.'),
             ('• Washes: carry over the week (whole-week reports, off unless ticked; --wash-carry): the week is'
              " taken as repeating, so the days without a wash after a unit's last wash of the week run on into"
-             ' the days before its first, so a unit washed only on Thursday shows 6 days without a wash '
-             '(Friday to Wednesday) rather than 3.'),
+             ' the days before its first, so a unit washed only on Thursday shows 6 days without a wash (Friday'
+             ' to Wednesday) rather than 3.'),
         ]),
         ('Output formats', [
-            ('Every Stats Pack output (stats packs, comparisons and unit reports) can be saved as Excel (the '
-             'default), PDF or Word: choose under Save as in the Output card. PDF and Word use A4 landscape pages '
-             'with the heading row repeated on each page and the same highlighting; very wide tabs are split '
-             'into parts. A whole stats pack is long as a document (hundreds of pages per day) - choose totals'
-             ' only, fewer days or Changed rows only for something shorter. The Stock Tools change report can '
-             'also be PDF or Word (Create change report as); the highlighted CWN itself is always Excel.'),
+            ('Every Stats Pack output (stats packs, comparisons and unit reports) can be saved as Excel (the'
+             ' default), PDF or Word: choose under Save as in the Output card. PDF and Word use A4 landscape'
+             ' pages with the heading row repeated on each page and the same highlighting; very wide tabs are'
+             ' split into parts. A whole stats pack is long as a document (hundreds of pages per day): choose'
+             ' totals only, fewer days or Changed rows only for something shorter. The Stock Tools change report'
+             ' can also be PDF or Word (Create change report as); the highlighted CWN itself is always Excel.'),
         ]),
         ('Fleet data', [
-            ("Each fleet's operator, seats, vehicles per unit, fleet size and unit length (for the Fleet tab, "
-             'the per-vehicle figures and formation lengths) come from a built-in table. Change it in Settings'
-             ' > Fleet data (or Fleet data... in Stats Pack; your copy is fleet.csv in the settings '
-             'folder); changes are used from the next run. New classes and columns from later versions are '
-             'added to your copy automatically, and blank cells are filled from the built-in table, without '
-             'changing anything you have entered.'),
-            ("The built-in table has no unit length for 379/0 or 717/0 (they aren't in the TRACS-RS pack it "
-             'comes from), so their formation lengths show as ? until you add them in Settings > Fleet data. '
-             'The 379/0 seats are 20 First Class and 189 Standard Class (fixed seats; its 10 tip-up seats are '
-             'not counted), with standing room for 136.'),
+            ("Each fleet's operator, seats, vehicles per unit, fleet size and unit length (for the Fleet tab, the"
+             ' per-vehicle figures and formation lengths) come from a built-in table. Change it in Settings >'
+             ' Fleet data (or Fleet data... in Stats Pack; your copy is fleet.csv in the settings folder);'
+             ' changes are used from the next run. New classes and columns from later versions are added to your'
+             ' copy automatically, and blank cells are filled from the built-in table, without changing anything'
+             ' you have entered.'),
+            ('The built-in table has no unit length for 379/0 or 717/0 (they are not in the TRACS-RS pack it'
+             ' comes from), so their formation lengths show as ? until you add them in Settings > Fleet data. The'
+             ' 379/0 seats are 20 First Class and 189 Standard Class (fixed seats; its 10 tip-up seats are not'
+             ' counted), with standing room for 136.'),
         ]),
         ('Output files', [
-            ('The pack is written directly as a lightweight .xlsx (shared strings, a small set of styles, no '
-             'formulas), so even a whole week opens quickly in Excel.'),
+            ('The pack is written directly as a lightweight .xlsx (shared strings, a small set of styles, no'
+             ' formulas), so even a whole week opens quickly in Excel.'),
         ]),
-        ('Comparing two timetables (unit and capacity reports)', [
-            ('Tick Compare two timetables (original and updated XML and TRENT print) under the unit or capacity '
-             'report options, and choose the original and updated XML and TRENT print. The report is made for '
-             'both timetables and saved as one comparison:'),
-            ('• Comparison Summary: for each report, how many rows are in both timetables, how many changed, '
-             'and how many are only in one of them.'),
-            ('• Summary tabs (Capacity Summary, Capacity by Hour, Washes and CETs by Fleet, Depot Moves by '
-             'Day, Depot Moves by Depot) list every figure side by side: Original, Updated, Change and Change '
-             '%.'),
-            ('• Detail tabs (Capacity by Train, Washes and CETs by Unit / by Diagram, Depot Moves by Diagram, '
-             'Captive Diagrams / Units) list only what changed, plus rows found in only one timetable (Only in'
-             ' the original / Only in the updated). Trains are matched by day and headcode; diagrams by day '
-             'and diagram number.'),
-            ('• Command line: add --old-xml ORIGINAL.xml --old-trent ORIGINAL.docx to a --unit-reports or '
-             '--capacity-... run.'),
+        ('Comparing two plans (unit and capacity reports)', [
+            ('Tick Compare two plans (original and updated XML and TRENT print) under the unit or capacity report'
+             ' options, and choose the original and updated XML and TRENT print. The report is made for both'
+             ' plans and saved as one comparison:'),
+            ('• Comparison Summary: for each report, how many rows are in both plans, how many changed, and how'
+             ' many are only in one of them.'),
+            ('• Summary tabs (Capacity Summary, Capacity by Hour, Washes and CETs by Fleet, Depot Moves by Day,'
+             ' Depot Moves by Depot) list every figure side by side: Original, Updated, Change and Change %.'),
+            ('• Detail tabs (Capacity by Train, Washes and CETs by Unit / by Diagram, Depot Moves by Diagram,'
+             ' Captive Diagrams / Units) list only what changed, plus rows found in only one plan (Only in the'
+             ' original / Only in the updated). Trains are matched by day and headcode; diagrams by day and'
+             ' diagram number.'),
+            ('• Command line: add --old-xml ORIGINAL.xml --old-trent ORIGINAL.docx to a --unit-reports or'
+             ' --capacity-... run.'),
         ]),
         ('Capacity report', [
-            ('Choose Create a capacity report: by service group, corridor or station to station under Task, '
-             'with the Attune XML and the TRENT print. Choose the trains in one of three ways:'),
-            ('• Service group: a headcode group such as 1F, 1W or 2F (the first two characters of the '
-             'headcode). The drop-down lists every passenger service group in the chosen XML, with its main '
-             'routes and number of trains, e.g. 1F   Eastbourne - London Victoria; London Victoria - Ore (73 '
-             'trains).'),
+            ('Choose Create a capacity report: by service group, corridor or station to station under Task, with'
+             ' the Attune XML and the TRENT print. Choose the trains in one of three ways:'),
+            ('• Service group: a headcode group such as 1F, 1W or 2F (the first two characters of the headcode).'
+             ' The drop-down lists every passenger service group in the chosen XML, with its main routes and'
+             ' number of trains, e.g. 1F   Eastbourne - London Victoria; London Victoria - Ore (73 trains).'),
             ('• Corridor: one of our main routes (Brighton Main Line, the London approaches via Balham and via'
-             ' Forest Hill, Crystal Palace, Tulse Hill, Sutton and Mole Valley, Epsom Downs, Caterham, '
-             'Tattenham Corner, the Oxted lines to Uckfield and East Grinstead, Redhill - Tonbridge, the Arun '
-             'Valley, West and East Coastway, Portsmouth, Littlehampton, Bognor Regis, Seaford, Marshlink and '
-             'the West London Line; for TLGN the Thameslink Core, Midland Main Line, East Coast Main Line, '
-             'Kings Cross - Finsbury Park, Cambridge Line, Fen Line, Hertford Loop, Northern City Line, '
-             'Thameslink via London Bridge, Wimbledon Loop, Catford Loop to Sevenoaks and London Bridge - '
-             'Rainham), then one direction or both in the box underneath, e.g. Brighton to Southampton '
-             'Central. Every passenger train running along the route counts, whatever its headcode; its '
-             "direction is the order in which it reaches the route's stations."),
-            ('• Station to station: any two stations on the network (every station in the XML where trains '
-             'stop; type in a box to narrow the list). Counts the trains that stop at the first station and '
-             'later at the second. Seats are the smallest formation between the two, since that limits the '
-             'journey.'),
+             ' Forest Hill, Crystal Palace, Tulse Hill, Sutton and Mole Valley, Epsom Downs, Caterham, Tattenham'
+             ' Corner, the Oxted lines to Uckfield and East Grinstead, Redhill - Tonbridge, the Arun Valley, West'
+             ' and East Coastway, Portsmouth, Littlehampton, Bognor Regis, Seaford, Marshlink and the West London'
+             ' Line; for TLGN the Thameslink Core, Midland Main Line, East Coast Main Line, Kings Cross -'
+             ' Finsbury Park, Cambridge Line, Fen Line, Hertford Loop, Northern City Line, Thameslink via London'
+             ' Bridge, Wimbledon Loop, Catford Loop to Sevenoaks and London Bridge - Rainham), then one direction'
+             ' or both in the box underneath, e.g. Brighton to Southampton Central. Every passenger train running'
+             ' along the route counts, whatever its headcode; its direction is the order in which it reaches the'
+             " route's stations."),
+            ('• Station to station: any two stations on the network (every station in the XML where trains stop;'
+             ' type in a box to narrow the list). Counts the trains that stop at the first station and later at'
+             ' the second. Seats are the smallest formation between the two, since that limits the journey.'),
             'Then:',
-            ('• Whole week (days, total, average) gives one row per ticked day, the week total and the average '
-             'per day; Each day separately leaves out the week figures. Untick days under Days, operators and fleets '
-             'to report '
-             'only some days.'),
-            ('• Only trains between: two times (24-hour), then arriving, departing or arriving or departing, '
-             'and a station, e.g. 07:00 and 10:00, arriving, London Victoria for the morning peak. For station to '
-             'station, the times are the departure from the first station. Without it, the whole day is '
-             'counted.'),
-            ('• Show: Seating capacity / Standing room: tick either or both. Seating capacity is First Class, '
-             'Standard Class and total seats; standing room is the standing capacity; with both ticked, total '
-             'capacity (seats + standing) is shown too, and the per-hour tab adds up whichever is chosen. All '
-             'from the fleet data (Settings > Fleet data), added up over every unit in the formation. The '
-             "built-in seats and standing room are GTR's own booked capacities."),
-            ('• In a time window the formation at that station is used; otherwise the formation with the most '
-             'seats while the train is on the route (station to station: the smallest between the stations). '
-             'Empty stock moves are never counted.'),
-            ('• Output (Excel, PDF or Word): Capacity Summary (per day, week total and daily average), '
-             'Capacity by Hour (a column per day), Capacity by Train (every train with its times, formation '
-             'and seats) and Notes (exactly which trains were counted, and any stations or fleets that could '
-             'not be found).'),
-            ("• GTR loadings (optional): GTR's passenger loading files from the Rail Data Marketplace (GTR "
-             'Passenger Loading Data, one workbook a railway period). Each counts how many people were on each '
-             'train as it left each station, by weighing it. With one or more chosen, Capacity by Train adds the '
-             "days counted, the average and busiest load at the train's busiest point, the average as a % of the "
-             'planned capacity (seats and standing), the station where it is usually busiest and the formation '
-             'GTR counted (As planned, or the formation counted most often, e.g. 377/4 (3 of 4 days)). A Busiest '
-             'Trains tab lists every train counted, the fullest first. Trains are matched by headcode, day of the '
-             'week, station and booked time (within 2 minutes), so a train retimed or given a new headcode in the '
-             'new plan has no count. In a time window arriving at a station, the load is the one leaving the stop '
-             "before. GTR caps a count at the full capacity, so 100% means at least full. A period's file is "
-             'about 120 MB and takes about a minute and a quarter to read; it is read again only when it changes. '
-             'The data is licensed for internal use only, so keep it out of anything shared outside GTR.'),
-            ("• PTAC archive (optional): days of the Passenger Train Allocation and Consist archive from the Rail "
-             "Data Marketplace (OpenTrainTimes' product: one file a day, e.g. passenger-consist-20261203.log.gz, "
-             "about 60 MB). It records which units formed each train as it ran, from GTR's "
-             'allocations. With one or more days chosen, Capacity by Train adds the days its formation is known, '
-             'the days it ran short-formed (fewer cars than planned at the places the report counts it), the '
-             'fewest cars it ran with and the formation run (As planned, or the one run most often, e.g. '
-             '377/4+377/4 (3 of 5 days)). A Short-formed Trains tab lists every train that ran short on any day, '
-             'the most days first; with GTR loadings chosen too, Busiest Trains shows both. Trains are matched by '
-             'headcode, day of the week, the stations they start from and end at and the time they leave (within '
-             '2 minutes), so a headcode given to another journey in the other timetable does not match. Choose '
-             'the days to look at (a weekday file for a weekday report); each takes about 2 seconds to read. '
-             'The licence is for use that is not for commercial gain.'),
-            ("The corridor list. The XML and TRENT print don't record corridors, so each corridor is a list of"
-             ' its stations in route order (which sets the two directions). Check and correct the built-in '
-             'list under Settings > Corridors (or Edit corridors... in the capacity report options), as a table '
-             'in the app; the drop-downs on the page follow your changes once you save them and go back to Stats '
-             'Pack. A copy of an older built-in list that you never edited is replaced by the new one (with the '
-             'TLGN routes) automatically (the old copy is kept as groups.csv.old). Each row has:'),
+            ('• Whole week (days, total, average) gives one row per ticked day, the week total and the average'
+             ' per day; Each day separately leaves out the week figures. Untick days under Days, operators and'
+             ' fleets to report only some days.'),
+            ('• Only trains between: two times (24-hour), then arriving, departing or arriving or departing, and'
+             ' a station, e.g. 07:00 and 10:00, arriving, London Victoria for the morning peak. For station to'
+             ' station, the times are the departure from the first station. Without it, the whole day is counted.'),
+            ('• Show: Seating capacity / Standing room: tick either or both. Seating capacity is First Class,'
+             ' Standard Class and total seats; standing room is the standing capacity; with both ticked, total'
+             ' capacity (seats + standing) is shown too, and the per-hour tab adds up whichever is chosen. All'
+             ' from the fleet data (Settings > Fleet data), added up over every unit in the formation. The'
+             " built-in seats and standing room are GTR's own booked capacities."),
+            ('• In a time window the formation at that station is used; otherwise the formation with the most'
+             ' seats while the train is on the route (station to station: the smallest between the stations).'
+             ' Empty stock moves are never counted.'),
+            ('• Output (Excel, PDF or Word): Capacity Summary (per day, week total and daily average), Capacity'
+             ' by Hour (a column per day), Capacity by Train (every train with its times, formation and seats)'
+             ' and Notes (exactly which trains were counted, and any stations or fleets that could not be found).'),
+            ("• GTR loadings (optional): GTR's passenger loading files from the Rail Data Marketplace (GTR"
+             ' Passenger Loading Data, one workbook a rail period). Each counts how many people were on each'
+             ' train as it left each station, by weighing it. With one or more chosen, Capacity by Train adds the'
+             " days counted, the average and busiest load at the train's busiest point, the average as a % of the"
+             ' planned capacity (seats and standing), the station where it is usually busiest and the formation'
+             ' GTR counted (As planned, or the formation counted most often, e.g. 377/4 (3 of 4 days)). A Busiest'
+             ' Trains tab lists every train counted, the fullest first. Trains are matched by headcode, day of'
+             ' the week, station and booked time (within 2 minutes), so a train retimed or given a new headcode'
+             ' in the new plan has no count. In a time window arriving at a station, the load is the one leaving'
+             " the stop before. GTR caps a count at the full capacity, so 100% means at least full. A period's"
+             ' file is about 120 MB and takes about a minute and a quarter to read; it is read again only when it'
+             ' changes. The data is licensed for internal use only, so keep it out of anything shared outside GTR.'),
+            ('• PTAC archive (optional): days of the Passenger Train Allocation and Consist archive from the Rail'
+             " Data Marketplace (OpenTrainTimes' product: one file a day, e.g. passenger-consist-20261203.log.gz,"
+             " about 60 MB). It records which units formed each train as it ran, from GTR's allocations. With one"
+             ' or more days chosen, Capacity by Train adds the days its formation is known, the days it ran'
+             ' short-formed (fewer cars than planned at the places the report counts it), the fewest cars it ran'
+             ' with and the formation run (As planned, or the one run most often, e.g. 377/4+377/4 (3 of 5'
+             ' days)). A Short-formed Trains tab lists every train that ran short on any day, the most days'
+             ' first; with GTR loadings chosen too, Busiest Trains shows both. Trains are matched by headcode,'
+             ' day of the week, the stations they start from and end at and the time they leave (within 2'
+             ' minutes), so a headcode given to another journey in the other timetable does not match. Choose the'
+             ' days to look at (a weekday file for a weekday report); each takes about 2 seconds to read. The'
+             ' licence is for use that is not for commercial gain.'),
+            ('The corridor list. The XML and TRENT print do not record corridors, so each corridor is a list of'
+             ' its stations in route order (which sets the two directions). Check and correct the built-in list'
+             ' under Settings > Corridors (or Edit corridors... in the capacity report options), as a table in'
+             ' the app; the drop-downs on the page follow your changes once you save them and go back to Stats'
+             ' Pack. A copy of an older built-in list that you never edited is replaced by the new one (with the'
+             ' TLGN routes) automatically (the old copy is kept as groups.csv.old). Each row has:'),
             'Column - Meaning',
-            ('Type - Corridor (a Service group row with a name such as Gatwick Express adds your own service '
-             'group to the Service group drop-down)'),
+            ('Type - Corridor (a Service group row with a name such as Gatwick Express adds your own service'
+             ' group to the Service group drop-down)'),
             'Name - As shown in the drop-down',
             ('Route stations - Stations (names as in Attune, or TIPLOCs) separated by ;, in route order; other'
-             ' spellings of one station can be given with \\ - , e.g. London Blackfriars\\ - Blackfriars. A '
-             'train is on the corridor if it calls at or passes at least Minimum route stations of them'),
+             ' spellings of one station are joined with |, e.g. London Blackfriars|Blackfriars. A train is on the'
+             ' corridor if it calls at or passes at least Minimum route stations of them'),
             ('Must also call or pass one of - Optional: the train must also call at or pass one of these, e.g.'
              ' the stations only on this branch, so trains on a shared trunk line are not counted'),
             'Not via - Optional: trains calling at or passing any of these are left out',
-            ('Fleets - Optional: only trains with one of these fleets in the formation; -387/2 leaves that '
-             'fleet out'),
+            ('Fleets - Optional: only trains with one of these fleets in the formation; -387/2 leaves that fleet'
+             ' out'),
             'Headcodes (start with) - Optional: e.g. 1W; 1G; -2T leaves those headcodes out',
             'Minimum route stations - Usually 2',
         ]),
         ('Timetable summary', [
-            ('Choose Create a timetable summary: service groups, trains per hour, diagrams and stock under Task, '
-             'with the Attune XML (no TRENT print is needed), tick the days to summarise, and press Create '
-             'timetable summary. It is a quick reference to the passenger timetable, as Excel, PDF or Word.'),
-            ('• Summary: one row per service group (a headcode group such as 1F; a group both Southern and Great '
-             'Northern use, such as 1C, is shown as 1C SN and 1C GN), named as in the Timetable Planning Rules: '
-             'its trains, trains per hour in the standard hour, the extra trains in the morning and evening peaks, '
-             'the unit diagrams that work it (and how many work only that group), the most of its units in '
-             'service at once and when, the stock and formations, and its first and last trains.'),
-            ('• Routes: each origin and destination of each group, with its trains, standard hour, peak extras, '
-             'usual journey time, first and last trains, how many stopping patterns it has and the usual calls '
-             'of its standard hour trains.'),
-            ('• Stock: each fleet, the units of it working passenger trains, and the units available from the '
-             'fleet data.'),
-            ('The standard hour is the average hour from 10:00 to 16:00, and a peak extra is a train in the morning '
-             '(07:00 to 10:00) or evening (16:00 to 19:00) peak beyond that rate; each train counts in the hour it '
-             'is half way through its journey. Only passenger trains count (empty stock is left out), and the '
-             'operators and fleets ticked under Days, operators and fleets choose whose units count.'),
-            ('Choose Compare two timetable summaries: what changed in the passenger timetable to compare two Attune '
-             'XMLs: the output lists each service group and route that is new, no longer runs, or whose trains, '
-             'trains per hour, peak extras, diagrams, stock, journey time, first or last train or usual calls '
-             'changed, with the original and updated figures side by side. The Live View task of the same name '
-             'shows every group, route and fleet so each can be checked and confirmed.'),
+            ('Choose Create a timetable summary: service groups, trains per hour, diagrams and stock under Task,'
+             ' with the Attune XML (no TRENT print is needed), tick the days to summarise, and press Create'
+             ' timetable summary. It is a quick reference to the passenger timetable, as Excel, PDF or Word.'),
+            ('• Summary: one row per service group (a headcode group such as 1F; a group both Southern and Great'
+             ' Northern use, such as 1C, is shown as 1C SN and 1C GN), named as in the Timetable Planning Rules:'
+             ' its trains, trains per hour in the standard hour, the extra trains in the morning and evening'
+             ' peaks, the unit diagrams that work it (and how many work only that group), the most of its units'
+             ' in service at once and when, the stock and formations, and its first and last trains.'),
+            ('• Routes: each origin and destination of each group, with its trains, standard hour, peak extras,'
+             ' usual journey time, first and last trains, how many stopping patterns it has and the usual calls'
+             ' of its standard hour trains.'),
+            ('• Stock: each fleet, the units of it working passenger trains, and the units available from the'
+             ' fleet data.'),
+            ('The standard hour is the average hour from 10:00 to 16:00, and a peak extra is a train in the'
+             ' morning (07:00 to 10:00) or evening (16:00 to 19:00) peak beyond that rate; each train counts in'
+             ' the hour it is half way through its journey. Only passenger trains count (empty stock is left'
+             ' out), and the operators and fleets ticked under Days, operators and fleets choose whose units'
+             ' count.'),
+            ('Choose Compare two timetable summaries: what changed in the passenger timetable to compare two'
+             ' Attune XMLs: the output lists each service group and route that is new, no longer runs, or whose'
+             ' trains, trains per hour, peak extras, diagrams, stock, journey time, first or last train or usual'
+             ' calls changed, with the original and updated figures side by side. The Live View task of the same'
+             ' name shows every group, route and fleet so each can be checked and confirmed.'),
         ]),
     ]),
     ('Timing Tools', [
         ('Timing Tools', [
-            ('Choose the Task at the top (the list is grouped: Timetable checks, Train prints and lists, '
-             'Section 4 and Timetable Planning Rules, Associations). Under Input choose its files (or drag and '
-             'drop them on that card, or anywhere on the tool: the comparison type and the boxes are picked from '
-             'the files), then press its run button (or F5). The Section 4 check has its own boxes: the Attune '
-             "XML, Network Rail's Section 4 PDFs and, optionally, VPTs (see Check an Attune XML against Section 4 "
-             'possessions); so does the associations check, and Check running against the plan takes two stations, '
-             'times and dates instead of files. Under Output, Save as can be Excel (default), PDF or Word.'),
+            ('Choose the Task at the top. The list is grouped: Timetable checks (including Check running against'
+             ' the plan), Train prints and lists, Section 4 and Timetable Planning Rules (TPRs), Associations,'
+             ' and Timetable changes (Create a TOVR sheet from an Attune changes report, and Check which day-only'
+             ' trains and diagrams could be merged). Under Input choose its files (or drag and drop them on that'
+             ' card, or anywhere on the tool: the comparison type and the boxes are picked from the files), then'
+             ' press its run button (or F5). The Section 4 check, the associations check, the TOVR sheet and the'
+             ' day merge check have boxes of their own (see their sections), and Check running against the plan'
+             ' takes two stations, times and dates instead of files. Under Output, Save as can be Excel'
+             ' (default), PDF or Word.'),
         ]),
         ('Check the GTR timetable against Network Rail', [
             ('• Inputs: the GTR timetable check workbook (sheets such as OT SNGX TT Checks K - OUT SX) and the'
-             ' Network Rail timetable workbook (sheets such as OUT_K_D26_SX_... with their _Notes sheets). If '
-             'they are chosen the wrong way round the app swaps them and says so.'),
-            ('• Network Rail is the reference. Only GTR operators (SN, TL, GX) are compared; other operators '
-             '(e.g. LO) are counted as out of scope in Audit Totals. Only equivalent sections are compared '
-             '(OUT/RTN x SX/SO/SuO).'),
-            ('• Times are read as HHMM whatever the footnote marks (0634a, 06a34, a0634, 05 10); blank '
-             'location cells under a station mean the same station; passing / placeholder cells (....., . .) '
-             'are not times; GTR-only extra timings are ignored.'),
-            ('• Matching is one-to-one using all the information - times at shared locations (arrival and '
-             'departure), headcode, calling pattern, start/end and days - never the headcode alone. Confidence'
-             ' 80%+ is a confident match; 50-79.9% is "possible - review" unless the match is unambiguous; '
-             'below 50% is not a match.'),
-            ('• Output ([NR timetable] Consolidated Timetable Comparison.xlsx, e.g. K_D26 Consolidated TT '
-             'Comparison.xlsx) uses the approved template: Summary (per section plus an all-sections total), '
-             'Issues (matched trains only: time mismatch, time/location missing, arrival shown instead of '
-             'departure and vice versa, with whether the rest of the train agrees), Missing Trains (whole NR '
-             'trains missing from GTR, and isolated GTR gaps in an otherwise matched regular pattern), '
-             'Headcode Mismatches (same timings, different headcode), Service Group Review (groups such as '
-             '9Rxx when 5 or more trains, otherwise individual headcodes), Match Audit (every NR train, its '
-             'match, confidence and status) and Audit Totals (NR timing cells in scope = compared + not '
-             'compared; never "Complete" while any cell is not compared). Empty sheets say None identified.'),
+             ' Network Rail timetable workbook (sheets such as OUT_K_D26_SX_... with their _Notes sheets). If'
+             ' they are chosen the wrong way round the app swaps them and says so.'),
+            ('• Network Rail is the reference. Only GTR operators (SN, TL, GX) are compared; other operators'
+             ' (e.g. LO) are counted as out of scope in Audit Totals. Only equivalent sections are compared'
+             ' (OUT/RTN x SX/SO/SuO).'),
+            ('• Times are read as HHMM whatever the footnote marks (0634a, 06a34, a0634, 05 10); blank location'
+             ' cells under a station mean the same station; passing / placeholder cells (....., . .) are not'
+             ' times; GTR-only extra timings are ignored.'),
+            ('• Matching is one-to-one using all the information (times at shared locations, arrival and'
+             ' departure, headcode, calling pattern, start and end, and days), never the headcode alone.'
+             ' Confidence 80%+ is a confident match; 50-79.9% is a possible match to review (Possible match -'
+             ' review in the output) unless the match is unambiguous; below 50% is not a match.'),
+            ('• Output ([NR timetable] Consolidated Timetable Comparison.xlsx, e.g. K_D26 Consolidated Timetable'
+             ' Comparison.xlsx) uses the approved template: Summary (per section plus an all-sections total),'
+             ' Issues (matched trains only: time mismatch, time/location missing, arrival shown instead of'
+             ' departure and vice versa, with whether the rest of the train agrees), Missing Trains (whole NR'
+             ' trains missing from GTR, and isolated GTR gaps in an otherwise matched regular pattern), Headcode'
+             ' Mismatches (same timings, different headcode), Service Group Review (groups such as 9Rxx when 5 or'
+             ' more trains, otherwise individual headcodes), Match Audit (every NR train, its match, confidence'
+             ' and status) and Audit Totals (NR timing cells in scope = compared + not compared; never "Complete"'
+             ' while any cell is not compared). Empty sheets say None identified.'),
         ]),
         ('Check a timetable against train prints or an Attune train list', [
-            ('• Half minutes: a timetable that shows half minutes (0634½, 0634H or 30 seconds in an Excel '
-             'time) is a working timetable, so prints and lists are compared with it to the half minute using '
-             'their working times (passing times included). Times are rounded to whole minutes only when one '
-             'side is a public timetable (Network Rail / passenger) without half minutes: then the half-minute'
-             ' side is rounded the public way (departures down, arrivals up), and the Notes say so.'),
-            ('• Check a timetable against train prints: the reference is one or more Attune Single Train '
-             "Report prints (PDF or Word). Each train's public arrival and departure times are checked against"
-             ' the timetable (GTR or Network Rail layout), using exactly the same matching rules, confidence '
-             'levels and output as timetable against timetable. Passing points, working-only stops (signals, '
-             'sidings) and empty-stock trains have no public times and are not compared (they are listed in '
-             'Audit Totals). Only times the timetable has a row for are checked, so a table that shows one '
-             'time at a station is not reported as missing the other.'),
+            ('• Half minutes: a timetable that shows half minutes (0634½, 0634H or 30 seconds in an Excel time)'
+             ' is a working timetable, so prints and lists are compared with it to the half minute using their'
+             ' working times (passing times included). Times are rounded to whole minutes only when one side is a'
+             ' public timetable (Network Rail / passenger) without half minutes: then the half-minute side is'
+             ' rounded the public way (departures down, arrivals up), and the Notes say so.'),
+            ('• Check a timetable against train prints: the reference is one or more Attune Single Train Report'
+             " prints (PDF or Word). Each train's public arrival and departure times are checked against the"
+             ' timetable (GTR or Network Rail layout), using exactly the same matching rules, confidence levels'
+             ' and output as timetable against timetable. Passing points, working-only stops (signals, sidings)'
+             ' and empty-stock trains have no public times and are not compared (they are listed in Audit'
+             ' Totals). Only times the timetable has a row for are checked, so a table that shows one time at a'
+             ' station is not reported as missing the other.'),
             ('• Check a timetable against an Attune train list: the reference is an Attune train list (heading'
-             ' row found automatically; columns such as TrainID / SignalID, Days Pattern, Origin Loc, Origin '
-             "Time, Destination Loc, Destination Time). A list only has each train's origin departure and "
-             'destination arrival, so only those two times are checked - use train prints to check every stop.'
-             ' Working half minutes become public times (departures round down, arrivals round up). '
-             'Empty-stock and other non-passenger trains (headcode class 0, 3-8, or an Attune category '
-             'starting with E) are left out. Location codes (TIPLOCs) are turned into station names from a '
-             'built-in list plus every code seen in train prints read on your PC.'),
-            ('• Each train goes into the section or sections its days run in (SX / SO / SuO), in the direction (OUT / '
-             'RTN) where the timetable has it (or whose table lists its stations in calling order). If the '
-             'timetable clearly shows a train in another section - for example an after-midnight train on the '
-             "next day's sheet, with the same headcode and times - it is compared there rather than reported "
-             'missing, and a note says so.'),
-            ('• Output: [reference] vs [timetable] Consolidated Timetable Comparison.xlsx, with the headings naming '
-             'the sides (e.g. Print headcode / GTR headcode).'),
+             ' row found automatically; columns such as TrainID / SignalID, Days Pattern, Origin Loc, Origin'
+             " Time, Destination Loc, Destination Time). A list only has each train's origin departure and"
+             ' destination arrival, so only those two times are checked. Use train prints to check every stop.'
+             ' Working half minutes become public times (departures round down, arrivals round up). Empty-stock'
+             ' and other non-passenger trains (headcode class 0, 3-8, or an Attune category starting with E) are'
+             ' left out. Location codes (TIPLOCs) are turned into station names from a built-in list plus every'
+             ' code seen in train prints read on your PC.'),
+            ('• Each train goes into the section or sections its days run in (SX / SO / SuO), in the direction'
+             ' (OUT / RTN) where the timetable has it (or whose table lists its stations in calling order). If'
+             ' the timetable clearly shows a train in another section (for example an after-midnight train on the'
+             " next day's sheet, with the same headcode and times), it is compared there rather than reported"
+             ' missing, and a note says so.'),
+            ('• Output: [reference] vs [timetable] Consolidated Timetable Comparison.xlsx, with the headings'
+             ' naming the sides (e.g. Print headcode / GTR headcode).'),
         ]),
         ('Compare two sets of train prints or VPT exports', [
             ("• VPT exports (.vpt, Attune's Voyager plan train export) can be used on either side, in any mix:"
-             ' VPT against VPT, VPT against Attune Single Train Report prints and prints against a VPT. A VPT '
-             'is a plain text file, so it is read in about a second and exactly (no page layout to read): each'
+             ' VPT against VPT, VPT against Attune Single Train Report prints and prints against a VPT. A VPT is'
+             ' a plain text file, so it is read in about a second and exactly (no page layout to read): each'
              " train's ID, first and last dates, days run, and every location with its working times (arrival,"
-             ' departure or passing), platform, line and allowances. VPT against VPT compares all of that. '
-             'Against a print, which lays out lines, dwells and allowances in its own way and has public times'
-             ' and activities that a VPT does not, only the calls, working times, platforms, days run, train '
-             'ID and dates are compared (the report says so). Passenger times only against a print leaves out '
-             'the stops that only the VPT has. The XML is still used wherever unit diagrams are needed (stats '
-             'packs, unit reports, berthing charts, station books) and for the Section 4 check, which needs '
-             'the remarks, RAR and MAINT diagrams that are in the XML only.'),
-            ('• Choose one or more files for each side (hold Ctrl in the file window). Each train is found by '
-             'its heading line (headcode with a UID, or the word Train / Headcode); a heading repeated on the '
-             'next page continues the same train. Page numbers, print dates and repeated column headings are '
-             'ignored.'),
-            ('• Attune Single Train Report prints are read column by column (working, passing and public '
-             'times, dwell, activity, platform, line, allowances and every heading field such as Days Pattern '
-             'or Timing Load), so a change is named exactly, e.g. Public departure time changed or Platform '
-             'changed. Other print layouts are read from their text.'),
-            ('• Trains are paired by headcode, UID and days (then train ID and days, headcode, days and first '
-             'time), and compared location by location, so an added or removed call is reported once instead '
-             'of shifting every line. Reported: trains added / removed, arrival / departure / passing times '
-             'changed, added or removed, other call details (platform, line, path, activities) and heading '
-             'details.'),
-            ('• Passenger times only (tickbox; command line --passenger-only): passing times and calls without'
-             ' a public time (timing points, working-only stops) are left out, for prints where one side does '
-             "not show the intermediate timing points. The report's Notes say so."),
+             ' departure or passing), platform, line and allowances. VPT against VPT compares all of that.'
+             ' Against a print, which lays out lines, dwells and allowances in its own way and has public times'
+             ' and activities that a VPT does not, only the calls, working times, platforms, days run, train ID'
+             ' and dates are compared (the report says so). Passenger times only against a print leaves out the'
+             ' stops that only the VPT has. The XML is still used wherever unit diagrams are needed (stats packs,'
+             ' unit reports, berthing charts, station books) and for the Section 4 check, which needs the'
+             ' remarks, RAR and MAINT diagrams that are in the XML only.'),
+            ('• Choose one or more files for each side (hold Ctrl in the file window). Each train is found by its'
+             ' heading line (headcode with a UID, or the word Train / Headcode); a heading repeated on the next'
+             ' page continues the same train. Page numbers, print dates and repeated column headings are ignored.'),
+            ('• Attune Single Train Report prints are read column by column (working, passing and public times,'
+             ' dwell, activity, platform, line, allowances and every heading field such as Days Pattern or Timing'
+             ' Load), so a change is named exactly, e.g. Public departure time changed or Platform changed. Other'
+             ' print layouts are read from their text.'),
+            ('• Trains are paired by headcode, UID and days (then train ID and days, headcode, days and first'
+             ' time), and compared location by location, so an added or removed call is reported once instead of'
+             ' shifting every line. Reported: trains added / removed, arrival / departure / passing times'
+             ' changed, added or removed, other call details (platform, line, path, activities) and heading'
+             ' details.'),
+            ('• Passenger times only (tickbox; command line --passenger-only): passing times and calls without a'
+             ' public time (timing points, working-only stops) are left out, for prints where one side does not'
+             " show the intermediate timing points. The report's Notes say so."),
             ("• Side by side, like the timetable comparison: in the Live View and on the report's Side by Side"
-             " sheet, each train is laid out a row per location and time (Arr / Dep / Pass) with both prints' "
-             "times next to each other, then the print's own details for that call: public times, platform, "
-             'line, activity codes, dwell and allowances (a value that differs shows as old → new). The '
-             "train's days run, train ID, UID, dates, class, power type, timing load and other heading details"
-             " are at the top. The report's sheet lists every train that changed, was added or was removed."),
-            ('• Speed: Attune Single Train Report PDFs are read with PDFium, about ten times quicker than '
-             'before (thousands of trains in well under a minute), with big files spread over several CPU '
-             'cores. PDFium places every value by its position on the page, so narrow columns such as the '
-             'allowances are read exactly; other PDFs are read as before. Scanned (image-only) PDFs cannot be '
-             'read - save the print from the planning system as PDF or Word.'),
+             " sheet, each train is laid out a row per location and time (Arr / Dep / Pass) with both prints'"
+             " times next to each other, then the print's own details for that call: public times, platform,"
+             " line, activity codes, dwell and allowances (a value that differs shows as old → new). The train's"
+             ' days run, train ID, UID, dates, class, power type, timing load and other heading details are at'
+             " the top. The report's sheet lists every train that changed, was added or was removed."),
+            ('• Speed: Attune Single Train Report PDFs are read with PDFium, about ten times quicker than before'
+             ' (thousands of trains in well under a minute), with big files spread over several CPU cores. PDFium'
+             ' places every value by its position on the page, so narrow columns such as the allowances are read'
+             ' exactly; other PDFs are read as before. Scanned (image-only) PDFs cannot be read: save the print'
+             ' from the planning system as PDF or Word.'),
         ]),
         ('Compare two Attune train lists', [
-            ("• The heading row is found automatically (extra title rows and column order don't matter). "
-             'Trains are paired by UID, days, STP and start date when there is a UID column, otherwise by '
-             'headcode, days and origin departure time. Without a UID, a retimed train is still paired (and '
-             'its new time reported as a change) when it is the only train left on each side with its '
-             'headcode, days and origin; where two or more are left, they are listed as added and removed '
-             'rather than guessed. An LTP row and its STP twin with the same key keep to their own stage.'),
-            ('• Every column present in both lists is compared; times compare as HHMM (05:10, 0510 and an '
-             'Excel time are equal) and numbers as numbers. Output: Summary, Changes by Train, Trains Added, '
-             'Trains Removed and What Was Compared (which columns were compared and how trains were paired).'),
+            ('• The heading row is found automatically (extra title rows and column order do not matter). Trains'
+             ' are paired by UID, days, STP and start date when there is a UID column, otherwise by headcode,'
+             ' days and origin departure time. Without a UID, a retimed train is still paired (and its new time'
+             ' reported as a change) when it is the only train left on each side with its headcode, days and'
+             ' origin; where two or more are left, they are listed as added and removed rather than guessed. An'
+             ' LTP row and its STP twin with the same key keep to their own stage.'),
+            ('• Every column present in both lists is compared; times compare as HHMM (05:10, 0510 and an Excel'
+             ' time are equal) and numbers as numbers. Output: Summary, Changes by Train, Trains Added, Trains'
+             ' Removed and What Was Compared (which columns were compared and how trains were paired).'),
         ]),
         ('Compare two sets of Section 4 documents', [
-            ('• Choose the original and the updated Network Rail Section 4 PDFs (several on each side for '
-             'several routes). Each possession row is paired by section number, night and what is blocked (a '
-             'section often has several possessions for a night, one for each line blocked, so the number and '
-             'night alone repeat; a row whose blocked line was edited is still paired by its windows) and '
-             'compared: the section and its end locations, the periods and their dates, the possession windows'
-             ' (times and days), what is blocked, and the remarks.'),
-            ("• Notes are compared too: each route's NOTES and Timetable Construction Notes, and other text "
-             'outside the possession tables (such as the track patrolling plans), route by route and sentence '
-             'by sentence, so an edited note shows as changed rather than as one removed and one added. Notes '
-             'are read from the PDFs; a rule set saved in the app holds the possession rows only, so a '
-             'comparison from saved rule sets does not include notes (the report says so).'),
-            ('• Header details are not compared. The running header and footer (version, date, page numbers, '
-             'next issue date) are found by repetition and shown on What Was Compared for information, e.g. '
-             'Version 4.0; Date 10th July 2026, so you can see which issues were compared.'),
-            ('• Comparing two different issues (or years): the dates always move, so possession dates are not '
-             'compared, and dates in remarks and notes are ignored. Remarks and notes only count as changed '
-             'when their content changed: capital letters, punctuation, spacing, abbreviations (Jn / Junction)'
-             ' and spelling slips do not. Times, numbers, line names and any other word still do. The same '
-             'applies to the TPR comparison.'),
-            ('• Output: Summary, Changes (each changed item, what changed, original and updated), Added, '
-             'Removed and What Was Compared. The Book column, left of Where, says which region the item is '
-             'from (taken from the file name, e.g. 2027 EAS V4 S4 - EC.pdf is EC). Tick Also save the PDFs '
-             'with the changes highlighted to save a copy of the updated PDFs (changes yellow, additions '
-             'green) and of the original PDFs (removals red), each highlight with a note saying what changed. '
-             'Command line: timetable --s4 OLD.pdf [...] --vs-s4 NEW.pdf [...] [--highlight-pdfs].'),
+            ('• Choose the original and the updated Network Rail Section 4 PDFs (several on each side for several'
+             ' routes). Each possession row is paired by section number, night and what is blocked (a section'
+             ' often has several possessions for a night, one for each line blocked, so the number and night'
+             ' alone repeat; a row whose blocked line was edited is still paired by its windows) and compared:'
+             ' the section and its end locations, the periods and their dates, the possession windows (times and'
+             ' days), what is blocked, and the remarks.'),
+            ("• Notes are compared too: each route's NOTES and Timetable Construction Notes, and other text"
+             ' outside the possession tables (such as the track patrolling plans), route by route and sentence by'
+             ' sentence, so an edited note shows as changed rather than as one removed and one added. Notes are'
+             ' read from the PDFs; a rule set saved in the app holds the possession rows only, so a comparison'
+             ' from saved rule sets does not include notes (the report says so).'),
+            ('• Header details are not compared. The running header and footer (version, date, page numbers, next'
+             ' issue date) are found by repetition and shown on What Was Compared for information, e.g. Version'
+             ' 4.0; Date 10th July 2026, so you can see which issues were compared.'),
+            ('• Comparing two different issues (or years): the dates always move, so possession dates are not'
+             ' compared, and dates in remarks and notes are ignored. Remarks and notes only count as changed when'
+             ' their content changed: capital letters, punctuation, spacing, abbreviations (Jn / Junction) and'
+             ' spelling slips do not. Times, numbers, line names and any other word still do. The same applies to'
+             ' the TPR comparison.'),
+            ('• Output: Summary, Changes (each changed item, what changed, original and updated), Added, Removed'
+             ' and What Was Compared. The Book column, left of Where, says which region the item is from (taken'
+             ' from the file name, e.g. 2027 EAS V4 S4 - EC.pdf is EC). Tick Also save the PDFs with the changes'
+             ' highlighted to save a copy of the updated PDFs (changes yellow, additions green) and of the'
+             ' original PDFs (removals red), each highlight with a note saying what changed. Command line:'
+             ' timetable --s4 OLD.pdf [...] --vs-s4 NEW.pdf [...] [--highlight-pdfs].'),
         ]),
         ('Compare two sets of Timetable Planning Rules', [
-            ('• Choose the original and the updated TPR PDFs (route TPRs, e.g. TPR 2027 V4 EM.pdf). Every '
-             'table is read from its drawn grid (line-of-route tables, headways, junction margins and station '
-             'planning rules, standages...) - a table carried on to the next page stays one table - and every '
-             'paragraph and note between them.'),
-            ("• Left out, and listed on What Was Compared: Network Rail's covering commentary (the summary of "
-             'changes at the front, before the rules start), the contents pages, the running header and footer'
-             ' (found by repetition on every page, whatever the page size; the version and date are shown for '
-             'information), and any wording the issue deleted (green and struck through), so each document is '
-             'compared as its final text. The thin change bars in the margin are not table lines.'),
-            ('• Sections are read from the numbered headings (e.g. 5 Running Times, Margins and Allowances > '
-             '5.3 Junction Margins and Station Planning Rules), and a line-of-route title such as LN3340 '
-             'ALREWAS (INCLUSIVE) TO WICHNOR JN names its table. Tables are paired by section and title '
-             '(section numbers left out, so a renumbered section still pairs). Rows are paired by lining the '
-             'two versions of a table up, not by their first column (which repeats a lot - platforms, '
-             'movements - in the real tables): an inserted, deleted or edited row never shifts the others, and'
-             ' a row whose first cell is edited a little is still paired. Each cell is compared under its '
-             'column heading; paragraphs are compared section by section, sentence by sentence.'),
-            ('• Tested on the six 2027 V4 route TPRs (AR, EM, KT, LNE, SX, WX) and five Section 4 PDFs: each '
-             'compared with itself shows no differences, and known edits (a changed cell, an inserted row, a '
-             'deleted row, an edited note) are each reported exactly once. The 399-page LNE TPR compares in '
-             'under 10 seconds.'),
-            ('• Output as for Section 4 (including the Book column and the highlighted PDFs). Command line: '
-             'timetable --tpr OLD.pdf [...] --vs-tpr NEW.pdf [...] [--highlight-pdfs].'),
+            ('• Choose the original and the updated TPR PDFs (route TPRs, e.g. TPR 2027 V4 EM.pdf). Every table'
+             ' is read from its drawn grid (line-of-route tables, headways, junction margins and station planning'
+             ' rules, standages...), with a table carried on to the next page kept as one table, and every'
+             ' paragraph and note between them.'),
+            ("• Left out, and listed on What Was Compared: Network Rail's covering commentary (the summary of"
+             ' changes at the front, before the rules start), the contents pages, the running header and footer'
+             ' (found by repetition on every page, whatever the page size; the version and date are shown for'
+             ' information), and any wording the issue deleted (green and struck through), so each document is'
+             ' compared as its final text. The thin change bars in the margin are not table lines.'),
+            ('• Sections are read from the numbered headings (e.g. 5 Running Times, Margins and Allowances > 5.3'
+             ' Junction Margins and Station Planning Rules), and a line-of-route title such as LN3340 ALREWAS'
+             ' (INCLUSIVE) TO WICHNOR JN names its table. Tables are paired by section and title (section numbers'
+             ' left out, so a renumbered section still pairs). Rows are paired by lining the two versions of a'
+             ' table up, not by their first column (which repeats a lot in the real tables: platforms,'
+             ' movements): an inserted, deleted or edited row never shifts the others, and a row whose first cell'
+             ' is edited a little is still paired. Each cell is compared under its column heading; paragraphs are'
+             ' compared section by section, sentence by sentence.'),
+            ('• Tested on the six 2027 V4 route TPRs (AR, EM, KT, LNE, SX, WX) and five Section 4 PDFs: each'
+             ' compared with itself shows no differences, and known edits (a changed cell, an inserted row, a'
+             ' deleted row, an edited note) are each reported exactly once. The 399-page LNE TPR compares in'
+             ' under 10 seconds.'),
+            ('• Output as for Section 4 (including the Book column and the highlighted PDFs). Command line:'
+             ' timetable --tpr OLD.pdf [...] --vs-tpr NEW.pdf [...] [--highlight-pdfs].'),
         ]),
         ('Check an Attune XML against the Timetable Planning Rules', [
-            ('• Inputs: the Attune XML of the timetable, and the route TPR PDFs for the routes it runs on (e.g. '
-             'TPR 2027 V4 SX.pdf). The headway tables (section 5.2) are read: each section with its Down and Up '
-             'headway, following a non-stopping or a stopping train. Where a table gives a headway by line (Slow, '
-             'Fast), in one cell or on rows of their own, the smaller is used; headways given in words (single '
-             'line, one train working) are not checked, and where only one direction is given in words the other '
-             'is still checked.'),
-            ('• Each pair of trains running the same way through a section, the second after the first, is '
-             'checked at both ends, a pair either side of midnight included: closer than the headway is listed, '
-             'with the rule, its page and the days it happens. The stopping headway applies when the first train '
-             'stops between the ends of the section or at its far end. Where the LTP and STP versions of a train both '
-             'run on a day, only the STP one is checked. Trains on different platforms, or that BPLAN puts on '
-             'different lines, are not a following pair.'),
-            ("• Each train's time between two timing points is checked against Network Rail's sectional running "
-             'time for its unit type (BPLAN, built in): a leg timed faster is listed to check, as BPLAN can be '
-             'older than the timetable.'),
-            ('• Junction margins, dwells and turnrounds are not checked yet. Headways whose places are not in the '
-             'XML, and table rows that could not be read, are listed on Not checked. Output: Excel, PDF or Word. '
-             'Live View can show it train by train, and Maps > Check the trains against the Timetable Planning '
-             'Rules... marks the places on the network. Command line: timetable --tpr-check PLAN.xml '
-             '--tpr-pdf TPR.pdf [...].'),
+            ('• Inputs: the Attune XML of the timetable, and the route TPR PDFs for the routes it runs on (e.g.'
+             ' TPR 2027 V4 SX.pdf). The headway tables (section 5.2) are read: each section with its Down and Up'
+             ' headway, following a non-stopping or a stopping train. Where a table gives a headway by line'
+             ' (Slow, Fast), in one cell or on rows of their own, the smaller is used; headways given in words'
+             ' (single line, one train working) are not checked, and where only one direction is given in words'
+             ' the other is still checked.'),
+            ('• Each pair of trains running the same way through a section, the second after the first, is'
+             ' checked at both ends, a pair either side of midnight included: closer than the headway is listed,'
+             ' with the rule, its page and the days it happens. The stopping headway applies when the first train'
+             ' stops between the ends of the section or at its far end. Where the LTP and STP versions of a train'
+             ' both run on a day, only the STP one is checked. Trains on different platforms, or that BPLAN puts'
+             ' on different lines, are not a following pair.'),
+            ("• Each train's time between two timing points is checked against Network Rail's sectional running"
+             ' time for its unit type (BPLAN, built in): a leg timed faster is listed to check, as BPLAN can be'
+             ' older than the timetable.'),
+            ('• Junction margins, dwells and turnrounds are not checked yet. Headways whose places are not in the'
+             ' XML, and table rows that could not be read, are listed on Not checked. Output: Excel, PDF or Word.'
+             ' Live View can show it train by train, and Maps > Check the trains against the Timetable Planning'
+             ' Rules... marks the places on the network. Command line: timetable --tpr-check PLAN.xml --tpr-pdf'
+             ' TPR.pdf [...].'),
         ]),
         ('Check an Attune XML against Section 4 possessions', [
-            ("• Inputs: the Attune XML of the timetable, and Network Rail's Engineering Access Statement "
-             'Section 4 (Standard Possession Opportunities) PDFs for the routes it runs on (e.g. 2027 EAS V4 '
-             'S4 - KS, - EC, - EMR). Add several with Add... beside Section 4 PDFs, or drop them with the XML on '
-             'the Input card. Or leave the Section 4 PDFs box blank to check the rule set in use (the note under '
-             'the boxes names it): the app has the 2027 EAS v4 Section 4 rules for Kent & Sussex, Anglia, East '
-             'Coast, East Midlands and Wessex built in (13/12/2026 to 11/12/2027), so nothing needs adding. When '
-             'Network Rail publishes newer Section 4 PDFs, add them once as a rule set in Settings > Rules (Add '
-             'Section 4 rule set...); that set is then used instead (pick the built-in set there and press Use '
-             'this set to go back to it). While the PDFs are read, each file is named beside a moving bar; Stop '
-             "ends it after that file and adds nothing. The latest rules are on Network Rail's operational rules "
-             'page, linked from the same Settings page.'),
-            ("• The PDFs' tables are read from their drawn cells: each section (e.g. Shepherds Lane Jn and "
-             "Herne Hill 110.3), each night (WEEK END, SUN/MON, MID WEEK), each period's windows (e.g. 0140 "
-             'T-F to 0350 T-F is 01:40-03:50 on Tuesday to Friday mornings) and what is blocked.'),
-            ('• A train clashes when it calls at or passes both ends of a section at a time inside a window, '
-             "on a day and in a period the possession applies to (only periods the XML's dates cover). Places "
-             "are matched to the XML by name (Network Rail's and Attune's spellings, e.g. Victoria Eastern / "
-             'London Victoria); sections whose places are not in the XML are listed under Places Not Checked.'),
-            ('• Remarks are checked for each train. The REMARKS column can except some trains or limit the '
-             'possession, so it is applied to each clash:'),
+            ("• Inputs: the Attune XML of the timetable, and Network Rail's Engineering Access Statement Section"
+             ' 4 (Standard Possession Opportunities) PDFs for the routes it runs on (e.g. 2027 EAS V4 S4 - KS, -'
+             ' EC, - EMR). Add several with Add... beside Section 4 PDFs, or drop them with the XML on the Input'
+             ' card. Or leave the Section 4 PDFs box blank to check the rule set in use (the note under the boxes'
+             ' names it): the app has the 2027 EAS v4 Section 4 rules for Kent & Sussex, Anglia, East Coast, East'
+             ' Midlands and Wessex built in (13/12/2026 to 11/12/2027), so nothing needs adding. When Network'
+             ' Rail publishes newer Section 4 PDFs, add them once as a rule set in Settings > Rules (Add Section'
+             ' 4 rule set...); that set is then used instead (pick the built-in set there and press Use this set'
+             ' to go back to it). While the PDFs are read, each file is named beside a moving bar; Stop ends it'
+             " after that file and adds nothing. The latest rules are on Network Rail's operational rules page,"
+             ' linked from the same Settings page.'),
+            ("• The PDFs' tables are read from their drawn cells: each section (e.g. Shepherds Lane Jn and Herne"
+             " Hill 110.3), each night (WEEK END, SUN/MON, MID WEEK), each period's windows (e.g. 0140 T-F to"
+             ' 0350 T-F is 01:40-03:50 on Tuesday to Friday mornings) and what is blocked.'),
+            ('• A train clashes when it calls at or passes both ends of a section at a time inside a window, on a'
+             " day and in a period the possession applies to (only periods the XML's dates cover). Places are"
+             " matched to the XML by name (Network Rail's and Attune's spellings, e.g. Victoria Eastern / London"
+             ' Victoria); sections whose places are not in the XML are listed under Places Not Checked.'),
+            ('• Remarks are checked for each train. The REMARKS column can except some trains or limit the'
+             ' possession, so it is applied to each clash:'),
             ('• excepted train types (e.g. Except ECS, Not applicable to passenger trains, Freight only), from'
              " the train's class (1, 2, 9 passenger; 0, 3, 5 empty; 4, 6, 7, 8 freight);"),
-            ('• named trains (1A23 excepted, Possession to be given up for the passage of 1A09, 6D10 to be '
-             'permitted to pass, after passage of 5E10);'),
-            ("• depot access (Access to Selhurst Depot via Norwood Jn): the train's routing and destination "
-             'are checked - it must run to or from that depot and pass the route named;'),
-            ('• dates and weeks (Not 24/12, Only 01/06 to 30/06, Weeks 12-20), lines left open (Fast lines '
-             'open, Trains to be timed over the Slow lines), routes to be kept and other possessions (Not when'
-             ' ... is taken).'),
-            ('A clash the remarks lift goes on the Exempt sheet with the reason; a remark that needs checking '
-             'by hand (weeks, another possession, wording the app does not recognise) keeps the clash, shaded,'
-             ' and says what to check (Remarks for this train).'),
-            ("• Trains not checked (listed on Trains Not Checked): trains that run as required (the XML's "
-             'runs-as-required marking) unless they are passenger trains, and every train worked by a MAINT '
-             'diagram.'),
-            ('• VPTs (optional): running lines and other operators. Add a VPT of the same timetable (GTR VPT) '
-             'and a clash where only some lines are blocked is settled by the line each train runs on through '
-             'the section, which the XML does not have. Each XML train is matched to its VPT train by train '
-             "ID, day and the time at the section's first end. A train on a blocked line stands as an Every "
-             'line blocked clash; a train on a line that is not blocked (e.g. the Slow line when only the Fast'
-             ' lines are blocked, or the Up line when only the Down is) goes to Exempt with the reason; where '
-             'the line is not known the clash stays Some lines: check the line used. The line is shown in the '
-             'Line used (VPT) column. A line code gives its direction from the first letter (D Down, U Up) and'
-             ' its kind from the last letters: F Fast, S Slow, M / ML Main, R Relief, L Local, Q Quarry (e.g. '
-             'SL, FL, DBF, UBS, UML, QL); anything else is unknown. Other operators add their trains to the '
-             'check (all are checked: a VPT does not say RAR or MAINT) with an Operator column: a VPT is '
-             'preferred, and an Attune Single Train Report (F3) print (PDF or Word) also works - its Line '
-             'column gives the running lines and each train keeps the operator the print names. Command line: '
-             '--vpt OURS.vpt, --other-vpt A.vpt [B.pdf ...] (or --other). Drop .vpt files on the Section 4 '
-             "check: the first goes to GTR VPT (optional), the rest to Other operators (optional)."),
-            ('• Command line: the section4 subcommand runs the same check (with no --pdf, the Section 4 rule '
-             'set in use):'),
-            (' TrainPlanningTools.exe section4 --xml "DEC26 LTP.xml" --pdf "2027 EAS V4 S4 - KS.pdf" "2027 EAS'
-             ' V4 S4 - EC.pdf" --vpt "DEC26 LTP.vpt" --other-vpt "XC DEC26.vpt" --out "C:\\Planning\\Checks" '
-             '--name "S4 check DEC26" --format xlsx '),
-            ('This saves S4 check DEC26.xlsx in that folder and prints a summary (trains in a possession '
-             'window, clashes, how many the remarks lifted, trains not checked). --format takes xlsx '
-             '(default), pdf or docx; --out must be a folder on this PC (default Downloads); --name defaults '
-             'to a name taken from the XML. Missing files, a --pdf that is not a PDF and a --vpt / --other-vpt'
-             ' that is not an Attune VPT are reported straight away (exit code 2) before any file is read, by '
-             'both forms of the check; a file that cannot be read stops the run with ERROR: (exit code 1). The'
-             ' older form timetable --s4-check PLAN.xml [--s4 SECTION4.pdf ...] [--vpt OURS.vpt] [--other-vpt '
-             'OTHER.vpt ...] still works.'),
-            ('• Without a VPT, the XML has no running lines, so each clash says Every line blocked or Some '
-             'lines: check the line used. Where only the Down (or Up) line is blocked, a train is taken as '
-             'Down when it reaches the first-named place first, and trains the other way are left out. Midweek'
-             ' possessions available only some weeks show it (e.g. 8 weeks a year).'),
+            ('• named trains (1A23 excepted, Possession to be given up for the passage of 1A09, 6D10 to be'
+             ' permitted to pass, after passage of 5E10);'),
+            ("• depot access (Access to Selhurst Depot via Norwood Jn): the train's routing and destination are"
+             ' checked: it must run to or from that depot and pass the route named;'),
+            ('• dates and weeks (Not 24/12, Only 01/06 to 30/06, Weeks 12-20), lines left open (Fast lines open,'
+             ' Trains to be timed over the Slow lines), routes to be kept and other possessions (Not when ... is'
+             ' taken).'),
+            ('A clash the remarks lift goes on the Exempt sheet with the reason; a remark that needs checking by'
+             ' hand (weeks, another possession, wording the app does not recognise) keeps the clash, shaded, and'
+             ' says what to check (Remarks for this train).'),
+            ("• Trains not checked (listed on Trains Not Checked): trains that run as required (the XML's"
+             ' runs-as-required marking) unless they are passenger trains, and every train worked by a MAINT'
+             ' diagram.'),
+            ('• GTR VPT (optional): add a VPT of the same plan and a clash where only some lines are blocked is'
+             ' settled by the line each train runs on through the section, which the XML does not have. Each XML'
+             " train is matched to its VPT train by train ID, day and the time at the section's first end. A"
+             ' train on a blocked line stands as an Every line blocked clash; a train on a line that is not'
+             ' blocked (e.g. the Slow line when only the Fast lines are blocked, or the Up line when only the'
+             ' Down is) goes to Exempt with the reason; where the line is not known the clash stays Some lines:'
+             ' check the line used. The line is shown in the Line used (VPT) column. A line code gives its'
+             ' direction from the first letter (D Down, U Up) and its kind from the last letters: F Fast, S Slow,'
+             ' M / ML Main, R Relief, L Local, Q Quarry (e.g. SL, FL, DBF, UBS, UML, QL); anything else is'
+             ' unknown.'),
+            ('• Other operators (optional): their trains are added to the check (all are checked: a VPT does not'
+             ' say RAR or MAINT), with an Operator column: a VPT is preferred, and an Attune Single Train Report'
+             ' (F3) print (PDF or Word) also works: its Line column gives the running lines and each train keeps'
+             ' the operator the print names. Command line: --vpt OURS.vpt, --other-vpt A.vpt [B.pdf ...] (or'
+             ' --other). Drop .vpt files on the Section 4 check: the first goes to GTR VPT (optional), the rest'
+             ' to Other operators (optional).'),
+            ('• Command line: the section4 subcommand runs the same check (with no --pdf, the Section 4 rule set'
+             ' in use):'),
+            (' TrainPlanningTools-cli section4 --xml "DEC26 LTP.xml" --pdf "2027 EAS V4 S4 - KS.pdf" "2027 EAS V4'
+             ' S4 - EC.pdf" --vpt "DEC26 LTP.vpt" --other-vpt "XC DEC26.vpt" --out "C:\\Planning\\Checks" --name'
+             ' "S4 check DEC26" --format xlsx '),
+            ('This saves S4 check DEC26.xlsx in that folder and prints a summary (trains in a possession window,'
+             ' clashes, how many the remarks lifted, trains not checked). --format takes xlsx (default), pdf or'
+             ' docx; --out must be a folder on this PC (default Downloads); --name defaults to a name taken from'
+             ' the XML. Missing files, a --pdf that is not a PDF and a --vpt / --other-vpt that is not an Attune'
+             ' VPT are reported straight away (exit code 2) before any file is read, by both forms of the check;'
+             ' a file that cannot be read stops the run with ERROR: (exit code 1). The older form timetable'
+             ' --s4-check PLAN.xml [--s4 SECTION4.pdf ...] [--vpt OURS.vpt] [--other-vpt OTHER.vpt ...] still'
+             ' works.'),
+            ('• Without a VPT, the XML has no running lines, so each clash says Every line blocked or Some lines:'
+             ' check the line used. Where only the Down (or Up) line is blocked, a train is taken as Down when it'
+             ' reaches the first-named place first, and trains the other way are left out. Midweek possessions'
+             ' available only some weeks show it (e.g. 8 weeks a year).'),
         ]),
         ('Check associations and RSIDs against the tracker', [
-            ('• What it checks: the en-route passenger attaches and detaches TPS keeps as associations (JJ / '
-             'VV) - one train joining another that carries on, or one half leaving a train that runs on (as at'
-             ' Haywards Heath, Horsham, Purley or Redhill). Left out: two trains that end or start together, '
-             'empty stock, and return workings - a portion that leaves back along the line the joined train came'
-             ' in on, or came in along the line it leaves on (the stock turning back, as at Eastbourne; the '
-             'first two timing points either side are compared). Task: Associations > Check associations and '
-             'RSIDs against the tracker.'),
-            ("• Inputs: the associations tracker (the base: its SX, SO and Sun tabs and the SN RSID Plan, or "
-             "the last run's output), and the new timetable's Attune XML (with its unit diagrams) and VPT "
-             'export of the same plan. A VPT of another timetable is refused.'),
-            ("• How joins and splits are found: from the XML's LTP unit diagrams (a unit ending one passenger "
-             'train and next working one that runs through that station is an attach; a unit leaving a train '
-             'that runs on and starting a new one there is a detach). The ATTTT / DETTT marks on the diagrams '
-             'are a cross-check: a join with no mark, or a mark with no join, is listed on Cross-check.'),
+            ('• What it checks: the en-route passenger attaches and detaches TPS keeps as associations (JJ / VV):'
+             ' one train joining another that carries on, or one half leaving a train that runs on (as at'
+             ' Haywards Heath, Horsham, Purley or Redhill). Left out: two trains that end or start together,'
+             ' empty stock, and return workings (a portion that leaves back along the line the joined train came'
+             ' in on, or came in along the line it leaves on (the stock turning back, as at Eastbourne; the first'
+             ' two timing points either side are compared)). Task: Associations > Check associations and RSIDs'
+             ' against the tracker.'),
+            ('• Inputs: the associations tracker (the base: its SX, SO and Sun tabs and the SN RSID Plan, or the'
+             " last run's output), and the new timetable's Attune XML (with its unit diagrams) and VPT export of"
+             ' the same plan. A VPT of another timetable is refused.'),
+            ("• How joins and splits are found: from the XML's LTP unit diagrams (a unit ending one passenger"
+             ' train and next working one that runs through that station is an attach; a unit leaving a train'
+             ' that runs on and starting a new one there is a detach). The ATTTT / DETTT marks on the diagrams'
+             ' are a cross-check: a join with no mark, or a mark with no join, is listed on Cross-check.'),
             ('• Changes (what to do in TPS): New (create), Removed (delete), Changed (the same trains with the'
-             ' through train and portion swapped, attach now detach, another station, a new partner, other '
-             'days or a date indicator changed by a retiming across midnight: amend), Renumbered (the same '
-             'association with new headcodes), Back (greyed out, or on the Removed tab, but in the timetable again) and'
-             ' Timing (the trains retimed: information only). Unit diagrams, unit types and the order of the '
-             'units are not compared.'),
-            ('• RSIDs (VPT field 35, the portion in field 44): each train in an attach or detach must have an '
-             'RSID, the through train portion 1 and the joining or leaving train portion 2, both trains the '
-             'same RSID, numbered by the SN RSID Plan (first digit 1 / 2 SX up / down, 3 / 4 SO, 5 / 6 '
-             "Sunday; second digit the station's). Also listed: the tracker's digits differing from the VPT "
-             "(column A), two trains with one RSID and portion on a day (not an association's own two trains, "
-             'whose wrong portions are listed instead), and RSIDs left on trains with no '
-             'attach or detach.'),
-            ("• Short dwells (splits): TPS needs the portion's starting dwell to reach back to the through "
-             "train's departure; Attune and TPS give one minute. A split that needs more is listed with the "
-             'dwell to set.'),
-            ("• Output: the tracker again, in its own layout, with this timetable's rows (new ones green, "
-             'changed ones amber) and a Check (this run) '
-             "column, plus hidden columns (R on, grouped) holding what the next run needs; the lists Changes, "
-             'RSID issues, Short dwells, Cross-check and Tracker issues are at the front.'),
-            ('• Removed associations: listed on Changes (Delete in TPS) and moved at once, greyed, to the end of '
-             'the Removed tab (all three days on one tab), which keeps every association removed since the '
-             'first base. Rows greyed on a hand-made tracker go there too. One stays there until it comes back '
-             'into a timetable: it is then listed as Back and returns to its day tab.'),
-            ("• New since the base: on a base the tool wrote, each note in the check column that the base's "
-             'did not have (a new short dwell, RSID issue, change or retiming) is bold dark red, its cell '
-             'filled pale yellow, and the RSID issues, Short dwells, Cross-check and Tracker issues lists have a '
-             'New since the base column marking their new rows (a short dwell whose times moved but needs the '
-             "same dwell is not new). A hand-made tracker has no notes to compare, so its run marks none. A train "
-             'whose start '
-             "time differs from the base's has the new time in the Time column, bold on blue, and Time was ... "
-             'in the check column. That workbook is the base for the next timetable; any earlier output (or '
-             'the original tracker) can be the base instead, to compare with an older timetable. Trains '
-             'starting in the small hours are filed as the tracker does (Tuesday to Saturday mornings under SX, '
-             'the night before).'),
-            ('• Live View has the same check (Check associations and RSIDs against the tracker, under Timing '
-             'Tools in its Task list). Command line:'),
-            (' TrainPlanningTools.exe associations --base "May 26 Associations and RSIDs.xlsx" --xml "Dec 26 '
-             'SNGX XML.xml" --vpt "Dec 26 SNGX VPT.vpt" --out "C:\\Planning" --name "Dec 26 associations" '),
+             ' through train and portion swapped, attach now detach, another station, a new partner, other days'
+             ' or a date indicator changed by a retiming across midnight: amend), Renumbered (the same'
+             ' association with new headcodes), Back (greyed out, or on the Removed tab, but in the timetable'
+             ' again) and Timing (the trains retimed: information only). Unit diagrams, unit types and the order'
+             ' of the units are not compared.'),
+            ('• RSIDs (VPT field 35, the portion in field 44): each train in an attach or detach must have an'
+             ' RSID, the through train portion 1 and the joining or leaving train portion 2, both trains the same'
+             ' RSID, numbered by the SN RSID Plan (first digit 1 / 2 SX up / down, 3 / 4 SO, 5 / 6 Sunday; second'
+             " digit the station's). Also listed: the tracker's digits differing from the VPT (column A), two"
+             " trains with one RSID and portion on a day (not an association's own two trains, whose wrong"
+             ' portions are listed instead), and RSIDs left on trains with no attach or detach.'),
+            ("• Short dwells (splits): TPS needs the portion's starting dwell to reach back to the through"
+             " train's departure; Attune and TPS give one minute. A split that needs more is listed with the"
+             ' dwell to set.'),
+            ("• Output: the tracker again, in its own layout, with this timetable's rows (new ones green, changed"
+             ' ones amber) and a Check (this run) column, plus hidden columns (R on, grouped) holding what the'
+             ' next run needs; the lists Changes, RSID issues, Short dwells, Cross-check and Tracker issues are'
+             ' at the front.'),
+            ('• Removed associations: listed on Changes (Delete in TPS) and moved at once, greyed, to the end of'
+             ' the Removed tab (all three days on one tab), which keeps every association removed since the first'
+             ' base. Rows greyed on a hand-made tracker go there too. One stays there until it comes back into a'
+             ' timetable: it is then listed as Back and returns to its day tab.'),
+            ("• New since the base: on a base the tool wrote, each note in the check column that the base's did"
+             ' not have (a new short dwell, RSID issue, change or retiming) is bold dark red, its cell filled'
+             ' pale yellow, and the RSID issues, Short dwells, Cross-check and Tracker issues lists have a New'
+             ' since the base column marking their new rows (a short dwell whose times moved but needs the same'
+             ' dwell is not new). A hand-made tracker has no notes to compare, so its run marks none. A train'
+             " whose start time differs from the base's has the new time in the Time column, bold on blue, and"
+             ' Time was ... in the check column. That workbook is the base for the next timetable; any earlier'
+             ' output (or the original tracker) can be the base instead, to compare with an older timetable.'
+             ' Trains starting in the small hours are filed as the tracker does (Tuesday to Saturday mornings'
+             ' under SX, the night before).'),
+            ('• Live View has the same check (Check associations and RSIDs against the tracker, under Timing'
+             ' Tools in its Task list). Command line:'),
+            (' TrainPlanningTools-cli associations --base "May 26 Associations and RSIDs.xlsx" --xml "Dec 26 SNGX'
+             ' XML.xml" --vpt "Dec 26 SNGX VPT.vpt" --out "C:\\Planning" --name "Dec 26 associations" '),
         ]),
         ('Create a TOVR sheet from an Attune changes report', [
-            ("• What it does: turns Attune's changes report into a TOVR sheet laid out and worded the way the "
-             'planners write one, so the changes are quick to read. Task: Timetable changes > Create a TOVR '
-             'sheet from an Attune changes report.'),
-            ("• Inputs: the changes report, printed from Attune to PDF, and if you like the VPT export of the "
-             'same plan for more detail.'),
-            ('• Making the changes report in Attune: select the relevant trains, click Compare to previous '
-             'timetable by date, show the report and check its filter, then right-click, choose Print preview, '
-             'print it and save it as a PDF. That PDF is the file this task needs.'),
-            ('• Other information (optional): your own words, put in the Other information column of every row, '
-             "e.g. the bid's name (TOVR 5) or a reason (Signaller request). Left empty, the column is left blank "
-             'for you to fill in.'),
-            ('• Output: an Excel workbook with SX, Sat and Sun tabs, one row a train: TID, Days run, Time, From, '
-             'To, Alteration and Other information (blank for the reasons, which the report does not give, '
-             'unless you type your own words for it). Places are shortened as the planners write them '
-             '(Victoria, Lovers Walk, Hove Yd, E Grinstead).'),
-            ('• Wording: Victoria platform 13F, Hove Yd siding 5, Retimed from Pouparts Jn, UBS from Battersea '
-             'Pier Jn, Starts 4 minutes earlier, Now runs FSX, Extra stop at Berwick, Additional, Cancelled, '
-             'and Cancelled - replaced by 2S97BV / Replaces 2H97BV where a train added on the same route within '
-             'a quarter of an hour takes the place of one cancelled. Anything else Attune changes is copied in '
-             'plain words.'),
-            ('• Day splits: Attune shows a train split into two by its days as one Amended train (its days cut '
-             'down, e.g. SX to MO) and one Additional train with the same TID on the rest (MSX). The two become '
-             'one row under the days the train ran before: Day split: MO and MSX. MO Victoria platform 14. '
-             'Days no part runs any more are listed (No longer runs FO).'),
-            ('• With the VPT: a retime with no stop after it is worded by the arrival it moves (Retimed arrival '
-             'at Victoria), the two parts of a split are compared stop by stop (a platform or calls that '
-             'differ), and a train the report has but the VPT does not is listed in the log: the VPT may be '
-             'from another plan.'),
-            ("• Every train in the VPT has an entry: export the bid's trains from Attune as a VPT and the log "
-             'says, term by term, why its count of trains and the count of rows differ (a day split puts two of '
-             "the VPT's trains on one row, a cancelled train is on the sheet but not in the VPT, a merged row "
-             'holds several), and lists each train in the VPT that has no entry. A VPT of the whole plan is '
-             'noticed and not listed train by train.'),
-            ('• Add to tracker: choose an existing tracker (.xlsx) and the rows are added below the ones on each '
-             "day's tab, in the tracker's own columns and formatting. Nothing on it is changed, moved or removed, "
-             'and it is saved as a copy ([tracker name] - updated), so the tracker itself is not touched. A row '
-             'the tracker already has word for word is not added twice; a train it has with another change is '
-             'added and noted in the log.'),
-            ('• Merge trains with the same change at a standard interval into one row: trains with the same change, '
-             'days and route every 15, 20 or 30 minutes, hourly or two-hourly (three or more) become one row, its '
-             'TID and Time the first and last (1W15BS-1W41BS, 09.09-15.39) and its alteration the change, the '
-             'interval and every TID (Victoria platform 13F. Every 30 minutes, 14 trains: 1W15BS, 1W17BS...). '
-             'Command line:'),
-            (' TrainPlanningTools.exe tovr --report "ATTune Changes.pdf" --vpt "Dec 26 SNGX VPT.vpt" --tracker '
-             '"May 26 SNGX TOVR3 tracker.xlsx" --merge-hours --other "TOVR 5" --out '
-             '"C:\\Planning" --name "SNGX TOVR 5"'),
+            ("• What it does: turns Attune's changes report into a TOVR sheet laid out and worded the way the"
+             ' planners write one, so the changes are quick to read. Task: Timetable changes > Create a TOVR'
+             ' sheet from an Attune changes report.'),
+            ('• Inputs: the changes report, printed from Attune to PDF, and if you like the VPT export of the'
+             ' same plan for more detail.'),
+            ('• Making the changes report in Attune: select the relevant trains, click Compare to previous'
+             ' timetable by date, show the report and check its filter, then right-click, choose Print preview,'
+             ' print it and save it as a PDF. That PDF is the file this task needs.'),
+            ('• Other information (optional): your own words, put in the Other information column of every row,'
+             " e.g. the bid's name (TOVR 5) or a reason (Signaller request). Left empty, the column is left blank"
+             ' for you to fill in.'),
+            ('• Output: an Excel workbook with SX, Sat and Sun tabs, one row a train: TID, Days run, Time, From,'
+             ' To, Alteration and Other information (blank for the reasons, which the report does not give,'
+             ' unless you type your own words for it). Places are shortened as the planners write them (Victoria,'
+             ' Lovers Walk, Hove Yd, E Grinstead).'),
+            ('• Wording: Victoria platform 13F, Hove Yd siding 5, Retimed from Pouparts Jn, UBS from Battersea'
+             ' Pier Jn, Starts 4 minutes earlier, Now runs FSX, Extra stop at Berwick, Additional, Cancelled, and'
+             " Cancelled - replaced by 2S97BV / Replaces 2H97BV (the planners' own wording) where a train added"
+             ' on the same route within a quarter of an hour takes the place of one cancelled. Anything else'
+             ' Attune changes is copied in plain words.'),
+            ('• Day splits: Attune shows a train split into two by its days as one Amended train (its days cut'
+             ' down, e.g. SX to MO) and one Additional train with the same TID on the rest (MSX). The two become'
+             ' one row under the days the train ran before: Day split: MO and MSX. MO Victoria platform 14. Days'
+             ' no part runs any more are listed (No longer runs FO).'),
+            ('• With the VPT: a retime with no stop after it is worded by the arrival it moves (Retimed arrival'
+             ' at Victoria), the two parts of a split are compared stop by stop (a platform or calls that'
+             ' differ), and a train the report has but the VPT does not is listed in the log: the VPT may be from'
+             ' another plan.'),
+            ("• Every train in the VPT has an entry: export the bid's trains from Attune as a VPT and the log"
+             ' says, term by term, why its count of trains and the count of rows differ (a day split puts two of'
+             " the VPT's trains on one row, a cancelled train is on the sheet but not in the VPT, a merged row"
+             ' holds several), and lists each train in the VPT that has no entry. A VPT of the whole plan is'
+             ' noticed and not listed train by train.'),
+            ('• Add to tracker: choose an existing tracker (.xlsx) and the rows are added below the ones on each'
+             " day's tab, in the tracker's own columns and formatting. Nothing on it is changed, moved or"
+             ' removed, and it is saved as a copy ([tracker name] - updated), so the tracker itself is not'
+             ' touched. A row the tracker already has word for word is not added twice; a train it has with'
+             ' another change is added and noted in the log.'),
+            ('• Merge trains with the same change at a standard interval into one row: trains with the same'
+             ' change, days and route every 15, 20 or 30 minutes, hourly or two-hourly (three or more) become one'
+             ' row, its TID and Time the first and last (1W15BS-1W41BS, 09.09-15.39) and its alteration the'
+             ' change, the interval and every TID (Victoria platform 13F. Every 30 minutes, 14 trains: 1W15BS,'
+             ' 1W17BS...). Command line:'),
+            (' TrainPlanningTools-cli tovr --report "ATTune Changes.pdf" --vpt "Dec 26 SNGX VPT.vpt" --tracker'
+             ' "May 26 SNGX TOVR3 tracker.xlsx" --merge-hours --other "TOVR 5" --out "C:\\Planning" --name "SNGX'
+             ' TOVR 5"'),
         ]),
         ('Check which day-only trains and diagrams could be merged', [
-            ('• What it finds: trains and unit diagrams written separately for single days (or groups of days) '
-             'that have no difference that matters, so they could be merged into one in Attune: TO, WO and ThO '
-             'into TWThO. Task: Timetable changes > Check which day-only trains and diagrams could be merged.'),
-            ("• Choose the plan's Attune XML and, if you like, its VPT. The XML gives the diagrams, the units "
-             "working each train (its formation) and the trains' times, platforms and stops. The VPT adds every "
-             'other detail of the trains: lines, allowances, activities, timing load, power type and speed. '
-             "Without the VPT those are not compared; without the XML the formations are not."),
-            ('• A train can be merged when its versions share the TID and plan type, run on separate days and in '
-             'the same weeks, and have the same times, platforms, stops, details and formation. Attune\'s own '
-             'keys, edit stamps and the bid status are not compared.'),
-            ('• A diagram can be merged when its versions share the name, fleet and plan type, run on separate '
-             'days and work the same trains at the same times, with the same units coupled, activities and notes. '
-             'A note that differs only in its day code (BI20 04+29TO on the Monday, BI20 04+29WO on the Tuesday) '
-             'is merged too, its days put together (BI20 04+29TWO). Where the trains it works are separate '
-             'versions on each day, the sheet names them under Merge with its trains: merge those with it.'),
-            ('• The workbook: Trains and Diagrams list what could be merged, with the days now and the merged '
-             'days (SX for Monday to Friday, MSX, FSX, SuX, else the days themselves). Nearly the same lists the '
-             'pairs that differ in one thing only, and diagrams whose trains differ, with what differs, for you to '
-             'look at.'),
-            ('• Live View has the same check (Check which day-only trains and diagrams could be merged, under '
-             'Timing Tools in its Task list), with each train, diagram and nearly-the-same pair as an item. Command '
-             'line:'),
-            (' TrainPlanningTools.exe day-merge --xml "May 27 SNGX.xml" --vpt "May 27 SNGX.vpt" --out '
-             '"C:\\Planning"'),
+            ('• What it finds: trains and unit diagrams written separately for single days (or groups of days)'
+             ' that have no difference that matters, so they could be merged into one in Attune: TO, WO and ThO'
+             ' into TWThO. Task: Timetable changes > Check which day-only trains and diagrams could be merged.'),
+            ("• Choose the plan's Attune XML and, if you like, its VPT. The XML gives the diagrams, the units"
+             " working each train (its formation) and the trains' times, platforms and stops. The VPT adds every"
+             ' other detail of the trains: lines, allowances, activities, timing load, power type and speed.'
+             ' Without the VPT those are not compared; without the XML the formations are not.'),
+            ('• A train can be merged when its versions share the TID and plan type, run on separate days and in'
+             " the same weeks, and have the same times, platforms, stops, details and formation. Attune's own"
+             ' keys, edit stamps and the bid status are not compared.'),
+            ('• A diagram can be merged when its versions share the name, fleet and plan type, run on separate'
+             ' days and work the same trains at the same times, with the same units coupled, activities and'
+             ' notes. A note that differs only in its day code (BI20 04+29TO on the Monday, BI20 04+29WO on the'
+             ' Tuesday) is merged too, its days put together (BI20 04+29TWO). Where the trains it works are'
+             ' separate versions on each day, the sheet names them under Merge with its trains: merge those with'
+             ' it.'),
+            ('• The workbook: Trains and Diagrams list what could be merged, with the days now and the merged'
+             ' days (SX for Monday to Friday, MSX, FSX, SuX, else the days themselves). Nearly the same lists the'
+             ' pairs that differ in one thing only, and diagrams whose trains differ, with what differs, for you'
+             ' to look at.'),
+            ('• Live View has the same check (Check which day-only trains and diagrams could be merged, under'
+             ' Timing Tools in its Task list), with each train, diagram and nearly-the-same pair as an item.'
+             ' Command line:'),
+            (' TrainPlanningTools-cli day-merge --xml "May 27 SNGX.xml" --vpt "May 27 SNGX.vpt" --out'
+             ' "C:\\Planning"'),
         ]),
         ('Check running against the plan', [
-            ('• What it shows: how the trains between two stations really ran on past days against their booked '
-             'times, and where on the way they gained or lost time. That shows where the running times or dwells '
-             "in the plan are too tight (or too slack). The times come from Network Rail's Darwin records through "
-             'Historical Service Performance (HSP) on the Rail Data Marketplace. Task: Timetable checks > Check '
-             'running against the plan.'),
-            ("• Before the first run: sign up (free) at raildata.org.uk, subscribe to Historical Service "
-             "Performance, copy the Consumer key from its API access page and paste it into Settings > Live data > "
-             'HSP key, then Save. The key is kept protected for your Windows login and is sent only to the Rail '
-             'Data Marketplace. Forget the account removes it.'),
-            ('• Inputs: the two stations as three-letter CRS codes (e.g. BTN and VIC), the booked departures from '
-             'the first station to include (e.g. 0700 to 1000), the first and last dates (up to a year, before '
-             'today) and weekdays, Saturdays or Sundays. Operators narrows it to some operators, by their Darwin '
-             'codes (GTR is GX, SN and TL). HSP gives up on a question that takes it more than about a minute, so '
-             'it is asked for a week and an hour of departures at a time (less where that is still too much), '
-             'then for each day each train ran. A busy hour for a month takes a few minutes; a whole day of a '
-             'busy line for a week takes a quarter of an hour or more. Stop ends it.'),
-            ('• Running by Train: one row per booked train, with the days it ran, how many arrived at the second '
-             'station on time, up to 5 minutes late or more than 5 minutes late, the average and the most minutes '
-             'late, and how many have no arrival recorded (cancelled, or not recorded there).'),
-            ('• Time Lost Between Stations: each stretch between calling stations in line order, with its booked '
-             'and average actual running time, the average minutes lost (negative when trains gain), how many runs '
-             'lost 2 minutes or more and the most lost. Dwells does the same for the time stood at each station (a '
-             'train that arrives early is counted from its booked arrival, so waiting for its booked departure is '
-             "not time over), and Delay Reasons counts Darwin's late running and cancellation codes recorded at the "
-             'calls between the two stations, each with its reason in words (832 is a fault with the signalling '
-             'system).'),
-            ('• Notes lists what was asked, any runs (a train on one day) HSP gave no details for, and where the '
-             'data comes from. If HSP is lost part way (the network drops, say), the runs read by then are kept '
-             'and the rest count as no arrival recorded; Notes and the message after the run say how many. The '
-             'data may be shared, but not resold as it is. Command line:'),
-            (' TrainPlanningTools.exe running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 '
-             '--days weekday --operators GX,SN --out "C:\\Planning"'),
+            ('• What it shows: how the trains between two stations really ran on past days against their booked'
+             ' times, and where on the way they gained or lost time. That shows where the running times or dwells'
+             " in the plan are too tight (or too slack). The times come from Network Rail's Darwin records"
+             ' through Historical Service Performance (HSP) on the Rail Data Marketplace. Task: Timetable checks'
+             ' > Check running against the plan.'),
+            ('• Before the first run: sign up (free) at raildata.org.uk, subscribe to Historical Service'
+             ' Performance, copy the Consumer key from its API access page and paste it into Settings > Live data'
+             ' > HSP key, then Save. The key is kept protected for your Windows login and is sent only to the'
+             ' Rail Data Marketplace. Forget the account removes it.'),
+            ('• Inputs: the two stations as three-letter CRS codes (e.g. BTN and VIC), the booked departures from'
+             ' the first station to include (e.g. 0700 to 1000), the first and last dates (up to a year, before'
+             ' today) and weekdays, Saturdays or Sundays. Operators narrows it to some operators, by their Darwin'
+             ' codes (GTR is GX, SN and TL). HSP gives up on a question that takes it more than about a minute,'
+             ' so it is asked for a week and an hour of departures at a time (less where that is still too much),'
+             ' then for each day each train ran. A busy hour for a month takes a few minutes; a whole day of a'
+             ' busy line for a week takes a quarter of an hour or more. Stop ends it.'),
+            ('• Running by Train: one row per booked train, with the days it ran, how many arrived at the second'
+             ' station on time, up to 5 minutes late or more than 5 minutes late, the average and the most'
+             ' minutes late, and how many have no arrival recorded (cancelled, or not recorded there).'),
+            ('• Time Lost Between Stations: each stretch between calling stations in line order, with its booked'
+             ' and average actual running time, the average minutes lost (negative when trains gain), how many'
+             ' runs lost 2 minutes or more and the most lost. Dwells does the same for the time stood at each'
+             ' station (a train that arrives early is counted from its booked arrival, so waiting for its booked'
+             " departure is not time over), and Delay Reasons counts Darwin's late running and cancellation codes"
+             ' recorded at the calls between the two stations, each with its reason in words (832 is a fault with'
+             ' the signalling system).'),
+            ('• Notes lists what was asked, any runs (a train on one day) HSP gave no details for, and where the'
+             ' data comes from. If HSP is lost part way (the network drops, say), the runs read by then are kept'
+             ' and the rest count as no arrival recorded; Notes and the message after the run say how many. The'
+             ' data may be shared, but not resold as it is. Command line:'),
+            (' TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27'
+             ' --days weekday --operators GX,SN --out "C:\\Planning"'),
         ]),
     ]),
     ('Saved settings, notifications and help', [
         ('Saved settings, notifications and help', [
-            ("• Saved settings menu (Alt+A): Save Stock Tools settings as... (and the same for each tool) stores "
-             "the current tool's files and options under a name, e.g. DEC26 Brighton CWN or AM peak seats. Each "
-             'tool keeps its own list, with as many saved settings as you like. The settings saved for the tool '
-             'you are on are listed straight under it, and every other tool has a sub-menu of its own. Each saved '
-             'setting has Load, Load and run, Replace with the current settings, Rename... and Delete (the files '
-             'themselves are never touched); the settings of a tool whose page has not been opened yet can be '
-             'renamed or deleted, not loaded. If a file has been moved or deleted, the settings are loaded but '
-             'not run, and the missing files are listed. The track map has no saved settings of its own (the menu '
-             'says This tool has no saved settings there and lists every other tool\'s); it remembers its files '
-             'and choices by itself. Settings saved by earlier versions are kept.'),
-            ('• Stopping a run: press Stop beside the progress bar (or Esc) to stop a long run at its next '
-             'step. Files it had already finished are kept (the result says which); the one it was making is not '
-             'saved.'),
+            ('• Saved settings menu (Alt+A): Save Stock Tools settings as... (and the same for each tool) stores'
+             " the current tool's files and options under a name, e.g. DEC26 Brighton CWN or AM peak seats. Each"
+             ' tool keeps its own list, with as many saved settings as you like. The settings saved for the tool'
+             ' you are on are listed straight under it, and every other tool has a sub-menu of its own. Each'
+             ' saved setting has Load, Load and run, Replace with the current settings, Rename... and Delete (the'
+             ' files themselves are never touched); the settings of a tool whose page has not been opened yet can'
+             ' be renamed or deleted, not loaded. If a file has been moved or deleted, the settings are loaded'
+             ' but not run, and the missing files are listed. The track map has no saved settings of its own (the'
+             " menu says This tool has no saved settings there and lists every other tool's); it remembers its"
+             ' files and choices by itself. Settings saved by earlier versions are kept.'),
+            ('• Stopping a run: press Stop beside the progress bar (or Esc) to stop a long run at its next step.'
+             ' Files it had already finished are kept (the result says which); the one it was making is not saved.'),
             '• Help on every control: rest the mouse on any option, button or box for a short explanation.',
-            ('• Imported files: every file dropped on the app or chosen with a Browse button is also copied, in '
-             "the background, into Imported files in the settings folder (Settings > Open settings folder). "
-             'The app reads the original while it is there and the copy once it has been moved or deleted, so '
-             'remembered files and track maps keep working. From a dropped folder, only the kinds of file the '
-             'app reads are copied. A changed original replaces its own copy. A copy not used for 180 days is '
-             'removed, and the copies together are kept under 2 GB (the least recently used go first). Untick '
-             'Settings > General > Keep a copy of each file brought in to stop copying (copies already kept are '
-             'still used). Delete the folder, or any file in it, whenever you like.'),
-            ('• Help > Error log...: the log of unexpected errors, to send with a support request. It opens as'
-             ' a preview with file paths, your user and computer names (and any email address) and text quoted'
-             ' from your files hidden; untick any of these to show it. Only what the preview shows is copied '
-             '(Copy) or saved (Export..., as error log YYYY-MM-DD.txt on this PC, never over an existing '
-             'file). Clear log empties it. The log only ever holds error details, never the contents of your '
-             'XML, workbook or PDF files: a line long enough to be file contents is cut short when it is '
-             'written.'),
-            ('• Settings lists (Fleet data, Depots, Stabling locations, Corridors, Berthing locations, Track map '
-             'names): the search box above each table shows only the rows with that text in any column, with a '
-             'count. Click a column heading to sort what is shown (the file keeps its own order). Add row clears '
-             'the search so the new row shows, and Remove rows removes only rows that are shown.'),
-            ('• File boxes: click in an empty box (or press Down) to pick from the files used there before, or '
-             'type part of a name to narrow them. Browse... opens in the folder of the file shown, else of the last '
-             'one used. A path pasted with quotes round it (Copy as path in File Explorer) is taken as it is.'),
-            ("• File size limits: to stop a damaged or hostile file filling the PC's memory, the app refuses "
-             'files far larger than any real one: an Attune XML over 4 GB, a VPT over 1 GB, a Network Rail CIF'
-             ' over 2 GB, a PDF over 500 MB or 20,000 pages, an Office file over 1 GB, or one that unpacks to '
-             'over 2 GB (or 512 MB in one part) or holds over 50,000 parts. A password-protected Office file '
-             'is refused with a message saying so. XML with a document type declaration (<!DOCTYPE / <!ENTITY,'
-             ' never in Attune or Office files), in an Attune XML or in any part of an Excel or Word file, is '
-             'refused too, so it cannot expand or pull in other files. If a genuine file is ever refused, '
-             'raise its limit in Settings > File limits (sizes in MB; the usual ones first, then More limits); '
-             'Back to built-in undoes it. The limits '
-             'are kept in limits.json in the settings folder, which can also be edited by hand, e.g. '
-             '{"XML_MAX_BYTES": 8589934592}: the names are XML_MAX_BYTES, XML_PART_MAX_BYTES, VPT_MAX_BYTES, '
-             'CIF_MAX_BYTES, PDF_MAX_BYTES, PDF_MAX_PAGES, TRACKMAP_MAX_BYTES (a track map kept from a diagram'
-             ' PDF, unpacked), XLS_MAX_BYTES, CSV_MAX_BYTES, ZIP_PART_LIMIT, ZIP_TOTAL_LIMIT, ZIP_RATIO_LIMIT,'
-             ' ZIP_RATIO_FROM, ZIP_MAX_ENTRIES (parts in one Office file), OFFICE_MAX_BYTES (an Office file on'
-             ' disk), META_MAX_BYTES (the comparison data kept inside a comparison CWN), '
-             'SETTINGS_CSV_MAX_BYTES (fleet, depot, corridor and berth lists), PROGRESS_MAX_BYTES (Live View '
-             'progress files), BERTH_NOTES_MAX_BYTES and BERTH_NOTE_CHARS (berthing chart notes), '
-             'BERTH_SET_MAX_BYTES (berthing location sets), RULESET_MAX_BYTES (a saved Section 4 rule set, '
-             'unpacked), IMPORT_KEEP_MAX_BYTES (a file copied into Imported files), IMPORT_TOTAL_MAX_BYTES (every '
-             'copy in Imported files together) and UPDATE_MAX_BYTES '
-             '(an update download) (whole numbers; anything else is ignored).'),
+            ('• Imported files: every file dropped on the app or chosen with a Browse button is also copied, in'
+             ' the background, into Imported files in the settings folder (Settings > Open settings folder). The'
+             ' app reads the original while it is there and the copy once it has been moved or deleted, so'
+             ' remembered files and track maps keep working. From a dropped folder, only the kinds of file the'
+             ' app reads are copied. A changed original replaces its own copy. A copy not used for 180 days is'
+             ' removed, and the copies together are kept under 2 GB (the least recently used go first). Untick'
+             ' Settings > General > Keep a copy of each file brought in to stop copying (copies already kept are'
+             ' still used). Delete the folder, or any file in it, whenever you like.'),
+            ('• Help > Error log...: the log of unexpected errors, to send with a support request. It opens as a'
+             ' preview with file paths, your user and computer names (and any email address) and text quoted from'
+             ' your files hidden; untick any of these to show it. Only what the preview shows is copied (Copy) or'
+             ' saved (Export..., as error log YYYY-MM-DD.txt on this PC, never over an existing file). Clear log'
+             ' empties it. The log only ever holds error details, never the contents of your XML, workbook or PDF'
+             ' files: a line long enough to be file contents is cut short when it is written.'),
+            ('• Settings lists (Fleet data, Depots, Stabling locations, Corridors, Berthing locations, Track map'
+             ' names): the search box above each table shows only the rows with that text in any column, with a'
+             ' count. Click a column heading to sort what is shown (the file keeps its own order). Add row clears'
+             ' the search so the new row shows, and Remove rows removes only rows that are shown.'),
+            ('• File boxes: click in an empty box (or press Down) to pick from the files used there before, or'
+             ' type part of a name to narrow them. Browse... opens in the folder of the file shown, else of the'
+             ' last one used. A path pasted with quotes round it (Copy as path in File Explorer) is taken as it'
+             ' is.'),
+            ("• File size limits: to stop a damaged or hostile file filling the PC's memory, the app refuses"
+             ' files far larger than any real one: an Attune XML over 4 GB, a VPT over 1 GB, a Network Rail CIF'
+             ' over 2 GB, a PDF over 500 MB or 20,000 pages, an Office file over 1 GB, or one that unpacks to'
+             ' over 2 GB (or 512 MB in one part) or holds over 50,000 parts. A password-protected Office file is'
+             ' refused with a message saying so. XML with a document type declaration (<!DOCTYPE / <!ENTITY,'
+             ' never in Attune or Office files), in an Attune XML or in any part of an Excel or Word file, is'
+             ' refused too, so it cannot expand or pull in other files. If a genuine file is ever refused, raise'
+             ' its limit in Settings > File limits (sizes in MB; the usual ones first, then More limits); Back to'
+             ' built-in undoes it. The limits are kept in limits.json in the settings folder.'),
         ]),
         ('Appearance', [
-            ('• The tools: Stock Tools, Stats Pack, Timing Tools, Live View and Track map are listed down the left '
-             'of the window; click one to show it. Ctrl+1 to Ctrl+5 show them too, and Ctrl+Tab moves to the next. '
-             'The app opens on Stock Tools, or on the Track map if it was the tool shown when the app was last '
-             'closed.'),
-            ('• When a run ends, a result bar at the foot of the page, above the run button, says what it made '
-             '(green when it finished, amber with warnings), with buttons to open what it saved; close it with '
-             'its Close button, or the next run does. A run that fails says why in a box. If the app was in the '
-             'background, Windows shows a notification instead, so you see it when you come back.'),
-            ("• Theme (Settings > Theme, or Settings > General): Follow Windows uses Windows' light or dark mode "
-             'and its accent colour, and High contrast while Windows is in high contrast; Light and Dark keep '
-             'that look whatever Windows uses; High contrast is white on black with yellow for the focus and '
-             'the main buttons, cyan for what is chosen, and green for '
-             "a control that is not available, as Windows' own High Contrast Black draws them. The hint in an "
-             'empty box (Drop a file here, Downloads) is grey, or silver italics in high contrast.'),
-            ('• Text size (Settings > Text size, or Settings > General): Small, Normal, Large or Extra large. '
-             'Ctrl++ and Ctrl+- step it up and down and Ctrl+0 goes back to Normal. Every window follows it, '
-             "Live View, the guide and the track map's Trains list included; the track maps themselves keep "
-             'their own size (zoom them with the mouse wheel).'),
-            ("• Display scaling: the app follows Windows' scaling (100%, 150%, 200% and the rest). Moved to "
-             'a display with other scaling, the window redraws itself for it. The window opens where it was '
-             'last closed, and on the screen it was on if that screen is still there.'),
-            ('• Start menu and desktop: right-click TrainPlanningTools.exe in its folder and choose Pin to Start, '
-             'or Show more options > Send to > Desktop (create shortcut), so the app can be found by typing its '
-             "name in Start. Make it again after moving the app's folder; an update keeps it working."),
-            ("• Taskbar: while a run goes, the app's taskbar button fills green as it does, so a long run can be "
-             'followed with the window minimised or behind others. If a run fails while you are in another '
-             'window, the button turns red until you come back to the app. Hover over the button for the '
-             "window's preview: while a run goes it has a Stop button. Right-click the button (or the pinned app) "
-             'for Recent outputs, to open one straight away.'),
-            ('• Recent outputs menu (Alt+R): the outputs saved lately by any tool, newest first; click one to open '
-             'it. One moved or deleted since is greyed. Open the newest output\'s folder, and Clear list (Settings > '
-             'Clear remembered inputs... clears it too).'),
-            ('• When a run finishes while you are in another window, Windows shows a notification (it goes in the '
-             'notification centre and follows Do not disturb); click it to come back to the app. Settings > '
-             'General > Show a notification when a run finishes in the background turns it off.'),
-            ('• Dragging files: while files are dragged over a file box (or its label or Browse button), the box '
-             'shows the accent line it has when typed in, so you can see where they will go.'),
+            ('• The tools: Stock Tools, Stats Pack, Timing Tools, Live View and Track map are listed down the'
+             ' left of the window; click one to show it. Ctrl+1 to Ctrl+5 show them too, and Ctrl+Tab moves to'
+             ' the next. The app opens on Stock Tools, or on the Track map if it was the tool shown when the app'
+             ' was last closed.'),
+            ('• When a run ends, a result bar at the foot of the page, above the run button, says what it made'
+             ' (green when it finished, amber with warnings), with buttons to open what it saved; close it with'
+             ' its Close button, or the next run does. A run that fails says why in a box. If the app was in the'
+             ' background, Windows shows a notification instead, so you see it when you come back.'),
+            ("• Theme (Settings > Theme, or Settings > General): Follow Windows uses Windows' light or dark mode"
+             ' and its accent colour, and High contrast while Windows is in high contrast; Light and Dark keep'
+             ' that look whatever Windows uses; High contrast is white on black with yellow for the focus and the'
+             " main buttons, cyan for what is chosen, and green for a control that is not available, as Windows'"
+             ' own High Contrast Black draws them. The hint in an empty box (Drop a file here, Downloads) is'
+             ' grey, or silver italics in high contrast.'),
+            ('• Text size (Settings > Text size, or Settings > General): Small, Normal, Large or Extra large.'
+             ' Ctrl++ and Ctrl+- step it up and down and Ctrl+0 goes back to Normal. Every window follows it,'
+             " Live View, the guide and the track map's Trains list included; the track maps themselves keep"
+             ' their own size (zoom them with the mouse wheel).'),
+            ("• Display scaling: the app follows Windows' scaling (100%, 150%, 200% and the rest). Moved to a"
+             ' display with other scaling, the window redraws itself for it. The window opens where it was last'
+             ' closed, and on the screen it was on if that screen is still there.'),
+            ('• Start menu and desktop: right-click TrainPlanningTools.exe in its folder and choose Pin to Start,'
+             ' or Show more options > Send to > Desktop (create shortcut), so the app can be found by typing its'
+             " name in Start. Make it again after moving the app's folder; an update keeps it working."),
+            ("• Taskbar: while a run goes, the app's taskbar button fills green as it does, so a long run can be"
+             ' followed with the window minimised or behind others. If a run fails while you are in another'
+             ' window, the button turns red until you come back to the app. Hover over the button for the'
+             " window's preview: while a run goes it has a Stop button. Right-click the button (or the pinned"
+             ' app) for Recent outputs, to open one straight away.'),
+            ('• Recent outputs menu (Alt+R): the outputs saved lately by any tool, newest first; click one to'
+             " open it. One moved or deleted since is greyed. Open the newest output's folder, and Clear list"
+             ' (Settings > Clear remembered inputs... clears it too).'),
+            ('• When a run finishes while you are in another window, Windows shows a notification (it goes in the'
+             ' notification centre and follows Do not disturb); click it to come back to the app. Settings >'
+             ' General > Show a notification when a run finishes in the background turns it off.'),
+            ('• Dragging files: while files are dragged over a file box (or its label or Browse button), the box'
+             ' shows the accent line it has when typed in, so you can see where they will go.'),
         ]),
     ]),
     ('Live View', [
         ('Live View', [
-            ('Live View shows any comparison in the app inside the window: CWNs, stats pack plans or '
-             'files, GTR vs Network Rail timetables, train prints or an Attune list against a timetable, two '
-             'sets of train prints or Attune lists, two sets of Section 4 documents or TPRs, the Section 4 '
-             'check (watching the XML as you correct it), two berthing charts, a berthing chart filled from '
-             'two timetables (as Add changes to chart highlights them), the unit reports of two plans, the '
-             'capacity report of two plans (for the group, corridor or stations and time window chosen on the '
-             "Stats Pack tool; the stats pack, unit report and capacity tasks use that tool's days, operators, "
-             'fleets, unit reports and mileage flag too) and a new round on an earlier comparison CWN (only '
-             'what changed since that comparison).'),
-            '• Choose what to compare and the files (or drag them onto the tool), then press Compare or Check (F5).',
-            ('• Every train (or stats row) is listed on the left. Show filters it (differences only, all, '
-             'changed, issues, added, removed / missing, unchanged, or updated by the last refresh) and Find '
-             'searches it.'),
-            ('• Click a train to see it side by side with its match on the right, with differences coloured '
-             '(yellow changed, green added, red removed / missing, orange issue, grey not compared), marked '
-             'in the first column as well (~ changed, + added, - removed / missing, ? issue) and '
-             'described underneath. Previous / Next (Shift+F3 / F3) step through the trains with '
-             'differences.'),
-            ('• Click a row on the right to highlight it right across, original and updated side by side, with'
-             ' its full values (including any too long for the column) shown in the box underneath.'),
-            ("• Train prints: the train's header details (days run, IDs, dates, class, power type...) sit "
-             'under a Train Header Details heading at the top, folded away at first. Click it (or press Enter '
-             'on it) to show them or fold them again; the app remembers your choice. Folded, the heading still'
-             ' turns yellow and says how many details differ.'),
-            ('• The Status names the broad kind of change: Timing, TID (train ID), UID, Days run, Header, '
-             'Calling points, Platform/line, Activity... e.g. Timing, TID change; the notes underneath give '
-             'the detail.'),
-            ('• With Refresh when a file is saved ticked, the files are watched. Save either one (e.g. after '
-             'correcting a time in Excel) and the comparison re-runs, usually within a second or two. Only the'
-             ' saved file is read again. The selected train stays selected, and trains changed by the save are'
-             ' marked * in bold, with Show: Updated by the last refresh listing just those. The status says how'
-             ' many changed and how many are no longer listed. Changing the days or an option compares again '
-             'without marking anything, as no file changed.'),
-            ('• Notes about the comparison (e.g. days a file does not cover, or trains left out) are shown in '
-             'the warning colour above the list; point at them to read them all.'),
-            ('• Passenger times only (CWNs, timetables and train prints): hides passing times and times shown '
-             'in one file only, for comparing timetables where one does not show the intermediate timing '
-             'points. Check header differences and Check timing differences (timetables and train prints, both'
-             ' on) can be unticked to ignore one kind: those differences are shown in grey and do not make a '
-             'train count as changed.'),
-            ('• Confirm each train as you check it: click the tick column (or press Space, or Confirm). Show: '
-             'Not yet confirmed / Confirmed lists what is left, and the count under the list shows your '
-             'progress. Ticks are saved automatically for each pair of files and come back when the same files'
-             ' are compared again; Progress > Save progress... / Load progress... keep them in a file of your own '
-             '(e.g. '
-             'to carry on tomorrow or hand over), with the files and options. If a refresh changes a train '
-             'after it was confirmed, its tick comes off and it is listed under Changed since confirmed '
-             '(marked !).'),
-            ('• Two berthing charts: each berth with a difference is listed (under its sheet and siding '
-             'location), and its cells are shown side by side, Column / Original chart / Updated chart: a '
-             'changed unit or time in yellow, a unit only in the newer chart in green, one only in the older '
-             "chart in red, and the berth's unchanged cells between them in column order so each change is "
-             'seen in context. Berths with no difference are not listed. It uses the same comparison as '
-             'Compare two berthing charts.'),
-            ('• Section 4 check: the trains are listed under Clashes, Exempt and Not checked; each shows its '
-             'section, period and night, possession window, times at each end, what is blocked, the line used '
-             "(with a VPT), the operator (other operators' trains) and the remarks. With Refresh when a file "
-             'is saved the check re-runs as you correct the XML.'),
-            ('• Pop out (Ctrl+Shift+P) puts only the results (the train list and the details) in their own '
-             'window, to put them on another monitor or beside your work. The task, the files and the options '
-             'stay in the main window: choose them and press Compare or Check (F5) there and the window shows the '
-             'comparison. The selected train, the ticks and a refresh in progress all carry on. In that window'
-             ' Full screen (F11; Esc leaves it) and Always on top are offered, and F5 compares again. Bring '
-             "back (or closing the window) puts the results back in Live View. The window's size and place are "
-             'remembered; if that place is no longer on a screen (a monitor was unplugged), it opens on the '
-             'main screen.'),
-            ('• Changed rows only (above the results, in Live View and in the window; remembered): the details '
-             'show only the rows that differ.'),
-            ('• Right-click a train in the list (or press the menu key / Shift+F10) for (1A23 standing for its '
-             "headcode): Show 1A23's planned route, Show 1A23 on the track map (the track map opens at the "
-             'place the train is, with its units picked), Follow 1A23 on the track map (the map then moves with '
-             "the train from place to place), Compare 1A23's two versions on the track map (see below), Mark as "
-             "confirmed or Take off the confirmed mark, Copy the train's name, Copy the differences, and Next "
-             'difference or Previous difference. Where the task\'s results say '
-             'where they are (CWN location tabs, Section 4 clashes, associations, TPR breaches), Show where the '
-             'differences are on the network marks each place in its colour (red an issue, purple removed, amber '
-             'changed, green added) with how many are there; hover a mark for them.'),
-            ("• Train route (ticked above the results; remembered) shows the selected train's whole planned "
-             "journey under the list and details, read from the Attune XML: the comparison's own XML when the "
-             'task has one (the updated one first), else one chosen with Plan XML..., else the track map '
-             "view's."),
-            ('• A strip of the journey from end to end, with its stops, the junctions it takes (red diamonds) '
-             'and the train where the plan has it at the time shown, and a table of every timing point - '
-             'arrival, departure or passing time, platform, the line it leaves on and the path it takes in, '
-             'Junction (pass), Operational stop, Starts / Terminates. The points passed are greyed and the one'
-             ' it is at (or last passed) highlighted; the line underneath says where it is in words (Between '
-             'Preston Park (dep 06:05) and Windmill Bridge Jn (pass 06:40), 43% of the way; next stop London '
-             'Victoria at 06:55) and lists its junctions with their lines. Its units (diagrams and type) are '
-             'named in the heading.'),
-            ('• Between two timing points the train is placed by the time between them (the plan gives times, '
-             'not distances). Drag the slider, click the strip, or double-click a row to see the train at that'
-             ' time. Real time runs the train through its journey at real speed - a second of the day each '
-             'second - from the time shown; the slider, the strip and the rows still choose the time, and it '
-             'carries on from there.'),
-            ('• A headcode that runs more than once is matched to the one in the item (by its days and first '
-             'time); the others are offered in the box beside the heading. Right-click a row of the table to '
-             'show that place on the track map at that time.'),
-            ('• Every timing point is kept, even where the XML leaves something out: where one leg does not '
-             'start where the one before ended, both places are shown (no leg in the XML from the point '
-             'before) and the train is taken to run straight from one to the next; a time the XML leaves out '
-             'is estimated evenly between the times either side and shown with ~; a location the XML does not '
-             "name is named from the app's list of TIPLOCs. The line under the strip says what was filled in. "
-             "The heading names the train's operator in its colour (see below)."),
-            ("• Compare a train's two versions on the track map (right-click it): the track map shows the"
-             ' updated version drawn as usual and the original as a pale ghost on the same map (dashed edge, '
-             "grey dashed label Original), with the updated train's label headed Updated (Updated & Original "
-             '(same place) where both stand on the same road). The map follows the train from place to place '
-             'and plays from just before it starts at the speed chosen (1, 5 or 15 minutes a second; pause, '
-             'step or drag the time as usual). Beside the map: where each version is now, What changed in '
-             'words (days, start and end times, stops added or dropped, calls that became passes, times, '
-             "platforms, lines and paths, junctions, units) and the Live View's own words for the differences."
-             " The two versions come from the task's original and updated Attune XMLs when it has them. For "
-             'train prints, VPTs and timetables no XML is needed: the two trains the Live View compared are '
-             'drawn straight from them, both moving along the line (the updated one in colour, the original as'
-             ' the pale ghost), with no other trains shown. For other tasks (CWNs, lists) choose the two XMLs '
-             'once with Choose the two XMLs to compare... (remembered). Stop comparing or picking a place by '
-             'hand ends it.'),
-            ('Export... saves the trains currently listed (with the filter and search applied) to Excel, PDF '
-             "or Word: a What Was Compared sheet, a Trains Listed sheet (each train's result and differences "
-             'in words) and a Differences in Detail sheet (each differing call or field, coloured as on '
-             'screen).'),
-            ('The Live View uses exactly the same reading and matching as the other tools, so it always agrees '
-             'with their reports. Every comparison task of the other tools has a Live View task, except Compare'
-             ' two folders of CWNs (batch): compare a pair of its CWNs here, and Check running against the plan, '
-             'which asks HSP for typed stations and dates rather than comparing files. For CWNs it has the same day '
-             "tickboxes as Stock Tools, and follows Stock Tools' Ignore differences only in spacing or "
-             'punctuation tick. It never changes the '
-             'files it compares: what it saves is your ticks (kept automatically in the settings folder), progress'
-             ' files you save with Save progress..., and the lists you Export....'),
+            ("Live View shows the other tools' comparisons and checks inside the window, train by train (or row"
+             ' by row), so each difference can be looked at and confirmed. Its Task list has a group for each'
+             ' tool. Stock Tools: two CWNs or platform workings, a new round on an earlier comparison CWN (only'
+             ' what changed since that comparison), two berthing charts, and a round of changes to a berthing'
+             ' chart (as Add changes to chart highlights them). Stats Pack: two plans, two stats pack files, the'
+             ' unit reports or the capacity report of two plans, and two timetable summaries. Timing Tools: the'
+             ' GTR timetable against Network Rail, a timetable against train prints or an Attune train list, two'
+             ' sets of train prints or VPT exports, two Attune train lists, the Section 4 check (watching the XML'
+             ' as you correct it), two sets of Section 4 documents or TPRs, the TPR check, the associations check'
+             ' and the day merge check.'),
+            ('• Choose the task and its files (or drag them onto the tool), then press its run button (Compare,'
+             " Check, Add round or Add changes to chart) or F5. The Stats Pack tasks use that tool's days,"
+             ' operators, fleets, unit reports, mileage flag and capacity choices (group, corridor or stations,'
+             ' and time window). For CWNs Live View has the same day tickboxes as Stock Tools, and follows its'
+             ' Ignore differences only in spacing or punctuation tick.'),
+            ('• The list: every train (or stats row) is listed on the left. Show filters it (Differences only,'
+             ' All, Added, Changed, Issues, Paired (check by eye), Removed / missing, Unchanged, the confirmed'
+             ' states, or Updated by the last refresh) and Find (Ctrl+F) searches it.'),
+            ('• Details: click a train to see it beside its match on the right, with differences coloured (yellow'
+             ' changed, green added, red removed or missing, orange issue, grey not compared), marked in the'
+             ' first column (~ changed, + added, - removed or missing, ? issue) and described underneath.'
+             ' Previous and Next (Shift+F3 and F3) step through the trains with differences. Click a row on the'
+             ' right to highlight it across both sides, with its full values in the box underneath. Changed rows'
+             ' only (above the results; remembered) shows only the rows that differ.'),
+            ('• The Status names the broad kind of change (Timing, TID (train ID), UID, Days run, Header, Calling'
+             ' points, Platform/line, Activity...), e.g. Timing, TID change; the notes underneath give the detail.'),
+            ("• Train prints: the train's header details (days run, IDs, dates, class, power type...) sit under a"
+             ' Train header details heading at the top, folded away at first. Click it (or press Enter on it) to'
+             ' show or fold them; the app remembers your choice. Folded, the heading still turns yellow and says'
+             ' how many details differ.'),
+            ('• Refresh when a file is saved (ticked): the files are watched. Save either one (after correcting a'
+             ' time in Excel, say) and the comparison runs again, usually within a second or two, reading only'
+             ' the saved file. The selected train stays selected, trains changed by the save are marked * in'
+             ' bold, and Show: Updated by the last refresh lists just those. Changing the days or an option'
+             ' compares again without marking anything.'),
+            ('• Notes about the comparison (days a file does not cover, trains left out) are shown in the warning'
+             ' colour above the list; point at them to read them all.'),
+            ('• Options: Leave out trains only in the first file (the original or reference), for a print that'
+             ' covers only part of a timetable. Check for differences (on) can be unticked to pair the trains for'
+             ' checking by eye, with nothing marked as a difference. Passenger times only (CWNs, timetables and'
+             ' train prints) hides passing times and times shown in one file only. Check header differences and'
+             ' Check timing differences (timetables and train prints, both on) can be unticked to ignore one'
+             ' kind: those differences are shown in grey and do not make a train count as changed.'),
+            ('Live View uses exactly the same reading and matching as the other tools, so it always agrees with'
+             ' their reports. Every comparison task has a Live View task except Compare two folders of CWNs'
+             ' (batch), whose pairs can be compared here one at a time, and Check running against the plan, which'
+             ' asks HSP for typed stations and dates rather than comparing files. Live View never changes the'
+             ' files it compares: it saves only your confirmed marks (in the settings folder), the progress files'
+             ' you save and the lists you export.'),
+        ]),
+        ('Confirming trains and saving progress', [
+            ('• Confirm each train as you check it: click its first column, press Space, or press Confirm. Show:'
+             ' Not yet confirmed and Show: Confirmed list what is left and what is done, and the count under the'
+             ' list shows your progress.'),
+            ('• Confirmed marks are saved automatically for each pair of files and come back when the same files'
+             ' are compared again. Progress > Save progress... and Load progress... keep them in a file of your'
+             ' own, with the files and options, to carry on tomorrow or hand over.'),
+            ('• If a refresh changes a train after it was confirmed, its confirmed mark comes off and it is'
+             ' listed under Changed since confirmed (marked !).'),
+        ]),
+        ('Pop out, export and the right-click menu', [
+            ('• Pop out (Ctrl+Shift+P) puts only the results (the list and the details) in a window of their own,'
+             ' for another monitor or beside your work. The task, files and options stay in the main window:'
+             ' choose them and run there, and the window shows the result. The selected train, the confirmed'
+             ' marks and a refresh in progress carry on. The window offers Full screen (F11; Esc leaves it) and'
+             ' Always on top, and F5 compares again. Bring back, or closing the window, puts the results back.'
+             ' Its size and place are remembered; if that place is no longer on a screen, it opens on the main'
+             ' screen.'),
+            ('• Right-click a train in the list (or press the menu key or Shift+F10) for, with 1A23 standing for'
+             " its headcode: Show 1A23's planned route, Show 1A23 on the track map (the map opens at the place"
+             " the train is, with its units picked), Follow 1A23 on the track map, Compare 1A23's two versions on"
+             " the track map, Mark as confirmed or Take off the confirmed mark, Copy the train's name, Copy the"
+             ' differences, and Next difference or Previous difference.'),
+            ('• Where the results say where they are (CWN location tabs, Section 4 clashes, associations, TPR'
+             " breaches), Show where the differences are on the network marks each place on the track map's"
+             ' network in its colour (red an issue, purple removed, amber changed, green added) with how many are'
+             ' there; hover a mark to list them.'),
+            ('• Export... saves the trains listed (with the filter and search applied) to Excel, PDF or Word: a'
+             " What Was Compared sheet, a Trains Listed sheet (each train's result and differences in words) and"
+             ' a Differences in Detail sheet (each differing call or field, coloured as on screen).'),
+        ]),
+        ('Train route', [
+            ("• Train route (ticked above the results; remembered) shows the selected train's whole planned"
+             " journey under the list, read from the Attune XML: the task's own XML when it has one (the updated"
+             " one first), else one chosen with Plan XML..., else the track map's."),
+            ('• It has a strip of the journey from end to end, with its stops, the junctions it takes (red'
+             ' diamonds) and the train where the plan has it at the time shown, and a table of every timing'
+             ' point: arrival, departure or passing time, platform, the line it leaves on and the path it takes'
+             ' in, and Junction (pass), Operational stop or Starts / Terminates. Points passed are greyed and the'
+             ' one it is at (or last passed) highlighted. The line underneath says where it is in words (Between'
+             ' Preston Park (dep 06:05) and Windmill Bridge Jn (pass 06:40), 43% of the way; next stop London'
+             ' Victoria at 06:55) and lists its junctions with their lines. The heading names its units and its'
+             " operator, in the operator's colour."),
+            ('• Between two timing points the train is placed by the time between them (the plan gives times, not'
+             ' distances). Drag the slider, click the strip or double-click a row to see the train at that time.'
+             ' Real time runs the train through its journey at real speed (a second of the day each second) from'
+             ' the time shown.'),
+            ('• A headcode that runs more than once is matched to the one in the item, by its days and first'
+             ' time; the others are offered in the box beside the heading. Right-click a row of the table to show'
+             ' that place on the track map at that time.'),
+            ('• Every timing point is kept even where the XML leaves something out: where one leg does not start'
+             ' where the one before ended, both places are shown and the train is taken to run straight on; a'
+             ' missing time is estimated evenly between the times either side and shown with ~; a location the'
+             " XML does not name is named from the app's list of TIPLOCs. The line under the strip says what was"
+             ' filled in.'),
+        ]),
+        ("Comparing a train's two versions on the track map", [
+            ("• Right-click a train and choose Compare ...'s two versions on the track map. The updated version"
+             ' is drawn as usual and the original as a pale ghost on the same map (dashed edge, grey dashed label'
+             " Original), with the updated train's label headed Updated (Updated & Original (same place) where"
+             ' both stand on the same road).'),
+            ('• The map follows the train from place to place and plays from just before it starts, at the speed'
+             ' chosen (1, 5 or 15 minutes a second; pause, step or drag the time as usual). Beside the map: where'
+             ' each version is now, What changed in words (days, start and end times, stops added or dropped,'
+             " calls that became passes, times, platforms, lines and paths, junctions, units) and Live View's own"
+             ' words for the differences.'),
+            ("• The two versions come from the task's original and updated Attune XMLs when it has them. For"
+             ' train prints, VPTs and timetables no XML is needed: the two trains Live View compared are drawn'
+             ' straight from them, with no other trains shown. For other tasks (CWNs, lists) choose the two XMLs'
+             ' once with Choose the two XMLs to compare... (remembered). Stop comparing, or picking a place by'
+             ' hand, ends it.'),
+        ]),
+        ('Berthing charts and the Section 4 check', [
+            ('• Two berthing charts: each berth with a difference is listed under its sheet and siding location,'
+             ' and its cells are shown side by side (Column, Original chart, Updated chart): a changed unit or'
+             ' time in yellow, a unit only in the newer chart in green, one only in the older chart in red, and'
+             " the berth's unchanged cells between them in column order, so each change is seen in context."
+             ' Berths with no difference are not listed. It uses the same comparison as Compare two berthing'
+             ' charts.'),
+            ('• Section 4 check: the trains are listed under Clashes, Exempt and Not checked; each shows its'
+             ' section, period and night, possession window, times at each end, what is blocked, the line used'
+             " (with a VPT), the operator (other operators' trains) and the remarks. With Refresh when a file is"
+             ' saved ticked, the check runs again as you correct the XML.'),
         ]),
     ]),
     ('Track map', [
         ('Track map', [
-            ('Track map (in the navigation, or Ctrl+5 or Ctrl+M) shows the units at a station or siding on a '
-             'track diagram, through the day or berthed overnight. Live View opens it at a train: right-click '
-             'the train and choose Show ... on the track map.'),
-            ("• Drop the files on the window (or use Maps > Add PDFs... for the PDFs and Browse... for the "
-             "Attune XML): the route's track diagram "
-             "PDFs once for each book, the route's Timetable Planning Rules (TPR) PDFs once for platform and "
-             'siding lengths, and the Attune XML. The app tells a TPR from a track diagram by itself. Books '
-             'read: the colour-coded books such as Sussex and Kent, the Wessex book (its lines drawn as thin '
-             'filled bands, its bays in red), the strip-diagram books such as East '
-             'Midlands, LNE and Anglia (including pages stored turned and sidings drawn dashed, or as fine red '
-             "dotted lines, one road each, as Letchworth's EMU Sidings), and the WCML "
-             '(LNW) book (tracks drawn as filled bands, platforms as numbered red blocks, sidings dotted). A '
-             'name written a word a line (Run / Round / Siding) is read as one. Only what is needed'
-             ' is kept in the settings folder: the track layout of each map (a few hundred KB) and the platform '
-             'and siding lengths of each TPR. The PDFs themselves are not copied, shipped or sent anywhere, so'
-             ' each user adds their own copies.'),
-            ("• While the Attune XML is read (a few seconds for a large one), and while the network's railway, "
-             "background map and trains are made, the bar above the map fills and says what is being got ready."),
-            ('• Type or pick the station or siding in the Place box: it lists the places units stand at in the '
-             'XML, A to Z, and suggests names as you type (any part of the name: victoria finds London '
-             'Victoria). The page showing most of its platforms and roads '
-             'is found in every book added and drawn straight away, zoomed to the place (Home, or the fit button '
-             "in the map's corner, zooms to it again; turn the mouse wheel or press + and - to zoom, drag to "
-             'move). The Page box lists the other pages that '
-             'show it, best first, as Sussex 39 - HORSHAM: 10 of 12 here (the book is named too when more than'
-             ' one is kept). A page drawn twice - in two books (Kent 57 is Sussex 30), twice in one book, or '
-             'again with its track circuits numbered (the East Midlands and LNE books) - is listed once: the '
-             'copy showing most of the place, else the one whose lines read best joined and least cluttered. '
-             'Units on a platform or road not on the page shown are listed beside the map with '
-             'the page they are on (on Page 47 - CAMBRIDGE SIDINGS): click it to go there.'),
-            ('• One view of each place: the sides of a station that the XML names apart - London Victoria '
-             '(platforms 1-8) and London Victoria (C) (9-19) - are one place in the box, so every unit at '
-             'Victoria is drawn on the one diagram, whichever side it stands on (a train followed there shows '
-             'the whole station too). Where no one page shows every platform and road the XML uses at a place '
-             'but two or three pages do together (a station drawn over two pages, or two books each drawing '
-             'their own side), they are joined into one view at the top of the Page box (Sussex 25 + Sussex 27'
-             ' - BRIGHTON): the second page is lined up on the first by the names and codes both write, and '
-             'only where their tracks then lie exactly on each other, so nothing is drawn twice. Pages that '
-             'cannot be lined up that way are never joined: the page showing most of the roads used is shown, '
-             'as before.'),
-            ('• Choose the day (it opens on today, or the next day the XML has unit diagrams for) and the '
-             'view:'),
-            ('• Through the day (once a place or the network is shown): drag the time slider, step from one '
-             'arrival or departure to the next '
-             '(Previous and Next, or the arrow keys), or press Play (Space) at the speed chosen beside it: Real '
-             'time (a second of the day each second, from the time shown) or 1, 5 or 15 minutes a second. '
-             'Choosing another speed while it plays carries on at that speed. Trains on their way glide: they are '
-             'drawn where they are to the part second, about 30 times a second in Real time and 60 at the faster '
-             'speeds. A train that stops picks up speed as it leaves and slows into the next stop, and trains '
-             'are kept apart: one never runs through another or through a unit standing in a platform. The '
-             "day before's trains still running after midnight are shown too."),
-            ("• Overnight berthing: the units berthed after the day's last trains, each train labelled with "
-             "the train it came in on and its next day's working - the headcode, the time it leaves and the "
-             "diagram each unit works next (from Attune's next-day notes, as on the berthing charts; when the "
-             'next day is not in the XML, from the note itself).'),
-            ('• The Show menu, under the map: Headcodes, Diagrams, Unit types and Times choose what is written '
-             'beside each train, and Cars, not units draws one bar and 8 cars (2x387/2) instead of each unit. All '
-             "map text brings back the drawing's own text. Trains between stations (on by default) draws every "
-             'train running over the '
-             'page on its way along the line between stations - on the drawn tracks, over the points and '
-             'crossovers, placed by the times between its timing points. A train whose next stop (or timing '
-             'point) is on another page is drawn running off the page along its line to the edge it leaves by - '
-             'the one the page points to it by (To Battersea Park, See 2), or in the strip books the side its '
-             'next page lies beyond - for up to two and a half minutes; one arriving runs in from the edge it '
-             'comes by, and one passing over the page between two of its edges is drawn crossing it. A train '
-             "going off the page and back between two stops drawn on it (to Eastbourne and back to Hampden Park) "
-             'leaves by the page\'s edge and comes back the same way. Where the Attune XML gives no line, the line '
-             "Network Rail's BPLAN says the train most likely runs on is used. A train that would be drawn on "
-             'another is held back behind it, and one standing at another station on the page is drawn there. '
-             'Hover over a moving train for where it is going and its next stop; right-click it to follow it. '
-             'Zoomed in, Signals, points and crossings marks each one the page names on its track (hover over one '
-             'for its number and line); The page as drawn, under the map lays the PDF page itself under the map. '
-             "Right-click a place's name for Show the page as drawn..., Show it on the network, Details..., Live "
-             'trains here (on Realtime Trains, OpenTrainTimes or Traksy), Copy its name and Copy its TIPLOC. '
-             'A train runs over the drawn track as '
-             'a train can: through a junction or crossover the way it leads, never turning back through a set '
-             'of points, and through tunnels drawn dashed. Crossovers drawn in two halves, or ending just '
-             "beside the lines they join, are read as joining them, and a signalling panel's name written on "
-             "another station's page (Three Bridges \"T\" Panel 6) is not taken for that station. "
-             'A page drawn in strips is followed from one strip to the next by the letters written where one '
-             'leaves off and the next starts (A, B); lines drawn broken where they cross others (Peckham Rye) '
-             'are run across; and the wide coloured bands marking routes over the lines are not taken for '
-             'lines. A timing point with no platform given (half of a VPT\'s) is the platform of that station '
-             'the train can run to and on from - not just the line nearest the station\'s name. '
-             'The lines are named from the names the map writes beside them (UP FAST, DOWN '
-             'BRIGHTON SLOW, DN MAIN); a train from a VPT (another operator\'s, or two versions compared from '
-             "the Live View's VPTs) keeps to the line its line code books it on (FL, SL, DBF, UML...) where the "
-             'map names that line, and to its route\'s lines where the code names a route (DBF, the Down '
-             'Brighton Fast, is never drawn on the Down Chatham Fast beside it). A train leaving the page goes '
-             'by the edge its next timing points lead toward, so at Victoria a Southern train bound for '
-             'Battersea Pier Jn and Battersea Park leaves by the Central side\'s lines. '
-             'The Attune XML gives no running lines, so its trains take the shortest way a'
-             ' train can run between their timing points - unless there is a VPT of the same timetable (a GTR '
-             'VPT). It is optional: the VPT box beside the Attune XML takes it (type its path, or drop it on the '
-             'window), and '
-             "a VPT kept in the same folder as the XML is used by itself (the one with the XML's name, else the "
-             'only one there, else the newest) unless you chose one by hand; clear the box to stop using it. '
-             "Each XML train then takes the same VPT train's timing points (its passing points, platforms and "
-             'line codes; a platform the XML gives is kept), so it keeps to its booked line, and a timing point '
-             'with no platform (a junction named beside several lines) is put on the line it is booked on. Trains '
-             'are matched by headcode, first timing point and start within 5 minutes. A followed train is drawn '
-             'in the '
-             'picked colour, and the map stays on the page while '
-             'the train is on it, moving along with it, and goes on to the next page only when the train '
-             'leaves the page. Off, the map moves from one place the train stops at to the next. Operator '
-             "colours draws each unit in its GTR operator's colour - Southern green, Gatwick Express red, "
-             'Thameslink pink, Great Northern dark blue (the key is shown under the map) - with its '
-             'headcode in that colour; a unit longer than its platform or road then has a red edge. The '
-             'operator is worked out from the unit type (700 Thameslink, 717 Great Northern, 387/2 Gatwick '
-             "Express, 377 and 171 Southern), else the diagram's depot (Brighton, Selhurst, Stewarts Lane: "
-             'Southern; Three Bridges: Thameslink; Hornsey: Great Northern; a Southern class 9 train is '
-             'Gatwick Express), else the operator code in Settings > Fleet data; other units keep the usual '
-             'blue. The choices are remembered.'),
-            ("The Other operators' files menu (beside the VPT box) draws other operators' trains on the map as "
-             'well: Add files... takes their Attune XML, VPT, Network Rail CIF or Attune Single Train Report (F3) '
-             'print, read the way the station book and berthing chart read them, Remove ... takes one off and '
-             'Remove all takes them all off (the files are remembered). Their trains are drawn while they run over the '
-             'page and while they '
-             'stand at a stop, labelled with the operator code and headcode (SE 2T80 to London Victoria). Their'
-             " files carry no unit diagrams the map can use, so they are not drawn standing at a place between"
-             ' trains, nor listed beside the map. With Operator colours ticked each operator has a colour of '
-             'its own, the same every time, added to the key; otherwise they are grey. Show > Other operators '
-             'hides or shows them all (Trains between stations does not hide them).'),
-            ("With no files added, Use Network Rail's timetable when no files are added (in the same menu) takes "
-             "other operators' trains from the day's timetable that Live trains fetches (so Live has to have been "
-             "turned on once that day, with a Network Rail data feeds account). It is a real day's timetable, not "
-             "the plan's, so its trains are drawn only on the same day of the week, and only those that run "
-             "through the places of the plan; GTR's own trains are left out. The choice is remembered."),
-            ("The key under the map has a tick box for each operator with trains on the map, in its colour: GTR's "
-             'four first, then the other passenger operators, charter and heritage operators (West Coast Railways, '
-             'Locomotive Services, the steam railways), freight companies (GB Railfreight, DB Cargo, Freightliner, '
-             "Colas, DRS and the rest, told apart by the train's service code, since Network Rail's timetable "
-             'gives every freight company the same code) and Network Rail and engineering trains. Untick one to '
-             "hide its trains on the track diagram and the network, in the plan and in Live; right-click one for "
-             'Show only that operator. What does not fit on two lines is under the More button at the end, ticked '
-             'or unticked there. Show all brings every one back. The choice is remembered.'),
-            ("While the map is loading something (a plan, a track diagram, other operators' trains, the page as "
-             "drawn, a Section 4 check, today's timetable for Live, or the network's own pieces), the bar beside "
-             'the status line shows how far it has got, and names what else is still to load.'),
-            ('Each train has one label, beside it and clear of the other trains and labels (with a line back '
-             'to the train when it had to move further away): its headcodes once for the whole formation '
-             '(1W86BS > 1W51BS), then its units with their type written once (387/2 BI57+BI58). Click a train '
-             "(or its line in the list beside the map) for every unit's details; it stays picked as the time "
-             'moves.'),
-            ('Trains are drawn on their own platform or road: against the buffer stop at a terminus or in a '
-             "bay, whatever the train's length (as trains stand there), and in the middle of the platform at a"
-             ' through station. A terminus is told from the drawing - most of its platforms end with their '
-             'track - even where the diagram draws its platform roads apart from the throat; a line cut at the'
-             ' edge of a strip-diagram page is not taken for buffers. Trains go in the order units stand (the '
-             "first to arrive nearest the stop, a train's units front first), following the track round its "
-             "curves. With the TPR added, a train takes its true share of the platform (its units' lengths "
-             "from Settings > Fleet data against the platform's usable length in metres, or a siding's berthing "
-             'capacity in cars), and a train longer than the platform or siding is shown in red, says '
-             '(too long) in its label, and has a note. '
-             'Without it, a train is drawn at a fixed length per car but never past the end of the platform as'
-             ' drawn. A siding whose length is known (the TPR; else the built-in berthing chart\'s capacity, '
-             'tied to the XML by the berth list; else its name on the map: \'NO.2 SIDING 8 CARS\', '
-             "'340yds') is drawn to that length, however long the book draws it: an 8-car train fills an 8-car "
-             'siding from its stop end to just short of its points, a 4-car unit half of it. A siding the XML '
-             'names without its road (Cambridge Carriage Sidings) has its trains spread over the roads of that '
-             'siding. With Trains between stations ticked, a train runs in to just where its units then stand '
-             '(at a terminus, the buffer stops) and leaves from there, so it never jumps as it stops or starts.'),
-            ('A map kept by an older version of the app may miss track on some pages: the app offers to read it '
-             'again from its PDF where that is still in the same place; else the line under the files names it, '
-             'so you can drop the PDF again. '
-             'Maps > Read maps again... reads every kept map again from its PDF whenever you want (after an update, '
-             'or if a map looks wrong), with a progress bar, and reads the XMLs afresh too; a map whose PDF '
-             'has moved is kept as it is and named, so you can drop it again. Stop (beside the bar, also for Trim '
-             'maps) finishes the maps being read and keeps the rest as they were.'),
-            ("Maps > Trim maps > Trim to the pages this XML's trains use... keeps only the pages that draw or name a "
-             "place the XML's trains (and the VPT's, when one is chosen) call at on any day, the pages each "
-             'place they stand at is found on, pages with a track picked by hand, and the next page each way '
-             '(trains run off the edge there); of a page two books draw the same (Kent 56-77 are Sussex 96-106), '
-             'only the copy finding most of the platforms and roads is kept. It says how many pages it would '
-             'keep before it does. The maps then take less space and places are found quicker; a map read '
-             'again stays trimmed. Maps > Trim maps > Include all pages again reads the trimmed maps again from '
-             'their PDFs with every page (for a timetable with other places).'),
-            ('The map shows only what helps planning: station, platform, siding, depot and line names (not a '
-             "signalling panel's name repeated round the page). Signal and points numbers, trap points, buffer"
-             ' stops and level crossings are shown only beside a platform or road a train is standing on, so '
-             'you can see what protects it. Mileages and yardages, phone numbers, page references, grid '
-             "references and the publisher's notes are left out (Show > All map text shows them). Zoomed well out, "
-             "the smaller names (platforms, lines, notes) are left out until you zoom in, so the stations' "
-             'names stay readable. Where the book writes two names over each other, only the larger is '
-             "written (a line's or platform's name always is). The Page box names each book shortly ('Kent'). "
-             'Lines the book draws dashed or dotted are drawn dashed, and the trains\' '
-             'bars are drawn smoothly once the map is still (while playing or dragging, plainly).'),
-            ('Each drawn track is one platform or road: two sidings, or two platforms along the same stretch, '
-             'never share one (platforms claim their track first, then the label nearest its track; a siding '
-             "is never put on a platform's track). Two platforms along one track with no platform drawn "
-             "(Cambridge's 1 and 4) each take their own end. A platform's front and rear parts (7F, 7R) share "
-             "platform 7, the front part's train first, never drawn over each other. Units waiting at a signal"
-             ' (Horsham T1401) are drawn at the signal.'),
-            ('Platform labels are read however the book writes them: Plat 7, P1, P 3, Platform 9, Platform A, '
-             "Platform 4a (platform 4A, not 4), and an island's two platforms in one label (P3 P4: the first on "
-             "the track above). A signal the map writes by its number alone (167 for Crystal Palace Vc167) is "
-             "found too. A station's platform labels are those nearest its name, and "
-             "the rest of the same row of labels further on (King's Cross's 0 to 3). Sidings are matched by "
-             'their whole name (Spital Sidings, not Spital Tamper Sidings; Up Siding W is UP SIDING WEST; road'
-             ' 3 of Hove Yard Sidings 3-6 is No.3 Siding), never by a bare number or siding alone. A numbered '
-             'road of sidings the map names only as a whole (Streatham Hill Sidings road 3, under CARRIAGE '
-             'SIDINGS) is that road of them: found by the numbers the map writes beside its roads (1, No. 2, '
-             'NO.1 12 CARS 390yds elec.), else counted across the sidings from the running line (road 1 '
-             'nearest it, shown with a small Rd 3 tag and a note to check it against the map). Sidings drawn '
-             "at a slant (Horsham's Down Branch Sidings) keep every road, and a running line's name written "
-             "near them (DOWN LOOP) does not take their roads. A road always stays on its own track, whichever "
-             'other roads are in use, through the day and overnight; a road the map does not draw is listed '
-             'beside the map, never put on another road. A unit stands on the platform or road it came in on '
-             'until it leaves (as on the berthing charts), and in the morning where it was berthed the night '
-             "before; a unit whose next train leaves from another road says so. A station's platforms are only"
-             ' taken from a page that names the station itself (its heading, name or code), the ones nearest '
-             'that name: a page that only points to it (To Horsham, see 39) or names a line after it (Down '
-             'Brighton Slow) is not its page. London Bridge (C) is the Central side (LONDON BRIDGE CTL). Names'
-             ' are matched as maps write them: London Victoria (C) is Victoria, Dn Sdgs is Down Sidings, '
-             'C.H.S. is a carriage siding. Junctions, signals, and stations that only share a name (Streatham '
-             'Common at Streatham) are not counted as part of a place. A siding is listed under its station '
-             'even where the XML shortens or cuts its name (3Bdgs Down Thameslink Sdgs and Three '
-             'BridgesTilgate Sdgs at Three Bridges, Hertford Nth C.H.S. at Hertford North, Bognor Middle Road '
-             'at Bognor Regis, Streatham Hill Shed at Streatham Hill, not Streatham), and even when no unit '
-             'stands at the station itself.'),
-            ("The map's own text is drawn at its size on the page as zoomed, so names do not run into each "
-             "other; a strip book's track circuit names (AAAB, ABWR) are left out. Train labels keep clear of "
-             "the map's names where they can."),
-            ("Follow a train: type a headcode in the Follow a train box under the map (or pick one of the "
-             "day's trains from its list) and press Follow, right-click a train on the map and choose Follow ... "
-             'through its journey, or click Follow ... through its journey under a picked train. The map shows the '
-             'place the train is at; between stations the train is drawn moving along'
-             ' the line on the page (with Trains between stations under Show), and the map moves on to the '
-             'next place it stops at once the train leaves the page, as the time moves - by the slider, '
-             'Next or Play - with the train picked and the line beside Stop following saying where it is '
-             '(Between Brighton (dep 05:22) and ...; next stop ...). Picking another place by hand stops '
-             'following. Choose Real time as the speed (beside Play) to play the map at real speed - a second '
-             'of the day each second - from the time shown. The slider, Previous and Next still choose '
-             'the time of day, and it carries on from there. Following from the Live View with its Real time '
-             'ticked starts the map playing in Real time.'),
-            ("Sidings the map names differently. The XML and Network Rail's maps do not always use the same "
-             'name (Streatham Hill Shed in the XML is the UP SIDINGS on Sussex 85). The app writes out the '
-             "XML's short forms (Dn Sdg Nth, C.S.), completes names the XML cut short (Selhurst Depot Field "
-             "Sidin), and takes a shed, depot or C.S. that the map does not name as the map's carriage "
-             'sidings. For any other:'),
+            ('Track map (in the navigation, or Ctrl+5 or Ctrl+M) shows the units at a station or siding on its'
+             ' track diagram, through the day or berthed overnight, and every train on a map of the network. Live'
+             ' View opens it at a train: right-click the train and choose Show ... on the track map.'),
+            ('• Files: drop them on the window, or use Maps > Add PDFs... for the PDFs and Browse... for the'
+             " Attune XML. Add the route's track diagram PDFs once for each book, the route's Timetable Planning"
+             ' Rules (TPR) PDFs once for platform and siding lengths, and the Attune XML. The app tells a TPR'
+             ' from a track diagram by itself.'),
+            ('• Books read: the colour-coded books such as Sussex and Kent; the Wessex book (lines drawn as thin'
+             ' filled bands, bays in red); the strip-diagram books such as East Midlands, LNE and Anglia'
+             ' (including pages stored turned, and sidings drawn dashed or as fine red dotted lines); and the'
+             ' WCML (LNW) book (tracks as filled bands, platforms as numbered red blocks, sidings dotted).'),
+            ("• Only what is needed is kept in the settings folder: each map's track layout (a few hundred KB)"
+             " and each TPR's platform and siding lengths. The PDFs themselves are not copied, shipped or sent"
+             ' anywhere, so each user adds their own copies.'),
+            ('• VPT (optional): the Attune XML gives no running lines, so its trains take the shortest way a'
+             ' train can run between their timing points. A VPT of the same plan (a GTR VPT) in the VPT box'
+             ' beside the XML gives each train its booked lines, passing points and platforms (a platform the XML'
+             ' gives is kept). Trains are matched by headcode, first timing point and a start within 5 minutes. A'
+             " VPT in the same folder as the XML is used by itself (the one with the XML's name, else the only"
+             ' one there, else the newest) unless you chose one by hand; clear the box to stop using it.'),
+            ("• Loading: while the Attune XML is read (a few seconds for a large one), and while the network's"
+             ' railway, background map and trains are made, the bar above the map fills and says what it is'
+             " loading. While anything else loads (a track diagram, other operators' trains, the page as drawn, a"
+             " Section 4 check, today's timetable for Live trains), the bar beside the status line shows how far"
+             ' it has got and names what is still to come.'),
+        ]),
+        ('Places and pages', [
+            ('Type or pick the station or siding in the Place box: it lists the places units stand at in the XML,'
+             ' A to Z, and suggests names as you type (any part of the name: victoria finds London Victoria). The'
+             ' page showing most of its platforms and roads is found in every book added and drawn, zoomed to the'
+             ' place.'),
+            ('• The Page box lists the other pages that show the place, best first, e.g. Sussex 39 - HORSHAM: 10'
+             ' of 12 here (the book is named too when more than one is kept). A page drawn twice (in two books,'
+             ' twice in one book, or again with its track circuits numbered) is listed once: the copy showing'
+             ' most of the place, else the clearest.'),
+            ('• Units on a platform or road not on the page shown are listed beside the map with the page they'
+             ' are on (on Page 47 - CAMBRIDGE SIDINGS): click it to go there.'),
+            ('• One view of each place: the sides of a station the XML names apart (London Victoria, platforms'
+             ' 1-8, and London Victoria (C), 9-19) are one place, so every unit at Victoria is drawn on the one'
+             ' diagram. Where no single page shows every platform and road the XML uses at a place but two or'
+             ' three pages do together, they are joined into one view at the top of the Page box (Sussex 25 +'
+             ' Sussex 27 - BRIGHTON). The pages are lined up by the names and codes both write, and joined only'
+             ' where their tracks then lie exactly on each other, so nothing is drawn twice.'),
+            ("• Right-click a place's name for Show the page as drawn..., Show it on the network, Details...,"
+             ' Live trains here (on Realtime Trains, OpenTrainTimes or Traksy), Copy its name and Copy its TIPLOC.'),
+            ('• Depots (Settings > Depots) are not drawn road by road, because their roads are not planned: a'
+             ' badge on the depot shows how many units are there at the time shown.'),
+            ('• A place no map draws (a junction trains reverse at, such as Stewarts Lane Jn) is shown as a'
+             " marker on a page of the places its trains call at either side, counted like a depot's units."),
+        ]),
+        ('Through the day and overnight', [
+            ('• Choose the day (it opens on today, or the next day the XML has unit diagrams for) and the view:'
+             ' Through the day or Overnight berthing.'),
+            ('• Through the day: drag the time slider, step from one arrival or departure to the next (Previous'
+             ' and Next, or the Left and Right keys), or press Play (Space) at the speed chosen beside it: Real'
+             ' time (a second of the day each second, from the time shown) or 1, 5 or 15 minutes a second.'
+             " Choosing another speed while it plays carries on at that speed. The day before's trains still"
+             ' running after midnight are shown too.'),
+            ('• Trains between stations (Show menu, on by default) draws every train running over the page on its'
+             ' way between stations, on the drawn tracks and through the points and crossovers, placed by the'
+             ' times between its timing points. Trains glide (drawn about 30 times a second in Real time and 60'
+             ' at the faster speeds), pick up speed from a stop and slow into the next, and are kept apart: one'
+             ' never runs through another, or through a unit standing in a platform. An arrow ahead of each shows'
+             ' the way it goes. Hover over one for where it is going and its next stop.'),
+            ('• Off the page: a train whose next stop or timing point is on another page runs off along its line,'
+             ' by the edge the page points to it by (To Battersea Park, See 2) or, in the strip books, the side'
+             ' its next page lies beyond, for up to two and a half minutes. One arriving runs in from the edge it'
+             ' comes by, and one passing over the page is drawn crossing it.'),
+            ("• Lines: where the Attune XML gives no line, the line Network Rail's BPLAN says the train most"
+             " likely runs on is used. A train from a VPT (another operator's, or two versions compared from Live"
+             ' View) keeps to the line its line code books it on (FL, SL, DBF, UML...) where the map names that'
+             " line, and to its route's lines where the code names a route (DBF, the Down Brighton Fast, is never"
+             ' drawn on the Down Chatham Fast beside it).'),
+            ("• Overnight berthing: the units berthed after the day's last trains, each labelled with the train"
+             " it came in on and its next day's working: the headcode, the time it leaves and the diagram each"
+             " unit works next (from Attune's next-day notes, as on the berthing charts; when the next day is not"
+             ' in the XML, from the note itself).'),
+            ('• A unit stands on the platform or road it came in on until it leaves (as on the berthing charts),'
+             ' and in the morning where it was berthed the night before; a unit whose next train leaves from'
+             ' another road says so. With Trains between stations ticked, a train runs in to just where its units'
+             ' then stand and leaves from there, so it never jumps as it stops or starts.'),
+        ]),
+        ('The Show menu, labels and colours', [
+            ('• The Show menu has a section for each part of the map (Every map, Track diagram pages, Network,'
+             ' Live trains). Headcodes, Diagrams, Unit types and Times choose what is written beside each train;'
+             ' Cars, not units draws one bar and 8 cars (2x387/2) instead of each unit; Larger trains makes'
+             " trains bigger; All map text brings back the drawing's own text; Signals, points and crossings"
+             ' marks, zoomed in, each one the page names on its track (hover one for its number and line); The'
+             ' page as drawn, under the map lays the PDF page itself under the map. The choices are remembered.'),
+            ('• Labels: each train has one label, beside it and clear of the other trains and labels (with a line'
+             ' back to the train when it had to move further away): its headcodes once for the whole formation'
+             ' (1W86BS > 1W51BS), then its units with their type written once (387/2 BI57+BI58). Train labels'
+             " keep clear of the map's names where they can."),
+            ("• Click a train (or its line in the List tab beside the map) for every unit's details; it stays"
+             ' picked as the time moves. Hover over it for a card saying where it goes next and its next stop,'
+             ' where it stands and from when to when, what it came in as, and its units and length. Right-click'
+             ' it to follow it or to pick the track its road is on.'),
+            ("• Operator colours draws each unit in its GTR operator's colour (Southern green, Gatwick Express"
+             ' red, Thameslink pink, Great Northern dark blue), with its headcode in that colour; a unit longer'
+             ' than its platform or road then has a red edge. The operator comes from the unit type (700'
+             " Thameslink, 717 Great Northern, 387/2 Gatwick Express, 377 and 171 Southern), else the diagram's"
+             ' depot (Brighton, Selhurst, Stewarts Lane: Southern; Three Bridges: Thameslink; Hornsey: Great'
+             ' Northern; a Southern class 9 train is Gatwick Express), else the operator code in Settings > Fleet'
+             ' data. Other units keep the usual blue.'),
+            ('• The key under the map has a tick box for each operator with trains on the map, in its colour:'
+             " GTR's four first, then the other passenger operators, charter and heritage operators, freight"
+             " companies (told apart by the train's service code, since Network Rail's timetable gives every"
+             ' freight company the same code) and Network Rail and engineering trains. Untick one to hide its'
+             ' trains on the track diagram and the network, in the plan and in Live trains; right-click one for'
+             ' Show only that operator. What does not fit on two lines is under More. Show all brings every one'
+             ' back. The choice is remembered.'),
+            ('• Lengths: a train stands on its own platform or road, against the buffer stop at a terminus or in'
+             ' a bay and in the middle of the platform at a through station, its units in the order they stand.'
+             " With the TPR added, a train takes its true share of the platform (its units' lengths from Settings"
+             " > Fleet data against the platform's usable length, or a siding's capacity in cars); a train longer"
+             ' than its platform or siding is shown in red, says (too long) in its label and has a note. Without'
+             ' the TPR, a train is drawn at a fixed length per car, but never past the end of the platform. A'
+             " siding whose length is known (from the TPR, else the built-in berthing chart's capacity, else its"
+             ' name on the map, e.g. NO.2 SIDING 8 CARS) is drawn to that length, however long the book draws it.'),
+            ('• What the map shows: station, platform, siding, depot and line names. Signal and points numbers,'
+             ' trap points, buffer stops and level crossings show only beside a platform or road a train stands'
+             ' on, so you can see what protects it. Mileages, phone numbers, page references, grid references and'
+             " the publisher's notes are left out (Show > All map text shows them). Zoomed well out, the smaller"
+             ' names are left out until you zoom in. Lines the book draws dashed or dotted are drawn dashed.'),
+        ]),
+        ("Other operators' trains on the map", [
+            ("The Other operators' files menu (beside the VPT box) draws other operators' trains as well. Add"
+             ' files... takes their Attune XML, VPT, Network Rail CIF or Attune Single Train Report (F3) print,'
+             ' read the way the station book and berthing chart read them; Remove ... takes one off and Remove'
+             ' all takes them all off. The files are remembered.'),
+            ('• Their trains are drawn while they run over the page and while they stand at a stop, labelled with'
+             ' the operator code and headcode (SE 2T80 to London Victoria). Their files carry no unit diagrams'
+             ' the map can use, so they are not drawn standing at a place between trains, nor listed beside the'
+             ' map.'),
+            ('• With Operator colours ticked each operator has a colour of its own, the same every time, added to'
+             ' the key; otherwise they are grey. Show > Other operators hides or shows them all (Trains between'
+             ' stations does not hide them).'),
+            ("• Use Network Rail's timetable when no files are added (in the same menu) takes other operators'"
+             " trains from the day's timetable that Live trains fetches, so Live trains must have been on once"
+             " that day, with your Network Rail open data account. It is a real day's timetable, not the plan's,"
+             ' so its trains are drawn only on the same day of the week, and only those running through the'
+             " plan's places; GTR's own trains are left out. The choice is remembered."),
+        ]),
+        ('Following a train', [
+            ("Type a headcode in the Follow a train box under the map (or pick one of the day's trains from its"
+             ' list) and press Follow. Or right-click a train and choose Follow ... through its journey, or press'
+             ' that button under a picked train.'),
+            ('• The map shows the place the train is at. Between stations the train moves along the line on the'
+             ' page (with Trains between stations ticked), and the map stays on the page while the train is on'
+             ' it, moving on to the next page or place only when the train leaves. The train stays picked, in the'
+             ' picked colour, and the line beside Stop following says where it is (Between Brighton (dep 05:22)'
+             ' and ...; next stop ...).'),
+            ('• The time moves by the slider, Previous and Next, or Play. Choose Real time as the speed to follow'
+             ' at real speed. Following from Live View with Real time ticked starts the map playing in Real time.'
+             ' Picking another place by hand stops following.'),
+        ]),
+        ('How the map is read', [
+            'These rules explain where the app puts a unit, for when one is drawn somewhere unexpected.',
+            ('• Each drawn track is one platform or road: two sidings, or two platforms along the same stretch,'
+             " never share one, and a siding is never put on a platform's track. Two platforms along one track"
+             " with no platform drawn (Cambridge's 1 and 4) each take their own end. A platform's front and rear"
+             " parts (7F, 7R) share platform 7, the front part's train first. Units waiting at a signal (Horsham"
+             ' T1401) are drawn at the signal.'),
+            ('• Platform labels are read however the book writes them: Plat 7, P1, P 3, Platform 9, Platform A,'
+             " Platform 4a (platform 4A, not 4), and an island's two platforms in one label (P3 P4: the first on"
+             ' the track above). A signal the map writes by its number alone (167 for Crystal Palace Vc167) is'
+             " found too. A station's platforms are taken only from a page that names the station itself (its"
+             ' heading, name or code), the labels nearest that name: a page that only points to it (To Horsham,'
+             ' see 39) is not its page.'),
+            ('• Sidings are matched by their whole name (Spital Sidings, not Spital Tamper Sidings; Up Siding W'
+             ' is UP SIDING WEST), never by a bare number or the word siding alone. A numbered road the map names'
+             ' only as part of a group (Streatham Hill Sidings road 3, under CARRIAGE SIDINGS) is found by the'
+             ' numbers written beside its roads, else counted across the sidings from the running line (shown'
+             ' with a small Rd 3 tag and a note to check it against the map). A road always stays on its own'
+             ' track; a road the map does not draw is listed beside the map, never put on another road.'),
+            ('• Names are matched as maps write them (London Victoria (C) is Victoria, Dn Sdgs is Down Sidings,'
+             " C.H.S. is a carriage siding), and the XML's short forms are written out (Dn Sdg Nth, C.S.),"
+             ' including names it cuts short (Selhurst Depot Field Sidin). A siding is listed under its station'
+             ' even where the XML shortens its name (3Bdgs Down Thameslink Sdgs at Three Bridges). Junctions,'
+             ' signals and stations that only share a name (Streatham Common at Streatham) are not counted as'
+             " part of a place. A book's overview map or index page is never taken for the page of a place."),
+            ('• Where the XML gives no platform at a station the map draws two or more platforms for (West'
+             ' Worthing, Polegate), the unit is drawn on the platform of the line its train runs in on; empty'
+             ' stock in from a siding goes by the train it leaves as, and where neither tells, it is not guessed.'
+             " A timing point with no platform (half of a VPT's) is the platform the train can run to and on from."),
+            ('• A train runs over the drawn track as a train can: through a junction or crossover the way it'
+             ' leads, never turning back through a set of points, through tunnels drawn dashed, across lines'
+             ' drawn broken where they cross others (Peckham Rye), and from strip to strip by the letters written'
+             ' where one leaves off and the next starts (A, B). Crossovers drawn in two halves, or ending just'
+             ' beside the lines they join, are read as joining them.'),
+        ]),
+        ('Track map names and drawing fixes', [
+            ("The XML and Network Rail's maps do not always use the same name (Streatham Hill Shed in the XML is"
+             ' the UP SIDINGS on Sussex 85). The app takes a shed, depot or C.S. that the map does not name as'
+             " the map's carriage sidings, and has its own list of GTR sidings checked against the maps"
+             ' (Streatham Hill, Littlehampton, Selhurst, Eastbourne, Three Bridges, Horsham, Brighton, London'
+             ' Victoria and many more). For any other:'),
             ('• Settings > Track map names: the XML location (its name or TIPLOC) and the label the map writes'
-             " for it. A numbered road (S3) is then that road of the sidings the label names, by the map's "
-             "road numbers; a # in the label stands for the road's number (NO. # ROAD is NO. 3 ROAD for road "
-             'S3). A row for one road of a location - the TIPLOC and the road, REIGATE DPL - names just that '
-             "road; given a platform (Plat 2) it is drawn on that platform (Reigate's Down Passenger Loop is "
-             'platform 2); a location the XML gives no platform at may be given one the same way (Beckenham '
-             "Junction (C): Southern's trains from Crystal Palace use the platform 1 bay). A label followed by @ "
-             'and a station (Up Goods Loop @ Southampton Central) also '
-             'puts the location at that station, for a town with several stations where its name cannot say '
-             'which; @ and the station alone makes it that station, on its own platforms (Ashford '
-             'International ASHF). A siding the map draws without a name may be named by the signal '
-             'standing on it (Dorking '
-             "Down Siding is the siding under signal CBK27). The app has its own list of GTR sidings checked "
-             'against the maps (Streatham Hill, Littlehampton, Selhurst, Eastbourne, Bognor, Three Bridges, '
-             "Horsham (its Thameslink Sidings are the map's FIELD SIDINGS), Tonbridge, Hastings, Haywards "
-             'Heath, West Worthing, Ore, Epsom, Caterham, East Grinstead, Brighton, Orpington, Letchworth, '
-             'Reigate, Dorking, Southampton Central, London Victoria (its carriage holding sidings, '
-             'Pugshole), Stewarts Lane (its BERTHING SIDING No. 1 and No. 2), Beckenham Junction, Ashford '
-             'International, Newhaven Marine, St Leonards (Railway Engineering), Coldham Lane (its Down Goods '
-             "Loop), Bedford (Jowett Sidings and its Run Round, on the WCML book's Bedford page)). Where a "
-             "row's label is on the page but no track the page reads is beside it, the location is marked "
-             "there, counted like a depot's units; a row of your "
-             'own for the same location replaces its row, and a built-in row you delete or give the label - '
-             "stays off. Sidings the map draws as one line (Selhurst's FIELD SIDINGS) take all their roads. Two "
-             "places' roads drawn as one line, named at its two ends, each take their own end of it (Streatham "
-             "Hill's Up Siding West NO. 2 SIDING and the Up Sidings' NO.1)."),
-            ('• Pick the track by hand: click pick its track here beside a road listed as not drawn, or '
-             'right-click a train drawn on the wrong track and choose Wrong track? Pick the track for ..., '
-             'then click the track (Esc cancels). It is kept for that page of that map, in the settings folder; '
-             'right-click a train on it and choose Forget the track picked for ... to undo it.'),
-            ('• Faults in the drawings themselves: the app ships a list of corrections to the books (a line '
-             'drawn short, a join only a break line shows). Your own go in map_fixes.csv in the settings folder, '
-             'with the columns Book (a word in the PDF\'s name), Page (its title, e.g. Kent 57), Fix (running or '
-             'siding to add a line through the points, remove to take out the track inside the box they span), '
-             'Points (x y pairs on the page) and What was wrong. They are added to the built-in list and used '
-             'as soon as the file is saved. A row that cannot be used (a Fix not in the list, too few points) '
-             'is left out, and the line under the map list says which, with its line in the file and why.'),
-            ('Where the XML gives no platform at a station the map draws two or more platforms for (West '
-             'Worthing, Polegate, Newhaven Harbour), the unit is drawn on the platform of the line its train runs '
-             "in on - the one the drawn track joins to the train's station before it and on to the next (or to "
-             'the edge of the page towards them), the shortest way of equals, so a train stays on its own line. '
-             'Empty stock in from a siding goes by the train it leaves as. Where neither tells, it is not '
-             'guessed. A junction (Highbury Vale Jn) is drawn by its name, on the nearest line.'),
-            ('A place no map draws (a junction trains reverse at, such as Stewarts Lane Jn) is shown on a page of '
-             "the places its trains call at either side: a marker, counted like a depot's units, halfway "
-             'between the two where the page draws both, else on the track by the pointer to it (To Stewarts '
-             'Lane Depot) or at the line leaving the page towards it.'),
-            ('Depots (Settings > Depots) are not drawn road by road, because their roads are not planned: a '
-             'badge on the depot shows how many units are there at the time shown.'),
-            ('Maps > Coverage report lists every place units stand at between trains on the day, with the page that '
-             'shows it and any platforms or roads that page does not show - naming the other page where one '
-             'shows them (Cambridge Carriage Sidings (on Page 47 - CAMBRIDGE SIDINGS)), as the map lists them '
-             "beside the map. It is saved as a workbook in the output folder. A book's overview map or index "
-             "page is never taken for the page of a place, and another station's page is named for a siding "
-             "only by a label with its whole name (never by Down or Siding alone, nor another place's "
-             'Distribution Centre). A place no page names at all is found on the page that writes the label '
-             'its row in Settings > Track map names gives (Stewarts Lane Berthing Sidings: BERTHING SIDING No. 1 and '
-             'No. 2) - of '
-             'several such pages, the one also naming the place (Coldham Lane Down Goods Loop).'),
+             ' for it. A numbered road (S3) is then that road of the sidings the label names; a # in the label'
+             " stands for the road's number (NO. # ROAD is NO. 3 ROAD for road S3). A row for one road of a"
+             ' location (the TIPLOC and the road, REIGATE DPL) names just that road, and given a platform (Plat'
+             ' 2) it is drawn on that platform.'),
+            ('• A label followed by @ and a station (Up Goods Loop @ Southampton Central) puts the location at'
+             ' that station, for a town with several stations; @ and the station alone makes it that station, on'
+             ' its own platforms (Ashford International ASHF). A siding the map draws without a name may be named'
+             ' by the signal standing on it (Dorking Down Siding is the siding under signal CBK27).'),
+            ("• Where a row's label is on the page but no track the page reads is beside it, the location is"
+             " marked there, counted like a depot's units. A row of your own for the same location replaces the"
+             ' built-in row, and a built-in row you delete, or give the label - (a hyphen), stays off.'),
+            ('• Pick the track by hand: click pick its track here beside a road listed as not drawn, or'
+             ' right-click a train drawn on the wrong track and choose Wrong track? Pick the track for ..., then'
+             ' click the track (Esc cancels). It is kept for that page of that map, in the settings folder;'
+             ' right-click a train on it and choose Forget the track picked for ... to undo it.'),
+            ('• Faults in the drawings: the app ships a list of corrections to the books (a line drawn short, a'
+             ' join only a break line shows). Your own go in map_fixes.csv in the settings folder, with the'
+             " columns Book (a word in the PDF's name), Page (its title, e.g. Kent 57), Fix (running or siding to"
+             ' add a line through the points, remove to take out the track inside the box they span), Points (x y'
+             ' pairs on the page) and What was wrong. They are used as soon as the file is saved. A row that'
+             ' cannot be used is left out, and the line under the map list says which, with its line in the file'
+             ' and why.'),
+        ]),
+        ('Keeping the maps up to date', [
+            ('• Maps > Read maps again... reads every kept map again from its PDF (after an update, or if a map'
+             ' looks wrong), with a progress bar, and reads the XMLs afresh too. A map whose PDF has moved is'
+             ' kept as it is and named, so you can drop it again. Stop, beside the bar, finishes the maps being'
+             ' read and keeps the rest as they were.'),
+            ('• Maps read by an older version: on opening, the map offers to read them again from their PDFs'
+             ' where they still are; any whose PDF has moved are listed under the files, to drop again.'),
+            ("• Maps > Trim maps > Trim to the pages this XML's trains use... keeps only the pages that draw or"
+             " name a place the XML's trains (and the VPT's, when one is chosen) call at on any day, the pages"
+             ' each place they stand at is found on, pages with a track picked by hand, and the next page each'
+             ' way (trains run off the edge there). Of a page two books draw the same, only the copy finding most'
+             ' of the platforms and roads is kept. It says how many pages it would keep before it does. The maps'
+             ' then take less space and places are found quicker. Maps > Trim maps > Include all pages again'
+             ' reads the trimmed maps again with every page.'),
+            ('• Maps > Coverage report lists every place units stand at between trains on the day, with the page'
+             ' that shows it and any platforms or roads that page does not show, naming the other page where one'
+             " shows them. It is saved as a workbook in Stock Tools' Save to folder (Downloads if blank)."),
         ]),
         ('Moving around, exporting and more maps', [
-            "• Moving around: drag the map to pan it, and turn the mouse wheel (or two fingers on a touchpad) "
-            "to zoom about the pointer. The zoom eases, and a drag let go while moving coasts on and slows to a stop "
-            "(a click catches it); with Windows' animation effects turned off, both happen at once. The arrow keys "
-            "pan (Ctrl with Left and Right), + and - zoom, Home shows the place again.",
-            "• Network (N): every train of the day on a map of the network at the time shown, in place of the "
-            "track diagram page. It covers the whole railway of Great Britain, and opens before an Attune XML is "
-            "chosen (the railway alone, or the real trains with Live trains on): zoomed out a line for each route, "
-            "zoomed in every track. Under it, a background map (Ordnance Survey's: coast, towns, lakes, rivers, "
-            "motorways, main roads and place names) in the theme's colours; untick Show > Background map (coast, "
-            "towns, rivers, roads, place names) to "
-            "take it away, and it is off in high contrast. Signals, crossings, platforms, bridges and tunnels show "
-            "across "
-            "Great Britain when zoomed in. Stations are at their real locations (the Department for Transport's NaPTAN "
-            "data) and the lines follow the real railway (Network Rail's own track data), each drawn as wide as "
-            "it is busy; a junction sits where the trains' ways part, other points between their neighbours. "
-            "Each train is a dot in its operator's colour (Southern, Gatwick Express, Thameslink, Great Northern, "
-            "and other operators' trains in their own colours when Show > Other operators is ticked) with a short "
-            "tail showing which way it is going (Show > Trains' tails (where each has just been)). An XML of the whole "
-            "of GTR shows it all; where SNGX and TLGN are "
-            "separate files, Plans > Add an Attune XML... shows the other one too (a train in both is shown once). "
-            "Play, the time bar, Previous and Next (a minute at a time) and Find work on it; hover a train for "
-            "where it runs, where it is and its next stop, and click it to pick it. Zoom in as far as you like (the "
-            "wheel, or double-click): the network stays, down to each track and platform. To open a place's track "
-            "diagram, right-click it; zoom well out of that page to come back to the network. "
-            "Right-click a train for Show its route, Follow ... through its journey (on the track diagrams), Show "
-            "diagram ...'s day or Copy its train ID; a place for Open its track diagram, Details... (the routes it is "
-            "on with its mileage in "
-            "miles and chains, the day's trains through it, its platforms and service groups, and the distance to "
-            "each next place along the rails), Zoom in here, the seats (see below), Live trains here, Copy its "
-            "name or Copy its TIPLOC; anywhere, for Show the whole network, Export... or Back to the track diagram. "
-            "Network again, or choosing a place, goes back to the "
-            "track diagram. Zoomed in, every track is drawn faint under the lines the trains use; closer in, the "
-            "points, buffer stops, quarter-mile posts, signals, level crossings, platforms, tunnels and bridges "
-            "(Show > Every track, points and mileposts when zoomed in). Where Network Rail's own track data leaves a "
-            "track out (some depots and sidings), OpenStreetMap's is drawn; tram and Underground stops are left "
-            "out. Show > The plan's lines (wide where busy) can be unticked: every track is then drawn "
-            "plainly at any zoom, so the railway's own detail shows. Show > Colour the lines by trains in their "
-            "busiest hour colours them by the plan's trains.",
-            "• Line speeds and gradients: Show > Line speeds colours every running line by its line speed, from "
-            "Network Rail's Train Planning System (TPS, built in), for most trains (Line speeds for EMUs and "
-            "Line speeds for tilting trains (EPS) for those); Show > Gradients colours them by gradient instead. One "
-            "is shown at a time, and "
-            "the status line gives the colours. Hover a line for its line speed, any differential speeds with the "
-            "kinds of train they are for, and its gradient. Each track is coloured along the track drawn, through "
-            "curves and junctions, so fast and slow, up and down lines show apart when zoomed in. Where TPS "
-            "cannot be matched to a drawn track (a few short stretches at junctions), that piece is left plain "
-            "rather than drawn in the wrong place.",
-            "• Other overlays (in Show, one at a time like line speeds): Electrified lines (overhead line or third "
-            "rail), by overhead line, third rail or fourth rail with the voltage where OpenStreetMap gives it, laid "
-            "on the tracks drawn; "
-            "Lines signalled both ways, both ways (orange) or one way (blue), from the numbered signals in TPS; "
-            "Signals by the distance to the next one (hover one for its number and the distance; zoom in to see "
-            "each signal); and Tight curves, by radius. Curves are worked out from the shape of the tracks, so treat a "
-            "radius as a guide, "
-            "not a survey figure.",
-            "• Train speeds: hover or click a train for its speed: a train of the plan's average speed between the "
-            "two places it is running between, a real train's speed through its last signal berth, each with the "
-            "line speed where it is. Planned trains pick up speed from a stop and brake into the next, and run on "
-            "the tracks the timetable books where TPS knows them, keeping left: a stopping train on the outer "
-            "line, a fast one on the inner, so trains the other way pass beside them, not through them.",
-            "• Seats and possessions on the network: right-click a place for Seats from here to..., then another "
-            "place for Seats between...: the trains, seats and standing room each way in each hour between the times "
-            "you choose, saved to Excel, PDF or Word (seats from each train's units and Settings > Fleet data). Show "
-            "> Colour the lines by seats through the day colours the network by them, and Show > Section 4 "
-            "possessions draws the possessions of the rule set in use (Settings > Rules): amber while one is in force "
-            "at the time shown, red while a train runs through "
-            "it. With Live trains on, or no Attune XML chosen, it draws the rule set's possessions for today alone, "
-            "amber while in force now (no trains are checked against them); a section whose ends are not found "
-            "on the railway is counted in the status line. Network Rail publishes no live possession feed, so "
-            "these are Section 4's planned possessions, not those actually taken.",
-            "• Delays: Maps > Show delays from Network Rail's delay files... reads Network Rail's historic delay "
-            "attribution files (CSV, or a zip of them: 'Historic Delay Attribution' on the Rail Data Marketplace, "
-            "one file for each railway period) and colours each stretch of the network by its delay minutes, pale "
-            "yellow to deep red, the worst on top. Cancellations are left out. Hover a stretch for its minutes, its "
-            "worst hour and the main causes; Maps > Delays shown counts only a peak or the night, or one operator's "
-            "trains (by the code the file gives), and takes them off. Only the totals are kept, on this PC.",
-            "• Engineering works and disruption: Maps > Show engineering works and disruption fetches National Rail's "
-            "incidents for the next week with your own Rail Data Marketplace key (subscribe to Knowledgebase "
-            "Incidents, then add its address and key in Settings > Live data), or Maps > Show engineering works from "
-            "a saved file... reads a copy saved from the Marketplace. Each 'between X and Y' is drawn along the rails "
-            "in purple, deeper while the works are on; a disruption is the deepest, and one 'at' a station is a disc. "
-            "Hover one for its times, operators and details. Places are found by name, so check the details before "
-            "relying on one.",
-            "• Flood warnings: Maps > Show flood warnings near the railway fetches the Environment Agency's flood "
-            "warnings in force in England (no account needed) and draws those within 3 km of a station or timing "
-            "point as blue discs, darker the more severe: flood alerts, flood warnings and severe flood warnings. "
-            "Hover one for the area, the nearest station and the Agency's message. Each flood area's place is asked "
-            "for once and kept on this PC. This uses Environment Agency flood and river level data from the "
-            "real-time data API (Beta); it is not for safety-critical use, so act on the Agency's own warnings.",
-            "• These layers are under Maps > Data on the network, which also takes each one off again.",
-            "• Weather warnings: Show Met Office weather warnings draws a disc in each region of Great Britain with a "
-            "severe weather warning, yellow, amber or red. Hover one for the warnings; right-click it to open the "
-            "Met Office's full warning on its website. Heat, wind, snow and ice warnings often bring blanket speed "
-            "restrictions.",
-            "• Punctuality: Show punctuality from Live's kept times colours each place by its average lateness, from "
-            "the real times kept on this PC while Live trains was on (the same times as the late running report). A "
-            "place needs at least 10 reports to be shown.",
-            "• Station details: Fetch station details from National Rail keeps each station's staffing and step-free "
-            "access on this PC (Knowledgebase Stations on the Rail Data Marketplace, with its address and key in "
-            "Settings > Live data). They show on a station's card and in its Details.",
-            "• Station usage: Add station usage from the Office of Rail and Road... reads its Table 1410, Passenger "
-            "entries and exits and interchanges by station (download it from dataportal.orr.gov.uk as CSV, "
-            "OpenDocument or Excel). Zoomed in, busier stations have larger rings, and each station's card gives its "
-            "latest year's entries and exits.",
-            "• Operators' service status... shows each operator's status from National Rail (Knowledgebase National "
-            "Service Indicator), GTR's operators first.",
-            "• Every place's card and Details also give today's sunrise and sunset there, worked out in the app: "
-            "useful for trains running in the dark in the autumn railhead season.",
-            "• Every route: the network has every station of Great Britain (one no train of the plan calls at shows "
-            "once zoomed in). Once Live trains has fetched Network Rail's timetable for the day (it is kept on this "
-            "PC), every route's stretches are coloured by their trains in the busiest hour, all operators (Show > "
-            "Every route coloured by trains in its busiest hour (Network Rail's timetable)), straight between timing "
-            "points zoomed out and along the rails "
-            "zoomed in; any station's card says how many trains call there today, and its Details add Network "
-            "Rail's timetable: calls and passes, operators, first and last, the busiest hour, platforms and the next "
-            "departures. Right-click a real train for Show its planned route, along the rails.",
-            "• Stabling and diagrams on the network: Show > Units stabled overnight counts, at each place, "
-            "the unit diagrams whose last train of the day ends there (hover a count for the diagrams). Right-click "
-            "a train for Show diagram ...'s day: every train that diagram works is drawn, the one it is on is "
-            "picked as the time moves, and the map keeps it in view, so Play shows its whole day.",
-            "• Line speeds and signalling: Maps > Add Sectional Appendix PDFs... (or dropping a PDF whose name says "
-            "Sectional Appendix on the map) reads Network Rail's Sectional Appendix for each route you add, about "
-            "half a minute a book. A place's Details... then also shows its Table A entry: the line of route and "
-            "mileage, the speed on each running line (where a line allows more than a GTR train runs, 100 mph or "
-            "90 mph south of the Thames, both are shown), junction speeds nearby, the signalling, the signal box "
-            "or control centre, electrification, route availability and remarks. Table A's pages are scanned "
-            "pictures, so they are read with Windows' own text recognition and a figure can be misread: Show "
-            "Table A page... shows the page it came from, to check against. What is read stays in the app's "
-            "settings folder on this PC and is never shared; add a book again when a new edition comes out, and "
-            "Maps > Forget the Sectional Appendix... removes it.",
-            "• Find (Ctrl+F): type a headcode (e.g. 2C08) or a place in the Find box above the map. A train at the "
-            "place now is picked and the map glides to it; a train that is elsewhere or not here yet is followed "
-            "through its journey; a name on the page is glided to; another place is shown.",
-            "• Room for the map: the Attune XML, VPT and other operators' files fold away once the XML is read "
-            "(Files shows them again). The side panel button (or F9) hides the Trains and List panel, and is "
-            "remembered. The full screen button (or F11) fills the screen with the map and its time bar; F11 or Esc "
-            "brings everything back.",
-            "• Drawing: the map is drawn by the graphics card, with smooth lines and names that stay sharp at "
-            "every zoom. If the card cannot draw it, it is drawn without it from the next start.",
-            "• Map speed: if the map is slow on a PC, show the place or the network that is slow and choose Help > "
-            "Check map speed. For about 15 seconds the map plays, moves and zooms by itself; then a short report "
-            "opens, saying what the PC is, how the map is drawn, how smoothly it kept up and what slows it. Send "
-            "it with a support request.",
-            "• Trains: hover over a train for a card saying where it goes next and its next stop, where it "
-            "stands and from when to when, what it came in as, its units and length (and if it is too long for "
-            "its platform). Click it to pick it (its units are listed in full), right-click to follow it or to pick "
-            "the track its road is on. Trains between stations have an arrow ahead of them showing the way they "
-            "go.",
-            "• List: the List tab beside the map has the trains at the place in a table that sorts by any "
-            "column and filters as you type.",
-            "• Overview and zoom buttons: in the map's bottom right corner, zoom in, zoom out and fit beside the "
-            "whole page drawn small, with the part in view outlined; click or drag on it to move there. Show > "
-            "Overview and zoom buttons turns the overview off.",
-            "• Export and print: Export... saves the map as shown as a PNG picture or a PDF page in the output "
-            "folder (a new name if one is there already); Print... prints it.",
-            "• Side by side: New window opens another map, as many as you like. Move to the main "
-            "window shows that map in the main window at the same place, page, time and zoom, and closes its window.",
-            "• Maps read by an older version: on opening, the map offers to read them again from their PDFs "
-            "where they still are; any whose PDF has moved are listed under the files, to drop again.",
+            ('• Moving around: drag the map to pan it, and turn the mouse wheel (or two fingers on a touchpad) to'
+             ' zoom about the pointer. + and - zoom, the arrow keys pan (Ctrl with Left and Right), and Home (Fit'
+             " the place in view) or the fit button in the map's corner shows the whole place again. The zoom"
+             ' eases, and a drag let go while moving coasts on and slows to a stop (a click catches it); with'
+             " Windows' animation effects turned off, both happen at once."),
+            ('• Find (Ctrl+F): type a headcode (e.g. 2C08) or a place in the Find box above the map. A train at'
+             ' the place now is picked and the map glides to it; a train elsewhere, or not here yet, is followed'
+             ' through its journey; a name on the page is glided to; another place is shown.'),
+            ("• Overview and zoom buttons: in the map's bottom right corner, zoom in, zoom out and fit beside the"
+             ' whole page drawn small, with the part in view outlined; click or drag on it to move there. Show >'
+             ' Overview and zoom buttons turns them off.'),
+            ('• List: the List tab beside the map has the trains at the place in a table that sorts by any column'
+             ' and filters as you type.'),
+            ("• Room for the map: the Attune XML, VPT and other operators' files fold away once the XML is read"
+             ' (Files shows them again). The side panel button (or F9) hides the Trains and List panel, and is'
+             ' remembered. The full screen button (or F11) fills the screen with the map and its time bar; F11 or'
+             ' Esc brings everything back.'),
+            ("• Export and print: Export... saves the map as shown as a PNG picture or a PDF page in Stock Tools'"
+             ' Save to folder (Downloads if blank), under a new name if one is there already; Print... prints it.'),
+            ('• Side by side: New window opens another map, as many as you like. Move to the main window shows'
+             ' that map in the main window at the same place, page, time and zoom, and closes its window.'),
+            ('• Drawing: the map is drawn by the graphics card, with smooth lines and names that stay sharp at'
+             ' every zoom. If the card cannot draw it, it is drawn without it from the next start.'),
+            ('• Map speed: if the map is slow on a PC, show the place or the network that is slow and choose Help'
+             ' > Check map speed. For about 15 seconds the map plays, moves and zooms by itself; then a short'
+             ' report says what the PC is, how the map is drawn, how smoothly it kept up and what slows it. Send'
+             ' it with a support request.'),
+        ]),
+        ('The network view', [
+            ('• Network (N): every train of the day on a map of the network at the time shown, in place of the'
+             ' track diagram page. It covers the whole railway of Great Britain and opens before an Attune XML is'
+             ' chosen (the railway alone, or the real trains with Live trains on). Zoomed out it draws a line for'
+             ' each route, zoomed in every track, platform, signal and crossing. Stations are at their real'
+             " places (the Department for Transport's NaPTAN data) and the lines follow the real railway (Network"
+             " Rail's own track data, with OpenStreetMap's where that leaves a track out), each drawn as wide as"
+             ' it is busy.'),
+            ("• Under it is a background map (Ordnance Survey's: coast, towns, lakes, rivers, motorways, main"
+             " roads and place names) in the theme's colours. Untick Show > Background map (coast, towns, rivers,"
+             ' roads, place names) to take it away; it is off in high contrast.'),
+            ("• Each train is a dot in its operator's colour (and other operators' trains in theirs, when Show >"
+             " Other operators is ticked) with a short tail showing which way it is going (Show > Trains' tails"
+             ' (where each has just been)). An XML of the whole of GTR shows it all; where SNGX and TLGN are'
+             ' separate files, Plans > Add an Attune XML... shows the other one too (a train in both is shown'
+             ' once).'),
+            ('• Play, the time bar, Previous and Next (a minute at a time) and Find work on it. Hover a train for'
+             " where it runs, where it is and its next stop, and click it to pick it. To open a place's track"
+             ' diagram, right-click it; zoom well out of that page to come back to the network. Network again, or'
+             ' choosing a place, goes back to the track diagram.'),
+            ('• Right-click a train for Show its route, Follow ... through its journey (on the track diagrams),'
+             " Show diagram ...'s day or Copy its train ID; a place for Open its track diagram, Details... (the"
+             " routes it is on with its mileage in miles and chains, the day's trains through it, its platforms"
+             ' and service groups, and the distance along the rails to each next place), Zoom in here, Seats from'
+             ' here to..., Live trains here, Copy its name or Copy its TIPLOC; anywhere for Show the whole'
+             ' network, Export... or Back to the track diagram.'),
+            ('• Show > Every track, points and mileposts when zoomed in draws every track faint under the lines'
+             ' the trains use, and closer in the points, buffer stops, quarter-mile posts, signals, level'
+             " crossings, platforms, tunnels and bridges. Untick Show > The plan's lines (wide where busy) to"
+             ' draw every track plainly at any zoom. Show > Colour the lines by trains in their busiest hour'
+             " colours them by the plan's trains."),
+            ('• Line speeds and gradients: Show > Line speeds colours every running line by its line speed from'
+             " Network Rail's Train Planning System (TPS, built in), for most trains (Line speeds for EMUs and"
+             ' Line speeds for tilting trains (EPS) for those); Show > Gradients colours them by gradient'
+             ' instead. One is shown at a time and the status line gives the colours. Hover a line for its line'
+             ' speed, any differential speeds with the kinds of train they are for, and its gradient. Where TPS'
+             ' cannot be matched to a drawn track (a few short stretches at junctions), that piece is left plain.'),
+            ('• Other overlays, one at a time like line speeds: Electrified lines (overhead line or third rail),'
+             ' with the voltage where OpenStreetMap gives it; Lines signalled both ways (orange) or one way'
+             ' (blue), from the numbered signals in TPS; Signals by the distance to the next one (hover one for'
+             ' its number and the distance); and Tight curves, by radius. Curves are worked out from the shape of'
+             ' the tracks, so treat a radius as a guide, not a survey figure.'),
+            ("• Train speeds: hover or click a train for its speed (a planned train's average between the two"
+             " places it is running between, a real train's through its last signal berth), with the line speed"
+             ' where it is. Planned trains run on the tracks the timetable books where TPS knows them, keeping'
+             ' left: a stopping train on the outer line, a fast one on the inner.'),
+            ('• Seats: right-click a place for Seats from here to..., then another place for Seats between...:'
+             ' the trains, seats and standing room each way in each hour between the times you choose, saved to'
+             " Excel, PDF or Word in Stock Tools' Save to folder (seats from each train's units and Settings >"
+             ' Fleet data). Show > Colour the lines by seats through the day colours the network by them.'),
+            ('• Possessions: Show > Section 4 possessions draws the possessions of the rule set in use (Settings'
+             ' > Rules): amber while one is in force at the time shown, red while a train runs through it. With'
+             " Live trains on, or no Attune XML chosen, it draws today's possessions, amber while in force now."
+             " These are Section 4's planned possessions, not those actually taken: Network Rail publishes no"
+             ' live possession feed.'),
+            ('• Every route: the network has every station of Great Britain (one no train of the plan calls at'
+             " shows once zoomed in). Once Live trains has fetched Network Rail's timetable for the day, Show >"
+             " Every route coloured by trains in its busiest hour (Network Rail's timetable) colours every route"
+             " by all operators' trains, and any station's card says how many trains call there today; its"
+             " Details add Network Rail's timetable (calls and passes, operators, first and last, the busiest"
+             ' hour, platforms and the next departures).'),
+            ('• Stabling and diagrams: Show > Units stabled overnight counts, at each place, the unit diagrams'
+             ' whose last train of the day ends there (hover a count for the diagrams). Right-click a train for'
+             " Show diagram ...'s day: every train that diagram works is drawn, the one it is on is picked as the"
+             ' time moves, and the map keeps it in view, so Play shows its whole day.'),
+            ('• Sectional Appendix: Maps > Add Sectional Appendix PDFs... (or dropping a PDF whose name says'
+             " Sectional Appendix on the map) reads Network Rail's Sectional Appendix for each route you add,"
+             " about half a minute a book. A place's Details... then also shows its Table A entry: the line of"
+             ' route and mileage, the speed on each running line, junction speeds nearby, the signalling, the'
+             " signal box or control centre, electrification, route availability and remarks. Table A's pages are"
+             " scans, read with Windows' own text recognition, so a figure can be misread: Show Table A page..."
+             ' shows the page it came from. What is read stays in the settings folder on this PC and is never'
+             ' shared; add a book again when a new edition comes out, and Maps > Forget the Sectional Appendix...'
+             ' removes it.'),
+            ("• Sunrise and sunset: every place's card and Details give today's times there, worked out in the"
+             ' app, for trains running in the dark in the autumn railhead season.'),
+        ]),
+        ('Data on the network', [
+            'Maps > Data on the network adds layers read from other data, and takes each one off again.',
+            ("• Delays: Show delays from Network Rail's delay files... reads Network Rail's historic delay"
+             ' attribution files (CSV, or a zip of them: Historic Delay Attribution on the Rail Data Marketplace,'
+             ' one file a rail period) and colours each stretch of the network by its delay minutes, pale yellow'
+             ' to deep red, the worst on top. Cancellations are left out. Hover a stretch for its minutes, its'
+             ' worst hour and the main causes. Delays shown (in the same menu) counts only a peak or the night,'
+             " or one operator's trains, and takes them off. Only the totals are kept, on this PC."),
+            ("• Punctuality: Show punctuality from Live trains' kept times colours each place by its average"
+             ' lateness, from the real times kept on this PC while Live trains was on (the same times as the late'
+             ' running report). A place needs at least 10 reports to be shown.'),
+            ("• Engineering works and disruption: Show engineering works and disruption fetches National Rail's"
+             ' incidents for the next week with your own Rail Data Marketplace key (subscribe to Knowledgebase'
+             ' Incidents, then add its address and key in Settings > Live data); Show engineering works from a'
+             " saved file... reads a copy saved from the Marketplace. Each 'between X and Y' is drawn along the"
+             " rails in purple, deeper while the works are on; a disruption is the deepest, and one 'at' a"
+             ' station is a disc. Hover one for its times, operators and details. Places are found by name, so'
+             ' check the details before relying on one.'),
+            ("• Flood warnings: Show flood warnings near the railway fetches the Environment Agency's flood"
+             ' warnings in force in England (no account needed) and draws those within 3 km of a station or'
+             ' timing point as blue discs, darker the more severe. Hover one for the area, the nearest station'
+             " and the Agency's message. This uses Environment Agency flood and river level data from the"
+             " real-time data API (Beta); it is not for safety-critical use, so act on the Agency's own warnings."),
+            ('• Weather warnings: Show Met Office weather warnings draws a disc in each region of Great Britain'
+             ' with a severe weather warning, yellow, amber or red. Hover one for the warnings; right-click it to'
+             " open the Met Office's full warning on its website. Heat, wind, snow and ice warnings often bring"
+             ' blanket speed restrictions.'),
+            ("• Operators' service status... shows each operator's status from National Rail (Knowledgebase"
+             " National Service Indicator), GTR's operators first."),
+            ("• Station details: Fetch station details from National Rail keeps each station's staffing and"
+             ' step-free access on this PC (Knowledgebase Stations on the Rail Data Marketplace, with its address'
+             " and key in Settings > Live data). They show on a station's card and in its Details."),
+            ('• Station usage: Add station usage from the Office of Rail and Road... reads its Table 1410,'
+             ' Passenger entries and exits and interchanges by station (download it from dataportal.orr.gov.uk as'
+             " CSV, OpenDocument or Excel). Zoomed in, busier stations have larger rings, and each station's card"
+             " gives its latest year's entries and exits."),
+            ('• The late running report and the TPR check are on the Maps menu itself: Late running report (see'
+             ' Live trains) and Check the trains against the Timetable Planning Rules..., which marks on the'
+             " network where trains break the TPRs' headways or run faster than BPLAN's running times."),
         ]),
         ('Live trains', [
-            "• Live trains shows the real trains now, from Network Rail's own feeds: the train describer (each train's "
-            "headcode stepping from signal to signal) and train movements (each train's real time at each place, "
-            "and so its lateness). It needs your own free account on Network Rail's open data platform "
-            "(publicdatafeeds.networkrail.co.uk), with the TD, train movements, VSTP and SCHEDULE feeds switched on "
-            "for it.",
-            "• Settings > Live data: type the account's email and password (the password is kept protected for your "
-            "Windows login and only ever sent to Network Rail), then Test the connection. Live trains fetches Network "
-            "Rail's SMART and CORPUS files (where each signal berth and each place is) with your account each week; "
-            "choose files there only to use your own copies.",
-            "• Each train is named by its service: Live trains' details and the hover card of another operator's "
-            "train (from a CIF or Network Rail's timetable) show its train service code and what Network Rail calls "
-            "it, e.g. Service 24747000: LONDON - BRIGHTON (SOUTHERN), or DBC UK: TUNSTEAD - WASHWOOD HEATH for a "
-            "freight train that is only ZZ otherwise. The app has its own copy of Network Rail's list (CORPUS Train "
-            "Service Codes); to use a newer one, download TSCyyyymmdd.xml.gz from the Rail Data Marketplace to your "
-            "Downloads folder and press Check now in Help > Data updates.",
-            "• Help > Data updates keeps Network Rail's reference lists up to date on this PC, without waiting for a "
-            "new version of the app: location codes (CORPUS: Live's place names and the capacity report's station "
-            "codes) and train describer berths (SMART), fetched with your account, and train service codes, from "
-            "the newest TSC file in your Downloads folder (the Marketplace lets its files be downloaded only from "
-            "its website: Train service codes on the Marketplace opens the page). About once a day at start-up the "
-            "app checks; a newer list is mentioned at the top of the window and marked on the Help menu, and Update "
-            "puts it in place after reading it, then lists what changed (locations, berths or codes added, removed "
-            "or changed). Each PC keeps its own lists, so do the same on each. Turn the check at start-up off in "
-            "Settings > Updates.",
-            "• The Live trains button shows every train Network Rail reports across Great Britain, with or without an "
-            "Attune XML (with one, tick Show > The plan's trains too, faint under the real ones to see the plan's "
-            "trains as well). Once a day Live trains "
-            "fetches Network Rail's whole timetable (the SCHEDULE feed, with your account), to match each train to "
-            "its booked journey. Each train is shown where it was last reported, and moves when the next report "
-            "comes: at the signal it is waiting at (its train describer berth), else at the place it last passed. "
-            "To see trains move between reports instead, tick Show > Move smoothly between reports (estimated): "
-            "each train then runs along the rails toward its next signal, or where its timetable and lateness put "
-            "it, at about the pace it has kept over the last 20 seconds, speeding up and slowing down gradually and "
-            "stopping where the signalling says it waits: never faster than the line speed TPS gives there, and "
-            "braking in good time for the signal ahead rather than stopping sharply at it. Those places are "
-            "estimates, so a train can be drawn a little ahead of or behind where it really is. Trains waiting at "
-            "one signal queue back along the line they came in on, and a train Network Rail reports twice (an old "
-            "train describer record lingering, say) is drawn once, not one on top of the other. "
-            "Short-notice "
-            "trains (VSTP) are added as they are planned. Headcodes repeat across the country, so two trains with the "
-            "same headcode in different parts of Great Britain are shown as two trains, each with its own times; a "
-            "train crossing from one signalling area into the next stays one train, and so does one out of the "
-            "train describers' reach for up to an hour (a freight train on a line with none, say) where its booked "
-            "journey passes both places. A train that set off before Live trains was turned on is matched to "
-            "its timetable by its headcode, the time and where it was reported. When Network Rail starts a train "
-            "somewhere else, sends it to another place or puts it back after cancelling it, the train follows "
-            "that, and it is drawn on the platform and line it was last reported on. A train cancelled part way "
-            "runs as far as the place it is cancelled from; a train that has finished goes after 2 minutes; a "
-            "train with no timetable runs on to where Network Rail expects it next. A train reported off its "
-            "timetabled route is shown where it is reported and its card says it is diverted; a freight train "
-            "given a new headcode keeps its timetable. Trains are markers with a point showing the way they "
-            "go: green on time, "
-            "amber up to 5 minutes late, red later, blue early (Show > Colour the trains by operator (not lateness), "
-            "for the operators' colours); the key under the map says which is which. They grow as you zoom in; "
-            "Show > Larger trains makes them bigger still, "
-            "on the track diagram pages too. A train's card and panel say what Network Rail's timetable books it "
-            "as (its class and the speed it is timed at); the open feeds do not say which units work it.",
-            "• Platforms and lines: a train stands at the platform its timetable books and runs on its booked line "
-            "(fast or slow, up or down), from Network Rail's Train Planning System (TPS, built in). Between timing "
-            "points it follows the tracks TPS routes it along, the whole way: the way the signals face, straight on "
-            "rather than over a crossover, onto the next booked platform or line. Where TPS does not know the "
-            "platform or line, or its route cannot be followed on the map, the train keeps to the track nearest its "
-            "timing points.",
-            "• Berths at their signals: a train in a train describer berth runs along the track from the signal it "
-            "last passed toward the signal the berth is named after (berth 0273 in Three Bridges' area is signal "
-            "T273), at the line speeds TPS gives along the way, slowed as much as it was through the berth before, "
-            "and waits just before that signal until it "
-            "steps on, whether or not its timetable is read: the berth is where the train really is. "
-            "Learned signals on the network are drawn there too. Where each signal is comes from TPS; a berth is "
-            "matched to the signal of its number nearest the place Network Rail's SMART file gives it. A berth with "
-            "no signal found, or one more than 3 km from where the train's timetable puts it, is not used: the "
-            "train is drawn by its timetable, or at its station.",
-            "• Click a real train for its panel on the right: its operator, lateness and last report, then every "
-            "timing point of its journey with its planned time, the time Network Rail reported and how late, the "
-            "point it is at picked. Times reported earlier today, while Live was on, are read back when it is "
-            "switched on again, so a train already running has its times and lateness at once. Keep in view "
-            "follows it; Close puts the panel away. A train of the plan "
-            "clicked shows its journey there too. Hover for a short card; right-click to show its planned route, "
-            "keep it in view, or Show it on its track diagram (the page that draws its berth's signal). Type a "
-            "headcode in Find to go straight to that real train, with its journey beside the map; Find suggests "
-            "the headcodes running now. Live trains connects only while it is on, and switching it off goes back "
-            "to the plan.",
-            "• On the track diagrams: switching Live trains on keeps the page you are looking at, and the Page box "
-            "stays, so the place's other pages are a click away. A real train is shown at the signal its berth is "
-            "named after; hover it for its card, click it for its journey on the network, or right-click it. No "
-            "Attune XML is needed: type any station in Place, or right-click a place on the network and choose "
-            "Open its track diagram, and its page opens without the plan's units.",
-            "• Speed restrictions: Network Rail's temporary speed restrictions in force are drawn in red along the "
-            "rails with their speed; hover one for its line, dates and reason (Show > Temporary speed "
-            "restrictions). Network Rail sends them once a week, on Friday at 06:00, and only to those connected "
-            "then. The project's own job on GitHub listens at that time every week and publishes what it hears, and "
-            "Live trains fetches that file when it starts, so the week's are shown whether or not this PC was on. "
-            "The last ones are kept on this PC and shown at once next time.",
-            "• Punctuality: with Live trains on, right-click the network and choose Punctuality today for Network "
-            "Rail's live figures "
-            "in the panel: the share of trains reaching their destination on time today (PPM) for the country and "
-            "each operator, with GTR's service groups, the last hour's figure and the trains late or cancelled. "
-            "It refreshes each minute while shown.",
-            "• Signals and track circuits: the train describer also sends each area's signalling as numbered bits, "
-            "but Network Rail does not say what each bit means, and it differs from area to area. Live trains learns "
-            "it on this PC: a bit that changes just after a train steps past a signal, and back before the next train "
-            "does, is taken to be that signal; one that changes as a train steps into a berth, and back as it "
-            "leaves, its track circuit. Once a meaning fits most of a bit's changes it is shown: on a track diagram "
-            "page a learned signal is a red (on) or green (off) dot at the signal (zoomed in, as the plan's signals), "
-            "and an occupied track circuit is "
-            "a red stretch of track by the signal its berth is named after. Hover over a signal for its state, when "
-            "it last changed and how sure the meaning is. On the network they show once zoomed in as far as the "
-            "points and crossings. Show > Signals "
-            "on the network (red or green, where learned), on at first, and Show > Occupied track circuits in red "
-            "(track diagrams and network, where learned), off at first, show or hide each, on the track diagrams "
-            "and the network alike. What is learned is kept in the Live data folder and grows each time Live "
-            "trains is on, so a busy "
-            "area shows after an hour or two and a quiet one may take days. A meaning that stops fitting (after "
-            "resignalling, say) is learned again. A route set from a signal shows as that signal.",
-            "• Signalling tables: for some areas Network Rail's own definitions of each bit are known (the Open Rail "
-            "Data wiki lists them for over 50 areas, among them TB for Three Bridges, VC for Victoria, XA and XB for "
-            "the Sussex WestCAD, X8 and CH for Chichester). Save the area's wiki page from the browser (File > Save "
-            "as, a web page), or copy its table into a text file, and add it in Settings > Live data > Add "
-            "tables...; a text file can also be typed, one line a bit as the wiki writes it (XA0D:3 R505A(M)). The "
-            "wiki's pages are under a Creative Commons licence (CC BY-SA). The app already comes with the tables of 75 "
-            "areas (see Shared signalling below); a table you add stays on this PC and is used in place of them for "
-            "its area. Its "
-            "signals then show at once, without learning, their card names "
-            "any route set from them, and the card says the meaning is from the table. Bits a table does not cover "
-            "are still learned. Tables can be old: an area resignalled since may show some signals wrongly, so "
-            "remove a table (Remove all tables) if its signals do not match the trains.",
-            "• Where a table's signals and track sections show: a table's signal is placed at the signal of its own "
-            "plate (S(TW)103 is TW103) from Network Rail's list of signals, else from OpenStreetMap's numbered "
-            "signals. One found in neither is put near its berth's timing point, or halfway between the signals "
-            "numbered either side of it on the same line, and its card says so. Any signal or track circuit whose "
-            "berth still has no place goes where the trains stepping through it say: between the berths they step to "
-            "it from and on to from it, or just past the one berth placed beside it. A table's track sections (TCEN) "
-            "are placed in the berth a train has just entered whenever the section occupies: the first time Live "
-            "trains is on with such a table, they are counted from the recordings kept on this PC (a minute or two, in "
-            "the background), and after that as Live hears them. A placed section shows with Show > Occupied track "
-            "circuits, as its berth's track. A section used by trains of two routes (points at a junction) shows as "
-            "the track of both their berths. A section whose own counts are not clear enough takes the berth beside "
-            "those of the sections listed next to it in the table, when the counts there point to one.",
-            "• Shared signalling: every copy of the app starts with what has already been learned elsewhere: the "
-            "meanings of thousands of signalling bits, where the tables' track sections are, the order trains step "
-            "through each area's berths, and the tables themselves. Each week a job on GitHub listens to the train "
-            "describers through a morning peak, adds "
-            "what it learns, and Live fetches the result while it is on (once every six hours at most; nothing of "
-            "yours is sent). Only meanings are shared, never the messages heard. What this PC learns, and the "
-            "tables you add, always win over what is shared.",
-            "• Working the signals out faster: while Live trains is on, the train describer's messages are recorded on "
-            "this PC (one file a day, kept for 14 days). TrainPlanningTools-cli.exe live-learn --hours 48 listens "
-            "without the window, for as long as you like, learning and recording as it goes. Then live-learn "
-            "--work-out tries every answer for every bit over the recordings (each nearby berth, as its signal or "
-            "its track circuit, at every steady timing) and keeps those that stand clear and hold through the "
-            "whole recording. Live trains uses them from then on, and their card says they were worked out from the "
-            "recordings. It saves a CSV report of every answer, and where signalling tables are added it says how "
-            "many agree with them: a check of how far to trust the answers in other areas.",
-            "• Real times kept: while Live trains is on, the train movements are kept on this PC, one file a day, for "
-            "the days set in Settings > Live data (90 by default). Maps > Late running report saves "
-            "an Excel report of each place's late running and of each hour's, as evidence for a timetable change.",
+            ("• Live trains shows the real trains now, from Network Rail's own feeds: the train describer (each"
+             " train's headcode stepping from signal to signal) and train movements (each train's real time at"
+             ' each place, and so its lateness). It needs your own free Network Rail open data account'
+             ' (publicdatafeeds.networkrail.co.uk), with the TD, train movements, VSTP and SCHEDULE feeds'
+             ' switched on for it.'),
+            ("• Settings > Live data: type the account's email and password (the password is kept protected for"
+             ' your Windows login and only ever sent to Network Rail), then Test the connection. Live trains'
+             " fetches Network Rail's SMART and CORPUS files (where each signal berth and each place is) with"
+             ' your account each week; choose files there only to use your own copies.'),
+            ('• The Live trains button shows every train Network Rail reports across Great Britain, with or'
+             " without an Attune XML (with one, tick Show > The plan's trains too, faint under the real ones, to"
+             " see the plan's trains as well). Once a day Live trains fetches Network Rail's whole timetable (the"
+             ' SCHEDULE feed) to match each train to its booked journey; short-notice trains (VSTP) are added as'
+             ' they are planned. Live trains connects only while it is on, and switching it off goes back to the'
+             ' plan.'),
+            ('• Each train is shown where it was last reported, and moves when the next report comes: at the'
+             ' signal it is waiting at (its train describer berth), else at the place it last passed. Show > Move'
+             ' smoothly between reports (estimated) runs each train along the rails toward its next signal, or'
+             ' where its timetable and lateness put it, at about the pace it has kept over the last 20 seconds,'
+             ' never faster than the line speed and braking in good time for the signal ahead. Those places are'
+             ' estimates, so a train can be drawn a little ahead of or behind where it really is.'),
+            ('• Trains are markers pointing the way they go: green on time, amber up to 5 minutes late, red'
+             " later, blue early (Show > Colour the trains by operator (not lateness) for the operators'"
+             ' colours); the key under the map says which is which. They grow as you zoom in, and Show > Larger'
+             " trains makes them bigger still. A train's card and panel say what Network Rail's timetable books"
+             ' it as (its class and the speed it is timed at); the open feeds do not say which units work it.'),
+            ('• Matching: headcodes repeat across the country, so two trains with the same headcode in different'
+             ' parts of Great Britain are two trains; a train crossing into the next signalling area stays one'
+             " train, as does one out of the train describers' reach for up to an hour where its booked journey"
+             ' passes both places. A train that set off before Live trains was turned on is matched by its'
+             ' headcode, the time and where it was reported. Trains Network Rail starts elsewhere, diverts,'
+             ' cancels part way or reinstates follow what it reports; a train that has finished goes after 2'
+             ' minutes.'),
+            ("• Each train is named by its service: the panel, and the card of another operator's train, show its"
+             ' train service code and what Network Rail calls it (Service 24747000: LONDON - BRIGHTON (SOUTHERN),'
+             ' or DBC UK: TUNSTEAD - WASHWOOD HEATH for a freight train that is only ZZ otherwise). The app has'
+             " its own copy of Network Rail's list (CORPUS Train Service Codes)."),
+            ('• Platforms and lines: a train stands at the platform its timetable books and runs on its booked'
+             ' line, from TPS. Between timing points it follows the tracks TPS routes it along: the way the'
+             ' signals face, straight on rather than over a crossover, onto the next booked platform or line.'
+             ' Where TPS does not know them, the train keeps to the track nearest its timing points.'),
+            ('• Berths at their signals: a train in a train describer berth runs from the signal it last passed'
+             " toward the signal the berth is named after (berth 0273 in Three Bridges' area is signal T273) and"
+             ' waits just before it until it steps on: the berth is where the train really is. A berth is matched'
+             " to the signal of its number nearest the place Network Rail's SMART file gives it; one with no"
+             " signal found, or more than 3 km from where the train's timetable puts it, is not used."),
+            ('• Click a real train for its panel on the right: its operator, lateness and last report, then every'
+             ' timing point of its journey with its planned time, the reported time and how late. Times reported'
+             ' earlier today, while Live trains was on, are read back when it is switched on again. Keep in view'
+             ' follows it; Close puts the panel away. Hover for a short card; right-click to show its planned'
+             " route, keep it in view, or Show it on its track diagram (the page that draws its berth's signal)."
+             ' Type a headcode in Find to go straight to that train; Find suggests the headcodes running now.'),
+            ('• On the track diagrams: switching Live trains on keeps the page you are looking at, and a real'
+             ' train is shown at the signal its berth is named after. No Attune XML is needed: type any station'
+             ' in Place, or right-click a place on the network and choose Open its track diagram.'),
+            ("• Speed restrictions: Network Rail's temporary speed restrictions in force are drawn in red along"
+             ' the rails with their speed; hover one for its line, dates and reason (Show > Temporary speed'
+             ' restrictions). Network Rail sends them once a week, on Friday at 06:00, to those connected then;'
+             " the project's own job on GitHub listens every week and publishes what it hears, and Live trains"
+             ' fetches that file when it starts. The last ones are kept on this PC.'),
+            ('• Punctuality today: with Live trains on, right-click the network and choose Punctuality today for'
+             " Network Rail's live figures in the panel: the share of trains reaching their destination on time"
+             " today (PPM) for the country and each operator, with GTR's service groups, the last hour's figure"
+             ' and the trains late or cancelled. It refreshes each minute while shown.'),
+            ('• Real times kept: while Live trains is on, the train movements are kept on this PC, one file a'
+             ' day, for the days set in Settings > Live data (90 by default). Maps > Late running report saves an'
+             " Excel report of each place's late running and of each hour's, as evidence for a timetable change,"
+             " in Stock Tools' Save to folder (Downloads if blank)."),
+            ("• Help > Data updates keeps Network Rail's reference lists up to date on this PC without waiting"
+             " for a new version of the app: location codes (CORPUS: Live trains' place names and the capacity"
+             " report's station codes) and train describer berths (SMART), fetched with your account, and train"
+             ' service codes, from the newest TSCyyyymmdd.xml.gz file in your Downloads folder (the Marketplace'
+             ' lets its files be downloaded only from its website: Train service codes on the Marketplace opens'
+             ' the page). About once a day at start-up the app checks; a newer list is mentioned at the top of'
+             ' the window and marked on the Help menu, and Update puts it in place, then lists what changed. Each'
+             ' PC keeps its own lists. Turn the check at start-up off in Settings > Updates.'),
+        ]),
+        ("Live trains' signalling", [
+            ("• Signals and track circuits: the train describer also sends each area's signalling as numbered"
+             ' bits, but Network Rail does not say what each bit means, and it differs from area to area. Live'
+             ' trains learns it on this PC: a bit that changes just after a train steps past a signal, and back'
+             ' before the next train does, is taken to be that signal; one that changes as a train steps into a'
+             " berth, and back as it leaves, its track circuit. Once a meaning fits most of a bit's changes it is"
+             ' shown: on a track diagram page a learned signal is a red (on) or green (off) dot at the signal,'
+             ' and an occupied track circuit a red stretch of track by the signal its berth is named after. Hover'
+             ' over a signal for its state, when it last changed and how sure the meaning is. A route set from a'
+             ' signal shows as that signal.'),
+            ('• Show > Signals on the network (red or green, where learned), on at first, and Show > Occupied'
+             ' track circuits in red (track diagrams and network, where learned), off at first, show or hide'
+             ' each, on the track diagrams and the network alike. What is learned is kept in the Live data folder'
+             ' and grows each time Live trains is on, so a busy area shows after an hour or two and a quiet one'
+             ' may take days. A meaning that stops fitting (after resignalling, say) is learned again.'),
+            ("• Signalling tables: for some areas Network Rail's own definitions of each bit are known (the Open"
+             ' Rail Data wiki lists them for over 50 areas, among them TB for Three Bridges, VC for Victoria, XA'
+             " and XB for the Sussex WestCAD, X8 and CH for Chichester). Save the area's wiki page from the"
+             ' browser (File > Save as, a web page), or copy its table into a text file, and add it in Settings >'
+             ' Live data > Add tables...; a text file can also be typed, one line a bit as the wiki writes it'
+             " (XA0D:3 R505A(M)). The wiki's pages are under a Creative Commons licence (CC BY-SA). The app"
+             ' already has the tables of 75 areas; a table you add stays on this PC and is used in their place'
+             " for its area. A table's signals show at once, without learning, their card names any route set"
+             " from them, and bits a table does not cover are still learned. Tables can be old: if an area's"
+             ' signals do not match its trains, remove the tables (Remove all tables).'),
+            ("• Where a table's signals and track sections show: a table's signal is placed at the signal of its"
+             " own plate (S(TW)103 is TW103) from Network Rail's list of signals, else from OpenStreetMap's"
+             " numbered signals, else near its berth's timing point or between the signals numbered either side"
+             ' of it, and its card says so. A signal or track circuit whose berth still has no place goes where'
+             ' the trains stepping through it say: between the berths they pass through it between, or just past'
+             " or before the one berth placed beside it. A table's track sections (TCEN) are placed in the berth"
+             ' a train has just entered whenever the section occupies: counted the first time from the recordings'
+             ' kept on this PC (a minute or two, in the background), and after that as Live trains hears them.'),
+            ('• Shared signalling: every copy of the app starts with what has already been learned elsewhere: the'
+             " meanings of thousands of signalling bits, where the tables' track sections are, the order trains"
+             " step through each area's berths, and the tables themselves. Each week a job on GitHub listens to"
+             ' the train describers through a morning peak and adds what it learns, and Live trains fetches the'
+             ' result while it is on (once every six hours at most; nothing of yours is sent). Only meanings are'
+             ' shared, never the messages heard. What this PC learns, and the tables you add, always win over'
+             ' what is shared.'),
+            ("• Working the signals out faster: while Live trains is on, the train describer's messages are"
+             ' recorded on this PC (one file a day, kept for 14 days). TrainPlanningTools-cli live-learn --hours'
+             ' 48 listens without the window, for as long as you like, learning and recording as it goes. Then'
+             ' live-learn --work-out tries every answer for every bit over the recordings and keeps those that'
+             ' stand clear and hold through the whole recording. Live trains uses them from then on, and their'
+             ' card says they were worked out from the recordings. It saves a CSV report of every answer, and'
+             ' where signalling tables are added it says how many agree with them: a guide to how far to trust'
+             ' the answers in other areas.'),
         ]),
     ]),
 ]
@@ -2152,13 +2031,14 @@ TAB_CHAPTERS = {"Stock Tools": "Stock Tools", "Stats Pack": "Stats Pack", "Timin
                 "Live View": "Live View", "Track map": "Track map"}
 
 # the section F1 opens for the task chosen on a tab (IMP-42): (tab, task mode) -> section of the tab's chapter.
-# A task not listed opens the chapter's first section; tests/test_hygiene.py checks every task has a real section.
+# A task not listed opens the chapter's first section; tests/test_overhaul_words.py checks every entry names a real
+# section. The track map has views, not tasks: its keys are TRACKMAP_VIEWS (place_for('Track map', view)).
 TASK_SECTIONS = {
     ("Stock Tools", "compare"): "Stock Tools",
     ("Stock Tools", "batch"): "Comparing two folders of CWNs (batch)",
     ("Stock Tools", "cumulative"): "Add a new round to an earlier comparison",
     ("Stock Tools", "work_berth"): "Platform workings",
-    ("Stock Tools", "add_others"): "Platform workings",
+    ("Stock Tools", "add_others"): "Adding other operators' trains",
     ("Stock Tools", "cwn_split"): "Splitting a CWN by date",
     ("Stock Tools", "reorder"): "Putting day variants in order",
     ("Stock Tools", "berth_make"): "Berthing charts",
@@ -2171,7 +2051,8 @@ TASK_SECTIONS = {
     ("Stats Pack", "mileage"): "Mileage for a period",
     ("Stats Pack", "plans"): "Comparisons",
     ("Stats Pack", "packs"): "Comparisons",
-    ("Stats Pack", "units"): "Unit reports (washes and CETs, depot returns / swaps, captive units, fuel check)",
+    ("Stats Pack", "units"): "Unit reports (washes and CETs, depot returns / swaps, captive units, fuel check, "
+                             "diagrams run)",
     ("Stats Pack", "seats"): "Capacity report",
     ("Stats Pack", "summary"): "Timetable summary",
     ("Stats Pack", "summaries"): "Timetable summary",
@@ -2188,7 +2069,14 @@ TASK_SECTIONS = {
     ("Timing Tools", "running"): "Check running against the plan",
     ("Timing Tools", "tovr"): "Create a TOVR sheet from an Attune changes report",
     ("Timing Tools", "daymerge"): "Check which day-only trains and diagrams could be merged",
+    ("Live View", "berthing"): "Berthing charts and the Section 4 check",
+    ("Live View", "berth_round"): "Berthing charts and the Section 4 check",
+    ("Live View", "s4check"): "Berthing charts and the Section 4 check",
+    ("Track map", "place"): "Places and pages",
+    ("Track map", "network"): "The network view",
+    ("Track map", "live"): "Live trains",
 }
+TRACKMAP_VIEWS = ("place", "network", "live")       # what the track map shows: a place's page, the network, Live trains
 
 
 def place_for(tab: str, mode: str = "") -> Tuple[Optional[str], Optional[str]]:

@@ -1,0 +1,122 @@
+"""UI overhaul, words: the guide's F1 sections, one name for each thing, and the mechanical rules (no hyphen used as
+a dash in the status line, no '(s)' in the command line's help, no contractions in the guide). Synthetic only."""
+import ast
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _read(name: str) -> str:
+    with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def _guide_text() -> str:
+    from rstools import guide
+    return "\n".join(p for _c, secs in guide.GUIDE for _s, paras in secs for p in paras)
+
+
+def _sections(chapter: str) -> set:
+    from rstools import guide
+    return {s for s, _p in guide.sections(chapter)}
+
+
+def test_every_f1_entry_names_a_section_of_its_tools_chapter():
+    from rstools import guide
+    for (tab, _mode), section in guide.TASK_SECTIONS.items():
+        assert section in _sections(guide.TAB_CHAPTERS[tab]), (tab, section)
+
+
+def test_every_task_of_every_tool_has_its_own_f1_section():
+    from cwn_compare.stock_specs import STOCK_GROUPS
+    from rstools import guide
+    from rstools.statspack.choices import TASK_GROUPS as STATS
+    from rstools.timetable.choices import TASK_GROUPS as TIMING
+    for tab, groups in (("Stock Tools", STOCK_GROUPS), ("Stats Pack", STATS), ("Timing Tools", TIMING)):
+        for _g, tasks in groups:
+            for mode, _text in tasks:
+                assert (tab, mode) in guide.TASK_SECTIONS, (tab, mode)
+    assert guide.place_for("Stock Tools", "add_others")[1] == "Adding other operators' trains"
+
+
+def test_live_view_and_track_map_f1_keys_are_real():
+    from rstools import guide
+    from rstools.live.adapters import MODE_GROUPS
+    live = {m for _g, tasks in MODE_GROUPS for m, _t in tasks}
+    assert {m for t, m in guide.TASK_SECTIONS if t == "Live View"} <= live
+    assert guide.place_for("Live View", "s4check") == ("Live View", "Berthing charts and the Section 4 check")
+    assert guide.place_for("Live View", "cwn") == ("Live View", None)            # (the chapter's first section)
+    for view in guide.TRACKMAP_VIEWS:
+        assert guide.place_for("Track map", view)[1] in _sections("Track map")
+    assert guide.place_for("Track map", "network")[1] == "The network view"
+    assert guide.place_for("Track map", "live")[1] == "Live trains"
+
+
+def test_the_track_map_chapter_is_in_sections():
+    names = _sections("Track map")
+    assert len(names) >= 10
+    from rstools import guide
+    longest = max(len(p) for s, paras in guide.sections("Track map") for p in paras)
+    assert longest < 1200                       # (it had paragraphs of about 1,000 words)
+
+
+def test_status_line_words_use_no_hyphen_as_a_dash():
+    from rstools import run_texts
+    from rstools.live import specs
+    assert run_texts.READY == specs.READY == "Ready. Press F5 to run."
+    assert run_texts.FAILED == "Failed: see the message"
+    labels = [label for boxes in specs.FILES.values() for _k, label, _t, _m in boxes]
+    assert not [x for x in labels if " - " in x or "(s)" in x]
+
+
+def test_live_view_notes_name_the_controls():
+    from rstools.live.model import ADDED, CHANGED, PAIRED, LiveItem, LiveResult, LiveRow, view
+    items = [LiveItem("1", "", "1A23", CHANGED, "Timing", [LiveRow(["a"], CHANGED)], []),
+             LiveItem("2", "", "1A24", ADDED, "Added", [LiveRow(["b"], ADDED)], [])]
+    got = view(LiveResult("t", ["c"], items, []), ignore_source_only=True, check=False)
+    assert got.items[0].state == PAIRED and got.items[0].status == "Paired (check by eye)"
+    assert any(n.startswith("Check for differences is off:") for n in got.warnings)
+    assert not any("Error checking" in n or "source (first)" in n for n in got.warnings)
+
+
+def test_the_command_line_help_has_no_s_in_brackets():
+    tree = ast.parse(_read("TrainPlanningTools.py"))
+    bad = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+           and re.search(r"[A-Za-z]\(s\)", n.value)]
+    assert bad == []
+
+
+def test_the_guide_reads_as_settled():
+    from rstools import guide
+    text = _guide_text()
+    assert not re.findall(r"\b\w+n't\b|\b(?:it's|you're|there's)\b", text, re.I)
+    for old in ("railway period", "TRENT diagram print", "Train Header Details", "Live account", "data feeds account",
+                "in the output folder", "Edit location sets", "Ticks are saved", "its tick comes off",
+                "TrainPlanningTools.exe section4", "Consolidated TT Comparison", "Live's", "a Days change",
+                "Split a CWN into its date splits", "while the Station book task is chosen", "London Blackfriars\\"):
+        assert old not in text, old
+    timing = " ".join(dict(guide.sections("Timing Tools"))["Timing Tools"])
+    assert "Timetable changes" in timing and "TOVR" in timing
+    live = guide.sections("Live View")[0][1][0]
+    for task in ("TPR check", "associations check", "day merge check", "timetable summaries"):
+        assert task in live, task
+    assert "Stock Tools' Save to folder" in text
+
+
+def test_the_readme_points_to_every_guide_section_and_names_the_settings_pages():
+    from rstools import guide
+    readme = _read("README.md")
+    for chapter, secs in guide.GUIDE:
+        for section, _p in secs:
+            want = f"*Help > User guide > {chapter}*." if section == chapter else \
+                f"*Help > User guide > {chapter} > {section}*."
+            assert want in readme, want
+    top = readme[:readme.index("## Using the app")]
+    for page in ("*General*", "*Updates*", "*Live data*", "*File limits*", "*Track map names*", "*Rules*"):
+        assert page in top, page
+    assert "Show full paths in recent files" not in readme and "*Open outputs when finished*" in top
+    command_line = readme[readme.index("## Command line (optional)"):readme.index("## For developers")]
+    assert not re.search(r"(?m)^TrainPlanningTools\.exe ", command_line)

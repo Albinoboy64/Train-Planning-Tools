@@ -68,17 +68,17 @@ class LiveResult:
                 self.counts[it.state] = self.counts.get(it.state, 0) + 1
 
 
-PAIRED = "paired"                       # error checking off: put side by side, not judged
+PAIRED = "paired"                       # Check for differences off: put side by side, not judged
 
 
 def view(result: LiveResult, ignore_source_only: bool = False, check: bool = True,
          word: str = "trains") -> LiveResult:
     """The result as the Live View should show it.
 
-    ignore_source_only: leave out trains / rows that are only in the source (the first file - the
+    ignore_source_only: leave out trains / rows that are only in the source (the first file: the
     original or the reference) and not in the file compared with it, e.g. trains outside a print that
     only covers part of a timetable.
-    check=False: error checking off - matched trains are just put side by side for checking by eye
+    check=False: Check for differences off: matched trains are just put side by side for checking by eye
     (state PAIRED, nothing coloured or described as a difference). Trains found on one side only are
     still listed, so nothing can be missed. `word`: what the items are, in the notes (trains, items)."""
     if not ignore_source_only and check:
@@ -88,15 +88,16 @@ def view(result: LiveResult, ignore_source_only: bool = False, check: bool = Tru
         if ignore_source_only and it.state == REMOVED:
             continue
         if not check and it.state in (SAME, CHANGED, ISSUE):
-            it = LiveItem(it.key, it.group, it.label, PAIRED, "Paired - check by eye",
+            it = LiveItem(it.key, it.group, it.label, PAIRED, "Paired (check by eye)",
                           [LiveRow(r.cells, SAME if r.state != "muted" else r.state, r.group) for r in it.rows], [],
                           it.order, it.versions, it.names, it.where)
         items.append(it)
     notes = list(result.warnings)
     if ignore_source_only:
-        notes.append(f"{word[:1].upper() + word[1:]} only in the source (first) file are left out.")
+        notes.append(f"{word[:1].upper() + word[1:]} only in the first file (the original or reference) are left out.")
     if not check:
-        notes.append(f"Error checking is off: {word} are paired for checking by eye; differences are not marked.")
+        notes.append(f"Check for differences is off: {word} are paired for checking by eye, and differences are not "
+                     "marked.")
     return LiveResult(result.title, result.columns, items, notes)
 
 

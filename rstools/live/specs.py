@@ -10,7 +10,7 @@ from rstools.fsutil import split_paths as _split  # (the files in one box)  # no
 from .model import ADDED, CHANGED, DIFF_STATES, ISSUE, PAIRED, REMOVED, SAME
 
 TITLE = f"{APP_NAME} - Live View"
-READY = "Ready - press F5 to run"                       # as on the other tabs (widgets.READY)
+READY = "Ready. Press F5 to run."                      # as on the other tabs (run_texts.READY)
 EMPTY_HINT = "Choose the files above and press F5."     # the empty panes (C18)
 
 
@@ -50,8 +50,8 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
     "sp_packs": [("a", "Original stats pack:", _XL, False), ("b", "Updated stats pack:", _XL, False)],
     "sp_summaries": [("xa", "Original Attune XML:", (".xml",), False), ("xb", "Updated Attune XML:", (".xml",), False)],
     "timetables": [("a", "GTR timetable:", _XL, False), ("b", "Network Rail timetable:", _XL, False)],
-    "print_tt": [("a", "Train prints - reference:", _PR, True), ("b", "Timetable to check:", _XL, False)],
-    "list_tt": [("a", "Attune train list - reference:", _LI, False), ("b", "Timetable to check:", _XL, False)],
+    "print_tt": [("a", "Train prints (reference):", _PR, True), ("b", "Timetable to check:", _XL, False)],
+    "list_tt": [("a", "Attune train list (reference):", _LI, False), ("b", "Timetable to check:", _XL, False)],
     "prints": [("a", "Original train prints or VPT:", _PV, True), ("b", "Updated train prints or VPT:", _PV, True)],
     "lists": [("a", "Original Attune train list:", _LI, False), ("b", "Updated Attune train list:", _LI, False)],
     "s4docs": [("a", "Original Section 4 PDFs:", (".pdf",), True),
@@ -59,7 +59,7 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
     "tprs": [("a", "Original TPR PDFs:", (".pdf",), True), ("b", "Updated TPR PDFs:", (".pdf",), True)],
     "tprcheck": [("xa", "Attune XML:", (".xml",), False), ("a", "Route TPR PDFs:", (".pdf",), True)],
     "s4check": [("xa", "Attune XML:", (".xml",), False),
-                ("a", "Section 4 PDF(s) (optional):", (".pdf",), True),
+                ("a", "Section 4 PDFs (optional):", (".pdf",), True),
                 ("xb", "GTR VPT (optional):", (".vpt",), False),
                 ("tb", "Other operators (optional):", (".vpt",) + _PR, True)],
     "berthing": [("a", "Original berthing chart:", _XL, False), ("b", "Updated berthing chart:", _XL, False)],

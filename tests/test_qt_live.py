@@ -284,7 +284,7 @@ def test_user_run_notes_shown_and_new_choices_mark_nothing_as_refreshed(tab, qtb
     assert tab.status.wordWrap()
     assert tab.warn_note.isVisibleTo(tab) == bool(tab.result.warnings)
     tab.check.setChecked(False)                                  # (view adds a note: nothing is judged)
-    assert tab.warn_note.isVisibleTo(tab) and "Error checking is off" in tab.warn_note.text()
+    assert tab.warn_note.isVisibleTo(tab) and "Check for differences is off" in tab.warn_note.text()
     tab.check.setChecked(True)
     tab.hdr.setChecked(False)                                    # an option changed: compared again
     qtbot.waitUntil(lambda: not tab.running and tab.status.text().startswith("Compared again"), timeout=60000)

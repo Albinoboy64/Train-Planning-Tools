@@ -7,7 +7,7 @@ DAY_PICKS = (("All", lambda d: True), ("Weekdays", lambda d: d < 5), ("Weekend",
              ("None", lambda d: False))
 
 
-READY = "Ready - press F5 to run"
+READY = "Ready. Press F5 to run."
 STOPPED = "Stopped: nothing was saved"
 
 
@@ -16,7 +16,7 @@ def stopped(saved=()) -> str:
     if not saved:
         return STOPPED
     return f"Stopped: {len(saved)} file{' was' if len(saved) == 1 else 's were'} saved before the stop"
-FAILED = "Failed - see the message"
+FAILED = "Failed: see the message"
 
 
 def duration(seconds: float) -> str:

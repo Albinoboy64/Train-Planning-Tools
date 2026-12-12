@@ -425,9 +425,9 @@ def test_a_berth_with_no_place_of_its_own_goes_where_the_trains_stepping_through
     assert sorted(got) == ["0103", "0105", "0203", "403"]
     assert (got["0103"].x, got["0103"].y) == (pytest.approx(10.0), pytest.approx(0.0))
     assert (got["0105"].x, got["0105"].y) == (pytest.approx(20.0), pytest.approx(0.0))
-    assert got["0103"].where == "Placed between berths 0101 and 0107, which trains step through it from and to"
+    assert got["0103"].where == "Placed between berths 0101 and 0107 (trains pass through it between them)"
     assert (got["0203"].x, got["0203"].y) == (pytest.approx(100.0), pytest.approx(50.0 + onmap.PAST_HOP))
-    assert got["0203"].where.startswith("Placed past berth 0201's signal")
+    assert got["0203"].where == "Placed just past berth 0201's signal"
     assert (got["403"].x, got["403"].y) == (pytest.approx(5.0), pytest.approx(300.0))
 
 
