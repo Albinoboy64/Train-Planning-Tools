@@ -373,7 +373,6 @@ def test_promote_merges_checks_again_when_main_moves_and_pushes_with_a_lease(tmp
 
 
 @needs_bash
-@skip_windows
 def test_promote_refuses_a_version_going_backwards_and_skips_checks_for_a_fast_forward(tmp_path):
     origin, work = _repo(tmp_path)
     ahead = _commit(work, "1.0.1", "b.txt", "two\n")                 # main is behind the branch: no checks needed

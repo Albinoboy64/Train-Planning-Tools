@@ -69,8 +69,8 @@ def test_live_cwn_highlights_extra_lines_as_the_comparison_judges_them(tmp_path)
 
 
 def test_live_comparison_cwn_without_stored_data_is_explained(monkeypatch):
-    from cwn_compare import meta
-    from rstools.live import adapters
+    from cwn_compare import engine, meta  # noqa: F401  (engine binds meta's names when first imported: imported
+    from rstools.live import adapters     # before they are patched, so a later test's engine sees the real ones)
     monkeypatch.setattr(meta, "is_comparison_output", lambda path: True)
     monkeypatch.setattr(meta, "read_meta_file", lambda path: {"changes": []})
     try:
