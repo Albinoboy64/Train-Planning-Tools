@@ -669,6 +669,25 @@ def tables_summary(folder: Optional[str] = None) -> Tuple[List[str], int]:
     return sorted({k[0] for k in got}), len(got)
 
 
+AREAS_NAMED = 4                             # more areas than this are counted, not named, so the line stays short
+
+
+def tables_text(areas: List[str], bits: int) -> str:
+    """Settings' line for the tables added: '2 bits for ZZ', or '26,357 bits for 75 areas' (the names then go in
+    `areas_tip`), so the page keeps its width however many areas are added."""
+    from rstools.naming import plural
+    if not areas:
+        return "None added"
+    where = ", ".join(areas) if len(areas) <= AREAS_NAMED else plural(len(areas), "area")
+    return f"{plural(bits, 'bit')} for {where}"
+
+
+def areas_tip(areas: List[str], per_line: int = 15) -> str:
+    """Every area named, a few to a line, for the tooltip of `tables_text`'s line ('' when there are none)."""
+    rows = [", ".join(areas[i:i + per_line]) for i in range(0, len(areas), per_line)]
+    return "Areas: " + ",\n".join(rows) if rows else ""
+
+
 def remove_tables(folder: Optional[str] = None) -> int:
     """Every table taken away; how many files were removed."""
     folder = folder or tables_dir()

@@ -299,7 +299,8 @@ class LiveDataPage(QWidget):
     def _show_tables(self) -> None:
         from rstools.livefeed import sclass
         areas, bits = sclass.tables_summary()
-        self.tables.setText(f"{plural(bits, 'bit')} for {', '.join(areas)}" if areas else "None added")
+        self.tables.setText(sclass.tables_text(areas, bits))
+        self.tables.setToolTip(sclass.areas_tip(areas))
         self.remove_tables_button.setEnabled(bool(areas))
 
     def add_tables(self, paths: Optional[List[str]] = None) -> None:
@@ -309,7 +310,9 @@ class LiveDataPage(QWidget):
         if paths is None:
             paths, _f = QFileDialog.getOpenFileNames(self, "Add signalling tables", "",
                                                      "Signalling tables (*.html *.htm *.txt *.csv);;All files (*)")
-        said = []
+        said: List[str] = []
+        added: set = set()
+        added_bits = 0
         for path in paths or []:
             try:
                 areas, bits = sclass.add_table(path)
@@ -322,7 +325,10 @@ class LiveDataPage(QWidget):
                 said.append(f"{plain_file_name(path)} was not added: it could not be read or kept. Check it is not "
                             "open in another program and that the Live data folder can be written to.")
                 continue
-            said.append(f"Added {plural(bits, 'bit')} for {', '.join(areas)}.")
+            added.update(areas)
+            added_bits += bits
+        if added:                                        # (one line for them all: dozens of areas may come at once)
+            said.insert(0, f"Added {sclass.tables_text(sorted(added), added_bits)}.")
         if said:
             self.status.setText(" ".join(said) + " Live trains uses them the next time it is switched on.")
         self._show_tables()

@@ -218,6 +218,9 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.55** - A narrower Live data page
+* **Settings > Live data**: the signalling tables line counted every area by name on one line, which made the page far too wide once many tables were added. It now names up to four areas and counts any more (e.g. *26,357 bits for 75 areas*), with every area listed in its tooltip. The message after adding tables is one sentence for them all.
+
 **4.35.54** - Merging day variants in two parts, weekdays only, and coupled units lined up
 * **Merging day variants** (*Put each train's day variants in order*): the merge option is now in two parts. The timings side (individual trains) is the train itself: its times, platforms, route and notes. The diagramming side (unit diagrams) is its units, diagram numbers, berths and inward working, with the three *Also when...* options. A note asks you to check the timings side first, since a variant whose timings differ never merges. The run log lists the variants kept apart under each side, timings first, and the closing message counts each.
 * **Weekdays only**: a Saturday or Sunday variant is never merged into the week, and nor is a berth line for a Saturday or Sunday working. The option now reads *Merge weekday variants that are the same apart from their days*.
@@ -275,11 +278,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Trains waiting at one signal** queue back along the line they came in on, where Network Rail's data has the signal facing the wrong way, and a queue longer than a short berth carries on back rather than piling up at one point. The hover card's *speed over the last berth* is back when trains are shown where reported.
 * **Track maps**: Find no longer pauses for a second or two on each key with Live on. A place opened from the network that no track diagram shows takes you back to the network with a note, rather than to an empty page. A train asked for before it was placed is no longer flown to minutes later. The loading bar shows each time the network is opened, and the hover card of a train no longer drawn no longer appears.
 * **Data updates**: a train service codes list of your own, renamed, is no longer taken for an older one and replaced.
-
-**4.35.45** - Live trains shown where they were reported, with smooth movement as a choice
-* **Shown where reported**: Live trains are now shown only where Network Rail last reported them, and move when the next report comes: at the signal each is waiting at (its train describer berth), or else at the place it last passed. Nothing is estimated, so a train is never drawn racing ahead, crawling or somewhere it is not. Over a minute of 8 December's real train describer messages, every train drawn was on the rails.
-* **Smooth movement as a choice**: tick Show > Move smoothly between reports (estimated) to see trains run along the rails between reports, as before.
-* **Smooth movement improved**: a train is now placed by its train describer berth whenever the berth's signal is anywhere near its booked journey or the place it was last reported at, not only when its timetable estimate is within 3 km of the signal. Trains whose berth was known but which were still drawn from their timetable estimate fell from 24,876 placings a minute across Great Britain to 3,219, and trains drawn more than 30 m from any track fell from 2.8% of the time to 0.1%. A train whose estimated place leaps more than 500 m (as when Live or smooth movement is turned on) is put there at once rather than raced across the map, and a train stopping at a signal now brakes at under 2 m/s².
 
 ## Command line (optional)
 

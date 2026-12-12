@@ -251,6 +251,19 @@ def test_tables_are_added_summed_up_and_removed(tmp_path):
     assert sclass.load_tables(str(tmp_path / "missing")) == {}
 
 
+def test_the_tables_line_names_a_few_areas_and_counts_many():
+    """Settings' line stays short however many areas are added: past four they are counted, and every one is
+    named in the tooltip, a few to a line (75 areas named on one line made the Live data page too wide)."""
+    assert sclass.tables_text([], 0) == "None added" and sclass.areas_tip([]) == ""
+    assert sclass.tables_text(["ZZ"], 1) == "1 bit for ZZ"
+    assert sclass.tables_text(["AA", "BB", "CC", "DD"], 9) == "9 bits for AA, BB, CC, DD"
+    areas = [f"{chr(65 + i // 10)}{i % 10}" for i in range(75)]
+    assert sclass.tables_text(areas, 26357) == "26,357 bits for 75 areas"
+    tip = sclass.areas_tip(areas)
+    assert tip.startswith("Areas: A0, A1") and all(a in tip for a in areas)
+    assert max(len(line) for line in tip.splitlines()) < 80
+
+
 def _wiki_page(title: str, rows) -> str:
     """An Open Rail Data wiki page as the browser saves it (made up): its title, a heading, other text and a table
     of address and identity, an empty identity among them."""

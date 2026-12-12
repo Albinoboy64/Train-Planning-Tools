@@ -683,6 +683,28 @@ def test_signalling_tables_are_added_and_removed_in_live_data(window, qtbot, tmp
     win.close()
 
 
+def test_many_signalling_tables_keep_live_data_its_width(window, qtbot, tmp_path):
+    """Tables for 75 areas: the line counts them (the names in its tooltip), the message after adding is one
+    sentence, and the page is no wider than with none added."""
+    from tpt_qt.settings_window import open_settings
+    win = open_settings(window, "Live data")
+    qtbot.waitExposed(win)
+    page = win.pages["Live data"]
+    wide = page.sizeHint().width()
+    paths = []
+    for i in range(75):
+        area = f"{chr(65 + i // 10)}{i % 10}"
+        table = tmp_path / f"{area}.txt"
+        table.write_text(f"Address Identity\n{area}00:0 S{i + 101}(OFF)\n", encoding="utf-8")
+        paths.append(str(table))
+    page.add_tables(paths)
+    assert page.tables.text() == "75 bits for 75 areas" and "H4" in page.tables.toolTip()
+    assert page.status.text() == "Added 75 bits for 75 areas. Live trains uses them the next time it is switched on."
+    assert page.sizeHint().width() <= wide
+    page.remove_tables()
+    win.close()
+
+
 def test_esc_and_enter_in_settings_never_lose_or_save_changes_unasked(window, qtbot, monkeypatch):
     """Esc asks about unsaved changes as the close button does (a dialog's own Esc closed it without asking), and
     no button on a page is a default one, so Enter in a list never saves it."""
