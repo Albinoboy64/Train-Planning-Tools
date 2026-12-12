@@ -131,6 +131,15 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.35.51** - Weather warnings, punctuality, station details and usage, and daylight on the network
+* **Data on the network**: the map layers read from other data are now together under *Maps > Data on the network*, which also takes each one off again.
+* **Weather warnings**: *Show Met Office weather warnings* draws a disc in each region of Great Britain with a severe weather warning, yellow, amber or red. Right-click one to open the Met Office's full warning.
+* **Punctuality**: *Show punctuality from Live's kept times* colours each place by its average lateness, from the real times kept on this PC while Live trains was on.
+* **Station details and service status**: with your own Rail Data Marketplace keys (Knowledgebase Stations and National Service Indicator, in *Settings > Live data*), station cards show staffing and step-free access, and *Operators' service status...* lists each operator's status, GTR's first.
+* **Station usage**: *Add station usage from the Office of Rail and Road...* reads its Table 1410. Zoomed in, busier stations then have larger rings, and each card gives the station's yearly entries and exits.
+* **Daylight**: every place's card and Details give today's sunrise and sunset there, for trains running in the dark in the railhead season.
+* **Engineering works**: right-click one to open it on National Rail's website.
+
 **4.35.50** - Delays, engineering works and flood warnings on the network, and the week's speed restrictions without a PC on
 * **Speed restrictions**: Network Rail sends them once a week, on Friday at 06:00, only to those connected then. A GitHub job of the project's own now listens each Friday and keeps the week's batch, and Live fetches it when it starts, so no PC needs to be on at 06:00. The job uses the project's own Network Rail account, added to the repository by the owner.
 * **Delays**: *Maps > Show delays from Network Rail's delay files...* reads Network Rail's historic delay attribution files (CSV, or a zip of them, from the Rail Data Marketplace) and colours each stretch of the network by its delay minutes, pale yellow to deep red. Cancellations are left out. Hover a stretch for its minutes, worst hour and main causes. *Maps > Delays shown* counts only a peak or the night, or one operator's trains.

@@ -123,8 +123,9 @@
   - Attune XML trains, legs and unit diagrams: `rstools/attune_xml.py` (`records`, `UnitDiagramParser`), used by the
     station book, berthing chart and Stats Pack.
   - Times: `rstools/clock.py`, one reader per source (`xml_secs`, `cif_secs`, `print_secs`, `plain_secs`,
-    `cell_hhmm`, `typed_secs`). Times past midnight are continued only with `clock.unroll` / `unroll_calls`, where
-    only working times move the day and public times never do.
+    `cell_hhmm`, `typed_secs`, `report_secs`). Times past midnight are continued only with `clock.unroll` /
+    `unroll_calls`, where only working times move the day and public times never do; `clock.roll_on` holds the
+    six-hour rule itself, for a reader such as TRENT's that moves times one by one.
   - Day codes: `rstools/days.py`. Settings CSV lists: `rstools/csvfile.py`. Sheet titles, output names and path lists:
     `rstools/fsutil.py` and each engine's `default_name` / `default_stem`.
   - A day's unit diagrams: `rstools.statspack.model.on_day`. The STP or draft version wins over LTP, and the first of
