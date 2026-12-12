@@ -96,6 +96,9 @@ def test_changelog_has_no_pointer_line():
     assert not set(versions(history)) & set(versions(changelog))
     last = tuple(int(x) for x in versions(history)[-1].split("."))
     assert tuple(int(x) for x in versions(changelog)[0].split(".")) < last
+    # the newest entry is the version being released (a bump without its entry, or the reverse, is caught here)
+    from cwn_compare import __version__
+    assert versions(history)[0] == __version__
 
 
 # ------------------------------------------------------------------ LOW-84, LOW-85: links that work
