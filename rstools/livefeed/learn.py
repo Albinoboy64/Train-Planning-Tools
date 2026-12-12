@@ -28,7 +28,8 @@ def listen(hours: float, record: bool = True, said: Callable[[str], None] = prin
                               "Settings > Live data first.")
     live = model.LiveState()
     live.signalling = sclass.Signalling()
-    live.signalling.adopt(sclass.load(), sclass.load_tables())
+    from rstools.livefeed import shared
+    live.signalling.adopt(sclass.load(), sclass.load_tables(), shared.load())
     live.recording = [] if record else None
     stop = stop or threading.Event()
     factory = client_factory or stomp.Client
@@ -93,7 +94,7 @@ def work_out(folder: str = "", areas: Optional[List[str]] = None, out: str = "",
     res.score = solve.score_words(solve.score(found, table, changed)) if table else ""
     placed = sections(paths, table, said) if any(m.kind == "section" for m in table.values()) else None
     if placed is not None:
-        res.sections = sum(1 for key in placed.occupied if placed.section_berth(key) is not None)
+        res.sections = sum(1 for key in placed.occupied if placed.section_berths(key))
     if keep:
         learner = sclass.load()
         learner.solved.update(found)
@@ -137,14 +138,14 @@ def sections(paths: List[str], table: Dict, said: Callable[[str], None] = print,
     return sig.learner
 
 
-def sections_at_start(learner, table: Dict, stop: Optional[Callable[[], bool]] = None):
+def sections_at_start(learner, table: Dict, stop: Optional[Callable[[], bool]] = None, folder: str = ""):
     """When Live starts with signalling tables that have track sections, none of them counted yet (`learner`, as
     kept) and recordings kept: their counts from the recordings (`sections`), so the sections show at once rather
     than once Live has heard them for a while; else None. Once kept, they are counted as Live hears them."""
     from rstools.livefeed import recording
     if learner.occupied or not any(m.kind == "section" for m in table.values()):
         return None
-    paths = recording.files()
+    paths = recording.files(folder or None)
     return sections(paths, table, lambda _text: None, stop) if paths else None
 
 
@@ -166,3 +167,46 @@ def _report(found: Dict, table: Dict, out: str, name: str) -> str:
     with atomic_new_path(path) as tmp, open(tmp, "x", encoding="utf-8-sig", newline="") as fh:
         fh.write(data)
     return path
+
+
+def for_everyone(login: str, passcode: str, until: float, folder: str, host: str = "", port: int = 0,
+                 tick: float = SAVE_EVERY, say: Callable[[str], None] = print, client_factory=None):
+    """The weekly GitHub job's learning (packaging/signalling_weekly.py): listen to the train describer until
+    `until` (seconds since 1970) with the account given, learning and recording into `folder`, then work every bit
+    out from the recordings and place the tables' track sections, starting from what every copy already shares.
+    The learned signalling as an rstools.livefeed.shared.Shared, made today (empty when nothing was heard)."""
+    from rstools.livefeed import model, recording, sclass, shared, solve, stomp
+    common = shared.load()
+    live = model.LiveState()
+    live.signalling = sclass.Signalling()
+    live.signalling.adopt(sclass.Learner(), {}, common)
+    live.recording = []
+    factory = client_factory or stomp.Client
+    client = factory(login, passcode, stomp.topics_for(True, False), live.take, lambda text: say(f"Feed: {text}"),
+                     host=host, port=port)
+    client.start()
+    try:
+        while time.time() < until:
+            time.sleep(min(tick, max(0.05, until - time.time())))
+            recording.append(live.take_recording(), folder, keep_days=10 ** 6)
+    finally:
+        client.stop(wait=2.0)
+        recording.append(live.take_recording(), folder, keep_days=10 ** 6)
+    paths = recording.files(folder)
+    learner = live.signalling.learner
+    if not paths:
+        return shared.Shared()
+    found, _tried = solve.solve(recording.read(paths), lambda _t: None)
+    learner.solved.update(found)
+    table = live.signalling.table
+    placed = sections(paths, table, lambda _t: None)
+    if placed is not None:
+        learner.occupied, learner.inside = placed.occupied, placed.inside
+        learner.area_occupied, learner.area_inside = placed.area_occupied, placed.area_inside
+    got = shared.from_learned(learner, {})
+    got.meanings = {k: m for k, m in got.meanings.items() if k not in table}       # (a table names those)
+    got.sections = {k: v for k, v in ((k, learner.section_berths(k)) for k, m in table.items()
+                                      if m.kind == "section") if v}
+    say(f"Heard {live.messages} messages: {len(got.meanings)} bits learned, {len(got.sections)} track sections "
+        "placed")
+    return got

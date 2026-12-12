@@ -45,6 +45,10 @@ STEPS_KEPT = SETTLE + 60.0          # an area's berth steps are kept this long
 SECTION_SETTLE = 10.0               # a track section occupied is counted once the steps this long after it are heard
 SECTION_EARLY = 10.0                # (a train steps into a berth up to this long after its first section occupies)
 INSIDE_MOST = 5 * 60.0              # a train stepped in longer ago than this is not the one moving on to a section
+SECTION_SURE = 0.4                  # a section's berth is taken from this sure (lower than a bit's LEAST_SURE: a
+                                    # train moving with no berth step, a shunt say, lowers it with nothing against it)
+TWO_ROUTES_LIFT = 0.25              # ... or two berths each this sure whose trains together make up its occupations
+TWO_ROUTES_SHARE = (0.85, 1.2)      # (between these shares of them: points used by the trains of two routes)
 MOST_AREA_COUNTS = 4000             # an area's count of sections occupied is halved once it reaches this
 AHEAD_MOST = 5 * 60.0               # the feed's time is never taken as more than this past this PC's clock (one
 #                                     message dated in the future would otherwise empty the steps and stall learning)
@@ -243,16 +247,17 @@ class Learner:
                 del got[b]
         self.occupied[key] = n
 
-    def section_berth(self, key: BitKey) -> Optional[Tuple[str, int, int, float]]:
-        """(berth, times a train was in it, times occupied, how sure) for a track section, else None. Each berth's
-        lift is how much more often it had a train in when the section occupied than when any of the area's sections
-        did (a siding a train stands in all day has one in every time, and means nothing); the best is taken when it
-        had a train in at least LEAST_FITS times, and its lift, less when another berth's comes near, is at least
-        LEAST_SURE."""
+    def section_berths(self, key: BitKey) -> List[Tuple[str, int, int, float]]:
+        """[(berth, times a train was in it, times occupied, how sure)] for a track section: one berth, two (points
+        the trains of two routes use) or none. Each berth's lift is how much more often it had a train in when the
+        section occupied than when any of the area's sections did (a siding a train stands in all day has one in
+        every time, and means nothing). The best is taken when it had a train in at least LEAST_FITS times and its
+        lift, less when another berth's comes near, is at least SECTION_SURE; else the best two, when each's lift is
+        at least TWO_ROUTES_LIFT and their trains together make up its occupations (TWO_ROUTES_SHARE)."""
         got, n = self.inside.get(key), self.occupied.get(key, 0)
         an, here = self.area_occupied.get(key[0], 0), self.area_inside.get(key[0], {})
         if not got or not n or not an:
-            return None
+            return []
 
         def lift(berth: str) -> float:                # (0: no more often than any time, 1: every time)
             chance = min(here.get(berth, 0) / an, 0.99)
@@ -261,9 +266,14 @@ class Learner:
         best = lift(order[0])
         rival = lift(order[1]) if len(order) > 1 else 0.0
         sure = best * min(1.0, 2.0 * (1.0 - rival / best)) if best else 0.0
-        if got[order[0]] < LEAST_FITS or sure < LEAST_SURE:
-            return None
-        return order[0], got[order[0]], n, round(sure, 3)
+        if got[order[0]] >= LEAST_FITS and sure >= SECTION_SURE:
+            return [(order[0], got[order[0]], n, round(sure, 3))]
+        two = order[:2]
+        lo, hi = TWO_ROUTES_SHARE
+        if len(two) == 2 and rival >= TWO_ROUTES_LIFT and min(got[b] for b in two) >= LEAST_FITS and \
+                lo * n <= got[two[0]] + got[two[1]] <= hi * n:
+            return [(b, got[b], n, round(lift(b), 3)) for b in two]
+        return []
 
     def known(self) -> Dict[BitKey, Meaning]:
         """Each bit's meaning: worked out from the recordings where it was, else counted."""
@@ -408,6 +418,10 @@ class Signalling:
         self.messages = 0
         self.dirty = False                                             # learned more since last kept
         self.table: Dict[BitKey, Meaning] = {}                         # meanings from the planner's tables
+        # what every copy of the app shares (rstools.livefeed.shared): learned meanings and placed sections, under
+        # this PC's own; its tables are in `table` for the areas the planner has added none for
+        self.shared_meanings: Dict[BitKey, Meaning] = {}
+        self.shared_sections: Dict[BitKey, list] = {}
         self.clock = time.time                                         # this PC's clock (a test sets its own)
         self._lock = threading.RLock()
 
@@ -504,18 +518,24 @@ class Signalling:
 
     def known(self, area: Optional[str] = None) -> List[BitState]:
         """Each bit whose meaning is known (from a table, else learned) and whose value has been heard (in one area,
-        or all). A table's track section whose berth is learned (Learner.section_berth) is that berth's track
-        circuit, named as the table names it."""
+        or all). A table's track section whose berth is learned (Learner.section_berths) is that berth's track
+        circuit, named as the table names it (a section on two routes, each berth's)."""
         with self._lock:
             out = []
-            meanings = dict(self.learner.known())
+            meanings = dict(self.shared_meanings)                      # (what is learned here wins)
+            meanings.update(self.learner.known())
             meanings.update(self.table)
+            also: List[Tuple[BitKey, Meaning]] = []
             for key, m in self.table.items():
-                placed = self.learner.section_berth(key) if m.kind == "section" else None
-                if placed is not None:
-                    meanings[key] = Meaning("track", placed[0], m.level, placed[1], placed[2], placed[3], m.name,
-                                            True)
-            for key, m in meanings.items():
+                if m.kind != "section":
+                    continue
+                for n, placed in enumerate(self.learner.section_berths(key) or self.shared_sections.get(key, ())):
+                    track = Meaning("track", placed[0], m.level, placed[1], placed[2], placed[3], m.name, True)
+                    if n:
+                        also.append((key, track))
+                    else:
+                        meanings[key] = track
+            for key, m in list(meanings.items()) + also:
                 if area is not None and key[0] != area:
                     continue
                 v = self.value(key)
@@ -539,14 +559,23 @@ class Signalling:
             self.dirty = False
             return self.learner.to_json()
 
-    def adopt(self, kept: Learner, table: Optional[Dict[BitKey, Meaning]] = None) -> None:
-        """The meanings kept from before (read in a helper thread), with what was learned meanwhile added, and the
-        signalling tables the planner added."""
+    def adopt(self, kept: Learner, table: Optional[Dict[BitKey, Meaning]] = None, shared=None) -> None:
+        """The meanings kept from before (read in a helper thread), with what was learned meanwhile added, the
+        signalling tables the planner added, and what every copy shares (rstools.livefeed.shared.Shared: its tables
+        are used for the areas the planner has none for)."""
         with self._lock:
             kept.merge(self.learner)
             self.learner = kept
-            if table is not None:
-                self.table = dict(table)
+            if table is not None or shared is not None:
+                own = dict(table if table is not None else self.table)
+                if shared is not None:
+                    areas = {k[0] for k in own}
+                    self.table = {k: m for k, m in shared.tables.items() if k[0] not in areas}
+                    self.table.update(own)
+                    self.shared_meanings = {k: m for k, m in shared.meanings.items() if k not in self.table}
+                    self.shared_sections = dict(shared.sections)
+                else:
+                    self.table = own
 
     def keep(self, path: Optional[str] = None) -> bool:
         """What was learned, kept in the settings folder when there is more than last time; False when nothing was

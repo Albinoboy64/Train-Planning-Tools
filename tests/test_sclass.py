@@ -389,11 +389,11 @@ def test_a_track_section_is_in_the_berth_a_train_has_just_entered_whenever_it_oc
     got = sclass.Learner()
     _sections(got, [(a, ["0101", "SID"], 10), (b, ["0103", "SID"], 10), (c, ["0105", "SID"], 8),
                     (c, ["0107", "SID"], 8)])
-    assert got.section_berth(a)[:3] == ("0101", 10, 10) and got.section_berth(b)[0] == "0103"
-    assert got.section_berth(c) is None                                  # (two berths alike: neither is sure)
-    assert sclass.Learner().section_berth(a) is None
+    assert got.section_berths(a)[0][:3] == ("0101", 10, 10) and got.section_berths(b)[0][0] == "0103"
+    assert [b[0] for b in got.section_berths(c)] == ["0105", "0107"]      # (two routes: both)
+    assert sclass.Learner().section_berths(a) == []
     back = sclass.Learner.from_json(json.loads(json.dumps(got.to_json())))
-    assert back.section_berth(a) == got.section_berth(a) and back.area_occupied == {"ZZ": 36}
+    assert back.section_berths(a) == got.section_berths(a) and back.area_occupied == {"ZZ": 36}
     more = sclass.Learner()
     more.merge(back)
     assert more.occupied[a] == 10 and more.inside[a]["0101"] == 10

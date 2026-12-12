@@ -2099,7 +2099,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "the Sussex WestCAD, X8 and CH for Chichester). Save the area's wiki page from the browser (File > Save "
             "as, a web page), or copy its table into a text file, and add it in Settings > Live data > Add "
             "tables...; a text file can also be typed, one line a bit as the wiki writes it (XA0D:3 R505A(M)). The "
-            "wiki's pages are under a Creative Commons licence (CC BY-SA), and the tables stay on this PC. Its "
+            "wiki's pages are under a Creative Commons licence (CC BY-SA). The app already comes with the tables of 75 "
+            "areas (see Shared signalling below); a table you add stays on this PC and is used in place of them for "
+            "its area. Its "
             "signals then show at once, without learning, their card names "
             "any route set from them, and the card says the meaning is from the table. Bits a table does not cover "
             "are still learned. Tables can be old: an area resignalled since may show some signals wrongly, so "
@@ -2111,8 +2113,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             "placed in the berth a train has just entered whenever the section occupies: the first time Live trains "
             "is on with such a table, they are counted from the recordings kept on this PC (a minute or two, in the "
             "background), and after that as Live hears them. A placed section shows with Show > Occupied track "
-            "circuits, as its berth's track. A section used by trains of two routes (points at a junction) is not "
-            "placed.",
+            "circuits, as its berth's track. A section used by trains of two routes (points at a junction) shows as "
+            "the track of both their berths.",
+            "• Shared signalling: every copy of the app starts with what has already been learned elsewhere: the "
+            "meanings of thousands of signalling bits, where the tables' track sections are, and the tables "
+            "themselves. Each week a job on GitHub listens to the train describers through a morning peak, adds "
+            "what it learns, and Live fetches the result while it is on (once every six hours at most; nothing of "
+            "yours is sent). Only meanings are shared, never the messages heard. What this PC learns, and the "
+            "tables you add, always win over what is shared.",
             "• Working the signals out faster: while Live trains is on, the train describer's messages are recorded on "
             "this PC (one file a day, kept for 14 days). TrainPlanningTools-cli.exe live-learn --hours 48 listens "
             "without the window, for as long as you like, learning and recording as it goes. Then live-learn "

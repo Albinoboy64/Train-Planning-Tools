@@ -85,9 +85,15 @@ class LiveFeed(QObject):
         halt = threading.Event()                         # (each session its own: an old download never carries on)
 
         def learned() -> None:
-            from rstools.livefeed import learn
+            from rstools.livefeed import learn, shared
             kept, table = sclass.load(), sclass.load_tables()
-            self.q.put(("learned", kept, table, live))
+            self.q.put(("learned", kept, table, shared.load(), live))
+            try:                                         # (every copy's shared signalling, fetched each week)
+                if shared.fetch_weekly() and not halt.is_set():
+                    self.q.put(("learned", sclass.Learner(), table, shared.load(), live))
+            except OSError as exc:
+                from rstools import errorlog
+                errorlog.note_once("Live could not fetch the signalling every copy shares", exc)
             try:                                         # (the tables' track sections, the first time: from the
                 counted = learn.sections_at_start(kept, table, halt.is_set)     # recordings, in this thread)
             except (OSError, ValueError) as exc:
@@ -394,9 +400,9 @@ class LiveFeed(QObject):
             self.stateChanged.emit("Add Network Rail's SMART and CORPUS files in Settings > Live data, so trains "
                                    "can be placed from the train describer.")
 
-    def _learned_in(self, learner, table, live) -> None:
+    def _learned_in(self, learner, table, common, live) -> None:
         if live is self.live and live.signalling is not None:
-            live.signalling.adopt(learner, table)
+            live.signalling.adopt(learner, table, common)
 
     def _sections_in(self, counted, live) -> None:
         if live is self.live and live.signalling is not None:

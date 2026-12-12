@@ -218,6 +218,11 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.57** - More track sections placed, and the signalling every copy learns shared with all of them
+* **Track sections**: a section is now placed when its berth stands out clearly enough, even if a train sometimes moves through it without a berth step, and a section used by the trains of two routes (points at a junction) shows as the track of both berths. On the same six days of real recordings, 1,308 of the 1,680 sections heard are now placed (was 1,138), 40 of them on two routes.
+* **Shared signalling**: the app now comes with what has been learned so far: the meanings of 4,292 signalling bits, 1,308 placed track sections and the signalling tables of 75 areas. Live starts with them at once, before it has learned anything itself.
+* **Learned each week on GitHub**: a weekly job listens to the train describers through a morning peak, learns more, and publishes it for every copy. Live fetches it while it is on, at most once every six hours, and sends nothing of yours. Only meanings are shared, never the messages heard. What your own PC learns, and any tables you add, always win over what is shared. The shared file contains Network Rail data under its data feeds licence and the Open Rail Data wiki's tables under CC BY-SA 4.0, both credited in the notices.
+
 **4.35.56** - More of Live's signals in place, and the signalling tables' track sections drawn
 * **Signals from the signalling tables**: each is now found by its own plate, letters included (S(TW)103 is signal TW103), as far as 10 km from its area's berths, and in OpenStreetMap's numbered signals when Network Rail's list has none. One found in neither goes halfway between the signals numbered either side of it, and its card says so. On the real tables, signals drawn at their own place rose from 5,454 to 6,724 of 8,476, and those not drawn fell from 2,306 to 1,073.
 * **Track sections**: a table's track sections (TCEN) are placed in the berth a train has just entered whenever the section occupies, and shown with *Occupied track circuits* as that berth's track. The first time Live trains is on, they are counted from the recordings kept on this PC, in the background; after that, as Live hears them. On six days of real recordings, 1,138 of the 1,680 sections heard were placed. `live-learn --work-out` places them too.
@@ -269,12 +274,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Key in Live**: the key now counts the real trains as they are drawn on the map, each by the timetable it was matched to. Before, it looked for a train ID that most trains do not carry, so nearly every one was listed as *Operator not known*. Hiding an operator on a track diagram page in Live uses the same match.
 * **Live trains coloured by operator**: freight trains are now coloured by their company, as in the key, rather than all grey.
 * The key keeps its height when the window changes size.
-
-**4.35.47** - Every operator in the key, with a tick box to show or hide its trains
-* **Key under the map**: a tick box for each operator with trains on the map, in its colour. Untick one to hide its trains on the track diagram and the network, in the plan and in Live; right-click one for *Show only* that operator, and *Show all* brings every one back. The choice is remembered. The key has a row of its own under the map and takes at most two lines; any operators that do not fit are under a *More* button at its end.
-* **Every operator in Great Britain** has a name and colour of its own: the other passenger operators, charter and heritage operators (West Coast Railways, Locomotive Services, the steam railways), freight companies, and Network Rail and engineering trains. Network Rail's timetable gives every freight company the same code, so the app now tells them apart by the train's service code (GB Railfreight, DB Cargo, Freightliner, Colas, DRS, Rail Operations Group, Devon and Cornwall Railways and the rest). The built-in train service codes list now carries each code's sector for this; a list of your own from Data updates gets the sectors from the built-in one. Live's train cards name the freight company too.
-* **Loading bar**: it now also shows other operators' trains being read, the page as drawn, a Section 4 check, today's timetable for Live, and the network's signals, points, platforms and layers. When several things are loading, it names what else is still to come.
-* The key lists only the GTR brands the plan has trains for.
 
 ## Command line (optional)
 

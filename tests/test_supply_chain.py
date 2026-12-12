@@ -20,6 +20,7 @@ WORKFLOW = os.path.join(ROOT, ".github", "workflows", "build-windows.yml")
 CODEQL = os.path.join(ROOT, ".github", "workflows", "codeql.yml")
 LOWEST = os.path.join(ROOT, ".github", "workflows", "lowest.yml")
 TSR_WEEKLY = os.path.join(ROOT, ".github", "workflows", "tsr-weekly.yml")
+SIGNALLING_WEEKLY = os.path.join(ROOT, ".github", "workflows", "signalling-weekly.yml")
 
 
 def _read(*parts):
@@ -58,7 +59,7 @@ def _step(job, name_start):
 # --------------------------------------------------------------------------- the workflow text
 def test_every_action_is_pinned_to_a_commit():
     """MED-24: every `uses:` names a full commit SHA, with the version it is in a comment (Dependabot keeps both)."""
-    for path in (WORKFLOW, CODEQL, LOWEST, TSR_WEEKLY):
+    for path in (WORKFLOW, CODEQL, LOWEST, TSR_WEEKLY, SIGNALLING_WEEKLY):
         with open(path, encoding="utf-8") as fh:
             uses = re.findall(r"uses:\s*(\S+)(.*)$", fh.read(), re.M)
         assert uses, path
@@ -82,6 +83,21 @@ def test_the_weekly_speed_restrictions_job_never_makes_a_release_of_the_app():
     assert "--prerelease --latest=false" in text and "gh release upload tsr-weekly" in text
     assert "permissions:\n  contents: read" in text and "contents: write" in text
     assert "persist-credentials: false" in text
+
+
+def test_the_weekly_signalling_job_publishes_meanings_learned_never_a_release_of_the_app():
+    """signalling-weekly.yml takes the account only from the repository's secrets (in the environment, never on a
+    command line), builds on last week's file, and publishes on the signalling-weekly pre-release, never marked
+    latest; it may write the repository's releases, nothing more, and never uploads what it heard."""
+    text = _read(".github", "workflows", "signalling-weekly.yml")
+    assert re.search(r'- cron: "\d+ \d+ \* \* \d"', text)
+    for line in (ln for ln in text.splitlines() if "secrets." in ln):
+        assert re.fullmatch(r"\s+NR_FEED_\w+: \$\{\{ secrets\.NR_FEED_\w+ \}\}", line), line
+    assert "--prerelease --latest=false" in text and "gh release download signalling-weekly" in text
+    uploads = re.findall(r"gh release upload (.*)", text)
+    assert uploads == ['signalling-weekly "$RUNNER_TEMP/signalling.json.gz" --repo "$REPO" --clobber']
+    assert "permissions:\n  contents: read" in text and "contents: write" in text
+    assert "persist-credentials: false" in text and "td-recordings" not in text
 
 
 def test_windows_steps_stop_at_a_failing_command():

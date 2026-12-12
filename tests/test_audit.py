@@ -199,7 +199,8 @@ def test_gitignore_covers_planning_data_in_any_letter_case():
                  "rstools/statspack/stabling_default.csv", "rstools/timetable/section4_builtin.json.gz",
                  "rstools/timetable/section4_builtin.info.json", "rstools/trackmap/map_names_default.csv",
                  "rstools/trackmap/map_fixes.csv",
-                 "rstools/statspack/layout.json", "rstools/berthing/default_layout.json.gz"):
+                 "rstools/statspack/layout.json", "rstools/berthing/default_layout.json.gz",
+                 "rstools/livefeed/signalling_shared.json.gz"):
         assert not ignored(path), path
 
 

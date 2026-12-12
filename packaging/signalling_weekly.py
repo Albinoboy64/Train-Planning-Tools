@@ -1,0 +1,62 @@
+"""Learn Live's signalling for every copy of the app (run by .github/workflows/signalling-weekly.yml).
+
+Listens to Network Rail's train describer feed (all areas) for a few hours, learns what its signalling bits mean
+and where the signalling tables' track sections are (rstools.livefeed.learn.for_everyone), and writes the result
+over what every copy already shares (the built-in file and last week's, given with --previous) as one gzipped
+JSON file (rstools.livefeed.shared), which the workflow publishes on the signalling-weekly release for Live to
+fetch (shared.fetch_weekly). What was heard is kept only on the runner, in a folder of its own, and never
+published: the file holds the meanings learned, not the messages.
+
+The account comes from the environment (NR_FEED_USERNAME, NR_FEED_PASSWORD: the repository's secrets), never from
+the command line, and is never printed. Nothing is written when nothing new was learned (exit code 0, the release
+keeps last week's file).
+
+    python packaging/signalling_weekly.py --out signalling.json.gz [--hours 4] [--previous last.json.gz]
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import os
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--out", required=True, help="the gzipped JSON file to write")
+    ap.add_argument("--hours", type=float, default=4.0, help="how long to listen")
+    ap.add_argument("--previous", default="", help="last week's file, built on (optional)")
+    ap.add_argument("--host", default="", help=argparse.SUPPRESS)          # (the tests' fake feed)
+    ap.add_argument("--port", type=int, default=0, help=argparse.SUPPRESS)
+    ap.add_argument("--tick", type=float, default=60.0, help=argparse.SUPPRESS)
+    args = ap.parse_args(argv)
+    login, passcode = os.environ.get("NR_FEED_USERNAME", ""), os.environ.get("NR_FEED_PASSWORD", "")
+    if not login or not passcode:
+        print("NR_FEED_USERNAME and NR_FEED_PASSWORD are not set (the repository's secrets).", file=sys.stderr)
+        return 2
+    from rstools.livefeed import learn, shared
+
+    def say(text: str) -> None:
+        print(f"{dt.datetime.now(dt.timezone.utc):%H:%M:%S} {text}", flush=True)
+    with tempfile.TemporaryDirectory(prefix="td-") as folder:
+        got = learn.for_everyone(login, passcode, time.time() + args.hours * 3600, folder, host=args.host,
+                                 port=args.port, tick=args.tick, say=say)
+    if not got.meanings and not got.sections:
+        say("nothing learned")
+        return 0
+    base = shared.read(shared.BUILT_IN)
+    if args.previous:
+        base = shared.merged(base, shared.read(args.previous))
+    written = shared.merged(base, got)
+    shared.save(written, args.out)
+    say(f"{len(written.meanings)} learned bits, {len(written.sections)} track sections placed and "
+        f"{len(written.tables)} table lines written")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

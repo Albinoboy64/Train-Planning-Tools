@@ -297,6 +297,12 @@ them in new text; the README's version history has the detail.
 - Rebuild the built-in delay reasons (writes `rstools/livefeed/delay_reasons.json.gz`, from the Open Rail Data
   wiki's page *Darwin:Late Running reason codes and text* saved as HTML; CC BY-SA 4.0, credited in the notices):
   `python -m rstools.livefeed.reasons PAGE.html`
+- Rebuild Live's shared signalling (adds a Live data folder's learned signalling bits, placed track sections and
+  signalling tables to `rstools/livefeed/signalling_shared.json.gz`; it counts the sections from the folder's
+  recordings when it has not counted them yet, and only reads the folder). Learned meanings only, never the
+  recordings themselves; the weekly `.github/workflows/signalling-weekly.yml` job adds to it on the
+  signalling-weekly release, which Live fetches (`rstools/livefeed/shared.py`):
+  `python -m rstools.livefeed.shared "PATH/TrainPlanningTools-data/livefeed"`
 - Generate app icons:
   `python packaging/make_icon.py`
 

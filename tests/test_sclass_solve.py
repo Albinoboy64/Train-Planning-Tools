@@ -175,7 +175,7 @@ def test_track_sections_are_placed_in_their_berths_from_the_recordings(tmp_path,
     names = ["TAA", "TBB", "TCC", "TDD", "TEE"]
     table = {("ZZ", 1, i): sclass.table_meaning(n) for i, n in enumerate(names)}
     got = learn.sections(recording.files(rec), table, lambda _t: None)
-    assert {k[2]: got.section_berth(k)[0] for k in table} == dict(enumerate(ts.BERTHS))
+    assert {k[2]: got.section_berths(k)[0][0] for k in table} == dict(enumerate(ts.BERTHS))
     assert learn.sections(recording.files(rec), table, lambda _t: None, stop=lambda: True) is None
     path = tmp_path / "table.txt"
     path.write_text("".join(f"ZZ01:{i} {n}\n" for i, n in enumerate(names)), encoding="utf-8")
@@ -183,9 +183,9 @@ def test_track_sections_are_placed_in_their_berths_from_the_recordings(tmp_path,
     res = learn.work_out(rec, out=str(tmp_path), name="learned", said=lambda _t: None)
     assert res.sections == 5 and res.summary.endswith("Placed 5 track sections of the signalling tables in their "
                                                       "berths.")
-    assert sclass.load().section_berth(("ZZ", 1, 0))[0] == "0101"
+    assert sclass.load().section_berths(("ZZ", 1, 0))[0][0] == "0101"
     monkeypatch.setattr(recording, "folder", lambda: rec)
     first = learn.sections_at_start(sclass.Learner(), table)
-    assert first is not None and first.section_berth(("ZZ", 1, 4))[0] == "0109"
+    assert first is not None and first.section_berths(("ZZ", 1, 4))[0][0] == "0109"
     assert learn.sections_at_start(sclass.load(), table) is None      # (counted already)
     assert learn.sections_at_start(sclass.Learner(), {}) is None      # (no tables with sections)

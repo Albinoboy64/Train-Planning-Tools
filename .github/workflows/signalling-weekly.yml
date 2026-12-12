@@ -1,0 +1,77 @@
+name: Weekly signalling
+
+# Learns what the train describer's signalling bits mean, and where the signalling tables' track sections are, by
+# listening to Network Rail's TD feed (all areas) through a busy morning, and puts the result on the
+# signalling-weekly release as signalling.json.gz, which Live fetches (rstools.livefeed.shared.fetch_weekly), so
+# every copy of the app knows what any one has learned. Each week builds on last week's file. What was heard stays
+# on the runner and is never published. The release is a pre-release never marked latest, so the updater never
+# takes it. The account is the repository's secrets NR_FEED_USERNAME and NR_FEED_PASSWORD (Network Rail's open
+# data feeds); with none set the job does nothing.
+
+on:
+  schedule:
+    - cron: "30 5 * * 3"     # Wednesdays, 05:30 UTC (listening through the morning peak)
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: "Hours to listen"
+        default: "4"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signalling-weekly
+  cancel-in-progress: false
+
+jobs:
+  learn:
+    timeout-minutes: 330
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write          # (the signalling-weekly release only)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14.11"
+      - name: Fetch last week's file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release download signalling-weekly --repo "$REPO" --pattern signalling.json.gz \
+            --dir "$RUNNER_TEMP/previous" || echo "No file from last week."
+      - name: Listen and learn
+        env:
+          NR_FEED_USERNAME: ${{ secrets.NR_FEED_USERNAME }}
+          NR_FEED_PASSWORD: ${{ secrets.NR_FEED_PASSWORD }}
+          HOURS: ${{ inputs.hours || '4' }}
+        run: |
+          if [ -z "$NR_FEED_USERNAME" ] || [ -z "$NR_FEED_PASSWORD" ]; then
+            echo "The NR_FEED_USERNAME and NR_FEED_PASSWORD secrets are not set: nothing to do."
+            exit 0
+          fi
+          PREVIOUS=""
+          if [ -f "$RUNNER_TEMP/previous/signalling.json.gz" ]; then
+            PREVIOUS="$RUNNER_TEMP/previous/signalling.json.gz"
+          fi
+          python packaging/signalling_weekly.py --out "$RUNNER_TEMP/signalling.json.gz" --hours "$HOURS" \
+            --previous "$PREVIOUS"
+      - name: Publish it on the signalling-weekly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ ! -f "$RUNNER_TEMP/signalling.json.gz" ]; then
+            echo "Nothing new learned: last week's file is kept."
+            exit 0
+          fi
+          if ! gh release view signalling-weekly --repo "$REPO" > /dev/null 2>&1; then
+            gh release create signalling-weekly --repo "$REPO" --prerelease --latest=false --target main \
+              --title "Weekly signalling" \
+              --notes "What the train describer's signalling means and where the signalling tables' track sections are, learned each week for Live (contains Network Rail data, used under its data feeds licence, and signalling tables from the Open Rail Data wiki, CC BY-SA 4.0). Not a release of the app."
+          fi
+          gh release upload signalling-weekly "$RUNNER_TEMP/signalling.json.gz" --repo "$REPO" --clobber
