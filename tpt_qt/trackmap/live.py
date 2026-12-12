@@ -20,6 +20,15 @@ WARM_BUSY, BUSY_FROM = 0.05, 20     # ... or more while many are still wanted (j
 KEEP_EVERY = 60.0                   # seconds between adding the real times to the day's file
 
 
+def fetch_problem(kind: str, exc: OSError) -> str:
+    """A SMART or CORPUS file that could not be fetched, in words: the download's own (a plain OSError it raised
+    with a message, such as a refusal or an answer cut short), else that Network Rail could not be reached."""
+    said = str(exc) if type(exc) is OSError and exc.errno is None and str(exc) else \
+        "Network Rail could not be reached. Check this PC is online."
+    return (f"Network Rail's {kind} file could not be fetched: {said} Switch Live off and on to fetch it again, or "
+            "add the file in Settings > Live data.")
+
+
 class LiveFeed(QObject):
     """`changed()`: time to draw the live trains again; `stateChanged(text)`: the connection's state in words."""
 
@@ -113,6 +122,7 @@ class LiveFeed(QObject):
 
         def read_ref() -> None:
             got = {"SMART": smart, "CORPUS": corpus}
+            missed: List[str] = []                    # (the fetches that failed, said once the files are read)
             for kind, chosen in got.items():          # (not chosen in Settings: fetched with the account, weekly)
                 if not chosen and not halt.is_set():
                     try:
@@ -122,10 +132,12 @@ class LiveFeed(QObject):
                     except OSError as exc:
                         from rstools import errorlog
                         errorlog.note_once(f"Live's {kind} file could not be fetched", exc)
+                        if not halt.is_set():
+                            missed.append(fetch_problem(kind, exc))
             try:
                 ref = model.Reference.read(got["SMART"], got["CORPUS"])
                 ref.files = (got["SMART"], got["CORPUS"])     # (read again by Live's helper process)
-                self.q.put(("ref", ref, live, ""))
+                self.q.put(("ref", ref, live, "", " ".join(missed)))
             except Exception as exc:          # noqa: BLE001 - shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("ref", None, live, errorlog.describe(exc)))
@@ -394,7 +406,7 @@ class LiveFeed(QObject):
         self.state = text
         self.stateChanged.emit(text)
 
-    def _ref_in(self, ref, live, error: str) -> None:
+    def _ref_in(self, ref, live, error: str, missed: str = "") -> None:
         if live is not self.live:
             return                                       # (Live was switched off and on again since)
         if ref is not None:
@@ -402,6 +414,8 @@ class LiveFeed(QObject):
         if error:
             self.stateChanged.emit("The SMART or CORPUS file could not be read: " +
                                    (error.splitlines() or ["failed"])[0])
+        elif missed:                                     # (a fetch failed: said, not left to look like no files)
+            self.stateChanged.emit(missed)
         elif not ref.tiplocs:
             self.stateChanged.emit("Add Network Rail's SMART and CORPUS files in Settings > Live data, so trains "
                                    "can be placed from the train describer.")

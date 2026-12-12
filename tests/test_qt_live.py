@@ -337,3 +337,32 @@ def test_user_run_pop_out_key_bring_back_button_and_full_screen_words(tab, qtbot
     tab.toggle_window()
     assert tab.full_button.text() == "Full screen (F11)"
     tab.bring_back()
+
+
+def test_audit4_the_route_panes_real_time_ticks_only_while_the_train_moves_and_is_seen(tab, qtbot, tmp_path):
+    """Audit 4: Real time's one-second timer ran on after the train had arrived and while another tool was shown,
+    until Real time was unticked. It now stops there, and starts again when the time is moved back or the pane is
+    shown again."""
+    import time
+    from types import SimpleNamespace
+    import test_route
+    tab.window_.opts.live_route_xml = test_route._plan(tmp_path)
+    tab.route_tick.setChecked(True)
+    pane = tab.route_pane
+    pane.show_item(SimpleNamespace(label="1A23 SX", key="1A23|SX", versions=(None, None), names=(), status="",
+                                   group="", notes=[]))
+    qtbot.waitUntil(lambda: pane.route is not None, timeout=20000)
+    pane.live.setChecked(True)
+    assert pane.live_timer.isActive()
+    pane.at(pane.route.end + 600)                               # arrived, and waiting there
+    pane._live_last = time.monotonic() - 2
+    pane._live_tick()
+    assert not pane.live_timer.isActive()
+    pane.at(pane.route.start)                                   # moved back: it runs again
+    assert pane.live_timer.isActive()
+    tab.window_.show_tool("stock")                              # another tool shown: no ticks unseen
+    assert not pane.live_timer.isActive()
+    tab.window_.show_tool("live")
+    assert pane.live_timer.isActive()
+    pane.live.setChecked(False)
+    assert not pane.live_timer.isActive()

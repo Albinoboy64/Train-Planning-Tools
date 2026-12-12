@@ -91,10 +91,38 @@ def run_job(q: StopQueue, key: str, fn: Callable[[Callable[[str], None]], object
         try:
             result = fn(lambda line: q.put(("progress", str(line))))
         except Exception as exc:          # noqa: BLE001 - shown by the window (Cancelled, a SystemExit, ends quietly)
-            q.put((key, None, str(exc)))
+            q.put((key, None, problem(exc, "A file could not be read")))
         else:
             q.put((key, result, ""))
     return start(work)
+
+
+def own_words() -> tuple:
+    """The errors whose words are written for the user: the readers' domain errors (rstools.errors.user_errors) and
+    the app's own file checks (too large, unsafe, a PDF reader stopped), which are OSErrors."""
+    from rstools.errors import user_errors
+    from rstools.fsutil import UnsafeFileError
+    from rstools.isolate import ReaderCrashed
+    from rstools.limits import TooLargeError
+    from rstools.safexml import UnsafeXMLError
+    return user_errors() + (UnsafeFileError, TooLargeError, ReaderCrashed, UnsafeXMLError)
+
+
+def problem(exc: BaseException, failed: str = "", own: tuple = ()) -> str:
+    """The words to show for an error a helper thread caught. A domain error (or one of `own`) keeps its own words;
+    a file that could not be read says so (`failed`: 'The delay file could not be read') with Windows' reason, never
+    '[Errno 2] ...'; anything else is a file problem in plain words (a file open in Excel) or, unexpected, goes to
+    the error log (errorlog.describe)."""
+    from rstools import errorlog
+    if isinstance(exc, own_words() + tuple(own)):
+        return str(exc)
+    if type(exc) is OSError and exc.errno is None and str(exc):
+        return str(exc)              # (the app's own words: OSError("Network Rail refused the download..."))
+    if failed and isinstance(exc, OSError) and (isinstance(exc, FileNotFoundError) or not errorlog.file_problem(exc)):
+        # (file_problem's own words for a locked file or a full disk; its missing file is an output's folder)
+        where = f"\n\n{exc.filename}" if exc.filename else ""
+        return f"{failed}: {exc.strerror}.{where}" if exc.strerror else f"{failed}.{where}"
+    return errorlog.describe(exc)
 
 
 def busy() -> bool:

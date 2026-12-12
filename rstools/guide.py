@@ -1349,7 +1349,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Appearance', [
             ('• The tools: Stock Tools, Stats Pack, Timing Tools, Live View and Track map are listed down the left '
              'of the window; click one to show it. Ctrl+1 to Ctrl+5 show them too, and Ctrl+Tab moves to the next. '
-             'The app opens on the tool you last used.'),
+             'The app opens on Stock Tools, or on the Track map if it was the tool shown when the app was last '
+             'closed.'),
             ('• When a run ends, a result bar at the foot of the page, above the run button, says what it made '
              '(green when it finished, amber with warnings), with buttons to open what it saved; close it with '
              'its Close button, or the next run does. A run that fails says why in a box. If the app was in the '

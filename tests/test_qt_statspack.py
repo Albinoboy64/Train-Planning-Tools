@@ -345,3 +345,29 @@ def test_typing_a_rail_period_chooses_it_for_mileage(tab):
     assert tab._state()["mileage"]["rail"] == "2026-27 P10"
     tab.month.setEditText("January 2027")
     assert tab.mileage_kinds["month"].isChecked()
+
+
+def test_audit4_an_unexpected_error_reading_a_print_is_logged_not_shown_in_pythons_words(tab, qtbot, tmp_path,
+                                                                                          monkeypatch):
+    """Audit 4: any error reading a TRENT print showed str(exc) (a KeyError as 'fleet') and went to no log; a file
+    Windows refused showed '[Errno 13] Permission denied: ...'."""
+    from rstools import errorlog
+    logged: list = []
+    monkeypatch.setattr(errorlog, "write", lambda text: logged.append(text) or str(tmp_path / "error.log"))
+
+    def broken(paths):
+        raise KeyError("fleet")
+    monkeypatch.setattr(choices, "read_trents", broken)
+    f = _plans(str(tmp_path))
+    _show(tab, qtbot, "packs", {})
+    tab.set_mode("create")
+    tab.boxes["trent_a"].set_text(f["trent_a"])
+    qtbot.waitUntil(lambda: tab.fleet_note.property("role") == "warn", timeout=30000)
+    assert tab.fleet_note.text().startswith("Unexpected error") and logged
+
+    def locked(paths):
+        raise PermissionError(13, "Permission denied", paths[0])
+    monkeypatch.setattr(choices, "read_trents", locked)
+    tab.boxes["trent_a"].set_text(f["trent_b"])
+    qtbot.waitUntil(lambda: "could not be opened" in tab.fleet_note.text(), timeout=30000)
+    assert "Errno" not in tab.fleet_note.text()

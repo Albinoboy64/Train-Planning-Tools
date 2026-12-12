@@ -772,8 +772,10 @@ class StatsTab(QWidget):
                 try:
                     result = choices.read_trents(paths) if kind == "trent" else choices.read_xmls(paths)
                     self.q.put(("inputs", kind, token, result, None))
-                except Exception as exc:              # noqa: BLE001 - shown in the log and the note
-                    self.q.put(("inputs", kind, token, None, str(exc)))
+                except Exception as exc:              # noqa: BLE001 - shown in the log and the note (unexpected
+                    #                                    ones in the error log, never in Python's words)
+                    failed = "The TRENT print could not be read" if kind == "trent" else "The XML could not be read"
+                    self.q.put(("inputs", kind, token, None, workers.problem(exc, failed)))
             workers.start(work)
 
     def _inputs_in(self, kind: str, token: int, result, error) -> None:

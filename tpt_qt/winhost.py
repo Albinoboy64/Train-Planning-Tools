@@ -21,10 +21,12 @@ class _MSG(ctypes.Structure):
 
 
 class Host:
-    """One main window's shell parts. hwnd(): its Windows handle (int(window.winId()))."""
+    """One main window's shell parts. hwnd(): its Windows handle (int(window.winId())); on_stop: the preview's
+    Stop button was pressed; busy(): whether any run still goes (one run ending leaves Stop for another)."""
 
-    def __init__(self, hwnd: Callable[[], int], on_stop: Callable[[], None]) -> None:
-        self._hwnd, self.on_stop = hwnd, on_stop
+    def __init__(self, hwnd: Callable[[], int], on_stop: Callable[[], None],
+                 busy: Optional[Callable[[], bool]] = None) -> None:
+        self._hwnd, self.on_stop, self.busy = hwnd, on_stop, busy
         self.attached = False
 
     def attach(self) -> bool:
@@ -59,8 +61,8 @@ class Host:
         return taskbar.has_failed_hwnd(self._hwnd())
 
     def running(self, on: bool) -> None:
-        """The taskbar preview's Stop button shown while a run goes."""
-        winshell.thumb_stop(on)
+        """The taskbar preview's Stop button shown while a run goes (any run, not only the one calling)."""
+        winshell.thumb_stop(on or bool(self.busy is not None and self.busy()))
 
     def notify(self, title: str, text: str, ok: bool = True) -> bool:
         return winshell.notify(title, text, ok)

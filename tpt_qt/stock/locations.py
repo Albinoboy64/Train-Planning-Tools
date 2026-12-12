@@ -46,7 +46,7 @@ class LocationsDialog(QDialog):
         add.addWidget(QLabel("Add a location (name or TIPLOC):"))
         self.typed = QLineEdit()
         self.typed.setAccessibleName("Add a location")
-        self.typed.returnPressed.connect(self._add)
+        self.typed.installEventFilter(self)          # (Enter adds the location and leaves the dialog open)
         add_button = QPushButton("Add")
         add_button.clicked.connect(self._add)
         add.addWidget(self.typed, 1)
@@ -69,6 +69,16 @@ class LocationsDialog(QDialog):
         self.dispatcher = workers.Dispatcher(self.q, {"found": self._found, "progress": self.job.step,
                                                       "stopped": self._find_stopped}, self)
         self._draw()
+
+    def eventFilter(self, watched, event) -> bool:    # noqa: N802
+        """Enter in "Add a location" adds it and is kept there: else the dialog would also press OK and close."""
+        from PySide6.QtCore import QEvent
+        if watched is self.typed and event.type() == QEvent.Type.KeyPress \
+                and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self._add()
+            event.accept()
+            return True
+        return super().eventFilter(watched, event)
 
     def _draw(self) -> None:
         self.list.blockSignals(True)

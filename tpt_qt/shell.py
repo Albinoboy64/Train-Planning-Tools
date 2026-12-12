@@ -85,7 +85,7 @@ class MainWindow(QMainWindow):
         imported.ENABLED = bool(self.opts.keep_imported)
         self.setWindowTitle(APP_TITLE)
         self.setObjectName("main")
-        self.host = Host(lambda: int(self.winId()), self.stop_run)
+        self.host = Host(lambda: int(self.winId()), self.stop_all_runs, self.running)
         self._status_paths: List[str] = []
         self.pending_update: Optional[str] = None      # a downloaded update, put in place once the window closes
         self.made: Dict[str, QWidget] = {}
@@ -468,6 +468,12 @@ class MainWindow(QMainWindow):
         if page is not None and hasattr(page, "stop_run"):
             page.stop_run()
 
+    def stop_all_runs(self) -> None:
+        """The taskbar preview's Stop: every run going stops, whichever tool is shown (Esc stops the page shown)."""
+        for page in list(self.made.values()):
+            if getattr(page, "running", False) and hasattr(page, "stop_run"):
+                page.stop_run()
+
     def running(self) -> bool:
         return any(getattr(p, "running", False) for p in self.made.values())
 
@@ -601,8 +607,9 @@ class MainWindow(QMainWindow):
             return
         missing = [p for p in page.files_in_state(state) if not os.path.exists(p)]       # type: ignore[attr-defined]
         if missing:
-            QMessageBox.warning(self, APP_TITLE, f"Some files of '{name}' are no longer there, so the settings were "
-                                                 "loaded but not run:\n\n" + "\n".join(missing[:8]))
+            said = ", so the settings were loaded but not run" if run else ""     # (Load alone never runs them)
+            QMessageBox.warning(self, APP_TITLE, f"Some files of '{name}' are no longer there{said}:\n\n"
+                                + "\n".join(missing[:8]))
             return
         if run:
             if hasattr(page, "run_when_ready"):
@@ -717,11 +724,24 @@ class MainWindow(QMainWindow):
             return True, result
         return super().nativeEvent(event_type, message)
 
+    def _close_map_windows(self) -> None:
+        """Track maps opened in windows of their own close with the main window: else the app (Live trains
+        included) would run on unseen, and a downloaded update would wait until each was closed by hand."""
+        import sys
+        maps = sys.modules.get("tpt_qt.trackmap.window")       # (none were opened if it was never loaded)
+        if maps is None:
+            return
+        from tpt_qt.widgets import alive
+        for win in list(maps._OPEN):
+            if alive(win) and getattr(win.page, "window_", None) is self:
+                win.close()
+
     def closeEvent(self, event) -> None:    # noqa: N802
         if self.running() and QMessageBox.question(self, APP_TITLE, "A run is still going. Stop it and close?") != \
                 QMessageBox.StandardButton.Yes:
             event.ignore()
             return
+        self._close_map_windows()
         for page in self.made.values():
             if getattr(page, "running", False) and hasattr(page, "stop_run"):
                 page.stop_run()

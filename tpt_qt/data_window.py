@@ -221,7 +221,15 @@ def startup_check(window) -> None:
         mark(window, bool(got))
         if got and not window.banner.isVisible():       # (a newer version of the app is said first)
             window.banner.say(dataupdates.first_line(got), "Update...", lambda: open_data_updates(window, got))
-    window.data_dispatcher = workers.Dispatcher(q, {"found": found}, window)
+
+    def checked() -> None:
+        """The start-up check has ended (found or not): a Data updates window opened meanwhile, which greyed Check
+        now and Update while it ran, is shown as it is now."""
+        from tpt_qt.widgets import alive
+        win = getattr(window, "data_win", None)
+        if isinstance(win, DataWindow) and alive(win) and win.isVisible():
+            win.show_state()
+    window.data_dispatcher = workers.Dispatcher(q, {"found": found, "checked": checked}, window)
 
     def work() -> None:
         try:
@@ -238,4 +246,6 @@ def startup_check(window) -> None:
         except Exception:                                # noqa: BLE001 - offline / no access: quiet at start-up
             from rstools import errorlog
             errorlog.write("Data updates check at start-up: " + errorlog.format_exc())
+        finally:
+            q.put(("checked",))
     workers.start(work, "tpt-data-startup")

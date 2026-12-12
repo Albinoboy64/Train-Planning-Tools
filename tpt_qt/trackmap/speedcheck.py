@@ -152,6 +152,7 @@ class SpeedCheck(QObject):
         self._put_back()
         if self.page.playing != self.played:
             self.page.toggle_play()
+        self.deleteLater()                         # (once this event is done: each check leaves nothing behind)
 
     def _disconnect(self) -> None:
         try:

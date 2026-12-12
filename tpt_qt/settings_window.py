@@ -237,12 +237,13 @@ class LiveDataPage(QWidget):
         for product, name in PRODUCTS.items():
             url_box = QLineEdit(account.kb_url(product))
             url_box.setAccessibleName(f"Address of {name}")
-            url_box.setPlaceholderText(f"https://... from {name}' specification page")
+            owner = f"{name}'" if name.endswith("s") else f"{name}'s"    # (Incidents' page; Indicator's page)
+            url_box.setPlaceholderText(f"https://... from {owner} specification page")
             key_box = QLineEdit()
             key_box.setEchoMode(QLineEdit.EchoMode.Password)
             key_box.setAccessibleName(f"Rail Data Marketplace key for {name}")
             key_box.setPlaceholderText("Saved (type to change it)" if account.kb_key(product) else
-                                       f"Consumer key from {name}' API access page")
+                                       f"Consumer key from {owner} API access page")
             form.addRow(f"{labels[product]} address:", url_box)
             form.addRow(f"{labels[product]} key:", key_box)
             self.kb_boxes[product] = (url_box, key_box)

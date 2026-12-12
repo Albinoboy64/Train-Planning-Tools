@@ -383,6 +383,9 @@ class ErrorLogDialog(QDialog):
 
 
 def error_log(parent: QWidget, output_dir: str = "") -> Optional[QDialog]:
+    """Help > Error log...: one window only (an open one is brought to the front)."""
+    if (open_ := _one(parent, "error_log_win")) is not None:
+        return open_
     from rstools import errorlog
     raw = errorlog.read()
     if not raw.strip():
@@ -390,6 +393,7 @@ def error_log(parent: QWidget, output_dir: str = "") -> Optional[QDialog]:
                                                    f"saved to:\n{errorlog.log_path()}")
         return None
     win = ErrorLogDialog(parent, raw, output_dir)
+    parent.error_log_win = win                     # type: ignore[attr-defined]
     win.show()
     return win
 

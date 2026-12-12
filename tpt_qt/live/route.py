@@ -93,6 +93,7 @@ class RoutePane(QWidget):
         self._req = 0
         self._want = ("", "", "")
         self._live_last = 0.0
+        self._live_paused = False            # Real time stopped while the pane is hidden (carried on when shown)
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"route": self._got}, self)
         self.lookup = QTimer(self)
@@ -264,10 +265,8 @@ class RoutePane(QWidget):
         self.slider.setRange(lo, hi)
         self.slider.blockSignals(False)
         self._fill_table()
-        self.at(routeview.start_time(route, self.t) if t is None else t)
-        if self.live.isChecked():
-            self._live_last = time.monotonic()
-            self.live_timer.start()
+        self._live_last = time.monotonic()
+        self.at(routeview.start_time(route, self.t) if t is None else t)    # (Real time starts there if it has work)
 
     def _clear(self, text: str) -> None:
         self.route, self.routes = None, []
@@ -321,6 +320,8 @@ class RoutePane(QWidget):
                 self.table.scrollToItem(row)
         self.status.setText(routeview.status_text(r, self.t, self.live.isChecked(), self.day))
         self.strip.update()
+        if not self.live_timer.isActive():        # (Real time waiting at the end: the time moved back, so it runs)
+            self._live_resume()
 
     def step(self, direction: int) -> None:
         if self.route is not None:
@@ -352,11 +353,11 @@ class RoutePane(QWidget):
     def _live_toggled(self, on: bool) -> None:
         self.tab.window_.opts.live_route_live = bool(on)
         self.tab.window_.save_app_settings()
-        if on and self.route is not None:
-            self._live_last = time.monotonic()
-            self.live_timer.start()
+        if on:
+            self._live_resume()
         else:
             self.live_timer.stop()
+            self._live_paused = False
 
     def _live_tick(self) -> None:
         if not self.live.isChecked() or self.route is None:
@@ -365,9 +366,37 @@ class RoutePane(QWidget):
         gone = int(time.monotonic() - self._live_last)
         if gone > 0:
             self._live_last += gone
-            t = routeview.live_step(self.route, self.t, gone)
+            t = routeview.live_step(self.route, self.t, gone)   # (after a while hidden, never past the slider's end)
+            t = min(t, max(self.t, routeview.slider_range(self.route)[1]))
             if t != self.t:
                 self.at(t)
+        if self._resting():
+            self.live_timer.stop()               # the train has arrived: nothing moves until the time is moved back
+
+    def _resting(self) -> bool:
+        """Real time has nothing more to move: the train is past its end (routeview.live_step waits there)."""
+        return self.route is None or routeview.live_step(self.route, self.t, 1) == self.t
+
+    def _live_resume(self, carry_on: bool = False) -> None:
+        """Real time's timer started again when it has work: ticked, a train shown, the pane shown and the train not
+        yet arrived. `carry_on`: the seconds since it stopped count (the pane was only hidden)."""
+        if not self.live.isChecked() or self.route is None or not self.isVisible() or self._resting():
+            return
+        if not carry_on:
+            self._live_last = time.monotonic()
+        self.live_timer.start()
+
+    def showEvent(self, event) -> None:    # noqa: N802
+        super().showEvent(event)
+        if self._live_paused:
+            self._live_paused = False
+            self._live_resume(carry_on=True)
+
+    def hideEvent(self, event) -> None:    # noqa: N802
+        super().hideEvent(event)
+        if self.live_timer.isActive():           # (another tool shown, or the window minimised: no ticks unseen)
+            self.live_timer.stop()
+            self._live_paused = True
 
     # ------------------------------------------------------------------------------------------------ track map
     def to_map(self, follow: bool, t: Optional[int] = None) -> None:
@@ -383,4 +412,5 @@ class RoutePane(QWidget):
 
     def stop(self) -> None:
         self.live_timer.stop()
+        self._live_paused = False
         self.lookup.stop()

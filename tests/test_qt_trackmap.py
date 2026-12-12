@@ -502,11 +502,12 @@ def test_a_track_map_upkeep_job_fills_a_progress_bar_and_stops_between_maps(page
         qtbot.waitUntil(lambda: "Brighton" in page.status.text())
         assert page.job.isVisible() and page.job.bar.value() == 400 and page.job.stop.isEnabled()
         page.job.stop.click()
+        assert page.maps_q.stopping and not page.q.stopping    # (audit 4: the page's other helpers go on)
         go.set()
         qtbot.waitUntil(lambda: not W._UPKEEP["busy"])
         assert read == ["Brighton"] and not page.job.isVisible()
         assert page.status.text().startswith("Stopped: the maps not yet read are kept as they were.")
-        assert not page.q.stopping                         # (the next job starts afresh)
+        assert not page.maps_q.stopping                    # (the next job starts afresh)
     finally:
         go.set()
         W._UPKEEP["busy"] = False
@@ -2155,3 +2156,222 @@ def test_the_key_keeps_to_two_lines_and_puts_the_other_operators_in_its_menu(qtb
     key.set_items([(k, ops.key_name(k), ops.NATIONAL[k][1]) for k in keys[:4]], [])     # (a few: all shown)
     assert not key.overflow and not key.more_button.isVisibleTo(key)
     assert all(not b.isHidden() for b in key.ticks.values())
+
+
+# ------------------------------------------------------------------------------------------- audit 4
+def test_audit4_map_windows_close_with_the_main_window(page, qtbot):
+    """Audit 4: a map in a window of its own kept the app running (and a downloaded update waiting) after the main
+    window closed."""
+    from tpt_qt.trackmap import window as W
+    from tpt_qt.widgets import alive
+    win = W.open_window(page.window_)
+    qtbot.addWidget(win)
+    qtbot.waitExposed(win)
+    page.window_.close()
+    qtbot.waitUntil(lambda: not alive(win) or not win.isVisible(), timeout=5000)
+    assert win not in W._OPEN
+
+
+def test_audit4_closing_a_map_window_mid_job_stops_it_and_frees_the_other_maps(page, qtbot):
+    """Audit 4: a Maps job running in a window that was closed greyed the Maps jobs on every map until restart,
+    and ran on to its end."""
+    import threading
+    import time
+    from tpt_qt.trackmap import window as W
+    win = W.open_window(page.window_)
+    qtbot.addWidget(win)
+    qtbot.waitExposed(win)
+    began, saw_stop = threading.Event(), []
+
+    def job(progress, stop):
+        began.set()
+        for _ in range(1000):
+            if stop():
+                saw_stop.append(1)
+                break
+            time.sleep(0.01)
+        return [], []
+    try:
+        win.page._maps_work("untrimmed", "Reading the trimmed track maps again...", job)
+        assert began.wait(5) and W._UPKEEP["busy"]
+        win.close()
+        qtbot.waitUntil(lambda: not W._UPKEEP["busy"], timeout=10000)
+        assert saw_stop
+        page._maps_work("untrimmed", "Reading...", lambda progress, stop: ([], []))
+        assert "still running" not in page.status.text()
+        qtbot.waitUntil(lambda: not page.job.isVisible(), timeout=10000)
+    finally:
+        W._UPKEEP["busy"] = False
+
+
+def test_audit4_a_maps_job_stopped_as_it_saves_ends_with_its_bar(page, qtbot):
+    """A Maps job stopped just as a map takes its name (fsutil's before_save) ends there; its bar and Stop went
+    with no word, as ('stopped',) had no handler."""
+    import threading
+    from rstools import cancel
+    from tpt_qt.trackmap import window as W
+    go = threading.Event()
+
+    def job(progress, stop):
+        progress(0.5, "Reading Brighton again...")
+        go.wait(10)
+        cancel.before_save()                               # (a stopped run ends here, as a map would be saved)
+        return [], []
+    try:
+        page._maps_work("untrimmed", "Reading the trimmed track maps again...", job)
+        qtbot.waitUntil(lambda: "Brighton" in page.status.text(), timeout=10000)
+        page.job.stop.click()
+        go.set()
+        qtbot.waitUntil(lambda: not page.job.isVisible(), timeout=10000)
+        assert page.status.text().startswith("Stopped: the maps not yet read are kept as they were")
+        qtbot.waitUntil(lambda: not W._UPKEEP["busy"], timeout=5000)
+    finally:
+        go.set()
+        W._UPKEEP["busy"] = False
+
+
+def test_audit4_space_and_up_down_go_to_a_focused_control_not_the_map(page, qtbot, world, monkeypatch):
+    """Audit 4: on the track map page Space toggled Play over a focused button or tick box, and Up and Down panned
+    the map over a focused box or the side table. Left and Right still step the time."""
+    from PySide6.QtGui import QShortcut
+    from PySide6.QtWidgets import QApplication
+    _shown(page, qtbot, world)                                  # (the play controls are greyed until a place shows)
+    assert page.speed.isEnabled()
+    keys = {sc.key().toString(): sc for sc in page.findChildren(QShortcut)}
+    focus = {"on": page.side_button}
+    monkeypatch.setattr(QApplication, "focusWidget", staticmethod(lambda: focus["on"]))
+    before, playing = page.side_button.isChecked(), page.playing
+    keys["Space"].activated.emit()
+    assert page.side_button.isChecked() != before and page.playing == playing
+    page.side_button.setChecked(before)
+    panned: list = []
+    monkeypatch.setattr(page, "_pan", lambda dx, dy: panned.append((dx, dy)))
+    keys["Up"].activated.emit()                                 # (a button does not use Up: the map pans)
+    assert panned == [(0, 60)]
+    page.speed.setCurrentIndex(0)
+    focus["on"] = page.speed
+    keys["Down"].activated.emit()
+    assert page.speed.currentIndex() == 1
+    keys["Up"].activated.emit()
+    assert page.speed.currentIndex() == 0 and panned == [(0, 60)]
+
+
+def test_audit4_files_dropped_on_either_map_are_kept_and_used(page, qtbot, world, monkeypatch):
+    """Audit 4: a drop on the network view was accepted and then ignored; a drop on the track map skipped the
+    Imported files copy."""
+    from tpt_qt import widgets
+    kept: list = []
+    monkeypatch.setattr(widgets, "keep", lambda paths: kept.append(list(paths)))
+    notes = str(world / "notes.docx")
+    page.map.filesDropped.emit([notes])
+    assert kept == [[notes]] and page.said and "not: notes.docx" in page.said[-1]
+    page.show_network(True)
+    page.said.clear()
+    page.network.map.filesDropped.emit([notes])
+    assert kept[-1] == [notes] and page.said and "not: notes.docx" in page.said[-1]
+    page.network_button.setChecked(False)
+
+
+def test_audit4_delay_files_can_be_stopped_show_their_progress_and_plain_errors(page, qtbot, tmp_path, monkeypatch):
+    """Network 7 and window 7: a large delay file could not be stopped (nor its progress seen), and a file that
+    could not be opened showed '[Errno 2] ...'."""
+    import threading
+    from rstools.mapdata import delays
+    page.show_delays([str(tmp_path / "gone.csv")])
+    qtbot.waitUntil(lambda: page.status.text() == "The delays could not be shown.", timeout=30000)
+    assert page.said[-1].startswith("The delay file could not be read: ") and "Errno" not in page.said[-1]
+    released = threading.Event()
+
+    def slow(paths, stop=lambda: False, progress=lambda n: None):
+        progress(50000)
+        for _ in range(500):
+            if stop():
+                raise delays.DelayFileError("Stopped.")
+            released.wait(0.02)
+        return delays.Delays()
+    monkeypatch.setattr(delays, "read", slow)
+    page.said.clear()
+    page.show_delays([str(tmp_path / "big.csv")])
+    qtbot.waitUntil(lambda: "50,000 rows" in page.status.text(), timeout=10000)
+    assert page.delays_job.isVisible() and page.delays_job.stop.isEnabled() and not page.q.stopping
+    page.delays_job.stop.click()
+    qtbot.waitUntil(lambda: page.status.text() == "Stopped: no delays were shown.", timeout=10000)
+    assert not page.delays_job.isVisible() and not page.said
+    page.network_button.setChecked(False)
+
+
+def test_audit4_the_late_running_report_reads_each_kept_day_once(page, qtbot, monkeypatch, tmp_path):
+    from rstools.livefeed import model, report
+    read: list = []
+
+    def kept_by_day(folder=None, *, stop=lambda: False):
+        for day in (["a"], ["b"], ["c"]):
+            read.append(day[0])
+            yield day
+    monkeypatch.setattr(model, "kept_by_day", kept_by_day)
+    monkeypatch.setattr(report, "write", lambda path, movements, names=None, **k: list(movements))
+    monkeypatch.setattr(page.window_, "open_outputs", lambda *a, **k: None)
+    page.late_running()
+    qtbot.waitUntil(lambda: page.status.text().startswith("Saved to"), timeout=10000)
+    assert read == ["a", "a", "b", "c"]                     # (the first day says some are kept; then the report)
+
+
+def test_audit4_a_printed_map_is_headed_with_the_time_as_a_clock_shows_it(page, qtbot, world):
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QFont, QImage
+    _shown(page, qtbot, world)
+    page.set_time(8 * 3600 + 30 * 60)
+    assert "0830" in page.default_stem() and ":" not in page.default_stem()
+
+    class Painter:
+        def __init__(self):
+            self.texts, self._font = [], QFont()
+
+        def viewport(self):
+            return QRect(0, 0, 800, 600)
+
+        def font(self):
+            return self._font
+
+        def setFont(self, font):    # noqa: N802
+            self._font = font
+
+        def fontMetrics(self):    # noqa: N802
+            from PySide6.QtGui import QFontMetrics
+            return QFontMetrics(self._font)
+
+        def drawText(self, rect, flags, text):    # noqa: N802
+            self.texts.append(text)
+
+        def drawImage(self, *a):    # noqa: N802
+            pass
+    painter = Painter()
+    page._paint_page(painter, QImage(40, 30, QImage.Format.Format_RGB32))
+    assert painter.texts and "08:30" in painter.texts[0] and "Brighton" in painter.texts[0]
+
+
+def test_audit4_a_speed_check_leaves_nothing_behind(page, qtbot):
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from tpt_qt.trackmap import speedcheck
+    from tpt_qt.widgets import alive
+    check = speedcheck.SpeedCheck(page, lambda phases, graphics: None)
+    check.stop()
+    QCoreApplication.sendPostedEvents(None, int(QEvent.Type.DeferredDelete))
+    assert not alive(check) and not page.findChildren(speedcheck.SpeedCheck)
+
+
+def test_audit4_a_reference_file_not_fetched_is_said_in_plain_words():
+    """Live's SMART or CORPUS fetch failing said nothing (an HTTPException never reached the window); the download
+    now raises OSError, said here in its own words, or plainly when the network could not be reached."""
+    from tpt_qt.trackmap.live import fetch_problem
+    said = fetch_problem("SMART", OSError("Network Rail's server did not answer properly. Try again later."))
+    assert said.startswith("Network Rail's SMART file could not be fetched: Network Rail's server did not answer")
+    said = fetch_problem("CORPUS", ConnectionResetError(10054, "An existing connection was forcibly closed"))
+    assert "could not be reached" in said and "10054" not in said
+    from types import SimpleNamespace
+    from tpt_qt.trackmap.live import LiveFeed
+    told: list = []
+    live = SimpleNamespace(set_ref=lambda ref: None)
+    feed = SimpleNamespace(live=live, stateChanged=SimpleNamespace(emit=told.append))
+    LiveFeed._ref_in(feed, SimpleNamespace(tiplocs={}), live, "", said)
+    assert told == [said]                                   # (not 'Add the files in Settings', as if none chosen)

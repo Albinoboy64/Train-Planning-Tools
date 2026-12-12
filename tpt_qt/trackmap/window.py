@@ -58,7 +58,8 @@ NET_STEPS = {"railway": ("Making the network and its trains", 3.0),      # the n
              "detail": ("Sorting the signals, points and platforms", 2.0),
              "layers": ("Reading the map's layer", 1.0)}
 #                                     already in place (not popping in once the map stops)
-_UPKEEP = {"busy": False}            # a track map upkeep job (regenerate, trim, untrim, refresh) is running
+_UPKEEP: Dict[str, Any] = {"busy": False}   # a track map upkeep job (regenerate, trim, untrim, refresh) is
+#                                     running: False, or the job's own token (only that job lets it go)
 
 
 def _window_state(win: QWidget, how: str) -> None:
@@ -153,12 +154,10 @@ class MapPage(QWidget):
         self.dispatcher = workers.Dispatcher(self.q, {"places": self._places_in, "view": self._view_in,
                                                       "train": self._train_in, "compare": self._compare_in,
                                                       "others": self._others_in, "coverage": self._coverage_in,
-                                                      "added": self._added_in, "done": self._maps_done,
-                                                      "maps_progress": self._maps_progress,
+                                                      "added": self._added_in,
                                                       "plans": self._plans_in, "table_a": self._table_a_in,
                                                       "backdrop": self._backdrop_in,
                                                       "possessions": self._possessions_in, "tpr": self._tpr_in,
-                                                      "delays": self._delays_in,
                                                       "delays_drawn": self._delays_drawn_in,
                                                       "works": self._works_in, "layer": self._layer_in,
                                                       "floods": self._floods_in, "usage": self._usage_in,
@@ -169,7 +168,15 @@ class MapPage(QWidget):
                                                       "national": self._national_in, "loading": self._xml_loading,
                                                       "live_page": self._live_page_in,
                                                       "outdated_ask": self._outdated_ask}, self)
-        self.play_timer = QTimer(self)                    # (only a watch: frames are made as the screen shows
+        self.maps_q = workers.SignalQueue()      # the Maps jobs' own queue: their Stop stops no other helper here
+        self._maps_token: Any = None             # the Maps job started here (_UPKEEP)
+        self.delays_q = workers.SignalQueue()    # reading delay files, with its own Stop (delays_job)
+        self.delays_dispatcher = workers.Dispatcher(self.delays_q, {"delays": self._delays_in,
+                                                                    "delays_rows": self._delays_rows}, self)
+        self.maps_dispatcher = workers.Dispatcher(self.maps_q, {"done": self._maps_done,
+                                                                "maps_progress": self._maps_progress,
+                                                                "stopped": self._maps_stopped}, self)
+        self.play_timer = QTimer(self)                   # (only a watch: frames are made as the screen shows
         self.play_timer.setTimerType(Qt.TimerType.PreciseTimer)   # the last one, _swapped)
         self.play_timer.timeout.connect(self._play_watch)
         self._swapped_at = 0.0                            # when the map last showed a new frame
@@ -400,6 +407,7 @@ class MapPage(QWidget):
         self.status.setAccessibleName("Status")
         self.job = JobControls(self.status, self, "Stop once the maps being read are done: the rest are kept as "
                                                   "they were.")       # the upkeep jobs' progress and Stop
+        self.delays_job = JobControls(self.status, self, "Stop reading the delay files. No delays are shown.")
         self.loading = LoadingBar(self)                  # what is still being got ready, and how far it has got
         self._loads: Dict[str, Tuple[str, Optional[float]]] = {}    # each piece loading: (its words, share done)
         self._delays: Any = None                         # Network Rail's delay files read (mapdata.delays.Delays)
@@ -420,6 +428,7 @@ class MapPage(QWidget):
         self._load_timer.timeout.connect(self._network_loading)
         status_row = QHBoxLayout()
         status_row.addWidget(self.job)
+        status_row.addWidget(self.delays_job)
         status_row.addWidget(self.loading)
         status_row.addWidget(self.status, 1)
         lay.addLayout(status_row)
@@ -519,7 +528,7 @@ class MapPage(QWidget):
         self.map.settled.connect(self._settled)
         self.map.clicked.connect(self._clicked)
         self.map.hovered.connect(self._hovered)
-        self.map.filesDropped.connect(lambda paths: self.take_files(paths))
+        self.map.filesDropped.connect(self._files_dropped)
         self.container = QWidget.createWindowContainer(self.quick, holder)
         self.container.setAccessibleName("Map")
         self.container.setMinimumSize(400, 300)
@@ -632,11 +641,15 @@ class MapPage(QWidget):
         bl.addLayout(more)
         bl.addWidget(self.key)                           # (a row of its own, at most opkey.MAX_LINES lines)
         lay.addWidget(bar)
-        for keys, fn in (("Left", lambda: self.step(-1)), ("Right", lambda: self.step(1)), ("Space", self.toggle_play),
+        arrows = _keeps_up_down()                        # (controls Up, Down and Space are passed on to)
+        for keys, fn in (("Left", lambda: self.step(-1)), ("Right", lambda: self.step(1)),
+                         ("Space", self._key_for(Qt.Key.Key_Space, " ", _keeps_space(), self.toggle_play)),
                          ("+", lambda: self._zoom_key(1.25)), ("=", lambda: self._zoom_key(1.25)),
                          ("-", lambda: self._zoom_key(1 / 1.25)), ("Home", self._home),
-                         ("Escape", self._escape), ("Up", lambda: self._pan(0, 60)),
-                         ("Down", lambda: self._pan(0, -60)), ("Ctrl+Left", lambda: self._pan(60, 0)),
+                         ("Escape", self._escape), ("Up", self._key_for(Qt.Key.Key_Up, "", arrows,
+                                                                         lambda: self._pan(0, 60))),
+                         ("Down", self._key_for(Qt.Key.Key_Down, "", arrows, lambda: self._pan(0, -60))),
+                         ("Ctrl+Left", lambda: self._pan(60, 0)),
                          ("Ctrl+Right", lambda: self._pan(-60, 0)), ("F9", lambda: self.side_button.toggle()),
                          ("F11", self.toggle_full_screen), ("Ctrl+F", self._focus_find),
                          ("N", self._n_key)):
@@ -989,14 +1002,18 @@ class MapPage(QWidget):
 
     def _n_key(self) -> None:
         """N: the network shown or hidden; in a list or a box that is not typed in, the letter goes to it."""
-        from PySide6.QtGui import QKeyEvent
-        from PySide6.QtWidgets import QAbstractItemView, QApplication, QComboBox
-        focus = QApplication.focusWidget()
-        if isinstance(focus, (QAbstractItemView, QComboBox)):
-            for kind in (QKeyEvent.Type.KeyPress, QKeyEvent.Type.KeyRelease):
-                QApplication.sendEvent(focus, QKeyEvent(kind, Qt.Key.Key_N, Qt.KeyboardModifier.NoModifier, "n"))
-            return
-        self.network_button.toggle()
+        from PySide6.QtWidgets import QAbstractItemView
+        if not _pass_key(Qt.Key.Key_N, "n", (QAbstractItemView, QComboBox)):
+            self.network_button.toggle()
+
+    @staticmethod
+    def _key_for(key: Qt.Key, text: str, kinds: tuple, fn: Callable[[], None]) -> Callable[[], None]:
+        """A page shortcut that leaves its key to a focused control of these kinds (Space to a button, Up and Down
+        to a list or box), as N does; elsewhere the key does fn."""
+        def act() -> None:
+            if not _pass_key(key, text, kinds):
+                fn()
+        return act
 
     # ================================================================================================ drawing
     def _view_moved(self) -> None:
@@ -1811,6 +1828,7 @@ class MapPage(QWidget):
                 self.network.is_playing = lambda: self.playing
                 self.network.quick.frameSwapped.connect(self._swapped, Qt.ConnectionType.QueuedConnection)
                 self.network.menuWanted.connect(self._network_menu)
+                self.network.map.filesDropped.connect(self._files_dropped)   # (its own window: the page sees none)
                 self.network.networkMade.connect(self._network_status)
                 self._map_holder.addWidget(self.network, 1)
                 self.network.has_page = self._has_page
@@ -2560,8 +2578,8 @@ class MapPage(QWidget):
             from rstools.fsutil import output_folder, unique_stem
             from rstools.livefeed import model, report
             try:
-                kept = [m for day in model.kept_by_day() for m in day[:1]]     # (any kept at all?)
-                if not kept:
+                if not any(day for day in model.kept_by_day()):     # (any kept at all? stops at the first day
+                    #                                                  with reports, not reading every day twice)
                     self.q.put(("late", "", "No live times are kept yet: switch Live trains on, and the real times are "
                                             "kept as trains run."))
                     return
@@ -3055,13 +3073,13 @@ class MapPage(QWidget):
             return
 
         def work() -> None:
-            from rstools.isolate import ReaderCrashed, run
-            from rstools.network.appendix import render_page
+            from rstools.isolate import run
+            from rstools.network.appendix import AppendixError, render_page
             try:
                 got = run(render_page, pdf, v.page.index, style.ORIGINAL_PX, True, name=os.path.basename(pdf))
                 self.q.put(("backdrop", (key, got), ""))
-            except (OSError, ValueError, ReaderCrashed) as exc:
-                self.q.put(("backdrop", None, str(exc)))
+            except OSError as exc:            # (the reader's own words, or a file problem in plain words)
+                self.q.put(("backdrop", None, workers.problem(exc, "The PDF could not be read", (AppendixError,))))
             except Exception as exc:          # noqa: BLE001 - said on the status line, and in the error log
                 from rstools import errorlog
                 errorlog.note_once("The page as drawn could not be shown", exc)
@@ -3943,8 +3961,8 @@ class MapPage(QWidget):
                 self.q.put(("usage", (tips, year, usage.summary(tips, found, year)), ""))
             except (usage.UsageError, UnsafeFileError) as exc:
                 self.q.put(("usage", None, str(exc)))
-            except OSError as exc:
-                self.q.put(("usage", None, f"The station usage file could not be read: {exc}"))
+            except OSError as exc:            # (a file problem in plain words, never '[Errno 13] ...')
+                self.q.put(("usage", None, workers.problem(exc, "The station usage file could not be read")))
             except Exception as exc:          # noqa: BLE001 - shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("usage", None, errorlog.describe(exc)))
@@ -3971,26 +3989,47 @@ class MapPage(QWidget):
     def show_delays(self, paths: Sequence[str]) -> None:
         """Network Rail's delay attribution files read in a helper thread (only totals are kept), then drawn on
         the network: every operator, all day, until another choice is made (Maps > Delays shown)."""
+        if self.delays_job.running:
+            self.status.setText("The delay file is still being read: wait for it, or press Stop, then try again.")
+            return
         self.show_network(True)
-        self._loading_set("delays", "Reading the delay file")
-        self.status.setText("")
+        q = self.delays_q
+        q.reset()
+        self.delays_job.begin(q, "Reading the delay files..." if len(paths) > 1 else "Reading the delay file...")
+        failed = "The delay file could not be read"
 
         def work() -> None:
             from rstools.fsutil import UnsafeFileError
             from rstools.mapdata import delays
             try:
-                self.q.put(("delays", delays.read(paths), ""))
+                found = delays.read(paths, stop=lambda: q.stopping,
+                                    progress=lambda rows: q.put(("delays_rows", rows)))
+                q.put(("delays", found, ""))
             except (delays.DelayFileError, UnsafeFileError) as exc:
-                self.q.put(("delays", None, str(exc)))
-            except (OSError, UnicodeError, ValueError) as exc:
-                self.q.put(("delays", None, f"The delay file could not be read: {exc}"))
+                q.put(("delays", None, "" if q.stopping else str(exc)))
+            except OSError as exc:            # (a file problem in plain words, never '[Errno 13] ...')
+                q.put(("delays", None, workers.problem(exc, failed)))
+            except (UnicodeError, ValueError):    # not text a delay file holds: said plainly, details logged
+                from rstools import errorlog
+                errorlog.write("Delay file not read: " + errorlog.format_exc())
+                q.put(("delays", None, f"{failed}: it is not a CSV file (or a zip of them) as Network Rail "
+                                       "publishes them."))
             except Exception as exc:          # noqa: BLE001 - shown, and in the error log
                 from rstools import errorlog
-                self.q.put(("delays", None, errorlog.describe(exc)))
+                q.put(("delays", None, errorlog.describe(exc)))
         workers.start(work)
 
+    def _delays_rows(self, rows: int) -> None:
+        self.delays_job.step(f"Reading the delay file ({rows:,} rows so far)...")
+
     def _delays_in(self, found, error: str) -> None:
-        self._loading_end("delays")
+        stopped = self.delays_q.stopping
+        self.delays_job.end()
+        self.delays_q.reset()
+        self.status.setText("")
+        if stopped and found is None:
+            self.status.setText("Stopped: no delays were shown.")
+            return
         if error or found is None:
             self.status.setText("The delays could not be shown.")
             QMessageBox.warning(self, TITLE, (error or "The delay file could not be read.").splitlines()[0])
@@ -4152,8 +4191,9 @@ class MapPage(QWidget):
                 self.q.put(("works", works.parse(data, os.path.basename(path) or "incidents"), ""))
             except works.WorksError as exc:
                 self.q.put(("works", None, str(exc)))
-            except OSError as exc:
-                self.q.put(("works", None, f"The incidents file could not be read: {exc}"))
+            except OSError as exc:            # (a file problem in plain words; a fetch says it was one)
+                self.q.put(("works", None, workers.problem(exc, "The incidents file could not be read" if path
+                                                           else "National Rail's incidents could not be fetched")))
             except Exception as exc:          # noqa: BLE001 - shown, and in the error log
                 from rstools import errorlog
                 self.q.put(("works", None, errorlog.describe(exc)))
@@ -4402,10 +4442,11 @@ class MapPage(QWidget):
         if _UPKEEP["busy"]:
             self.status.setText("Another track map job is still running: wait for it to finish, then try again.")
             return
-        _UPKEEP["busy"] = True
-        self.q.reset()
-        self.job.begin(self.q, start)
-        q = self.q
+        token = _UPKEEP["busy"] = object()      # (this job's: a page closed mid-job, the job still lets it go)
+        self._maps_token = token
+        q = self.maps_q
+        q.reset()
+        self.job.begin(q, start)
 
         def progress(fraction: float, msg: str) -> None:
             # ('maps_progress' is not one of the messages that end a stopped job where it is: a book under way is
@@ -4415,13 +4456,30 @@ class MapPage(QWidget):
         def work() -> None:
             from rstools.trackmap.trim import TrimStopped
             try:
-                self.q.put(("done", (kind, job(progress, lambda: q.stopping)), ""))
+                q.put(("done", (kind, job(progress, lambda: q.stopping)), ""))
             except TrimStopped:
-                self.q.put(("done", (kind, None), ""))
+                q.put(("done", (kind, None), ""))
             except Exception as exc:          # noqa: BLE001 - shown, and in the error log
                 from rstools import errorlog
-                self.q.put(("done", (kind, None), errorlog.describe(exc)))
+                q.put(("done", (kind, None), errorlog.describe(exc)))
+            finally:
+                if _UPKEEP["busy"] is token:  # (the page may have gone, so its 'done' is never handled)
+                    _UPKEEP["busy"] = False
         workers.start(work)
+
+    def _maps_stopped(self, *_saved) -> None:
+        """A Maps job stopped just as it saved a map (fsutil's before_save): it ends there, the rest kept."""
+        self._maps_end()
+        self.status.setText(_stopped_text(True).strip())
+
+    def _maps_end(self) -> bool:
+        """A Maps job has ended: the other maps may start one again. True if Stop was pressed during it."""
+        if _UPKEEP["busy"] is self._maps_token:
+            _UPKEEP["busy"] = False
+        stopped = self.maps_q.stopping
+        self.job.end()
+        self.maps_q.reset()
+        return stopped
 
     def _maps_progress(self, value, error: str) -> None:
         fraction, msg = value
@@ -4465,10 +4523,7 @@ class MapPage(QWidget):
 
     def _maps_done(self, value, error: str) -> None:
         from rstools.naming import plural
-        _UPKEEP["busy"] = False
-        stopped = self.q.stopping
-        self.job.end()
-        self.q.reset()
+        stopped = self._maps_end()
         kind, result = value
         if result is None and not error:                # plan_trim stopped: nothing changed
             self.status.setText("Stopped: nothing was changed.")
@@ -4569,10 +4624,15 @@ class MapPage(QWidget):
     def dropEvent(self, event) -> None:    # noqa: N802
         paths = [os.path.normpath(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()]
         if paths:
-            from tpt_qt.widgets import keep
-            keep(paths)
-            self.take_files(paths)
+            self._files_dropped(paths)
             event.acceptProposedAction()
+
+    def _files_dropped(self, paths: Sequence[str]) -> None:
+        """Files dropped on the page, the track map or the network: copied to Imported files (when kept), then
+        used."""
+        from tpt_qt.widgets import keep
+        keep(paths)
+        self.take_files(paths)
 
     # ================================================================================================ export and print
     # ================================================================================================ moving
@@ -4649,7 +4709,7 @@ class MapPage(QWidget):
         line = painter.fontMetrics().height()
         title = QRectF(0, 0, target.width(), line * 1.5)
         painter.drawText(title, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                         self.default_stem().replace(" - ", ", "))
+                         self.title_text().replace(" - ", ", "))
         room = target.size()
         room.setHeight(max(1, int(target.height() - title.height())))
         size = image.size().scaled(room, Qt.AspectRatioMode.KeepAspectRatio)
@@ -4657,14 +4717,19 @@ class MapPage(QWidget):
                           image)
 
     def default_stem(self) -> str:
+        """The map's name for a file: its title with the time written without its colon (08:30 as 0830)."""
+        return self.title_text(for_file=True)
+
+    def title_text(self, for_file: bool = False) -> str:
+        """What the map shows: the place (or the network), the day and the time, as a printed page is headed."""
         from rstools.trackmap.engine import clock
+        when = clock(self.t).replace(":", "") if for_file else clock(self.t)
         if self.network_shown():
-            return f"Network - {DAY_NAMES[self.day.currentIndex()][:3]} {clock(self.t).replace(':', '')}"
+            return f"Network - {DAY_NAMES[self.day.currentIndex()][:3]} {when}"
         v = self.view
         if v is None:
             return "Track map"
-        when = "night" if v.night else clock(self.t).replace(":", "")
-        return f"Track map - {v.place} - {DAY_NAMES[v.day][:3]} {when}"
+        return f"Track map - {v.place} - {DAY_NAMES[v.day][:3]} {'night' if v.night else when}"
 
     def export(self) -> Optional[str]:
         """The map as shown, saved as a PNG picture or a PDF page in the output folder (never over a file there)."""
@@ -4814,6 +4879,10 @@ class MapPage(QWidget):
         if self._speed is not None:
             self._speed.stop()
             self._speed = None
+        if self.job.running:                     # a Maps job ends at its next book; the job lets the others
+            self.maps_q.stop()                   # start theirs once it has (its 'done' comes to no one)
+        if self.delays_job.running:
+            self.delays_q.stop()
         self._warm_stop.set()
         self._rest_timer.stop()
         if self.feed is not None:
@@ -4824,6 +4893,37 @@ class MapPage(QWidget):
         if self.network is not None:
             self.network.map.stop(settle=False)
         self.window_.save_app_settings()
+
+
+def _keeps_up_down() -> tuple:
+    """The controls that use Up and Down themselves: lists and tables, and boxes. (Left and Right always step the
+    time: Qt's boxes leave those keys unused, and the slider is the time itself, a second a key.)"""
+    from PySide6.QtWidgets import QAbstractItemView
+    return (QAbstractItemView, QComboBox)
+
+
+def _keeps_space() -> tuple:
+    """The controls Space presses: buttons and tick boxes."""
+    from PySide6.QtWidgets import QAbstractButton
+    return (QAbstractButton,)
+
+
+def _pass_key(key: Qt.Key, text: str, kinds: tuple) -> bool:
+    """A page shortcut's key handed on to the focused control when it is one of these kinds (a box typed in counts
+    as its box) and the control uses it; False when not, so the shortcut does its own thing."""
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+    focus = QApplication.focusWidget()
+    if isinstance(focus, QLineEdit) and isinstance(focus.parentWidget(), QComboBox):
+        focus = focus.parentWidget()
+    if not isinstance(focus, kinds):
+        return False
+    press = QKeyEvent(QKeyEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier, text)
+    QApplication.sendEvent(focus, press)
+    if not press.isAccepted():                   # (left unused, as a button in no group leaves the arrows)
+        return False
+    QApplication.sendEvent(focus, QKeyEvent(QKeyEvent.Type.KeyRelease, key, Qt.KeyboardModifier.NoModifier, text))
+    return True
 
 
 REST_AFTER_MS = 120_000          # how long no track map is shown before the network's larger data is let go

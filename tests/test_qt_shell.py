@@ -965,3 +965,148 @@ def test_data_updates_are_marked_found_and_put_in_place_with_what_changed(window
     assert "Data updates..." in [a.text() for a in window.menu_help.actions()]
     assert dataupdates.service_codes_date() == "20261211"
     win.close()
+
+
+# ------------------------------------------------------------------------------------------------- audit 4
+def test_audit4_the_taskbar_stop_stops_every_run_and_stays_while_one_goes(window, monkeypatch):
+    """Audit 4: the preview's Stop stopped only the tool shown (which may not be running), and the first of two runs
+    to finish hid it while the other still went."""
+    from rstools import winshell
+
+    class Running:
+        def __init__(self):
+            self.running, self.stopped = True, 0
+
+        def stop_run(self):
+            self.stopped += 1
+    shown: list = []
+    monkeypatch.setattr(winshell, "thumb_stop", lambda on: shown.append(on))
+    a, b = Running(), Running()
+    window.made["live"], window.made["timing"] = a, b
+    try:
+        window.show_tool("stock")                              # (neither run is the tool shown)
+        window.host._event("stop")
+        assert a.stopped == 1 and b.stopped == 1
+        a.running = False
+        window.host.running(False)                             # the first finishes: the other still goes
+        b.running = False
+        window.host.running(False)
+        assert shown == [True, False]
+    finally:
+        window.made.pop("live", None)
+        window.made.pop("timing", None)
+
+
+def test_audit4_load_alone_never_says_the_settings_were_not_run(window, monkeypatch, tmp_path):
+    page = _Page()
+    window.made["stock"] = page
+    said: list = []
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: said.append(a[2])))
+    window.opts.saved = {"0:Gone": {"tab": 0, "name": "Gone",
+                                    "state": {"mode": "compare", "original": str(tmp_path / "gone.xlsx")}}}
+    window.do("saved_load", "0:Gone")
+    assert said and "no longer there" in said[0] and "not run" not in said[0]
+    window.do("saved_run", "0:Gone")
+    assert "loaded but not run" in said[1] and page.runs == 0
+
+
+def test_audit4_the_error_log_opens_once(window, qtbot):
+    from rstools import errorlog
+    errorlog.write("Traceback\nValueError: boom")
+    first = dialogs.error_log(window)
+    assert first is not None
+    qtbot.waitExposed(first)
+    assert dialogs.error_log(window) is first                  # brought to the front, not a second window
+    first.close()
+
+
+def test_audit4_data_updates_opened_during_the_start_up_check_wake_up_when_it_ends(window, qtbot, monkeypatch):
+    """Audit 4: a Data updates window opened while the start-up check ran kept Check now and Update greyed."""
+    import threading
+    from rstools import dataupdates
+    from rstools.livefeed import account
+    from tpt_qt import data_window
+    go = threading.Event()
+
+    def check(email, password):
+        go.wait(10)
+        return [], []
+    monkeypatch.setattr(dataupdates, "waiting", lambda: [])
+    monkeypatch.setattr(dataupdates, "due", lambda: True)
+    monkeypatch.setattr(dataupdates, "check", check)
+    monkeypatch.setattr(account, "load", lambda: ("planner@example.com", "not-a-password"))
+    window.opts.check_data_updates = True
+    try:
+        data_window.startup_check(window)
+        qtbot.waitUntil(data_window._BUSY.is_set, timeout=5000)
+        win = data_window.open_data_updates(window)
+        assert not win.check_button.isEnabled()
+    finally:
+        go.set()
+    qtbot.waitUntil(lambda: win.check_button.isEnabled(), timeout=10000)
+    win.close()
+
+
+def test_audit4_reading_task_errors_are_plain_and_unexpected_ones_logged(monkeypatch, tmp_path):
+    """Audit 4: run_job handed on Python's own words ("[Errno 2] ...", or 'fleet' for a KeyError) and logged
+    nothing; the domain errors keep their own words."""
+    from rstools import errorlog
+    from rstools.statspack.engine import StatsPackError
+    logged: list = []
+    monkeypatch.setattr(errorlog, "write", lambda text: logged.append(text) or str(tmp_path / "error.log"))
+    assert workers.problem(StatsPackError("No unit diagrams in the XML.")) == "No unit diagrams in the XML."
+    missing = FileNotFoundError(2, "No such file or directory", str(tmp_path / "plan.xml"))
+    words = workers.problem(missing, "The XML could not be read")
+    assert words.startswith("The XML could not be read: No such file or directory.") and "Errno" not in words
+    assert not logged
+    own = "This settings list is not a readable CSV file: locations.csv"      # (the app's own OSError words)
+    assert workers.problem(OSError(own), "The XML could not be read") == own and not logged
+    words = workers.problem(KeyError("fleet"), "The XML could not be read")
+    assert words.startswith("Unexpected error") and logged                 # in the error log
+    q = workers.SignalQueue()
+    workers.run_job(q, "made", lambda log: {}["fleet"]).join(5)
+    key, value, message = q.get_nowait()
+    assert key == "made" and value is None and message.startswith("Unexpected error") and len(logged) == 2
+
+
+def test_audit4_knowledgebase_placeholders_use_the_right_possessive(window, qtbot):
+    from tpt_qt.settings_window import open_settings
+    win = open_settings(window, "Live data")
+    qtbot.waitExposed(win)
+    page = win.pages["Live data"]
+    url, key = page.kb_boxes["status"]
+    assert "Knowledgebase National Service Indicator's specification page" in url.placeholderText()
+    assert "Knowledgebase National Service Indicator's API access page" in key.placeholderText() or \
+        key.placeholderText() == "Saved (type to change it)"
+    url, _key = page.kb_boxes["incidents"]
+    assert "Knowledgebase Incidents' specification page" in url.placeholderText()
+    win.close()
+
+
+def test_audit4_the_guide_says_which_tool_the_app_opens_on(window):
+    """Audit 4: the guide said the app opens on the tool last used; only the track map is remembered."""
+    from rstools import guide
+    text = " ".join(p for _chapter, secs in guide.GUIDE for _s, paras in secs for p in paras)
+    assert "opens on the tool you last used" not in text and "The app opens on Stock Tools, or on the Track map" in text
+    window.show_tool("timing")
+    window.close()
+    assert window.opts.last_tab == 0                            # (Timing Tools shown last: Stock Tools next time)
+
+
+def test_audit4_enter_in_add_a_location_adds_it_and_keeps_the_dialog_open(window, qtbot):
+    """Audit 4: Enter added the location and also pressed OK, so the dialog closed after the first one."""
+    from PySide6.QtTest import QTest
+    from tpt_qt.stock.locations import LocationsDialog
+    dlg = LocationsDialog(window, "TLGN", [], None)
+    qtbot.addWidget(dlg)
+    dlg.show()
+    qtbot.waitExposed(dlg)
+    QTest.keyClicks(dlg.typed, "BRGHTN")
+    QTest.keyClick(dlg.typed, Qt.Key.Key_Return)
+    QTest.keyClicks(dlg.typed, "LEWES")
+    QTest.keyClick(dlg.typed, Qt.Key.Key_Enter)
+    assert dlg.isVisible() and dlg.result_ is None
+    assert [r.text for r in dlg.rows] == ["BRGHTN (added)", "LEWES (added)"]
+    assert dlg.typed.text() == ""
+    dlg._ok()
+    assert dlg.result_ is not None and not dlg.isVisible()
