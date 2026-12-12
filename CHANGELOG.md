@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 3.x
 
+**4.35.48** - Fixes for full screen and the key in Live
+* **Fixed**: the app stopped responding, and Windows closed it, when the track map came back from full screen. Windows resized the window while the map was being drawn, and the two waited on each other for good. This had been there since earlier versions, not only 4.35.47.
+* **Key in Live**: the key now counts the real trains as they are drawn on the map, each by the timetable it was matched to. Before, it looked for a train ID that most trains do not carry, so nearly every one was listed as *Operator not known*. Hiding an operator on a track diagram page in Live uses the same match.
+* **Live trains coloured by operator**: freight trains are now coloured by their company, as in the key, rather than all grey.
+* The key keeps its height when the window changes size.
+
 **4.35.47** - Every operator in the key, with a tick box to show or hide its trains
 * **Key under the map**: a tick box for each operator with trains on the map, in its colour. Untick one to hide its trains on the track diagram and the network, in the plan and in Live; right-click one for *Show only* that operator, and *Show all* brings every one back. The choice is remembered. The key has a row of its own under the map and takes at most two lines; any operators that do not fit are under a *More* button at its end.
 * **Every operator in Great Britain** has a name and colour of its own: the other passenger operators, charter and heritage operators (West Coast Railways, Locomotive Services, the steam railways), freight companies, and Network Rail and engineering trains. Network Rail's timetable gives every freight company the same code, so the app now tells them apart by the train's service code (GB Railfreight, DB Cargo, Freightliner, Colas, DRS, Rail Operations Group, Devon and Cornwall Railways and the rest). The built-in train service codes list now carries each code's sector for this; a list of your own from Data updates gets the sectors from the built-in one. Live's train cards name the freight company too.

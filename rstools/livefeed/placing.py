@@ -139,13 +139,14 @@ class Placing:
             self.mover.move(got, now)
         return got
 
-    def marks(self, net, states, ref, bad, signals: bool, tracks: bool, build: bool = True) -> list:
+    def marks(self, net, states, ref, bad, signals: bool, tracks: bool, build: bool = True,
+              links: Optional[Dict[str, Any]] = None) -> list:
         """The learned signals (and occupied track circuits) to draw (rstools.livefeed.onmap.network_signalling)."""
         from rstools.livefeed.onmap import network_signalling
         if not states:
             return []
         return network_signalling(net, states, ref, signals, tracks,
-                                  berth_at=self.berth_places(net, ref, bad, build=build))
+                                  berth_at=self.berth_places(net, ref, bad, build=build), links=links)
 
 
 # ------------------------------------------------------------------------------------------- the helper's side
@@ -163,6 +164,7 @@ class Job:
     dropped: Optional[List[str]] = None              # ... and those let go
     folder: str = ""                                 # where the kept days are (rstools.livefeed.schedule)
     signalling: Optional[Tuple[list, bool, bool]] = None   # the learned bits, and whether signals and tracks show
+    links: Optional[Dict[str, list]] = None          # berth steps (sclass.Signalling.berth_steps), when new
     now: float = 0.0                                 # the window's clock (seconds since 1970; 0: the helper's own)
     smooth: bool = False                             # trains moved smoothly between reports, or only where reported
 
@@ -206,12 +208,14 @@ def step(job: Job) -> Placed:
     s = _STATE
     if s.get("session") != job.session:
         s.clear()
-        s.update(session=job.session, net=None, bad=set(), ref=None, plans={},
+        s.update(session=job.session, net=None, bad=set(), ref=None, plans={}, links=None,
                  placing=Placing(WARM_APART))
     if job.net is not None:
         s["net"] = job.net
     if job.bad is not None:
         s["bad"] = job.bad
+    if job.links is not None:
+        s["links"] = job.links
     if job.ref_files is not None:
         from rstools.livefeed.model import Reference
         s["ref"] = Reference.read(*job.ref_files) if job.ref_files else None
@@ -238,7 +242,8 @@ def step(job: Job) -> Placed:
     marks = None
     if job.signalling is not None:
         states, signals, tracks = job.signalling
-        marks = placing.marks(net, states, s["ref"], s["bad"], signals, tracks) if (signals or tracks) else []
+        marks = placing.marks(net, states, s["ref"], s["bad"], signals, tracks, links=s["links"]) \
+            if (signals or tracks) else []
     return Placed(spots, uids, marks)
 
 
@@ -262,6 +267,7 @@ class Apart:
         self._net_src: Any = None                        # the network sent (the window's own), as sent
         self._net: Optional[NetLite] = None
         self._bad: Any = None
+        self._links: Any = None
         self._ref: Any = None
         self._plans: Optional[Dict[str, Any]] = None    # the timetables the helper has (the window's objects)
         self._kept: Dict[int, Tuple[str, str, Any]] = {}   # id(plan) -> (day, uid, plan) of a kept day's file
@@ -285,7 +291,8 @@ class Apart:
         return (kept[0], kept[1]) if kept is not None and kept[2] is p else p
 
     def job(self, net, trains: list, t: float, plans: Dict[str, Any], ref, bad,
-            signalling: Optional[Tuple[list, bool, bool]] = None, smooth: bool = False) -> Job:
+            signalling: Optional[Tuple[list, bool, bool]] = None, smooth: bool = False,
+            links: Optional[Dict[str, list]] = None) -> Job:
         """A Job for the helper: the trains now, and what has changed since the last Job made."""
         import time
         job = Job(self.session, t, list(trains), folder=self.folder, signalling=signalling, now=time.time(),
@@ -296,6 +303,9 @@ class Apart:
         if bad is not self._bad:
             self._bad = bad
             job.bad = set(bad)
+        if links is not None and links is not self._links:
+            self._links = links
+            job.links = links
         if ref is not self._ref:
             self._ref = ref
             job.ref_files = tuple(getattr(ref, "files", ()) or ()) if ref is not None else ()

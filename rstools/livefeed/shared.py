@@ -10,9 +10,10 @@ Two copies are read, and the newer wins where both say something of a bit:
 
 What a planner's own PC learns, and the tables they add, win over both (sclass.Signalling.known). The file holds
 each bit's meaning ([kind, berth, level, fits, changes, sure]), each track section's berths ([[berth, fits, times
-occupied, sure], ...]) and each table's identity ('S(TW)103'): no train describer message, no train, nothing of
-the planner's. Network Rail's signalling data is used under its data feeds licence; the tables come from the Open
-Rail Data wiki under CC BY-SA 4.0 (both credited in the notices)."""
+occupied, sure], ...]), each table's identity ('S(TW)103') and each area's berth steps ('0101>0103', the order
+of its berths): no train describer message, no train, nothing of the planner's. Network Rail's signalling data
+is used under its data feeds licence; the tables come from the Open Rail Data wiki under CC BY-SA 4.0 (both
+credited in the notices)."""
 from __future__ import annotations
 
 import gzip
@@ -20,9 +21,9 @@ import json
 import os
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
-from rstools.livefeed.sclass import BitKey, Learner, Meaning, _bit_key, table_meaning
+from rstools.livefeed.sclass import MOST_LINKS, BitKey, Learner, Meaning, _bit_key, table_meaning
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILT_IN = os.path.join(HERE, "signalling_shared.json.gz")
@@ -42,9 +43,10 @@ class Shared:
     meanings: Dict[BitKey, Meaning] = field(default_factory=dict)    # learned (signal or track of a berth)
     sections: Dict[BitKey, List[Section]] = field(default_factory=dict)
     tables: Dict[BitKey, Meaning] = field(default_factory=dict)      # (sclass.table_meaning of each identity)
+    links: Dict[str, Set[Tuple[str, str]]] = field(default_factory=dict)    # area -> berth steps (from, to)
 
     def __bool__(self) -> bool:
-        return bool(self.meanings or self.sections or self.tables)
+        return bool(self.meanings or self.sections or self.tables or self.links)
 
 
 def _name(key: BitKey) -> str:
@@ -64,19 +66,17 @@ def from_learned(learner: Learner, table: Dict[BitKey, Meaning], made: str = "")
     for key, m in learner.known().items():
         if m.kind in KINDS and key not in table:
             out.meanings[key] = Meaning(m.kind, m.berth, m.level, m.fits, m.changes, m.confidence)
-    for key, m in table.items():
-        out.tables[key] = m
-        if m.kind == "section":
-            placed = learner.section_berths(key)
-            if placed:
-                out.sections[key] = placed
+    out.tables.update(table)
+    out.sections = learner.section_places(table)
+    out.links = {area: set(steps) for area, steps in learner.links.items() if steps}
     return out
 
 
 def merged(old: Shared, new: Shared) -> Shared:
     """`old` with `new` laid over it: each table line as `new` has it, and each bit and section as `new` has it
     unless `old`'s answer rests on more (a few hours' listening must not undo what days of it found)."""
-    out = Shared(max(old.made, new.made), dict(old.meanings), dict(old.sections), dict(old.tables))
+    out = Shared(max(old.made, new.made), dict(old.meanings), dict(old.sections), dict(old.tables),
+                 {area: set(steps) for area, steps in old.links.items()})
     for key, m in new.meanings.items():
         was = out.meanings.get(key)
         if was is None or m.fits >= was.fits:
@@ -86,6 +86,12 @@ def merged(old: Shared, new: Shared) -> Shared:
         if not had or placed[0][2] >= had[0][2]:
             out.sections[key] = placed
     out.tables.update(new.tables)
+    for area, steps in new.links.items():
+        here = out.links[area] = set(out.links.get(area, set()))
+        for step in sorted(steps):
+            if len(here) >= MOST_LINKS:
+                break
+            here.add(step)
     for key in new.tables:                   # (a bit a table now names is not a learned guess any more)
         out.meanings.pop(key, None)
     return out
@@ -97,7 +103,8 @@ def as_data(got: Shared) -> dict:
             "meanings": {_name(k): [m.kind, m.berth, m.level, m.fits, m.changes, m.confidence]
                          for k, m in sorted(got.meanings.items())},
             "sections": {_name(k): [list(s) for s in v] for k, v in sorted(got.sections.items())},
-            "tables": {_name(k): m.name for k, m in sorted(got.tables.items())}}
+            "tables": {_name(k): m.name for k, m in sorted(got.tables.items())},
+            "links": {area: sorted(f"{a}>{b}" for a, b in steps) for area, steps in sorted(got.links.items())}}
 
 
 def from_data(data) -> Shared:
@@ -121,6 +128,14 @@ def from_data(data) -> Shared:
                   and isinstance(r[3], (int, float)) and 0 <= r[3] <= 1] if isinstance(rows, list) else []
         if key is not None and placed:
             out.sections[key] = placed[:2]
+    for area, steps in _items(data.get("links")):
+        if not (isinstance(area, str) and len(area) == 2 and area.isalnum() and isinstance(steps, list)):
+            continue
+        here = out.links.setdefault(area, set())
+        for step in steps[:MOST_LINKS]:
+            a, sep, b = str(step).partition(">")
+            if sep and a and b and len(a) <= 8 and len(b) <= 8:
+                here.add((a, b))
     for name, identity in _items(data.get("tables")):
         key = _key(name)
         if key is not None and isinstance(identity, str) and identity.strip():

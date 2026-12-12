@@ -896,16 +896,18 @@ def _to_segment(p: Point, a: Point, b: Point) -> float:
 
 def network_signalling(net, states: Sequence, ref, signals: bool = True, tracks: bool = False,
                        stations: Optional[Dict[str, Tuple[str, float, float]]] = None,
-                       berth_at: Optional[Callable[..., Optional[Tuple[float, float, float]]]] = None
-                       ) -> List[SignalMark]:
+                       berth_at: Optional[Callable[..., Optional[Tuple[float, float, float]]]] = None,
+                       links: Optional[Dict[str, Iterable[Tuple[str, str]]]] = None) -> List[SignalMark]:
     """The learned signals (and occupied track circuits) on the network: at the signal each berth is named after
     (berth_at, from TPS; a track circuit just before it), or a signalling table's signal at its plate (berth_at
     with plated), else in a small ring round the place SMART gives the berth, else (a table's signal) between the
-    placed signals numbered either side of it (`between_numbers`). Berths none of these place are left out."""
+    placed signals numbered either side of it (`between_numbers`), else along the berth steps trains make (`links`,
+    area -> (from, to): `along_steps`). Berths none of these place are left out."""
     from rstools.livefeed.sclass import plate_of, signals_by_berth, tracks_by_berth
     at: Dict[str, List[SignalMark]] = {}
     out_now: List[SignalMark] = []
     unplaced: List[SignalMark] = []
+    anchors: Dict[Tuple[str, str], Tuple[float, float, Optional[float]]] = {}
     groups = []
     if signals:
         groups.append(("signal", signals_by_berth(states)))
@@ -921,15 +923,25 @@ def network_signalling(net, states: Sequence, ref, signals: bool = True, tracks:
                 back = BEHIND_SIGNAL if kind == "track" else 0.0
                 out_now.append(SignalMark(kind, area, berth, bits, sig[0] - back * math.cos(sig[2]),
                                           sig[1] - back * math.sin(sig[2]), plate=named))
+                anchors.setdefault((area, berth), (sig[0], sig[1], sig[2] or None))
                 continue
             stanox = ref.berths.get((area, berth)) or ref.berths.get((area, berth.zfill(4)), "") if ref else ""
             tip = ref.tiploc(stanox) if stanox else ""
             if tip:
                 at.setdefault(tip, []).append(SignalMark(kind, area, berth, bits, plate=named,
                                                          where="Placed near its berth's timing point"))
-            elif named:
+            else:
                 unplaced.append(SignalMark(kind, area, berth, bits, plate=named))
-    out: List[SignalMark] = out_now + between_numbers(unplaced, out_now)
+    between = between_numbers([m for m in unplaced if m.plate], out_now)
+    for m in between:
+        anchors.setdefault((m.area, m.berth), (m.x, m.y, None))
+    left = [m for m in unplaced if m not in between]
+    out: List[SignalMark] = out_now + between
+    if links and berth_at is not None:
+        stepped = along_steps(left, anchors, links, berth_at)
+        out += stepped
+        left = [m for m in left if m not in stepped]
+        out += between_numbers([m for m in left if m.plate], [m for m in out if m.kind == "signal"])
     for tip, here in sorted(at.items()):
         p = place_of(net, tip, stations)
         if p is None:
@@ -941,7 +953,94 @@ def network_signalling(net, states: Sequence, ref, signals: bool = True, tracks:
     return out
 
 
-NEIGHBOUR_NUMBERS = 4                       # a signal is placed between signals numbered this near it either side...
+STEP_HOPS = 6                               # berths searched each way along the steps trains make, for...
+HOP_MOST = 15.0                             # ... a place between two placed ones at most this far apart a step on
+                                            # average (network units: 1.5 km)
+PAST_HOP = 5.0                              # a berth placed on one side only is put this far past it a step (500 m)
+PAST_HOPS = 2                               # ... when it is at most this many steps away and its signal's way known
+
+
+def along_steps(unplaced: Sequence[SignalMark], anchors: Dict[Tuple[str, str], Tuple[float, float, Optional[float]]],
+                links: Dict[str, Iterable[Tuple[str, str]]],
+                berth_at: Callable[..., Optional[Tuple[float, float, float]]]) -> List[SignalMark]:
+    """Signals and track circuits whose berth has no place of its own, put where the trains stepping through it say:
+    between the nearest placed berths trains step to it from and on to from it (within STEP_HOPS steps each way,
+    at its share of the steps between them), else, with only one side placed, a little past that berth's signal
+    the way trains pass it. `anchors` are the berths already placed ((x, y, heading or None) by (area, berth)), and
+    any other berth whose signal berth_at finds. A berth placed so becomes an anchor for the next. A table's signal
+    is looked for by its number as a berth too (berth 0103 for S103). Their cards say how each was placed."""
+    places: Dict[Tuple[str, str], Optional[Tuple[float, float, Optional[float]]]] = dict(anchors)
+
+    def place(area: str, berth: str) -> Optional[Tuple[float, float, Optional[float]]]:
+        key = (area, berth)
+        if key not in places:
+            sig = berth_at(area, berth)
+            places[key] = None if sig is None else (sig[0], sig[1], sig[2] or None)
+        return places[key]
+    graph: Dict[str, Tuple[Dict[str, List[str]], Dict[str, List[str]]]] = {}
+
+    def ways(area: str) -> Tuple[Dict[str, List[str]], Dict[str, List[str]]]:
+        if area not in graph:
+            back: Dict[str, List[str]] = {}
+            ahead: Dict[str, List[str]] = {}
+            for a, b in sorted(links.get(area, ())):
+                if a and b and a != b:
+                    ahead.setdefault(a, []).append(b)
+                    back.setdefault(b, []).append(a)
+            graph[area] = (back, ahead)
+        return graph[area]
+
+    def nearest(area: str, berth: str, step: Dict[str, List[str]]
+                ) -> Optional[Tuple[int, Tuple[float, float, Optional[float]], str]]:
+        seen, frontier = {berth}, [berth]
+        for hop in range(1, STEP_HOPS + 1):
+            nxt = []
+            for x in frontier:
+                for y in step.get(x, ()):
+                    if y in seen:
+                        continue
+                    seen.add(y)
+                    got = place(area, y)
+                    if got is not None:
+                        return hop, got, y
+                    nxt.append(y)
+            frontier = nxt
+        return None
+    out: List[SignalMark] = []
+    todo = list(unplaced)
+    for _pass in range(3):                          # (each placed berth can help place the next)
+        left = []
+        for m in todo:
+            back, ahead = ways(m.area)
+            names = [m.berth] + ([m.berth.zfill(4)] if m.plate and m.berth.isdigit() else [])
+            berth = next((b for b in names if b in back or b in ahead), "")
+            behind = nearest(m.area, berth, back) if berth else None
+            before = nearest(m.area, berth, ahead) if berth else None
+            if behind and before:
+                (hb, pb, nb), (ha, pa, na) = behind, before
+                if math.hypot(pa[0] - pb[0], pa[1] - pb[1]) <= HOP_MOST * (hb + ha):
+                    f = hb / (hb + ha)
+                    m.x, m.y = pb[0] + (pa[0] - pb[0]) * f, pb[1] + (pa[1] - pb[1]) * f
+                    m.where = f"Placed between berths {nb} and {na}, which trains step through it from and to"
+                    out.append(m)
+                    places[(m.area, berth)] = places[(m.area, m.berth)] = (m.x, m.y, None)
+                    continue
+            one = behind or before
+            if _pass == 2 and one is not None and not (behind and before):
+                hop, (x, y, heading), near = one
+                if heading is not None and hop <= PAST_HOPS:
+                    d = PAST_HOP * hop * (1 if behind else -1)
+                    m.x, m.y = x + d * math.cos(heading), y + d * math.sin(heading)
+                    m.where = (f"Placed past berth {near}'s signal, which trains step from to it" if behind else
+                               f"Placed before berth {near}'s signal, which trains step on to from it")
+                    out.append(m)
+                    continue
+            left.append(m)
+        todo = left
+    return out
+
+
+NEIGHBOUR_NUMBERS = 8                       # a signal is placed between signals numbered this near it either side...
 NEIGHBOURS_APART = 30.0                     # ... when those two are this near each other (network units of 100 m)
 
 

@@ -2025,7 +2025,7 @@ class MapPage(QWidget):
         if not states:
             return []
         return network_signalling(plan_net, states, feed.live.ref, signals, tracks,
-                                  berth_at=feed.berth_places(plan_net, build=build))
+                                  berth_at=feed.berth_places(plan_net, build=build), links=feed.steps())
 
     def _network_signalling(self) -> None:
         """Live: the learned signals (and, ticked, the occupied track circuits) on the network (Show), now (when

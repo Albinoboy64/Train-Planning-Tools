@@ -405,6 +405,32 @@ def test_a_tables_signal_neither_source_places_goes_between_its_numbered_neighbo
     assert got[0].where == "Placed between signals BEF2460 and BEF2464"
 
 
+def test_a_berth_with_no_place_of_its_own_goes_where_the_trains_stepping_through_it_say():
+    """Berths 0103 and 0105 have no signal found: trains step 0101 > 0103 > 0105 > 0107, so they go a third and
+    two thirds of the way between those two; 0203 has only 0201 placed behind it, so it goes a little past 0201's
+    signal the way trains pass it; 0303's neighbours are much too far apart; a table's signal S403 is found as
+    berth 0403."""
+    from rstools.livefeed import onmap
+    at = {"0101": (0.0, 0.0, 0.0001), "0107": (30.0, 0.0, 0.0001), "0201": (100.0, 50.0, math.pi / 2),
+          "0301": (0.0, 200.0, 0.0001), "0309": (900.0, 200.0, 0.0001), "0401": (0.0, 300.0, 0.0001),
+          "0405": (10.0, 300.0, 0.0001)}
+
+    def berth_at(area, berth, plated=False):
+        return at.get(berth) if area == "ZZ" else None
+    links = {"ZZ": {("0101", "0103"), ("0103", "0105"), ("0105", "0107"), ("0201", "0203"), ("0301", "0303"),
+                    ("0303", "0309"), ("0401", "0403"), ("0403", "0405")}}
+    lost = [onmap.SignalMark("signal", "ZZ", b, []) for b in ("0103", "0105", "0203", "0303")]
+    lost.append(onmap.SignalMark("signal", "ZZ", "403", [], plate="403"))
+    got = {m.berth: m for m in onmap.along_steps(lost, {}, links, berth_at)}
+    assert sorted(got) == ["0103", "0105", "0203", "403"]
+    assert (got["0103"].x, got["0103"].y) == (pytest.approx(10.0), pytest.approx(0.0))
+    assert (got["0105"].x, got["0105"].y) == (pytest.approx(20.0), pytest.approx(0.0))
+    assert got["0103"].where == "Placed between berths 0101 and 0107, which trains step through it from and to"
+    assert (got["0203"].x, got["0203"].y) == (pytest.approx(100.0), pytest.approx(50.0 + onmap.PAST_HOP))
+    assert got["0203"].where.startswith("Placed past berth 0201's signal")
+    assert (got["403"].x, got["403"].y) == (pytest.approx(5.0), pytest.approx(300.0))
+
+
 def test_live_trains_and_learned_signals_are_drawn_at_their_berths_signal():
     from rstools.livefeed import onmap
     from rstools.livefeed.model import LiveTrain

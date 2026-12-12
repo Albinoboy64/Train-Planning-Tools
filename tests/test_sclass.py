@@ -399,6 +399,23 @@ def test_a_track_section_is_in_the_berth_a_train_has_just_entered_whenever_it_oc
     assert more.occupied[a] == 10 and more.inside[a]["0101"] == 10
 
 
+def test_a_section_with_no_sure_berth_takes_the_one_beside_its_neighbours_in_the_table():
+    """TAB had a train just in 0103 and in 0901 about as often, so its own counts place it nowhere; the section
+    listed beside it, TAA, is in 0101, which trains step from into 0103, so TAB is in 0103. With no berth there
+    counted often enough, it stays unplaced."""
+    a, b, c, d = ("ZZ", 1, 0), ("ZZ", 1, 1), ("ZZ", 1, 2), ("ZZ", 9, 0)
+    table = {a: sclass.table_meaning("TAA"), b: sclass.table_meaning("TAB"), c: sclass.table_meaning("TAC"),
+             d: sclass.table_meaning("TZZ")}
+    got = sclass.Learner()
+    _sections(got, [(a, ["0101"], 10), (b, ["0103"], 6), (b, ["0901"], 5), (b, [], 9), (d, ["0500"], 100),
+                    (c, ["0901"], 2), (c, [], 8)])
+    assert got.section_berths(b) == []
+    assert got.section_places(table) == {a: got.section_berths(a), d: got.section_berths(d)}
+    got.link("ZZ", "0101", "0103")
+    places = got.section_places(table)
+    assert places[b][0][:3] == ("0103", 6, 20) and c not in places
+
+
 def test_live_counts_a_sections_occupation_against_the_trains_just_in_their_berths():
     """A section occupied as a train steps on into the next berth counts that berth, not the one it leaves; once
     placed, the section shows as that berth's track circuit, named as the table names it."""

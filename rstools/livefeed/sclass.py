@@ -49,6 +49,10 @@ SECTION_SURE = 0.4                  # a section's berth is taken from this sure 
                                     # train moving with no berth step, a shunt say, lowers it with nothing against it)
 TWO_ROUTES_LIFT = 0.25              # ... or two berths each this sure whose trains together make up its occupations
 TWO_ROUTES_SHARE = (0.85, 1.2)      # (between these shares of them: points used by the trains of two routes)
+NEAR_SECTIONS = 3                   # a section's berth is otherwise looked for near the berths of the sections this
+NEAR_SURE = 0.15                    # many rows either side of it in its table, at this lift or more...
+NEAR_RIVAL = 0.8                    # ... when no other berth there comes within this share of it
+SECTIONS_EVERY = 60.0               # seconds: the sections' berths are worked out again after this, as heard
 MOST_AREA_COUNTS = 4000             # an area's count of sections occupied is halved once it reaches this
 AHEAD_MOST = 5 * 60.0               # the feed's time is never taken as more than this past this PC's clock (one
 #                                     message dated in the future would otherwise empty the steps and stall learning)
@@ -275,6 +279,66 @@ class Learner:
             return [(b, got[b], n, round(lift(b), 3)) for b in two]
         return []
 
+    def section_places(self, table: Dict[BitKey, Meaning]) -> Dict[BitKey, List[Tuple[str, int, int, float]]]:
+        """Every heard track section's berths (section_berths), and for one with no berth sure enough, a berth near
+        those of the sections listed beside it in its table (within NEAR_SECTIONS rows: a table lists a line's
+        sections together, and on the real tables a placed section's neighbours' berths are its own or a step or
+        two from it four times in five): the berth there a train was most often just in when it occupied, at a
+        lift of NEAR_SURE or more and clear of any other there (NEAR_RIVAL). On the real tables this agrees with
+        995 in 1,000 of the sections placed by their own counts. Run twice, so a section placed so helps the
+        next."""
+        order: Dict[str, List[BitKey]] = {}
+        for key in sorted(k for k, m in table.items() if m.kind == "section"):
+            order.setdefault(key[0], []).append(key)
+        out = {}
+        for key in self.occupied:
+            if key in table:
+                got = self.section_berths(key)
+                if got:
+                    out[key] = got
+        steps: Dict[str, Dict[str, set]] = {}
+
+        def near(area: str, berth: str) -> set:
+            if area not in steps:
+                here: Dict[str, set] = {}
+                for a, b in self.links.get(area, ()):
+                    here.setdefault(a, set()).add(b)
+                    here.setdefault(b, set()).add(a)
+                steps[area] = here
+            return {berth} | steps[area].get(berth, set())
+        for _round in range(2):
+            added = {}
+            for key in sorted(self.occupied):
+                rows = order.get(key[0])
+                if key in out or not rows or key not in table:
+                    continue
+                i = rows.index(key)
+                beside = [rows[j] for j in range(max(0, i - NEAR_SECTIONS), i + NEAR_SECTIONS + 1)
+                          if j != i and j < len(rows) and rows[j] in out]
+                zone = set()
+                for other in beside:
+                    for placed in out[other]:
+                        zone |= near(key[0], placed[0])
+                inside, n = self.inside.get(key, {}), self.occupied[key]
+                lifts = self._lifts(key)
+                cands = sorted(((lifts[b], b) for b in zone if inside.get(b, 0) >= LEAST_FITS),
+                               key=lambda c: (-c[0], c[1]))
+                if cands and cands[0][0] >= NEAR_SURE and (len(cands) < 2 or cands[1][0] <= NEAR_RIVAL * cands[0][0]):
+                    b = cands[0][1]
+                    added[key] = [(b, inside[b], n, round(cands[0][0], 3))]
+            if not added:
+                break
+            out.update(added)
+        return out
+
+    def _lifts(self, key: BitKey) -> Dict[str, float]:
+        got, n = self.inside.get(key, {}), self.occupied.get(key, 0)
+        an, here = self.area_occupied.get(key[0], 0), self.area_inside.get(key[0], {})
+        if not n or not an:
+            return {}
+        return {b: max(0.0, (c / (n + 2) - min(here.get(b, 0) / an, 0.99)) / (1.0 - min(here.get(b, 0) / an, 0.99)))
+                for b, c in got.items()}
+
     def known(self) -> Dict[BitKey, Meaning]:
         """Each bit's meaning: worked out from the recordings where it was, else counted."""
         out = {}
@@ -422,6 +486,9 @@ class Signalling:
         # this PC's own; its tables are in `table` for the areas the planner has added none for
         self.shared_meanings: Dict[BitKey, Meaning] = {}
         self.shared_sections: Dict[BitKey, list] = {}
+        self._sections: Optional[Tuple[float, Dict[BitKey, list]]] = None     # (when, Learner.section_places)
+        self.shared_links: Dict[str, set] = {}
+        self._links: Optional[Tuple[int, Dict[str, List[Tuple[str, str]]]]] = None
         self.clock = time.time                                         # this PC's clock (a test sets its own)
         self._lock = threading.RLock()
 
@@ -526,10 +593,14 @@ class Signalling:
             meanings.update(self.learner.known())
             meanings.update(self.table)
             also: List[Tuple[BitKey, Meaning]] = []
+            now = time.monotonic()
+            if self._sections is None or now - self._sections[0] >= SECTIONS_EVERY:
+                self._sections = (now, self.learner.section_places(self.table))
+            local = self._sections[1]
             for key, m in self.table.items():
                 if m.kind != "section":
                     continue
-                for n, placed in enumerate(self.learner.section_berths(key) or self.shared_sections.get(key, ())):
+                for n, placed in enumerate(local.get(key) or self.shared_sections.get(key) or []):
                     track = Meaning("track", placed[0], m.level, placed[1], placed[2], placed[3], m.name, True)
                     if n:
                         also.append((key, track))
@@ -543,6 +614,18 @@ class Signalling:
                     out.append(BitState(key[0], key[1], key[2], m, v == m.level, self.changed.get(key)))
             return out
 
+    def berth_steps(self) -> Dict[str, List[Tuple[str, str]]]:
+        """The berth steps trains make in each area (area -> [(from, to)]), heard here and shared: the same object
+        until more are heard (so Live's helper is sent them only then). They place a berth's signal with no place
+        of its own (rstools.livefeed.onmap.along_steps)."""
+        with self._lock:
+            heard = sum(len(v) for v in self.learner.links.values()) + sum(len(v) for v in self.shared_links.values())
+            if self._links is None or self._links[0] != heard:
+                areas = set(self.learner.links) | set(self.shared_links)
+                self._links = (heard, {a: sorted(self.learner.links.get(a, set()) | self.shared_links.get(a, set()))
+                                       for a in sorted(areas)})
+            return self._links[1]
+
     def take_sections(self, counted: Learner) -> None:
         """Track sections counted from the recordings (rstools.livefeed.learn.sections_at_start): they hold all
         Live heard, so they take the place of the counts of the same sections and areas."""
@@ -553,6 +636,7 @@ class Signalling:
             got.area_occupied.update(counted.area_occupied)
             got.area_inside.update(counted.area_inside)
             self.dirty = True
+            self._sections = None
 
     def to_json(self) -> dict:
         with self._lock:
@@ -566,6 +650,7 @@ class Signalling:
         with self._lock:
             kept.merge(self.learner)
             self.learner = kept
+            self._sections = None
             if table is not None or shared is not None:
                 own = dict(table if table is not None else self.table)
                 if shared is not None:
@@ -574,6 +659,8 @@ class Signalling:
                     self.table.update(own)
                     self.shared_meanings = {k: m for k, m in shared.meanings.items() if k not in self.table}
                     self.shared_sections = dict(shared.sections)
+                    self.shared_links = {area: set(steps) for area, steps in shared.links.items()}
+                    self._links = None
                 else:
                     self.table = own
 

@@ -94,7 +94,7 @@ def work_out(folder: str = "", areas: Optional[List[str]] = None, out: str = "",
     res.score = solve.score_words(solve.score(found, table, changed)) if table else ""
     placed = sections(paths, table, said) if any(m.kind == "section" for m in table.values()) else None
     if placed is not None:
-        res.sections = sum(1 for key in placed.occupied if placed.section_berths(key))
+        res.sections = len(placed.section_places(table))
     if keep:
         learner = sclass.load()
         learner.solved.update(found)
@@ -205,8 +205,7 @@ def for_everyone(login: str, passcode: str, until: float, folder: str, host: str
         learner.area_occupied, learner.area_inside = placed.area_occupied, placed.area_inside
     got = shared.from_learned(learner, {})
     got.meanings = {k: m for k, m in got.meanings.items() if k not in table}       # (a table names those)
-    got.sections = {k: v for k, v in ((k, learner.section_berths(k)) for k, m in table.items()
-                                      if m.kind == "section") if v}
+    got.sections = learner.section_places(table)
     say(f"Heard {live.messages} messages: {len(got.meanings)} bits learned, {len(got.sections)} track sections "
         "placed")
     return got

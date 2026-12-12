@@ -31,7 +31,7 @@ def test_a_shared_file_is_read_back_as_written_and_the_same_contents_give_the_sa
     assert back.made == "2026-12-01" and back.meanings == got.meanings and back.sections == got.sections
     assert {k: m.name for k, m in back.tables.items()} == {("ZZ", 2, 0): "TCEN", ("ZZ", 3, 1): "S103"}
     data = json.loads(gzip.decompress(a.read_bytes()))
-    assert sorted(data) == ["made", "meanings", "sections", "tables", "version"]       # (meanings, never messages)
+    assert sorted(data) == ["links", "made", "meanings", "sections", "tables", "version"]   # (never messages)
 
 
 def test_lines_that_are_not_as_they_should_be_are_left_out(tmp_path):
@@ -135,7 +135,7 @@ def test_the_built_in_file_ships_and_holds_only_what_was_learned():
     assert not set(got.meanings) & set(got.tables)
     with gzip.open(shared.BUILT_IN, "rb") as fh:
         data = json.loads(fh.read())
-    assert sorted(data) == ["made", "meanings", "sections", "tables", "version"]
+    assert sorted(data) == ["links", "made", "meanings", "sections", "tables", "version"]
 
 
 def _job():
@@ -176,3 +176,25 @@ def test_the_weekly_job_listens_to_the_train_describer_and_writes_only_what_was_
     assert got.made >= "2026-12-09" and got.meanings[("ZZ", 4, 0)].berth == "0104"
     assert got.sections[("ZZ", 2, 0)][0][0] == "0101"                      # (last week's 40 beat today's 4)
     assert len(got.tables) >= len(shared.read(shared.BUILT_IN).tables)
+
+
+def test_the_berth_steps_are_shared_and_sent_to_lives_helper_only_when_more_are_heard(tmp_path):
+    from rstools.livefeed import placing
+    got = _sample()
+    got.links = {"ZZ": {("0101", "0103"), ("0103", "0105")}}
+    path = tmp_path / "s.json.gz"
+    shared.save(got, str(path))
+    back = shared.read(str(path))
+    assert back.links == got.links
+    more = shared.merged(back, shared.Shared("2026-12-09", links={"ZZ": {("0105", "0107")}, "YY": {("1", "2")}}))
+    assert more.links == {"ZZ": {("0101", "0103"), ("0103", "0105"), ("0105", "0107")}, "YY": {("1", "2")}}
+    sig = sclass.Signalling()
+    sig.adopt(sclass.Learner(), {}, back)
+    first = sig.berth_steps()
+    assert first == {"ZZ": [("0101", "0103"), ("0103", "0105")]} and sig.berth_steps() is first
+    sig.learner.link("ZZ", "0105", "0107")
+    second = sig.berth_steps()
+    assert second is not first and ("0105", "0107") in second["ZZ"]
+    apart = placing.Apart()
+    assert apart.job(None, [], 0.0, {}, None, set(), links=second).links is second
+    assert apart.job(None, [], 0.0, {}, None, set(), links=second).links is None      # (as before: not sent)

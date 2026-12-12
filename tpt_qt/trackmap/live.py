@@ -192,20 +192,21 @@ class LiveFeed(QObject):
         ref = self.live.ref if self.live is not None else None
         states = self.signalling() if signalling is not None and any(signalling) else []
         sig = (states, *signalling) if signalling is not None else None
+        links = self.steps() if states else None
         apart, smooth = self.apart, self.smooth
         mirrored = ref is None or bool(getattr(ref, "files", ()))   # (the helper reads the same files)
         if mirrored and not apart.gave_up:
             if apart.ready():                            # (what was placed here is kept: the signals' berth
                 try:                                     # places are drawn from it, and it is the fallback)
-                    placed = apart.place(apart.job(net, trains, t, plans, ref, bad, sig, smooth))
+                    placed = apart.place(apart.job(net, trains, t, plans, ref, bad, sig, smooth, links))
                     return placing.rebuilt(placed, trains, plans), placed.marks
                 except OSError as exc:
                     from rstools import errorlog
                     errorlog.note_once("Live's helper process stopped; the trains are placed in the app", exc)
             elif not apart.warming:
-                apart.warm_up(apart.job(net, trains, t, plans, ref, bad, sig, smooth))
+                apart.warm_up(apart.job(net, trains, t, plans, ref, bad, sig, smooth, links))
         spots = self.placing.spots(net, trains, t, plans, ref, bad, smooth=smooth)
-        marks = (self.placing.marks(net, states, ref, bad, signalling[0], signalling[1])
+        marks = (self.placing.marks(net, states, ref, bad, signalling[0], signalling[1], links=links)
                  if signalling is not None else None)
         return spots, marks
 
@@ -239,6 +240,11 @@ class LiveFeed(QObject):
         """The signalling bits whose meaning is learned, as they are now (rstools.livefeed.sclass.BitState)."""
         live = self.live
         return live.signalling.known() if live is not None and live.signalling is not None else []
+
+    def steps(self) -> dict:
+        """The berth steps trains make (rstools.livefeed.sclass.Signalling.berth_steps)."""
+        live = self.live
+        return live.signalling.berth_steps() if live is not None and live.signalling is not None else {}
 
     def reports_of(self, train_id: str) -> list:
         return self.live.reports_of(train_id) if self.live is not None else []
