@@ -22,7 +22,7 @@ from rstools.statspack import choices
 from tpt_qt import APP_TITLE, workers
 from tpt_qt.widgets import ActionBar, card as _card, note as _small, open_when_done_tick, page_header, set_warn
 from tpt_qt.widgets import FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns, folder_ready, open_files, open_many
-from tpt_qt.widgets import first_lower
+from tpt_qt.widgets import StatusLine, first_lower, recent_present
 
 TITLE = f"{APP_TITLE} - Stats Pack"
 FILTERS = {kind: ";;".join(f"{name} ({patterns})" for name, patterns in types)
@@ -374,7 +374,7 @@ class StatsTab(QWidget):
         grid.setColumnStretch(1, 1)
 
     def _build_output(self, left: QVBoxLayout) -> None:
-        from rstools.statspack.engine import OUTPUTS
+        from rstools.statspack.labels import OUTPUTS
         self.out_card = _card("Output")
         grid = QGridLayout(self.out_card)
         grid.setColumnMinimumWidth(0, self._label_width())          # (its boxes in line with the Input card's)
@@ -476,7 +476,7 @@ class StatsTab(QWidget):
         self.run_bar.run.clicked.connect(self.run)
         self.run_bar.stop.clicked.connect(self.stop_run)
         self.run_bar.stop.setToolTip(choices.STOP_TIP)
-        self.status = QLabel(run_texts.READY)
+        self.status = StatusLine(run_texts.READY)
         self.status.setAccessibleName("Status")
         self.log = LogView(self.window_.colours())
         self.open_out, self.open_dir = QPushButton("Open output"), QPushButton("Open folder")
@@ -491,11 +491,8 @@ class StatsTab(QWidget):
         return self.action_bar
 
     def _recent(self, kind: str):
-        def get() -> List[str]:
-            from rstools.recent_choices import recent_choices
-            got = recent_choices(self.window_.opts.recent.get(kind, []), bool(self.window_.opts.recent_full_path),
-                                 os.path.exists)
-            return [str(c) for c in got if not c.missing]
+        def get() -> List[str]:          # (network files are looked at on a helper thread: widgets.present_now)
+            return recent_present(self.window_.opts.recent.get(kind, []), bool(self.window_.opts.recent_full_path))
         return get
 
     # ================================================================================================ state

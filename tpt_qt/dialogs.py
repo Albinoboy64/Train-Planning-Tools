@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from typing import Callable, Dict, List, Optional, Tuple
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import (QDesktopServices, QFont, QFontDatabase, QFontInfo, QGuiApplication, QIcon, QKeySequence,
                            QShortcut)
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
@@ -399,6 +399,9 @@ def error_log(parent: QWidget, output_dir: str = "") -> Optional[QDialog]:
 
 
 # ---------------------------------------------------------------------------------------------------- the guide
+SEARCH_WAIT_MS = 150                # the guide is searched once typing pauses this long (each search rebuilds the list)
+
+
 class GuideWindow(QDialog):
     """The user guide (rstools.guide): chapters with their sections on the left, the section on the right, and a
     search over every paragraph."""
@@ -414,7 +417,11 @@ class GuideWindow(QDialog):
         self.search.setPlaceholderText("Search the guide")
         self.search.setAccessibleName("Search the guide")
         self.search.setClearButtonEnabled(True)
-        self.search.textChanged.connect(self._filter)
+        self._search_wait = QTimer(self)
+        self._search_wait.setSingleShot(True)
+        self._search_wait.setInterval(SEARCH_WAIT_MS)
+        self._search_wait.timeout.connect(self._search_now)
+        self.search.textChanged.connect(lambda _t: self._search_wait.start())
         lay.addWidget(self.search)
         split = QSplitter()
         self.list = QTreeWidget()
@@ -466,6 +473,11 @@ class GuideWindow(QDialog):
             parent.addChild(item)
         self.list.expandAll()
 
+    def _search_now(self) -> None:
+        """The search box's words searched now (not waiting for typing to pause)."""
+        self._search_wait.stop()
+        self._filter(self.search.text())
+
     def _filter(self, text: str) -> None:
         t = text.strip().casefold()
         if not t:
@@ -481,6 +493,8 @@ class GuideWindow(QDialog):
         self.page.setHtml(page_html(chapter, section, paras))
 
     def items(self) -> List[QTreeWidgetItem]:
+        if self._search_wait.isActive():             # (the list as the search box's words give it)
+            self._search_now()
         out = []
         for i in range(self.list.topLevelItemCount()):
             head = self.list.topLevelItem(i)

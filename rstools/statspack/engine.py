@@ -13,6 +13,7 @@ from rstools.fsutil import output_folder
 from rstools.docexport import ext_for
 
 from .compare import CompareOptions
+from .labels import OUTPUTS, UNIT_REPORTS  # noqa: F401  (named here too, as before)
 from .attune import AttuneData, AttuneError, parse_attune_xml
 from rstools.days import DAYS, DAY_NAMES
 from .fleet import FleetTable
@@ -26,11 +27,6 @@ from rstools.naming import agree, plural
 # Power Type values that mean a diesel unit (exactly: a prefix match would take any type starting with 'D')
 DIESEL_POWER = frozenset({"D", "DMU", "DEMU", "DIESEL"})
 
-OUTPUTS = {
-    "totals_days": "One workbook: totals for the selected days, then every day's tabs",
-    "totals": "One workbook: totals for the selected days only",
-    "days": "A separate workbook for each day",
-}
 
 
 class StatsPackError(Exception):
@@ -354,9 +350,6 @@ def compare_packs(old_path: str, new_path: str, output_dir: str = "", output_nam
 # --------------------------------------------------------------------------- #
 # unit reports: washes / CETs, depot returns / swaps, captive units
 # --------------------------------------------------------------------------- #
-UNIT_REPORTS = {"washes": "Washes", "cets": "CETs", "depots": "Depot returns / swaps",      # (the window's ticks
-                "captive": "Captive units", "fuel": "Fuel check (171s)",                    # and the run summary)
-                "ran": "Diagrams run (PTAC archive)"}
 
 
 def unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], period,

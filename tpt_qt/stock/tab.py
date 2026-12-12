@@ -22,6 +22,7 @@ from cwn_compare.stock_specs import (BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, 
 from rstools import run_texts
 from tpt_qt import APP_TITLE, workers
 from tpt_qt.widgets import card as _card, first_lower, note as _small
+from tpt_qt.widgets import StatusLine, recent_present, seems_file
 from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns,
                             folder_ready, keep, open_files, open_folder, open_many, open_when_done_tick, page_header)
 
@@ -101,11 +102,8 @@ class StockTab(QWidget):
         outer.addWidget(self._build_run())
 
     def _recent(self, kind: str) -> Callable[[], List[str]]:
-        def get() -> List[str]:
-            from rstools.recent_choices import recent_choices
-            got = recent_choices(self.window_.opts.recent.get(kind, []), bool(self.window_.opts.recent_full_path),
-                                 os.path.exists)
-            return [str(c) for c in got if not c.missing]
+        def get() -> List[str]:          # (network files are looked at on a helper thread: widgets.present_now)
+            return recent_present(self.window_.opts.recent.get(kind, []), bool(self.window_.opts.recent_full_path))
         return get
 
     def _file_box(self, label: str, kind: str, choose, multi: bool = False) -> FileBox:
@@ -502,7 +500,7 @@ class StockTab(QWidget):
         self.run_bar = RunBar("Compare")
         self.run_bar.run.clicked.connect(self.run)
         self.run_bar.stop.clicked.connect(self.stop_run)
-        self.status = QLabel(run_texts.READY)
+        self.status = StatusLine(run_texts.READY)
         self.status.setAccessibleName("Status")
         self.log = LogView(self.window_.colours())
         self.open_cwn, self.open_rep, self.open_dir = (QPushButton("Open output"), QPushButton("Open report"),
@@ -799,7 +797,7 @@ class StockTab(QWidget):
     # ================================================================================================ days
     def _read_days(self) -> None:
         paths = [b.text().strip().strip('"') for b in (self.orig, self.upd)]
-        paths = [p for p in paths if p and os.path.isfile(p)]
+        paths = [p for p in paths if seems_file(p)]      # (a file on a network drive is looked at by the reader)
         self.tokens["days"] += 1
         token = self.tokens["days"]
         if self.mode() == "batch":
@@ -929,10 +927,10 @@ class StockTab(QWidget):
         self.tokens["book"] += 1
         token = self.tokens["book"]
         self._xml_note = ""
-        if self.mode() != "station" or not path.lower().endswith(".xml") or not os.path.isfile(path):
+        if self.mode() != "station" or not path.lower().endswith(".xml") or not seems_file(path):
             self._book_stations = []
             self.station.clear()
-            self._xml_note = (stock_state.NOT_BOOK_XML if self.mode() == "station" and os.path.isfile(path)
+            self._xml_note = (stock_state.NOT_BOOK_XML if self.mode() == "station" and seems_file(path)
                               else "")
             self._show_book_note()
             return

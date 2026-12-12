@@ -55,8 +55,9 @@ SWITCH_SECS = 0.001                 # how long a thread keeps Python's lock whil
 #                                     works (Live places trains a third of the time), so a frame took 50 to 250 ms
 
 
-def make_app(argv: Optional[Sequence[str]] = None):
-    """The one QApplication (made once; a test's own is reused), with the app's name, icon and look."""
+def make_app(argv: Optional[Sequence[str]] = None, theme_name: str = "system", text_size: str = "normal"):
+    """The one QApplication (made once; a test's own is reused), with the app's name, icon and look (the theme and
+    text size given: main passes the saved ones, so the look is applied once, before the window is built)."""
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
 
@@ -73,7 +74,7 @@ def make_app(argv: Optional[Sequence[str]] = None):
     app.setApplicationVersion(__version__)
     if os.path.exists(icon_path()):
         app.setWindowIcon(QIcon(icon_path()))
-    theme.apply(app)
+    theme.apply(app, theme_name, text_size)
     return app
 
 
@@ -177,15 +178,17 @@ def main(argv: Sequence[str] = ()) -> int:
         return 0
     if "--selftest" in args:
         return selftest()
+    from tpt_qt import settings_file
     from tpt_qt.shell import MainWindow
-    from tpt_qt import theme
-    app = make_app([a for a in args])
+    # the settings first, so the app is styled once, in the saved theme and text size, before the window is built
+    # (styling it again once the window was built took 160 ms of the start)
+    opts = settings_file.load()
+    app = make_app([a for a in args], opts.theme, opts.text_size)
     sys.excepthook = _excepthook
     threading.excepthook = _thread_excepthook
     from tpt_qt.trackmap.renderer import use_renderer
     use_renderer()
-    window = MainWindow()
-    theme.apply(app, window.opts.theme, window.opts.text_size)
+    window = MainWindow(opts)
     window.show()
     from PySide6.QtCore import QTimer
 

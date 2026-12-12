@@ -5,7 +5,8 @@ from __future__ import annotations
 
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
-from openpyxl.worksheet.cell_range import MultiCellRange
+# (openpyxl is imported where it is used: reorder.py imports this module, and the window imports reorder.py just
+# for its output name, where loading openpyxl took 180 ms)
 
 
 def set_link(cell, link) -> None:
@@ -101,6 +102,8 @@ def move_ranges(ws, new_row: Callable[[int], Optional[int]], reordered: Optional
     None if it is gone. `reordered` (first, last): only those rows move, each to its own place, in any order
     (reorder.py); otherwise rows keep their order and rows put in between widen a range. A conditional format's
     formulas move with its range's top row (data validations' formulas, lists elsewhere, are left as they are)."""
+    from openpyxl.worksheet.cell_range import MultiCellRange
+
     def moved(sqref) -> List[str]:
         return _reordered(sqref, new_row, *reordered) if reordered else _moved(sqref, new_row)
     for dv in list(ws.data_validations.dataValidation):

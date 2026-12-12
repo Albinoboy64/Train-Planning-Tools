@@ -67,13 +67,15 @@ def colours(theme: str = "system") -> Dict[str, str]:
 
 
 def apply(app: QApplication, theme: str = "system", text_size: str = "normal") -> None:
-    """The style, font, colour scheme, accent and stylesheet for the whole app."""
-    if STYLE in [k.lower() for k in QStyleFactory.keys()]:
-        app.setStyle(STYLE)
+    """The style, font, colour scheme, accent and stylesheet for the whole app. The stylesheet is set once, at the
+    end: each setStyleSheet polishes every widget again (0.4 s with every page built)."""
+    if app.property("tpt_style") != STYLE and STYLE in [k.lower() for k in QStyleFactory.keys()]:
+        app.setStyle(STYLE)                     # (once: a new style polishes every widget again too)
         app.setProperty("tpt_style", STYLE)
-    set_text_size(app, text_size)
+    font_changed = set_text_size(app, text_size, restyle=False)
     set_scheme(theme)
-    set_accent(app, theme)
+    palette_changed = set_accent(app, theme, restyle=False)
+    _restyle(app, force=font_changed or palette_changed)
 
 
 def current_setting() -> str:
@@ -90,13 +92,21 @@ def base_style() -> str:
     return str(app.property("tpt_style") or app.style().name()).lower()
 
 
-def set_text_size(app: QApplication, text_size: str) -> None:
+def set_text_size(app: QApplication, text_size: str, restyle: bool = True) -> bool:
+    """The app's font for a text size; True when it changed. The stylesheet is set again even though it holds no
+    sizes: under a stylesheet a widget keeps the font it was polished with, so a new app font reaches no widget
+    until they are polished again (checked: setFont alone left all 1,110 widgets of a built window at the old
+    size)."""
     family = ui_family()
     font = QFont(family) if family else QFont(app.font())
     font.setPointSizeF(palette.BASE_PT * TEXT_SIZES.get(text_size, 1.0))
-    app.setFont(font)
+    changed = font != app.font()
+    if changed:
+        app.setFont(font)
     app.setProperty("tpt_text_size", text_size)
-    _restyle(app)
+    if restyle:
+        _restyle(app, force=changed)
+    return changed
 
 
 def set_scheme(theme: str) -> None:
@@ -104,14 +114,14 @@ def set_scheme(theme: str) -> None:
     QGuiApplication.styleHints().setColorScheme(SCHEMES.get(theme, Qt.ColorScheme.Unknown))
 
 
-def set_accent(app: QApplication, theme: str) -> None:
+def set_accent(app: QApplication, theme: str, restyle: bool = True) -> bool:
     """The palette and stylesheet for the theme: the accent on buttons, ticks and selections (Windows' own colours in
-    high contrast)."""
+    high contrast). True when the palette changed."""
     app.setProperty("tpt_theme", theme)
     p = colours(theme)
     if p["name"] == "contrast":
         # Windows' own high contrast: its colours as they are; chosen in the app only: the app's (white on black)
-        app.setPalette(app.style().standardPalette() if high_contrast() else contrast_palette(p))
+        pal = app.style().standardPalette() if high_contrast() else contrast_palette(p)
     else:
         pal = app.palette()
         accent = QColor(p["accent"])
@@ -120,8 +130,13 @@ def set_accent(app: QApplication, theme: str) -> None:
             pal.setColor(group, QPalette.ColorRole.Highlight, accent)
             pal.setColor(group, QPalette.ColorRole.HighlightedText, QColor(p["accent_fg"]))
             pal.setColor(group, QPalette.ColorRole.Link, QColor(p.get("link", p["accent"])))
+    changed = pal != app.palette()
+    if changed:
         app.setPalette(pal)
-    _restyle(app)
+    if restyle:
+        # (high contrast's stylesheet names palette roles, so a new palette is read into it again)
+        _restyle(app, force=changed and p["name"] == "contrast")
+    return changed
 
 
 def contrast_palette(c: Dict[str, str]) -> QPalette:
@@ -144,8 +159,12 @@ def contrast_palette(c: Dict[str, str]) -> QPalette:
     return pal
 
 
-def _restyle(app: QApplication) -> None:
-    app.setStyleSheet(stylesheet(colours(str(app.property("tpt_theme") or "system"))))
+def _restyle(app: QApplication, force: bool = False) -> None:
+    """The stylesheet for the app's theme, set only when it differs from the one in use (or `force`, for a new font
+    or high contrast palette): setting it polishes every widget again, the same sheet included."""
+    sheet = stylesheet(colours(str(app.property("tpt_theme") or "system")))
+    if force or sheet != app.styleSheet():
+        app.setStyleSheet(sheet)
 
 
 def font_pt(app_font: QFont, scale: float) -> float:

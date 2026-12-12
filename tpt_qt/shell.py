@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMenu,
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
@@ -24,7 +24,9 @@ TOOLS: List[Tuple[str, str, bool]] = [
 ]
 TAB_OF = {"stock": 0, "stats": 1, "timing": 2, "live": 3}      # a tool's place in Saved settings' tabs
 PREBUILD_AFTER = 1500               # ms after the window first shows: the other tool pages are built, one ...
-PREBUILD_GAP = 300                  # ... every this many ms (so none holds up what is being done)
+PREBUILD_GAP = 300                  # ... every this many ms (so none holds up what is being done) ...
+PREBUILD_QUIET = 700                # ... and never sooner than this after a key, click or scroll (a page takes 80 to
+#                                     150 ms to build: typed keys or a click would wait on it)
 NAV_ICON_GAP = 10                   # px between a navigation icon and its name
 GUIDE_CHAPTERS = {"stock": "Stock Tools", "stats": "Stats Pack", "timing": "Timing Tools", "live": "Live View",
                   "trackmap": "Track map"}
@@ -72,6 +74,23 @@ class Banner(QFrame):
             self._do()
 
 
+class _InputWatch(QObject):
+    """While the other pages are built in the background: a key, click or scroll puts the next one back
+    (PREBUILD_QUIET), so it is built while the user is not typing or clicking. On the app only while there are
+    pages to build."""
+
+    INPUT = (QEvent.Type.KeyPress, QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick, QEvent.Type.Wheel)
+
+    def __init__(self, timer: QTimer) -> None:
+        super().__init__(timer)
+        self.timer = timer
+
+    def eventFilter(self, obj, event) -> bool:    # noqa: N802 (Qt's name)
+        if event.type() in self.INPUT and self.timer.isActive() and self.timer.remainingTime() < PREBUILD_QUIET:
+            self.timer.start(PREBUILD_QUIET)
+        return False
+
+
 class MainWindow(QMainWindow):
     option_changed = Signal(str)        # a setting changed (its key): every control showing it follows
 
@@ -81,6 +100,8 @@ class MainWindow(QMainWindow):
         self.opts = opts if opts is not None else settings_file.load()
         self.save_settings = save_settings              # (the tests keep their own Options)
         self.prebuild_switch = False                    # (pages switched to and back after the prebuild)
+        self._prebuild_timer: Optional[QTimer] = None
+        self._input_watch: Optional[_InputWatch] = None
         from rstools import imported
         imported.ENABLED = bool(self.opts.keep_imported)
         self.setWindowTitle(APP_TITLE)
@@ -118,6 +139,9 @@ class MainWindow(QMainWindow):
         self._build_shortcuts()
         self.setAcceptDrops(True)
         self._restore_place()
+        # the theme the app was styled with (tpt_qt.app styles it before the window is made): recoloured only when
+        # the theme or what it shows (light, dark or high contrast) changes
+        self._colour_key = (theme.current_setting(), theme.current(theme.current_setting()))
         QGuiApplication.styleHints().colorSchemeChanged.connect(self._recolour)    # (a method: Qt lets go of it
         #                                                                                   when the window goes)
         self._paint_icons()
@@ -184,10 +208,12 @@ class MainWindow(QMainWindow):
             button.setIcon(icons.icon(key, fg, 18, NAV_ICON_GAP))
         self.settings_button.setIcon(icons.icon("settings", fg, 18, NAV_ICON_GAP))
         self.help_button.setIcon(icons.icon("help", fg, 18, NAV_ICON_GAP))
-        from tpt_qt.widgets import ActionBar
+        from tpt_qt.widgets import ActionBar, JobControls, RunBar
         for page in self.made.values():
             for bar in page.findChildren(ActionBar):
                 bar.paint_icons(fg)
+            for row in page.findChildren(RunBar) + page.findChildren(JobControls):     # (Live's run bar has no
+                row.set_ink(fg)                                                         # action bar)
         from tpt_qt.app import icon_path
         from PySide6.QtGui import QIcon
         if os.path.exists(icon_path()):
@@ -384,13 +410,20 @@ class MainWindow(QMainWindow):
         from rstools.palette import MODES
         self.opts.theme = mode if mode in MODES else "system"
         app = QGuiApplication.instance()
-        theme.set_scheme(self.opts.theme)
-        if app is not None:
-            self._recolour()                             # (sets the accent itself: once, not twice)
+        theme.set_scheme(self.opts.theme)                # (its colorSchemeChanged may recolour at once: then the
+        if app is not None:                              # call below finds nothing to do)
+            self._recolour()
         self.save_app_settings()
         self.option_changed.emit("theme")
 
     def _recolour(self, _scheme=None) -> None:
+        """The app's colours for the theme, the icons and each page's own colours: only when the theme, or what it
+        shows (light, dark or high contrast), changed since the last time (set_theme's colour scheme change and
+        set_theme itself both ask; each restyle takes 0.4 s with every page built)."""
+        key = (self.opts.theme, theme.current(self.opts.theme))
+        if key == self._colour_key:
+            return
+        self._colour_key = key
         theme.set_accent(QGuiApplication.instance(), self.opts.theme)       # type: ignore[arg-type]
         self._paint_icons()
         for page in self.made.values():
@@ -687,20 +720,42 @@ class MainWindow(QMainWindow):
         theme.apply_title_bar(self, self.opts.theme)
         if self.save_settings and not getattr(self, "_prebuilding", False):   # (the app, not the tests' windows)
             self._prebuilding = True
-            QTimer.singleShot(PREBUILD_AFTER, self._prebuild_next)
+            self.start_prebuild()
+
+    def start_prebuild(self, after: int = PREBUILD_AFTER) -> None:
+        """Build the other tool pages in the background, one at a time: the first `after` ms from now, the next
+        PREBUILD_GAP after it, and each at least PREBUILD_QUIET after the user's last key, click or scroll."""
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.timeout.connect(self._prebuild_next)
+        self._prebuild_timer = timer
+        self._input_watch = _InputWatch(timer)
+        app = QGuiApplication.instance()
+        if app is not None:
+            app.installEventFilter(self._input_watch)
+        timer.start(after)
+
+    def _stop_prebuild(self) -> None:
+        app = QGuiApplication.instance()
+        if self._input_watch is not None and app is not None:
+            app.removeEventFilter(self._input_watch)
+        self._input_watch = None
 
     def _prebuild_next(self) -> None:
         """The next tool page not yet built, built and styled while the window waits (one at a time, a moment
         apart), so the first switch to it is as quick as any other: start-up still builds only the page shown."""
         from tpt_qt.widgets import alive
         if not alive(self) or not self.isVisible():
+            self._stop_prebuild()
             return
         todo = [key for key, _name, _ready in TOOLS if key not in self.made]
         if todo:
             page = self.page(todo[0])
             page.ensurePolished()
-            QTimer.singleShot(PREBUILD_GAP, self._prebuild_next)
+            if self._prebuild_timer is not None:
+                self._prebuild_timer.start(PREBUILD_GAP)
             return
+        self._stop_prebuild()
         # every page built: one switch away and back with drawing held, so Qt's own first-switch set-up (a fifth
         # of a second, whichever page) is done now and not on the first click
         here = self.pages.currentIndex()
@@ -742,6 +797,7 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         self._close_map_windows()
+        self._stop_prebuild()
         for page in self.made.values():
             if getattr(page, "running", False) and hasattr(page, "stop_run"):
                 page.stop_run()

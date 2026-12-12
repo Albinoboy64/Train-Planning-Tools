@@ -222,7 +222,7 @@ def default_output_name(f: Fields) -> str:
         return (f"{operator + ' ' if operator else ''}{v['timetable'] + ' ' if v['timetable'] else ''}"
                 f"Station Working Book - {v['station'] or v['list'] or '[station]'}")
     if mode in BERTH_MODES:
-        from rstools.berthing.engine import default_name as berth_name
+        from rstools.berthing.names import default_name as berth_name
         from rstools.fsutil import split_paths
         files = [_clean(p) for p in f.berth_files.get(mode, [])] + [""] * 4
         issue, op = f.berth_issue.strip(), f.berth_operator

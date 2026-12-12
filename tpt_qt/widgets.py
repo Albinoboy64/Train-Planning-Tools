@@ -5,17 +5,21 @@ on a box are kept in Imported files (rstools.imported)."""
 from __future__ import annotations
 
 import os
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+import time
+from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QEvent, QSortFilterProxyModel, QStringListModel, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPalette, QStandardItem, QStandardItemModel, QTextCharFormat
+from PySide6.QtGui import QColor, QPainter, QPalette, QStandardItem, QStandardItemModel, QTextCharFormat
 from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QCheckBox, QColorDialog, QComboBox, QCompleter,
                                QFileDialog, QFrame, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
-                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
 
 from rstools.naming import first_lower  # noqa: F401 - a label inside a sentence (other pages import it from here)
 from tpt_qt import theme
+
+if TYPE_CHECKING:
+    from tpt_qt.workers import SignalQueue
 
 
 def alive(widget) -> bool:
@@ -32,6 +36,58 @@ def keep(paths: Sequence[str]) -> None:
         keep_files([p for p in paths if p])
     except Exception:                        # noqa: BLE001 - never stops the file being used
         pass
+
+
+# ------------------------------------------------------------------------------------- files on network drives
+def remote(path: str) -> bool:
+    """A path on a network or shared drive (\\\\server\\share, \\\\?\\UNC\\..., or a drive letter mapped to one), told
+    from its text and the drive's type alone: nothing is asked of the server, so it never waits on one. Looking at
+    a file on a server that does not answer holds the window up for 1.3 s or more, so the window's own thread never
+    does (rstools.fsutil.is_network_path follows links as well, which can itself wait)."""
+    p = (path or "").strip().strip('"')
+    if p.startswith(("\\\\", "//")):
+        if not p.startswith(("\\\\?\\", "\\\\.\\")):
+            return True
+        p = p[4:]
+        if p.upper().startswith("UNC\\"):
+            return True
+    return len(p) >= 2 and p[1] == ":" and p[0].isalpha() and _drive_is_remote(p[0])
+
+
+def _drive_is_remote(letter: str) -> bool:
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        return bool(ctypes.windll.kernel32.GetDriveTypeW(f"{letter}:\\") == 4)   # DRIVE_REMOTE (no server asked)
+    except (OSError, AttributeError):
+        return False
+
+
+GONE_FOR = 60.0                    # s: a network file a helper found missing is left out of the lists this long
+_GONE: Dict[str, float] = {}       # path -> when
+
+
+def present_now(path: str) -> bool:
+    """A recent file is there, as far as the window can tell at once: one on this PC is looked at (no wait); one on
+    a network drive counts as there, unless a helper thread found it missing in the last minute (FileBox asks one
+    to look)."""
+    if remote(path):
+        gone = _GONE.get(path)
+        return gone is None or time.monotonic() - gone > GONE_FOR
+    return os.path.exists(path)
+
+
+def seems_file(path: str) -> bool:
+    """A file to read, as far as the window can tell at once: os.path.isfile on this PC, and True on a network drive
+    (the helper thread reading it says if it cannot)."""
+    return bool(path) and (remote(path) or os.path.isfile(path))
+
+
+def recent_present(paths: Sequence[str], full: bool) -> List[str]:
+    """A file box's recent files (rstools.recent_choices), those no longer there left out (present_now)."""
+    from rstools.recent_choices import recent_choices
+    return [str(c) for c in recent_choices(paths, full, present_now) if not c.missing]
 
 
 FILE_BOX_MIN = 200                  # px: a file box is never squeezed narrower (the path must stay readable)
@@ -70,6 +126,8 @@ class FileBox(QWidget):
         self.edit.installEventFilter(self)
         self.edit.editingFinished.connect(self._unquote)
         self.setAcceptDrops(True)
+        self._checking = False            # a helper thread is looking at the network files listed
+        self._q: Optional["SignalQueue"] = None     # its queue (made the first time one is needed)
 
     def set_label(self, label: str) -> None:
         """The box's name for a screen reader, and its Browse button's (Browse for original CWN): changed with the
@@ -81,7 +139,7 @@ class FileBox(QWidget):
         if obj is self.edit:
             kind = event.type()
             if kind == event.Type.FocusIn:
-                self.model.setStringList(self.recent())
+                self._offer(self.recent())
             clicked_empty = kind == event.Type.MouseButtonRelease and not self.edit.text()
             down = kind == event.Type.KeyPress and event.key() == Qt.Key.Key_Down \
                 and not self.edit.completer().popup().isVisible()
@@ -92,11 +150,46 @@ class FileBox(QWidget):
 
     def show_recent(self) -> None:
         """The recent files of this box's kind in a list under it (nothing when there are none)."""
-        self.model.setStringList(self.recent())
+        self._offer(self.recent())
         completer = self.edit.completer()
         if self.model.rowCount():
             completer.setCompletionPrefix("" if not self.edit.text() else self.edit.text())
             completer.complete()
+
+    def _offer(self, paths: List[str]) -> None:
+        """The files offered as one types. Files on a network drive are listed as there (present_now) and looked at
+        on a helper thread, which takes out any that are not."""
+        self.model.setStringList(paths)
+        far = [p for p in paths if remote(p)]
+        if far and not self._checking:
+            from tpt_qt import workers
+            if self._q is None:
+                self._q = workers.SignalQueue()
+                self._dispatch = workers.Dispatcher(self._q, {"far": self._far_checked}, self)
+            self._checking = True
+            q = self._q
+            workers.start(lambda: q.put(("far", far, [p for p in far if not os.path.exists(p)])),
+                          "tpt-file-box-check")
+
+    def _far_checked(self, far: List[str], gone: List[str]) -> None:
+        self._checking = False
+        now = time.monotonic()
+        for p in far:
+            if p in gone:
+                _GONE[p] = now
+            else:
+                _GONE.pop(p, None)
+        shown = self.model.stringList()
+        keep = [p for p in shown if p not in gone]
+        if keep == shown:
+            return
+        popup = self.edit.completer().popup()
+        was_open = popup is not None and popup.isVisible()
+        self.model.setStringList(keep)
+        if was_open and keep:
+            self.edit.completer().complete()
+        elif was_open and popup is not None:
+            popup.hide()
 
     def _unquote(self) -> None:
         clean = self.text()
@@ -148,6 +241,10 @@ def start_folder(parent: Optional[QWidget], start: str = "") -> str:
     if isinstance(parent, FileBox):
         shown = [p.strip() for p in parent.text().split(";") if p.strip()] + list(parent.recent())
         for p in shown:
+            if remote(p):                    # (never looked at here: a server that does not answer holds the window)
+                if present_now(p):
+                    return p if not os.path.splitext(p)[1] else os.path.dirname(p)
+                continue
             folder = p if os.path.isdir(p) else os.path.dirname(p)
             if folder and os.path.isdir(folder):
                 return folder
@@ -455,6 +552,12 @@ class RunBar(QWidget):
         self.row.addWidget(self.stop)
         self.row.addWidget(self.bar)
         self._fit()
+        self.set_ink(self.palette().color(QPalette.ColorRole.ButtonText).name())
+
+    def set_ink(self, ink: str) -> None:
+        """Stop's icon in the theme's text colour (again after a change of theme: MainWindow._paint_icons)."""
+        from tpt_qt import icons
+        self.stop.setIcon(icons.icon("stop", ink, 14, 4))
 
     def eventFilter(self, obj, event) -> bool:    # noqa: N802 (Qt's name)
         if obj is self.stop and event.type() == QEvent.Type.EnabledChange:
@@ -500,7 +603,13 @@ class JobControls(QWidget):
         self.stop.clicked.connect(self._stop)
         row.addWidget(self.bar)
         row.addWidget(self.stop)
+        self.set_ink(self.palette().color(QPalette.ColorRole.ButtonText).name())
         self.hide()
+
+    def set_ink(self, ink: str) -> None:
+        """Stop's icon, as on a run bar (RunBar.set_ink)."""
+        from tpt_qt import icons
+        self.stop.setIcon(icons.icon("stop", ink, 14, 4))
 
     def begin(self, q, text: str) -> None:
         self.q = q
@@ -610,6 +719,43 @@ class ResultBar(QFrame):
         self.show()
 
 
+class StatusLine(QLabel):
+    """An action bar's status: one line that never makes the window wider. A line too long for the bar is cut short
+    with '...', and then the whole line is its tooltip."""
+
+    def __init__(self, text: str = "", parent: Optional[QWidget] = None) -> None:
+        super().__init__(text, parent)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(0)
+        self._tip()
+
+    def setText(self, text: str) -> None:    # noqa: N802 (Qt's name)
+        super().setText(text)
+        self._tip()
+
+    def full(self) -> str:
+        return " ".join(self.text().split())
+
+    def shown(self) -> str:
+        """The words drawn: the line, cut short to the label's width."""
+        return self.fontMetrics().elidedText(self.full(), Qt.TextElideMode.ElideRight,
+                                             max(0, self.contentsRect().width()))
+
+    def _tip(self) -> None:
+        self.setToolTip(self.full() if self.shown() != self.full() else "")
+
+    def resizeEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+        super().resizeEvent(event)
+        self._tip()
+
+    def paintEvent(self, _event) -> None:    # noqa: N802 (Qt's name)
+        painter = QPainter(self)
+        align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        self.style().drawItemText(painter, self.contentsRect(), int(align.value), self.palette(), self.isEnabled(),
+                                  self.shown(), self.foregroundRole())
+        painter.end()
+
+
 class ActionBar(QFrame):
     """The foot of a tool's page: the run bar (with the page's status line and open buttons on it), above it what the
     last run made (the result bar) and the run's details (the log), shown with Details or by itself when a warning or
@@ -639,6 +785,10 @@ class ActionBar(QFrame):
         run_bar.started.connect(self.result.hide)          # (F5, Load and run: not only the button)
         status.setProperty("role", "note")
         status.setWordWrap(False)
+        # its width is the bar's to give, never the line's to ask: a long status made the window 150 px wider, and it
+        # stayed so (StatusLine also cuts the line short with '...')
+        status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        status.setMinimumWidth(0)
         run_bar.add(status, 1)
         for b in buttons:
             run_bar.add(b)
@@ -658,7 +808,7 @@ class ActionBar(QFrame):
     def paint_icons(self, ink: str) -> None:
         """Icons on Stop and the open buttons, in the theme's text colour (again after a change of theme)."""
         from tpt_qt import icons
-        self.run_bar.stop.setIcon(icons.icon("stop", ink, 14, 4))
+        self.run_bar.set_ink(ink)
         for b in self.buttons:
             if isinstance(b, QPushButton) and b.text().startswith("Open"):
                 b.setIcon(icons.icon("folder" if "folder" in b.text() else "open", ink, 16, 4))

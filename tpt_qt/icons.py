@@ -23,7 +23,7 @@ GLYPHS: Dict[str, str] = {
     "open": chr(0xE8E5),        # OpenFile
     "folder": chr(0xE838),      # FolderOpen
     "play": chr(0xE768),        # Play
-    "stop": chr(0xE71A),        # Stop
+    "stop": chr(0xE73B),        # a solid square (Stop's own E71A is an outline, read as a tick box beside one)
     "ok": chr(0xE73E),          # CheckMark
     "warn": chr(0xE7BA),        # Warning
     "error": chr(0xEA39),       # ErrorBadge

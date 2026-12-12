@@ -15,7 +15,7 @@ from rstools.days import DAYS, DAY_NAMES
 from rstools.fsutil import split_paths
 from rstools.naming import file_label
 
-from .engine import OUTPUTS, UNIT_REPORTS
+from .labels import OUTPUTS, UNIT_REPORTS
 from .model import MAINT, OPERATOR_DEPOTS, OPERATORS, OTHER
 
 # the name each task's output gets when the name box is left blank, before its files are chosen, with [the parts
@@ -334,11 +334,18 @@ class FleetList:
     key: tuple                                      # the same key: the same list (nothing to rebuild)
 
 
+def _fleet_table():
+    """The fleet table the page lists: the user's copy, or the built-in table while there is none yet. The copy is
+    the built-in table when first made, and it is made where it is first needed (a run, Settings > Fleet data), not
+    as the page is built: making it wrote the file and flushed it to the disk on the window's thread."""
+    from .fleet import DEFAULT_CSV, FleetTable, user_fleet_path
+    return FleetTable.load(None if os.path.exists(user_fleet_path()) else DEFAULT_CSV)
+
+
 def fleet_list(found: Optional[Counter], previous: Dict[str, bool], saved: Dict[str, bool]) -> FleetList:
     """One group per operator: its fleets from the fleet table, plus any others in the print (each fleet under the
     operator most of its diagrams are with). Fleets not in the print are greyed; MAINT starts unticked."""
-    from .fleet import FleetTable
-    table = FleetTable.load()
+    table = _fleet_table()
     groups: Dict[str, List[str]] = {op: [] for op in OPERATORS}
     in_print: Dict[str, str] = {}
     if found:
@@ -381,10 +388,14 @@ def chosen_fleets(info: Dict[str, Tuple[str, bool]], ticked: Dict[str, bool]) ->
 
 # ------------------------------------------------------------------------------------------------------ capacity
 def corridor_list() -> list:
-    """The corridors (Settings > Corridors); none, with the reason in the error log, when the list cannot be read."""
-    from .seats import load_groups
+    """The corridors (Settings > Corridors); none, with the reason in the error log, when the list cannot be read.
+    While the user has no copy of the list yet, the built-in one (which the copy starts as): the copy is made where
+    it is first needed (a run, Settings > Corridors), not as the page is built (it was written and flushed to the
+    disk on the window's thread)."""
+    from .seats import DEFAULT_GROUPS, load_groups, user_groups_path
     try:
-        return [g for g in load_groups() if g.kind == "Corridor"]
+        return [g for g in load_groups(None if os.path.exists(user_groups_path()) else DEFAULT_GROUPS)
+                if g.kind == "Corridor"]
     except Exception as exc:                          # noqa: BLE001 - an empty list; the reason goes to error.log
         from rstools import errorlog
         errorlog.note_once("Reading the corridor list", exc)

@@ -28,7 +28,7 @@ from rstools.naming import file_label, plural
 from tpt_qt import workers
 from tpt_qt import theme
 from tpt_qt.widgets import FileBox, Pills, RunBar, TaskBox, card, first_lower, page_header
-from tpt_qt.widgets import note as _small
+from tpt_qt.widgets import note as _small, recent_present, remote
 
 ABOUT = "Browse any comparison train by train, mark what you have checked, and see a train's planned route."
 
@@ -365,11 +365,9 @@ class LiveTab(QWidget):
         self.setAcceptDrops(True)
 
     def _recent(self, key: str):
-        def get() -> List[str]:
-            from rstools.recent_choices import recent_choices
-            got = recent_choices(self.window_.opts.recent.get(f"live_{key}", []),
-                                 bool(self.window_.opts.recent_full_path), os.path.exists)
-            return [str(c) for c in got if not c.missing]
+        def get() -> List[str]:          # (network files are looked at on a helper thread: widgets.present_now)
+            return recent_present(self.window_.opts.recent.get(f"live_{key}", []),
+                                  bool(self.window_.opts.recent_full_path))
         return get
 
     def _choose(self, parent: QWidget, key: str):
@@ -1020,14 +1018,19 @@ class LiveTab(QWidget):
         self.window_.open_outputs([path])
 
     # ================================================================================================ watching
-    def _keep_watching(self) -> None:
+    def _keep_watching(self, stamps=None) -> None:
         """Look at the compared files again soon: at once after Windows says one was saved, every POLL_MS while one
-        is settling (a file still being saved is never read half-written: watch.settled), else every FALLBACK_MS."""
+        is settling (a file still being saved is never read half-written: watch.settled), else every FALLBACK_MS.
+        `stamps`: the files' stamps just read on a helper thread (watch.read_stamps; None for a file not there), so
+        the window's thread never waits on a network drive to see which are there."""
         if not (self.auto.isChecked() and self.result is not None and self.watching):
             if self.fs_watch.files():
                 self.fs_watch.removePaths(self.fs_watch.files())
             return
-        wanted = [p for p in self.watching if os.path.exists(p)]
+        if stamps is not None:
+            wanted = [p for p in self.watching if stamps.get(p) is not None]
+        else:                            # (just compared: a network file was read a moment ago, so it is there)
+            wanted = [p for p in self.watching if remote(p) or os.path.exists(p)]
         missing = [p for p in wanted if p not in set(self.fs_watch.files())]     # (a save by renaming drops one)
         if missing:
             self.fs_watch.addPaths(missing)
@@ -1052,7 +1055,7 @@ class LiveTab(QWidget):
                 if due:
                     self.run(refresh=True)
         finally:
-            self._keep_watching()
+            self._keep_watching(stamps)
 
     def recolour(self) -> None:
         """The list's shading in the new theme's colours."""

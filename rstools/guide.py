@@ -159,7 +159,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'FO become MFO; MTWThO and FO in a weekday CWN become one with no days code, like any every-day '
              'train). The DAYS column is widened when a merged code needs more room. AM / PM berths never keep'
              ' variants apart: they say where the unit starts and ends its day, not anything about this '
-             'location. Where they differ, the cell shows the berth used on most days followed by a teal ▾; '
+             'location. Where they differ, the cell shows the berth used on most days followed by a teal ▼; '
              "click the cell to see every day's berth (Excel shows a small box listing e.g. MTWThO: THBDTGS "
              'and FO: EBOUSID, and a drop-down with the same list). The log lists each variant that was kept '
              'apart and the first thing that differs on that tab (e.g. 2C02BT (TO) kept apart from 2C02BT (MO)'
@@ -177,7 +177,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'Diagramming side those whose timings are the same, and the closing message counts each.'),
             ('• The diagramming side has three further options that widen what may differ:'),
             ('• Also when only the diagram numbers differ: the DIAG cell shows the diagram used on most days '
-             "with a ▾; click it to see each day's diagram (e.g. WSX: 549, WO: 549A). A diagram used by one "
+             "with a ▼; click it to see each day's diagram (e.g. WSX: 549, WO: 549A). A diagram used by one "
              "variant keeps that variant's own code."),
             ('• Also when they berth for the same next working: variants whose berth lines lead to the same '
              'train next day (e.g. Berth HE317 05.17TO on MO, ...05.17WO on TO, ...05.17ThO on WO, ...05.17FO '
@@ -186,7 +186,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'on FO) stays separate.'),
             ("• ... also when that next working's diagram number differs: berthing for the same next working "
              'on a different diagram (HE317 one day, HE318 another) still merges; the berth line shows the '
-             'diagram for most days with a ▾ (Berth HE317 ▾ 05.17TWThFO), and clicking it lists each one with '
+             'diagram for most days with a ▼ (Berth HE317 ▼ 05.17TWThFO), and clicking it lists each one with '
              'its next-day days.'),
             ('• On the command line the three extra options only refine --merge, so --merge-diagrams and '
              '--merge-berths need --merge, and --merge-berth-diagrams needs --merge-berths; a flag that would '
@@ -204,9 +204,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'that in order again afterwards).'),
             ('• Put the variants in order before comparing if you want the comparison CWN to follow the same '
              'order.'),
-            '• The ▾ marker is ignored when a tidied CWN is read again (compared, or put in order again).',
+            '• The ▼ marker is ignored when a tidied CWN is read again (compared, or put in order again).',
             ('• Diagram numbers (DIAG, AM and PM cells) are not links in the copy: clicking one stays on the '
-             'cell, so its each-day values (the ▾ box) can be read. Tab links on headcodes are kept and follow'
+             'cell, so its each-day values (the ▼ box) can be read. Tab links on headcodes are kept and follow'
              ' their rows.'),
         ]),
         ('Station working book (TRACS-RS layout)', [
@@ -1432,7 +1432,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              'points. Check header differences and Check timing differences (timetables and train prints, both'
              ' on) can be unticked to ignore one kind: those differences are shown in grey and do not make a '
              'train count as changed.'),
-            ('• Confirm each train as you check it: click the ✓ column (or press Space, or Confirm). Show: '
+            ('• Confirm each train as you check it: click the tick column (or press Space, or Confirm). Show: '
              'Not yet confirmed / Confirmed lists what is left, and the count under the list shows your '
              'progress. Ticks are saved automatically for each pair of files and come back when the same files'
              ' are compared again; Progress > Save progress... / Load progress... keep them in a file of your own '

@@ -204,7 +204,7 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
         vpt = (running or {}).get("dm_vpt", "").strip().strip('"')
         return dm_stem(xml, vpt) if xml or vpt else "[XML name] - days that could merge"
     if mode == ASSOC:
-        from rstools.associations.engine import default_stem
+        from rstools.associations.names import default_stem
         return default_stem(as_xml.strip()) if as_xml.strip() else "[XML name] - Associations and RSIDs"
     if mode == "timetables":
         return "[NR timetable] Consolidated Timetable Comparison"

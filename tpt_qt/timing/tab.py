@@ -24,6 +24,7 @@ from rstools.timetable import choices
 from tpt_qt import APP_TITLE, workers
 from tpt_qt.widgets import ActionBar, card as _card, note as _small, open_when_done_tick, page_header
 from tpt_qt.widgets import FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns, folder_ready, start_folder
+from tpt_qt.widgets import StatusLine, recent_present, remote
 
 TITLE = f"{APP_TITLE} - Timing Tools"
 
@@ -51,7 +52,8 @@ class TimingTab(QWidget):
         self._quiet = True
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {
-            "prog": self._progress, "log": self.log_line, "dropped": self._pdfs_read, "done": self._done,
+            "prog": self._progress, "log": self.log_line, "dropped": self._pdfs_read, "listed": self._take_found,
+            "done": self._done,
             "s4done": self._s4_done, "asdone": self._as_done, "tvdone": self._tv_done, "dmdone": self._dm_done,
             "rndone": self._rn_done,
             "stopped": self._stopped,
@@ -282,7 +284,7 @@ class TimingTab(QWidget):
         self.run_bar.run.clicked.connect(self.run)
         self.run_bar.stop.clicked.connect(self.stop_run)
         self.run_bar.stop.setToolTip(choices.STOP_TIP)
-        self.status = QLabel(run_texts.READY)
+        self.status = StatusLine(run_texts.READY)
         self.status.setAccessibleName("Status")
         self.log = LogView(self.window_.colours())
         self.open_out, self.open_dir = QPushButton("Open output"), QPushButton("Open folder")
@@ -297,11 +299,8 @@ class TimingTab(QWidget):
         return self.action_bar
 
     def _recent(self, kind: str):
-        def get() -> List[str]:
-            from rstools.recent_choices import recent_choices
-            got = recent_choices(self.window_.opts.recent.get(kind, []), bool(self.window_.opts.recent_full_path),
-                                 os.path.exists)
-            return [str(c) for c in got if not c.missing]
+        def get() -> List[str]:          # (network files are looked at on a helper thread: widgets.present_now)
+            return recent_present(self.window_.opts.recent.get(kind, []), bool(self.window_.opts.recent_full_path))
         return get
 
     def _choose_side(self, parent: QWidget, side: int):
@@ -504,8 +503,20 @@ class TimingTab(QWidget):
             self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
             return
         from rstools.dropping import expand_folders
-        found = [os.path.normpath(p) for p in expand_folders(list(paths))]
         key = target if isinstance(target, str) else None
+        if any(remote(p) for p in paths):
+            # from a network drive: a folder is listed (and each file looked at) on a helper thread, as a server
+            # that is slow to answer would hold the window up
+            q, dropped = self.q, list(paths)
+            workers.start(lambda: q.put(("listed", [os.path.normpath(p) for p in expand_folders(dropped)], key)))
+            return
+        self._take_found([os.path.normpath(p) for p in expand_folders(list(paths))], key)
+
+    def _take_found(self, found: List[str], key: Optional[str]) -> None:
+        """Dropped files, folders opened (take_files): placed where the shared rules say."""
+        if self.running:
+            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
+            return
         route = choices.drop_route(found, self._mode, bool(key and key.startswith("s4_")))
         if route == "tovr":
             self._place_tovr(found)

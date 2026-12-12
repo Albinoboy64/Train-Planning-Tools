@@ -12,6 +12,7 @@ from rstools.naming import plural
 
 from . import check, tracker
 from .find import AssociationsError, find
+from .names import default_stem  # noqa: F401  (named here too, as before)
 
 Log = Callable[[str], None]
 Progress = Callable[[float, str], None]
@@ -27,11 +28,6 @@ class Result:
     dwells: List[Tuple[check.Entry, int]] = field(default_factory=list)
     cross_check: List[str] = field(default_factory=list)
     tracker_issues: List[str] = field(default_factory=list)
-
-
-def default_stem(xml: str) -> str:
-    stem = os.path.splitext(os.path.basename(xml))[0] if xml else "timetable"
-    return f"{stem} - Associations and RSIDs"
 
 
 def analyse(base: str, xml: str, vpt: str, log: Log = lambda _m: None, progress: Progress = lambda _f, _m: None):

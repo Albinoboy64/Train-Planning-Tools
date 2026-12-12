@@ -97,20 +97,28 @@ DROPPED_FOLDER_MAX = 200       # files taken from one dropped folder (its own fi
 
 def expand_folders(paths: Sequence[str]) -> List[str]:
     """The dropped files, with each dropped folder replaced by the files directly in it (sorted; hidden and
-    temporary Office '~$' files left out). Subfolders are not opened."""
+    temporary Office '~$' files left out). Subfolders are not opened. A folder is read in one listing, which says
+    which entries are files (on a network drive, looking at each file again cost a round trip to the server)."""
     out: List[str] = []
     for p in paths:
         if os.path.isdir(p):
             try:
-                names = sorted(os.listdir(p))
+                with os.scandir(p) as listing:
+                    entries = sorted((e for e in listing if not e.name.startswith((".", "~$"))), key=lambda e: e.name)
+                    files = [os.path.join(p, e.name) for e in entries if _is_file(e)]
             except OSError:
                 continue
-            files = [os.path.join(p, n) for n in names if not n.startswith((".", "~$"))
-                     and os.path.isfile(os.path.join(p, n))]
             out += files[:DROPPED_FOLDER_MAX]
         elif os.path.isfile(p):
             out.append(p)
     return out
+
+
+def _is_file(entry: "os.DirEntry[str]") -> bool:
+    try:
+        return entry.is_file()
+    except OSError:
+        return False
 
 
 def _mtime(path: str) -> float:
