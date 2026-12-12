@@ -223,3 +223,15 @@ def test_every_built_in_data_file_is_in_the_repository():
             if not name.endswith((".pyc",)) and rel not in tracked:
                 missing.append(rel)
     assert not missing, missing
+
+
+def test_a_rule_set_is_the_same_bytes_each_time_it_is_written(tmp_path):
+    """The gzip header held the temporary file's name and the time, so rebuilding the built-in rules from the same
+    PDFs never gave the same file (audit 4)."""
+    from rstools import rules
+    first, second = tmp_path / "a.json.gz", tmp_path / "b.json.gz"
+    rules._write_gz(str(first), {"a": [1, "é"]})
+    rules._write_gz(str(second), {"a": [1, "é"]})
+    assert first.read_bytes() == second.read_bytes() and b"tpt" not in first.read_bytes()[:40]
+    with gzip.open(first, "rt", encoding="utf-8") as fh:
+        assert json.load(fh) == {"a": [1, "é"]}

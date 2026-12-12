@@ -229,9 +229,13 @@ def _read_set(name: str, pdfs: Sequence[str], log) -> Tuple[dict, dict]:
 
 
 def _write_gz(path: str, data: dict):
-    """Written to a temporary file first, so a failed save (a full disk, a crash) leaves the old set as it was."""
+    """Written to a temporary file first, so a failed save (a full disk, a crash) leaves the old set as it was. The
+    gzip header holds no file name or time, so the same rules always give the same bytes."""
+    import io
     from rstools.fsutil import atomic_path
-    with atomic_path(path) as tmp, gzip.open(tmp, "xt", encoding="utf-8") as fh:
+    with (atomic_path(path) as tmp, open(tmp, "xb") as raw,
+          gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as packed,
+          io.TextIOWrapper(packed, encoding="utf-8") as fh):
         json.dump(data, fh, separators=(",", ":"))
 
 
