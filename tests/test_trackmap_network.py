@@ -991,3 +991,86 @@ def test_the_wcml_books_black_lines_are_lines_and_its_strip_frames_are_not():
     crossover = {"kind": "points", "pts": [(300.0, 169.0), (330.0, 199.0)]}
     frames, gone = _strip_frames([frame, line], ticks + [crossover])
     assert frames == [frame] and gone == {id(t) for t in ticks}
+
+
+def _counted_graphs(monkeypatch):
+    """running.TrackGraph counting what it makes (weakly held: how many are still kept), and the shared cache
+    emptied for the test."""
+    import weakref
+    from collections import OrderedDict
+
+    from rstools.trackmap import running
+    made: list = []
+
+    class Counted(running.TrackGraph):
+        def __init__(self, page):
+            super().__init__(page)
+            made.append(weakref.ref(self))
+    monkeypatch.setattr(running, "TrackGraph", Counted)
+    monkeypatch.setattr(running, "_GRAPHS", OrderedDict())
+    return made
+
+
+def test_a_pages_track_network_is_made_once_for_all_that_use_it(monkeypatch):
+    """Audit 4: the window, the units' platforms by direction, the marks for places off the maps, the signs and the
+    copies' quality each made the page's track network (three caches and two made afresh: up to four built and
+    three held). Now one shared cache makes it once and holds that one."""
+    import gc
+
+    from rstools.trackmap import copies, direction, route as route_mod, running, signs
+    from rstools.trackmap.offmap import mark
+    made = _counted_graphs(monkeypatch)
+    page = _two_line_page()
+    routes = {"2T58": [_stop_route([("ALPHA", "Alpha", 100, "2"), ("BETA", "Beta", 3600, "")])]}
+    monkeypatch.setattr(route_mod, "routes_for",
+                        lambda _xml, headcode, _day=None, near=None: routes.get(headcode[:4], []))
+    g = running.graph_of(page)                                       # the view (session.build_view, the window)
+    came = _stand("BETA", arrived="2T58")
+    assert direction.by_direction(page, "Sussex", "plan.xml", 0, [came], "Beta",
+                                  {"ALPHA": "Alpha", "BETA": "Beta"}) == 1 and came.plat == "2"
+    mark(page, "Sussex", "GAMMA", "Gamma", [("ALPHA", "Alpha"), ("BETA", "Beta")])
+    signs.signs_of(page)
+    copies.quality("Sussex", page)
+    assert running.graph_of(page) is g
+    gc.collect()
+    assert len(made) == 1 and sum(r() is not None for r in made) == 1     # built once, and only that one held
+
+
+def test_the_shared_track_networks_are_made_once_across_threads_and_kept_for_the_last_pages(monkeypatch):
+    """Threads wanting the same page wait for the one making it (made once); a thread wanting another page already
+    made is not held up meanwhile; only the last GRAPHS_KEPT pages used are kept."""
+    import threading
+    import time
+
+    from rstools.trackmap import running
+    made = _counted_graphs(monkeypatch)
+    slow, quick = _two_line_page(), _two_line_page()
+    quick_graph = running.graph_of(quick)
+    started, release = threading.Event(), threading.Event()
+    base = running.TrackGraph
+
+    class Slow(base):                                                    # type: ignore[misc, valid-type]
+        def __init__(self, page):
+            started.set()
+            release.wait(5)
+            super().__init__(page)
+    monkeypatch.setattr(running, "TrackGraph", Slow)
+    got: list = []
+    threads = [threading.Thread(target=lambda: got.append(running.graph_of(slow))) for _ in range(4)]
+    for t in threads:
+        t.start()
+    assert started.wait(5)
+    t0 = time.perf_counter()
+    assert running.graph_of(quick) is quick_graph                       # not held up by the one being made
+    assert time.perf_counter() - t0 < 1.0
+    release.set()
+    for t in threads:
+        t.join(5)
+    assert len(got) == 4 and all(x is got[0] for x in got) and len(made) == 2
+    monkeypatch.setattr(running, "TrackGraph", base)
+    pages = [_two_line_page() for _ in range(running.GRAPHS_KEPT + 3)]
+    for p in pages:
+        running.graph_of(p)
+        running.graph_of(quick)                                         # (used again each time: kept)
+    assert len(running._GRAPHS) == running.GRAPHS_KEPT
+    assert running.graph_of(quick) is quick_graph and id(pages[0]) not in running._GRAPHS

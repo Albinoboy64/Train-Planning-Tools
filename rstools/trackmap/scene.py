@@ -8,6 +8,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
+from rstools.clock import clock as plain_clock
+
 from .occupancy import Stand, present
 from .pdfmap import STABLING_TAIL, Label, MapPage, Point, Track, name_codes, norm_place, place_variants
 
@@ -1161,7 +1163,7 @@ def train_text(tr: TrainDraw, show: Dict[str, bool], clock=None, night: bool = F
     next day's working when berthed overnight), then its units ('377/4 BI19 + 377/4 BI20') or only its length
     ('8 cars'). `show`: headcodes, diagrams, types, times, length (the train's length only, not its units)."""
     def hhmm(x: int) -> str:
-        return clock(x) if clock else f"{x // 3600 % 24:02d}:{x % 3600 // 60:02d}"
+        return clock(x) if clock else plain_clock(x)
     first = tr.stands[0]
     lines: List[str] = []
     night = night or any(s.next_train or s.next_unit for s in tr.stands)

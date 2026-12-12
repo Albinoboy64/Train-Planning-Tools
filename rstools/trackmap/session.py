@@ -41,7 +41,7 @@ def read_places(xml: str, day: str, chosen: bool, vpt: str):
 
 def build_view(xml: str, place: str, day: str, night: bool, page: Optional[Tuple[str, int]] = None,
                extra: Optional[Dict[str, str]] = None, extra_keys: Sequence[Tuple[str, str]] = (),
-               only: bool = False, ghost_xml: str = "", graphs: Optional[Dict[Any, Any]] = None):
+               only: bool = False, ghost_xml: str = ""):
     """(view, the pages that show the place best (None when a page was asked for), the original plan's view of the
     same page for a comparison or None). The page given, else the page showing most of the place's platforms and
     roads. Raises TrackMapError when no kept page names the place."""
@@ -60,7 +60,7 @@ def build_view(xml: str, place: str, day: str, night: bool, page: Optional[Tuple
                                 "(drop it on this window).")
         target = (pages[0].map_name, pages[0].page.index)
     view = build(target[0], target[1], xml, place, d, night, extra if only else None, extra_keys)
-    graph_of(view.page, graphs if graphs is not None else {})     # the page's track network made here, off the window
+    graph_of(view.page)                     # the page's track network made here, off the window (and kept: graph_of)
     ghost = None
     if ghost_xml and os.path.isfile(ghost_xml):
         try:

@@ -275,9 +275,10 @@ def _volts(t: Dict[str, str]) -> int:
     return v
 
 
-def _covered(graph, lines: Sequence[Sequence[float]] = ()) -> Set[Tuple[int, int]]:
-    """The _FINE cells the shipped tracks (and any other lines given, each [e, n, ...]) pass through (walked every
-    half cell)."""
+def track_cells(graph, cell: float = _FINE, step: float = _FINE / 2,
+                lines: Sequence[Sequence[float]] = ()) -> Set[Tuple[int, int]]:
+    """The cells (of `cell` metres) the tracks of the graph (and any other lines given, each [e, n, ...]) pass
+    through, each line walked every `step` metres."""
     nodes = graph.get("nodes", [])
     cells: Set[Tuple[int, int]] = set()
     walks = [[nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid) - 1, 2)] + [nodes[b]]
@@ -285,22 +286,25 @@ def _covered(graph, lines: Sequence[Sequence[float]] = ()) -> Set[Tuple[int, int
     walks += [[flat[i:i + 2] for i in range(0, len(flat) - 1, 2)] for flat in lines]
     for pts in walks:
         for (e1, n1), (e2, n2) in zip(pts, pts[1:]):
-            steps = max(1, int(math.hypot(e2 - e1, n2 - n1) / (_FINE / 2)))
+            steps = max(1, int(math.hypot(e2 - e1, n2 - n1) // step))
             for i in range(steps + 1):
                 f = i / steps
-                cells.add((int((e1 + (e2 - e1) * f) // _FINE), int((n1 + (n2 - n1) * f) // _FINE)))
+                cells.add((int((e1 + (e2 - e1) * f) // cell), int((n1 + (n2 - n1) * f) // cell)))
     return cells
 
 
-def near_tracks(graph, metres: float, lines: Sequence[Sequence[float]] = ()) -> Callable[[float, float], bool]:
-    """Whether a place is within about `metres` (to the next _FINE cell) of a track of the graph or of a line given
-    ([e, n, ...])."""
-    cells = _covered(graph, lines)
-    reach = int(math.ceil(metres / _FINE))
+def near_tracks(graph, metres: float, lines: Sequence[Sequence[float]] = (), cell: float = _FINE,
+                step: float = _FINE / 2) -> Callable[[float, float], bool]:
+    """Whether a place is within about `metres` (to the next cell) of a track of the graph or of a line given
+    ([e, n, ...]); the tracks are kept by cells of `cell` metres, walked every `step` metres (track_cells). One
+    check for every user: this layer and the points and mileposts (4 m cells, every 2 m), the timing points
+    (places: 250 m, every 100 m) and the details drawn (model: 25 m, every 10 m)."""
+    cells = track_cells(graph, cell, step, lines)
+    reach = int(math.ceil(metres / cell))
     around = [(di, dj) for di in range(-reach, reach + 1) for dj in range(-reach, reach + 1)]
 
     def near(e: float, n: float) -> bool:
-        i, j = int(e // _FINE), int(n // _FINE)
+        i, j = int(e // cell), int(n // cell)
         return any((i + di, j + dj) in cells for di, dj in around)
     return near
 

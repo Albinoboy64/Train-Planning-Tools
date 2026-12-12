@@ -932,7 +932,7 @@ def test_a_geopackage_in_a_folder_with_a_hash_is_opened_read_only(tmp_path):
     """'file:{path}' cut the name at a '#', so SQLite made an empty file and said it had no tables (audit 4)."""
     import sqlite3
 
-    from rstools.network.tracks import open_gpkg
+    from rstools.network.gpkg import open_gpkg
     folder = tmp_path / "maps #2"
     folder.mkdir()
     made = sqlite3.connect(folder / "model.gpkg")
@@ -952,6 +952,86 @@ def test_a_geopackage_in_a_folder_with_a_hash_is_opened_read_only(tmp_path):
     assert sorted(p.name for p in folder.iterdir()) == ["model.gpkg"]   # nothing made beside it
 
 
+def _wkb(kind: int, body: bytes, order: int = 1) -> bytes:
+    import struct
+    return struct.pack("<B", order) + struct.pack("<I" if order else ">I", kind) + body
+
+
+def test_one_geopackage_reader_gives_each_builder_the_shapes_it_read_before():
+    """Audit 4: tracks, mileage, infra and basemap each decoded GeoPackage geometries their own way; one reader
+    (rstools.network.gpkg) now gives each the same: points, lines and areas, multi-part geometries and collections
+    as their parts, Z and M left out, any envelope and either byte order; a line reader for lines only and a point
+    reader for points only."""
+    import struct
+
+    from rstools.network import gpkg
+    line = _ring([(1.0, 2.0), (3.0, 4.0)])
+    assert gpkg.shapes(_gp(2, line)) == [("line", [[(1.0, 2.0), (3.0, 4.0)]])]
+    z = struct.pack("<I", 2) + struct.pack("<ddd", 1, 2, 9) + struct.pack("<ddd", 3, 4, 9)        # LineString Z
+    zm = struct.pack("<I", 1) + struct.pack("<dddd", 5, 6, 9, 9)                                   # ... ZM
+    multi = _gp(1005, struct.pack("<I", 2) + _wkb(1002, z) + _wkb(1002, z))
+    assert gpkg.lines(multi) == [[(1.0, 2.0), (3.0, 4.0)]] * 2
+    assert gpkg.lines(_gp(3002, zm)) == [[(5.0, 6.0)]]
+    big = struct.pack(">I", 1) + struct.pack(">dd", 7, 8)                                         # big-endian
+    enveloped = b"GP\x00" + bytes([2 << 1 | 1]) + struct.pack("<i", 27700) + bytes(48) + _wkb(2, big, 0)
+    assert gpkg.lines(enveloped) == [[(7.0, 8.0)]]
+    square = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 0.0)]
+    hole = [(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 1.0)]
+    area = _gp(6, struct.pack("<I", 1) + _wkb(3, struct.pack("<I", 2) + _ring(square) + _ring(hole)))
+    assert gpkg.shapes(area) == [("area", [square, hole])] and gpkg.lines(area) == [] and gpkg.point(area) is None
+    mixed = _gp(7, struct.pack("<I", 2) + _wkb(1, struct.pack("<dd", 9, 9)) + _wkb(2, line))
+    assert [k for k, _r in gpkg.shapes(mixed)] == ["point", "line"] and gpkg.lines(mixed) == []
+    assert gpkg.point(_gp(1, struct.pack("<dd", 5, 6))) == (5.0, 6.0) and gpkg.point(_gp(2, line)) is None
+    assert gpkg.point(_gp(1001, struct.pack("<ddd", 5, 6, 7))) == (5.0, 6.0)
+    for nothing in (None, b"", b"not a geometry", _gp(4, struct.pack("<I", 0))):     # (a multipoint is not read)
+        assert gpkg.shapes(nothing) == [] and gpkg.point(nothing) is None and gpkg.lines(nothing) == []
+
+
+@pytest.mark.parametrize("blob", [
+    b"GP\x00\x01", _gp(2, b"\x05\x00\x00\x00" + bytes(16)), _gp(2, b"\xff\xff\xff\x7f"), _gp(1, bytes(8)),
+    _gp(5, b"\xff\xff\xff\x7f"), _gp(3, b"\x01\x00\x00\x00\x09\x00\x00\x00"), b"GP\x00\x01" + bytes(4) + b"\x01",
+    _gp(7, b"\x01\x00\x00\x00" + (b"\x01\x07\x00\x00\x00\x01\x00\x00\x00" * 40)),
+])
+def test_a_damaged_geopackage_geometry_is_refused_before_it_is_unpacked(blob):
+    """A header or count running past the geometry's end (a count of two thousand million points is refused, not
+    made room for) and collections nested too deep raise ValueError, not a struct error or a hang."""
+    from rstools.network import gpkg
+    with pytest.raises(ValueError):
+        gpkg.shapes(blob)
+
+
+def test_the_geopackage_builders_close_the_file_when_a_geometry_is_damaged(tmp_path, monkeypatch):
+    """tracks.read_links and basemap.from_gpkg closed their GeoPackage only when every row read well (audit 4): a
+    damaged geometry now leaves it closed, so the file can be removed. A good one still reads, Z dropped."""
+    import os
+    import sqlite3
+    import struct
+
+    from rstools.network import basemap, grid, tracks
+    monkeypatch.setattr(grid, "utm30_to_bng", lambda e, n: (e, n))
+    path = tmp_path / "model.gpkg"
+    db = sqlite3.connect(str(path))
+    db.execute("CREATE TABLE NetworkLinks (fid INTEGER, ASSETID TEXT, geom BLOB)")
+    z = struct.pack("<I", 2) + struct.pack("<ddd", 500000, 100000, 9) + struct.pack("<ddd", 500100, 100000, 9)
+    db.execute("INSERT INTO NetworkLinks VALUES (1, 'A', ?)", (_gp(1005, struct.pack("<I", 1) + _wkb(1002, z)),))
+    db.commit()
+    db.close()
+    assert tracks.read_links(str(path)) == [[(500000.0, 100000.0), (500100.0, 100000.0)]]
+    db = sqlite3.connect(str(path))
+    db.execute("INSERT INTO NetworkLinks VALUES (2, 'B', ?)", (_gp(2, b"\xff\xff\xff\x7f"),))
+    for table in ("land", "urban_areas", "surfacewater", "national_parks", "waterlines", "roads_national"):
+        db.execute(f'CREATE TABLE "{table}" (id INTEGER, geom BLOB, type TEXT)')
+    db.execute('CREATE TABLE "names" (id INTEGER, geom BLOB, type TEXT, name1 TEXT)')
+    db.execute("INSERT INTO land VALUES (1, ?, NULL)", (_gp(3, b"\xff\xff\xff\x7f"),))
+    db.commit()
+    db.close()
+    with pytest.raises(ValueError):
+        tracks.read_links(str(path))
+    with pytest.raises(ValueError):
+        basemap.from_gpkg(str(path))
+    os.remove(path)                                      # (Windows refuses while a connection holds it open)
+
+
 @pytest.mark.parametrize("data", [{"places": [1]}, {"places": {"X": 5}}, {"chains": 5}, {"chains": [5]}, [1, 2]])
 def test_shipped_data_of_the_wrong_shape_reads_as_empty(tmp_path, data):
     """Valid JSON that is not the list's shape is no list, as an unreadable file is, not an error (audit 4)."""
@@ -962,3 +1042,34 @@ def test_shipped_data_of_the_wrong_shape_reads_as_empty(tmp_path, data):
     assert places.load(path) == {}
     got = tps.load_model(path)
     assert got.chains == [] or all(c is not None for c in got.chains)
+
+
+def test_the_three_near_a_track_checks_keep_their_cell_sizes_and_reach(tmp_path):
+    """Audit 4: the timing points (BPLAN), the details drawn and OpenStreetMap's layer each kept their own copy of
+    the cells a track passes through; now one (osm.near_tracks), with each one's cell size, walk step and reach as
+    before: 250 m cells two either side, 25 m cells two either side, 4 m cells as far as asked."""
+    from rstools.network import osm, places
+    graph = {"nodes": [[500000, 100000], [510000, 100000]], "edges": [[0, 1, [505000, 100000]]]}
+    near = osm.near_tracks(graph, 30.0)
+    assert near(500500, 100035.99) and not near(500500, 100036) and near(500500, 99968) and not near(500500, 99967.9)
+    assert near(499968, 100000) and not near(499967.9, 100000)
+    rails = [[600000, 100000, 600100, 100000]]
+    assert osm.near_tracks(graph, 30.0, rails)(600050, 100030) and not near(600050, 100030)
+
+    def loc(tip, e, n):
+        return f"LOC\tA\t{tip}\t{tip.title()}\t01-01-1995 00:00:00\t\t{e}\t{n}\tT\t1\t\tN\t "
+    geo = tmp_path / "Geography_test.txt"
+    geo.write_text("\n".join([loc("IN1", 503000, 100749), loc("OUT1", 503000, 100750), loc("IN2", 503000, 99500),
+                              loc("OUT2", 503000, 99499), loc("IN3", 499500, 100000), loc("OUT3", 499499, 100000)]),
+                   encoding="latin-1")
+    assert sorted(places.from_geography(str(geo), graph, {}, {})) == ["IN1", "IN2", "IN3"]
+
+    net = model.build(_routes(), STATIONS)
+    x, y = model.all_tracks(net, graph)[0][1]
+    infra = {"points": [], "ends": [], "posts": [[505100, 100074, "IN1", 1.0], [505100, 100075, "OUT1", 1.0],
+                                                 [505100, 99950, "IN2", 1.0], [505100, 99949, "OUT2", 1.0]]}
+    none = {"signals": [], "crossings": [], "platforms": [], "tunnels": [], "bridges": []}
+    model._DETAIL.clear()
+    kept = model.detail_in(net, (x - 100, y - 100, x + 100, y + 100), model.POSTS_FROM, infra, none, graph)
+    assert sorted(p[1] for p in kept.posts) == ["IN1", "IN2"]
+    model._DETAIL.clear()

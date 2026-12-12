@@ -11,9 +11,10 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Set, Tuple, cast
 
+from rstools.clock import DAY_SECONDS as DAY
+from rstools.clock import clock_half as clock   # ('05:34½': a train's own times; Live View's route pane imports it)
 from rstools.days import DAY_LABELS, days_of_mask
 
-DAY = 86400
 _HEADCODE = re.compile(r"(?<![0-9A-Z])(\d[A-Z]\d{2})(?![0-9])")
 _JUNCTION = re.compile(r"\b(?:jn|jcn|jct|junc|junction)\b\.?", re.I)
 
@@ -191,11 +192,6 @@ class Plan:
     trains: Dict[str, List[Route]]      # headcode -> its versions (units not yet filled)
     # trainKey -> (days, units, fleets, the unit diagram that worked it: its fleet is its own)
     workings: Dict[str, List[Tuple[Set[int], List[str], List[str], str]]]
-
-
-def clock(t: int) -> str:
-    t = int(t) % DAY
-    return f"{t // 3600:02d}:{t % 3600 // 60:02d}" + ("½" if t % 60 >= 30 else "")
 
 
 def _mins(secs: int) -> str:

@@ -13,7 +13,8 @@ midnight (a half minute as 30 s) or HHMM text, and None for what is not a time:
   cell_hhmm   a timetable or train list cell (text with footnotes, a number, an Excel time) as HHMM['½']
   cwn_text    a CWN or platform workings time cell as the CWN writes it, 'HH.MM' / 'HH+MM' (text not a time as is)
   cwn_minutes a CWN time's text ('05.34', '05+34', '5/34', '05:34') as minutes after midnight (00 to 29 h)
-  typed_secs  a time the user typed, '07:00', '7.00', '0700' (00:00 to 24:00)"""
+  typed_secs  a time the user typed, '07:00', '7.00', '0700' (00:00 to 24:00)
+  report_secs Attune's changes report '05:43', '23+33:00', '22:01:30' (00 to 99 h)"""
 from __future__ import annotations
 
 import datetime as _dt
@@ -195,11 +196,10 @@ def unroll(values: List[Optional[int]], public: Optional[Callable[[int], bool]] 
             continue
         v += base
         shown = public is not None and public(i)
-        if last is not None and v < last - 6 * 3600:
-            days = -(-(last - 6 * 3600 - v) // DAY_SECONDS)   # the fewest whole days that bring it level (audit 2:
-            v += days * DAY_SECONDS                          # counted, not added a day at a time, so a damaged time
-            if not shown:                                    # of 40 digits cannot hang the reader)
-                base += days * DAY_SECONDS
+        moved = roll_on(v, last)
+        if not shown:
+            base += moved - v
+        v = moved
         out.append(v)
         if not shown:
             last = v
@@ -210,3 +210,32 @@ def unroll_calls(values: List[Optional[int]]) -> List[Optional[int]]:
     """unroll for times in fours, each call's or leg's working time, public time, working time, public time (arr,
     arr_pub, dep, dep_pub, or dep, dep_pub, arr, arr_pub): only the working times move the day (IMP-04)."""
     return unroll(values, lambda i: i % 2 == 1)
+
+
+def clock_half(sec: Optional[float], sep: str = ":") -> str:
+    """Seconds after midnight as clock() writes them, with HALF after a half minute or more ('05:34½'; a fraction of
+    a second dropped first); '' for a missing time. The track map's train details (route.clock)."""
+    if sec is None:
+        return ""
+    whole = int(sec)
+    return clock(whole, sep) + (HALF if whole % 60 >= 30 else "")
+
+
+def roll_on(sec: int, last: Optional[int]) -> int:
+    """`sec` moved on whole days until it is no more than six hours before `last`, the time before it (as it is when
+    `last` is None): the rule unroll continues times past midnight by, and a TRENT print's times one by one."""
+    if last is None or sec >= last - 6 * 3600:
+        return sec
+    # the fewest whole days that bring it level (audit 2: counted, not added a day at a time, so a damaged time of
+    # 40 digits cannot hang the reader)
+    return sec + -(-(last - 6 * 3600 - sec) // DAY_SECONDS) * DAY_SECONDS
+
+
+_REPORT_TIME = re.compile(r"(\d\d)[:+](\d\d)(?::(\d\d))?")
+
+
+def report_secs(text: str) -> Optional[int]:
+    """A time in Attune's changes report, '05:43', '23+33:00' (a working time), '22:01:30', as seconds after midnight
+    (anything after the time is ignored); None if the text does not start with one."""
+    m = _REPORT_TIME.match(text or "")
+    return None if m is None else secs_of(int(m.group(1)), int(m.group(2))) + int(m.group(3) or 0)

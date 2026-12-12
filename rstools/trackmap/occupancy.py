@@ -9,7 +9,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-DAY = 86400
+from rstools.clock import DAY_SECONDS as DAY
+
 END = 30 * 3600                     # the day shown runs to 06:00 the next morning (units stabled overnight)
 
 

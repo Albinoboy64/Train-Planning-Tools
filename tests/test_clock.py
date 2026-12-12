@@ -36,12 +36,14 @@ def test_the_old_names_read_through_the_clock():
 
 def test_one_rule_for_times_past_midnight():
     """IMP-04: every reader of train times continues them past midnight with rstools.clock.unroll: no module keeps
-    its own copy of the rule (a time more than six hours before the last is the next day's)."""
+    its own copy of the rule (a time more than six hours before the last is the next day's), in seconds or, as the
+    TRENT reader had until audit 4, in minutes."""
     import re
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     own = [str(p.relative_to(root)) for pkg in ("rstools", "cwn_compare") for p in (root / pkg).rglob("*.py")
-           if p.name != "clock.py" and re.search(r"<\s*last\s*-\s*6\s*\*\s*3600", p.read_text(encoding="utf-8"))]
+           if p.name != "clock.py"
+           and re.search(r"<\s*last\s*-\s*6\s*\*\s*(3600|60)\b", p.read_text(encoding="utf-8"))]
     assert own == []
 
 

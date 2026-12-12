@@ -133,8 +133,8 @@ def mileage_along(run: Sequence[float], start: float, end: float,
 def from_gpkg(path: str) -> List[Line]:
     """Each ELR's reference line across tracks.BOX (its newest version) with the mileage at every point."""
     from rstools.network.grid import utm30_to_bng
-    from rstools.network.infra import _point
-    from rstools.network.tracks import BOX, _clip, _simplify, _wkb_lines, open_gpkg
+    from rstools.network.gpkg import lines, open_gpkg, point
+    from rstools.network.tracks import BOX, _clip, _simplify
     db = open_gpkg(path)
     newest: Dict[str, Tuple[float, float, float, bytes]] = {}
     posts: Dict[str, List[Tuple[float, float, float]]] = {}
@@ -147,7 +147,7 @@ def from_gpkg(path: str) -> List[Line]:
                 newest[elr] = (version or 0, a, b, blob)
         for elr, system, value, blob in db.execute("SELECT ELR, M_SYSTEM, WAYMARK_VA, geom FROM Waymarks "
                                                    "ORDER BY fid"):
-            xy = _point(blob) if blob is not None else None
+            xy = point(blob)
             if xy is None or not elr or value is None:
                 continue
             miles = post_miles(float(value), system)
@@ -160,7 +160,7 @@ def from_gpkg(path: str) -> List[Line]:
     for elr, (_v, a, b, blob) in sorted(newest.items()):
         start, end = miles_of(a), miles_of(b)
         assert start is not None and end is not None
-        for raw in _wkb_lines(blob):
+        for raw in lines(blob):
             full = [utm30_to_bng(e, n) for e, n in raw]
             run = [0.0]
             for p, q in zip(full, full[1:]):

@@ -34,21 +34,7 @@ class Place(NamedTuple):
 
 NEAR_TRACK = 500.0                  # metres: a timing point further than this from every shipped track is left out
 #                                     (BPLAN puts about one in six somewhere else: Amington Jn in the Highlands)
-_CELL = 250.0
-
-
-def _track_cells(graph) -> set:
-    import math
-    nodes = graph.get("nodes", [])
-    cells = set()
-    for a, b, mid in graph.get("edges", []):
-        pts = [nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid) - 1, 2)] + [nodes[b]]
-        for (e1, n1), (e2, n2) in zip(pts, pts[1:]):
-            steps = max(1, int(math.hypot(e2 - e1, n2 - n1) // 100))
-            for i in range(steps + 1):
-                f = i / steps
-                cells.add((int((e1 + (e2 - e1) * f) // _CELL), int((n1 + (n2 - n1) * f) // _CELL)))
-    return cells
+_CELL = 250.0                       # metres: the tracks' places are kept by cells of this size (walked every 100 m)
 
 
 STATION_OFF = 500.0                 # metres: a station's BPLAN place this far from NaPTAN's is NaPTAN's instead
@@ -108,8 +94,8 @@ def from_geography(path: str, graph=None, known: Optional[Dict[str, Tuple[float,
     if known is None:
         from rstools.network import stations
         known = {tip: (st[1], st[2]) for tip, st in stations.load().items()}
-    cells = _track_cells(graph) if graph and graph.get("edges") else None
-    reach = int(NEAR_TRACK // _CELL)
+    from rstools.network.osm import near_tracks
+    near = near_tracks(graph, NEAR_TRACK, cell=_CELL, step=100.0) if graph and graph.get("edges") else None
     rows: Dict[str, Tuple[str, str]] = {}
     at: Dict[str, Tuple[float, float]] = {}
     links: Dict[str, List[Tuple[str, int]]] = {}
@@ -158,11 +144,8 @@ def from_geography(path: str, graph=None, known: Optional[Dict[str, Tuple[float,
                 at[tip] = (round(there[0]), round(there[1]))
     out: Dict[str, Place] = {}
     for tip, (east, north) in at.items():
-        if cells is not None:
-            i, j = int(east // _CELL), int(north // _CELL)
-            if not any((i + di, j + dj) in cells for di in range(-reach, reach + 1)
-                       for dj in range(-reach, reach + 1)):
-                continue
+        if near is not None and not near(east, north):
+            continue
         name, stanox = rows[tip]
         out[tip] = Place(name, east, north, stanox)
     return dict(sorted(out.items()))

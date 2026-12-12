@@ -1121,6 +1121,7 @@ def test_track_network_skips_bad_points_and_keeps_its_page():
     searched to the end (IMP-34)."""
     import time
     from rstools.trackmap.pdfmap import MapPage, Track
+    from rstools.trackmap import running
     from rstools.trackmap.running import TrackGraph, graph_of
     page = MapPage(0, 800.0, 600.0, tracks=[Track("running", [(0.0, 100.0), (float("inf"), 100.0), (400.0, 100.0)]),
                                             Track("running", [(0.0, 200.0), (float("nan"), float("nan"))]),
@@ -1130,8 +1131,10 @@ def test_track_network_skips_bad_points_and_keeps_its_page():
     assert time.perf_counter() - start < 0.5
     assert all(-60 <= x <= 860 and -60 <= y <= 660 for x, y in g.nodes)
     other = MapPage(0, 800.0, 600.0, tracks=[Track("running", [(0.0, 300.0), (400.0, 300.0)])])
-    cache = {id(other): (page, g)}                                            # another page that had the same id
-    assert graph_of(other, cache) is not g and graph_of(other, cache) is graph_of(other, cache)
+    stale = running._Made()
+    stale.graph = g
+    running._GRAPHS[id(other)] = (page, stale)                                # another page that had the same id
+    assert graph_of(other) is not g and graph_of(other) is graph_of(other)
     loop = MapPage(0, 800.0, 600.0, tracks=[Track("running", [(0.0, 0.0), (0.0, 450.0), (50.0, 500.0), (450.0, 500.0),
                                                               (500.0, 450.0), (500.0, 50.0), (450.0, 0.0),
                                                               (10.0, 0.0)])])   # (a loop: its corners drawn cut,
@@ -1532,3 +1535,34 @@ def test_tpr_lengths_are_read_again_when_their_file_changes():
     assert list(lengths.stored()) == ["brighton"]
     write(["brighton", "hove"])                                      # (another copy of the app adds a TPR)
     assert sorted(lengths.stored()) == ["brighton", "hove"]
+
+
+def test_the_track_maps_times_are_written_as_before():
+    """Audit 4: the track map's own time formatters moved onto rstools.clock; each writes exactly what it did
+    (pinned before the move): past midnight as the next day's clock, a half minute dropped or shown as '½'."""
+    from rstools.trackmap.engine import clock, clock_day
+    from rstools.trackmap.occupancy import Stand
+    from rstools.trackmap.route import clock as route_clock
+    from rstools.trackmap.scene import TrainDraw, train_text
+    cases = {0: "00:00", 5 * 3600 + 34 * 60: "05:34", 5 * 3600 + 34 * 60 + 29: "05:34",
+             5 * 3600 + 34 * 60 + 30: "05:34", 5 * 3600 + 34 * 60 + 59: "05:34", 86399: "23:59", 86400: "00:00",
+             86400 + 70 * 60: "01:10", 30 * 3600: "06:00", 2 * 86400 + 61: "00:01", -60: "23:59", -1: "23:59"}
+    assert {t: clock(t) for t in cases} == cases
+    assert {t: clock_day(t) for t in (86399, 86400, 86400 + 70 * 60 + 30)} == {
+        86399: "23:59", 86400: "00:00 +1", 86400 + 70 * 60 + 30: "01:10 +1"}
+    halves = {0: "00:00", 29: "00:00", 30: "00:00½", 5 * 3600 + 34 * 60 + 30: "05:34½",
+              5 * 3600 + 34 * 60 + 59: "05:34½", 5 * 3600 + 34 * 60 + 29: "05:34", 86400 + 30: "00:00½",
+              86400 + 70 * 60 + 45: "01:10½", -30: "23:59½", -31: "23:59", -90: "23:58½", 3600.7: "01:00",
+              3630.9: "01:00½",
+              -0.5: "00:00"}
+    assert {t: route_clock(t) for t in halves} == halves
+    from rstools.clock import clock_half
+    assert clock_half(None) == "" and clock_half(90, ".") == "00.01½"
+    stand = Stand("BI1", "377/4", "TV", "1", 23 * 3600 + 59 * 60 + 30, 86400 + 5 * 60 + 45, "2A01", "2A02", ("BI1",),
+                  0)
+    tr = TrainDraw(("TV", "1"), [stand], (0, 0), (1, 0), 80.0, 4)
+    assert train_text(tr, {"times": True}) == ["2A01 > 2A02  23:59-00:05", "377/4 BI1"]
+    night = Stand("BI1", "377/4", "TV", "1", 0, 3600, "5A01", "", ("BI1",), 0, next_train="2B05", next_unit="BI7",
+                  next_time=86400 + 4 * 60 + 45)
+    assert train_text(TrainDraw(("TV", "1"), [night], (0, 0), (1, 0), 80.0, 4), {}, night=True)[0] == \
+        "5A01 > 2B05 00:04"

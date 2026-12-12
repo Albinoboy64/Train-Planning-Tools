@@ -48,14 +48,14 @@ _CACHE: Dict[int, Tuple[object, List[Sign]]] = {}
 
 def signs_of(page, graph=None) -> List[Sign]:
     """The page's signals, points and crossings (kept per page while it is unchanged). `graph`: its
-    running.TrackGraph, made when not given. A points number counts only beside a crossover's stroke, a signal's or
-    a crossing's beside any track."""
+    running.TrackGraph, the shared one (running.graph_of) when not given. A points number counts only beside a
+    crossover's stroke, a signal's or a crossing's beside any track."""
     got = _CACHE.get(id(page))
     if got is not None and got[0] is page:
         return got[1]
     if graph is None:
-        from .running import TrackGraph
-        graph = TrackGraph(page)
+        from .running import graph_of
+        graph = graph_of(page)
     points = [t.pts for t in page.tracks if t.kind == "points"]
     out: List[Sign] = []
     for lb in page.labels:

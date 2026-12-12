@@ -10,6 +10,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
+from rstools.clock import DAY_SECONDS, clock    # (clock: '05:34', past midnight as the next day's; also imported
+#                                                  from here by the window, Live View and the timetable tools)
 from rstools.days import DAY_NAMES
 
 from .direction import by_direction, chosen_by_direction
@@ -565,16 +567,10 @@ def best_pages(map_name: str, place: str, xml_path: str, day: int, night: bool =
                         near=neighbours(xml, locs) if xml is not None else None)
 
 
-def clock(t: int) -> str:
-    """'05:34' (times past midnight shown as the next day's: '01:10')."""
-    t %= 86400
-    return f"{t // 3600:02d}:{t % 3600 // 60:02d}"
-
-
 def clock_day(t: int) -> str:
     """The time the map or route is at: '05:34', and '01:10 +1' once it has run on past midnight (IMP-17), so the
     small hours of the next day are not taken for those of the day shown."""
-    return clock(t) + (" +1" if t >= 86400 else "")
+    return clock(t) + (" +1" if t >= DAY_SECONDS else "")
 
 
 def describe(s: Stand, names: Optional[Dict[str, str]] = None) -> str:

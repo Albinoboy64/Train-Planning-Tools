@@ -115,7 +115,6 @@ class MapPage(QWidget):
         self._brands: Tuple[Any, Dict[str, int]] = (None, {})   # (the plan's routes, and their GTR brands counted)
         self._choices: List[Any] = []
         self._pages: List[Tuple[Tuple[str, int], str]] = []
-        self._graphs: Dict[Any, Any] = {}
         self._ops: Dict[tuple, Optional[str]] = {}
         self._run_places: Any = None
         self._run_seen: Dict[int, Any] = {}
@@ -869,7 +868,6 @@ class MapPage(QWidget):
         opts.trackmap_xml, opts.trackmap_place = plan_xml, place
         cmp = self.compare
         ghost_xml = cmp.xml_a if cmp is not None and cmp.a is not None and cmp.xml_a != xml else ""
-        graphs = self._graphs
 
         def work() -> None:
             from rstools.trackmap.pdfmap import TrackMapError
@@ -877,7 +875,7 @@ class MapPage(QWidget):
             try:
                 if req != self._req:
                     return
-                view, pages, ghost = build_view(xml, place, day, night, page, names, keys, only, ghost_xml, graphs)
+                view, pages, ghost = build_view(xml, place, day, night, page, names, keys, only, ghost_xml)
                 self.q.put(("view", (req, view, pages, ghost), ""))
             except TrackMapError as exc:
                 self.q.put(("view", (req, None, None, None), str(exc)))
@@ -1202,7 +1200,7 @@ class MapPage(QWidget):
             mark = {"signal": rgb(style.SIGNAL_MARK), "points": rgb(style.POINTS_MARK),
                     "crossing": rgb(style.CROSSING_MARK)}
             px = style.map_font_px(4.5, k)
-            for s in signs_of(view.page, graph_of(view.page, self._graphs)):
+            for s in signs_of(view.page, graph_of(view.page)):
                 x, y = self._xy(s.on)
                 if not (-EDGE <= x <= cw0 + EDGE and -EDGE <= y <= ch0 + EDGE):
                     continue
@@ -1505,7 +1503,7 @@ class MapPage(QWidget):
         elif (sign := self._sign_under(x, y)) is not None:
             from rstools.trackmap.running import graph_of
             from rstools.trackmap.signs import card as sign_card
-            line = graph_of(self.view.page, self._graphs).line_at(sign.on) if self.view is not None else ("", "")
+            line = graph_of(self.view.page).line_at(sign.on) if self.view is not None else ("", "")
             self.card.show_at(("sign", sign), sign_card(sign, line), x, y, self.colours())
         else:
             self.card.hide_card()
@@ -1517,7 +1515,7 @@ class MapPage(QWidget):
             return None
         from rstools.trackmap.running import graph_of
         from rstools.trackmap.signs import sign_near, signs_of
-        return sign_near(signs_of(v.page, graph_of(v.page, self._graphs)), self.map.to_page(x, y),
+        return sign_near(signs_of(v.page, graph_of(v.page)), self.map.to_page(x, y),
                          6.0 / self.map.scale_)
 
     def card_rows(self, i: int) -> List[Tuple[str, str]]:
@@ -3535,7 +3533,7 @@ class MapPage(QWidget):
         if v is None:
             return None
         if self._run_places is None or self._run_places[0] is not v:
-            self._run_places = (v, Places(v.page, graph_of(v.page, self._graphs), v.roads, {}, book_of(v.map_name)))
+            self._run_places = (v, Places(v.page, graph_of(v.page), v.roads, {}, book_of(v.map_name)))
             self._run_seen, self._ends = {}, {}
         return self._run_places[1]
 

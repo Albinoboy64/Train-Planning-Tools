@@ -16,7 +16,6 @@ import gzip
 import json
 import math
 import os
-import struct
 import sys
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -30,26 +29,14 @@ POST_NEAR = 40.0                    # metres: a milepost further than about this
 _CACHE: Dict[str, dict] = {}
 
 
-def _point(blob: bytes) -> Optional[Tuple[float, float]]:
-    """A GeoPackage point's x and y (any Z or M dropped), or None."""
-    if not blob or blob[:2] != b"GP":
-        return None
-    flags = blob[3]
-    kind = (flags >> 1) & 7
-    at = 8 + ((0, 32, 48, 48, 64)[kind] if kind < 5 else 0)
-    order = "<" if blob[at] == 1 else ">"
-    if struct.unpack_from(order + "I", blob, at + 1)[0] % 1000 != 1:
-        return None
-    return struct.unpack_from(order + "dd", blob, at + 5)
-
-
 def from_gpkg(path: str, graph: Optional[dict] = None) -> dict:
     """{"points": [[e, n, links], ...] (3: a set of points, 4: a diamond or crossover), "ends": [[e, n], ...],
     "posts": [[e, n, ELR, miles], ...]} inside BOX, rounded to the metre (miles to the yard). Given the tracks'
     graph, a milepost more than about POST_NEAR metres from every track (a closed line's) is left out."""
     from rstools.network.grid import utm30_to_bng
     from rstools.network.mileage import post_miles
-    from rstools.network.tracks import BOX, open_gpkg
+    from rstools.network.gpkg import open_gpkg, point
+    from rstools.network.tracks import BOX
 
     def inside(p: Tuple[float, float]) -> bool:
         return BOX[0] <= p[0] <= BOX[2] and BOX[1] <= p[1] <= BOX[3]
@@ -59,7 +46,7 @@ def from_gpkg(path: str, graph: Optional[dict] = None) -> dict:
     posts: List[list] = []
     try:
         for links, blob in db.execute("SELECT CONNECTED_, geom FROM VectorNodes"):
-            xy = _point(blob)
+            xy = point(blob)
             if xy is None or links not in (1, 3, 4):
                 continue
             e, n = utm30_to_bng(*xy)
@@ -67,7 +54,7 @@ def from_gpkg(path: str, graph: Optional[dict] = None) -> dict:
                 continue
             (ends.append([round(e), round(n)]) if links == 1 else points.append([round(e), round(n), int(links)]))
         for elr, system, value, blob in db.execute("SELECT ELR, M_SYSTEM, WAYMARK_VA, geom FROM Waymarks"):
-            xy = _point(blob)
+            xy = point(blob)
             if xy is None or not elr or value is None:
                 continue
             e, n = utm30_to_bng(*xy)

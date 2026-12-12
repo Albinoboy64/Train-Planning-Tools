@@ -898,27 +898,7 @@ def all_tracks(net: Network, graph=None, osm_data=None) -> List[List[Point]]:
 
 NEAR_TRACK = 50.0                   # metres: a detail further than this from every track is not the railway's (a tram
 #                                     or Underground stop, a closed line's milepost) and is left out
-_TRACK_CELL = 25.0                  # metres: the tracks' places are kept by cells of this size
-
-
-def track_cells(graph) -> set:
-    """The cells (of _TRACK_CELL metres) every track of the graph passes through, its lines walked every 10 m."""
-    nodes = graph.get("nodes", [])
-    cells = set()
-    for a, b, mid in graph.get("edges", []):
-        pts = [nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid) - 1, 2)] + [nodes[b]]
-        for (e1, n1), (e2, n2) in zip(pts, pts[1:]):
-            steps = max(1, int(math.hypot(e2 - e1, n2 - n1) // 10.0))
-            for i in range(steps + 1):
-                f = i / steps
-                cells.add((int((e1 + (e2 - e1) * f) // _TRACK_CELL), int((n1 + (n2 - n1) * f) // _TRACK_CELL)))
-    return cells
-
-
-def near_track(cells: set, e: float, n: float) -> bool:
-    reach = int(math.ceil(NEAR_TRACK / _TRACK_CELL))
-    i, j = int(e // _TRACK_CELL), int(n // _TRACK_CELL)
-    return any((i + di, j + dj) in cells for di in range(-reach, reach + 1) for dj in range(-reach, reach + 1))
+_TRACK_CELL = 25.0                  # metres: the tracks' places are kept by cells of this size (walked every 10 m)
 
 
 def detail_made(net: Network) -> bool:
@@ -1026,10 +1006,10 @@ def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, da
     if kept is None or kept[0][-1] != net.north or (not shipped and any(
             a is not b for a, b in zip(kept[0][:3], made_of[:3]))) or (shipped and kept[0] != made_of):
         cells: Dict[Tuple[int, int], List[tuple]] = {}
-        on_rails = track_cells(graph) if graph else None
+        on_rails = osm.near_tracks(graph, NEAR_TRACK, cell=_TRACK_CELL, step=10.0) if graph else None
 
         def put(kind: str, e: float, n: float, *rest) -> None:
-            if on_rails is not None and not near_track(on_rails, e, n):
+            if on_rails is not None and not on_rails(e, n):
                 return
             x, y = e / UNIT, (net.north - n) / UNIT
             cells.setdefault((int(x // _DETAIL_CELL), int(y // _DETAIL_CELL)), []).append((kind, (x, y)) + rest)
@@ -1045,7 +1025,7 @@ def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, da
             put("crossing", e, n, name)
         for kind in ("platforms", "tunnels", "bridges"):
             for flat, name in o.get(kind, []):
-                if on_rails is not None and not any(near_track(on_rails, flat[i], flat[i + 1])
+                if on_rails is not None and not any(on_rails(flat[i], flat[i + 1])
                                                     for i in range(0, len(flat) - 1, 2)):
                     continue
                 line = [(flat[i] / UNIT, (net.north - flat[i + 1]) / UNIT) for i in range(0, len(flat) - 1, 2)]

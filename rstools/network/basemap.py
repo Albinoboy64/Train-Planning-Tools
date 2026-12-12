@@ -13,10 +13,9 @@ from __future__ import annotations
 import gzip
 import json
 import os
-import struct
 import sys
 from itertools import accumulate
-from typing import Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from rstools import jsonparts, limits, quietgc
 
@@ -41,55 +40,6 @@ _CACHE: Dict[str, dict] = {}
 
 
 # ------------------------------------------------------------------------------------------- reading the GeoPackage
-def _wkb(blob: bytes) -> Iterator[Tuple[str, List[Ring]]]:
-    """The shapes of a GeoPackage geometry: ('line', [points]) or ('area', [outer ring, holes...]); Z and M left
-    out."""
-    if blob[:2] != b"GP":
-        return
-    flags = blob[3]
-    envelope = (0, 32, 48, 48, 64)[(flags >> 1) & 7] if ((flags >> 1) & 7) < 5 else 0
-    yield from _shapes(blob, 8 + envelope)[0]
-
-
-def _shapes(blob: bytes, at: int) -> Tuple[List[Tuple[str, List[Ring]]], int]:
-    order = "<" if blob[at] == 1 else ">"
-    kind = struct.unpack_from(order + "I", blob, at + 1)[0]
-    base, flag = kind % 1000, kind // 1000
-    dims = 2 + (flag in (1, 2)) + (flag == 3) * 2
-    if kind & 0x80000000 or kind & 0x40000000:           # (EWKB Z / M flags)
-        dims = 2 + bool(kind & 0x80000000) + bool(kind & 0x40000000)
-        base = kind & 0xFF
-    at += 5
-
-    def points(at: int) -> Tuple[Ring, int]:
-        n = struct.unpack_from(order + "I", blob, at)[0]
-        vals = struct.unpack_from(order + "d" * (n * dims), blob, at + 4)
-        return [(vals[i * dims], vals[i * dims + 1]) for i in range(n)], at + 4 + n * dims * 8
-    out: List[Tuple[str, List[Ring]]] = []
-    if base == 1:
-        vals = struct.unpack_from(order + "d" * dims, blob, at)
-        out.append(("point", [[(vals[0], vals[1])]]))
-        at += dims * 8
-    elif base == 2:
-        pts, at = points(at)
-        out.append(("line", [pts]))
-    elif base == 3:
-        rings = struct.unpack_from(order + "I", blob, at)[0]
-        at += 4
-        got = []
-        for _ in range(rings):
-            ring, at = points(at)
-            got.append(ring)
-        out.append(("area", got))
-    elif base in (5, 6, 7):
-        count = struct.unpack_from(order + "I", blob, at)[0]
-        at += 4
-        for _ in range(count):
-            part, at = _shapes(blob, at)
-            out += part
-    return out, at
-
-
 def _area(ring: Ring) -> float:
     return abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]))) / 2
 
@@ -119,8 +69,18 @@ def unpack(flat: Sequence[int]) -> Ring:
 def from_gpkg(path: str) -> dict:
     """The background's layers and names from OS_Open_Zoomstack.gpkg: {layer: [[packed ring or line, ...] for each
     shape], "names": [[e, n, kind, name], ...]}."""
-    from rstools.network.tracks import _simplify, open_gpkg
+    from rstools.network.gpkg import open_gpkg
     db = open_gpkg(path)
+    try:
+        return _read(db)
+    finally:
+        db.close()
+
+
+def _read(db) -> dict:
+    """from_gpkg's layers and names, from the opened GeoPackage."""
+    from rstools.network.gpkg import shapes as shapes_of
+    from rstools.network.tracks import _simplify
     out: dict = {}
     for layer, (table, types, tol, least, kind) in LAYERS.items():
         shapes = []
@@ -128,7 +88,7 @@ def from_gpkg(path: str) -> dict:
         for (blob,) in db.execute(sql, types or ()):
             if blob is None:
                 continue
-            for got_kind, rings in _wkb(blob):
+            for got_kind, rings in shapes_of(blob):
                 if kind == "area" and got_kind == "area":
                     if least and _area(rings[0]) < least:
                         continue
@@ -144,11 +104,10 @@ def from_gpkg(path: str) -> dict:
     names = []
     marks = ",".join("?" * len(NAMES))
     for blob, kind, name in db.execute(f'SELECT geom, type, name1 FROM "names" WHERE type IN ({marks})', NAMES):
-        for _k, rings in _wkb(blob or b""):
+        for _k, rings in shapes_of(blob):
             if rings and rings[0] and name:
                 x, y = rings[0][0]
                 names.append([round(x), round(y), NAMES.index(kind), name])
-    db.close()
     out["names"] = sorted(names, key=lambda r: (r[2], r[3], r[0], r[1]))
     return out
 

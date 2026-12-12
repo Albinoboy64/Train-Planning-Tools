@@ -12,7 +12,6 @@ from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 from .pdfmap import MapPage, Point
 from .scene import GENERIC, Road, _along, _length, _words
 
-_GRAPHS: Dict[int, tuple] = {}
 POINTER_REACH = 60.0                    # a pointer to a place off the map is marked on a track this near it
 Neighbours = Mapping[str, Sequence[Tuple[str, str]]]     # TIPLOC -> the (TIPLOC, name) its trains call at either side
 
@@ -43,17 +42,6 @@ def neighbours(xml, locs: Sequence[str]) -> Dict[str, List[Tuple[str, str]]]:
             for loc, c in count.items()}
 
 
-def _graph(page: MapPage):
-    from .running import TrackGraph
-    kept = _GRAPHS.get(id(page))
-    if kept is None or kept[0] is not page:
-        if len(_GRAPHS) > 8:
-            _GRAPHS.clear()
-        kept = (page, TrackGraph(page))
-        _GRAPHS[id(page)] = kept
-    return kept[1]
-
-
 def marker(page: MapPage, map_name: str, loc: str, name: str, near: Sequence[Tuple[str, str]]) -> Optional[Point]:
     """Where to mark a location the page does not draw (mark)."""
     got = mark(page, map_name, loc, name, near)
@@ -66,8 +54,8 @@ def mark(page: MapPage, map_name: str, loc: str, name: str,
     of its neighbours the page draws); else, with one drawn, (1, the end of the line leaving the page towards the
     location - or towards its other neighbour - nearest that neighbour); None when the page draws none of them."""
     from .occupancy import parent_of
-    from .running import Places, book_of
-    graph = _graph(page)
+    from .running import Places, book_of, graph_of
+    graph = graph_of(page)
     stations = {n: parent_of({n: nm}, nm) for n, nm in near}
     places = Places(page, graph, {}, stations, book_of(map_name))
     drawn = [(n, nm, p) for n, nm in near for p in [places.where(n, nm)] if p is not None]

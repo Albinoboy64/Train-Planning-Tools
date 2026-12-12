@@ -114,13 +114,13 @@ def quality(map_name: str, p: MapPage) -> Tuple[float, ...]:
     are read broken: EM 114 in 12 pieces, its page 23 in 5), then fewer names written over it, then the newer
     book."""
     from .pdfmap import map_source
-    from .running import TrackGraph
+    from .running import graph_of
     key = (map_name, p.index)
     with _LOCK:
         hit = _QUALITY.get(key)
     if hit is not None and hit[0] is p:
         return hit[1]
-    g = TrackGraph(p)
+    g = graph_of(p)                     # (the page's shared network: the view and its signs use it too)
     parent = list(range(len(g.nodes)))
 
     def root(i: int) -> int:

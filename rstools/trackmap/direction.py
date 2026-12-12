@@ -12,8 +12,6 @@ from .occupancy import END, Stand
 from .pdfmap import Label, MapPage, Point, norm_place, place_variants
 from .scene import anchor_of, own_platforms
 
-_GRAPHS: Dict[int, tuple] = {}
-
 
 def _platforms(page: MapPage, place: str, loc: str, name: str) -> Dict[Tuple[str, str], Label]:
     """The station's own platform labels on the page ({} for a junction, or with no anchor)."""
@@ -50,7 +48,7 @@ def by_direction(page: MapPage, map_name: str, xml_path: str, day: int, found: S
     from the train's timing points either side. A stand whose train cannot be followed there keeps no platform.
     How many were given one."""
     from .route import routes_for
-    from .running import Places, TrackGraph, book_of, places_of
+    from .running import Places, book_of, graph_of, places_of
     todo = [s for s in found if not s.plat and not s.passing and (s.arrived_as or s.leaves_as)]
     if not todo or not xml_path:
         return 0
@@ -61,13 +59,7 @@ def by_direction(page: MapPage, map_name: str, xml_path: str, day: int, found: S
     todo = [s for s in todo if len(plats[s.loc]) >= 2]
     if not todo:
         return 0
-    kept = _GRAPHS.get(id(page))
-    if kept is None or kept[0] is not page:
-        if len(_GRAPHS) > 8:
-            _GRAPHS.clear()
-        kept = (page, TrackGraph(page))
-        _GRAPHS[id(page)] = kept
-    graph = kept[1]
+    graph = graph_of(page)
     stations: Dict[str, str] = {}                   # TIPLOC -> its station, by the trains' own names
     places = Places(page, graph, {}, stations, book_of(map_name))
     spots_of: Dict[str, List[Tuple[Point, str]]] = {}

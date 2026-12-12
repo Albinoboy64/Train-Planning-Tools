@@ -16,10 +16,9 @@ import gzip
 import json
 import math
 import os
-import struct
 import sys
 from collections import defaultdict
-from typing import Dict, Iterator, List, Sequence, Tuple
+from typing import Dict, List, Sequence, Tuple
 
 from rstools import limits
 from rstools.network.packing import PACKED, packed, steps, unsteps, whole
@@ -40,45 +39,6 @@ _CACHE: Dict[str, Graph] = {}
 
 
 # ------------------------------------------------------------------------------------------- reading the release
-def open_gpkg(path: str):
-    """A GeoPackage opened read-only (never made or changed): its address escaped, so a '#' or '?' in the folder's
-    name is part of the name (audit 4: 'file:{path}' opened, and made, an empty file instead)."""
-    import pathlib
-    import sqlite3                  # (only to rebuild from the model file: the built app leaves sqlite3 out)
-    if not os.path.isfile(path):
-        raise OSError(f"{os.path.basename(path)} could not be found.")
-    return sqlite3.connect(pathlib.Path(os.path.abspath(path)).as_uri() + "?mode=ro", uri=True)
-
-
-def _wkb_lines(blob: bytes) -> Iterator[List[Point]]:
-    """The line strings of a GeoPackage geometry (a LineString or MultiLineString, any Z or M dropped)."""
-    if blob[:2] != b"GP":
-        return
-    flags = blob[3]
-    envelope = (0, 32, 48, 48, 64)[(flags >> 1) & 7] if ((flags >> 1) & 7) < 5 else 0
-    yield from _wkb(blob, 8 + envelope)
-
-
-def _wkb(blob: bytes, at: int) -> Iterator[List[Point]]:
-    order = "<" if blob[at] == 1 else ">"
-    kind = struct.unpack_from(order + "I", blob, at + 1)[0]
-    base, dims = kind % 1000, 2 + (kind // 1000 in (1, 2)) + (kind // 1000 == 3) * 2
-    at += 5
-    if base == 2:
-        n = struct.unpack_from(order + "I", blob, at)[0]
-        at += 4
-        values = struct.unpack_from(order + "d" * (n * dims), blob, at)
-        yield [(values[i * dims], values[i * dims + 1]) for i in range(n)]
-    elif base == 5:
-        count = struct.unpack_from(order + "I", blob, at)[0]
-        at += 4
-        for _ in range(count):
-            part = list(_wkb(blob, at))
-            for line in part:
-                yield line
-                at += 9 + len(line) * 8 * dims
-
-
 def _simplify(pts: Sequence[Point], tol: float) -> List[Point]:
     """Douglas-Peucker, without recursion."""
     if len(pts) < 3:
@@ -134,18 +94,21 @@ def from_gpkg(path: str) -> Graph:
 
 def read_links(path: str) -> List[List[Point]]:
     """Every track link of network-model.gpkg inside BOX, in British National Grid metres."""
+    from rstools.network.gpkg import lines as lines_of, open_gpkg
     from rstools.network.grid import utm30_to_bng
     db = open_gpkg(path)
     lines: List[List[Point]] = []
     seen: set = set()
-    for asset, blob in db.execute("SELECT ASSETID, geom FROM NetworkLinks ORDER BY fid"):
-        if blob is None or asset in seen:
-            continue
-        seen.add(asset)
-        for raw in _wkb_lines(blob):
-            bng = [utm30_to_bng(e, n) for e, n in raw]
-            lines += _clip(bng, BOX)
-    db.close()
+    try:
+        for asset, blob in db.execute("SELECT ASSETID, geom FROM NetworkLinks ORDER BY fid"):
+            if blob is None or asset in seen:
+                continue
+            seen.add(asset)
+            for raw in lines_of(blob):
+                bng = [utm30_to_bng(e, n) for e, n in raw]
+                lines += _clip(bng, BOX)
+    finally:
+        db.close()
     return lines
 
 

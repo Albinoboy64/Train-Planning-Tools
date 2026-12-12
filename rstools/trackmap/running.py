@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import heapq
 import math
-from collections import Counter
+from collections import Counter, OrderedDict
 import re
 import threading
 from dataclasses import dataclass
@@ -378,8 +378,9 @@ class TrackGraph:
         line code), keeping to the tracks named that line where the page names them; straight from one to the
         other when the tracks do not join them (or the way round is far longer than the gap)."""
         key = (p, q, line, route_of(line), bool(getattr(line, "guess", False)))
-        if key in self._paths:
-            return self._paths[key]
+        kept = self._paths.get(key)         # (one look: another thread using this page's network may clear it)
+        if kept is not None:
+            return kept
         far = 4 * math.dist(p, q) + 150
         got = (self._run(p, q, far, line) or (self._run(p, q, far) if line[0] or line[1] else []))
         if not got:                             # (the line's cost can make the only way too long: run it as any)
@@ -2035,22 +2036,42 @@ def cast_point(p: Optional[Point]) -> Point:
     return p
 
 
-_GRAPH_LOCK = threading.Lock()      # a helper thread fills the cache while the window's thread reads it
+GRAPHS_KEPT = 9                     # pages whose track network is kept (the last used: the page shown among them)
 
 
-def graph_of(page: MapPage, cache: Dict[int, Tuple[MapPage, TrackGraph]]) -> TrackGraph:
-    """The page's track network, made once per page (`cache`: id(page) -> (the page, its graph); the page is kept
-    with it, so another page given the same id later is never drawn on this one's tracks). Safe to call from a
-    helper thread and the window's thread at once: one makes the graph, the other waits for it."""
+class _Made:
+    """One page's track network, made once: a caller wanting it while it is being made waits on its own lock, and a
+    caller wanting another page's is not held up meanwhile."""
+    __slots__ = ("lock", "graph")
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.graph: Optional[TrackGraph] = None
+
+
+_GRAPHS: "OrderedDict[int, Tuple[MapPage, _Made]]" = OrderedDict()   # id(page) -> (the page, its network)
+_GRAPH_LOCK = threading.Lock()      # (helper threads make networks while the window's thread reads them)
+
+
+def graph_of(page: MapPage) -> TrackGraph:
+    """The page's track network, made once per page and shared by all that need it (the window, the units'
+    platforms by direction, the marks for places off the maps, the signs and the copies' quality; audit 4: each once
+    made and kept its own). The last GRAPHS_KEPT pages' are kept, by id(page) with the page itself kept beside it
+    and compared with `is`, so another page given the same id later is never drawn on this one's tracks. Safe from
+    several threads at once: one makes a page's network while the others wanting it wait for it."""
     with _GRAPH_LOCK:
-        got = cache.get(id(page))
-        if got is not None and got[0] is page:
-            return got[1]
-        if len(cache) > 8:
-            cache.clear()
-        g = TrackGraph(page)
-        cache[id(page)] = (page, g)
-        return g
+        got = _GRAPHS.get(id(page))
+        if got is None or got[0] is not page:
+            got = (page, _Made())
+            _GRAPHS[id(page)] = got
+        _GRAPHS.move_to_end(id(page))
+        while len(_GRAPHS) > GRAPHS_KEPT:
+            _GRAPHS.popitem(last=False)
+        made = got[1]
+    with made.lock:
+        if made.graph is None:
+            made.graph = TrackGraph(page)
+        return made.graph
 
 
 STUB = 20.0                         # a stroke this short at a line's end (an arrowhead) does not carry it on
