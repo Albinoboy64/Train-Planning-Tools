@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.35.50** - Delays, engineering works and flood warnings on the network, and the week's speed restrictions without a PC on
+* **Speed restrictions**: Network Rail sends them once a week, on Friday at 06:00, only to those connected then. A GitHub job of the project's own now listens each Friday and keeps the week's batch, and Live fetches it when it starts, so no PC needs to be on at 06:00. The job uses the project's own Network Rail account, added to the repository by the owner.
+* **Delays**: *Maps > Show delays from Network Rail's delay files...* reads Network Rail's historic delay attribution files (CSV, or a zip of them, from the Rail Data Marketplace) and colours each stretch of the network by its delay minutes, pale yellow to deep red. Cancellations are left out. Hover a stretch for its minutes, worst hour and main causes. *Maps > Delays shown* counts only a peak or the night, or one operator's trains.
+* **Engineering works and disruption**: *Maps > Show engineering works and disruption* fetches National Rail's incidents for the next week with your own Rail Data Marketplace key (Knowledgebase Incidents; add its address and key in *Settings > Live data*), or reads a copy saved from the Marketplace. Each "between X and Y" is drawn along the rails in purple, deeper while the works are on.
+* **Flood warnings**: *Maps > Show flood warnings near the railway* draws the Environment Agency's flood warnings in force in England within 3 km of a station or timing point, as blue discs by severity. No account is needed.
+
 **4.35.49** - Quieter zoomed-out network, possessions in Live, and speed restrictions explained
 * **Station names**: the plan's stations are now named from the same zoom as every other station, rather than GTR's busiest at every zoom.
 * **Live signals**: on the network, the red and green signals now show only once zoomed in as far as the points and crossings. On a track diagram page they show once zoomed in, as the plan's signals do. Occupied track circuits still show at any zoom.

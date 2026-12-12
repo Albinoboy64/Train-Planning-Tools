@@ -218,6 +218,25 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.60** - A full check of the app: fixes across every tool, Live and the updater
+* **Outputs that change** (they were wrong before):
+  * **Capacity report**: loads and formations run for trains leaving after midnight now come from the night they run, not the day before.
+  * **Diagrams run**: last night's work after midnight no longer shows as a unit swap on today's diagram of the same number.
+  * **Train list comparison**: a time with 30 seconds now reads as the half minute (0634½) whether the cell holds text or an Excel time, so it no longer shows as a change.
+  * **Associations tracker**: a time stored as a whole number (1510) is read as 15:10, and day codes such as SuX are read as the days they mean (SuX was read as Sunday).
+  * **Station book**: platform 7 now includes departures from 7F, and long station names keep their SX, SO or Su on the tab.
+  * **CWN comparison**: the change report's *No longer runs on* and *Now also runs on* name only the days the CWN covers. Tabs made by *Split a CWN into its date splits* keep their frozen headings, print titles, filter, drop-downs and colour rules, and their links follow only their own tab.
+  * **Berthing**: siding roads in the berthing arrangements are the same every run, and the unit stays count no longer counts Friday-night arrivals twice.
+  * Times held in Excel as [h]:mm past midnight (24:30) are now read in timetable checks and CWNs.
+* **Stopping**: a Stop pressed after a CWN is saved no longer loses its change report, and a batch reports every pair it finished.
+* **Live**: a download cut short is never kept as complete, and a damaged SMART or CORPUS file is fetched again. Reconnecting slows down properly when the feed refuses straight after connecting. The helper process starts again after a failure. Memory no longer grows when nothing is reading the trains. Check running against the plan gives up within about 45 seconds when HSP cannot be reached (it could take 7 minutes). A damaged minute of a recording no longer hides the rest of that day.
+* **Keys and updates**: your HSP and Knowledgebase keys, and the GitHub token, are never passed on to a site a request is redirected to. An update larger than the File limits is refused before it downloads. Updates now install into folders whose names contain !, %, & or accents.
+* **Track map**: map windows close with the main window, so the app ends and a downloaded update goes in. Closing a map window during a Maps job no longer greys the Maps jobs out until restart. Space and the arrow keys reach a focused button, box or list. Files dropped on the network view are used. Reading delay files shows its progress and has its own Stop. A printed map is headed with the time as 08:30. A map read again from its Imported files copy is no longer kept twice.
+* **Messages**: errors are shown in plain words, never as internal error names, and unexpected ones are saved to the error log. Station book messages say what to do next.
+* **Command line**: `--report-format` with `--no-report`, `--flag-miles` without a comparison, and an empty `--days` are now refused, as other mistakes are. `statspack --days` and `stationbook --sheets` take day codes in any case, SuO included.
+* **Safety**: an edited rules.json can no longer make the app read or delete a file outside its rules folder. Network Rail files, delay zips and other inputs are size-checked before they are read, and a Sectional Appendix page that cannot be read no longer stops the rest of the book.
+* Smaller fixes: the taskbar preview's Stop stops every run; Enter in *Add a location* keeps the dialog open; Help > Error log opens one window; the user guide says which tool the app opens on. The built app's smoke tests cover seven more modes.
+
 **4.35.59** - Running against the plan ends at once when the connection drops
 * **Check running against the plan**: if the connection to HSP went part way through reading the runs, every run still queued waited out its own tries (about a minute each) before the report gave up, so a large query could hang for a long time. Now the first failure ends the rest at once and says what went wrong, and Stop is noticed during a wait too.
 * **User guide**: the running report's Notes are described as listing runs HSP gave no details for (it said days).
@@ -267,12 +286,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Station usage**: *Add station usage from the Office of Rail and Road...* reads its Table 1410. Zoomed in, busier stations then have larger rings, and each card gives the station's yearly entries and exits.
 * **Daylight**: every place's card and Details give today's sunrise and sunset there, for trains running in the dark in the railhead season.
 * **Engineering works**: right-click one to open it on National Rail's website.
-
-**4.35.50** - Delays, engineering works and flood warnings on the network, and the week's speed restrictions without a PC on
-* **Speed restrictions**: Network Rail sends them once a week, on Friday at 06:00, only to those connected then. A GitHub job of the project's own now listens each Friday and keeps the week's batch, and Live fetches it when it starts, so no PC needs to be on at 06:00. The job uses the project's own Network Rail account, added to the repository by the owner.
-* **Delays**: *Maps > Show delays from Network Rail's delay files...* reads Network Rail's historic delay attribution files (CSV, or a zip of them, from the Rail Data Marketplace) and colours each stretch of the network by its delay minutes, pale yellow to deep red. Cancellations are left out. Hover a stretch for its minutes, worst hour and main causes. *Maps > Delays shown* counts only a peak or the night, or one operator's trains.
-* **Engineering works and disruption**: *Maps > Show engineering works and disruption* fetches National Rail's incidents for the next week with your own Rail Data Marketplace key (Knowledgebase Incidents; add its address and key in *Settings > Live data*), or reads a copy saved from the Marketplace. Each "between X and Y" is drawn along the rails in purple, deeper while the works are on.
-* **Flood warnings**: *Maps > Show flood warnings near the railway* draws the Environment Agency's flood warnings in force in England within 3 km of a station or timing point, as blue discs by severity. No account is needed.
 
 ## Command line (optional)
 
