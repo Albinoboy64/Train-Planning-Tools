@@ -54,7 +54,7 @@ DEFAULTS: Dict[str, int] = {
     #                                     (~10 KB, unpacked)
     "IMPORT_KEEP_MAX_BYTES": 4 * GB,    # a file copied into 'Imported files' (as large as the largest XML read)
     "IMPORT_TOTAL_MAX_BYTES": 2 * GB,   # every copy in 'Imported files' together (least recently used go first)
-    "UPDATE_MAX_BYTES": 1 * GB,        # an update download, whatever size GitHub gives (the release zip is kept under 70 MB)
+    "UPDATE_MAX_BYTES": 1 * GB,        # an update download, whatever size GitHub says (the zip is under 70 MB)
     "BPLAN_MAX_BYTES": 1 * GB,          # a BPLAN geography file (the whole network is ~90 MB)
     "TPS_MAX_BYTES": 8 * GB,            # Network Rail's TPS network model XML, unpacked (the whole network is ~650 MB)
     "OSM_MAX_BYTES": 4 * GB,            # an OpenStreetMap extract (Great Britain's is ~2.2 GB)
