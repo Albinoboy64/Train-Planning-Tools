@@ -732,6 +732,21 @@ def test_the_weekly_job_collects_the_batches_and_writes_them(tmp_path, monkeypat
         quiet.close()
 
 
+
+def test_tsr_weekly_stops_at_once_when_its_time_has_passed():
+    """A late or manual start does not wait for tomorrow's hh:mm (the job would only hit its timeout)."""
+    import datetime as dt
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("tsr_weekly", os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "packaging", "tsr_weekly.py"))
+    job = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(job)
+    utc = dt.timezone.utc
+    early = dt.datetime(2026, 12, 11, 5, 5, tzinfo=utc)
+    assert job.deadline("07:50", early) == dt.datetime(2026, 12, 11, 7, 50, tzinfo=utc).timestamp()
+    late = dt.datetime(2026, 12, 11, 9, 30, tzinfo=utc)
+    assert job.deadline("07:50", late) == late.timestamp()
+
 RTPPM = json.dumps({"RTPPMDataMsgV1": {"RTPPMData": {
     "snapshotTStamp": "1765100000000",
     "NationalPage": {"NationalPPM": {"Total": "12000", "OnTime": "10800", "Late": "1000", "CancelVeryLate": "200",

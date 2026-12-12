@@ -214,11 +214,11 @@ findstr /c:"--original" smoke\cli.txt >nul || (
     echo With no options the console exe did not show them.
     goto :failed
 )
-for %%f in (sp seats swb prints prints_pax print_tt reordered berth_default units_cmp units_week wk_berth lists base_list cumulative sp_mo packs cap_group cap_ft berth_round wk_xml berth_tlgn berth_places wk_others wk_berth_others berth_others berth_blank berth_blank_tlgn sp_tt sp_month sp_custom swb_sngx s4check_f3 berth_nonotes sp_cmp reordered_merged berth_blank_xml s4builtin reordered_time cmp_pdf sp_totals units_noxml assoc tt_summary tt_summary_cmp berth_next berth_split cwn_split) do if not exist smoke\%%f.xlsx (
+for %%f in (sp seats swb prints prints_pax print_tt reordered berth_default units_cmp units_week wk_berth lists base_list cumulative sp_mo packs cap_group cap_ft berth_round wk_xml berth_tlgn berth_places wk_others wk_berth_others berth_others berth_blank berth_blank_tlgn sp_tt sp_month sp_custom swb_sngx s4check_f3 berth_nonotes sp_cmp reordered_merged berth_blank_xml s4builtin reordered_time cmp_pdf sp_totals units_noxml assoc tt_summary tt_summary_cmp berth_next berth_split cwn_split tovr daymerge) do if not exist smoke\%%f.xlsx (
     echo The built exe did not produce smoke\%%f.xlsx.
     goto :failed
 )
-for %%f in (sp.pdf units.docx s4pdf.pdf s4cmp_docx.docx) do if not exist smoke\%%f (
+for %%f in (sp.pdf units.docx s4pdf.pdf s4cmp_docx.docx learned.csv) do if not exist smoke\%%f (
     echo The built exe did not produce smoke\%%f.
     goto :failed
 )

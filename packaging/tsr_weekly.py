@@ -23,12 +23,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def deadline(hhmm: str, now: dt.datetime) -> float:
-    """Today's hh:mm UTC as seconds since 1970 (tomorrow's when it has passed)."""
+    """Today's hh:mm UTC as seconds since 1970, or now when it has passed.
+
+    Network Rail sends the week's restrictions only at 06:00 on Friday, so a start after the time (a late or manual
+    run) has nothing to wait for: waiting for tomorrow's hh:mm would only run into the job's timeout."""
     h, m = (int(x) for x in hhmm.split(":"))
     when = now.replace(hour=h, minute=m, second=0, microsecond=0)
-    if when <= now:
-        when += dt.timedelta(days=1)
-    return when.timestamp()
+    return max(when, now).timestamp()
 
 
 def main(argv=None) -> int:
