@@ -5,7 +5,7 @@ the banner and marked on the Help menu, never put in place without the planner's
 from __future__ import annotations
 
 import threading
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QHeaderView, QLabel, QProgressBar, QPushButton, QTableWidget,
                                QTableWidgetItem, QTextBrowser, QVBoxLayout)
@@ -76,11 +76,29 @@ class DataWindow(QDialog):
         self.page_button.clicked.connect(self.open_page)
         close.clicked.connect(self.close)
         self.q = workers.SignalQueue()
-        self.dispatcher = workers.Dispatcher(self.q, {"checked": self.checked, "applied": self.applied,
+        self.dispatcher = workers.Dispatcher(self.q, {"checked": self._then_free(self.checked),
+                                                      "applied": self._then_free(self.applied),
                                                       "state": self.sub.setText}, self)
+        self.running = self.closed_ = False      # (this window's own check or update)
+        self.finished.connect(self._closed)
         self.show_state()
         when, last = dataupdates.last_changes()
         self.show_changes(last, f"Last updated {when}." if when else "")
+
+    def _closed(self) -> None:
+        """Closed: the window is freed (Help > Data updates... makes a new one), unless its check or update is still
+        going: then it still gets the result (the Help menu is marked), and is freed once that has been dealt with."""
+        self.closed_ = True
+        if not self.running:
+            self.deleteLater()
+
+    def _then_free(self, handler: Callable[..., None]) -> Callable[..., None]:
+        def run(*args) -> None:
+            self.running = False
+            handler(*args)
+            if self.closed_:
+                self.deleteLater()
+        return run
 
     # ------------------------------------------------------------------------------------------------ showing
     def show_state(self) -> None:
@@ -122,6 +140,7 @@ class DataWindow(QDialog):
             return
         from rstools.livefeed import account
         _BUSY.set()
+        self.running = True
         self._busy(True)
         q = self.q
         email, password = account.load()
@@ -154,6 +173,7 @@ class DataWindow(QDialog):
         if _BUSY.is_set() or not self.found:
             return
         _BUSY.set()
+        self.running = True
         self._busy(True)
         q, found = self.q, list(self.found)
 
@@ -175,7 +195,7 @@ class DataWindow(QDialog):
         self.show_state()
         mark(self.window_, bool(self.found))
         if changes:
-            self.head.setText("Updated " + ", ".join(c.name.split(" (")[0].lower() for c in changes))
+            self.head.setText(dataupdates.updated_line(changes))
             self.sub.setText("The new lists are used from now on. Live uses them the next time it is switched on.")
             self.show_changes(changes)
         if problems:

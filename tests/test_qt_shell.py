@@ -802,6 +802,33 @@ def test_one_update_download_at_a_time_even_from_a_new_window(window, qtbot, mon
     second.close()
 
 
+def test_an_update_for_a_copy_on_a_network_share_is_saved_to_downloads(window, qtbot, monkeypatch, tmp_path):
+    """Audit 4: a copy run from a team share is never updated in place (colleagues may be running it). The window
+    says so, its button saves the zip to Downloads, and the message says who installs it and when; the window never
+    closes the app for an update."""
+    from rstools import updater
+    from tpt_qt import update_window, winhost
+    rel = updater.Release(version="99.0.0", tag="v99.0.0", notes="", page="", asset_api=updater.ASSET_API + "1",
+                          asset_size=1, digest="")
+    shared = updater.InstallPlan(False, True, "Save to Downloads", "This copy runs from a network share, where "
+                                 "colleagues may be using it, so it is not updated in place.")
+    monkeypatch.setattr(updater, "install_plan", lambda: shared)
+    monkeypatch.setattr(updater, "can_replace_in_place", lambda: False)
+    monkeypatch.setattr(updater, "download_target", lambda r: str(tmp_path / "TrainPlanningTools-99.0.0.zip"))
+    monkeypatch.setattr(updater, "download", lambda r, target, token, progress: target)
+    said, opened = [], []
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: said.append(a[2])))
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: pytest.fail("never asks to close")))
+    monkeypatch.setattr(winhost, "open_path", opened.append)
+    win = update_window.UpdateWindow(window, rel)
+    assert win.install_button.text() == "Save to Downloads" and "network share" in win.sub.text()
+    win.install_button.click()
+    qtbot.waitUntil(lambda: bool(said), timeout=5000)
+    assert "whoever looks after the shared copy" in said[0] and "TrainPlanningTools-99.0.0.zip" in said[0]
+    assert opened == [str(tmp_path)] and getattr(window, "pending_update", None) is None
+    win.close()
+
+
 def test_saved_settings_on_the_track_map_offers_no_other_tools_save():
     """H8: on the track map the menu offered 'Save Stock Tools settings as...' as if Stock Tools were shown."""
     saved = {"0:a": {"tab": 0, "name": "a", "state": {}}}
@@ -1045,6 +1072,80 @@ def test_audit4_data_updates_opened_during_the_start_up_check_wake_up_when_it_en
         go.set()
     qtbot.waitUntil(lambda: win.check_button.isEnabled(), timeout=10000)
     win.close()
+
+
+def _gone(win) -> bool:
+    """The window has been freed (its deferred delete handled)."""
+    from PySide6.QtCore import QEvent
+    from tpt_qt.widgets import alive
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    return not alive(win)
+
+
+def test_audit4_a_closed_update_window_is_freed_after_its_download_and_opens_again(window, qtbot, monkeypatch,
+                                                                                     tmp_path):
+    """Audit 4: a closed update window stayed alive, hidden, until the app ended (another each time). Now it is freed
+    when closed, or once a download it started has ended (it still says where the new version was saved)."""
+    import threading
+
+    from rstools import updater
+    from tpt_qt import update_window, winhost
+    rel = updater.Release(version="99.0.0", tag="v99.0.0", notes="", page="", asset_api=updater.ASSET_API + "1",
+                          asset_size=1, digest="")
+    go, said = threading.Event(), []
+
+    def download(r, target, token, progress):
+        go.wait(10)
+        return target
+    monkeypatch.setattr(updater, "download", download)
+    monkeypatch.setattr(updater, "download_target", lambda r: str(tmp_path / "new.zip"))
+    monkeypatch.setattr(updater, "can_replace_in_place", lambda: False)
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: said.append(a[2])))
+    monkeypatch.setattr(winhost, "open_path", lambda path: None)
+    first = update_window.check_now(window, rel)
+    first.close()
+    assert _gone(first)
+    win = update_window.check_now(window, rel)                       # (opens again: a new window)
+    assert win is not first and win.isVisible()
+    try:
+        win.install_button.click()
+        win.close()                                                  # closed while it downloads: kept for it
+        assert not _gone(win)
+    finally:
+        go.set()
+    qtbot.waitUntil(lambda: _gone(win), timeout=10000)
+    assert said and "new.zip" in said[0]
+
+
+def test_audit4_a_closed_data_updates_window_is_freed_after_its_check(window, qtbot, monkeypatch):
+    """Audit 4: a closed Data updates window stayed alive, hidden, until the app ended. Now it is freed when closed,
+    or once its own check has ended (the Help menu is still marked from the result)."""
+    import threading
+    from rstools import dataupdates
+    from rstools.livefeed import account
+    from tpt_qt import data_window
+    go, marked = threading.Event(), []
+
+    def check(email, password, progress=lambda text: None):
+        go.wait(10)
+        return [], []
+    monkeypatch.setattr(dataupdates, "waiting", lambda: [])
+    monkeypatch.setattr(dataupdates, "check", check)
+    monkeypatch.setattr(account, "load", lambda: ("planner@example.com", "not-a-password"))
+    monkeypatch.setattr(window, "mark_new_data", lambda waiting: marked.append(waiting))
+    first = data_window.open_data_updates(window)
+    first.close()
+    assert _gone(first)
+    win = data_window.open_data_updates(window)
+    assert win is not first and win.isVisible()
+    try:
+        win.check_button.click()
+        win.close()                                                  # closed while it checks: kept for the result
+        assert not _gone(win)
+    finally:
+        go.set()
+    qtbot.waitUntil(lambda: _gone(win), timeout=10000)
+    assert marked == [False]
 
 
 def test_audit4_reading_task_errors_are_plain_and_unexpected_ones_logged(monkeypatch, tmp_path):

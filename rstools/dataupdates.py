@@ -439,6 +439,11 @@ def summary_text(changes: List[Change]) -> str:
     return "\n\n".join(parts)
 
 
+def updated_line(changes: List[Change]) -> str:
+    """'Updated location codes, train service codes': the Data updates window's heading after an update."""
+    return "Updated " + ", ".join(c.name.split(" (")[0].lower() for c in changes)
+
+
 def first_line(found: List[Found]) -> str:
     """'Newer location codes and train service codes are available.' for the banner."""
     names = [NAMES[f.key].split(" (")[0].lower() for f in found]

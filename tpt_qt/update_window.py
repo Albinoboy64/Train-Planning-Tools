@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 import threading
-from typing import Optional
+from typing import Callable, Optional
 
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QMessageBox, QProgressBar, QPushButton, QTextBrowser,
                                QVBoxLayout)
@@ -66,8 +66,11 @@ class UpdateWindow(QDialog):
         self.page_button.clicked.connect(self.open_page)
         close.clicked.connect(self.close)
         self.q = workers.SignalQueue()
-        self.dispatcher = workers.Dispatcher(self.q, {"found": self.found, "error": self.failed,
-                                                      "progress": self.progress, "downloaded": self.downloaded}, self)
+        self.dispatcher = workers.Dispatcher(self.q, {"found": self.found, "error": self._then_free(self.failed),
+                                                      "progress": self.progress,
+                                                      "downloaded": self._then_free(self.downloaded)}, self)
+        self.closed_ = False
+        self.finished.connect(self._closed)
         if release is not None:
             self.found(release)
         else:
@@ -85,6 +88,20 @@ class UpdateWindow(QDialog):
                                     "Details are in the error log."))
             workers.start(work, "tpt-update-check")
 
+    def _closed(self) -> None:
+        """Closed: the window is freed (Help > Check for updates... makes a new one), unless its download is still
+        going: then it still gets 'downloaded' or 'error', and is freed once that has been dealt with."""
+        self.closed_ = True
+        if not self.downloading:
+            self.deleteLater()
+
+    def _then_free(self, handler: Callable[..., None]) -> Callable[..., None]:
+        def run(*args) -> None:
+            handler(*args)
+            if self.closed_ and not self.downloading:
+                self.deleteLater()
+        return run
+
     # ------------------------------------------------------------------------------------------------ results
     def found(self, rel: "updater.Release") -> None:
         self.release = rel
@@ -93,10 +110,9 @@ class UpdateWindow(QDialog):
         self.notes.setPlainText(rel.notes or "No release notes.")
         if updater.is_newer(rel.version, __version__):
             self.head.setText(f"Version {rel.version} is available")
-            how = ("It is downloaded and checked, then the app closes, updates and opens again."
-                   if updater.can_replace_in_place() else
-                   "It is saved to your Downloads folder, because this copy cannot be updated where it is.")
-            self.sub.setText(f"You have version {__version__}. {how}")
+            plan = updater.install_plan()             # in place, or saved to Downloads (and why)
+            self.install_button.setText(plan.button)
+            self.sub.setText(f"You have version {__version__}. {plan.how}")
             self.install_button.setEnabled(not _DOWNLOADING.is_set())
             if _DOWNLOADING.is_set() and not self.downloading:
                 self.sub.setText("The new version is already being downloaded.")
@@ -131,6 +147,7 @@ class UpdateWindow(QDialog):
         self.sub.setText("Downloading...")
         rel, token, q = self.release, _token(self.window_), self.q
         target = updater.download_target(rel)
+        again = f"Check the internet connection, then press {self.install_button.text()} again."
 
         def work() -> None:
             try:
@@ -140,8 +157,7 @@ class UpdateWindow(QDialog):
             except Exception:                            # noqa: BLE001
                 from rstools import errorlog
                 errorlog.write("Update download: " + errorlog.format_exc())
-                q.put(("error", "Check the internet connection, then press Download and install again. Details "
-                                "are in the error log."))
+                q.put(("error", f"{again} Details are in the error log."))
             finally:
                 _DOWNLOADING.clear()
         workers.start(work, "tpt-update-download")
@@ -172,10 +188,7 @@ class UpdateWindow(QDialog):
             self.window_.close()
             return
         self.sub.setText(f"Saved to {path}")
-        QMessageBox.information(self, TITLE, f"The new version was saved to:\n{path}\n\nClose this app, unzip the "
-                                             "new file and copy what is in its Train Planning Tools folder over your "
-                                             "copy, so the TrainPlanningTools-data folder (your settings) stays "
-                                             "beside it.")
+        QMessageBox.information(self, TITLE, updater.install_plan().saved(path))
         from tpt_qt.winhost import open_path
         open_path(os.path.dirname(path))
 

@@ -174,3 +174,10 @@ def test_a_list_moved_from_another_drive_goes_through_a_unique_temporary_name(tm
     assert dest.read_bytes() == b"new list" and not src.exists()
     assert (tmp_path / "kept" / "list.json.gz.new").read_bytes() == b"someone else's"
     assert sorted(p.name for p in dest.parent.iterdir()) == ["list.json.gz", "list.json.gz.new"]
+
+
+def test_the_updated_heading_names_each_list_put_in_place():
+    """The Data updates window's heading after an update is made here, not in the window (audit 4, item 19)."""
+    changes = [du.Change(du.CORPUS, ["1 location added"]), du.Change(du.SERVICE_CODES)]
+    assert du.updated_line(changes) == "Updated location codes, train service codes"
+    assert du.updated_line([du.Change(du.SMART)]) == "Updated train describer berths"

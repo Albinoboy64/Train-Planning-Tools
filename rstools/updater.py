@@ -7,8 +7,9 @@
   TrainPlanningTools-update.
 * Once the window has closed, the new version is put in place by renaming (rstools.install.swap: the parts in use
   become '.old', undone if any rename fails) and started; if Windows refuses a rename (something still has a file
-  open), a small script does the same after this app has ended. If the app's folder cannot be written to (e.g. a
-  read-only share), the zip is saved to Downloads instead.
+  open), a small script does the same after this app has ended. If the app's folder cannot be written to, or is on
+  a network share (where colleagues on other PCs may be running it), the zip is saved to Downloads instead
+  (`install_plan`).
 """
 from __future__ import annotations
 
@@ -330,14 +331,63 @@ def running_exe() -> Optional[str]:
     return sys.executable if getattr(sys, "frozen", False) else None
 
 
+def on_network_share() -> bool:
+    """True when the running app's folder is on a network share (a \\\\server\\share path, a mapped network drive or
+    a link to one). Colleagues on other PCs may be running the same copy from there, and this PC cannot see them
+    (`install.others_running` lists this PC's programs only), so such a copy is never updated in place."""
+    exe = running_exe()
+    if not exe:
+        return False
+    from rstools.fsutil import is_network_path
+    return is_network_path(os.path.dirname(exe))
+
+
 def can_replace_in_place() -> bool:
-    """True for the folder app in a folder this user can write to: an update is then put in place."""
+    """True for the folder app in a folder this user can write to that is not on a network share: an update is then
+    put in place."""
     from rstools import install
     exe = running_exe()
     if not (exe and sys.platform.startswith("win") and install.is_folder_app()):
         return False
+    if on_network_share():                             # (asked first: no test file is written on the share)
+        return False
     from rstools.branding import _writable             # a real write test: os.access ignores Windows ACLs
     return _writable(os.path.dirname(exe))
+
+
+@dataclass(frozen=True)
+class InstallPlan:
+    """How this copy takes an update, and the words the update window shows for it."""
+    in_place: bool          # unpacked beside the app and put in place once the window closes
+    shared: bool            # on a network share: saved to Downloads for whoever looks after the shared copy
+    button: str             # the update window's button
+    how: str                # follows "You have version X." in the update window
+
+    def saved(self, path: str) -> str:
+        """What to say once the new version's zip has been saved to Downloads."""
+        if self.shared:
+            return (f"The new version was saved to:\n{path}\n\nGive this file to whoever looks after the shared copy "
+                    "of the app. To install it, wait until nobody has the app open, unzip the file and copy what is "
+                    "in its Train Planning Tools folder over the shared copy.")
+        return (f"The new version was saved to:\n{path}\n\nClose this app, unzip the new file and copy what is in its "
+                "Train Planning Tools folder over your copy, so the TrainPlanningTools-data folder (your settings) "
+                "stays beside it.")
+
+
+def install_plan() -> InstallPlan:
+    """In place for a copy this user can update where it is; otherwise the zip is saved to Downloads (the same size
+    and checksum checks either way), with the reason: a copy on a network share may be in use on other PCs, which
+    an update in place would change under them."""
+    if can_replace_in_place():
+        return InstallPlan(True, False, "Download and install",
+                           "It is downloaded and checked, then the app closes, updates and opens again.")
+    if on_network_share():
+        return InstallPlan(False, True, "Save to Downloads",
+                           "This copy runs from a network share, where colleagues may be using it, so it is not "
+                           "updated in place. The new version can be saved to your Downloads folder for whoever looks "
+                           "after the shared copy to install when nobody is using it.")
+    return InstallPlan(False, False, "Save to Downloads",
+                       "It is saved to your Downloads folder, because this copy cannot be updated where it is.")
 
 
 def download_target(rel: Release) -> str:
@@ -381,6 +431,9 @@ def install_and_restart(staging: str):
     if not exe or not sys.platform.startswith("win"):
         raise UpdateError("Updating in place only works for the Windows app.")
     root = os.path.dirname(exe)
+    if on_network_share():                             # (install_plan never offers it: a last check)
+        raise UpdateError("This copy runs from a network share, where colleagues may be using it, so it was not "
+                          "updated in place. Save the update to Downloads from Help > Check for updates... instead.")
     if not os.path.isfile(os.path.join(staging, install.EXE)):
         raise UpdateError("The downloaded update is no longer there. Check for updates again.")
     target = os.path.join(root, install.EXE)

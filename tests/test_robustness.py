@@ -462,6 +462,71 @@ def test_downloads_that_are_not_a_whole_copy_of_the_app_are_refused(tmp_path, mo
     assert (tmp_path / "TrainPlanningTools-update" / "TrainPlanningTools.exe").read_bytes() == b"exe new"
 
 
+def _copy_at(monkeypatch, folder, shared=False, writable=True):
+    """The folder app running from `folder`, on a network share or not, its folder writable or not."""
+    from rstools import branding, fsutil, install, updater
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(updater, "running_exe", lambda: os.path.join(folder, "TrainPlanningTools.exe"))
+    monkeypatch.setattr(install, "is_folder_app", lambda: True)
+    monkeypatch.setattr(fsutil, "is_network_path", lambda p: shared and os.path.abspath(p).startswith(folder))
+
+    def write_test(path):
+        assert not shared, "no test file is written on a share"
+        return writable
+    monkeypatch.setattr(branding, "_writable", write_test)
+
+
+def test_a_copy_on_a_network_share_is_never_updated_in_place(tmp_path, monkeypatch):
+    """Audit 4: a copy run from a team share the user could write to was updated in place, renaming the app's parts
+    under colleagues still running it on other PCs (which this PC cannot see). Now its update is saved to Downloads,
+    with the same size and checksum checks, for whoever looks after the shared copy."""
+    from rstools import install, updater
+    from test_install import app_zip
+    share, downloads = str(tmp_path / "share" / "Train Planning Tools"), tmp_path / "Downloads"
+    downloads.mkdir()
+    _copy_at(monkeypatch, share, shared=True)
+    monkeypatch.setattr("rstools.fsutil.downloads_dir", lambda: str(downloads))
+    assert updater.on_network_share() and not updater.can_replace_in_place()
+    plan = updater.install_plan()
+    assert plan.shared and not plan.in_place and plan.button == "Save to Downloads"
+    assert "network share, where colleagues may be using it" in plan.how
+    target = updater.download_target(_release())
+    assert target == str(downloads / "TrainPlanningTools-9.9.9.zip")
+    said = plan.saved(target)
+    assert target in said and "whoever looks after the shared copy" in said and "nobody has the app open" in said
+
+    body = app_zip()                                                   # the zip's checks are kept
+    serve(monkeypatch, Stream([body]))
+    with pytest.raises(updater.UpdateError, match="did not match"):
+        updater.download(_release(asset_size=len(body), digest="sha256:" + "0" * 64), target)
+    serve(monkeypatch, Stream([body]))
+    with pytest.raises(updater.UpdateError, match="larger than expected"):
+        updater.download(_release(asset_size=10, digest="sha256:" + sha(body)), target)
+    assert os.listdir(downloads) == []
+    serve(monkeypatch, Stream([body]))
+    assert updater.download(_release(asset_size=len(body), digest="sha256:" + sha(body)), target) == target
+
+    monkeypatch.setattr(install, "swap", lambda *a: pytest.fail("a copy on a share is never swapped"))
+    with pytest.raises(updater.UpdateError, match="network share"):    # and a last check before any rename
+        updater.install_and_restart(str(tmp_path / "TrainPlanningTools-update"))
+
+
+def test_how_a_copy_takes_an_update(tmp_path, monkeypatch):
+    """A local copy the user can write to updates in place; one they cannot (or a run from source) saves the zip to
+    Downloads, saying why."""
+    from rstools import updater
+    _copy_at(monkeypatch, str(tmp_path / "local"))
+    plan = updater.install_plan()
+    assert plan.in_place and not plan.shared and plan.button == "Download and install"
+    assert not updater.on_network_share() and "closes, updates and opens again" in plan.how
+    _copy_at(monkeypatch, str(tmp_path / "local"), writable=False)
+    plan = updater.install_plan()
+    assert not plan.in_place and not plan.shared and plan.button == "Save to Downloads"
+    assert "cannot be updated where it is" in plan.how and "TrainPlanningTools-data" in plan.saved("x.zip")
+    monkeypatch.setattr(updater, "running_exe", lambda: None)
+    assert not updater.on_network_share() and not updater.install_plan().in_place
+
+
 def test_a_download_redirected_to_plain_http_is_refused(tmp_path, monkeypatch):
     from rstools import updater
     headers = Message()
