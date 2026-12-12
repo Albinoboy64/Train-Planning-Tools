@@ -11,6 +11,7 @@ the plan (the engine warns when they are outside its dates).
 from __future__ import annotations
 
 import datetime as _dt
+import itertools
 import re
 from collections import defaultdict
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -95,7 +96,7 @@ def diagrams_run(per_day: Dict[int, List[DayDiagram]], book: Consists,
         rail = label_of(date)
         depots = {_depot(k) for k in planned}
         ran = by_date.get(date, {})
-        counts = {k: 0 for k in ("As planned", "Unit swapped", "Other fleet", "Not in the archive")}
+        counts = dict.fromkeys(("As planned", "Unit swapped", "Other fleet", "Not in the archive"), 0)
         for key in sorted(planned):
             x = planned[key]
             seq = _sequence(ran.get(key, []))
@@ -109,7 +110,7 @@ def diagrams_run(per_day: Dict[int, List[DayDiagram]], book: Consists,
             trains = len({code for _s, code, _u in ran.get(key, [])})
             rows.append([f"{date:%d/%m/%Y}", DAY_NAMES[date.weekday()], rail, key, x.fleet, units, fleets, trains,
                          res])
-            for (off, _w0, _c0), (on, when, code) in zip(seq, seq[1:]):
+            for (off, _w0, _c0), (on, when, code) in itertools.pairwise(seq):
                 swaps.append([f"{date:%d/%m/%Y}", DAY_NAMES[date.weekday()], rail, key, x.fleet, off.number,
                               on.number, code, _hhmm(when)])
         extra = sorted(k for k in ran if k not in planned and _depot(k) in depots)

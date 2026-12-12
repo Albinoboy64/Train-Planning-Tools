@@ -218,6 +218,11 @@ Train Planning Tools is built with open-source software (Python, Qt 6 and Qt for
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.35.59** - Running against the plan ends at once when the connection drops
+* **Check running against the plan**: if the connection to HSP went part way through reading the runs, every run still queued waited out its own tries (about a minute each) before the report gave up, so a large query could hang for a long time. Now the first failure ends the rest at once and says what went wrong, and Stop is noticed during a wait too.
+* **User guide**: the running report's Notes are described as listing runs HSP gave no details for (it said days).
+* Small tidy-ups in the open-data code; outputs are unchanged.
+
 **4.35.58** - More of Live's signals and track sections placed
 * **Signals and track circuits with no place of their own** now go where the trains stepping through their berth say: between the berths trains step to it from and on to from it (as far as six steps each way), or just past the one berth placed beside it, the way trains pass its signal. The signals numbered either side of a table's signal are then looked for again, up to eight numbers away. Each card says how it was placed. On the real data, signals placed rose from 7,324 to 7,795 of 8,476, and track circuits from 1,447 to 1,641 of 1,841.
 * **Track sections**: one whose own counts are not clear enough now takes a berth beside those of the sections listed next to it in the table, when the counts there point clearly to one (on the sections already placed, this agrees 995 times in 1,000). On the same six days of recordings, 1,404 of the 1,680 sections heard are now placed (was 1,308).
@@ -268,12 +273,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Delays**: *Maps > Show delays from Network Rail's delay files...* reads Network Rail's historic delay attribution files (CSV, or a zip of them, from the Rail Data Marketplace) and colours each stretch of the network by its delay minutes, pale yellow to deep red. Cancellations are left out. Hover a stretch for its minutes, worst hour and main causes. *Maps > Delays shown* counts only a peak or the night, or one operator's trains.
 * **Engineering works and disruption**: *Maps > Show engineering works and disruption* fetches National Rail's incidents for the next week with your own Rail Data Marketplace key (Knowledgebase Incidents; add its address and key in *Settings > Live data*), or reads a copy saved from the Marketplace. Each "between X and Y" is drawn along the rails in purple, deeper while the works are on.
 * **Flood warnings**: *Maps > Show flood warnings near the railway* draws the Environment Agency's flood warnings in force in England within 3 km of a station or timing point, as blue discs by severity. No account is needed.
-
-**4.35.49** - Quieter zoomed-out network, possessions in Live, and speed restrictions explained
-* **Station names**: the plan's stations are now named from the same zoom as every other station, rather than GTR's busiest at every zoom.
-* **Live signals**: on the network, the red and green signals now show only once zoomed in as far as the points and crossings. On a track diagram page they show once zoomed in, as the plan's signals do. Occupied track circuits still show at any zoom.
-* **Section 4 possessions in Live**: with Live trains on, or with no Attune XML chosen, *Show > Section 4 possessions* now draws the rule set's possessions for today, amber while in force. Before, it drew nothing without a plan. When none applies today, the status line says when the rule set's periods start (the built-in 2027 set starts on Sunday 13 December 2026). Network Rail publishes no live possessions, so these are the planned ones from Section 4.
-* **Speed restrictions**: when none has been received yet, the status line says that Network Rail sends them once a week, on Friday at 06:00, only to those connected then, rather than showing *0 restrictions*.
 
 ## Command line (optional)
 

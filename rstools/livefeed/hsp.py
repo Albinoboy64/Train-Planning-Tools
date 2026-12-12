@@ -44,6 +44,10 @@ class _TooSlow(HspError):
     """A call HSP's gateway gave up on (504) or that did not answer in time."""
 
 
+class _GiveUp(HspError):
+    """A failure that every other call would meet too (key refused, stopped, offline): the whole query ends."""
+
+
 @dataclass
 class Service:
     """A train as serviceMetrics gives it: its booked times at the two stations and the days it ran."""
@@ -106,7 +110,7 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
     import urllib.error
     import urllib.request              # (web code, loaded only when HSP is asked)
     if not key:
-        raise HspError("Add your Rail Data Marketplace key for HSP in Settings > Live data.")
+        raise _GiveUp("Add your Rail Data Marketplace key for HSP in Settings > Live data.")
     data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(BASE + call, data=data, method="POST",
                                  headers={"Content-Type": "application/json", "Accept": "application/json",
@@ -115,7 +119,7 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
     opener = opener or urllib.request.urlopen
     for attempt in range(TRIES):
         if stop():
-            raise HspError("Stopped.")
+            raise _GiveUp("Stopped.")
         try:
             with opener(req, timeout=TIMEOUT) as resp:
                 raw = resp.read(most + 1)
@@ -124,14 +128,14 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
             code = exc.code
             exc.close()
             if code in (401, 403):
-                raise HspError("The Rail Data Marketplace refused the key (error "
+                raise _GiveUp("The Rail Data Marketplace refused the key (error "
                                f"{code}). Check the HSP key in Settings > Live data, and that you are subscribed to "
                                "HSP.") from None
             if code == 504:
                 raise _TooSlow("HSP took too long to answer (error 504). Ask for fewer days or a shorter time, "
                                "or try again later.") from None
             if code in (502, 503, 429) and attempt + 1 < TRIES:
-                time.sleep(WAIT[min(attempt, len(WAIT) - 1)])
+                _pause(WAIT[min(attempt, len(WAIT) - 1)], stop)
                 continue
             raise HspError(f"HSP did not answer (error {code}). It is sometimes busy: try again in a few minutes."
                            ) from None
@@ -140,9 +144,9 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
                            "later.") from None
         except (urllib.error.URLError, OSError) as exc:
             if attempt + 1 < TRIES:
-                time.sleep(WAIT[min(attempt, len(WAIT) - 1)])
+                _pause(WAIT[min(attempt, len(WAIT) - 1)], stop)
                 continue
-            raise HspError("HSP could not be reached. Check this PC is online, then try again.") from exc
+            raise _GiveUp("HSP could not be reached. Check this PC is online, then try again.") from exc
     else:                                                     # (every try was used)
         raise HspError("HSP did not answer. Try again in a few minutes.")
     if len(raw) > most:
@@ -154,6 +158,16 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
     if not isinstance(got, dict):
         raise HspError("HSP's answer could not be read. Try again in a few minutes.")
     return got
+
+
+def _pause(seconds: float, stop: Callable[[], bool]) -> None:
+    """Wait before trying again, a short step at a time so Stop (or the end of the query) is noticed."""
+    end = time.monotonic() + seconds
+    while not stop():
+        left = end - time.monotonic()
+        if left <= 0:
+            return
+        time.sleep(min(left, 0.25))
 
 
 def _mins(hhmm: str) -> int:
@@ -246,26 +260,41 @@ def details(key: str, rid: str, opener: Optional[Callable] = None, stop: Callabl
 def all_details(key: str, rids: Sequence[str], progress: Callable[[int, int], None] = lambda n, of: None,
                 opener: Optional[Callable] = None, stop: Callable[[], bool] = lambda: False
                 ) -> Tuple[List[Run], List[str]]:
-    """Each RID's details, a few at a time: (runs, RIDs HSP gave nothing for)."""
+    """Each RID's details, a few at a time: (runs, RIDs HSP gave nothing for). A failure every call would meet
+    (_GiveUp) ends the rest at once, so going offline part way does not leave every RID still queued to wait out its
+    own tries."""
+    import threading
     from concurrent.futures import ThreadPoolExecutor
     runs: List[Run] = []
     missing: List[str] = []
     if len(rids) > limits.get("HSP_MAX_TRAINS"):
         raise HspError(f"That is {len(rids):,} trains, more than the File limits allow "
                        f"({limits.get('HSP_MAX_TRAINS'):,}). Ask for fewer days or a shorter time.")
+    halt = threading.Event()
+    first: List[_GiveUp] = []                   # the failure that ended the rest (not the 'Stopped' it caused)
 
     def one(rid: str) -> Optional[Run]:
         try:
-            return details(key, rid, opener, stop)
-        except HspError as exc:
-            if str(exc).startswith(("The Rail Data Marketplace refused", "Stopped", "HSP could not be reached")):
-                raise
+            return details(key, rid, opener, lambda: halt.is_set() or stop())
+        except _GiveUp as exc:
+            if not halt.is_set():
+                first.append(exc)
+                halt.set()
+            raise
+        except HspError:
             return None
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        for i, (rid, run) in enumerate(zip(rids, pool.map(one, rids)), 1):
-            if run is None:
-                missing.append(rid)
-            else:
-                runs.append(run)
-            progress(i, len(rids))
+        try:
+            for i, (rid, run) in enumerate(zip(rids, pool.map(one, rids), strict=True), 1):
+                if run is None:
+                    missing.append(rid)
+                else:
+                    runs.append(run)
+                progress(i, len(rids))
+        except BaseException as exc:
+            halt.set()
+            pool.shutdown(wait=True, cancel_futures=True)
+            if isinstance(exc, _GiveUp) and first and first[0] is not exc:
+                raise first[0] from None
+            raise
     return runs, missing

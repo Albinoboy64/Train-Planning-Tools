@@ -15,6 +15,7 @@ minute or earlier."""
 from __future__ import annotations
 
 import datetime as _dt
+import itertools
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
@@ -138,7 +139,7 @@ def analyse(svcs: Sequence[Service], runs: Sequence[Run], frm: str, to: str,
                 place[c.crs].append(i)
                 if c.reason:
                     reasons[c.reason] += 1
-            for a, b in zip(part, part[1:]):
+            for a, b in itertools.pairwise(part):
                 dep_b, dep_a = _mins(a.ptd), _mins(a.atd)
                 arr_b, arr_a = _mins(b.pta or b.ptd), _mins(b.ata or b.atd)
                 if None in (dep_b, dep_a, arr_b, arr_a):
@@ -246,7 +247,9 @@ def run(key: str, frm: str, to: str, from_time: str, to_time: str, from_date: _d
         stop: Callable[[], bool] = lambda: False, opener=None) -> Tuple[str, str]:
     """Ask HSP and save the report: (path, summary). HspError in plain words."""
     import os
+
     from rstools.fsutil import output_folder, unique_stem
+
     from . import hsp
     frm, to = frm.strip().upper(), to.strip().upper()
     problem = hsp.check_query(frm, to, from_time, to_time, from_date, to_date, days)

@@ -1279,7 +1279,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              "not time over), and Delay Reasons counts Darwin's late running and cancellation codes recorded at the "
              'calls between the two stations, each with its reason in words (832 is a fault with the signalling '
              'system).'),
-            ('• Notes lists what was asked, any days HSP gave no details for, and where the data comes from. The '
+            ('• Notes lists what was asked, any runs (a train on one day) HSP gave no details for, and where the '
+             'data comes from. The '
              'data may be shared, but not resold as it is. Command line:'),
             (' TrainPlanningTools.exe running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 '
              '--days weekday --operators GX,SN --out "C:\\Planning"'),

@@ -85,9 +85,8 @@ def save(codes: Dict[str, Service], out: str = BUILT_IN) -> str:
     safely)."""
     from rstools.fsutil import atomic_path
     data = {k: [codes[k].description, codes[k].operator, codes[k].sector] for k in sorted(codes)}
-    with atomic_path(out) as tmp:
-        with gzip.GzipFile(tmp, "wb", mtime=0) as fh:
-            fh.write(json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    with atomic_path(out) as tmp, gzip.GzipFile(tmp, "wb", mtime=0) as fh:
+        fh.write(json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
     return out
 
 

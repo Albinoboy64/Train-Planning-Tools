@@ -205,9 +205,9 @@ def _int(value) -> Optional[int]:
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        return int(round(value))
+        return round(value)
     try:
-        return int(round(float(str(value).strip())))
+        return round(float(str(value).strip()))
     except (TypeError, ValueError):
         return None
 

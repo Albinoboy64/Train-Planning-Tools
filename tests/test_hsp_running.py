@@ -155,6 +155,37 @@ def test_the_report_counts_arrivals_time_lost_and_dwells():
     assert res.reasons == [["104", "A fire at a station", 1]] and res.runs == 3
 
 
+def test_going_offline_part_way_ends_the_rest_at_once(monkeypatch):
+    """Every run still queued would otherwise wait out its own tries (about a minute each) before failing."""
+    import threading
+    import time
+    monkeypatch.setattr(hsp, "WAIT", (0.2,))                          # each run: 5 tries, 0.8 s of waiting
+    inner = fake([])
+    asked = []
+
+    def opener(req, timeout=0):
+        rid = json.loads(req.data)["rid"]
+        asked.append(rid)
+        if rid != "202611020001":
+            raise urllib.error.URLError("no network")
+        return inner(req, timeout)
+    rids = ["202611020001"] + ["202611030001"] * 40
+    began = time.monotonic()
+    with pytest.raises(hsp.HspError, match="could not be reached"):    # the cause, not the 'Stopped' it led to
+        hsp.all_details("k", rids, opener=opener)
+    assert time.monotonic() - began < 3 and len(asked) < 40             # (all 40 would take 8 s and 200 asks)
+    monkeypatch.setattr(hsp, "WAIT", (30.0,))
+    stop = threading.Event()
+
+    def stopping(req, timeout=0):
+        stop.set()                                                    # Stop pressed while the first ask fails
+        raise urllib.error.URLError("no network")
+    began = time.monotonic()
+    with pytest.raises(hsp.HspError, match="Stopped"):                # noticed during the 30 s wait
+        hsp.all_details("k", rids[1:], opener=stopping, stop=stop.is_set)
+    assert time.monotonic() - began < 5
+
+
 def test_times_past_midnight():
     assert running._late("2358", "0003") == 5 and running._late("0002", "2359") == -3
     run = hsp.Run("1", D1, "SN", [hsp.Call("AAA", "", "2355", "", "2356"), hsp.Call("BBB", "0010", "", "0014")])

@@ -41,10 +41,9 @@ def from_page(path: str) -> Dict[str, str]:
 
 def save(names: Dict[str, str], out: str = BUILT_IN) -> str:
     from rstools.fsutil import atomic_path
-    with atomic_path(out) as tmp:
-        with open(tmp, "wb") as raw, gzip.GzipFile("", "wb", fileobj=raw, mtime=0) as fh:
-            fh.write(json.dumps({k: names[k] for k in sorted(names)}, separators=(",", ":"),
-                                ensure_ascii=False).encode("utf-8"))
+    with atomic_path(out) as tmp, open(tmp, "wb") as raw, gzip.GzipFile("", "wb", fileobj=raw, mtime=0) as fh:
+        fh.write(json.dumps({k: names[k] for k in sorted(names)}, separators=(",", ":"),
+                            ensure_ascii=False).encode("utf-8"))
     return out
 
 
