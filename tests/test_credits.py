@@ -1,0 +1,62 @@
+"""Credits (audit 4): the built-in Section 4 rules are credited in the notices, the network view's credit names only
+the map data it draws now, and the README's list names every data source the notices credit."""
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rstools.network import credits  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _read(*parts):
+    with open(os.path.join(ROOT, *parts), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def test_the_network_views_credit_names_only_what_is_drawn():
+    assert credits.map_credit("") == [] and credits.map_credit("routes") == []        # (Network Rail's lines alone)
+    assert credits.map_credit("tracks") == [credits.OSM]          # every track round the view: OpenStreetMap's too
+    assert credits.map_credit("", "electric") == [credits.OSM]    # the electrification overlay is OpenStreetMap's
+    assert credits.map_credit("", "tps") == []                    # line speeds are Network Rail's
+    assert credits.map_credit("routes", "", background=True) == [credits.OS]
+    assert credits.map_credit("tracks", "electric", True) == [credits.OSM, credits.OS]
+    assert credits.OSM == "© OpenStreetMap contributors"
+    assert credits.OS == "Contains OS data © Crown copyright and database right"
+
+
+def test_the_built_in_section4_rules_are_credited_in_the_notices():
+    notices = _read("rstools", "assets", "THIRD_PARTY_NOTICES.txt")
+    assert "rstools/timetable/section4_builtin.json.gz" in notices
+    assert "Engineering Access Statement" in notices
+    assert all(len(line) <= 120 for line in notices.splitlines())
+
+
+def test_every_shipped_data_file_is_credited_in_the_notices():
+    """Each data file the app ships that was made from someone else's data is credited by name or source."""
+    notices = _read("rstools", "assets", "THIRD_PARTY_NOTICES.txt")
+    source = {"section4_builtin.json.gz": "Engineering Access Statement", "stations.json.gz": "NaPTAN",
+              "tracks.json.gz": "Infrastructure Network", "mileage.json.gz": "route mileages",
+              "infra.json.gz": "mileposts", "osm.json.gz": "osm.json.gz", "basemap.json.gz": "OS Open Zoomstack",
+              "bplan.json.gz": "BPLAN", "places.json.gz": "timing points", "tps.json.gz": "TPS",
+              "crs.json.gz": "crs.json.gz", "service_codes.json.gz": "service_codes.json.gz",
+              "delay_reasons.json.gz": "delay_reasons.json.gz",
+              "signalling_shared.json.gz": "signalling_shared.json.gz"}
+    shipped = {name for folder in ("network", "livefeed", "statspack", "timetable")
+               for name in os.listdir(os.path.join(ROOT, "rstools", folder)) if name.endswith(".json.gz")}
+    assert shipped <= set(source), shipped - set(source)
+    for name in shipped:
+        assert source[name] in notices, name
+
+
+def test_the_readme_credits_each_data_source_the_notices_name():
+    readme = _read("README.md")
+    part = readme.split("## Third-party software", 1)[1].split("\n## ", 1)[0]
+    for name in ("Engineering Access Statement", "NaPTAN", "Infrastructure Network Model", "OpenStreetMap",
+                 "OS Open Zoomstack", "BPLAN", "TPS", "CORPUS", "Open Rail Data wiki", "Knowledgebase",
+                 "Historical Service Performance", "delay attribution", "OpenTrainTimes", "Environment Agency",
+                 "Met Office", "Estimates of station usage", "Qt for Python", "pypdfium2", "PyInstaller"):
+        assert name in part, name
+    assert not re.search(r"charset", part)                       # (left out of the exe: not credited as used)

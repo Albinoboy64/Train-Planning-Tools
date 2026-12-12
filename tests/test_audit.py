@@ -214,7 +214,7 @@ def test_gitignore_covers_planning_data_in_any_letter_case():
                  "notes.odt", "print.rtf", "brief.pptx", "old.ppt", "data.7z", "data.rar", "mail.msg", "mail.eml",
                  "list.tsv", "rstools/statspack/other.json", "rstools/timetable/real.json.gz",
                  "livefeed/trust-2026-12-12.jsonl", "x/feed.NDJSON", "TPS_Data.tar.bz2", "x.tar", "y.tgz",
-                 "network-model.gpkg", "great-britain-latest.osm.pbf"):
+                 "network-model.gpkg", "great-britain-latest.osm.pbf", "livefeed/trust-2026-12-12.jsonl.gz"):
         assert ignored(path), path
     for path in ("rstools/statspack/fleet_default.csv", "rstools/timetable/template.xlsx",
                  "tests/fixtures/synthetic_cwn.xls", "tests/fixtures/synthetic_cwn_full.xls",

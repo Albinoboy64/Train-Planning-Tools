@@ -265,6 +265,17 @@ def test_a_test_of_the_account_connects_once_and_ends():
         feed.close()
 
 
+def test_the_account_tests_answer_is_said_in_plain_words():
+    """Settings > Live data's Test the account: the client's states put in the planner's words, here rather than in
+    the window (audit 4, item 19)."""
+    from rstools.livefeed import account
+    assert account.tested_text("Connected") == "Connected: the account works."
+    assert account.tested_text("Account refused: bad login") == ("Network Rail refused the account. Check the email "
+                                                                 "and password above.")
+    assert account.tested_text("") == "Network Rail did not answer. Check the internet connection and try again."
+    assert account.tested_text("Connection lost: reset") == "Connection lost: reset"
+
+
 def test_bad_messages_are_left_out():
     live = model.LiveState()
     for body in (b"not json", b"[1, 2]", b'[{"header": {"msg_type": "0001"}, "body": {}}]',
@@ -301,6 +312,99 @@ def test_times_are_kept_by_day_and_old_days_removed(tmp_path):
     assert [k.tiploc for k in model.kept(folder)] == ["TESTA", "TESTB"]     # (the same report twice counts once)
     days = list(model.kept_by_day(folder))                                  # (a day at a time, for the report)
     assert [[k.tiploc for k in d] for d in days] == [["TESTA", "TESTB"]]
+
+
+def _movement(n: int, when: float, tiploc: str = "TESTA") -> model.Movement:
+    return model.Movement(f"87{n:04d}MZ07", f"1A{n % 100:02d}", tiploc, "99001", "departure", when, when - 60, 1)
+
+
+def test_kept_days_are_gzipped_a_member_a_minute_and_plain_days_still_read(tmp_path):
+    """The kept TRUST day files are gzipped, each keep a member of its own; days kept plain by earlier versions are
+    read as before, a plain day already started is added to, and both kinds age out."""
+    import gzip
+    folder = str(tmp_path / "kept")
+    day = 1765100000                                                        # (2025-12-07)
+    model.keep([_movement(1, day)], folder, days=90, today=day)
+    model.keep([_movement(2, day + 60)], folder, days=90, today=day + 60)
+    packed = os.path.join(folder, "trust-2025-12-07.jsonl.gz")
+    assert sorted(os.listdir(folder)) == ["trust-2025-12-07.jsonl.gz"]
+    with open(packed, "rb") as fh:
+        assert fh.read().count(b"\x1f\x8b\x08") == 2                        # (two members, one each keep)
+    with gzip.open(packed, "rt", encoding="utf-8") as fh:                   # (and readable as one gzip file)
+        assert [json.loads(line)["train_id"] for line in fh] == ["870001MZ07", "870002MZ07"]
+    plain_day = os.path.join(folder, "trust-2025-12-06.jsonl")              # (a day kept plain before)
+    with open(plain_day, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(vars(_movement(3, day - 86400))) + "\n")
+    today_plain = os.path.join(folder, "trust-2025-12-08.jsonl")            # (a plain day started before the update)
+    with open(today_plain, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(vars(_movement(4, day + 86400))) + "\n")
+    model.keep([_movement(5, day + 86460)], folder, days=90, today=day + 86460)
+    assert not os.path.exists(today_plain + ".gz")                          # (added to the plain file, not split)
+    assert [m.train_id[:6] for m in model.kept(folder)] == ["870003", "870001", "870002", "870004", "870005"]
+    assert [m.train_id[:6] for m in model.kept(folder, since=day + 86400)] == ["870004", "870005"]
+    assert [[m.train_id[:6] for m in d] for d in model.kept_by_day(folder)] == \
+        [["870003"], ["870001", "870002"], ["870004", "870005"]]
+    later = day + 92 * 86400                                                # (every day above now past 90 days)
+    model.keep([_movement(6, later)], folder, days=90, today=later)
+    assert sorted(os.listdir(folder)) == ["trust-2026-03-09.jsonl.gz"]
+
+
+def test_a_day_kept_both_plain_and_gzipped_reads_as_one_day(tmp_path):
+    folder = str(tmp_path / "kept")
+    os.makedirs(folder)
+    day = 1765100000
+    first = _movement(1, day)
+    fixed = model.Movement(**{**vars(first), "actual": day + 30})          # (a correction of the same report)
+    with open(os.path.join(folder, "trust-2025-12-07.jsonl"), "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(vars(first)) + "\n")
+    import gzip
+    with gzip.open(os.path.join(folder, "trust-2025-12-07.jsonl.gz"), "wt", encoding="utf-8") as fh:
+        fh.write(json.dumps(vars(fixed)) + "\n")
+    days = list(model.kept_by_day(folder))
+    assert len(days) == 1 and [m.actual for m in days[0]] == [day + 30]
+
+
+def test_a_kept_day_cut_short_by_a_crash_still_reads_the_later_minutes(tmp_path):
+    folder = str(tmp_path / "kept")
+    day = 1765100000
+    model.keep([_movement(1, day)], folder, today=day)
+    packed = os.path.join(folder, "trust-2025-12-07.jsonl.gz")
+    whole = os.path.getsize(packed)
+    model.keep([_movement(2, day + 60)], folder, today=day + 60)
+    with open(packed, "r+b") as fh:                                         # (the second minute cut short)
+        fh.truncate(whole + (os.path.getsize(packed) - whole) // 2)
+    model.keep([_movement(3, day + 120)], folder, today=day + 120)
+    assert [m.train_id[:6] for m in model.kept(folder)] == ["870001", "870003"]
+
+
+def test_the_days_limit_counts_kept_times_unpacked(tmp_path, monkeypatch):
+    """LIVE_KEPT_MAX_BYTES is counted on the unpacked lines, both when adding and when reading, so a small gzip that
+    unpacks to far more (a gzip bomb, or a day grown past the limit) is never read whole."""
+    import gzip
+
+    from rstools import limits
+    folder = str(tmp_path / "kept")
+    day = 1765100000
+    batch = [_movement(n, day) for n in range(20)]
+    one = len(json.dumps(vars(batch[0]), separators=(",", ":"))) + 1
+    monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "LIVE_KEPT_MAX_BYTES": 50 * one})
+    assert model.keep(batch, folder, today=day) == 20
+    assert model.keep(batch, folder, today=day) == 20                       # (40 lines, under 50)
+    packed = os.path.join(folder, "trust-2025-12-07.jsonl.gz")
+    assert os.path.getsize(packed) < 10 * one                               # (far under the limit packed...)
+    assert model.keep(batch, folder, today=day) == 0                        # (...but 60 lines unpacked is over it)
+    model._UNPACKED.clear()                                                 # (counted again from the file)
+    assert model.keep(batch, folder, today=day) == 0
+    assert len(model.kept(folder)) == 20                                    # (the same 20 reports, kept twice)
+    bomb = os.path.join(folder, "trust-2025-12-08.jsonl.gz")
+    with gzip.open(bomb, "wb") as fh:                                       # (a line far longer than the limit)
+        fh.write(b'{"train_id": "' + b"9" * (1000 * one) + b'"}\n')
+        fh.write((json.dumps(vars(_movement(99, day + 86400))) + "\n").encode())
+    read = []
+    monkeypatch.setattr(model, "_read_kept", lambda path, out, since, wanted: read.append(
+        sum(len(line) for line in model._kept_lines(path, limits.get("LIVE_KEPT_MAX_BYTES")))))
+    model.kept(folder)
+    assert read[-1] <= 50 * one                                             # (no more than the limit unpacked)
 
 
 def test_a_bounded_read_never_returns_more_than_the_limit_and_one(tmp_path):
@@ -408,6 +512,10 @@ def test_the_days_trains_from_network_rails_timetable(tmp_path):
                                                   {"tiploc_code": "TESTB", "arrival": "093000"}]}])}}
     v = schedule.vstp_plan(vstp, day)
     assert v is not None and v.short_notice and v.headcode == "5V99" and v.end == 9 * 3600 + 1800
+    raw = schedule.vstp_plan_from_bytes(json.dumps(vstp).encode("utf-8"), day)   # (as the feed sends it: audit 4)
+    assert raw is not None and raw.headcode == "5V99" and raw.end == v.end
+    assert schedule.vstp_plan_from_bytes(b"not json", day) is None
+    assert schedule.vstp_plan_from_bytes(bytes([0xFF]) + b"{", day) is None
 
 
 def test_the_stock_a_train_is_timed_for_from_network_rails_timetable(tmp_path):

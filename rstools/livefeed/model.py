@@ -793,36 +793,75 @@ def lateness_band(late: Optional[int]) -> int:
 
 
 # ------------------------------------------------------------------------------------------- kept times
+# A day's TRUST reports are kept gzipped (trust-YYYY-MM-DD.jsonl.gz), a member a minute as the train describer's
+# recordings are, so a crash loses at most the minute being written and the rest of the day still reads. Days kept
+# by earlier versions are plain (trust-YYYY-MM-DD.jsonl): they are read as ever and left to age out, and a plain
+# file already started today is added to until the day ends, so a day is in one file.
+KEPT_PREFIX, KEPT_PLAIN, KEPT_PACKED = "trust-", ".jsonl", ".jsonl.gz"
+_UNPACKED: Dict[str, Tuple[int, int]] = {}      # a packed day file -> (its size on disk, unpacked), once counted
+
+
 def store_dir() -> str:
     from rstools.branding import settings_dir
     return os.path.join(settings_dir(), "livefeed")
 
 
+def _kept_day(name: str) -> str:
+    """The day (YYYY-MM-DD) of a kept TRUST file's name, or '' for any other file."""
+    if name.startswith(KEPT_PREFIX) and (name.endswith(KEPT_PLAIN) or name.endswith(KEPT_PACKED)):
+        return name[len(KEPT_PREFIX):len(KEPT_PREFIX) + 10]
+    return ""
+
+
 def keep(movements: Iterable[Movement], folder: Optional[str] = None, days: int = 90,
          today: Optional[float] = None) -> int:
-    """Add TRUST reports to the day's file (one JSON line each) in the settings folder, and remove files older than
-    `days`; the number added. Never more than LIVE_KEPT_MAX_BYTES a day is kept."""
+    """Add TRUST reports to the day's file (one JSON line each, gzipped) in the settings folder, and remove files
+    older than `days`; the number added. Never more than LIVE_KEPT_MAX_BYTES a day is kept (counted unpacked)."""
     folder = folder or store_dir()
     os.makedirs(folder, exist_ok=True)
     now = today if today is not None else time.time()
     day = time.strftime("%Y-%m-%d", time.gmtime(now))
-    target = os.path.join(folder, f"trust-{day}.jsonl")
+    plain = os.path.join(folder, f"{KEPT_PREFIX}{day}{KEPT_PLAIN}")
+    target = plain if os.path.isfile(plain) else os.path.join(folder, f"{KEPT_PREFIX}{day}{KEPT_PACKED}")
     most = limits.get("LIVE_KEPT_MAX_BYTES")
     added = 0
     rows = [json.dumps(vars(m), separators=(",", ":")) for m in movements]
-    if rows and (not os.path.isfile(target) or os.path.getsize(target) < most):
-        with open(target, "a", encoding="utf-8") as fh:
-            for line in rows:
-                fh.write(line + "\n")
-                added += 1
+    data = ("\n".join(rows) + "\n").encode("utf-8")
+    size = _kept_size(target, most) if rows else 0
+    if rows and size + len(data) <= most:
+        if target == plain:
+            with open(target, "ab") as fh:
+                fh.write(data)
+        else:
+            with gzip.open(target, "ab", compresslevel=6) as gz:      # (a gzip member of its own)
+                gz.write(data)
+            _UNPACKED[target] = (os.path.getsize(target), size + len(data))
+        added = len(rows)
     cut = time.strftime("%Y-%m-%d", time.gmtime(now - days * 86400))
     for name in os.listdir(folder):
-        if name.startswith("trust-") and name.endswith(".jsonl") and name[6:16] < cut:
+        if "" < _kept_day(name) < cut:
             try:
                 os.remove(os.path.join(folder, name))
             except OSError:
                 pass
+            _UNPACKED.pop(os.path.join(folder, name), None)
     return added
+
+
+def _kept_size(path: str, most: int) -> int:
+    """A day file's size as kept, unpacked (0 when it is not there; over `most` once it is past the day's limit).
+    A packed file is counted once, then followed as it is added to, and counted again if something else wrote it."""
+    if not os.path.isfile(path):
+        return 0
+    size = os.path.getsize(path)
+    if not path.endswith(KEPT_PACKED):
+        return size
+    known = _UNPACKED.get(path)
+    if known is not None and known[0] == size:
+        return known[1]
+    unpacked = sum(len(line) for line in _kept_lines(path, most + 1))
+    _UNPACKED[path] = (size, unpacked)
+    return unpacked
 
 
 def kept(folder: Optional[str] = None, *, wanted: Optional[Callable[[Movement], bool]] = None,
@@ -840,33 +879,64 @@ def kept(folder: Optional[str] = None, *, wanted: Optional[Callable[[Movement], 
 
 
 def kept_by_day(folder: Optional[str] = None, *, stop: Callable[[], bool] = lambda: False) -> Iterator[List[Movement]]:
-    """The TRUST reports kept, a day file at a time (oldest first), so a report over many weeks never holds them all:
+    """The TRUST reports kept, a day at a time (oldest first), so a report over many weeks never holds them all:
     a correction replaces the report it puts right within its day."""
+    by_day: Dict[str, List[str]] = {}
     for path in _kept_files(folder, None):
+        by_day.setdefault(_kept_day(os.path.basename(path)), []).append(path)
+    for day in sorted(by_day):
         if stop():
             return
         out: Dict[Tuple[str, str, str, Optional[int]], Movement] = {}
-        _read_kept(path, out, None, None)
+        for path in by_day[day]:                # (a day both plain and packed: the plain one was written first)
+            _read_kept(path, out, None, None)
         yield list(out.values())
 
 
 def _kept_files(folder: Optional[str], since: Optional[float]) -> List[str]:
+    """The kept day files, oldest first (a day's plain file before its packed one)."""
     folder = folder or store_dir()
     if not os.path.isdir(folder):
         return []
     first_day = time.strftime("%Y-%m-%d", time.gmtime(since - 86400)) if since is not None else ""
     return [os.path.join(folder, name) for name in sorted(os.listdir(folder))
-            if name.startswith("trust-") and name.endswith(".jsonl") and name[6:16] >= first_day]
+            if _kept_day(name) and _kept_day(name) >= first_day]
+
+
+def _kept_lines(path: str, most: int) -> Iterator[bytes]:
+    """A day file's lines (each with its line end), plain or gzipped, up to `most` bytes unpacked: the rest is let
+    go, so a file grown past the day's limit (or a small gzip that unpacks to far more) is never read whole. In a
+    gzipped file a minute cut short by a crash is passed over and the minutes after it are still read."""
+    from rstools.livefeed.recording import _unpacked
+    with open(path, "rb") as fh:
+        if path.endswith(KEPT_PACKED):
+            pieces: Iterator[Optional[bytes]] = _unpacked(fh)
+        else:
+            pieces = iter(lambda: fh.read(1 << 20), b"")
+        left, rest = most, b""
+        for piece in pieces:
+            if piece is None:                   # (a damaged member: its unfinished line is let go)
+                rest = b""
+                continue
+            piece = piece[:left]
+            left -= len(piece)
+            rows = (rest + piece).split(b"\n")
+            rest = rows.pop()
+            for row in rows:
+                yield row + b"\n"
+            if left <= 0:
+                return
+        if rest:
+            yield rest
 
 
 def _read_kept(path: str, out: dict, since: Optional[float], wanted: Optional[Callable[[Movement], bool]]) -> None:
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            try:
-                m = Movement(**json.loads(line))
-                key = (m.train_id, m.stanox, m.event, m.planned)
-                out.pop(key, None)              # (a correction is kept after the first)
-                if (since is None or m.actual >= since) and (wanted is None or wanted(m)):
-                    out[key] = m
-            except (ValueError, TypeError):
-                continue
+    for line in _kept_lines(path, limits.get("LIVE_KEPT_MAX_BYTES")):
+        try:
+            m = Movement(**json.loads(line.decode("utf-8", "replace")))
+            key = (m.train_id, m.stanox, m.event, m.planned)
+            out.pop(key, None)              # (a correction is kept after the first)
+            if (since is None or m.actual >= since) and (wanted is None or wanted(m)):
+                out[key] = m
+        except (ValueError, TypeError):
+            continue

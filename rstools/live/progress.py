@@ -16,6 +16,7 @@ import time
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 VERSION = 1
+KEEP_DAYS = 365                     # a progress file saved automatically and untouched for this long is removed
 
 
 def fingerprint(item) -> str:
@@ -38,9 +39,13 @@ def comparison_id(mode: str, files: Dict[str, List[str]]) -> str:
     return hashlib.sha1("\n".join(parts).encode("utf-8", "replace")).hexdigest()[:20]
 
 
-def autosave_path(mode: str, files: Dict[str, List[str]]) -> str:
+def autosave_folder() -> str:
     from rstools.branding import settings_dir
-    return os.path.join(settings_dir(), "live_progress", comparison_id(mode, files) + ".json")
+    return os.path.join(settings_dir(), "live_progress")
+
+
+def autosave_path(mode: str, files: Dict[str, List[str]]) -> str:
+    return os.path.join(autosave_folder(), comparison_id(mode, files) + ".json")
 
 
 def reconcile(confirmed: Dict[str, str], items: Iterable) -> Tuple[Dict[str, str], Set[str]]:
@@ -118,11 +123,43 @@ class Saver:
 
 
 def load_auto(mode: str, files: Dict[str, List[str]]) -> Optional[dict]:
-    """The progress saved automatically for this comparison, if any."""
+    """The progress saved automatically for this comparison, if any. Opening a comparison counts as using its file
+    (it is touched), and progress files saved automatically for other comparisons that have gone unused for
+    KEEP_DAYS are removed (`prune`); this comparison's file never is."""
     path = autosave_path(mode, files)
+    prune(keep=path)
     if not os.path.exists(path):
         return None
     try:
-        return load(path)
+        saved = load(path)
     except ValueError:
         return None
+    try:
+        os.utime(path)
+    except OSError:
+        pass
+    return saved
+
+
+def prune(keep: str = "", folder: Optional[str] = None, now: Optional[float] = None) -> int:
+    """Remove the progress files saved automatically (one per comparison ever opened in Live View) that have not
+    been saved or opened for KEEP_DAYS; never `keep`, the comparison open now. The number removed."""
+    folder = folder or autosave_folder()
+    cut = (now if now is not None else time.time()) - KEEP_DAYS * 86400
+    keep = os.path.normcase(os.path.abspath(keep)) if keep else ""
+    removed = 0
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return 0
+    for name in names:
+        path = os.path.join(folder, name)
+        if not name.lower().endswith(".json") or os.path.normcase(os.path.abspath(path)) == keep:
+            continue
+        try:
+            if os.path.isfile(path) and os.path.getmtime(path) < cut:
+                os.remove(path)
+                removed += 1
+        except OSError:
+            continue
+    return removed
