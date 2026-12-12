@@ -592,3 +592,12 @@ def test_a_tracker_time_held_as_a_whole_number_is_read_as_hhmm():
     assert [_time(v) for v in (1510, 537, 30, 2400, 5.37, 5, 1575)] == \
         ["15.10", "05.37", "00.30", "24.00", "05.37", "05.00", "15.75"]
     assert _mins(_time(1510)) == 15 * 60 + 10 and _mins(_time(1575)) is None
+
+
+def test_a_row_s_days_are_put_on_the_tab_they_belong_to():
+    """Read through rstools.days: SuX and FSO span tabs, so neither is Sunday's or the weekday tab's as the
+    tracker's own reading had them (audit 4); MX and ThX are within the weekdays, as the tracker writes them."""
+    from rstools.associations.tracker import _days_tab
+    got = {c: _days_tab(c) for c in ("SX", "SO", "SU", "Sun", "MO", "MX", "TThO", "ThX", "SuX", "FSO", "SSuO", "")}
+    assert got == {"SX": "SX", "SO": "SO", "SU": "Sun", "Sun": "Sun", "MO": "SX", "MX": "SX", "TThO": "SX",
+                   "ThX": "SX", "SuX": "", "FSO": "", "SSuO": "", "": ""}

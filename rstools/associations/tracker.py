@@ -245,15 +245,25 @@ def read(path: str) -> Tracker:
     return Tracker(path, rows, assocs, issues, station_digits(wb), has_checks, lists)
 
 
+WEEKDAYS = {0, 1, 2, 3, 4}
+
+
 def _days_tab(days: str) -> str:
-    d = days.upper()
-    if d.startswith("SU"):
+    """The tab a row's days belong on: SX for weekdays only, SO for Saturday, Sun for Sunday; '' when they span
+    tabs (SuX, FSO, SSuO) or cannot be read. Read by rstools.days; an excepted day other than Saturday or Sunday
+    (MX, ThX) is within the weekdays, as the tracker writes it on its SX tab."""
+    from rstools.days import days_of_code
+    d = days.strip()
+    mask = days_of_code(d)
+    if not mask:                                # ('Sun', 'Sunday'...: not a code)
+        return "Sun" if d.upper().startswith("SU") else ""
+    if d.upper().endswith("X") and d.upper() not in ("SX", "SUX", "SSUX"):
+        mask &= WEEKDAYS
+    if mask == {6}:
         return "Sun"
-    if d == "SO":
+    if mask == {5}:
         return "SO"
-    if d.endswith(("O", "X")):                  # SX, MO, WO, TThO, MX, ...: the weekday tab
-        return "SX"
-    return ""
+    return "SX" if mask and mask <= WEEKDAYS else ""
 
 
 def _pair(rows: Dict[str, List[Row]], issues: List[str]) -> List[BaseAssoc]:
