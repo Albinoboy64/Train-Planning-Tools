@@ -526,6 +526,12 @@ class TrainSeats:
     ran: Optional["RanAs"] = None                        # the formations it ran (PTAC archive), when given
 
 
+def run_day(s: "TrainSeats") -> int:
+    """The day of the week the train itself starts: its diagram's day, or the next for one that leaves after 24:00
+    (Wednesday's 24:46 is Thursday's 00:46 train, which is how GTR's loadings and the PTAC archive date it)."""
+    return (s.day + s.train.dep // DAY_SECONDS) % 7
+
+
 def seats_for_day(model: DayModel, fleet: FleetTable, matcher: Matcher, window: Optional[Window],
                   window_tips: Set[str], seating: bool = True, standing: bool = False) -> List[TrainSeats]:
     """Each matching train's formation and capacity. Where a train has several formations, the smallest (on a
@@ -819,7 +825,7 @@ def run_seats(models: Sequence[DayModel], fleet: FleetTable, group: Group, windo
         from .loadings import tiploc_crs, train_load
         tip_crs = tiploc_crs()
         for s in found:          # counts are taken as a train leaves a stop: not where it only passes, nor ends
-            s.load = train_load(loadings, s.train.headcode[:4], s.day,
+            s.load = train_load(loadings, s.train.headcode[:4], run_day(s),
                                 [(c.tiploc, c.time, c.arr) for c in s.counted if c.stops and not c.last], tip_crs)
         matched = sum(1 for s in found if s.load is not None)
         log(f"Loads found for {plural(matched, 'train')} of {len(found)}")
@@ -828,7 +834,7 @@ def run_seats(models: Sequence[DayModel], fleet: FleetTable, group: Group, windo
         for s in found:          # the formation where the plan's is taken: the window's station, else its calls
             times = [s.at_time] if window is not None and group.kind != JOURNEY and s.at_time is not None else \
                 [c.time for c in s.counted]
-            s.ran = train_ran(consists, s.train.headcode[:4], s.day, s.train.dep, times, s.cap.vehicles,
+            s.ran = train_ran(consists, s.train.headcode[:4], run_day(s), s.train.dep, times, s.cap.vehicles,
                               smallest=group.kind == JOURNEY, start_at=s.train.origin, end_at=s.train.dest)
         matched = sum(1 for s in found if s.ran is not None)
         log(f"Formations run found for {plural(matched, 'train')} of {len(found)}")

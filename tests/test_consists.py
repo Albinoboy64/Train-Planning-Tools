@@ -192,3 +192,14 @@ def test_window_rules_keep_the_archive_files_in_saved_settings_only():
         assert choices.check(state, None, "after") == ""
         state["seats"]["consists"] = [os.path.join(d, "gone.log.gz")]
         assert "PTAC archive file could not be found" in choices.check(state, None, "after")
+
+
+def test_a_train_leaving_after_midnight_is_matched_on_the_day_it_starts():
+    """Wednesday's 24:46 is the train the archive and GTR's loadings date Thursday 00:46 (audit 4); a Sunday night
+    train after midnight is Monday's."""
+    from types import SimpleNamespace
+
+    from rstools.statspack.seats import run_day
+    assert run_day(SimpleNamespace(day=2, train=SimpleNamespace(dep=23 * 3600))) == 2           # type: ignore[arg-type]
+    assert run_day(SimpleNamespace(day=2, train=SimpleNamespace(dep=24 * 3600 + 46 * 60))) == 3  # type: ignore[arg-type]
+    assert run_day(SimpleNamespace(day=6, train=SimpleNamespace(dep=25 * 3600))) == 0            # type: ignore[arg-type]
