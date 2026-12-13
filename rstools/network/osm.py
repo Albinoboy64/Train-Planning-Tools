@@ -11,7 +11,8 @@ The app ships what it needs (osm.json.gz beside this file), made from OpenStreet
     python -m rstools.network.osm FILE.osm.pbf [FILE.osm.pbf ...]
 
 Tunnels, bridges and platforms away from every track drawn are left out (on_tracks); the platforms left are lined
-up with the tracks drawn (platfit).
+up with the tracks drawn (platfit), and the tunnels and bridges put on them (onrails: OpenStreetMap maps them along
+its own tracks, some metres off, where each looked like another track), as are the signals and level crossings.
 `python -m rstools.network.osm --tidy` makes these on a layer built before them.
 
 The PBF files are read here with a small reader of their own (protocol buffer fields and zlib, no other package):
@@ -28,7 +29,7 @@ import zlib
 from typing import Any, Callable, Dict, Iterator, List, Sequence, Set, Tuple
 
 from rstools import jsonparts, limits, quietgc
-from rstools.network import platfit
+from rstools.network import onrails, platfit
 from rstools.network.packing import PACKED, numbers, packed, steps, unsteps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,6 +46,8 @@ ON_TRACK = 30.0                     # metres: a signal or level crossing further
 #                                     shipped is left out: most are on heritage or closed lines; so is a
 #                                     platform with no part this near one, and a tunnel or bridge less than ...
 ON_TRACK_SHARE = 0.5                # ... this share of it near (the Metro's, the DLR's, Metrolink's, heritage lines')
+PLATFORM_NEAR = 8.0                 # metres: a platform with no part about this near a track is beside none (its
+#                                     edge is 1.6 m from its track; one 38 m off at Gospel Oak was drawn alone)
 SAME_SIGNAL = 2.0                   # metres: signals this near each other are one mapped twice
 _CACHE: Dict[str, dict] = {}
 
@@ -246,6 +249,8 @@ def _way_kinds(t: Dict[str, str]) -> List[str]:
     rail = t.get("railway", "")
     if rail == "platform" or (t.get("public_transport") == "platform" and t.get("train") == "yes"):
         other = any(t.get(k) == "yes" for k in ("tram", "subway", "light_rail", "monorail"))
+        other = other or t.get("naptan:AtcoCode", "").startswith("940")   # (NaPTAN's code for a tram, metro or
+        #                                                                   Underground stop: Moorgate's 1 to 4)
         return [] if other and t.get("train") != "yes" else ["platforms"]   # (a tram or Underground stop's)
     if rail == "rail" and _not_a_railway(t):
         return []
@@ -323,8 +328,9 @@ def _share_near(flat: Sequence[float], near: Callable[[float, float], bool]) -> 
 def on_tracks(data: dict, graph) -> dict:
     """The details with signals mapped twice (within SAME_SIGNAL metres; the one with a number kept) made one, and
     the signals and level crossings more than about ON_TRACK metres from every shipped track left out; so are the
-    platforms with no part that near one, and the tunnels and bridges less than ON_TRACK_SHARE of them near (those of
-    lines not drawn: light railways, heritage lines), which were drawn with no track."""
+    platforms with no part within about PLATFORM_NEAR metres of one, and the tunnels and bridges less than
+    ON_TRACK_SHARE of them near (those of lines not drawn: light railways, heritage lines), which were drawn with no
+    track."""
     near = near_tracks(graph, ON_TRACK)
     kept: Dict[Tuple[int, int], List[list]] = {}
     signals: List[list] = []
@@ -338,7 +344,8 @@ def on_tracks(data: dict, graph) -> dict:
     out = dict(data)
     out["signals"] = sorted((r for r in signals if near(r[0], r[1])), key=lambda x: json.dumps(x))
     out["crossings"] = [r for r in data.get("crossings", []) if near(r[0], r[1])]
-    out["platforms"] = [r for r in data.get("platforms", []) if _share_near(r[0], near) > 0]
+    beside = near_tracks(graph, PLATFORM_NEAR, cell=4.0, step=2.0)
+    out["platforms"] = [r for r in data.get("platforms", []) if _share_near(r[0], beside) > 0]
     for kind in ("tunnels", "bridges"):
         out[kind] = [r for r in data.get(kind, []) if _share_near(r[0], near) >= ON_TRACK_SHARE]
     return out
@@ -477,9 +484,10 @@ def main(argv: Sequence[str]) -> int:
         return 2
     if argv == ["--tidy"]:
         gone = tidy()
-        lined = gone.pop("lined up")
+        lined, placed = gone.pop("lined up"), gone.pop("put on the tracks")
         out = [f"{n:,} {k} taken out" for k, n in gone.items() if n] + ([f"{lined:,} platforms lined up"] if lined
                                                                         else [])
+        out += [f"{placed:,} tunnels, bridges, signals and crossings put on the tracks"] if placed else []
         print(f"{OSM_FILE}: " + ", ".join(out) if out else "Nothing to change")
         return 0
     from concurrent.futures import ProcessPoolExecutor
@@ -494,37 +502,59 @@ def main(argv: Sequence[str]) -> int:
 
 
 def finish(parts: Sequence[dict]) -> dict:
-    """The details read from each file as the layer shipped: each feature once, the details kept to the tracks and
-    the platforms lined up with them."""
+    """The details read from each file as the layer shipped: each feature once, the details kept to the tracks drawn
+    and the platforms lined up with them."""
     merged: Dict[str, Dict[str, list]] = {k: {} for k in KINDS}
     for part in parts:
         for k in KINDS:
             for item in part[k]:
                 merged[k][json.dumps(item)] = item
     data = {k: sorted(v.values(), key=lambda x: json.dumps(x)) for k, v in merged.items()}
-    from rstools.network import tracks
-    graph = tracks.load()
+    graph = _drawn()
+    for kind in ("signals", "crossings"):           # (on the tracks first, so two that meet there are made one)
+        data[kind] = onrails.onto(data[kind], graph, ON_TRACK)
     data = on_tracks(data, graph)
     data["platforms"] = platfit.fit_all(data["platforms"], graph)[0]
+    for kind in ("tunnels", "bridges"):
+        data[kind] = onrails.along(data[kind], graph)
     return data
 
 
 def tidy(path: str = OSM_FILE) -> Dict[str, int]:
     """The checks a layer built before them did not have, made on the shipped layer without the PBF files: the
-    details kept to the tracks (on_tracks), then the platforms lined up with the tracks (platfit); a layer with
+    details kept to the tracks (on_tracks), then the platforms lined up with the tracks (platfit) and the tunnels
+    and bridges, signals and level crossings put on them (onrails); a layer with
     OpenStreetMap's own tracks (rails, before 4.37.5) written again without them. How many of each kind were taken
-    out, and as "lined up" how many platforms were moved."""
-    from rstools.network import tracks
+    out, as "lined up" how many platforms were moved and as "put on the tracks" how many of the rest were moved
+    onto them."""
     _CACHE.pop(path, None)
     before = load(path)
-    graph = tracks.load()
-    data = on_tracks(before, graph)
+    graph = _drawn()
+    moved = 0
+    data = dict(before)
+    for kind in ("signals", "crossings"):           # (on the tracks first, so two that meet there are made one)
+        placed = onrails.onto(data[kind], graph, ON_TRACK)
+        moved += sum(a != b for a, b in zip(data[kind], placed))
+        data[kind] = placed
+    data = on_tracks(data, graph)
     gone = {k: len(before[k]) - len(data[k]) for k in KINDS}
     data["platforms"], gone["lined up"] = platfit.fit_all(data["platforms"], graph)
+    for kind in ("tunnels", "bridges"):
+        placed = onrails.along(data[kind], graph)
+        moved += len({json.dumps(r) for r in data[kind]} - {json.dumps(r) for r in placed})
+        data[kind] = placed
+    gone["put on the tracks"] = moved
     if any(gone.values()) or _has_rails(path):
         write(data, path)
     _CACHE.pop(path, None)
     return gone
+
+
+def _drawn() -> dict:
+    """The tracks the network view draws: the shipped tracks less those the review hides (lifted, now tram lines, in
+    France), so no crossing or platform is left on a line no longer there."""
+    from rstools.network import review, tracks
+    return review.shown(tracks.load())
 
 
 def _has_rails(path: str) -> bool:

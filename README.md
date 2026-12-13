@@ -361,6 +361,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.6** - The network view's details drawn on the tracks, with fresh OpenStreetMap data
+* **Tunnels, bridges, signals and level crossings** are now drawn on the track they belong to. OpenStreetMap maps them along its own copy of the railway, up to 30 m from Network Rail's, so a tunnel or bridge looked like another track (four at Moorgate, where there are two) and some signals floated off the line.
+* **Platforms**: one with no track within 8 m is left out (one sat on its own at Gospel Oak), and so are Underground platforms OpenStreetMap does not mark as such (Moorgate 1 to 4).
+* **Live trains**: a learned signal TPS does not place exactly is now put on the nearest track, not beside the railway.
+* **Show > Signals, points and crossings** now works on the network view too; it worked on track diagram pages only.
+* The Taff Bargoed branch near Nelson (out of use, still in Network Rail's model) is drawn faint rather than hidden, as the line speeds overlay draws it.
+* OpenStreetMap's details rebuilt from Geofabrik's extracts of 13 December 2026.
+
 **4.37.5** - The network view draws only the tracks trains follow, and speed restrictions collected more reliably
 * **Network view, zoomed in**: OpenStreetMap's own tracks are no longer drawn. Most were copies beside Network Rail's (such as a second set of depot sidings at Brighton) or short stubs to nowhere; the tracks drawn are now Network Rail's only, the same ones the trains follow. Level crossings, tunnels and bridges that lay only on those tracks go with them. The 18 short gaps where two of Network Rail's track ends face each other are joined.
 * **Network view, zoomed out**: the railway is now drawn from those same tracks, with tracks side by side shown as one line, in place of one line per route code. Lines no longer run side by side into termini or carry on past the end of the track.
@@ -439,11 +447,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Command line**: `--report-format` with `--no-report`, `--flag-miles` without a comparison, and an empty `--days` are now refused, as other mistakes are. `statspack --days` and `stationbook --sheets` take day codes in any case, SuO included.
 * **Safety**: an edited rules.json can no longer make the app read or delete a file outside its rules folder. Network Rail files, delay zips and other inputs are size-checked before they are read, and a Sectional Appendix page that cannot be read no longer stops the rest of the book.
 * Smaller fixes: the taskbar preview's Stop stops every run; Enter in *Add a location* keeps the dialog open; Help > Error log opens one window; the user guide says which tool the app opens on. The built app's smoke tests cover seven more modes.
-
-**4.35.59** - Running against the plan ends at once when the connection drops
-* **Check running against the plan**: if the connection to HSP went part way through reading the runs, every run still queued waited out its own tries (about a minute each) before the report gave up, so a large query could hang for a long time. Now the first failure ends the rest at once and says what went wrong, and Stop is noticed during a wait too.
-* **User guide**: the running report's Notes are described as listing runs HSP gave no details for (it said days).
-* Small tidy-ups in the open-data code; outputs are unchanged.
 
 ## Command line (optional)
 

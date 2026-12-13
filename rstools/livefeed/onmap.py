@@ -902,7 +902,8 @@ def network_signalling(net, states: Sequence, ref, signals: bool = True, tracks:
     (berth_at, from TPS; a track circuit just before it), or a signalling table's signal at its plate (berth_at
     with plated), else in a small ring round the place SMART gives the berth, else (a table's signal) between the
     placed signals numbered either side of it (`between_numbers`), else along the berth steps trains make (`links`,
-    area -> (from, to): `along_steps`). Berths none of these place are left out."""
+    area -> (from, to): `along_steps`). Berths none of these place are left out. Each placed any way but at its own
+    signal is then put on the nearest shipped track (`on_track`), so none floats beside the railway."""
     from rstools.livefeed.sclass import plate_of, signals_by_berth, tracks_by_berth
     at: Dict[str, List[SignalMark]] = {}
     out_now: List[SignalMark] = []
@@ -950,7 +951,23 @@ def network_signalling(net, states: Sequence, ref, signals: bool = True, tracks:
             a = n * 2 * math.pi / max(len(here), 6)
             m.x, m.y = p[0] + SPREAD * 0.7 * math.cos(a), p[1] + SPREAD * 0.7 * math.sin(a)
             out.append(m)
+    exact = {id(m) for m in out_now}
+    on_track(net, [m for m in out if id(m) not in exact])
     return out
+
+
+def on_track(net, marks: Sequence[SignalMark]) -> Sequence[SignalMark]:
+    """The marks moved onto the nearest shipped track (within position.SNAP_REACH; one further off stays where it
+    is): a ring round a timing point, a place between two numbered signals or past the last one is worked out
+    across country, so it can lie off the railway."""
+    from rstools.livefeed import position
+    snap = position.snapper(net) if marks else None
+    if snap is not None:
+        for m in marks:
+            got = snap((m.x, m.y))
+            if got is not None:
+                m.x, m.y = got
+    return marks
 
 
 STEP_HOPS = 6                               # berths searched each way along the steps trains make, for...

@@ -1713,8 +1713,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' Live trains). Headcodes, Diagrams, Unit types and Times choose what is written beside each train;'
              ' Cars, not units draws one bar and 8 cars (2x387/2) instead of each unit; Larger trains makes'
              " trains bigger; All map text brings back the drawing's own text; Signals, points and crossings"
-             ' marks, zoomed in, each one the page names on its track (hover one for its number and line); The'
-             ' page as drawn, under the map lays the PDF page itself under the map. The choices are remembered.'),
+             ' marks, zoomed in, each one the page names on its track (hover one for its number and line), and'
+             " on the network the signals, points and level crossings among the railway's details; The page as"
+             ' drawn, under the map lays the PDF page itself under the map. The choices are remembered.'),
             ('• Labels: each train has one label, beside it and clear of the other trains and labels (with a line'
              ' back to the train when it had to move further away): its headcodes once for the whole formation'
              ' (1W86BS > 1W51BS), then its units with their type written once (387/2 BI57+BI58). Train labels'

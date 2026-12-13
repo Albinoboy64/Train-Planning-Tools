@@ -387,6 +387,8 @@ def test_the_railways_details_files(tmp_path):
     got = list(osm._fields(msg))
     assert got[0] == (1, 0, 150) and got[1][2] == b"hi" and osm._deltas(got[2][2]) == [1, 2, 1]
     assert osm._way_kinds({"railway": "platform"}) == ["platforms"]
+    assert osm._way_kinds({"railway": "platform", "naptan:AtcoCode": "9400ZZLUMGT2"}) == []    # (Underground's)
+    assert osm._way_kinds({"railway": "platform", "naptan:AtcoCode": "9400ZZLUX", "train": "yes"}) == ["platforms"]
     assert osm._way_kinds({"railway": "rail", "tunnel": "yes"}) == ["tunnels"]
     assert osm._way_kinds({"railway": "rail", "bridge": "viaduct"}) == ["bridges"]
     assert osm._way_kinds({"railway": "rail"}) == []                    # (the tracks are Network Rail's only)
@@ -858,6 +860,30 @@ def test_platforms_are_lined_up_with_the_tracks_drawn():
     assert platfit.fit(_box(550100, 100003, 550300, 100009), tracks) is None
     rows, moved = platfit.fit_all([[island, "1;2"], [side, "1"]], graph)
     assert moved == 0 and rows == [[island, "1;2"], [side, "1"]]
+
+
+def test_tunnels_and_bridges_are_drawn_on_the_tracks_they_run_along():
+    """A tunnel OpenStreetMap maps 15 m off Network Rail's double track (drawn as it was, a third line beside them) is
+    redrawn along both tracks for its own length; a bridge mapped 1 m off the upper track, away from the lower, takes
+    in that track only; one far from every track is left out; and a second run changes nothing."""
+    from rstools.network import onrails
+    graph = {"nodes": [[500000, 100000], [501000, 100000], [500000, 100004], [501000, 100004]],
+             "edges": [[0, 1, []], [2, 3, []]]}
+    tunnel = [[500200, 100017, 500500, 100019, 500600, 100017], "Hill Tunnel"]
+    bridge = [[500800, 100005, 500850, 100005], "River Bridge"]
+    stray = [[500200, 100200, 500600, 100200], "Far Tunnel"]
+    got = onrails.along([tunnel, bridge, stray], graph)
+    assert {name for _flat, name in got} == {"Hill Tunnel", "River Bridge"}
+    tunnels = sorted((f[1], f[0], f[-2]) for f, name in got if name == "Hill Tunnel")
+    assert [n for n, _a, _b in tunnels] == [100000, 100004]               # (on each track, not beside them)
+    assert all(abs(a - 500200) <= 1.5 and abs(b - 500600) <= 1.5 for _n, a, b in tunnels)
+    bridges = [f for f, name in got if name == "River Bridge"]
+    assert len(bridges) == 1 and set(bridges[0][1::2]) == {100004}
+    assert onrails.along(got, graph) == got
+    signals = [[500300, 100015, "T12"], [500400, 100000, "T14"], [500500, 100090, "T16"]]
+    placed = onrails.onto(signals, graph, 30.0)
+    assert placed == [[500300, 100004, "T12"], [500400, 100000, "T14"], [500500, 100090, "T16"]]
+    assert onrails.onto(placed, graph, 30.0) == placed
 
 
 def test_openstreetmap_details_kept_to_the_railway():

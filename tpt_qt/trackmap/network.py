@@ -128,6 +128,7 @@ class NetworkView(QWidget):
         self._pointer: Optional[Tuple[float, float]] = None     # where the pointer last was on the map
         self.has_page: Callable[[str], bool] = lambda _name: True    # a place has a track diagram page to open
         self.detail = True                               # the railway's own details when zoomed in (Show)
+        self.signs = True                                # its signals, points and crossings among them (Show)
         self.plan_lines = True                           # the plan's lines, wide where busy (Show: off, every track
         #                                                  is drawn plainly instead, at any zoom)
         self.tph = False                                 # the lines coloured by trains in their busiest hour
@@ -931,7 +932,7 @@ class NetworkView(QWidget):
             x1, y1 = self.map.to_page(w + NAMES_MARGIN, h + NAMES_MARGIN)
             got = model.detail_in(net, (x0, y0, x1, y1), k)
             pts_ink = _mix(line, ink, 0.4)
-            for p, links in got.points:
+            for p, links in got.points if self.signs else ():
                 x, y = to(p)
                 dots.append((x, y, 2.4 if links == 4 else 1.8, pts_ink, None))
             for p in got.ends:
@@ -946,7 +947,7 @@ class NetworkView(QWidget):
             signal = _rgb(style.SIGNAL_MARK)
             crowd: list = []                             # (signals' numbers and mileposts: written where clear)
             tps_signals = self._layers.get(("signals", self.net.north)) if self.speed_overlay == "spacing" else None
-            for p, ref in got.signals:
+            for p, ref in got.signals if self.signs else ():
                 if tps_signals is not None and tps_signals.nearest(p[0], p[1], SAME_SIGNAL) is not None:
                     continue                             # (TPS's own square is drawn there: not a second dot)
                 x, y = to(p)
@@ -954,7 +955,7 @@ class NetworkView(QWidget):
                 if ref:
                     crowd.append((x + 6, y - 6, ref, 8, signal, False, x, y))
             crossing = _rgb(style.CROSSING_MARK)
-            for p, _name in got.crossings:
+            for p, _name in got.crossings if self.signs else ():
                 x, y = to(p)
                 dots.append((x, y, 3.0, back, crossing))
             from rstools.network.mileage import miles_chains

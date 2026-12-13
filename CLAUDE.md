@@ -281,11 +281,15 @@ them in new text; the README's version history has the detail.
 - Rebuild the network view's points, buffer stops and mileposts (writes `rstools/network/infra.json.gz` from the
   same `network-model.gpkg`'s VectorNodes and Waymarks; OGL v3): `python -m rstools.network.infra network-model.gpkg`
 - Rebuild the network view's OpenStreetMap layer (writes `rstools/network/osm.json.gz`: signals, level crossings,
-  electrified lines, platforms, tunnels and bridges, from Geofabrik's Great Britain extract (about 2.2 GB, some
-  17 minutes), read by the module's own PBF reader; ODbL, credited in the notices; rebuild it after
-  `tracks.json.gz`): `python -m rstools.network.osm FILE.osm.pbf [FILE.osm.pbf ...]` (details away from every track
-  drawn are left out, and the platforms left are lined up with the tracks drawn (`platfit`); `python -m
-  rstools.network.osm --tidy` makes those checks on the shipped file without the PBF). The tracks drawn are Network
+  electrified lines, platforms, tunnels and bridges, from Geofabrik's England, Scotland and Wales extracts (no
+  Great Britain file since 2026; about 2.2 GB together, read side by side), read by the module's own PBF reader;
+  ODbL, credited in the notices; rebuild it after `tracks.json.gz` or `review.json.gz`): `python -m
+  rstools.network.osm england-latest.osm.pbf scotland-latest.osm.pbf wales-latest.osm.pbf` (details away from every
+  track drawn are left out, the platforms left are lined up with the tracks drawn (`platfit`), and tunnels, bridges,
+  signals and level crossings are put on them (`onrails`: OpenStreetMap maps them along its own tracks, up to 30 m
+  off, where each looked like another track); `python -m rstools.network.osm --tidy` makes those checks on the
+  shipped file without the PBF; after a rebuild, run it until it says *Nothing to change*, two or three
+  runs, as lining up a platform can move its neighbour). The tracks drawn are Network
   Rail's only, the ones trains follow: OpenStreetMap's own tracks (`rails`) were taken out in 4.37.5 (the owner's
   choice: copies beside Network Rail's and stubs to nowhere).
 - The network view's reviewed tracks (`rstools/network/review.json.gz`, the owner's choices of 13 Dec 2026 from a

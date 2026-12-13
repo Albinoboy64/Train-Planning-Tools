@@ -3100,7 +3100,7 @@ class MapPage(QWidget):
             for other in style.OVERLAYS:                 # (one overlay at a time)
                 if other != key and self.show_ticks[other].isChecked():
                     self.show_ticks[other].setChecked(False)
-        if key in style.OVERLAYS + ("netdetail", "tph", "seats", "planlines", "liveoperators", "background",
+        if key in style.OVERLAYS + ("netdetail", "signs", "tph", "seats", "planlines", "liveoperators", "background",
                                     "liveplan", "tails", "headcodes", "operators", "moving", "overview", "bigtrains"):
             self._network_flags()
         if key in ("livesignals", "livetrack"):
@@ -3290,6 +3290,9 @@ class MapPage(QWidget):
              net.big_trains) = wanted
             if recolour:
                 net._colour_trains()
+            net._draw()
+        if net.signs != self.show_ticks["signs"].isChecked():   # (the network's signals, points and crossings too)
+            net.signs = not net.signs
             net._draw()
         net.corner.setVisible(self.show_ticks["overview"].isChecked())   # (the overview and zoom buttons)
         net.set_background(self.show_ticks["background"].isChecked() and self._contrast is None)
