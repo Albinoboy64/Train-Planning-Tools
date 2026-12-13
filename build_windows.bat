@@ -32,7 +32,7 @@ if exist smoke rmdir /s /q smoke
 REM smoke test: the built exe compares two small CWNs (as the release build does)
 python -c "import sys, os; sys.path.insert(0, 'tests'); import test_compare as t; d = os.path.abspath('smoke'); os.makedirs(d, exist_ok=True); t.make(os.path.join(d, 'a.xlsx'), t.BTN_ORIG, t.VIC_ORIG); b, v = t._upd_rows(); t.make(os.path.join(d, 'b.xlsx'), b, v)" || goto :failed
 if exist smoke\smoke.xlsx del smoke\smoke.xlsx
-if exist "smoke\smoke - Change Report.xlsx" del "smoke\smoke - Change Report.xlsx"
+if exist "smoke\smoke ? Change Report.xlsx" del "smoke\smoke ? Change Report.xlsx"
 call :run --original smoke\a.xlsx --updated smoke\b.xlsx --out smoke --name smoke || goto :failed
 if not exist smoke\smoke.xlsx (
     echo The built exe did not produce its smoke-test output.
@@ -51,7 +51,7 @@ python -c "import sys, os; sys.path.insert(0, 'tests'); import test_timetable as
 python -c "import sys; sys.path.insert(0, 'tests'); import test_stationbook as t; t.write_late_xml('smoke/late.xml'); t.write_late_xml('smoke/other.xml', operator='XC')" || goto :failed
 python -c "import sys; sys.path.insert(0, 'tests'); import test_timetable as t; t.write_vpt('smoke/v1.vpt', [t.vpt_1h05()]); t.write_vpt('smoke/v2.vpt', [t.vpt_1h05(HYWRDSH_plat='5')])" || goto :failed
 for %%f in (s4cmp tprcmp tprcheck s4check s4check_vpt s4sub swb_merged vpt_cmp) do if exist smoke\%%f.xlsx del smoke\%%f.xlsx
-if exist "smoke\s4_new - highlighted*.pdf" del "smoke\s4_new - highlighted*.pdf"
+if exist "smoke\s4_new ? highlighted*.pdf" del "smoke\s4_new ? highlighted*.pdf"
 call :run timetable --s4 smoke\s4_old.pdf --vs-s4 smoke\s4_new.pdf --highlight-pdfs --out smoke --name s4cmp || goto :failed
 call :run timetable --tpr smoke\tpr_old.pdf --vs-tpr smoke\tpr_new.pdf --out smoke --name tprcmp || goto :failed
 call :run timetable --tpr-check smoke\s4plan.xml --tpr-pdf smoke\tpr_new.pdf --out smoke --name tprcheck || goto :failed
@@ -64,7 +64,7 @@ for %%f in (s4cmp tprcmp tprcheck s4check s4check_vpt s4sub swb_merged vpt_cmp) 
     echo The built exe did not produce smoke\%%f.xlsx.
     goto :failed
 )
-if not exist "smoke\s4_new - highlighted.pdf" (
+if not exist "smoke\s4_new ? highlighted.pdf" (
     echo The built exe did not produce the highlighted Section 4 PDFs.
     goto :failed
 )
@@ -80,11 +80,11 @@ python -c "import sys; sys.path.insert(0, 'tests'); import test_timetable as t; 
 python -c "import sys, os; sys.path.insert(0, 'tests'); import test_compare as t; [os.makedirs('smoke/' + d, exist_ok=True) for d in ('bo', 'bu', 'bout')]; b, v = t._upd_rows(); [t.make('smoke/bo/' + n + ' Proof 1.xlsx', t.BTN_ORIG, t.VIC_ORIG) or t.make('smoke/bu/' + n + ' Proof 2.xlsx', b, v) for n in ('BTN', 'VIC')]" || goto :failed
 python -c "import sys; sys.path.insert(0, 'tests'); import test_compare as t; t.make_multi_day('smoke/multi.xlsx')" || goto :failed
 for %%f in (sp seats swb prints prints_pax print_tt reordered berth_default units_cmp units_week wk_berth lists base_list cumulative sp_mo packs cap_group cap_ft berth_round wk_xml berth_tlgn berth_places wk_others wk_berth_others berth_others berth_blank berth_blank_tlgn sp_tt sp_month sp_custom swb_sngx s4check_f3 berth_nonotes sp_cmp reordered_merged berth_blank_xml s4builtin reordered_time cmp_pdf sp_totals units_noxml assoc berth_next berth_split cwn_split) do if exist smoke\%%f.xlsx del smoke\%%f.xlsx
-if exist "smoke\wk_cmp - Change Report.xlsx" del "smoke\wk_cmp - Change Report.xlsx"
-if exist "smoke\cumulative - Change Report.xlsx" del "smoke\cumulative - Change Report.xlsx"
+if exist "smoke\wk_cmp ? Change Report.xlsx" del "smoke\wk_cmp ? Change Report.xlsx"
+if exist "smoke\cumulative ? Change Report.xlsx" del "smoke\cumulative ? Change Report.xlsx"
 for %%f in (sp.pdf units.docx berth_cmp.xlsx) do if exist smoke\%%f del smoke\%%f
 if exist "smoke\K_D26 Consolidated Timetable Comparison.xlsx" del "smoke\K_D26 Consolidated Timetable Comparison.xlsx"
-if exist "smoke\berth_cmp - Change Report.xlsx" del "smoke\berth_cmp - Change Report.xlsx"
+if exist "smoke\berth_cmp ? Change Report.xlsx" del "smoke\berth_cmp ? Change Report.xlsx"
 if exist smoke\bout\*.xlsx del smoke\bout\*.xlsx
 call :run statspack --xml smoke\sp.xml --trent smoke\sp.docx --days MO,TO --out smoke --name sp || goto :failed
 call :run statspack --xml smoke\sp.xml --trent smoke\sp.docx --days MO,TO --out smoke --name sp --format pdf || goto :failed
@@ -155,7 +155,7 @@ call :run reorder smoke\multi.xlsx --by-time --out smoke --name reordered_time |
 call :run statspack --xml smoke\sp.xml --trent smoke\sp.docx --days MO,TO --output totals --out smoke --name sp_totals || goto :failed
 call :run statspack --trent smoke\sp.docx --days MO,TO --unit-reports washes,depots --out smoke --name units_noxml || goto :failed
 call :run --original smoke\a.xlsx --updated smoke\b.xlsx --days MO,FO --report-format pdf --out smoke --name cmp_pdf || goto :failed
-if not exist "smoke\cmp_pdf - Change Report.pdf" (
+if not exist "smoke\cmp_pdf ? Change Report.pdf" (
     echo The exe did not save a PDF change report.
     goto :failed
 )
@@ -234,11 +234,11 @@ if not exist "smoke\K_D26 Consolidated Timetable Comparison.xlsx" (
     echo The built exe did not produce the timetable comparison.
     goto :failed
 )
-if not exist "smoke\berth_cmp - Change Report.xlsx" (
+if not exist "smoke\berth_cmp ? Change Report.xlsx" (
     echo The built exe did not compare two berthing charts.
     goto :failed
 )
-if not exist "smoke\wk_cmp - Change Report.xlsx" (
+if not exist "smoke\wk_cmp ? Change Report.xlsx" (
     echo The built exe did not compare two platform workings.
     goto :failed
 )

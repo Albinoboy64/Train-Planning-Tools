@@ -17,7 +17,7 @@ PUBLISHER = os.environ.get("CWN_PUBLISHER", "GTR Train Planning")
 
 def template() -> str:
     version = __version__
-    description = "Train Planning Tools - Stock Tools, Stats Pack, Timing Tools, Live View and the track map"
+    description = "Train Planning Tools – Stock Tools, Stats Pack, Timing Tools, Side by side and the track map"
     internal, product = "TrainPlanningTools", "Train Planning Tools"
     parts = [int(p) for p in version.replace("-", ".").split(".") if p.isdigit()]
     ver_tuple = tuple((parts + [0, 0, 0, 0])[:4])

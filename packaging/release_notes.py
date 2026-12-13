@@ -12,7 +12,7 @@ INTRO = ("Portable Windows app for GTR train planning: Stock Tools (compare Carr
          "berthing charts, and add other operators' trains), Stats Pack (rolling stock stats packs, unit "
          "and capacity reports from an Attune XML and the TRENT unit diagram print), Timing Tools (GTR "
          "against Network Rail timetables, train prints and Attune train lists, and the Section 4 "
-         "possession check), Live View to browse any comparison train by train, and the track map. No "
+         "possession check), Side by side to browse any comparison train by train, and the track map. No "
          "installation or admin rights needed.\n\nDownload **TrainPlanningTools-portable.zip**, unzip it and "
          "double-click TrainPlanningTools.exe in its Train Planning Tools folder. Keep the folder together: the app "
          "keeps its settings in a TrainPlanningTools-data folder beside it. Already have 3.42.143 or later? Use "
