@@ -200,12 +200,14 @@ def test_result_titles_use_a_colon():
 def test_a_narrow_or_short_window_cuts_nothing_and_draws_nothing_over_the_files(tab, qtbot, tmp_path):
     _compared(tab, qtbot, str(tmp_path))
     w = tab.window_
+    card, results = tab.files_card, tab.results
+    body = tab.page_scroll.widget()
+
+    def clear() -> bool:
+        return card.mapTo(body, card.rect().bottomLeft()).y() < results.mapTo(body, results.rect().topLeft()).y()
     for size in ((1300, 900), (900, 820), (1280, 600)):
         w.resize(*size)
-        qtbot.wait(50)
-        card, results = tab.files_card, tab.results
-        body = tab.page_scroll.widget()
-        assert card.mapTo(body, card.rect().bottomLeft()).y() < results.mapTo(body, results.rect().topLeft()).y()
+        qtbot.waitUntil(clear, timeout=2000)            # (laid out again after the resize: slower on CI's runner)
         if card.hasHeightForWidth():
             assert card.height() >= card.heightForWidth(card.width()), size
         for tick in (tab.ignore, tab.check, tab.pax, tab.hdr, tab.tim):
