@@ -213,8 +213,8 @@ class MainWindow(QMainWindow):
         for page in self.made.values():
             for bar in page.findChildren(ActionBar):
                 bar.paint_icons(fg)
-            for row in page.findChildren(RunBar) + page.findChildren(JobControls):     # (Live's run bar has no
-                row.set_ink(fg)                                                         # action bar)
+            for row in page.findChildren(RunBar) + page.findChildren(JobControls):     # (every Stop: run bars, Data
+                row.set_ink(fg)                                                         # updates and the like)
         from tpt_qt.app import icon_path
         from PySide6.QtGui import QIcon
         if os.path.exists(icon_path()):

@@ -16,7 +16,7 @@ from rstools.trackmap.route import given_line
 from .specs import FILES, TICK, _split
 
 COLUMNS = (("loc", "Location", 240), ("arr", "Arr", 64), ("dep", "Dep / pass", 84), ("plat", "Plat", 52),
-           ("line", "Line", 60), ("path", "Path", 60), ("note", "", 200))
+           ("line", "Line", 60), ("path", "Path", 60), ("note", "Notes", 200))
 TRAIN = "#F08C00"
 DONE = "#1E6EDC"
 AHEAD = "#9AA5B8"                    # the part of the route still to run (DONE: already run)
@@ -24,7 +24,7 @@ JUNCTION = "#C0504D"
 LIVE_MS = 1000                       # Real time: the time moved on once a second
 LOOKUP_MS = 250                      # a train's route is read once the selection has rested this long
 STRIP_HEIGHT = 58                    # the strip's height at 100% scaling and normal text size
-PICK = "Pick a train in the list to see its planned route."
+PICK = "Select a train in the list to see its planned route."
 NO_XML = "No Attune XML to read the route from: use Plan XML... (or open one in the track map)."
 LIVE_TIP = ("Run the train through its journey at real speed (a second each second) from the time shown. Move the "
             "slider, click the strip or pick a timing point to choose the time; it carries on from there.")
@@ -276,7 +276,7 @@ def list_menu(item, confirmed: bool, xml: str, own_xmls: bool, placed: bool = Fa
 
 def differences_text(item) -> str:
     """The train's differences as copied (the window cleans it, as all copied text, with fsutil.clean_cell)."""
-    return "\n".join([f"{item.label} - {item.status} ({item.group})"] + list(item.notes))
+    return "\n".join([f"{item.label}: {item.status} ({item.group})"] + list(item.notes))
 
 
 def compare_notes(item) -> List[str]:

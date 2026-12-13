@@ -29,9 +29,9 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("prints", "Compare two sets of train prints or VPT exports"),
                       ("lists", "Compare two Attune train lists"),
                       ("s4check", "Check an Attune XML against Section 4 possessions"),
+                      ("tprcheck", "Check an Attune XML against the Timetable Planning Rules"),
                       ("s4docs", "Compare two sets of Section 4 documents"),
                       ("tprs", "Compare two sets of Timetable Planning Rules"),
-                      ("tprcheck", "Check an Attune XML against the Timetable Planning Rules"),
                       ("associations", "Check associations and RSIDs against the tracker"),
                       ("daymerge", "Check which day-only trains and diagrams could be merged")]),
 ]
@@ -156,8 +156,8 @@ def day_merge(xml: str, vpt: str, log: Log) -> LiveResult:
         status = f"Nearly the same: {why}" if any(n is b for b in found.blocked) else f"Differs only in {why}"
         items.append(LiveItem(f"Near|{n.kind}|{n.a.name}|{sorted(n.a.days)}|{sorted(n.b.days)}", "Nearly the same",
                               f"{n.a.name} ({n.kind.lower()})", ISSUE, status, rows, [why], len(items)))
-    return LiveResult(f"Days that could merge - {os.path.basename(xml or vpt)}", ["Detail", "Now", "After merging"],
-                      items, [dm.summary_of(found, xml, vpt)])
+    return LiveResult(f"Trains and diagrams that could merge: {os.path.basename(xml or vpt)}",
+                      ["Detail", "Now", "After merging"], items, [dm.summary_of(found, xml, vpt)])
 
 
 def _same(a: str, b: str) -> bool:
@@ -750,7 +750,7 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
     for train, why in res.skipped:
         items.append(LiveItem(f"Skipped|{train}", "Not checked", train, SAME, why,
                               [LiveRow(["Not checked", why, ""], "muted")], [], len(items)))
-    return LiveResult(f"Section 4 check - {os.path.basename(xml)}", ["Item", "Section 4", "Train"], items,
+    return LiveResult(f"Section 4 check: {os.path.basename(xml)}", ["Item", "Section 4", "Train"], items,
                       ([stale] if stale else []) + list(statement.warnings) + list(res.warnings))
 
 
@@ -806,7 +806,7 @@ def associations(base: str, xml: str, vpt: str, log: Log) -> LiveResult:
         group = "Cross-check" if n < len(got.cross_check) else "Tracker issues"
         items.append(LiveItem(f"{group}|{line}", group, line.split(":", 1)[0], ISSUE, line.split(": ", 1)[-1],
                               [LiveRow([group, line, ""], SAME)], [line], len(items)))
-    return LiveResult(f"Associations and RSIDs - {os.path.basename(xml)}", ["Item", "Timetable", "Detail"], items)
+    return LiveResult(f"Associations and RSIDs: {os.path.basename(xml)}", ["Item", "Timetable", "Detail"], items)
 
 
 # --------------------------------------------------------------------------- berthing charts

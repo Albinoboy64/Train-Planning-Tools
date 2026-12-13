@@ -66,7 +66,7 @@ def test_dropped_files_go_to_their_boxes(tab, tmp_path):
     assert tab.boxes["a"].text() == f"{tmp_path / 'a.pdf'} ; {tmp_path / 'b.pdf'}"
     tab.set_mode("cwn")
     tab.take_files([str(tmp_path / "a.pdf")], "a")
-    assert tab.said[-1].startswith("The original CWN box takes")
+    assert tab.result_bar.accessibleDescription().startswith("The original CWN box takes")   # (on the page)
 
 
 def _compared(tab, qtbot, d):
@@ -101,7 +101,7 @@ def test_a_comparison_lists_what_the_engine_finds_and_can_be_browsed(tab, qtbot,
     tab._fill_list()
     tab.find_box.setText("zzz-nothing")
     tab._fill_list()
-    assert tab.keys_listed() == [] and tab.head.text() == "Nothing to show"
+    assert tab.keys_listed() == [] and tab.listv.hint.startswith("No trains match 'zzz-nothing'")
 
 
 def test_confirmations_are_saved_and_come_back(tab, qtbot, tmp_path):
@@ -276,12 +276,13 @@ def test_detail_columns_are_measured_and_a_width_set_by_hand_is_kept(tab, qtbot)
 def test_user_run_notes_shown_and_new_choices_mark_nothing_as_refreshed(tab, qtbot, tmp_path):
     """User run L1, L2, L3, L4: the comparison's notes are shown over the list; a changed option compares again
     without marking every item as updated by a refresh; a refresh says how many items went from the list; the
-    status wraps rather than widening the window."""
+    status never widens the window."""
     from rstools.live.model import LiveResult
     d = str(tmp_path / "in")
     os.makedirs(d)
     _compared(tab, qtbot, d)
-    assert tab.status.wordWrap()
+    from tpt_qt.widgets import StatusLine
+    assert isinstance(tab.status, StatusLine)                      # (cut short with '...', never wider)
     assert tab.warn_note.isVisibleTo(tab) == bool(tab.result.warnings)
     tab.check.setChecked(False)                                  # (view adds a note: nothing is judged)
     assert tab.warn_note.isVisibleTo(tab) and "Check for differences is off" in tab.warn_note.text()
@@ -294,7 +295,7 @@ def test_user_run_notes_shown_and_new_choices_mark_nothing_as_refreshed(tab, qtb
     fewer = LiveResult(raw.title, raw.columns, raw.items[1:], list(raw.warnings))
     tab._started = 0.0
     tab._loaded(tab.mode(), fewer, choices.REFRESHED, {}, None, files)
-    assert "1 item no longer listed" in tab.status.text() and tab.fresh == set()
+    assert "1 train no longer listed" in tab.status.text() and tab.fresh == set()    # (the list's own word)
 
 
 def test_user_run_boxes_in_task_order_tick_words_and_the_mark_column(tab):

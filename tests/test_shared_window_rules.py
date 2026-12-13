@@ -526,7 +526,7 @@ def test_live_view_settings_days_options_and_texts():
     assert choices.from_state({}, passenger_now=True)[1]["passenger_only"] is True
     assert choices.days_shown("cwn", {0, 1, 2}, {0, 1, 2, 5}) is None
     assert choices.days_shown("cwn", {0, 1, 2}, {1}) == [1] and choices.days_shown("prints", {0}, set()) is None
-    assert choices.days_note(None) == "Days can be picked after Compare."
+    assert choices.days_note(None) == "The days are read once both CWNs are chosen."
     extra = choices.run_options("capacity", opts, True, {"kind": "Corridor"}, {"days": [0]})
     assert extra["seats"] == {"kind": "Corridor"} and extra["pack"] == {"days": [0]} and extra["loose"] is True
     assert choices.run_options("prints", opts, False, None, None)["header"] is False
@@ -553,10 +553,10 @@ def test_live_view_settings_days_options_and_texts():
     assert choices.item_notes(item) == ["No differences."]
     assert choices.shown_rows(item, True) == [] and choices.details_rows(item) == [row]
     assert choices.details_heading([row], False, 3, "Header")[0:3] == ["Header", "", "1 item   (click to show)"]
-    assert choices.row_notes(["Time", "Place"], ["05:00", ""], ["n"]) == ["Selected row - Time: 05:00", "", "n"]
-    assert choices.count_text(30000, 30000, 20000) == "First 20,000 listed of 30,000 found - search to narrow"
+    assert choices.row_notes(["Time", "Place"], ["05:00", ""], ["n"]) == ["Selected row: Time: 05:00", "", "n"]
+    assert choices.count_text(30000, 30000, 20000) == "First 20,000 listed of 30,000 found. Search to narrow the list."
     assert choices.count_text(25000, 30000, 20000) == \
-        "First 20,000 listed of 25,000 found (30,000 in all) - search to narrow"                  # (L12)
+        "First 20,000 listed of 25,000 found (30,000 in all). Search to narrow the list."                  # (L12)
     assert choices.count_text(12, 30, 12) == "12 shown of 30"
 
 
@@ -599,7 +599,7 @@ def test_live_view_menu_xml_choice_and_window_place(tmp_path):
     assert routeview.list_menu(item, True, "plan.xml", True)[-4].label == "Copy the differences"
     assert "marks" not in {m.action for m in menu}
     assert "marks" in {m.action for m in routeview.list_menu(item, False, "", False, placed=True)}
-    assert routeview.differences_text(item) == "1A23 SX - Changed (OUT)\nTime"
+    assert routeview.differences_text(item) == "1A23 SX: Changed (OUT)\nTime"
     xml = tmp_path / "chosen.xml"
     xml.write_text("x")
     assert routeview.route_xml({"xa": "a.xml", "xb": "b.xml"}, str(xml), "") == "b.xml"

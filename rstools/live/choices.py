@@ -64,7 +64,7 @@ def place_files(mode: str, paths: Sequence[str], boxes: Dict[str, str], key: Opt
         found = [p for p in paths if p.lower().endswith(exts)]
         if found:
             return Placed(files={box: _join(boxes.get(box, ""), found) if many else found[0]},
-                          status=f"{label.rstrip(':')} takes one file - the first was used."
+                          status=f"The {file_label(label)} box takes one file, so the first was used."
                           if not many and len(found) > 1 else "")
         return Placed(warning=f"The {file_label(label)} box takes {' / '.join(exts)} files.")
     from rstools.dropping import Slot, route_drop
@@ -157,9 +157,15 @@ def days_shown(mode: str, known: Set[int], ticked: Set[int]) -> Optional[List[in
     return None if chosen == known else sorted(chosen)
 
 
+DAYS_LATER = "Days can be picked once both CWNs are chosen."
+DAYS_READING = "Reading which days the CWNs cover..."
+
+
 def days_note(known: Optional[Set[int]]) -> str:
+    """The note under the days: which days the CWNs cover, or (None: they could not be read before the run) when
+    they can be picked."""
     if not known:
-        return "Days can be picked after Compare."
+        return "The days are read once both CWNs are chosen."
     from cwn_compare.days import label
     return f"The CWNs cover {label(known)}. Untick days to show only trains running on the ticked days."
 
@@ -183,20 +189,31 @@ COMPARED, REFRESHED, RERUN = "compared", "refreshed", "rerun"     # why a run wa
 
 
 def loaded_text(kind: str, stamp: str, took: float, items: int, fresh: int, diffs: int, notes: int,
-                restored: int, gone: int = 0) -> str:
+                restored: int, gone: int = 0, word: str = "item") -> str:
     """The status after a run: a first comparison (COMPARED), a refresh after a compared file was saved (REFRESHED:
     what changed, and how many items are no longer listed) or the same files compared again with new days or
-    options (RERUN: nothing is marked as updated, as no file changed)."""
+    options (RERUN: nothing is marked as updated, as no file changed). `word`: what the list holds (train or item);
+    a count of 0 differences is said in words."""
     note = f" {plural(notes, 'note')} (above the list)." if notes else ""
     if kind == REFRESHED:
-        moved = [x for x in (f"{plural(fresh, 'item')} changed" if fresh else "",
-                             f"{plural(gone, 'item')} no longer listed" if gone else "") if x]
+        moved = [x for x in (f"{plural(fresh, word)} changed" if fresh else "",
+                             f"{plural(gone, word)} no longer listed" if gone else "") if x]
         what = " and ".join(moved) if moved else "nothing changed"
         return (f"Refreshed {stamp} ({took:.1f} s): {what} since the last refresh; "
-                f"{diffs:,} with differences in all.{note}")
+                + (f"{diffs:,} with differences in all." if diffs else "no differences in all.") + note)
     head = "Compared again with the new choices" if kind == RERUN else "Compared"
-    return (f"{head} {stamp} ({took:.1f} s): {plural(items, 'item')}, {diffs:,} with differences.{note}"
+    return (f"{head} {stamp} ({took:.1f} s): {plural(items, word)}, "
+            + (f"{diffs:,} with differences." if diffs else "no differences.") + note
             + (f" {restored:,} confirmed earlier (restored)." if restored and kind != RERUN else ""))
+
+
+def finish_summary(mode: str, items: int, diffs: int) -> str:
+    """The finish notification's words: how many were listed and how many differ, a count of 0 left out
+    (naming.nonzero)."""
+    from rstools.naming import nonzero
+    one = items_word(mode)[:-1]
+    return nonzero([(items, lambda n: one if n == 1 else items_word(mode)), (diffs, "with differences")],
+                   none=f"No {items_word(mode)} to list") + "."
 
 
 def refresh_failed_text(stamp: str, message: str) -> str:
@@ -251,7 +268,7 @@ def details_rows(item) -> List[Any]:
 def details_heading(details: Sequence[Any], is_open: bool, columns: int, title: str) -> List[str]:
     """The train details' heading row (train prints): its title, how many there are and how many differ."""
     differ = sum(1 for r in details if r.state not in (SAME, "muted"))
-    info = (plural(len(details), "item") + (f" - {differ} {'differs' if differ == 1 else 'differ'}" if differ else "")
+    info = (plural(len(details), "item") + (f", {differ} {'differs' if differ == 1 else 'differ'}" if differ else "")
             + ("" if is_open else "   (click to show)"))
     cells = [title] + [""] * max(columns - 1, 0)
     if len(cells) > 2:
@@ -261,7 +278,7 @@ def details_heading(details: Sequence[Any], is_open: bool, columns: int, title: 
     return marked(cells, len(cells), CHANGED if differ else SAME)
 
 
-DETAILS_TITLES = ("Train Header Details", "Header Details", "Header")
+DETAILS_TITLES = ("Train header details", "Train Header Details", "Header Details", "Header")   # (the first is shown)
 
 
 def item_notes(item) -> List[str]:
@@ -272,10 +289,10 @@ def item_notes(item) -> List[str]:
 
 def row_notes(columns: Sequence[str], cells: Sequence[Any], notes: Sequence[str]) -> List[str]:
     shown = [f"{c}: {v}" for c, v in zip(columns, cells) if str(v).strip()]
-    return ["Selected row - " + "   |   ".join(shown), ""] + list(notes)
+    return ["Selected row: " + "   |   ".join(shown), ""] + list(notes)
 
 
-DETAILS_NOTE = "Train Header Details: click the heading (or press Enter) to show or hide them."
+DETAILS_NOTE = "Train header details: click the heading (or press Enter) to show or hide them."
 SAME_ROWS = "(every row is the same on both sides)"
 
 
@@ -283,12 +300,85 @@ def confirm_text(confirmed: bool) -> str:
     return "Take off the confirmed mark (Space)" if confirmed else "Confirm (Space)"
 
 
+def before_run_why(mode: str) -> str:
+    """Why the result's buttons (Confirm, Export, Previous, Next) are greyed before a run."""
+    return f"Run the {'check' if mode in UNPAIRED_MODES else 'comparison'} first (F5)."
+
+
+def empty_text(mode: str, ran: bool, total: int, filter_name: str, find: str) -> str:
+    """What the empty list says: before a run, what to do; after one, why nothing is listed (nothing found, no
+    differences, nothing under the filter chosen or nothing matching the search) and how to see more."""
+    word, one = items_word(mode), items_word(mode)[:-1]
+    if not ran:
+        return "Choose the files above and press F5."
+    if not total:
+        return (f"The check found no {word} to list." if mode in UNPAIRED_MODES
+                else f"The comparison found no {word} to list.")
+    if find.strip():
+        return f"No {word} match '{find.strip()}'. Clear the search to list them again."
+    if filter_name == "Differences only":
+        return f"No differences found. Choose All under Show to list every {one}."
+    return f"No {word} under '{filter_name}'. Choose All under Show to list every {one}."
+
+
+def detail_hint(mode: str, ran: bool, listed: int) -> str:
+    """What the empty details pane says (nothing when the list already says why it is empty)."""
+    one = items_word(mode)[:-1]
+    if not ran:
+        return f"The {one} selected in the list is shown here, side by side, with its differences coloured."
+    return f"Select a {one} in the list to see its differences." if listed else ""
+
+
+def find_hint(mode: str) -> str:
+    return f"Find {items_word(mode)} (Ctrl+F)"
+
+
+def uses_note(mode: str, loose: bool) -> Tuple[str, str]:
+    """(the note saying which other page's choices a task follows, that page's key) or ('', '') (flow 8: Live View
+    used them without saying so)."""
+    if mode in ("cwn", "cwn_round"):
+        how = "ignored" if loose else "shown"
+        return (f"Follows Stock Tools' spacing and punctuation tick: differences only in spacing or punctuation are "
+                f"{how}.", "stock")
+    if mode == "capacity":
+        return ("Uses the Stats Pack page's days, operators, fleets and capacity choices (seating and loadings), so "
+                "the list matches its report.", "stats")
+    if mode in STATS_MODES:
+        return ("Uses the Stats Pack page's days, operators, fleets and unit reports, so the list matches its "
+                "report.", "stats")
+    return "", ""
+
+
+def problem_box(mode: str, boxes: Dict[str, str]) -> str:
+    """The box a run's problem (files_for_run) is about, to put the cursor in ('' when it is not one box's)."""
+    for key, _label, exts, many in FILES[mode]:
+        paths = _split(boxes.get(key, ""))
+        if not paths and (mode, key) in OPTIONAL:
+            continue
+        if not paths or (not many and len(paths) > 1):
+            return key
+        if any(not os.path.isfile(p) or not p.lower().endswith(exts) for p in paths):
+            return key
+    return FILES[mode][0][0] if not any(_split(boxes.get(k, "")) for k in boxes_of(mode)) else ""
+
+
+def recent_type(mode: str, key: str) -> Optional[str]:
+    """The shared file type a box offers recent files of (rstools.recent_types), where its kind does not say it:
+    a CWN box, a TRENT print box; None leaves it to the box's extensions."""
+    exts = next((e for k, _l, e, _m in FILES[mode] if k == key), ())
+    if mode in ("cwn", "cwn_round"):
+        return "cwn"
+    if tuple(exts) == (".docx",):
+        return "trent"
+    return None
+
+
 def count_text(shown: int, total: int, listed: int) -> str:
     """How many items the list shows: those the filter and search let through, of every item; when more pass than
     the list holds, only the first `listed` are listed."""
     if shown > listed:
         return (f"First {listed:,} listed of {shown:,} found" + (f" ({total:,} in all)" if shown != total else "")
-                + " - search to narrow")
+                + ". Search to narrow the list.")
     return f"{shown:,} shown of {total:,}"
 
 

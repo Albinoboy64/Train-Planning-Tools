@@ -1,15 +1,21 @@
-"""Live View's list of trains as a model (Qt asks for only the rows in view, so a long list shows at once): its tick,
-group, train and result columns, each row shaded by its state, a train updated by the last refresh in bold and
-starred. The rows and their texts are the shared ones (rstools.live.listing)."""
+"""Live View's list of trains as a model (Qt asks for only the rows in view, so a long list shows at once): its
+confirmed mark, group, train and result columns, each row shaded by its state, a train updated by the last refresh in
+bold and starred. The rows and their texts are the shared ones (rstools.live.listing). The list and the details pane
+say in words why they are empty (HintTree, HintTreeWidget)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt
-from PySide6.QtGui import QBrush, QFont
+from PySide6.QtGui import QBrush, QFont, QPainter, QPalette
+from PySide6.QtWidgets import QTreeView, QTreeWidget, QWidget
 
-HEADINGS = ("", "Group", "Train", "Result")
+from rstools.live.specs import TICK
+
+HEADINGS = (TICK, "Group", "Train", "Result")          # the first: the confirmed mark (look item 40: it had no name)
+MARK_TIP = "Confirmed. Click a train's mark (or press Space) to confirm it or take the confirmed mark off."
+ROW_MARK_TIP = "Click to mark this train as confirmed, or to take off the confirmed mark (Space)."
 KEY_ROLE = Qt.ItemDataRole.UserRole
 NO_PARENT = QModelIndex()
 
@@ -49,6 +55,8 @@ class TrainList(QAbstractTableModel):
     def headerData(self, section: int, orientation, role: int = Qt.ItemDataRole.DisplayRole):    # noqa: N802
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.headings[section]
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.ToolTipRole and section == 0:
+            return MARK_TIP
         return None
 
     def data(self, index: "QModelIndex | QPersistentModelIndex", role: int = Qt.ItemDataRole.DisplayRole):
@@ -67,7 +75,7 @@ class TrainList(QAbstractTableModel):
             font.setBold(True)
             return font
         if role == Qt.ItemDataRole.ToolTipRole and col == 0:
-            return "Click to mark this train confirmed, or to take the mark off (Space)"
+            return ROW_MARK_TIP
         return None
 
     # -------------------------------------------------------------------------------------- the tab's calls
@@ -101,3 +109,48 @@ class TrainList(QAbstractTableModel):
         if self.rows:
             self.dataChanged.emit(self.index(0, 0), self.index(len(self.rows) - 1, len(HEADINGS) - 1),
                                   [Qt.ItemDataRole.BackgroundRole])
+
+
+def _draw_hint(viewport: QWidget, text: str) -> None:
+    """Words in an empty list or pane: centred near its top, in the theme's placeholder colour, wrapped."""
+    painter = QPainter(viewport)
+    painter.setPen(viewport.palette().color(QPalette.ColorRole.PlaceholderText))
+    rect = viewport.rect().adjusted(16, 20, -16, -12)
+    painter.drawText(rect, int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+                     | int(Qt.TextFlag.TextWordWrap), text)
+    painter.end()
+
+
+class HintTree(QTreeView):
+    """The train list: while it is empty it says why (before a run, nothing found, nothing under the filter)."""
+
+    hint = ""
+
+    def set_hint(self, text: str) -> None:
+        if text != self.hint:
+            self.hint = text
+            self.setAccessibleDescription(text)
+            self.viewport().update()
+
+    def paintEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+        super().paintEvent(event)
+        model = self.model()
+        if self.hint and (model is None or model.rowCount() == 0):
+            _draw_hint(self.viewport(), self.hint)
+
+
+class HintTreeWidget(QTreeWidget):
+    """The details pane: while it is empty it says what it shows."""
+
+    hint = ""
+
+    def set_hint(self, text: str) -> None:
+        if text != self.hint:
+            self.hint = text
+            self.setAccessibleDescription(text)
+            self.viewport().update()
+
+    def paintEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+        super().paintEvent(event)
+        if self.hint and self.topLevelItemCount() == 0:
+            _draw_hint(self.viewport(), self.hint)
