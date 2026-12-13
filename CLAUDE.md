@@ -288,6 +288,11 @@ them in new text; the README's version history has the detail.
   (copies of Network Rail's tracks are left out of `rails`, and platforms, tunnels and bridges away from every
   track drawn, and the platforms left are lined up with the tracks drawn (`platfit`); `python -m rstools.network.osm
   --tidy` makes those checks on the shipped file without the PBF)
+- The network view's reviewed tracks (`rstools/network/review.json.gz`, the owner's choices of 13 Dec 2026 from a
+  review of every stretch nothing else on the map backs up): Network Rail's tracks hidden (lifted, now tram lines, in
+  France) or drawn faint (out of use, heritage), each by its two ends, and OpenStreetMap's extra tracks drawn faint.
+  After rebuilding `tracks.json.gz` or `mileage.json.gz`: `python -m rstools.network.review --refresh` (it says how
+  many of the list are no longer found; those need the review again)
 - Rebuild the network view's background map (writes `rstools/network/basemap.json.gz`: land, towns, lakes, national
   parks, rivers, motorways, main roads and place names from Ordnance Survey's OS Open Zoomstack, OGL v3, credited in
   the notices): `python -m rstools.network.basemap OS_Open_Zoomstack.gpkg`

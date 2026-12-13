@@ -17,7 +17,7 @@ import statistics
 import threading
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import motion
 from . import paths as railway_paths
@@ -799,22 +799,30 @@ def railway_only(stations: Optional[Dict[str, station_list.Station]] = None) -> 
 
 
 _TRACK_INDEX: Dict[Tuple[int, int, float], Tuple[object, object, Dict[Tuple[int, int], List[int]],
-                                                 List[List[Point]]]] = {}    # (graph, osm_data, cells, lines)
+                                                 List[List[Point]], Set[int]]] = {}  # (graph, osm, cells, lines, faint)
 INDEX_CELL = 50.0                   # network units (5 km): every track is found by cells of this size
 
 
 def _track_index(net: Network, graph, osm_data):
-    """Every track (the graph's and OpenStreetMap's gaps) in the network's units, and the cells each passes
-    through, made once for each graph and grid origin."""
+    """Every track drawn (the graph's and OpenStreetMap's gaps, less those rstools.network.review hides) in the
+    network's units, the cells each passes through, and which are drawn faint (review), made once for each graph
+    and grid origin."""
     key = (id(graph), id(osm_data), net.north)
     kept = _TRACK_INDEX.get(key)
     if kept is not None and kept[0] is graph and kept[1] is osm_data:    # (ids are used again once freed)
-        return kept[2], kept[3]
+        return kept[2], kept[3], kept[4]
+    from . import review
+    hidden, faint_edges = review.marks(graph)
     lines: List[List[Point]] = list(_railway(graph, net.north).edges)   # (the railway's own lines, not a copy)
-    for flat, _name in (osm_data or {}).get("rails", []):
+    faint = set(faint_edges)
+    rails = (osm_data or {}).get("rails", [])
+    faint.update(len(lines) + k for k in review.osm_faint(rails))
+    for flat, _name in rails:
         lines.append([(flat[i] / UNIT, (net.north - flat[i + 1]) / UNIT) for i in range(0, len(flat) - 1, 2)])
     cells: Dict[Tuple[int, int], List[int]] = {}
     for k, line in enumerate(lines):
+        if k in hidden:
+            continue
         seen = set()
         for (x1, y1), (x2, y2) in zip(line, line[1:]):
             for i in range(int(min(x1, x2) // INDEX_CELL), int(max(x1, x2) // INDEX_CELL) + 1):
@@ -823,45 +831,72 @@ def _track_index(net: Network, graph, osm_data):
                         seen.add((i, j))
                         cells.setdefault((i, j), []).append(k)
     _TRACK_INDEX.clear()
-    _TRACK_INDEX[key] = (graph, osm_data, cells, lines)
-    return cells, lines
+    _TRACK_INDEX[key] = (graph, osm_data, cells, lines, faint)
+    return cells, lines, faint
 
 
 def tracks_in(net: Network, box: Tuple[float, float, float, float], graph=None, osm_data=None) -> List[List[Point]]:
     """Every track passing through the box (network units): the shipped graph's, and OpenStreetMap's where Network
-    Rail's leaves one out (drawn when zoomed in, only round the view)."""
+    Rail's leaves one out (drawn when zoomed in, only round the view), less those rstools.network.review hides."""
+    return [line for line, _faint in marked_tracks_in(net, box, graph, osm_data)]
+
+
+def marked_tracks_in(net: Network, box: Tuple[float, float, float, float], graph=None,
+                     osm_data=None) -> List[Tuple[List[Point], bool]]:
+    """tracks_in's tracks, each with whether it is drawn faint (out of use, or a heritage line: review)."""
     if graph is None:
         from . import tracks
         graph = tracks.load()
         if osm_data is None:
             from . import osm
             osm_data = osm.load()
-    cells, lines = _track_index(net, graph, osm_data)
+    cells, lines, faint = _track_index(net, graph, osm_data)
     x0, y0, x1, y1 = box
     hit: set = set()
     for i in range(int(x0 // INDEX_CELL), int(x1 // INDEX_CELL) + 1):
         for j in range(int(y0 // INDEX_CELL), int(y1 // INDEX_CELL) + 1):
             hit.update(cells.get((i, j), ()))
-    return [lines[k] for k in sorted(hit)]
+    return [(lines[k], k in faint) for k in sorted(hit)]
 
 
-_ROUTE_LINES: Dict[Tuple[int, float], Tuple[object, List[List[Point]]]] = {}    # -> (the lines read, drawn)
+_ROUTE_LINES: Dict[Tuple[int, float], Tuple[object, List[Tuple[List[Point], bool]]]] = {}  # -> (lines read, drawn)
 ROUTES_SIMPLE = 40.0                # metres: the routes drawn zoomed out are this close to their line
 
 
 def route_lines(net: Network, data=None) -> List[List[Point]]:
     """One line for each route (Network Rail's reference line of each ELR), simplified, in the network's units:
-    the whole railway drawn zoomed out, where every track would be too many and too close to tell apart."""
-    from . import mileage
+    the whole railway drawn zoomed out, where every track would be too many and too close to tell apart. The parts
+    along tracks rstools.network.review hides are left out."""
+    return [line for line, _faint in marked_route_lines(net, data)]
+
+
+def marked_route_lines(net: Network, data=None) -> List[Tuple[List[Point], bool]]:
+    """route_lines's lines, each with whether it is drawn faint (along tracks out of use: review)."""
+    from . import mileage, review
     from .tracks import _simplify
     lines = mileage.load() if data is None else data
     key = (id(lines), net.north)
     kept = _ROUTE_LINES.get(key)
     if kept is None or kept[0] is not lines:              # (an id is used again once its lines are freed)
-        out = []
-        for _elr, pts in lines:
-            simple = _simplify([(e, n) for e, n, _m in pts], ROUTES_SIMPLE)
-            out.append([(e / UNIT, (net.north - n) / UNIT) for e, n in simple])
+        runs = review.route_runs(lines) if data is None else {}
+        out: List[Tuple[List[Point], bool]] = []
+        for k, (_elr, pts) in enumerate(lines):
+            plain = [(e, n) for e, n, _m in pts]
+            at_point = ["shown"] * len(plain)
+            for a, b, state in runs.get(k, ()):
+                at_point[a:b + 1] = [state] * (b + 1 - a)
+            # each stretch between two points: hidden if either end is, else faint if either end is
+            parts = ["hidden" if "hidden" in pair else "faint" if "faint" in pair else "shown"
+                     for pair in zip(at_point, at_point[1:])]
+            i = 0
+            while i < len(parts):
+                j = i
+                while j + 1 < len(parts) and parts[j + 1] == parts[i]:
+                    j += 1
+                if parts[i] != "hidden":
+                    simple = _simplify(plain[i:j + 2], ROUTES_SIMPLE)
+                    out.append(([(e / UNIT, (net.north - n) / UNIT) for e, n in simple], parts[i] == "faint"))
+                i = j + 1
         _ROUTE_LINES.clear()
         kept = _ROUTE_LINES[key] = (lines, out)
     return kept[1]
@@ -884,7 +919,8 @@ def all_tracks(net: Network, graph=None, osm_data=None) -> List[List[Point]]:
     pad = 50.0
     nodes = graph.get("nodes", [])
     out: List[List[Point]] = []
-    for a, b, mid in graph.get("edges", []):
+    from . import review
+    for a, b, mid in review.shown(graph).get("edges", []):
         pts = [nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid), 2)] + [nodes[b]]
         line = [(e / UNIT, (net.north - n) / UNIT) for e, n in pts]
         if any(x0 - pad <= x <= x1 + pad and y0 - pad <= y <= y1 + pad for x, y in line):
@@ -1006,7 +1042,8 @@ def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, da
     if kept is None or kept[0][-1] != net.north or (not shipped and any(
             a is not b for a, b in zip(kept[0][:3], made_of[:3]))) or (shipped and kept[0] != made_of):
         cells: Dict[Tuple[int, int], List[tuple]] = {}
-        on_rails = osm.near_tracks(graph, NEAR_TRACK, cell=_TRACK_CELL, step=10.0) if graph else None
+        from . import review
+        on_rails = osm.near_tracks(review.shown(graph), NEAR_TRACK, cell=_TRACK_CELL, step=10.0) if graph else None
 
         def put(kind: str, e: float, n: float, *rest) -> None:
             if on_rails is not None and not on_rails(e, n):

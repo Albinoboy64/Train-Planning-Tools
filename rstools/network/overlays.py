@@ -197,8 +197,8 @@ def layer(source: str, north: float, apart: bool = False) -> Optional[Lookup]:
             if found and graph.get("edges"):            # (on the tracks drawn, not beside them)
                 found = on_tracks(found, network._railway(graph, north))
         elif source == "curves":
-            from rstools.network import tracks
-            found = curve_pieces(tracks.load(), north)
+            from rstools.network import review, tracks
+            found = curve_pieces(review.shown(tracks.load()), north)
         elif source == "signals":
             from rstools.network import tps
             found = signal_pieces(tps.load_model(), north)

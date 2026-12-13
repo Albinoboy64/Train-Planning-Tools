@@ -361,6 +361,9 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.4** - Closed and out-of-use lines sorted on the network view
+* **Network view**: every stretch of Network Rail track with nothing else on the map to back it up was checked against OpenStreetMap. Lines that have been lifted, are now tram lines (Rochdale to Oldham) or lie in France (the Coquelles terminal) are left out. Lines out of use (Anglesey to Amlwch, Blaenau Ffestiniog to Trawsfynydd, the Garw Valley, Ironbridge and others) and heritage lines joined to the railway are drawn in a lighter grey. Of OpenStreetMap's own extra tracks, four lifted ones are left out and two heritage lines drawn faint.
+
 **4.37.3** - Platforms lined up with the tracks on the network view
 * **Network view**: platforms now sit beside the tracks they serve. OpenStreetMap draws them against its own tracks, which can lie a few metres from Network Rail's, so tracks ran through 1,609 platforms (148 km of track in all). Each platform is now moved to 1.6 m from the track beside it and follows its curve; about 2 km is left, mostly where points cross a platform's end.
 
@@ -442,11 +445,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Track sections**: one whose own counts are not clear enough now takes a berth beside those of the sections listed next to it in the table, when the counts there point clearly to one (on the sections already placed, this agrees 995 times in 1,000). On the same six days of recordings, 1,404 of the 1,680 sections heard are now placed (was 1,308).
 * **Shared signalling** now also holds the order trains step through each area's berths, so every copy places these from the start.
 * Still not placed: 409 table signals whose berth never shows in the train describers, and the few whose neighbours are not placed either.
-
-**4.35.57** - More track sections placed, and the signalling every copy learns shared with all of them
-* **Track sections**: a section is now placed when its berth stands out clearly enough, even if a train sometimes moves through it without a berth step, and a section used by the trains of two routes (points at a junction) shows as the track of both berths. On the same six days of real recordings, 1,308 of the 1,680 sections heard are now placed (was 1,138), 40 of them on two routes.
-* **Shared signalling**: the app now comes with what has been learned so far: the meanings of 4,292 signalling bits, 1,308 placed track sections and the signalling tables of 75 areas. Live starts with them at once, before it has learned anything itself.
-* **Learned each week on GitHub**: a weekly job listens to the train describers through a morning peak, learns more, and publishes it for every copy. Live fetches it while it is on, at most once every six hours, and sends nothing of yours. Only meanings are shared, never the messages heard. What your own PC learns, and any tables you add, always win over what is shared. The shared file contains Network Rail data under its data feeds licence and the Open Rail Data wiki's tables under CC BY-SA 4.0, both credited in the notices.
 
 ## Command line (optional)
 

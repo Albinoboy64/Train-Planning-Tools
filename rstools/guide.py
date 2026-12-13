@@ -1906,7 +1906,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' each route, zoomed in every track, platform, signal and crossing. Stations are at their real'
              " places (the Department for Transport's NaPTAN data) and the lines follow the real railway (Network"
              " Rail's own track data, with OpenStreetMap's where that leaves a track out), each drawn as wide as"
-             ' it is busy.'),
+             ' it is busy. Lines out of use and heritage lines joined to the railway are drawn faint; lines lifted,'
+             ' now tram lines or in France are left out.'),
             ("• Under it is a background map (Ordnance Survey's: coast, towns, lakes, rivers, motorways, main"
              " roads and place names) in the theme's colours. Untick Show > Background map (coast, towns, rivers,"
              ' roads, place names) to take it away; it is off in high contrast.'),

@@ -65,7 +65,9 @@ Points, buffer stops and mileposts (the network view zoomed in): Network Rail In
   Contains information released under the Open Government Licence v3.0.
 Signals, level crossings, platforms, tunnels, bridges and some tracks (the network view zoomed in): (c) OpenStreetMap
   contributors, available under the Open Database Licence (https://www.openstreetmap.org/copyright). The layer the
-  app ships made from it (rstools/network/osm.json.gz) is available under the same licence.
+  app ships made from it (rstools/network/osm.json.gz) is available under the same licence. So is the list of
+  tracks drawn faint or left out (rstools/network/review.json.gz), whose lines are out of use, lifted or heritage
+  lines as OpenStreetMap showed them in December 2026.
 Running lines, sectional running times and timing points (the track map's choice of line for a train the Attune
   XML gives no line for, and where Live places each train): Network Rail BPLAN geography, as published on the Open
   Rail Data wiki. Contains information of Network Rail Infrastructure Limited, released under the Open Government

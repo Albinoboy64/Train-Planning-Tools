@@ -522,14 +522,16 @@ class NetworkView(QWidget):
         if self._track_mode:                             # the railway itself: faint under the plan's lines, or plain
             pale = _mix(line, back, 0.6) if self.plan_lines and net.routes else line
             width = 1.0 if self.plan_lines and net.routes else 1.4
+            unused = _mix(line, back, 0.8 if self.plan_lines and net.routes else 0.62)   # (out of use, heritage)
             if self._track_mode == "tracks":             # zoomed in: every track round the view
                 self._built_box = self._around_view()
-                drawn = model.tracks_in(net, self._built_box)
+                drawn = model.marked_tracks_in(net, self._built_box)
             else:                                        # zoomed out: a line for each route
-                drawn = model.route_lines(net)
-            for pts in drawn:
+                drawn = model.marked_route_lines(net)
+            for pts, out_of_use in drawn:
+                colour, wide = (unused, 1.0) if out_of_use else (pale, width)
                 for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-                    faint.append((ax, ay, bx, by, width, pale))
+                    faint.append((ax, ay, bx, by, wide, colour))
         hours = model.busiest_hours(net) if self.tph else {}
         bands = [_rgb(x) for x in style.TPH_COLOURS]
         seated: dict = {}

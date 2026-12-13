@@ -723,7 +723,7 @@ def test_a_graph_freed_never_lends_its_lines_to_one_made_at_its_address():
     for k in range(model.RAILWAYS_KEPT + 3):
         model._railway(_rails(), net.north + k)
     assert len(model._RAILWAYS) <= model.RAILWAYS_KEPT
-    cells, lines = model._track_index(net, first, None)
+    cells, lines, _faint = model._track_index(net, first, None)
     model._TRACK_INDEX[(id(second), id(None), net.north)] = model._TRACK_INDEX.pop((id(first), id(None), net.north))
     assert model._track_index(net, second, None)[1] != lines          # (Delta moved north: not the first's)
     ref = [("AAA", [(500000, 100000, 0.0), (510000, 100000, 6.2)])]
@@ -1150,3 +1150,49 @@ def test_the_three_near_a_track_checks_keep_their_cell_sizes_and_reach(tmp_path)
     kept = model.detail_in(net, (x - 100, y - 100, x + 100, y + 100), model.POSTS_FROM, infra, none, graph)
     assert sorted(p[1] for p in kept.posts) == ["IN1", "IN2"]
     model._DETAIL.clear()
+
+
+def test_tracks_reviewed_as_gone_are_hidden_and_those_out_of_use_drawn_faint(tmp_path):
+    """review.json.gz: a track listed hidden is not drawn (nor found for details), one listed faint is drawn and
+    marked faint, whichever way round its ends are listed; the route line along a hidden track is cut there."""
+    from rstools.network import review
+    graph = _rails()
+    branch = review.ends_of([505000, 110000], [505000, 103000])           # (listed the other way round)
+    gone = review.ends_of([510000, 100000], [520000, 100000])
+    data = {"hidden": [gone], "faint": [branch], "osm_faint": [review.ends_of([500000, 90000], [503000, 90000])],
+            "routes": {}}
+    path = tmp_path / "review.json.gz"
+    review.write(data, str(path))
+    assert review.load(str(path))["hidden"] == [[float(v) for v in gone]]
+    hidden, faint = review.marks(graph, data)
+    assert hidden == {2} and faint == {3}
+    rails = [[[500000, 90000, 501500, 90100, 503000, 90000], "Old line"], [[600000, 90000, 601000, 90000], "Siding"]]
+    assert review.osm_faint(rails, data) == {0}
+    line = [("AAA", [(500000, 100000, 0.0), (510000, 100000, 6.2), (515000, 100000, 9.3), (520000, 100000, 12.4)])]
+    runs = review.work_out_routes(graph, line, hidden, faint)
+    assert runs == {review.route_key(0, "AAA", 4): [[2, 3, "hidden"]]}    # (Beta is on a track still drawn)
+    net = model.build(_routes(), STATIONS)
+    drawn = model.marked_route_lines(net, line)
+    assert len(drawn) == 1 and not drawn[0][1]
+    from rstools.network import mileage
+    with pytest.MonkeyPatch.context() as mp:                             # (the shipped files' places taken)
+        mp.setattr(mileage, "load", lambda: line)
+        mp.setattr(review, "load", lambda: dict(data, routes=runs))
+        model._ROUTE_LINES.clear()
+        drawn = model.marked_route_lines(net)
+        model._ROUTE_LINES.clear()
+    east = net.places["BBB"][0]                                          # (510000 east, as Beta)
+    assert [(len(pts), faint) for pts, faint in drawn] == [(2, False)] and max(x for x, _y in drawn[0][0]) == east
+    assert review.marks(graph, {"hidden": [], "faint": [], "osm_faint": [], "routes": {}}) == (set(), set())
+
+
+def test_the_shipped_review_hides_and_fades_tracks_on_the_network_view():
+    """The shipped list: every track it names is still in tracks.json.gz, and the view leaves the hidden ones out."""
+    from rstools.network import osm, review, tracks
+    data, graph = review.load(), tracks.load()
+    if not graph.get("edges") or not data["hidden"]:
+        pytest.skip("the shipped tracks or review list are missing")
+    hidden, faint = review.marks(graph)
+    assert len(hidden) >= len(data["hidden"]) and len(faint) >= len(data["faint"])  # (twins share their ends)
+    assert len(review.osm_faint(osm.load()["rails"])) == len(data["osm_faint"])
+    assert len(review.shown(graph)["edges"]) == len(graph["edges"]) - len(hidden)
