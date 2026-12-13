@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.35.55** - A narrower Live data page
+* **Settings > Live data**: the signalling tables line counted every area by name on one line, which made the page far too wide once many tables were added. It now names up to four areas and counts any more (e.g. *26,357 bits for 75 areas*), with every area listed in its tooltip. The message after adding tables is one sentence for them all.
+
 **4.35.54** - Merging day variants in two parts, weekdays only, and coupled units lined up
 * **Merging day variants** (*Put each train's day variants in order*): the merge option is now in two parts. The timings side (individual trains) is the train itself: its times, platforms, route and notes. The diagramming side (unit diagrams) is its units, diagram numbers, berths and inward working, with the three *Also when...* options. A note asks you to check the timings side first, since a variant whose timings differ never merges. The run log lists the variants kept apart under each side, timings first, and the closing message counts each.
 * **Weekdays only**: a Saturday or Sunday variant is never merged into the week, and nor is a berth line for a Saturday or Sunday working. The option now reads *Merge weekday variants that are the same apart from their days*.

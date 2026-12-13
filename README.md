@@ -361,6 +361,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.2** - Fewer stray lines on the network view, and a polish of the window
+* **Network view**: tracks that OpenStreetMap draws a little away from Network Rail's own, most of them in tunnels, are no longer drawn as extra lines beside the real ones (71 of them, 12 km, among them the Northern City Line by Old Street, Totley, Bramhope, the Channel Tunnel and the Heathrow tunnels). Platforms, tunnels and bridges well away from every track drawn (the Tyne and Wear Metro's, the DLR's, Metrolink's and heritage lines') are left out too, so they no longer float on their own.
+* **Track map**: the Play icon stays visible while Play is greyed out.
+* **High contrast**: the *Follow a train* box no longer runs into its button, and number boxes show their up and down arrows instead of empty squares.
+* Behind the scenes: code left over from before 4.37 removed, and comments say *Side by side* and *Accounts and keys*.
+
 **4.37.1** - En dashes in output file names and the TOVR sheet
 * **Output file names** now use an en dash like the text inside them: *Section 4 check – ...*, *... – TOVR*, *... – updated*, *... – Change Report*, *[operator] [timetable] Station Working Book – [station]*, *Timetable summary – ...*, *... – highlighted* and the rest. The TOVR sheet says *Cancelled – replaced by ...*.
 * **The last hyphens used as dashes** in messages, Side by side's groups and the user guide are en dashes too (*Cannot open ... – it may be open in Excel*). Window title bars keep Windows' own hyphen.
@@ -442,9 +448,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **4.35.56** - More of Live's signals in place, and the signalling tables' track sections drawn
 * **Signals from the signalling tables**: each is now found by its own plate, letters included (S(TW)103 is signal TW103), as far as 10 km from its area's berths, and in OpenStreetMap's numbered signals when Network Rail's list has none. One found in neither goes halfway between the signals numbered either side of it, and its card says so. On the real tables, signals drawn at their own place rose from 5,454 to 6,724 of 8,476, and those not drawn fell from 2,306 to 1,073.
 * **Track sections**: a table's track sections (TCEN) are placed in the berth a train has just entered whenever the section occupies, and shown with *Occupied track circuits* as that berth's track. The first time Live trains is on, they are counted from the recordings kept on this PC, in the background; after that, as Live hears them. On six days of real recordings, 1,138 of the 1,680 sections heard were placed. `live-learn --work-out` places them too.
-
-**4.35.55** - A narrower Live data page
-* **Settings > Live data**: the signalling tables line counted every area by name on one line, which made the page far too wide once many tables were added. It now names up to four areas and counts any more (e.g. *26,357 bits for 75 areas*), with every area listed in its tooltip. The message after adding tables is one sentence for them all.
 
 ## Command line (optional)
 

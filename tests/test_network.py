@@ -846,6 +846,49 @@ def test_the_track_file_is_stored_compactly_and_older_files_still_read(tmp_path)
         assert tracks.load(str(p)) == {"nodes": [], "edges": []}, name
 
 
+def test_a_track_openstreetmap_draws_away_from_network_rails_is_no_extra_line():
+    """A tunnel's track OpenStreetMap draws 20 m from Network Rail's own (its other track on Network Rail's) is a
+    copy: its gap piece is left out, at build time and from the shipped layer alike. A third track OpenStreetMap
+    has beside the two is kept, as is an unnamed siding beside one track whose neighbours the shipped layer's lines
+    leave out, and a piece of a line with no track of Network Rail's near."""
+    from rstools.network import osm
+    graph = {"nodes": [[500000, 100000], [502000, 100000], [500000, 100005], [502000, 100005],
+                       [520000, 100000], [522000, 100000]], "edges": [[0, 1, []], [2, 3, []], [4, 5, []]]}
+
+    def line(e0, n0, e1, n1):
+        return [e0, n0, e1, n1]
+    on_ours = line(500000, 100000, 502000, 100000)                       # (OpenStreetMap's track on Network Rail's)
+    copy = [line(500500, 100025, 501500, 100025), "Totley Tunnel"]        # (the other, 20 m off)
+    every = [on_ours, copy[0]]
+    assert osm.twins([copy], graph, every) == []
+    third = [line(500500, 100030, 501500, 100030), "Up Goods Loop"]      # (with OpenStreetMap's own two tracks)
+    assert osm.twins([third], graph, every + [line(500000, 100005, 502000, 100005), third[0]]) == [third]
+    siding = [line(520500, 100025, 521500, 100025), ""]                  # (unnamed, beside a single track)
+    assert osm.twins([siding], graph, [siding[0]], named=True) == [siding]
+    far = [line(510000, 101000, 511000, 101000), "Works Branch"]
+    assert osm.twins([far], graph, [far[0]]) == [far]
+
+
+def test_the_shipped_layer_loses_its_copies_of_shipped_tracks(tmp_path, monkeypatch):
+    from rstools.network import osm, tracks
+    graph = {"nodes": [[500000, 100000], [502000, 100000], [500000, 100005], [502000, 100005]],
+             "edges": [[0, 1, []], [2, 3, []]]}
+    monkeypatch.setattr(tracks, "load", lambda *a, **k: graph)
+    data = {k: [] for k in osm.KINDS}
+    copy = [[500500, 100025, 501500, 100025], "Northern City Line"]
+    siding = [[500500, 100200, 501500, 100200], "Siding"]
+    data["rails"] = [copy, siding]
+    data["tunnels"] = [[[500000, 100000, 502000, 100000], "Northern City Line"],
+                       [[500500, 100025, 501500, 100025], "Northern City Line"]]
+    data["signals"] = [[500100, 100004, "T1"]]
+    path = str(tmp_path / "osm.json.gz")
+    osm.write(data, path)
+    assert osm.without_twins(path) == 1
+    got = osm.load(path)
+    assert got["rails"] == [siding] and got["signals"] == data["signals"] and got["tunnels"] == data["tunnels"]
+    assert osm.without_twins(path) == 0                                  # (nothing more the second time)
+
+
 def test_openstreetmap_details_kept_to_the_railway():
     """Signals mapped twice are one (the numbered one kept); signals and level crossings far from every track (a
     heritage line) are left out, those near a shipped track or OpenStreetMap's rails kept; a pipeline bundle's
@@ -862,6 +905,13 @@ def test_openstreetmap_details_kept_to_the_railway():
     assert sorted(r[2] for r in got["signals"]) == ["S1", "T12", "T14"]
     assert sorted(r[2] for r in got["crossings"]) == ["Near LC", "Yard LC"]
     assert got["rails"] == rails and data["signals"][0][2] == ""        # (the input left as it was)
+    data["platforms"] = [[[500100, 100006, 500300, 100006], "1"], [[500100, 100500, 500300, 100500], "Heritage"]]
+    data["tunnels"] = [[[500100, 100000, 500900, 100000], "Main"], [[500900, 100000, 501900, 100400], "Metro"],
+                       [[600100, 100000, 600400, 100000], "Siding"]]
+    data["bridges"] = [[[500200, 100300, 500300, 100300], "Tram"]]
+    got = osm.on_tracks(data, graph)
+    assert [r[1] for r in got["platforms"]] == ["1"]                     # (a platform away from every track: none)
+    assert [r[1] for r in got["tunnels"]] == ["Main", "Siding"] and got["bridges"] == []   # (mostly away: none)
     near = osm.near_tracks(graph, 30.0)
     assert near(500500, 100025) and not near(500500, 100080)
     bundle = {"railway": "rail", "usage": "industrial", "service": "yard", "name": "Subsea 7 Bundle Track",

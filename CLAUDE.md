@@ -9,7 +9,7 @@
   3. `python packaging/run_tests.py` (the whole suite in parallel, on a hidden desktop so no test window shows on the
      owner's screen; any pytest arguments may follow). Stage new files with `git add` first: `tests/test_audit.py`
      checks tracked files.
-- **Run the full suite only when it is useful** (about 4 minutes with `run_tests.py` as of 4.37.1: 2,234 tests,
+- **Run the full suite only when it is useful** (about 3 minutes with `run_tests.py` as of 4.37.2: 2,237 tests,
   the window tests included, on the owner's 8-core Ryzen 7 7800X3D; it was 1.5 minutes at 4.0.0). If the window
   tests show as skipped (about 220 fewer tests), the `.venv` has no Qt: install the pinned packages as in *Working
   locally* below.
@@ -285,6 +285,8 @@ them in new text; the README's version history has the detail.
   `osm.GAP` metres from every track of `tracks.json.gz`, so rebuild it after that file), from Geofabrik's Great
   Britain extract (about 2.2 GB, some 17 minutes), read by the module's own PBF reader; ODbL,
   credited in the notices): `python -m rstools.network.osm FILE.osm.pbf [FILE.osm.pbf ...]`
+  (copies of Network Rail's tracks are left out of `rails`, and platforms, tunnels and bridges away from every
+  track drawn; `python -m rstools.network.osm --tidy` makes those checks on the shipped file without the PBF)
 - Rebuild the network view's background map (writes `rstools/network/basemap.json.gz`: land, towns, lakes, national
   parks, rivers, motorways, main roads and place names from Ordnance Survey's OS Open Zoomstack, OGL v3, credited in
   the notices): `python -m rstools.network.basemap OS_Open_Zoomstack.gpkg`
