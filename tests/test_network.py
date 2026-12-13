@@ -336,8 +336,10 @@ def test_every_track_and_the_railways_details_when_zoomed_in(tmp_path):
     net = model.build(_routes(), STATIONS)
     graph = {"nodes": [[500000, 100000], [510000, 100000], [900000, 900000], [900100, 900000]],
              "edges": [[0, 1, [505000, 100000]], [2, 3, []]]}
-    lines = model.all_tracks(net, graph)
+    x0, y0, x1, y1 = net.box
+    lines = model.tracks_in(net, (x0 - 50, y0 - 50, x1 + 50, y1 + 50), graph, [])
     assert len(lines) == 1 and len(lines[0]) == 3                       # (the far one is left out)
+    model._TRACK_INDEX.clear()
     e, n = model.grid_of(net, lines[0][1])
     assert (round(e), round(n)) == (505000, 100000)
     x, y = lines[0][1]
@@ -385,9 +387,10 @@ def test_the_railways_details_files(tmp_path):
     got = list(osm._fields(msg))
     assert got[0] == (1, 0, 150) and got[1][2] == b"hi" and osm._deltas(got[2][2]) == [1, 2, 1]
     assert osm._way_kinds({"railway": "platform"}) == ["platforms"]
-    assert osm._way_kinds({"railway": "rail", "tunnel": "yes"}) == ["rails", "tunnels"]
-    assert osm._way_kinds({"railway": "rail", "bridge": "viaduct"}) == ["rails", "bridges"]
-    assert osm._way_kinds({"railway": "rail"}) == ["rails"]
+    assert osm._way_kinds({"railway": "rail", "tunnel": "yes"}) == ["tunnels"]
+    assert osm._way_kinds({"railway": "rail", "bridge": "viaduct"}) == ["bridges"]
+    assert osm._way_kinds({"railway": "rail"}) == []                    # (the tracks are Network Rail's only)
+    assert osm._way_kinds({"railway": "rail", "electrified": "rail"}) == ["electric"]
     assert osm._way_kinds({"railway": "tram"}) == [] and osm._way_kinds({"railway": "light_rail"}) == []
     assert osm._way_kinds({"railway": "rail", "usage": "tourism"}) == []
     assert osm._way_kinds({"railway": "platform", "tram": "yes"}) == []
@@ -461,22 +464,6 @@ def test_an_openstreetmap_file_is_read_block_by_block_within_its_limits(tmp_path
     finally:
         limits.reload()
 
-
-def test_openstreetmaps_tracks_fill_only_what_network_rails_leave_out():
-    """An OpenStreetMap track is kept only where it runs more than GAP metres from every shipped track, at least
-    GAP_LEAST long, carried on to the shipped track at its ends; and drawn with every track."""
-    from rstools.network import osm
-    graph = {"nodes": [[500000, 100000], [501000, 100000]], "edges": [[0, 1, []]]}
-    beside = [[500100, 100003, 500900, 100003], "Main"]                 # (3 m off: the same track)
-    branch = [[500500, 100000, 500500, 100300], "Branch"]               # (leaves it: kept from where it parts)
-    short = [[500200, 100000, 500200, 100030], "Stub"]                  # (too short once it has parted)
-    got = osm.gaps([beside, branch, short], graph)
-    assert [name for _f, name in got] == ["Branch"]
-    flat = got[0][0]
-    assert flat[-2:] == [500500, 100300] and abs(flat[1] - 100000) <= 5
-    net = model.build(_routes(), STATIONS)
-    lines = model.all_tracks(net, {"nodes": [], "edges": []}, {"rails": got})
-    assert len(lines) == 1
 
 def test_the_lines_coloured_by_trains_in_their_busiest_hour():
     net = model.build(_routes(), STATIONS)
@@ -711,7 +698,7 @@ def test_each_unit_is_paired_with_its_own_fleet():
 
 
 def test_a_graph_freed_never_lends_its_lines_to_one_made_at_its_address():
-    """The railway's lines, track index and route lines are kept by the object's id: an entry whose object is not
+    """The railway's lines, track index and zoomed-out lines are kept by the object's id: an entry whose object is not
     the one asked about (its id used again after it was freed) is made again, and only a few railways are kept."""
     first, second = _rails(), _rails()
     second["nodes"][4] = [505000, 120000]
@@ -726,14 +713,14 @@ def test_a_graph_freed_never_lends_its_lines_to_one_made_at_its_address():
     cells, lines, _faint = model._track_index(net, first, None)
     model._TRACK_INDEX[(id(second), id(None), net.north)] = model._TRACK_INDEX.pop((id(first), id(None), net.north))
     assert model._track_index(net, second, None)[1] != lines          # (Delta moved north: not the first's)
-    ref = [("AAA", [(500000, 100000, 0.0), (510000, 100000, 6.2)])]
-    other = [("BBB", [(500000, 200000, 0.0), (510000, 200000, 6.2)])]
-    drawn = model.route_lines(net, ref)
-    model._ROUTE_LINES[(id(other), net.north)] = model._ROUTE_LINES.pop((id(ref), net.north))
-    assert model.route_lines(net, other) != drawn
+    ref = {"lines": [([500000, 100000, 510000, 100000], False)], "joins": []}
+    other = {"lines": [([500000, 200000, 510000, 200000], False)], "joins": []}
+    drawn = model.overview_lines(net, ref)
+    model._OVERVIEW[(id(other), net.north)] = model._OVERVIEW.pop((id(ref), net.north))
+    assert model.overview_lines(net, other) != drawn
     model._RAILWAYS.clear()
     model._TRACK_INDEX.clear()
-    model._ROUTE_LINES.clear()
+    model._OVERVIEW.clear()
 
 
 def test_the_shipped_network_layers_have_a_limit_of_their_own(tmp_path):
@@ -846,29 +833,6 @@ def test_the_track_file_is_stored_compactly_and_older_files_still_read(tmp_path)
         assert tracks.load(str(p)) == {"nodes": [], "edges": []}, name
 
 
-def test_a_track_openstreetmap_draws_away_from_network_rails_is_no_extra_line():
-    """A tunnel's track OpenStreetMap draws 20 m from Network Rail's own (its other track on Network Rail's) is a
-    copy: its gap piece is left out, at build time and from the shipped layer alike. A third track OpenStreetMap
-    has beside the two is kept, as is an unnamed siding beside one track whose neighbours the shipped layer's lines
-    leave out, and a piece of a line with no track of Network Rail's near."""
-    from rstools.network import osm
-    graph = {"nodes": [[500000, 100000], [502000, 100000], [500000, 100005], [502000, 100005],
-                       [520000, 100000], [522000, 100000]], "edges": [[0, 1, []], [2, 3, []], [4, 5, []]]}
-
-    def line(e0, n0, e1, n1):
-        return [e0, n0, e1, n1]
-    on_ours = line(500000, 100000, 502000, 100000)                       # (OpenStreetMap's track on Network Rail's)
-    copy = [line(500500, 100025, 501500, 100025), "Totley Tunnel"]        # (the other, 20 m off)
-    every = [on_ours, copy[0]]
-    assert osm.twins([copy], graph, every) == []
-    third = [line(500500, 100030, 501500, 100030), "Up Goods Loop"]      # (with OpenStreetMap's own two tracks)
-    assert osm.twins([third], graph, every + [line(500000, 100005, 502000, 100005), third[0]]) == [third]
-    siding = [line(520500, 100025, 521500, 100025), ""]                  # (unnamed, beside a single track)
-    assert osm.twins([siding], graph, [siding[0]], named=True) == [siding]
-    far = [line(510000, 101000, 511000, 101000), "Works Branch"]
-    assert osm.twins([far], graph, [far[0]]) == [far]
-
-
 def _box(e0, n0, e1, n1):
     return [e0, n0, e1, n0, e1, n1, e0, n1, e0, n0]
 
@@ -896,55 +860,34 @@ def test_platforms_are_lined_up_with_the_tracks_drawn():
     assert moved == 0 and rows == [[island, "1;2"], [side, "1"]]
 
 
-def test_the_shipped_layer_loses_its_copies_of_shipped_tracks(tmp_path, monkeypatch):
-    from rstools.network import osm, tracks
-    graph = {"nodes": [[500000, 100000], [502000, 100000], [500000, 100005], [502000, 100005]],
-             "edges": [[0, 1, []], [2, 3, []]]}
-    monkeypatch.setattr(tracks, "load", lambda *a, **k: graph)
-    data = {k: [] for k in osm.KINDS}
-    copy = [[500500, 100025, 501500, 100025], "Northern City Line"]
-    siding = [[500500, 100200, 501500, 100200], "Siding"]
-    data["rails"] = [copy, siding]
-    data["tunnels"] = [[[500000, 100000, 502000, 100000], "Northern City Line"],
-                       [[500500, 100025, 501500, 100025], "Northern City Line"]]
-    data["signals"] = [[500100, 100004, "T1"]]
-    path = str(tmp_path / "osm.json.gz")
-    osm.write(data, path)
-    assert osm.without_twins(path) == 1
-    got = osm.load(path)
-    assert got["rails"] == [siding] and got["signals"] == data["signals"] and got["tunnels"] == data["tunnels"]
-    assert osm.without_twins(path) == 0                                  # (nothing more the second time)
-
-
 def test_openstreetmap_details_kept_to_the_railway():
     """Signals mapped twice are one (the numbered one kept); signals and level crossings far from every track (a
-    heritage line) are left out, those near a shipped track or OpenStreetMap's rails kept; a pipeline bundle's
+    heritage line, a siding only OpenStreetMap has) are left out, those near a shipped track kept; a pipeline bundle's
     track is not a railway; a third rail said to carry 25 kV, or a voltage of 0, is not given."""
     from rstools.network import osm
     graph = {"nodes": [[500000, 100000], [501000, 100000]], "edges": [[0, 1, []]]}
-    rails = [[[600000, 100000, 601000, 100000], "Siding"]]
     data = {k: [] for k in osm.KINDS}
-    data["rails"] = rails
     data["signals"] = [[500100, 100005, ""], [500101, 100006, "T12"], [500300, 100004, "T14"],
                        [600500, 100010, "S1"], [500500, 100200, "H3"]]
     data["crossings"] = [[500700, 100020, "Near LC"], [550000, 100000, "Heritage LC"], [600900, 99990, "Yard LC"]]
     got = osm.on_tracks(data, graph)
-    assert sorted(r[2] for r in got["signals"]) == ["S1", "T12", "T14"]
-    assert sorted(r[2] for r in got["crossings"]) == ["Near LC", "Yard LC"]
-    assert got["rails"] == rails and data["signals"][0][2] == ""        # (the input left as it was)
+    assert sorted(r[2] for r in got["signals"]) == ["T12", "T14"]
+    assert sorted(r[2] for r in got["crossings"]) == ["Near LC"]
+    assert data["signals"][0][2] == ""                                   # (the input left as it was)
     data["platforms"] = [[[500100, 100006, 500300, 100006], "1"], [[500100, 100500, 500300, 100500], "Heritage"]]
     data["tunnels"] = [[[500100, 100000, 500900, 100000], "Main"], [[500900, 100000, 501900, 100400], "Metro"],
                        [[600100, 100000, 600400, 100000], "Siding"]]
     data["bridges"] = [[[500200, 100300, 500300, 100300], "Tram"]]
     got = osm.on_tracks(data, graph)
     assert [r[1] for r in got["platforms"]] == ["1"]                     # (a platform away from every track: none)
-    assert [r[1] for r in got["tunnels"]] == ["Main", "Siding"] and got["bridges"] == []   # (mostly away: none)
+    assert [r[1] for r in got["tunnels"]] == ["Main"] and got["bridges"] == []   # (mostly away: none)
     near = osm.near_tracks(graph, 30.0)
     assert near(500500, 100025) and not near(500500, 100080)
     bundle = {"railway": "rail", "usage": "industrial", "service": "yard", "name": "Subsea 7 Bundle Track",
               "note": "Pipeline building"}
     assert osm._way_kinds(bundle) == []
-    assert osm._way_kinds({"railway": "rail", "usage": "industrial", "name": "Grain Terminal"}) == ["rails"]
+    assert osm._way_kinds({"railway": "rail", "usage": "industrial", "name": "Grain Terminal", "bridge": "yes"}) == [
+        "bridges"]
     assert osm._volts({"electrified": "rail", "voltage": "25000"}) == 0
     assert osm._volts({"electrified": "rail", "voltage": "750"}) == 750
     assert osm._volts({"electrified": "contact_line", "voltage": "25000;1500"}) == 25000
@@ -1130,8 +1073,6 @@ def test_the_three_near_a_track_checks_keep_their_cell_sizes_and_reach(tmp_path)
     near = osm.near_tracks(graph, 30.0)
     assert near(500500, 100035.99) and not near(500500, 100036) and near(500500, 99968) and not near(500500, 99967.9)
     assert near(499968, 100000) and not near(499967.9, 100000)
-    rails = [[600000, 100000, 600100, 100000]]
-    assert osm.near_tracks(graph, 30.0, rails)(600050, 100030) and not near(600050, 100030)
 
     def loc(tip, e, n):
         return f"LOC\tA\t{tip}\t{tip.title()}\t01-01-1995 00:00:00\t\t{e}\t{n}\tT\t1\t\tN\t "
@@ -1142,7 +1083,7 @@ def test_the_three_near_a_track_checks_keep_their_cell_sizes_and_reach(tmp_path)
     assert sorted(places.from_geography(str(geo), graph, {}, {})) == ["IN1", "IN2", "IN3"]
 
     net = model.build(_routes(), STATIONS)
-    x, y = model.all_tracks(net, graph)[0][1]
+    x, y = model.tracks_in(net, net.box, graph, [])[0][1]
     infra = {"points": [], "ends": [], "posts": [[505100, 100074, "IN1", 1.0], [505100, 100075, "OUT1", 1.0],
                                                  [505100, 99950, "IN2", 1.0], [505100, 99949, "OUT2", 1.0]]}
     none = {"signals": [], "crossings": [], "platforms": [], "tunnels": [], "bridges": []}
@@ -1153,46 +1094,59 @@ def test_the_three_near_a_track_checks_keep_their_cell_sizes_and_reach(tmp_path)
 
 
 def test_tracks_reviewed_as_gone_are_hidden_and_those_out_of_use_drawn_faint(tmp_path):
-    """review.json.gz: a track listed hidden is not drawn (nor found for details), one listed faint is drawn and
-    marked faint, whichever way round its ends are listed; the route line along a hidden track is cut there."""
-    from rstools.network import review
+    """review.json.gz: a track listed hidden is not drawn (nor kept by the zoomed-out lines), one listed faint is
+    drawn and marked faint, whichever way round its ends are listed; a row that no longer matches a track is
+    counted as lost."""
+    from rstools.network import overview, review
     graph = _rails()
     branch = review.ends_of([505000, 110000], [505000, 103000])           # (listed the other way round)
     gone = review.ends_of([510000, 100000], [520000, 100000])
-    data = {"hidden": [gone], "faint": [branch], "osm_faint": [review.ends_of([500000, 90000], [503000, 90000])],
-            "routes": {}}
+    data = {"hidden": [gone], "faint": [branch]}
     path = tmp_path / "review.json.gz"
     review.write(data, str(path))
     assert review.load(str(path))["hidden"] == [[float(v) for v in gone]]
     hidden, faint = review.marks(graph, data)
     assert hidden == {2} and faint == {3}
-    rails = [[[500000, 90000, 501500, 90100, 503000, 90000], "Old line"], [[600000, 90000, 601000, 90000], "Siding"]]
-    assert review.osm_faint(rails, data) == {0}
-    line = [("AAA", [(500000, 100000, 0.0), (510000, 100000, 6.2), (515000, 100000, 9.3), (520000, 100000, 12.4)])]
-    runs = review.work_out_routes(graph, line, hidden, faint)
-    assert runs == {review.route_key(0, "AAA", 4): [[2, 3, "hidden"]]}    # (Beta is on a track still drawn)
-    net = model.build(_routes(), STATIONS)
-    drawn = model.marked_route_lines(net, line)
-    assert len(drawn) == 1 and not drawn[0][1]
-    from rstools.network import mileage
-    with pytest.MonkeyPatch.context() as mp:                             # (the shipped files' places taken)
-        mp.setattr(mileage, "load", lambda: line)
-        mp.setattr(review, "load", lambda: dict(data, routes=runs))
-        model._ROUTE_LINES.clear()
-        drawn = model.marked_route_lines(net)
-        model._ROUTE_LINES.clear()
-    east = net.places["BBB"][0]                                          # (510000 east, as Beta)
-    assert [(len(pts), faint) for pts, faint in drawn] == [(2, False)] and max(x for x, _y in drawn[0][0]) == east
-    assert review.marks(graph, {"hidden": [], "faint": [], "osm_faint": [], "routes": {}}) == (set(), set())
+    assert review.lost(graph, data) == 0
+    assert review.lost(graph, dict(data, faint=[[1.0, 2.0, 3.0, 4.0]])) == 1
+    assert review.marks(graph, {"hidden": [], "faint": []}) == (set(), set())
+    kept = [k for k in range(4) if k not in hidden]
+    lines = overview.build(dict(graph, edges=[graph["edges"][k] for k in kept]), {kept.index(3)}, [])
+    assert {faint for _flat, faint in lines} == {False, True}
+    assert all(max(flat[0::2]) <= 510000 + overview.STEP for flat, _f in lines)    # (Beta to Gamma left out)
 
 
-def test_the_shipped_review_hides_and_fades_tracks_on_the_network_view():
-    """The shipped list: every track it names is still in tracks.json.gz, and the view leaves the hidden ones out."""
-    from rstools.network import osm, review, tracks
+def test_the_zoomed_out_railway_draws_tracks_side_by_side_as_one_and_joins_short_gaps(tmp_path):
+    """overview: two tracks 4 m apart are drawn as one line, a third 200 m away as its own; two ends facing each
+    other 50 m apart are joined, ends side by side or pointing away are not; the file is read with its guards."""
+    from rstools.network import overview
+    graph = {"nodes": [[500000, 100000], [502000, 100000], [500000, 100004], [502000, 100004],
+                       [500000, 100200], [502000, 100200], [502050, 100200], [504000, 100200],
+                       [600000, 100000], [600500, 100000], [600000, 100030], [600500, 100030]],
+             "edges": [[0, 1, []], [2, 3, []], [4, 5, []], [6, 7, []], [8, 9, []], [10, 11, []]]}
+    gaps = overview.joins(graph)
+    assert gaps == [[502000.0, 100200.0, 502050.0, 100200.0]]            # (5 and 6 face each other; 9 and 11 do not)
+    lines = overview.build(graph, set(), gaps)
+    norths = sorted({flat[1] for flat, _f in lines if flat[0] < 510000})
+    assert norths == [100000, 100200] or norths == [100004, 100200]       # (the pair as one line)
+    path = str(tmp_path / "overview.json.gz")
+    overview.write({"lines": lines, "joins": gaps}, path)
+    got = overview.load(path)
+    assert got["joins"] == gaps and len(got["lines"]) == len(lines)
+    (tmp_path / "bad.json.gz").write_bytes(b"not gzip")
+    assert overview.load(str(tmp_path / "bad.json.gz")) == {"lines": [], "joins": []}
+
+
+def test_the_shipped_review_and_zoomed_out_railway_match_the_tracks():
+    """The shipped list: every track it names is still in tracks.json.gz and the view leaves the hidden ones out;
+    the zoomed-out lines are made from the same tracks (so none is beyond the tracks drawn)."""
+    from rstools.network import overview, review, tracks
     data, graph = review.load(), tracks.load()
     if not graph.get("edges") or not data["hidden"]:
         pytest.skip("the shipped tracks or review list are missing")
     hidden, faint = review.marks(graph)
     assert len(hidden) >= len(data["hidden"]) and len(faint) >= len(data["faint"])  # (twins share their ends)
-    assert len(review.osm_faint(osm.load()["rails"])) == len(data["osm_faint"])
+    assert review.lost(graph) == 0
     assert len(review.shown(graph)["edges"]) == len(graph["edges"]) - len(hidden)
+    got = overview.load()
+    assert got["lines"] and any(f for _flat, f in got["lines"]) and got["joins"]

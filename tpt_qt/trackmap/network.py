@@ -527,7 +527,7 @@ class NetworkView(QWidget):
                 self._built_box = self._around_view()
                 drawn = model.marked_tracks_in(net, self._built_box)
             else:                                        # zoomed out: a line for each route
-                drawn = model.marked_route_lines(net)
+                drawn = model.overview_lines(net)
             for pts, out_of_use in drawn:
                 colour, wide = (unused, 1.0) if out_of_use else (pale, width)
                 for (ax, ay), (bx, by) in zip(pts, pts[1:]):
@@ -1163,8 +1163,8 @@ class NetworkView(QWidget):
         p.setPen(QPen(QColor(self.colours.get("running", "#6E6E80")), 1))
         ox, oy = x0 - 20, y0 - 20
         ways = [net.shapes.get(key) or [net.places[key[0]], net.places[key[1]]] for key in net.lines]
-        if not ways:                                     # (no plan: the railway's routes)
-            ways = model.route_lines(net)
+        if not ways:                                     # (no plan: the railway)
+            ways = [pts for pts, _faint in model.overview_lines(net)]
         path = QPainterPath()                            # (one path, drawn in one call: each call to the painter lets
         for pts in ways:                                 # go of Python's lock and waits for it back, behind any helper
             if len(pts) < 2:                             # thread at work; a call per line held the window 0.8 s)

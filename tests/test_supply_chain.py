@@ -75,8 +75,11 @@ def test_the_weekly_speed_restrictions_job_never_makes_a_release_of_the_app():
     environment, never on a command line), and publishes on the tsr-weekly pre-release, never marked latest, so the
     updater (releases/latest) never takes it; it may write the repository's releases, nothing more."""
     text = _read(".github", "workflows", "tsr-weekly.yml")
-    m = re.search(r'- cron: "(\d+) (\d+) \* \* 5"', text)
-    assert m and int(m.group(2)) * 60 + int(m.group(1)) < 6 * 60 - 30
+    starts = [int(h) * 60 + int(m) for m, h in re.findall(r'- cron: "(\d+) (\d+) \* \* 5"', text)]
+    assert len(starts) >= 3 and len(starts) == text.count("- cron:")      # (GitHub may skip one: asked again)
+    assert all(t < 6 * 60 - 30 for t in starts)                          # (each before the 06:00 batches)
+    listen = 7 * 60 + 50 - min(starts)                                   # (the earliest listens until 07:50)
+    assert int(re.search(r"timeout-minutes: (\d+)", text).group(1)) > listen and "--until 07:50" in text
     assert "NR_FEED_PASSWORD: ${{ secrets.NR_FEED_PASSWORD }}" in text
     for line in (ln for ln in text.splitlines() if "secrets." in ln):    # (only ever set as the step's environment)
         assert re.fullmatch(r"\s+NR_FEED_\w+: \$\{\{ secrets\.NR_FEED_\w+ \}\}", line), line

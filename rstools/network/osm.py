@@ -1,8 +1,8 @@
 """The railway details OpenStreetMap has for the network view when zoomed in: signals with their numbers, level
-crossings, platforms, tunnels and bridges, how each line is electrified (overhead or third rail, and its voltage),
-and the tracks Network Rail's own model leaves out (rails: a track
-OpenStreetMap maps more than GAP metres from every shipped track, such as those through Clapham Junction's Brighton
-line platforms), in British National Grid metres. Data (c) OpenStreetMap contributors,
+crossings, platforms, tunnels and bridges, and how each line is electrified (overhead or third rail, and its
+voltage), in British National Grid metres. The tracks drawn are Network Rail's only (tracks.py), the ones the trains
+follow; OpenStreetMap's own tracks, drawn where Network Rail's model has none until 4.37.4, were left out as copies
+beside Network Rail's and stubs to nowhere (the owner's choice, 13 Dec 2026). Data (c) OpenStreetMap contributors,
 available under the Open Database Licence (ODbL); the layer made from it is too.
 
 The app ships what it needs (osm.json.gz beside this file), made from OpenStreetMap extracts in the PBF format
@@ -10,9 +10,8 @@ The app ships what it needs (osm.json.gz beside this file), made from OpenStreet
 
     python -m rstools.network.osm FILE.osm.pbf [FILE.osm.pbf ...]
 
-A track OpenStreetMap draws some way from Network Rail's own (in tunnels, most often) is not kept as a gap (twins),
-and tunnels, bridges and platforms away from every track drawn are left out (on_tracks); the platforms left are
-lined up with the tracks drawn (platfit).
+Tunnels, bridges and platforms away from every track drawn are left out (on_tracks); the platforms left are lined
+up with the tracks drawn (platfit).
 `python -m rstools.network.osm --tidy` makes these on a layer built before them.
 
 The PBF files are read here with a small reader of their own (protocol buffer fields and zlib, no other package):
@@ -34,30 +33,19 @@ from rstools.network.packing import PACKED, numbers, packed, steps, unsteps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OSM_FILE = os.path.join(HERE, "osm.json.gz")
-ATTRIBUTION = ("Signals, level crossings, platforms, tunnels, bridges, tracks and electrification: (c) OpenStreetMap "
+ATTRIBUTION = ("Signals, level crossings, platforms, tunnels, bridges and electrification: (c) OpenStreetMap "
                "contributors, under the Open Database Licence (openstreetmap.org/copyright).")
-KINDS = ("signals", "crossings", "platforms", "tunnels", "bridges", "rails", "electric")
-LINES = ("platforms", "tunnels", "bridges", "rails", "electric")     # (kinds stored as lines: [[e, n, ...], ...])
+KINDS = ("signals", "crossings", "platforms", "tunnels", "bridges", "electric")
+LINES = ("platforms", "tunnels", "bridges", "electric")     # (kinds stored as lines: [[e, n, ...], ...])
 ELECTRIC = {"contact_line": "o", "rail": "r", "4th_rail": "4", "yes": "?"}   # how a line is electrified: overhead,
 #                                     third rail, fourth rail, or not said (OpenStreetMap's electrified=)
 ELECTRIC_STEP = 5.0                 # metres: an electrified line's points kept to within this of its way
-GAP = 12.0                          # metres: an OpenStreetMap track further than this from every shipped track is one
-#                                     Network Rail's model leaves out ...
-GAP_LEAST = 40.0                    # ... when at least this long
-_FINE = 4.0                         # metres: the shipped tracks' places are kept by cells of this size, for that
+_FINE = 4.0                         # metres: the shipped tracks' places are kept by cells of this size
 ON_TRACK = 30.0                     # metres: a signal or level crossing further than about this from every track
-#                                     (shipped or rails) is left out: most are on heritage or closed lines; so is a
+#                                     shipped is left out: most are on heritage or closed lines; so is a
 #                                     platform with no part this near one, and a tunnel or bridge less than ...
 ON_TRACK_SHARE = 0.5                # ... this share of it near (the Metro's, the DLR's, Metrolink's, heritage lines')
 SAME_SIGNAL = 2.0                   # metres: signals this near each other are one mapped twice
-TWIN_SPAN = 60.0                    # metres either side of a gap piece in which the tracks across are counted
-TWIN_STEP = 25.0                    # metres: a gap piece is looked at about every this far
-ON_LINE = 3.5                       # metres: a piece this near one of OpenStreetMap's lines follows that line
-ON_LINE_SHARE = 0.9                 # ... and a copy follows them for at least this share of its length
-TWIN_MOST = 2                       # tracks across: a copy is beside at most this many (in yards and depots the
-#                                     counts are too close to tell a copy from a siding)
-_SAME_ACROSS = 2.5                  # metres: lines crossing a count this near each other are one
-_ALONG = 0.8                        # a line counted across a railway runs within about 35 degrees of its way
 _CACHE: Dict[str, dict] = {}
 
 
@@ -262,8 +250,8 @@ def _way_kinds(t: Dict[str, str]) -> List[str]:
     if rail == "rail" and _not_a_railway(t):
         return []
     heritage = t.get("usage") in ("tourism", "heritage") or t.get("railway:preserved") == "yes"
-    out = ["rails"] if rail == "rail" and not heritage else []         # (a heritage line is not Network Rail's)
-    if rail == "rail" and not heritage and t.get("electrified") in ELECTRIC:
+    out: List[str] = []
+    if rail == "rail" and not heritage and t.get("electrified") in ELECTRIC:   # (a heritage line is not Network Rail's)
         out.append("electric")
     if rail in ("rail", "light_rail") and t.get("tunnel") in ("yes", "building_passage"):
         out.append("tunnels")
@@ -291,15 +279,12 @@ def _volts(t: Dict[str, str]) -> int:
     return v
 
 
-def track_cells(graph, cell: float = _FINE, step: float = _FINE / 2,
-                lines: Sequence[Sequence[float]] = ()) -> Set[Tuple[int, int]]:
-    """The cells (of `cell` metres) the tracks of the graph (and any other lines given, each [e, n, ...]) pass
-    through, each line walked every `step` metres."""
+def track_cells(graph, cell: float = _FINE, step: float = _FINE / 2) -> Set[Tuple[int, int]]:
+    """The cells (of `cell` metres) the tracks of the graph pass through, each track walked every `step` metres."""
     nodes = graph.get("nodes", [])
     cells: Set[Tuple[int, int]] = set()
     walks = [[nodes[a]] + [mid[i:i + 2] for i in range(0, len(mid) - 1, 2)] + [nodes[b]]
              for a, b, mid in graph.get("edges", [])]
-    walks += [[flat[i:i + 2] for i in range(0, len(flat) - 1, 2)] for flat in lines]
     for pts in walks:
         for (e1, n1), (e2, n2) in zip(pts, pts[1:]):
             steps = max(1, int(math.hypot(e2 - e1, n2 - n1) // step))
@@ -309,13 +294,13 @@ def track_cells(graph, cell: float = _FINE, step: float = _FINE / 2,
     return cells
 
 
-def near_tracks(graph, metres: float, lines: Sequence[Sequence[float]] = (), cell: float = _FINE,
+def near_tracks(graph, metres: float, cell: float = _FINE,
                 step: float = _FINE / 2) -> Callable[[float, float], bool]:
-    """Whether a place is within about `metres` (to the next cell) of a track of the graph or of a line given
-    ([e, n, ...]); the tracks are kept by cells of `cell` metres, walked every `step` metres (track_cells). One
-    check for every user: this layer and the points and mileposts (4 m cells, every 2 m), the timing points
-    (places: 250 m, every 100 m) and the details drawn (model: 25 m, every 10 m)."""
-    cells = track_cells(graph, cell, step, lines)
+    """Whether a place is within about `metres` (to the next cell) of a track of the graph; the tracks are kept by
+    cells of `cell` metres, walked every `step` metres (track_cells). One check for every user: this layer and the
+    points and mileposts (4 m cells, every 2 m), the timing points (places: 250 m, every 100 m) and the details drawn
+    (model: 25 m, every 10 m)."""
+    cells = track_cells(graph, cell, step)
     reach = int(math.ceil(metres / cell))
     around = [(di, dj) for di in range(-reach, reach + 1) for dj in range(-reach, reach + 1)]
 
@@ -323,140 +308,6 @@ def near_tracks(graph, metres: float, lines: Sequence[Sequence[float]] = (), cel
         i, j = int(e // cell), int(n // cell)
         return any((i + di, j + dj) in cells for di, dj in around)
     return near
-
-
-def gaps(rails: Sequence[list], graph) -> List[list]:
-    """The parts of OpenStreetMap's tracks (each [[e, n, ...], name]) more than GAP metres from every shipped track,
-    at least GAP_LEAST long, each carried on to the shipped track at its ends (so it joins it)."""
-    near = near_tracks(graph, GAP)
-    out: List[list] = []
-    for flat, name in rails:
-        pts = [(flat[i], flat[i + 1]) for i in range(0, len(flat) - 1, 2)]
-        dense: List[Tuple[float, float]] = []
-        for (e1, n1), (e2, n2) in zip(pts, pts[1:]):
-            steps = max(1, int(math.hypot(e2 - e1, n2 - n1) // 5.0))
-            dense += [(e1 + (e2 - e1) * i / steps, n1 + (n2 - n1) * i / steps) for i in range(steps)]
-        dense.append(pts[-1])
-        off = [not near(e, n) for e, n in dense]
-        k = 0
-        while k < len(dense):
-            if not off[k]:
-                k += 1
-                continue
-            start = k
-            while k < len(dense) and off[k]:
-                k += 1
-            back = int(GAP // 5.0) + 1                  # (5 m apart: back to where it leaves the shipped track)
-            run = dense[max(start - back, 0):min(k + back, len(dense))]
-            if sum(math.dist(p, q) for p, q in zip(run, run[1:])) >= GAP_LEAST:
-                from rstools.network.tracks import _simplify
-                simple = _simplify(run, 1.0)
-                out.append([[round(c) for p in simple for c in p], name])
-    return out
-
-
-class _Lines:
-    """Lines ([(e, n), ...]) filed by 50 m cells: the nearest to a place, and how many cross a railway there."""
-    CELL = 50.0
-
-    def __init__(self, lines: Sequence[Sequence[Tuple[float, float]]]) -> None:
-        self.segs: List[Tuple[Tuple[float, float], Tuple[float, float]]] = []
-        self.cells: Dict[Tuple[int, int], List[int]] = {}
-        for pts in lines:
-            for a, b in zip(pts, pts[1:]):
-                k = len(self.segs)
-                self.segs.append((a, b))
-                for i in range(int(min(a[0], b[0]) // self.CELL), int(max(a[0], b[0]) // self.CELL) + 1):
-                    for j in range(int(min(a[1], b[1]) // self.CELL), int(max(a[1], b[1]) // self.CELL) + 1):
-                        self.cells.setdefault((i, j), []).append(k)
-
-    def _near(self, p: Tuple[float, float], reach: float) -> Set[int]:
-        found: Set[int] = set()
-        for i in range(int((p[0] - reach) // self.CELL), int((p[0] + reach) // self.CELL) + 1):
-            for j in range(int((p[1] - reach) // self.CELL), int((p[1] + reach) // self.CELL) + 1):
-                found.update(self.cells.get((i, j), ()))
-        return found
-
-    def closest(self, p: Tuple[float, float], reach: float) -> Tuple[float, Tuple[float, float]]:
-        """Metres to the nearest line and the place on it nearest p (math.inf and p when none is within `reach`)."""
-        best, at = math.inf, p
-        for k in self._near(p, reach):
-            (ax, ay), (bx, by) = self.segs[k]
-            dx, dy = bx - ax, by - ay
-            size = dx * dx + dy * dy
-            t = 0.0 if size == 0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / size))
-            d = math.hypot(p[0] - ax - t * dx, p[1] - ay - t * dy)
-            if d < best:
-                best, at = d, (ax + t * dx, ay + t * dy)
-        return (best, at) if best <= reach else (math.inf, p)
-
-    def nearest(self, p: Tuple[float, float], reach: float) -> float:
-        """Metres to the nearest line (math.inf when none is within `reach`)."""
-        return self.closest(p, reach)[0]
-
-    def across(self, p: Tuple[float, float], u: Tuple[float, float], half: float) -> int:
-        """How many lines running about the way `u` (a unit step) cross the line through p square to it, `half`
-        metres either side (lines crossing within _SAME_ACROSS of each other counted once)."""
-        a = (p[0] + u[1] * half, p[1] - u[0] * half)
-        b = (p[0] - u[1] * half, p[1] + u[0] * half)
-        hits: List[float] = []
-        for k in self._near(p, half):
-            (x1, y1), (x2, y2) = self.segs[k]
-            sx, sy = x2 - x1, y2 - y1
-            run = math.hypot(sx, sy)
-            den = (b[0] - a[0]) * sy - (b[1] - a[1]) * sx
-            if run == 0 or abs(den) < 1e-9 or abs(sx * u[0] + sy * u[1]) / run < _ALONG:
-                continue
-            t = ((x1 - a[0]) * sy - (y1 - a[1]) * sx) / den
-            s = ((x1 - a[0]) * (b[1] - a[1]) - (y1 - a[1]) * (b[0] - a[0])) / den
-            if 0 <= t <= 1 and 0 <= s <= 1:
-                hits.append(t * 2 * half)
-        hits.sort()
-        return sum(1 for i, h in enumerate(hits) if i == 0 or h - hits[i - 1] > _SAME_ACROSS)
-
-
-def twins(pieces: Sequence[list], graph, lines: Sequence[Sequence[float]], named: bool = False) -> List[list]:
-    """The gap pieces (gaps) that are a second copy of a shipped track: where OpenStreetMap draws a track some way
-    from Network Rail's (in a tunnel, most often), the part beyond GAP shows as an extra line beside it, or as
-    dashes. A piece is a copy when it follows one of OpenStreetMap's `lines` ([e, n, ...]: every track when the
-    layer is built, else its electrified and tunnel lines), runs within TWIN_SPAN of a shipped track, and
-    OpenStreetMap counts as many tracks across the railway there as Network Rail does, one or two (a track Network
-    Rail's model leaves out makes one more). Beside a single track, that track must also have no line of
-    OpenStreetMap's on it (its copy is the piece): else the piece is a siding whose neighbours OpenStreetMap's lines
-    given leave out (beside two, the other track's line is too near both to tell). `named`: only a piece of a named
-    line can be a copy (the lines given leave out unelectrified sidings, which seldom have a name, so their counts
-    are short there)."""
-    nodes = graph.get("nodes", [])
-    shipped = _Lines([[tuple(nodes[a])] + [(mid[i], mid[i + 1]) for i in range(0, len(mid) - 1, 2)]
-                      + [tuple(nodes[b])] for a, b, mid in graph.get("edges", [])])
-    theirs = _Lines([[(flat[i], flat[i + 1]) for i in range(0, len(flat) - 1, 2)] for flat in lines])
-    out: List[list] = []
-    for piece in pieces:
-        flat = piece[0]
-        pts = [(flat[i], flat[i + 1]) for i in range(0, len(flat) - 1, 2)] if piece[1] or not named else []
-        apart, ours, osms, on, bare = [], [], [], 0, 0
-        for (e1, n1), (e2, n2) in zip(pts, pts[1:]):
-            run = math.hypot(e2 - e1, n2 - n1)
-            if run == 0:
-                continue
-            u = ((e2 - e1) / run, (n2 - n1) / run)
-            steps = max(1, int(run // TWIN_STEP))
-            for i in range(steps):
-                p = (e1 + (e2 - e1) * (i + 0.5) / steps, n1 + (n2 - n1) * (i + 0.5) / steps)
-                far, at = shipped.closest(p, TWIN_SPAN)
-                apart.append(far)
-                bare += far <= TWIN_SPAN and theirs.nearest(at, GAP) > GAP
-                ours.append(shipped.across(p, u, TWIN_SPAN))
-                osms.append(theirs.across(p, u, TWIN_SPAN))
-                on += theirs.nearest(p, ON_LINE) <= ON_LINE
-        if apart:
-            mid = len(apart) // 2
-            counted = sorted(ours)[mid]
-            if (sorted(apart)[mid] <= TWIN_SPAN and on >= ON_LINE_SHARE * len(apart) and 1 <= counted <= TWIN_MOST
-                    and sorted(osms)[mid] == counted and (counted > 1 or bare * 2 >= len(apart))):
-                continue
-        out.append(piece)
-    return out
 
 
 def _share_near(flat: Sequence[float], near: Callable[[float, float], bool]) -> float:
@@ -471,10 +322,10 @@ def _share_near(flat: Sequence[float], near: Callable[[float, float], bool]) -> 
 
 def on_tracks(data: dict, graph) -> dict:
     """The details with signals mapped twice (within SAME_SIGNAL metres; the one with a number kept) made one, and
-    the signals and level crossings more than about ON_TRACK metres from every shipped track and every rails line
-    left out; so are the platforms with no part that near one, and the tunnels and bridges less than ON_TRACK_SHARE
-    of them near (those of lines not drawn: light railways, heritage lines), which were drawn with no track."""
-    near = near_tracks(graph, ON_TRACK, [flat for flat, _name in data.get("rails", [])])
+    the signals and level crossings more than about ON_TRACK metres from every shipped track left out; so are the
+    platforms with no part that near one, and the tunnels and bridges less than ON_TRACK_SHARE of them near (those of
+    lines not drawn: light railways, heritage lines), which were drawn with no track."""
+    near = near_tracks(graph, ON_TRACK)
     kept: Dict[Tuple[int, int], List[list]] = {}
     signals: List[list] = []
     for row in sorted(data.get("signals", []), key=lambda r: (r[2] == "", r[0], r[1], r[2])):
@@ -643,8 +494,8 @@ def main(argv: Sequence[str]) -> int:
 
 
 def finish(parts: Sequence[dict]) -> dict:
-    """The details read from each file as the layer shipped: each feature once, the rails cut to what the shipped
-    tracks leave out, and the signals and crossings kept to the tracks."""
+    """The details read from each file as the layer shipped: each feature once, the details kept to the tracks and
+    the platforms lined up with them."""
     merged: Dict[str, Dict[str, list]] = {k: {} for k in KINDS}
     for part in parts:
         for k in KINDS:
@@ -653,48 +504,36 @@ def finish(parts: Sequence[dict]) -> dict:
     data = {k: sorted(v.values(), key=lambda x: json.dumps(x)) for k, v in merged.items()}
     from rstools.network import tracks
     graph = tracks.load()
-    every = [flat for flat, _name in data["rails"]]
-    data["rails"] = sorted(twins(gaps(data["rails"], graph), graph, every), key=lambda x: json.dumps(x))
     data = on_tracks(data, graph)
     data["platforms"] = platfit.fit_all(data["platforms"], graph)[0]
     return data
 
 
 def tidy(path: str = OSM_FILE) -> Dict[str, int]:
-    """The checks a layer built before them did not have, made on the shipped layer without the PBF files: copies
-    of shipped tracks taken out of the rails (without_twins), the details kept to the tracks (on_tracks), then the
-    platforms lined up with the tracks (platfit). How many of each kind were taken out, and as "lined up" how many
-    platforms were moved."""
+    """The checks a layer built before them did not have, made on the shipped layer without the PBF files: the
+    details kept to the tracks (on_tracks), then the platforms lined up with the tracks (platfit); a layer with
+    OpenStreetMap's own tracks (rails, before 4.37.5) written again without them. How many of each kind were taken
+    out, and as "lined up" how many platforms were moved."""
     from rstools.network import tracks
     _CACHE.pop(path, None)
     before = load(path)
-    without_twins(path)
-    _CACHE.pop(path, None)
     graph = tracks.load()
-    data = on_tracks(load(path), graph)
+    data = on_tracks(before, graph)
     gone = {k: len(before[k]) - len(data[k]) for k in KINDS}
     data["platforms"], gone["lined up"] = platfit.fit_all(data["platforms"], graph)
-    if any(gone.values()):
+    if any(gone.values()) or _has_rails(path):
         write(data, path)
     _CACHE.pop(path, None)
     return gone
 
 
-def without_twins(path: str = OSM_FILE) -> int:
-    """The shipped layer's gap pieces that are copies of a shipped track (twins) taken out, counted against
-    OpenStreetMap's electrified and tunnel lines (the rest of its tracks are not kept, and a bridge is too short to
-    vouch for the tracks across: a siding over one counted as the only line there); the number taken out. For a
-    layer built before the check, without the PBF files."""
-    from rstools.network import tracks
-    _CACHE.pop(path, None)
-    data = load(path)
-    lines = [row[0] for k in ("electric", "tunnels") for row in data[k]]
-    kept = twins(data["rails"], tracks.load(), lines, named=True)
-    gone = len(data["rails"]) - len(kept)
-    if gone:
-        write({**data, "rails": kept}, path)
-        _CACHE.pop(path, None)
-    return gone
+def _has_rails(path: str) -> bool:
+    """Whether the layer still holds OpenStreetMap's own tracks (rails, a key load() leaves out)."""
+    try:
+        with gzip.open(path, "rb") as fh:
+            return b'"rails"' in fh.read(limits.get("NETWORK_DATA_MAX_BYTES"))
+    except (OSError, EOFError):
+        return False
 
 
 if __name__ == "__main__":

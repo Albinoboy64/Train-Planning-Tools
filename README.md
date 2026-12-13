@@ -341,7 +341,7 @@ Data that comes with the app:
 * Section 4 possessions (the Section 4 check's built-in rule set): Network Rail's Engineering Access Statement, 2027 timetable, version 4.
 * Station locations: the Department for Transport's NaPTAN rail stops (Open Government Licence v3.0).
 * Railway lines, route mileages, points, buffer stops and mileposts: Network Rail's Infrastructure Network Model (Open Government Licence v3.0).
-* Signals, level crossings, platforms, tunnels, bridges, electrified lines and some tracks: © OpenStreetMap contributors (Open Database Licence).
+* Signals, level crossings, platforms, tunnels, bridges and electrified lines: © OpenStreetMap contributors (Open Database Licence).
 * Background map: Ordnance Survey's OS Open Zoomstack. Contains OS data © Crown copyright and database right (Open Government Licence v3.0).
 * Running lines, sectional running times and timing points: Network Rail's BPLAN geography (Open Government Licence v3.0).
 * Platforms, running lines and signals for Live: Network Rail's TPS network model (Network Rail's data feeds licence).
@@ -360,6 +360,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 ## Version history
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
+
+**4.37.5** - The network view draws only the tracks trains follow, and speed restrictions collected more reliably
+* **Network view, zoomed in**: OpenStreetMap's own tracks are no longer drawn. Most were copies beside Network Rail's (such as a second set of depot sidings at Brighton) or short stubs to nowhere; the tracks drawn are now Network Rail's only, the same ones the trains follow. Level crossings, tunnels and bridges that lay only on those tracks go with them. The 18 short gaps where two of Network Rail's track ends face each other are joined.
+* **Network view, zoomed out**: the railway is now drawn from those same tracks, with tracks side by side shown as one line, in place of one line per route code. Lines no longer run side by side into termini or carry on past the end of the track.
+* **Speed restrictions**: Network Rail sends the week's restrictions once, at 06:00 on Friday. The job that collects them for every copy of the app did not start on 12 December, so only the routes a PC heard itself were shown (Kent and Sussex). The job is now asked to start four times before 06:00, so a late or skipped start no longer loses the week.
 
 **4.37.4** - Closed and out-of-use lines sorted on the network view
 * **Network view**: every stretch of Network Rail track with nothing else on the map to back it up was checked against OpenStreetMap. Lines that have been lifted, are now tram lines (Rochdale to Oldham) or lie in France (the Coquelles terminal) are left out. Lines out of use (Anglesey to Amlwch, Blaenau Ffestiniog to Trawsfynydd, the Garw Valley, Ironbridge and others) and heritage lines joined to the railway are drawn in a lighter grey. Of OpenStreetMap's own extra tracks, four lifted ones are left out and two heritage lines drawn faint.
@@ -439,12 +444,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Check running against the plan**: if the connection to HSP went part way through reading the runs, every run still queued waited out its own tries (about a minute each) before the report gave up, so a large query could hang for a long time. Now the first failure ends the rest at once and says what went wrong, and Stop is noticed during a wait too.
 * **User guide**: the running report's Notes are described as listing runs HSP gave no details for (it said days).
 * Small tidy-ups in the open-data code; outputs are unchanged.
-
-**4.35.58** - More of Live's signals and track sections placed
-* **Signals and track circuits with no place of their own** now go where the trains stepping through their berth say: between the berths trains step to it from and on to from it (as far as six steps each way), or just past the one berth placed beside it, the way trains pass its signal. The signals numbered either side of a table's signal are then looked for again, up to eight numbers away. Each card says how it was placed. On the real data, signals placed rose from 7,324 to 7,795 of 8,476, and track circuits from 1,447 to 1,641 of 1,841.
-* **Track sections**: one whose own counts are not clear enough now takes a berth beside those of the sections listed next to it in the table, when the counts there point clearly to one (on the sections already placed, this agrees 995 times in 1,000). On the same six days of recordings, 1,404 of the 1,680 sections heard are now placed (was 1,308).
-* **Shared signalling** now also holds the order trains step through each area's berths, so every copy places these from the start.
-* Still not placed: 409 table signals whose berth never shows in the train describers, and the few whose neighbours are not placed either.
 
 ## Command line (optional)
 

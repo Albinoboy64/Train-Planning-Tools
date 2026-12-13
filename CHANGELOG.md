@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.35.58** - More of Live's signals and track sections placed
+* **Signals and track circuits with no place of their own** now go where the trains stepping through their berth say: between the berths trains step to it from and on to from it (as far as six steps each way), or just past the one berth placed beside it, the way trains pass its signal. The signals numbered either side of a table's signal are then looked for again, up to eight numbers away. Each card says how it was placed. On the real data, signals placed rose from 7,324 to 7,795 of 8,476, and track circuits from 1,447 to 1,641 of 1,841.
+* **Track sections**: one whose own counts are not clear enough now takes a berth beside those of the sections listed next to it in the table, when the counts there point clearly to one (on the sections already placed, this agrees 995 times in 1,000). On the same six days of recordings, 1,404 of the 1,680 sections heard are now placed (was 1,308).
+* **Shared signalling** now also holds the order trains step through each area's berths, so every copy places these from the start.
+* Still not placed: 409 table signals whose berth never shows in the train describers, and the few whose neighbours are not placed either.
+
 **4.35.57** - More track sections placed, and the signalling every copy learns shared with all of them
 * **Track sections**: a section is now placed when its berth stands out clearly enough, even if a train sometimes moves through it without a berth step, and a section used by the trains of two routes (points at a junction) shows as the track of both berths. On the same six days of real recordings, 1,308 of the 1,680 sections heard are now placed (was 1,138), 40 of them on two routes.
 * **Shared signalling**: the app now comes with what has been learned so far: the meanings of 4,292 signalling bits, 1,308 placed track sections and the signalling tables of 75 areas. Live starts with them at once, before it has learned anything itself.

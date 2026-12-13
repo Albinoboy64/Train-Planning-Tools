@@ -6,8 +6,8 @@ joined along the routes they take, and every train of the day on its way at the 
 # worked out again when next needed. The stations, railway lines and BPLAN running lines stay (the track maps and
 # a network made use them).
 _KEPT_FOR_A_WHILE = {"basemap": ("_CACHE",), "infra": ("_CACHE",), "linespeed": ("_LOOKUP",),
-                     "mileage": ("_CACHE",), "model": ("_DETAIL", "_TRACK_INDEX", "_ROUTE_LINES"),
-                     "osm": ("_CACHE",), "overlays": ("_LAYERS",), "tps": ("_CACHE", "_GRID")}
+                     "mileage": ("_CACHE",), "model": ("_DETAIL", "_TRACK_INDEX", "_OVERVIEW"),
+                     "osm": ("_CACHE",), "overview": ("_CACHE",), "overlays": ("_LAYERS",), "tps": ("_CACHE", "_GRID")}
 
 
 def release() -> int:
