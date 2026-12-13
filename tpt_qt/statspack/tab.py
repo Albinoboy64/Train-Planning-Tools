@@ -1,5 +1,6 @@
-"""The Stats Pack page: its header (with the task), the input boxes, the options, the output and the days, operators
-and fleets in two columns, and the action bar at its foot. Every rule is the shared one (rstools.statspack.choices)
+"""The Stats Pack page: its header (with the task), the Input card (the task's files, then the capacity report's
+optional GTR loadings and PTAC archive), the Options card, the Output card (OutputCard), the days, operators and
+fleets in the right column, and the action bar at its foot. Every rule is the shared one (rstools.statspack.choices)
 and every run is engine.run_task, as in the command line, so the files it makes are the same. Its choices are kept
 in statspack.json in the settings folder."""
 from __future__ import annotations
@@ -9,28 +10,30 @@ import time
 from collections import Counter
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QEvent, QTimer
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMessageBox, QPushButton, QRadioButton, QVBoxLayout, QWidget)
 
 from rstools import run_texts
 from rstools.cancel import Cancelled
-from rstools.days import DAY_LABELS, DAYS
 from rstools.fsutil import split_paths
 from rstools.naming import plural
 from rstools.statspack import choices
 from tpt_qt import APP_TITLE, workers
-from tpt_qt.widgets import ActionBar, card as _card, note as _small, open_when_done_tick, page_header, set_warn
-from tpt_qt.widgets import FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns, folder_ready, open_files, open_many
-from tpt_qt.widgets import StatusLine, first_lower, recent_present
+from tpt_qt.widgets import ActionBar, card as _card, note as _small, open_when_done_tick, page_header
+from tpt_qt.widgets import DayPicker, FileBox, Form, LabelColumn, LogView, OutputCard, Pills, RunBar, StatusLine
+from tpt_qt.widgets import TaskBox, TwoColumns, enter_runs, finish_title, first_lower, folder_ready, form_label_text
+from tpt_qt.widgets import QWIDGETSIZE_MAX, open_actions, open_files, open_many, plain_label, remote, set_enabled
+from tpt_qt.widgets import set_warn, settings_link, subheading
 
 TITLE = f"{APP_TITLE} - Stats Pack"
 FILTERS = {kind: ";;".join(f"{name} ({patterns})" for name, patterns in types)
            for kind, types in choices.FILETYPES.items()}
-ABOUT = "Make stats packs, unit and capacity reports and mileage from an Attune XML and the TRENT VL29 print."
-DAY_PICKS = (("all", "All"), ("weekdays", "Weekdays"), ("weekend", "Weekend"), ("none", "None"))
-DAY_PICK_NAMES = {"all": "Tick every day", "weekdays": "Tick the weekdays only", "weekend": "Tick the weekend only",
-                  "none": "Untick every day"}          # (for a screen reader: the fleets have an All and a None too)
+ABOUT = ("Create stats packs, mileage, unit and capacity reports and timetable summaries from Attune XMLs and TRENT "
+         "VL29 prints.")
+NOT_YET = "Available once a run has saved its output."
+ONE_COLUMN = 760                                      # px: the cards' width when the right column is empty
+INDENT = 26                                           # px: choices that belong to the tick above them
 
 
 def _if_on(on: bool, fn) -> None:
@@ -39,11 +42,22 @@ def _if_on(on: bool, fn) -> None:
         fn()
 
 
-def _narrow(box: QComboBox) -> None:
+def _narrow(box: QComboBox, chars: int = 16) -> None:
     """A drop-down as wide as its column, not as its longest entry (a service group's routes run long): the
     capacity task's cards then stay side by side on an ordinary screen."""
     box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-    box.setMinimumContentsLength(16)
+    box.setMinimumContentsLength(chars)
+
+
+def _row(*widgets, indent: int = 0, stretch: bool = True) -> QHBoxLayout:
+    """Controls side by side on one line (a word between boxes is a plain label), the rest of the line empty."""
+    lay = QHBoxLayout()
+    lay.setContentsMargins(indent, 0, 0, 0)
+    for w in widgets:
+        lay.addWidget(QLabel(w) if isinstance(w, str) else w)
+    if stretch:
+        lay.addStretch(1)
+    return lay
 
 
 def _version() -> str:
@@ -52,8 +66,6 @@ def _version() -> str:
         return __version__
     except Exception:                                # noqa: BLE001
         return ""
-
-
 
 
 class StatsTab(QWidget):
@@ -79,12 +91,13 @@ class StatsTab(QWidget):
         self._run_when_read = False           # Run pressed while the TRENT print was still being read
         self._said_error: Dict[str, str] = {}  # the last reading error logged for each kind (logged once)
         self._last_dir = ""
+        self._run_mode = "create"             # the task of the run going (or last run)
         self._tokens: Counter = Counter()
         self._started = 0.0
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {
             "prog": self._progress, "log": self.log_line, "inputs": self._inputs_in, "missing_days": self._missing,
-            "done": self._done, "stopped": self._stopped, "error": self._failed}, self)
+            "done": self._done, "stopped": self._stopped, "error": self._failed, "listed": self._take_found}, self)
         self._timers: Dict[str, QTimer] = {}
         self._timer_fns: Dict[str, Any] = {}
         self._mode = "create"
@@ -103,6 +116,7 @@ class StatsTab(QWidget):
         outer.addWidget(page_header("Stats Pack", ABOUT, self.task_box, self))
         self.page_scroll = TwoColumns(self)
         outer.addWidget(self.page_scroll, 1)
+        self.labels = LabelColumn()                   # (one label column for every card's form)
         left, right = self.page_scroll.left, self.page_scroll.right
         self._build_input(left)
         self._build_options(left)
@@ -111,24 +125,25 @@ class StatsTab(QWidget):
         self._build_selection(right)
         right.addStretch(1)
         outer.addWidget(self._build_run())
+        enter_runs(self.run, *self.boxes.values(), *self.extra_boxes.values(), self.out.folder, self.out.name)
+        self._even_buttons()
 
-    @staticmethod
-    def _label_width() -> int:
-        """The Input and Output cards' label column: as wide as the widest label any task shows there."""
-        texts = [label for boxes in choices.FILES.values() for _k, label in boxes]
-        texts += ["Save to folder:", "Output name:", "Save as:"]
-        return max(QLabel(t).sizeHint().width() for t in texts)
+    def _even_buttons(self) -> None:
+        """Browse... and Add... the same width, so every box on the page ends on one line too (a theme with wider
+        button edges made the two differ)."""
+        buttons = [b.browse for b in (*self.boxes.values(), *self.extra_boxes.values(), self.out.folder)]
+        for b in buttons:
+            b.setMinimumWidth(0)
+        wide = max(b.sizeHint().width() for b in buttons)
+        for b in buttons:
+            b.setMinimumWidth(wide)
 
     def _build_input(self, left: QVBoxLayout) -> None:
         self.in_card = _card("Input")
-        grid = QGridLayout(self.in_card)
-        grid.setColumnMinimumWidth(0, self._label_width())
-        self.box_labels: Dict[str, QLabel] = {}
+        self.in_form = Form(self.in_card, self.labels)
         self.boxes: Dict[str, FileBox] = {}
-        self.clears: Dict[str, QPushButton] = {}
-        for r, key in enumerate(choices.BOXES):
+        for key in choices.BOXES:
             kind = choices.kind_of(key)
-            label = QLabel("")
             multi = kind == "trent"
 
             def choose(parent, k=key, many=multi):          # the dialog named after the box as the task shows it
@@ -137,65 +152,73 @@ class StatsTab(QWidget):
             box = FileBox(choices.box_label(key), self._recent(kind), choose, multi=multi)
             box.changed.connect(lambda _t, k=key: self._file_changed(k))
             box.dropped.connect(lambda paths, k=key: self.take_files(paths, k))
-            grid.addWidget(label, r, 0)
-            grid.addWidget(box, r, 1)
-            self.box_labels[key], self.boxes[key] = label, box
-            if multi:                                      # a box that can hold several prints can be emptied, by
-                box.edit.setClearButtonEnabled(True)       # the field's own clear button (no column of its own,
-                #                                            so the boxes line up with the Output card's)
-        grid.setColumnStretch(1, 1)
+            self.in_form.add_row(choices.box_label(key), box, key=key)
+            self.boxes[key] = box
+        # the capacity report's optional files (the PTAC archive is the unit reports' Diagrams run too)
+        self.extra_boxes: Dict[str, FileBox] = {}
+        self.extra_notes: Dict[str, QLabel] = {}
+        titles = {"loadings": "Choose the GTR passenger loading files", "consists": "Choose the PTAC archive files"}
+        tips = {"loadings": choices.LOADINGS_NOTE, "consists": choices.CONSISTS_NOTE}
+        for key in choices.EXTRAS:
+            box = FileBox(choices.EXTRA_LABELS[key], self._recent(key), open_many(titles[key], FILTERS[key]),
+                          multi=True)
+            box.dropped.connect(lambda paths, k=key: self.take_files(paths, k))
+            self.in_form.add_row(choices.EXTRA_LABELS[key], box, optional=True, key=key)
+            self.extra_notes[key] = self.in_form.add_note(tips[key])
+            self.extra_boxes[key] = box
+        self.loadings, self.consists = self.extra_boxes["loadings"], self.extra_boxes["consists"]
         left.addWidget(self.in_card)
+
+    def _folder_dropped(self, paths: List[str]) -> None:
+        """A folder dropped on Save to folder (or a file: its folder)."""
+        if paths:
+            self.out.folder.set_text(paths[0] if os.path.isdir(paths[0]) else os.path.dirname(paths[0]))
 
     def _box_name(self, key: str) -> str:
         """A file box's name as the task shown labels it ('Original stats pack'), for its dialog and screen reader."""
-        return (self.box_labels[key].text() or choices.box_label(key)).rstrip(":")
+        return plain_label(self.in_form.label(key).text() or choices.box_label(key))
 
     def _build_options(self, left: QVBoxLayout) -> None:
-        self.opt_card = _card("Options")
-        lay = QVBoxLayout(self.opt_card)
+        self.opt_card = _card("Options", "v")
+        lay = self.opt_card.lay                                                       # type: ignore[attr-defined]
         # unit reports
         self.units_box = QWidget()
-        ul = QGridLayout(self.units_box)
+        ul = QVBoxLayout(self.units_box)
         ul.setContentsMargins(0, 0, 0, 0)
+        ul.addWidget(subheading("Reports"))
+        ticks = QGridLayout()
+        ticks.setContentsMargins(0, 0, 0, 0)
         self.unit_ticks: Dict[str, QCheckBox] = {}
         for i, (key, text) in enumerate(choices.UNIT_REPORT_CHOICES):
             tick = QCheckBox(text)
             self.unit_ticks[key] = tick
-            ul.addWidget(tick, i // 3, i % 3)
+            ticks.addWidget(tick, i // 3, i % 3)
+        ran_tick = QCheckBox(choices.UNIT_REPORTS["ran"])
+        ran_tick.setToolTip(choices.RAN_TIP)
+        ran_tick.toggled.connect(lambda _on: self._consists_usable())
+        self.unit_ticks["ran"] = ran_tick
+        ticks.addWidget(ran_tick, 1, 2)
+        ul.addLayout(ticks)
+        ul.addWidget(subheading("Period"))
+        self.unit_period_group = QButtonGroup(self)
+        self.unit_periods: Dict[str, QRadioButton] = {}
+        for key, text in choices.UNIT_PERIODS:
+            b = QRadioButton(text)
+            self.unit_period_group.addButton(b)
+            self.unit_periods[key] = b
+            b.toggled.connect(lambda _on: self._unit_period_changed())
+            ul.addWidget(b)
         self.wash_carry = QCheckBox("Washes: carry over the week")
         self.wash_carry.setToolTip(choices.WASH_CARRY_TIP)
-        ul.addWidget(self.wash_carry, 1, 2)
-        self.possible_label = QLabel("Show where a wash, CET or fuel could be added:")
-        ul.addWidget(self.possible_label, 2, 0, 1, 2)
+        ul.addWidget(self.wash_carry)
+        self.possible_label = QLabel(form_label_text("Show where a wash, CET or fuel could be added"))
         self.possible = QComboBox()
         self.possible.setAccessibleName("Show where a wash, CET or fuel could be added")
         for key, text in choices.UNIT_POSSIBLE:
             self.possible.addItem(text, key)
         self.possible.setToolTip(choices.POSSIBLE_TIP)
-        ul.addWidget(self.possible, 2, 2)
-        self.unit_period_group = QButtonGroup(self)
-        self.unit_periods: Dict[str, QRadioButton] = {}
-        for r, (key, text) in enumerate(choices.UNIT_PERIODS, start=3):
-            b = QRadioButton(text)
-            self.unit_period_group.addButton(b)
-            self.unit_periods[key] = b
-            b.toggled.connect(lambda _on: self._unit_period_changed())
-            ul.addWidget(b, r, 0, 1, 3)
-        self.two_plans = QCheckBox("Compare two timetables (original and updated XML and TRENT print)")
-        self.two_plans.toggled.connect(lambda _on: self._mode_changed())
-        ul.addWidget(self.two_plans, 6, 0, 1, 3)
-        ran_tick = QCheckBox(choices.UNIT_REPORTS["ran"])
-        ran_tick.setToolTip(choices.RAN_TIP)
-        ran_tick.toggled.connect(lambda on: self.units_consists.setEnabled(on))
-        self.unit_ticks["ran"] = ran_tick
-        ul.addWidget(ran_tick, 7, 0, 1, 3)
-        pick = open_many("Choose the PTAC archive files", FILTERS["consists"])
-        self.units_consists: FileBox = FileBox("PTAC archive:", self._recent("consists"), pick, multi=True)
-        self.units_consists.edit.setPlaceholderText("Days of the PTAC archive, for the diagrams run")
-        self.units_consists.edit.setClearButtonEnabled(True)
-        self.units_consists.dropped.connect(lambda paths: self.units_consists.set_text("; ".join(paths)))
-        self.units_consists.setEnabled(False)
-        ul.addWidget(self.units_consists, 8, 0, 1, 3)
+        self.possible_label.setBuddy(self.possible)
+        ul.addLayout(_row(self.possible_label, self.possible))
         lay.addWidget(self.units_box)
         # capacity report
         self.seats_box = QWidget()
@@ -203,9 +226,19 @@ class StatsTab(QWidget):
         lay.addWidget(self.seats_box)
         # mileage
         self.mileage_box = QWidget()
-        ml = QGridLayout(self.mileage_box)
+        self._build_mileage(self.mileage_box)
+        lay.addWidget(self.mileage_box)
+        # (unit and capacity reports) the same report for a second plan
+        self.two_plans = QCheckBox(choices.TWO_PLANS)
+        self.two_plans.setToolTip(choices.TWO_PLANS_TIP)
+        self.two_plans.toggled.connect(lambda _on: self._mode_changed())
+        lay.addWidget(self.two_plans)
+        left.addWidget(self.opt_card)
+
+    def _build_mileage(self, holder: QWidget) -> None:
+        ml = QGridLayout(holder)
         ml.setContentsMargins(0, 0, 0, 0)
-        ml.addWidget(QLabel("Add up the mileage tabs over:"), 0, 0, 1, 4)
+        ml.addWidget(subheading("Add up the mileage tabs over"), 0, 0, 1, 2)
         self.mileage_group = QButtonGroup(self)
         self.mileage_kinds: Dict[str, QRadioButton] = {}
         for r, (key, text) in enumerate(choices.MILEAGE_PERIODS, start=1):
@@ -218,57 +251,57 @@ class StatsTab(QWidget):
         self.month.setEditable(True)
         self.month.setAccessibleName("Month")
         self.month.setToolTip(choices.MONTH_TIP)
-        ml.addWidget(self.month, 2, 1, 1, 3)
         self.rail_period = QComboBox()
         self.rail_period.setEditable(True)
         self.rail_period.setAccessibleName("Rail period")
         self.rail_period.setToolTip(choices.RAIL_TIP)
-        ml.addWidget(self.rail_period, 3, 1, 1, 3)
+        for r, box in ((2, self.month), (3, self.rail_period)):
+            _narrow(box)
+            ml.addLayout(_row(box), r, 1)
         self.date_from, self.date_to = QLineEdit(), QLineEdit()
-        for box, name in ((self.date_from, "First date"), (self.date_to, "Last date")):
-            box.setAccessibleName(name)
-            box.setToolTip(choices.DATES_TIP)
-            box.setMaximumWidth(120)
-        ml.addWidget(self.date_from, 4, 1)
-        ml.addWidget(QLabel("to"), 4, 2)
-        ml.addWidget(self.date_to, 4, 3)
+        for line, name in ((self.date_from, "First date"), (self.date_to, "Last date")):
+            line.setAccessibleName(name)
+            line.setToolTip(choices.DATES_TIP)
+            line.setPlaceholderText("DD/MM/YYYY")
+            line.setFixedWidth(line.fontMetrics().horizontalAdvance("00/00/00000") + 24)
+        ml.addLayout(_row(self.date_from, "to", self.date_to), 4, 1)
         self.month.editTextChanged.connect(lambda _t: self._period_typed("month"))
         self.rail_period.editTextChanged.connect(lambda _t: self._period_typed("rail_period"))
         self.date_from.textEdited.connect(lambda _t: self._period_typed("custom"))
         self.date_to.textEdited.connect(lambda _t: self._period_typed("custom"))
-        ml.addWidget(_small(choices.MILEAGE_NOTE), 5, 0, 1, 4)
-        ml.setColumnStretch(3, 1)
-        lay.addWidget(self.mileage_box)
-        left.addWidget(self.opt_card)
+        ml.addWidget(_small(choices.MILEAGE_NOTE), 5, 0, 1, 2)
+        ml.setColumnStretch(1, 1)
 
     def _build_seats(self, holder: QWidget) -> None:
+        """The capacity report's choices, in one column narrow enough for the cards to stay side by side: what is
+        counted (a service group, a corridor and its direction, or station to station), then what is shown, the days'
+        totals and the time window."""
         from rstools.statspack.seats import DIRECTIONS, JOURNEY
         grid = QGridLayout(holder)
         grid.setContentsMargins(0, 0, 0, 0)
+        grid.addWidget(subheading("Trains counted"), 0, 0, 1, 2)
         self.seat_kind_group = QButtonGroup(self)
         self.seat_kinds: Dict[str, QRadioButton] = {}
         self.seat_groups: Dict[str, QComboBox] = {}
-        for r, kind in ((0, "Service group"), (2, "Corridor")):
+        for r, kind in ((1, "Service group"), (3, "Corridor")):
             b = QRadioButton(choices.SEAT_KIND_LABELS[kind])
             b.toggled.connect(lambda on: _if_on(on, self._seat_kind_changed))
             self.seat_kind_group.addButton(b)
             self.seat_kinds[kind] = b
             box = QComboBox()
             box.setEditable(True)
-            box.setAccessibleName(choices.SEAT_KIND_LABELS[kind].rstrip(":"))
+            box.setAccessibleName(choices.SEAT_KIND_LABELS[kind])
             box.activated.connect(lambda _i, k=kind: self.seat_kinds[k].setChecked(True))
             box.editTextChanged.connect(lambda _t, k=kind: self._seat_group_typed(k))
             grid.addWidget(b, r, 0)
             grid.addWidget(box, r, 1)
             self.seat_groups[kind] = box
         self.group_note = _small(choices.GROUP_NOTE)
-        grid.addWidget(self.group_note, 1, 1)
-        edit = QPushButton("Edit corridors...")
-        edit.clicked.connect(lambda: self.window_.open_settings("Corridors"))
-        grid.addWidget(edit, 3, 0)
-        self.corridor_dirs = QWidget()
-        cdl = QHBoxLayout(self.corridor_dirs)
+        grid.addWidget(self.group_note, 2, 1)
+        self.corridor_dirs = QWidget()                 # the corridor's two directions or both, one under the other
+        cdl = QVBoxLayout(self.corridor_dirs)
         cdl.setContentsMargins(0, 0, 0, 0)
+        cdl.setSpacing(2)
         self.corridor_dir_group = QButtonGroup(self)
         self.corridor_dir_buttons: Dict[str, QRadioButton] = {}
         for k in choices.CORRIDOR_DIRS:
@@ -279,176 +312,130 @@ class StatsTab(QWidget):
             self.corridor_dir_group.addButton(b)
             self.corridor_dir_buttons[k] = b
             cdl.addWidget(b)
-        cdl.addStretch(1)
-        grid.addWidget(self.corridor_dirs, 3, 1)
+        grid.addWidget(self.corridor_dirs, 4, 1)
+        self.corridors_link = settings_link("Corridors...", "Corridors", self.window_)
+        grid.addLayout(_row(self.corridors_link), 5, 1)
         b = QRadioButton(choices.SEAT_KIND_LABELS[JOURNEY])
         b.toggled.connect(lambda on: _if_on(on, self._seat_kind_changed))
         self.seat_kind_group.addButton(b)
         self.seat_kinds[JOURNEY] = b
-        grid.addWidget(b, 4, 0)
-        jl = QHBoxLayout()
+        grid.addWidget(b, 6, 0)
         self.journey: List[QComboBox] = []
-        for i, name in enumerate(("First station", "Second station")):
+        for name in ("First station", "Second station"):
             box = QComboBox()
             box.setEditable(True)
             box.setAccessibleName(name)
             box.editTextChanged.connect(lambda _t: self._journey_typed())
-            jl.addWidget(box, 1)
-            if i == 0:
-                jl.addWidget(QLabel("to"))
             self.journey.append(box)
-        grid.addLayout(jl, 4, 1)
-        show = QHBoxLayout()
-        show.addWidget(QLabel("Show:"))
+        jl = QHBoxLayout()
+        jl.setContentsMargins(0, 0, 0, 0)
+        jl.addWidget(self.journey[0], 1)
+        jl.addWidget(QLabel("to"))
+        jl.addWidget(self.journey[1], 1)
+        grid.addLayout(jl, 6, 1)
+        grid.addWidget(subheading("Report"), 7, 0, 1, 2)
+        show = QLabel(form_label_text("Show"))
         self.seating, self.standing = QCheckBox("Seating capacity"), QCheckBox("Standing room")
-        show.addWidget(self.seating)
-        show.addWidget(self.standing)
-        show.addStretch(1)
-        grid.addLayout(show, 5, 0, 1, 2)
-        week = QHBoxLayout()
+        grid.addLayout(_row(show, self.seating, self.standing), 8, 0, 1, 2)
         self.seat_week_group = QButtonGroup(self)
         self.seat_week = QRadioButton("Whole week (days, total, average)")
         self.seat_each = QRadioButton("Each day separately")
         for b in (self.seat_week, self.seat_each):
             self.seat_week_group.addButton(b)
-            week.addWidget(b)
-        week.addStretch(1)
-        grid.addLayout(week, 6, 0, 1, 2)
-        window = QHBoxLayout()
+        grid.addLayout(_row(self.seat_week, self.seat_each), 9, 0, 1, 2)
         self.seat_window = QCheckBox("Only trains between")
         self.seat_window.toggled.connect(lambda _on: self._seat_window_changed())
         self.seat_from, self.seat_to = QLineEdit(), QLineEdit()
         for line, name in ((self.seat_from, "From time"), (self.seat_to, "To time")):
             line.setAccessibleName(name)
-            line.setMaximumWidth(70)
+            line.setFixedWidth(line.fontMetrics().horizontalAdvance("00:000") + 24)
             line.textEdited.connect(lambda _t: self._update_name_hint())
-        window.addWidget(self.seat_window)
-        window.addWidget(self.seat_from)
-        window.addWidget(QLabel("and"))
-        window.addWidget(self.seat_to)
-        window.addStretch(1)
-        grid.addLayout(window, 7, 0, 1, 2)
-        self.seat_at = QWidget()
-        al = QHBoxLayout(self.seat_at)
-        al.setContentsMargins(22, 0, 0, 0)
+        grid.addLayout(_row(self.seat_window, self.seat_from, "and", self.seat_to), 10, 0, 1, 2)
+        self.seat_at = QWidget()                       # the station of the time window, and which way the trains go
+        al = QVBoxLayout(self.seat_at)
+        al.setContentsMargins(0, 0, 0, 0)
+        al.setSpacing(4)
         self.seat_dir_group = QButtonGroup(self)
         self.seat_dirs: Dict[str, QRadioButton] = {}
         for k in ("arriving", "departing", "both"):
             b = QRadioButton(DIRECTIONS[k])
             self.seat_dir_group.addButton(b)
             self.seat_dirs[k] = b
-            al.addWidget(b)
+        al.addLayout(_row(*self.seat_dirs.values(), indent=INDENT))
         self.seat_station = QComboBox()
         self.seat_station.setEditable(True)
         self.seat_station.setAccessibleName("Station for the time window")
-        al.addWidget(self.seat_station, 1)
-        grid.addWidget(self.seat_at, 8, 0, 1, 2)
-        for box in (*self.seat_groups.values(), *self.journey, self.seat_station):
+        at = QLabel("at")
+        al.addLayout(_row(at, self.seat_station, indent=INDENT))
+        grid.addWidget(self.seat_at, 11, 0, 1, 2)
+        for box in (*self.seat_groups.values(), self.seat_station):
             _narrow(box)
+        for box in self.journey:
+            _narrow(box, 10)
         self.seat_at_note = _small(choices.JOURNEY_NOTE)
-        grid.addWidget(self.seat_at_note, 9, 0, 1, 2)
-        self.seats_two_plans = QCheckBox("Compare two timetables (original and updated XML and TRENT print)")
-        self.seats_two_plans.toggled.connect(lambda on: self.two_plans.setChecked(on))
-        self.two_plans.toggled.connect(lambda on: self.seats_two_plans.setChecked(on))
-        grid.addWidget(self.seats_two_plans, 10, 0, 1, 2)
-        self.loadings = FileBox("GTR loadings:", self._recent("loadings"),
-                                open_many("Choose the GTR passenger loading files", FILTERS["loadings"]), multi=True)
-        self.loadings.edit.setPlaceholderText("Optional: GTR passenger loading files, to add counted loads")
-        self.loadings.edit.setClearButtonEnabled(True)
-        self.loadings.dropped.connect(lambda paths: self.loadings.set_text("; ".join(paths)))
-        grid.addWidget(QLabel("GTR loadings:"), 11, 0)
-        grid.addWidget(self.loadings, 11, 1)
-        self.loadings_note = _small(choices.LOADINGS_NOTE)
-        grid.addWidget(self.loadings_note, 12, 1)
-        self.consists = FileBox("PTAC archive:", self._recent("consists"),
-                                open_many("Choose the PTAC archive files", FILTERS["consists"]), multi=True)
-        self.consists.edit.setPlaceholderText("Optional: days of the PTAC archive, to add the formations run")
-        self.consists.edit.setClearButtonEnabled(True)
-        self.consists.dropped.connect(lambda paths: self.consists.set_text("; ".join(paths)))
-        grid.addWidget(QLabel("PTAC archive:"), 13, 0)
-        grid.addWidget(self.consists, 13, 1)
-        self.consists_note = _small(choices.CONSISTS_NOTE)
-        grid.addWidget(self.consists_note, 14, 1)
-        for src, dst in ((self.consists, self.units_consists), (self.units_consists, self.consists)):
-            src.changed.connect(lambda text, dst=dst: dst.edit.text() != text and dst.edit.setText(text))
+        self.seat_at_note.setContentsMargins(INDENT, 0, 0, 0)
+        grid.addWidget(self.seat_at_note, 12, 0, 1, 2)
         grid.setColumnStretch(1, 1)
 
     def _build_output(self, left: QVBoxLayout) -> None:
         from rstools.statspack.labels import OUTPUTS
-        self.out_card = _card("Output")
-        grid = QGridLayout(self.out_card)
-        grid.setColumnMinimumWidth(0, self._label_width())          # (its boxes in line with the Input card's)
+        self.out = OutputCard(recent=self._recent("stats_out"), formats=choices.FORMATS, column=self.labels)
+        self.out_card, self.out_name = self.out, self.out.name
+        fmt = self.out.formats
+        assert fmt is not None
+        self.fmt: Pills = fmt
+        self.out.folder.dropped.connect(self._folder_dropped)
+        self.fmt.toggled.connect(lambda: self.out.note.setText(choices.fmt_hint(self.fmt.value())))
+        # a stats pack's workbooks, and what a comparison shows
+        self.layout_box = QWidget()
+        ll = QVBoxLayout(self.layout_box)
+        ll.setContentsMargins(0, 0, 0, 0)
+        ll.setSpacing(4)
         self.output_group = QButtonGroup(self)
         self.outputs_shown: Dict[str, QRadioButton] = {}
-        for i, (key, text) in enumerate(OUTPUTS.items()):
+        for key, text in OUTPUTS.items():
             b = QRadioButton(text)
             b.setToolTip(choices.ONE_DAY_TIP)
             self.output_group.addButton(b)
             self.outputs_shown[key] = b
-            grid.addWidget(b, i, 0, 1, 3)
+            ll.addWidget(b)
+        self._top_label(self.out.form.add_row("Workbook", self.layout_box, key="layout"))
+        self.out.form.label("layout").setToolTip(choices.ONE_DAY_TIP)
         self.cmp_box = QWidget()
-        cl = QGridLayout(self.cmp_box)
-        cl.setContentsMargins(0, 4, 0, 0)
-        cl.addWidget(QLabel("Comparisons:"), 0, 0)
+        cl = QVBoxLayout(self.cmp_box)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(4)
         self.cmp_ticks: Dict[str, QCheckBox] = {}
-        for i, (key, text) in enumerate(choices.COMPARE_CHOICES):
+        for key, text in choices.COMPARE_CHOICES:
             tick = QCheckBox(text)
             self.cmp_ticks[key] = tick
-            cl.addWidget(tick, 0, i + 1)
-        flag = QHBoxLayout()
+            cl.addWidget(tick)
         self.flag_on = QCheckBox("Flag mileage increases over")
         self.flag_miles = QDoubleSpinBox()
         self.flag_miles.setRange(0.5, 9999)
         self.flag_miles.setSingleStep(5)
         self.flag_miles.setDecimals(1)
         self.flag_miles.setAccessibleName("Miles")
-        self.flag_on.toggled.connect(self.flag_miles.setEnabled)
-        flag.addWidget(self.flag_on)
-        flag.addWidget(self.flag_miles)
-        flag.addWidget(QLabel("miles"))
-        flag.addStretch(1)
-        cl.addLayout(flag, 1, 1, 1, 3)
-        grid.addWidget(self.cmp_box, 4, 0, 1, 3)
-        grid.addWidget(QLabel("Save to folder:"), 5, 0)
-        self.out_dir = QLineEdit()
-        self.out_dir.setAccessibleName("Save to folder")
-        self.out_dir.setPlaceholderText("Downloads")
-        grid.addWidget(self.out_dir, 5, 1)
-        browse = QPushButton("Browse...")
-        browse.clicked.connect(self._browse_dir)
-        grid.addWidget(browse, 5, 2)
-        grid.addWidget(QLabel("Output name:"), 6, 0)
-        self.out_name = QLineEdit()
-        self.out_name.setAccessibleName("Output name")
-        grid.addWidget(self.out_name, 6, 1, 1, 2)
-        grid.addWidget(QLabel("Save as:"), 7, 0)
-        self.fmt = Pills(choices.FORMATS, exclusive=True, label="Save as")
-        self.fmt_hint = _small("")
-        for pill in self.fmt.buttons.values():
-            pill.clicked.connect(lambda _c=False: self.fmt_hint.setText(choices.fmt_hint(self.fmt.value())))
-        grid.addWidget(self.fmt, 7, 1, 1, 2)
-        grid.addWidget(self.fmt_hint, 8, 0, 1, 3)
-        grid.setColumnStretch(1, 1)
-        left.addWidget(self.out_card)
+        self.flag_on.toggled.connect(lambda on: set_enabled(self.flag_miles, on, "Tick Flag mileage increases "
+                                                                                    "over to use it."))
+        cl.addLayout(_row(self.flag_on, self.flag_miles, "miles"))
+        self._top_label(self.out.form.add_row("Comparison", self.cmp_box, key="compare"))
+        left.addWidget(self.out)
+
+    def _top_label(self, label: QLabel) -> None:
+        """A form label beside a list of choices: level with the first one, not the middle of the list."""
+        self.out.form.grid.setAlignment(label, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        label.setContentsMargins(0, 3, 0, 0)
 
     def _build_selection(self, right: QVBoxLayout) -> None:
-        self.sel_card = _card("Days, operators and fleets")
-        lay = QVBoxLayout(self.sel_card)
-        lay.addWidget(QLabel("Diagram days:"))
-        self.days = Pills([(str(i), DAY_LABELS[i]) for i in range(len(DAYS))], label="Diagram day")
-        for b in self.days.buttons.values():
-            b.clicked.connect(lambda _c=False: self._days_changed())
-        lay.addWidget(self.days)
-        self.day_picks = Pills(DAY_PICKS, label="Pick days")
-        for key, b in self.day_picks.buttons.items():
-            b.setCheckable(False)
-            b.setAccessibleName(DAY_PICK_NAMES[key])
-            b.setProperty("role", "quiet")
-            b.clicked.connect(lambda _c=False, k=key: self._pick_days(k))
-        lay.addWidget(self.day_picks)
-        self.day_note = _small("")
-        lay.addWidget(self.day_note)
-        lay.addWidget(QLabel("Operators and fleets:"))
+        self.sel_card = _card("Days, operators and fleets", "v")
+        lay = self.sel_card.lay                                                       # type: ignore[attr-defined]
+        lay.addWidget(subheading("Diagram days"))
+        self.day_picker = DayPicker("Diagram day")
+        self.day_picker.toggled.connect(self._days_changed)
+        self.days, self.day_note = self.day_picker.days, self.day_picker.note
+        lay.addWidget(self.day_picker)
+        lay.addWidget(subheading("Operators and fleets"))
         self.fleet_holder = QWidget()
         self.fleet_grid = QGridLayout(self.fleet_holder)
         self.fleet_grid.setContentsMargins(0, 0, 0, 0)
@@ -456,14 +443,17 @@ class StatsTab(QWidget):
         lay.addWidget(self.fleet_holder)
         self.op_ticks: Dict[str, QCheckBox] = {}
         bar = QHBoxLayout()
+        bar.setSpacing(2)
         for text, name, slot in (("All fleets", "Tick every fleet", lambda: self._set_fleets(True)),
-                                 ("None", "Untick every fleet", lambda: self._set_fleets(False)),
-                                 ("Fleet data...", "Fleet data...", lambda: self.window_.open_settings("Fleet data"))):
+                                 ("None", "Untick every fleet", lambda: self._set_fleets(False))):
             b = QPushButton(text)
             b.setAccessibleName(name)
             b.setProperty("role", "quiet")
+            b.setAutoDefault(False)
             b.clicked.connect(slot)
             bar.addWidget(b)
+        self.fleet_link = settings_link("Fleet data...", "Fleet data", self.window_)
+        bar.addWidget(self.fleet_link)
         bar.addStretch(1)
         lay.addLayout(bar)
         self.fleet_note = _small("")
@@ -473,7 +463,6 @@ class StatsTab(QWidget):
     def _build_run(self) -> ActionBar:
         """The action bar: run, Stop, progress, the status line, the open buttons and the run's details."""
         self.run_bar = RunBar(choices.MODES["create"][1])
-        self.run_bar.run.clicked.connect(self.run)
         self.run_bar.stop.clicked.connect(self.stop_run)
         self.run_bar.stop.setToolTip(choices.STOP_TIP)
         self.status = StatusLine(run_texts.READY)
@@ -484,15 +473,17 @@ class StatsTab(QWidget):
         self.open_dir.clicked.connect(lambda: self.window_.open_outputs([os.path.dirname(self.outputs[0])],
                                                                         force=True, remember=False))
         for b in (self.open_out, self.open_dir):
-            b.setEnabled(False)
+            set_enabled(b, False, NOT_YET)
         self.open_when_done = open_when_done_tick(self.window_)
         self.action_bar = ActionBar(self.run_bar, self.status, self.log,
                                     [self.open_out, self.open_dir, self.open_when_done], self)
+        # (after the action bar's own: the click hides the last result first, then a check's words can show)
+        self.run_bar.run.clicked.connect(self.run)
         return self.action_bar
 
     def _recent(self, kind: str):
         def get() -> List[str]:          # (network files are looked at on a helper thread: widgets.present_now)
-            return recent_present(self.window_.opts.recent.get(kind, []), bool(self.window_.opts.recent_full_path))
+            return self.window_.recent_files(kind, choices.EXT.get(kind, ()))
         return get
 
     # ================================================================================================ state
@@ -510,7 +501,7 @@ class StatsTab(QWidget):
         kind = next((k for k, b in self.seat_kinds.items() if b.isChecked()), "Service group")
         return {"mode": self._mode, "files": {k: b.text() for k, b in self.boxes.items()},
                 "output": next((k for k, b in self.outputs_shown.items() if b.isChecked()), "totals_days"),
-                "fmt": self.fmt.value() or "xlsx", "output_dir": self.out_dir.text(),
+                "fmt": self.fmt.value() or "xlsx", "output_dir": self.out.folder_text(),
                 "output_name": self.out_name.text(), "last_dir": self._last_dir,
                 "days": [int(k) for k in self.days.chosen()],
                 "operators": {op: t.isChecked() for op, t in self.op_ticks.items()} or
@@ -547,8 +538,8 @@ class StatsTab(QWidget):
                 box.set_text(st["files"].get(k, ""))
             self.outputs_shown[st["output"]].setChecked(True)
             self.fmt.set_chosen([st["fmt"]])
-            self.fmt_hint.setText(choices.fmt_hint(st["fmt"]))
-            self.out_dir.setText(st["output_dir"])
+            self.out.note.setText(choices.fmt_hint(st["fmt"]))
+            self.out.folder.set_text(st["output_dir"])
             self.out_name.setText(st["output_name"])
             self._last_dir = st["last_dir"]
             self.days.set_chosen([str(d) for d in st["days"]])
@@ -559,7 +550,7 @@ class StatsTab(QWidget):
             for k, tick in self.cmp_ticks.items():
                 tick.setChecked(bool(st["compare"].get(k)))
             self.flag_on.setChecked(bool(st["flag_on"]))
-            self.flag_miles.setEnabled(bool(st["flag_on"]))
+            set_enabled(self.flag_miles, bool(st["flag_on"]), "Tick Flag mileage increases over to use it.")
             try:
                 self.flag_miles.setValue(float(st["flag_miles"]))
             except (TypeError, ValueError):
@@ -597,6 +588,7 @@ class StatsTab(QWidget):
             self._quiet = False
         self._seat_window_changed()
         self._unit_period_changed()
+        self._consists_usable()
         self.task_box.show_mode(self._mode)
 
     def _load_settings(self) -> Dict[str, Any]:
@@ -667,24 +659,31 @@ class StatsTab(QWidget):
         shown = dict(look.boxes)
         for key, box in self.boxes.items():
             on = key in shown
-            self.box_labels[key].setVisible(on)
-            box.setVisible(on)
-            if key in self.clears:
-                self.clears[key].setVisible(on)
+            self.in_form.set_row_visible(key, on)
             if on:
-                self.box_labels[key].setText(shown[key])
-                box.edit.setAccessibleName(shown[key].rstrip(":"))
-                box.browse.setAccessibleName(f"Browse for {first_lower(shown[key].rstrip(':'))}")
+                self.in_form.label(key).setText(shown[key])
+                box.set_label(shown[key], multi=choices.kind_of(key) == "trent")
+        extras = choices.extras_for(self._mode)
+        for key, box in self.extra_boxes.items():
+            on = key in extras
+            label = self.in_form.label(key)
+            label.optional = self._mode == "seats"                                   # type: ignore[attr-defined]
+            label.setText(choices.EXTRA_LABELS[key])
+            box.set_label(choices.EXTRA_LABELS[key])
+            self.in_form.set_row_visible(key, on)
+            self.extra_notes[key].setVisible(on and self._mode == "seats")      # (the unit reports: its tooltip)
+        self.in_form.label("consists").setToolTip(choices.RAN_TIP if self._mode == "units" else "")
+        self._consists_usable()
         self.run_bar.set_run_text(look.run_text)
         self.sel_card.setVisible(look.selection)
-        self.days.setEnabled(look.days)
-        self.day_picks.setEnabled(look.days)
-        for b in self.outputs_shown.values():
-            b.setVisible(look.pack_outputs)
-        self.cmp_box.setVisible(look.compare)
+        self._one_column(not look.selection)
+        set_enabled(self.day_picker, look.days, choices.DAYS_OFF.get(self._mode, ""))
+        self.out.form.set_row_visible("layout", look.pack_outputs)
+        self.out.form.set_row_visible("compare", look.compare)
         self.units_box.setVisible(look.units)
         self.seats_box.setVisible(look.seats)
         self.mileage_box.setVisible(look.mileage)
+        self.two_plans.setVisible(look.units or look.seats)
         self.opt_card.setVisible(look.options)
         for card, key in ((self.in_card, "input"), (self.opt_card, "options"), (self.out_card, "output"),
                           (self.sel_card, "selection")):
@@ -700,6 +699,21 @@ class StatsTab(QWidget):
             self.status.setText(run_texts.READY)
         if self._mode != "packs":
             self._read_inputs()
+
+    def _one_column(self, on: bool) -> None:
+        """A task with nothing for the right column (Compare two stats pack files): its cards in one column of a
+        readable width, not stretched across the page beside an empty one."""
+        scroll = self.page_scroll
+        scroll.right_col.setVisible(not on)
+        scroll.left_col.setMaximumWidth(max(ONE_COLUMN, scroll.left_col.minimumSizeHint().width()) if on else
+                                        QWIDGETSIZE_MAX)
+        scroll.cols.setAlignment(scroll.left_col, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop if on else
+                                 Qt.AlignmentFlag(0))
+
+    def _consists_usable(self) -> None:
+        """The PTAC archive box: for the capacity report always; for the unit reports while Diagrams run is ticked."""
+        on = self._mode != "units" or self.unit_ticks["ran"].isChecked()
+        set_enabled(self.consists, on, "Tick Diagrams run (PTAC archive) under Options to use it.")
 
     # ================================================================================================ files
     def _file_changed(self, key: str) -> None:
@@ -721,31 +735,51 @@ class StatsTab(QWidget):
         timer.start(ms)
 
     def take_files(self, paths: Sequence[str], target=None) -> None:
-        """Files dropped on a box (`target`: its key) or anywhere on the tab: where choices.drop_plan says."""
+        """Files dropped on a box (`target`: its key) or anywhere on the tab: where choices.drop_plan says, a folder
+        dropped giving the files in it."""
         if self.running:
             self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
             return
+        from rstools.dropping import expand_folders
         key = target if isinstance(target, str) else None
-        plan = choices.drop_plan([os.path.normpath(p) for p in paths if os.path.isfile(p)], self._mode,
-                                 self.two_plans.isChecked(), {k: b.text() for k, b in self.boxes.items()}, key)
-        if plan.warning:
-            QMessageBox.warning(self, TITLE, plan.warning)
+        if any(remote(p) for p in paths):
+            # from a network drive: a folder is listed (and each file looked at) on a helper thread, as a server
+            # that is slow to answer would hold the window up
+            q, dropped = self.q, list(paths)
+            workers.start(lambda: q.put(("listed", [os.path.normpath(p) for p in expand_folders(dropped)], key)))
             return
+        self._take_found([os.path.normpath(p) for p in expand_folders(list(paths))], key)
+
+    def _take_found(self, found: List[str], key: Optional[str]) -> None:
+        """Dropped files, folders opened (take_files): placed where the shared rules say."""
+        if self.running:
+            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
+            return
+        plan = choices.drop_plan(found, self._mode, self.two_plans.isChecked(),
+                                 {k: b.text() for k, b in self.boxes.items()}, key)
+        if plan.warning:
+            self._say_problem(plan.warning)
+            return
+        self.action_bar.result.hide()
         if plan.mode != self._mode:
             self._mode = plan.mode
             self._mode_changed()
         for k, text in plan.files.items():
-            if self.boxes[k].text() == text:
+            box = self.boxes.get(k) or self.extra_boxes[k]
+            if k in self.boxes and box.text() == text:
                 self._file_changed(k)           # the same file dropped again: read again (it may have been saved)
-            self.boxes[k].set_text(text)
+            box.set_text(text)
+        if "consists" in plan.files and self._mode == "units":
+            self.unit_ticks["ran"].setChecked(True)      # (PTAC days dropped on the unit reports: Diagrams run)
 
-    def _browse_dir(self) -> None:
-        from PySide6.QtWidgets import QFileDialog
-
-        from rstools.fsutil import output_folder
-        path = QFileDialog.getExistingDirectory(self, "Choose the output folder", output_folder(self.out_dir.text()))
-        if path:
-            self.out_dir.setText(os.path.normpath(path))
+    def _say_problem(self, text: str, box: str = "") -> None:
+        """What stops a run or a drop, said in the result bar (its first line in bold), the cursor put in the box it
+        is about."""
+        first, _sep, rest = text.strip().partition("\n")
+        self.action_bar.result.say(first, rest.strip(), state="warn")
+        target = self.boxes.get(box) or self.extra_boxes.get(box)
+        if target is not None and target.isVisibleTo(self) and target.isEnabled():
+            target.edit.setFocus()
 
     # ================================================================================================ reading
     def _read_inputs(self, only: Optional[str] = None) -> None:
@@ -873,6 +907,8 @@ class StatsTab(QWidget):
         super().changeEvent(event)
         if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow() and self.isVisible():
             self.refresh_lists()                     # (back from Settings: Fleet data or Corridors may have changed)
+        elif event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange) and hasattr(self, "out"):
+            self._even_buttons()                     # (a theme or text size change)
 
     def refresh_lists(self) -> None:
         """The fleets and the corridors again from Settings (Fleet data, Corridors), as they are now; nothing is
@@ -952,7 +988,7 @@ class StatsTab(QWidget):
         """The wash carry-over and the 'could be added' notes are for whole-week reports only."""
         week = self.unit_periods["week"].isChecked()
         for w in (self.wash_carry, self.possible_label, self.possible):
-            w.setEnabled(week)
+            set_enabled(w, week, "For whole-week reports only: choose Whole week under Period.")
 
     def _seat_kind_changed(self) -> None:
         self._seat_window_changed()
@@ -963,7 +999,7 @@ class StatsTab(QWidget):
         on = self.seat_window.isChecked()
         journey = self.seat_kinds[JOURNEY].isChecked()
         for w in (self.seat_from, self.seat_to, self.seat_station, *self.seat_dirs.values()):
-            w.setEnabled(on)
+            set_enabled(w, on, "Tick Only trains between to use it.")
         self.seat_at.setVisible(not journey)
         self.seat_at_note.setVisible(journey)
 
@@ -978,11 +1014,6 @@ class StatsTab(QWidget):
         self._update_day_note()
         self._update_name_hint()
 
-    def _pick_days(self, key: str) -> None:
-        pick = {"all": range(7), "weekdays": range(5), "weekend": (5, 6), "none": ()}[key]
-        self.days.set_chosen([str(d) for d in pick])
-        self._days_changed()
-
     def _update_day_note(self) -> None:
         text, info = choices.day_note(self._mode, [int(k) for k in self.days.chosen()], self.print_days,
                                       self.xml_days, self.train_days)
@@ -993,9 +1024,8 @@ class StatsTab(QWidget):
         if getattr(self, "_quiet", False) or not hasattr(self, "out_name"):
             return
         st = self._state()
-        self.out_name.setPlaceholderText(choices.name_hint(self._mode, self._prints, st["files"],
-                                                           [int(k) for k in self.days.chosen()],
-                                                           choices.mileage_state(st), choices.seat_state(st)))
+        self.out.set_hint(choices.name_hint(self._mode, self._prints, st["files"], [int(k) for k in self.days.chosen()],
+                                            choices.mileage_state(st), choices.seat_state(st)))
 
     # ================================================================================================ the run
     def run(self) -> None:
@@ -1010,24 +1040,28 @@ class StatsTab(QWidget):
         fleets = self.fleets()
         problem = choices.check(state, fleets, "before")
         if problem:
-            QMessageBox.warning(self, TITLE, problem)
+            self._say_problem(problem, choices.problem_box(state, "before"))
             return
-        if not folder_ready(self, TITLE, state["output_dir"].strip().strip('"')):
+        folder = state["output_dir"].strip().strip('"')
+        if not folder_ready(self, TITLE, folder):
             return
         problem = choices.check(state, fleets, "after")
         if problem:
-            QMessageBox.warning(self, TITLE, problem)
+            self._say_problem(problem, choices.problem_box(state, "after"))
             return
         files, opts, extra = choices.run_args(state, fleets)
-        mode = state["mode"]
+        mode = self._run_mode = state["mode"]
         for kind, path in choices.recent_files(state):
             self.window_.add_recent(kind, path)
+        if folder:
+            self.window_.add_recent("stats_out", folder)
         self.save_settings()
         self.window_.save_app_settings()
         self.running = True
         self.outputs = []
+        self.action_bar.result.hide()
         for b in (self.open_out, self.open_dir):
-            b.setEnabled(False)
+            set_enabled(b, False, NOT_YET)
         self.run_bar.run.setEnabled(False)
         self.task_box.setEnabled(False)                 # (no task change while a run goes)
         self.run_bar.stop.setEnabled(True)
@@ -1100,21 +1134,26 @@ class StatsTab(QWidget):
 
     def _done(self, outs: List[str], warnings: List[str], summary: str) -> None:
         from rstools.fsutil import excel_warning
+        from rstools.naming import plain_file_name
         self._finish("done")
         self.outputs = list(outs)
         self.log_line(summary, "ok")
         for p in outs:
             self.log_line(f"Saved: {p}", "ok")
-        self.open_out.setEnabled(bool(outs))
-        self.open_dir.setEnabled(bool(outs))
-        note = f"\n\n{plural(len(warnings), 'warning')} - see the log." if warnings else ""
+        for b, tip in ((self.open_out, f"Open {plain_file_name(outs[0])}." if len(outs) == 1 else
+                        f"Open the {len(outs)} outputs."), (self.open_dir, "Open the folder the output is in.")):
+            b.setProperty("tpt_tip", tip if outs else "")
+            set_enabled(b, bool(outs), NOT_YET)
+        note = f"\n\n{plural(len(warnings), 'warning')}, listed under Details." if warnings else ""
         long_warn = excel_warning(outs)
         if long_warn:
             self.log_line("WARNING: " + long_warn, "warn")
             note += f"\n\n{long_warn}"
         self.window_.open_outputs(outs)
-        self.window_.notify_done("Stats Pack finished", summary)
-        self.action_bar.result.say(summary, "\n".join(outs) + note, bool(note))
+        title = finish_title(choices.FINISHED.get(self._run_mode, "Stats Pack"))
+        self.window_.notify_done(title, summary)
+        self.action_bar.result.say(title, "\n".join([summary, *outs]) + note, bool(note),
+                                   actions=open_actions(outs, self.window_))
 
     def _stopped(self, saved: Sequence[str] = ()) -> None:
         self._finish("stopped")
@@ -1126,11 +1165,13 @@ class StatsTab(QWidget):
             self.log_line("Stopped: nothing was saved.", "warn")
 
     def _failed(self, text: str) -> None:
+        """A run that failed: said in the result bar (no message box), and as a notification when the window is not
+        in front."""
         self._finish("failed")
         self.log_line("ERROR: " + text, "error")
-        self.window_.notify_done("Stats Pack failed", (text.splitlines() or ["Failed"])[0], False)
-        if self.window_.isActiveWindow():
-            QMessageBox.warning(self, TITLE, text)
+        title = finish_title(choices.FINISHED.get(self._run_mode, "Stats Pack")).replace(" finished", " failed")
+        self.window_.notify_done(title, (text.splitlines() or ["Failed"])[0], False)
+        self.action_bar.result.fail(title, text)
 
     def close_page(self) -> None:
         if self.running:

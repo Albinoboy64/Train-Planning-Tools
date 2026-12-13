@@ -2,8 +2,8 @@
 loading it (rstools.statspack.choices)."""
 
 OUTPUTS = {
-    "totals_days": "One workbook: totals for the selected days, then every day's tabs",
-    "totals": "One workbook: totals for the selected days only",
+    "totals_days": "One workbook: totals for the ticked days, then every day's tabs",
+    "totals": "One workbook: totals for the ticked days only",
     "days": "A separate workbook for each day",
 }
 

@@ -24,8 +24,8 @@ MODE_TEXT = {
 }
 SIDES = {
     "timetables": ("GTR timetable:", "Network Rail timetable:"),
-    "print_tt": ("Train prints - reference:", "Timetable to check:"),
-    "list_tt": ("Attune train list - reference:", "Timetable to check:"),
+    "print_tt": ("Train prints (reference):", "Timetable to check:"),
+    "list_tt": ("Attune train list (reference):", "Timetable to check:"),
     "prints": ("Original train prints or VPT:", "Updated train prints or VPT:"),
     "lists": ("Original Attune train list:", "Updated Attune train list:"),
     "s4docs": ("Original Section 4 PDFs:", "Updated Section 4 PDFs:"),
@@ -55,14 +55,17 @@ TOVR = "tovr"                   # a TOVR sheet from Attune's changes report (rst
 DAYMERGE = "daymerge"           # trains and diagrams that could merge across days (rstools.timetable.daymerge)
 SPECIAL = (S4, ASSOC, RUNNING, TOVR, DAYMERGE)  # tasks with their own boxes (not the two-file comparison)
 RUN_KEYS = ("rn_from", "rn_to", "rn_t1", "rn_t2", "rn_d1", "rn_d2", "rn_tocs")      # its typed boxes
-RUN_DAYS = (("WEEKDAY", "Weekdays (Monday to Friday)"), ("SATURDAY", "Saturdays"), ("SUNDAY", "Sundays"))
-RUN_NOTE = ("Past running from HSP (Historical Service Performance), with your Rail Data Marketplace key in "
-            "Settings > Live data. Saved as Excel: each train's arrivals, the time lost between stations, dwells and "
-            "delay reasons.")
-RUN_TIP = "Three-letter station codes (CRS), e.g. BTN for Brighton and VIC for London Victoria."
-S4_BOXES = (("xml", "Attune XML:", "Browse..."), ("pdf", "Section 4 PDFs:", "Add..."),
-            ("vpt", "GTR VPT (optional):", "Browse..."), ("others", "Other operators (optional):", "Add..."))
-S4_CLEARABLE = ("pdf", "others", "vpt")
+RUN_DAYS = (("WEEKDAY", "Weekdays"), ("SATURDAY", "Saturdays"), ("SUNDAY", "Sundays"))
+RUN_DAYS_TIP = "The days to look at between the two dates: weekdays (Monday to Friday), Saturdays or Sundays."
+RUN_NOTE = ("Past running from HSP (Historical Service Performance). Saved as Excel: each train's arrivals, the time "
+            "lost between stations, dwells and delay reasons.")
+RUN_TIP = "Type a station's name and pick it from the list, or type its three-letter code (CRS), e.g. BTN."
+RUN_TIMES_TIP = "Trains booked to leave the first station between these two times (24-hour clock)."
+RUN_DATES_TIP = "The first and last days to look at. HSP holds trains that have run, so both are before today."
+RUN_TOCS_TIP = ("Darwin's two-letter operator codes, e.g. GX (Gatwick Express), SN (Southern), TL (Thameslink). "
+                "Leave it blank for every operator.")
+S4_BOXES = (("xml", "Attune XML:", False), ("pdf", "Section 4 PDFs:", True),          # (key, label, takes several)
+            ("vpt", "GTR VPT (optional):", False), ("others", "Other operators (optional):", True))
 ASSOC_BOXES = (("base", "Associations tracker (base):", (".xlsx", ".xlsm"),
                 [("Excel workbook", "*.xlsx *.xlsm"), ("All files", "*.*")]),
                ("xml", "Attune XML:", (".xml",), [("Attune XML", "*.xml"), ("All files", "*.*")]),
@@ -79,20 +82,17 @@ TOVR_MERGE_TIP = ("Trains with the same change, days and route every 15, 20 or 3
 TOVR_OTHER_TEXT = "Other information (optional):"
 TOVR_OTHER_TIP = ("Your own words for the Other information column of every row, e.g. the bid's name (TOVR 5) or "
                   "a reason (Signaller request).")
-TOVR_NOTE = ("To make the changes report in Attune: select the trains, click Compare to previous timetable by date, "
-             "show the report and check its filter, then right-click, choose Print preview and print it, saving it "
-             "as a PDF. That PDF is the file to choose here.")
-TOVR_ABOUT = ("Print the changes report from Attune to PDF. Saved as a TOVR sheet (SX, Sat and Sun tabs), worded "
-             "as the planners write it; a train split by its days is one row. With the VPT, every train in it is "
-             "checked for an entry, and the log says why the counts differ. With a tracker, the rows are added to "
-             "a copy of it below the ones it has: nothing on it is changed or removed.")
+TOVR_NOTE = ("The changes report, from Attune: select the trains, click Compare to previous timetable by date and "
+             "check the report's filter, then right-click, choose Print preview and print it to PDF.")
+TOVR_ABOUT = ("Saved as a TOVR sheet (SX, Sat and Sun tabs), worded as the planners write it. With the VPT, every "
+              "train in it is checked for an entry. With a tracker, the rows are added to a copy of it, below its "
+              "own rows: nothing on it is changed.")
 DM_BOXES = (("xml", "Attune XML:", (".xml",), [("Attune XML", "*.xml"), ("All files", "*.*")]),
             ("vpt", "VPT of the same plan (optional):", (".vpt",),
              [("Attune VPT export", "*.vpt"), ("All files", "*.*")]))
-DM_NOTE = ("Finds the trains and unit diagrams written for single days (or groups of days) that have no difference "
-           "that matters and could be merged in Attune, e.g. TO, WO and ThO into TWThO. The XML gives the diagrams, "
-           "their formations and the trains' times and platforms; the VPT adds every other detail of the trains "
-           "(lines, allowances, timing loads). Saved as Excel, with a tab of the ones that differ in one thing only.")
+DM_NOTE = ("Finds trains and unit diagrams written for single days (or groups of days) that could be merged in "
+           "Attune, e.g. TO, WO and ThO into TWThO. The VPT adds the trains' other details (lines, allowances, timing "
+           "loads). Saved as Excel, with a tab of those that differ in one thing only.")
 DM_DROP = "Drop the plan's Attune XML (.xml) and, if you like, its VPT (.vpt)."
 TOVR_DROP = ("Drop Attune's changes report (.pdf) and, if you like, the VPT of the same plan (.vpt) and the tracker "
              "to add to (.xlsx).")
@@ -101,9 +101,10 @@ TASK_GROUPS = [          # the Task list: each group in the order the work goes
                           ("list_tt", MODE_TEXT["list_tt"][0]),
                           (RUNNING, "Check running against the plan (past trains, from HSP)")]),
     ("Train prints and lists", [("prints", MODE_TEXT["prints"][0]), ("lists", MODE_TEXT["lists"][0])]),
-    ("Section 4 and Timetable Planning Rules", [(S4, "Check an Attune XML against Section 4 possessions"),
-                                      ("tprcheck", MODE_TEXT["tprcheck"][0]),
-                                      ("s4docs", MODE_TEXT["s4docs"][0]), ("tprs", MODE_TEXT["tprs"][0])]),
+    ("Section 4 and Timetable Planning Rules (TPRs)", [(S4, "Check an Attune XML against Section 4 possessions"),
+                                                       ("tprcheck", MODE_TEXT["tprcheck"][0]),
+                                                       ("s4docs", MODE_TEXT["s4docs"][0]),
+                                                       ("tprs", MODE_TEXT["tprs"][0])]),
     ("Associations", [(ASSOC, "Check associations and RSIDs against the tracker")]),
     ("Timetable changes", [(TOVR, "Create a TOVR sheet from an Attune changes report"),
                            (DAYMERGE, "Check which day-only trains and diagrams could be merged")]),
@@ -120,8 +121,14 @@ STOP_TIP = "Stop the run (Esc). Files already finished are kept; the one being m
 S4_DROP = "Drop the Attune XML (.xml), Network Rail's Section 4 PDFs and any VPTs."
 ASSOC_DROP = "Drop the associations tracker (.xlsx), the Attune XML (.xml) and the VPT (.vpt)."
 FILES_DROP = "Drop Excel timetables or train lists (.xlsx), train prints (.pdf / .docx) or Attune VPT exports (.vpt)."
-ONE_FILE = "That box takes one file - the first was used."
+ONE_FILE = "That box takes one file, so the first was used."
 MODES_ALL = tuple(MODE_TEXT) + SPECIAL
+# a run's result and notification: '<task name> finished' (widgets.finish_title), except these short ones
+DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finished", RUNNING: "Running check finished",
+               TOVR: "TOVR sheet created", DAYMERGE: "Merge check finished"}
+FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed", RUNNING: "Running check failed",
+                 TOVR: "TOVR sheet not created", DAYMERGE: "Merge check failed"}
+SETTINGS_PAGES = ("Live data", "Rules")           # the Settings pages Timing Tools' messages name
 
 
 def settings_path() -> str:
@@ -155,7 +162,7 @@ def layout(mode: str, last_cmp: str) -> Look:
     section = {S4: "s4", ASSOC: "assoc", RUNNING: "running", TOVR: "tovr", DAYMERGE: "daymerge"}.get(mode,
                                                                                                      "compare")
     run_text = {S4: "Check Section 4", ASSOC: "Check associations", RUNNING: "Check running",
-                TOVR: "Create TOVR sheet", DAYMERGE: "Check days to merge"}.get(mode, MODE_TEXT[cmp][1])
+                TOVR: "Create TOVR sheet", DAYMERGE: "Check what could merge"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
                 cmp not in ("print_tt", "list_tt", "tprcheck"), mode not in (ASSOC, RUNNING, TOVR, DAYMERGE),
                 run_text)
@@ -171,23 +178,27 @@ def rule_set_text(pdf_text: str) -> str:
     from rstools import rules
     info = rules.active_set_info()
     if split_paths(pdf_text):
-        return "The PDFs chosen above are used." + (f" (Leave the box blank to use the rule set '{info['name']}'.)"
+        return "The PDFs chosen above are used." + (f" Leave the box blank to use the rule set {info['name']}."
                                                    if info else "")
     if info:
-        return (f"With the PDF box blank, the rule set in Settings > Rules is used: {info['name']}, "
+        return (f"With the PDF box blank, the check uses the rule set {info['name']}: "
                 f"{plural(int(info['possessions']), 'possession row')}.")
-    return "No Section 4 rule set has been added: choose the PDFs, or add them once as a rule set in Settings > Rules."
+    return "No Section 4 rule set has been added. Choose the PDFs, or add them once as a rule set."
 
 
 def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Optional[Dict[str, Any]] = None) -> str:
     """The name the output gets if the name box is left blank."""
-    if mode == RUNNING:
+    if mode == RUNNING:                    # (the stations and dates name it: the times need not be typed yet)
+        from rstools.statspack.period import PeriodError, parse_date
+        st = running or {}
         try:
-            q = running_inputs(running or {})
-        except ValueError:
+            d1 = parse_date(str(st.get("rn_d1", "") or ""), "first date")
+            d2 = parse_date(str(st.get("rn_d2", "") or ""), "last date")
+        except PeriodError:
             return "Running against the plan [from]-[to] [first date] to [last date]"
         from rstools.livefeed import running as rn
-        return rn.default_stem(q["frm"] or "[from]", q["to"] or "[to]", q["d1"], q["d2"])
+        frm, to = crs_of(str(st.get("rn_from", "") or "")), crs_of(str(st.get("rn_to", "") or ""))
+        return rn.default_stem(frm or "[from]", to or "[to]", d1, d2)
     if mode == S4:
         xml = s4_xml.strip()
         return f"Section 4 check - {os.path.splitext(os.path.basename(xml))[0] if xml else '[XML name]'}"
@@ -217,6 +228,48 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
     if mode == "tprcheck":
         return "[XML name] TPR Check"
     return f"[today's date] [original] vs [updated] {OUTPUT_NAMES.get(mode, OUTPUT_NAMES['lists'])}"
+
+
+def task_name(mode: str) -> str:
+    """The task's name as the Task list shows it."""
+    return next((text for _g, tasks in TASK_GROUPS for key, text in tasks if key == mode), mode)
+
+
+def done_title(mode: str) -> str:
+    """A finished run's result and notification title ('' where it is '<task name> finished': widgets.finish_title)."""
+    return DONE_TITLES.get(mode, "")
+
+
+def failed_title(mode: str) -> str:
+    return FAILED_TITLES.get(mode, f"{task_name(mode)} failed")
+
+
+def settings_page(text: str) -> str:
+    """The Settings page a message names ('Settings > Live data' -> 'Live data'; '' when it names none), for its
+    Open Settings button."""
+    return next((page for page in SETTINGS_PAGES if f"Settings > {page}" in text), "")
+
+
+def problem_parts(text: str) -> Tuple[str, str]:
+    """A message's headline and the rest, for the result bar: its first line, or its first sentence when that line
+    is long ('Add your key in Settings > Live data.', then how to get one)."""
+    first, _sep, rest = text.partition("\n")
+    if len(first) > 90 and ". " in first:
+        first, more = first.split(". ", 1)
+        first, rest = first + ".", more + ("\n" + rest if rest else "")
+    return first, rest.strip()
+
+
+def warnings_note(count: int) -> str:
+    """The line a result adds for the warnings its run logged ('' for none)."""
+    return f"{plural(count, 'warning')}: see the log." if count else ""
+
+
+def hsp_key_text(has_key: bool) -> Tuple[str, str]:
+    """The running check's key row: what it says, and its Settings > Live data button's words."""
+    if has_key:
+        return "Added.", "Change key..."
+    return "Not added yet.", "Add key..."
 
 
 def choose_title(cmp: str, side: int) -> str:
@@ -528,6 +581,32 @@ def check_compare(mode: str, a: str, b: str) -> str:
     return ""
 
 
+def station_choices() -> List[str]:
+    """Every station with a three-letter code, as the running check's station boxes offer them ('Brighton (BTN)'),
+    by name: the built-in CRS list (rstools.statspack.loadings) named from the station places (rstools.network.
+    stations). Reads files: off the window's thread. [] when they cannot be read."""
+    from rstools.network import stations
+    from rstools.statspack.loadings import crs_table
+    try:
+        table, places = crs_table(), stations.load()
+    except (OSError, ValueError):
+        return []
+    names = {}
+    for crs, tips in table.items():
+        name = next((places[t][0] for t in tips if t in places), "")
+        if name:
+            names[crs] = name
+    return sorted((f"{name} ({crs})" for crs, name in names.items()), key=str.lower)
+
+
+def crs_of(text: str) -> str:
+    """A station box's code: 'Brighton (BTN)' or 'btn' -> 'BTN' (other text as typed, in capitals)."""
+    import re
+    text = (text or "").strip()
+    m = re.search(r"\(([A-Za-z]{3})\)\s*$", text)
+    return (m.group(1) if m else text).upper()
+
+
 def running_inputs(state: Dict[str, Any]) -> Dict[str, Any]:
     """The running check's query from its boxes: frm, to, t1, t2 (HHMM), d1, d2 (dates), days, tocs. ValueError in
     plain words when a date or time cannot be read (check_running says what else is wrong)."""
@@ -538,14 +617,14 @@ def running_inputs(state: Dict[str, Any]) -> Dict[str, Any]:
     for key, what in (("rn_t1", "first"), ("rn_t2", "last")):
         t = get[key].replace(":", "").replace(".", "")
         if not re.fullmatch(r"\d{4}", t):
-            raise ValueError(f"Type the {what} departure time as HHMM, e.g. 0700.")
+            raise ValueError(f"Type the {what} departure time as HHMM or HH:MM, e.g. 07:00.")
         times.append(t)
     try:
         d1, d2 = parse_date(get["rn_d1"], "first date"), parse_date(get["rn_d2"], "last date")
     except PeriodError as exc:
         raise ValueError(str(exc)) from None
     tocs = [t.strip().upper() for t in re.split(r"[,; ]+", get["rn_tocs"]) if t.strip()]
-    return {"frm": get["rn_from"].upper(), "to": get["rn_to"].upper(), "t1": times[0], "t2": times[1], "d1": d1,
+    return {"frm": crs_of(get["rn_from"]), "to": crs_of(get["rn_to"]), "t1": times[0], "t2": times[1], "d1": d1,
             "d2": d2, "days": state.get("rn_days") or "WEEKDAY", "tocs": tocs}
 
 
@@ -560,6 +639,9 @@ def check_running(state: Dict[str, Any], has_key: bool) -> str:
         q = running_inputs(state)
     except ValueError as exc:
         return str(exc)
+    for code, what in ((q["frm"], "first"), (q["to"], "second")):
+        if not re.fullmatch(r"[A-Z]{3}", code):
+            return f"Pick the {what} station from the list, or type its three-letter code, e.g. BTN."
     if any(not re.fullmatch(r"[A-Z0-9]{2}", t) for t in q["tocs"]):
         return "Type the operators as Darwin's two-letter codes, e.g. GX, SN (or leave the box blank for all)."
     return check_query(q["frm"], q["to"], q["t1"], q["t2"], q["d1"], q["d2"], q["days"])

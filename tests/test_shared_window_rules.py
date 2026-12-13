@@ -386,7 +386,7 @@ def test_the_stats_pack_fleet_list_greys_fleets_not_in_the_print():
     where = {r.fleet: op for op, _l, rows in listing.groups for r in rows}
     assert where["377"] == "SNGX"                    # under the operator most of its diagrams are with
     greyed = [r.fleet for _o, _l, rows in listing.groups for r in rows if not r.present]
-    assert greyed and listing.note.startswith("Greyed out - not in this TRENT print: ")
+    assert greyed and listing.note.startswith("Greyed out, not in this TRENT print: ")
     assert choices.chosen_fleets(listing.info, {"377": True}) == {"377"}
     assert choices.chosen_fleets({}, {"377": True}) is None
 

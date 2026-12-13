@@ -24,7 +24,10 @@ NAME_EXAMPLES = {"create": "Stats pack for [timetable]", "mileage": "[timetable]
                  "plans": "[first plan] vs [second plan]", "packs": "[first pack] vs [second pack]",
                  "units": "Unit report for [timetable]", "seats": "Capacity [service group or journey] [timetable]",
                  "summary": "Timetable summary - [XML]", "summaries": "Timetable summary - [first XML] vs [second XML]"}
-EXT = {"xml": (".xml",), "trent": (".docx",), "pack": (".xlsx", ".xlsm")}   # (a pack saved with macros too)
+EXT = {"xml": (".xml",), "trent": (".docx",), "pack": (".xlsx", ".xlsm"),    # (a pack saved with macros too)
+       "loadings": (".xlsx", ".xlsm"), "consists": (".log.gz", ".log", ".gz")}
+EXTRAS = ("loadings", "consists")        # the optional files of the capacity report (PTAC: the unit reports too)
+EXTRA_LABELS = {"loadings": "GTR loadings", "consists": "PTAC archive"}
 FILETYPES = {"xml": [("Attune XML", "*.xml"), ("All files", "*.*")],
              "trent": [("TRENT VL29 print (Word)", "*.docx"), ("All files", "*.*")],
              "pack": [("Stats pack (Excel)", "*.xlsx *.xlsm"), ("All files", "*.*")],
@@ -33,8 +36,9 @@ FILETYPES = {"xml": [("Attune XML", "*.xml"), ("All files", "*.*")],
 MODES = {"create": ("Create a stats pack", "Create stats pack"),
          "plans": ("Compare two plans (XML and TRENT print each)", "Compare plans"),
          "packs": ("Compare two stats pack files", "Compare stats packs"),
-         "mileage": ("Create mileage for a period: the whole timetable, one month or any dates", "Create mileage"),
-         "units": ("Create unit reports: washes and CETs, depot returns / swaps, captive units, fuel",
+         "mileage": ("Create mileage for a period: the whole timetable, a month, a rail period or any dates",
+                     "Create mileage"),
+         "units": ("Create unit reports: washes and CETs, depot returns / swaps, captive units, fuel, diagrams run",
                    "Create unit reports"),
          "seats": ("Create a capacity report: by service group, corridor or station to station",
                    "Create capacity report"),
@@ -55,8 +59,8 @@ FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")]
          "summary": [("xml_a", "Attune XML:")],
          "summaries": [("xml_a", "Original Attune XML:"), ("xml_b", "Updated Attune XML:")]}
 BOXES = ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b")
-MILEAGE_PERIODS = (("timetable", "Whole timetable"), ("month", "One month:"), ("rail_period", "One rail period:"),
-                   ("custom", "From:"))
+MILEAGE_PERIODS = (("timetable", "Whole timetable"), ("month", "One month"), ("rail_period", "One rail period"),
+                   ("custom", "From"))
 UNIT_POSSIBLE = (("every", "Every unit"), ("over", "Only units overdue for it"), ("off", "Off"))
 UNIT_PERIODS = (("week", "Whole week (follows each unit with the next-day workings)"),
                 ("days", "Each day separately"),
@@ -66,8 +70,8 @@ COMPARE_CHOICES = (("summary", "Summary of key figures"), ("changed_tabs_only", 
                    ("changed_rows_only", "Changed rows only"))
 FORMATS = (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))
 SEAT_KINDS = ("Service group", "Corridor", "Station to station")
-SEAT_KIND_LABELS = {"Service group": "Service group:", "Corridor": "Corridor:",
-                    "Station to station": "Station to station:"}
+SEAT_KIND_LABELS = {"Service group": "Service group", "Corridor": "Corridor",
+                    "Station to station": "Station to station"}
 CORRIDOR_DIRS = ("forward", "reverse", "both")
 OPTIONAL = {("units", "xml_a")}         # boxes that may be left blank
 OP_LABEL = {op: f"{op} ({', '.join(deps)})" for op, deps in OPERATOR_DEPOTS.items()}
@@ -87,12 +91,22 @@ RAIL_TIP = ("A rail period of the timetable (13 a year, from 1 April), or type o
             "the timetable starts or ends in is cut to the timetable's dates.")
 DATES_TIP = "Dates as DD/MM/YYYY, e.g. 01/02/2027 to 28/02/2027."
 MILEAGE_NOTE = ("Each date counts the diagrams that run on it (from the TRENT print's dates), with STP and draft "
-                "diagrams only on the dates they are valid for; the days ticked below are not used. The workbook has "
+                "diagrams only on the dates they are valid for; the ticked days are not used. The workbook has "
                 "Mileage by Date and each mileage tab added up.")
 GROUP_NOTE = "Built-in GTR groups. Choose the Attune XML for this timetable's own list, or type any group."
-DOC_HINT = ("A full stats pack runs to hundreds of pages as a document - for a long document choose "
-            "'Whole timetable (totals by fleet only)', fewer days, or 'Changed rows only' for comparisons.")
+DOC_HINT = ("A whole stats pack runs to hundreds of pages as a document. For a shorter one, choose the totals only, "
+            "fewer days, or Changed rows only for a comparison.")
 DROP_WARNING = "Drop an Attune XML (.xml), a TRENT VL29 print (.docx) or stats packs (.xlsx)."
+DROP_EXTRAS = {"loadings": "GTR loading files are used by the capacity report: choose Create a capacity report first.",
+               "consists": ("PTAC archive days are used by the capacity report and the unit reports' Diagrams run: "
+                            "choose one of those tasks first.")}
+FINISHED = {"create": "Stats pack", "plans": "Plan comparison", "packs": "Stats pack comparison",
+            "mileage": "Mileage", "units": "Unit reports", "seats": "Capacity report",
+            "summary": "Timetable summary", "summaries": "Timetable summary comparison"}   # (finish titles)
+TWO_PLANS = "Compare two plans (original and updated XML and TRENT print)"
+TWO_PLANS_TIP = "Make the report for both plans and save one comparison of them."
+DAYS_OFF = {"packs": "Two stats packs are compared as they were made: days are not chosen.",
+            "mileage": "Mileage counts every date in the period: days are not chosen."}
 JOURNEY_NOTE = "(departing the first station)"
 
 
@@ -228,23 +242,64 @@ class DropPlan:
     files: Dict[str, str] = field(default_factory=dict)    # box -> its new text
 
 
+def is_pack(path: str) -> bool:
+    """An Excel file is a stats pack when one of its tabs is named as a stats pack's are (only the workbook's list of
+    tabs is read: a GTR loading file runs to 120 MB). One that cannot be read counts as a pack, so that the pack
+    reader says what is wrong with it."""
+    import zipfile
+
+    from rstools import safexml
+    from rstools.fsutil import check_zip
+    try:
+        with zipfile.ZipFile(path) as z:
+            check_zip(z, "xl/workbook.xml")
+            book = safexml.fromstring(z.read("xl/workbook.xml"), "xl/workbook.xml")
+    except Exception:                                 # noqa: BLE001 - not readable here: the pack reader says why
+        return True
+    from .compare import NS, _base_name
+    names = [sh.get("name") or "" for sh in book.iter(NS + "sheet")]
+    return not names or any(_base_name(n) not in (None, "Glossary") for n in names)
+
+
+def extras_for(mode: str) -> Tuple[str, ...]:
+    """The optional files a task takes besides its boxes: GTR loadings and the PTAC archive for the capacity report,
+    the PTAC archive for the unit reports (their Diagrams run)."""
+    return EXTRAS if mode == "seats" else ("consists",) if mode == "units" else ()
+
+
 def drop_plan(paths: Sequence[str], mode: str, two_plans: bool, boxes: Dict[str, str],
               key: Optional[str] = None) -> DropPlan:
-    """Where dropped files go: on a box of their kind, there (TRENT prints: all of them); anywhere else, the task
-    they suit (stats packs: Compare two stats pack files; two XMLs: Compare two plans, or Compare two timetable
-    summaries from a timetable summary task) and its empty boxes."""
-    by_kind = {k: [p for p in paths if p.lower().endswith(ext)] for k, ext in EXT.items()}
-    if not any(by_kind.values()):
-        return DropPlan(warning=DROP_WARNING, mode=mode)
+    """Where dropped files go: on a box of their kind, there (TRENT prints, GTR loadings and PTAC days: all of
+    them); anywhere else, the task they suit (stats packs: Compare two stats pack files; two XMLs: Compare two plans,
+    or Compare two timetable summaries from a timetable summary task) and its empty boxes. On the capacity report,
+    an Excel file that is not a stats pack goes to GTR loadings, and PTAC archive days (.log.gz) go to the PTAC
+    archive there and on the unit reports."""
+    if key in EXTRAS:
+        found = [p for p in paths if p.lower().endswith(EXT[key])]
+        if found:
+            return DropPlan(mode=mode, files={key: "; ".join(found)})
+        return DropPlan(warning=f"Drop {FILETYPES[key][0][0]} files ({', '.join(EXT[key])}) on this box.", mode=mode)
     if key and paths and all(p.lower().endswith(EXT[kind_of(key)]) for p in paths):
         if len(paths) == 1 or kind_of(key) == "trent":
             return DropPlan(mode=mode, files={key: " ; ".join(paths)})
+    excel = [p for p in paths if p.lower().endswith(EXT["pack"])]
+    packs = [p for p in excel if is_pack(p)]
+    extra = {"loadings": [p for p in excel if p not in packs],
+             "consists": [p for p in paths if p.lower().endswith(EXT["consists"])]}
+    by_kind = {"xml": [p for p in paths if p.lower().endswith(EXT["xml"])],
+               "trent": [p for p in paths if p.lower().endswith(EXT["trent"])], "pack": packs}
+    if not any(by_kind.values()) and not any(extra.values()):
+        return DropPlan(warning=DROP_WARNING, mode=mode)
     if by_kind["pack"] and not by_kind["xml"] and not by_kind["trent"]:
         mode = "packs"
     elif len(by_kind["xml"]) > 1:
         mode = "summaries" if mode in ("summary", "summaries") and not by_kind["trent"] else "plans"
-    elif mode == "packs":
+    elif mode == "packs" and (by_kind["xml"] or by_kind["trent"]):
         mode = "create"                                # plan files dropped while comparing packs
+    taken = extras_for(mode)
+    unused = [k for k in EXTRAS if extra[k] and k not in taken]
+    if unused and not any(by_kind.values()) and not any(extra[k] for k in taken):
+        return DropPlan(warning=DROP_EXTRAS[unused[0]], mode=mode)
     from rstools.dropping import Slot, route_drop
     held = {k: Slot(boxes.get(k, ""), lambda p: False, key=k) for k in BOXES}
     for kind, found in by_kind.items():
@@ -258,7 +313,9 @@ def drop_plan(paths: Sequence[str], mode: str, two_plans: bool, boxes: Dict[str,
         for sl in slots:
             sl.accepts = lambda p, e=EXT[kind]: p.lower().endswith(e)                       # type: ignore[misc]
         route_drop(found, slots)
-    return DropPlan(mode=mode, files={k: sl.text for k, sl in held.items() if sl.touched})
+    files = {k: sl.text for k, sl in held.items() if sl.touched}
+    files.update({k: "; ".join(extra[k]) for k in taken if extra[k]})
+    return DropPlan(mode=mode, files=files)
 
 
 # ------------------------------------------------------------------------------------------------------ reading
@@ -375,7 +432,7 @@ def fleet_list(found: Optional[Counter], previous: Dict[str, bool], saved: Dict[
             info[f] = (op, present)
         out.append((op, OP_LABEL[op], rows))
     absent = sorted(f for f, (_o, p) in info.items() if not p)
-    note = ("Greyed out - not in this TRENT print: " + ", ".join(absent)) if found is not None and absent else ""
+    note = ("Greyed out, not in this TRENT print: " + ", ".join(absent)) if found is not None and absent else ""
     return FleetList(out, info, note, key)
 
 
@@ -654,6 +711,30 @@ def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all") -> st
             return "Tick at least one operator."
         if fleets is not None and not fleets:
             return "Tick at least one fleet."
+    return ""
+
+
+def problem_box(state: Dict[str, Any], part: str) -> str:
+    """The box a check's message is about (check, `part` 'before' or 'after'), for the window to put the cursor in:
+    a file box's key, 'loadings' or 'consists'; '' when the message is not about a box."""
+    mode, two = state["mode"], bool(state["two_plans"])
+    if part == "before":
+        files = {k: (v or "").strip().strip('"') for k, v in state["files"].items()}
+        for key, _label in files_for(mode, two):
+            if not files.get(key):
+                if (mode, key) in OPTIONAL and not two:
+                    continue
+                return key
+            parts = split_paths(files[key]) if kind_of(key) == "trent" else [files[key]]
+            if any(not os.path.isfile(p) or not p.lower().endswith(EXT[kind_of(key)]) for p in parts):
+                return key
+        return ""
+    seat = seat_state(state)
+    ran = mode == "units" and state["unit_reports"].get("ran")
+    if ran and (not seat["consists"] or any(not os.path.isfile(p) for p in seat["consists"])):
+        return "consists"
+    if mode == "seats":
+        return next((k for k in EXTRAS if any(not os.path.isfile(p) for p in seat[k])), "")
     return ""
 
 

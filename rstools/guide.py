@@ -660,7 +660,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' looks across the ticked days, even with Each day separately, and is only as exact as the next-day'
              ' links (see below).'),
             ('• Diagrams run (PTAC archive): which unit actually worked each diagram on the days of the PTAC'
-             ' archive (choose its day files in the PTAC archive box under the ticks; the capacity report uses'
+             ' archive (choose its day files in the PTAC archive box in the Input card; the capacity report uses'
              ' the same files). Diagrams Run lists every diagram of the plan for each archive day: the units that'
              ' worked it in order (a later one with the train and time it took over), the fleet run, its trains'
              ' and As planned, Unit swapped, Other fleet or Not in the archive. A diagram the archive names for'

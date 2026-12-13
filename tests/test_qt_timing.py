@@ -46,6 +46,21 @@ def tab(qtbot, monkeypatch, tmp_path):
     return t
 
 
+def _said(tab):
+    """What the result bar says (a problem before a run, a run's result): its words, as a screen reader reads them."""
+    return tab.action_bar.result.accessibleDescription()
+
+
+def _running(tab, d1="02/11/2026", d2="03/11/2026", days="WEEKDAY", **boxes):
+    """The running check's boxes filled in (dates in the date boxes, the day type in its pills)."""
+    from PySide6.QtCore import QDate
+    for key, text in boxes.items():
+        tab.rn_boxes[key].setText(text)
+    for key, text in (("rn_d1", d1), ("rn_d2", d2)):
+        tab.rn_dates[key].setDate(QDate.fromString(text, "dd/MM/yyyy"))
+    tab.rn_days.set_chosen([days])
+
+
 def test_every_task_shows_its_own_card_boxes_and_run_button(tab):
     for mode in choices.MODES_ALL:
         tab.set_mode(mode)
@@ -78,7 +93,7 @@ def test_dropped_files_go_where_they_belong(tab, qtbot, tmp_path):
     tab.set_mode("timetables")
     (tmp_path / "notes.txt").write_text("x")
     tab.take_files([str(tmp_path / "notes.txt")], None)
-    assert tab.said[-1] == choices.FILES_DROP
+    assert _said(tab).startswith(choices.FILES_DROP) and not tab.said          # (in the result bar, not a box)
 
 
 def test_saved_settings_round_trip_and_clear(tab, tmp_path):
@@ -124,7 +139,7 @@ def test_the_files_are_the_same_as_the_engines_give(tab, qtbot, tmp_path):
     tab.set_mode("timetables")
     tab.cmp_boxes["a"].set_text(g_path)
     tab.cmp_boxes["b"].set_text(n_path)
-    tab.out_dir.setText(qt_out)
+    tab.out_dir.set_text(qt_out)
     _run(tab, qtbot)
     run_compare("timetables", [g_path], [n_path], direct_out)
     assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
@@ -141,7 +156,7 @@ def test_the_files_are_the_same_as_the_engines_give(tab, qtbot, tmp_path):
     tab.set_mode("prints")
     tab.cmp_boxes["a"].set_text(a)
     tab.cmp_boxes["b"].set_text(b)
-    tab.out_dir.setText(qt_out)
+    tab.out_dir.set_text(qt_out)
     _run(tab, qtbot)
     run_compare("prints", [a], [b], direct_out)
     assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
@@ -157,7 +172,7 @@ def test_the_files_are_the_same_as_the_engines_give(tab, qtbot, tmp_path):
     tab.set_mode(choices.ASSOC)
     for key, path in (("base", base), ("xml", x), ("vpt", v)):
         tab.as_boxes[key].set_text(path)
-    tab.out_dir.setText(qt_out)
+    tab.out_dir.set_text(qt_out)
     _run(tab, qtbot)
     from rstools.naming import output_stem
     run_assoc(base, x, v, direct_out, output_stem(""))
@@ -234,7 +249,7 @@ def test_every_comparison_gives_the_same_files_as_its_engine(tab, qtbot, tmp_pat
         tab.cmp_boxes["b"].set_text(choices.SEP.join(second))
         if mode in ("s4docs", "tprs"):
             tab.hl.setChecked(bool(more.get("highlight_pdfs")))
-        tab.out_dir.setText(qt_out)
+        tab.out_dir.set_text(qt_out)
         _run(tab, qtbot)
         run_compare(mode, first, second, direct_out, output_stem(""), highlight_pdfs=bool(more.get("highlight_pdfs")))
         assert sorted(os.listdir(qt_out)) == sorted(os.listdir(direct_out)), mode
@@ -255,11 +270,8 @@ def test_the_running_check_gives_the_same_file_as_its_engine(tab, qtbot, monkeyp
     os.makedirs(qt_out)
     os.makedirs(direct_out)
     tab.set_mode(choices.RUNNING)
-    for key, text in (("rn_from", "btn"), ("rn_to", "VIC"), ("rn_t1", "0700"), ("rn_t2", "08:00"),
-                      ("rn_d1", "02/11/2026"), ("rn_d2", "03/11/2026"), ("rn_tocs", "gx")):
-        tab.rn_boxes[key].setText(text)
-    tab.rn_days.setCurrentIndex(tab.rn_days.findData("WEEKDAY"))
-    tab.out_dir.setText(qt_out)
+    _running(tab, rn_from="btn", rn_to="London Victoria (VIC)", rn_t1="0700", rn_t2="08:00", rn_tocs="gx")
+    tab.out_dir.set_text(qt_out)
     monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
     real = running.run
     monkeypatch.setattr(running, "run", lambda *a, **k: real(*a, **k, opener=tr.fake([])))
@@ -284,7 +296,7 @@ def test_the_tovr_sheet_is_the_same_as_its_engine_gives(tab, qtbot, tmp_path):
     tab.take_files([pdf, vpt])                             # (dropped while the task is shown: its own boxes)
     assert tab.tv_boxes["report"].text() == pdf and tab.tv_boxes["vpt"].text() == vpt
     assert tab.out_name.placeholderText() == "changes - TOVR"
-    tab.out_dir.setText(qt_out)
+    tab.out_dir.set_text(qt_out)
     _run(tab, qtbot)
     run_tovr(pdf, vpt, direct_out, output_stem(""))
     assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
@@ -297,7 +309,7 @@ def test_the_tovr_sheet_is_the_same_as_its_engine_gives(tab, qtbot, tmp_path):
     tab.take_files([tracker])
     tab.tv_merge.setChecked(True)
     assert tab.tv_boxes["tracker"].text() == tracker and tab.out_name.placeholderText() == "tracker - updated"
-    tab.out_dir.setText(qt2)
+    tab.out_dir.set_text(qt2)
     _run(tab, qtbot)
     run_tovr(pdf, vpt, direct2, output_stem(""), tracker=tracker, merge=True)
     assert _outputs(qt2) == _outputs(direct2) and _outputs(qt2)
@@ -316,7 +328,7 @@ def test_the_days_to_merge_are_the_same_as_its_engine_gives(tab, qtbot, tmp_path
     tab.take_files([x, v])
     assert tab.dm_boxes["xml"].text() == x and tab.dm_boxes["vpt"].text() == v
     assert tab.out_name.placeholderText() == "daymerge - days that could merge"
-    tab.out_dir.setText(qt_out)
+    tab.out_dir.set_text(qt_out)
     _run(tab, qtbot)
     run_daymerge(x, v, direct_out, output_stem(""))
     assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
@@ -326,10 +338,10 @@ def test_the_days_to_merge_are_the_same_as_its_engine_gives(tab, qtbot, tmp_path
 def test_a_run_needs_its_files(tab):
     tab.set_mode("timetables")
     tab.run()
-    assert tab.said[-1] == "Choose the GTR timetable." and not tab.running
+    assert _said(tab) == "Choose the GTR timetable." and not tab.running and not tab.said
     tab.set_mode(choices.S4)
     tab.run()
-    assert tab.said[-1] == "Choose the Attune XML."
+    assert _said(tab) == "Choose the Attune XML."
 
 
 def test_the_section4_check_gives_the_same_file_as_its_engine(tab, qtbot, tmp_path):
@@ -345,7 +357,7 @@ def test_the_section4_check_gives_the_same_file_as_its_engine(tab, qtbot, tmp_pa
     os.makedirs(direct_out)
     tab.set_mode(choices.S4)
     tab.s4_boxes["xml"].set_text(x)                      # no PDFs: the built-in rule set (Settings > Rules)
-    tab.out_dir.setText(qt_out)
+    tab.out_dir.set_text(qt_out)
     assert "rule set" in tab.rule_note.text()
     _run(tab, qtbot)
     run_check(x, [], direct_out, output_stem(""), "xlsx")
@@ -393,13 +405,13 @@ def test_the_tpr_check_logs_its_warnings_and_says_what_it_found(tab, qtbot, monk
     tab.set_mode("tprcheck")
     tab.cmp_boxes["a"].set_text(str(xml))
     tab.cmp_boxes["b"].set_text(str(pdf))
-    tab.out_dir.setText(str(tmp_path))
+    tab.out_dir.set_text(str(tmp_path))
     _run(tab, qtbot)
     log = tab.log.toPlainText()
     assert "WARNING: 'k.pdf' read badly." in log
     assert "WARNING: 1 headway is at places not in the XML, so it was not checked" in log
     shown = tab.action_bar.result.text.text()
-    assert "1 headway closer than the rules." in shown and "2 warnings - see the log." in shown
+    assert "1 headway closer than the rules." in shown and "2 warnings: see the log." in shown
     assert "differences" not in shown
 
 
@@ -408,18 +420,16 @@ def test_the_running_check_asks_for_the_key_then_runs_with_a_made_up_hsp(tab, qt
     from rstools.livefeed import account, running
     tab.set_mode(choices.RUNNING)
     assert tab.rn_card.isVisibleTo(tab) and not tab.cmp_card.isVisibleTo(tab) and not tab.fmt.isVisibleTo(tab)
-    for key, text in (("rn_from", "btn"), ("rn_to", "VIC"), ("rn_t1", "0700"), ("rn_t2", "0800"),
-                      ("rn_d1", "02/11/2026"), ("rn_d2", "03/11/2026"), ("rn_tocs", "GX")):
-        tab.rn_boxes[key].setText(text)
-    tab.rn_days.setCurrentIndex(tab.rn_days.findData("WEEKDAY"))
+    _running(tab, rn_from="btn", rn_to="VIC", rn_t1="0700", rn_t2="0800", rn_tocs="GX")
     state = tab.get_state()
     tab.set_mode("timetables")
     tab.set_state(state)
-    assert tab.mode() == choices.RUNNING and tab.rn_boxes["rn_d2"].text() == "03/11/2026"
-    tab.out_dir.setText(str(tmp_path))
+    assert tab.mode() == choices.RUNNING and tab.rn_dates["rn_d2"].text() == "03/11/2026"
+    tab.out_dir.set_text(str(tmp_path))
     monkeypatch.setattr(account, "hsp_key", lambda *a: "")
     tab.run()
-    assert "Settings > Live data" in tab.said[-1] and not tab.running
+    assert "Settings > Live data" in _said(tab) and not tab.running
+    assert [b.text() for b in tab.action_bar.result.buttons] == ["Open Settings"]
     monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
     real = running.run
     monkeypatch.setattr(running, "run", lambda *a, **k: real(*a, **k, opener=tr.fake([])))
@@ -436,19 +446,17 @@ def test_the_running_check_explains_an_empty_day_choice_and_a_query_cut_short(ta
     from rstools.livefeed import account, hsp, running
     monkeypatch.setattr(hsp, "WORKERS", 1)                    # (one at a time: the first run is read before the rest)
     tab.set_mode(choices.RUNNING)
-    for key, text in (("rn_from", "BTN"), ("rn_to", "VIC"), ("rn_t1", "0700"), ("rn_t2", "0800"),
-                      ("rn_d1", "02/11/2026"), ("rn_d2", "03/11/2026"), ("rn_tocs", "")):
-        tab.rn_boxes[key].setText(text)
-    tab.out_dir.setText(str(tmp_path))
+    _running(tab, rn_from="BTN", rn_to="VIC", rn_t1="0700", rn_t2="0800", rn_tocs="")
+    tab.out_dir.set_text(str(tmp_path))
     monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
     asked = []
     real = running.run
     monkeypatch.setattr(running, "run", lambda *a, **k: asked.append(a) or real(*a, **k,
                                                                                  opener=tr.lost_after_first(monkeypatch)))
-    tab.rn_days.setCurrentIndex(tab.rn_days.findData("SATURDAY"))
+    tab.rn_days.set_chosen(["SATURDAY"])
     tab.run()
-    assert tab.said[-1] == "There is no Saturday between those dates." and not tab.running and not asked
-    tab.rn_days.setCurrentIndex(tab.rn_days.findData("WEEKDAY"))
+    assert _said(tab) == "There is no Saturday between those dates." and not tab.running and not asked
+    tab.rn_days.set_chosen(["WEEKDAY"])
     _run(tab, qtbot)
     shown = tab.action_bar.result.text.text()
     assert "The query to HSP ended part way, so 3 runs were not read" in shown

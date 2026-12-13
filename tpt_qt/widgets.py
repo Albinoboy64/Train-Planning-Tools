@@ -794,7 +794,7 @@ class ResultBar(QFrame):
         self.style().polish(self)
         colours = theme.colours(theme.current_setting())
         self.mark.setPixmap(icons.icon(state, colours[state], 18).pixmap(18, 18))
-        self.mark.setAccessibleName({"ok": "Finished", "warn": "Finished with warnings", "error": "Failed"}[state])
+        self.mark.setAccessibleName({"ok": "Finished", "warn": "Warning", "error": "Failed"}[state])
         body = escape(details).replace("\n", "<br>")
         self.text.setText(f"<b>{escape(summary)}</b>" + (f"<br>{body}" if body else ""))
         self.setAccessibleDescription(f"{summary} {details}".strip())
@@ -808,6 +808,7 @@ class ResultBar(QFrame):
     def set_actions(self, actions: Sequence[Action]) -> None:
         for b in self.buttons:
             self._actions.removeWidget(b)
+            b.hide()                                  # (gone at once, not when Qt frees it)
             b.deleteLater()
         self.buttons = []
         for i, (text, do) in enumerate(actions):

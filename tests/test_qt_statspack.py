@@ -49,6 +49,12 @@ def tab(qtbot, said, monkeypatch):
     return t
 
 
+def _result(tab) -> str:
+    """What the result bar says (checks, drops and failures are said there, not in a message box)."""
+    bar = tab.action_bar.result
+    return bar.accessibleDescription() if bar.isVisibleTo(tab) else ""
+
+
 def _plans(d):
     import test_statspack as ts
     os.makedirs(d, exist_ok=True)
@@ -90,10 +96,10 @@ def test_dropped_files_go_to_the_task_and_boxes_they_suit(tab, tmp_path):
     tab.take_files([f["xml_a"], f["xml_b"]], None)
     assert tab.mode() == "plans" and tab.boxes["xml_a"].text() == f["xml_a"] and tab.boxes["xml_b"].text() == f["xml_b"]
     tab.take_files([str(tmp_path / "notes.txt")], None)
-    assert tab.said[-1] == choices.DROP_WARNING or not os.path.exists(tmp_path / "notes.txt")
+    assert _result(tab) == choices.DROP_WARNING                   # (no such file: nothing usable)
     (tmp_path / "notes.txt").write_text("x")
     tab.take_files([str(tmp_path / "notes.txt")], None)
-    assert tab.said[-1] == choices.DROP_WARNING
+    assert _result(tab) == choices.DROP_WARNING and tab.action_bar.result.state == "warn"
 
 
 def test_the_fleets_in_the_print_are_listed_and_days_noted(tab, qtbot, tmp_path):
@@ -106,10 +112,10 @@ def test_the_fleets_in_the_print_are_listed_and_days_noted(tab, qtbot, tmp_path)
         box.setChecked(False)
     assert tab.fleets() == set()
     tab.run()
-    assert tab.said[-1] == "Tick at least one fleet." and not tab.running
+    assert _result(tab) == "Tick at least one fleet." and not tab.running
     tab._set_fleets(False)                              # None: the operators too
     tab.run()
-    assert tab.said[-1] == "Tick at least one operator."
+    assert _result(tab) == "Tick at least one operator."
     tab._set_fleets(True)
     assert tab.out_name.placeholderText() != choices.NAME_EXAMPLES["create"]       # named from the print
 
@@ -298,7 +304,7 @@ def test_screen_reader_names_and_wash_options(tab):
     tab.set_mode("plans")
     assert tab.boxes["trent_a"].browse.accessibleName() == "Browse for original TRENT VL29 prints"
     names = [b.accessibleName() for b in tab.sel_card.findChildren(type(tab.run_bar.run))]
-    assert "None" not in names and "Untick every fleet" in names and "Untick every day" in names
+    assert "None" not in names and "Untick every fleet" in names and "Days: None" in names
     tab.set_mode("units")
     tab.unit_periods["days"].setChecked(True)
     assert not tab.wash_carry.isEnabled() and not tab.possible.isEnabled()
@@ -327,14 +333,20 @@ def test_back_from_settings_the_corridors_are_listed_again(tab, monkeypatch):
 
 
 def test_diagrams_run_tick_and_its_archive_box(tab):
-    ran, box = tab.unit_ticks["ran"], tab.units_consists
-    assert not ran.isChecked() and not box.isEnabled()
+    """One PTAC archive box, in the Input card: the capacity report's (optional) and the unit reports' Diagrams run
+    (usable while it is ticked, greyed saying why)."""
+    tab.set_mode("units")
+    ran, box = tab.unit_ticks["ran"], tab.consists
+    assert not ran.isChecked() and not box.isEnabled() and box.isVisibleTo(tab)
+    assert "Diagrams run" in box.toolTip()
     ran.setChecked(True)
     assert box.isEnabled()
     box.set_text(r"C:\a\passenger-consist-20261203.log.gz")
-    assert tab.consists.text() == box.text()             # one list of archive days, shown in both boxes
-    tab.consists.set_text("")
-    assert box.text() == ""
+    assert tab._state()["seats"]["consists"] == [r"C:\a\passenger-consist-20261203.log.gz"]
+    tab.set_mode("seats")
+    assert box.isEnabled() and tab.in_form.label("consists").text() == "PTAC archive (optional):"
+    tab.set_mode("units")
+    assert tab.in_form.label("consists").text() == "PTAC archive:"
     ran.setChecked(False)
     assert not box.isEnabled()
 
