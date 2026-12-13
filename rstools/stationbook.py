@@ -826,7 +826,7 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     folder = output_folder(out_dir)
     from rstools.naming import output_stem
     stem = output_stem(out_name) or (f"{operator.strip() + ' ' if operator.strip() else ''}"
-                                f"{timetable + ' ' if timetable else ''}Station Working Book - {station.strip()}"
+                                f"{timetable + ' ' if timetable else ''}Station Working Book – {station.strip()}"
                                 + (f" {_plat_label(plats)}" if plats else ""))
     path = os.path.join(folder, unique_stem(folder, stem, (".xlsx",)) + ".xlsx")
     progress(0.88, "Saving...")

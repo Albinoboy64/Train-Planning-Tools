@@ -165,7 +165,7 @@ def headcode_groups(attune) -> List[Tuple[str, str]]:
             if t.legs:
                 a, b = names.get(t.legs[0].origin, t.legs[0].origin), names.get(t.legs[-1].dest, t.legs[-1].dest)
                 a, b = (re.sub(r"\s*\(C\)$", "", x) for x in (a, b))
-                routes[code][" - ".join(sorted((a, b)))] += 1
+                routes[code][DASH.join(sorted((a, b)))] += 1
     official = dict(default_headcode_groups())       # Network Rail's description of the group, where known
     out = []
     for code in sorted(seen):
@@ -435,7 +435,7 @@ def parse_time(text: str) -> int:
         raise SeatsError("Type both times of the window, e.g. 07:00 and 10:00.")
     sec = typed_secs(text)
     if sec is None:
-        raise SeatsError(f"'{text}' is not a time - use 24-hour HH:MM from 00:00 to 24:00, e.g. 07:00.")
+        raise SeatsError(f"'{text}' is not a time – use 24-hour HH:MM from 00:00 to 24:00, e.g. 07:00.")
     return sec
 
 

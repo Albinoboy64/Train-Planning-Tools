@@ -46,7 +46,7 @@ def is_comparison_output(path: str, quiet: bool = False) -> bool:
         if quiet:
             return False
         from .loader import LoadError
-        raise LoadError(f"Cannot open '{os.path.basename(path)}' - it may be open in Excel. Close it and try again.")
+        raise LoadError(f"Cannot open '{os.path.basename(path)}' – it may be open in Excel. Close it and try again.")
     except OSError as exc:
         if quiet:
             return False

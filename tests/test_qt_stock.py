@@ -95,7 +95,7 @@ def test_the_name_hint_follows_the_boxes(tab):
     assert tab.out_name.placeholderText().startswith("[today's date]")
     tab.set_mode("station")
     tab.book["station"].setText("Alpha")
-    assert tab.out_name.placeholderText().endswith("Station Working Book - Alpha")
+    assert tab.out_name.placeholderText().endswith("Station Working Book \u2013 Alpha")
 
 
 def test_two_dropped_cwns_go_in_date_order_and_an_xml_makes_a_station_book(tab, tmp_path):

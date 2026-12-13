@@ -1090,7 +1090,7 @@ def test_changes_highlighted_in_copies_of_the_pdfs(tmp_path):
         assert len(res.extra) == 2, res.extra                 # a copy of each side
         counts = {}
         for path in res.extra:
-            assert " - highlighted" in os.path.basename(path)
+            assert " \u2013 highlighted" in os.path.basename(path)
             annots = [a.get_object() for pg in pypdf.PdfReader(path).pages for a in pg.get("/Annots", [])]
             assert annots and {str(a["/Subtype"])[1:] for a in annots} == kinds
             for a in annots:

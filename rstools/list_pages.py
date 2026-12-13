@@ -44,7 +44,7 @@ def page(name: str) -> ListPage:
     if name == "Track map names":
         from rstools.trackmap import mapnames
         return ListPage("What the track maps call a siding or road where the XML names it differently, such as "
-                        "Streatham Hill Shed - UP SIDINGS. A row here replaces the app's own for the same location; "
+                        "Streatham Hill Shed – UP SIDINGS. A row here replaces the app's own for the same location; "
                         "the user guide (F1) explains road numbers and how to put a road on a track.",
                         mapnames.ensure_user_names, mapnames.DEFAULT_NAMES,
                         widths={"XML location": 240, "Map label": 240, "Notes": 300})

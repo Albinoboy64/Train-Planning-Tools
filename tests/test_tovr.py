@@ -145,7 +145,7 @@ def test_a_train_split_by_its_days_is_one_row_under_the_days_it_ran(report):
 
 def test_a_cancelled_train_and_the_one_added_in_its_place_name_each_other(report):
     rows = _by(tovr.rows_of(tovr.parse(tovr.read_lines(report))))
-    assert rows[("5C30XX", "ThO")].alteration == "Cancelled - replaced by 5C31XX"
+    assert rows[("5C30XX", "ThO")].alteration == "Cancelled \u2013 replaced by 5C31XX"
     assert rows[("5C31XX", "ThO")].alteration == "Replaces 5C30XX"
     assert rows[("5C30XX", "ThO")].dest == "Stewarts Lane"
 
@@ -250,7 +250,7 @@ def test_the_timing_tools_rules_for_the_task(tmp_path):
     assert look.section == "tovr" and not look.formats and look.run_text == "Create TOVR sheet"
     state = {**choices.defaults(), "mode": choices.TOVR, "tv_report": pdf}
     assert choices.files_in_state(state) == [pdf]
-    assert choices.name_hint(choices.TOVR, "", "", "", "", state) == "c - TOVR"
+    assert choices.name_hint(choices.TOVR, "", "", "", "", state) == "c \u2013 TOVR"
     assert choices.from_saved(choices.saved_state(state), choices.defaults())["tv_report"] == pdf
 
 
@@ -354,7 +354,7 @@ def test_adding_to_a_tracker_keeps_everything_it_has(report, tmp_path):
     res = tovr.run(report, "", str(tmp_path), "", tracker=tracker)
     with open(tracker, "rb") as fh:
         assert fh.read() == before                                    # the tracker itself is not touched
-    assert res.path == str(tmp_path / "May 26 tracker - updated.xlsx")
+    assert res.path == str(tmp_path / "May 26 tracker \u2013 updated.xlsx")
     old, new = openpyxl.load_workbook(tracker), openpyxl.load_workbook(res.path)
     assert new.sheetnames == ["SX", "Sat", "Notes", "Sun"]              # a Sun tab added for the Sunday train
     for ws in old.worksheets:
@@ -403,7 +403,7 @@ def test_the_tracker_box_and_merge_option_in_the_rules(tmp_path):
     assert choices.check_tovr({"report": pdf, "vpt": "", "tracker": ""}) == ""
     assert "could not be found" in choices.check_tovr({"report": pdf, "vpt": "", "tracker": xl})
     state = {**choices.defaults(), "mode": choices.TOVR, "tv_report": pdf, "tv_tracker": xl, "tv_merge": True}
-    assert choices.name_hint(choices.TOVR, "", "", "", "", state) == "May tracker - updated"
+    assert choices.name_hint(choices.TOVR, "", "", "", "", state) == "May tracker \u2013 updated"
     assert choices.from_saved(choices.saved_state(state), choices.defaults())["tv_merge"] is True
     assert choices.from_settings(choices.settings_of(state))["tv_merge"] is True
     assert xl in choices.files_in_state(state)

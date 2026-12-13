@@ -108,7 +108,7 @@ def test_station_working_book_file_and_day_notes(tmp_path, monkeypatch):
     note = next(r[6].value for r in ws.iter_rows(min_row=2) if str(r[1].value).startswith("2E05XX"))
     assert note == f"BETA{SB.NBSP}(0720)\nRuns Monday and Friday only"   # 2E05XX runs MO and FO only
     assert ws.row_dimensions[2].height == 3 * SB.LINE_HEIGHT
-    assert os.path.basename(path) == "GTR(TLGN) Dec23 Station Working Book - Alpha.xlsx"
+    assert os.path.basename(path) == "GTR(TLGN) Dec23 Station Working Book \u2013 Alpha.xlsx"
     assert summary.endswith("for Alpha.")              # diagrams for every day it runs; nothing on Sunday
     assert [w[:40] for w in warnings] == ["The Su sheet is empty: no train departs "]
 

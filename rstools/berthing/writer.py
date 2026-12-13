@@ -9,8 +9,8 @@ import re
 from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from .chart import fix_text
-from .layout import (COUNTS_END, COUNTS_HEAD, DAY_COLUMNS, DEPOT_DAYS, SECTION_HEAD, SECTION_LINE, Block, CoverRow,
-                     DepotSheet, GridSheet, Layout)
+from .layout import (COUNTS_END, COUNTS_HEAD, COVER_DATES, DAY_COLUMNS, DEPOT_DAYS, SECTION_HEAD, SECTION_LINE, Block,
+                     CoverRow, DepotSheet, GridSheet, Layout)
 
 FONT = "Arial"
 HEADER_FILL = "FFFF00"
@@ -518,7 +518,7 @@ def _print(ws):
 
 def cover_rewriter(issue: str = "", start: str = "", end: str = "",
                    today: Optional[datetime.date] = None) -> Callable[[str], str]:
-    """Rewrites the cover's issue line ('Proof 1'), date range ('13/12/26 - 15/05/27') and 'Issued ...' date."""
+    """Rewrites the cover's issue line ('Proof 1'), date range ('13/12/26 – 15/05/27') and 'Issued ...' date."""
     import re
     today = today or datetime.date.today()
 
@@ -527,13 +527,13 @@ def cover_rewriter(issue: str = "", start: str = "", end: str = "",
             return datetime.date.fromisoformat(iso[:10]).strftime("%d/%m/%y")
         except ValueError:
             return ""
-    dates = f"{short(start)} - {short(end)}" if short(start) and short(end) else ""
+    dates = f"{short(start)} – {short(end)}" if short(start) and short(end) else ""
 
     def rewrite(text: str) -> str:
         if issue and re.fullmatch(r"(proof|draft|final|issue|supp\w*|version|stp)\b.*", text.strip(), re.I) \
                 and len(text) < 40:
             return issue
-        if dates and re.fullmatch(r"\s*\d{1,2}/\d{1,2}/\d{2,4}\s*-\s*\d{1,2}/\d{1,2}/\d{2,4}\s*", text):
+        if dates and COVER_DATES.fullmatch(text):
             return dates
         if re.match(r"^\s*issued\b", text, re.I):
             return f"Issued {today:%d/%m/%Y}"

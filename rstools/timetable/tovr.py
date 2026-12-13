@@ -15,7 +15,7 @@ The report lists each train Attune holds as changed since the last issue, one af
 The TOVR has a tab for each day type (SX, Sat, Sun) with one row a train: TID, Days run, Time, From, To, Alteration
 and Other information (left for the planner: the report gives no reasons). The alteration is worded as the
 planners word it: 'Victoria platform 13F', 'Retimed from Pouparts Jn, UBS from Battersea Pier Jn', 'Additional',
-'Cancelled - replaced by 2S97BV', 'Day split: MO and MSX. MO Victoria platform 14'.
+'Cancelled – replaced by 2S97BV', 'Day split: MO and MSX. MO Victoria platform 14'.
 
 A train split into two is shown by Attune as one Amended train (its days cut down) and one Additional train with the
 same TID on the rest of the days. Both become one row under the days the train ran before, saying how it was split.
@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools import days as daycodes
-from rstools.naming import nonzero, plural
+from rstools.naming import nonzero, plural, same_dash
 
 from .engine import TimetableRunError
 
@@ -449,7 +449,7 @@ def rows_of(entries: Sequence[Entry], plan: Optional[Plan] = None,
         days = days_shown(e.days)
         if e.kind == "Cancelled":
             new = replaced.get(id(e))
-            text = f"Cancelled - replaced by {new.tid}" if new else "Cancelled"
+            text = f"Cancelled – replaced by {new.tid}" if new else "Cancelled"
         elif e.kind == "Additional":
             old = by.get(id(e))
             text = f"Replaces {old.tid}" if old else "Additional"
@@ -482,7 +482,7 @@ MERGE_LEAST = 3                    # trains in a standard-hour run before they a
 
 def _mergeable(r: Row) -> bool:
     """A change the same for every train of a pattern (not a split, or one that names another train)."""
-    return len(r.entries) == 1 and not r.alteration.startswith(("Day split", "Cancelled - replaced", "Replaces"))
+    return len(r.entries) == 1 and not r.alteration.startswith(("Day split", "Cancelled – replaced", "Replaces"))
 
 
 def merge_hours(rows: Sequence[Row]) -> List[Row]:
@@ -624,7 +624,9 @@ TAB_NAMES = {"SX": ("sx", "weekday", "weekdays", "mon-fri"), "Sat": ("sat", "so"
 
 
 def _norm(text) -> str:
-    return " ".join(str(text or "").split()).casefold()
+    """A tracker cell's words for comparing: spaces and case aside, and a dash written by an older version
+    ('Cancelled - replaced by ...') the same as this version's en dash."""
+    return same_dash(" ".join(str(text or "").split())).casefold()
 
 
 def _heading_row(ws) -> Tuple[int, Dict[str, int]]:
@@ -743,8 +745,8 @@ def add_to_tracker(tracker: str, rows: Sequence[Row], out: str) -> Added:
 # ------------------------------------------------------------------------------------------------------ the run
 def default_stem(report: str, tracker: str = "") -> str:
     if tracker:
-        return f"{os.path.splitext(os.path.basename(tracker))[0]} - updated"
-    return f"{os.path.splitext(os.path.basename(report))[0]} - TOVR"
+        return f"{os.path.splitext(os.path.basename(tracker))[0]} – updated"
+    return f"{os.path.splitext(os.path.basename(report))[0]} – TOVR"
 
 
 def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log = lambda _m: None,

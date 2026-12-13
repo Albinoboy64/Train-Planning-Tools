@@ -308,7 +308,7 @@ def build_day(trent: TrentData, attune: Optional[AttuneData], fleet: FleetTable,
             warnings.append(f"{plural(len(missing), 'train')} in the TRENT print "
                             f"{agree(len(missing), 'was', 'were')} not found in the XML for this day "
                             f"(e.g. {', '.join(missing[:12])}). Their calling points and seconds come from the "
-                            "TRENT print instead - check the XML is from the same plan as the TRENT print.")
+                            "TRENT print instead – check the XML is from the same plan as the TRENT print.")
     trains = _build_trains(included)
     return DayModel(day=day, diagrams=sorted(included, key=lambda d: (d.fleet, d.depot, _num(d.number))),
                     all_diagrams=all_diags, trains=trains,

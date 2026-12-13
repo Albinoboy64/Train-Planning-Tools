@@ -295,7 +295,7 @@ def test_the_tovr_sheet_is_the_same_as_its_engine_gives(tab, qtbot, tmp_path):
     tab.set_mode(choices.TOVR)
     tab.take_files([pdf, vpt])                             # (dropped while the task is shown: its own boxes)
     assert tab.tv_boxes["report"].text() == pdf and tab.tv_boxes["vpt"].text() == vpt
-    assert tab.out_name.placeholderText() == "changes - TOVR"
+    assert tab.out_name.placeholderText() == "changes \u2013 TOVR"
     tab.out_dir.set_text(qt_out)
     _run(tab, qtbot)
     run_tovr(pdf, vpt, direct_out, output_stem(""))
@@ -308,7 +308,7 @@ def test_the_tovr_sheet_is_the_same_as_its_engine_gives(tab, qtbot, tmp_path):
     os.makedirs(direct2)
     tab.take_files([tracker])
     tab.tv_merge.setChecked(True)
-    assert tab.tv_boxes["tracker"].text() == tracker and tab.out_name.placeholderText() == "tracker - updated"
+    assert tab.tv_boxes["tracker"].text() == tracker and tab.out_name.placeholderText() == "tracker \u2013 updated"
     tab.out_dir.set_text(qt2)
     _run(tab, qtbot)
     run_tovr(pdf, vpt, direct2, output_stem(""), tracker=tracker, merge=True)
@@ -327,7 +327,7 @@ def test_the_days_to_merge_are_the_same_as_its_engine_gives(tab, qtbot, tmp_path
     tab.set_mode(choices.DAYMERGE)
     tab.take_files([x, v])
     assert tab.dm_boxes["xml"].text() == x and tab.dm_boxes["vpt"].text() == v
-    assert tab.out_name.placeholderText() == "daymerge - days that could merge"
+    assert tab.out_name.placeholderText() == "daymerge \u2013 days that could merge"
     tab.out_dir.set_text(qt_out)
     _run(tab, qtbot)
     run_daymerge(x, v, direct_out, output_stem(""))

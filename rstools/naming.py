@@ -14,6 +14,14 @@ _NOISE = re.compile(r"\b(?:carriage\s+working\s+notices?|cwn|stats?\s*pack(?:\s+
 _COPY = re.compile(r"\s*[(\[]\d+[)\]]\s*$")
 MAX_LABEL = 30
 MAX_NAME = 120                      # keeps full paths well inside Windows' path length limit
+DASH = " \u2013 "                    # a dash between words in names, messages and outputs: an en dash
+_EITHER_DASH = re.compile(r" [-\u2013] ")         # either, as older versions wrote ' - ' (names, the TOVR sheet)
+
+
+def same_dash(text: str) -> str:
+    """`text` with a spaced hyphen read as the en dash written now, so words written by an older version compare
+    equal to the same words written by this one."""
+    return _EITHER_DASH.sub(DASH, text)
 
 
 def today() -> str:
@@ -39,7 +47,7 @@ def cut_words(text: str, room: int) -> str:
             words.pop()
     while len(words) > 1 and words[-1].casefold() in _JOINERS:
         words.pop()
-    return " ".join(words).rstrip(" -.,(") or text[:room]
+    return " ".join(words).rstrip(" -.,(\u2013") or text[:room]
 
 
 _JOINERS = {"vs", "v", "and", "or", "for", "to", "of", "from", "with", "-", "\u2013", "&", "+"}
@@ -53,11 +61,11 @@ def short_label(path: str, words: bool = True) -> str:
         stem = stem.rsplit(" vs ", 1)[1]
     text = _COPY.sub("", stem.replace("_", " "))
     text = _NOISE.sub(" ", _DATE.sub(" ", text))
-    text = " ".join(text.replace(" - ", " ").split()).strip(" -.")
+    text = " ".join(_EITHER_DASH.sub(" ", text).split()).strip(" -.\u2013")
     text = text or " ".join(stem.replace("_", " ").split())
     if len(text) <= MAX_LABEL:
         return text
-    return cut_words(text, MAX_LABEL) if words else text[:MAX_LABEL].rstrip(" -.")
+    return cut_words(text, MAX_LABEL) if words else text[:MAX_LABEL].rstrip(" -.\u2013")
 
 
 def vs(a: str, b: str) -> str:
@@ -131,7 +139,7 @@ _PLAIN_FIRST = {"original", "updated", "earlier", "timetable", "train", "associa
 def file_label(label: str) -> str:
     """A file box's label as words for a message: 'Original Attune XML:' -> 'original Attune XML',
     'GTR timetable:' -> 'GTR timetable' (names such as Attune, TRENT, CWN and GTR keep their capitals)."""
-    text = label.rstrip(":").replace(" - reference", "").replace("(s)", "").strip()
+    text = same_dash(label.rstrip(":")).replace(f"{DASH}reference", "").replace("(s)", "").strip()
     text = re.sub(r"\s*\([^)]*\)", "", text).strip()           # '(optional)', '(blank: ...)' and the like
     text = re.sub(r"\b(print|PDF|XML)s\b", r"\1", text)       # 'TRENT VL29 prints' -> 'TRENT VL29 print'
     first, _sep, rest = text.partition(" ")

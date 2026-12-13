@@ -37,7 +37,7 @@ def graphics(quick) -> Dict[str, str]:
         except Exception:    # noqa: BLE001 - a name the report can go without
             pass
     if "software" in said["Drawn by"] or "Basic Render" in said.get("Graphics", ""):
-        said["Drawn by"] += " - slow"
+        said["Drawn by"] += " – slow"
     screen = quick.screen()
     if screen is not None:
         size, ratio = screen.size(), screen.devicePixelRatio()

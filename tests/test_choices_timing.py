@@ -76,17 +76,14 @@ def _strings(path):
             yield node.lineno, node.value
 
 
-# file names (not text inside a file) and the TOVR sheet's own wording (the planners' own, as the guide says)
-HYPHEN_KEPT = {"choices.py": {"Section 4 check - ", "[report name] - TOVR", "[XML name] - days that could merge",
-                              "[XML name] - Associations and RSIDs"},
-               "section4.py": {"Section 4 check - "}, "daymerge.py": {" - days that could merge"},
-               "tovr.py": {" - TOVR", " - updated", "Cancelled - replaced by ", "Cancelled - replaced"},
-               "pdfmark.py": {" - highlighted"}}
+# nothing keeps a hyphen as a dash now: file names and the TOVR sheet's words took the en dash too (the owner's
+# choice after 4.37.0; tests/test_en_dash_names.py checks every module)
+HYPHEN_KEPT: dict = {}
 
 
 def test_timing_output_text_has_no_s_in_brackets_and_no_hyphen_as_a_dash():
     """Choice 14: 'train print(s)' became 'train prints', and ' - ' used as a dash in notes, labels and titles an en
-    dash. Only file names and the TOVR sheet's planners' wording keep a hyphen."""
+    dash; file names and the TOVR sheet's words since."""
     found = []
     for path in sorted(glob.glob(os.path.join(ROOT, "rstools", "timetable", "*.py"))):
         kept = HYPHEN_KEPT.get(os.path.basename(path), set())

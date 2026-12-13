@@ -90,12 +90,12 @@ def test_delays_become_stretches_along_the_rails_coloured_by_minutes(tmp_path):
     got, lost = D.stretches(found, placer)
     assert lost == 4 and len(got) == 2                                  # (Brighton both ways: one stretch)
     worst = got[-1]
-    assert worst.card[0] == ("Delays: Brighton - Preston Park", "title")
+    assert worst.card[0] == ("Delays: Brighton \u2013 Preston Park", "title")
     assert worst.card[1][0] == "15 minutes in 2 delays"
     assert worst.level > got[0].level and len(worst.way) == 3 and worst.colour == S.COLOURS[worst.level]
     assert "Worst hour: 07:00 to 08:00" in [t for t, _k in worst.card]
     peak, _lost = D.stretches(found, placer, hours=D.HOURS["evening"])
-    assert [s.card[0][0] for s in peak] == ["Delays: Preston Park - Burgess Hill"]
+    assert [s.card[0][0] for s in peak] == ["Delays: Preston Park \u2013 Burgess Hill"]
     theirs, _lost = D.stretches(found, placer, operators=["hu"])
     assert [s.card[1][0] for s in theirs] == ["5 minutes in 1 delay"]
     night, _lost = D.stretches(found, placer, hours=D.HOURS["night"])

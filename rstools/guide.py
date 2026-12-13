@@ -5,19 +5,21 @@ from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
+from rstools.naming import DASH
+
 GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ('Stock Tools', [
         ('Stock Tools', [
-            ('Task - Choose the task from the Task list at the top. Its groups (CWNs and platform workings,'
+            ('Task – Choose the task from the Task list at the top. Its groups (CWNs and platform workings,'
              ' Berthing charts, Station books) list the tasks in the order the work goes. Only what the chosen'
              ' task needs is shown below.'),
-            ('Input - Choose the files the task needs, with Browse... or by dropping them on the section. To'
+            ('Input – Choose the files the task needs, with Browse... or by dropping them on the section. To'
              ' compare, choose the Original CWN and the Updated CWN: if you drop both at once, the older file'
              ' becomes the original, and Swap the two files puts them the other way round. To add a new round,'
              ' the first file is a comparison CWN this app made earlier. To compare two folders of CWNs or'
              " workings (batch), choose the two folders. The tasks that take one file (putting each train's day"
              ' variants in order, the station working book) have their own box, described below.'),
-            ('Output - Full CWN with changes highlighted and noted (previous values struck through, change notes'
+            ('Output – Full CWN with changes highlighted and noted (previous values struck through, change notes'
              ' and cancelled trains put back, as set under Changes to include), Full CWN with new or changed'
              ' items highlighted only (the updated CWN as it is, with anything new or changed highlighted and no'
              ' original versions: no previous values, notes or cancelled trains, which are still in the change'
@@ -30,7 +32,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' cleared after a run that saved (a run that fails keeps it). Keep links between tabs keeps the'
              ' clickable headcode links. It is off by default, because the links make the file much slower to'
              ' open in Excel.'),
-            ('Changes to include - One line says what is included (All changes, or e.g. 10 of 10 shown, 2'
+            ('Changes to include – One line says what is included (All changes, or e.g. 10 of 10 shown, 2'
              ' without previous values); Edit... opens the grid of change types in place and Done folds it again.'
              ' If a run fails because every change is switched off, the grid opens by itself. For each change'
              ' type, choose whether it is shown in the CWN, whether the previous value / note is shown, and'
@@ -38,7 +40,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' or a heading to tick or clear its whole column. With the keyboard, Tab to the table, move with the'
              ' arrow keys and press Space to tick. Ignore differences only in spacing or punctuation (on by'
              ' default) and Highlight only (no previous values) are in the same card, with Back to built-in.'),
-            ('Run - Press Compare (or Compare folders / Add round), then Open: the button opens the output, and'
+            ('Run – Press Compare (or Compare folders / Add round), then Open: the button opens the output, and'
              ' its arrow has Open output, Open report, Open folder and the tick Open outputs when finished (the'
              ' same setting as in Settings > General). After a task Side by side also has (two CWNs, a new round,'
              ' next-day diagram numbers, two berthing charts, a round of changes to a berthing chart), Browse side'
@@ -65,29 +67,29 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Change types', [
             'Each change type below says when it is found, then how the CWN shows it.',
-            ('Cancelled train - The headcode no longer appears anywhere in the updated CWN. In the CWN: the train'
+            ('Cancelled train – The headcode no longer appears anywhere in the updated CWN. In the CWN: the train'
              ' is re-inserted struck through and highlighted. You can switch this off to remove it entirely.'),
-            ('New train - The headcode was not in the original CWN. In the CWN: the whole train entry is'
+            ('New train – The headcode was not in the original CWN. In the CWN: the whole train entry is'
              ' highlighted.'),
-            ('Time change - TIME, inward departure or INWARDS time changed. In the CWN: the new time is'
+            ('Time change – TIME, inward departure or INWARDS time changed. In the CWN: the new time is'
              ' highlighted, with the old time struck through above it.'),
-            ('Location change - Destination, FROM, start/call/pass (LOC) changed, or the train was added to /'
+            ('Location change – Destination, FROM, start/call/pass (LOC) changed, or the train was added to /'
              ' removed from a location tab. In the CWN: new value highlighted, old value struck through. A train'
              ' removed from a tab is re-inserted struck through.'),
-            ('Platform change - PL changed. In the CWN: new platform highlighted, old platform struck through'
+            ('Platform change – PL changed. In the CWN: new platform highlighted, old platform struck through'
              ' above.'),
-            ('Stock / unit change - Unit type changed, or a unit was added or removed. In the CWN: new value'
+            ('Stock / unit change – Unit type changed, or a unit was added or removed. In the CWN: new value'
              ' highlighted, old value struck through. Removed units are shown struck through.'),
-            ('Inbound / outbound working change - An inbound service now forms a different outbound service, or'
+            ('Inbound / outbound working change – An inbound service now forms a different outbound service, or'
              ' vice versa. In the CWN: both affected trains are highlighted, and a note is added, e.g. "Amended:'
              ' previously formed from 1W08BT" or "Amended: inbound 5C02BT previously formed 2C02BT".'),
-            ('Berthing / next-day working change - AM/PM berth changed, or a next-day working or berth line'
+            ('Berthing / next-day working change – AM/PM berth changed, or a next-day working or berth line'
              ' really changed (berth road or next time). Re-ordered lines and day-of-week-only differences are'
              ' ignored. In the CWN: new value highlighted, old value struck through.'),
-            ('Days run change - DAYS changed. In the CWN: if nothing else about the train changed, only the days'
+            ('Days run change – DAYS changed. In the CWN: if nothing else about the train changed, only the days'
              ' cell is highlighted, with no old value. Otherwise the new value is highlighted with the old value'
              ' struck through above it.'),
-            ('Notes / routing change - A note row was added or removed. In the CWN: added notes are highlighted.'
+            ('Notes / routing change – A note row was added or removed. In the CWN: added notes are highlighted.'
              ' Removed notes are shown struck through.'),
             ('Old values are written in the same cell: the previous value is struck through on the line above the'
              " new one, in the cell's own font, so it reads like the rest of the sheet. The row height is"
@@ -230,7 +232,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             '• Platforms, e.g. 10-15 for the London Bridge low level book, or 1, 2, 4A.',
             ('• Operator: TLGN (Thameslink and Great Northern), SNGX (Southern and Gatwick Express) or All GTR.'
              " It decides which of GTR's trains the book has and its page header, file name and sheet names (e.g."
-             ' GTR(SNGX) Dec26 Station Working Book - Brighton (Southern and Gatwick Express services only)).'
+             ' GTR(SNGX) Dec26 Station Working Book – Brighton (Southern and Gatwick Express services only)).'
              " Each train's operator comes from the depot of the unit diagrams that work it (SNGX: BI, SU, SL;"
              " TLGN: HE, TB). Trains worked by neither operator's diagrams are only in an All GTR book; the run's"
              " messages list any left out, and say how many trains there are the other operator's (an SNGX XML"
@@ -265,15 +267,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' the start of the next. Trains with no unit diagram stay on the day they run. It uses Calibri 13,'
              ' the blue heading row repeated on each page, row heights fitted to the text, the page header and'
              ' page/pages footer:'),
-            'Column - What it shows',
-            ('Train ID / Origin Time / Station of Origin / Arrival Time - The train or trains the units arrive on'
+            'Column – What it shows',
+            ('Train ID / Origin Time / Station of Origin / Arrival Time – The train or trains the units arrive on'
              ' (in their order in the departing train, front first), Berth when a unit starts the day in the'
              ' platform, and RP / FP when the departing train is the rear / front portion of a train that divides'
              ' here. For a train calling here, its own origin and arrival.'),
-            'Train ID (Stock) - The departing headcode and one line per unit, front first, e.g. (387/1)',
-            'Origin Time, Origin, Destination - Of the departing train',
-            'Departure Time (Platform) - e.g. 05 02 (9)',
-            ('Calling points - Every later passenger stop with its public arrival time, the destination in'
+            'Train ID (Stock) – The departing headcode and one line per unit, front first, e.g. (387/1)',
+            'Origin Time, Origin, Destination – Of the departing train',
+            'Departure Time (Platform) – e.g. 05 02 (9)',
+            ('Calling points – Every later passenger stop with its public arrival time, the destination in'
              ' capitals; Empty to ... for empty stock; The train divides at Purley / The front 5 coaches call at:'
              ' ... / The rear 5 coaches call at: ...; and Runs Monday and Friday only (etc.) where a row is not'
              ' the same on every day of the sheet.'),
@@ -550,11 +552,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ('Stats Pack', [
         ('Input files', [
             'You need two files from the same plan:',
-            'File - Where it comes from',
-            ('Attune XML - The rolling stock diagram export (diagramExchange) from Attune. LTP, STP and draft'
+            'File – Where it comes from',
+            ('Attune XML – The rolling stock diagram export (diagramExchange) from Attune. LTP, STP and draft'
              ' diagrams can all be read; where a train has an STP version for a day it is used instead of the LTP'
              ' one.'),
-            ('TRENT VL29 print - The TRENT VehicleLayout29 unit diagram print, saved as Word (.docx): TIPLOCs,'
+            ('TRENT VL29 print – The TRENT VehicleLayout29 unit diagram print, saved as Word (.docx): TIPLOCs,'
              ' full headcodes (e.g. 1F93BT), LTP/STP, platforms and the miles of each service. It covers SNGX and'
              ' TLGN diagrams. Several VL29 prints can go in one box (Browse... lets you pick several; dropping'
              " several onto the box adds them all), e.g. the LTP print with a week's STP print; a diagram in two"
@@ -567,21 +569,21 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' files it. Unit reports can be made from the TRENT print alone (leave the XML blank).'),
         ]),
         ('Using Stats Pack', [
-            ('Task - Stats packs: Create a stats pack, Create mileage for a period, Compare two plans (XML and'
+            ('Task – Stats packs: Create a stats pack, Create mileage for a period, Compare two plans (XML and'
              ' TRENT print each) or Compare two stats pack files; Reports: Create unit reports, Create a capacity'
              ' report, Compare the unit reports of two plans, Compare the capacity report of two plans; Timetable'
              ' summaries: Create a timetable summary, Compare two timetable summaries. Only what the task needs is'
              ' shown below.'),
-            ('Input - Choose the files with Browse..., or drag and drop them onto the boxes or anywhere on the'
+            ('Input – Choose the files with Browse..., or drag and drop them onto the boxes or anywhere on the'
              ' tool: each file goes to the right box by its type (.xml, .docx, .xlsx). Dropping two XMLs switches'
              ' to Compare two plans (from a unit or capacity report, to its compare task; from a timetable summary'
              ' task, to Compare two timetable summaries), with the older file as the original; TRENT prints'
              ' dropped on the box are added to it and read as one; dropping two stats packs switches to Compare'
              ' two stats pack files.'),
-            'Options - For mileage, unit and capacity reports: the period and which reports.',
-            ('Output - Save to folder (blank: the folder in Settings > General > Save outputs to, else Downloads),'
+            'Options – For mileage, unit and capacity reports: the period and which reports.',
+            ('Output – Save to folder (blank: the folder in Settings > General > Save outputs to, else Downloads),'
              ' the name (used for that run only) and the format.'),
-            ('Days, operators and fleets - Tick the diagram days (MO, TO, WO, ThO, FO, SO, Su), the operators and'
+            ('Days, operators and fleets – Tick the diagram days (MO, TO, WO, ThO, FO, SO, Su), the operators and'
              ' the fleets. Days missing from the chosen TRENT print or XML are listed straight away. SNGX is'
              ' diagrams from depots BI, SU and SL; TLGN is depots HE and TB (any other depot counts under the'
              ' operator of its stock in the fleet data, or Other). Each operator has a row of its fleets (SNGX:'
@@ -589,11 +591,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' or fleet to tick or untick it (ticked ones are filled in, and Tab, the arrow keys and Space work'
              ' them too); ticking an operator ticks its fleets. Fleets that are not in the TRENT print are greyed'
              ' out, and MAINT is unticked by default.'),
-            ("Output choices - Choose one workbook with the totals for the ticked days, then every day's tabs (MO"
+            ("Output choices – Choose one workbook with the totals for the ticked days, then every day's tabs (MO"
              ' Fleet, MO Service Miles...), one workbook with the totals only, or a separate workbook for each'
              ' day. A single ticked day always gives a single-day pack laid out like the TRACS-RS one. Leave the'
              ' name blank for Stats pack for DEC26 (comparisons: DEC26 vs MAY27).'),
-            ('Run - Press Create stats pack (or Compare plans / Compare stats packs), then Open (its arrow has'
+            ('Run – Press Create stats pack (or Compare plans / Compare stats packs), then Open (its arrow has'
              ' Open output, Open folder and Open outputs when finished). Your choices (mode, days, operators,'
              ' fleets, output type and folder) are remembered for next time. After comparing two plans, two stats'
              ' packs or two timetable summaries, or the unit or capacity reports of two plans, Browse side by side'
@@ -784,7 +786,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' the Attune XML and the TRENT print. Choose the trains in one of three ways:'),
             ('• Service group: a headcode group such as 1F, 1W or 2F (the first two characters of the headcode).'
              ' The drop-down lists every passenger service group in the chosen XML, with its main routes and'
-             ' number of trains, e.g. 1F   Eastbourne - London Victoria; London Victoria - Ore (73 trains).'),
+             ' number of trains, e.g. 1F   Eastbourne – London Victoria; London Victoria – Ore (73 trains).'),
             ('• Corridor: one of our main routes (Brighton Main Line, the London approaches via Balham and via'
              ' Forest Hill, Crystal Palace, Tulse Hill, Sutton and Mole Valley, Epsom Downs, Caterham, Tattenham'
              ' Corner, the Oxted lines to Uckfield and East Grinstead, Redhill - Tonbridge, the Arun Valley, West'
@@ -846,20 +848,20 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' the app; the drop-downs on the page follow your changes once you save them and go back to Stats'
              ' Pack. A copy of an older built-in list that you never edited is replaced by the new one (with the'
              ' TLGN routes) automatically (the old copy is kept as groups.csv.old). Each row has:'),
-            'Column - Meaning',
-            ('Type - Corridor (a Service group row with a name such as Gatwick Express adds your own service'
+            'Column – Meaning',
+            ('Type – Corridor (a Service group row with a name such as Gatwick Express adds your own service'
              ' group to the Service group drop-down)'),
-            'Name - As shown in the drop-down',
-            ('Route stations - Stations (names as in Attune, or TIPLOCs) separated by ;, in route order; other'
+            'Name – As shown in the drop-down',
+            ('Route stations – Stations (names as in Attune, or TIPLOCs) separated by ;, in route order; other'
              ' spellings of one station are joined with |, e.g. London Blackfriars|Blackfriars. A train is on the'
              ' corridor if it calls at or passes at least Minimum route stations of them'),
-            ('Must also call or pass one of - Optional: the train must also call at or pass one of these, e.g.'
+            ('Must also call or pass one of – Optional: the train must also call at or pass one of these, e.g.'
              ' the stations only on this branch, so trains on a shared trunk line are not counted'),
-            'Not via - Optional: trains calling at or passing any of these are left out',
-            ('Fleets - Optional: only trains with one of these fleets in the formation; -387/2 leaves that fleet'
+            'Not via – Optional: trains calling at or passing any of these are left out',
+            ('Fleets – Optional: only trains with one of these fleets in the formation; -387/2 leaves that fleet'
              ' out'),
-            'Headcodes (start with) - Optional: e.g. 1W; 1G; -2T leaves those headcodes out',
-            'Minimum route stations - Usually 2',
+            'Headcodes (start with) – Optional: e.g. 1W; 1G; -2T leaves those headcodes out',
+            'Minimum route stations – Usually 2',
         ]),
         ('Timetable summary', [
             ('Choose Create a timetable summary: service groups, trains per hour, diagrams and stock under Task,'
@@ -1222,7 +1224,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' Lovers Walk, Hove Yd, E Grinstead).'),
             ('• Wording: Victoria platform 13F, Hove Yd siding 5, Retimed from Pouparts Jn, UBS from Battersea'
              ' Pier Jn, Starts 4 minutes earlier, Now runs FSX, Extra stop at Berwick, Additional, Cancelled, and'
-             " Cancelled - replaced by 2S97BV / Replaces 2H97BV (the planners' own wording) where a train added"
+             " Cancelled – replaced by 2S97BV / Replaces 2H97BV (the planners' own wording) where a train added"
              ' on the same route within a quarter of an hour takes the place of one cancelled. Anything else'
              ' Attune changes is copied in plain words.'),
             ('• Day splits: Attune shows a train split into two by its days as one Amended train (its days cut'
@@ -1240,7 +1242,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' noticed and not listed train by train.'),
             ('• Add to tracker: choose an existing tracker (.xlsx) and the rows are added below the ones on each'
              " day's tab, in the tracker's own columns and formatting. Nothing on it is changed, moved or"
-             ' removed, and it is saved as a copy ([tracker name] - updated), so the tracker itself is not'
+             ' removed, and it is saved as a copy ([tracker name] – updated), so the tracker itself is not'
              ' touched. A row the tracker already has word for word is not added twice; a train it has with'
              ' another change is added and noted in the log.'),
             ('• Merge trains with the same change at a standard interval into one row: trains with the same'
@@ -1655,17 +1657,17 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' A to Z, and suggests names as you type (any part of the name: victoria finds London Victoria). The'
              ' page showing most of its platforms and roads is found in every book added and drawn, zoomed to the'
              ' place.'),
-            ('• The Page box lists the other pages that show the place, best first, e.g. Sussex 39 - HORSHAM: 10'
+            ('• The Page box lists the other pages that show the place, best first, e.g. Sussex 39 – HORSHAM: 10'
              ' of 12 here (the book is named too when more than one is kept). A page drawn twice (in two books,'
              ' twice in one book, or again with its track circuits numbered) is listed once: the copy showing'
              ' most of the place, else the clearest.'),
             ('• Units on a platform or road not on the page shown are listed beside the map with the page they'
-             ' are on (on Page 47 - CAMBRIDGE SIDINGS): click it to go there.'),
+             ' are on (on Page 47 – CAMBRIDGE SIDINGS): click it to go there.'),
             ('• One view of each place: the sides of a station the XML names apart (London Victoria, platforms'
              ' 1-8, and London Victoria (C), 9-19) are one place, so every unit at Victoria is drawn on the one'
              ' diagram. Where no single page shows every platform and road the XML uses at a place but two or'
              ' three pages do together, they are joined into one view at the top of the Page box (Sussex 25 +'
-             ' Sussex 27 - BRIGHTON). The pages are lined up by the names and codes both write, and joined only'
+             ' Sussex 27 – BRIGHTON). The pages are lined up by the names and codes both write, and joined only'
              ' where their tracks then lie exactly on each other, so nothing is drawn twice.'),
             ("• Right-click a place's name for Show the page as drawn..., Show it on the network, Details...,"
              ' Live trains here (on Realtime Trains, OpenTrainTimes or Traksy), Copy its name and Copy its TIPLOC.'),
@@ -2231,9 +2233,9 @@ BULLET = "• "
 
 
 def dash_lead(paragraph: str) -> Tuple[str, str]:
-    """('Task', ' - the rest') for a paragraph of the guide's tables (a short name, then ' - '), shown with the name in
-    bold; ('', paragraph) for any other."""
-    head, sep, _rest = paragraph.partition(" - ")
+    """('Task', ' – the rest') for a paragraph of the guide's tables (a short name, then an en dash), shown with
+    the name in bold; ('', paragraph) for any other."""
+    head, sep, _rest = paragraph.partition(DASH)
     if not sep or paragraph.startswith(BULLET) or len(head) > 30 or ". " in head or not head[:1].isupper():
         return "", paragraph
     return head, paragraph[len(head):]

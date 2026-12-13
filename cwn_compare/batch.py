@@ -33,7 +33,7 @@ def check_folders(original: str, updated: str) -> None:
 # 'BTN_CWN_v1.2' or '..._14-12-2026' would otherwise keep their version or date and never pair. Digits joined by
 # an underscore ('V1_2', '14_12_2026') are read as one number ('1.2', '14.12.2026').
 _DIGIT_JOIN = re.compile(r"(?<=\d)_(?=\d)")
-_SEPARATORS = re.compile(r"[_\-]+")
+_SEPARATORS = re.compile(r"[_\-\u2013]+")
 _NOISE = re.compile(
     r"\b(?:version|ver|v)\s*\.?\s*\d+(?:\.\d+)*[a-z]?\b"                  # v2, v1.2, V1_2, Version 3
     r"|\b(?:proof|draft|issue|iss|rev|p|d)\s*\.?\s*\d+(?:\.\d+)*[a-z]?\b"  # Proof 2, Issue 2a, rev2, P2, D12
@@ -137,7 +137,7 @@ def _distinct_names(pairs: List[Tuple[str, str]], folder: str, report_format: st
     from .engine import _safe
     from .options import default_name
     from rstools.docexport import ext_for
-    tails = (".xlsx", " - Change Report" + ext_for(report_format))
+    tails = (".xlsx", " – Change Report" + ext_for(report_format))
     out: List[str] = []
     for o, u in pairs:
         out.append(unique_stem(folder, _safe(default_name(o, u)), tails, taken=out))
@@ -237,7 +237,7 @@ def _remove_outputs(jobs: List[Options], tries: int = 20) -> None:
     import time
     from rstools.docexport import ext_for
     paths = [os.path.join(job.output_dir, job.output_name + tail) for job in jobs
-             for tail in (".xlsx", " - Change Report" + ext_for(job.report_format))]
+             for tail in (".xlsx", " – Change Report" + ext_for(job.report_format))]
     for _ in range(tries):
         left = []
         for path in paths:

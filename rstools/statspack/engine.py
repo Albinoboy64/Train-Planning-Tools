@@ -138,7 +138,7 @@ def load_plan(inputs: PlanInputs, log: Callable[[str], None] = lambda m: None,
     if heads:
         found = sum(1 for h in heads if h in attune.trains)
         if found / len(heads) < 0.8:
-            warnings.append(f"Only {found} of {len(heads)} headcodes in the TRENT print are in the XML - the XML "
+            warnings.append(f"Only {found} of {len(heads)} headcodes in the TRENT print are in the XML – the XML "
                             "and the TRENT print may not be from the same plan.")
     return LoadedPlan(trent, attune, warnings)
 
@@ -305,7 +305,7 @@ def compare_plans(old: LoadedPlan, new: LoadedPlan, opts: PackOptions, version: 
     old_pd, w_old = build_pack(old, opts, version)
     progress(0.4, "Building the updated plan...")
     new_pd, w_new = build_pack(new, opts, version)
-    warnings = [f"Original plan - {w}" for w in w_old] + [f"Updated plan - {w}" for w in w_new]
+    warnings = [f"Original plan – {w}" for w in w_old] + [f"Updated plan – {w}" for w in w_new]
     if not new_pd:
         raise StatsPackError("No diagrams in the updated plan match the selected days, operators and fleets.")
     folder = output_folder(opts.output_dir)
@@ -553,7 +553,7 @@ def seats_list(plan: LoadedPlan, opts: PackOptions, group, week: bool, window, d
         if win is not None and not win.station:
             raise StatsPackError("Choose the station for the time window.")
         if win is not None and win.start == win.end:
-            raise StatsPackError("The two times of the window are the same - nothing can be in it.")
+            raise StatsPackError("The two times of the window are the same – nothing can be in it.")
         models = []
         xml_days = plan.attune.days()
         for i, d in enumerate(opts.days):
@@ -627,7 +627,7 @@ def seats_report(plan: LoadedPlan, opts: PackOptions, kind: str, group_name: str
         stem = opts.output_name.strip() or seats_name(plan.trent, _stem_name(group), opts.days, span)
         def amount(n: float) -> str:                      # ('290 seats', but 'standing room for 290')
             return f"{what} for {n:,.0f}" if what == "standing room" else f"{n:,.0f} {what}"
-        summary = (f"{plural(len(found), 'train')}, {amount(seats)} - {where}"
+        summary = (f"{plural(len(found), 'train')}, {amount(seats)} – {where}"
                    + (f" (average {amount(seats / len(opts.days))} a day)" if week and len(opts.days) > 1 else "")
                    + ".")
     if book is not None:
@@ -648,7 +648,7 @@ def period_name(trent: TrentData, period) -> str:
     """'DEC26 Mileage 13-12-2026 to 15-05-2027' (or '... January 2027')."""
     tt = timetable(trent)
     label = period.label.split(" (")[0]
-    if " - " in label:
+    if DASH in label:
         label = f"{period.start:%d-%m-%Y} to {period.end:%d-%m-%Y}"
     return naming.clip(" ".join(x for x in (tt, "Mileage", label) if x))
 
@@ -695,12 +695,12 @@ def summary_trains(routes, opts: PackOptions):
 
 
 def summary_name(xml: str) -> str:
-    return f"Timetable summary - {_safe(os.path.splitext(os.path.basename(xml))[0])}"
+    return f"Timetable summary – {_safe(os.path.splitext(os.path.basename(xml))[0])}"
 
 
 def summaries_name(old_xml: str, new_xml: str) -> str:
     a, b = (_safe(os.path.splitext(os.path.basename(p))[0]) for p in (old_xml, new_xml))
-    return f"Timetable summary - {a} vs {b}"
+    return f"Timetable summary – {a} vs {b}"
 
 
 def timetable_summary(files: dict, opts: PackOptions, compare: bool,

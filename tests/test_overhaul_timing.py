@@ -101,7 +101,7 @@ def test_optional_boxes_say_so_in_the_label_and_the_output_card_is_the_shared_on
     labels = {lab.text() for lab in tab.findChildren(widgets.FormLabel) if lab.isVisibleTo(tab)}
     assert {"GTR VPT (optional):", "Other operators (optional):", "Output name (optional):"} <= labels
     assert all(lab.endswith(":") and not lab.endswith("::") for lab in labels)
-    assert tab.out.name.placeholderText() == "Section 4 check - [XML name]"
+    assert tab.out.name.placeholderText() == "Section 4 check \u2013 [XML name]"
     tab.set_mode(choices.ASSOC)
     assert not tab.fmt.isVisibleTo(tab)                                   # (a tracker: Excel only)
 
@@ -180,9 +180,9 @@ def test_finish_titles_are_the_settled_ones(tab):
     tab.set_mode("timetables")
     assert tab._title() == "Check the GTR timetable against Network Rail finished"
     tab.set_mode(choices.TOVR)
-    tab._finished([os.path.join("C:\\", "x", "changes - TOVR.xlsx")], "42 rows.", choices.warnings_note(2))
+    tab._finished([os.path.join("C:\\", "x", "changes \u2013 TOVR.xlsx")], "42 rows.", choices.warnings_note(2))
     said = _said(tab)
-    assert said.startswith("TOVR sheet created 42 rows.") and "Saved: changes - TOVR.xlsx" in said
+    assert said.startswith("TOVR sheet created 42 rows.") and "Saved: changes \u2013 TOVR.xlsx" in said
     assert "2 warnings: see the log." in said
     assert [b.text() for b in tab.action_bar.result.buttons] == ["Open", "Open folder"]
     assert tab.open_button.entries()[0][:2] == ("Open output", True) and "Run the task first" not in \

@@ -1081,7 +1081,7 @@ def run_check(xml: str, pdfs: Sequence[str], out_dir: str, name: str = "", fmt: 
         result.warnings.insert(0, stale)
     progress(0.85, "Saving...")
     from .engine import _out, _save
-    path = _out(out_dir, name or naming.clip(f"Section 4 check - {os.path.splitext(os.path.basename(xml))[0]}"),
+    path = _out(out_dir, name or naming.clip(f"Section 4 check – {os.path.splitext(os.path.basename(xml))[0]}"),
                 fmt)
     _save(build_workbook(result, statement, xml), path)
     return path, result, statement, plan.start

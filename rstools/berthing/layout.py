@@ -26,6 +26,8 @@ _COUNT_ROW = re.compile(r"^\*.*\*$")
 _MARKER = re.compile(r"^(start|finish)\s*\d*$", re.I)
 COUNTS_HEAD = "Unit counts"             # the heading of a siding location's counts in a chart made by the app
 SECTION_HEAD = "Location"               # the banner row above each siding location (sheets with several)
+COVER_DATES = re.compile(r"\s*\d{1,2}/\d{1,2}/\d{2,4}\s*[-\u2013]\s*\d{1,2}/\d{1,2}/\d{2,4}\s*")
+#   a cover's date range, '13/12/26 – 15/05/27' (an en dash; charts made before it, and the planners' own, a hyphen)
 COUNTS_END = "Cars"                     # ... and its last row
 SECTION_LINE = "1F4E79"                 # the line under the last berth of a siding location (app-made charts)
 _DEPOT_TITLE = re.compile(r"^\s*\d{1,2}\s+\d{3}(?:/\d)?\s*$")
@@ -143,7 +145,7 @@ def read_chart(path: str, locations: Optional[Locations] = None) -> Layout:
         check_office_file(long_path(path))
         wb = openpyxl.load_workbook(long_path(path))
     except PermissionError:
-        raise BerthingError(f"'{name}' could not be opened - it may be open in Excel. Close it and try again.")
+        raise BerthingError(f"'{name}' could not be opened – it may be open in Excel. Close it and try again.")
     except Exception as exc:
         from rstools.errorlog import detail
         raise BerthingError(f"'{name}' could not be read as an Excel workbook{detail(exc)}.")

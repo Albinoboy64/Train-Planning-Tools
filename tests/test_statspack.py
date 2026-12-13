@@ -585,10 +585,10 @@ def test_seats_headcode_groups_directions_and_station_to_station(monkeypatch):
         assert trips("Haywards Heath", "London Victoria", Window("", 6 * 3600, 6 * 3600 + 600)) == []
         paths, _w, summary = seats_report(plan, opts(d, [0]), "Station to station", "", True,
                                           ("", "05:00", "06:00"), journey=("Haywards Heath", "London Victoria"))
-        assert summary.startswith("1 train, 388 total capacity - Haywards Heath to London Victoria, 05:00-06:00 "
+        assert summary.startswith("1 train, 388 total capacity \u2013 Haywards Heath to London Victoria, 05:00-06:00 "
                                   "departing")
         paths, _w, summary = seats_report(plan, opts(d, [0]), "Service group", "1B   anything", True)
-        assert summary.startswith("1 train, 1,004 total capacity - Service group: 1B")
+        assert summary.startswith("1 train, 1,004 total capacity \u2013 Service group: 1B")
 
 
 def test_fuel_check_48_hours():

@@ -35,7 +35,7 @@ def test_each_output_is_named_by_one_function():
     assert default_name("make", ["ltp.xml"], "TLGN", "Issue 2", "May 2027") == "TLGN Berthing Chart May 2027 Issue 2"
     assert default_name("make", ["ltp.xml", "stp.xml"], timetable="May 2027") == "Berthing Chart May 2027 STP"
     assert default_name("blank", [], issue="Draft") == "Blank Berthing Chart Draft"
-    assert default_name("round", [r"C:\x\Chart A.xlsx"], issue="R2") == "Chart A - R2"
+    assert default_name("round", [r"C:\x\Chart A.xlsx"], issue="R2") == "Chart A \u2013 R2"
     assert default_name("compare", ["a.xlsx", "b.xlsx"]) == compare_name("a.xlsx", "b.xlsx")
     assert workings_berthing.default_stem(r"C:\w\BTN PW.xlsx") == "BTN PW (berthing added)"
     assert other_trains.default_stem("") == "[CWN name] (other operators added)"

@@ -44,7 +44,7 @@ def recent_choices(paths: Iterable[str], full: bool, exists: Callable[[str], boo
         if full:
             label = p
         elif names[base.casefold()] > 1:
-            label = f"{base}  -  {ntpath.basename(ntpath.dirname(p)) or ntpath.dirname(p)}"
+            label = f"{base}  –  {ntpath.basename(ntpath.dirname(p)) or ntpath.dirname(p)}"
         else:
             label = base
         missing = not exists(p)

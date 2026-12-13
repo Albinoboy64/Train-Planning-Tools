@@ -83,7 +83,7 @@ def _not_near_midnight(margin: int = 20) -> None:
 def test_a_place_is_found_on_its_best_page_and_its_trains_drawn(page, qtbot, world):
     _shown(page, qtbot, world)
     labels = [page.page_box.itemText(i) for i in range(page.page_box.count())]
-    assert any(t.startswith("Test 25 - BRIGHTON: ") and t.endswith("here (map)") for t in labels)
+    assert any(t.startswith("Test 25 \u2013 BRIGHTON: ") and t.endswith("here (map)") for t in labels)
     assert any(t.endswith("(second)") for t in labels)
     assert page.window_.opts.trackmap_place == "Brighton"
     page.set_time(3 * 3600)

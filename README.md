@@ -361,6 +361,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.1** - En dashes in output file names and the TOVR sheet
+* **Output file names** now use an en dash like the text inside them: *Section 4 check – ...*, *... – TOVR*, *... – updated*, *... – Change Report*, *[operator] [timetable] Station Working Book – [station]*, *Timetable summary – ...*, *... – highlighted* and the rest. The TOVR sheet says *Cancelled – replaced by ...*.
+* **The last hyphens used as dashes** in messages, Side by side's groups and the user guide are en dashes too (*Cannot open ... – it may be open in Excel*). Window title bars keep Windows' own hyphen.
+* **Older files still work**: a TOVR tracker, berthing chart or batch folder written by an earlier version is read as before, so a row already on the tracker is not added twice and old change reports are still left out of a batch.
+
 **4.37.0** - The owner's choices after the overhaul: Side by side, one output folder, shared other operators' files and tidier menus
 * **Live View is now *Side by side***, which says what it does: two sets of files compared item by item. Tool pages' buttons say *Browse side by side*, its run buttons use each tool's own words (*Check timetable*, *Compare plans*), and the *Train route* tick shows only where the items are trains. Two new tasks: *Check running against the plan* (each train's booked and actual times, minutes late and delay reasons, from HSP) and *Create next-day diagram numbers from an Attune XML*. *Live trains* on the track map keeps its name.
 * **One output folder**: Settings > General has *Save outputs to* (Downloads when blank). Each tool's *Save to folder* is now an override, and when left blank its hint shows the default folder's name. The track map's reports and exports, Side by side's export and the error log save there too. A folder chosen on Stock Tools before moves across as the default.
@@ -440,11 +445,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.35.55** - A narrower Live data page
 * **Settings > Live data**: the signalling tables line counted every area by name on one line, which made the page far too wide once many tables were added. It now names up to four areas and counts any more (e.g. *26,357 bits for 75 areas*), with every area listed in its tooltip. The message after adding tables is one sentence for them all.
-
-**4.35.54** - Merging day variants in two parts, weekdays only, and coupled units lined up
-* **Merging day variants** (*Put each train's day variants in order*): the merge option is now in two parts. The timings side (individual trains) is the train itself: its times, platforms, route and notes. The diagramming side (unit diagrams) is its units, diagram numbers, berths and inward working, with the three *Also when...* options. A note asks you to check the timings side first, since a variant whose timings differ never merges. The run log lists the variants kept apart under each side, timings first, and the closing message counts each.
-* **Weekdays only**: a Saturday or Sunday variant is never merged into the week, and nor is a berth line for a Saturday or Sunday working. The option now reads *Merge weekday variants that are the same apart from their days*.
-* **Berthing charts**: the later units of a coupled arrival now sit right under the first unit, though arrivals are aligned to the right: the cell keeps blank room on the right as wide as the first unit's time.
 
 ## Command line (optional)
 

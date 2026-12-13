@@ -523,7 +523,7 @@ def timetables(cmp, passenger_only: bool = False, header: bool = True, timing: b
             notes = [f"{i.location} {i.role}: {i.summary} ({B} {i.nr_time}, {O} {i.gtr_time or '-'})"
                      for i in m.issues]
             if g is not None:
-                notes.insert(0, f"Matched to {O} {g.raw_id or g.headcode} ({g.days}) - {m.status}, "
+                notes.insert(0, f"Matched to {O} {g.raw_id or g.headcode} ({g.days}) – {m.status}, "
                                 f"confidence {m.confidence:.1f}%")
             else:
                 notes.append(f"No {O} train in {res.section} matches this {B} train (times, headcode, calling "
@@ -763,11 +763,11 @@ def stats_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log,
         names = list(new_t.get(key, {})) + [n for n in old_t.get(key, {}) if n not in new_t.get(key, {})]
         for name in names:
             if name != "Glossary":
-                _table_items(f"{label} - {name}", old_t.get(key, {}).get(name), new_t.get(key, {}).get(name), items,
+                _table_items(f"{label} – {name}", old_t.get(key, {}).get(name), new_t.get(key, {}).get(name), items,
                              (pack or {}).get("flag_miles"))
     return LiveResult(f"{os.path.basename(trent_a)} vs {os.path.basename(trent_b)}",
                       ["Column", "Original", "Updated"], items, list(old.warnings) + list(new.warnings)
-                      + [f"Original plan - {w}" for w in w_old] + [f"Updated plan - {w}" for w in w_new])
+                      + [f"Original plan – {w}" for w in w_old] + [f"Updated plan – {w}" for w in w_new])
 
 
 # --------------------------------------------------------------------------- Section 4 and TPR documents
@@ -789,7 +789,7 @@ def documents(cmp) -> LiveResult:
             rows.append(LiveRow(["Pages", it.where, ""], "muted"))
         diff = [n for n, o, u in it.changes]
         status = {ADDED: "Added", REMOVED: "Removed", SAME: "No change"}.get(state, ", ".join(diff) + " changed")
-        items.append(LiveItem(it.key, shown(f"{it.book} - {it.group}" if it.book else it.group), shown(it.label),
+        items.append(LiveItem(it.key, shown(f"{it.book} – {it.group}" if it.book else it.group), shown(it.label),
                               state, status, rows,
                               [f"{n}: {shown(o) or '-'} -> {shown(u) or '-'}" for n, o, u in it.changes], len(items)))
     return LiveResult(f"{cmp.kind}: original vs updated", ["Field", "Original", "Updated"], items,
@@ -847,7 +847,7 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
         p = c.possession
         return [LiveRow(["Section", f"{p.number} {p.section}", ""], SAME),
                 LiveRow(["Line of route", p.route, ""], "muted"),
-                LiveRow(["Period / night", f"{c.period.name} - {p.night}", ""], SAME),
+                LiveRow(["Period / night", f"{c.period.name} – {p.night}", ""], SAME),
                 LiveRow(["Possession", c.window.text, f"Runs {DAY_SHORT[c.day]}"], ISSUE if c.all_lines else CHANGED),
                 LiveRow([p.ends[0], "", c.at_a], SAME), LiveRow([p.ends[-1], "", c.at_b], SAME),
                 LiveRow(["Blocked", p.blocked or "-", c.direction or "-"], SAME),
@@ -868,7 +868,7 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
                 status += " (check remark)"
             items.append(LiveItem(f"{group}|{p.number}|{p.night}|{c.period.name}|{c.operator}|{c.train}|{c.day}", group,
                                   f"{c.train}{' [' + c.operator + ']' if c.operator else ''} "
-                                  f"{DAY_SHORT[c.day]} - {p.number}", state, status, rows_of(c),
+                                  f"{DAY_SHORT[c.day]} – {p.number}", state, status, rows_of(c),
                                   [x for x in (c.remark,) if x], len(items),
                                   where=tuple(dict.fromkeys(t for t in (*c.tips_a[:1], *c.tips_b[:1]) if t))))
     for train, why in res.skipped:
@@ -912,18 +912,18 @@ def associations(base: str, xml: str, vpt: str, log: Log) -> LiveResult:
         return (f"{e.a.portion[:4]} / {e.a.through[:4]} at {e.loc}" if e is not None
                 else f"{b.portion} / {b.through} at {b.loc}")
     for c in changes:
-        items.append(LiveItem(f"Change|{c.kind}|{c.tab}|{label(c.entry, c.base)}|{c.text}", f"Changes - {c.tab}",
+        items.append(LiveItem(f"Change|{c.kind}|{c.tab}|{label(c.entry, c.base)}|{c.text}", f"Changes – {c.tab}",
                               label(c.entry, c.base), states[c.kind], c.kind + (f": {c.text}" if c.text else ""),
                               rows_of(c.entry, c.base), [c.text] if c.text else [], len(items),
                               where=(c.entry.a.tiploc,) if c.entry is not None else (c.base.loc,)))
     for i in rsid:
         name = i.text.split(":", 1)[0] if i.entry is not None else i.text
-        items.append(LiveItem(f"RSID|{i.tab}|{i.kind}|{i.text}", f"RSID issues - {i.tab}", name, ISSUE,
+        items.append(LiveItem(f"RSID|{i.tab}|{i.kind}|{i.text}", f"RSID issues – {i.tab}", name, ISSUE,
                               f"{i.kind}: {i.text.split(': ', 1)[-1]}", rows_of(i.entry) if i.entry else
                               [LiveRow(["Issue", i.text, ""], SAME)], [i.text], len(items),
                               where=(i.entry.a.tiploc,) if i.entry is not None else ()))
     for e, need in dwells:
-        items.append(LiveItem(f"Dwell|{e.tab}|{label(e, None)}", f"Short dwells - {e.tab}", label(e, None), ISSUE,
+        items.append(LiveItem(f"Dwell|{e.tab}|{label(e, None)}", f"Short dwells – {e.tab}", label(e, None), ISSUE,
                               f"{e.a.portion[:4]} needs a {need / 60:g} min dwell (TPS gives 1)", rows_of(e),
                               [], len(items), where=(e.a.tiploc,)))
     for n, line in enumerate(got.cross_check + trk.issues):
@@ -989,7 +989,7 @@ def _berth_result(old, new, title: str, columns: List[str], none: str) -> LiveRe
         status = f"{plural(len(cs), 'cell')}: " + ", ".join(f"{counts[k]} {k.lower()}" for k in (B_CHANGED, B_ADDED,
                                                                                               B_REMOVED) if counts[k])
         place = cs[0].section                                   # the location, on a sheet that has several
-        items.append(LiveItem(f"{sheet}|{berth}", f"{sheet} - {place}" if place else sheet, berth, state,
+        items.append(LiveItem(f"{sheet}|{berth}", f"{sheet} – {place}" if place else sheet, berth, state,
                               status, [r for _o, _k, r in sorted(rows, key=lambda t: (t[0], t[1]))],
                               [f"{c.column}: {c.kind.lower()} ({c.old or '-'} -> {c.new or '-'})" for c in cs],
                               len(items)))
@@ -1011,7 +1011,7 @@ def unit_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, log: Log,
     new_reps, w_new = unit_report_list(new, opts, which, True)
     return LiveResult(f"Unit reports: {os.path.basename(trent_a)} vs {os.path.basename(trent_b)}",
                       ["Figure", "Original", "Updated"], _report_items(old_reps, new_reps),
-                      [f"Original plan - {w}" for w in w_old] + [f"Updated plan - {w}" for w in w_new])
+                      [f"Original plan – {w}" for w in w_old] + [f"Updated plan – {w}" for w in w_new])
 
 
 def capacity_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, seats: dict, log: Log,
@@ -1045,7 +1045,7 @@ def capacity_plans(xml_a: str, trent_a: str, xml_b: str, trent_b: str, seats: di
         raise LiveError(str(exc))
     return LiveResult(f"Capacity ({grp.label}): {os.path.basename(trent_a)} vs {os.path.basename(trent_b)}",
                       ["Figure", "Original", "Updated"], _report_items(old_reps, new_reps),
-                      [f"Original plan - {w}" for w in w_old] + [f"Updated plan - {w}" for w in w_new])
+                      [f"Original plan – {w}" for w in w_old] + [f"Updated plan – {w}" for w in w_new])
 
 
 def _report_items(old_reps, new_reps, nkeys_of: Optional[Callable[[str], int]] = None) -> List[LiveItem]:

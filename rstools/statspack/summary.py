@@ -183,7 +183,7 @@ def summarise(routes: Sequence, day: int, descriptions: Dict[str, str],
             if cars:
                 g.formations[cars] += 1
         if not g.description:
-            ends = Counter(" - ".join(sorted((_plain(r.points[0].name), _plain(r.points[-1].name)))) for r in rs)
+            ends = Counter(DASH.join(sorted((_plain(r.points[0].name), _plain(r.points[-1].name)))) for r in rs)
             g.description = "; ".join(e for e, _n in ends.most_common(2))
         g.routes = _routes(rs)
         out.append(g)

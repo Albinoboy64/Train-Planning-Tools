@@ -63,7 +63,7 @@ def output_paths(opts: Options):
     if opts.days and not opts.output_name.strip():
         name += f" ({day_label(opts.days)})"
     from rstools.fsutil import unique_stem
-    tails = (".xlsx", " - Change Report" + ext_for(opts.report_format))
+    tails = (".xlsx", " – Change Report" + ext_for(opts.report_format))
     stem = unique_stem(folder, _safe(name), tails)    # short enough for Excel to open; never overwrites
     return os.path.join(folder, stem + tails[0]), os.path.join(folder, stem + tails[1])
 
@@ -205,10 +205,10 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
             lg(f"Previous comparison contains {plural(len(rounds), 'round')} and "
                f"{plural(len(prev_changes), 'change')}")
             if opts.colour.upper()[-6:] in {r["colour"].upper()[-6:] for r in rounds}:
-                lg("Warning: the highlight colour chosen is already used by a previous round - "
+                lg("Warning: the highlight colour chosen is already used by a previous round – "
                    "new changes will not be distinguishable. Consider choosing another colour.")
         else:
-            lg("The original file is a comparison output - using the clean CWN data stored inside it.")
+            lg("The original file is a comparison output – using the clean CWN data stored inside it.")
     else:
         # read a large original in a second process while the updated CWN loads here (not when this run
         # is itself one of a batch running in helper processes - each already has its own core); a small one is
@@ -338,7 +338,7 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
         stored["full_baseline"] = model_to_dict(full_new)     # compares from all of them
     write_meta(wb_new, stored)
     if acwn and not summary:
-        lg("No changes to show - the ACWN contains only the cover/non-train tabs.")
+        lg("No changes to show – the ACWN contains only the cover/non-train tabs.")
     if not any(ws.sheet_state == "visible" for ws in wb_new.worksheets):
         wb_new.create_sheet("No Changes", 0)["A1"] = "No changes were found between the two CWNs."
     first_visible = next(i for i, ws in enumerate(wb_new.worksheets) if ws.sheet_state == "visible")

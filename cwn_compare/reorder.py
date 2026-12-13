@@ -601,7 +601,7 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
         log("Warning: " + w)
     if not trains:
         log("Every train's day variants are already in order" + (" and none can be merged" if merge else "")
-            + " - no copy was saved.")
+            + " – no copy was saved.")
         progress(1.0, "Nothing to change")
         return {"path": "", "trains": 0, "merged": 0, "tabs": 0, "warnings": warnings,
                 "apart": timings + diagramming, "apart_timings": timings, "apart_diagrams": diagramming,

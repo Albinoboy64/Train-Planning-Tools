@@ -289,11 +289,11 @@ def default_output_name(f: Fields) -> str:
     if mode == "station":
         v = {k: f.book.get(k, "").strip() for k in BOOK_KEYS}
         if ";" in v["list"] or (v["list"] and v["station"]):
-            return "[operator] [timetable] Station Working Book - [each station]"
+            return "[operator] [timetable] Station Working Book – [each station]"
         from rstools.book_operators import BOOK_OPERATORS
         operator = BOOK_OPERATORS[f.book_group][0]
         return (f"{operator + ' ' if operator else ''}{v['timetable'] + ' ' if v['timetable'] else ''}"
-                f"Station Working Book - {v['station'] or v['list'] or '[station]'}")
+                f"Station Working Book – {v['station'] or v['list'] or '[station]'}")
     if mode in BERTH_MODES:
         from rstools.berthing.names import default_name as berth_name
         from rstools.fsutil import split_paths

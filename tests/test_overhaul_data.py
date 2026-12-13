@@ -100,7 +100,7 @@ def test_the_pdfs_are_highlighted_in_a_helper_process_within_the_pdf_limits(tmp_
     said: list = []
     made = pdfmark.highlight_pdfs(_comparison(src), str(out_dir), said.append)
     assert called == [pdfmark._annotate]
-    assert [os.path.basename(p) for p in made] == ["s4 - highlighted.pdf"]
+    assert [os.path.basename(p) for p in made] == ["s4 \u2013 highlighted.pdf"]
     notes = [str(a.get_object()["/Contents"]) for pg in pypdf.PdfReader(made[0]).pages for a in pg.get("/Annots", [])]
     assert notes == ["Changed – 100.1 MID WEEK. Windows: 0140 -> 0110"]
     # a PDF with more pages than the limit is refused in the helper, and nothing is saved
@@ -121,11 +121,14 @@ def test_an_updates_files_are_flushed_to_the_disk_before_they_are_put_in_place(t
     from rstools import install
     z = tmp_path / "rel.zip"
     z.write_bytes(test_install.app_zip())
+    import threading
     synced = []
     real = os.fsync
+    me = threading.get_ident()
 
-    def fsync(fd):
-        synced.append(os.fstat(fd).st_size)
+    def fsync(fd):                     # (only this thread's: os.fsync is the whole process's, and a helper thread
+        if threading.get_ident() == me:    # another test left running may save a file meanwhile)
+            synced.append(os.fstat(fd).st_size)
         return real(fd)
     monkeypatch.setattr(install.os, "fsync", fsync)
     dest = install.unpack(str(z), str(tmp_path / install.STAGING))

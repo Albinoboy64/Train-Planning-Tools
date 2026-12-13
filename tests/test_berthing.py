@@ -643,7 +643,7 @@ def test_cover_title_is_the_timetable_and_the_built_in_issue_is_not_used(data):
     is not copied onto a new chart; the issue chosen goes under the title; a later round keeps it or changes it."""
     plain = engine.generate([str(data / "plan.xml")], "", str(data), "plain")
     title, issue, dates = _cover(plain.chart)[1:4]
-    assert title == "December 2026 Berthing Chart" and not issue and dates == "13/12/26 - 15/05/27"
+    assert title == "December 2026 Berthing Chart" and not issue and dates == "13/12/26 \u2013 15/05/27"
     final = engine.generate([str(data / "plan.xml")], "", str(data), "final", "Final")
     assert _cover(final.chart)[1:3] == ["December 2026 Berthing Chart", "Final"]
     kept = engine.add_round(final.chart, [str(data / "plan.xml")], [str(data / "plan.xml")], "92D050", str(data),
@@ -651,7 +651,8 @@ def test_cover_title_is_the_timetable_and_the_built_in_issue_is_not_used(data):
     assert _cover(kept.chart)[2] == "Final"
     typed = engine.add_round(plain.chart, [str(data / "plan.xml")], [str(data / "plan.xml")], "92D050", str(data),
                              "typed", "Timetable change 2")
-    assert _cover(typed.chart)[1:4] == ["December 2026 Berthing Chart", "Timetable change 2", "13/12/26 - 15/05/27"]
+    assert _cover(typed.chart)[1:4] == ["December 2026 Berthing Chart", "Timetable change 2",
+                                        "13/12/26 \u2013 15/05/27"]
     trains, diagrams = base_plan()
     (data / "may.xml").write_text(xml(trains, diagrams, start="2027-05-16", end="2027-12-11"))
     may = engine.generate([str(data / "may.xml")], str(data / "chart.xlsx"), str(data), "may", "Proof 1")
@@ -767,16 +768,17 @@ def test_blank_sngx_chart_keeps_the_layout_and_notes_with_no_units(data):
     assert not any(re.search(r"\b\d{3}/\d\b|\(\d{3}|\bBerth\b", t) for t in texts)     # no units, no 'Berth'
     cover = [t for t in _cover(r.chart) if t]
     assert cover[1:3] == ["May 2027 Berthing Chart", "Proof 1"]
-    assert "Proof 2" not in cover and not any(re.fullmatch(r"\d\d/\d\d/\d\d - \d\d/\d\d/\d\d", t) for t in cover)
+    assert "Proof 2" not in cover
+    assert not any(re.fullmatch(r"\d\d/\d\d/\d\d [-\u2013] \d\d/\d\d/\d\d", t) for t in cover)
     every = [c.value for row in wb["Cover"].iter_rows() for c in row if isinstance(c.value, str)]
     assert any("Units/diagrams shown in brackets" in t for t in every)                 # the notes are kept
-    assert not any(re.fullmatch(r"\d\d/\d\d/\d\d - \d\d/\d\d/\d\d", t) for t in every)
+    assert not any(re.fullmatch(r"\d\d/\d\d/\d\d [-\u2013] \d\d/\d\d/\d\d", t) for t in every)
     assert any("Nowhere at all" in w for w in r.warnings)
     ws = wb["Bognor"]
     caps = [c.value for row in ws.iter_rows() for c in row if str(c.value or "").isdigit()]
     assert caps                                                                        # capacities are kept
     dated = engine.blank("SNGX", out_dir=str(data), name="dated", start="2027-05-16", end="2027-12-11")
-    assert "16/05/27 - 11/12/27" in [c.value for row in openpyxl.load_workbook(dated.chart)["Cover"].iter_rows()
+    assert "16/05/27 \u2013 11/12/27" in [c.value for row in openpyxl.load_workbook(dated.chart)["Cover"].iter_rows()
                                      for c in row]
 
 
@@ -920,7 +922,7 @@ def test_a_left_over_change_report_never_stops_the_chart_being_saved(data):
     os.remove(first.chart)                                   # only the report is left in the folder
     second = engine.compare_charts(str(data / "old.xlsx"), str(data / "new.xlsx"), "FFC000", str(data), name="Cmp")
     assert os.path.exists(second.chart) and os.path.exists(second.report) and second.report != first.report
-    assert os.path.splitext(second.chart)[0] + " - Change Report.xlsx" == second.report
+    assert os.path.splitext(second.chart)[0] + " \u2013 Change Report.xlsx" == second.report
 
 
 def test_control_characters_in_a_chart_never_stop_it_being_saved(data):

@@ -61,11 +61,11 @@ def test_mileage_for_one_rail_period_and_the_whole_timetable_by_period():
         assert pm.rail_periods(plan.trent) == ["2026-27 P10", "2026-27 P11", "2026-27 P12", "2026-27 P13",
                                                "2027-28 P01", "2027-28 P02"]
         out, _w, summary = period_mileage(plan, opts(d, [0]), "rail_period", "test", rail="2026-27 P10")
-        assert summary.startswith("2026-27 P10 (13/12/2026 - 09/01/2027): 28 days, 520.00 unit miles")
+        assert summary.startswith("2026-27 P10 (13/12/2026 \u2013 09/01/2027): 28 days, 520.00 unit miles")
         assert os.path.basename(out[0]).startswith("DEC26 Mileage 2026-27 P10")
         assert "Mileage by Rail Period" not in openpyxl.load_workbook(out[0]).sheetnames
         _o, _w, summary = period_mileage(plan, opts(d, [0]), "rail_period", "test", rail="P2 2027-28")
-        assert summary.startswith("2027-28 P02 (02/05/2027 - 15/05/2027): 14 days")     # cut to the timetable
+        assert summary.startswith("2027-28 P02 (02/05/2027 \u2013 15/05/2027): 14 days")     # cut to the timetable
         for rail, msg in (("2027-28 P05", "outside the timetable"), ("P5", "not a period"), ("", "Choose or type")):
             with pytest.raises(StatsPackError, match=msg):
                 period_mileage(plan, opts(d, [0]), "rail_period", "test", rail=rail)

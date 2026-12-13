@@ -36,7 +36,7 @@ class PeriodError(ValueError):
 class Period:
     start: _dt.date
     end: _dt.date
-    label: str                          # 'December 2026 timetable', 'January 2027', '01/02/2027 - 28/02/2027'
+    label: str                          # 'December 2026 timetable', 'January 2027', '01/02/2027 – 28/02/2027'
     kind: str = ""                      # the KINDS key it was chosen as
 
     @property
@@ -122,7 +122,7 @@ def resolve(trent: TrentData, kind: str, month: str = "", start: str = "", end: 
         if a is None or b is None:
             raise PeriodError("The TRENT print gives no diagram dates, so the timetable's period is not known. "
                               "Choose the dates instead.")
-        return Period(a, b, f"{a:%d/%m/%Y} - {b:%d/%m/%Y} (whole timetable)", kind)
+        return Period(a, b, f"{a:%d/%m/%Y} – {b:%d/%m/%Y} (whole timetable)", kind)
     if kind == "rail_period":
         try:
             year, number = raildate.parse_period(rail)
@@ -131,22 +131,22 @@ def resolve(trent: TrentData, kind: str, month: str = "", start: str = "", end: 
                               "2026-27 P09.")
         first, last = raildate.span(year, number)
         name = raildate.period_label(year, number)
-        whole = f" ({first:%d/%m/%Y} - {last:%d/%m/%Y})"
+        whole = f" ({first:%d/%m/%Y} – {last:%d/%m/%Y})"
         if a is not None and b is not None:
             if last < a or first > b:
-                raise PeriodError(f"{name}{whole} is outside the timetable ({a:%d/%m/%Y} - {b:%d/%m/%Y}).")
+                raise PeriodError(f"{name}{whole} is outside the timetable ({a:%d/%m/%Y} – {b:%d/%m/%Y}).")
             first, last = max(first, a), min(last, b)
-        return Period(first, last, f"{name} ({first:%d/%m/%Y} - {last:%d/%m/%Y})", kind)
+        return Period(first, last, f"{name} ({first:%d/%m/%Y} – {last:%d/%m/%Y})", kind)
     if kind == "month":
         y, m = parse_month(month)
         first, last = _dt.date(y, m, 1), _dt.date(y, m, calendar.monthrange(y, m)[1])
         if a is not None and b is not None:
             if last < a or first > b:
                 raise PeriodError(f"{calendar.month_name[m]} {y} is outside the timetable "
-                                  f"({a:%d/%m/%Y} - {b:%d/%m/%Y}).")
+                                  f"({a:%d/%m/%Y} – {b:%d/%m/%Y}).")
             first, last = max(first, a), min(last, b)
         return Period(first, last, kind=kind, label=f"{calendar.month_name[m]} {y}"
-                      + (f" ({first:%d/%m/%Y} - {last:%d/%m/%Y})" if (first.day != 1 or last.month != m
+                      + (f" ({first:%d/%m/%Y} – {last:%d/%m/%Y})" if (first.day != 1 or last.month != m
                                                                     or last.day != calendar.monthrange(y, m)[1])
                          else ""))
     if kind == "custom":
@@ -156,8 +156,8 @@ def resolve(trent: TrentData, kind: str, month: str = "", start: str = "", end: 
         if (e - s).days + 1 > MAX_DAYS:
             raise PeriodError(f"Choose a period of at most {MAX_DAYS} days.")
         if a is not None and b is not None and (e < a or s > b):     # (the same words as for a month)
-            raise PeriodError(f"{s:%d/%m/%Y} - {e:%d/%m/%Y} is outside the timetable ({a:%d/%m/%Y} - {b:%d/%m/%Y}).")
-        return Period(s, e, f"{s:%d/%m/%Y} - {e:%d/%m/%Y}", kind)
+            raise PeriodError(f"{s:%d/%m/%Y} – {e:%d/%m/%Y} is outside the timetable ({a:%d/%m/%Y} – {b:%d/%m/%Y}).")
+        return Period(s, e, f"{s:%d/%m/%Y} – {e:%d/%m/%Y}", kind)
     raise PeriodError(f"'{kind}' is not a period: use " + ", ".join(KINDS) + ".")
 
 

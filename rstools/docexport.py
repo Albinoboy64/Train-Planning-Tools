@@ -388,7 +388,7 @@ def sections_from_workbook(wb) -> List[Section]:
                 continue
             filled = [v for v in values if v not in (None, "")]
             if len(filled) == 1 and values[0] not in (None, "") and not block:
-                heading = f"{ws.title} - {values[0]}" if values[0] != ws.title else ws.title
+                heading = f"{ws.title} – {values[0]}" if values[0] != ws.title else ws.title
                 continue
             fills = {}
             for ci, c in enumerate(row[:len(values)]):

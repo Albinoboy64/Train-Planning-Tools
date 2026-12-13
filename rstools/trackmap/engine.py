@@ -318,9 +318,9 @@ class PageChoice:
 
     @property
     def name(self) -> str:
-        """'Sussex 39 - HORSHAM' ('Sussex 25 + Sussex 27 - BRIGHTON' for pages joined)."""
+        """'Sussex 39 – HORSHAM' ('Sussex 25 + Sussex 27 – BRIGHTON' for pages joined)."""
         p = self.page
-        return (p.title or f"Page {p.index + 1}") + (f" - {self.head}" if self.head else "")
+        return (p.title or f"Page {p.index + 1}") + (f" – {self.head}" if self.head else "")
 
     @property
     def book(self) -> str:
@@ -677,7 +677,7 @@ def save_coverage(rows: Sequence[Cover], folder: str = "", day: int = 0) -> str:
     from rstools.fsutil import clean_cell, output_folder, save_output, unique_stem
     from rstools.xlsave import save_workbook
     out = output_folder(folder)
-    path = os.path.join(out, unique_stem(out, f"Track map coverage - {DAY_NAMES[day]}") + ".xlsx")
+    path = os.path.join(out, unique_stem(out, f"Track map coverage – {DAY_NAMES[day]}") + ".xlsx")
     wb = Workbook()
     ws = wb.active
     ws.title = "Coverage"

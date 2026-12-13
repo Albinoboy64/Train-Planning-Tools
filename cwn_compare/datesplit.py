@@ -389,5 +389,5 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
 
 
 def default_stem(path: str) -> str:
-    return f"{os.path.splitext(os.path.basename(path or '[CWN]'))[0]} - date splits"
+    return f"{os.path.splitext(os.path.basename(path or '[CWN]'))[0]} – date splits"
 

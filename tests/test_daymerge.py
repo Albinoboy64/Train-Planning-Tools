@@ -136,7 +136,7 @@ def test_days_are_written_as_planners_write_them():
 def test_the_workbook_and_its_summary(tmp_path):
     import openpyxl
     res = dm.run(write_xml(tmp_path / "Plan.xml"), "", str(tmp_path))
-    assert res.path == str(tmp_path / "Plan - days that could merge.xlsx")
+    assert res.path == str(tmp_path / "Plan \u2013 days that could merge.xlsx")
     assert res.summary.startswith("Could be merged across days: 1 train (3 versions) and 2 diagrams (5 versions), "
                                   "which would leave 5 fewer in Attune.")
     wb = openpyxl.load_workbook(res.path)
@@ -146,7 +146,7 @@ def test_the_workbook_and_its_summary(tmp_path):
     assert [c.value for c in wb["Diagrams"][2]][:5] == ["XX1", "377/4", "L", "TO, WO, ThO", "TWThO"]
     assert wb["Diagrams"]["I2"].value == "1A01XX" and wb["Diagrams"]["J2"].value == "XX2 06+00WThFO"
     again = dm.run(write_xml(tmp_path / "Plan.xml"), "", str(tmp_path))
-    assert again.path.endswith("Plan - days that could merge (2).xlsx")       # (never over an earlier one)
+    assert again.path.endswith("Plan \u2013 days that could merge (2).xlsx")       # (never over an earlier one)
 
 
 def test_bad_inputs_are_refused(tmp_path):
@@ -180,6 +180,6 @@ def test_the_task_in_the_rules(tmp_path):
     assert choices.check_daymerge({"xml": x, "vpt": ""}) == ""
     assert "could not be found" in choices.check_daymerge({"xml": x, "vpt": str(tmp_path / "gone.vpt")})
     state = {**choices.defaults(), "mode": choices.DAYMERGE, "dm_xml": x}
-    assert choices.name_hint(choices.DAYMERGE, "", "", "", "", state) == "Plan - days that could merge"
+    assert choices.name_hint(choices.DAYMERGE, "", "", "", "", state) == "Plan \u2013 days that could merge"
     assert choices.layout(choices.DAYMERGE, "timetables").section == "daymerge"
     assert x in choices.files_in_state(state)

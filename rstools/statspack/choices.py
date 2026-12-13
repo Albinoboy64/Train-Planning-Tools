@@ -25,7 +25,7 @@ NAME_EXAMPLES = {"create": "Stats pack for [timetable]", "mileage": "[timetable]
                  "units": "Unit report for [timetable]", "seats": "Capacity [service group or journey] [timetable]",
                  "units_compare": "Unit report [first plan] vs [second plan]",
                  "seats_compare": "Capacity [service group or journey] [timetable] compared",
-                 "summary": "Timetable summary - [XML]", "summaries": "Timetable summary - [first XML] vs [second XML]"}
+                 "summary": "Timetable summary – [XML]", "summaries": "Timetable summary – [first XML] vs [second XML]"}
 EXT = {"xml": (".xml",), "trent": (".docx",), "pack": (".xlsx", ".xlsm"),    # (a pack saved with macros too)
        "loadings": (".xlsx", ".xlsm"), "consists": (".log.gz", ".log", ".gz")}
 EXTRAS = ("loadings", "consists")        # the optional files of the capacity report (PTAC: the unit reports too)

@@ -104,7 +104,7 @@ def workbook_problem(path: str, exc: BaseException) -> str:
     import os
     name = os.path.basename(path)
     if isinstance(exc, PermissionError):
-        return f"'{name}' could not be opened - it may be open in Excel. Close it there and try again."
+        return f"'{name}' could not be opened – it may be open in Excel. Close it there and try again."
     if path.lower().endswith(".xls"):
         return (f"'{name}' is an older Excel 97-2003 (.xls) file, which this task cannot read. Open it in Excel, "
                 "save it as an Excel Workbook (.xlsx) and choose that file.")

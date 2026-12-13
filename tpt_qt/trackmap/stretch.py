@@ -119,7 +119,7 @@ class StretchSeats(QDialog):
         folder = output_folder(self.folder())
         try:
             os.makedirs(folder, exist_ok=True)
-            stem = unique_stem(folder, f"Seats {a} - {b}", (ext,))
+            stem = unique_stem(folder, f"Seats {a} – {b}", (ext,))
             path = os.path.join(folder, stem + ext)
             seats.write(path, a, b, start, end, self.rows, clock)
         except OSError as exc:

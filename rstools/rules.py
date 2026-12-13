@@ -138,7 +138,7 @@ def new_timetable_reminder(start: str) -> Optional[str]:
     for b in BUILT_IN:
         until = parse_date(b["to"])
         stale = until is not None and day > until
-        lines.append(f"  - {b['name']} (built in){' - out of date for this timetable' if stale else ''}")
+        lines.append(f"  - {b['name']} (built in){' – out of date for this timetable' if stale else ''}")
     lines += ["", f"The latest rules can be downloaded from Network Rail:\n{RULES_URL}"]
     return "\n".join(lines)
 
@@ -446,13 +446,13 @@ def built_in_lines(today: Optional[date] = None) -> List[str]:
     for b in BUILT_IN:
         until = parse_date(b["to"])
         stale = until is not None and today > until
-        out.append(f"{b['name']} - {b['use']}. {b['covers']}; {show_date(b['from'])} to {show_date(b['to'])}."
+        out.append(f"{b['name']} – {b['use']}. {b['covers']}; {show_date(b['from'])} to {show_date(b['to'])}."
                    + (" Out of date: a newer app version will carry the new rules." if stale else ""))
     s4 = next((s for s in list_sets() if s.get("built_in")), None)
     if s4 is not None:
         until = parse_date(s4.get("to", ""))
         stale = until is not None and today > until
-        out.append(f"{BUILT_IN_S4.replace(' (built in)', '')} Section 4 (Standard Possession Opportunities) - the "
+        out.append(f"{BUILT_IN_S4.replace(' (built in)', '')} Section 4 (Standard Possession Opportunities) – the "
                    f"Section 4 check. {s4.get('possessions', 0):,} possession rows from {len(s4.get('files', []))} "
                    f"route PDFs; {show_date(s4.get('from', ''))} to {show_date(s4.get('to', ''))}."
                    + (" Out of date: add the new Section 4 PDFs below." if stale else ""))
@@ -460,7 +460,7 @@ def built_in_lines(today: Optional[date] = None) -> List[str]:
     from rstools.naming import plain_file_name
     lay = default_info()
     if lay is not None:
-        out.append(f"Berthing chart layout - used for a new berthing chart when no chart is chosen to take the layout "
+        out.append(f"Berthing chart layout – used for a new berthing chart when no chart is chosen to take the layout "
                    f"from: {lay['sheets']} sheets, from {plain_file_name(lay['source'])}.")
     return out
 

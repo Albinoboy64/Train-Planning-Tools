@@ -43,7 +43,7 @@ def test_a_train_is_read_with_every_timing_point_its_junctions_lines_and_units(t
     r = R.routes_for(xml, "1A23", 0)
     assert len(r) == 1                                   # the Saturday version left out on a Monday
     r = r[0]
-    assert r.label() == "1A23 06:00 Brighton - London Victoria (Mon-Fri)"
+    assert r.label() == "1A23 06:00 Brighton \u2013 London Victoria (Mon-Fri)"
     assert r.units == ["BI19", "BI20"] and r.fleets == ["377/4"]
     assert [p.name for p in r.points] == ["Brighton", "Preston Park", "Windmill Bridge Jn", "London Victoria"]
     jn = r.points[2]
@@ -106,7 +106,7 @@ def test_every_timing_point_is_kept_when_the_xml_leaves_things_out():
     assert pts[3].arr == 86400 + 1800 and pts[-1].arr == 86400 + 2700        # past midnight, never backwards
     assert pts[4].gap and not pts[3].gap and pts[3].junction                 # Clapham to Battersea: no leg
     assert pts[-1].plat == "=7"                          # kept as read (made text where a file is written)
-    assert any("estimated" in n for n in notes) and any("Clapham Junction - BATRSPK" in n for n in notes)
+    assert any("estimated" in n for n in notes) and any("Clapham Junction \u2013 BATRSPK" in n for n in notes)
     times = [p.time for p in pts]
     assert times == sorted(times)
 

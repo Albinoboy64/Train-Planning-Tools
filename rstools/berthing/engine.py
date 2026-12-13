@@ -13,7 +13,7 @@ from rstools.fsutil import output_folder, unique_stem
 from . import auto, writer
 from .chart import STP_FILL, Units, place
 from .compare import carry_colours, colour_name, diff, highlight, write_report
-from .layout import GridSheet, Layout, read_chart
+from .layout import COVER_DATES, GridSheet, Layout, read_chart
 from .mapping import load as load_locations
 from .names import default_name  # noqa: F401  (named here too, as before)
 from .stays import build
@@ -54,7 +54,7 @@ def _check_paths(paths: Sequence[str], what: str):
             raise BerthingError(f"This file could not be found:\n{p}")
 
 
-WITH_REPORT = (".xlsx", " - Change Report.xlsx")       # a chart and its change report: both names must be free
+WITH_REPORT = (".xlsx", " – Change Report.xlsx")       # a chart and its change report: both names must be free
 
 
 def _out(folder: str, name: str, default: str, tails=(".xlsx",)) -> str:
@@ -578,8 +578,7 @@ def blank(operator: str = "SNGX", layout_path: str = "", xml_paths: Sequence[str
     dated = bool(start and end)
 
     def cover(text: str) -> str:
-        import re
-        if not dated and re.fullmatch(r"\s*\d{1,2}/\d{1,2}/\d{2,4}\s*-\s*\d{1,2}/\d{1,2}/\d{2,4}\s*", text):
+        if not dated and COVER_DATES.fullmatch(text):
             return ""                       # the built-in chart's own dates are not this chart's
         return rewrite(text)
     progress(0.6, "Writing the chart...")
@@ -640,7 +639,7 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
     carry_colours(chart, after, skip=[STP_FILL, FLAG_FILL], over=[FLAG_FILL])
     _location_notes(after, xmls, show_notes, log, operator)
     path = _out(out_dir, name, default_name("round", [chart_path], issue=issue), WITH_REPORT)
-    report = os.path.splitext(path)[0] + " - Change Report.xlsx"
+    report = os.path.splitext(path)[0] + " – Change Report.xlsx"
     shade = colour_name(colour) or f"#{colour.upper()[-6:]}"
     first = _ltp(xmls)
     after.cover = auto.set_cover(after.cover, auto.timetable_name(first.start), issue, clear_issue=False)
@@ -679,7 +678,7 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
     changes, marked = diff(old, new)
     highlight(new, marked, colour.upper())
     path = _out(out_dir, name, default_name("compare", [old_path, new_path]), WITH_REPORT)
-    report = os.path.splitext(path)[0] + " - Change Report.xlsx"
+    report = os.path.splitext(path)[0] + " – Change Report.xlsx"
     shade = colour_name(colour) or f"#{colour.upper()[-6:]}"
     progress(0.75, "Writing the chart...")
     _save(lambda: writer.write(new, path, lambda t: _updates_line(t, shade), (), [], counts,

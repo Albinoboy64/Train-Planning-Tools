@@ -491,7 +491,7 @@ def install_after_close(staging: str):
 def _cmd_path(path: str) -> str:
     """A path for a .cmd script: '%' doubled so cmd does not expand it as a variable."""
     if '"' in path or "\n" in path or "\r" in path:
-        raise UpdateError("The app's folder name cannot be used by the updater - download the new version "
+        raise UpdateError("The app's folder name cannot be used by the updater – download the new version "
                           "from the release page instead.")
     return path.replace("%", "%%")
 
@@ -549,7 +549,7 @@ def _install_with_script(staging: str, root: str, pid: int = 0, waits: int = 120
             fh.write("\r\n".join(lines) + "\r\n")
     except (UnicodeError, LookupError) as exc:              # a folder name the console's code page cannot write
         os.remove(script)
-        raise UpdateError("The app's folder name cannot be used by the updater - download the new version "
+        raise UpdateError("The app's folder name cannot be used by the updater – download the new version "
                           f"from the release page instead. ({exc})")
     # a hidden console of its own (CREATE_NO_WINDOW), not none (DETACHED_PROCESS): without a console, tasklist never
     # finished and the script waited for ever, so the update was never put in place

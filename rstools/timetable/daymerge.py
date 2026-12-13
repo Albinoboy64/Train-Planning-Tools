@@ -428,7 +428,7 @@ def write(found: Found, path: str, names: Dict[str, str]) -> None:
 
 def default_stem(xml: str, vpt: str = "") -> str:
     base = os.path.splitext(os.path.basename(xml or vpt))[0]
-    return f"{base} - days that could merge"
+    return f"{base} – days that could merge"
 
 
 def read(xml: str = "", vpt: str = "") -> Found:

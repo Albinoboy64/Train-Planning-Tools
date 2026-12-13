@@ -566,7 +566,7 @@ def test_the_page_showing_most_of_a_place_is_chosen_and_named(world):
     xml = str(world / "plan.xml")
     picks = best_pages("All track maps", "Brighton", xml, day_to_show(xml, 0))
     assert picks and picks[0].found and picks[0].named
-    assert picks[0].name == "Test 25 - BRIGHTON" and len(picks[0].found) <= picks[0].total
+    assert picks[0].name == "Test 25 \u2013 BRIGHTON" and len(picks[0].found) <= picks[0].total
     assert all(p.found for p in picks)                            # pages showing none of it are left out
 
 

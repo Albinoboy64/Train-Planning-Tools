@@ -206,22 +206,22 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
         return rn.default_stem(frm or "[from]", to or "[to]", d1, d2)
     if mode == S4:
         xml = s4_xml.strip()
-        return f"Section 4 check - {os.path.splitext(os.path.basename(xml))[0] if xml else '[XML name]'}"
+        return f"Section 4 check – {os.path.splitext(os.path.basename(xml))[0] if xml else '[XML name]'}"
     if mode == TOVR:
         from .tovr import default_stem as tovr_stem
         report = (running or {}).get("tv_report", "").strip().strip('"')
         tracker = (running or {}).get("tv_tracker", "").strip().strip('"')
         if tracker:
             return tovr_stem(report, tracker)
-        return tovr_stem(report) if report else "[report name] - TOVR"
+        return tovr_stem(report) if report else "[report name] – TOVR"
     if mode == DAYMERGE:
         from .daymerge import default_stem as dm_stem
         xml = (running or {}).get("dm_xml", "").strip().strip('"')
         vpt = (running or {}).get("dm_vpt", "").strip().strip('"')
-        return dm_stem(xml, vpt) if xml or vpt else "[XML name] - days that could merge"
+        return dm_stem(xml, vpt) if xml or vpt else "[XML name] – days that could merge"
     if mode == ASSOC:
         from rstools.associations.names import default_stem
-        return default_stem(as_xml.strip()) if as_xml.strip() else "[XML name] - Associations and RSIDs"
+        return default_stem(as_xml.strip()) if as_xml.strip() else "[XML name] – Associations and RSIDs"
     if mode == "timetables":
         return "[NR timetable] Consolidated Timetable Comparison"
     if mode in ("print_tt", "list_tt"):

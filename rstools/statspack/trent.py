@@ -126,7 +126,7 @@ def _paragraph_lines(path: str) -> List[str]:
     try:
         root = safexml.fromstring(data, str(path))
     except ET.ParseError as exc:
-        raise TrentFormatError(f"'{path}' could not be read - the Word file looks damaged ({exc}).")
+        raise TrentFormatError(f"'{path}' could not be read – the Word file looks damaged ({exc}).")
     lines = []
     for p in root.iter(W + "p"):
         parts = []
@@ -259,7 +259,7 @@ def parse_vehicle_layout(path: str) -> TrentData:
     if mismatched:
         warnings.append(f"{plural(len(mismatched), 'diagram')} in the TRENT print "
                         f"{agree(len(mismatched), 'has', 'have')} service miles that do not add up to "
-                        f"the printed mileage total (e.g. {', '.join(mismatched[:8])}) - part of the print may not "
+                        f"the printed mileage total (e.g. {', '.join(mismatched[:8])}) – part of the print may not "
                         "have been read, or TRENT's own total counts miles no printed move carries. Check the file "
                         "is a complete TRENT unit diagram print.")
     return TrentData(path, [d for d in diagrams if d.days], warnings, "VL29")

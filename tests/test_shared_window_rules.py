@@ -128,9 +128,9 @@ def test_every_task_has_a_layout_and_a_run_button():
 
 def test_the_output_name_hint_is_each_engines_own_default():
     f = stock_state.Fields(mode="station", book={"station": "Alpha", "timetable": "May 2027"}, book_group="TLGN")
-    assert stock_state.default_output_name(f).endswith("May 2027 Station Working Book - Alpha")
+    assert stock_state.default_output_name(f).endswith("May 2027 Station Working Book \u2013 Alpha")
     f.book["list"] = "Alpha; Beta"
-    assert stock_state.default_output_name(f) == "[operator] [timetable] Station Working Book - [each station]"
+    assert stock_state.default_output_name(f) == "[operator] [timetable] Station Working Book \u2013 [each station]"
     assert stock_state.default_output_name(stock_state.Fields(mode="batch")).startswith("[today's date]")
     blank = stock_state.Fields(mode="berth_blank", berth_timetable="May 2027", berth_operator="SNGX")
     assert "May 2027" in stock_state.default_output_name(blank)
@@ -401,7 +401,7 @@ def test_the_timing_tools_boxes_each_task_shows():
     assert assoc.section == "assoc" and not assoc.formats and assoc.run_text == "Check associations"
     assert not choices.layout("print_tt", "x").swap and choices.layout("s4docs", "x").highlight
     assert choices.fits("timetables", 0, "a.xlsx") and not choices.fits("timetables", 0, "a.pdf")
-    assert choices.name_hint(choices.S4, "", "", "C:/x/plan.xml", "") == "Section 4 check - plan"
+    assert choices.name_hint(choices.S4, "", "", "C:/x/plan.xml", "") == "Section 4 check \u2013 plan"
     assert choices.name_hint("timetables", "", "", "", "") == "[NR timetable] Consolidated Timetable Comparison"
 
 

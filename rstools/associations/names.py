@@ -6,4 +6,4 @@ import os
 
 def default_stem(xml: str) -> str:
     stem = os.path.splitext(os.path.basename(xml))[0] if xml else "timetable"
-    return f"{stem} - Associations and RSIDs"
+    return f"{stem} – Associations and RSIDs"

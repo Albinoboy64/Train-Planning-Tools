@@ -90,10 +90,10 @@ class Route:
         return days_text(self.days)
 
     def label(self) -> str:
-        """'1A23 06:12 Brighton - London Victoria (Mon-Fri)'."""
+        """'1A23 06:12 Brighton – London Victoria (Mon-Fri)'."""
         if not self.points:
             return self.headcode
-        return (f"{self.headcode} {clock(self.start)} {self.points[0].name} - {self.points[-1].name}"
+        return (f"{self.headcode} {clock(self.start)} {self.points[0].name} – {self.points[-1].name}"
                 f" ({self.days_text()})")
 
     def junctions(self) -> List[Point]:
@@ -299,7 +299,7 @@ def points_of(legs: Sequence[Dict[str, str]], name=lambda loc: loc) -> Tuple[Lis
             last["line"] = _leg_line(leg)
         else:
             if last is not None:
-                gaps.append(f"{name(last['loc'])} - {name(origin)}")
+                gaps.append(f"{name(last['loc'])} – {name(origin)}")
             rows.append({"loc": origin, "arr": None, "dep": dep, "plat": leg.get("depPlat") or "",
                          "kind": leg.get("depStopType", ""), "line": _leg_line(leg), "path": "",
                          "gap": last is not None})

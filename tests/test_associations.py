@@ -342,7 +342,7 @@ def test_live_view_shows_the_same_check(tmp_path):
     base, x, v = files(tmp_path, WORLD_ROWS[2:])
     res = compute("associations", {"a": [base], "xa": [x], "xb": [v]})
     assert [(i.group, i.state, i.label) for i in res.items] == [
-        ("Changes - SX", ADDED, "1B01 / 1A01 at JUN"), ("Short dwells - SX", ISSUE, "1B02 / 1A02 at JUN")]
+        ("Changes \u2013 SX", ADDED, "1B01 / 1A01 at JUN"), ("Short dwells \u2013 SX", ISSUE, "1B02 / 1A02 at JUN")]
 
 
 def _column(path, sheet, col):

@@ -176,7 +176,11 @@ them in new text; the README's version history has the detail.
   keeps its name. Settings' *Accounts and keys* page was *Live data*. Log lines start *Warning:*, *Error:* or *Note:*.
 - Counts in words with the right plural (`naming.plural`: *1 train*, *2 trains*, never *train(s)*); a run summary
   leaves out counts of 0 (`naming.nonzero`).
-- Output name hints show the parts in square brackets: *[operator] [timetable] Station Working Book - [station]*.
+- Output name hints show the parts in square brackets: *[operator] [timetable] Station Working Book – [station]*.
+- A dash between words is an en dash ( – ), in names, messages, labels and outputs alike; a hyphen stays only in
+  window title bars (Windows' own convention), ranges such as *07:00-10:00*, minus signs and text copied from
+  inputs. Code that recognises a name or words this app wrote reads an older version's ' - ' as well
+  (`naming.same_dash`); `tests/test_en_dash_names.py` guards it.
 - Messages say what happened, then what to do next, in plain words: no "successfully", no exclamation marks, no
   blame, no internal names (setting keys, exception types). A file named in a sentence reads as words
   (`naming.plain_file_name`).

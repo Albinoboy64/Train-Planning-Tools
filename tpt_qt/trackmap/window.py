@@ -5095,7 +5095,7 @@ class MapPage(QWidget):
         line = painter.fontMetrics().height()
         title = QRectF(0, 0, target.width(), line * 1.5)
         painter.drawText(title, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                         self.title_text().replace(" - ", ", "))
+                         self.title_text().replace(" – ", ", "))
         room = target.size()
         room.setHeight(max(1, int(target.height() - title.height())))
         size = image.size().scaled(room, Qt.AspectRatioMode.KeepAspectRatio)
@@ -5111,11 +5111,11 @@ class MapPage(QWidget):
         from rstools.trackmap.engine import clock
         when = clock(self.t).replace(":", "") if for_file else clock(self.t)
         if self.network_shown():
-            return f"Network - {DAY_NAMES[self.day.currentIndex()][:3]} {when}"
+            return f"Network – {DAY_NAMES[self.day.currentIndex()][:3]} {when}"
         v = self.view
         if v is None:
             return "Track map"
-        return f"Track map - {v.place} - {DAY_NAMES[v.day][:3]} {'night' if v.night else when}"
+        return f"Track map – {v.place} – {DAY_NAMES[v.day][:3]} {'night' if v.night else when}"
 
     def export(self) -> Optional[str]:
         """The map as shown, saved as a PNG picture or a PDF page in the output folder (never over a file there)."""

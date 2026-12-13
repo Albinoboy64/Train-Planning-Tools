@@ -107,7 +107,7 @@ def highlight_pdfs(cmp: DocComparison, out_dir: str, log: Callable[[str], None] 
                 log(f"No highlights needed in the {label} PDF {os.path.basename(src)}.")
                 continue
             base = os.path.splitext(os.path.basename(src))[0]
-            stem = unique_stem(out_dir, f"{base} - highlighted", (".pdf",))
+            stem = unique_stem(out_dir, f"{base} – highlighted", (".pdf",))
             dest = os.path.join(out_dir, stem + ".pdf")
             try:
                 with atomic_new_path(dest) as tmp:            # (the PDF parsed in a helper process)

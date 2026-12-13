@@ -185,7 +185,7 @@ def platform_units(sm: SheetModel) -> Tuple[Dict[Tuple[str, str, str, str, int],
             other = _other_operator(u.raw.get("unit", ""), u.raw.get("cars", ""))
             if not plat or nxt is None or not (u.cars or other):
                 problems.append(f"{sm.title.strip()}: a berthed unit ({b.raw.get('dest', '')}) has no platform, "
-                                "cars or next working and is left out - check it")
+                                "cars or next working and is left out – check it")
                 continue
             out[(plat, _cls(u.raw.get("unit", "")), (u.raw.get("op") or b.raw.get("op") or "").upper(),
                  nxt[0], nxt[1])] += _cars(u.raw.get("cars", ""))
@@ -209,7 +209,7 @@ def berth_departures(sm: SheetModel, problems: Optional[List[str]] = None
         if not plat:
             if problems is not None:
                 problems.append(f"{sm.title.strip()}: {(b.raw.get('id') or b.base_id).upper()} leaves a berth "
-                                "with no platform number and is left out - check it")
+                                "with no platform number and is left out – check it")
             continue
         by: Dict[Tuple[str, str], int] = defaultdict(int)
         for i in berthed:
@@ -385,7 +385,7 @@ def _siding_units(tabs: Dict[int, SheetModel], lay: Layout, roads, log: Log) -> 
                 flow.append(run)
             if run != 0:
                 log(f"CHECK: {siding.location}: {key[0]} cars arriving and leaving over the week differ by {run}; "
-                    "the siding lines may be wrong - check them")
+                    "the siding lines may be wrong – check them")
             for d, r in zip(order, flow):
                 end_stock[d][key] = r - low
         for d in order:
@@ -444,7 +444,7 @@ def _assign_roads(d: int, siding: Siding, groups: List[Unit], roads, lay: Layout
         if road is None:
             road = min(i, len(siding.roads) - 1)
             log(f"CHECK: {DAY_NAMES[d]} {siding.location}: {u.cars} {u.cls} for {_tt(u.time)} {DAY_CODES[u.day]} "
-                f"is put on {siding.roads[road][0]} - check the road"
+                f"is put on {siding.roads[road][0]} – check the road"
                 + ("" if roads is None else " (the XML does not give it)"))
         by_road[road].append(u)
     return [(label, _join(lay, by_road.get(i, []))) for i, (label, _code) in enumerate(siding.roads)]

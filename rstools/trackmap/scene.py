@@ -1151,7 +1151,7 @@ def scene(stands: Sequence[Stand], roads: Dict[Tuple[str, str], Road], t: int, c
         if over:
             n_all = sum(cars.get(s.fleet) or 4 for s in group)
             room = f"{road.metres:.0f} m platform" if road.metres else f"{road.cars}-car road"
-            out.warnings.append(f"{road.name}: {n_all} cars ({total:.0f} m) - longer than the {room}"
+            out.warnings.append(f"{road.name}: {n_all} cars ({total:.0f} m) – longer than the {room}"
                                 + (f" ({road.length_from})" if road.length_from else ""))
     out.counts = [(name, where, n) for (name, where), n in sorted(depot_units.items())]
     return out

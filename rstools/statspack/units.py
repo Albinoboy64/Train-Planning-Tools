@@ -326,12 +326,12 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
     if unresolved:
         warnings.append(f"{plural(len(unresolved), 'next-day working')} in the XML "
                         f"{agree(len(unresolved), 'forms', 'form')} a diagram another unit already "
-                        f"forms (e.g. {', '.join(unresolved[:6])}) - the unit from the nearer day was followed; "
+                        f"forms (e.g. {', '.join(unresolved[:6])}) – the unit from the nearer day was followed; "
                         "check the plan.")
     if missing:
         warnings.append(f"{plural(len(missing), 'next-day working')} in the XML "
                         f"{agree(len(missing), 'points', 'point')} to a diagram that is not in the TRENT "
-                        f"print (e.g. {', '.join(missing[:6])}) - those units are not followed further.")
+                        f"print (e.g. {', '.join(missing[:6])}) – those units are not followed further.")
     # days (or diagrams) without an XML link: match where the unit stabled to where a diagram starts. The next-day
     # number is missing there, so a link is only made where one diagram could be formed; when several could be
     # formed the unit is not followed further and is listed for checking.
@@ -411,7 +411,7 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
         warnings.append(f"{plural(len(ambiguous), 'unit')} {agree(len(ambiguous), 'has', 'have')} no next-day "
                         "number and could form more than one diagram, or "
                         f"the same one as another unit (e.g. {eg}): "
-                        f"{agree(len(ambiguous), 'it is', 'they are')} not followed further - see the "
+                        f"{agree(len(ambiguous), 'it is', 'they are')} not followed further – see the "
                         "Next-Day Checks tab.")
     lacking = [DAY_NAMES[d] for d in days[:-1] if d not in covered]
     if lacking and not (attune is not None and attune.path):

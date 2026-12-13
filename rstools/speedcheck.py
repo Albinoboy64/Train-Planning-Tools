@@ -122,7 +122,7 @@ def machine_power() -> str:
 def report(app: str, version: str, made: str, where: str, graphics: Dict[str, str],
            phases: Sequence[Phase]) -> str:
     """The check's report as plain text."""
-    lines = [f"{app} {version} - map speed check", f"Made {made}, on {where}.", ""]
+    lines = [f"{app} {version} – map speed check", f"Made {made}, on {where}.", ""]
     lines += ["What this PC is"] + [f"  {k}: {v}" for k, v in {**machine(), **graphics}.items()] + [""]
     lines.append("How the map kept up")
     for p in phases:

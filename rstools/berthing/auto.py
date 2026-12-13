@@ -13,7 +13,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from .layout import CoverRow, GridSheet, Layout, Block, tidy_name
+from .layout import COVER_DATES, CoverRow, GridSheet, Layout, Block, tidy_name
 from .mapping import Berth, Locations, norm
 from .stays import Berthing
 
@@ -26,7 +26,6 @@ _SIDING_WORDS = {"sidings", "siding", "sdg", "sdgs", "cs", "carriage", "carriage
                  "down", "road", "roads", "platform", "platforms", "plat", "jn", "junction", "goods", "holding",
                  "reception", "shed", "stabling", "berthing", "bay", "dock", "no"}
 _TITLE = re.compile(r"^(?:.*\s)?berthing\s+chart\s*$", re.I)
-_DATES = re.compile(r"^\s*\d{1,2}/\d{1,2}/\d{2,4}\s*-\s*\d{1,2}/\d{1,2}/\d{2,4}\s*$")
 _UNIT_TYPE = re.compile(r"^\s*(?:\d{3}/\d|MAINT)\s*$", re.I)
 from .issues import ISSUES  # noqa: E402,F401  (kept here for code that names it from auto)
 TITLE_SIZE, ISSUE_COLOUR = 42.0, "FF0000"
@@ -324,7 +323,7 @@ def set_cover(rows: List[CoverRow], timetable: str, issue: str, clear_issue: boo
         rows[at].cells = {col: (f"{timetable} Berthing Chart", size, bold, colour)}
     nxt = rows[at + 1] if at + 1 < len(rows) else None
     texts = [t for (t, *_x) in nxt.cells.values()] if nxt is not None else []
-    if nxt is None or any(_DATES.match(t) for t in texts):
+    if nxt is None or any(COVER_DATES.fullmatch(t) for t in texts):
         if not issue:
             return rows
         nxt = CoverRow({}, True)
@@ -373,7 +372,7 @@ def merge_places(rows: List[Choice], found: Sequence[Place], operator: str, from
     for p in found:
         if p.on_chart:
             continue
-        what = f"{p.name} ({p.tiploc}) - {p.units} overnight stay{'s' if p.units != 1 else ''}" + \
+        what = f"{p.name} ({p.tiploc}) – {p.units} overnight stay{'s' if p.units != 1 else ''}" + \
                (", depot" if p.depot else "")
         hit = by_key.get(norm(p.tiploc)) or by_key.get(norm(p.name))
         default = tlgn and not p.depot

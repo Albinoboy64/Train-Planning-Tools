@@ -253,7 +253,7 @@ def stretches(found: Delays, placer, hours: Optional[Tuple[int, int]] = None,
         busiest = max(range(24), key=lambda h: sum(s.hours[h] for s in secs))
         first = max(keys, key=lambda k: minutes_of[k])  # (named the way most of its minutes ran)
         a_tip, b_tip = (ta, tb) if tips.get(first[0]) == ta else (tb, ta)
-        where = names(ta) if ta == tb else f"{names(a_tip)} - {names(b_tip)}"
+        where = names(ta) if ta == tb else f"{names(a_tip)} – {names(b_tip)}"
         card = [(f"Delays: {where}", "title"),
                 (f"{_minutes(mins)} in {plural(sum(s.delays for s in secs), 'delay')}", ""),
                 (f"Worst hour: {busiest:02d}:00 to {(busiest + 1) % 24:02d}:00", "")]
