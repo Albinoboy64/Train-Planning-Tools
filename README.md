@@ -362,7 +362,7 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
 **4.37.2** - Fewer stray lines on the network view, and a polish of the window
-* **Network view**: tracks that OpenStreetMap draws a little away from Network Rail's own, most of them in tunnels, are no longer drawn as extra lines beside the real ones (71 of them, 12 km, among them the Northern City Line by Old Street, Totley, Bramhope, the Channel Tunnel and the Heathrow tunnels). Platforms, tunnels and bridges well away from every track drawn (the Tyne and Wear Metro's, the DLR's, Metrolink's and heritage lines') are left out too, so they no longer float on their own.
+* **Network view**: tracks OpenStreetMap draws a little away from Network Rail's own, mostly in tunnels, are no longer drawn as extra lines (71 of them, 12 km, such as the Northern City Line by Old Street, Totley and the Heathrow tunnels). Platforms, tunnels and bridges away from every track drawn (the Metro's, the DLR's, Metrolink's, heritage lines') no longer float on their own.
 * **Track map**: the Play icon stays visible while Play is greyed out.
 * **High contrast**: the *Follow a train* box no longer runs into its button, and number boxes show their up and down arrows instead of empty squares.
 * Behind the scenes: code left over from before 4.37 removed, and comments say *Side by side* and *Accounts and keys*.
