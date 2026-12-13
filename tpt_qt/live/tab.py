@@ -670,28 +670,35 @@ class LiveTab(QWidget):
             self.window_.show_tool(self._uses_page)
 
     def _files_elsewhere(self, mode: str) -> Dict[str, str]:
-        """The files of the same check on the Stock Tools or Timing Tools tab, if built (nothing is built for it)."""
-        made = getattr(self.window_, "made", {})
+        """The files of the same check on the Stock Tools or Timing Tools tab, if built (nothing is built for it),
+        each in its own box (rstools.live.crosslinks): a CWN comparison's while Stock Tools shows it, a Timing Tools
+        comparison's while that tab shows it, and the Section 4, associations and day merge checks' always."""
+        from rstools.live import crosslinks
+        link = crosslinks.for_live(mode)
+        page = getattr(self.window_, "made", {}).get(link.tool) if link is not None else None
+        if link is None or page is None or link.tool == "stats":
+            return {}
         try:
-            stock, timing = made.get("stock"), made.get("timing")
-            if mode == "cwn" and stock is not None and stock.mode() == "compare":
-                return {"a": stock.orig.text(), "b": stock.upd.text()}
-            if timing is None:
+            shown = page.mode() == link.mode
+            if (link.tool == "stock" and (mode != "cwn" or not shown)) or \
+                    (link.tool == "timing" and not shown and link.mode not in ("section4", "associations",
+                                                                                "daymerge")):
                 return {}
-            if mode == "associations":
-                return {"a": timing.as_boxes["base"].text(), "xa": timing.as_boxes["xml"].text(),
-                        "xb": timing.as_boxes["vpt"].text()}
-            if mode == "s4check":
-                s4 = timing.s4_boxes
-                return {"xa": s4["xml"].text(), "a": s4["pdf"].text(), "xb": s4["vpt"].text(),
-                        "tb": s4["others"].text()}
-            if mode == "daymerge":
-                return {"xa": timing.dm_boxes["xml"].text(), "xb": timing.dm_boxes["vpt"].text()}
-            if mode == timing.mode():
-                return {"a": timing.cmp_boxes["a"].text(), "b": timing.cmp_boxes["b"].text()}
+            return crosslinks.live_files(link, page.box_texts())
         except (AttributeError, KeyError):
-            pass
-        return {}
+            return {}
+
+    def fill_boxes(self, files: Dict[str, str]) -> None:
+        """Files put in the task's boxes by key (FILES), as a tool page's 'Browse train by train in Live View' gives
+        them, without running (F5 does); the options are kept, and the last result bar goes (another run's)."""
+        self.result_bar.hide()
+        for key, text in files.items():
+            if key in self.boxes:
+                self.boxes[key].set_text(text)
+
+    def _result_box_texts(self) -> Dict[str, str]:
+        """The last run's files by box, as box texts (for its 'Make the report in ...' button)."""
+        return {k: SEP.join(paths) for k, paths in self._result_files.items()}
 
     def _borrow_files(self) -> None:
         if self.running:
@@ -947,8 +954,10 @@ class LiveTab(QWidget):
         self._size_columns(cols, choices.column_texts(res))
         self._fill_list()
         if kind == choices.COMPARED:
-            self.window_.notify_done(finish_title(self.task_name()),
-                                     choices.finish_summary(mode, len(res.items), diffs))
+            title, summary = finish_title(self.task_name()), choices.finish_summary(mode, len(res.items), diffs)
+            self.window_.notify_done(title, summary)
+            # the next step: the same files in the tool that writes this comparison as a report (not run there)
+            self.result_bar.say(title, summary, actions=self.window_.report_action(mode, self._result_box_texts()))
 
     def _failed(self, msg: str, refresh: bool, stamps) -> None:
         self._finished()

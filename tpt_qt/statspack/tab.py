@@ -92,6 +92,7 @@ class StatsTab(QWidget):
         self._said_error: Dict[str, str] = {}  # the last reading error logged for each kind (logged once)
         self._last_dir = ""
         self._run_mode = "create"             # the task of the run going (or last run)
+        self._ran: Tuple[Dict[str, str], bool] = ({}, False)    # its files (box_texts) and two-plans tick
         self._tokens: Counter = Counter()
         self._started = 0.0
         self.q = workers.SignalQueue()
@@ -494,6 +495,22 @@ class StatsTab(QWidget):
         if mode in choices.MODES and mode != getattr(self, "_mode", None):
             self._mode = mode
             self._mode_changed()
+
+    def set_two_plans(self, on: bool) -> None:
+        """The unit and capacity reports' 'Compare two plans...' tick (the task shown follows it)."""
+        self.two_plans.setChecked(on)
+
+    def box_texts(self) -> Dict[str, str]:
+        """The file boxes by key (choices.BOXES), for Live View's button after a run."""
+        return {k: b.text() for k, b in self.boxes.items()}
+
+    def fill_boxes(self, files: Dict[str, str]) -> None:
+        """Files put in the boxes by key (choices.BOXES), as Live View's 'Make the report...' gives them; the last
+        run's result goes (it was another run's)."""
+        self.action_bar.result.hide()
+        for key, text in files.items():
+            if key in self.boxes:
+                self.boxes[key].set_text(text)
 
     def _state(self) -> Dict[str, Any]:
         """The tab's choices as the shared rules take them (rstools.statspack.choices)."""
@@ -1051,6 +1068,7 @@ class StatsTab(QWidget):
             return
         files, opts, extra = choices.run_args(state, fleets)
         mode = self._run_mode = state["mode"]
+        self._ran = (dict(state["files"]), bool(state["two_plans"]))     # (for Live View's button after the run)
         for kind, path in choices.recent_files(state):
             self.window_.add_recent(kind, path)
         if folder:
@@ -1152,8 +1170,10 @@ class StatsTab(QWidget):
         self.window_.open_outputs(outs)
         title = finish_title(choices.FINISHED.get(self._run_mode, "Stats Pack"))
         self.window_.notify_done(title, summary)
+        ran, two = self._ran
         self.action_bar.result.say(title, "\n".join([summary, *outs]) + note, bool(note),
-                                   actions=open_actions(outs, self.window_))
+                                   actions=open_actions(outs, self.window_)
+                                   + self.window_.browse_action("stats", self._run_mode, ran, two))
 
     def _stopped(self, saved: Sequence[str] = ()) -> None:
         self._finish("stopped")

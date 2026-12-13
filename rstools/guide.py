@@ -33,7 +33,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' only in spacing or punctuation (on by default) and Highlight only (no previous values) are in the'
              ' same card, with Back to built-in.'),
             ('Run - Press Compare (or Compare folders / Add round), then use Open (Open output, Open report or Open'
-             ' folder).'),
+             ' folder). After a task Live View also has (two CWNs, a new round, two berthing charts, a round of'
+             ' changes to a berthing chart), Browse train by train in Live View under the result (Browse in Live'
+             ' View for berthing charts) shows the same task there with the same files in the same boxes, ready'
+             ' for F5.'),
             'Supported input formats are .xlsx, .xlsm, .xls, .xlsb, .xltx and .xltm. The output is always .xlsx.',
         ]),
         ('How trains are compared', [
@@ -577,7 +580,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' name blank for Stats pack for DEC26 (comparisons: DEC26 vs MAY27).'),
             ('Run - Press Create stats pack (or Compare plans / Compare stats packs), then Open output or Open'
              ' folder. Your choices (mode, days, operators, fleets, output type and folder) are remembered for'
-             ' next time.'),
+             ' next time. After comparing two plans, two stats packs or two timetable summaries, or a unit or'
+             ' capacity report of two plans, Browse in Live View under the result shows the same task there with'
+             ' the same files in the same boxes, ready for F5.'),
             ('If a ticked day is not in the TRENT print or the XML, the app says which ones before the pack is'
              ' written. Days missing from the TRENT print are left out. Problems reading either file (wrong TRENT'
              ' layout, damaged XML, a file open elsewhere) are shown as a message, and anything unusual is listed'
@@ -874,6 +879,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' day merge check have boxes of their own (see their sections), and Check running against the plan'
              ' takes two stations, times and dates instead of files. Under Output, Save as can be Excel'
              ' (default), PDF or Word.'),
+            ('After a task Live View also has (every one but Check running against the plan and the TOVR sheet),'
+             ' Browse train by train in Live View under the result (Browse in Live View where it lists rows'
+             ' rather than trains) shows the same task there with the same files in the same boxes, ready for'
+             ' F5.'),
         ]),
         ('Check the GTR timetable against Network Rail', [
             ('• Inputs: the GTR timetable check workbook (sheets such as OT SNGX TT Checks K - OUT SX) and the'
@@ -1389,6 +1398,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' operators, fleets, unit reports, mileage flag and capacity choices (group, corridor or stations,'
              ' and time window). For CWNs Live View has the same day tickboxes as Stock Tools, and follows its'
              ' Ignore differences only in spacing or punctuation tick.'),
+            ('• After a run, Make the report in Stock Tools... (or Stats Pack..., Timing Tools...) under the result'
+             ' shows that tool with the same task chosen and the same files in the same boxes, ready to press its'
+             ' run button. Its options are its own, as you left them there.'),
             ('• The list: every train (or stats row) is listed on the left. Show filters it (Differences only,'
              ' All, Added, Changed, Issues, Paired (check by eye), Removed / missing, Unchanged, the confirmed'
              ' states, or Updated by the last refresh) and Find (Ctrl+F) searches it.'),

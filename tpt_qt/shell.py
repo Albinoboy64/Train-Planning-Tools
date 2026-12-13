@@ -268,6 +268,48 @@ class MainWindow(QMainWindow):
             if sc.key() == QKeySequence("Escape"):    # would clash with the window's (then neither runs)
                 sc.setEnabled(key != "trackmap")
 
+    def open_task(self, tool: str, mode: str, files: Dict[str, str], two_plans: bool = False) -> bool:
+        """Show a tool's page with a task chosen and its boxes filled by key (the files another page ran with, as
+        rstools.live.crosslinks names the boxes), without running it: the planner presses F5. The page's other
+        choices are kept. Not while that page has a run going (False, said in the status line)."""
+        if tool not in self.page_of:
+            return False
+        page = self.page(tool)
+        if getattr(page, "running", False):
+            self.show_tool(tool)
+            name = next(n for k, n, _r in TOOLS if k == tool)
+            self.statusBar().showMessage(f"A run is in progress in {name}. Wait for it to finish (or stop it), then "
+                                         "try again.", 8000)
+            return False
+        page.set_mode(mode)                                                          # type: ignore[attr-defined]
+        if two_plans and hasattr(page, "set_two_plans"):
+            page.set_two_plans(True)
+        page.fill_boxes(files)                                                       # type: ignore[attr-defined]
+        self.show_tool(tool)
+        return True
+
+    def browse_action(self, tool: str, mode: str, files: Dict[str, str],
+                      two_plans: bool = False) -> List[Tuple[str, Callable[[], object]]]:
+        """The result bar's 'Browse train by train in Live View' after a tool's run of a task Live View also has
+        (`files`: the run's boxes by key); none for any other task."""
+        from rstools.live import crosslinks
+        link = crosslinks.for_tool(tool, mode, two_plans)
+        if link is None:
+            return []
+        shown = crosslinks.live_files(link, files)
+        return [(crosslinks.browse_words(link.live), lambda: self.open_task("live", link.live, shown))]
+
+    def report_action(self, live_mode: str, files: Dict[str, str]) -> List[Tuple[str, Callable[[], object]]]:
+        """Live View's 'Make the report in Stock Tools...' (or Stats Pack, Timing Tools) after a run (`files`: its
+        boxes by key); none for a task with no report."""
+        from rstools.live import crosslinks
+        link = crosslinks.for_live(live_mode)
+        if link is None:
+            return []
+        made = crosslinks.tool_files(link, files)
+        return [(crosslinks.report_words(link),
+                 lambda: self.open_task(link.tool, link.mode, made, link.two_plans))]
+
     def current_tool(self) -> str:
         index = self.pages.currentIndex()
         return next(k for k, i in self.page_of.items() if i == index)

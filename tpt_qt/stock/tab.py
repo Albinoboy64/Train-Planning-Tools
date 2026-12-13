@@ -112,6 +112,7 @@ class StockTab(QWidget):
         self._pairing = False                  # (the batch folders being paired before the question)
         self.result: Optional[dict] = None
         self._run_task = ""
+        self._ran: Tuple[str, Dict[str, str]] = ("", {})     # the last run's task and files (box_texts)
         self._mode = "compare"
         self._last_mode = "compare"
         self._last = {"compare": "compare", "util": "reorder", "berth": "berth_make"}
@@ -1241,12 +1242,35 @@ class StockTab(QWidget):
             self._read_prev_info()
 
     # ================================================================================================ runs
-    def box_for(self, key: str) -> Optional[QWidget]:
-        """The control a check's words are about (stock_checks.Problem.box), for the cursor to go to."""
+    def file_box(self, key: str) -> Optional[FileBox]:
+        """A file box by its key: 'original', 'updated', 'util', or 'berth:0', 'berth:1'... (the berthing task's
+        boxes in the order BERTH_MODES lists them; rstools.live.crosslinks uses the same keys)."""
         if key.startswith("berth:"):
             boxes = self.berth_boxes.get(self.mode(), [])
             i = int(key.split(":")[1])
-            return boxes[i].edit if i < len(boxes) else None
+            return boxes[i] if i < len(boxes) else None
+        return {"original": self.orig, "updated": self.upd, "util": self.util}.get(key)
+
+    def box_texts(self) -> Dict[str, str]:
+        """The task's file boxes by key (file_box), for Live View's button after a run."""
+        keys = ["original", "updated", "util"] + [f"berth:{i}" for i in range(len(self.berth_boxes.get(self.mode(),
+                                                                                                       [])))]
+        return {k: box.text() for k in keys if (box := self.file_box(k)) is not None}
+
+    def fill_boxes(self, files: Dict[str, str]) -> None:
+        """Files put in the task's boxes by key (file_box), as Live View's 'Make the report...' gives them; the
+        last run's result goes (it was another run's)."""
+        self.action_bar.result.hide()
+        for key, text in files.items():
+            box = self.file_box(key)
+            if box is not None:
+                box.set_text(text)
+
+    def box_for(self, key: str) -> Optional[QWidget]:
+        """The control a check's words are about (stock_checks.Problem.box), for the cursor to go to."""
+        if key.startswith("berth:"):
+            box = self.file_box(key)
+            return box.edit if box is not None else None
         if key == "days":
             return next((b for b in self.days.days.buttons.values() if b.isEnabled()), None)
         if key == "sheets":
@@ -1346,6 +1370,7 @@ class StockTab(QWidget):
         self.window_.save_app_settings()
         self.running = True
         self._run_task = stock_state.task_name(self.mode())
+        self._ran = (self.mode(), self.box_texts())         # (for Live View's button: the files this run used)
         self._result({})
         set_enabled(self.run_bar.run, False, "A run is in progress.")
         set_enabled(self.task_box, False, "A run is in progress. Stop it, or let it finish, to choose another "
@@ -1409,10 +1434,13 @@ class StockTab(QWidget):
 
     def _say(self, text: str, warn: bool = False, opens: Sequence[str] = ()) -> None:
         """A run's closing message, said in the result bar above the action bar under '<task> finished' (a Windows
-        notification says it when the window is not in front), with Open and Open folder for what it made."""
+        notification says it when the window is not in front), with Open and Open folder for what it made, and
+        Browse train by train in Live View for a comparison Live View also has (the files this run used)."""
+        mode, files = self._ran
         self.action_bar.result.say(finish_title(self._run_task),
                                    stock_state.short_result(text.strip(), stock_state.RESULT_PARAGRAPHS + 1), warn,
-                                   actions=open_actions([p for p in opens if p], self.window_))
+                                   actions=open_actions([p for p in opens if p], self.window_)
+                                   + self.window_.browse_action("stock", mode, files))
 
     def _warning_lines(self, warnings: Sequence[str]) -> None:
         for w in warnings:

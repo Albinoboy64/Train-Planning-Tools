@@ -12,7 +12,7 @@ import datetime as _dt
 import os
 import time
 from functools import partial
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QDate, QEvent, QStringListModel, Qt
 from PySide6.QtWidgets import (QCheckBox, QCompleter, QDateEdit, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
@@ -50,6 +50,7 @@ class TimingTab(QWidget):
         self._mode = "timetables"
         self._last_cmp = "timetables"
         self._last_dir = ""
+        self._ran: Tuple[str, Dict[str, str]] = ("", {})   # the last run's task and files (box_texts)
         self._started = 0.0
         self._quiet = True
         self._stations_asked = False          # the station list for the running check's boxes (read once, off thread)
@@ -375,6 +376,26 @@ class TimingTab(QWidget):
         if mode in choices.MODES_ALL and mode != self._mode:
             self._mode = mode
             self._mode_changed()
+
+    def _file_boxes(self) -> Dict[str, FileBox]:
+        """Every file box by key: 'a' and 'b' (the two files compared), then 's4_xml', 'as_base', 'tv_report',
+        'dm_vpt'... as the state names them (rstools.live.crosslinks uses the same keys)."""
+        return {**self.cmp_boxes, **{f"s4_{k}": b for k, b in self.s4_boxes.items()},
+                **{f"as_{k}": b for k, b in self.as_boxes.items()}, **{f"tv_{k}": b for k, b in self.tv_boxes.items()},
+                **{f"dm_{k}": b for k, b in self.dm_boxes.items()}}
+
+    def box_texts(self) -> Dict[str, str]:
+        """The file boxes by key (_file_boxes), for Live View's button after a run."""
+        return {k: b.text() for k, b in self._file_boxes().items()}
+
+    def fill_boxes(self, files: Dict[str, str]) -> None:
+        """Files put in the boxes by key (_file_boxes), as Live View's 'Make the report...' gives them; the last
+        run's result goes (it was another run's)."""
+        self.action_bar.result.hide()
+        boxes = self._file_boxes()
+        for key, text in files.items():
+            if key in boxes:
+                boxes[key].set_text(text)
 
     def _state(self) -> Dict[str, Any]:
         return {"mode": self._mode, "a": self.cmp_boxes["a"].text(), "b": self.cmp_boxes["b"].text(),
@@ -766,6 +787,7 @@ class TimingTab(QWidget):
                     q.put(("error", choices.readable_error(exc)))
         self.save_settings()
         self.window_.save_app_settings()
+        self._ran = (mode, self.box_texts())       # (for Live View's button after the run: the files it used)
         self._begin()
         workers.start(work)
 
@@ -836,7 +858,9 @@ class TimingTab(QWidget):
         self.window_.notify_done(title, summary)
         shown = [os.path.basename(p) for p in outputs[:6]] + ([f"and {len(outputs) - 6} more"] if outputs[6:] else [])
         details = "\n".join([summary] + (["Saved: " + ", ".join(shown)] if shown else []) + ([note] if note else []))
-        self.action_bar.result.say(title, details, bool(note), actions=open_actions(outputs, self.window_))
+        mode, files = self._ran
+        self.action_bar.result.say(title, details, bool(note), actions=open_actions(outputs, self.window_)
+                                   + self.window_.browse_action("timing", mode, files))
 
     def _done(self, res) -> None:
         from rstools.fsutil import excel_warning
