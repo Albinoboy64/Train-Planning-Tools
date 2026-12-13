@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.35.52** - National Rail's feeds read as the Rail Data Marketplace sends them
+* **Engineering works, station details and service status** fetched from the Rail Data Marketplace can now be read: it sends them packed (gzip), which the app now unpacks.
+* **Station details**: the stations feed is one file a station operator, so an address with *{TOC}* in it is fetched for every operator. Its stations are matched to the map's places by their station code.
+* **Service status**: an address that gives the incidents instead now says so.
+* **Weekly speed restrictions**: until the GitHub job has made its first file, the app no longer notes the missing file in the error log.
+
 **4.35.51** - Weather warnings, punctuality, station details and usage, and daylight on the network
 * **Data on the network**: the map layers read from other data are now together under *Maps > Data on the network*, which also takes each one off again.
 * **Weather warnings**: *Show Met Office weather warnings* draws a disc in each region of Great Britain with a severe weather warning, yellow, amber or red. Right-click one to open the Met Office's full warning.

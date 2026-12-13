@@ -353,6 +353,21 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.36.0** - A full overhaul of the window: one layout on every page, problems said on the page, tools linked to Live View, and a quicker, steadier app
+* **Every page** now follows one layout: a page header, the files first, then the options, then one Output section in the same place, with labels lined up and optional boxes marked *(optional)*. Boxes that take several files say *Add...*; each box has its own clear button and offers recent files of its own type. Enter or F5 runs the task, and a greyed control says why it is greyed.
+* **Problems and failures are said on the page**, in the bar under the run button, with the box at fault picked out, instead of a message box (a question you have to answer still asks). After a run the bar names the task (*Capacity report finished*) and offers Open and Open folder; where a message names a Settings page it offers *Open Settings*.
+* **Tools and Live View linked**: after a comparison Live View also has, *Browse train by train in Live View* opens it there with the same files; Live View's *Make the report in Stock Tools...* (or Stats Pack, Timing Tools) goes the other way. Nothing runs until you press F5.
+* **Stock Tools**: cards in a set order, two columns at 1,240 px, one Open button with a menu, other operators' files in a box of their own, *Berthing locations...* and *Berthing notes...* open Settings at their page.
+* **Stats Pack**: the capacity report's optional loadings and PTAC files are in the files section (one PTAC box), and dropped loadings, stats packs and PTAC days go to their own boxes.
+* **Timing Tools**: *Check running against the plan* shows whether the HSP key is added, with a link to add it; dates are date boxes, days are buttons, and the station boxes find a station by name or code. The Section 4 card links to its rule sets.
+* **Live View**: the same footer as the other tools, a tidier results toolbar, and panes that say what to do before a run or when nothing matches; a CWN's days can be picked before Compare; Timing tasks are in Timing Tools' order.
+* **Track map**: a page header with Find at its right (the bar no longer overlaps in a 1,280 px window), file boxes for the XML and VPT, and messages on the status line instead of message boxes. The hover card says *Right-click for more*.
+* **Settings** is in cards with Save at the foot and fits a 1080p screen at 150%; F1 there opens the guide at the page shown. Data updates, updates, About, licences and the error log share one layout.
+* **Plainer words** everywhere: one name for each thing (*Live trains*, *Network Rail open data account*, *Train route*), no hyphens used as dashes, tooltips as sentences. The user guide was read through against the window; the track map chapter is in sections, so F1 opens the right one.
+* **Web problems in plain words**: Network Rail, GitHub, flood and weather fetches that are refused or can't connect say so plainly instead of *Unexpected error*, and give up at once when the PC is offline. Data updates has Stop.
+* **Quicker**: the window opens about a fifth sooner, a change of theme takes half the time, a file box no longer freezes the window for over a second when a recent file is on a server that can't be reached, and the guide opens and searches faster.
+* **Fixes**: a train list or associations tracker time past 24:00 (Excel's [h]:mm) is read as 00:30, not "1 day, 0:30:00"; the built-in data files are the same bytes on every build; a highlighted Section 4 or TPR PDF is made in a helper process; an update's files are written to disk before they replace the app's.
+
 **4.35.61** - The owner's decisions from the full check: running figures, updates on a share, Live storage and credits
 * **Check running against the plan**: a stretch's booked and actual times now both run from departure to arrival, so *Lost* no longer includes the dwell. A run whose arrival HSP didn't record is left out of that stretch. A date range with none of the chosen days is explained ("There is no Saturday between those dates.") before HSP is asked. If HSP is lost part way, the runs read by then are kept and the rest count as no arrival recorded; Notes and the message after the run say how many.
 * **Live View**: *Check which day-only trains and diagrams could be merged* is now in Live View under Timing Tools.
@@ -417,12 +432,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Next-day diagram numbers**: a new task, *Create next-day diagram numbers from an Attune XML*, lists every unit that ends a diagram, where it berths and its place in the formation, the next-day diagram, Attune's own and whether they agree, with red rows for any that cannot work.
 * **Date splits**: *Split tabs by date where the diagrams differ* gives each berthing chart sheet that changes part way through the timetable a tab for each part beside it, named with its dates or a name you give under *Name the date splits...*. A new task, *Split a CWN into its date splits*, does the same for a CWN: each changed tab gets a copy for each part, with the diagrams that change then highlighted and trains that do not run left off. Command line: `berthing --next-day`, `--next-list`, `--split-dates`, and `cwn-split`.
 * **Berthing chart layout**: arrivals (FINISH) are aligned to the right of their cell and departures (START) to the left, and units that leave coupled together sit on rows next to each other with no gap.
-
-**4.35.52** - National Rail's feeds read as the Rail Data Marketplace sends them
-* **Engineering works, station details and service status** fetched from the Rail Data Marketplace can now be read: it sends them packed (gzip), which the app now unpacks.
-* **Station details**: the stations feed is one file a station operator, so an address with *{TOC}* in it is fetched for every operator. Its stations are matched to the map's places by their station code.
-* **Service status**: an address that gives the incidents instead now says so.
-* **Weekly speed restrictions**: until the GitHub job has made its first file, the app no longer notes the missing file in the error log.
 
 ## Command line (optional)
 
