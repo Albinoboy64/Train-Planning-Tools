@@ -869,6 +869,33 @@ def test_a_track_openstreetmap_draws_away_from_network_rails_is_no_extra_line():
     assert osm.twins([far], graph, [far[0]]) == [far]
 
 
+def _box(e0, n0, e1, n1):
+    return [e0, n0, e1, n0, e1, n1, e0, n1, e0, n0]
+
+
+def test_platforms_are_lined_up_with_the_tracks_drawn():
+    """An island OpenStreetMap draws 3 m off, so that Network Rail's track runs through it, is put between its two
+    tracks, each edge 1.6 m from its track; a side platform the track runs through is moved clear, its width kept;
+    a platform with no track near, or one already lined up, is left as it is."""
+    from rstools.network import platfit
+    graph = {"nodes": [[500000, 100000], [500400, 100000], [500000, 100008], [500400, 100008],
+                       [600000, 100000], [600400, 100000]], "edges": [[0, 1, []], [2, 3, []], [4, 5, []]]}
+    tracks = platfit.Tracks(graph)
+
+    def across(flat):
+        ns = flat[1::2]
+        return min(ns), max(ns)
+    island = platfit.fit(_box(500100, 100003, 500300, 100009), tracks)    # (the upper track runs through it)
+    assert island is not None and across(island) == (100002, 100006)     # (1.6 m from each, in whole metres)
+    side = platfit.fit(_box(600100, 99998, 600300, 100003), tracks)
+    assert side is not None
+    lo, hi = across(side)
+    assert (lo, hi) in ((100002, 100007), (99993, 99998)) and hi - lo == 5
+    assert platfit.fit(_box(550100, 100003, 550300, 100009), tracks) is None
+    rows, moved = platfit.fit_all([[island, "1;2"], [side, "1"]], graph)
+    assert moved == 0 and rows == [[island, "1;2"], [side, "1"]]
+
+
 def test_the_shipped_layer_loses_its_copies_of_shipped_tracks(tmp_path, monkeypatch):
     from rstools.network import osm, tracks
     graph = {"nodes": [[500000, 100000], [502000, 100000], [500000, 100005], [502000, 100005]],

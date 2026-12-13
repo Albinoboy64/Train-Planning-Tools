@@ -11,8 +11,9 @@ The app ships what it needs (osm.json.gz beside this file), made from OpenStreet
     python -m rstools.network.osm FILE.osm.pbf [FILE.osm.pbf ...]
 
 A track OpenStreetMap draws some way from Network Rail's own (in tunnels, most often) is not kept as a gap (twins),
-and tunnels, bridges and platforms away from every track drawn are left out (on_tracks).
-`python -m rstools.network.osm --tidy` makes both checks on a layer built before them.
+and tunnels, bridges and platforms away from every track drawn are left out (on_tracks); the platforms left are
+lined up with the tracks drawn (platfit).
+`python -m rstools.network.osm --tidy` makes these on a layer built before them.
 
 The PBF files are read here with a small reader of their own (protocol buffer fields and zlib, no other package):
 only blocks holding railway features are looked at closely. Only features inside tracks.BOX are kept."""
@@ -28,6 +29,7 @@ import zlib
 from typing import Any, Callable, Dict, Iterator, List, Sequence, Set, Tuple
 
 from rstools import jsonparts, limits, quietgc
+from rstools.network import platfit
 from rstools.network.packing import PACKED, numbers, packed, steps, unsteps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -624,8 +626,10 @@ def main(argv: Sequence[str]) -> int:
         return 2
     if argv == ["--tidy"]:
         gone = tidy()
-        print(", ".join(f"{n:,} {k}" for k, n in gone.items() if n) + f" taken out of {OSM_FILE}"
-              if any(gone.values()) else "Nothing to take out")
+        lined = gone.pop("lined up")
+        out = [f"{n:,} {k} taken out" for k, n in gone.items() if n] + ([f"{lined:,} platforms lined up"] if lined
+                                                                        else [])
+        print(f"{OSM_FILE}: " + ", ".join(out) if out else "Nothing to change")
         return 0
     from concurrent.futures import ProcessPoolExecutor
     from rstools import cores
@@ -651,20 +655,25 @@ def finish(parts: Sequence[dict]) -> dict:
     graph = tracks.load()
     every = [flat for flat, _name in data["rails"]]
     data["rails"] = sorted(twins(gaps(data["rails"], graph), graph, every), key=lambda x: json.dumps(x))
-    return on_tracks(data, graph)
+    data = on_tracks(data, graph)
+    data["platforms"] = platfit.fit_all(data["platforms"], graph)[0]
+    return data
 
 
 def tidy(path: str = OSM_FILE) -> Dict[str, int]:
     """The checks a layer built before them did not have, made on the shipped layer without the PBF files: copies
-    of shipped tracks taken out of the rails (without_twins), then the details kept to the tracks (on_tracks). How
-    many of each kind were taken out."""
+    of shipped tracks taken out of the rails (without_twins), the details kept to the tracks (on_tracks), then the
+    platforms lined up with the tracks (platfit). How many of each kind were taken out, and as "lined up" how many
+    platforms were moved."""
     from rstools.network import tracks
     _CACHE.pop(path, None)
     before = load(path)
     without_twins(path)
     _CACHE.pop(path, None)
-    data = on_tracks(load(path), tracks.load())
+    graph = tracks.load()
+    data = on_tracks(load(path), graph)
     gone = {k: len(before[k]) - len(data[k]) for k in KINDS}
+    data["platforms"], gone["lined up"] = platfit.fit_all(data["platforms"], graph)
     if any(gone.values()):
         write(data, path)
     _CACHE.pop(path, None)

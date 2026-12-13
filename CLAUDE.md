@@ -286,7 +286,8 @@ them in new text; the README's version history has the detail.
   Britain extract (about 2.2 GB, some 17 minutes), read by the module's own PBF reader; ODbL,
   credited in the notices): `python -m rstools.network.osm FILE.osm.pbf [FILE.osm.pbf ...]`
   (copies of Network Rail's tracks are left out of `rails`, and platforms, tunnels and bridges away from every
-  track drawn; `python -m rstools.network.osm --tidy` makes those checks on the shipped file without the PBF)
+  track drawn, and the platforms left are lined up with the tracks drawn (`platfit`); `python -m rstools.network.osm
+  --tidy` makes those checks on the shipped file without the PBF)
 - Rebuild the network view's background map (writes `rstools/network/basemap.json.gz`: land, towns, lakes, national
   parks, rivers, motorways, main roads and place names from Ordnance Survey's OS Open Zoomstack, OGL v3, credited in
   the notices): `python -m rstools.network.basemap OS_Open_Zoomstack.gpkg`

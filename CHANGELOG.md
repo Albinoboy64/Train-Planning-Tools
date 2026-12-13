@@ -131,6 +131,10 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.35.56** - More of Live's signals in place, and the signalling tables' track sections drawn
+* **Signals from the signalling tables**: each is now found by its own plate, letters included (S(TW)103 is signal TW103), as far as 10 km from its area's berths, and in OpenStreetMap's numbered signals when Network Rail's list has none. One found in neither goes halfway between the signals numbered either side of it, and its card says so. On the real tables, signals drawn at their own place rose from 5,454 to 6,724 of 8,476, and those not drawn fell from 2,306 to 1,073.
+* **Track sections**: a table's track sections (TCEN) are placed in the berth a train has just entered whenever the section occupies, and shown with *Occupied track circuits* as that berth's track. The first time Live trains is on, they are counted from the recordings kept on this PC, in the background; after that, as Live hears them. On six days of real recordings, 1,138 of the 1,680 sections heard were placed. `live-learn --work-out` places them too.
+
 **4.35.55** - A narrower Live data page
 * **Settings > Live data**: the signalling tables line counted every area by name on one line, which made the page far too wide once many tables were added. It now names up to four areas and counts any more (e.g. *26,357 bits for 75 areas*), with every area listed in its tooltip. The message after adding tables is one sentence for them all.
 
