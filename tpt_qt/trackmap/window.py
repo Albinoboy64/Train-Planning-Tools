@@ -795,7 +795,10 @@ class MapPage(QWidget):
         acts = open_actions([path], self.window_)
         self._keep_actions = True
         try:
-            self.status.setText(words or f"Saved: {path}")
+            # the file's name on the line (a full path wraps it onto two lines and the map under it moves); the
+            # whole path in its tooltip
+            self.status.setText((words or f"Saved: {path}").replace(path, os.path.basename(path)))
+            self.status.setToolTip(path)
         finally:
             self._keep_actions = False
         self._status_actions = [go for _w, go in acts]
@@ -812,6 +815,8 @@ class MapPage(QWidget):
         words name ('Settings > Live data') gets Open Settings... beside it."""
         if not hasattr(self, "status_settings"):
             return
+        if not self._keep_actions:
+            self.status.setToolTip("")
         if not self._keep_actions and self._status_actions:
             self._status_actions = []
             for b in self.status_open:

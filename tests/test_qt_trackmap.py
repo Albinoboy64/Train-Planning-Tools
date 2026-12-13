@@ -276,6 +276,7 @@ def test_the_map_speed_check_measures_puts_the_view_back_and_saves_its_report(pa
     monkeypatch.setattr(speedcheck, "SECONDS", 0.4)
     opened = []
     monkeypatch.setattr(page.window_, "open_outputs", lambda paths, **k: opened.extend(paths))
+    page.window_.resize(1000, 740)       # (a small screen: the saved line must not wrap and move the map)
     page.window_.do("map_speed")                                     # (nothing shown yet: said what to do)
     assert "first" in _told(page) and page._speed is None and not page.said
     _shown(page, qtbot, world)

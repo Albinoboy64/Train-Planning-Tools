@@ -73,7 +73,8 @@ def test_failures_are_said_on_the_status_line_with_settings_and_open_beside_it(p
     monkeypatch.setattr(widgets, "open_actions", lambda paths, w: [("Open", lambda: went.append(("file", paths))),
                                                                   ("Open folder", lambda: went.append("folder"))])
     page.say_saved(str(saved))
-    assert page.status.text() == f"Saved: {saved}" and not page.status.warn
+    assert page.status.text() == f"Saved: {saved.name}" and page.status.toolTip() == str(saved)
+    assert not page.status.warn
     assert [b.isVisibleTo(page) for b in page.status_open] == [True, True]
     page.status_open[1].click()
     assert went == ["folder"]
