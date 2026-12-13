@@ -205,9 +205,18 @@ def test_a_narrow_or_short_window_cuts_nothing_and_draws_nothing_over_the_files(
 
     def clear() -> bool:
         return card.mapTo(body, card.rect().bottomLeft()).y() < results.mapTo(body, results.rect().topLeft()).y()
+
+    def laid_out() -> bool:
+        ticks = [t for t in (tab.ignore, tab.check, tab.pax, tab.hdr, tab.tim) if t.isVisibleTo(tab)]
+        return (clear() and all(t.width() >= t.sizeHint().width() for t in ticks)
+                and (not card.hasHeightForWidth() or card.height() >= card.heightForWidth(card.width())))
     for size in ((1300, 900), (900, 820), (1280, 600)):
         w.resize(*size)
-        qtbot.waitUntil(clear, timeout=2000)            # (laid out again after the resize: slower on CI's runner)
+        try:                                            # (laid out again after the resize, which takes a few
+            qtbot.waitUntil(laid_out, timeout=3000)     # passes and is slower on CI's runner; the checks below
+        except qtbot.TimeoutError:                      # then say which part did not fit)
+            pass
+        assert clear(), size
         if card.hasHeightForWidth():
             assert card.height() >= card.heightForWidth(card.width()), size
         for tick in (tab.ignore, tab.check, tab.pax, tab.hdr, tab.tim):
