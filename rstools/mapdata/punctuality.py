@@ -32,7 +32,7 @@ def stretches(places: Dict[str, object], placer, names: Callable[[str], str] = l
                 (f"Average {mean[tip]:.1f} min late; the most {plural(t.most, 'minute')}", ""),   # type: ignore
                 (f"More than 5 minutes late: {plural(t.late_more, 'report')}", "")]            # type: ignore
         if days:
-            card.append((f"From Live's kept times, {days}", ""))
+            card.append((f"From Live trains' kept times, {days}", ""))
         out.append(Stretch("punctuality", [spot], level(mean[tip]) if mean[tip] > 0 else 0, card, COLOURS))
     out.sort(key=lambda s: s.level)
     return out, lost
@@ -59,7 +59,7 @@ def summary(shown: List[Stretch], places: Dict[str, object], days: str, lost: in
     from rstools.naming import plural
     if not places:
         return ("No live times are kept yet: switch Live trains on, and the real times are kept as trains run.")
-    text = (f"Punctuality from Live's kept times{(', ' + days) if days else ''}: "
+    text = (f"Punctuality from Live trains' kept times{(', ' + days) if days else ''}: "
             f"{plural(len(shown), 'place')} shown (each with at least {MOST_FEW} reports)")
     if lost:
         text += f"; {plural(lost, 'place')} not on the map"

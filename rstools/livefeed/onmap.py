@@ -581,7 +581,7 @@ def journey(plan, reports: Sequence, names: Callable[[str], str] = lambda s: s,
         if c.passes is not None:
             planned = f"pass {clock(c.passes)}"
         elif c.arr is not None and c.dep is not None:
-            planned = f"{clock(c.arr)} - {clock(c.dep)}"
+            planned = f"{clock(c.arr)} – {clock(c.dep)}"
         else:
             planned = clock(c.at)
         actual = late = ""

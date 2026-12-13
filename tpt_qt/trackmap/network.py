@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QWidget
 
 from rstools.network import model
 from rstools.trackmap import style
-from tpt_qt.trackmap.hud import OVERVIEW, Credit, HoverCard, MapCorner
+from tpt_qt.trackmap.hud import HINT, OVERVIEW, RIGHT_CLICK, Credit, HoverCard, MapCorner
 from tpt_qt.trackmap.scene import MapView
 
 PICKED_MORE = 2.0                    # the picked train is this much bigger (pixels of radius; style.train_radius)
@@ -1510,8 +1510,8 @@ class NetworkView(QWidget):
             tr = got.train
             self._read_speeds()                          # (the line speed where it is, for its card: read once a
             #                                              card is wanted, not as Live starts, ~6 s of work)
-            self.card.show_at(("live", live_key(tr), int(tr.seen)),
-                              live_card(got, self.net, lambda t: self.net.names.get(t, t), clock), x, y,
+            rows = live_card(got, self.net, lambda t: self.net.names.get(t, t), clock)
+            self.card.show_at(("live", live_key(tr), int(tr.seen)), rows + [RIGHT_CLICK] if rows else rows, x, y,
                               self.colours)
             return
         if what is not None and what[0] == "livesignal":
@@ -1526,7 +1526,8 @@ class NetworkView(QWidget):
             spot = next(s for s in self.spots if s.index == what[1])
             self._read_speeds()                          # (the line speed where it is, for its card next time)
             self.container.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.card.show_at(("train", spot.index, int(self.t)), model.card(self.net, spot, self.t, clock), x, y,
+            rows = model.card(self.net, spot, self.t, clock)
+            self.card.show_at(("train", spot.index, int(self.t)), rows + [RIGHT_CLICK] if rows else rows, x, y,
                               self.colours)
             return
         tip = what[1] if what is not None else None
@@ -1541,8 +1542,8 @@ class NetworkView(QWidget):
             else:
                 said = f"{plural(calls, 'call')} on this day" if calls else "Trains pass without stopping"
             rows = [(name, "title"), (said, "")] + self.place_extra_rows(tip, short=True)
-            rows.append(("Right-click to open its track diagram, and more" if self.has_page(name) else
-                         "Right-click for more", ""))
+            rows.append(("Right-click to open its track diagram, and more", HINT) if self.has_page(name) else
+                        RIGHT_CLICK)
             self.card.show_at(("place", tip), rows, x, y, self.colours)
             return
         piece = self.speed_at(self.map.to_page(x, y)) if what is None else None

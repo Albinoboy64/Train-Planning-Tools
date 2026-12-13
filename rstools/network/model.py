@@ -1327,7 +1327,7 @@ def journey_rows(net: Network, index: int, t: float, clock: Callable[[int], str]
     rows = []
     for p in pts:
         if p.stops and p.first is not None and p.time is not None and p.first != p.time:
-            planned = f"{clock(p.first)} - {clock(p.time)}"
+            planned = f"{clock(p.first)} – {clock(p.time)}"
         elif p.stops:
             planned = clock(p.time if p.time is not None else p.first)
         else:

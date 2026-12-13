@@ -158,7 +158,7 @@ def rows(view, sc, t: int, show: Dict[str, bool], picked: Optional[int], followi
         out = [("No unit is berthed here." if view.night else "No unit is at this place now.", "")]
     out = list(compare_rows) + out
     if picked is not None:
-        out.append(("\nSelected\n", "head"))
+        out.append(("\nPicked\n", "head"))
         for s in sc.trains[picked].stands:
             extra = f"; then works {s.next_unit} as {s.next_train}" if s.next_train else ""
             out.append((describe(s, names) + extra + "\n", ""))

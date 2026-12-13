@@ -20,18 +20,19 @@ from PySide6.QtGui import (QAction, QColor, QFont, QFontMetricsF, QIcon, QImage,
 from PySide6.QtQuick import QQuickView
 from PySide6.QtWidgets import (QComboBox, QCompleter, QFileDialog, QFrame, QGroupBox, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QSizePolicy, QSlider,
-                               QSplitter, QTableWidget, QTabWidget, QTextBrowser, QToolButton, QToolTip,
+                               QSplitter, QTableWidget, QTabWidget, QTextBrowser, QToolTip,
                                QVBoxLayout, QWidget)
 
 from rstools.days import DAY_NAMES
 from rstools.trackmap import playclock, style
 from tpt_qt import APP_TITLE, icons, workers
 from tpt_qt.trackmap.renderer import SOFTWARE_FLAG, software_renderer, use_renderer  # noqa: F401 (as before)
-from tpt_qt.trackmap.hud import HoverCard, MapCorner
+from tpt_qt.trackmap.hud import HINT, RIGHT_CLICK, HoverCard, MapCorner
 from tpt_qt.trackmap.scene import MapView, OverlayLayer
 from tpt_qt.widgets import JobControls, LoadingBar, NaturalItem
 
 TITLE = f"{APP_TITLE} - Track map"
+ABOUT = "See a plan's units on the track diagrams and its trains on the network, through the day or overnight."
 MSAA = 4
 PLAY_WATCH_MS = 40                   # play is kept going by this watch when no frame has come (the map hidden)
 SETTLE_MS = 180                      # a zoom is settled when the wheel has been still this long
@@ -80,12 +81,43 @@ def rgb(colour: str) -> Tuple[int, int, int]:
     return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
 
 
-class _StatusLine(QLabel):
-    """The page's status line, shown only while it says something (an empty one left a gap over the map)."""
+class _ShortenedLabel(QLabel):
+    """One line of text that never asks for more width than it is given: shortened with an ellipsis when narrow,
+    with the whole line in its tooltip then."""
 
-    def setText(self, text: str) -> None:   # noqa: N802 (Qt's name)
+    def __init__(self, text: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(text, parent)
+        self._full = text
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(0)
+
+    def resizeEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+        super().resizeEvent(event)
+        shown = self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, max(self.width(), 0))
+        if shown != self.text():
+            super().setText(shown)
+        self.setToolTip("" if shown == self._full else self._full)
+
+
+class _StatusLine(QLabel):
+    """The page's status line, shown only while it says something (an empty one left a gap over the map). `warn`:
+    a failure, or what to do first, in the warning colour (the map has no result bar: a box to close is kept only
+    where the planner must decide); `said(text)` is told each time it changes (the buttons beside it)."""
+
+    def __init__(self, text: str = "", said: Optional[Callable[[str], None]] = None) -> None:
+        super().__init__(text)
+        self.warn = False
+        self._said = said
+
+    def setText(self, text: str, warn: bool = False) -> None:   # noqa: N802 (Qt's name)
         super().setText(text)
         self.setVisible(bool(text))
+        if warn != self.warn:                    # (restyled only when it changes: the line changes every second
+            self.warn = warn                     #  while Live trains runs)
+            from tpt_qt.widgets import set_warn
+            set_warn(self, warn)
+        if self._said is not None:
+            self._said(text)
 
 
 class MapPage(QWidget):
@@ -125,11 +157,11 @@ class MapPage(QWidget):
         self._ends: Dict[int, Any] = {}
         self._page_routes: Any = None
         self._req = self._places_req = self._others_req = 0
-        self._others_warned: set = set()
         self._before_live: Optional[tuple] = None        # (day, time, day chosen) before Live moved them to now
         self._live_refused = ""                          # why Live went off, kept over the plan's own messages
         self._sticky_status = ""                # (problems with other operators' files already shown)
         self._said_before_view = ""             # a maps job's result, kept when the page it brought in is shown
+        self._said_warn = False                 # ... a problem (said in the warning colour)
         self._day_chosen = False
         self._hand_keys: List[Tuple[str, str, str]] = []
         self._picking: Optional[Tuple[str, str, str]] = None
@@ -261,30 +293,43 @@ class MapPage(QWidget):
     # ================================================================================================ layout
     def _build(self) -> None:
         from tpt_qt import theme
+        from tpt_qt.widgets import FileBox, form_label_text, open_files, search_box
         lay = QVBoxLayout(self)
         lay.setContentsMargins(theme.PAGE_PAD, theme.PAGE_PAD - 6, theme.PAGE_PAD, 0)
         lay.setSpacing(theme.GAP)
+        self.header = self._page_header()
+        lay.addWidget(self.header)
         top = QGroupBox()
         top.setObjectName("mapControls")
         top.setAccessibleName("Plan and place")
         self.controls = top
         rows = QVBoxLayout(top)
         rows.setSpacing(theme.GAP)
-        self.xml = QLineEdit()
-        self.xml.setAccessibleName("Attune XML")
-        self.xml.setPlaceholderText("Drop a file here")
+        recent = getattr(self.window_, "recent_files", None)
+
+        def recent_of(kind: str, ext: str) -> Callable[[], List[str]]:
+            return lambda: list(recent(kind, (ext,))) if callable(recent) else []
+        # the plan's files: file boxes as on every page (recent files of their type, Browse..., the clear button)
+        self.xml_box = FileBox("Attune XML", recent_of("trackmap_xml", ".xml"),
+                               open_files("Choose the Attune XML", "Attune diagram XML (*.xml);;All files (*.*)"))
+        self.xml = self.xml_box.edit                     # (its text box: read and set as before)
         self.xml.textChanged.connect(self._xml_changed)
-        browse = QPushButton("Browse...")
-        browse.setAccessibleName("Browse for the Attune XML")
-        browse.clicked.connect(self._browse_xml)
-        self.vpt = QLineEdit(self._vpt)
-        self.vpt.setAccessibleName("VPT of the same timetable")
-        self.vpt.setPlaceholderText("Optional")
-        self.vpt.setToolTip("Optional: keeps moving trains on their booked running lines (fast, slow...). A VPT "
-                            "beside the XML is used by itself.")
+        self.xml_box.dropped.connect(self.take_files)    # (a VPT or PDFs dropped on it go where they belong)
+        self.vpt_box = FileBox("VPT of the same plan", recent_of("trackmap_vpt", ".vpt"),
+                               open_files("Choose the VPT of the same plan", "VPT (*.vpt);;All files (*.*)"))
+        self.vpt = self.vpt_box.edit
+        self.vpt.setText(self._vpt)
+        self.vpt_box.setToolTip("Keeps moving trains on their booked running lines (fast, slow...). A VPT beside "
+                                "the XML is used by itself.")
         self.vpt.editingFinished.connect(self._vpt_typed)
+        self.vpt_timer = QTimer(self)                    # (Browse..., a recent file or the clear button: used once
+        self.vpt_timer.setSingleShot(True)               # the box has settled)
+        self.vpt_timer.timeout.connect(self._vpt_typed)
+        self.vpt.textChanged.connect(lambda _t: self.vpt_timer.start(XML_SETTLE_MS))
+        self.vpt_box.dropped.connect(self.take_files)
         self.others_button = QPushButton()       # (windows11 draws a tool button's arrow over its text)
         self.others_button.setAccessibleName("Other operators' files")
+        self.others_button.setToolTip("Other operators' Attune XML, VPT, CIF or F3 print files, drawn with the plan.")
         self.others_menu = QMenu(self.others_button)
         self.others_menu.aboutToShow.connect(self._fill_others_menu)
         self.others_button.setMenu(self.others_menu)
@@ -294,11 +339,11 @@ class MapPage(QWidget):
         files = QHBoxLayout(self.files_row)
         files.setContentsMargins(0, 0, 0, 0)
         files.setSpacing(theme.GAP)
-        files.addWidget(QLabel("Attune XML"))
-        files.addWidget(self.xml, 3)
-        files.addWidget(browse)
-        files.addWidget(QLabel("VPT"))
-        files.addWidget(self.vpt, 2)
+        for words, box, stretch in (("Attune &XML", self.xml_box, 3), ("&VPT", self.vpt_box, 2)):
+            name_label = QLabel(form_label_text(words, optional=box is self.vpt_box))
+            name_label.setBuddy(box.edit)
+            files.addWidget(name_label)
+            files.addWidget(box, stretch)
         files.addWidget(self.others_button)
         self.place = QComboBox()
         self.place.setEditable(True)
@@ -333,7 +378,10 @@ class MapPage(QWidget):
         self.maps_button = QPushButton()       # (windows11 draws a tool button's arrow over its text)
         self.maps_button.setText("Maps")
         self.maps_button.setAccessibleName("Maps")
+        self.maps_button.setToolTip("Add and look after the track maps, make reports, and show data on the "
+                                    "network.")
         self.maps_menu = QMenu(self.maps_button)
+        self.maps_menu.setToolTipsVisible(True)
         self.maps_menu.aboutToShow.connect(self._fill_maps_menu)
         self.maps_button.setMenu(self.maps_menu)
         if self.in_window:
@@ -346,13 +394,10 @@ class MapPage(QWidget):
             self.new_window.setToolTip("Open another map in a window of its own, at this place.")
             self.new_window.clicked.connect(lambda: open_window(self.window_, self.xml.text(),
                                                                 self.place.currentText()))
-        # Find: a train or a place, and the map glides there
-        self.find_box = QLineEdit()
-        self.find_box.setAccessibleName("Find a train or place")
-        self.find_box.setPlaceholderText("Find a train or place")
-        self.find_box.setToolTip("A headcode (e.g. 2C08) or a place: the map moves there (Ctrl+F)")
-        self.find_box.setClearButtonEnabled(True)
-        self.find_box.setMinimumWidth(160)
+        # Find: a train or a place, and the map glides there (the search box every page has)
+        self.find_box = search_box("Find a train or place", "Find a train or place")
+        self.find_box.setToolTip("A headcode (e.g. 2C08) or a place: the map moves there (Ctrl+F).")
+        self.find_box.setMinimumWidth(160)               # (the bar is full: narrower than a list's search box)
         self._find_words = QStringListModel(self)
         finder = QCompleter(self._find_words, self.find_box)
         finder.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -365,29 +410,36 @@ class MapPage(QWidget):
         self.files_button = QPushButton("Files")
         self.files_button.setCheckable(True)
         self.files_button.setAccessibleName("Show the files")
-        self.files_button.setToolTip("Show or hide the Attune XML, VPT and other operators' files")
+        self.files_button.setToolTip("Show or hide the Attune XML, VPT and other operators' files.")
         self.files_button.toggled.connect(self.files_row.setVisible)
         bar_row = QHBoxLayout()
         bar_row.setSpacing(theme.GAP)
-        bar_row.addWidget(QLabel("Place"))
+        place_label = QLabel(form_label_text("&Place"))
+        place_label.setBuddy(self.place)
+        bar_row.addWidget(place_label)
         bar_row.addWidget(self.place, 3)
-        self._page_label = QLabel("Page")
+        self._page_label = QLabel(form_label_text("Pa&ge"))
+        self._page_label.setBuddy(self.page_box)
         bar_row.addWidget(self._page_label)
         bar_row.addWidget(self.page_box, 2)
         bar_row.addWidget(self.day)
         bar_row.addWidget(self.mode)
-        bar_row.addWidget(self.find_box, 2)
+        if self.in_window:                               # (a map's own window: no header, the bar has room)
+            bar_row.addWidget(self.find_box, 2)
+        else:                                            # (at the header's right, as a page's search: the bar
+            self.find_box.setMinimumWidth(220)           #  overflowed a 1,280 px window with it)
+            self._header_row.addWidget(self.find_box, 0, Qt.AlignmentFlag.AlignVCenter)
         self.network_button = QPushButton("Network")
         self.network_button.setCheckable(True)
         self.network_button.setAccessibleName("Network")
-        self.network_button.setToolTip("Every train of the day on a map of the network, at the time shown (N)")
+        self.network_button.setToolTip("Every train of the day on a map of the network, at the time shown (N).")
         self.network_button.toggled.connect(self.show_network)
         bar_row.addWidget(self.network_button)
         self.live_button = QPushButton("Live trains")
         self.live_button.setCheckable(True)
         self.live_button.setAccessibleName("Live trains")
         self.live_button.setToolTip("Real trains now on the network and the track diagrams, from Network Rail's feeds "
-                                    "with your own account (Settings > Live data)")
+                                    "with your Network Rail open data account (Settings > Live data).")
         self.live_button.toggled.connect(self.show_live)
         bar_row.addWidget(self.live_button)
         self.feed: Any = None                           # the live feed (tpt_qt.trackmap.live; made when first used)
@@ -399,7 +451,7 @@ class MapPage(QWidget):
         self._track_near: Tuple[Any, Dict[Any, list]] = (None, {})    # (a page, the track by each signal shown)
         self.plans_button = QPushButton("Plans")
         self.plans_button.setAccessibleName("Plans on the network")
-        self.plans_button.setToolTip("More Attune XMLs shown on the network with this one (the rest of GTR)")
+        self.plans_button.setToolTip("More Attune XMLs shown on the network with this one (the rest of GTR).")
         self.plans_menu = QMenu(self.plans_button)
         self.plans_menu.aboutToShow.connect(self._fill_plans_menu)
         self.plans_button.setMenu(self.plans_menu)
@@ -417,10 +469,27 @@ class MapPage(QWidget):
         self.old_note.setProperty("role", "warn")
         self.old_note.hide()
         lay.addWidget(self.old_note)
-        self.status = _StatusLine("")
+        self.status = _StatusLine("", self._status_said)
         self.status.setWordWrap(True)
         self.status.setProperty("role", "note")
         self.status.setAccessibleName("Status")
+        # beside the status line: Settings at the page its words name, and Open / Open folder after a save
+        self.status_settings = QPushButton("Open Settings...")
+        self.status_settings.setProperty("role", "quiet")
+        self.status_settings.setAutoDefault(False)
+        self.status_settings.clicked.connect(self._open_named_settings)
+        self.status_settings.hide()
+        self.status_open: List[QPushButton] = []
+        self._status_actions: List[Callable[[], object]] = []
+        self._keep_actions = False                       # (the status line set with its own next steps)
+        for n, words in enumerate(("Open", "Open folder")):
+            b = QPushButton(words)
+            b.setProperty("role", "quiet")
+            b.setAutoDefault(False)
+            b.setAccessibleName("Open the file just saved" if words == "Open" else "Open the folder it is in")
+            b.clicked.connect(lambda _c=False, i=n: self._status_action(i))
+            b.hide()
+            self.status_open.append(b)
         self.job = JobControls(self.status, self, "Stop once the maps being read are done: the rest are kept as "
                                                   "they were.")       # the upkeep jobs' progress and Stop
         self.delays_job = JobControls(self.status, self, "Stop reading the delay files. No delays are shown.")
@@ -447,17 +516,20 @@ class MapPage(QWidget):
         status_row.addWidget(self.delays_job)
         status_row.addWidget(self.loading)
         status_row.addWidget(self.status, 1)
+        status_row.addWidget(self.status_settings)
+        for b in self.status_open:
+            status_row.addWidget(b)
         lay.addLayout(status_row)
         # time (built here, placed in the bar under the map)
         self.back = QPushButton("Previous")
-        self.back.setToolTip("The previous time something happens here (Left)")
+        self.back.setToolTip("The previous time something happens here (Left).")
         self.back.clicked.connect(lambda: self.step(-1))
         self.play_button = QPushButton("Play")
         self.play_button.setProperty("role", "primary")
-        self.play_button.setToolTip("Play through the day (Space)")
+        self.play_button.setToolTip("Play through the day (Space).")
         self.play_button.clicked.connect(self.toggle_play)
         self.fwd = QPushButton("Next")
-        self.fwd.setToolTip("The next time something happens here (Right)")
+        self.fwd.setToolTip("The next time something happens here (Right).")
         self.fwd.clicked.connect(lambda: self.step(1))
         self.speed = QComboBox()
         self.speed.setAccessibleName("Speed")
@@ -478,6 +550,7 @@ class MapPage(QWidget):
         self.follow_box.setMinimumWidth(220)
         _narrow(self.follow_box, 22)
         self.follow_button = QPushButton("Follow")
+        self.follow_button.setToolTip("The map moves with the train from place to place as the time moves.")
         self.follow_button.clicked.connect(self._follow_picked)
         self.stop_button = QPushButton("Stop following")
         self.stop_button.setEnabled(False)
@@ -491,6 +564,8 @@ class MapPage(QWidget):
         flags = style.show_flags(self.window_.opts.trackmap_show)
         self.show_button = QPushButton("Show")
         self.show_button.setAccessibleName("What the map shows")
+        self.show_button.setToolTip("What the map shows: the words beside each train, the network's layers and "
+                                    "Live trains' choices.")
         self.show_menu = QMenu(self.show_button)
         self.show_ticks: Dict[str, QAction] = {}
         labels = {key: label for key, label, _on in style.SHOW}
@@ -586,9 +661,9 @@ class MapPage(QWidget):
         listing = QWidget()
         ll = QVBoxLayout(listing)
         ll.setContentsMargins(0, 0, 0, 0)
-        self.filter = QLineEdit()
-        self.filter.setPlaceholderText("Filter the list")
-        self.filter.setAccessibleName("Filter the list")
+        self.filter = search_box("Filter the list", "Filter the list")
+        self.filter.setMinimumWidth(120)                 # (the panel's width, not a list's search box's)
+        self.filter.setMaximumWidth(16777215)
         self.filter.textChanged.connect(self._filter_list)
         ll.addWidget(self.filter)
         self.table = QTableWidget(0, 4)
@@ -620,7 +695,8 @@ class MapPage(QWidget):
         times.addWidget(self.time_label)
         bl.addLayout(times)
         more = QHBoxLayout()
-        self._follow_title = QLabel("Follow a train")
+        self._follow_title = QLabel(form_label_text("&Follow a train"))
+        self._follow_title.setBuddy(self.follow_box)
         more.addWidget(self._follow_title)
         for w in (self.follow_box, self.follow_button, self.stop_button):
             more.addWidget(w)
@@ -629,8 +705,10 @@ class MapPage(QWidget):
         #  their size at the right)
         more.addWidget(self.show_button)
         self.export_button = QPushButton("Export...")
+        self.export_button.setToolTip("Save the map as shown as a PNG picture or a PDF page.")
         self.export_button.clicked.connect(self.export)
         self.print_button = QPushButton("Print...")
+        self.print_button.setToolTip("Print the map as shown, with its place, day and time.")
         self.print_button.clicked.connect(self.print_map)
         more.addWidget(self.export_button)
         more.addWidget(self.print_button)
@@ -638,21 +716,19 @@ class MapPage(QWidget):
         self.side_button.setCheckable(True)
         self.side_button.setChecked(side.isVisibleTo(self) or bool(self.window_.opts.trackmap_side))
         self.side_button.setAccessibleName("Side panel")
-        self.side_button.setToolTip("Show or hide the side panel (F9)")
+        self.side_button.setToolTip("Show or hide the side panel (F9).")
         self.side_button.toggled.connect(self.show_side)
         self.full_button = QPushButton()
         self.full_button.setAccessibleName("Full screen")
-        self.full_button.setToolTip("Fill the screen with the map (F11)")
+        self.full_button.setToolTip("Fill the screen with the map (F11).")
         self.full_button.clicked.connect(self.toggle_full_screen)
         for b in (self.side_button, self.full_button):
             b.setFixedWidth(36)
             more.addWidget(b)
-        self._find_icon = self.find_box.addAction(QIcon(), QLineEdit.ActionPosition.LeadingPosition)
-        self._find_icon.setToolTip("Find")
-        self._find_icon.triggered.connect(lambda: self.find_on_map(self.find_box.text()))
-        for tb in self.find_box.findChildren(QToolButton):
-            if self._find_icon in tb.actions() or tb.defaultAction() is self._find_icon:
-                tb.setAccessibleName("Find")
+        self._find_icon = next((a for a in self.find_box.actions() if a.objectName() != "_q_qlineeditclearaction"),
+                               None) or self.find_box.addAction(QIcon(), QLineEdit.ActionPosition.LeadingPosition)
+        self._find_icon.setToolTip("Find the train or place typed.")   # (search_box's icon: a click finds, as
+        self._find_icon.triggered.connect(lambda: self.find_on_map(self.find_box.text()))   # Enter does)
         self._button_icons()
         bl.addLayout(more)
         bl.addWidget(self.key)                           # (a row of its own, at most opkey.MAX_LINES lines)
@@ -674,6 +750,87 @@ class MapPage(QWidget):
             sc.activated.connect(fn)
         self.setAcceptDrops(True)
 
+    def _page_header(self) -> QWidget:
+        """The page's name and what it is for, as every tool page starts (widgets.page_header's title and
+        subtitle), on one line so the map keeps its height. Not in a map's own window, whose title says it."""
+        from tpt_qt import theme
+        head = QWidget()
+        head.setObjectName("pageHeader")
+        row = QHBoxLayout(head)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(theme.GAP * 2)
+        name = QLabel("Track map", head)
+        name.setProperty("role", "title")
+        name.setFont(theme.title_font(name.font()))
+        name.setAccessibleName("Track map")
+        about = _ShortenedLabel(ABOUT, head)            # (never widens the window: shortened with "..." when
+        about.setProperty("role", "subtitle")            #  narrow, the whole line in its tooltip)
+        about.setAccessibleName(ABOUT)
+        drop = max(name.fontMetrics().descent() - about.fontMetrics().descent(), 0)
+        about.setContentsMargins(0, 0, 0, drop)          # (on the title's baseline)
+        row.addWidget(name, 0, Qt.AlignmentFlag.AlignBottom)
+        row.addWidget(about, 1, Qt.AlignmentFlag.AlignBottom)
+        self.title_label, self.about_label, self._header_row = name, about, row
+        head.setVisible(not self.in_window)
+        return head
+
+    def guide_view(self) -> str:
+        """Which part of the guide's Track map chapter F1 opens (rstools.guide.place_for): Live trains while they
+        are on, the network view while it is shown, else places and pages."""
+        return "live" if self.live_button.isChecked() else "network" if self.network_shown() else "place"
+
+    # ================================================================================================ the status line
+    def tell(self, text: str, why: str = "") -> None:
+        """A failure, or what to do first, on the status line in the warning colour: no box to close (one is kept
+        only where the planner must decide). `why`: the error's words, its first line said after `text`."""
+        first = next((line.strip() for line in (why or "").splitlines() if line.strip()), "")
+        if first and first != "failed" and first.rstrip(".") not in text:
+            text = f"{text.rstrip()} {first}" if text.rstrip().endswith((".", ":")) else f"{text}: {first}"
+        self.status.setText(one_paragraph(text), warn=True)
+
+    def say_saved(self, path: str, words: str = "") -> None:
+        """A file the map saved: said on the status line, with Open and Open folder beside it (widgets.open_actions,
+        as Recent outputs opens them), until the line says something else."""
+        from tpt_qt.widgets import open_actions
+        acts = open_actions([path], self.window_)
+        self._keep_actions = True
+        try:
+            self.status.setText(words or f"Saved: {path}")
+        finally:
+            self._keep_actions = False
+        self._status_actions = [go for _w, go in acts]
+        names = [w for w, _go in acts]
+        for b in self.status_open:
+            b.setVisible(b.text() in names)
+
+    def _status_action(self, n: int) -> None:
+        if n < len(self._status_actions):
+            self._status_actions[n]()
+
+    def _status_said(self, text: str) -> None:
+        """The status line changed: its next-step buttons go (unless say_saved set them), and a Settings page its
+        words name ('Settings > Live data') gets Open Settings... beside it."""
+        if not hasattr(self, "status_settings"):
+            return
+        if not self._keep_actions and self._status_actions:
+            self._status_actions = []
+            for b in self.status_open:
+                b.hide()
+        page = settings_page_in(text)
+        self.status.setMinimumHeight(self.status_settings.sizeHint().height())   # (the same height with its
+        self.status_settings.setVisible(bool(page))                               # buttons or without: the map
+        #                                                                           under it does not jump)
+        if page:
+            self.status_settings.setToolTip(f"Open Settings > {page}.")
+            self.status_settings.setAccessibleName(f"Open Settings at {page}")
+            self.status_settings.setProperty("settings_page", page)
+
+    def _open_named_settings(self) -> None:
+        from tpt_qt.widgets import open_settings_at
+        page = str(self.status_settings.property("settings_page") or "")
+        if page:
+            open_settings_at(self, page)
+
     # ================================================================================================ colours
     def recolour(self) -> None:
         """Light or dark map, as the window is; in high contrast the dark map on the palette's own window and text
@@ -693,6 +850,8 @@ class MapPage(QWidget):
             self.minimap.set_page(self.view.page, colours)
         self.minimap.set_colours(colours)
         self.card.hide_card()
+        if self.empty_hint.isVisible():                  # (the hint in the new theme's colours)
+            self.empty_hint.show_hint(self.empty_hint.title, self.empty_hint.text, colours, *self._hint_look())
         self._button_icons()
         if self.network is not None:
             self.network.set_background(self.show_ticks["background"].isChecked() and self._contrast is None)
@@ -706,29 +865,33 @@ class MapPage(QWidget):
         return style.DARK if self._dark else style.LIGHT
 
     # ================================================================================================ the XML
-    def _browse_xml(self) -> None:
-        path, _f = QFileDialog.getOpenFileName(self, "Choose the Attune XML", os.path.dirname(self.xml.text()),
-                                               "Attune diagram XML (*.xml);;All files (*.*)")
-        if path:
-            from tpt_qt.widgets import keep
-            keep([path])
-            self.xml.setText(os.path.normpath(path))
-
     def _hint(self) -> None:
         from rstools.trackmap.pdfmap import stored_maps
         if not stored_maps():
-            title, text = ("No track maps yet", "Drop track diagram PDFs on this window (or Maps > Add PDFs...) to "
+            title, text = ("No track maps yet", "Drop track diagram PDFs on the map (or Maps > Add PDFs...) to "
                            "keep their track maps, then choose the Attune XML and a place.")
         elif not os.path.isfile(self.xml.text().strip()):
             title, text = "Choose a timetable", "Choose the Attune XML (Browse..., or drop it here), then a place."
         else:
             title, text = "Choose a place", "Type or pick a place, or open the network to see every train."
         if self.view is None:
-            self.empty_hint.show_hint(title, text, self.colours())
+            self.empty_hint.show_hint(title, text, self.colours(), *self._hint_look())
             self.status.setText("")                   # (said once, on the map)
         else:
             self.status.setText(text)
         self._controls_state()
+
+    def _hint_look(self) -> Tuple[Tuple[QFont, QFont], Tuple[str, str]]:
+        """The empty map's hint in the window's own type and colours: a page title's font over the body text, in the
+        theme's text and quiet colours (high contrast: the palette's own text colour for both)."""
+        from tpt_qt import theme
+        base = QFont(self.font())
+        if self._contrast is not None:
+            ink = quiet = self._contrast["map_text"]
+        else:
+            c = theme.colours(theme.current(self.window_.opts.theme))
+            ink, quiet = c.get("fg", "#1B1B1B"), c.get("muted", "#5A5A5A")
+        return (theme.title_font(base), base), (ink, quiet)
 
     def _xml_changed(self) -> None:
         self.xml_timer.start(XML_SETTLE_MS)              # (no look at the disk for each key typed)
@@ -782,11 +945,11 @@ class MapPage(QWidget):
             return
         self._loading_end("xml")
         if error:
-            self.status.setText((error.splitlines() or ["Failed"])[0])
-            QMessageBox.warning(self, TITLE, error)
+            self.tell(error)
             return
         _r, places, trains, day, matched, note, then_show = value
         self._routes, self._vpt_matched = trains, matched
+        self._remember_files(matched is not None)
         self._pages_for = {}
         self._legend()
         if day != self._plans_day:                     # another day: the plans' trains of that day, read again
@@ -799,8 +962,6 @@ class MapPage(QWidget):
         if xml != self._folded_for:                    # a new XML read: its files fold away (Files shows them)
             self._folded_for = xml
             self.files_button.setChecked(False)
-        if note:
-            QMessageBox.warning(self, TITLE, note)
         if self.day.currentIndex() != day:
             self.day.setCurrentIndex(day)
         if self.network_shown() and self.network is not None:   # Show's overnight units and Section 4 made
@@ -827,6 +988,23 @@ class MapPage(QWidget):
             busy = sum(1 for _p, n in places if n)
             self.status.setText(f"{plural(busy, 'place')} where units stand between trains: type or pick one.")
         self._sticky_status = ""
+        if note:                                       # (the VPT could not be found or read: said, not in a box)
+            if then_show and typed.strip():
+                self._said_before_view, self._said_warn = note.rstrip(".") + ".", True
+            else:
+                self.tell(note)
+
+    def _remember_files(self, vpt_read: bool) -> None:
+        """The XML read (and the VPT, when its running lines were read) first in the recent files of their boxes and
+        of every box of their type (MainWindow.add_recent)."""
+        add = getattr(self.window_, "add_recent", None)
+        if not callable(add):
+            return
+        xml = self.xml.text().strip()
+        if os.path.isfile(xml):
+            add("trackmap_xml", os.path.normpath(xml))
+        if vpt_read and self._vpt and os.path.isfile(self._vpt):
+            add("trackmap_vpt", self._vpt)
 
     def _day_picked(self) -> None:
         self._day_chosen = True
@@ -965,8 +1143,9 @@ class MapPage(QWidget):
             self.fit()
         self._report()
         said, self._said_before_view = self._said_before_view, ""
+        warn, self._said_warn = self._said_warn, False
         if said:                                       # (what a maps job said stays in front of the place's report)
-            self.status.setText(f"{said} {self.status.text()}")
+            self.status.setText(f"{said} {self.status.text()}", warn=warn)
         if self._want is not None:
             train, self._want = self._want, None
             self.set_time(self.t)
@@ -1506,16 +1685,19 @@ class MapPage(QWidget):
             net = self.network.net if self.network is not None else None
             rows = live_card(self._live_spot_of(real), net, lambda t: names.get(t, t), clock)
             self.card.show_at(("live", live_key(real), int(real.seen)),
-                              rows + [("Click for its journey on the network; right-click for more", "")], x, y,
+                              rows + [("Click for its journey on the network; right-click for more", HINT)], x, y,
                               self.colours())
         elif i is not None and self.scene is not None and self.view is not None:
-            self.card.show_at((self.t, i, self.view.night), self.card_rows(i), x, y, self.colours())
+            rows = self.card_rows(i)                     # (a right-click: follow it, pick its track, and more)
+            self.card.show_at((self.t, i, self.view.night), rows + [RIGHT_CLICK] if rows else rows, x, y,
+                              self.colours())
         elif moving is not None:
             from rstools.trackmap.engine import clock
             from rstools.trackmap.follow import run_card
             from rstools.statspack.fleet import FleetTable
             route, run = moving
-            self.card.show_at(("run", self.t, route.train), run_card(route, run, self.t, clock, FleetTable.load()),
+            rows = run_card(route, run, self.t, clock, FleetTable.load())
+            self.card.show_at(("run", self.t, route.train), rows + [RIGHT_CLICK] if rows else rows,
                               x, y, self.colours())
         elif (mark := self._live_mark_under(x, y)) is not None:
             from rstools.livefeed.sclass import signal_card
@@ -1633,20 +1815,32 @@ class MapPage(QWidget):
 
     # ================================================================================================ room for the map
     def _button_icons(self) -> None:
+        """The buttons' icons in the theme's ink: every button of the map's two bars has one (the views, the menus,
+        the time and following, what is shown, saving and printing), and the search box its search glyph in the
+        quiet colour, as on every page."""
         from PySide6.QtGui import QPalette
+
+        from tpt_qt import theme
         ink = self.palette().color(QPalette.ColorRole.ButtonText).name()      # (light, dark or high contrast)
         full = self._full is not None
         self.side_button.setIcon(icons.icon("side_panel", ink))
         for b, name in ((self.back, "previous"), (self.fwd, "next"), (self.network_button, "network"),
                         (self.live_button, "live_feed"), (self.export_button, "save"),
-                        (self.print_button, "print"), (self.follow_button, "follow"), (self.show_button, "show")):
+                        (self.print_button, "print"), (self.follow_button, "follow"), (self.show_button, "show"),
+                        (self.stop_button, "stop")):
             b.setIcon(icons.icon(name, ink, 16, 4))
-        self._find_icon.setIcon(icons.icon("search", ink, 14))
+        shown = theme.current(self.window_.opts.theme)
+        muted = ink if shown == "contrast" else theme.colours(shown).get("muted", ink)   # (high contrast: the
+        self._find_icon.setIcon(icons.icon("search", muted, 14))                          # palette's own ink)
+        for act in self.filter.actions():
+            if act.objectName() != "_q_qlineeditclearaction":
+                act.setIcon(icons.icon("search", muted, 14))
         self._play_icon()
         self.full_button.setIcon(icons.icon("back_to_window" if full else "full_screen", ink))
         for b, text in ((self.side_button, "Panel"), (self.full_button, "Full")):
             b.setText("" if not b.icon().isNull() else text)
-        self.full_button.setToolTip("Back to the window (F11 or Esc)" if full else "Fill the screen with the map (F11)")
+        self.full_button.setToolTip("Back to the window (F11 or Esc)." if full else
+                                    "Fill the screen with the map (F11).")
 
     def _play_icon(self) -> None:
         from tpt_qt import theme
@@ -1654,16 +1848,22 @@ class MapPage(QWidget):
         self.play_button.setIcon(icons.icon("pause" if self.playing else "play", fg, 16, 4))
 
     def _controls_state(self) -> None:
-        """The time, follow, export and print controls work only with a map shown (a place, or the network)."""
+        """The time, follow, export and print controls work only with a map shown (a place, or the network);
+        greyed, each says why (widgets.set_enabled)."""
+        from tpt_qt.widgets import set_enabled
         on, net = self.view is not None or self.network_shown(), self.network_shown()
         night = self.mode.currentText() == style.NIGHT_MODE       # (overnight: one picture; the network's time
-        groups: List[Tuple[Tuple[QWidget, ...], bool]] = [         # moves in Night mode too)
-            ((self.back, self.fwd, self.slider), on and (net or not night)),
-            ((self.play_button, self.speed), on and not night),
-            ((self.follow_box, self.follow_button, self.export_button, self.print_button), on)]
-        for widgets, enabled in groups:
+        why = "" if on else "Show a place or the network first."  # moves in Night mode too)
+        if on and night:
+            why = "Overnight berthing is one picture: choose Through the day to move the time."
+        groups: List[Tuple[Tuple[QWidget, ...], bool, str]] = [
+            ((self.back, self.fwd, self.slider), on and (net or not night), why),
+            ((self.play_button, self.speed), on and not night, why),
+            ((self.follow_box, self.follow_button, self.export_button, self.print_button), on,
+             "Show a place or the network first.")]
+        for widgets, enabled, reason in groups:
             for w in widgets:
-                w.setEnabled(enabled)
+                set_enabled(w, enabled, reason)
 
     def show_side(self, on: bool) -> None:
         """The side panel (Trains, List) shown or hidden; remembered (with the network, shown when it is left)."""
@@ -1677,7 +1877,8 @@ class MapPage(QWidget):
         map's controls and side panel (the time bar under the map stays). Again (or Esc): back as it was."""
         host = self.window()
         if self._full is None:
-            hide: List[QWidget] = [w for w in (self.controls, self.old_note, self.side) if w.isVisible()]
+            hide: List[QWidget] = [w for w in (self.header, self.controls, self.old_note, self.side)
+                                   if w.isVisible()]
             if isinstance(host, QMainWindow):
                 rail = getattr(host, "rail", None)
                 hide += [w for w in (rail, host.menuBar(), host.statusBar()) if w is not None and w.isVisible()]
@@ -1980,10 +2181,10 @@ class MapPage(QWidget):
     def _live_state(self, text: str) -> None:
         if text.startswith("Account refused"):        # (only a refused account ends Live; anything else is tried
             from rstools import errorlog            # again; Network Rail's own words go to the error log)
-            errorlog.write(f"Live: {text}")
-            self._live_refused = ("Live trains is off: Network Rail refused the account. Check the email and "
-                                  "password in Settings > Live data.")
-            self.status.setText(self._live_refused)
+            errorlog.write(f"Live trains: {text}")
+            self._live_refused = ("Live trains is off: Network Rail refused the sign-in. Check the email and "
+                                  "password of the Network Rail open data account in Settings > Live data.")
+            self.status.setText(self._live_refused, warn=True)
             self.live_button.setChecked(False)
             return
         if self.feed is None or not self.feed.on:      # (a message from a feed already switched off)
@@ -2013,7 +2214,7 @@ class MapPage(QWidget):
         if self.t != t:
             self.set_time(t)
         from rstools.trackmap.engine import clock
-        self.time_label.setText(f"Live {clock(t)}")
+        self.time_label.setText(f"Now {clock(t)}")         # (Live trains: the real time, not the plan's)
         net = self.network
         if net is not None and self.network_shown():
             net.reports = feed.reports_of
@@ -2091,7 +2292,8 @@ class MapPage(QWidget):
         net._draw()
         if not feed.tsr.by_route:
             self.status.setText("Speed restrictions: none received yet. Network Rail sends them once a week, on "
-                                "Friday at 06:00; Live fetches the week's when it starts, and keeps them on this PC.")
+                                "Friday at 06:00; Live trains fetches the week's when it starts, and keeps them on "
+                                "this PC.")
             return
         text = f"Speed restrictions: {plural(len(net.restrictions), 'restriction')} in force on the map"
         self.status.setText(text + (f" ({lost} could not be placed)." if lost else ".") +
@@ -2495,10 +2697,10 @@ class MapPage(QWidget):
         """A PDF page in its window: a Sectional Appendix's Table A page, or (`original`) a track diagram page in
         colour, as Network Rail drew it."""
         if not os.path.isfile(pdf):
-            QMessageBox.information(self, TITLE, (f"The track diagram PDF this map was read from is no longer at {pdf}."
-                                                  " Add it again from Maps > Add PDFs..." if original else
-                                                  f"The Sectional Appendix it was read from is no longer at {pdf}. "
-                                                  "Add it again from Maps > Add Sectional Appendix PDFs..."))
+            self.tell(f"The track diagram PDF this map was read from is no longer at {pdf}. Add it again from "
+                      "Maps > Add PDFs..." if original else
+                      f"The Sectional Appendix it was read from is no longer at {pdf}. Add it again from Maps > "
+                      "Add Sectional Appendix PDFs...")
             return
         self.status.setText("Opening the page as drawn..." if original else "Opening the Table A page...")
 
@@ -2518,10 +2720,11 @@ class MapPage(QWidget):
 
     def _table_a_in(self, value, error: str) -> None:
         if error or value is None:
-            self.status.setText("The page could not be shown.")
-            QMessageBox.warning(self, TITLE, error if error and error != "failed" else
-                                "The page could not be shown: its PDF could not be read. Check the PDF opens in a "
-                                "PDF reader, then add it again. Details are in the error log.")
+            if error and error != "failed":
+                self.tell("The page could not be shown.", error)
+            else:
+                self.tell("The page could not be shown: its PDF could not be read. Check the PDF opens in a PDF "
+                          "reader, then add it again. Details are in the error log.")
             return
         from tpt_qt.dialogs import table_a_page
         (pixels, w, h), title, original = value
@@ -2537,8 +2740,8 @@ class MapPage(QWidget):
         name = v.map_name.split(":", 1)[-1] if v.map_name.startswith("joined:") else v.map_name
         pdf = map_source(name)[1]
         if not pdf:
-            QMessageBox.information(self, TITLE, "It is not known which PDF this map was read from. Add the PDF again "
-                                                 "from Maps > Add PDFs... to see its pages as drawn.")
+            self.tell("It is not known which PDF this map was read from. Add the PDF again from Maps > Add PDFs... "
+                      "to see its pages as drawn.")
             return
         title = f"{v.page.title or 'Page ' + str(v.page.index + 1)}: {os.path.basename(pdf)} page {v.page.index + 1}"
         self._table_a_page(pdf, v.page.index, title, original=True)
@@ -2621,11 +2824,11 @@ class MapPage(QWidget):
         if path:
             self._stretch_saved(path)
         else:
-            self.status.setText(message.split("\n\n")[0])
+            self.status.setText(message.split("\n\n")[0], warn=True)
 
     def _stretch_saved(self, path: str) -> None:
-        self.status.setText(f"Saved to {path}")
         self.window_.open_outputs([path])
+        self.say_saved(path, f"Saved to {path}")
 
     def _details_from_page(self, tip: str) -> None:
         """Details of a place on the page: the network holds them, so it is opened at the place first if it has
@@ -2827,7 +3030,8 @@ class MapPage(QWidget):
         self._picking = None
         self.container.setCursor(Qt.CursorShape.ArrowCursor)
         if not mapnames.set_hand(view.map_name, view.page.index, loc, road, at, name):
-            QMessageBox.warning(self, TITLE, "The track picked could not be saved in the settings folder.")
+            self.tell("The track picked could not be saved in the settings folder. Check the folder can be written "
+                      "to, then try again.")
             return
         self.status.setText(f"{name} is kept on the track picked (on this page of the map).")
         self.show_place((view.map_name, view.page.index))
@@ -3360,8 +3564,7 @@ class MapPage(QWidget):
         """Show a train on the map (from the Live View, or followed): the place it is at, at t, picked; with
         `follow`, the map then moves with it from place to place as the time moves."""
         if not os.path.isfile(xml):
-            QMessageBox.information(self, TITLE, "Choose the Attune XML first (Browse..., or drop it on this "
-                                                 "window).")
+            self.tell("Choose the Attune XML first (Browse..., or drop it on the map).")
             return
         day_name, asked = self._day_name(), time.monotonic()
 
@@ -3391,8 +3594,7 @@ class MapPage(QWidget):
 
     def _train_in(self, value, error: str) -> None:
         if error:
-            self.status.setText((error.splitlines() or ["Failed"])[0])
-            QMessageBox.warning(self, TITLE, error)
+            self.tell(error)
             return
         route, t, xml, keep, on, asked = value
         if t is not None and self.playing and self._real_time():
@@ -3491,8 +3693,8 @@ class MapPage(QWidget):
                       notes: Sequence[str] = ()) -> None:
         missing = [p for p in (xml_a, xml_b) if not os.path.isfile(p)]
         if missing:
-            QMessageBox.information(self, TITLE, "Both Attune XMLs are needed to compare a train on the map. This "
-                                                 f"file could not be found:\n{missing[0]}")
+            self.tell(f"Both Attune XMLs are needed to compare a train on the map. This file could not be found: "
+                      f"{missing[0]}")
             return
         self.status.setText(f"Reading {train[:4]} from both plans...")
         day_name = self._day_name()
@@ -3519,7 +3721,7 @@ class MapPage(QWidget):
         try:
             cmp = compare_trains(a, b, names, notes)
         except RouteError as exc:
-            QMessageBox.information(self, TITLE, str(exc))
+            self.tell(str(exc))
             return
         lead = cmp.b or cmp.a
         if lead is not None and day is not None and not lead.runs(day):
@@ -3637,9 +3839,10 @@ class MapPage(QWidget):
 
     # ================================================================================================ VPT and others
     def _vpt_typed(self) -> None:
-        path = self.vpt.text().strip().strip('"')
+        path = self.vpt_box.text().strip().strip('"')
         if not path:
-            self._set_vpt("", by_hand=True)
+            if self._vpt:                                # (emptied by hand; not when the page emptied it)
+                self._set_vpt("", by_hand=True)
         elif os.path.isfile(path) and os.path.normpath(path) != self._vpt:
             self._set_vpt(os.path.normpath(path), by_hand=True)
 
@@ -3691,12 +3894,12 @@ class MapPage(QWidget):
                                                  "*.pdf *.docx *.docm);;All files (*.*)")
         known = (".xml", ".vpt", ".cif", ".mca", ".txt", ".pdf", ".docx", ".docm")
         wrong = [os.path.basename(p) for p in paths if not p.lower().endswith(known)]
-        if wrong:
-            QMessageBox.warning(self, TITLE, "These files are not an Attune XML, VPT, CIF or F3 print, so they were "
-                                "not added:\n" + "\n".join(wrong))
         paths = [p for p in paths if p.lower().endswith(known)]
         if paths:
             self._set_others(list(dict.fromkeys(self._others + [os.path.normpath(p) for p in paths])))
+        if wrong:                                        # (after the reading starts: not hidden by its words)
+            self.tell("These files are not an Attune XML, VPT, CIF or F3 print, so they were not added: "
+                      + ", ".join(wrong))
 
     def _set_others(self, paths: List[str]) -> None:
         self._others = paths
@@ -3765,11 +3968,9 @@ class MapPage(QWidget):
             from rstools.naming import plural
             self.status.setText(f"Other operators from Network Rail's timetable: {plural(len(routes), 'train')}")
         if error:
-            self.status.setText("Other operators' files: " + (error.splitlines() or ["Failed"])[0])
-            if error not in self._others_warned:             # (asked once: not again at each day or XML read)
-                self._others_warned.add(error)
-                QMessageBox.warning(self, TITLE, error + "\n\nThe other files are still drawn. Remove a file that "
-                                    "cannot be read in the Other operators' files menu to stop this message.")
+            self.tell("Other operators' files: " + (error.splitlines() or ["Failed"])[0].rstrip(".") + ". The other "
+                      "files are still drawn: remove the one that cannot be read in the Other operators' files "
+                      "menu.")
         if self.view is not None:
             self._draw_units()
 
@@ -3784,15 +3985,16 @@ class MapPage(QWidget):
         m.addAction("Coverage report").triggered.connect(self._coverage)
         tpr = m.addAction("Check the trains against the Timetable Planning Rules...")
         tpr.setToolTip("Mark on the network where trains break the Timetable Planning Rules' headways or run faster "
-                       "than BPLAN's running times")
+                       "than BPLAN's running times.")
         tpr.triggered.connect(self._ask_tpr)
         self._data_menu(m.addMenu("Data on the network"))
         late = m.addAction("Late running report")
-        late.setToolTip("An Excel report of each place's late running, from the real times kept with Live trains on")
+        late.setToolTip("An Excel report of each place's late running, from the real times kept with Live trains "
+                        "on.")
         late.triggered.connect(lambda _c=False: self.late_running())
         busy = _UPKEEP["busy"]                    # one upkeep job at a time, from any map
         appendix = m.addAction("Add Sectional Appendix PDFs...")
-        appendix.setToolTip("Read line speeds and signalling for the network view's place details")
+        appendix.setToolTip("Read line speeds and signalling for the network view's place details.")
         appendix.triggered.connect(self._add_appendix)
         appendix.setEnabled(not busy)
         from rstools.network.appendix import path as appendix_path
@@ -3806,47 +4008,50 @@ class MapPage(QWidget):
         trim.setEnabled(not busy)
         trim.addAction("Trim to the pages this XML's trains use...").triggered.connect(self._ask_trim)
         if trimmed_maps():
-            trim.addAction("Include all pages again").triggered.connect(self._untrim)
+            trim.addAction("Include all pages again...").triggered.connect(self._untrim)
 
     # ------------------------------------------------------------------------------------------- other data
     def _data_menu(self, m: QMenu) -> QMenu:
         """Maps > Data on the network: the layers read from other data (delays, engineering works, flood and
         weather warnings, punctuality), station details, station usage and operators' service status. Made, not
         shown, so the tests can use it."""
+        m.setToolTipsVisible(True)
         delays = m.addAction("Show delays from Network Rail's delay files...")
         delays.setToolTip("Colour the network by delay minutes from Network Rail's historic delay attribution files "
-                          "(CSV or zip, from the Rail Data Marketplace)")
+                          "(CSV or zip, from the Rail Data Marketplace).")
         delays.triggered.connect(self._ask_delays)
         if self._delays is not None:
             self._delays_menu(m.addMenu("Delays shown"))
-        punct = m.addAction("Show punctuality from Live's kept times")
-        punct.setToolTip("Colour each place by its average lateness, from the real times kept with Live trains on")
+        punct = m.addAction("Show punctuality from Live trains' kept times")
+        punct.setToolTip("Colour each place by its average lateness, from the real times kept with Live trains on.")
         punct.triggered.connect(lambda _c=False: self.show_lateness())
         m.addSeparator()
         works = m.addAction("Show engineering works and disruption")
         works.setToolTip("National Rail's engineering works and disruption for the next week, fetched with your "
-                         "Rail Data Marketplace key (Settings > Live data)")
+                         "Rail Data Marketplace key (Settings > Live data).")
         works.triggered.connect(lambda _c=False: self._ask_works(False))
-        m.addAction("Show engineering works from a saved file...").triggered.connect(
-            lambda _c=False: self._ask_works(True))
+        saved = m.addAction("Show engineering works from a saved file...")
+        saved.setToolTip("National Rail's engineering works and disruption from an incidents XML saved from the Rail "
+                         "Data Marketplace.")
+        saved.triggered.connect(lambda _c=False: self._ask_works(True))
         floods = m.addAction("Show flood warnings near the railway")
         floods.setToolTip("The Environment Agency's flood warnings in force in England, near stations and timing "
-                          "points")
+                          "points.")
         floods.triggered.connect(lambda _c=False: self.show_floods())
         weather = m.addAction("Show Met Office weather warnings")
-        weather.setToolTip("The Met Office's severe weather warnings for each region of Great Britain")
+        weather.setToolTip("The Met Office's severe weather warnings for each region of Great Britain.")
         weather.triggered.connect(lambda _c=False: self.show_weather())
         m.addSeparator()
         status = m.addAction("Operators' service status...")
         status.setToolTip("Each operator's service status from National Rail, fetched with your Rail Data "
-                          "Marketplace key (Settings > Live data)")
+                          "Marketplace key (Settings > Live data).")
         status.triggered.connect(lambda _c=False: self.service_status())
         kb = m.addAction("Fetch station details from National Rail")
-        kb.setToolTip("Staffing and step-free access for each station's card and Details, kept on this PC")
+        kb.setToolTip("Staffing and step-free access for each station's card and Details, kept on this PC.")
         kb.triggered.connect(lambda _c=False: self.fetch_station_details())
         usage = m.addAction("Add station usage from the Office of Rail and Road...")
         usage.setToolTip("Each station's yearly entries and exits (Table 1410), for larger rings at busier "
-                         "stations")
+                         "stations.")
         usage.triggered.connect(self._ask_usage)
         shown = [(name, words) for name, words in LAYER_OFF if self.network is not None and name in self.network.extra]
         if shown:
@@ -3881,7 +4086,7 @@ class MapPage(QWidget):
     def show_lateness(self) -> None:
         """Each place's lateness from the real times kept (read in a helper thread), as discs."""
         self.show_network(True)
-        self._loading_set("punctuality", "Reading Live's kept times")
+        self._loading_set("punctuality", "Reading Live trains' kept times")
         net = self.network
 
         def read(stop: Callable[[], bool]):
@@ -3940,8 +4145,8 @@ class MapPage(QWidget):
 
     def _kb_status_in(self, rows, error: str):
         if error or rows is None:
-            self.status.setText("The operators' service status could not be fetched.")
-            QMessageBox.warning(self, TITLE, (error or "The service status could not be read.").splitlines()[0])
+            self.tell("The operators' service status could not be fetched.",
+                      error or "The service status could not be read.")
             return None
         from tpt_qt.dialogs import place_details as show
         self.status.setText("Operators' service status from National Rail Enquiries.")
@@ -3974,8 +4179,7 @@ class MapPage(QWidget):
 
     def _kb_stations_in(self, found, error: str) -> None:
         if error or found is None:
-            self.status.setText("The station details could not be fetched.")
-            QMessageBox.warning(self, TITLE, (error or "The station details could not be read.").splitlines()[0])
+            self.tell("The station details could not be fetched.", error or "The station details could not be read.")
             return
         from rstools.naming import plural
         if self.network is not None:
@@ -4014,8 +4218,7 @@ class MapPage(QWidget):
 
     def _usage_in(self, value, error: str) -> None:
         if error or value is None:
-            self.status.setText("The station usage could not be added.")
-            QMessageBox.warning(self, TITLE, (error or "The station usage could not be read.").splitlines()[0])
+            self.tell("The station usage could not be added.", error or "The station usage could not be read.")
             return
         tips, year, words = value
         if self.network is not None:
@@ -4075,8 +4278,7 @@ class MapPage(QWidget):
             self.status.setText("Stopped: no delays were shown.")
             return
         if error or found is None:
-            self.status.setText("The delays could not be shown.")
-            QMessageBox.warning(self, TITLE, (error or "The delay file could not be read.").splitlines()[0])
+            self.tell("The delays could not be shown.", error or "The delay file could not be read.")
             return
         if not found.sections:
             self.status.setText("The delay file holds no delays (only cancellations, or no rows).")
@@ -4244,10 +4446,11 @@ class MapPage(QWidget):
         if not from_file and account.kb_url("incidents") and account.kb_key("incidents"):
             self.show_works()
             return
-        if not from_file:
-            QMessageBox.information(self, TITLE, "Add the incidents address and key in Settings > Live data to "
-                                    "fetch the works. You can choose an incidents XML saved from the Rail Data "
-                                    "Marketplace instead.")
+        if not from_file:                                # (said, not asked: the file is chosen from its own item)
+            self.tell("To fetch the engineering works, add the incidents address and key in Settings > Live data. "
+                      "An incidents XML saved from the Rail Data Marketplace can be shown instead: Show engineering "
+                      "works from a saved file...")
+            return
         path, _f = QFileDialog.getOpenFileName(self, "Choose National Rail's incidents XML", "",
                                                "XML (*.xml);;All files (*.*)")
         if path:
@@ -4280,8 +4483,7 @@ class MapPage(QWidget):
     def _works_in(self, found, error: str) -> None:
         if error or found is None:
             self._loading_end("works")
-            self.status.setText("The engineering works could not be shown.")
-            QMessageBox.warning(self, TITLE, (error or "The incidents could not be read.").splitlines()[0])
+            self.tell("The engineering works could not be shown.", error or "The incidents could not be read.")
             return
         self._works = found
         self._loading_set("works", "Placing the engineering works on the network")
@@ -4310,8 +4512,7 @@ class MapPage(QWidget):
         self._fetch_layer("floods", fetch, lambda value: self._floods_in(value, ""), self._floods_failed)
 
     def _floods_failed(self, error: str) -> None:
-        self.status.setText("The flood warnings could not be shown.")
-        QMessageBox.warning(self, TITLE, (error or "The flood warnings could not be read.").splitlines()[0])
+        self.tell("The flood warnings could not be shown.", error or "The flood warnings could not be read.")
 
     def _floods_in(self, value, error: str) -> None:
         if error or value is None:
@@ -4333,7 +4534,7 @@ class MapPage(QWidget):
     def _ask_tpr(self) -> None:
         xml = self.xml.text().strip()
         if not os.path.isfile(xml):
-            QMessageBox.information(self, TITLE, "Choose the Attune XML first: its trains are checked.")
+            self.tell("Choose the Attune XML first: its trains are checked against the rules.")
             return
         paths, _f = QFileDialog.getOpenFileNames(self, "Choose the route Timetable Planning Rules PDFs", "",
                                                  "PDF (*.pdf);;All files (*.*)")
@@ -4358,8 +4559,7 @@ class MapPage(QWidget):
 
     def _tpr_in(self, value, error: str) -> None:
         if error or value is None:
-            self.status.setText("The TPR check failed.")
-            QMessageBox.warning(self, TITLE, error or "The Timetable Planning Rules could not be checked.")
+            self.tell(error or "The Timetable Planning Rules could not be checked.")
             return
         from rstools.naming import plural
         from rstools.timetable.tprcheck import on_map
@@ -4399,7 +4599,7 @@ class MapPage(QWidget):
             try:
                 forget()
             except OSError as exc:
-                QMessageBox.warning(self, TITLE, f"It could not be removed: {exc.strerror or exc}")
+                self.tell(f"The Sectional Appendix's details could not be removed: {exc.strerror or exc}")
                 return
             self._appendix_cache = None
             self._fill_maps_menu()
@@ -4433,9 +4633,11 @@ class MapPage(QWidget):
     def _added_in(self, value, error: str) -> None:
         done, errors, self._outdated = value
         self._fill_notes()
-        self.status.setText("Added: " + "; ".join(done) if done else "Nothing was added.")
-        if errors:
-            QMessageBox.warning(self, TITLE, "\n\n".join(errors))
+        said = "Added: " + "; ".join(done) + "." if done else "Nothing was added."
+        if errors:                                       # (what could not be added, after what was)
+            said += " " + " ".join(e.strip().rstrip(".") + "." for e in errors)
+        self.status.setText(said, warn=bool(errors))
+        self._said_warn = bool(errors)
         if done and self.place.currentText().strip():
             self._said_before_view = self.status.text().rstrip(".") + "."
             self.show_place()
@@ -4443,7 +4645,7 @@ class MapPage(QWidget):
     def _coverage(self) -> None:
         xml = self.xml.text().strip()
         if not os.path.isfile(xml):
-            QMessageBox.information(self, TITLE, "Choose the Attune XML first.")
+            self.tell("Choose the Attune XML first: the places its units stand at are checked.")
             return
         self.status.setText("Checking every place units stand at against the track maps...")
         day_name, folder = self._day_name(), self.window_.opts.output_dir or ""
@@ -4465,22 +4667,22 @@ class MapPage(QWidget):
 
     def _coverage_in(self, value, error: str) -> None:
         if error:
-            QMessageBox.warning(self, TITLE, error)
+            self.tell(error)
             return
         from rstools.trackmap.follow import coverage_summary
         path, rows = value
         text, lines = coverage_summary(rows, path)
-        self.status.setText(text)
         self.info.setPlainText("".join(t for t, _tag in lines) if lines and isinstance(lines[0], tuple)
                                else "\n".join(str(x) for x in lines))
         self.window_.open_outputs([path])
+        self.say_saved(path, text)
 
     def _fill_notes(self) -> None:
         """The line under the files: maps an older version read, and maps to fix (session.fix_notes)."""
         from rstools.trackmap.session import fix_notes
         notes = []
         if self._outdated:
-            notes.append("Read by an older version, so some track may be missing - drop these PDFs again: "
+            notes.append("Read by an older version, so some track may be missing. Drop these PDFs again: "
                          + ", ".join(self._outdated))
         try:
             notes += fix_notes()
@@ -4566,8 +4768,8 @@ class MapPage(QWidget):
         from rstools.trackmap.pdfmap import stored_maps
         maps = stored_maps()
         if not maps:
-            QMessageBox.information(self, TITLE, "There are no track maps to read again yet: drop track diagram PDFs "
-                                                 "on the window, or use Add PDFs...")
+            self.tell("There are no track maps to read again yet: drop track diagram PDFs on the map, or use Maps > "
+                      "Add PDFs...")
             return
         if QMessageBox.question(self, TITLE, f"Read {plural(len(maps), 'track map')} again from their PDFs, and the "
                                              "XMLs afresh? It can take a few minutes; the window can be used meanwhile."
@@ -4580,8 +4782,7 @@ class MapPage(QWidget):
     def _ask_trim(self) -> None:
         xml = self.xml.text().strip()
         if not os.path.isfile(xml):
-            QMessageBox.information(self, TITLE, "Choose the Attune XML first: the maps are trimmed to the pages its "
-                                                 "trains use.")
+            self.tell("Choose the Attune XML first: the maps are trimmed to the pages its trains use.")
             return
         vpt = [self._vpt] if self._vpt else []
         from rstools.trackmap.trim import plan_trim
@@ -4604,8 +4805,7 @@ class MapPage(QWidget):
             self.status.setText("Stopped: nothing was changed.")
             return
         if error:
-            self.status.setText((error.splitlines() or ["Failed"])[0])
-            QMessageBox.warning(self, TITLE, error)
+            self.tell(error)
             return
         if kind == "trim_plan":
             plan = result
@@ -4613,12 +4813,12 @@ class MapPage(QWidget):
             if drop <= 0:
                 self.status.setText("Every page of the track maps is in use: nothing to trim.")
                 return
-            question = (f"Keep {plural(plan.kept, 'page')} of {plan.pages} - those the XML's trains use, and the next "
-                        f"page each way - and drop {drop} from the kept track maps"
+            question = (f"Keep {plural(plan.kept, 'page')} of {plan.pages} (those the XML's trains use, and the next "
+                        f"page each way) and drop {drop} from the kept track maps"
                         + (f" (including {plural(plan.copies, 'copy', 'copies')} of pages another book also draws)"
                            if plan.copies else "")
                         + "?\n\nA place another timetable uses may then not be found: Trim maps > Include all pages "
-                          "again brings every page back from the PDFs.")
+                          "again... brings every page back from the PDFs.")
             if QMessageBox.question(self, TITLE, question) == QMessageBox.StandardButton.Yes:
                 from rstools.trackmap.trim import apply_trim
                 self._maps_work("trimmed", "Trimming the track maps...", lambda _p, _s: apply_trim(plan))
@@ -4641,7 +4841,7 @@ class MapPage(QWidget):
                                                            "the network for its Details...") if done
                                                           else "No Sectional Appendix was read."))
             if problems:
-                QMessageBox.warning(self, TITLE, "\n\n".join(problems))
+                self._add_problems(problems)
             return
         if kind == "trimmed":
             self.status.setText(("Trimmed: " + "; ".join(result)) if result else "Nothing was trimmed.")
@@ -4650,7 +4850,7 @@ class MapPage(QWidget):
             self.status.setText(_stopped_text(stopped) + f"{plural(len(done), 'track map')} read again with all "
                                                          "their pages.")
             if problems:
-                QMessageBox.warning(self, TITLE, "\n\n".join(problems))
+                self._add_problems(problems)
         elif kind == "regenerated":
             done, missing, failed = result
             from rstools.trackmap.pdfmap import outdated_maps
@@ -4658,14 +4858,21 @@ class MapPage(QWidget):
             self._fill_notes()
             self.status.setText(_stopped_text(stopped) + f"{plural(len(done), 'track map')} read again.")
             if missing or failed:
-                QMessageBox.warning(self, TITLE, (("Kept as they were, as their PDF is no longer where it was (drop it "
-                                                   "again to read it): " + ", ".join(missing)) if missing else "")
-                                    + ("\n\n" if missing and failed else "")
-                                    + (("These could not be read again (see the error log): " + ", ".join(failed))
-                                       if failed else ""))
+                self._add_problems(([f"Kept as they were, as their PDF is no longer where it was (drop it again to "
+                                     f"read it): {', '.join(missing)}"] if missing else [])
+                                   + ([f"These could not be read again (see the error log): {', '.join(failed)}"]
+                                      if failed else []))
         if self.view is not None:
             self._said_before_view = self.status.text().rstrip(".") + "."
+            self._said_warn = self.status.warn
             self.show_place()
+
+    def _add_problems(self, problems: Sequence[str]) -> None:
+        """What a maps job could not do, said after what it did, in the warning colour."""
+        said = self.status.text().rstrip()
+        said = (said if said.endswith((".", ":")) else said + ".") if said else ""
+        self.status.setText(" ".join([said] * bool(said) + [p.strip().rstrip(".") + "." for p in problems]),
+                            warn=True)
 
     # ================================================================================================ files
     def take_files(self, paths: Sequence[str], target=None) -> None:
@@ -4686,8 +4893,8 @@ class MapPage(QWidget):
         if [p for p in pdfs if p not in appendices]:
             self._import([p for p in pdfs if p not in appendices])
         if other:
-            QMessageBox.information(self, TITLE, "Only track diagram or Timetable Planning Rules PDFs, the Attune XML "
-                                                 "and its VPT can be used here, not: " + ", ".join(other))
+            self.tell("Only track diagram or Timetable Planning Rules PDFs, the Attune XML and its VPT can be used "
+                      "here, not: " + ", ".join(other))
 
     def dragEnterEvent(self, event) -> None:    # noqa: N802
         if event.mimeData().hasUrls():
@@ -4810,7 +5017,7 @@ class MapPage(QWidget):
         """The map as shown, saved as a PNG picture or a PDF page in the output folder (never over a file there)."""
         from rstools.fsutil import output_folder, unique_stem
         if self.view is None and not self.network_shown():
-            QMessageBox.information(self, TITLE, "Show a place first.")
+            self.tell("Show a place or the network first, then export it.")
             return None
         folder = output_folder(self.window_.opts.output_dir)
         start = os.path.join(folder, unique_stem(folder, self.default_stem(), (".png",)) + ".png")
@@ -4819,15 +5026,15 @@ class MapPage(QWidget):
             return None
         from rstools.fsutil import NETWORK_REFUSED, is_network_path
         if is_network_path(path):
-            QMessageBox.warning(self, TITLE, NETWORK_REFUSED)
+            self.tell(NETWORK_REFUSED)
             return None
         try:
             return self.save_picture(path)
         except OSError as exc:
             from rstools import errorlog
             errorlog.note_once("Map export", exc)
-            QMessageBox.warning(self, TITLE, errorlog.file_problem(exc) or "The map could not be saved there. Check "
-                                "the folder can be written to, then try again.")
+            self.tell(errorlog.file_problem(exc) or "The map could not be saved there. Check the folder can be "
+                      "written to, then try again.")
             return None
 
     def save_picture(self, path: str) -> Optional[str]:
@@ -4838,7 +5045,7 @@ class MapPage(QWidget):
         final = os.path.join(folder, unique_stem(folder, stem, (ext,)) + ext)
         image = self.picture()
         if image.isNull():
-            QMessageBox.warning(self, TITLE, "The map could not be drawn to save it. Try again in a moment.")
+            self.tell("The map could not be drawn to save it. Try again in a moment.")
             return None
         with atomic_new_path(final) as tmp:
             if ext == ".pdf":
@@ -4854,12 +5061,12 @@ class MapPage(QWidget):
             elif not image.save(str(tmp), "PNG"):  # type: ignore[call-overload]  # (its stub says bytes)
                 raise OSError(f"The picture could not be saved: {final}")
         self.window_.open_outputs([final])
-        self.status.setText(f"Saved: {final}")
+        self.say_saved(final, f"Saved: {final}")
         return final
 
     def print_map(self) -> None:
         if self.view is None and not self.network_shown():
-            QMessageBox.information(self, TITLE, "Show a place first.")
+            self.tell("Show a place or the network first, then print it.")
             return
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
@@ -4868,7 +5075,7 @@ class MapPage(QWidget):
         if QPrintDialog(printer, self).exec():
             image = self.picture()
             if image.isNull():
-                QMessageBox.warning(self, TITLE, "The map could not be drawn to print it. Try again in a moment.")
+                self.tell("The map could not be drawn to print it. Try again in a moment.")
                 return
             painter = QPainter(printer)
             self._paint_page(painter, image)
@@ -4881,8 +5088,8 @@ class MapPage(QWidget):
         errorlog.write(f"Track map: the graphics card could not draw the map ({message}); Qt's software renderer is "
                        "used from the next start.")
         if software_renderer(True):
-            QMessageBox.warning(self, TITLE, "The graphics card could not draw the map, so it will be drawn without it "
-                                             "from the next start (a little slower). The cause is in the error log.")
+            self.tell("The graphics card could not draw the map, so it will be drawn without it from the next start "
+                      "(a little slower). The cause is in the error log.")
 
     def hideEvent(self, event) -> None:    # noqa: N802
         super().hideEvent(event)
@@ -4917,8 +5124,7 @@ class MapPage(QWidget):
         if self._speed is not None:
             return
         if not self.network_shown() and self.view is None:
-            QMessageBox.information(self, TITLE, "Show a place or the network on the track map first, then check the "
-                                                 "map's speed again.")
+            self.tell("Show a place or the network on the track map first, then check the map's speed again.")
             return
         from tpt_qt.trackmap import speedcheck
         self.status.setText(f"Checking the map's speed: it plays, moves and zooms by itself for about "
@@ -4944,11 +5150,10 @@ class MapPage(QWidget):
             with atomic_new_path(path) as tmp, open(tmp, "w", encoding="utf-8") as fh:
                 fh.write(text)
         except OSError as exc:
-            QMessageBox.warning(self, TITLE, errorlog.file_problem(exc) or save_failed("The speed check's report",
-                                                                                      folder))
+            self.tell(errorlog.file_problem(exc) or save_failed("The speed check's report", folder))
             return
-        self.status.setText(f"Map speed check saved: {path}")
         self.window_.open_outputs([path], force=True)
+        self.say_saved(path, f"Map speed check saved: {path}")
 
     def close_page(self) -> None:
         if self._speed is not None:
@@ -4968,6 +5173,30 @@ class MapPage(QWidget):
         if self.network is not None:
             self.network.map.stop(settle=False)
         self.window_.save_app_settings()
+
+
+SETTINGS_PAGES = ("General", "Updates", "Live data", "File limits", "Fleet data", "Depots", "Stabling locations",
+                  "Corridors", "Berthing locations", "Berthing notes", "Track map names", "Rules")   # (Settings'
+#                                     own pages, settings_window.PAGES: not imported until Settings is opened)
+
+
+def one_paragraph(text: str) -> str:
+    """A message of several lines as one paragraph for the status line: a line that ends a sentence (or opens a
+    list with ':') is followed by a space, a list's items by '; '."""
+    out = ""
+    for line in (s.strip() for s in text.splitlines()):
+        if line:
+            out = line if not out else f"{out} {line}" if out.endswith((".", ":", "?", ";", ",")) else f"{out}; {line}"
+    return out
+
+
+def settings_page_in(text: str) -> str:
+    """The Settings page a message names ('... in Settings > Live data.' -> 'Live data'), or ''."""
+    at = text.find("Settings > ")
+    if at < 0:
+        return ""
+    rest = text[at + len("Settings > "):]
+    return next((p for p in sorted(SETTINGS_PAGES, key=len, reverse=True) if rest.startswith(p)), "")
 
 
 def save_failed(what: str, folder: str) -> str:

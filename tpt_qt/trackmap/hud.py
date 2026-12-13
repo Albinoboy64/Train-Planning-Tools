@@ -228,9 +228,14 @@ class MapCorner(QQuickPaintedItem):
             self.update()
 
 
+HINT = "hint"                    # a hover card row's kind: what a click or a right-click does, smaller and quieter
+RIGHT_CLICK = ("Right-click for more", HINT)     # the card's last row where a right-click has a menu
+
+
 class HoverCard(QQuickPaintedItem):
     """The card beside the pointer over a train: rows of (text, kind), kind 'title' (bold, larger), 'warn' (in the
-    over-length colour) or '' (a plain line). Never takes the pointer: the map under it still gets it."""
+    over-length colour), 'hint' (what a click or right-click does: smaller, in a quieter colour) or '' (a plain
+    line). Never takes the pointer: the map under it still gets it."""
 
     PAD = 10
     WIDTH_MAX = 320
@@ -244,8 +249,12 @@ class HoverCard(QQuickPaintedItem):
         self.setVisible(False)
         self.setZ(10)
 
+    @staticmethod
+    def _size(kind: str) -> int:
+        return 14 if kind == "title" else 11 if kind == HINT else 12
+
     def _metrics(self, kind: str) -> QFontMetricsF:
-        return QFontMetricsF(_font(14 if kind == "title" else 12, kind == "title"))
+        return QFontMetricsF(_font(self._size(kind), kind == "title"))
 
     def show_at(self, key: object, rows: Sequence[Tuple[str, str]], x: float, y: float,
                 colours: Dict[str, str]) -> None:
@@ -285,10 +294,12 @@ class HoverCard(QQuickPaintedItem):
         p.setBrush(QColor(c.get("label", "#FFFFFF")))
         p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 2, self.height() - 2), ROUND, ROUND)
         y = float(self.PAD)
+        ink = QColor(c.get("label_text", "#202020"))
+        quiet = _between(ink, QColor(c.get("label", "#FFFFFF")), 0.62)
         for text, kind in self.rows:
             m = self._metrics(kind)
-            p.setFont(_font(14 if kind == "title" else 12, kind == "title"))
-            p.setPen(QColor(style.OVER if kind == "warn" else c.get("label_text", "#202020")))
+            p.setFont(_font(self._size(kind), kind == "title"))
+            p.setPen(QColor(style.OVER) if kind == "warn" else quiet if kind == HINT else ink)
             p.drawText(QRectF(self.PAD, y, self.width() - 2 * self.PAD - 2, m.lineSpacing()),
                        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                        m.elidedText(text, Qt.TextElideMode.ElideRight, self.width() - 2 * self.PAD - 2))
@@ -299,8 +310,10 @@ __all__ = ["HoverCard", "MapCorner", "overview_image"]
 
 
 class MapHint(QQuickPaintedItem):
-    """What to do next, in the middle of an empty map (no place shown yet): a heading and a line or two, in the map's
-    quiet text colour. Hidden once a page is shown; it takes no clicks, so files can still be dropped on the map."""
+    """What to do next, in the middle of an empty map (no place shown yet): a heading and a line or two, in the
+    app's own type and colours as the window's page titles and notes are (`fonts`: the title's and the text's,
+    `inks`: their colours; else the map's quiet text colour). Hidden once a page is shown; it takes no clicks, so
+    files can still be dropped on the map."""
 
     WIDTH = 460                              # the text's widest line, in pixels
 
@@ -308,17 +321,21 @@ class MapHint(QQuickPaintedItem):
         super().__init__(parent)
         self.title, self.text = "", ""
         self.ink, self.quiet = QColor("#404040"), QColor("#7A7A7A")
+        self.fonts: Tuple[QFont, QFont] = (_font(18, True), _font(13))
         self.setAntialiasing(True)
         self.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
         self.setVisible(False)
 
-    def show_hint(self, title: str, text: str, colours: Dict[str, str]) -> None:
+    def show_hint(self, title: str, text: str, colours: Dict[str, str],
+                  fonts: Optional[Tuple[QFont, QFont]] = None, inks: Optional[Tuple[str, str]] = None) -> None:
         self.title, self.text = title, text
-        self.ink = QColor(colours.get("label_text", "#404040"))
-        back = QColor(colours.get("background", "#FFFFFF"))
-        self.quiet = QColor(round(self.ink.red() * 0.62 + back.red() * 0.38),     # (between the two: quieter than
-                            round(self.ink.green() * 0.62 + back.green() * 0.38),  # the heading, still easy to
-                            round(self.ink.blue() * 0.62 + back.blue() * 0.38))    # read, in every theme)
+        if fonts is not None:
+            self.fonts = (QFont(fonts[0]), QFont(fonts[1]))
+        if inks is not None:
+            self.ink, self.quiet = QColor(inks[0]), QColor(inks[1])
+        else:
+            self.ink = QColor(colours.get("label_text", "#404040"))
+            self.quiet = _between(self.ink, QColor(colours.get("background", "#FFFFFF")), 0.62)
         self.setVisible(bool(title or text))
         self.place()
         self.update()
@@ -334,7 +351,7 @@ class MapHint(QQuickPaintedItem):
     def paint(self, p: QPainter) -> None:     # noqa: D401 (Qt's name)
         w, h = self.width(), self.height()
         width = min(self.WIDTH, max(w - 2 * MARGIN, 1.0))
-        title_font, text_font = _font(18, True), _font(13)
+        title_font, text_font = self.fonts
         flags = int(Qt.AlignmentFlag.AlignHCenter) | int(Qt.TextFlag.TextWordWrap)
         p.setFont(title_font)
         title_box = p.boundingRect(QRectF(0, 0, width, 1000), flags, self.title)
@@ -348,6 +365,14 @@ class MapHint(QQuickPaintedItem):
         p.setFont(text_font)
         p.setPen(self.quiet)
         p.drawText(QRectF(left, top + title_box.height() + 10, width, text_box.height()), flags, self.text)
+
+
+def _between(ink: QColor, back: QColor, share: float) -> QColor:
+    """A colour `share` of the way from the background to the ink: quieter than the ink, still easy to read, in every
+    theme."""
+    return QColor(round(ink.red() * share + back.red() * (1 - share)),
+                  round(ink.green() * share + back.green() * (1 - share)),
+                  round(ink.blue() * share + back.blue() * (1 - share)))
 
 
 class Credit(QQuickPaintedItem):

@@ -53,7 +53,7 @@ def national_plans(day: int, folder: Optional[str] = None, now: Optional[float] 
     kept = [d for d in (today, today - dt.timedelta(days=1)) if os.path.isfile(schedule.day_path(d, folder))]
     if not kept:
         return None, ("Network Rail's timetable has not been fetched today. Turn on Live trains once to fetch it "
-                      "(it needs a Network Rail data feeds account in Settings > Live data).")
+                      "(it needs a Network Rail open data account in Settings > Live data).")
     same = [d for d in kept if d.weekday() == day]
     if not same:
         return None, (f"Network Rail's timetable is kept for {names[kept[0].weekday()]} only. Choose that day "

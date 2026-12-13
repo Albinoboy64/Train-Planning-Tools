@@ -25,8 +25,8 @@ def fetch_problem(kind: str, exc: OSError) -> str:
     in_words: a refusal, an answer cut short, too large), else that Network Rail could not be reached."""
     from rstools.livefeed import download
     said = download.in_words(exc)
-    return (f"Network Rail's {kind} file could not be fetched: {said} Switch Live off and on to fetch it again, or "
-            "add the file in Settings > Live data.")
+    return (f"Network Rail's {kind} file could not be fetched: {said} Switch Live trains off and on to fetch it "
+            "again, or add the file in Settings > Live data.")
 
 
 class LiveFeed(QObject):
@@ -102,7 +102,7 @@ class LiveFeed(QObject):
                     self.q.put(("learned", sclass.Learner(), table, shared.load(), live))
             except OSError as exc:
                 from rstools import errorlog
-                errorlog.note_once("Live could not fetch the signalling every copy shares", exc)
+                errorlog.note_once("Live trains could not fetch the signalling every copy shares", exc)
             try:                                         # (the tables' track sections, the first time: from the
                 counted = learn.sections_at_start(kept, table, halt.is_set)     # recordings, in this thread)
             except (OSError, ValueError) as exc:
@@ -118,7 +118,7 @@ class LiveFeed(QObject):
                 live.recall(model.kept(since=time.time() - model.FORGET_AFTER, stop=halt.is_set))
             except OSError as exc:
                 from rstools import errorlog
-                errorlog.note_once("Live times kept earlier could not be read", exc)
+                errorlog.note_once("Live trains' times kept earlier could not be read", exc)
 
         workers.start(lambda: self._read_ref(email, password, smart, corpus, live, halt))
         workers.start(recall)
@@ -146,7 +146,7 @@ class LiveFeed(QObject):
                         self.q.put(("tsr", live))
                 except OSError as exc:
                     from rstools import errorlog
-                    errorlog.note_once("Live could not fetch the week's speed restrictions", exc)
+                    errorlog.note_once("Live trains could not fetch the week's speed restrictions", exc)
             workers.start(weekly)
         self.client = stomp.Client(email, password, stomp.topics_for(True, True, ["VSTP_ALL", "TSR_ALL_ROUTE",
                                                                                  "RTPPM_ALL"]),
@@ -193,7 +193,7 @@ class LiveFeed(QObject):
                     return placing.rebuilt(placed, trains, plans), placed.marks
                 except OSError as exc:
                     from rstools import errorlog
-                    errorlog.note_once("Live's helper process stopped; the trains are placed in the app", exc)
+                    errorlog.note_once("Live trains' helper process stopped; the trains are placed in the app", exc)
             elif not apart.warming:
                 apart.warm_up(apart.job(net, trains, t, plans, ref, bad, sig, smooth, links))
         spots = self.placing.spots(net, trains, t, plans, ref, bad, smooth=smooth)
@@ -280,7 +280,7 @@ class LiveFeed(QObject):
                     got[kind] = download.reference(email, password, kind, stop=halt.is_set)
                 except OSError as exc:
                     from rstools import errorlog
-                    errorlog.note_once(f"Live's {kind} file could not be fetched", exc)
+                    errorlog.note_once(f"Live trains' {kind} file could not be fetched", exc)
                     gave_up = isinstance(exc, download.GiveUp)
                     if not halt.is_set():
                         missed.append(fetch_problem(kind, exc))
@@ -363,7 +363,7 @@ class LiveFeed(QObject):
             self.tsr.save(os.path.join(download.store_dir(), "tsr.json"))
         except OSError as exc:
             from rstools import errorlog
-            errorlog.note_once("Live's speed restrictions could not be kept", exc)
+            errorlog.note_once("Live trains' speed restrictions could not be kept", exc)
         self.restrictionsChanged.emit()
 
     def _rtppm_in(self, snap, live) -> None:
@@ -462,7 +462,7 @@ class LiveFeed(QObject):
                     model.keep(rows, days=account.keep_days())
             except OSError as exc:
                 from rstools import errorlog
-                errorlog.note_once("Live times could not be kept", exc)
+                errorlog.note_once("Live trains' times could not be kept", exc)
             if signalling is not None:
                 signalling.keep()
             if heard:

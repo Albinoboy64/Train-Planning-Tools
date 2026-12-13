@@ -6,8 +6,8 @@ import os
 from typing import Callable, Optional, Sequence
 
 from PySide6.QtCore import QTime
-from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QPushButton,
-                               QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, QPushButton, QTableWidget,
+                               QTableWidgetItem, QTimeEdit, QWidget)
 
 from tpt_qt import APP_TITLE, theme
 
@@ -25,23 +25,25 @@ class StretchSeats(QDialog):
         self.names: dict = {}
         self.day: Optional[int] = None
         self.rows: list = []
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD)
-        lay.setSpacing(theme.GAP)
+        from tpt_qt.widgets import dialog_layout, form_label_text
+        lay = dialog_layout(self)
         self.title = QLabel("")
         self.title.setFont(theme.section_font(self.title.font()))
         lay.addWidget(self.title)
         row = QHBoxLayout()
-        row.addWidget(QLabel("From"))
+        row.setSpacing(theme.GAP)
         self.start = QTimeEdit(QTime(0, 0))
-        self.start.setDisplayFormat("HH:mm")
-        self.start.setAccessibleName("From")
-        row.addWidget(self.start)
-        row.addWidget(QLabel("to"))
         self.end = QTimeEdit(QTime(23, 59))
-        self.end.setDisplayFormat("HH:mm")
-        self.end.setAccessibleName("To")
-        row.addWidget(self.end)
+        for words, edit, tip in (("&From", self.start, "The first time counted (24-hour clock)."),
+                                 ("&To", self.end, "The last time counted, to the end of its minute (24-hour "
+                                                   "clock).")):
+            label = QLabel(form_label_text(words))
+            label.setBuddy(edit)
+            edit.setDisplayFormat("HH:mm")
+            edit.setAccessibleName(words.replace("&", ""))
+            edit.setToolTip(tip)
+            row.addWidget(label)
+            row.addWidget(edit)
         row.addStretch(1)
         lay.addLayout(row)
         self.table = QTableWidget(0, 7)
@@ -50,7 +52,6 @@ class StretchSeats(QDialog):
                                               "Fleets not known"])
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.setMinimumSize(640, 320)
         lay.addWidget(self.table, 1)
         self.note = QLabel("")
@@ -59,8 +60,9 @@ class StretchSeats(QDialog):
         lay.addWidget(self.note)
         buttons = QHBoxLayout()
         self.save_buttons = []
-        for text, ext in (("Save to Excel", ".xlsx"), ("Save as PDF", ".pdf"), ("Save as Word", ".docx")):
+        for text, ext in (("Save as Excel", ".xlsx"), ("Save as PDF", ".pdf"), ("Save as Word", ".docx")):
             b = QPushButton(text)
+            b.setToolTip(f"Save the seats each hour in the output folder as {text.split()[-1]}.")
             b.clicked.connect(lambda _c=False, e=ext: self.save(e))
             buttons.addWidget(b)
             self.save_buttons.append(b)
@@ -95,14 +97,18 @@ class StretchSeats(QDialog):
             for c, v in enumerate((h.way, f"{h.hour:02d}:00", h.trains, h.seats, h.standing, h.seats + h.standing,
                                    h.unknown or "")):
                 self.table.setItem(r, c, QTableWidgetItem(str(v)))
+        from tpt_qt.widgets import fit_table, set_enabled, set_warn
+        fit_table(self.table)
         from rstools.naming import plural
         total = sum(p.seats for p in self.rows)
         self.note.setText((f"{plural(len(self.rows), 'train')}, {total:,} seats. " if self.rows else
                            "No train runs between these two places in this time. ")
                           + "Seats are those of the units working each train from its start (a train that splits or "
                             "joins on the way is counted with its whole formation).")
+        set_warn(self.note, False)
         for b in self.save_buttons:
-            b.setEnabled(bool(self.rows))
+            set_enabled(b, bool(self.rows), "No train runs between these two places in this time: choose other "
+                                            "times.")
 
     def save(self, ext: str) -> Optional[str]:
         from rstools.fsutil import output_folder, unique_stem
@@ -120,6 +126,8 @@ class StretchSeats(QDialog):
             from rstools import errorlog
             errorlog.note_once("Seats on a stretch", exc)
             from tpt_qt.trackmap.window import save_failed
+            from tpt_qt.widgets import set_warn
+            set_warn(self.note, True)
             self.note.setText(errorlog.file_problem(exc).split("\n\n")[0] or save_failed("The seats", folder))
             return None
         self.saved(path)

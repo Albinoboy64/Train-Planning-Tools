@@ -278,7 +278,7 @@ def test_punctuality_discs_from_the_kept_times():
     assert lost == 1 and [s.card[0][0] for s in got] == ["Punctuality: PRSP", "Punctuality: BRGHTN"]
     assert got[-1].card[1][0] == "50% on time of 20 reports (20 trains)" and got[-1].level > got[0].level
     assert punctuality.summary(got, {"a": busy}, "01/12/2026", 1) == (
-        "Punctuality from Live's kept times, 01/12/2026: 2 places shown (each with at least 10 reports); 1 place "
+        "Punctuality from Live trains' kept times, 01/12/2026: 2 places shown (each with at least 10 reports); 1 place "
         "not on the map.")
 
 

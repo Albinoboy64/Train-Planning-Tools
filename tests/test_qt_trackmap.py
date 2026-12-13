@@ -54,10 +54,17 @@ def page(world, qtbot, monkeypatch):
     return p
 
 
+def _told(page) -> str:
+    """What the map said went wrong (or must be done first): the status line in the warning colour, '' when it is
+    not (the map has no message boxes for these)."""
+    return page.status.text() if page.status.warn and page.status.isVisibleTo(page) else ""
+
+
 def _shown(page, qtbot, world):
+    page.status.setText("")                                   # (an earlier message gone: this read's own said)
     page.xml.setText(str(world / "plan.xml"))
-    qtbot.waitUntil(lambda: page.place.count() > 0 or bool(page.said), timeout=30000)
-    assert not page.said, page.said
+    qtbot.waitUntil(lambda: page.place.count() > 0 or bool(page.said) or bool(_told(page)), timeout=30000)
+    assert not page.said and not _told(page), (page.said, _told(page))
     page.place.setCurrentText("Brighton")
     page.show_place()
     qtbot.waitUntil(lambda: page.view is not None, timeout=30000)
@@ -112,7 +119,7 @@ def test_a_train_is_picked_from_the_map_and_the_list(page, qtbot, world):
     i, pts = page._hit[0]
     x, y = pts[0]
     page._clicked(x, y, __import__("PySide6.QtCore", fromlist=["Qt"]).Qt.MouseButton.LeftButton)
-    assert page.picked == i and "Selected" in page.info.toPlainText()
+    assert page.picked == i and "Picked" in page.info.toPlainText()
     page._table_picked(0)                                     # the same train from the list: let go
     item = page.table.item(0, 0)
     assert item is not None
@@ -270,8 +277,7 @@ def test_the_map_speed_check_measures_puts_the_view_back_and_saves_its_report(pa
     opened = []
     monkeypatch.setattr(page.window_, "open_outputs", lambda paths, **k: opened.extend(paths))
     page.window_.do("map_speed")                                     # (nothing shown yet: said what to do)
-    assert page.said and "first" in page.said[-1] and page._speed is None
-    page.said.clear()
+    assert "first" in _told(page) and page._speed is None and not page.said
     _shown(page, qtbot, world)
     view = (page.map.scale_, page.map.dx, page.map.dy)
     page.window_.do("map_speed")
@@ -396,7 +402,7 @@ def test_maps_an_older_version_read_are_offered_to_be_read_again(page, qtbot, wo
     qtbot.waitUntil(lambda: bool(read) and "track map read again" in page.status.text(), timeout=10000)
     assert read == [["map"]] and asked and asked[0].endswith("\n\nmap")
     assert page._outdated == ["gone"] and not page.old_note.isHidden()
-    assert "drop these PDFs again: gone" in page.old_note.text()
+    assert "Drop these PDFs again: gone" in page.old_note.text()
 
 
 def test_maps_open_side_by_side_in_windows_of_their_own(page, qtbot, world):
@@ -412,7 +418,7 @@ def test_maps_open_side_by_side_in_windows_of_their_own(page, qtbot, world):
 def test_files_given_to_the_map_go_where_they_belong(page, qtbot, world):
     page.take_files([str(world / "plan.xml"), str(world / "notes.docx")])
     assert page.xml.text() == str(world / "plan.xml")
-    assert page.said and "not: notes.docx" in page.said[-1]
+    assert "not: notes.docx" in _told(page) and not page.said
 
 
 def test_the_live_view_methods_are_there():
@@ -444,9 +450,10 @@ def test_a_graphics_failure_switches_to_software_drawing_once(page, monkeypatch)
     from tpt_qt.trackmap import window as W
     assert not W.software_renderer()
     page._graphics_failed(None, "device lost")
-    assert W.software_renderer() and page.said and "graphics card" in page.said[-1]
+    assert W.software_renderer() and "graphics card" in _told(page) and not page.said
+    page.status.setText("")
     page._graphics_failed(None, "device lost")
-    assert len(page.said) == 1                                 # said once
+    assert not _told(page)                                     # said once
     assert "device lost" in errorlog.read()
 
 
@@ -562,12 +569,13 @@ def test_the_side_panel_hides_and_is_remembered_and_full_screen_hides_the_contro
     page.toggle_full_screen()
     qtbot.waitUntil(lambda: host.isFullScreen(), timeout=5000)
     assert not page.controls.isVisible() and not page.side.isVisible() and not host.rail.isVisible()
+    assert not page.header.isVisible()                                          # (the page's title too)
     qtbot.waitUntil(lambda: (m.scale_, m.dx, m.dy) != before, timeout=5000)     # a fitted map is fitted again
     assert m.at_fit()
     assert not host.menuBar().isVisible() and page.slider.isVisible()          # the time bar stays
     page._escape()                                                              # Esc: back as it was
     qtbot.waitUntil(lambda: not host.isFullScreen(), timeout=5000)
-    assert page.controls.isVisible() and page.side.isVisible() and host.rail.isVisible()
+    assert page.controls.isVisible() and page.side.isVisible() and host.rail.isVisible() and page.header.isVisible()
     assert called == []                                                         # (never from Python)
 
 
@@ -1252,7 +1260,8 @@ def test_speed_restrictions_none_received_says_when_they_come(page, qtbot):
     try:
         page._live_restrictions()
         assert page.status.text().startswith("Speed restrictions: none received yet. Network Rail sends them once "
-                                             "a week, on Friday at 06:00; Live fetches the week's when it starts")
+                                             "a week, on Friday at 06:00; Live trains fetches the week's when it "
+                                             "starts")
     finally:
         page.feed = None
 
@@ -1340,7 +1349,7 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
         assert page.live_button.isChecked() and not page.network_shown() and page.view is not None   # (the page
         assert not page.page_box.isHidden() and not page.loading.isHidden()      # stays; Connecting... is shown)
         assert page.slider.isHidden() and page.play_button.isHidden() and page.day.isHidden()   # (plan only)
-        assert page.time_label.text().startswith("Live ")
+        assert page.time_label.text().startswith("Now ")         # (Live trains: the real time)
         page.network_button.setChecked(True)
         assert page.network_shown()
         qtbot.waitUntil(lambda: len(page.network.live) == 2 and any(        # (the timetable is read in a helper
@@ -1397,7 +1406,7 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
         assert not page.feed.on and page.status.text().startswith("Live trains is off")
         assert not page.slider.isHidden() and not page.play_button.isHidden()
         assert page.day.currentIndex() == other and page.t == 5 * 3600
-        assert not page.time_label.text().startswith("Live")
+        assert not page.time_label.text().startswith("Now")
         page._live_state("Connection lost; trying again")         # (a late message from the feed switched off)
         assert page.status.text().startswith("Live trains is off")
         opened: list = []
@@ -1613,7 +1622,7 @@ def test_live_keys_unit_day_live_off_and_plain_errors_on_the_network(page, qtbot
     assert len(wrote) == 1
 
     page._table_a_in(None, "failed")
-    assert page.said[-1].startswith("The page could not be shown:") and "failed" not in page.said[-1]
+    assert _told(page).startswith("The page could not be shown:") and "failed" not in _told(page)
 
     from rstools.livefeed import model, report
     monkeypatch.setattr(model, "kept_by_day", lambda: iter([[object()]]))
@@ -2307,11 +2316,11 @@ def test_audit4_files_dropped_on_either_map_are_kept_and_used(page, qtbot, world
     monkeypatch.setattr(widgets, "keep", lambda paths: kept.append(list(paths)))
     notes = str(world / "notes.docx")
     page.map.filesDropped.emit([notes])
-    assert kept == [[notes]] and page.said and "not: notes.docx" in page.said[-1]
+    assert kept == [[notes]] and "not: notes.docx" in _told(page)
     page.show_network(True)
-    page.said.clear()
+    page.status.setText("")
     page.network.map.filesDropped.emit([notes])
-    assert kept[-1] == [notes] and page.said and "not: notes.docx" in page.said[-1]
+    assert kept[-1] == [notes] and "not: notes.docx" in _told(page) and not page.said
     page.network_button.setChecked(False)
 
 
@@ -2321,8 +2330,8 @@ def test_audit4_delay_files_can_be_stopped_show_their_progress_and_plain_errors(
     import threading
     from rstools.mapdata import delays
     page.show_delays([str(tmp_path / "gone.csv")])
-    qtbot.waitUntil(lambda: page.status.text() == "The delays could not be shown.", timeout=30000)
-    assert page.said[-1].startswith("The delay file could not be read: ") and "Errno" not in page.said[-1]
+    qtbot.waitUntil(lambda: _told(page).startswith("The delays could not be shown."), timeout=30000)
+    assert "The delay file could not be read: " in _told(page) and "Errno" not in _told(page) and not page.said
     released = threading.Event()
 
     def slow(paths, stop=lambda: False, progress=lambda n: None):
@@ -2333,13 +2342,12 @@ def test_audit4_delay_files_can_be_stopped_show_their_progress_and_plain_errors(
             released.wait(0.02)
         return delays.Delays()
     monkeypatch.setattr(delays, "read", slow)
-    page.said.clear()
     page.show_delays([str(tmp_path / "big.csv")])
     qtbot.waitUntil(lambda: "50,000 rows" in page.status.text(), timeout=10000)
     assert page.delays_job.isVisible() and page.delays_job.stop.isEnabled() and not page.q.stopping
     page.delays_job.stop.click()
     qtbot.waitUntil(lambda: page.status.text() == "Stopped: no delays were shown.", timeout=10000)
-    assert not page.delays_job.isVisible() and not page.said
+    assert not page.delays_job.isVisible() and not page.said and not _told(page)
     page.network_button.setChecked(False)
 
 
