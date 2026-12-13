@@ -817,7 +817,8 @@ class MapPage(QWidget):
             for b in self.status_open:
                 b.hide()
         page = settings_page_in(text)
-        self.status.setMinimumHeight(self.status_settings.sizeHint().height())   # (the same height with its
+        self.status.setMinimumHeight(max(b.sizeHint().height()                  # (the same height with its
+                                         for b in [self.status_settings, *self.status_open]))
         self.status_settings.setVisible(bool(page))                               # buttons or without: the map
         #                                                                           under it does not jump)
         if page:

@@ -82,10 +82,16 @@ def test_the_page_has_no_alt_letter_clashes_and_every_box_starts_on_one_line(tab
 
 def test_every_task_with_days_keeps_two_columns_at_the_default_size(tab, qtbot):
     """Look item 14: the capacity report dropped to one column at the default window size."""
+    if tab.window().width() < 1280:                      # (a screen too small for the default size, as the build
+        pytest.skip("the screen is smaller than the window's default size")     # machine's 1024 x 768)
     for mode in choices.MODES:
         tab.set_mode(mode)
         if choices.layout(mode, False).selection:
-            qtbot.waitUntil(lambda: tab.page_scroll.side_by_side(), timeout=5000)
+            try:
+                qtbot.waitUntil(lambda: tab.page_scroll.side_by_side(), timeout=5000)
+            except Exception:                                          # (what the page had, to see why)
+                raise AssertionError((mode, tab.window().size(), tab.page_scroll.size(),
+                                      tab.page_scroll.left_col.sizeHint(), tab.page_scroll.right_col.sizeHint()))
     tab.set_mode("packs")                                # nothing on the right: one column, not stretched
     assert not tab.page_scroll.right_col.isVisibleTo(tab)
     assert tab.page_scroll.left_col.maximumWidth() < 2000

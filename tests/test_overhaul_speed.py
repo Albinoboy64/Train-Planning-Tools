@@ -53,7 +53,14 @@ def sheets(monkeypatch):
 
 # ------------------------------------------------------------------------------------- the look, applied once
 def test_the_look_is_applied_with_one_stylesheet_and_not_again_when_nothing_changed(window, sheets):
+    from PySide6.QtGui import QGuiApplication
     app = QApplication.instance()
+    for w in QApplication.topLevelWidgets():         # (theme.apply alone: a window following Windows' scheme would
+        if isinstance(w, shell.MainWindow):          #  restyle for its own theme when Windows is light, as on the
+            try:                                     #  build machine)
+                QGuiApplication.styleHints().colorSchemeChanged.disconnect(w._recolour)
+            except (RuntimeError, TypeError):
+                pass
     theme.apply(app, "dark", "large")
     assert len(sheets) == 1                         # (font, scheme and accent: one stylesheet at the end)
     theme.apply(app, "dark", "large")
