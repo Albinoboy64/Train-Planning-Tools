@@ -597,7 +597,7 @@ def round_layouts(chart_path: str, original: Sequence[str], updated: Sequence[st
                   log: Log = lambda m: None, progress: Callable[[float, str], None] = lambda f, m: None,
                   next_day: str = ""):
     """A chart filled from the original XML(s) and again from the updated XML(s), as 'Add changes to a chart'
-    compares them (and the Live View shows them): (chart, updated xmls, before, after, warnings)."""
+    compares them (and Side by side shows them): (chart, updated xmls, before, after, warnings)."""
     log(f"Reading {os.path.basename(chart_path)}")
     progress(0.03, "Reading the chart...")
     chart = read_chart(chart_path, load_locations())

@@ -1,4 +1,4 @@
-"""The Qt window's Live View tab (tpt_qt 0.10): what each task shows, drops, and a comparison browsed: the list
+"""The Qt window's Side by side tab (tpt_qt 0.10): what each task shows, drops, and a comparison browsed: the list
 matches adapters.compute item for item, filters and search narrow it, Next steps between differences, confirmations
 are saved and come back, progress is saved and loaded, and the list is exported. Synthetic data only
 (tests/test_timetable.py's timetables); skipped where PySide6 is not installed."""
@@ -370,7 +370,7 @@ def test_audit4_the_route_panes_real_time_ticks_only_while_the_train_moves_and_i
 
 
 def test_the_day_merge_check_takes_timing_tools_files_and_lists_what_could_merge(tab, qtbot, tmp_path):
-    """Audit 4 (Live View parity): the day merge task picks up the files last chosen for it on Timing Tools and
+    """Audit 4 (Side by side parity): the day merge task picks up the files last chosen for it on Timing Tools and
     lists the same items as adapters.compute."""
     import test_daymerge as td
     from rstools.live.adapters import compute

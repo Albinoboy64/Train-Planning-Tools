@@ -725,7 +725,7 @@ def compare_pair(a: PrintTrain, b: PrintTrain, passenger_only: bool = False, hea
     return out
 
 
-# ----------------------------------------------------------------------- side by side (Live View and report)
+# --------------------------------------------------------------- side by side (the Side by side page and report)
 SIDE_COLUMNS = ["Location", "Arr/Dep", "Original", "Updated", "Public times", "Platform", "Line",
                 "Activity / details", "Dwell", "Allowances", "Result"]
 # train details shown above the calls, in this order (then any others the print has)

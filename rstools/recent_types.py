@@ -1,6 +1,6 @@
 """Recent files by file type: an Attune XML used in one box is offered in every box that takes an Attune XML (Stock
-Tools, Stats Pack, Timing Tools, Live View), not only in the box it was chosen in. Each file a run used is kept in its
-box's own list (as before, so older settings still read) and in its file type's list ('type:xml'); a box offers its
+Tools, Stats Pack, Timing Tools, Side by side), not only in the box it was chosen in. Each file a run used is kept in
+its box's own list (as before, so older settings still read) and in its file type's list ('type:xml'); a box offers its
 type's list first, then its own."""
 from __future__ import annotations
 

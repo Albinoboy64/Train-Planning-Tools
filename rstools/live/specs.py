@@ -1,18 +1,17 @@
 """Side by side's tasks and boxes, filters and list settings, and small helpers (no window code; the page is
-`tpt_qt.live.tab.LiveTab`: the Live View, `live`, inside the app)."""
+`tpt_qt.live.tab.LiveTab`: Side by side, `live` inside the app)."""
 from __future__ import annotations
 
 from typing import Dict, List, Tuple
 
 from rstools.branding import APP_NAME
 from rstools.fsutil import split_paths as _split  # (the files in one box)  # noqa: F401
+from rstools.run_texts import READY  # noqa: F401 - as on the other tabs (the page imports it from here)
 
 from .model import ADDED, CHANGED, DIFF_STATES, ISSUE, PAIRED, REMOVED, SAME
 
 TITLE = f"{APP_NAME} - Side by side"             # (the results' window of their own)
 NAME = "Side by side"                                 # the page's name wherever the planner reads it
-READY = "Ready. Press F5 to run."                      # as on the other tabs (run_texts.READY)
-EMPTY_HINT = "Choose the files above and press F5."     # the empty panes (C18)
 
 
 def run_label(task: str) -> str:

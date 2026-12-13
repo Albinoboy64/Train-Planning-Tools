@@ -1503,7 +1503,7 @@ def test_live_trains_at_a_pages_signals_leave_the_plans_labels_alone(page, qtbot
 
 def test_stabling_a_units_day_and_live_view_marks_on_the_network(page, qtbot, world):
     """Show > Network: units stabled overnight counts each place's units; a train's menu shows one unit's whole
-    day, its train picked as the time moves; Live View's items are marked at their places (the XML read first when
+    day, its train picked as the time moves; Side by side's items are marked at their places (the XML read first when
     the map has none), with a card, and taken off again."""
     from rstools.live.model import CHANGED, ISSUE, LiveItem
     items = [LiveItem("a", "Brighton", "1A01", ISSUE, "Too long for the platform", where=("Brighton",)),

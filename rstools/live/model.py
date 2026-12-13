@@ -1,4 +1,4 @@
-"""What the Live View shows, whatever was compared: a list of items (trains / rows), each with a
+"""What Side by side shows, whatever was compared: a list of items (trains / rows), each with a
 side-by-side table of its details and the differences marked."""
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ PAIRED = "paired"                       # Check for differences off: put side by
 
 def view(result: LiveResult, ignore_source_only: bool = False, check: bool = True,
          word: str = "trains") -> LiveResult:
-    """The result as the Live View should show it.
+    """The result as Side by side should show it.
 
     ignore_source_only: leave out trains / rows that are only in the source (the first file: the
     original or the reference) and not in the file compared with it, e.g. trains outside a print that

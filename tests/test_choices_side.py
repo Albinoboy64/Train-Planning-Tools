@@ -1,4 +1,4 @@
-"""The owner's choices round (4.37.0) on Side by side (the Live View page, `live` inside the app): the page's new
+"""The owner's choices round (4.37.0) on Side by side (once called Live View; `live` inside the app): the page's new
 name wherever the planner reads it (choice 1), the run button in the tool page's own words (15), the Train route
 tick only for tasks whose items are trains (20), a TRENT print box replaced by the prints dropped on it while other
 boxes add (12), Export starting in the default output folder (3) and the Stats Pack's comparisons of two plans as

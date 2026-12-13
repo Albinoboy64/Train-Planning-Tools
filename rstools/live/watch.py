@@ -1,4 +1,4 @@
-"""'Refresh when a file is saved' in the Live View (no window code): each compared file's time and size are read
+"""'Refresh when a file is saved' in Side by side (no window code): each compared file's time and size are read
 every few seconds, and the comparison is run again once a changed file has stopped changing (so a file still being
 saved is not read half-written)."""
 from __future__ import annotations

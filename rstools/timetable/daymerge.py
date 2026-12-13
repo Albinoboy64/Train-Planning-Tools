@@ -457,7 +457,7 @@ def place_names(found: Found) -> Dict[str, str]:
 
 
 def summary_of(found: Found, xml: str, vpt: str) -> str:
-    """The check's result in a few sentences (the window, the command line and Live View)."""
+    """The check's result in a few sentences (the window, the command line and Side by side)."""
     ntv = sum(len(g.versions) for g in found.trains)
     ndv = sum(len(g.versions) for g in found.diagrams)
     parts = " and ".join(([f"{plural(len(found.trains), 'train')} ({plural(ntv, 'version')})"] if found.trains else [])

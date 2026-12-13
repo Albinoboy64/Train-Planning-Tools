@@ -244,7 +244,7 @@ def read_days_cached(paths: Sequence[str], cache: Dict[str, tuple]) -> Dict[str,
 
 
 def days_of_files(paths) -> set:
-    """Every day the CWNs cover (for the Live View's day tick boxes). The CWNs are taken from the app's store of
+    """Every day the CWNs cover (for Side by side's day tick boxes). The CWNs are taken from the app's store of
     files read (they were just read for the comparison). A file that cannot be read adds no days (and is logged)."""
     from rstools import errorlog
     from rstools.live.adapters import model_of

@@ -364,7 +364,7 @@ def test_section4_and_tpr_documents(tmp_path):
     _holds(run("tprs", [ta], [tb_], d, "tpr").path, MINUS)
 
 
-# --- other operators' trains (CIF), the Live View export ---------------------------------------------------------
+# --- other operators' trains (CIF), the Side by side export -----------------------------------------------------
 
 def test_other_operators_cif_names(tmp_path):
     """Formula-like place names in another operator's CIF (its TIPLOC names), added to platform workings: the
@@ -383,7 +383,7 @@ def test_other_operators_cif_names(tmp_path):
 
 
 def test_live_view_export_of_prints(tmp_path):
-    """The Live View's comparison of two prints with formula-like names, exported to Excel."""
+    """Side by side's comparison of two prints with formula-like names, exported to Excel."""
     from rstools.live.adapters import compute
     from rstools.live.export import export, export_path
     d = str(tmp_path)

@@ -93,7 +93,7 @@ def test_collect_uses_the_one_file_box_and_carries_app_wide_settings_over():
 
 
 def test_a_stock_run_and_its_saved_settings_leave_other_tools_settings_alone():
-    """K1: a run saved Options built from the defaults, so every Stock run set the track map, Live View and the
+    """K1: a run saved Options built from the defaults, so every Stock run set the track map, Side by side and the
     window's place back to their built-in values; Saved settings kept and put back other tools' options too."""
     import dataclasses
 
@@ -315,30 +315,30 @@ def test_the_rules_pages_words_come_from_the_backend():
 # ---------------------------------------------------------------------------------------- Stats Pack (3.42.156)
 def test_the_stats_pack_cards_each_task_shows_are_named():
     from rstools.statspack import choices
-    create = choices.layout("create", False)
+    create = choices.layout("create")
     assert create.titles == {"input": "Input", "output": "Output", "selection": "Days, operators and fleets",
                              "run": "Run"} and create.pack_outputs and not create.options
-    packs = choices.layout("packs", False)
+    packs = choices.layout("packs")
     assert not packs.selection and packs.compare and packs.titles["run"] == "Run"
-    mileage = choices.layout("mileage", False)
+    mileage = choices.layout("mileage")
     assert mileage.options and mileage.mileage and mileage.selection and not mileage.days
-    assert [k for k, _l in choices.layout("units", True).boxes] == ["xml_a", "trent_a", "xml_b", "trent_b"]
-    assert choices.layout("seats", False).run_text == "Create capacity report"
+    assert [k for k, _l in choices.layout("units_compare").boxes] == ["xml_a", "trent_a", "xml_b", "trent_b"]
+    assert choices.layout("seats").run_text == "Create capacity report"
 
 
 def test_stats_pack_drops_go_to_the_task_and_boxes_they_suit(tmp_path):
     from rstools.statspack import choices
     empty = {k: "" for k in choices.BOXES}
-    assert choices.drop_plan([str(tmp_path / "notes.txt")], "create", False, empty).warning == choices.DROP_WARNING
-    packs = choices.drop_plan(["a.xlsx", "b.xlsx"], "create", False, empty)
+    assert choices.drop_plan([str(tmp_path / "notes.txt")], "create", empty).warning == choices.DROP_WARNING
+    packs = choices.drop_plan(["a.xlsx", "b.xlsx"], "create", empty)
     assert packs.mode == "packs" and packs.files == {"pack_a": "a.xlsx", "pack_b": "b.xlsx"}
-    plans = choices.drop_plan(["one.xml", "two.xml"], "create", False, empty)
+    plans = choices.drop_plan(["one.xml", "two.xml"], "create", empty)
     assert plans.mode == "plans" and plans.files == {"xml_a": "one.xml", "xml_b": "two.xml"}
-    prints = choices.drop_plan(["sx.docx", "so.docx"], "create", False, empty)
+    prints = choices.drop_plan(["sx.docx", "so.docx"], "create", empty)
     assert prints.mode == "create" and prints.files == {"trent_a": "sx.docx ; so.docx"}   # several prints as one
-    on_box = choices.drop_plan(["x.xml"], "create", False, empty, key="xml_a")
+    on_box = choices.drop_plan(["x.xml"], "create", empty, key="xml_a")
     assert on_box.files == {"xml_a": "x.xml"}
-    assert choices.drop_plan(["p.xml"], "packs", False, empty).mode == "create"
+    assert choices.drop_plan(["p.xml"], "packs", empty).mode == "create"
 
 
 def test_stats_pack_notes_names_and_checks():
@@ -487,7 +487,7 @@ def test_timing_tools_settings_checks_and_summaries(tmp_path):
         "[today's date] [original] vs [updated] Train Print Comparison"
 
 
-# ---------------------------------------------------------------------------------------- Live View (3.42.158)
+# ---------------------------------------------------------------------------------------- Side by side (3.42.158)
 def test_live_view_boxes_drops_and_files_for_a_run(tmp_path):
     from rstools.live import choices
     assert choices.layout("cwn").days and choices.layout("cwn").passenger
@@ -559,7 +559,7 @@ def test_live_view_settings_days_options_and_texts():
     assert choices.count_text(12, 30, 12) == "12 shown of 30"
 
 
-# ---------------------------------------------------------------------------------------- Live View route (3.42.159)
+# ---------------------------------------------------------------------------------------- Side by side route (3.42.159)
 def test_live_view_route_table_states_strip_and_steps(tmp_path):
     import sys
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -630,7 +630,7 @@ def test_a_file_dropped_again_is_given_to_its_box_again():
     from rstools.statspack import choices as sp
     boxes = {k: "" for k in sp.BOXES}
     boxes["trent_a"] = "x.docx"
-    assert sp.drop_plan(["x.docx"], "create", False, boxes).files == {"trent_a": "x.docx"}
+    assert sp.drop_plan(["x.docx"], "create", boxes).files == {"trent_a": "x.docx"}
     assert live.place_files("cwn", ["a.xlsx"], {"a": "a.xlsx", "b": "b.xlsx"}).files    # (given again: told)
 
 

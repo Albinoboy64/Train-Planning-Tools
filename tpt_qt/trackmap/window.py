@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (QComboBox, QCompleter, QFileDialog, QFrame, QGrou
                                QVBoxLayout, QWidget)
 
 from rstools.days import DAY_NAMES
+from rstools.run_texts import settings_page_in
 from rstools.trackmap import playclock, style
 from tpt_qt import APP_TITLE, icons, workers
 from tpt_qt.trackmap.renderer import SOFTWARE_FLAG, software_renderer, use_renderer  # noqa: F401 (as before)
@@ -174,7 +175,7 @@ class MapPage(QWidget):
         self._folded_for = ""             # the XML whose files were last folded away
         self.network: Any = None          # the network view (made the first time it is shown)
         self._plan_routes: List[Any] = []  # the trains of the more GTR plans shown on the network (Plans)
-        self._marks_waiting: Optional[List[Any]] = None   # Live View items to mark once the XML is read
+        self._marks_waiting: Optional[List[Any]] = None   # Side by side items to mark once the XML is read
         self._spots_asked = False          # Live's trains are being placed in a helper thread
         self._plans_req = 0
         self._plans_day = -1               # the day the plans' trains were read for (-1: read them again)
@@ -265,7 +266,7 @@ class MapPage(QWidget):
         opts = self.window_.opts
         xml = opts.trackmap_xml if isinstance(opts.trackmap_xml, str) else ""
         if self.xml.text().strip():
-            pass                                         # (Live View or a test gave one before the page was shown)
+            pass                                         # (Side by side or a test gave one before the page was shown)
         elif xml and os.path.isfile(xml):
             self.xml.setText(xml)
             self.place.setCurrentText(opts.trackmap_place or "")
@@ -559,7 +560,8 @@ class MapPage(QWidget):
         self.follow_box = QComboBox()
         self.follow_box.setEditable(True)
         self.follow_box.setAccessibleName("Train to follow")
-        self.follow_box.setMinimumWidth(220)
+        self.follow_box.setMinimumWidth(160)            # (it can give way in high contrast, whose wider buttons
+        #  fill the row in a 1,280 px window; it is wider when there is room)
         _narrow(self.follow_box, 22)
         self.follow_button = QPushButton("Follow")
         self.follow_button.setToolTip("The map moves with the train from place to place as the time moves.")
@@ -1002,7 +1004,7 @@ class MapPage(QWidget):
         _fill(self.follow_box, [r.label() for r in self._routes])   # (the same trains every day of a plan:
         self.follow_box.setCurrentText("")                          # not filled again on a day change)
         waiting, self._marks_waiting = self._marks_waiting, None
-        if waiting:                                    # (Live View's marks, asked for before the XML was read: once
+        if waiting:                                    # (Side by side's marks, asked for before the XML was read: once
             QTimer.singleShot(0, self, lambda: self.show_marks(waiting))      # the page is shown, so they are said)
         self._read_others()
         typed = self.place.currentText()
@@ -1872,9 +1874,11 @@ class MapPage(QWidget):
                                     "Fill the screen with the map (F11).")
 
     def _play_icon(self) -> None:
+        from PySide6.QtGui import QPalette
         from tpt_qt import theme
         fg = theme.colours(theme.current(self.window_.opts.theme))["accent_fg"]
-        self.play_button.setIcon(icons.icon("pause" if self.playing else "play", fg, 16, 4))
+        grey = self.play_button.palette().color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText).name()
+        self.play_button.setIcon(icons.icon("pause" if self.playing else "play", fg, 16, 4, disabled=grey))
 
     def _controls_state(self) -> None:
         """The time, follow, export and print controls work only with a map shown (a place, or the network);
@@ -3150,7 +3154,7 @@ class MapPage(QWidget):
                             f"{clock(last.end)}. Play to watch its day; it stays in view.")
 
     def show_marks(self, items: Sequence[Any], xml: str = "") -> None:
-        """Live View's items that say where they are, marked on the network in their state colour (the task's
+        """Side by side's items that say where they are, marked on the network in their state colour (the task's
         Attune XML is read first when the map has none); [] takes the marks off."""
         if items and not self._routes:
             if xml and os.path.isfile(xml):
@@ -3459,7 +3463,7 @@ class MapPage(QWidget):
                 self.network._draw()
 
     def play_real_time(self) -> None:
-        """Play in Real time from the time shown (as the Live View's route pane does)."""
+        """Play in Real time from the time shown (as Side by side's route pane does)."""
         if self._live_running():
             return
         self.speed.setCurrentText(style.REAL_TIME)
@@ -3590,7 +3594,7 @@ class MapPage(QWidget):
 
     def show_train(self, xml: str, train: str, day: Optional[int] = None, t: Optional[int] = None,
                    follow: bool = False, near: Optional[int] = None) -> None:
-        """Show a train on the map (from the Live View, or followed): the place it is at, at t, picked; with
+        """Show a train on the map (from Side by side, or followed): the place it is at, at t, picked; with
         `follow`, the map then moves with it from place to place as the time moves."""
         if not os.path.isfile(xml):
             self.tell("Choose the Attune XML first (Browse..., or drop it on the map).")
@@ -3935,14 +3939,10 @@ class MapPage(QWidget):
         """The map's other operators' files made `paths`, in the list every tool shares (opts.other_files): a file
         the map does not draw (a station book's own, or one not found now) stays in it for the other tools."""
         from rstools.trackmap.otherops import shared_after
-        opts = self.window_.opts
-        shared = shared_after(opts.other_files, self._others, paths)
+        from tpt_qt.widgets import share_other_files
+        shared = shared_after(self.window_.opts.other_files, self._others, paths)
         self._others = list(paths)                       # (first: the change sent to every page is already here)
-        setter = getattr(self.window_, "set_option", None)
-        if callable(setter):                             # (saved, and every page showing the list follows it)
-            setter("other_files", shared)
-        else:
-            opts.other_files = shared
+        share_other_files(self.window_, shared)
         self._others_note()
         self._read_others()
 
@@ -5279,11 +5279,6 @@ class MapPage(QWidget):
         self.window_.save_app_settings()
 
 
-SETTINGS_PAGES = ("General", "Updates", "Accounts and keys", "File limits", "Fleet data", "Depots",
-                  "Stabling locations", "Corridors", "Berthing locations", "Berthing notes", "Track map names",
-                  "Rules")   # (Settings' own pages, settings_window.PAGES: not imported until Settings is opened)
-
-
 def one_paragraph(text: str) -> str:
     """A message of several lines as one paragraph for the status line: a line that ends a sentence (or opens a
     list with ':') is followed by a space, a list's items by '; '."""
@@ -5292,15 +5287,6 @@ def one_paragraph(text: str) -> str:
         if line:
             out = line if not out else f"{out} {line}" if out.endswith((".", ":", "?", ";", ",")) else f"{out}; {line}"
     return out
-
-
-def settings_page_in(text: str) -> str:
-    """The Settings page a message names ('... in Settings > Accounts and keys.' -> 'Accounts and keys'), or ''."""
-    at = text.find("Settings > ")
-    if at < 0:
-        return ""
-    rest = text[at + len("Settings > "):]
-    return next((p for p in sorted(SETTINGS_PAGES, key=len, reverse=True) if rest.startswith(p)), "")
 
 
 def map_others(shared: Sequence[str]) -> List[str]:

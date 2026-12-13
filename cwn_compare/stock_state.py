@@ -53,7 +53,6 @@ class Fields:
     book_group: str = "TLGN"                                # the operator's key (TLGN, SNGX, GTR)
     book_hidden_ops: List[str] = field(default_factory=list)
     book_days: List[str] = field(default_factory=list)
-    open_when_done: bool = False
     # the other operators' files, one list for every tool (Options.other_files; None: not given, the boxes' own text
     # is used as it is)
     other_files: Optional[List[str]] = None
@@ -99,7 +98,6 @@ def collect(f: Fields, current: Options) -> Options:
     o.book_group = f.book_group
     o.book_hidden_ops = list(f.book_hidden_ops)
     o.book_days = list(f.book_days)
-    o.open_when_done = f.open_when_done
     if f.other_files is not None:
         share_others(o, f.other_files)
     return o
@@ -170,7 +168,6 @@ class Layout:
     run_card: str               # 'Run'
     out_card: str               # 'Output' (a station book's stations have a card of their own)
     colour: bool                # the highlight colour is shown
-    report_button: bool         # 'Open report' is shown
     swap: bool                  # 'Swap the two files' is shown
     drop_hint: str              # what the two comparison boxes take when dropped on
     days: bool = True           # 'Days to check' is shown (not for a batch: every day is checked)
@@ -201,7 +198,6 @@ def layout(mode: str) -> Layout:
                   "Updated CWN folder:" if batch else "Updated CWN:",
                   "Attune XML:" if station else "CWN:",
                   run, "Run", "Output",
-                  not single or mode in ("berth_round", "berth_compare"),
                   not single or mode in ("berth_round", "berth_compare"),
                   mode not in ("cumulative", "batch"),
                   "Drop a folder here" if batch else "Drop a file here",
@@ -604,7 +600,7 @@ def fields_from(o: Options) -> Fields:
                   book_group=o.book_group if o.book_group in dict(BOOK_GROUPS) else BOOK_GROUPS[0][0],
                   book_hidden_ops=[x for x in (o.book_hidden_ops or []) if isinstance(x, str)],
                   book_days=[x for x in (o.book_days or []) if isinstance(x, str)],
-                  open_when_done=o.open_when_done, other_files=others)
+                  other_files=others)
 
 
 def state_of(o: Options) -> dict:

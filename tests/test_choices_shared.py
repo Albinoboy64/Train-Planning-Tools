@@ -1,6 +1,6 @@
 """The owner's choices of 4.37 in the shared window pieces: the Open split button with 'Open outputs when finished'
 in its menu (13), one default output folder in Settings > General (3), Settings > Accounts and keys (2), changes
-applied at once (9), the rules reminder as a banner (10), the app opening on the tool used last (16) and Live View
+applied at once (9), the rules reminder as a banner (10), the app opening on the tool used last (16) and Side by side
 named Side by side (1). Synthetic data only; skipped where PySide6 is not installed."""
 import pytest
 
@@ -66,29 +66,6 @@ def test_open_outputs_when_finished_is_one_setting_in_every_menu_and_in_settings
     win.close()
 
 
-def test_an_action_bar_given_the_old_buttons_makes_the_open_button_and_hides_the_tick(window):
-    """A page that still passes 'Open output', 'Open folder' and the tick gets one Open button: the tick is off the
-    bar and the old buttons are in the menu, greyed as they are."""
-    run_bar = widgets.RunBar("Run")
-    status = widgets.StatusLine("Ready")
-    out, folder = QPushButton("Open output"), QPushButton("Open folder")
-    clicked = []
-    out.clicked.connect(lambda: clicked.append("out"))
-    widgets.set_enabled(out, False, "Nothing yet.")
-    folder.setEnabled(False)
-    tick = widgets.open_when_done_tick(window)
-    bar = widgets.ActionBar(run_bar, status, None, [out, folder, tick])
-    assert isinstance(bar.open_button, widgets.OpenButton) and bar.open_button in bar.buttons
-    assert tick not in bar.buttons and not tick.isVisibleTo(bar) and not out.isVisibleTo(bar)
-    assert [(w, usable) for w, usable, _d in bar.open_button.entries()] == [("Open output", False),
-                                                                           ("Open folder", False)]
-    out.setEnabled(True)
-    assert bar.open_button.entries()[0][1]
-    bar.open_button.open_main()
-    assert clicked == ["out"]
-    bar.deleteLater()
-
-
 @pytest.mark.parametrize("key", ["stock", "stats", "timing"])
 def test_each_tool_has_the_open_button_and_no_tick_on_its_bar(window, key):
     page = window.page(key)
@@ -120,7 +97,7 @@ def test_the_default_output_folder_is_chosen_in_general_and_shown_in_each_output
     assert window.opts.output_root == "" and card.folder.edit.placeholderText() == "Downloads"
     card.name.setText("Mine")
     card.name_used()
-    assert card.name_text() == ""
+    assert card.name.text() == ""
     win.close()
 
 
@@ -134,21 +111,18 @@ def test_the_error_log_is_saved_in_the_default_folder(window, monkeypatch, tmp_p
 
 
 # ------------------------------------------------------------------------------------------------ Settings
-def test_accounts_and_keys_has_three_cards_and_the_old_name_opens_it(window):
+def test_accounts_and_keys_has_three_cards_and_links_open_it(window):
     from tpt_qt import settings_window
     assert "Accounts and keys" in settings_window.PAGES and "Live data" not in settings_window.PAGES
-    win = settings_window.open_settings(window, "Live data")
+    win = settings_window.open_settings(window, "General")
+    window.open_settings("Accounts and keys")
     assert win.current_page() == "Accounts and keys"
     page = win.pages["Accounts and keys"]
     titles = [g.title() for g in page.findChildren(QGroupBox)]
     assert titles == ["Network Rail open data account", "HSP key", "Knowledgebase keys"]
     assert not [b for b in page.findChildren(QPushButton) if b.text() == "Browse..."]     # (no reference files)
-    link = widgets.settings_link("Add key...", "Live data")
+    link = widgets.settings_link("Add key...", "Accounts and keys")
     assert link.settings_page == "Accounts and keys" and link.toolTip() == "Open Settings > Accounts and keys."
-    opened = []
-    window.open_settings("Live data")
-    opened.append(win.current_page())
-    assert opened == ["Accounts and keys"]
     win.close()
 
 
@@ -207,9 +181,6 @@ def test_the_app_opens_on_the_tool_used_last_and_builds_only_that_page(qtbot):
     assert w.opts.last_tool == "live" and w.opts.last_tab == 0
     w.show_tool("trackmap")
     assert w.opts.last_tool == "trackmap" and w.opts.last_tab == 9
-    old = shell.MainWindow(Options(last_tab=9), save_settings=False)          # (settings from before 4.37)
-    qtbot.addWidget(old)
-    assert old.current_tool() == "trackmap" and list(old.made) == ["trackmap"]
     unknown = shell.MainWindow(Options(last_tool="gone"), save_settings=False)
     qtbot.addWidget(unknown)
     assert unknown.current_tool() == "stock"

@@ -1,7 +1,7 @@
 """A train's whole planned journey from an Attune XML: every timing point it calls at or passes, in order, with its
 times, platform, the line it leaves on and the path it takes in, which points are junctions, and the units that work
 it; and where it is at any moment by the plan (standing at a call, or between two timing points and how far along),
-worked out from the times between the points. Used by the Live View's route pane and to follow a train on the track
+worked out from the times between the points. Used by Side by side's route pane and to follow a train on the track
 map view (the place to show at each moment)."""
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Set, Tuple, cast
 
 from rstools.clock import DAY_SECONDS as DAY
-from rstools.clock import clock_half as clock   # ('05:34½': a train's own times; Live View's route pane imports it)
+from rstools.clock import clock_half as clock   # ('05:34½': a train's own times; Side by side's route pane imports it)
 from rstools.days import DAY_LABELS, days_of_mask
 
 _HEADCODE = re.compile(r"(?<![0-9A-Z])(\d[A-Z]\d{2})(?![0-9])")
@@ -214,7 +214,7 @@ def days_text(days: Set[int]) -> str:
 
 
 def headcode_in(text: str) -> str:
-    """The headcode in a Live View item's name ('1A23 MO' -> '1A23'), else ''."""
+    """The headcode in a Side by side item's name ('1A23 MO' -> '1A23'), else ''."""
     m = _HEADCODE.search((text or "").upper())
     return m.group(1) if m else ""
 
@@ -226,7 +226,7 @@ def time_in(text: str) -> Optional[int]:
 
 
 def item_hint(label: str, key: str = "") -> Tuple[str, Optional[Set[int]], Optional[int]]:
-    """What a Live View item says of its train: its headcode, the days written beside it ('1A23 SX'), and the time
+    """What a Side by side item says of its train: its headcode, the days written beside it ('1A23 SX'), and the time
     its key ends with (several trains share a headcode: the one starting nearest it is meant)."""
     from rstools.days import days_of_code
     code = headcode_in(label) or headcode_in(key)
@@ -516,7 +516,7 @@ def follow_target(path: str, route: Route, t: int) -> Tuple[str, str, int]:
 # --------------------------------------------------------------------------- two versions of a train compared
 @dataclass
 class Comparison:
-    """The same train in two plans (the Live View's original and updated), for the track map view: the updated
+    """The same train in two plans (Side by side's original and updated), for the track map view: the updated
     version drawn as usual, the original as a ghost beside it, and what changed in words."""
     a: Optional[Route]                  # original (None: the train is new)
     b: Optional[Route]                  # updated (None: the train was taken off)
@@ -524,7 +524,7 @@ class Comparison:
     xml_b: str
     names: Tuple[str, str] = ("Original", "Updated")
     changes: List[str] = field(default_factory=list)
-    notes: List[str] = field(default_factory=list)     # the Live View's own words for the differences
+    notes: List[str] = field(default_factory=list)     # Side by side's own words for the differences
 
     @property
     def headcode(self) -> str:
@@ -659,7 +659,7 @@ def compare_for(xml_a: str, xml_b: str, headcode: str, day: Optional[int] = None
     return Comparison(a, b, xml_a, xml_b, names, compare_routes(a, b, names), list(notes))
 
 
-# --------------------------------------------------------------------------- trains from the Live View's own files
+# --------------------------------------------------------------------------- trains from Side by side's own files
 def _time_of(text) -> Optional[int]:
     """'0552', '05a52½', '05:52' -> seconds (a half minute as 30); None for anything else (rstools.clock)."""
     from rstools.clock import plain_secs
@@ -773,7 +773,7 @@ def from_timetable(t) -> Route:
 
 
 def route_of_train(train) -> Optional[Route]:
-    """A train the Live View compared (a print's, a VPT's or a timetable's) as a Route; None for anything else or
+    """A train Side by side compared (a print's, a VPT's or a timetable's) as a Route; None for anything else or
     a train with no times."""
     if train is None:
         return None
@@ -851,7 +851,7 @@ def with_running_lines(routes: Sequence[Route], vpt: Sequence[Route]) -> Tuple[L
 
 
 def compare_trains(a, b, names: Tuple[str, str] = ("Original", "Updated"), notes: Sequence[str] = ()) -> Comparison:
-    """Two versions of a train as the Live View has them (no Attune XML needed): their routes and what changed."""
+    """Two versions of a train as Side by side has them (no Attune XML needed): their routes and what changed."""
     ra, rb = route_of_train(a), route_of_train(b)
     if ra is None and rb is None:
         raise RouteError("Neither version of this train has any times to show on the map.")

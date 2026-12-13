@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from rstools.clock import DAY_SECONDS, clock    # (clock: '05:34', past midnight as the next day's; also imported
-#                                                  from here by the window, Live View and the timetable tools)
+#                                                  from here by the window, Side by side and the timetable tools)
 from rstools.days import DAY_NAMES
 
 from .direction import by_direction, chosen_by_direction

@@ -71,11 +71,11 @@ def test_the_page_has_no_alt_letter_clashes_and_every_box_starts_on_one_line(tab
         tab.set_mode(mode)
         qtbot.wait(20)
         lefts = {tab.boxes[k].edit.mapTo(tab, tab.boxes[k].edit.rect().topLeft()).x()
-                 for k, _l in choices.layout(mode, False).boxes}
+                 for k, _l in choices.layout(mode).boxes}
         lefts.add(tab.out.folder.edit.mapTo(tab, tab.out.folder.edit.rect().topLeft()).x())
         lefts.add(tab.out.name.mapTo(tab, tab.out.name.rect().topLeft()).x())
         assert len(lefts) == 1, (mode, lefts)
-        shown = [tab.boxes[k] for k, _l in choices.layout(mode, False).boxes] + [tab.out.folder]
+        shown = [tab.boxes[k] for k, _l in choices.layout(mode).boxes] + [tab.out.folder]
         rights = {b.edit.mapTo(tab, b.edit.rect().topRight()).x() for b in shown}
         assert len(rights) == 1, (mode, rights)                  # (Browse... and Add... the same width)
 
@@ -86,7 +86,7 @@ def test_every_task_with_days_keeps_two_columns_at_the_default_size(tab, qtbot):
         pytest.skip("the screen is smaller than the window's default size")     # machine's 1024 x 768)
     for mode in choices.MODES:
         tab.set_mode(mode)
-        if choices.layout(mode, False).selection:
+        if choices.layout(mode).selection:
             try:
                 qtbot.waitUntil(lambda: tab.page_scroll.side_by_side(), timeout=5000)
             except Exception:                                          # (what the page had, to see why)
@@ -185,10 +185,10 @@ def test_loadings_and_ptac_days_dropped_on_the_page_go_to_their_boxes(tab, tmp_p
 
 def test_the_rules_route_extras_by_task():
     empty = {k: "" for k in choices.BOXES}
-    plan = choices.drop_plan(["x.log.gz"], "seats", False, empty)
+    plan = choices.drop_plan(["x.log.gz"], "seats", empty)
     assert plan.files == {"consists": "x.log.gz"} and plan.mode == "seats"
-    assert choices.drop_plan(["x.log.gz"], "create", False, empty).warning == choices.DROP_EXTRAS["consists"]
-    assert choices.drop_plan(["a.log.gz", "b.log.gz"], "units", False, empty, key="consists").files == \
+    assert choices.drop_plan(["x.log.gz"], "create", empty).warning == choices.DROP_EXTRAS["consists"]
+    assert choices.drop_plan(["a.log.gz", "b.log.gz"], "units", empty, key="consists").files == \
         {"consists": "a.log.gz; b.log.gz"}
     assert choices.extras_for("seats") == ("loadings", "consists") and choices.extras_for("create") == ()
 

@@ -1,5 +1,5 @@
 """The window's wording, order and responsiveness (3.37 review): plurals, message boxes over the window, the
-Live View run row and list, task tips and the shared run rows (synthetic data only)."""
+Side by side run row and list, task tips and the shared run rows (synthetic data only)."""
 from pathlib import Path
 import ast
 import os
@@ -38,7 +38,7 @@ def test_plurals_and_box_names_read_as_words():
 
 
 def test_every_message_box_opens_over_the_window():
-    """A message box or file dialog with no parent can open behind the Live View window or on another display."""
+    """A message box or file dialog with no parent can open behind the Side by side window or on another display."""
     missing = []
     for rel in WINDOW_FILES:
         tree = ast.parse(Path(os.path.join(ROOT, rel)).read_text(encoding="utf-8"))

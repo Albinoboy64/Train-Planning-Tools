@@ -9,7 +9,7 @@
   3. `python packaging/run_tests.py` (the whole suite in parallel, on a hidden desktop so no test window shows on the
      owner's screen; any pytest arguments may follow). Stage new files with `git add` first: `tests/test_audit.py`
      checks tracked files.
-- **Run the full suite only when it is useful** (about 5 minutes with `run_tests.py` as of 4.35.59: 1,784 tests,
+- **Run the full suite only when it is useful** (about 4 minutes with `run_tests.py` as of 4.37.1: 2,234 tests,
   the window tests included, on the owner's 8-core Ryzen 7 7800X3D; it was 1.5 minutes at 4.0.0). If the window
   tests show as skipped (about 220 fewer tests), the `.venv` has no Qt: install the pinned packages as in *Working
   locally* below.
@@ -35,10 +35,10 @@
     (`tests/test_hygiene.py::test_the_qt_window_opens_without_readers_web_code_or_traceback`; use
     `errorlog.format_exc()`).
 - **Pictures of the window** for checking a change to its look: `python packaging/qt_snapshots.py OUT [--label
-  before] [--quick]` (OUT outside the repo) takes every tool page, Settings page and small window in light, dark and
-  high contrast at 100% and 150%, each set in a process of its own on a private desktop with its own settings
-  folder. The track map's drawing (Qt Quick) is saved apart (`-map.png`). Compare two sets with `--label before` /
-  `--label after`.
+  before] [--quick | --theme contrast]` (OUT outside the repo) takes every tool page, Settings page and small window
+  in light, dark and high contrast at 100% and 150% (`--quick`: light at 100% only; `--theme`: one theme), each
+  set in a process of its own on a private desktop with its own settings folder. The track map's drawing (Qt Quick)
+  is saved apart (`-map.png`). Compare two sets with `--label before` / `--label after`.
 - **The folder app** (3.42.143; Qt since 4.0.0): `packaging/TrainPlanningTools.spec` builds
   `dist/TrainPlanningTools/` (`TrainPlanningTools.exe`, the window, `TrainPlanningTools-cli.exe`, the console exe,
   which never loads Qt, and their contents folder `TrainPlanningTools-app`; the Python code stays packed inside each
@@ -117,8 +117,8 @@
   notes (`role="note"` / `"warn"`), the action bar and result bar. In high contrast every colour is a palette role,
   so Windows' own high contrast colours (or the app's white-on-black palette when chosen in the app) are followed.
   Icons are glyphs of Windows' Segoe Fluent Icons / MDL2 font (`tpt_qt/icons.py`): no image files. A page is
-  `widgets.page_header`, cards (`widgets.card`, `note`) and `widgets.ActionBar` (run, Stop, progress, status, open
-  buttons, Details for the log, and the result bar in place of a message box after a run).
+  `widgets.page_header`, cards (`widgets.card`, `note`) and `widgets.ActionBar` (run, Stop, progress, status, the
+  Open button with its menu, Details for the log, and the result bar in place of a message box after a run).
 - **One reader or rule per thing; do not add a second copy:**
   - Attune XML trains, legs and unit diagrams: `rstools/attune_xml.py` (`records`, `UnitDiagramParser`), used by the
     station book, berthing chart and Stats Pack.

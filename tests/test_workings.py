@@ -1,4 +1,4 @@
-"""Platform workings (Victoria, London Bridge, Brighton books): reading, comparing, rounds, Live View and the
+"""Platform workings (Victoria, London Bridge, Brighton books): reading, comparing, rounds, Side by side and the
 automatic berthing arrangements. Every file here is synthetic."""
 import os
 import sys

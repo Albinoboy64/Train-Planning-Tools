@@ -116,13 +116,13 @@ def test_remembered_files_fall_back_to_their_copies(tmp_path):
     xml = _file(tmp_path / "in", "May 27.xml", "<a/>")
     o = Options()
     o.trackmap_xml = o.original = xml
-    o.trackmap_others = [xml]
+    o.other_files = [xml]
     o.save()
     imported.keep_now([xml])
     os.remove(xml)
     copy = os.path.join(imported.folder(), "May 27.xml")
     got = Options.load()
-    assert got.trackmap_xml == got.original == copy and got.trackmap_others == [copy]
+    assert got.trackmap_xml == got.original == copy and got.other_files == [copy]
 
 
 # --------------------------------------------------------------------------- IMP-38: clean-up, size cap, off switch

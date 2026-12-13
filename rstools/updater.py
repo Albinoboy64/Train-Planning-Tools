@@ -472,7 +472,7 @@ def naming_copies(count: int) -> str:
 
 
 def install_after_close(staging: str):
-    """Install the downloaded update once the app's window has closed (settings, Live View progress and
+    """Install the downloaded update once the app's window has closed (settings, Side by side progress and
     helper processes already dealt with), start the new version and end this process at once, so no
     clean-up code of the old version runs from the replaced exe. Raises UpdateError / OSError (with the
     current version left in place) if the update could not be installed."""

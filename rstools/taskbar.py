@@ -100,7 +100,7 @@ def has_failed_hwnd(hwnd: Optional[int]) -> bool:
 
 def clear_hwnd(hwnd: Optional[int], keep_failed: bool = False):
     """No progress on the button. With `keep_failed`, a failure shown stays (a run that ended well elsewhere, such
-    as a Live View refresh, does not take away the red of one that failed while the window was not looked at)."""
+    as a Side by side refresh, does not take away the red of one that failed while the window was not looked at)."""
     bar = _taskbar()
     if bar is None or hwnd is None or (keep_failed and hwnd in _red):
         return

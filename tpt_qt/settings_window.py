@@ -18,16 +18,16 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
                                QStackedWidget, QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from rstools.naming import plural
+from rstools.run_texts import SETTINGS_PAGES
 from tpt_qt import APP_TITLE, theme, workers
-from tpt_qt.widgets import (ACCOUNTS_PAGE, SETTINGS_RENAMED, Form, JobControls, LabelColumn, Pills, card, fit_table,
+from tpt_qt.widgets import (ACCOUNTS_PAGE, Form, JobControls, LabelColumn, Pills, card, fit_table,
                             note, search_box)
 
 START_PIN = ("right-click TrainPlanningTools.exe in its folder and choose Pin to Start, or Show more options > "
              "Send to > Desktop (create shortcut)")
 TITLE = f"{APP_TITLE} - Settings"
-ACCOUNTS = ACCOUNTS_PAGE           # 'Accounts and keys' (was 'Live data' before 4.37: SETTINGS_RENAMED)
-PAGES = ("General", "Updates", ACCOUNTS, "File limits", "Fleet data", "Depots", "Stabling locations", "Corridors",
-         "Berthing locations", "Berthing notes", "Track map names", "Rules")
+ACCOUNTS = ACCOUNTS_PAGE           # 'Accounts and keys' (was 'Live data' before 4.37)
+PAGES = SETTINGS_PAGES             # the pages down the left, in order
 CHART_TYPES = ("SNGX", "TLGN")
 NOTE_MOST = 640                     # px: a note wraps at this width
 SAVED_PLACEHOLDER = "Saved (type to change it)"
@@ -837,7 +837,7 @@ class ListPage(QWidget):
         return True
 
 
-def _operator_row(page: QWidget, operator: str, changed) -> Tuple[QHBoxLayout, Pills]:
+def _operator_row(operator: str, changed) -> Tuple[QHBoxLayout, Pills]:
     """'Chart for: [SNGX] [TLGN]' as pills (the same control as Stock Tools' choice), calling changed() when the
     other one is chosen."""
     row = QHBoxLayout()
@@ -875,7 +875,7 @@ class BerthingPage(QWidget):
                                                       "stopped": self._make_stopped}, self)
         lay, bottom = _frame(self, scroll=False)
         lay.setSpacing(theme.GAP)
-        row, self.op = _operator_row(self, self._shown, self._operator)
+        row, self.op = _operator_row(self._shown, self._operator)
         lay.addLayout(row)
         self.info = _note("")
         self.info.setAccessibleName("Locations shown")
@@ -1100,7 +1100,7 @@ class NotesPage(QWidget):
         self.berths: Dict[str, tuple] = {}
         lay, bar = _frame(self, scroll=False)
         lay.setSpacing(theme.GAP)
-        row, self.op = _operator_row(self, operator if operator in CHART_TYPES else "SNGX", self._operator)
+        row, self.op = _operator_row(operator if operator in CHART_TYPES else "SNGX", self._operator)
         lay.addLayout(row)
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
@@ -1452,7 +1452,6 @@ class SettingsWindow(QDialog):
         return maker.get(page, lambda: ListPage(self.window_, page))()
 
     def show_page(self, page: str) -> None:
-        page = SETTINGS_RENAMED.get(page, page)         # (a page's name from before 4.37 opens its new page)
         if page not in PAGES:
             page = "General"
         if page not in self.pages:

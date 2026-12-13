@@ -1,4 +1,4 @@
-"""The Live View tab split up (IMP-02): which trains are listed, the confirmations' wording and 'Refresh when a file
+"""The Side by side tab split up (IMP-02): which trains are listed, the confirmations' wording and 'Refresh when a file
 is saved' are decided without a window, and the tab keeps every name it had (synthetic data only)."""
 import os
 import subprocess

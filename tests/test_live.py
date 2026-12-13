@@ -1,4 +1,4 @@
-"""Live View: every comparison laid out train by train, agreeing with the reports."""
+"""Side by side: every comparison laid out train by train, agreeing with the reports."""
 from pathlib import Path
 import os
 import sys
@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
 def test_live_view_uses_only_public_engine_functions():
-    """IMP-09: Live View reaches the engines through their public functions only, so renaming a private helper in
+    """IMP-09: Side by side reaches the engines through their public functions only, so renaming a private helper in
     an engine cannot silently break it."""
     import ast
     src = Path(__file__).resolve().parents[1] / "rstools" / "live" / "adapters.py"
@@ -42,7 +42,7 @@ def test_live_cwn_matches_report_and_days(tmp_path):
 
 def test_live_cwn_highlights_extra_lines_as_the_comparison_judges_them(tmp_path):
     """Next-day working lines are compared as a set (order and units swapped between lines are not changes):
-    Live View highlights only the line that really differs, never lines that merely moved."""
+    Side by side highlights only the line that really differs, never lines that merely moved."""
     import test_compare as t
     from rstools.live.adapters import compute
     d = str(tmp_path)
@@ -134,8 +134,8 @@ def test_live_export_all_formats(tmp_path):
 
 
 def test_live_parallel_reading(tmp_path):
-    """Big files are read in helper processes: every Live View reader must work there (a reader defined
-    inside a function cannot be sent to a helper - this once broke the CWN Live View)."""
+    """Big files are read in helper processes: every Side by side reader must work there (a reader defined
+    inside a function cannot be sent to a helper - this once broke the CWN Side by side)."""
     import test_compare as t
     import test_timetable as tt
     from rstools.live import adapters
@@ -265,7 +265,7 @@ def test_live_passenger_times_only():
 
 
 def test_live_new_modes(tmp_path):
-    """Section 4 and TPR documents, the Section 4 check, berthing charts and unit reports in the Live View, using
+    """Section 4 and TPR documents, the Section 4 check, berthing charts and unit reports in Side by side, using
     the same engines as their tabs."""
     import test_timetable as tt
     from rstools.live.adapters import compute
@@ -362,7 +362,7 @@ def test_live_progress_confirmations(tmp_path, monkeypatch):
 
 
 def test_progress_files_unused_for_a_year_are_removed_but_never_the_open_one(tmp_path, monkeypatch):
-    """Live View's progress saved automatically (one file per comparison ever opened) is pruned: a file not saved
+    """Side by side's progress saved automatically (one file per comparison ever opened) is pruned: a file not saved
     or opened for a year goes, the comparison being opened never does, and opening one counts as using it."""
     import time
 
@@ -588,7 +588,7 @@ def test_progress_saves_are_written_in_order_and_bad_files_refused(tmp_path):
 
 
 def test_live_parity_counts(tmp_path, monkeypatch):
-    """MED-15 / MED-16 / TEST-36: Live View compares two plans' stats with the Stats Pack tab's days, fleets and
+    """MED-15 / MED-16 / TEST-36: Side by side compares two plans' stats with the Stats Pack tab's days, fleets and
     mileage flag, matching rows as the report does: it marks as many cells as the report lists differences, and
     the mileage rises the report flags are issues."""
     import test_statspack as ts
@@ -619,19 +619,6 @@ def test_live_parity_counts(tmp_path, monkeypatch):
     plain = compute("sp_plans", files)                                                # nothing narrowed: as before
     assert {i.group.split(" \u2013 ")[0] for i in plain.items} == {"Week", "MO", "TO"}
     assert any("700/0" in i.label for i in plain.items if "Mileage by Unit" in i.group)
-
-
-# every comparison task on the other tabs has a Live View task (IMP-10); the others make or change a file, so
-# there is nothing to compare side by side, or (batch) compare whole folders, which Live View does not do
-_LIVE_TASK = {"compare": "cwn", "cumulative": "cwn_round", "berth_compare": "berthing", "berth_round": "berth_round",
-              "berth_next": "berth_next", "running": "running",
-              "plans": "sp_plans", "packs": "sp_packs", "units_compare": "units", "seats_compare": "capacity",
-              "section4": "s4check"}
-_NOT_LIVE = {"batch": "two folders of CWNs: compare a pair in Live View",
-             "work_berth": "makes a file", "add_others": "makes a file", "reorder": "makes a file",
-             "berth_make": "makes a file", "berth_blank": "makes a file",
-             "cwn_split": "makes a file", "station": "makes a file",
-             "create": "makes a file", "mileage": "makes a file"}
 
 
 def test_unticked_timing_rows_are_greyed_in_timetables(tmp_path):
@@ -699,8 +686,8 @@ def test_detail_columns_sized_for_most_values_not_the_longest():
 
 
 def test_live_tpr_check_shows_the_checks_notes(monkeypatch):
-    """The TPR check's notes (headways not checked, PDFs read) are Live View's notes too, as Timing Tools logs them;
-    the report's 'Not checked' sheet is not named, as Live View has none."""
+    """The TPR check's notes (headways not checked, PDFs read) are Side by side's notes too, as Timing Tools logs them;
+    the report's 'Not checked' sheet is not named, as Side by side has none."""
     from rstools.live import adapters
     from rstools.timetable import engine, tprcheck
     res = tprcheck.TPRResult([], [], ["A-B"], [], 3, 0, ["Read 1 PDF."])
@@ -711,7 +698,7 @@ def test_live_tpr_check_shows_the_checks_notes(monkeypatch):
 
 
 def test_the_day_merge_check_is_in_live_view_as_on_timing_tools(tmp_path):
-    """Audit 4 (Live View parity): the day merge check runs on the same engine as Timing Tools, one item for each
+    """Audit 4 (Side by side parity): the day merge check runs on the same engine as Timing Tools, one item for each
     train or diagram that could be merged and each pair nearly the same; either file will do, but not neither."""
     import test_daymerge as td
     from rstools.live import choices

@@ -1,5 +1,5 @@
 """Which GTR operator works a train or unit - Southern, Gatwick Express, Thameslink or Great Northern - and each one's
-colour, for the track map view and the Live View's route pane. Worked out from the unit type first (700 Thameslink,
+colour, for the track map view and Side by side's route pane. Worked out from the unit type first (700 Thameslink,
 717 Great Northern, 387/2 Gatwick Express, 377 / 171 Southern ...), then the diagram's depot (Brighton, Selhurst,
 Stewarts Lane: Southern; Three Bridges: Thameslink; Hornsey: Great Northern), then the fleet data's operator code.
 The unit type's brand is the fleet data's GTR Brand column (Settings > Fleet data, so a new unit type needs no new

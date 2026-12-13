@@ -1,5 +1,5 @@
 """Trains drawn on their way between stations on the track map, and two versions of a train compared on the map from
-the Live View's own trains (train prints, VPTs, timetables) with no Attune XML (synthetic data only)."""
+Side by side's own trains (train prints, VPTs, timetables) with no Attune XML (synthetic data only)."""
 import os
 import sys
 

@@ -84,7 +84,8 @@ def test_failures_are_said_on_the_status_line_with_settings_and_open_beside_it(p
 
 
 def test_messages_of_several_lines_read_as_one_paragraph():
-    from tpt_qt.trackmap.window import one_paragraph, settings_page_in
+    from rstools.run_texts import settings_page_in
+    from tpt_qt.trackmap.window import one_paragraph
     assert one_paragraph("These were not added:\na.docx\nb.txt") == "These were not added: a.docx; b.txt"
     assert one_paragraph("It failed.\n\nTry again.") == "It failed. Try again."
     assert settings_page_in("Check the account in Settings > Accounts and keys.") == "Accounts and keys"
@@ -133,7 +134,7 @@ def test_f1_opens_the_guide_at_what_the_map_shows(page):  # noqa: F811
 
 
 def test_the_words_on_the_map(page):  # noqa: F811
-    """'Live trains', never Live alone (Live View is a name); full stops on the menus'
+    """'Live trains', never Live alone (Side by side is a name); full stops on the menus'
     tooltips; the picked train's heading."""
     from rstools.trackmap import otherops
     texts = [w.text() for w in page.findChildren(QAbstractButton)] + [w.text() for w in page.findChildren(QLabel)]

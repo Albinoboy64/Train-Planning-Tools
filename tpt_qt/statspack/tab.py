@@ -458,7 +458,7 @@ class StatsTab(QWidget):
         right.addWidget(self.sel_card)
 
     def _build_run(self) -> ActionBar:
-        """The action bar: run, Stop, progress, the status line, the open buttons and the run's details."""
+        """The action bar: run, Stop, progress, the status line, the Open button and the run's details."""
         self.run_bar = RunBar(choices.MODES["create"][1])
         self.run_bar.stop.clicked.connect(self.stop_run)
         self.run_bar.stop.setToolTip(choices.STOP_TIP)
@@ -756,7 +756,7 @@ class StatsTab(QWidget):
             self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
             return
         held = {k: b.text() for k, b in (*self.boxes.items(), *self.extra_boxes.items())}
-        plan = choices.drop_plan(found, self._mode, False, held, key)
+        plan = choices.drop_plan(found, self._mode, held, key)
         if plan.warning:
             self._say_problem(plan.warning)
             return
@@ -788,7 +788,7 @@ class StatsTab(QWidget):
         for kind in ("trent", "xml"):
             if only and kind != only:
                 continue
-            paths = choices.box_paths(self._mode, False, files, kind)
+            paths = choices.box_paths(self._mode, files, kind)
             self._tokens[kind] += 1
             token = self._tokens[kind]
             if not paths:

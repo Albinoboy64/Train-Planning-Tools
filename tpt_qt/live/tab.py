@@ -1,4 +1,4 @@
-"""The Side by side page (the Live View, `live`, inside the app): any comparison in the app, browsed train by
+"""The Side by side page (once called Live View; `live` inside the app): any comparison in the app, browsed train by
 train. Pick a task and its files and press the run button (F5; it says the tool page's own words for the task):
 every train (or row) is listed, and the one picked is shown side by side with its differences coloured
 and described. With 'Refresh when a file is saved' ticked, saving a compared file runs the comparison again, keeps
@@ -30,7 +30,7 @@ from tpt_qt import theme
 from tpt_qt.widgets import (ACCOUNTS_PAGE, ActionBar, DayPicker, FileBox, Form, LabelColumn, RunBar, StatusLine,
                             TaskBox, alive, card, enter_runs, finish_title, form_label_text, open_actions,
                             open_settings_at, page_header, search_box, seems_file, set_enabled)
-from tpt_qt.widgets import note as _small, remote
+from tpt_qt.widgets import note as _small, remote, share_other_files
 
 ABOUT = "Browse any comparison train by train, mark what you have checked, and see a train's planned route."
 
@@ -819,13 +819,7 @@ class LiveTab(QWidget):
 
     def _set_others(self, paths: Sequence[str]) -> None:
         """The shared list changed from this page (every page showing it follows: option_changed)."""
-        paths = list(paths)
-        if paths != list(self.window_.opts.other_files or []):
-            setter = getattr(self.window_, "set_option", None)
-            if setter is not None:
-                setter("other_files", paths)
-            else:
-                self.window_.opts.other_files = paths
+        share_other_files(self.window_, paths)
         self._show_others()
 
     def _share_others(self, key: str = "") -> None:

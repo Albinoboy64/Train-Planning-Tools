@@ -1,4 +1,4 @@
-"""The UI overhaul's links between Side by side (the Live View page) and the tool pages (rstools.live.crosslinks):
+"""The UI overhaul's links between Side by side and the tool pages (rstools.live.crosslinks):
 every Side by side task has the tool task that writes its report (or a reason it has none), each Side by side box
 goes to the tool's box of the same name and back, and in the window a tool's run offers *Browse side by side* and a
 Side by side run *Make the report in ...*, each showing the other page with the task chosen and the same files in the
@@ -33,7 +33,7 @@ def _tool_labels(link):
         look = stock_state.layout(link.mode)
         return {"original": look.orig_label, "updated": look.upd_label}
     if link.tool == "stats":
-        return dict(sp.files_for(link.mode, False))
+        return dict(sp.files_for(link.mode))
     if link.mode == tt.S4:
         return {f"s4_{k}": label for k, label, _m in tt.S4_BOXES}
     if link.mode == tt.ASSOC:
@@ -48,7 +48,7 @@ def _words(label: str) -> str:
 
 
 def test_every_live_view_task_has_a_report_task_or_a_reason():
-    """A Live View task added without a link fails here: add a crosslinks.Link, or say why in UNLINKED."""
+    """A Side by side task added without a link fails here: add a crosslinks.Link, or say why in UNLINKED."""
     for mode in LIVE_MODES:
         link = crosslinks.for_live(mode)
         assert (link is None) == (mode in crosslinks.UNLINKED), mode
@@ -59,7 +59,7 @@ def test_every_live_view_task_has_a_report_task_or_a_reason():
 
 
 def test_each_link_is_to_its_own_tools_task_and_every_box_goes_to_the_box_of_the_same_name():
-    """Every Live View box of the task is linked once, to the tool's box with the same words (Original to
+    """Every Side by side box of the task is linked once, to the tool's box with the same words (Original to
     Original, the reference to the reference), never by the files' dates."""
     tool_modes = {"stock": {m for m, _l in STOCK_TASKS}, "stats": set(sp.MODES), "timing": set(tt.MODES_ALL)}
     for group, tasks in MODE_GROUPS:
@@ -69,7 +69,7 @@ def test_each_link_is_to_its_own_tools_task_and_every_box_goes_to_the_box_of_the
             assert link.mode in tool_modes[link.tool], mode
             ours = [k for k, _t in link.boxes]
             theirs = [k for _o, k in link.boxes]
-            assert sorted(ours) == sorted(k for k, *_r in FILES[mode]), mode       # each Live View box once
+            assert sorted(ours) == sorted(k for k, *_r in FILES[mode]), mode       # each Side by side box once
             labels = _tool_labels(link)
             assert sorted(theirs) == sorted(labels), mode                             # each tool box once
             live_labels = {k: label for k, label, _e, _m in FILES[mode]}
@@ -148,7 +148,7 @@ def _button(page, words):
 
 
 def _live_files(link, folder):
-    """Made-up paths of the right kind for each of the Live View task's boxes (two for a box taking several)."""
+    """Made-up paths of the right kind for each of the Side by side task's boxes (two for a box taking several)."""
     out = {}
     for key, _label, exts, many in FILES[link.live]:
         one = os.path.join(folder, f"{link.live}-{key}{exts[0]}")
@@ -157,8 +157,8 @@ def _live_files(link, folder):
 
 
 def test_every_link_shows_the_other_page_with_the_task_and_the_files_and_back(win, tmp_path):
-    """Live View -> the tool (Make the report in ...) -> Live View (Browse ...), for every pair: the task chosen, each
-    file in the box it came from, nothing run."""
+    """Side by side -> the tool (Make the report in ...) -> Side by side (Browse ...), for every pair: the task chosen,
+    each file in the box it came from, nothing run."""
     live = win.page("live")
     for link in crosslinks.LINKS:
         files = _live_files(link, str(tmp_path))
@@ -196,7 +196,7 @@ def test_a_timing_tools_run_offers_live_view_and_a_live_view_run_offers_the_repo
     g_path, n_path = ttt._books(str(tmp_path))
     live = win.page("live")
     live.set_mode("cwn")
-    live.pax.setChecked(True)                             # (Live View's own choices, kept)
+    live.pax.setChecked(True)                             # (Side by side's own choices, kept)
     live.check.setChecked(False)
     win.show_tool("timing")
     timing = win.page("timing")

@@ -177,7 +177,7 @@ def compare_files(mode: str, first: Sequence[str], second: Sequence[str],
                   log: Optional[Callable[[str], None]] = None, passenger_only: bool = False):
     """Read and compare (no output written). Returns the comparison object: a timetable Comparison for
     'timetables' / 'print_tt' / 'list_tt', a PrintComparison for 'prints', a ListComparison for 'lists'.
-    Used by the comparison runs and by the Live View, so both always agree."""
+    Used by the comparison runs and by Side by side, so both always agree."""
     p = progress or (lambda _f, _m: None)
     lg = log or (lambda _m: None)
     first, second = _check(first, second)

@@ -159,12 +159,10 @@ class MainWindow(QMainWindow):
         self.show_tool(self.first_tool(), remember=False)
 
     def first_tool(self) -> str:
-        """The tool the window opens on: the one shown when the app last closed (opts.last_tool; settings from
-        before 4.37 remembered only the track map), else Stock Tools."""
+        """The tool the window opens on: the one shown when the app last closed (opts.last_tool; Options.load
+        reads it from last_tab in settings from before 4.37), else Stock Tools."""
         last = getattr(self.opts, "last_tool", "") or ""
-        if last in self.page_of:
-            return last
-        return "trackmap" if self.opts.last_tab == 9 else "stock"
+        return last if last in self.page_of else "stock"
 
     # ------------------------------------------------------------------------------------------------ navigation
     def _build_nav(self, parent: QWidget) -> QWidget:
@@ -516,11 +514,9 @@ class MainWindow(QMainWindow):
         self.option_changed.emit("text_size")
 
     def open_settings(self, page: str = "General") -> None:
-        """Settings, at `page` (any page's name: 'Rules', 'Accounts and keys'...; a name from before 4.37 opens its
-        new page, an unknown one General). Pages reach it with widgets.settings_link or widgets.open_settings_at."""
+        """Settings, at `page` (any page's name: 'Rules', 'Accounts and keys'...; an unknown one opens General). Pages
+        reach it with widgets.settings_link or widgets.open_settings_at."""
         from tpt_qt.settings_window import PAGES, open_settings
-        from tpt_qt.widgets import SETTINGS_RENAMED
-        page = SETTINGS_RENAMED.get(page, page)
         open_settings(self, page if page in PAGES else "General")
 
     def rules_reminder(self, start: str) -> Optional[str]:

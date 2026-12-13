@@ -8,7 +8,7 @@ from typing import Tuple
 
 
 class LiveError(ValueError):
-    """A Live View comparison that cannot be shown, with the reason (raised by rstools.live.adapters)."""
+    """A Side by side comparison that cannot be shown, with the reason (raised by rstools.live.adapters)."""
 
 
 def user_errors() -> Tuple[type, ...]:

@@ -2,7 +2,7 @@
 and a Reports menu has the reports and checks under names of their own (choice 7); the other operators' files are
 the one list every tool shares (choice 6); everything the map saves goes to the output folder in Settings > General
 (choice 3); Settings > Live data is now Settings > Accounts and keys, and the reference files are chosen in Help >
-Data updates (choice 2); Live View's marks are Side by side's (choice 1). Menus are made, never shown. Synthetic
+Data updates (choice 2); Side by side's marks are Side by side's (choice 1). Menus are made, never shown. Synthetic
 data only; the window tests are skipped where PySide6 is not installed."""
 import os
 import sys
@@ -198,8 +198,8 @@ def test_everything_the_map_saves_goes_to_the_output_folder_in_settings(page, qt
 def test_the_status_line_offers_accounts_and_keys_and_the_page_names_match_settings(page, monkeypatch):  # noqa: F811
     from tpt_qt import settings_window, widgets
     from tpt_qt.trackmap import live
-    from tpt_qt.trackmap.window import SETTINGS_PAGES, settings_page_in
-    assert SETTINGS_PAGES == settings_window.PAGES                 # (a copy: Settings is imported only when opened)
+    from rstools.run_texts import SETTINGS_PAGES, settings_page_in
+    assert SETTINGS_PAGES == settings_window.PAGES                 # (one list: the map never imports Settings)
     assert settings_page_in("Add it in Settings > Accounts and keys.") == "Accounts and keys"
     assert settings_page_in("Add it in Settings > Live data.") == ""
     opened = []

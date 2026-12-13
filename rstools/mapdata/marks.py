@@ -1,7 +1,7 @@
 """Marks on the network for other tools' results: each a place (TIPLOC), a state (its colour), a count and a few
 lines of words for its card.
 
-* Live View: every item that says where it is (LiveItem.where: TIPLOCs or place names, such as a CWN location tab's
+* Side by side: every item that says where it is (LiveItem.where: TIPLOCs or place names, such as a CWN location tab's
   name, a Section 4 clash's ends, an association's station or a TPR breach's section), marked in the worst state of
   the items there (an issue, then removed, changed, added).
 * Stabling: the units each place has overnight, from the day's trains (where each unit diagram's last train ends).
@@ -60,7 +60,7 @@ def place_of(net, text: str) -> Optional[str]:
 
 
 def live_marks(items: Iterable, net) -> Tuple[List[Mark], int]:
-    """(the marks of the Live View items that differ, the busiest first; how many such items the network has no
+    """(the marks of Side by side items that differ, the busiest first; how many such items the network has no
     place for). An item with no `where` is left out."""
     found: Dict[str, Mark] = {}
     lost = 0

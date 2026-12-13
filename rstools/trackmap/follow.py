@@ -19,7 +19,7 @@ def shown_routes(follow, cmp) -> list:
 
 
 def route_only(cmp) -> bool:
-    """Two versions of a train compared from the Live View's own files (prints, VPTs, timetables): no XML."""
+    """Two versions of a train compared from Side by side's own files (prints, VPTs, timetables): no XML."""
     return cmp is not None and not cmp.xml_a and not cmp.xml_b
 
 

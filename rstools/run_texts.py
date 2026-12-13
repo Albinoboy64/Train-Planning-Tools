@@ -1,6 +1,8 @@
 """Words and figures a run shows in any window (no window code): the status line's Ready, Stopped and Failed, the
-day picks under a row of days, and how long a run took."""
+day picks under a row of days, how long a run took, and the Settings page a message names."""
 from __future__ import annotations
+
+from typing import Sequence
 
 
 DAY_PICKS = (("All", lambda d: True), ("Weekdays", lambda d: d < 5), ("Weekend", lambda d: d >= 5),
@@ -27,6 +29,22 @@ def duration(seconds: float) -> str:
         return f"{seconds:.0f} s"
     m, s = divmod(int(round(seconds)), 60)
     return f"{m} min {s} s"
+
+
+# Settings' pages, in the order its navigation lists them (tpt_qt.settings_window.PAGES)
+SETTINGS_PAGES = ("General", "Updates", "Accounts and keys", "File limits", "Fleet data", "Depots",
+                  "Stabling locations", "Corridors", "Berthing locations", "Berthing notes", "Track map names", "Rules")
+
+
+def settings_page_in(text: str, pages: Sequence[str] = SETTINGS_PAGES) -> str:
+    """The Settings page a message names, out of `pages` ('... in Settings > Accounts and keys.' -> 'Accounts and
+    keys'), or '' when it names none: for the Open Settings button beside it."""
+    longest = sorted(pages, key=len, reverse=True)
+    for rest in text.split("Settings > ")[1:]:
+        page = next((p for p in longest if rest.startswith(p)), "")
+        if page:
+            return page
+    return ""
 
 
 def took(seconds: float) -> str:

@@ -1,4 +1,4 @@
-"""Side by side (the Live View page, `live` inside the app) and the tool pages tied together (no window code): which
+"""Side by side (`live` inside the app) and the tool pages tied together (no window code): which
 Side by side task browses the comparison each Stock Tools, Stats Pack and Timing Tools task writes as a report, and
 which box of one takes the files of which box of the other. The window uses it for the result bar's next steps:
 *Browse side by side* after a tool's run, and *Make the report in Stock Tools...* (or Stats Pack, Timing Tools) after

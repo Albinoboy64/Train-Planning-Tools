@@ -26,7 +26,7 @@ from tpt_qt import APP_TITLE, workers
 from tpt_qt.widgets import ActionBar, OpenButton, card as _card, note as _small, page_header
 from tpt_qt.widgets import FileBox, Form, LabelColumn, LogView, OutputCard, Pills, RunBar, TaskBox, TwoColumns
 from tpt_qt.widgets import (StatusLine, alive, enter_runs, finish_title, folder_ready, open_actions, remote,
-                            settings_link, start_folder)
+                            settings_link, share_other_files, start_folder)
 
 TITLE = f"{APP_TITLE} - Timing Tools"
 
@@ -389,11 +389,11 @@ class TimingTab(QWidget):
                 **{f"dm_{k}": b for k, b in self.dm_boxes.items()}}
 
     def box_texts(self) -> Dict[str, str]:
-        """The file boxes by key (_file_boxes), for Live View's button after a run."""
+        """The file boxes by key (_file_boxes), for Side by side's button after a run."""
         return {k: b.text() for k, b in self._file_boxes().items()}
 
     def fill_boxes(self, files: Dict[str, str]) -> None:
-        """Files put in the boxes by key (_file_boxes), as Live View's 'Make the report...' gives them; the last
+        """Files put in the boxes by key (_file_boxes), as Side by side's 'Make the report...' gives them; the last
         run's result goes (it was another run's)."""
         self.action_bar.result.hide()
         boxes = self._file_boxes()
@@ -517,9 +517,7 @@ class TimingTab(QWidget):
 
     def _set_others(self, paths: Sequence[str]) -> None:
         """The shared list of other operators' files changed from this page (every page showing it follows)."""
-        paths = choices.unique([p for p in paths if p.strip()])
-        if paths != list(self.window_.opts.other_files):
-            self.window_.set_option("other_files", paths)
+        share_other_files(self.window_, choices.unique([p for p in paths if p.strip()]))
         self._show_others()
 
     def _others_edited(self, _text: str = "") -> None:
@@ -841,7 +839,7 @@ class TimingTab(QWidget):
                     q.put(("error", choices.readable_error(exc)))
         self.save_settings()
         self.window_.save_app_settings()
-        self._ran = (mode, self.box_texts())       # (for Live View's button after the run: the files it used)
+        self._ran = (mode, self.box_texts())       # (for Side by side's button after the run: the files it used)
         self._begin()
         workers.start(work)
 

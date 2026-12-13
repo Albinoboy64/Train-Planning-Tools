@@ -10,9 +10,6 @@ from typing import Callable, List, Optional, Sequence, Tuple
 from rstools.palette import MODES, TEXT_SIZES
 
 TAB_NAMES = ("Stock Tools", "Stats Pack", "Timing Tools", "Side by side")      # Saved settings' tabs
-# Alt letters: the menu bar's (&Settings, S&aved settings, &Recent outputs, &Help) and the task list's (&Task), which
-# no page control may use (widgets.RESERVED_LETTERS)
-MENU_LETTERS = ("S", "A", "R", "H")
 
 
 @dataclass

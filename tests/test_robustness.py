@@ -1275,7 +1275,7 @@ def test_xlsb_values_are_read_through_pyxlsb(tmp_path, monkeypatch):
 
 # --------------------------------------------------------------------------- inputs shared with the file cache
 def test_leaving_out_an_unread_tab_never_changes_the_models_given():
-    """Models may come from the file cache (Live View re-compares): leaving a tab out works on copies."""
+    """Models may come from the file cache (Side by side re-compares): leaving a tab out works on copies."""
     from cwn_compare.model import CWNModel, SheetModel, leave_out_unread
     sat = SheetModel("SAT", "Sat", 2, {}, 1, [])
     mon = SheetModel("MON", "Mon", 2, {}, 1, [])

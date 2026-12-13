@@ -54,7 +54,7 @@ class Options:
     book_timetable: str = ""
     book_services: str = ""          # '' -> the operator's ('Thameslink and Great Northern services only')
     book_label: str = ""
-    book_merge: str = ""             # other operators' XML / VPT / F3 prints merged into the book ('a.xml; b.vpt')
+    book_merge: str = ""             # other operators' files merged into the book ('a.xml; b.vpt'; other_files)
     book_days: List[str] = field(default_factory=lambda: ["SX", "SO", "Su"])
     berth_files: Dict[str, List[str]] = field(default_factory=dict)   # berthing chart mode -> its file boxes
     berth_issue: str = ""            # berthing chart: the issue shown on the cover, e.g. 'Proof 2'
@@ -84,26 +84,27 @@ class Options:
     open_when_done: bool = False     # open the output when a run finishes (both tabs)
     theme: str = "system"            # light | dark | contrast | system (follow Windows)
     text_size: str = "normal"        # small | normal | large | xlarge
-    live_details_open: bool = False  # Live View: Train Header Details rows of train prints shown (unfolded)
-    live_check_header: bool = True   # Live View: header differences (days, IDs, class...) are checked
-    live_check_timing: bool = True   # Live View: timing differences are checked
-    live_passenger_only: bool = False    # Live View: passing / one-sided intermediate times hidden
-    live_window: str = ""            # Live View's own window: its last size and place, 'WxH+X+Y'
-    live_window_on_top: bool = False     # Live View's own window: kept above other windows
+    live_details_open: bool = False  # Side by side: Train Header Details rows of train prints shown (unfolded)
+    live_check_header: bool = True   # Side by side: header differences (days, IDs, class...) are checked
+    live_check_timing: bool = True   # Side by side: timing differences are checked
+    live_passenger_only: bool = False    # Side by side: passing / one-sided intermediate times hidden
+    live_window: str = ""            # Side by side's own window: its last size and place, 'WxH+X+Y'
+    live_window_on_top: bool = False     # Side by side's own window: kept above other windows
     live_window_state: str = ""      # ... its size and place as Qt saves them (live_window: read once, if this is not)
-    live_widths: Dict[str, List[int]] = field(default_factory=dict)  # Live View: detail column widths set by hand
-    live_changed_only: bool = False  # Live View details: only the rows that differ
-    live_mode: str = ""              # Live View: the task last used ('' = the first)
-    live_folder: str = ""            # Live View: the folder files were last chosen from
-    live_route: bool = False         # Live View: the selected train's planned route shown below the details
+    live_widths: Dict[str, List[int]] = field(default_factory=dict)  # Side by side: detail column widths set by hand
+    live_changed_only: bool = False  # Side by side details: only the rows that differ
+    live_mode: str = ""              # Side by side: the task last used ('' = the first)
+    live_folder: str = ""            # Side by side: the folder files were last chosen from
+    live_route: bool = False         # Side by side: the selected train's planned route shown below the details
     live_route_live: bool = False    # ... run through its journey in real time (a second each second)
     live_route_xml: str = ""         # ... the Attune XML read for it when the task compared has none
     live_compare_xa: str = ""        # the two Attune XMLs a train is compared between on the track map, when the
-    live_compare_xb: str = ""        # ... Live View task has none of its own
+    live_compare_xb: str = ""        # ... Side by side task has none of its own
     trackmap_xml: str = ""           # Track map view: the Attune XML last shown
     trackmap_place: str = ""         # ... the station or siding
     trackmap_show: Dict[str, bool] = field(default_factory=dict)     # ... what is written beside each train
-    trackmap_others: List[str] = field(default_factory=list)         # ... other operators' files drawn on it
+    trackmap_others: List[str] = field(default_factory=list)         # ... its other operators' files before 4.37
+    #                                          (read once into other_files by load())
     trackmap_others_national: bool = False   # ... other operators from Network Rail's timetable (kept by Live)
     #                                          when no files are added
     trackmap_vpt: str = ""           # ... a VPT of the same timetable, for its trains' running lines (optional)
@@ -145,7 +146,6 @@ class Options:
         for name in ("original", "updated", "live_route_xml", "live_compare_xa", "live_compare_xb", "trackmap_xml",
                      "trackmap_vpt"):
             setattr(self, name, find_text(getattr(self, name)))
-        self.trackmap_others = [find(p) for p in self.trackmap_others]
         self.other_files = [find(p) for p in self.other_files]
         self.berth_files = {k: [find_text(p) if isinstance(p, str) else p for p in v] if isinstance(v, list) else v
                             for k, v in self.berth_files.items()}
@@ -184,7 +184,6 @@ class Options:
             self.theme = defaults.theme
         self.days = sorted({x for x in self.days if isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 6})
         self.book_days = [x for x in self.book_days if isinstance(x, str)] or list(defaults.book_days)
-        self.trackmap_others = [p for p in self.trackmap_others if isinstance(p, str)]
         self.other_files = list(dict.fromkeys(p for p in self.other_files if isinstance(p, str) and p.strip()))[:50]
         if not isinstance(self.trackmap_vpt, str):
             self.trackmap_vpt = ""

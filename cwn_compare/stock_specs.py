@@ -1,4 +1,4 @@
-"""The Stock Tools tab's tasks and their boxes (no window code: read by the window, Live View and tests)."""
+"""The Stock Tools tab's tasks and their boxes (no window code: read by the window, Side by side and tests)."""
 from .compare import CATEGORIES
 
 # the settings that are Stock Tools' own: what its Saved settings keep and put back (every other setting, another

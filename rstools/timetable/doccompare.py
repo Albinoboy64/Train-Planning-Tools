@@ -2,7 +2,7 @@
 
 Each document is read into keyed items (a Section 4 possession row, a TPR table row or paragraph). Items are
 paired by key and their fields compared; the report lists what changed (old -> new), what was added and what was
-removed. The Live View shows the same result.
+removed. Side by side shows the same result.
 """
 from __future__ import annotations
 

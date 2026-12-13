@@ -1,4 +1,4 @@
-"""One run of the associations check, for the window, the Live View and the command line: the base tracker and a
+"""One run of the associations check, for the window, Side by side and the command line: the base tracker and a
 timetable's Attune XML and VPT in, the next tracker out (see rstools.associations.check)."""
 from __future__ import annotations
 

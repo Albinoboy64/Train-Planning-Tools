@@ -253,7 +253,7 @@ def test_tables_are_added_summed_up_and_removed(tmp_path):
 
 def test_the_tables_line_names_a_few_areas_and_counts_many():
     """Settings' line stays short however many areas are added: past four they are counted, and every one is
-    named in the tooltip, a few to a line (75 areas named on one line made the Live data page too wide)."""
+    named in the tooltip, a few to a line (75 areas named on one line made the Accounts and keys page too wide)."""
     assert sclass.tables_text([], 0) == "None added" and sclass.areas_tip([]) == ""
     assert sclass.tables_text(["ZZ"], 1) == "1 bit for ZZ"
     assert sclass.tables_text(["AA", "BB", "CC", "DD"], 9) == "9 bits for AA, BB, CC, DD"

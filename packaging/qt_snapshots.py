@@ -1,13 +1,13 @@
 """Pictures of the window for checking a change to its look: every tool page and every dialog, in light, dark and
 high contrast, at 100% and 150%, as PNG files.
 
-    python packaging/qt_snapshots.py OUT [--label before] [--quick]
+    python packaging/qt_snapshots.py OUT [--label before] [--quick | --theme light|dark|contrast]
 
 OUT must be outside the repository. Each theme and scale runs in a process of its own (Qt's scale is set before the
 window opens), with its own settings folder, on a private desktop of its own (packaging/run_tests.run_hidden), so
-nothing shows on the screen. --quick takes light at 100% only. The track map's drawing (Qt Quick) is captured apart
-from its page (a page picture shows the map area empty): <name>-map.png. Compare two sets made with --label before
-and --label after."""
+nothing shows on the screen. --quick takes light at 100% only; --theme one theme at both scales. The track map's
+drawing (Qt Quick) is captured apart from its page (a page picture shows the map area empty): <name>-map.png.
+Compare two sets made with --label before and --label after."""
 from __future__ import annotations
 
 import os
@@ -85,6 +85,8 @@ def main(argv) -> int:
     os.makedirs(out, exist_ok=True)
     label = argv[argv.index("--label") + 1] if "--label" in argv else "now"
     combos = [("light", "1")] if "--quick" in argv else [(t, s) for t in THEMES for s in SCALES]
+    if "--theme" in argv:                            # one theme, at both scales
+        combos = [(t, s) for t in THEMES for s in SCALES if t == argv[argv.index("--theme") + 1]]
     sys.path.insert(0, os.path.join(ROOT, "packaging"))
     from run_tests import run_hidden
     failed = 0

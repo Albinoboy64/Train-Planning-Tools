@@ -539,7 +539,7 @@ def test_section4_possessions_placed_from_the_rule_set_alone():
 
 
 def test_other_tools_results_marked_on_the_network():
-    """Live View items that say where they are are marked at their places (by TIPLOC or name) in the worst state
+    """Side by side items that say where they are are marked at their places (by TIPLOC or name) in the worst state
     there; units stabled overnight are counted where their last train ends; a unit's day is its trains in order,
     and the one it is on at a time."""
     from rstools.live.model import ADDED, CHANGED, ISSUE, SAME, LiveItem

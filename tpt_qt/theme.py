@@ -290,7 +290,26 @@ QFrame#resultBar[state="warn"] {{ background: {c["d_changed"]}; border-color: {c
 QFrame#resultBar[state="error"] {{ background: {c["d_removed"]}; border-color: {c["error"]}; }}
 QFrame#resultBar QPushButton[role="quiet"] {{ color: {c["fg"]}; }}
 QFrame#banner {{ background: {c["d_changed"]}; border: 1px solid {c["warn"]}; border-radius: 6px; }}
-""" + (_CONTRAST_EDGES.format(disabled=c["disabled"]) if contrast else "")
+""" + (_CONTRAST_EDGES.format(disabled=c["disabled"]) + _spin_arrows(c["disabled"]) if contrast else "")
+
+
+def _spin_arrows(disabled: str) -> str:
+    """A number box's up and down arrows in high contrast, drawn in the text colour. The window's own arrows are
+    glyphs it draws in a font a stylesheet's number box lacks (empty squares), and a stylesheet draws an arrow
+    only from an image file."""
+    from tpt_qt import icons
+    app = QApplication.instance()
+    if not isinstance(app, QApplication):
+        return ""
+    fg = app.palette().color(QPalette.ColorRole.WindowText).name()
+    rules = ["QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 18px; border: none; }\n"]
+    for part in ("up", "down"):
+        on, off = icons.image_file(part, fg, 10), icons.image_file(part, disabled, 10)
+        if on and off:
+            rules.append(f"QAbstractSpinBox::{part}-arrow {{ image: url({on}); width: 10px; height: 10px; }}\n"
+                         f"QAbstractSpinBox::{part}-arrow:disabled, QAbstractSpinBox::{part}-arrow:off "
+                         f"{{ image: url({off}); }}\n")
+    return "".join(rules)
 
 
 def _card_title() -> "tuple[str, int]":

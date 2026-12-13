@@ -336,7 +336,7 @@ def test_a_vpt_from_another_timetable_is_refused(tmp_path):
 
 
 def test_live_view_shows_the_same_check(tmp_path):
-    """The Live View task runs the same check: the new attach, the split dwell and nothing else."""
+    """The Side by side task runs the same check: the new attach, the split dwell and nothing else."""
     from rstools.live.adapters import compute
     from rstools.live.model import ADDED, ISSUE
     base, x, v = files(tmp_path, WORLD_ROWS[2:])

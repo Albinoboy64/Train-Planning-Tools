@@ -797,7 +797,7 @@ def documents(cmp) -> LiveResult:
 
 
 def _chart(read_chart, path: str, locations):
-    """read_chart, kept while neither the chart nor the berth list has changed (the Live View re-compares as soon
+    """read_chart, kept while neither the chart nor the berth list has changed (Side by side re-compares as soon
     as one file is saved, and a chart takes a while to read)."""
     from rstools import filecache
     key, stamp = filecache.key_of(read_chart, path)

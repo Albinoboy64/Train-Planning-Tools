@@ -1,5 +1,5 @@
 """A train's planned route from an Attune XML: its timing points, junctions, lines and units, where it is at any
-time by the plan, following it on the track map view, and the Live View's route pane and right-click menu
+time by the plan, following it on the track map view, and Side by side's route pane and right-click menu
 (synthetic XML only - real plans are never committed)."""
 import os
 import sys

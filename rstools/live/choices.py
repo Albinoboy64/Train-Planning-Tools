@@ -1,4 +1,4 @@
-"""Side by side's rules (the Live View page, `live` inside the app), used by the window (tpt_qt.live): where dropped
+"""Side by side's rules (`live` inside the app), used by the window (tpt_qt.live): where dropped
 files go, the files a run needs, saved settings, the days of a CWN comparison, a run's options, the run button's and
 the status and note texts, the detail columns' widths, the train-details heading and which tasks offer a train's
 route.

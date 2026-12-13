@@ -1,1 +1,1 @@
-"""The Side by side page (the Live View, `live`, inside the app)."""
+"""The Side by side page (once called Live View; `live` inside the app)."""

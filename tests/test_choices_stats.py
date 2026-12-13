@@ -64,22 +64,21 @@ def test_two_xmls_dropped_on_a_report_open_its_compare_task():
     empty = {k: "" for k in choices.BOXES}
     for report in ("units", "seats"):
         for mode in (report, f"{report}_compare"):
-            plan = choices.drop_plan(["one.xml", "two.xml"], mode, False, empty)
+            plan = choices.drop_plan(["one.xml", "two.xml"], mode, empty)
             assert plan.mode == f"{report}_compare" and plan.files == {"xml_a": "one.xml", "xml_b": "two.xml"}
-    assert choices.drop_plan(["one.xml", "two.xml"], "create", False, empty).mode == "plans"
-    assert choices.drop_plan(["one.xml", "two.xml"], "units", True, empty).mode == "units_compare"   # (old tick)
+    assert choices.drop_plan(["one.xml", "two.xml"], "create", empty).mode == "plans"
 
 
 def test_trent_boxes_take_the_prints_dropped_in_place_of_their_set_and_other_boxes_add():
     held = dict({k: "" for k in choices.BOXES}, trent_a="old SX.docx ; old SO.docx", loadings="P07.xlsx",
                 consists="a.log.gz")
-    trent = choices.drop_plan(["new SX.docx", "new SO.docx"], "create", False, held, key="trent_a")
+    trent = choices.drop_plan(["new SX.docx", "new SO.docx"], "create", held, key="trent_a")
     assert trent.files == {"trent_a": "new SX.docx ; new SO.docx"}
-    loads = choices.drop_plan(["P08.xlsx", "P07.xlsx"], "seats", False, held, key="loadings")
+    loads = choices.drop_plan(["P08.xlsx", "P07.xlsx"], "seats", held, key="loadings")
     assert loads.files == {"loadings": "P07.xlsx; P08.xlsx"}                       # (added, none twice)
-    days = choices.drop_plan(["b.log.gz"], "units_compare", False, held, key="consists")
+    days = choices.drop_plan(["b.log.gz"], "units_compare", held, key="consists")
     assert days.files == {"consists": "a.log.gz; b.log.gz"} and days.mode == "units_compare"
-    assert choices.drop_plan(["b.log.gz"], "seats", False, {}, key="consists").files == {"consists": "b.log.gz"}
+    assert choices.drop_plan(["b.log.gz"], "seats", {}, key="consists").files == {"consists": "b.log.gz"}
 
 
 def test_the_missing_days_text_reads_as_a_note():

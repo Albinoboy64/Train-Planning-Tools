@@ -289,6 +289,37 @@ def test_stylesheet_rules(holder):
     assert "font-size" in title[:title.find("}")]
 
 
+def test_high_contrast_number_boxes_draw_their_arrows_from_files(holder):
+    import re
+    app = qt_app.make_app()
+    before = theme.current_setting()
+    theme.apply(app, "contrast")
+    try:
+        sheet = app.styleSheet()
+    finally:
+        theme.apply(app, before)
+    arrows = re.findall(r"QAbstractSpinBox::(up|down)-arrow[^{]*\{ image: url\(([^)]+)\)", sheet)
+    assert {part for part, _ in arrows} == {"up", "down"} and len(arrows) == 4      # (each greyed as well)
+    assert all(os.path.isfile(path) and "\\" not in path for _, path in arrows)
+
+
+def test_an_icon_can_carry_its_greyed_out_colour(holder):
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QIcon
+    from tpt_qt import icons
+    if not icons.family():
+        pytest.skip("no icon font")
+    both = icons.icon("play", "#ffffff", 16, 4, disabled="#808080")
+    on = both.pixmap(QSize(20, 16), QIcon.Mode.Normal).toImage()
+    off = both.pixmap(QSize(20, 16), QIcon.Mode.Disabled).toImage()
+    def inked(image):
+        """The colour of the image's most opaque pixel."""
+        pixels = [image.pixelColor(x, y) for x in range(image.width()) for y in range(image.height())]
+        return max(pixels, key=lambda c: c.alpha()).name()
+    assert inked(on) == "#ffffff" and inked(off) == "#808080"
+    assert icons.icon("play", "#ffffff", 16, 4, disabled="#808080") is both            # (kept, not drawn again)
+
+
 def test_minimum_window_and_subtitle_cap(window):
     assert (window.minimumWidth(), window.minimumHeight()) == theme.MIN_WINDOW
     head = window.page("stock").findChild(QWidget, "pageHeader")

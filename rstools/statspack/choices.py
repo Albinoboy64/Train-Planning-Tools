@@ -136,10 +136,9 @@ def compare_mode(mode: str, two_plans: bool) -> str:
     return f"{mode}_compare" if two_plans and mode in REPORT_OF.values() else mode
 
 
-def files_for(mode: str, two_plans: bool = False) -> List[Tuple[str, str]]:
-    """The file boxes a task needs (`two_plans`: the unit or capacity report with the old tick, as its compare
-    task)."""
-    return FILES[compare_mode(mode, two_plans)]
+def files_for(mode: str) -> List[Tuple[str, str]]:
+    """The file boxes a task needs."""
+    return FILES[mode]
 
 
 def kind_of(key: str) -> str:
@@ -169,8 +168,7 @@ class Look:
     titles: Dict[str, str] = field(default_factory=dict)    # card -> its title (the cards shown only)
 
 
-def layout(mode: str, two_plans: bool = False) -> Look:
-    mode = compare_mode(mode, two_plans)
+def layout(mode: str) -> Look:
     report = report_of(mode)
     options = report in ("units", "seats", "mileage")
     selection = mode != "packs"
@@ -308,15 +306,13 @@ def _added(held: str, found: Sequence[str]) -> str:
     return "; ".join(out)
 
 
-def drop_plan(paths: Sequence[str], mode: str, two_plans: bool, boxes: Dict[str, str],
-              key: Optional[str] = None) -> DropPlan:
+def drop_plan(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Optional[str] = None) -> DropPlan:
     """Where dropped files go: on a box of their kind, there (TRENT prints: all of them, in place of the set it
     held; GTR loadings and PTAC days: added to those it holds, `boxes` giving their text too); anywhere else, the
     task they suit (stats packs: Compare two stats pack files; two XMLs: Compare two plans, or the compare task of a
     timetable summary, unit report or capacity report) and its empty boxes. On the capacity report, an Excel file
     that is not a stats pack goes to GTR loadings, and PTAC archive days (.log.gz) go to the PTAC archive there and
     on the unit reports."""
-    mode = compare_mode(mode, two_plans)
     if key in EXTRAS:
         found = [p for p in paths if p.lower().endswith(EXT[key])]
         if found:
@@ -363,9 +359,9 @@ def drop_plan(paths: Sequence[str], mode: str, two_plans: bool, boxes: Dict[str,
 
 
 # ------------------------------------------------------------------------------------------------------ reading
-def box_paths(mode: str, two_plans: bool, files: Dict[str, str], kind: str) -> List[List[str]]:
+def box_paths(mode: str, files: Dict[str, str], kind: str) -> List[List[str]]:
     """The files of a kind that exist, one list per box (boxes with none left out)."""
-    keys = [k for k, _l in files_for(mode, two_plans) if kind_of(k) == kind]
+    keys = [k for k, _l in files_for(mode) if kind_of(k) == kind]
     boxes = [[p for p in split_paths(files.get(k, "")) if os.path.isfile(p) and p.lower().endswith(EXT[kind])]
              for k in keys]
     return [b for b in boxes if b]
@@ -686,7 +682,8 @@ def mileage_state(state: Dict[str, Any]) -> Dict[str, str]:
 
 
 def files_in_state(s: Dict[str, Any]) -> List[str]:
-    keys = [k for k, _l in (files_for(s["mode"], bool(s.get("two_plans"))) if s.get("mode") in FILES else [])]
+    mode = compare_mode(str(s.get("mode") or ""), bool(s.get("two_plans")))     # (the tick before 4.37: a task)
+    keys = [k for k, _l in (files_for(mode) if mode in FILES else [])]
     return [v for k, v in (s.get("files") or {}).items() if k in keys and v]
 
 

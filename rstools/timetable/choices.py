@@ -252,7 +252,8 @@ def failed_title(mode: str) -> str:
 def settings_page(text: str) -> str:
     """The Settings page a message names ('Settings > Accounts and keys' -> 'Accounts and keys'; '' when it names
     none), for its Open Settings button."""
-    return next((page for page in SETTINGS_PAGES if f"Settings > {page}" in text), "")
+    from rstools.run_texts import settings_page_in
+    return settings_page_in(text, SETTINGS_PAGES)
 
 
 def problem_parts(text: str) -> Tuple[str, str]:

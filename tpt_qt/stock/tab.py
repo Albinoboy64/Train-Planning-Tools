@@ -26,7 +26,7 @@ from tpt_qt.widgets import alive, card as _card, first_lower, note as _small, pl
 from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, DayPicker, FileBox, Form, LabelColumn, LogView,
                             OpenButton, OutputCard, Pills, RunBar, StatusLine, TaskBox, TwoColumns, enter_runs,
                             finish_title, keep, open_actions, open_files, open_many, page_header, seems_file,
-                            set_enabled, settings_link, subheading)
+                            set_enabled, settings_link, share_other_files, subheading)
 
 CWN_FILTER = "CWN (*.xlsx *.xlsm *.xls *.xlsb *.xltx *.xltm);;All files (*.*)"
 CWN_EXTS = (".xlsx", ".xlsm", ".xls", ".xlsb", ".xltx", ".xltm")
@@ -324,8 +324,8 @@ class StockTab(QWidget):
         lay.addWidget(self.cmp_options)
         self.colour_row, colour_form = self._sub_form()
         self.colour = ColourPicker(self.window_.opts.colour)
-        self.colour_lbl = colour_form.add_row("Highlight colour", self.colour, key="colour",
-                                              tip="The colour this run's changes are highlighted in.")
+        colour_form.add_row("Highlight colour", self.colour, key="colour",
+                            tip="The colour this run's changes are highlighted in.")
         lay.addWidget(self.colour_row)
 
     def _build_order(self, lay: QVBoxLayout) -> None:
@@ -379,7 +379,6 @@ class StockTab(QWidget):
         from cwn_compare.stock_specs import NEXT_DAY_FROM
         from rstools.berthing.issues import ISSUES
         self.chart_options, form = self._sub_form()
-        self.chart_form = form
         self.issue = QComboBox()
         self.issue.setEditable(True)
         self.issue.addItems(["", *ISSUES])
@@ -442,7 +441,7 @@ class StockTab(QWidget):
         """The station book's stations and headings, in the right-hand column (beside its input and output)."""
         self.book_card = _card("Stations")
         self.book_box = self.book_card
-        self.book_form = form = Form(self.book_card, self.labels)
+        form = Form(self.book_card, self.labels)
         self.book: Dict[str, QLineEdit] = {}
         self.station = QComboBox()
         self.station.setEditable(True)
@@ -648,7 +647,7 @@ class StockTab(QWidget):
                   **self.book_lists},
             book_group=stock_state.book_group_key(self.book_group.currentText()),
             book_hidden_ops=list(self.book_hidden_ops), book_days=self.sheets.chosen(),
-            open_when_done=bool(self.window_.opts.open_when_done), other_files=self._other_paths())
+            other_files=self._other_paths())
 
     def collect(self) -> Options:
         return stock_state.collect(self._fields(), self.window_.opts)
@@ -932,9 +931,6 @@ class StockTab(QWidget):
             self._run_when_days_known = False
             QTimer.singleShot(100, self.run)
 
-    def _pick_days(self, test) -> None:
-        self.days.set_chosen({str(i) for i in range(7) if i in self.available_days and test(i)})
-
     def chosen_days(self) -> List[int]:
         return stock_state.chosen_days(self.available_days, {int(k) for k in self.days.chosen()})
 
@@ -1010,13 +1006,7 @@ class StockTab(QWidget):
 
     def _share_others(self) -> None:
         """The boxes' list saved as the one every tool shows (a page showing it follows: option_changed)."""
-        paths = self._other_paths()
-        if paths != list(self.window_.opts.other_files or []):
-            setter = getattr(self.window_, "set_option", None)
-            if setter is not None:
-                setter("other_files", paths)
-            else:
-                self.window_.opts.other_files = paths
+        share_other_files(self.window_, self._other_paths())
 
     def _follow_others(self) -> None:
         """The boxes show the shared list as another page (or Settings) left it."""
@@ -1333,7 +1323,7 @@ class StockTab(QWidget):
         return {"original": self.orig, "updated": self.upd, "util": self.util}.get(key)
 
     def box_texts(self) -> Dict[str, str]:
-        """The task's file boxes by key (file_box), for Live View's button after a run."""
+        """The task's file boxes by key (file_box), for Side by side's button after a run."""
         keys = ["original", "updated", "util"] + [f"berth:{i}" for i in range(len(self.berth_boxes.get(self.mode(),
                                                                                                        [])))]
         return {k: box.text() for k in keys if (box := self.file_box(k)) is not None}
@@ -1457,7 +1447,7 @@ class StockTab(QWidget):
         self.window_.save_app_settings()
         self.running = True
         self._run_task = stock_state.task_name(self.mode())
-        self._ran = (self.mode(), self.box_texts())         # (for Live View's button: the files this run used)
+        self._ran = (self.mode(), self.box_texts())         # (for Side by side's button: the files this run used)
         self._result({})
         set_enabled(self.run_bar.run, False, "A run is in progress.")
         set_enabled(self.task_box, False, "A run is in progress. Stop it, or let it finish, to choose another "

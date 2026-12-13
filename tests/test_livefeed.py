@@ -266,7 +266,7 @@ def test_a_test_of_the_account_connects_once_and_ends():
 
 
 def test_the_account_tests_answer_is_said_in_plain_words():
-    """Settings > Live data's Test the account: the client's states put in the planner's words, here rather than in
+    """Settings > Accounts and keys' Test the account: the client's states in the planner's words, here rather than in
     the window (audit 4, item 19)."""
     from rstools.livefeed import account
     assert account.tested_text("Connected") == "Connected: the account works."

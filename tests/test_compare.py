@@ -352,7 +352,7 @@ def test_hyperlinks_follow_inserted_rows(tmp_path):
 def test_a_row_cleared_of_its_values_but_not_its_links_is_not_a_train(tmp_path):
     """User run (L8): a CWN row whose values were deleted but whose links to other tabs were left read as a
     cancelled train named 'SOU'!N4 in the report, as openpyxl writes a link's address into an empty cell when it
-    reads one; Live View (read-only, no links) saw nothing. The cell stays empty, and keeps its link."""
+    reads one; Side by side (read-only, no links) saw nothing. The cell stays empty, and keeps its link."""
     from openpyxl.worksheet.hyperlink import Hyperlink
     from cwn_compare.loader import load_any
     d = str(tmp_path)

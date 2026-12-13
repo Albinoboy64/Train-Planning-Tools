@@ -1,4 +1,4 @@
-"""Which Live View items are listed, and how their confirmations read (no window code; the tab's list is
+"""Which Side by side items are listed, and how their confirmations read (no window code; the tab's list is
 `tab_review`). The next or previous difference is `model.step_target`."""
 from __future__ import annotations
 

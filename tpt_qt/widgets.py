@@ -1,6 +1,6 @@
 """The window's own controls: a file box (recent files, drops, Browse), a row of pills, a grid of ticks, the
 highlight colour, the task list, the run log, the page header, and the action bar at the foot of each tool (the run
-button, Stop, progress, the status line, the open buttons and the run's details). Files chosen with Browse or dropped
+button, Stop, progress, the status line, the Open button and the run's details). Files chosen with Browse or dropped
 on a box are kept in Imported files (rstools.imported)."""
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Sequence, Tupl
 
 from PySide6.QtCore import QEvent, QSortFilterProxyModel, QStringListModel, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPalette, QStandardItem, QStandardItemModel, QTextCharFormat
-from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QBoxLayout, QCheckBox, QColorDialog, QComboBox,
+from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QBoxLayout, QColorDialog, QComboBox,
                                QCompleter, QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QGroupBox,
                                QHBoxLayout, QHeaderView, QLabel, QLayout, QLineEdit, QMessageBox, QPlainTextEdit,
                                QProgressBar, QPushButton, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate,
@@ -558,7 +558,7 @@ class LogView(QPlainTextEdit):
 
 class RunBar(QWidget):
     """The action bar's row: the run button (the page's one primary button), Stop, the progress bar (shown only while
-    a run goes: it follows Stop being usable), then whatever the page adds (its status line, open buttons).
+    a run goes: it follows Stop being usable), then whatever the page adds (its status line, the Open button).
     `started` is sent as a run starts, however it was started (Stop becoming usable)."""
 
     started = Signal()
@@ -868,8 +868,7 @@ class OpenButton(QToolButton):
     folder); the arrow's menu has Open output, Open report (where the page makes one), Open folder and the tick
     'Open outputs when finished' (opts.open_when_done, the one setting Settings > General also shows). The button
     stays usable before a run, so the tick can be reached; its items are greyed until something is made.
-    A page tells it what the run made with set_files(); buttons from before 4.37 handed to ActionBar are folded in
-    (adopt)."""
+    A page tells it what the run made with set_files()."""
 
     def __init__(self, window, parent: Optional[QWidget] = None, report: bool = False) -> None:
         super().__init__(parent)
@@ -880,7 +879,6 @@ class OpenButton(QToolButton):
         self.outputs: List[str] = []
         self.report = ""
         self.folder = ""
-        self.legacy: List[QAbstractButton] = []         # (open buttons a page made itself before 4.37)
         self.setObjectName("openButton")                # (high contrast gives it an edge: tpt_qt.theme)
         self.setText("Open")
         self.setAccessibleName("Open the last run's files")
@@ -915,32 +913,9 @@ class OpenButton(QToolButton):
     def clear_files(self) -> None:
         self.set_files()
 
-    def adopt(self, buttons: Sequence[QAbstractButton]) -> None:
-        """Open buttons a page made itself (Open output and Open folder, or an Open button with its own menu): hidden,
-        and offered in this button's menu instead, greyed as they are."""
-        for b in buttons:
-            b.hide()
-            b.installEventFilter(self)
-            self.legacy.append(b)
-        self.fill()
-
-    def eventFilter(self, obj, event) -> bool:    # noqa: N802 (Qt's name)
-        if obj in self.legacy and event.type() in (QEvent.Type.EnabledChange, QEvent.Type.ToolTipChange):
-            self._tip()
-        return False
-
     def entries(self) -> List[Tuple[str, bool, Callable[[], object]]]:
         """(words, usable, what it does) for each item above the tick, in the menu's order."""
         rows: List[Tuple[str, bool, Callable[[], object]]] = []
-        for b in self.legacy:
-            menu = b.menu() if isinstance(b, QPushButton) else None
-            if menu is not None:
-                rows += [(a.text(), b.isEnabled() and a.isEnabled(), a.trigger) for a in menu.actions()
-                         if not a.isSeparator()]
-            elif alive(b):
-                rows.append((b.text(), b.isEnabled(), b.click))
-        if self.legacy and not (self.outputs or self.report or self.folder):
-            return rows
         many = len(self.outputs) > 1
         rows.append(("Open outputs" if many else "Open output", bool(self.outputs), lambda: self._open(self.outputs)))
         if self.has_report or self.report:
@@ -997,9 +972,7 @@ class OpenButton(QToolButton):
 class ActionBar(QFrame):
     """The foot of a tool's page: the run bar (with the page's status line and the Open button on it), above it what
     the last run made (the result bar) and the run's details (the log), shown with Details or by itself when a warning
-    or error is logged. `open_button` is the page's OpenButton: the one passed in `buttons`, or one made here from the
-    open buttons and 'Open outputs when finished' tick a page passed before 4.37 (the tick is then kept off the bar,
-    as the menu holds it)."""
+    or error is logged. `open_button` is the page's OpenButton, when one is passed in `buttons`."""
 
     def __init__(self, run_bar: RunBar, status: QLabel, log: Optional["LogView"] = None,
                  buttons: Sequence[QWidget] = (), parent: Optional[QWidget] = None) -> None:
@@ -1007,21 +980,6 @@ class ActionBar(QFrame):
         self.setObjectName("actionBar")
         self.run_bar, self.status, self.log = run_bar, status, log
         self.open_button: Optional[OpenButton] = next((b for b in buttons if isinstance(b, OpenButton)), None)
-        tick = next((b for b in buttons if isinstance(b, QCheckBox) and b.objectName() == "openWhenDone"), None)
-        old = [b for b in buttons if isinstance(b, QPushButton) and b.text().replace("&", "").startswith("Open")]
-        if tick is not None:
-            tick.setParent(self)                       # (kept for the page's own code, never shown)
-            tick.hide()
-        window = getattr(tick, "tpt_window", None)
-        if self.open_button is None and window is not None:
-            self.open_button = OpenButton(window, self)
-        if self.open_button is not None and old and self.open_button not in old:
-            for button in old:
-                button.setParent(self)
-            self.open_button.adopt(old)
-        buttons = [b for b in buttons if b is not tick and (b not in old or self.open_button is None)]
-        if self.open_button is not None and self.open_button not in buttons:
-            buttons.append(self.open_button)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(theme.PAGE_PAD, theme.GAP + 2, theme.PAGE_PAD, theme.GAP + 2)
         lay.setSpacing(theme.GAP)
@@ -1062,12 +1020,11 @@ class ActionBar(QFrame):
         self.paint_icons(self.palette().color(QPalette.ColorRole.ButtonText).name())
 
     def paint_icons(self, ink: str) -> None:
-        """Icons on Stop and the open buttons, in the theme's text colour (again after a change of theme)."""
+        """Icons on Stop and the Open button, in the theme's text colour (again after a change of theme)."""
         from tpt_qt import icons
         self.run_bar.set_ink(ink)
-        for b in self.buttons:
-            if isinstance(b, (QPushButton, OpenButton)) and b.text().startswith("Open"):
-                b.setIcon(icons.icon("folder" if "folder" in b.text() else "open", ink, 16, 4))
+        if self.open_button is not None:
+            self.open_button.setIcon(icons.icon("open", ink, 16, 4))
 
     def show_details(self, on: bool) -> None:
         self.details_button.setChecked(on)
@@ -1351,7 +1308,19 @@ class Form:
 
 # ------------------------------------------------------------------------------------------------ small helpers
 ACCOUNTS_PAGE = "Accounts and keys"     # Settings' page for the Network Rail account and the Marketplace keys
-SETTINGS_RENAMED = {"Live data": ACCOUNTS_PAGE}     # Settings pages renamed (4.37): an old name opens the new page
+
+
+def share_other_files(window, paths: Sequence[str]) -> None:
+    """The list of other operators' files every tool shares (opts.other_files) made `paths`, unless it is already:
+    through the window's set_option, so it is saved and every page showing it follows (option_changed)."""
+    paths = list(paths)
+    if paths == list(window.opts.other_files or []):
+        return
+    setter = getattr(window, "set_option", None)
+    if callable(setter):
+        setter("other_files", paths)
+    else:
+        window.opts.other_files = paths
 
 
 def open_settings_at(widget: QWidget, page: str) -> bool:
@@ -1371,7 +1340,6 @@ def open_settings_at(widget: QWidget, page: str) -> bool:
 def settings_link(text: str, page: str, window=None, parent: Optional[QWidget] = None) -> QPushButton:
     """A quiet button for words that name a Settings page ('Rule sets...', 'Add key...'): it opens Settings at
     `page` (`window`: the main window, else the one the button is in)."""
-    page = SETTINGS_RENAMED.get(page, page)
     button = QPushButton(text, parent)
     button.setProperty("role", "quiet")
     button.setAccessibleName(plain_label(text))
@@ -1604,9 +1572,6 @@ class OutputCard(QGroupBox):
     def folder_text(self) -> str:
         return self.folder.text()
 
-    def name_text(self) -> str:
-        return self.name.text().strip()
-
 
 class DayPicker(QWidget):
     """The days of the week as pills, with All, Weekdays, Weekend and None to pick them quickly, and a note under
@@ -1664,26 +1629,6 @@ def set_warn(label: QLabel, warn: bool) -> None:
     label.setProperty("role", "warn" if warn else "note")
     label.style().unpolish(label)
     label.style().polish(label)
-
-
-def open_when_done_tick(window) -> QCheckBox:
-    """'Open outputs when finished', the same setting as Settings' tick (open_when_done). Since 4.37 the Open
-    button's menu holds it (OpenButton.when_done): an ActionBar given this tick keeps it hidden and makes the Open
-    button from it, so a page that still makes one keeps working."""
-    tick = QCheckBox(WHEN_DONE)
-    tick.setObjectName("openWhenDone")
-    # (the window, for the Open button ActionBar makes in the tick's place)
-    tick.tpt_window = window                                                            # type: ignore[attr-defined]
-    tick.setToolTip("Open the output as soon as a run finishes.")
-    tick.setChecked(bool(window.opts.open_when_done))
-    tick.toggled.connect(lambda on: window.set_option("open_when_done", bool(on)))
-    changed = getattr(window, "option_changed", None)
-    if changed is not None:                          # (every tool's tick, and Settings', show the one setting)
-        def follow(key: str) -> None:
-            if key == "open_when_done" and alive(tick):
-                tick.setChecked(bool(window.opts.open_when_done))
-        changed.connect(follow)
-    return tick
 
 
 class TwoColumns(QScrollArea):

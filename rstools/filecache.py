@@ -1,5 +1,5 @@
 """Files already read, remembered while they are unchanged (same time stamp and size), so the same TRENT print,
-Attune XML or CWN is not read again when the app lists its contents, re-compares in the Live View, or makes
+Attune XML or CWN is not read again when the app lists its contents, re-compares in Side by side, or makes
 several outputs from it. One store for the whole app, safe to use from the window's worker threads, keeping the
 most recently used results only: at most SIZE of them, and only as many as come from WEIGHT bytes of files (a parsed
 Attune XML can be several times the size of its file, and one can be 400 MB), the newest always kept (IMP-19)."""

@@ -1,4 +1,4 @@
-"""The UI overhaul's Live View page: the footer action bar and its result bar (problems before a run, failures),
+"""The UI overhaul's Side by side page: the footer action bar and its result bar (problems before a run, failures),
 the empty list's and details' hints, the tick column's heading, boxes taking several files, the Timing tasks in
 Timing Tools' order, a CWN's days read before Compare, the note saying which other page's choices a task follows,
 the finish notification's words, the page's texts (titles with a colon, sentence case, tooltips ending with a full
