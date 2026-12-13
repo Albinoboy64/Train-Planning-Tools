@@ -102,14 +102,14 @@ def test_the_pdfs_are_highlighted_in_a_helper_process_within_the_pdf_limits(tmp_
     assert called == [pdfmark._annotate]
     assert [os.path.basename(p) for p in made] == ["s4 - highlighted.pdf"]
     notes = [str(a.get_object()["/Contents"]) for pg in pypdf.PdfReader(made[0]).pages for a in pg.get("/Annots", [])]
-    assert notes == ["Changed - 100.1 MID WEEK. Windows: 0140 -> 0110"]
+    assert notes == ["Changed – 100.1 MID WEEK. Windows: 0140 -> 0110"]
     # a PDF with more pages than the limit is refused in the helper, and nothing is saved
     monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "PDF_MAX_PAGES": 1})
     later = tmp_path / "later"
     later.mkdir()
     said.clear()
     assert pdfmark.highlight_pdfs(_comparison(src), str(later), said.append) == []
-    assert any(m.startswith("WARNING: could not highlight s4.pdf") and "pages" in m for m in said), said
+    assert any(m.startswith("Warning: could not highlight s4.pdf") and "pages" in m for m in said), said
     assert os.listdir(later) == []
 
 

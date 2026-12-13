@@ -38,7 +38,7 @@ def load(paths: Sequence[str], log=lambda _m: None, read=None) -> list:
         try:
             plans.append(read(p))
             for w in plans[-1].warnings:
-                log(f"WARNING: {w}")
+                log(f"Warning: {w}")
         except (StationBookError, ValueError) as exc:
             name = os.path.basename(p)
             raise OthersError(str(exc) if name in str(exc) else f"{name}: {exc}")    # (the file named once)

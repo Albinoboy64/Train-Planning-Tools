@@ -224,7 +224,7 @@ def run(mode: str, first: Sequence[str], second: Sequence[str], out_dir: str, na
         lines = [f"{plural(cmp.trains, 'train')} checked against {plural(len(cmp.rules), 'headway')}"]
         notes = tpr_notes(cmp)
         for n in notes:
-            lg("WARNING: " + n)
+            lg("Warning: " + n)
         return RunResult(path, lines, notes, len(cmp.breaches), summary=tpr_summary(cmp))
     if mode == "prints":
         from .prints import build_workbook
@@ -285,15 +285,15 @@ def _cmp_timetables(gtr_path, nr_path, p, lg):
     gtr, nr = read_all(read_timetable, [gtr_path, nr_path], _reading(p, 0.05, 0.4))
     if gtr.identifier and not nr.identifier:            # chosen the other way round
         gtr, nr = nr, gtr
-        lg("WARNING: the files looked to be the other way round (the Network Rail table was in the GTR box) "
-           "- they have been swapped.")
+        lg("Warning: the files looked to be the other way round (the Network Rail table was in the GTR box), "
+           "so they have been swapped.")
     for label, tt in (("GTR", gtr), ("Network Rail", nr)):
-        lg(f"{label}: {os.path.basename(tt.path)} - " + ", ".join(
+        lg(f"{label}: {os.path.basename(tt.path)}, " + ", ".join(
             f"{sec} {len(trains)}" for sec, trains in tt.sections.items()) + " trains")
     p(0.45, "Matching trains...")
     cmp = compare_timetables(gtr, nr)
     for w in cmp.warnings:
-        lg("WARNING: " + w)
+        lg("Warning: " + w)
     return cmp
 
 
@@ -313,7 +313,7 @@ def _cmp_prints(first, second, p, lg, passenger_only=False):
         lost = [(t.ident or t.headcode, line) for t in trains for line in getattr(t, "skipped", [])]
         if lost:
             warnings.append(f"{os.path.basename(path)}: {plural(len(lost), 'location line')} could not be read (a time "
-                            "printed on to the station name), so those calls are not compared - check them by eye "
+                            "printed on to the station name), so those calls are not compared – check them by eye "
                             "(e.g. " + "; ".join(f"{tid}: '{line}'" for tid, line in lost[:3]) + ").")
     if not orig or not upd:
         raise TimetableRunError("No trains were recognised on one side of the comparison.\n\n"
@@ -328,7 +328,7 @@ def _cmp_prints(first, second, p, lg, passenger_only=False):
     p(0.5, "Comparing trains...")
     cmp = compare_prints(orig, upd, warnings, passenger_only)
     for w in warnings:
-        lg("WARNING: " + w)
+        lg("Warning: " + w)
     return cmp
 
 
@@ -344,7 +344,7 @@ def _cmp_lists(a_path, b_path, p, lg):
         cmp.warnings.append("Columns in only one list are not compared: "
                             + ", ".join(cmp.only_original + cmp.only_updated))
     for w in cmp.warnings:
-        lg("WARNING: " + w)
+        lg("Warning: " + w)
     return cmp
 
 
@@ -412,7 +412,7 @@ def _cmp_docs(mode, first, second, p, lg):
         cmp = compare_tprs(sides[0], sides[1])
     cmp.read_warnings = read_warnings
     for w in cmp.warnings + read_warnings:
-        lg("WARNING: " + w)
+        lg("Warning: " + w)
     return cmp
 
 
@@ -456,8 +456,8 @@ def _cmp_base(mode, base_paths, tt_path, p, lg):
         lost = skipped_note(atrains)
         if lost:
             notes.append(lost)
-            lg("WARNING: " + lost)
-        base_label, base_name = "Print", "train print(s)"
+            lg("Warning: " + lost)
+        base_label, base_name = "Print", "train prints"
     else:
         lg(describe(results[0]))
         try:
@@ -466,14 +466,14 @@ def _cmp_base(mode, base_paths, tt_path, p, lg):
             raise TimetableRunError(str(exc))
         base_label, base_name = "Attune", "Attune train list"
     other_label, other_name = ("NR", "Network Rail timetable") if other.identifier else ("GTR", "GTR timetable")
-    lg(f"{other_name}: {os.path.basename(tt_path)} - " + ", ".join(
+    lg(f"{other_name}: {os.path.basename(tt_path)}, " + ", ".join(
         f"{sec} {len(ts)}" for sec, ts in other.sections.items()) + " trains")
     ident = (f"{short_label(base_paths[0], words=False)} vs "            # (written in the output: kept as it was)
              f"{other.identifier or short_label(tt_path, words=False)}")
     base = build_base(trains, other, base_paths[0], ident, notes)
     lg("Base: " + (", ".join(f"{sec} {len(ts)}" for sec, ts in base.sections.items()) or "no trains") + " trains")
     if not base.sections:
-        raise TimetableRunError(f"None of the trains in the {'train prints' if prints else base_name} call at a "
+        raise TimetableRunError(f"None of the trains in the {base_name} call at a "
                                 "station shown in "
                                 f"{os.path.basename(tt_path)}, so there is nothing to compare.\n\n"
                                 "Check the right timetable was chosen.\n\n" + "\n".join(base.warnings))
@@ -481,5 +481,5 @@ def _cmp_base(mode, base_paths, tt_path, p, lg):
     cmp = compare_timetables(other, base, base_label=base_label, other_label=other_label, base_name=base_name,
                              other_name=other_name)
     for w in cmp.warnings:
-        lg("WARNING: " + w)
+        lg("Warning: " + w)
     return cmp

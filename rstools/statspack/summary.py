@@ -18,6 +18,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from rstools.days import DAY_NAMES
 from rstools.naming import plural
+from .labels import DASH
 from .model import plan_rank
 from .units_report import Report
 
@@ -280,9 +281,9 @@ def summary_reports(s: DaySummary) -> List[Report]:
     note = (f"Passenger trains of {DAY_NAMES[s.day]} by headcode group. Standard hour: the average hour from "
             f"{_hhmm(STANDARD[0])} to {_hhmm(STANDARD[1])}; peak extra: trains in the peak beyond that rate "
             "(07:00-10:00, 16:00-19:00), each train counted when half way through its journey.")
-    return [Report(f"Summary {day}", f"Timetable summary - {DAY_NAMES[s.day]}", GROUP_HEADERS, groups, kinds, note),
-            Report(f"Routes {day}", f"Routes - {DAY_NAMES[s.day]}", ROUTE_HEADERS, routes, [], ""),
-            Report(f"Stock {day}", f"Stock - {DAY_NAMES[s.day]}", ["Fleet", "Units on trains (each train once)",
+    return [Report(f"Summary {day}", f"Timetable summary{DASH}{DAY_NAMES[s.day]}", GROUP_HEADERS, groups, kinds, note),
+            Report(f"Routes {day}", f"Routes{DASH}{DAY_NAMES[s.day]}", ROUTE_HEADERS, routes, [], ""),
+            Report(f"Stock {day}", f"Stock{DASH}{DAY_NAMES[s.day]}", ["Fleet", "Units on trains (each train once)",
                                                                    "Units available (fleet data)"], fleets, [], "")]
 
 
@@ -372,6 +373,6 @@ def compare_reports(old: DaySummary, new: DaySummary) -> Tuple[List[Report], int
                                ", ".join(added) if x and y else "", ", ".join(gone) if x and y else ""])
     note = (f"Passenger service groups and routes of {DAY_NAMES[new.day]} whose trains, trains per hour, peak "
             "extras, diagrams, stock, journey times, first or last trains or usual calls changed.")
-    return [Report(f"Changes {day}", f"What changed - {DAY_NAMES[new.day]}", CHANGE_HEADERS, rows, [], note),
-            Report(f"Route changes {day}", f"Route changes - {DAY_NAMES[new.day]}", ROUTE_CHANGE_HEADERS,
+    return [Report(f"Changes {day}", f"What changed{DASH}{DAY_NAMES[new.day]}", CHANGE_HEADERS, rows, [], note),
+            Report(f"Route changes {day}", f"Route changes{DASH}{DAY_NAMES[new.day]}", ROUTE_CHANGE_HEADERS,
                    route_rows, [], "")], changes

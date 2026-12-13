@@ -17,7 +17,7 @@ class StretchSeats(QDialog):
 
     def __init__(self, parent: QWidget, saved: Callable[[str], None], folder: Callable[[], str] = lambda: "") -> None:
         super().__init__(parent)
-        self.folder = folder                     # the output folder (Stock Tools' Save to folder)
+        self.folder = folder                     # the output folder (Settings > General; blank: Downloads)
         self.setWindowTitle(f"{APP_TITLE} - Seats on a stretch")
         self.saved = saved
         self.routes: Sequence = ()

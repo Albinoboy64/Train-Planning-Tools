@@ -16,6 +16,7 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple, cast
 from .attune import AttuneData
 from rstools.days import DAYS, DAY_NAMES, days_of_code
 from .fleet import user_fleet_path
+from .labels import DASH
 from .model import _pick_diagrams
 from .trent import TrentData
 from rstools.naming import agree, plural
@@ -404,7 +405,7 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
                               + ", ".join(f"{DAYS[d2]} {y.key}" for d2, y in found[:8])
                               + (" ..." if len(found) > 8 else "")
                               + ("" if len(found) > 1 else ", but another unit could form it too")
-                              + " - not followed further, check"}
+                              + f"{DASH}not followed further, check"}
     if ambiguous:
         eg = ", ".join(f"{v['day']} {v['diagram']}" for v in list(ambiguous.values())[:6])
         warnings.append(f"{plural(len(ambiguous), 'unit')} {agree(len(ambiguous), 'has', 'have')} no next-day "
@@ -448,7 +449,7 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
                     where = (f"{a_.label} ends at {names.get(a_.end_loc, a_.end_loc)} ({a_.end_loc}) but "
                              f"{b_.label} starts at {names.get(b_.start_loc, b_.start_loc)} ({b_.start_loc})")
                     checks.append({"day": DAYS[a_.day], "diagram": a_.key, "fleet": a_.fleet,
-                                   "check": "Berthed in a different place", "detail": where + " - check the siding"})
+                                   "check": "Berthed in a different place", "detail": f"{where}{DASH}check the siding"})
             if at in ambiguous:
                 checks.append(ambiguous[at])
             units.append(UnitWeek(chain, how, notes, checks))

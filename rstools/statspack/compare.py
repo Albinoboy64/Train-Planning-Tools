@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from rstools import safexml
+from .labels import DASH
 from .stats import Clock, Dur, Row, Table, TAB_ORDER, day_tab
 from .xlsxw import HIGHLIGHT, LAYOUT, Workbook, nowrap, font_size, fit_columns, fmt_dur
 
@@ -105,7 +106,7 @@ def _keyed(t: Optional[Table], kc: List[int]) -> Dict[tuple, int]:
 
 def match_rows(old: Optional[Table], new: Optional[Table]) -> List[Tuple[tuple, Optional[int], Optional[int]]]:
     """[(key, old row, new row)] matched as the comparison matches them (the new table's order, then rows only in
-    the old one), for Live View to show the same pairs."""
+    the old one), for Side by side to show the same pairs."""
     ref = new if new is not None else old
     if ref is None:
         return []
@@ -256,11 +257,11 @@ def headline(tables: Dict[str, Table]) -> List[Tuple[str, object]]:
     side = (sm.side if sm is not None and sm.side else [None, None])
     return [
         ("Trains in service", side[0]), ("Empty trains", side[1]),
-        ("Train miles - loaded", _last(_total_row(sm, "Total (Loaded)"))),
-        ("Train miles - empty", _last(_total_row(sm, "Total (Empty)"))),
-        ("Train miles - total", _last(_total_row(sm, "Total"))),
-        ("Unit miles - empty", _cell(unit, 0)), ("Unit miles - in service", _cell(unit, 1)),
-        ("Unit miles - total", _cell(unit, 2)), ("Vehicle miles - total", _cell(veh, 2)),
+        (f"Train miles{DASH}loaded", _last(_total_row(sm, "Total (Loaded)"))),
+        (f"Train miles{DASH}empty", _last(_total_row(sm, "Total (Empty)"))),
+        (f"Train miles{DASH}total", _last(_total_row(sm, "Total"))),
+        (f"Unit miles{DASH}empty", _cell(unit, 0)), (f"Unit miles{DASH}in service", _cell(unit, 1)),
+        (f"Unit miles{DASH}total", _cell(unit, 2)), (f"Vehicle miles{DASH}total", _cell(veh, 2)),
         ("Diagrammed time (units)", _cell(dt, 2)), ("Wheel-turning time (units)", _cell(wt, 2)),
         ("Diagrams", None if ds is None else sum(1 for r in ds.rows if r.kind != "total")),
         ("Units in use (Fleet tab)", _sum_col(tables.get("Fleet"), 8)),

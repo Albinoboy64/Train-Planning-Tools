@@ -1,4 +1,4 @@
-"""Live View's train route, right-click menu and own window: the rules the window (tpt_qt.live)
+"""Side by side's train route, right-click menu and own window: the rules the window (tpt_qt.live)
 follows. Which Attune XML a route is read from, the route
 table's rows, which rows the train has passed, the status line, the strip's layout (what is drawn where), stepping
 between timing points, the list's right-click menu, and where the window of its own opens.
@@ -69,7 +69,7 @@ def route_xml(own: Dict[str, str], chosen: str, trackmap: str) -> str:
 
 
 def map_xml(files: Dict[str, List[str]]) -> str:
-    """The XML the track map view opens with from Live View: the newer one compared, when there is one."""
+    """The XML the track map view opens with from Side by side: the newer one compared, when there is one."""
     xmls = [p for k in ("xb", "xa") for p in files.get(k, []) if p.lower().endswith(".xml") and os.path.isfile(p)]
     return xmls[0] if xmls else ""
 
@@ -252,13 +252,15 @@ class MenuItem:
     separator: bool = False
 
 
-def list_menu(item, confirmed: bool, xml: str, own_xmls: bool, placed: bool = False) -> List[MenuItem]:
+def list_menu(item, confirmed: bool, xml: str, own_xmls: bool, placed: bool = False,
+              route: bool = True) -> List[MenuItem]:
     """The train list's right-click menu for a row: its route, the track map, confirming and copying. `placed`:
-    some of the task's items say where they are (LiveItem.where), so they can be marked on the network."""
+    some of the task's items say where they are (LiveItem.where), so they can be marked on the network. `route`:
+    the task offers the Train route (choices.route_shown), else its item is greyed."""
     from rstools.trackmap.route import item_hint
     code = item_hint(item.label, item.key)[0]
     name = code or "this row"
-    out = [MenuItem(f"Show {name}'s planned route", "route", bool(code)),
+    out = [MenuItem(f"Show {name}'s planned route", "route", bool(code) and route),
            MenuItem(f"Show {name} on the track map", "show", bool(code and xml)),
            MenuItem(f"Follow {name} on the track map", "follow", bool(code and xml)),
            MenuItem(f"Compare {name}'s two versions on the track map", "compare", bool(code or any(item.versions)))]

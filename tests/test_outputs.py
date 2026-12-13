@@ -303,3 +303,21 @@ def test_output_cell_types(tmp_path):
     service = [r for r in book["Service Miles"].iter_rows(min_row=3) if r[0].value and r[1].value]
     assert service and all(isinstance(r[0].value, str) for r in service)              # headcodes
     assert all(r[3].is_date and ":" in r[3].number_format for r in service)          # departures: a time format
+
+
+def test_stats_pack_titles_use_an_en_dash(tmp_path):
+    """Output wording (owner's choice 14, 4.37): ' - ' used as a dash in a Stats Pack sheet's title is an en dash
+    ('Fleet – Monday', 'Depot returns and swaps – summary'); the tab names are unchanged (the comparison reads them)."""
+    import openpyxl
+    import test_statspack as ts
+    from rstools.statspack.engine import build_pack, unit_reports, write_pack
+    d = str(tmp_path)
+    plan = ts.setup_plan(d)
+    pack = write_pack(build_pack(plan, ts.opts(d, [0, 1]), "t")[0], ts.opts(d, [0, 1], output_name="dash"), plan,
+                      "t")[0]
+    units = unit_reports(plan, ts.opts(d, [0, 1]), ["washes", "depots", "captive"], True)[0][0]
+    for path, title in ((pack, "Fleet – Monday"), (units, "Depot returns and swaps – summary")):
+        book = openpyxl.load_workbook(path)
+        titles = [str(ws.cell(1, 1).value) for ws in book.worksheets]
+        assert title in titles and not any(" - " in t for t in titles), titles
+    assert "MO Fleet" in _sheet_names(pack)

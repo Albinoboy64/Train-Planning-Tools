@@ -25,7 +25,7 @@ def listen(hours: float, record: bool = True, said: Callable[[str], None] = prin
     email, password = account.load()
     if not email or not password:
         raise SignallingError("Live trains needs your own Network Rail open data account: add it in the window's "
-                              "Settings > Live data first.")
+                              "Settings > Accounts and keys first.")
     live = model.LiveState()
     live.signalling = sclass.Signalling()
     from rstools.livefeed import shared
@@ -55,7 +55,7 @@ def _save(live, record: bool, said: Callable[[str], None]) -> None:
         try:
             recording.append(live.take_recording())
         except OSError as exc:
-            said(f"WARNING: the recording could not be kept: {exc}")
+            said(f"Warning: the recording could not be kept: {exc}")
     known = live.signalling.learned()
     areas = {k[0] for k in known}
     said(f"{time.strftime('%H:%M')} {plural(live.messages, 'message')} heard; "
@@ -104,7 +104,7 @@ def work_out(folder: str = "", areas: Optional[List[str]] = None, out: str = "",
             learner.area_occupied.update(placed.area_occupied)
             learner.area_inside.update(placed.area_inside)
         if not sclass.save(learner):
-            said("WARNING: what was worked out could not be kept in the Live data folder.")
+            said("Warning: what was worked out could not be kept in the Live data folder.")
     res.report = _report(found, table, out, name)
     total = sum(tried.values())
     res.summary = (f"Worked out {plural(len(found), 'bit')} of {total} that changed often enough, in "

@@ -177,7 +177,7 @@ def read_timetable(path: str) -> Timetable:
                 continue
             sec = section_of(ws.title, headings)
             if sec is None:
-                warnings.append(f"Sheet '{ws.title}': could not tell its section (OUT/RTN and SX/SO/SuO) - skipped.")
+                warnings.append(f"Sheet '{ws.title}': could not tell its section (OUT/RTN and SX/SO/SuO) – skipped.")
                 continue
             base = len(sections[sec])
             sheet_notes = notes.get(ws.title, {})

@@ -351,7 +351,7 @@ def test_reorder_on_a_damaged_file_gives_an_error_line_not_a_traceback(capsys, t
     with pytest.raises(SystemExit) as exc:
         T.main(["reorder", str(bad), "--out", str(tmp_path)])
     out = capsys.readouterr().out
-    assert exc.value.code == 1 and "\nERROR: " in out and "Traceback" not in out
+    assert exc.value.code == 1 and "\nError: " in out and "Traceback" not in out
 
 
 def test_batch_with_a_missing_or_repeated_folder_says_so(capsys, tmp_path):

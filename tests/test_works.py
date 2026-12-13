@@ -91,7 +91,7 @@ def test_the_works_are_fetched_with_the_planners_key(monkeypatch):
         return Answer(SAMPLE)
     assert W.fetch("https://example.test/incidents", "k123", opener) == SAMPLE
     assert seen == {"url": "https://example.test/incidents", "key": "k123"}
-    with pytest.raises(W.WorksError, match="Settings > Live data"):
+    with pytest.raises(W.WorksError, match="Settings > Accounts and keys"):
         W.fetch("", "k123", opener)
     with pytest.raises(W.WorksError, match="https://"):
         W.fetch("http://example.test/incidents", "k123", opener)

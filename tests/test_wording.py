@@ -120,13 +120,20 @@ def test_old_menu_names_are_not_shown():
     assert not found, found
 
 
-def test_live_views_run_button_says_what_the_task_does_as_on_its_own_tab():
-    """Audit 3 (DOC-1): the run button says what the task does, in the same words on its own tab and in Live
-    View: Add round / Add changes to chart for the two tasks that add a round (Live View said Compare)."""
+def test_side_by_sides_run_button_says_what_the_task_does_as_on_its_own_tab():
+    """Audit 3 (DOC-1), and the owner's choice in 4.37: the run button says what the task does, in the same words on
+    its own tab and in Side by side (rstools.live.choices.run_text): Add round / Add changes to chart for the two
+    tasks that add a round, and the tool page's own button for a task a tool page also runs."""
     from rstools.live.adapters import MODE_GROUPS
-    from rstools.live.specs import run_label
+    from rstools.live.choices import run_text
+    from rstools.statspack.choices import MODES as STATS_MODES
     tasks = dict(t for _g, group in MODE_GROUPS for t in group)
-    assert run_label(tasks["cwn_round"]) == "Add round"
-    assert run_label(tasks["berth_round"]) == "Add changes to chart"
-    assert run_label(tasks["cwn"]) == "Compare"
-    assert all(run_label(t) == "Check" for t in tasks.values() if t.startswith("Check"))
+    words = {m: run_text(m, t) for m, t in tasks.items()}
+    assert words["cwn_round"] == "Add round"
+    assert words["berth_round"] == "Add changes to chart"
+    assert words["cwn"] == "Compare"
+    assert words["sp_plans"] == STATS_MODES["plans"][1] == "Compare plans"
+    assert words["units"] == STATS_MODES["units_compare"][1] and words["capacity"] == STATS_MODES["seats_compare"][1]
+    assert words["timetables"] == "Check timetable" and words["running"] == "Check running"
+    assert words["berth_next"] == "Create next-day diagram numbers"
+    assert all(w.startswith("Check") for m, w in words.items() if tasks[m].startswith("Check"))

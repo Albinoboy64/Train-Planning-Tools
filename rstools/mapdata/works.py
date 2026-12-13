@@ -75,7 +75,7 @@ def parse(data: bytes, name: str = "incidents") -> List[Incident]:
     from rstools import safexml
     if data.lstrip()[:1] in (b"{", b"["):
         raise WorksError("The answer was not National Rail's incidents XML (it looks like JSON). Check the "
-                         "incidents address in Settings > Live data.")
+                         "incidents address in Settings > Accounts and keys.")
     try:
         root = safexml.fromstring(data, name)
     except ET.ParseError as exc:

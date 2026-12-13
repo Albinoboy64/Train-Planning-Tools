@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import Dict, List, Sequence, Tuple, cast
 
+from .labels import DASH
 from .units import Report
 
 # report name -> (number of key columns, list every figure (summary) or only changes (detail))
@@ -99,7 +100,7 @@ def compare_report(old: Report, new: Report) -> Tuple[Report, Counter]:
     head = new.headers[:nkeys] + ["Figure", "Original", "Updated", "Change", "Change %"]
     note = ("Every figure, original and updated." if show_all else
             "Only figures that differ, and rows found in one timetable only.")
-    return Report(new.name, f"Original vs updated - {new.title}", head, rows, kinds, note), counts
+    return Report(new.name, f"Original vs updated{DASH}{new.title}", head, rows, kinds, note), counts
 
 
 def compare_reports(old: List[Report], new: List[Report], old_label: str, new_label: str,

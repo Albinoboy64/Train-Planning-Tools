@@ -1,0 +1,285 @@
+"""The owner's choices round (4.37.0) on Timing Tools: the Output card's folder is an override of the one default
+folder (choice 3), a typed output name lasts one run (4), the Section 4 check's Other operators box is the one shared
+list of other operators' files (6), dropping on a box for several files adds them (12), the Open split button (13),
+the output wording (14: no "(s)", an en dash for a dash) and Settings > Accounts and keys. Synthetic data only;
+the window tests are skipped where PySide6 is not installed."""
+import ast
+import glob
+import os
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from cwn_compare.options import Options  # noqa: E402
+from rstools.timetable import choices  # noqa: E402
+
+DASH = "–"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _read(path) -> str:
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+# ------------------------------------------------------------------------------------------------ the rules (no window)
+def test_the_section4_check_takes_every_file_the_shared_list_holds(tmp_path):
+    """The shared list (berthing, station book, track map...) may hold XMLs and CIF files: the Section 4 check reads
+    them with the same reader (stationbook.read_plan), so they are not refused."""
+    xml, pdf = tmp_path / "plan.xml", tmp_path / "s4.pdf"
+    others = [tmp_path / n for n in ("their.xml", "their.vpt", "their.pdf", "their.cif")]
+    for p in [xml, pdf, *others]:
+        p.write_text("x")
+    assert choices.check_section4(str(xml), [str(pdf)], "", [str(p) for p in others]) == ""
+    odd = tmp_path / "notes.xlsx"
+    odd.write_text("x")
+    assert choices.check_section4(str(xml), [str(pdf)], "", [str(odd)]).startswith("Other operators' files should be")
+
+
+def test_a_saved_setting_changes_the_shared_list_only_when_it_has_other_files():
+    assert choices.saved_others({"s4_others": "a.vpt ; b.xml ; a.vpt"}) == ["a.vpt", "b.xml"]
+    assert choices.saved_others({"s4_others": ""}) == [] and choices.saved_others({}) == []
+    assert choices.saved_others("not a setting") == []
+
+
+def test_files_dropped_on_the_other_operators_box_all_go_there():
+    placed = choices.place_section4(["c.xml", "d.pdf", "e.vpt"], {"others": "a.vpt"}, "others")
+    assert placed.files == {"others": choices.SEP.join(["a.vpt", "c.xml", "d.pdf", "e.vpt"])}
+    # dropped elsewhere on the card, the XML is the plan and the PDFs are Section 4's, as before
+    placed = choices.place_section4(["c.xml", "d.pdf"], {"pdf": "s.pdf"}, "")
+    assert placed.files == {"xml": "c.xml", "pdf": choices.SEP.join(["s.pdf", "d.pdf"])}
+
+
+def test_vpts_dropped_on_a_box_for_several_prints_are_added_to_it(tmp_path):
+    """Choice 12: every box for several files adds the files dropped on it (only a TRENT print box, which Timing
+    Tools has none of, replaces). VPTs dropped on a prints box were split between the two boxes."""
+    old, new = tmp_path / "old.vpt", tmp_path / "new.vpt"
+    for p in (old, new):
+        p.write_text("x")
+    placed = choices.place_files([str(old), str(new)], "prints", {"a": "first.pdf", "b": ""}, "a")
+    assert placed.mode == "prints" and placed.files == {"a": choices.SEP.join(["first.pdf", str(old), str(new)])}
+    placed = choices.place_files([str(new)], "s4docs", {"a": "", "b": ""}, "a")       # (not a PDF: not that box's)
+    assert placed.mode == "prints"
+
+
+# ------------------------------------------------------------------------------------------------ output wording
+def _strings(path):
+    tree = ast.parse(_read(path))
+    docs = {id(n.body[0].value) for n in ast.walk(tree)
+            if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and n.body and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs:
+            yield node.lineno, node.value
+
+
+# file names (not text inside a file) and the TOVR sheet's own wording (the planners' own, as the guide says)
+HYPHEN_KEPT = {"choices.py": {"Section 4 check - ", "[report name] - TOVR", "[XML name] - days that could merge",
+                              "[XML name] - Associations and RSIDs"},
+               "section4.py": {"Section 4 check - "}, "daymerge.py": {" - days that could merge"},
+               "tovr.py": {" - TOVR", " - updated", "Cancelled - replaced by ", "Cancelled - replaced"},
+               "pdfmark.py": {" - highlighted"}}
+
+
+def test_timing_output_text_has_no_s_in_brackets_and_no_hyphen_as_a_dash():
+    """Choice 14: 'train print(s)' became 'train prints', and ' - ' used as a dash in notes, labels and titles an en
+    dash. Only file names and the TOVR sheet's planners' wording keep a hyphen."""
+    found = []
+    for path in sorted(glob.glob(os.path.join(ROOT, "rstools", "timetable", "*.py"))):
+        kept = HYPHEN_KEPT.get(os.path.basename(path), set())
+        for line, text in _strings(path):
+            if "(s)" in text or ((" - " in text or text.endswith(" -") or text.startswith("- ")) and text not in kept):
+                found.append(f"{os.path.basename(path)}:{line}: {text!r}")
+    assert found == []
+
+
+def test_train_prints_are_named_in_the_plural_and_the_verb_agrees(monkeypatch):
+    import rstools.timetable.parse as parse
+    from rstools.timetable import compare
+    assert compare.STATUS_REVIEW == f"Possible match {DASH} review"
+    gtr, prints = (parse.Timetable(name, "", {}, {}, []) for name in ("gtr.xlsx", "prints.pdf"))
+    monkeypatch.setattr(parse, "has_halves", lambda t: t is prints)          # (only the prints show half minutes)
+    monkeypatch.setattr(parse, "to_public", lambda t: t)
+    cmp = compare.compare_timetables(gtr, prints, base_label="Print", base_name="train prints",
+                                     other_name="GTR timetable")
+    assert any(w.startswith("The train prints show half minutes") for w in cmp.warnings), cmp.warnings
+    src = _read(os.path.join(ROOT, "rstools", "timetable", "engine.py"))
+    assert '"train prints"' in src and "train print(s)" not in src
+
+
+def test_the_pdf_and_word_notes_use_an_en_dash_between_their_parts():
+    """The comparison's Summary notes in a PDF or Word copy: 'Rule – detail', split into the rules table on it."""
+    from rstools.timetable import output
+    src = _read(output.__file__)
+    assert f'" {DASH} ".join(text(v)' in src and f'n.split(" {DASH} ", 1)' in src
+
+
+def test_the_hsp_messages_name_settings_accounts_and_keys():
+    from rstools.livefeed import hsp
+    state = {**choices.defaults(), "mode": choices.RUNNING}
+    head, _rest = choices.problem_parts(choices.check_running(state, False))
+    assert head == "Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys."
+    assert choices.settings_page(head) == "Accounts and keys"
+    with pytest.raises(hsp.HspError, match="Settings > Accounts and keys"):
+        hsp._post("", "serviceMetrics", {})
+    src = _read(hsp.__file__)
+    assert "Live data" not in src
+
+
+# ------------------------------------------------------------------------------------------------ the window
+@pytest.fixture
+def tab(qtbot, monkeypatch, tmp_path):
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QMessageBox
+
+    from tpt_qt import app as qt_app, shell
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    qt_app.make_app()
+    opts = Options()
+    opts.other_files = [str(tmp_path / "shared.vpt")]
+    w = shell.MainWindow(opts, save_settings=False)
+    monkeypatch.setattr(w.host, "recent", lambda paths: True)
+    monkeypatch.setattr(w.host, "notify", lambda *a, **k: True)
+    monkeypatch.setattr(w, "open_outputs", lambda *a, **k: None)
+    qtbot.addWidget(w)
+    w.resize(1300, 900)
+    w.show()
+    qtbot.waitExposed(w)
+    w.show_tool("timing")
+    return w.page("timing")
+
+
+def _fake_compare(monkeypatch, tmp_path, seen):
+    """engine.run made up: it notes the folder it was given and saves an empty file there."""
+    import rstools.timetable.engine as engine
+
+    def run(mode, first, second, out_dir, name, fmt, **_k):
+        seen.append(out_dir)
+        path = os.path.join(out_dir, (name or "made") + ".xlsx")
+        with open(path, "w"):
+            pass
+        return SimpleNamespace(lines=[], summary="1 difference found.", differences=1, path=path, warnings=[],
+                               extra=[])
+    monkeypatch.setattr(engine, "run", run)
+    gtr, nr = tmp_path / "gtr.xlsx", tmp_path / "nr.xlsx"
+    for p in (gtr, nr):
+        p.write_text("x")
+    return str(gtr), str(nr)
+
+
+def test_a_blank_output_folder_saves_to_the_default_and_its_name_shows(tab, qtbot, monkeypatch, tmp_path):
+    """Choice 3: the page's folder is an override. Blank, the run saves to Settings > General's folder, which the
+    box's placeholder names (and follows when Settings changes it)."""
+    default, own = tmp_path / "Default outputs", tmp_path / "mine"
+    default.mkdir()
+    own.mkdir()
+    window = tab.window_
+    window.set_option("output_root", str(default))
+    assert tab.out.folder.edit.placeholderText() == "Default outputs"
+    seen: list = []
+    gtr, nr = _fake_compare(monkeypatch, tmp_path, seen)
+    tab.set_mode("timetables")
+    tab.cmp_boxes["a"].set_text(gtr)
+    tab.cmp_boxes["b"].set_text(nr)
+    tab.out.folder.set_text("")
+    tab.run()
+    qtbot.waitUntil(lambda: not tab.running, timeout=30000)
+    tab.out.folder.set_text(str(own))
+    tab.run()
+    qtbot.waitUntil(lambda: not tab.running, timeout=30000)
+    assert [os.path.normcase(p) for p in seen] == [os.path.normcase(str(default)), os.path.normcase(str(own))]
+    window.set_option("output_root", "")
+    assert tab.out.folder.edit.placeholderText() == "Downloads"
+
+
+def test_a_typed_name_lasts_one_run(tab, qtbot, monkeypatch, tmp_path):
+    """Choice 4: after a run that saved, the name box is emptied and its hint shows again."""
+    seen: list = []
+    gtr, nr = _fake_compare(monkeypatch, tmp_path, seen)
+    tab.set_mode("timetables")
+    tab.cmp_boxes["a"].set_text(gtr)
+    tab.cmp_boxes["b"].set_text(nr)
+    tab.out.folder.set_text(str(tmp_path))
+    tab.out_name.setText("My comparison")
+    tab.run()
+    qtbot.waitUntil(lambda: not tab.running, timeout=30000)
+    assert os.path.isfile(tmp_path / "My comparison.xlsx")
+    assert tab.out_name.text() == "" and tab.out_name.placeholderText()
+    assert tab.open_button.entries()[0][:2] == ("Open output", True)
+
+
+def test_a_run_that_cannot_start_keeps_the_typed_name(tab):
+    tab.set_mode("timetables")
+    tab.out_name.setText("Kept")
+    tab.run()                                      # (no files chosen: said in the result bar, nothing saved)
+    assert tab.out_name.text() == "Kept"
+
+
+def test_the_other_operators_box_is_the_shared_list(tab, tmp_path):
+    """Choice 6: the Section 4 check's Other operators box shows opts.other_files, a change on another page (or in
+    Settings) shows here, and a change here goes to every page."""
+    window, box = tab.window_, tab.s4_boxes["others"]
+    tab.set_mode(choices.S4)
+    assert box.text() == str(tmp_path / "shared.vpt")
+    assert "track map" in box.toolTip()
+    window.set_option("other_files", [str(tmp_path / "a.vpt"), str(tmp_path / "b.xml")])
+    assert box.text() == choices.SEP.join([str(tmp_path / "a.vpt"), str(tmp_path / "b.xml")])
+    heard: list = []
+    window.option_changed.connect(heard.append)
+    their = tmp_path / "their.pdf"
+    their.write_text("x")
+    tab.take_files([str(their)], "s4_others")      # (dropped on the box: added to it)
+    assert window.opts.other_files == [str(tmp_path / "a.vpt"), str(tmp_path / "b.xml"), str(their)]
+    assert "other_files" in heard
+    box.set_text("")                               # (the field's clear icon)
+    assert window.opts.other_files == []
+
+
+def test_typing_in_the_other_operators_box_is_shared_when_the_typing_ends(tab, qtbot, tmp_path):
+    window, box = tab.window_, tab.s4_boxes["others"]
+    tab.set_mode(choices.S4)
+    box.edit.setFocus()
+    qtbot.waitUntil(box.edit.hasFocus, timeout=5000)
+    box.edit.setText(str(tmp_path / "typed.vpt"))
+    assert window.opts.other_files == [str(tmp_path / "shared.vpt")]       # (not at each key)
+    box.edit.editingFinished.emit()
+    assert window.opts.other_files == [str(tmp_path / "typed.vpt")]
+
+
+def test_saved_settings_and_clear_and_the_shared_list(tab, tmp_path):
+    window = tab.window_
+    state = tab.get_state()
+    assert state["s4_others"] == str(tmp_path / "shared.vpt")              # (a saved setting keeps the list)
+    tab.set_state({**state, "s4_others": str(tmp_path / "saved.vpt")})
+    assert window.opts.other_files == [str(tmp_path / "saved.vpt")]
+    tab.set_state({**state, "s4_others": ""})                              # (none: the shared list is kept)
+    assert window.opts.other_files == [str(tmp_path / "saved.vpt")]
+    tab.clear_inputs()
+    assert window.opts.other_files == [] and tab.s4_boxes["others"].text() == ""
+
+
+def test_open_is_one_split_button_with_open_outputs_when_finished(tab):
+    """Choice 13: no Open output / Open folder pair and no tick on the bar: one Open button whose menu has them."""
+    from tpt_qt.widgets import OpenButton, WHEN_DONE
+    bar = tab.action_bar
+    assert isinstance(tab.open_button, OpenButton) and bar.open_button is tab.open_button
+    assert not hasattr(tab, "open_out") and not hasattr(tab, "open_when_done")
+    words = [w for w, _usable, _do in tab.open_button.entries()]
+    assert words == ["Open output", "Open folder"] and not tab.open_button.usable()
+    tab.open_button.fill()
+    assert WHEN_DONE in [a.text() for a in tab.open_button.menu_.actions()]
+
+
+def test_the_hsp_key_row_opens_accounts_and_keys(tab, monkeypatch):
+    from rstools.livefeed import account
+    monkeypatch.setattr(account, "hsp_key", lambda *a: "")
+    opened = []
+    monkeypatch.setattr(tab.window_, "open_settings", lambda page="General": opened.append(page))
+    tab.set_mode(choices.RUNNING)
+    assert tab.hsp_link.settings_page == "Accounts and keys"
+    tab.hsp_link.click()
+    assert opened == ["Accounts and keys"]

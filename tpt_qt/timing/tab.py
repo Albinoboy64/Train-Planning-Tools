@@ -23,9 +23,9 @@ from rstools.fsutil import split_paths
 from rstools.naming import file_label
 from rstools.timetable import choices
 from tpt_qt import APP_TITLE, workers
-from tpt_qt.widgets import ActionBar, card as _card, note as _small, open_when_done_tick, page_header
+from tpt_qt.widgets import ActionBar, OpenButton, card as _card, note as _small, page_header
 from tpt_qt.widgets import FileBox, Form, LabelColumn, LogView, OutputCard, Pills, RunBar, TaskBox, TwoColumns
-from tpt_qt.widgets import (StatusLine, enter_runs, finish_title, folder_ready, open_actions, remote, set_enabled,
+from tpt_qt.widgets import (StatusLine, alive, enter_runs, finish_title, folder_ready, open_actions, remote,
                             settings_link, start_folder)
 
 TITLE = f"{APP_TITLE} - Timing Tools"
@@ -54,6 +54,7 @@ class TimingTab(QWidget):
         self._started = 0.0
         self._quiet = True
         self._stations_asked = False          # the station list for the running check's boxes (read once, off thread)
+        self._following = False               # the Other operators box being set from the shared list (opts)
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {
             "prog": self._progress, "log": self.log_line, "dropped": self._pdfs_read, "listed": self._take_found,
@@ -65,6 +66,9 @@ class TimingTab(QWidget):
         self._build()
         self._apply(self._load_settings())
         self._quiet = False
+        changed = getattr(window, "option_changed", None)
+        if changed is not None:                      # (settings every tool shares: shown here as they change)
+            changed.connect(self._option_changed)
         self._mode_changed()
 
     # ================================================================================================ layout
@@ -108,7 +112,7 @@ class TimingTab(QWidget):
         if kind == QEvent.Type.FontChange:
             self._fit_column()
         elif kind == QEvent.Type.ActivationChange and self._mode == choices.RUNNING and not self._quiet:
-            self.show_hsp_key()                          # (back from Settings > Live data: the key may be added)
+            self.show_hsp_key()                          # (back from Settings > Accounts and keys: a key added?)
 
     def _file_box(self, label: str, kind: str, choose, exts: Callable[[], Sequence[str]], multi: bool = False,
                   target: str = "") -> FileBox:
@@ -148,12 +152,16 @@ class TimingTab(QWidget):
         self.s4_card = _card("Input")
         form = Form(self.s4_card, self.labels)
         self.s4_boxes: Dict[str, FileBox] = {}
-        exts = {"xml": (".xml",), "pdf": (".pdf",), "vpt": (".vpt",), "others": (".vpt", ".pdf", ".docx", ".docm")}
+        exts = {"xml": (".xml",), "pdf": (".pdf",), "vpt": (".vpt",), "others": choices.OTHERS_EXTS}
         for key, text, multi in choices.S4_BOXES:
             box = self._file_box(text, f"s4_{key}", partial(self._choose_s4, key=key), partial(tuple, exts[key]),
                                  multi=multi, target=f"s4_{key}")
             form.add_row(text, box, key=key)
             self.s4_boxes[key] = box
+        others = self.s4_boxes["others"]             # the shared list of other operators' files (opts.other_files)
+        others.setToolTip(choices.OTHERS_TIP)
+        others.changed.connect(self._others_edited)
+        others.edit.editingFinished.connect(self._share_others)
         self.s4_boxes["pdf"].changed.connect(lambda _t: self.show_rule_set())
         row = QWidget()
         lay = QHBoxLayout(row)
@@ -242,7 +250,7 @@ class TimingTab(QWidget):
             return row
         self.hsp_state = _small("")
         self.hsp_state.setAccessibleName("HSP key")
-        self.hsp_link = settings_link("Add key...", "Live data", self.window_)
+        self.hsp_link = settings_link("Add key...", "Accounts and keys", self.window_)
         key_row = QWidget()
         lay = QHBoxLayout(key_row)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -289,14 +297,17 @@ class TimingTab(QWidget):
         left.addWidget(self.rn_card)
 
     def _build_output(self, left: QVBoxLayout) -> None:
-        self.out = OutputCard(formats=choices.FORMATS, column=self.labels)
+        # the folder is an override: left blank, a run saves to the one in Settings > General (opts.output_root,
+        # else Downloads), which the box's placeholder names
+        self.out = OutputCard(formats=choices.FORMATS, column=self.labels, window=self.window_)
         assert self.out.formats is not None
         self.out_card, self.out_dir, self.out_name = self.out, self.out.folder, self.out.name
         self.fmt = self.out.formats
         left.addWidget(self.out)
 
     def _build_run(self) -> ActionBar:
-        """The action bar: run, Stop, progress, the status line, the open buttons and the run's details."""
+        """The action bar: run, Stop, progress, the status line, the Open button (its menu holds 'Open outputs when
+        finished') and the run's details."""
         self.run_bar = RunBar(choices.MODE_TEXT["timetables"][1])
         self.run_bar.run.clicked.connect(self.run)
         self.run_bar.stop.clicked.connect(self.stop_run)
@@ -304,17 +315,8 @@ class TimingTab(QWidget):
         self.status = StatusLine(run_texts.READY)
         self.status.setAccessibleName("Status")
         self.log = LogView(self.window_.colours())
-        self.open_out, self.open_dir = QPushButton("Open output"), QPushButton("Open folder")
-        self.open_out.setToolTip("Open the last run's output.")
-        self.open_dir.setToolTip("Open the folder the last run saved in.")
-        self.open_out.clicked.connect(lambda: self.window_.open_outputs(self.outputs, force=True, remember=False))
-        self.open_dir.clicked.connect(lambda: self.window_.open_outputs([os.path.dirname(self.outputs[0])],
-                                                                        force=True, remember=False))
-        for b in (self.open_out, self.open_dir):
-            set_enabled(b, False, "Nothing has been made yet. Run the task first.")
-        self.open_when_done = open_when_done_tick(self.window_)
-        self.action_bar = ActionBar(self.run_bar, self.status, self.log,
-                                    [self.open_out, self.open_dir, self.open_when_done], self)
+        self.open_button = OpenButton(self.window_)
+        self.action_bar = ActionBar(self.run_bar, self.status, self.log, [self.open_button], self)
         return self.action_bar
 
     def _recent(self, kind: str, exts: Callable[[], Sequence[str]]) -> Callable[[], List[str]]:
@@ -353,9 +355,11 @@ class TimingTab(QWidget):
             got: Any = QFileDialog.getOpenFileName(parent, "Choose the Attune XML", start,
                                                    "Attune diagram XML (*.xml);;All files (*.*)")[0]
         elif key == "others":
-            got = QFileDialog.getOpenFileNames(parent, "Choose other operators' VPTs or F3 prints", start,
+            got = QFileDialog.getOpenFileNames(parent, "Choose other operators' files", start,
                                                _filters(filetypes(("Attune VPT export", ".vpt"),
-                                                                  ("Attune F3 print", ".pdf", ".docx", ".docm"))))[0]
+                                                                  ("Attune XML", ".xml"),
+                                                                  ("Attune F3 print", ".pdf", ".docx", ".docm"),
+                                                                  ("CIF", ".cif", ".mca"))))[0]
         elif key == "vpt":
             got = QFileDialog.getOpenFileName(parent, "Choose the GTR VPT", start,
                                               _filters(filetypes(("Attune VPT export", ".vpt"))))[0]
@@ -396,6 +400,7 @@ class TimingTab(QWidget):
         for key, text in files.items():
             if key in boxes:
                 boxes[key].set_text(text)
+        self._share_others()
 
     def _state(self) -> Dict[str, Any]:
         return {"mode": self._mode, "a": self.cmp_boxes["a"].text(), "b": self.cmp_boxes["b"].text(),
@@ -420,7 +425,9 @@ class TimingTab(QWidget):
             self.cmp_boxes["a"].set_text(st["a"])
             self.cmp_boxes["b"].set_text(st["b"])
             for k, b in self.s4_boxes.items():
-                b.set_text(st[f"s4_{k}"])
+                if k != "others":                    # (it shows the shared list: _show_others)
+                    b.set_text(st[f"s4_{k}"])
+            self._show_others()
             for k, b in self.as_boxes.items():
                 b.set_text(st[f"as_{k}"])
             for k, b in self.tv_boxes.items():
@@ -473,6 +480,9 @@ class TimingTab(QWidget):
 
     def set_state(self, s: dict) -> None:
         self._apply(choices.from_saved(s, self._state()))
+        others = choices.saved_others(s)
+        if others:                                   # (one without any leaves the shared list as it is)
+            self._set_others(others)
         self._mode_changed()
 
     @staticmethod
@@ -480,9 +490,48 @@ class TimingTab(QWidget):
         return choices.files_in_state(s)
 
     def clear_inputs(self) -> None:
+        self._set_others([])
         self._apply(choices.cleared(self._state()))
         self._mode_changed()
         self.save_settings()
+
+    # ================================================================================================ shared settings
+    def _option_changed(self, key: str) -> None:
+        """A setting every tool shares changed (here, on another page or in Settings): shown here too."""
+        if not alive(self):
+            return
+        if key == "other_files":
+            self._show_others()
+
+    def _show_others(self) -> None:
+        """The Other operators box shows the shared list of other operators' files (opts.other_files)."""
+        text = choices.SEP.join(self.window_.opts.other_files)
+        box = self.s4_boxes["others"]
+        if choices.unique(split_paths(box.text())) == list(self.window_.opts.other_files):
+            return
+        following, self._following = self._following, True
+        try:
+            box.set_text(text)
+        finally:
+            self._following = following
+
+    def _set_others(self, paths: Sequence[str]) -> None:
+        """The shared list of other operators' files changed from this page (every page showing it follows)."""
+        paths = choices.unique([p for p in paths if p.strip()])
+        if paths != list(self.window_.opts.other_files):
+            self.window_.set_option("other_files", paths)
+        self._show_others()
+
+    def _others_edited(self, _text: str = "") -> None:
+        """Files added, dropped, chosen or cleared in the Other operators box go in the shared list at once; typed
+        ones when the typing ends (_share_others), not at each key."""
+        if self._following or self.s4_boxes["others"].edit.hasFocus():
+            return
+        self._share_others()
+
+    def _share_others(self) -> None:
+        if not self._following:
+            self._set_others(split_paths(self.s4_boxes["others"].text()))
 
     # ================================================================================================ the task
     def _task_picked(self) -> None:
@@ -528,7 +577,8 @@ class TimingTab(QWidget):
         self.rule_note.setText(choices.rule_set_text(self.s4_boxes["pdf"].text()))
 
     def show_hsp_key(self) -> None:
-        """Whether the running check's HSP key is added, said before Run (with the way to Settings > Live data)."""
+        """Whether the running check's HSP key is added, said before Run (with the way to Settings > Accounts and
+        keys)."""
         from tpt_qt.widgets import set_warn
         try:
             from rstools.livefeed import account
@@ -614,6 +664,7 @@ class TimingTab(QWidget):
         self.set_mode(choices.S4)
         for k, text in placed.files.items():
             self.s4_boxes[k].set_text(text)
+        self._share_others()                         # (even while the box has the focus: a drop is no typing)
 
     def _place_associations(self, paths: Sequence[str]) -> None:
         placed = choices.place_associations(paths)
@@ -659,6 +710,8 @@ class TimingTab(QWidget):
     def run(self) -> None:
         if self.running:
             return
+        if self._mode == choices.S4:
+            self._share_others()                     # (typed in the box and not yet in the shared list)
         state = self._state()
         mode = state["mode"]
         if mode == choices.S4:
@@ -682,11 +735,12 @@ class TimingTab(QWidget):
         if problem:
             self.say_problem(problem)
             return
-        if not folder_ready(self, TITLE, state["output_dir"].strip().strip('"')):
+        folder = self.window_.opts.save_folder(state["output_dir"].strip().strip('"'))     # (blank: the default one)
+        if not folder_ready(self, TITLE, folder):
             return
         from rstools.fsutil import output_folder
         from rstools.naming import output_stem
-        out_dir, name, fmt = output_folder(state["output_dir"]), output_stem(state["output_name"]), state["fmt"]
+        out_dir, name, fmt = output_folder(folder), output_stem(state["output_name"]), state["fmt"]
         q = self.q
         if mode == choices.S4:
             self.window_.add_recent("s4_xml", xml)
@@ -734,7 +788,7 @@ class TimingTab(QWidget):
                 from rstools.timetable.tovr import run as run_tovr
                 try:
                     res = run_tovr(files["report"], files["vpt"], out_dir, name,
-                                   log=lambda m: q.put(("log", m, "warn" if m.startswith("WARNING") else None)),
+                                   log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
                                    progress=lambda f, m: q.put(("prog", f, m)), tracker=files["tracker"],
                                    merge=merge, other=other)
                     q.put(("tvdone", res.path, res.summary,
@@ -780,7 +834,7 @@ class TimingTab(QWidget):
                 try:
                     res = run_compare(mode, first, second, out_dir, name, fmt,
                                       progress=lambda f, m: q.put(("prog", f, m)),
-                                      log=lambda m: q.put(("log", m, "warn" if m.startswith("WARNING") else None)),
+                                      log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
                                       passenger_only=pax, highlight_pdfs=hl)
                     q.put(("done", res))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
@@ -794,8 +848,7 @@ class TimingTab(QWidget):
     def _begin(self) -> None:
         self.running = True
         self.outputs = []
-        for b in (self.open_out, self.open_dir):
-            b.setEnabled(False)
+        self.open_button.clear_files()
         self.run_bar.run.setEnabled(False)
         self.task_box.setEnabled(False)                 # (no task change while a run goes)
         self.run_bar.stop.setEnabled(True)
@@ -836,7 +889,7 @@ class TimingTab(QWidget):
                              "failed": run_texts.FAILED}[how])
 
     def _settings_actions(self, text: str) -> list:
-        """An Open Settings button for words that name a Settings page ('...in Settings > Live data')."""
+        """An Open Settings button for words that name a Settings page ('...in Settings > Accounts and keys')."""
         page = choices.settings_page(text)
         return [("Open Settings", lambda: self.window_.open_settings(page))] if page else []
 
@@ -851,8 +904,9 @@ class TimingTab(QWidget):
 
     def _finished(self, outputs: List[str], summary: str, note: str = "") -> None:
         self.outputs = outputs
-        for b in (self.open_out, self.open_dir):
-            set_enabled(b, bool(outputs), "Nothing was saved.")
+        if outputs:
+            self.out.name_used()                     # (a typed name is for one run: the hint shows again)
+        self.open_button.set_files(outputs)
         self.window_.open_outputs(outputs)
         title = self._title()
         self.window_.notify_done(title, summary)
@@ -873,14 +927,14 @@ class TimingTab(QWidget):
         notes = [choices.warnings_note(len(res.warnings))]
         long_warn = excel_warning([res.path])
         if long_warn:
-            self.log_line("WARNING: " + long_warn, "warn")
+            self.log_line("Warning: " + long_warn, "warn")
             notes.append(long_warn)
         self._finished([res.path] + list(res.extra), summary, "\n".join(n for n in notes if n))
 
     def _s4_done(self, path: str, lines: List[str], summary: str, nwarn: int, start) -> None:
         self._finish("done")
         for line in lines:
-            self.log_line(line, "warn" if line.startswith("WARNING") else None)
+            self.log_line(line, "warn" if line.startswith("Warning:") else None)
         self.log_line(summary, "ok")
         self.log_line(f"Saved: {path}", "ok")
         self._finished([path], summary, choices.warnings_note(nwarn))
@@ -905,13 +959,15 @@ class TimingTab(QWidget):
         self._finish("done")
         self.log_line(summary, "ok")
         if warning:
-            self.log_line("WARNING: " + warning, "warn")
+            self.log_line("Warning: " + warning, "warn")
         self.log_line("Saved: " + path)
         self._finished([path], summary, warning)
 
     def _stopped(self, saved: Sequence[str] = ()) -> None:
         self._finish("stopped")
         if saved:                                 # (the stop came after the run had saved these)
+            self.out.name_used()
+            self.open_button.set_files(list(saved))
             self.status.setText(run_texts.stopped(saved))
             for path in saved:
                 self.log_line("Saved before the stop: " + path, "warn")
@@ -920,7 +976,7 @@ class TimingTab(QWidget):
 
     def _failed(self, text: str) -> None:
         self._finish("failed")
-        self.log_line("ERROR: " + text, "error")
+        self.log_line("Error: " + text, "error")
         title = choices.failed_title(self._mode)
         self.window_.notify_done(title, (text.splitlines() or ["Failed"])[0], False)
         self.action_bar.result.fail(title, text, actions=self._settings_actions(text))

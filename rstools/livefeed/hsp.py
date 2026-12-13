@@ -2,7 +2,7 @@
 two stations, with their booked (public) and actual times at each call.
 
 Two calls, each a POST of JSON with the planner's own Marketplace key in the x-apikey header (kept protected in
-Settings > Live data, rstools.livefeed.account):
+Settings > Accounts and keys, rstools.livefeed.account):
 - serviceMetrics: every train calling at two stations (CRS codes) with a public departure between two times, on
   weekdays, Saturdays or Sundays between two dates; each with the RIDs of the days it ran.
 - serviceDetails: one RID's calls: location (CRS), gbtt_ptd / gbtt_pta (booked), actual_td / actual_ta and
@@ -117,7 +117,7 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
     import urllib.error
     import urllib.request              # (web code, loaded only when HSP is asked)
     if not key:
-        raise _GiveUp("Add your Rail Data Marketplace key for HSP in Settings > Live data.")
+        raise _GiveUp("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys.")
     data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(BASE + call, data=data, method="POST",
                                  headers={"Content-Type": "application/json", "Accept": "application/json",
@@ -138,8 +138,8 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
             exc.close()
             if code in (401, 403):
                 raise _GiveUp("The Rail Data Marketplace refused the key (error "
-                               f"{code}). Check the HSP key in Settings > Live data, and that you are subscribed to "
-                               "HSP.") from None
+                               f"{code}). Check the HSP key in Settings > Accounts and keys, and that you are "
+                               "subscribed to HSP.") from None
             if code == 504:
                 raise _TooSlow("HSP took too long to answer (error 504). Ask for fewer days or a shorter time, "
                                "or try again later.") from None

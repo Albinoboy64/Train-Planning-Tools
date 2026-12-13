@@ -86,3 +86,7 @@ assert sorted(k for g in CATEGORY_GROUPS for k in g) == sorted(c[0] for c in CAT
 STOCK_TASKS = [task for _group, tasks in STOCK_GROUPS for task in tasks]
 
 OPENABLE = (".xlsx", ".xlsm", ".xls", ".pdf", ".docx", ".csv", ".txt", ".log")
+
+# the berthing tasks' 'Other operators' box (kind 'other'): each shows the one shared list (Options.other_files)
+OTHER_ROW = {mode: i for mode, spec in BERTH_MODES.items() for i, (_label, kind) in enumerate(spec[1])
+             if kind == "other"}

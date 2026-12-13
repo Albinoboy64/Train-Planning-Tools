@@ -344,7 +344,7 @@ def compare_models(old: CWNModel, new: CWNModel, progress=None, loose: bool = Fa
             else:
                 cat, desc = "LOCATION", f"No longer shown at {title} ({info})"
             if not sn:
-                desc += " - location tab removed from updated CWN"
+                desc += " – location tab removed from updated CWN"
             ctx.add(cat, o, "", "block", "present", "removed", desc, kind="remove_block",
                     rows=list(o.rows), anchor=anchor)
 
@@ -396,8 +396,8 @@ def _compare_footer(ctx: _Ctx, so: SheetModel, sn: SheetModel):
             continue
         if was is None and not e["text"]:
             continue
-        desc = (f"{title} berthing - {e['label']}: changed from {_show(was['text'] if was else '')} to "
-                f"{_show(e['text'])}" if was is not None else f"{title} berthing - {e['label']}: added - {e['text']}")
+        desc = (f"{title} berthing – {e['label']}: changed from {_show(was['text'] if was else '')} to "
+                f"{_show(e['text'])}" if was is not None else f"{title} berthing – {e['label']}: added – {e['text']}")
         ctx.out.append(Change(category="BERTHING", sheet=ctx.sheet, sheet_title=ctx.title,
                               block_key="FOOTER|" + e["label"], train=f"{title} berthing: {e['label']}",
                               field="footer", target="footer", target_key=e["label"],
@@ -407,7 +407,7 @@ def _compare_footer(ctx: _Ctx, so: SheetModel, sn: SheetModel):
             ctx.out.append(Change(category="BERTHING", sheet=ctx.sheet, sheet_title=ctx.title,
                                   block_key="FOOTER|" + was["label"], train=f"{title} berthing: {was['label']}",
                                   field="footer", target="footer", target_key=was["label"], old=was["text"],
-                                  new="", description=f"{title} berthing - {was['label']}: no longer shown "
+                                  new="", description=f"{title} berthing – {was['label']}: no longer shown "
                                   f"(was {was['text']})", sort_time=10000))
 
 
@@ -525,11 +525,11 @@ def _compare_units(ctx: _Ctx, o: Block, n: Block, lbl: str):
                             f"{lbl}: {_fl(f)} changed from {_show(ov)} to {_show(nv)}", target_key=tk)
     for u in added:
         ctx.add("STOCK", n, "unit", "unit", "", u.raw.get("unit", ""),
-                f"{lbl}: unit added - {u.raw.get('unit', '').strip('()')}", target_key=_unit_key(n, u),
+                f"{lbl}: unit added – {u.raw.get('unit', '').strip('()')}", target_key=_unit_key(n, u),
                 kind="add_row")
     for v in removed:
         ctx.add("STOCK", n, "unit", "block_end", v.raw.get("unit", ""), "",
-                f"{lbl}: unit removed - {v.raw.get('unit', '').strip('()')}",
+                f"{lbl}: unit removed – {v.raw.get('unit', '').strip('()')}",
                 kind="remove_row", rows=_row_spec(o, v.row))
 
 
@@ -543,13 +543,13 @@ def _compare_notes(ctx: _Ctx, o: Block, n: Block, lbl: str):
         if pool[t] > 0:
             pool[t] -= 1
         else:       # target_key is the note as stored in the block, so the writer finds its row (resolve_row)
-            ctx.add("NOTES", n, "note", "note", "", d, f"{lbl}: note added - {d}", target_key=stored,
+            ctx.add("NOTES", n, "note", "note", "", d, f"{lbl}: note added – {d}", target_key=stored,
                     kind="add_row")
     for r, t, d in o.notes:     # whatever is left in the pool was removed
         t = key(t)
         if pool[t] > 0:
             pool[t] -= 1
-            ctx.add("NOTES", n, "note", "block_end", d, "", f"{lbl}: note removed - {d}",
+            ctx.add("NOTES", n, "note", "block_end", d, "", f"{lbl}: note removed – {d}",
                     kind="remove_row", rows=_row_spec(o, r))
 
 
@@ -606,10 +606,10 @@ def _compare_next_workings(ctx: _Ctx, o: Block, n: Block, lbl: str):
             ctx.add("BERTHING", n, "dest", "nw", match[2], disp,
                     f"{lbl}: next-day working changed from {match[2]} to {disp}", target_key=key)
         else:
-            ctx.add("BERTHING", n, "dest", "nw", "", disp, f"{lbl}: next-day working added - {disp}",
+            ctx.add("BERTHING", n, "dest", "nw", "", disp, f"{lbl}: next-day working added – {disp}",
                     target_key=key, kind="add_row")
     for r, _key, disp in old_only:
-        ctx.add("BERTHING", n, "dest", "block_end", disp, "", f"{lbl}: next-day working removed - {disp}",
+        ctx.add("BERTHING", n, "dest", "block_end", disp, "", f"{lbl}: next-day working removed – {disp}",
                 kind="remove_row", rows=_row_spec(o, r))
 
 

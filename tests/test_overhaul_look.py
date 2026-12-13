@@ -129,12 +129,12 @@ def test_settings_pages_are_cards_in_a_scroll_area_with_save_at_the_foot(window)
     assert win.nav.objectName() == "settingsNav"
     screen = win.screen().availableGeometry()
     assert win.width() <= screen.width() and win.height() <= screen.height()
-    for page in ("General", "Updates", "Live data", "File limits", "Rules"):
+    for page in ("General", "Updates", "Accounts and keys", "File limits", "Rules"):
         win.show_page(page)
         body = win.pages[page]
         assert body.findChildren(QScrollArea), page
         assert body.findChildren(QGroupBox), page
-    live = win.pages["Live data"]
+    live = win.pages["Accounts and keys"]
     saves = [b for b in live.findChildren(QPushButton) if b.text() == "Save"]
     assert len(saves) == 1 and saves[0].property("role") == "primary"
     assert not live.findChild(QScrollArea).isAncestorOf(saves[0])       # (always in view)

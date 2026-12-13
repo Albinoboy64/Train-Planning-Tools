@@ -54,22 +54,28 @@ def test_a_failed_run_is_said_in_the_result_bar(tab, monkeypatch):  # noqa: F811
 
 
 def test_one_open_button_with_a_menu_of_what_the_last_run_made(tab, monkeypatch, tmp_path):  # noqa: F811
-    assert not tab.open_button.isEnabled() and tab.open_button.toolTip()       # (it says why)
-    assert [a.text() for a in tab.open_menu().actions()] == []
+    from tpt_qt.widgets import OpenButton
+
+    def items():
+        return [(words, usable) for words, usable, _do in tab.open_button.entries()]
+    assert isinstance(tab.open_button, OpenButton) and tab.action_bar.open_button is tab.open_button
+    assert not tab.open_button.usable() and tab.open_button.toolTip()       # (it says why)
+    assert items() == [("Open output", False), ("Open report", False), ("Open folder", False)]
+    assert tab.open_button.when_done.text() == "Open outputs when finished"     # (in its menu, not on the bar)
     out, rep = str(tmp_path / "Example.xlsx"), str(tmp_path / "Example report.xlsx")
     told: list = []
     monkeypatch.setattr(tab.window_, "notify_done", lambda *a, **k: told.append(a))
     monkeypatch.setattr(tab.window_, "open_outputs", lambda *a, **k: None)
     tab._run_task = stock_state.task_name("compare")
     tab._compare_done({"cwn": out, "report": rep, "changes": 2, "trains": 1})
-    assert [a.text() for a in tab.open_menu().actions()] == ["Open output", "Open report", "Open folder"]
-    assert tab.open_button.isEnabled() and "Example.xlsx" in tab.open_button.toolTip()
+    assert items() == [("Open output", True), ("Open report", True), ("Open folder", True)]
+    assert tab.open_button.usable()
     assert told[0][0] == "CWN comparison finished"
     assert result_text(tab).startswith("CWN comparison finished")
     tab._result({"folder": str(tmp_path)})                 # (a batch: only its folder)
-    assert [a.text() for a in tab.open_menu().actions()] == ["Open folder"]
-    texts = [b.text() for b in tab.action_bar.findChildren(type(tab.open_button))
-             if not tab.action_bar.result.isAncestorOf(b)]
+    assert items() == [("Open output", False), ("Open report", False), ("Open folder", True)]
+    texts = [b.text() for b in tab.action_bar.findChildren(type(tab.run_bar.run))
+             if not tab.action_bar.result.isAncestorOf(b) and b.isVisibleTo(tab.action_bar)]
     assert not {"Open output", "Open report", "Open folder"} & set(texts)
 
 

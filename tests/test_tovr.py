@@ -230,7 +230,7 @@ def test_the_command_line_makes_the_tovr(tmp_path, capsys):
     cli.main(["tovr", "--report", str(tmp_path / "changes.pdf"), "--vpt", str(tmp_path / "changes.vpt"),
               "--out", str(tmp_path), "--name", "tovr"])
     out = capsys.readouterr().out
-    assert (tmp_path / "tovr.xlsx").is_file() and "rows on the TOVR" in out and "WARNING: 5D40XX" in out
+    assert (tmp_path / "tovr.xlsx").is_file() and "rows on the TOVR" in out and "Warning: 5D40XX" in out
     with pytest.raises(SystemExit) as caught:
         cli.main(["tovr", "--report", str(tmp_path / "changes.vpt")])
     assert caught.value.code == 2 and "--report takes .pdf files" in capsys.readouterr().err

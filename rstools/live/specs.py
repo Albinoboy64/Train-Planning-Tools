@@ -1,5 +1,5 @@
-"""The Live View's tasks and boxes, filters and list settings, and small helpers (no window code; the tab
-is `tpt_qt.live.tab.LiveTab`)."""
+"""Side by side's tasks and boxes, filters and list settings, and small helpers (no window code; the page is
+`tpt_qt.live.tab.LiveTab`: the Live View, `live`, inside the app)."""
 from __future__ import annotations
 
 from typing import Dict, List, Tuple
@@ -9,14 +9,16 @@ from rstools.fsutil import split_paths as _split  # (the files in one box)  # no
 
 from .model import ADDED, CHANGED, DIFF_STATES, ISSUE, PAIRED, REMOVED, SAME
 
-TITLE = f"{APP_NAME} - Live View"
+TITLE = f"{APP_NAME} - Side by side"             # (the results' window of their own)
+NAME = "Side by side"                                 # the page's name wherever the planner reads it
 READY = "Ready. Press F5 to run."                      # as on the other tabs (run_texts.READY)
 EMPTY_HINT = "Choose the files above and press F5."     # the empty panes (C18)
 
 
 def run_label(task: str) -> str:
-    """The run button's text for a task (its wording in the list): Check for a check, the same words as on Stock
-    Tools for the two tasks that add a round, else Compare."""
+    """The run button's text said from a task's words (its wording in the list), for a task no tool page runs
+    (choices.run_text uses the tool page's own words): Check for a check, the same words as on Stock Tools for the
+    two tasks that add a round, else Compare."""
     task = task.strip()
     if task.startswith("Check"):
         return "Check"
@@ -28,6 +30,11 @@ def run_label(task: str) -> str:
 _XL, _PR, _LI = (".xlsx", ".xlsm"), (".pdf", ".docx", ".docm"), (".xlsx", ".xlsm", ".csv")
 _PV = _PR + (".vpt",)                                   # train prints, or Attune VPT exports
 _CWN = (".xlsx", ".xlsm", ".xls", ".xlsb", ".xltx", ".xltm")
+# the other operators' files each tool takes from the list every tool shares (Options.other_files): the berthing
+# chart's round takes any the list holds, as Stock Tools does; the Section 4 check those Timing Tools takes
+# (rstools.timetable.choices.OTHERS_EXTS)
+_BERTH_OTHERS = (".xml", ".vpt", ".cif", ".mca", ".txt", ".pdf", ".docx", ".docm")
+_S4_OTHERS = (".vpt", ".xml", ".pdf", ".docx", ".docm", ".cif", ".mca")
 _TYPE_NAMES = {".xlsx": "Excel", ".xlsm": "Excel", ".xls": "Excel", ".xlsb": "Excel", ".xltx": "Excel",
                ".xltm": "Excel", ".csv": "CSV", ".pdf": "PDF", ".docx": "Word", ".docm": "Word", ".xml": "Attune XML",
                ".vpt": "Attune VPT export"}
@@ -38,7 +45,7 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
     "cwn_round": [("a", "Earlier comparison CWN:", _CWN, False), ("b", "Updated CWN:", _CWN, False)],
     "berth_round": [("a", "Berthing chart:", _XL, False), ("xa", "Original Attune XMLs:", (".xml",), True),
                     ("xb", "Updated Attune XMLs:", (".xml",), True),
-                    ("tb", "Other operators (optional):", (".xml", ".vpt", ".cif", ".mca", ".txt"), True)],
+                    ("tb", "Other operators (optional):", _BERTH_OTHERS, True)],
     "capacity": [("xa", "Original Attune XML:", (".xml",), False),
                  ("ta", "Original TRENT VL29 prints:", (".docx",), True),
                  ("xb", "Updated Attune XML:", (".xml",), False),
@@ -61,7 +68,7 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
     "s4check": [("xa", "Attune XML:", (".xml",), False),
                 ("a", "Section 4 PDFs (optional):", (".pdf",), True),
                 ("xb", "GTR VPT (optional):", (".vpt",), False),
-                ("tb", "Other operators (optional):", (".vpt",) + _PR, True)],
+                ("tb", "Other operators (optional):", _S4_OTHERS, True)],
     "berthing": [("a", "Original berthing chart:", _XL, False), ("b", "Updated berthing chart:", _XL, False)],
     "associations": [("a", "Associations tracker (base):", _XL, False), ("xa", "Attune XML:", (".xml",), False),
                      ("xb", "Attune VPT:", (".vpt",), False)],
@@ -70,14 +77,23 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
               ("xb", "Updated Attune XML (optional):", (".xml",), False),
               ("tb", "Updated TRENT VL29 prints:", (".docx",), True)],
     "daymerge": [("xa", "Attune XML:", (".xml",), False), ("xb", "VPT of the same plan (optional):", (".vpt",), False)],
+    "berth_next": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
+    "running": [],                  # (no files: Timing Tools' stations, times, dates and operators, and the HSP key)
 }
-DROP_EXTS = {("s4check", "tb"): (".vpt",)}   # ...where a dropped PDF belongs in another box (the Section 4 PDFs)
+DROP_EXTS = {("s4check", "tb"): (".vpt",),   # ...where a dropped PDF belongs in another box (the Section 4 PDFs),
+             ("berth_round", "tb"): (".xml", ".vpt", ".cif", ".mca", ".txt")}   # (and no prints dropped there)
+# the box showing the other operators' files every tool shares (Options.other_files): a change there is every
+# page's, and a change on another page shows there
+OTHERS = {"berth_round": "tb", "s4check": "tb"}
+OTHERS_TIP = ("Other operators' files, read with the plan. The same list as on Stock Tools, Timing Tools and the "
+              "track map: a change here shows there.")
 OPTIONAL = {("s4check", "a"), ("s4check", "xb"), ("s4check", "tb"),          # boxes that may be left blank
-            ("units", "xa"), ("units", "xb"), ("berth_round", "tb"),
+            ("units", "xa"), ("units", "xb"), ("berth_round", "tb"), ("berth_next", "xb"),
             ("daymerge", "xa"), ("daymerge", "xb")}     # (day merge: either, but not neither: choices.files_for_run)
 PASSENGER_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "prints")  # "passenger times only"
 CHECK_MODES = ("timetables", "print_tt", "list_tt", "prints")      # where header / timing differences can be switched
-UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "daymerge")     # a check of one set of files: not paired
+UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "daymerge", "berth_next", "running")   # a check of one
+#                                                                     set of files (or one query): nothing paired
 FILTERS = {"Differences only": DIFF_STATES, "All": None,                      # then by result, then by progress, A-Z
            "Added": (ADDED,), "Changed": (CHANGED,), "Issues": (ISSUE,), "Paired (check by eye)": (PAIRED,),
            "Removed / missing": (REMOVED,), "Unchanged": (SAME,),

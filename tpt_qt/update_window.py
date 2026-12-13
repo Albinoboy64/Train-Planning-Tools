@@ -255,7 +255,7 @@ def tidy_at_start(window) -> None:
     from rstools import errorlog
     from rstools.fsutil import downloads_dir, remove_stale_temps
     stamp = os.path.join(os.path.dirname(Options.settings_path()), "installed.txt")
-    folders = [downloads_dir(), getattr(window.opts, "output_dir", "") or ""]
+    folders = [downloads_dir()] + [getattr(window.opts, name, "") or "" for name in ("output_root", "output_dir")]
 
     def work() -> None:
         try:

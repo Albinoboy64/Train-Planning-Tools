@@ -237,14 +237,14 @@ def apply(rules: Remarks, t: TrainView, tips: Callable[[str], Set[str]]) -> Verd
             if d_tips:
                 break
         if not d_tips:
-            notes.append(f"Depot access ({depot} via {via}): '{depot}' is not in the XML - check the route")
+            notes.append(f"Depot access ({depot} via {via}): '{depot}' is not in the XML – check the route")
             continue
         ends_there = bool(t.calls) and (t.calls[-1] in d_tips or t.calls[0] in d_tips)
         if not ends_there:
             notes.append(f"Not going to or from {depot}, so the depot access does not apply")
             continue
         if not v_tips:
-            notes.append(f"Goes to / from {depot}; '{via}' is not in the XML - check it runs via {via}")
+            notes.append(f"Goes to / from {depot}; '{via}' is not in the XML – check it runs via {via}")
             continue
         if any(c in v_tips for c in t.calls):
             return Verdict(EXEMPT, f"Access to {depot} via {via}: the train goes to / from {depot} via {via}")
@@ -254,7 +254,7 @@ def apply(rules: Remarks, t: TrainView, tips: Callable[[str], Set[str]]) -> Verd
             continue
         other = t.other_time(named)
         if other is None:
-            notes.append(f"{named} (named in the remarks) is not in the XML - check the train runs "
+            notes.append(f"{named} (named in the remarks) is not in the XML – check the train runs "
                          f"{'before' if before else 'after'} it")
         elif (t.time_at_section < other) if before else (t.time_at_section > other):
             return Verdict(EXEMPT, f"Runs {'before' if before else 'after'} {named} "
@@ -267,18 +267,18 @@ def apply(rules: Remarks, t: TrainView, tips: Callable[[str], Set[str]]) -> Verd
             return Verdict(EXEMPT, dates_out[1])
         notes.append(dates_out[1])
     if rules.weeks:
-        notes.append(f"Only some weeks ({rules.weeks}) - check the dates the train runs")
+        notes.append(f"Only some weeks ({rules.weeks}) – check the dates the train runs")
     if rules.other_possession:
         notes.append(f"Depends on another possession: '{rules.other_possession}'")
     for kept in rules.routes_kept:
-        notes.append(f"'{kept}' - check this train keeps that route")
+        notes.append(f"'{kept}' – check this train keeps that route")
     every_line: Optional[bool] = None
     if rules.lines_open:
         every_line = False
-        notes.append("Lines left open (" + "; ".join(rules.lines_open) + ") - check the line used")
+        notes.append("Lines left open (" + "; ".join(rules.lines_open) + ") – check the line used")
     if rules.timed_lines:
         every_line = False
-        notes.append("Trains timed over the " + "; ".join(rules.timed_lines) + " - check against the lines blocked")
+        notes.append("Trains timed over the " + "; ".join(rules.timed_lines) + " – check against the lines blocked")
     if rules.info_only and not notes:
         return Verdict(STANDS, "Remarks are about engineering arrangements (isolations, points, stabling), not "
                                "which trains may run")
@@ -337,12 +337,12 @@ def _date_outcome(rules: Remarks, t: TrainView) -> Optional[Tuple[str, str]]:
                             + f": the train runs {a:%d/%m/%Y} to {b:%d/%m/%Y}")
         if hits:
             return CHECK, ("Possession only " + ", ".join(f"{d1:%d/%m} to {d2:%d/%m}" for d1, d2 in hits)
-                           + " - check the dates the train runs")
+                           + " – check the dates the train runs")
     if rules.not_dates:
         days = [_resolve(x, a) for x in rules.not_dates]
         shown = ", ".join(f"{d:%d/%m}" for d in days if d)
         # a date without a year is that day and month in whichever year the train runs
         if a and b and a == b and any(x[:2] == (a.day, a.month) and x[2] in (None, a.year) for x in rules.not_dates):
             return EXEMPT, f"Not on {shown}: the train only runs {a:%d/%m/%Y}"
-        return CHECK, f"Not on {shown} - the clash stands on the other dates"
+        return CHECK, f"Not on {shown} – the clash stands on the other dates"
     return None

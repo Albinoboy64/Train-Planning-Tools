@@ -93,7 +93,7 @@ def write_report(path: str, changes: List[Change], rounds: List[dict], info: dic
     wb.properties.creator = wb.properties.lastModifiedBy = "Train Planning Tools"
     ws = wb.active
     ws.title = "Summary"
-    ws["A1"] = "Carriage Working Notice - Change Report"
+    ws["A1"] = "Carriage Working Notice – Change Report"
     ws["A1"].font = Font(bold=True, size=16, color=_HEAD)
     r = 3
     meta = [
@@ -216,6 +216,6 @@ def write_report(path: str, changes: List[Change], rounds: List[dict], info: dic
 
     if path.lower().endswith((".pdf", ".docx")):
         from rstools.docexport import sections_from_workbook, write_document
-        write_document(path, "Carriage Working Notice - Change Report", sections_from_workbook(wb))
+        write_document(path, "Carriage Working Notice – Change Report", sections_from_workbook(wb))
     else:
         save_workbook(wb, path)          # stores text from the CWNs as text, never as a formula

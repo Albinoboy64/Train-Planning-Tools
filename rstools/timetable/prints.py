@@ -928,8 +928,8 @@ def build_workbook(cmp: PrintComparison):
     blocks: List[Tuple[Optional[PrintTrain], Optional[PrintTrain], str]] = [
         (a, b, f"{a.label()} {a.days}".strip() + ("" if a.label() == b.label() else f" / {b.label()}"))
         for a, b, _how, n in cmp.pairs if n]
-    blocks += [(t, None, f"{t.label()} {t.days} - removed".strip()) for t in cmp.removed]
-    blocks += [(None, t, f"{t.label()} {t.days} - added".strip()) for t in cmp.added]
+    blocks += [(t, None, f"{t.label()} {t.days} – removed".strip()) for t in cmp.removed]
+    blocks += [(None, t, f"{t.label()} {t.days} – added".strip()) for t in cmp.added]
     for a, b, title in blocks:
         fills[len(side)] = "info"
         side.append([title] + [""] * (len(SIDE_COLUMNS) - 1))

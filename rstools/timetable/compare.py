@@ -24,7 +24,7 @@ CONFIDENT, POSSIBLE = 80.0, 50.0
 GTR_OPERATORS = frozenset({"SN", "TL", "GX", "GN"})
 STATUS_CONFIDENT = "Confident match"
 STATUS_UNAMBIGUOUS = "Confident match (unambiguous)"
-STATUS_REVIEW = "Possible match - review"
+STATUS_REVIEW = "Possible match – review"
 STATUS_NONE = "Not matched"
 ISSUE_TIME = "Time mismatch"
 ISSUE_MISSING = "Time/location missing"
@@ -143,7 +143,8 @@ def compare_timetables(gtr: Timetable, nr: Timetable, operators: Optional[Set[st
     if halves_g != halves_n:            # only one side shows half minutes: compare in public (whole) minutes
         rounded = other_name if halves_g else base_name
         gtr, nr = (to_public(gtr), nr) if halves_g else (gtr, to_public(nr))
-        note.append(f"The {rounded} shows half minutes and the other does not, so its times were rounded to whole "
+        shows = "show" if rounded.endswith("prints") else "shows"          # ('the train prints show')
+        note.append(f"The {rounded} {shows} half minutes and the other does not, so its times were rounded to whole "
                     "public minutes (departures down, arrivals up) to compare them.")
     elif halves_g:
         note.append("Both use half minutes, so times were compared to the half minute.")
@@ -163,10 +164,10 @@ def compare_timetables(gtr: Timetable, nr: Timetable, operators: Optional[Set[st
             neither.append(sec)
             continue
         if not n_trains:
-            warnings.append(f"{sec}: not in the {base_name} - not assessed.")
+            warnings.append(f"{sec}: not in the {base_name} – not assessed.")
             continue
         if not g_trains:
-            warnings.append(f"{sec}: not in the {other_name} - every {base_label} train in it is reported missing.")
+            warnings.append(f"{sec}: not in the {other_name} – every {base_label} train in it is reported missing.")
         results.append(_compare_section(sec, g_trains, n_trains, ops, gtr.locations.get(sec, [])))
     if neither:
         warnings.append(f"Not in either file, so not assessed: {', '.join(neither)}.")

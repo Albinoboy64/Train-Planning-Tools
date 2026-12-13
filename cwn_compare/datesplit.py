@@ -361,14 +361,14 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
             _apply(copy, part, col, colour, s.label() if s.name else f"from {s.dates()}")
             c = _title_cell(copy)
             if c is not None:
-                c.value = f"{base} - {s.label()}" + (f" ({s.dates()})" if s.name else "")
+                c.value = f"{base} – {s.label()}" + (f" ({s.dates()})" if s.name else "")
             wb.move_sheet(copy, at + placed - (len(wb.sheetnames) - 1))
             bare += len(part.bare)
             log(f"{title}: {s.label()} tab added ({plural(len(part.diag), 'diagram')} changed, "
                 f"{plural(len(part.drop), 'train')} not run"
                 + (f", {plural(len(part.bare), 'unit')} with no diagram" if part.bare else "") + ")")
         if head is not None:
-            head.value = f"{base} - {main.label()}" + (f" ({main.dates()})" if main.name else "")
+            head.value = f"{base} – {main.label()}" + (f" ({main.dates()})" if main.name else "")
         ws.title = new
     _retitle(renamed, wb)
     if bare:

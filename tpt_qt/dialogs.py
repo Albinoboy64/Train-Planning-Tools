@@ -198,7 +198,7 @@ def about(parent: QWidget) -> QDialog:
     top.addWidget(logo, 0, Qt.AlignmentFlag.AlignTop)
     top.addLayout(name, 1)
     lay.addLayout(top)
-    text = QLabel("Stock Tools, Stats Pack, Timing Tools, Live View and Track map, for GTR Train Planning. "
+    text = QLabel("Stock Tools, Stats Pack, Timing Tools, Side by side and Track map, for GTR Train Planning. "
                   "It runs from its own folder with no installation, and keeps its settings beside it.")
     text.setWordWrap(True)
     text.setMaximumWidth(460)
@@ -377,7 +377,8 @@ class ErrorLogDialog(QDialog):
         QGuiApplication.clipboard().setText(self.shown())
 
     def export(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "Save the error log in", self.output_dir)
+        from rstools.fsutil import output_folder
+        folder = QFileDialog.getExistingDirectory(self, "Save the error log in", output_folder(self.output_dir))
         if not folder:
             return
         try:

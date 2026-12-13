@@ -273,9 +273,9 @@ def test_live_new_modes(tmp_path):
     f = tt.write_rule_docs(d)
     s4 = compute("s4docs", {"a": [f["s4_old"]], "b": [f["s4_new"]]})
     by = {i.label: i for i in s4.items}
-    mid = by["100.1 MID WEEK - Down and Up BLOCKED"]
-    assert mid.state == "changed" and by["100.3 SUN/MON - BLOCKED"].state == "added"
-    assert by["100.2 WEEK END - BLOCKED"].state == "removed"
+    mid = by["100.1 MID WEEK \u2013 Down and Up BLOCKED"]
+    assert mid.state == "changed" and by["100.3 SUN/MON \u2013 BLOCKED"].state == "added"
+    assert by["100.2 WEEK END \u2013 BLOCKED"].state == "removed"
     assert [r.cells[0] for r in mid.rows if r.state == "changed"] == ["Windows"]
     assert any(i.state == "changed" and i.group.endswith("Notes") for i in s4.items)         # an edited route note
     tpr = compute("tprs", {"a": [f["tpr_old"]], "b": [f["tpr_new"]]})
@@ -351,7 +351,7 @@ def test_live_progress_confirmations(tmp_path, monkeypatch):
     try:
         P.load(str(bad))
     except ValueError as exc:
-        assert "not a Live View progress file" in str(exc)
+        assert "not a Side by side progress file" in str(exc)
     else:
         raise AssertionError("an unrelated file was loaded")
     out = str(tmp_path / "e.xlsx")
@@ -624,10 +624,12 @@ def test_live_parity_counts(tmp_path, monkeypatch):
 # every comparison task on the other tabs has a Live View task (IMP-10); the others make or change a file, so
 # there is nothing to compare side by side, or (batch) compare whole folders, which Live View does not do
 _LIVE_TASK = {"compare": "cwn", "cumulative": "cwn_round", "berth_compare": "berthing", "berth_round": "berth_round",
-              "plans": "sp_plans", "packs": "sp_packs", "units": "units", "seats": "capacity", "section4": "s4check"}
+              "berth_next": "berth_next", "running": "running",
+              "plans": "sp_plans", "packs": "sp_packs", "units_compare": "units", "seats_compare": "capacity",
+              "section4": "s4check"}
 _NOT_LIVE = {"batch": "two folders of CWNs: compare a pair in Live View",
              "work_berth": "makes a file", "add_others": "makes a file", "reorder": "makes a file",
-             "berth_make": "makes a file", "berth_blank": "makes a file", "berth_next": "makes a file",
+             "berth_make": "makes a file", "berth_blank": "makes a file",
              "cwn_split": "makes a file", "station": "makes a file",
              "create": "makes a file", "mileage": "makes a file"}
 

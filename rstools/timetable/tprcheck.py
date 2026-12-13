@@ -406,7 +406,7 @@ def check(xml: str, tpr_pdfs: Sequence[str], days: Sequence[int] = range(7),
         if h.tips_a and h.tips_b:
             placed.append(h)
         else:
-            unplaced.append(f"{h.lor} {h.a} - {h.b}")
+            unplaced.append(f"{h.lor} {h.a} – {h.b}")
     from rstools.statspack.summary import _versions_on         # (STP over LTP, as every reader of the plan)
     progress(0.5, "Finding each day's trains...")
     routes_by_day = {d: _versions_on(trains_on(xml, d), d) for d in days}

@@ -136,7 +136,7 @@ def _compare_tables(left: Sequence[Table], right: Sequence[Table], cmp: DocCompa
             y = tb[n] if n < len(tb) else None
             ref = x or y
             assert ref is not None
-            group = " - ".join(s for s in (norm(ref.section), norm(ref.title)) if s) or "Table"
+            group = " – ".join(s for s in (norm(ref.section), norm(ref.title)) if s) or "Table"
             names_a, names_b = (_labels(x) if x else []), (_labels(y) if y else [])
             if x is not None and y is not None:
                 pairs = _align(x, y)

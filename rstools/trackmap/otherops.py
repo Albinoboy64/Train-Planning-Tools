@@ -9,6 +9,23 @@ from typing import Callable, Collection, List, Optional, Sequence, Tuple
 
 from .route import Point, Route, from_plan_train, is_junction
 
+DRAWN = (".xml", ".vpt", ".cif", ".mca", ".txt", ".pdf", ".docx", ".docm")   # the other operators' files the map
+#                                                  draws: Attune XML, VPT, CIF, F3 prints (text, PDF or Word)
+
+
+def drawn_files(shared: Sequence[str], exists: Callable[[str], bool] = os.path.isfile) -> List[str]:
+    """The other operators' files the map draws, out of the list every tool shares (Options.other_files): those of
+    a kind it reads that are there now, in the list's order."""
+    return [p for p in shared if isinstance(p, str) and p.lower().endswith(DRAWN) and exists(p)]
+
+
+def shared_after(shared: Sequence[str], drawn: Sequence[str], now: Sequence[str]) -> List[str]:
+    """The shared list after the map's own files went from `drawn` to `now`: a file the map removed goes from it,
+    one it added goes on the end, and the files it does not draw (another tool's, or one not found now) stay."""
+    gone = set(drawn) - set(now)
+    kept = [p for p in shared if p not in gone]
+    return list(dict.fromkeys(kept + [p for p in now if p not in kept]))
+
 
 def routes_on(paths: Sequence[str], day: int) -> List[Route]:
     """Every train of the other operators' files running on `day` (0 = Monday; the STP over the LTP version, as
@@ -53,7 +70,7 @@ def national_plans(day: int, folder: Optional[str] = None, now: Optional[float] 
     kept = [d for d in (today, today - dt.timedelta(days=1)) if os.path.isfile(schedule.day_path(d, folder))]
     if not kept:
         return None, ("Network Rail's timetable has not been fetched today. Turn on Live trains once to fetch it "
-                      "(it needs a Network Rail open data account in Settings > Live data).")
+                      "(it needs a Network Rail open data account in Settings > Accounts and keys).")
     same = [d for d in kept if d.weekday() == day]
     if not same:
         return None, (f"Network Rail's timetable is kept for {names[kept[0].weekday()]} only. Choose that day "

@@ -1,4 +1,4 @@
-"""Live View checking progress: which trains have been ticked as confirmed, saved and loaded.
+"""Side by side checking progress: which trains have been ticked as confirmed, saved and loaded.
 
 A confirmation is kept against the train's stable key together with a fingerprint of everything shown for it. If
 a refresh changes what is shown (a file was corrected and saved), the tick is taken off and the train is marked
@@ -78,7 +78,7 @@ def save(path: str, mode: str, files: Dict[str, List[str]], confirmed: Dict[str,
 
 def load(path: str) -> dict:
     """A progress file read back and checked: {'mode', 'files', 'state', 'confirmed', 'changed', 'saved'}.
-    Raises ValueError for a file that is not Live View progress."""
+    Raises ValueError for a file that is not Side by side progress."""
     from rstools import limits
     try:
         limits.check_size(path, "PROGRESS_MAX_BYTES", "progress file")
@@ -87,7 +87,7 @@ def load(path: str) -> dict:
     except (OSError, ValueError) as exc:
         raise ValueError(f"The progress file could not be read ({exc}).")
     if not isinstance(data, dict) or data.get("kind") != "live_progress":
-        raise ValueError("This is not a Live View progress file.")
+        raise ValueError("This is not a Side by side progress file.")
     raw_files = data.get("files")
     files = ({str(k): [str(p) for p in v] for k, v in raw_files.items() if isinstance(v, list)}
              if isinstance(raw_files, dict) else {})
@@ -142,7 +142,7 @@ def load_auto(mode: str, files: Dict[str, List[str]]) -> Optional[dict]:
 
 
 def prune(keep: str = "", folder: Optional[str] = None, now: Optional[float] = None) -> int:
-    """Remove the progress files saved automatically (one per comparison ever opened in Live View) that have not
+    """Remove the progress files saved automatically (one per comparison ever opened in Side by side) that have not
     been saved or opened for KEEP_DAYS; never `keep`, the comparison open now. The number removed."""
     folder = folder or autosave_folder()
     cut = (now if now is not None else time.time()) - KEEP_DAYS * 86400

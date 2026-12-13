@@ -54,6 +54,9 @@ class Fields:
     book_hidden_ops: List[str] = field(default_factory=list)
     book_days: List[str] = field(default_factory=list)
     open_when_done: bool = False
+    # the other operators' files, one list for every tool (Options.other_files; None: not given, the boxes' own text
+    # is used as it is)
+    other_files: Optional[List[str]] = None
 
 
 def _clean(path: str) -> str:
@@ -97,7 +100,51 @@ def collect(f: Fields, current: Options) -> Options:
     o.book_hidden_ops = list(f.book_hidden_ops)
     o.book_days = list(f.book_days)
     o.open_when_done = f.open_when_done
+    if f.other_files is not None:
+        share_others(o, f.other_files)
     return o
+
+
+def others_text(paths: Sequence[str]) -> str:
+    """The other operators' files as one box shows them ('; ' between them)."""
+    return "; ".join(paths)
+
+
+def share_others(o: Options, paths: Sequence[str]) -> None:
+    """The one list of other operators' files (Options.other_files) put in every box that shows it: each berthing
+    task's 'Other operators' box and the station book's, so the engines read them as they always have."""
+    from .stock_specs import OTHER_ROW
+    o.other_files = list(dict.fromkeys(_clean(p) for p in paths if _clean(p)))
+    text = others_text(o.other_files)
+    files = {m: list(v) for m, v in o.berth_files.items()} if isinstance(o.berth_files, dict) else {}
+    for mode, at in OTHER_ROW.items():
+        row = files.setdefault(mode, [])
+        row += [""] * (at + 1 - len(row))
+        row[at] = text
+    o.berth_files = files
+    o.book_merge = text
+
+
+def others_in_state(s: dict) -> Optional[List[str]]:
+    """The other operators' files saved settings name for their own task (its 'Other operators' box, or the station
+    book's), or None when the task takes none or names none: loading the settings puts them in the shared list."""
+    from .stock_specs import OTHER_ROW
+    mode = s.get("mode")
+    text = ""
+    if mode in OTHER_ROW:
+        row = (s.get("berth_files") or {}).get(mode) if isinstance(s.get("berth_files"), dict) else None
+        if isinstance(row, list) and len(row) > OTHER_ROW[mode] and isinstance(row[OTHER_ROW[mode]], str):
+            text = row[OTHER_ROW[mode]]
+    elif mode == "station" and isinstance(s.get("book_merge"), str):
+        text = s["book_merge"]
+    found = entries(text)
+    return found or None
+
+
+def run_options(o: Options) -> Options:
+    """The Options a run is made with: its output folder is the page's own, else the one in Settings > General
+    (Options.save_folder; blank is Downloads). The page's own folder (blank or not) is what is saved."""
+    return dataclasses.replace(o, output_dir=o.save_folder(o.output_dir))
 
 
 def saved_for_next_time(o: Options) -> Options:
@@ -303,16 +350,41 @@ def pairs_text(found) -> str:
     return text
 
 
-def batch_question(pairs, left, right, workers: int) -> str:
-    """The question before a batch: which pairs will be compared, what is left out, and how many at a time."""
+def _names(paths: Sequence[str]) -> List[str]:
     import os
+    return [os.path.basename(p) for p in paths]
+
+
+def pairing_lines(pairs, left, right) -> List[str]:
+    """The log's account of a batch's pairing, written as it starts: every pair, then any file left unpaired."""
     from rstools.naming import plural
-    lines = [f"{os.path.basename(a)}  >  {os.path.basename(b)}" for a, b in pairs[:20]]
-    more = f"\n... and {len(pairs) - 20} more" if len(pairs) > 20 else ""
-    skipped = (f"\n\nNot paired (left out): {', '.join(os.path.basename(x) for x in (left + right)[:8])}"
-               + (" ..." if len(left) + len(right) > 8 else "")) if left or right else ""
-    return (f"Compare these {plural(len(pairs), 'pair')}?\n\n" + "\n".join(lines) + more + skipped
-            + f"\n\n{workers} will be compared at a time.")
+    lines = [f"{plural(len(pairs), 'pair').capitalize()} of CWNs found by file name:"]
+    lines += [f"  {a} > {b}" for a, b in zip(_names([p[0] for p in pairs]), _names([p[1] for p in pairs]))]
+    if left:
+        lines.append(f"Original CWNs not paired (left out): {', '.join(_names(left))}")
+    if right:
+        lines.append(f"Updated CWNs not paired (left out): {', '.join(_names(right))}")
+    return lines
+
+
+PAIRS_SHOWN = 4                # pairs named in the result bar (all of them are in the log)
+UNPAIRED_SHOWN = 8
+
+
+def pairing_note(pairs, left, right) -> str:
+    """The pairing said in the result bar after a batch (no question before it): the pairs, then any file left
+    unpaired; the log lists every one."""
+    from rstools.naming import plural
+    shown = [f"{a} > {b}" for a, b in zip(_names([p[0] for p in pairs[:PAIRS_SHOWN]]),
+                                           _names([p[1] for p in pairs[:PAIRS_SHOWN]]))]
+    text = f"Paired by file name: {'; '.join(shown)}"
+    text += f" and {plural(len(pairs) - PAIRS_SHOWN, 'other pair')}." if len(pairs) > PAIRS_SHOWN else "."
+    unpaired = _names(list(left) + list(right))
+    if unpaired:
+        text += (f" Not paired, so not compared: {', '.join(unpaired[:UNPAIRED_SHOWN])}"
+                 + (f" and {plural(len(unpaired) - UNPAIRED_SHOWN, 'other file')}" if len(unpaired) > UNPAIRED_SHOWN
+                    else "") + ".")
+    return text
 
 
 NO_PAIRS = "No CWNs could be paired between the two folders. Pairs need the same or a very similar file name."
@@ -356,6 +428,31 @@ def chosen_days(available: set, ticked: set) -> List[int]:
     return [] if ticked == set(available) else sorted(ticked)
 
 
+def categories_summary(values: Dict[str, Dict[str, bool]], highlight_only: bool = False) -> str:
+    """The folded 'Changes to include' card's line: 'All changes', or how many change types are shown in the CWN,
+    how many in the report when that differs, and how many are shown without their previous values (not counted
+    when the output highlights changes only: it shows no previous values at all)."""
+    from .stock_specs import HAS_OLD
+    keys = list(HAS_OLD)
+    total = len(keys)
+
+    def on(key: str, what: str) -> bool:
+        return bool(values.get(key, {}).get(what, True))
+    shown = sum(on(k, "cwn") for k in keys)
+    reported = sum(on(k, "report") for k in keys)
+    bare = 0 if highlight_only else sum(on(k, "cwn") and HAS_OLD[k] and not on(k, "show_old") for k in keys)
+    if shown == reported == total and not bare:
+        return "All changes"
+    if not shown and not reported:
+        return "No changes: every change type is switched off"
+    parts = [f"{shown} of {total} shown"]
+    if reported != shown:
+        parts.append(f"{reported} in the report")
+    if bare:
+        parts.append(f"{bare} without previous values")
+    return ", ".join(parts)
+
+
 # ------------------------------------------------------------------------------------------------- berthing card
 @dataclass(frozen=True)
 class BerthCard:
@@ -393,7 +490,7 @@ def berth_card(mode: str, operator: str) -> BerthCard:
 def places_text(leave_out: Sequence[str], add: Sequence[str]) -> str:
     """The line under 'Locations on this chart...': what is left out and added."""
     parts = ([f"{len(leave_out)} left out"] if leave_out else []) + ([f"{len(add)} added"] if add else [])
-    return "Locations: " + (", ".join(parts) if parts else "the default")
+    return "Locations: " + (", ".join(parts) if parts else "the usual set")
 
 
 # ------------------------------------------------------------------------------------------------- station book
@@ -479,6 +576,11 @@ def fields_from(o: Options) -> Fields:
         berth_files[mode] = [saved[i] if isinstance(saved, list) and i < len(saved) and isinstance(saved[i], str)
                              else "" for i in range(len(spec[1]))]
     book = {k: getattr(o, f"book_{k}", "") or "" for k in BOOK_KEYS}
+    others = [p for p in (o.other_files or []) if isinstance(p, str)]
+    from .stock_specs import OTHER_ROW
+    for mode, at in OTHER_ROW.items():
+        berth_files[mode][at] = others_text(others)
+    book["merge"] = others_text(others)
     if is_services_default(book["services"]):
         book["services"] = ""
     cats = {k: {w: (o.cat(k, w) if w != "show_old" or HAS_OLD[k] else True) for w in ("cwn", "show_old", "report")}
@@ -502,7 +604,7 @@ def fields_from(o: Options) -> Fields:
                   book_group=o.book_group if o.book_group in dict(BOOK_GROUPS) else BOOK_GROUPS[0][0],
                   book_hidden_ops=[x for x in (o.book_hidden_ops or []) if isinstance(x, str)],
                   book_days=[x for x in (o.book_days or []) if isinstance(x, str)],
-                  open_when_done=o.open_when_done)
+                  open_when_done=o.open_when_done, other_files=others)
 
 
 def state_of(o: Options) -> dict:
@@ -520,6 +622,9 @@ def options_from_state(s: dict, current: Options) -> Options:
         if k in STOCK_KEYS and k != "categories" and isinstance(v, type(getattr(defaults, k))):
             setattr(o, k, v)
     o.clean(s.get("categories"))       # checked as settings.json is: a state can be damaged or edited by hand
+    named = others_in_state(s)
+    if named is not None:              # (the other operators' files it was saved with join the shared list)
+        o.other_files = named
     return o
 
 

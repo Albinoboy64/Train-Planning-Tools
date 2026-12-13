@@ -6,8 +6,8 @@ its headcode or operator code ('ZZ' for every freight company).
 Network Rail's file (TSCyyyymmdd.xml.gz, weekly) lists each code once a year it was used (<TSCDataItem> with
 TrainServiceCode, Year, TSCDescription, Sector, SubSector, SectorCode and TOCCode); the latest year's entry is the
 one kept. The app ships a copy (service_codes.json.gz, made with `python -m rstools.livefeed.servicecodes FILE`); a
-newer one put in place by Help > Data updates (rstools.dataupdates, kept in the settings folder), or a file chosen in
-Settings > Live data, is used in its place. The licence lets the list be shared."""
+newer one put in place by Help > Data updates (rstools.dataupdates, kept in the settings folder), or a file chosen
+there, is used in its place. The licence lets the list be shared."""
 from __future__ import annotations
 
 import gzip
@@ -118,7 +118,7 @@ _chosen: Optional[str] = None          # the file chosen in Settings, read once 
 
 
 def codes(chosen: Optional[str] = None) -> Dict[str, Service]:
-    """The list in use: the file chosen in Settings > Live data when it can be read, else the copy Data updates
+    """The list in use: the file chosen in Help > Data updates when it can be read, else the copy Data updates
     keeps, else the built-in one (each read once)."""
     global _chosen
     if chosen is None:

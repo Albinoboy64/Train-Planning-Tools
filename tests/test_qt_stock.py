@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
 from cwn_compare import stock_jobs, stock_state  # noqa: E402
 from cwn_compare.options import Options  # noqa: E402
-from cwn_compare.stock_specs import BERTH_MODES, STOCK_TASKS  # noqa: E402
+from cwn_compare.stock_specs import BERTH_MODES, OTHER_ROW, STOCK_TASKS  # noqa: E402
 from tpt_qt import app as qt_app, shell  # noqa: E402
 
 
@@ -72,7 +72,7 @@ def test_the_layout_box_goes_for_a_tlgn_chart(tab):
     tab.set_mode("berth_make")
     tab.operator.buttons["TLGN"].click()
     assert not tab.berth_boxes["berth_make"][2].isVisibleTo(tab)
-    assert tab.places_lbl.text() == "Locations: the default"
+    assert tab.places_lbl.text() == "Locations: the usual set"
     tab.operator.buttons["SNGX"].click()
     assert tab.berth_boxes["berth_make"][2].isVisibleTo(tab)
 
@@ -191,7 +191,8 @@ def _tasks(f: dict, d: str):
     for mode, files, choices in berth:
         fill = {"berth": files, "next": choices.get("berth_next", "attune"),
                 "split": choices.get("berth_split", False)}
-        out.append((mode, fill, dict(berth_files={**empty, mode: list(files)}, **choices)))
+        shared = [files[OTHER_ROW[mode]]] if mode in OTHER_ROW and files[OTHER_ROW[mode]] else []
+        out.append((mode, fill, dict(berth_files={**empty, mode: list(files)}, other_files=shared, **choices)))
     assert {m for m, _f, _o in out} == {m for m, _label in STOCK_TASKS}          # (every task of the tab)
     return out
 

@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Collection, Dict, List, Optional, Sequence, Tuple, cast
 
 from rstools.days import DAYS, DAY_NAMES
+from .labels import DASH
 from .model import round_half_up
 from rstools.naming import agree, plural
 from .units_fuel import (FUEL_LIMIT, WEEK, RUNNING_DAY_MIN, _when, _runs, fuel_state,  # noqa: F401
@@ -247,7 +248,7 @@ def depot_reports(per_day: Dict[int, List[DayDiagram]], depots: Depots, names: D
                ["Day", "Diagram", "Fleet", "Type", "Starts at", "Departs", "Start depot", "Ends at", "Arrives",
                 "End depot"], rows, ["body"] * len(rows),
                "Return: starts and ends at the same depot. Swap: starts at one depot and ends at another."),
-        Report("Depot Moves by Day", "Depot returns and swaps - summary", ["Day", *MOVE_TYPES, "Diagrams"],
+        Report("Depot Moves by Day", f"Depot returns and swaps{DASH}summary", ["Day", *MOVE_TYPES, "Diagrams"],
                summary, ["body"] * (len(summary) - 1) + ["total"]),
         Report("Depot Moves by Depot", "Returns and swaps by depot", ["From depot", "To depot", "Type", "Diagrams"],
                pair_rows, ["body"] * len(pair_rows)),
@@ -276,7 +277,7 @@ def captive_reports(units: List[UnitWeek], per_day: Dict[int, List[DayDiagram]],
         rows.append([u.diagrams[0].label, u.diagrams[0].fleet, len(u.diagrams), "Yes" if full else "Part week",
                      _chain(u), " / ".join(names.get(x.end_loc, x.end_loc) for x in u.diagrams)])
     rows.sort(key=lambda r: (r[3] != "Yes", r[1], r[0]))
-    return [Report("Captive Units", "Captive units - never start or end at a depot all week",
+    return [Report("Captive Units", f"Captive units{DASH}never start or end at a depot all week",
                    ["Unit (first diagram)", "Fleet", "Days", "Whole week", "Diagrams worked", "Stables at"],
                    rows, ["body"] * len(rows),
                    "Units followed with the next-day workings that do not start or end any diagram at a depot. "
@@ -309,7 +310,7 @@ def fuel_reports(units: List[UnitWeek], diesel: Collection[str], days: Sequence[
     bad = sum(1 for r in rows if r[9] != "OK")
     title = "Diesel units fuelled at least every 48 hours"
     if rows:
-        title += f" - {bad} of {plural(len(rows), 'unit')} {agree(bad, 'needs', 'need')} checking"
+        title += f"{DASH}{bad} of {plural(len(rows), 'unit')} {agree(bad, 'needs', 'need')} checking"
     return [Report("Fuel Check (171s)", title,
                    ["Unit (first diagram)", "Fleet", "Days", "Followed for", "Fuels", "Longest gap (h:mm)",
                     "Days running in the gap", "Gap from", "Gap to", "Result"]

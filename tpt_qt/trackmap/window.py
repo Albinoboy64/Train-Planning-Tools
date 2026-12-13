@@ -55,7 +55,7 @@ LOAD_NAMES = {"xml": "the plan", "place": "the track diagram", "others": "other 
               "network": "the network"}
 LAYER_OFF = (("delays", "Take the delays off"), ("punctuality", "Take the punctuality off"),
              ("works", "Take the engineering works off"), ("floods", "Take the flood warnings off"),
-             ("weather", "Take the weather warnings off"))      # (Maps > Data on the network, while shown)
+             ("weather", "Take the weather warnings off"))      # (Show > Data on the network, while shown)
 NET_STEPS = {"railway": ("Making the network and its trains", 3.0),      # the network's pieces as they load: the
              "background": ("Drawing the background map", 2.0),         # words, and about how long each takes
              "booked": ("Putting the trains on their booked tracks", 4.0),   # (shares of the bar)
@@ -184,7 +184,10 @@ class MapPage(QWidget):
         self._vpt = opts.trackmap_vpt if isinstance(opts.trackmap_vpt, str) and os.path.isfile(opts.trackmap_vpt) \
             else ""
         self._vpt_by_hand = bool(opts.trackmap_vpt_by_hand)
-        self._others = [p for p in opts.trackmap_others if os.path.isfile(p)]
+        self._others = map_others(opts.other_files)     # (the other operators' files every tool shares)
+        changed = getattr(window, "option_changed", None)
+        if changed is not None:                         # (changed on another page: drawn here too)
+            changed.connect(self._option_changed)
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"places": self._places_in, "view": self._view_in,
                                                       "train": self._train_in, "compare": self._compare_in,
@@ -246,6 +249,7 @@ class MapPage(QWidget):
     def showEvent(self, event) -> None:    # noqa: N802
         super().showEvent(event)
         self._rest_timer.stop()
+        self.sync_others()                               # (changed on another tool's page meanwhile)
         if self._rested:
             self._rested = False
             if self.network is not None:
@@ -378,12 +382,20 @@ class MapPage(QWidget):
         self.maps_button = QPushButton()       # (windows11 draws a tool button's arrow over its text)
         self.maps_button.setText("Maps")
         self.maps_button.setAccessibleName("Maps")
-        self.maps_button.setToolTip("Add and look after the track maps, make reports, and show data on the "
-                                    "network.")
+        self.maps_button.setToolTip("Add the track maps and keep them up to date: the Sectional Appendix, names, "
+                                    "trimming and reading them again.")
         self.maps_menu = QMenu(self.maps_button)
         self.maps_menu.setToolTipsVisible(True)
         self.maps_menu.aboutToShow.connect(self._fill_maps_menu)
         self.maps_button.setMenu(self.maps_menu)
+        self.reports_button = QPushButton("Reports")
+        self.reports_button.setAccessibleName("Reports")
+        self.reports_button.setToolTip("Reports and checks made from the map: coverage, late running, seats on a "
+                                       "stretch, the Timetable Planning Rules and the map's speed.")
+        self.reports_menu = QMenu(self.reports_button)
+        self.reports_menu.setToolTipsVisible(True)
+        self.reports_menu.aboutToShow.connect(self._fill_reports_menu)
+        self.reports_button.setMenu(self.reports_menu)
         if self.in_window:
             self.new_window = QPushButton("Move to the main window")
             self.new_window.setToolTip("Show this map in the main window, at the same place, page, time and zoom, "
@@ -439,7 +451,7 @@ class MapPage(QWidget):
         self.live_button.setCheckable(True)
         self.live_button.setAccessibleName("Live trains")
         self.live_button.setToolTip("Real trains now on the network and the track diagrams, from Network Rail's feeds "
-                                    "with your Network Rail open data account (Settings > Live data).")
+                                    "with your Network Rail open data account (Settings > Accounts and keys).")
         self.live_button.toggled.connect(self.show_live)
         bar_row.addWidget(self.live_button)
         self.feed: Any = None                           # the live feed (tpt_qt.trackmap.live; made when first used)
@@ -496,7 +508,7 @@ class MapPage(QWidget):
         self.loading = LoadingBar(self)                  # what is still being got ready, and how far it has got
         self._loads: Dict[str, Tuple[str, Optional[float]]] = {}    # each piece loading: (its words, share done)
         self._delays: Any = None                         # Network Rail's delay files read (mapdata.delays.Delays)
-        self._delay_hours: str = "day"                   # ... the hours and operators shown (Maps > Delays shown)
+        self._delay_hours: str = "day"                   # ... the hours and operators shown (Delays shown)
         self._delay_ops: Optional[tuple] = None
         self._delays_asked = 0
         self._placer: Any = None                         # (network, mapdata.stretches.Placer): ways found once
@@ -594,6 +606,10 @@ class MapPage(QWidget):
                 tick.toggled.connect(lambda _on, k=key: self._shown_changed(k))
                 self.show_menu.addAction(tick)
                 self.show_ticks[key] = tick
+        self.show_menu.addSeparator()                     # the data layers read from other data (filled as opened)
+        self.data_menu = self.show_menu.addMenu("Data on the network")
+        self.data_menu.aboutToShow.connect(self._fill_data_menu)
+        self._fill_data_menu()                            # (filled now too: a menu with no items shows no arrow)
         self.show_button.setMenu(self.show_menu)
         from tpt_qt.trackmap.opkey import OperatorKey
         self.key = OperatorKey()
@@ -704,6 +720,8 @@ class MapPage(QWidget):
         more.addStretch(1)                               # (in Live, where following is put away, the buttons keep
         #  their size at the right)
         more.addWidget(self.show_button)
+        more.addWidget(self.reports_button)              # (with Export and Print: what the map makes; the bar at the
+        #  top has no room for it in a 1,280 px window)
         self.export_button = QPushButton("Export...")
         self.export_button.setToolTip("Save the map as shown as a PNG picture or a PDF page.")
         self.export_button.clicked.connect(self.export)
@@ -788,6 +806,11 @@ class MapPage(QWidget):
             text = f"{text.rstrip()} {first}" if text.rstrip().endswith((".", ":")) else f"{text}: {first}"
         self.status.setText(one_paragraph(text), warn=True)
 
+    def save_folder(self) -> str:
+        """Where the map saves its reports, pictures and checks: the output folder in Settings > General ('' for
+        Downloads, as rstools.fsutil.output_folder reads it)."""
+        return self.window_.opts.save_folder("")
+
     def say_saved(self, path: str, words: str = "") -> None:
         """A file the map saved: said on the status line, with Open and Open folder beside it (widgets.open_actions,
         as Recent outputs opens them), until the line says something else."""
@@ -812,7 +835,7 @@ class MapPage(QWidget):
 
     def _status_said(self, text: str) -> None:
         """The status line changed: its next-step buttons go (unless say_saved set them), and a Settings page its
-        words name ('Settings > Live data') gets Open Settings... beside it."""
+        words name ('Settings > Accounts and keys') gets Open Settings... beside it."""
         if not hasattr(self, "status_settings"):
             return
         if not self._keep_actions:
@@ -2189,7 +2212,7 @@ class MapPage(QWidget):
             from rstools import errorlog            # again; Network Rail's own words go to the error log)
             errorlog.write(f"Live trains: {text}")
             self._live_refused = ("Live trains is off: Network Rail refused the sign-in. Check the email and "
-                                  "password of the Network Rail open data account in Settings > Live data.")
+                                  "password of the Network Rail open data account in Settings > Accounts and keys.")
             self.status.setText(self._live_refused, warn=True)
             self.live_button.setChecked(False)
             return
@@ -2620,7 +2643,7 @@ class MapPage(QWidget):
             menu.addAction(f"Stop showing diagram {net.unit_shown}'s day").triggered.connect(
                 lambda _c=False: self.show_unit_day(""))
         if net.marks:
-            menu.addAction("Take off the Live View marks").triggered.connect(lambda _c=False: self.show_marks([]))
+            menu.addAction("Take off the Side by side marks").triggered.connect(lambda _c=False: self.show_marks([]))
         if self.feed is not None and self.feed.on:
             ppm = menu.addAction("Punctuality today")
             ppm.setEnabled(self.feed.ppm is not None)
@@ -2791,7 +2814,7 @@ class MapPage(QWidget):
         win = getattr(self, "_stretch_win", None)
         if win is None or not alive(win):
             win = self._stretch_win = StretchSeats(self, self._stretch_saved,
-                                                   lambda: self.window_.opts.output_dir or "")
+                                                   self.save_folder)
         net = self.network.net
         win.show_stretch(net.routes, a, b, net.names, self.day.currentIndex())
         return win
@@ -2800,7 +2823,7 @@ class MapPage(QWidget):
         """The late running report from the real times kept (rstools.livefeed.report), read and saved as Excel in
         the output folder in a helper thread (the kept days are read one at a time), then opened."""
         names = dict(self.network.net.names) if self.network is not None else {}
-        out = self.window_.opts.output_dir or ""
+        out = self.save_folder()
         self.status.setText("Making the late running report...")
 
         def work() -> None:
@@ -3152,11 +3175,11 @@ class MapPage(QWidget):
         net.marks, lost = live_marks(items, net.net) if items else ([], 0)
         net._draw()
         if not items:
-            self.status.setText("The Live View marks are off.")
+            self.status.setText("The Side by side marks are off.")
             return
         shown = sum(m.count for m in net.marks)
-        text = (f"Live View: {plural(shown, 'difference')} at {plural(len(net.marks), 'place')} on the network."
-                if net.marks else "Live View: none of the differences is at a place on this network.")
+        text = (f"Side by side: {plural(shown, 'difference')} at {plural(len(net.marks), 'place')} on the network."
+                if net.marks else "Side by side: none of the differences is at a place on this network.")
         if lost:
             text += f" {plural(lost, 'difference')} could not be placed."
         self.status.setText(text + " Hover a mark for what is there.")
@@ -3878,6 +3901,7 @@ class MapPage(QWidget):
         self.others_button.setText(f"Other operators' files ({n})" if n else "Other operators' files")
 
     def _fill_others_menu(self) -> None:
+        self.sync_others()
         self.others_menu.clear()
         self.others_menu.addAction("Add files...").triggered.connect(self._add_others)
         if self._others:
@@ -3898,9 +3922,9 @@ class MapPage(QWidget):
         paths, _f = QFileDialog.getOpenFileNames(self, "Choose other operators' files", "",
                                                  "Attune XML, VPT, CIF or F3 print (*.xml *.vpt *.cif *.mca *.txt "
                                                  "*.pdf *.docx *.docm);;All files (*.*)")
-        known = (".xml", ".vpt", ".cif", ".mca", ".txt", ".pdf", ".docx", ".docm")
-        wrong = [os.path.basename(p) for p in paths if not p.lower().endswith(known)]
-        paths = [p for p in paths if p.lower().endswith(known)]
+        from rstools.trackmap.otherops import DRAWN
+        wrong = [os.path.basename(p) for p in paths if not p.lower().endswith(DRAWN)]
+        paths = [p for p in paths if p.lower().endswith(DRAWN)]
         if paths:
             self._set_others(list(dict.fromkeys(self._others + [os.path.normpath(p) for p in paths])))
         if wrong:                                        # (after the reading starts: not hidden by its words)
@@ -3908,10 +3932,32 @@ class MapPage(QWidget):
                       + ", ".join(wrong))
 
     def _set_others(self, paths: List[str]) -> None:
-        self._others = paths
-        self.window_.opts.trackmap_others = list(paths)
+        """The map's other operators' files made `paths`, in the list every tool shares (opts.other_files): a file
+        the map does not draw (a station book's own, or one not found now) stays in it for the other tools."""
+        from rstools.trackmap.otherops import shared_after
+        opts = self.window_.opts
+        shared = shared_after(opts.other_files, self._others, paths)
+        self._others = list(paths)                       # (first: the change sent to every page is already here)
+        setter = getattr(self.window_, "set_option", None)
+        if callable(setter):                             # (saved, and every page showing the list follows it)
+            setter("other_files", shared)
+        else:
+            opts.other_files = shared
         self._others_note()
         self._read_others()
+
+    def _option_changed(self, key: str) -> None:
+        from tpt_qt.widgets import alive
+        if key == "other_files" and alive(self):
+            self.sync_others()
+
+    def sync_others(self) -> None:
+        """The shared other operators' files changed on another tool's page (or another map): drawn again here."""
+        now = map_others(self.window_.opts.other_files)
+        if now != self._others:
+            self._others = now
+            self._others_note()
+            self._read_others()
 
     def _national_others(self) -> None:
         """Live has fetched today's timetable: other operators read from it, when that is chosen and no files are."""
@@ -3982,23 +4028,20 @@ class MapPage(QWidget):
 
     # ================================================================================================ the kept maps
     def _fill_maps_menu(self) -> None:
+        self.maps_menu_in(self.maps_menu)
+
+    def maps_menu_in(self, m: QMenu) -> QMenu:
+        """Maps: only the maps' upkeep (adding them, the Sectional Appendix, their names and tracks picked by hand,
+        trimming and reading them again). Filled into `m`, not shown, so the tests can use it."""
         from rstools.trackmap.trim import trimmed_maps
-        m = self.maps_menu
         m.clear()
-        add = m.addAction("Add PDFs...")
-        add.triggered.connect(self._add_pdfs)
-        add.setEnabled(not _UPKEEP["busy"])       # (not while the kept maps are read again or trimmed)
-        m.addAction("Coverage report").triggered.connect(self._coverage)
-        tpr = m.addAction("Check the trains against the Timetable Planning Rules...")
-        tpr.setToolTip("Mark on the network where trains break the Timetable Planning Rules' headways or run faster "
-                       "than BPLAN's running times.")
-        tpr.triggered.connect(self._ask_tpr)
-        self._data_menu(m.addMenu("Data on the network"))
-        late = m.addAction("Late running report")
-        late.setToolTip("An Excel report of each place's late running, from the real times kept with Live trains "
-                        "on.")
-        late.triggered.connect(lambda _c=False: self.late_running())
+        m.setToolTipsVisible(True)
         busy = _UPKEEP["busy"]                    # one upkeep job at a time, from any map
+        add = m.addAction("Add PDFs...")
+        add.setToolTip("Add track diagram PDFs to the kept maps, or Timetable Planning Rules PDFs for their "
+                       "lengths (each read once).")
+        add.triggered.connect(self._add_pdfs)
+        add.setEnabled(not busy)                  # (not while the kept maps are read again or trimmed)
         appendix = m.addAction("Add Sectional Appendix PDFs...")
         appendix.setToolTip("Read line speeds and signalling for the network view's place details.")
         appendix.triggered.connect(self._add_appendix)
@@ -4007,6 +4050,11 @@ class MapPage(QWidget):
         forget = m.addAction("Forget the Sectional Appendix...")
         forget.triggered.connect(self._forget_appendix)
         forget.setEnabled(not busy and os.path.isfile(appendix_path()))
+        m.addSeparator()
+        names = m.addAction("Track map names...")
+        names.setToolTip("What the maps call the XML's sidings, and the tracks picked by hand (Settings > Track map "
+                         "names).")
+        names.triggered.connect(self._open_map_names)
         regen = m.addAction("Read maps again...")
         regen.triggered.connect(self._ask_regenerate)
         regen.setEnabled(not busy)
@@ -4015,10 +4063,59 @@ class MapPage(QWidget):
         trim.addAction("Trim to the pages this XML's trains use...").triggered.connect(self._ask_trim)
         if trimmed_maps():
             trim.addAction("Include all pages again...").triggered.connect(self._untrim)
+        return m
+
+    def _open_map_names(self) -> None:
+        from tpt_qt.widgets import open_settings_at
+        open_settings_at(self, "Track map names")
+
+    def _fill_reports_menu(self) -> None:
+        self.reports_menu_in(self.reports_menu)
+
+    def reports_menu_in(self, m: QMenu) -> QMenu:
+        """Reports: what the map makes or checks, each saved in the output folder or marked on the network. Filled
+        into `m`, not shown, so the tests can use it."""
+        m.clear()
+        m.setToolTipsVisible(True)
+        cover = m.addAction("Track map coverage report")
+        cover.setToolTip("An Excel list of every place the XML's units stand at, with the kept map page that shows "
+                         "it and the platforms or roads it leaves out.")
+        cover.triggered.connect(lambda _c=False: self._coverage())
+        late = m.addAction("Late running report")
+        late.setToolTip("An Excel report of each place's late running, from the real times kept with Live trains "
+                        "on.")
+        late.triggered.connect(lambda _c=False: self.late_running())
+        seats = m.addAction("Seats on a stretch...")
+        seats.setToolTip("The trains, seats and standing room each hour between two places picked on the network.")
+        seats.triggered.connect(lambda _c=False: self.seats_on_a_stretch())
+        m.addSeparator()
+        tpr = m.addAction("Check the trains against the Timetable Planning Rules...")
+        tpr.setToolTip("Mark on the network where trains break the Timetable Planning Rules' headways or run faster "
+                       "than BPLAN's running times.")
+        tpr.triggered.connect(lambda _c=False: self._ask_tpr())
+        speed = m.addAction("Check map speed")
+        speed.setToolTip("The map plays, moves and zooms by itself for a few seconds, and a report of how it kept up "
+                         "on this PC is saved and opened.")
+        speed.triggered.connect(lambda _c=False: self.speed_check())
+        return m
+
+    def seats_on_a_stretch(self) -> None:
+        """Reports > Seats on a stretch: the network shown, and the two places to pick said on the status line (the
+        seats window opens from the second place's right-click menu)."""
+        if not os.path.isfile(self.xml.text().strip()):
+            self.tell("Choose the Attune XML first: the seats of its trains are counted.")
+            return
+        self.show_network(True)
+        self.status.setText("Seats on a stretch: right-click the first place on the network and choose Seats from "
+                            "here to..., then right-click the second place.")
 
     # ------------------------------------------------------------------------------------------- other data
+    def _fill_data_menu(self) -> None:
+        self.data_menu.clear()
+        self._data_menu(self.data_menu)
+
     def _data_menu(self, m: QMenu) -> QMenu:
-        """Maps > Data on the network: the layers read from other data (delays, engineering works, flood and
+        """Show > Data on the network: the layers read from other data (delays, engineering works, flood and
         weather warnings, punctuality), station details, station usage and operators' service status. Made, not
         shown, so the tests can use it."""
         m.setToolTipsVisible(True)
@@ -4034,7 +4131,7 @@ class MapPage(QWidget):
         m.addSeparator()
         works = m.addAction("Show engineering works and disruption")
         works.setToolTip("National Rail's engineering works and disruption for the next week, fetched with your "
-                         "Rail Data Marketplace key (Settings > Live data).")
+                         "Rail Data Marketplace key (Settings > Accounts and keys).")
         works.triggered.connect(lambda _c=False: self._ask_works(False))
         saved = m.addAction("Show engineering works from a saved file...")
         saved.setToolTip("National Rail's engineering works and disruption from an incidents XML saved from the Rail "
@@ -4050,7 +4147,7 @@ class MapPage(QWidget):
         m.addSeparator()
         status = m.addAction("Operators' service status...")
         status.setToolTip("Each operator's service status from National Rail, fetched with your Rail Data "
-                          "Marketplace key (Settings > Live data).")
+                          "Marketplace key (Settings > Accounts and keys).")
         status.triggered.connect(lambda _c=False: self.service_status())
         kb = m.addAction("Fetch station details from National Rail")
         kb.setToolTip("Staffing and step-free access for each station's card and Details, kept on this PC.")
@@ -4241,7 +4338,7 @@ class MapPage(QWidget):
 
     def show_delays(self, paths: Sequence[str]) -> None:
         """Network Rail's delay attribution files read in a helper thread (only totals are kept), then drawn on
-        the network: every operator, all day, until another choice is made (Maps > Delays shown)."""
+        the network: every operator, all day, until another choice is made (Delays shown)."""
         if self.delays_job.running:
             self.status.setText("The delay file is still being read: wait for it, or press Stop, then try again.")
             return
@@ -4293,7 +4390,7 @@ class MapPage(QWidget):
         self._draw_delays()
 
     def _delays_menu(self, menu: QMenu) -> None:
-        """Maps > Delays shown: the hours and operators counted, and taking them off."""
+        """Show > Data on the network > Delays shown: the hours and operators counted, and taking them off."""
         from rstools.mapdata.delays import HOUR_NAMES
         found = self._delays
         if found is None:
@@ -4372,7 +4469,8 @@ class MapPage(QWidget):
         net._draw()
         which = HOUR_NAMES[self._delay_hours].lower() if self._delay_hours != "day" else "all day"
         ops = f", operator {', '.join(self._delay_ops)}" if self._delay_ops else ""
-        self.status.setText(summary(found, got, lost) + f" Shown: {which}{ops} (Maps > Delays shown).")
+        self.status.setText(summary(found, got, lost) + f" Shown: {which}{ops} (Show > Data on the network > "
+                            "Delays shown).")
 
     # ------------------------------------------------------------------------------------------- layers
     def _fetch_layer(self, name: str, fetch: Callable[[Callable[[], bool]], Any], then: Callable[[Any], None],
@@ -4453,9 +4551,9 @@ class MapPage(QWidget):
             self.show_works()
             return
         if not from_file:                                # (said, not asked: the file is chosen from its own item)
-            self.tell("To fetch the engineering works, add the incidents address and key in Settings > Live data. "
-                      "An incidents XML saved from the Rail Data Marketplace can be shown instead: Show engineering "
-                      "works from a saved file...")
+            self.tell("To fetch the engineering works, add the incidents address and key in Settings > Accounts and "
+                      "keys. An incidents XML saved from the Rail Data Marketplace can be shown instead: Show > Data "
+                      "on the network > Show engineering works from a saved file...")
             return
         path, _f = QFileDialog.getOpenFileName(self, "Choose National Rail's incidents XML", "",
                                                "XML (*.xml);;All files (*.*)")
@@ -4654,7 +4752,7 @@ class MapPage(QWidget):
             self.tell("Choose the Attune XML first: the places its units stand at are checked.")
             return
         self.status.setText("Checking every place units stand at against the track maps...")
-        day_name, folder = self._day_name(), self.window_.opts.output_dir or ""
+        day_name, folder = self._day_name(), self.save_folder()
 
         def work() -> None:
             from rstools.trackmap.engine import ALL_MAPS, coverage, save_coverage
@@ -5025,7 +5123,7 @@ class MapPage(QWidget):
         if self.view is None and not self.network_shown():
             self.tell("Show a place or the network first, then export it.")
             return None
-        folder = output_folder(self.window_.opts.output_dir)
+        folder = output_folder(self.save_folder())
         start = os.path.join(folder, unique_stem(folder, self.default_stem(), (".png",)) + ".png")
         path, _chosen = QFileDialog.getSaveFileName(self, "Export the map", start, "PNG picture (*.png);;PDF (*.pdf)")
         if not path:
@@ -5150,7 +5248,7 @@ class MapPage(QWidget):
         where = "the network" if self.network_shown() else f"the track map of {self.place.currentText() or 'a place'}"
         text = speedcheck.report(APP_NAME, __version__, datetime.datetime.now().strftime("%d/%m/%Y %H:%M"), where,
                                  graphics, phases)
-        folder = output_folder(self.window_.opts.output_dir)
+        folder = output_folder(self.save_folder())
         path = os.path.join(folder, unique_stem(folder, "Map speed check", (".txt",)) + ".txt")
         try:
             with atomic_new_path(path) as tmp, open(tmp, "w", encoding="utf-8") as fh:
@@ -5181,9 +5279,9 @@ class MapPage(QWidget):
         self.window_.save_app_settings()
 
 
-SETTINGS_PAGES = ("General", "Updates", "Live data", "File limits", "Fleet data", "Depots", "Stabling locations",
-                  "Corridors", "Berthing locations", "Berthing notes", "Track map names", "Rules")   # (Settings'
-#                                     own pages, settings_window.PAGES: not imported until Settings is opened)
+SETTINGS_PAGES = ("General", "Updates", "Accounts and keys", "File limits", "Fleet data", "Depots",
+                  "Stabling locations", "Corridors", "Berthing locations", "Berthing notes", "Track map names",
+                  "Rules")   # (Settings' own pages, settings_window.PAGES: not imported until Settings is opened)
 
 
 def one_paragraph(text: str) -> str:
@@ -5197,7 +5295,7 @@ def one_paragraph(text: str) -> str:
 
 
 def settings_page_in(text: str) -> str:
-    """The Settings page a message names ('... in Settings > Live data.' -> 'Live data'), or ''."""
+    """The Settings page a message names ('... in Settings > Accounts and keys.' -> 'Accounts and keys'), or ''."""
     at = text.find("Settings > ")
     if at < 0:
         return ""
@@ -5205,11 +5303,17 @@ def settings_page_in(text: str) -> str:
     return next((p for p in sorted(SETTINGS_PAGES, key=len, reverse=True) if rest.startswith(p)), "")
 
 
+def map_others(shared: Sequence[str]) -> List[str]:
+    """The other operators' files the map draws, out of the list every tool shares (rstools.trackmap.otherops)."""
+    from rstools.trackmap.otherops import drawn_files
+    return drawn_files(shared)
+
+
 def save_failed(what: str, folder: str) -> str:
     """`what` (a report the map saves in the output folder) could not be saved there, in words: that folder is
-    Stock Tools' Save to folder (Downloads when it is blank); Settings has none."""
-    return (f"{what} could not be saved in {folder}. Check that folder can be written to, or choose another in "
-            "Stock Tools' Save to folder.")
+    the output folder in Settings > General (Downloads when it is blank)."""
+    return (f"{what} could not be saved in {folder}. Check that folder can be written to, or choose another as the "
+            "output folder in Settings > General.")
 
 
 def _keeps_up_down() -> tuple:

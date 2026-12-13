@@ -421,7 +421,7 @@ def _read_notes(pdf, path: str, boxes: Dict[int, Tuple[float, float, float, floa
     furniture = find_furniture(lines, heights)
     if furniture.info.get("Header"):
         head = "; ".join(f"{k} {v}" for k, v in furniture.info.items() if k != "Header")
-        st.info.append((name, (head + " - " if head else "") + furniture.info["Header"]))
+        st.info.append((name, (head + " – " if head else "") + furniture.info["Header"]))
     route, scope, kind = "", "", "Other text"
     para: List[str] = []
     para_box: List[float] = []                  # the paragraph's box on the displayed page: x0, y0, x1, y1
@@ -834,11 +834,11 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
     if not_found:
         warnings.append(f"{plural(len(not_found), 'place')} in the Section 4 tables "
                         f"{agree(len(not_found), 'is', 'are')} not in the XML (see 'Not "
-                        "Checked'), so those sections were not checked - most are lines GTR does not run on.")
+                        "Checked'), so those sections were not checked – most are lines GTR does not run on.")
     if skipped:
         warnings.append(f"{plural(len(skipped), 'train')} {agree(len(skipped), 'was', 'were')} not checked (runs as "
                         "required and not passenger, or on a "
-                        "MAINT diagram) - see 'Trains Not Checked'.")
+                        "MAINT diagram) – see 'Trains Not Checked'.")
     other_trains = len({(c.operator, c.train) for c in kept if c.operator})
     return CheckResult(kept, not_found, checked, trains, used, warnings, exempt, sorted(skipped.items()), settled,
                        other_trains, placed)
@@ -1071,7 +1071,7 @@ def run_check(xml: str, pdfs: Sequence[str], out_dir: str, name: str = "", fmt: 
             log(f"Reading {os.path.basename(o)} (another operator)")
             theirs.append(plan_of(o))
             for w in theirs[-1].warnings:
-                log(f"WARNING: {w}")
+                log(f"Warning: {w}")
     except (StationBookError, PrintError) as exc:
         raise Section4Error(str(exc))
     progress(0.6, "Checking...")

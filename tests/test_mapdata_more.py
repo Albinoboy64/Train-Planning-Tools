@@ -159,7 +159,7 @@ def test_each_knowledgebase_feed_is_fetched_with_its_own_key(tmp_path):
         return Answer(NSI)
     assert kb.fetch("status", "https://example.test/nsi", "k-status", opener=opener) == NSI
     assert seen == [("https://example.test/nsi", "k-status")]
-    with pytest.raises(kb.KbError, match="Knowledgebase Stations in Settings > Live data"):
+    with pytest.raises(kb.KbError, match="Knowledgebase Stations in Settings > Accounts and keys"):
         kb.fetch("stations", "", "", opener=opener)
     where = str(tmp_path / "live.json")
     account.save_kb("stations", "https://example.test/st", "k-st", where)

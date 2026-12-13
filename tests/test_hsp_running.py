@@ -243,7 +243,7 @@ def test_timing_tools_rules_for_the_running_check():
     from rstools.timetable import choices
     state = {**choices.defaults(), "mode": choices.RUNNING, "rn_from": "btn", "rn_to": "VIC", "rn_t1": "07:00",
              "rn_t2": "1000", "rn_d1": "02/11/2026", "rn_d2": "2026-11-27", "rn_tocs": "gx, sn"}
-    assert "Settings > Live data" in choices.check_running(state, False)
+    assert "Settings > Accounts and keys" in choices.check_running(state, False)
     assert choices.check_running(state, True) == ""
     q = choices.running_inputs(state)
     assert (q["frm"], q["t1"], q["d1"], q["tocs"]) == ("BTN", "0700", D1, ["GX", "SN"])
@@ -465,4 +465,4 @@ def test_the_command_line_says_when_the_query_ended_part_way(monkeypatch, tmp_pa
     cli.running_cli(["--from", "BTN", "--to", "VIC", "--times", "0700-0800", "--dates", "2026-11-02:2026-11-03",
                      "--out", str(tmp_path)])
     out = capsys.readouterr().out
-    assert "WARNING: The query to HSP ended part way, so 3 runs were not read" in out and "Saved:" in out
+    assert "Warning: The query to HSP ended part way, so 3 runs were not read" in out and "Saved:" in out

@@ -12,6 +12,7 @@ from rstools.branding import APP_NAME
 from rstools.docexport import Section, ext_for, write_document
 
 from .compare import Diff, headers_of, write_differences
+from .labels import DASH
 from .model import round_half_up
 from .stats import Clock, Dur, Table
 from .xlsxw import HIGHLIGHT, UNKNOWN, Workbook, _is_measure, fmt_clock, fmt_dur, render_report, render_table
@@ -79,7 +80,7 @@ class DocSink:
 
     def differences(self, diffs: Sequence[Diff], title: str, summary=None, flag_miles: Optional[float] = None):
         if summary:
-            self.sections.append(Section(f"{title} - summary", ["Figure", "Original", "Updated", "Change"],
+            self.sections.append(Section(f"{title}{DASH}summary", ["Figure", "Original", "Updated", "Change"],
                                          [[str(c) for c in row] for row in summary]))
         if flag_miles:
             flagged = [d for d in diffs if d.flag]

@@ -147,7 +147,7 @@ def build_workbook(cmp: Comparison):
     rows = []
     for res in sections:
         if res.not_compared:
-            status = (f"Not complete - {plural(res.not_compared, 'cell')} "
+            status = (f"Not complete – {plural(res.not_compared, 'cell')} "
                       f"{agree(res.not_compared, 'belongs', 'belong')} to "
                       f"{len(res.missing)} {B} {agree(len(res.missing), 'train', 'trains')} missing "
                       f"from {O} (see Missing Trains)")
@@ -162,7 +162,7 @@ def build_workbook(cmp: Comparison):
     cells, compared = sum(r.cells for r in sections), sum(r.compared for r in sections)
     rows.append(["All sections", cells, compared, cells - compared,
                  "Complete" if cells == compared
-                 else f"Not complete - {plural(cells - compared, 'cell')} not compared"])
+                 else f"Not complete – {plural(cells - compared, 'cell')} not compared"])
     ws = wb["Audit Totals"]
     ws.column_dimensions["E"].width = 70
     write(ws, rows, total=True)
@@ -205,7 +205,7 @@ def document_sections(wb):
             (rest if (rest or not any(v not in (None, "") for v in r)) else body).append(r)
         if ws.title == "Summary":                   # section rows and the total; the notes follow
             body, rest = rows[1:8], rows[8:]
-        notes = [" - ".join(text(v) for v in r if v not in (None, "")) for r in rest
+        notes = [" – ".join(text(v) for v in r if v not in (None, "")) for r in rest
                  if any(v not in (None, "") for v in r)]
         pct = {i for i, h in enumerate(headers) if h == "Confidence"}
         data = [[text(v) if i in pct else ("" if v is None else str(v)) for i, v in enumerate(r[:len(headers)])]
@@ -221,7 +221,7 @@ def document_sections(wb):
                            else ""))
         if ws.title == "Summary" and notes:
             out.append(Section("Comparison rules", ["Rule", "Detail"],
-                               [n.split(" - ", 1) + [""] * (1 - n.count(" - ")) for n in notes]))
+                               [n.split(" – ", 1) + [""] * (1 - n.count(" – ")) for n in notes]))
     return out
 
 

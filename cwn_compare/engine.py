@@ -205,7 +205,7 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
             lg(f"Previous comparison contains {plural(len(rounds), 'round')} and "
                f"{plural(len(prev_changes), 'change')}")
             if opts.colour.upper()[-6:] in {r["colour"].upper()[-6:] for r in rounds}:
-                lg("WARNING: the highlight colour chosen is already used by a previous round - "
+                lg("Warning: the highlight colour chosen is already used by a previous round - "
                    "new changes will not be distinguishable. Consider choosing another colour.")
         else:
             lg("The original file is a comparison output - using the clean CWN data stored inside it.")
@@ -254,14 +254,14 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
             executor.shutdown(cancel_futures=True)
         tracking.close()
     for w in m_old.warnings + m_new.warnings:
-        lg("WARNING: " + w)
+        lg("Warning: " + w)
     if not m_old.sheets:
         raise RunError(NO_TABS.format("the first file"))
     if not m_new.sheets:
         raise RunError(NO_TABS.format("the updated file"))
     m_old, m_new, unread = leave_out_unread(m_old, m_new)
     for w in unread:
-        lg("WARNING: " + w)
+        lg("Warning: " + w)
     if not m_old.sheets or not m_new.sheets:
         raise RunError(NOTHING_LEFT)
     full_old = full_new = None
@@ -273,7 +273,7 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
             lg(f"The {label} CWN covers {day_label(base)}" + (" (assumed from its DAYS codes)" if guess else ""))
             missing = chosen - base
             if missing:
-                lg(f"WARNING: the {label} CWN does not cover {day_label(missing)}.")
+                lg(f"Warning: the {label} CWN does not cover {day_label(missing)}.")
         full_old, full_new = m_old, m_new
         m_old, m_new = filter_model(m_old, chosen, base_old), filter_model(m_new, chosen, base_new)
         lg(f"Checking {day_label(chosen)} only: {sum(len(s.blocks) for s in m_new.sheets.values())} of "
@@ -312,7 +312,7 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
         if (c.kind == "remove_block") != present:     # skip re-instated trains and vanished ones
             kept_prev.append(c)
     if gone:
-        lg(f"WARNING: {plural(gone, 'earlier change')} not carried forward: "
+        lg(f"Warning: {plural(gone, 'earlier change')} not carried forward: "
            f"{'its' if gone == 1 else 'their'} tab is not in the updated CWN.")
     all_changes = kept_prev + changes
     left_out = Counter(c.category for c in changes

@@ -1,6 +1,7 @@
-"""The Live View tab's rules, used by the window (tpt_qt.live): where dropped files go, the files a run needs, saved
-settings, the days of a CWN comparison, a run's options, the status and note texts, the detail columns' widths and the
-train-details heading.
+"""Side by side's rules (the Live View page, `live` inside the app), used by the window (tpt_qt.live): where dropped
+files go, the files a run needs, saved settings, the days of a CWN comparison, a run's options, the run button's and
+the status and note texts, the detail columns' widths, the train-details heading and which tasks offer a train's
+route.
 
 No window code: every function takes and returns plain values (the comparison itself is adapters.compute)."""
 from __future__ import annotations
@@ -12,7 +13,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 from rstools.naming import file_label, plural
 
 from .model import CHANGED, DIFF_STATES, SAME, marked
-from .specs import (CHECK_MODES, DROP_EXTS, FILES, OPTIONAL, PASSENGER_MODES, STATS_MODES, UNPAIRED_MODES,
+from .specs import (CHECK_MODES, DROP_EXTS, FILES, OPTIONAL, OTHERS, PASSENGER_MODES, STATS_MODES, UNPAIRED_MODES,
                     _join, _split)
 
 
@@ -54,16 +55,23 @@ class Placed:
     status: str = ""
 
 
+def trent_box(mode: str, key: str) -> bool:
+    """The box takes TRENT VL29 prints (Word files only): one plan's set of prints."""
+    return tuple(next((e for k, _l, e, _m in FILES[mode] if k == key), ())) == (".docx",)
+
+
 def place_files(mode: str, paths: Sequence[str], boxes: Dict[str, str], key: Optional[str] = None) -> Placed:
-    """Dropped on a box: the files go in that box (a box taking several adds them all). Dropped anywhere else: they
-    fill the task's boxes in order, each by its file type."""
+    """Dropped on a box: the files go in that box. A box of TRENT prints (one plan's set) then holds the files
+    dropped, in place of those it held; any other box taking several adds them. Dropped anywhere else: they fill the
+    task's boxes in order, each by its file type."""
     spec = FILES[mode]
     target = next((s for s in spec if s[0] == key), None)
     if target is not None:
         box, label, exts, many = target
         found = [p for p in paths if p.lower().endswith(exts)]
         if found:
-            return Placed(files={box: _join(boxes.get(box, ""), found) if many else found[0]},
+            kept = "" if trent_box(mode, box) else boxes.get(box, "")
+            return Placed(files={box: _join(kept, found) if many else found[0]},
                           status=f"The {file_label(label)} box takes one file, so the first was used."
                           if not many and len(found) > 1 else "")
         return Placed(warning=f"The {file_label(label)} box takes {' / '.join(exts)} files.")
@@ -79,7 +87,10 @@ def place_files(mode: str, paths: Sequence[str], boxes: Dict[str, str], key: Opt
 
 
 def files_for_run(mode: str, boxes: Dict[str, str]) -> Tuple[Dict[str, List[str]], str]:
-    """(the files of each box, '') when a run can start, else ({}, what to choose or fix)."""
+    """(the files of each box, '') when a run can start, else ({}, what to choose or fix). A task with no boxes (the
+    running check: its choices are Timing Tools') has nothing to choose here: running_query checks it."""
+    if not FILES[mode]:
+        return {}, ""
     out: Dict[str, List[str]] = {}
     for key, label, exts, many in FILES[mode]:
         paths = _split(boxes.get(key, ""))
@@ -98,8 +109,26 @@ def files_for_run(mode: str, boxes: Dict[str, str]) -> Tuple[Dict[str, List[str]
         out[key] = paths
     if not out:                                         # (every box optional, but one is needed: the day merge)
         return {}, f"Choose the {file_label(FILES[mode][0][1])}."
-    problem = same_file_problem(out)
+    # (the shared other operators' files may hold one of the task's own, as on the tool pages, which take it too)
+    problem = same_file_problem({k: v for k, v in out.items() if k != others_box(mode)})
     return ({}, problem) if problem else (out, "")
+
+
+def others_box(mode: str) -> str:
+    """The task's box showing the other operators' files every tool shares (Options.other_files), or ''."""
+    return OTHERS.get(mode, "")
+
+
+def others_list(text: str) -> List[str]:
+    """The other operators' files in a box's text, each once, in order (as the shared list keeps them)."""
+    return list(dict.fromkeys(_split(text or "")))
+
+
+def saved_others(mode: str, files: Dict[str, str]) -> List[str]:
+    """The other operators' files a saved setting or progress names, for the shared list. One that names none
+    leaves the shared list as it is: the list is every tool's, not only this setting's."""
+    key = others_box(mode)
+    return others_list(files.get(key, "")) if key else []
 
 
 def files_now(mode: str, boxes: Dict[str, str]) -> Dict[str, List[str]]:
@@ -115,14 +144,14 @@ def fits(mode: str, key: str, text: str) -> bool:
 def borrowed(mode: str, boxes: Dict[str, str], elsewhere: Dict[str, str]) -> Dict[str, str]:
     """The files the same check last used on another tab (`elsewhere`), for a task whose boxes are all empty; the
     boxes' own file types still apply."""
-    keys = boxes_of(mode)
-    if any((boxes.get(k) or "").strip() for k in keys):
+    keys = [k for k in boxes_of(mode) if k != others_box(mode)]   # (the shared other operators' files: not
+    if any((boxes.get(k) or "").strip() for k in keys):              # borrowed, and shown whatever is)
         return {}
     exts = {k: e for k, _l, e, _m in FILES[mode]}
     out = {}
     for key, text in elsewhere.items():
         paths = _split(text or "")
-        if key in exts and paths and all(p.lower().endswith(exts[key]) for p in paths):
+        if key in keys and paths and all(p.lower().endswith(exts[key]) for p in paths):
             out[key] = text
     return out
 
@@ -172,9 +201,10 @@ def days_note(known: Optional[Set[int]]) -> str:
 
 # ------------------------------------------------------------------------------------------------------ the run
 def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[dict],
-                pack: Optional[dict]) -> Dict[str, Any]:
+                pack: Optional[dict], running: Optional[dict] = None, next_day: str = "attune") -> Dict[str, Any]:
     """adapters.compute's options for a task: the tab's ticks (only those the task shows), Stock Tools' 'Ignore
-    spacing', and the Stats Pack tab's capacity and pack choices for the Stats Pack tasks."""
+    spacing' and 'Next-day workings from', the Stats Pack tab's capacity and pack choices for the Stats Pack tasks,
+    and the running check's query (running_query)."""
     extra: Dict[str, Any] = dict(passenger_only=mode in PASSENGER_MODES and opts["passenger_only"],
                                  header=opts["check_header"] or mode not in CHECK_MODES,
                                  timing=opts["check_timing"] or mode not in CHECK_MODES, loose=loose)
@@ -182,7 +212,21 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
         extra["seats"] = seats or {}
     if mode in STATS_MODES and pack is not None:
         extra["pack"] = pack
+    if mode == "running":
+        extra["running"] = dict(running or {})
+    if mode == "berth_next":
+        extra["next_day"] = next_day if next_day in ("attune", "berths") else "attune"
     return extra
+
+
+def running_query(state: Dict[str, Any], key: str) -> Tuple[Optional[Dict[str, Any]], str]:
+    """(the running check's query, '') from Timing Tools' choices (its state) and the HSP key, else (None, what to
+    fix): the same checks and words as Timing Tools' own run (rstools.timetable.choices)."""
+    from rstools.timetable import choices as timing
+    problem = timing.check_running(state, bool(key))
+    if problem:
+        return None, problem
+    return dict(timing.running_inputs(state), key=key), ""
 
 
 COMPARED, REFRESHED, RERUN = "compared", "refreshed", "rerun"     # why a run was made (loaded_text)
@@ -310,7 +354,8 @@ def empty_text(mode: str, ran: bool, total: int, filter_name: str, find: str) ->
     differences, nothing under the filter chosen or nothing matching the search) and how to see more."""
     word, one = items_word(mode), items_word(mode)[:-1]
     if not ran:
-        return "Choose the files above and press F5."
+        return ("Choose the stations, times and dates on Timing Tools, then press F5." if not FILES[mode]
+                else "Choose the files above and press F5.")
     if not total:
         return (f"The check found no {word} to list." if mode in UNPAIRED_MODES
                 else f"The comparison found no {word} to list.")
@@ -329,17 +374,30 @@ def detail_hint(mode: str, ran: bool, listed: int) -> str:
     return f"Select a {one} in the list to see its differences." if listed else ""
 
 
+def files_title(mode: str) -> str:
+    """The first card's title: the task's files, or its choices for a task that takes none (the running check)."""
+    return "Files" if FILES[mode] else "Choices"
+
+
 def find_hint(mode: str) -> str:
     return f"Find {items_word(mode)} (Ctrl+F)"
 
 
-def uses_note(mode: str, loose: bool) -> Tuple[str, str]:
-    """(the note saying which other page's choices a task follows, that page's key) or ('', '') (flow 8: Live View
-    used them without saying so)."""
+def uses_note(mode: str, loose: bool, next_day: str = "attune") -> Tuple[str, str]:
+    """(the note saying which other page's choices a task follows, that page's key) or ('', '') (flow 8: Side by side
+    used them without saying so). `loose`: Stock Tools' spacing tick; `next_day`: its Next-day workings from."""
     if mode in ("cwn", "cwn_round"):
         how = "ignored" if loose else "shown"
         return (f"Follows Stock Tools' spacing and punctuation tick: differences only in spacing or punctuation are "
                 f"{how}.", "stock")
+    if mode == "running":
+        return ("Uses Timing Tools' stations, departure times, dates, days and operators for Check running against "
+                "the plan, and the HSP key in Settings > Accounts and keys.", "timing")
+    if mode == "berth_next":
+        how = ("worked out from the berths" if next_day == "berths"
+               else "from Attune's notes, checked against the berths")
+        return (f"Follows Stock Tools' Next-day workings from: next-day workings {how}. The whole timetable is "
+                "listed (no date splits).", "stock")
     if mode == "capacity":
         return ("Uses the Stats Pack page's days, operators, fleets and capacity choices (seating and loadings), so "
                 "the list matches its report.", "stats")
@@ -359,16 +417,17 @@ def problem_box(mode: str, boxes: Dict[str, str]) -> str:
             return key
         if any(not os.path.isfile(p) or not p.lower().endswith(exts) for p in paths):
             return key
+    if not FILES[mode]:
+        return ""
     return FILES[mode][0][0] if not any(_split(boxes.get(k, "")) for k in boxes_of(mode)) else ""
 
 
 def recent_type(mode: str, key: str) -> Optional[str]:
     """The shared file type a box offers recent files of (rstools.recent_types), where its kind does not say it:
     a CWN box, a TRENT print box; None leaves it to the box's extensions."""
-    exts = next((e for k, _l, e, _m in FILES[mode] if k == key), ())
     if mode in ("cwn", "cwn_round"):
         return "cwn"
-    if tuple(exts) == (".docx",):
+    if trent_box(mode, key):
         return "trent"
     return None
 
@@ -383,12 +442,33 @@ def count_text(shown: int, total: int, listed: int) -> str:
 
 
 # ------------------------------------------------------------------------------------------------------ words
-TRAIN_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "prints", "lists")   # items are trains
+TRAIN_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "prints", "lists", "running")   # trains
 
 
 def items_word(mode: str) -> str:
     """What a task's list holds, in the plural: trains for the train comparisons, else items."""
     return "trains" if mode in TRAIN_MODES else "items"
+
+
+# the tasks whose items are trains with a planned route in an Attune XML: the train comparisons, a train against the
+# rules or a possession, and a day-only train that could merge (its list also holds diagrams, which say they have no
+# route). The running check's trains are HSP's (no headcode, no XML), so it has none.
+ROUTE_MODES = tuple(m for m in TRAIN_MODES if m != "running") + ("tprcheck", "s4check", "daymerge")
+
+
+def route_shown(mode: str) -> bool:
+    """The Train route tick (and its pane) is offered: hidden for a task whose items are not trains (berths, rows of
+    a report, possessions, documents, associations)."""
+    return mode in ROUTE_MODES
+
+
+def run_text(mode: str, task: str) -> str:
+    """The run button's words: those of the tool page whose task makes the same comparison as a report (Stock
+    Tools, Stats Pack, Timing Tools: rstools.live.crosslinks), else said from the task's own words (specs.run_label)."""
+    from .crosslinks import for_live, run_words
+    from .specs import run_label
+    link = for_live(mode)
+    return (run_words(link) if link is not None else "") or run_label(task)
 
 
 def tick_texts(mode: str) -> Tuple[str, str]:

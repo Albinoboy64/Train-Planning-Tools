@@ -726,7 +726,7 @@ def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path:
     for label, worked in parts:
         rows, fills = list_rows(worked, names)
         add_sheet(wb, label or "Next-day workings", LIST_HEADERS, rows, LIST_WIDTHS, fills=fills,
-                  heading=f"Next-day diagram numbers{' - ' + label if label else ''}",
+                  heading=f"Next-day diagram numbers{' – ' + label if label else ''}",
                   note="Worked out from where each unit berths: its platform or road, the order units came in and "
                        "the end each road is left by. Red: it does not work at the berth (see Check). Amber: "
                        "Attune's notes give another diagram.")

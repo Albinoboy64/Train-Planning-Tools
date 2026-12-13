@@ -131,6 +131,13 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.35.53** - Next-day workings from the berths, date splits and the berthing chart's layout
+* **Next-day workings** (berthing charts): *Next-day workings from* chooses Attune's notes (as before) or the berths. With the berths, each unit's next diagram is worked out from where it stands: its platform or siding road, the order units came in (front first, as Attune lists a coupled train) and which end of each road is closed, so a train that reverses into a dead-end road leaves rear unit first. Either way, a unit whose next working cannot work at the berth (behind another unit, on the wrong road, the wrong type, or sent to a diagram that is not in the XML) is filled light orange and listed with why on the Notes sheet. Checked on a real week: of 784 units whose next diagram Attune's notes give, the berths agree on 716 and differ on 68, and 46 of Attune's own links could not work as written.
+* **Road ends...**: lists every platform and road units berth on with its closed end, guessed from Network Rail's track model or from the trains using it, for you to correct. Your choices are kept for every run.
+* **Next-day diagram numbers**: a new task, *Create next-day diagram numbers from an Attune XML*, lists every unit that ends a diagram, where it berths and its place in the formation, the next-day diagram, Attune's own and whether they agree, with red rows for any that cannot work.
+* **Date splits**: *Split tabs by date where the diagrams differ* gives each berthing chart sheet that changes part way through the timetable a tab for each part beside it, named with its dates or a name you give under *Name the date splits...*. A new task, *Split a CWN into its date splits*, does the same for a CWN: each changed tab gets a copy for each part, with the diagrams that change then highlighted and trains that do not run left off. Command line: `berthing --next-day`, `--next-list`, `--split-dates`, and `cwn-split`.
+* **Berthing chart layout**: arrivals (FINISH) are aligned to the right of their cell and departures (START) to the left, and units that leave coupled together sit on rows next to each other with no gap.
+
 **4.35.52** - National Rail's feeds read as the Rail Data Marketplace sends them
 * **Engineering works, station details and service status** fetched from the Rail Data Marketplace can now be read: it sends them packed (gzip), which the app now unpacks.
 * **Station details**: the stations feed is one file a station operator, so an address with *{TOC}* in it is fetched for every operator. Its stations are matched to the map's places by their station code.
@@ -2036,7 +2043,7 @@ The new window was built as a preview beside the Tk window, downloaded from each
 * Code clean-up (unused code removed) and new tests for batch pairing, saved settings, help text and the Live view export.
 
 **3.1.0**
-* **Live view** (new tab): browse any comparison in the app train by train, side by side with differences coloured and described, and see changes as soon as a file is saved. See [Live view](README.md#live-view).
+* **Live view** (new tab): browse any comparison in the app train by train, side by side with differences coloured and described, and see changes as soon as a file is saved. See [Live view](README.md#side-by-side).
 * **CWN Compare: check only some days.** Tick the days to check and output. Only trains running on those days are compared and written, and days the CWNs don't cover are greyed out. Command line: `--days FO`. See [Checking only some days of the week](README.md#checking-only-some-days-of-the-week).
 * Tables follow the light / dark theme. Ctrl+4 opens the Live view.
 * Faster re-runs: a file that has not changed since it was last read is not read again.

@@ -1,9 +1,9 @@
 """The UI overhaul of the Timing Tools page: one column of cards with the Output card under the input (where the
 other tools have it), one label column, the shared Output card, no Clear buttons, plural boxes that say so, the HSP
-key shown before Run with the way to Settings > Live data, the Section 4 card's Rule sets..., problems and failures
-in the result bar (with Open Settings where the words name a Settings page), the settled finish titles, date boxes,
-day pills and station boxes for the running check, Enter runs, and the page's words. Synthetic data only; skipped
-where PySide6 is not installed."""
+key shown before Run with the way to Settings > Accounts and keys, the Section 4 card's Rule sets..., problems and
+failures in the result bar (with Open Settings where the words name a Settings page), the settled finish titles,
+date boxes, day pills and station boxes for the running check, Enter runs, and the page's words. Synthetic data only;
+skipped where PySide6 is not installed."""
 import os
 import re
 
@@ -108,14 +108,14 @@ def test_optional_boxes_say_so_in_the_label_and_the_output_card_is_the_shared_on
 
 # ------------------------------------------------------------------------------------------------ the way to Settings
 def test_the_running_check_shows_the_hsp_key_before_run(tab, monkeypatch):
-    """flow.md 1: the missing key was said only after Run; now the card says so, with the way to Live data."""
+    """flow.md 1: the missing key was said only after Run; now the card says so, with the way to Accounts and keys."""
     from rstools.livefeed import account
     monkeypatch.setattr(account, "hsp_key", lambda *a: "")
     tab.set_mode(choices.RUNNING)
     assert tab.hsp_state.text() == "Not added yet." and tab.hsp_state.property("role") == "warn"
-    assert tab.hsp_link.text() == "Add key..." and tab.hsp_link.settings_page == "Live data"
+    assert tab.hsp_link.text() == "Add key..." and tab.hsp_link.settings_page == "Accounts and keys"
     tab.hsp_link.click()
-    assert tab.settings_opened == ["Live data"]
+    assert tab.settings_opened == ["Accounts and keys"]
     monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
     from PySide6.QtCore import QCoreApplication
     QCoreApplication.sendEvent(tab, QEvent(QEvent.Type.ActivationChange))      # (back from Settings)
@@ -156,7 +156,7 @@ def test_a_failed_run_is_said_in_the_result_bar(tab, qtbot, monkeypatch, tmp_pat
     b.write_text("x")
 
     def fail(*_a, **_k):
-        raise engine.TimetableRunError("The station list could not be read. Check Settings > Live data.")
+        raise engine.TimetableRunError("The station list could not be read. Check Settings > Accounts and keys.")
     monkeypatch.setattr(engine, "run", fail)
     tab.set_mode("timetables")
     tab.cmp_boxes["a"].set_text(str(a))
@@ -185,7 +185,8 @@ def test_finish_titles_are_the_settled_ones(tab):
     assert said.startswith("TOVR sheet created 42 rows.") and "Saved: changes - TOVR.xlsx" in said
     assert "2 warnings: see the log." in said
     assert [b.text() for b in tab.action_bar.result.buttons] == ["Open", "Open folder"]
-    assert tab.open_out.isEnabled() and not tab.open_out.accessibleDescription()
+    assert tab.open_button.entries()[0][:2] == ("Open output", True) and "Run the task first" not in \
+        tab.open_button.toolTip()
 
 
 def test_greyed_open_buttons_say_why(qtbot, monkeypatch, tmp_path):
@@ -194,7 +195,7 @@ def test_greyed_open_buttons_say_why(qtbot, monkeypatch, tmp_path):
     w = shell.MainWindow(Options(), save_settings=False)
     qtbot.addWidget(w)
     page = w.page("timing")
-    assert not page.open_out.isEnabled() and "Run the task first" in page.open_out.toolTip()
+    assert not page.open_button.usable() and "Run the task first" in page.open_button.toolTip()
 
 
 # ------------------------------------------------------------------------------------------------ the running check
@@ -222,9 +223,9 @@ def test_the_station_rules():
     assert choices.running_inputs({**state, "rn_from": "Brighton (BTN)"})["frm"] == "BTN"
     assert choices.problem_parts("Short.\nMore") == ("Short.", "More")
     head, rest = choices.problem_parts(choices.check_running(state, False))
-    assert head == "Add your Rail Data Marketplace key for HSP in Settings > Live data."
+    assert head == "Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys."
     assert rest.startswith("Subscribe")
-    assert choices.settings_page(head) == "Live data" and choices.settings_page("Choose the XML.") == ""
+    assert choices.settings_page(head) == "Accounts and keys" and choices.settings_page("Choose the XML.") == ""
 
 
 def test_enter_in_a_box_runs_the_task(tab, qtbot):

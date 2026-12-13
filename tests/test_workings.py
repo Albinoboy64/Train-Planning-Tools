@@ -276,7 +276,7 @@ def test_a_unit_berthed_for_longer_is_added_from_the_next_tab(tmp_path):
     notes = []
     res = wb.add_berthing(src, (), str(tmp_path), "", notes.append)
     assert section(res.chart, "FO")["Platform 16"] == "4 377 for RP 06 20 SO"
-    assert any(n.startswith("NOTE") and "added from" in n for n in notes)
+    assert any(n.startswith("Note:") and "added from" in n for n in notes)
 
 
 def test_output_names_never_overwrite_and_bad_input_is_explained(tmp_path):
@@ -311,7 +311,7 @@ def test_command_line(tmp_path, capsys):
     openpyxl.Workbook().save(str(other))
     with pytest.raises(SystemExit) as bad:
         cli.main(["workings-berthing", "--workings", str(other), "--out", str(tmp_path)])
-    assert bad.value.code == 1 and "ERROR:" in capsys.readouterr().out
+    assert bad.value.code == 1 and "Error:" in capsys.readouterr().out
 
 
 def test_a_longer_section_never_overwrites_what_follows_it(tmp_path):
@@ -473,4 +473,4 @@ def test_an_earlier_change_whose_tab_is_gone_is_named_in_the_log(tmp_path):
     r2 = engine.run(Options(original=r1["cwn"], updated=p3, mode="cumulative", colour="92D050",
                             output_dir=str(tmp_path), output_name="r2"), log=log.append)
     assert r2["carried"] == 0
-    assert any(m.startswith("WARNING: 1 earlier change not carried forward") for m in log), log
+    assert any(m.startswith("Warning: 1 earlier change not carried forward") for m in log), log

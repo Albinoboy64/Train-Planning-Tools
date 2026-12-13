@@ -1,5 +1,5 @@
 """The command line's contract (synthetic data only; no file here is ever read): exit code 2 for a command given
-wrongly, before any input is read; 1 with an ERROR: line for a run that fails, an unexpected error also saved to
+wrongly, before any input is read; 1 with an Error: line for a run that fails, an unexpected error also saved to
 error.log; options spelt in full; --help without loading the engines; --out on a network drive refused by every
 command; the other names of the options that differ between commands (TEST-23, MED-22, LOW-81, LOW-82, LOW-90,
 LOW-91, IMP-13, IMP-24)."""
@@ -91,7 +91,7 @@ def test_statspack_unit_reports_may_compare_with_a_trent_print_alone(monkeypatch
 ])
 def test_option_mistakes_are_usage_errors(argv, says, no_reads):
     code, out, err = _run(argv)
-    assert code == 2 and says in err and "ERROR:" not in out, (code, out, err)
+    assert code == 2 and says in err and "Error:" not in out, (code, out, err)
 
 
 def test_section4_documents_must_be_pdfs_in_both_forms(tmp_path, no_reads):
@@ -150,7 +150,7 @@ def test_every_command_with_files_takes_out():
 
 
 # --------------------------------------------------------------------------- #
-# LOW-82: a run that fails: ERROR: and exit code 1; an unexpected error is also saved to error.log
+# LOW-82: a run that fails: Error: and exit code 1; an unexpected error is also saved to error.log
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def log(monkeypatch, tmp_path):
@@ -164,7 +164,7 @@ def test_an_unexpected_error_in_a_run_goes_in_error_log(monkeypatch, log, tmp_pa
         raise RuntimeError("something nobody expected")
     monkeypatch.setattr("cwn_compare.engine.run", boom)
     code, out, _err = _run(["--original", "a.xlsx", "--updated", "b.xlsx", "--out", str(tmp_path)])
-    assert code == 1 and out.startswith("ERROR: Unexpected error: something nobody expected")
+    assert code == 1 and out.startswith("Error: Unexpected error: something nobody expected")
     assert str(log) in out
     text = log.read_text(encoding="utf-8")
     assert "RuntimeError: something nobody expected" in text and "Traceback" in text
@@ -175,7 +175,7 @@ def test_an_unexpected_error_outside_a_run_goes_in_error_log(monkeypatch, log):
         raise KeyError("no such thing")
     monkeypatch.setattr(T, "other_trains_cli", boom)
     code, out, _err = _run(["other-trains"])
-    assert code == 1 and out.startswith("ERROR: Unexpected error:") and "KeyError" in log.read_text(encoding="utf-8")
+    assert code == 1 and out.startswith("Error: Unexpected error:") and "KeyError" in log.read_text(encoding="utf-8")
 
 
 def test_an_explained_error_is_shown_as_it_is_and_not_logged(monkeypatch, log, tmp_path):
@@ -185,7 +185,7 @@ def test_an_explained_error_is_shown_as_it_is_and_not_logged(monkeypatch, log, t
         raise RunError("The two files selected are the same file.")
     monkeypatch.setattr("cwn_compare.engine.run", explained)
     code, out, _err = _run(["--original", "a.xlsx", "--updated", "b.xlsx", "--out", str(tmp_path)])
-    assert (code, out) == (1, "ERROR: The two files selected are the same file.\n")
+    assert (code, out) == (1, "Error: The two files selected are the same file.\n")
     assert not log.exists()
 
 
@@ -194,7 +194,7 @@ def test_a_locked_file_is_a_file_problem_not_unexpected(monkeypatch, log, tmp_pa
         raise PermissionError(13, "Permission denied", str(tmp_path / "out.xlsx"))
     monkeypatch.setattr("cwn_compare.engine.run", locked)
     code, out, _err = _run(["--original", "a.xlsx", "--updated", "b.xlsx", "--out", str(tmp_path)])
-    assert code == 1 and out.startswith("ERROR: ") and "Unexpected" not in out and not log.exists()
+    assert code == 1 and out.startswith("Error: ") and "Unexpected" not in out and not log.exists()
 
 
 # --------------------------------------------------------------------------- #
@@ -274,7 +274,7 @@ def test_reorder_summary_counts_the_merged_variants(monkeypatch, tmp_path):
 def test_flags_another_task_would_ignore_are_refused_first(argv, says, no_reads):
     """--tpr-pdf is never dropped by --s4-check, and a timetable summary refuses the stats pack's own flags."""
     code, out, err = _run(argv)
-    assert code == 2 and says in err and "ERROR:" not in out, (code, out, err)
+    assert code == 2 and says in err and "Error:" not in out, (code, out, err)
 
 
 def test_a_missing_statspack_xml_is_named_not_asked_for(no_reads):

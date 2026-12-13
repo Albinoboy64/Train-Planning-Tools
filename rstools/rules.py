@@ -269,7 +269,7 @@ def build_builtin_set(pdfs: Sequence[str], out: str = BUILT_IN_S4_FILE, log=prin
     # gz_size ties it to this exact file (see _builtin_summary)
     info_path = out[:-len(".json.gz")] + ".info.json" if out.endswith(".json.gz") else out + ".info.json"
     if not write_json(info_path, {"gz_size": os.path.getsize(out), "info": summary, "files": data["files"]}):
-        log(f"WARNING: {info_path} could not be written, so the rule set's header summary is unavailable.")
+        log(f"Warning: {info_path} could not be written, so the rule set's header summary is unavailable.")
     _builtin_cache.clear()
     return summary
 

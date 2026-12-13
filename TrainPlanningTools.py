@@ -66,7 +66,7 @@ if sys.stdout is None:
 if sys.stderr is None:
     sys.stderr = open(os.devnull, "w")
 
-# Exit codes: 0 done; 1 the run failed (an ERROR: line; an error no reader explained also goes in error.log);
+# Exit codes: 0 done; 1 the run failed (an Error: line; an error no reader explained also goes in error.log);
 # 2 the command was given wrongly (a usage line and 'error: ...' on stderr), refused before any input is read.
 # The engines are imported only once the arguments are checked, so --help and a mistake answer at once.
 
@@ -78,13 +78,13 @@ def _parser(**kwargs) -> argparse.ArgumentParser:
 
 
 def _fail(exc: BaseException):
-    """End a run that failed: an ERROR: line and exit code 1. A message written for the user (a reader's or an
+    """End a run that failed: an Error: line and exit code 1. A message written for the user (a reader's or an
     engine's own error, or a file problem) is shown as it is; any other error is saved to error.log and the line
     says where, as the window does."""
     from rstools import errorlog
     from rstools.errors import user_errors
     plain = str(exc) if isinstance(exc, user_errors()) else errorlog.file_problem(exc)
-    print("ERROR:", plain or errorlog.describe(exc))
+    print("Error:", plain or errorlog.describe(exc))
     sys.exit(1)
 
 
@@ -168,13 +168,13 @@ def cli(argv):
         for x in left + right:
             print("Not paired:", x)
         if not pairs:
-            print("ERROR: no CWNs could be paired between the two folders.")
+            print("Error: no CWNs could be paired between the two folders.")
             sys.exit(1)
         bad = []
 
         def done(n, total, orig, upd, res, err):
             print(f"[{n}/{total}] {os.path.basename(upd)}: "
-                  + (f"{plural(res['changes'], 'change')} -> {res['cwn']}" if res else f"ERROR: {err}"))
+                  + (f"{plural(res['changes'], 'change')} -> {res['cwn']}" if res else f"Error: {err}"))
             if not res:
                 bad.append(upd)
         try:
@@ -248,9 +248,9 @@ def stationbook_cli(argv):
         except StationBookError as exc:
             _fail(exc)
         for station, path, warnings, summary, error in results:
-            print(f"{station}: " + (f"ERROR {error}" if error else f"{summary} -> {path}"))
+            print(f"{station}: " + (f"Error: {error}" if error else f"{summary} -> {path}"))
             for w in warnings:
-                print("  WARNING:", w)
+                print("  Warning:", w)
         sys.exit(1 if any(r[4] for r in results) else 0)
     station, platforms = entries[0] if entries else (a.station, "")      # 'London Bridge [10-15]', as in a list
     if platforms and a.platforms:
@@ -267,7 +267,7 @@ def stationbook_cli(argv):
     except StationBookError as exc:
         _fail(exc)
     for w in warnings:
-        print("WARNING:", w)
+        print("Warning:", w)
     print(summary)
 
 
@@ -541,7 +541,7 @@ def statspack_cli(argv):
                                             missing=_print_warnings)
         print(summary)
         for w in warnings:
-            print("WARNING:", w)
+            print("Warning:", w)
         for p in paths:
             print("Saved:", p)
     except StatsPackError as exc:
@@ -550,7 +550,7 @@ def statspack_cli(argv):
 
 def _print_warnings(lines) -> None:
     for m in lines:
-        print("WARNING:", m)
+        print("Warning:", m)
 
 
 def _statspack_combinations(ap, a, capacity: bool):
@@ -828,7 +828,7 @@ def _section4_cli(a):
     path, res, st, _start = run_check(a.s4_check, a.s4, output_folder(a.out), a.name, a.format, log=print,
                                       vpt=a.vpt or "", others=a.other_vpt)
     for w in st.warnings + res.warnings:
-        print("WARNING:", w)
+        print("Warning:", w)
     print(f"{plural(res.trains, 'train')} in a possession window; {plural(len(res.clashes), 'clash')}, "
           f"{len(res.exempt):,} lifted by the remarks, {plural(len(res.skipped), 'train')} not checked"
           + (f"; {res.by_line:,} settled by the VPT's running lines" if res.by_line else ""))
@@ -836,7 +836,7 @@ def _section4_cli(a):
 
 
 def _run_section4(a):
-    """The Section 4 check from a command: a failure ends the run with an ERROR line and exit code 1."""
+    """The Section 4 check from a command: a failure ends the run with an Error: line and exit code 1."""
     try:
         _section4_cli(a)
     except Exception as exc:                 # the check's own messages; anything else is logged
@@ -926,7 +926,7 @@ def berthing_cli(argv):
             _fail(exc)
         print(res.summary)
         for w in res.warnings:
-            print("WARNING:", w)
+            print("Warning:", w)
         print("Saved:", res.chart)
         return
     if not (a.xml or a.chart or a.compare):
@@ -985,7 +985,7 @@ def berthing_cli(argv):
         _fail(exc)
     print(res.summary)
     for w in res.warnings:
-        print("WARNING:", w)
+        print("Warning:", w)
     print("Saved:", res.chart)
     if res.report:
         print("Saved:", res.report)
@@ -1016,7 +1016,7 @@ def cwn_split_cli(argv):
         _fail(exc)
     print(res["summary"])
     for w in res["warnings"]:
-        print("WARNING:", w)
+        print("Warning:", w)
 
 
 def workings_berthing_cli(argv):
@@ -1153,7 +1153,7 @@ def other_trains_cli(argv):
         _fail(exc)
     print(res.summary)
     for w in res.warnings:
-        print("WARNING:", w)
+        print("Warning:", w)
     print("Saved:", res.chart)
 
 
@@ -1161,8 +1161,8 @@ def live_learn_cli(argv):
     ap = _parser(prog="TrainPlanningTools live-learn",
                  description="Learn what each bit of the train describer's signalling data means, for Live trains' "
                              "signals and track circuits. --hours listens with the Network Rail open data account "
-                             "saved in Settings > "
-                             "Live data, learning and recording as it goes (Ctrl+C stops it early); --work-out tries "
+                             "saved in Settings > Accounts and keys, "
+                             "learning and recording as it goes (Ctrl+C stops it early); --work-out tries "
                              "every answer for every bit over the recordings, keeps the answers and saves a report")
     ap.add_argument("--hours", type=float, help="listen for this many hours (up to 720)")
     ap.add_argument("--no-record", action="store_true", help="with --hours: learn only, keep no recording")
@@ -1209,7 +1209,7 @@ def running_cli(argv):
     ap = _parser(prog="TrainPlanningTools running",
                  description="Check running against the plan: how trains between two stations kept their booked "
                              "times on past days, and where they lost time, from HSP (Historical Service "
-                             "Performance) with the key saved in Settings > Live data. Saved as Excel")
+                             "Performance) with the key saved in Settings > Accounts and keys. Saved as Excel")
     ap.add_argument("--from", dest="frm", required=True, metavar="CRS", help="the first station's code, e.g. BTN")
     ap.add_argument("--to", required=True, metavar="CRS", help="the second station's code, e.g. VIC")
     ap.add_argument("--times", required=True, metavar="HHMM-HHMM",
@@ -1246,8 +1246,8 @@ def running_cli(argv):
     from rstools.livefeed import account, running
     key = account.hsp_key()
     if not key:
-        _fail(hsp.HspError("Add your Rail Data Marketplace key for HSP in Settings > Live data (in the window), "
-                           "then run this again."))
+        _fail(hsp.HspError("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys "
+                           "(in the window), then run this again."))
     try:
         path, summary, warning = running.run(key, a.frm, a.to, times.group(1), times.group(2), first, last, days,
                                              a.out, a.name, tocs, log=print)
@@ -1255,7 +1255,7 @@ def running_cli(argv):
         _fail(exc)
     print(summary)
     if warning:
-        print("WARNING:", warning)
+        print("Warning:", warning)
     print("Saved:", path)
 
 
@@ -1272,19 +1272,19 @@ def selftest_cli(argv):
     path = argv[0] if argv else ""
     pages = _pdfium_lines(path) if path else None
     if not pages:
-        print("ERROR: the fast PDF reader (PDFium) could not read", path or "(no file given)")
+        print("Error: the fast PDF reader (PDFium) could not read", path or "(no file given)")
         sys.exit(1)
     print(f"PDFium OK: {plural(len(pages), 'page')}")
     from rstools import rules
     builtin = rules._builtin_data()
     if builtin is None:
-        print("ERROR: the built-in Section 4 rule set is missing from the exe")
+        print("Error: the built-in Section 4 rule set is missing from the exe")
         sys.exit(1)
     print(f"Rules OK: {rules.BUILT_IN_S4}, {len(builtin['possessions'])} possession rows")
     from rstools.berthing.layout import default_info
     lay = default_info()
     if lay is None:
-        print("ERROR: the built-in berthing chart layout is missing from the exe")
+        print("Error: the built-in berthing chart layout is missing from the exe")
         sys.exit(1)
     print(f"Layout OK: berthing chart layout from {lay['source']}, {lay['sheets']} sheets")
     from tpt_qt.app import selftest
@@ -1329,7 +1329,7 @@ def main(argv):
         return
     try:
         runners[first](argv[1:]) if first in runners else cli(argv)
-    except Exception as exc:          # an error no command expected: saved to error.log, ERROR: line, exit code 1
+    except Exception as exc:          # an error no command expected: saved to error.log, Error: line, exit code 1
         _fail(exc)
 
 

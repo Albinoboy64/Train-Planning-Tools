@@ -4,12 +4,13 @@ shows each list in use, checks for newer ones when asked, puts them in place and
 the banner and marked on the Help menu, never put in place without the planner's say."""
 from __future__ import annotations
 
+import os
 import threading
-from typing import Callable, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem,
-                               QTextBrowser, QVBoxLayout)
+                               QTextBrowser, QVBoxLayout, QWidget)
 
 from rstools import dataupdates
 from tpt_qt import APP_TITLE, theme, workers
@@ -26,7 +27,7 @@ class DataWindow(QDialog):
         self.found: List[dataupdates.Found] = list(found) if found is not None else dataupdates.waiting()
         self.problems: List[str] = []
         self.setWindowTitle(TITLE)
-        self.setMinimumSize(640, 460)
+        self.setMinimumSize(680, 600)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD)
         lay.setSpacing(theme.GAP)
@@ -45,7 +46,26 @@ class DataWindow(QDialog):
         self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        from tpt_qt.widgets import subheading
+        from tpt_qt.widgets import Form, FileBox, open_files, subheading
+        own_head = subheading("Your own copies")
+        own_head.setAccessibleName("Your own copies heading")
+        own_note = QLabel("Optional: choose a file here to use your own copy of a list in place of the kept one. "
+                          "A change applies at once; clear the box to go back.")
+        own_note.setProperty("role", "note")
+        own_note.setWordWrap(True)
+        own = QWidget()
+        form = Form(own)
+        form.grid.setContentsMargins(0, 0, 0, 0)
+        self.own: Dict[str, FileBox] = {}
+        for key in ORDER:
+            box = FileBox(dataupdates.NAMES[key], lambda: [],
+                          open_files(f"Choose your own {dataupdates.NAMES[key]} file", dataupdates.OWN_FILTER[key]))
+            box.set_text(dataupdates.own_file(key))
+            box.edit.setPlaceholderText(dataupdates.OWN_HINT[key])
+            box.edit.editingFinished.connect(lambda k=key: self.choose_own(k))
+            box.changed.connect(lambda text, k=key: self._own_typed(k, text))
+            form.add_row(dataupdates.NAMES[key], box, optional=True, key=key)
+            self.own[key] = box
         self.changes_head = subheading("What changed")
         self.changes_head.setAccessibleName("What changed heading")
         self.changes = QTextBrowser()
@@ -68,7 +88,7 @@ class DataWindow(QDialog):
         buttons.addStretch(1)
         for b in (self.check_button, self.update_button, close):
             buttons.addWidget(b)
-        for w in (self.head, self.sub, self.table, self.changes_head):
+        for w in (self.head, self.sub, self.table, own_head, own_note, own, self.changes_head):
             lay.addWidget(w)
         lay.addWidget(self.changes, 1)
         lay.addWidget(self.job)
@@ -134,6 +154,33 @@ class DataWindow(QDialog):
             self.sub.setText("Network Rail's reference lists, kept up to date on this PC. Location codes and berths "
                              "come with your Network Rail open data account; train service codes from a file you "
                              "download from the Rail Data Marketplace.")
+
+    def _own_typed(self, key: str, text: str) -> None:
+        """A file chosen with Browse..., or the box emptied with its clear icon, applies at once; a path typed
+        applies when the box is left (or Enter)."""
+        if not self.own[key].edit.hasFocus() or not text.strip():
+            self.choose_own(key)
+
+    def choose_own(self, key: str) -> bool:
+        """Use the planner's own copy of a list (or, with the box empty, the kept one again), and show it in use."""
+        chosen = self.own[key].text()
+        if chosen == dataupdates.own_file(key):
+            return True
+        if chosen and not os.path.isfile(chosen):
+            self.sub.setText(f"{dataupdates.NAMES[key]}: that file is not there. Choose the file again, or clear the "
+                             "box to use the kept list.")
+            return False
+        try:
+            said = dataupdates.set_own_file(key, chosen)
+        except OSError as exc:
+            from rstools import errorlog
+            errorlog.note_once("Choosing your own reference file", exc)
+            self.sub.setText("The choice could not be kept: the settings folder cannot be written. Check it is not "
+                             "read-only, then try again.")
+            return False
+        self.show_state()
+        self.sub.setText(said)
+        return True
 
     def show_changes(self, changes: List[dataupdates.Change], heading: str = "") -> None:
         text = dataupdates.summary_text(changes)

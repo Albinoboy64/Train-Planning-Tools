@@ -1,8 +1,9 @@
-"""The Live View page: any comparison in the app, browsed train by train. Pick a task and its files and press
-Compare (F5): every train (or row) is listed, and the one picked is shown side by side with its differences coloured
+"""The Side by side page (the Live View, `live`, inside the app): any comparison in the app, browsed train by
+train. Pick a task and its files and press the run button (F5; it says the tool page's own words for the task):
+every train (or row) is listed, and the one picked is shown side by side with its differences coloured
 and described. With 'Refresh when a file is saved' ticked, saving a compared file runs the comparison again, keeps
 the train picked and marks what changed. The results can go out into a window of their own (Pop out), and the
-picked train's planned route is shown under them (Train route).
+picked train's planned route is shown under them (Train route, for a task whose items are trains).
 
 The comparisons are rstools.live.adapters.compute and every rule is the shared one (rstools.live.choices, listing,
 progress, export, watch)."""
@@ -21,14 +22,14 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFrame, QGridL
 from rstools.live import choices, listing, watch
 from rstools.live.adapters import MODE_GROUPS
 from rstools.live.model import ADDED, CHANGED, ISSUE, REMOVED, SAME, marked, view
-from rstools.live.specs import (DIFF_FILTERS, FILES, FILTERS, MAX_LIST, POLL_MS, READY, SEP, STATS_MODES, TITLE,
-                                _TYPE_NAMES, run_label)
+from rstools.live.specs import (DIFF_FILTERS, FILES, FILTERS, MAX_LIST, NAME, OTHERS, OTHERS_TIP, POLL_MS, READY,
+                                SEP, STATS_MODES, TITLE, _TYPE_NAMES)
 from rstools.naming import file_label
 from tpt_qt import workers
 from tpt_qt import theme
-from tpt_qt.widgets import (ActionBar, DayPicker, FileBox, Form, LabelColumn, RunBar, StatusLine, TaskBox, card,
-                            enter_runs, finish_title, form_label_text, open_actions, page_header, search_box,
-                            seems_file, set_enabled)
+from tpt_qt.widgets import (ACCOUNTS_PAGE, ActionBar, DayPicker, FileBox, Form, LabelColumn, RunBar, StatusLine,
+                            TaskBox, alive, card, enter_runs, finish_title, form_label_text, open_actions,
+                            open_settings_at, page_header, search_box, seems_file, set_enabled)
 from tpt_qt.widgets import note as _small, remote
 
 ABOUT = "Browse any comparison train by train, mark what you have checked, and see a train's planned route."
@@ -67,7 +68,7 @@ WIDEST = {key: max((lab for spec in FILES.values() for k, lab, _e, _m in spec if
 
 
 class OwnWindow(QMainWindow):
-    """The Live View's results in a window of their own: closing it brings them back to the tab."""
+    """Side by side's results in a window of their own: closing it brings them back to the tab."""
 
     def __init__(self, parent: Optional[QWidget], closing, state_changed=None) -> None:
         super().__init__(parent)
@@ -108,7 +109,7 @@ class LiveTab(QWidget):
     def __init__(self, window) -> None:
         super().__init__()
         self.window_ = window
-        self.setAccessibleName("Live View")
+        self.setAccessibleName(NAME)
         self.running = False
         self.result: Any = None
         self.raw: Any = None
@@ -157,12 +158,16 @@ class LiveTab(QWidget):
         self.days_timer = QTimer(self)
         self.days_timer.setSingleShot(True)
         self.days_timer.timeout.connect(self._read_days)
+        self._following = False          # the Other operators box being set from the shared list (opts.other_files)
         self._build()
         self.route_tick.setChecked(bool(window.opts.live_route))       # (as it was left)
         mode = window.opts.live_mode if window.opts.live_mode in {m for _g, ms in MODE_GROUPS for m, _l in ms} \
             else "cwn"
         self.task_box.show_mode(mode)
         self._mode_changed()
+        changed = getattr(window, "option_changed", None)
+        if changed is not None:                      # (another page changed the shared other operators' files)
+            changed.connect(self._shared_changed)
 
     # ================================================================================================ layout
     def _build(self) -> None:
@@ -173,7 +178,7 @@ class LiveTab(QWidget):
         page.setSpacing(0)
         self.task_box = TaskBox(MODE_GROUPS)
         self.task_box.activated.connect(lambda _i: self._task_picked())
-        page.addWidget(page_header("Live View", ABOUT, self.task_box, self))
+        page.addWidget(page_header(NAME, ABOUT, self.task_box, self))
         # the body fills the page and scrolls down only in a window too short for it (as the other tools' pages):
         # a short window squeezed the Files card's rows into each other
         self.page_scroll = QScrollArea(self)
@@ -199,6 +204,9 @@ class LiveTab(QWidget):
             box = FileBox("File", self._recent(key), lambda parent, k=key: self._choose(parent, k))  # type: ignore[misc]
             box.changed.connect(lambda _t: self._files_changed())
             box.dropped.connect(lambda paths, k=key: self.take_files(paths, k))
+            if key in OTHERS.values():               # (the other operators' files: the list every tool shares)
+                box.changed.connect(lambda _t, k=key: self._others_edited(k))
+                box.edit.editingFinished.connect(lambda k=key: self._share_others(k))
             self.labels[key], self.boxes[key] = self.form.add_row("File", box, key=key), box
         self.days = DayPicker("Day")
         self.days.toggled.connect(self._days_changed)
@@ -320,7 +328,8 @@ class LiveTab(QWidget):
                                    "list and details.")
         self.route_tick.toggled.connect(self._route_toggled)
         views.addWidget(self.route_tick)
-        views.addWidget(self._divider())
+        self.route_divider = self._divider()
+        views.addWidget(self.route_divider)
         self.map_button = QPushButton("Track map")
         self.map_button.setToolTip(TIPS["map"])
         self.map_button.clicked.connect(self.track_map)
@@ -588,13 +597,18 @@ class LiveTab(QWidget):
     def task_name(self) -> str:
         """The task's words in the Task list (the finish title's and the notification's)."""
         mode = self.mode()
-        return next((lab for _g, ms in MODE_GROUPS for m, lab in ms if m == mode), "Live View")
+        return next((lab for _g, ms in MODE_GROUPS for m, lab in ms if m == mode), NAME)
 
     def _mode_changed(self) -> None:
-        mode = self._mode_now = self.mode()
+        before, mode = self._mode_now, self.mode()
+        self._mode_now = mode
+        was, now = choices.others_box(before), choices.others_box(mode)
+        if was and was != now:                       # the shared list is not carried into another kind of box
+            self._quietly(self.boxes[was], "")
         self.window_.opts.live_mode = mode
         self.result_bar.hide()                       # (the last run's result is another task's)
-        self.run_bar.set_run_text(run_label(self.task_name()))
+        self.run_bar.set_run_text(choices.run_text(mode, self.task_name()))
+        self.files_card.setTitle(choices.files_title(mode))
         spec = {s[0]: s for s in FILES[mode]}
         order = [s[0] for s in FILES[mode]] + [k for k in ALL_BOXES if k not in spec]
         for r, key in enumerate(order):                     # the boxes in the task's own order
@@ -612,10 +626,12 @@ class LiveTab(QWidget):
                 _k, text, _exts, many = spec[key]
                 self.labels[key].setText(text)               # (the form's colon rule; '(optional)' is in the words)
                 box.set_label(text, multi=many)              # its names, 'Drop files here' and Add... for several
-                if box.text() and not choices.fits(mode, key, box.text()):
+                if key != now and box.text() and not choices.fits(mode, key, box.text()):
                     box.set_text("")
             else:
                 self.labels[key].setText(WIDEST[key])
+            box.setToolTip(OTHERS_TIP if key == now else "")
+        self._show_others()                                  # (the shared list, whatever the box held before)
         look = choices.layout(mode)
         self.form.set_row_visible("days", look.days)
         self.pax.setVisible(look.passenger)
@@ -636,6 +652,7 @@ class LiveTab(QWidget):
         self._reflow()
         self._show_uses()
         self._clear()
+        self._show_route_tick()
         self._borrow_files()
         self._files_changed()
 
@@ -656,10 +673,11 @@ class LiveTab(QWidget):
     def _show_uses(self) -> None:
         """The note saying which other page's choices the task follows (Stock Tools' spacing tick, the Stats Pack
         page's days, fleets and reports), with a button to that page."""
-        text, key = choices.uses_note(self.mode(), self._ignore_spacing())
+        text, key = choices.uses_note(self.mode(), self._ignore_spacing(), self._next_day_from())
         self.uses_note.setText(text)
         self._uses_page = key
-        name = {"stock": "Stock Tools", "stats": "Stats Pack"}.get(key, "")
+        from rstools.live.crosslinks import TOOL_NAMES
+        name = TOOL_NAMES.get(key, "")
         self.uses_link.setText(f"Show {name}" if name else "")
         self.uses_link.setAccessibleName(f"Show {name}" if name else "Show the page")
         self.uses_link.setToolTip(f"Show the {name} page, to change its choices." if name else "")
@@ -689,12 +707,13 @@ class LiveTab(QWidget):
             return {}
 
     def fill_boxes(self, files: Dict[str, str]) -> None:
-        """Files put in the task's boxes by key (FILES), as a tool page's 'Browse train by train in Live View' gives
+        """Files put in the task's boxes by key (FILES), as a tool page's 'Browse side by side' gives
         them, without running (F5 does); the options are kept, and the last result bar goes (another run's)."""
         self.result_bar.hide()
         for key, text in files.items():
             if key in self.boxes:
                 self.boxes[key].set_text(text)
+        self._share_others()          # at once: the other pages follow the shared list (opts.other_files)
 
     def _result_box_texts(self) -> Dict[str, str]:
         """The last run's files by box, as box texts (for its 'Make the report in ...' button)."""
@@ -709,6 +728,8 @@ class LiveTab(QWidget):
 
     def showEvent(self, event) -> None:    # noqa: N802
         super().showEvent(event)
+        if not self.running:
+            self._show_others()                      # the shared other operators' files as another page left them
         self._borrow_files()                         # the tab shown: the files just used elsewhere
         self._show_uses()                            # (Stock Tools' spacing tick may have changed meanwhile)
 
@@ -774,8 +795,54 @@ class LiveTab(QWidget):
             if self.boxes[k].text() == text:
                 self._files_changed()            # the same file dropped again: as a new one
             self.boxes[k].set_text(text)
+        self._share_others()                     # (even while the box has the focus: a drop is no typing)
         if placed.status:
             self.status.setText(placed.status)
+
+    # ================================================================================================ other operators
+    def _quietly(self, box: FileBox, text: str) -> None:
+        """A box set without its change going to the shared list (it is being set from it, or emptied)."""
+        following, self._following = self._following, True
+        try:
+            box.set_text(text)
+        finally:
+            self._following = following
+
+    def _show_others(self) -> None:
+        """The task's Other operators box shows the list of other operators' files every tool shares."""
+        key = choices.others_box(self.mode())
+        if not key:
+            return
+        shared = list(self.window_.opts.other_files or [])
+        if choices.others_list(self.boxes[key].text()) != shared:
+            self._quietly(self.boxes[key], SEP.join(shared))
+
+    def _set_others(self, paths: Sequence[str]) -> None:
+        """The shared list changed from this page (every page showing it follows: option_changed)."""
+        paths = list(paths)
+        if paths != list(self.window_.opts.other_files or []):
+            setter = getattr(self.window_, "set_option", None)
+            if setter is not None:
+                setter("other_files", paths)
+            else:
+                self.window_.opts.other_files = paths
+        self._show_others()
+
+    def _share_others(self, key: str = "") -> None:
+        """The Other operators box's files saved as the shared list (`key`: the box that finished editing)."""
+        mine = choices.others_box(self.mode())
+        if mine and not self._following and key in ("", mine):
+            self._set_others(choices.others_list(self.boxes[mine].text()))
+
+    def _others_edited(self, key: str) -> None:
+        """Files added, dropped, chosen or cleared go in the shared list at once; typed ones when the typing ends
+        (_share_others), not at each key."""
+        if not self._following and not self.boxes[key].edit.hasFocus():
+            self._share_others(key)
+
+    def _shared_changed(self, key: str) -> None:
+        if key == "other_files" and alive(self):
+            self._show_others()
 
     def _view_options(self) -> Dict[str, bool]:
         return {"auto": self.auto.isChecked(), "ignore_source_only": self.ignore.isChecked(),
@@ -797,9 +864,13 @@ class LiveTab(QWidget):
         if s.get("mode") in modes:
             self.set_mode(s["mode"])
         files, opts = choices.from_state(s, self.pax.isChecked())
+        others = choices.others_box(self.mode())
         for k, v in files.items():
-            if k in self.boxes:
+            if k in self.boxes and k != others:
                 self.boxes[k].set_text(v)
+        named = choices.saved_others(self.mode(), files)
+        if named:                                    # (one naming none leaves the shared list as it is)
+            self._set_others(named)
         for tick, key in ((self.auto, "auto"), (self.ignore, "ignore_source_only"), (self.check, "check"),
                           (self.pax, "passenger_only"), (self.hdr, "check_header"), (self.tim, "check_timing")):
             tick.blockSignals(True)
@@ -839,11 +910,17 @@ class LiveTab(QWidget):
                 self._again = choices.RERUN if choices.RERUN in (self._again, kind) else kind
             return
         mode = self.mode()
+        self._share_others()                             # (typed in the box and not yet in the shared list)
         files, problem = choices.files_for_run(mode, self._boxes())
+        running = None
+        if not problem and mode == "running":            # (Timing Tools' choices and the HSP key)
+            running, problem = self._running_query()
         if problem:
             if kind == choices.COMPARED:                # said on the page, the cursor put in the box at fault
                 first, _n, rest = problem.partition("\n")
-                self.result_bar.say(first, rest, state="warn")
+                acts = [(f"{ACCOUNTS_PAGE}...", lambda: open_settings_at(self, ACCOUNTS_PAGE))] \
+                    if f"Settings > {ACCOUNTS_PAGE}" in problem else []         # (the HSP key: choice 2's page)
+                self.result_bar.say(first, rest, state="warn", actions=acts)
                 key = choices.problem_box(mode, self._boxes())
                 if key in self.boxes:
                     self.boxes[key].edit.setFocus()
@@ -856,7 +933,8 @@ class LiveTab(QWidget):
         self.run_bar.stop.setEnabled(True)
         self.run_bar.bar.setValue(50)
         self._started = time.monotonic()
-        self.status.setText("Refreshing..." if kind == choices.REFRESHED else "Comparing...")
+        self.status.setText("Refreshing..." if kind == choices.REFRESHED
+                            else "Checking..." if not choices.layout(mode).paired else "Comparing...")
         self.window_.host.running(True)
         days = self._days()
         stamps = {p: watch.stamp(p) for ps in files.values() for p in ps}
@@ -865,7 +943,8 @@ class LiveTab(QWidget):
             from rstools.statspack import choices as sp
             stats = self.window_.page("stats")
             seats, pack = sp.seat_state(stats._state()), stats.pack_state()
-        extra = choices.run_options(mode, self._view_options(), self._ignore_spacing(), seats, pack)
+        extra = choices.run_options(mode, self._view_options(), self._ignore_spacing(), seats, pack, running,
+                                    self._next_day_from())
         known_needed = mode == "cwn" and not self._days_known
         q = self.q
         self.q.reset()
@@ -875,7 +954,7 @@ class LiveTab(QWidget):
             from rstools.errors import user_errors
             from rstools.live.adapters import compute
             try:
-                res = compute(mode, files, days, log=lambda m: q.put(("step", m)), **extra)
+                res = compute(mode, files, days, log=lambda m: q.put(("step", m)), stop=lambda: q.stopping, **extra)
                 sigs = {it.key: it.signature() for it in res.items}      # (here: slow for a big comparison)
                 known = None
                 if known_needed:
@@ -883,9 +962,25 @@ class LiveTab(QWidget):
                     known = days_of_files(files[key][0] for key in ("a", "b"))
                 q.put(("done", mode, res, kind, stamps, known, files, sigs))
             except Exception as exc:              # noqa: BLE001 - readable messages from the readers; else logged
+                if q.stopping:                     # (HSP's query ended by Stop)
+                    q.put(("stopped",))
+                    return
                 msg = str(exc) if isinstance(exc, user_errors()) else errorlog.describe(exc)
                 q.put(("error", msg, kind == choices.REFRESHED, stamps))
         workers.start(work)
+
+    def _running_query(self):
+        """(the running check's query, '') from Timing Tools' choices (its page built if need be) and the HSP key,
+        else (None, what to fix)."""
+        from rstools.livefeed import account
+        return choices.running_query(self.window_.page("timing")._state(), account.hsp_key())
+
+    def _next_day_from(self) -> str:
+        """Stock Tools' 'Next-day workings from' as it is shown now (else as saved): 'attune' or 'berths'."""
+        stock = getattr(self.window_, "made", {}).get("stock")
+        box = getattr(stock, "next_from", None)
+        got = box.currentData() if box is not None else getattr(self.window_.opts, "berth_next", "attune")
+        return got if got in ("attune", "berths") else "attune"
 
     def _ignore_spacing(self) -> bool:
         """Stock Tools' 'Ignore differences only in spacing or punctuation' as it is shown now (else as saved)."""
@@ -1120,7 +1215,7 @@ class LiveTab(QWidget):
             self._detail_item(marked([choices.SAME_ROWS], width, SAME), "muted", None)
         self._item_notes = choices.item_notes(it)
         self._set_notes(self._item_notes)
-        if self.route_tick.isChecked():
+        if self._route_on():
             self.route_pane.show_item(it)
 
     def _detail_item(self, values: Sequence[Any], state: str, parent: Optional[QTreeWidgetItem]) -> QTreeWidgetItem:
@@ -1218,9 +1313,10 @@ class LiveTab(QWidget):
         if not self.items:
             self.result_bar.say("No progress to save yet.", choices.before_run_why(self.mode()), state="warn")
             return
-        path, _f = QFileDialog.getSaveFileName(self, "Save Live View progress",
-                                               f"Live View progress {time.strftime('%d-%m-%Y %H%M')}.json",
-                                               "Live View progress (*.json)")
+        from rstools.fsutil import output_folder
+        start = os.path.join(output_folder(self.window_.opts.save_folder("")),
+                             f"{NAME} progress {time.strftime('%d-%m-%Y %H%M')}.json")
+        path, _f = QFileDialog.getSaveFileName(self, f"Save {NAME} progress", start, f"{NAME} progress (*.json)")
         if not path:
             return
         if is_network_path(path):
@@ -1240,8 +1336,8 @@ class LiveTab(QWidget):
                                 state="warn")
             return
         if not path:
-            path, _f = QFileDialog.getOpenFileName(self, "Load Live View progress", "",
-                                                   "Live View progress (*.json);;All files (*.*)")
+            path, _f = QFileDialog.getOpenFileName(self, f"Load {NAME} progress", "",
+                                                   f"{NAME} progress (*.json);;All files (*.*)")
         if not path:
             return
         try:
@@ -1267,9 +1363,9 @@ class LiveTab(QWidget):
         from rstools.fsutil import NETWORK_REFUSED, is_network_path, output_folder
         from rstools.live.export import export_path
         if not path:
-            start = os.path.join(output_folder(self.window_.opts.output_dir or ""),
-                                 f"Live View {time.strftime('%d-%m-%Y %H%M')}.xlsx")
-            path, _f = QFileDialog.getSaveFileName(self, "Export the Live View", start,
+            start = os.path.join(output_folder(self.window_.opts.save_folder("")),     # (Settings > General's)
+                                 f"{NAME} {time.strftime('%d-%m-%Y %H%M')}.xlsx")
+            path, _f = QFileDialog.getSaveFileName(self, "Export the list", start,
                                                    "Excel workbook (*.xlsx);;PDF (*.pdf);;Word document (*.docx)",
                                                    options=QFileDialog.Option.DontConfirmOverwrite)
         if not path:
@@ -1291,7 +1387,7 @@ class LiveTab(QWidget):
                 write(path, res, items, filt, find, confirmed)
                 q.put(("exported", path, ""))
             except Exception as exc:              # noqa: BLE001 - shown
-                errorlog.note_once("Live View export", exc)
+                errorlog.note_once(f"{NAME} export", exc)
                 q.put(("exported", path, errorlog.file_problem(exc) or "The export could not be saved. Check the "
                                          "folder can be written to, then try again."))
         workers.start(work)
@@ -1392,14 +1488,30 @@ class LiveTab(QWidget):
         from rstools.live import routeview
         return routeview.task_xmls(self.mode(), self._boxes())
 
-    def _route_toggled(self, on: bool) -> None:
-        self.window_.opts.live_route = bool(on)
-        self.window_.save_app_settings()
+    def _route_on(self) -> bool:
+        """The Train route is shown: ticked, for a task whose items are trains (choices.route_shown)."""
+        return self.route_tick.isChecked() and choices.route_shown(self.mode())
+
+    def _show_route_tick(self) -> None:
+        """The Train route tick only for a task whose items are trains; hidden, its pane goes too (the tick stays as
+        it was left, for the next train task)."""
+        shown = choices.route_shown(self.mode())
+        self.route_tick.setVisible(shown)
+        self.route_divider.setVisible(shown)
+        self._show_route_pane()
+
+    def _show_route_pane(self) -> None:
+        on = self._route_on()
         self.route_pane.setVisible(on)
         if on:
             self.route_pane.show_item(self.selected_item())
         else:
             self.route_pane.stop()
+
+    def _route_toggled(self, on: bool) -> None:
+        self.window_.opts.live_route = bool(on)
+        self.window_.save_app_settings()
+        self._show_route_pane()
 
     def track_map(self) -> None:
         """The track map, showing the Attune XML compared here (the newer one) when there is one."""
@@ -1435,7 +1547,7 @@ class LiveTab(QWidget):
         menu = QMenu(self)
         placed = any(getattr(x, "where", ()) for x in self.items.values())
         for entry in routeview.list_menu(it, key in self.confirmed, self.route_pane.xml_path(),
-                                         self.task_xmls() is not None, placed):
+                                         self.task_xmls() is not None, placed, choices.route_shown(self.mode())):
             if entry.separator:
                 menu.addSeparator()
                 continue
@@ -1452,6 +1564,8 @@ class LiveTab(QWidget):
         page.show_marks(list(self.items.values()), self.route_pane.xml_path())
 
     def _show_route(self) -> None:
+        if not choices.route_shown(self.mode()):
+            return
         if not self.route_tick.isChecked():
             self.route_tick.setChecked(True)
         else:
@@ -1470,7 +1584,7 @@ class LiveTab(QWidget):
         just before it leaves its first station."""
         from rstools.trackmap.route import item_hint
         pane = self.route_pane
-        if self.route_tick.isChecked() and pane.route is not None and pane._want[1:] == (it.label, it.key):
+        if self._route_on() and pane.route is not None and pane._want[1:] == (it.label, it.key):
             pane.to_map(follow)
             return
         code, days, near = item_hint(it.label, it.key)

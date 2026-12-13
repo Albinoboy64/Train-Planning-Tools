@@ -140,18 +140,18 @@ def test_a_finished_run_is_titled_and_offers_the_next_steps(tab, tmp_path):
     assert _result(tab).startswith("Capacity report finished") and bar.state == "warn"
     assert [b.text() for b in bar.buttons] == ["Open", "Open folder"]
     assert "1 warning, listed under Details." in _result(tab)
-    assert tab.open_out.isEnabled() and tab.open_out.toolTip() == "Open Capacity 1F DEC26."
+    assert tab.open_button.usable() and tab.open_button.outputs == [str(out)]           # (Open, one split button)
     assert {m: choices.FINISHED[m] for m in choices.MODES} and set(choices.FINISHED) == set(choices.MODES)
 
 
 def test_greyed_controls_say_why(tab):
-    from tpt_qt.statspack.tab import NOT_YET
+    from tpt_qt.widgets import NOTHING_MADE
     tab.set_mode("units")
     tab.unit_periods["days"].setChecked(True)
     assert not tab.wash_carry.isEnabled() and "Whole week" in tab.wash_carry.toolTip()
     tab.unit_periods["week"].setChecked(True)
     assert tab.wash_carry.toolTip() == choices.WASH_CARRY_TIP
-    assert not tab.open_out.isEnabled() and tab.open_out.toolTip() == NOT_YET
+    assert not tab.open_button.usable() and tab.open_button.toolTip().startswith(NOTHING_MADE)
     tab.set_mode("mileage")
     assert not tab.day_picker.isEnabled() and tab.day_picker.toolTip() == choices.DAYS_OFF["mileage"]
     tab.set_mode("seats")
@@ -213,4 +213,5 @@ def test_the_page_words_follow_the_rules(tab):
             assert tip.rstrip().endswith("."), tip
     assert "rail period" in choices.MODES["mileage"][0] and "diagrams run" in choices.MODES["units"][0]
     assert all("selected" not in t for t in OUTPUTS.values())
-    assert tab.two_plans.text() == "Compare two plans (original and updated XML and TRENT print)"
+    assert choices.MODES["units_compare"][0] == "Compare the unit reports of two plans"       # (the tick before
+    assert choices.MODES["seats_compare"][0] == "Compare the capacity report of two plans"    # 4.37, now tasks)

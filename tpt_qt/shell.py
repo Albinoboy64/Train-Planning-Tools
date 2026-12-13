@@ -19,7 +19,7 @@ TOOLS: List[Tuple[str, str, bool]] = [
     ("stock", "Stock Tools", True),
     ("stats", "Stats Pack", True),
     ("timing", "Timing Tools", True),
-    ("live", "Live View", True),
+    ("live", "Side by side", True),
     ("trackmap", "Track map", True),
 ]
 TAB_OF = {"stock": 0, "stats": 1, "timing": 2, "live": 3}      # a tool's place in Saved settings' tabs
@@ -28,8 +28,18 @@ PREBUILD_GAP = 300                  # ... every this many ms (so none holds up w
 PREBUILD_QUIET = 700                # ... and never sooner than this after a key, click or scroll (a page takes 80 to
 #                                     150 ms to build: typed keys or a click would wait on it)
 NAV_ICON_GAP = 10                   # px between a navigation icon and its name
-GUIDE_CHAPTERS = {"stock": "Stock Tools", "stats": "Stats Pack", "timing": "Timing Tools", "live": "Live View",
+GUIDE_CHAPTERS = {"stock": "Stock Tools", "stats": "Stats Pack", "timing": "Timing Tools", "live": "Side by side",
                   "trackmap": "Track map"}
+
+
+def tool_name(key: str) -> str:
+    """A tool's name as the window shows it ('live' -> 'Side by side'); '' for an unknown key."""
+    return next((name for k, name, _r in TOOLS if k == key), "")
+
+
+def guide_chapter(tool: str) -> str:
+    """The user guide's chapter for a tool ('live' -> 'Side by side')."""
+    return GUIDE_CHAPTERS[tool]
 
 
 class Banner(QFrame):
@@ -146,7 +156,15 @@ class MainWindow(QMainWindow):
         QGuiApplication.styleHints().colorSchemeChanged.connect(self._recolour)    # (a method: Qt lets go of it
         #                                                                                   when the window goes)
         self._paint_icons()
-        self.show_tool("trackmap" if self.opts.last_tab == 9 else "stock")
+        self.show_tool(self.first_tool(), remember=False)
+
+    def first_tool(self) -> str:
+        """The tool the window opens on: the one shown when the app last closed (opts.last_tool; settings from
+        before 4.37 remembered only the track map), else Stock Tools."""
+        last = getattr(self.opts, "last_tool", "") or ""
+        if last in self.page_of:
+            return last
+        return "trackmap" if self.opts.last_tab == 9 else "stock"
 
     # ------------------------------------------------------------------------------------------------ navigation
     def _build_nav(self, parent: QWidget) -> QWidget:
@@ -248,11 +266,16 @@ class MainWindow(QMainWindow):
                 lay.addWidget(self.made[key])
         return self.made[key]
 
-    def show_tool(self, key: str) -> None:
-        """Show a tool's page ('stock', 'trackmap'...) and mark it in the navigation; an unknown key is left alone."""
+    def show_tool(self, key: str, remember: bool = True) -> None:
+        """Show a tool's page ('stock', 'trackmap'...) and mark it in the navigation; an unknown key is left alone.
+        The tool is remembered (opts.last_tool), so the app opens on it next time."""
         if key not in self.page_of:
             return
         self.page(key)
+        if remember and self.opts.last_tool != key:
+            self.opts.last_tool = key
+            self.opts.last_tab = 9 if key == "trackmap" else 0      # (what a copy from before 4.37 reads)
+            self.save_app_settings()
         self.buttons[key].setChecked(True)
         self.pages.setCurrentIndex(self.page_of[key])
         # only the page shown sets how small the window can be: a hidden page's size is not asked (the track map's
@@ -268,7 +291,7 @@ class MainWindow(QMainWindow):
             if sc.key() == QKeySequence("Escape"):    # would clash with the window's (then neither runs)
                 sc.setEnabled(key != "trackmap")
 
-    def open_task(self, tool: str, mode: str, files: Dict[str, str], two_plans: bool = False) -> bool:
+    def open_task(self, tool: str, mode: str, files: Dict[str, str]) -> bool:
         """Show a tool's page with a task chosen and its boxes filled by key (the files another page ran with, as
         rstools.live.crosslinks names the boxes), without running it: the planner presses F5. The page's other
         choices are kept. Not while that page has a run going (False, said in the status line)."""
@@ -277,30 +300,27 @@ class MainWindow(QMainWindow):
         page = self.page(tool)
         if getattr(page, "running", False):
             self.show_tool(tool)
-            name = next(n for k, n, _r in TOOLS if k == tool)
+            name = tool_name(tool)
             self.statusBar().showMessage(f"A run is in progress in {name}. Wait for it to finish (or stop it), then "
                                          "try again.", 8000)
             return False
         page.set_mode(mode)                                                          # type: ignore[attr-defined]
-        if two_plans and hasattr(page, "set_two_plans"):
-            page.set_two_plans(True)
         page.fill_boxes(files)                                                       # type: ignore[attr-defined]
         self.show_tool(tool)
         return True
 
-    def browse_action(self, tool: str, mode: str, files: Dict[str, str],
-                      two_plans: bool = False) -> List[Tuple[str, Callable[[], object]]]:
-        """The result bar's 'Browse train by train in Live View' after a tool's run of a task Live View also has
-        (`files`: the run's boxes by key); none for any other task."""
+    def browse_action(self, tool: str, mode: str, files: Dict[str, str]) -> List[Tuple[str, Callable[[], object]]]:
+        """The result bar's 'Browse side by side' after a tool's run of a task Side by side also has (`files`: the
+        run's boxes by key); none for any other task."""
         from rstools.live import crosslinks
-        link = crosslinks.for_tool(tool, mode, two_plans)
+        link = crosslinks.for_tool(tool, mode)
         if link is None:
             return []
         shown = crosslinks.live_files(link, files)
         return [(crosslinks.browse_words(link.live), lambda: self.open_task("live", link.live, shown))]
 
     def report_action(self, live_mode: str, files: Dict[str, str]) -> List[Tuple[str, Callable[[], object]]]:
-        """Live View's 'Make the report in Stock Tools...' (or Stats Pack, Timing Tools) after a run (`files`: its
+        """Side by side's 'Make the report in Stock Tools...' (or Stats Pack, Timing Tools) after a run (`files`: its
         boxes by key); none for a task with no report."""
         from rstools.live import crosslinks
         link = crosslinks.for_live(live_mode)
@@ -308,7 +328,7 @@ class MainWindow(QMainWindow):
             return []
         made = crosslinks.tool_files(link, files)
         return [(crosslinks.report_words(link),
-                 lambda: self.open_task(link.tool, link.mode, made, link.two_plans))]
+                 lambda: self.open_task(link.tool, link.mode, made))]
 
     def current_tool(self) -> str:
         index = self.pages.currentIndex()
@@ -409,7 +429,7 @@ class MainWindow(QMainWindow):
             "guide": self.open_guide, "project_page": lambda: dialogs.open_url(dialogs.project_url()),
             "shortcuts": lambda: dialogs.shortcuts(self), "updates": self.check_for_updates,
             "data_updates": self.open_data_updates,
-            "error_log": lambda: dialogs.error_log(self, self.opts.output_dir),
+            "error_log": lambda: dialogs.error_log(self, self.opts.save_folder()),
             "licences": lambda: dialogs.licences(self),
             "map_speed": self.check_map_speed,
             "about": lambda: dialogs.about(self),
@@ -496,15 +516,17 @@ class MainWindow(QMainWindow):
         self.option_changed.emit("text_size")
 
     def open_settings(self, page: str = "General") -> None:
-        """Settings, at `page` (any page's name: 'Rules', 'Live data'...; an unknown one opens General). Pages reach
-        it with widgets.settings_link or widgets.open_settings_at."""
+        """Settings, at `page` (any page's name: 'Rules', 'Accounts and keys'...; a name from before 4.37 opens its
+        new page, an unknown one General). Pages reach it with widgets.settings_link or widgets.open_settings_at."""
         from tpt_qt.settings_window import PAGES, open_settings
+        from tpt_qt.widgets import SETTINGS_RENAMED
+        page = SETTINGS_RENAMED.get(page, page)
         open_settings(self, page if page in PAGES else "General")
 
-    def rules_reminder(self, start: str) -> Optional[QMessageBox]:
-        """The first time a timetable (from December 2027) is used: a reminder to check the latest Network Rail rules
-        are loaded, offering Settings > Rules. Once for each timetable (rstools.rules remembers it); the window
-        never waits on it."""
+    def rules_reminder(self, start: str) -> Optional[str]:
+        """The first time a timetable (from December 2027) is used: a reminder in the banner to check the latest
+        Network Rail rules are loaded, with a button to Settings > Rules. Once for each timetable (rstools.rules
+        remembers it); nothing waits on it. The words shown, or None."""
         from rstools import errorlog, rules
         try:
             text = rules.new_timetable_reminder(start)
@@ -513,14 +535,8 @@ class MainWindow(QMainWindow):
             return None
         if not text:
             return None
-        box = QMessageBox(QMessageBox.Icon.Information, f"{APP_TITLE} - New timetable",
-                          text + "\n\nOpen Settings > Rules now?",
-                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
-        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        box.finished.connect(lambda answer: self.open_settings("Rules")
-                             if answer == QMessageBox.StandardButton.Yes else None)
-        box.open()
-        return box
+        self.banner.say(text, "Open Settings > Rules...", lambda: self.open_settings("Rules"))
+        return text
 
     def open_guide(self) -> None:
         """The user guide at the section for the tool shown (and its task, where it has tasks)."""
@@ -534,7 +550,7 @@ class MainWindow(QMainWindow):
         view = getattr(page, "guide_view", None)    # (the track map: the place, network or Live trains section)
         if callable(view):
             mode = view()
-        chapter, section = guide.place_for(GUIDE_CHAPTERS[tool], mode or "")
+        chapter, section = guide.place_for(guide_chapter(tool), mode or "")
         dialogs.guide_window(self, chapter, section)
 
     def check_for_updates(self) -> None:
@@ -865,7 +881,8 @@ class MainWindow(QMainWindow):
         from rstools import pools
         pools.stop_all()                             # (helper processes still reading end with the window)
         self.opts.window_state = self.place()
-        self.opts.last_tab = 9 if self.current_tool() == "trackmap" else 0
+        self.opts.last_tool = self.current_tool()
+        self.opts.last_tab = 9 if self.opts.last_tool == "trackmap" else 0
         self.save_app_settings()
         self.host.detach()
         super().closeEvent(event)

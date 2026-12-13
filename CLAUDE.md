@@ -147,7 +147,15 @@
   - Validate invalid flag combinations up front before reading large input files.
   - Add matching `.exe` smoke tests to both `.github/workflows/build-windows.yml` and `build_windows.bat` for every new subcommand or major mode.
   - Document new subcommands and flags in `README.md`.
-- **Live View parity:** expose any new comparison mode in `rstools/live/adapters.py` and `tpt_qt/live/tab.py`, using the same underlying matching engine as the reports.
+- **Side by side parity** (the page planners call *Side by side*; its code is still `live`): expose any new comparison
+  mode in `rstools/live/adapters.py` and `tpt_qt/live/tab.py`, using the same underlying matching engine as the
+  reports, and give it a guide section and a `("Side by side", mode)` entry in `guide.TASK_SECTIONS`.
+- **One output folder:** every save (tool runs, the track map's reports and exports, Side by side's export and
+  progress, the error log's export) starts from `opts.save_folder(own)`: the page's own folder, else Settings >
+  General's `output_root` (blank = Downloads, through `fsutil.output_folder`). Never a second default folder.
+- **One list of other operators' files:** `opts.other_files` is shared by every box that takes them (berthing,
+  platform workings, other operators' trains, station book, Section 4 check, track map, Side by side); a page reads
+  and writes that list, never a copy of its own.
 - **Portable data:** keep user-editable files, settings, rule sets, and `error.log` inside `TrainPlanningTools-data` beside the executable (via `rstools.branding.settings_dir()`), falling back to an app-local or platform-appropriate location when needed.
 
 ## Words (window text, messages and outputs)
@@ -162,7 +170,10 @@ them in new text; the README's version history has the detail.
   reset), *Highlight colour*, *Swap the two files*, *Locations on this chart...*. Renaming one means renaming it
   everywhere, the guide and the README included.
 - A task starts with what it does (*Compare...*, *Check...*, *Create...*, *Add...*), and its run button says the
-  same. The task name is the same on its own tab and in Live View.
+  same. The task name is the same on its own tab and in Side by side, and Side by side's run button uses the tool
+  page's own words (`rstools.live.choices.run_text`).
+- *Side by side* is the tool once called Live View (renamed in 4.37); *Live trains* (the track map's real trains)
+  keeps its name. Settings' *Accounts and keys* page was *Live data*. Log lines start *Warning:*, *Error:* or *Note:*.
 - Counts in words with the right plural (`naming.plural`: *1 train*, *2 trains*, never *train(s)*); a run summary
   leaves out counts of 0 (`naming.nonzero`).
 - Output name hints show the parts in square brackets: *[operator] [timetable] Station Working Book - [station]*.

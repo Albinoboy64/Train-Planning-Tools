@@ -1,4 +1,4 @@
-"""Live View's list of trains as a model (Qt asks for only the rows in view, so a long list shows at once): its
+"""Side by side's list of trains as a model (Qt asks for only the rows in view, so a long list shows at once): its
 confirmed mark, group, train and result columns, each row shaded by its state, a train updated by the last refresh in
 bold and starred. The rows and their texts are the shared ones (rstools.live.listing). The list and the details pane
 say in words why they are empty (HintTree, HintTreeWidget)."""

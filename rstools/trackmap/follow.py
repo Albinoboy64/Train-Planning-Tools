@@ -187,7 +187,7 @@ def compare_rows(cmp, t: int, only: bool, ghost_missing: bool) -> List[Tuple[str
     for name, words in cmp.describe(t):
         rows.append((f"{name}: {words}\n", "ghostline" if name == cmp.names[0] else ""))
     if only:
-        rows.append(("From the Live View's own trains (no Attune XML): other trains are not shown.\n", "note"))
+        rows.append(("From Side by side's own trains (no Attune XML): other trains are not shown.\n", "note"))
     elif ghost_missing:
         rows.append((f"{cmp.names[0]} is not at this place on this page now.\n", "note"))
     rows.append(("What changed\n", "head"))
@@ -195,7 +195,7 @@ def compare_rows(cmp, t: int, only: bool, ghost_missing: bool) -> List[Tuple[str
     if len(cmp.changes) > 15:
         rows.append((f"... and {len(cmp.changes) - 15} more\n", "note"))
     if cmp.notes:
-        rows.append(("In the Live View\n", "head"))
+        rows.append(("In Side by side\n", "head"))
         rows += [(f"• {n}\n", "") for n in cmp.notes[:8]]
     rows.append(("\n", ""))
     return rows
@@ -207,7 +207,7 @@ def report_text(view, cmp, only: bool) -> str:
     placed = len({(s.loc, s.plat) for s in v.stands if (s.loc, s.plat) in v.roads})
     roads = len({(s.loc, s.plat) for s in v.stands})
     if only and cmp is not None:
-        return (f"{DAY_NAMES[v.day]}: {cmp.headcode} at {v.place}, both versions from the Live View's own trains "
+        return (f"{DAY_NAMES[v.day]}: {cmp.headcode} at {v.place}, both versions from Side by side's own trains "
                 "(no Attune XML, so other trains are not shown).")
     if v.night:
         head = f"Berthed overnight after {DAY_NAMES[v.day]}'s diagrams: {plural(len(v.stands), 'unit')} at {v.place}"

@@ -9,7 +9,7 @@ A portable Windows desktop app for GTR train planning (formerly *Rolling Stock T
   2. **A change report.** This is a separate workbook summarising every change by category, by location tab and by train.
 * **Stats Pack** builds the rolling stock stats pack (the same tabs and figures as the TRACS-RS stats pack), mileage for a period, **unit reports** (washes and CETs, depot returns and swaps, captive units, the 171 fuel check, the diagrams each unit really ran) and **capacity reports** from an Attune diagram XML and the TRENT VL29 prints (SNGX and TLGN). It also compares two plans, or two stats packs, to show the mileage and other effects of a new plan, and makes a **timetable summary** of an Attune XML (or compares two). See [Stats Pack](#stats-pack).
 * **Timing Tools** checks a timetable against the Network Rail timetable, Attune **train prints** or an Attune **train list** and writes the approved *Consolidated Timetable Comparison* workbook. It also compares two sets of train prints or Attune VPT exports, two Attune train lists, two sets of **Section 4** documents and two sets of **Timetable Planning Rules**; checks an Attune XML against Section 4 possessions and against the TPRs; checks associations and RSIDs against the tracker; makes a **TOVR sheet** from Attune's changes report; finds day-only trains and diagrams that could be merged; and shows how trains really ran against the plan. See [Timing Tools](#timing-tools).
-* **Live View** shows these comparisons and checks inside the app, train by train, and compares again as you save the files. See [Live View](#live-view).
+* **Side by side** shows these comparisons and checks inside the app, train by train, and compares again as you save the files. See [Side by side](#side-by-side).
 * **Track map** shows the units at a station or siding on its track diagram, through the day or berthed overnight, every train on a map of the network, and the real trains now (*Live trains*). See [Track map](#track-map).
 
 Version 4 has a new window. The previous one is kept as **Train Planning Tools Classic**, released on its own with the same tools and outputs, for anyone who prefers it (see [Updates](#updates)).
@@ -42,11 +42,11 @@ Your option choices, theme, recent files, rule sets, fleet data and the error lo
 
 Every file you drop on the app or choose with a Browse button (CWNs, XMLs, VPTs, train lists, PDFs, track diagram books) is also copied into the settings folder's **Imported files** folder, in the background: the app goes on reading the original while it is there, and the copy once it has been moved or deleted, so remembered files and track maps keep working. From a dropped folder, only the kinds of file the app reads are copied. A changed original replaces its own copy; files over 4 GB (`IMPORT_KEEP_MAX_BYTES`) are not copied. A copy not used for 180 days is removed, and the copies together are kept under 2 GB (`IMPORT_TOTAL_MAX_BYTES`, the least recently used removed first). *Settings > General > Keep a copy of each file brought in* turns the copying off. You can delete *Imported files*, or anything in it, whenever you like.
 
-**Menus and keyboard.** The *Settings* menu opens the **Settings** window (also **Ctrl+,**), and has quick theme and text size choices and a shortcut to each list page; *Saved settings* keeps each tool's files and options to load or run again; *Recent outputs* lists the outputs saved lately by any tool, to open with a click (also on the app's taskbar button: right-click it); *Help* has the user guide, shortcuts and drag and drop, updates, data updates, the error log, a map speed check and the licences. Shortcuts: **F5** or **Ctrl+Enter** run the tool shown, **Esc** stops a run, **Ctrl+1** to **5** or **Ctrl+Tab** switch tools, **F1** opens the user guide at the tool shown, **Ctrl+F** finds a train in Live View and **Space** confirms it (*Help > Shortcuts and drag and drop...* lists them all).
+**Menus and keyboard.** The *Settings* menu opens the **Settings** window (also **Ctrl+,**), and has quick theme and text size choices and a shortcut to each list page; *Saved settings* keeps each tool's files and options to load or run again; *Recent outputs* lists the outputs saved lately by any tool, to open with a click (also on the app's taskbar button: right-click it); *Help* has the user guide, shortcuts and drag and drop, updates, data updates, the error log, a map speed check and the licences. Shortcuts: **F5** or **Ctrl+Enter** run the tool shown, **Esc** stops a run, **Ctrl+1** to **5** or **Ctrl+Tab** switch tools, **F1** opens the user guide at the tool shown, **Ctrl+F** finds a train in Side by side and **Space** confirms it (*Help > Shortcuts and drag and drop...* lists them all).
 
-**Settings window.** Every setting in one place, a page each: *General* (theme, text size, *Open outputs when finished*, *Show a notification when a run finishes in the background*, *Show full paths in the file boxes' lists*, *Keep a copy of each file brought in*, and *Clear remembered inputs...*), *Updates* (check for updates and for data updates when the app starts, check now, *Data updates...*, a GitHub access token), *Live data* (the Network Rail open data account for Live trains, the reference files, the days of real times to keep, signalling tables, the HSP key for *Check running against the plan* and the Knowledgebase keys for the track map's data), *File limits* (the largest files the app reads), *Fleet data*, *Depots*, *Stabling locations* and *Corridors* (edited as tables in the app: double-click a cell to change it, add, delete or move rows, *Back to built-in*, *Save*; *Open in Excel* is still there for big changes), *Berthing locations* (each chart's sheets and berths; see [Berthing charts](#berthing-charts)), *Berthing notes*, *Track map names* and *Rules* (the Network Rail rules and Section 4 rule sets).
+**Settings window.** Every setting in one place, a page each: *General* (theme, text size, *Save outputs to* (the one folder every tool saves to; see [Where outputs are saved](#where-outputs-are-saved)), *Open outputs when finished*, *Show a notification when a run finishes in the background*, *Show full paths in the file boxes' lists*, *Keep a copy of each file brought in*, and *Clear remembered inputs...*), *Updates* (check for updates and for data updates when the app starts, check now, *Data updates...*, a GitHub access token), *Accounts and keys* (a card each for the Network Rail open data account, used by Live trains and *Help > Data updates*, with the days of real times to keep and the signalling tables; the HSP key for *Check running against the plan*; and the Knowledgebase keys for the track map's data), *File limits* (the largest files the app reads), *Fleet data*, *Depots*, *Stabling locations* and *Corridors* (edited as tables in the app: double-click a cell to change it, add, delete or move rows, *Back to built-in*, *Save*; *Open in Excel* is still there for big changes), *Berthing locations* (each chart's sheets and berths; see [Berthing charts](#berthing-charts)), *Berthing notes*, *Track map names* and *Rules* (the Network Rail rules and Section 4 rule sets). A change applies at once, apart from the account and keys and the list pages, which keep their own *Save*; Settings asks before closing with typing not yet saved. Your own copies of the SMART, CORPUS and train service code files are chosen in *Help > Data updates* under *Your own copies*.
 
-A file box shows each file's name (with its folder where two share a name); *Show full paths in the file boxes' lists* shows the whole path instead. A file that has been moved, renamed or deleted is listed in red with that note, and hovering over a file shows its full path. The *Output name* box shows the name an output gets (greyed) until you type your own, and the folder box shows *Downloads* until you choose one. *Clear remembered inputs...* empties every box the app filled in from earlier runs (files, recent-file lists, folders, names, stations, berthing locations left out or added, Stats Pack's groups, stations and dates) and keeps colours, options, operator choices, saved settings and everything in Settings.
+A file box shows each file's name (with its folder where two share a name); *Show full paths in the file boxes' lists* shows the whole path instead. A file that has been moved, renamed or deleted is listed in red with that note, and hovering over a file shows its full path. The *Output name* box shows the name an output gets (greyed) until you type your own; a name you type is used for one run and cleared after a run that saved. A tool's *Save to folder* box shows the default folder's name until you choose another. *Open* after a run opens the output, and its arrow has *Open output*, *Open report*, *Open folder* and *Open outputs when finished*. *Clear remembered inputs...* empties every box the app filled in from earlier runs (files, recent-file lists, folders, names, stations, berthing locations left out or added, the list of other operators' files, Stats Pack's groups, stations and dates) and keeps colours, options, operator choices, saved settings and everything in Settings.
 
 **Accessibility.** *Settings > Text size* makes all text in the app *Small*, *Normal*, *Large* or *Extra large* (also **Ctrl +**, **Ctrl -** and **Ctrl 0**); boxes, columns and tables grow with it. *Settings > Theme* switches between *Follow Windows*, *Light*, *Dark* and *High contrast*. *High contrast* is white text on black with yellow buttons and focus outlines and cyan selections (the Windows high-contrast colours), and *Follow Windows* switches to it automatically when Windows high-contrast mode is on. Both only change the app window, not the outputs. The app uses the Windows fonts: Segoe UI Variable (Windows 11) or Segoe UI for text, and Windows' fixed-width font for logs; its icons are Windows' own (Segoe Fluent Icons).
 
@@ -60,11 +60,11 @@ A file box shows each file's name (with its folder where two share a name); *Sho
 
 ### Where outputs are saved
 
-Every output (comparison CWNs, change reports, tidied CWNs, station books, berthing charts, stats packs, unit and capacity reports, timetable comparisons, and the track map's reports and pictures) is saved **on your PC only**. Leave the folder box (*Save to folder*) blank to save to your **Downloads** folder (where Windows keeps it, even if IT has moved it); the track map saves into Stock Tools' folder. A folder on a network or shared drive (a `\\server\share` path or a drive letter mapped to one) is refused, whether it is chosen, typed or was saved in your settings, and the box goes back to blank. A batch of CWN comparisons with no folder chosen goes into a folder in Downloads named after the updated CWNs' folder. On the command line, `--out` must also be a local folder. Settings stay in the app's settings folder as before.
+Every output (comparison CWNs, change reports, tidied CWNs, station books, berthing charts, stats packs, unit and capacity reports, timetable comparisons, and the track map's reports and pictures) is saved **on your PC only**. *Settings > General > Save outputs to* is the one folder every tool saves to; leave it blank to save to your **Downloads** folder (where Windows keeps it, even if IT has moved it). A tool's own *Save to folder* is only for saving somewhere else: left blank, it uses the folder in Settings. The track map's reports, exports, speed check and seats, Side by side's *Export...* and *Save progress...*, and the error log's *Export...* use the folder in Settings too. A folder on a network or shared drive (a `\\server\share` path or a drive letter mapped to one) is refused, whether it is chosen, typed or was saved in your settings, and the box goes back to blank. A batch of CWN comparisons with no folder chosen goes into a folder in Downloads named after the updated CWNs' folder. On the command line, `--out` must also be a local folder. Settings stay in the app's settings folder as before.
 
 ### Dragging and dropping files
 
-Files can be dropped on any tool. Dropped on a file box (or its label or *Browse...* button), a file **replaces** what is in that box (a box that takes several train prints adds it). Dropped anywhere else, each file goes to an empty box that takes it; when every such box is full it **replaces** the file in the box it belongs in (e.g. a second CWN replaces the *Updated CWN*). Two files for a pair of boxes go in date order, the older first.
+Files can be dropped on any tool. Dropped on a file box (or its label or *Browse...* button), a file **replaces** what is in a box that takes one file; a box that takes several files **adds** them (a TRENT VL29 print box is the exception: its prints are one set, so the files dropped replace them). Dropped anywhere else, each file goes to an empty box that takes it; when every such box is full it **replaces** the file in the box it belongs in (e.g. a second CWN replaces the *Updated CWN*). Two files for a pair of boxes go in date order, the older first.
 
 ## Using the app
 
@@ -230,29 +230,37 @@ In the app: *Help > User guide > Saved settings, notifications and help*.
 
 In the app: *Help > User guide > Saved settings, notifications and help > Appearance*.
 
-## Live View
+## Side by side
 
-In the app: *Help > User guide > Live View*.
+In the app: *Help > User guide > Side by side*.
 
 ### Confirming trains and saving progress
 
-In the app: *Help > User guide > Live View > Confirming trains and saving progress*.
+In the app: *Help > User guide > Side by side > Confirming trains and saving progress*.
 
 ### Pop out, export and the right-click menu
 
-In the app: *Help > User guide > Live View > Pop out, export and the right-click menu*.
+In the app: *Help > User guide > Side by side > Pop out, export and the right-click menu*.
 
 ### Train route
 
-In the app: *Help > User guide > Live View > Train route*.
+In the app: *Help > User guide > Side by side > Train route*.
 
 ### Comparing a train's two versions on the track map
 
-In the app: *Help > User guide > Live View > Comparing a train's two versions on the track map*.
+In the app: *Help > User guide > Side by side > Comparing a train's two versions on the track map*.
 
 ### Berthing charts and the Section 4 check
 
-In the app: *Help > User guide > Live View > Berthing charts and the Section 4 check*.
+In the app: *Help > User guide > Side by side > Berthing charts and the Section 4 check*.
+
+### Next-day diagram numbers
+
+In the app: *Help > User guide > Side by side > Next-day diagram numbers*.
+
+### Running against the plan
+
+In the app: *Help > User guide > Side by side > Running against the plan*.
 
 ## Track map
 
@@ -353,6 +361,18 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.0** - The owner's choices after the overhaul: Side by side, one output folder, shared other operators' files and tidier menus
+* **Live View is now *Side by side***, which says what it does: two sets of files compared item by item. Tool pages' buttons say *Browse side by side*, its run buttons use each tool's own words (*Check timetable*, *Compare plans*), and the *Train route* tick shows only where the items are trains. Two new tasks: *Check running against the plan* (each train's booked and actual times, minutes late and delay reasons, from HSP) and *Create next-day diagram numbers from an Attune XML*. *Live trains* on the track map keeps its name.
+* **One output folder**: Settings > General has *Save outputs to* (Downloads when blank). Each tool's *Save to folder* is now an override, and when left blank its hint shows the default folder's name. The track map's reports and exports, Side by side's export and the error log save there too. A folder chosen on Stock Tools before moves across as the default.
+* **One list of other operators' files**, shared by berthing charts, platform workings, *Add other operators' trains*, the Section 4 check, the track map and Side by side: a change on one page shows on the others. Lists kept by older versions are joined into it.
+* **Settings > Accounts and keys** (was *Live data*) has three cards: the Network Rail open data account, the HSP key and the Knowledgebase keys. The SMART, CORPUS and service code files are chosen in Help > Data updates. Settings pages apply a change at once, apart from passwords, keys and the list editors, which keep Save.
+* **Open** is one button with a menu on every page: *Open output*, *Open report*, *Open folder* and a ticked *Open outputs when finished*. A typed output name is used for one run, then the box clears.
+* **Track map menus**: *Maps* holds only keeping the maps up to date (with a new *Track map names...*), the data layers are under *Show > Data on the network*, and a new *Reports* menu has *Track map coverage report*, *Late running report*, *Seats on a stretch...*, the Timetable Planning Rules check and *Check map speed*.
+* **Stats Pack**: the *Compare two plans* tick is now two tasks, *Compare the unit reports of two plans* and *Compare the capacity report of two plans*. Ticked days missing from the files are listed after the run instead of in a box. *Carry wash gaps over into the next week* is the washes tick's new name.
+* **Stock Tools**: *Changes to include* is one line that opens with *Edit...*; a batch no longer asks before it runs and lists its pairs, and any file left unpaired, after the run; *Locations: the usual set*.
+* **Fewer boxes**: the new-timetable rules reminder is a banner. Dropping files on a TRENT print box replaces the prints; every other box that takes several files adds them. The app opens on the tool used last.
+* **Output wording** (approved): dashes in sheet titles, headings and notes are en dashes (*Carriage Working Notice – Change Report*, *Train miles – loaded*, *Possible match – review*) and *train prints* replaces *train print(s)*. Tab names and file names are unchanged, and the Stats Pack comparison still reads packs made by older versions. Log lines start *Warning:*, *Error:* or *Note:* in the window and on the command line.
+
 **4.36.0** - A full overhaul of the window: one layout on every page, problems said on the page, tools linked to Live View, and a quicker, steadier app
 * **Every page** now follows one layout: a page header, the files first, then the options, then one Output section in the same place, with labels lined up and optional boxes marked *(optional)*. Boxes that take several files say *Add...*; each box has its own clear button and offers recent files of its own type. Enter or F5 runs the task, and a greyed control says why it is greyed.
 * **Problems and failures are said on the page**, in the bar under the run button, with the box at fault picked out, instead of a message box (a question you have to answer still asks). After a run the bar names the task (*Capacity report finished*) and offers Open and Open folder; where a message names a Settings page it offers *Open Settings*.
@@ -426,13 +446,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Weekdays only**: a Saturday or Sunday variant is never merged into the week, and nor is a berth line for a Saturday or Sunday working. The option now reads *Merge weekday variants that are the same apart from their days*.
 * **Berthing charts**: the later units of a coupled arrival now sit right under the first unit, though arrivals are aligned to the right: the cell keeps blank room on the right as wide as the first unit's time.
 
-**4.35.53** - Next-day workings from the berths, date splits and the berthing chart's layout
-* **Next-day workings** (berthing charts): *Next-day workings from* chooses Attune's notes (as before) or the berths. With the berths, each unit's next diagram is worked out from where it stands: its platform or siding road, the order units came in (front first, as Attune lists a coupled train) and which end of each road is closed, so a train that reverses into a dead-end road leaves rear unit first. Either way, a unit whose next working cannot work at the berth (behind another unit, on the wrong road, the wrong type, or sent to a diagram that is not in the XML) is filled light orange and listed with why on the Notes sheet. Checked on a real week: of 784 units whose next diagram Attune's notes give, the berths agree on 716 and differ on 68, and 46 of Attune's own links could not work as written.
-* **Road ends...**: lists every platform and road units berth on with its closed end, guessed from Network Rail's track model or from the trains using it, for you to correct. Your choices are kept for every run.
-* **Next-day diagram numbers**: a new task, *Create next-day diagram numbers from an Attune XML*, lists every unit that ends a diagram, where it berths and its place in the formation, the next-day diagram, Attune's own and whether they agree, with red rows for any that cannot work.
-* **Date splits**: *Split tabs by date where the diagrams differ* gives each berthing chart sheet that changes part way through the timetable a tab for each part beside it, named with its dates or a name you give under *Name the date splits...*. A new task, *Split a CWN into its date splits*, does the same for a CWN: each changed tab gets a copy for each part, with the diagrams that change then highlighted and trains that do not run left off. Command line: `berthing --next-day`, `--next-list`, `--split-dates`, and `cwn-split`.
-* **Berthing chart layout**: arrivals (FINISH) are aligned to the right of their cell and departures (START) to the left, and units that leave coupled together sit on rows next to each other with no gap.
-
 ## Command line (optional)
 
 ```
@@ -505,7 +518,7 @@ TrainPlanningTools-cli tovr --report CHANGES.pdf [--vpt PLAN.vpt] [--tracker TRA
 TrainPlanningTools-cli day-merge --xml PLAN.xml [--vpt PLAN.vpt] [--out FOLDER] [--name NAME]   (the day-only trains and unit diagrams that could be merged in Attune, and those that differ in one thing only)
 TrainPlanningTools-cli --original OLD_WORKINGS.xlsx --updated NEW_WORKINGS.xlsx    (platform workings are compared like CWNs)
 TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 [--days weekday|saturday|sunday]
-               [--operators GX,SN] [--out FOLDER] [--name NAME]   (running against the plan on past days, from HSP; needs the HSP key in Settings > Live data)
+               [--operators GX,SN] [--out FOLDER] [--name NAME]   (running against the plan on past days, from HSP; needs the HSP key in Settings > Accounts and keys)
 TrainPlanningTools-cli live-learn --hours HOURS [--no-record]     (Live's signalling: listen with the saved account, learning and recording)
 TrainPlanningTools-cli live-learn --work-out [--recordings FOLDER] [--areas TB,XA] [--no-keep] [--out FOLDER] [--name NAME]   (work every bit out from the recordings; a CSV report)
 TrainPlanningTools-cli selftest ATTUNE_PRINT.pdf     (checks a built exe: PDF reader, built-in rules and layout, drag and drop, the window with every tool)
@@ -513,7 +526,7 @@ TrainPlanningTools-cli selftest ATTUNE_PRINT.pdf     (checks a built exe: PDF re
 
 Option combinations that would be ignored are refused before any file is read (for example `--acwn` with `--highlight-only`, an unknown `--exclude` category or `--unit-reports` name, `--capacity-group` with `--capacity-corridor`, `berthing --compare` with `--layout`, `--old-pack` with `--xml` or `--old-xml`, `--nr` without `--gtr`, an unknown `--sheets` day, `--report-format` with `--no-report`, `--flag-miles` without a comparison, `--name` with several stations or with `--original-folder`), so a script never silently gets a different output from the one asked for. A capacity report's group or corridor is checked against the list before the plan is read. Options must be spelt in full (an abbreviation such as `--orig` is refused).
 
-**Exit codes:** `0` the run finished; `1` the run failed, with an `ERROR:` line saying why (an error the app did not expect is also saved to `error.log` in `TrainPlanningTools-data`, and the line says so); `2` the command was given wrongly (an unknown option, options that do not go together, a missing input file or folder, a `--colour` that is not a colour, an `--out` folder that does not exist or is on a network drive), with a usage line and `error:` on the error output, before any file is read.
+**Exit codes:** `0` the run finished; `1` the run failed, with an `Error:` line saying why (an error the app did not expect is also saved to `error.log` in `TrainPlanningTools-data`, and the line says so); `2` the command was given wrongly (an unknown option, options that do not go together, a missing input file or folder, a `--colour` that is not a colour, an `--out` folder that does not exist or is on a network drive), with a usage line and `error:` on the error output, before any file is read.
 
 **Running it from a Command Prompt, PowerShell or a script:** use **`TrainPlanningTools-cli.exe`**, beside `TrainPlanningTools.exe`. It is the same app built for the command line: it takes the same options, prints as it runs, and the prompt waits for it. Its output can be piped or sent to a file, **Ctrl+C** stops it, and its exit code is kept. Started with no options, it lists them. `--version` prints the version, for IT and scripts.
 
@@ -540,13 +553,13 @@ TrainPlanningTools-cli --version
   * `stats.py` builds each tab's rows (and the weekly totals), `xlsxw.py` writes the workbook using `layout.json` (the TRACS-RS layout and styles).
   * `compare.py` compares packs and reads packs back from Excel; `engine.py` runs each mode.
   * `fleet_default.csv` is the built-in fleet table.
-* The Live View is in `rstools/live/`: `adapters.py` turns each comparison into items (one per train / row). CWN days are in `cwn_compare/days.py`.
+* Side by side is in `rstools/live/`: `adapters.py` turns each comparison into items (one per train / row). CWN days are in `cwn_compare/days.py`.
 * The window (Qt 6) is in `tpt_qt/`: `shell.py` the main window, `theme.py` the stylesheet, `widgets.py` the shared controls, and a package or module for each tool (`stock/`, `statspack/`, `timing/`, `live/`, `trackmap/`). It holds no rules of its own: what a task shows, checks and says comes from the backend modules above.
 * **Berthing charts** are in `rstools/berthing/`: they show where every unit berths each night, made from Attune XML unit diagrams in the layout of an existing chart (or the built-in one).
   * `xmlread.py` reads the parts of the XML a chart needs (train platforms, unit diagrams); `stays.py` works out each unit's overnight stay (the end of one diagram to the start of the next);
   * `mapping.py` is the berth list (sheet, berth label, TIPLOC, platform / road codes; `berth_locations_default.csv`); `layout.py` reads a chart (cover, berths, capacities, notes, units) and holds the built-in layout (`default_layout.json.gz`, remade with `python -m rstools.berthing.layout CHART.xlsx`);
   * `chart.py` puts the stays on the chart's rows; `writer.py` writes the workbook; `compare.py` compares two charts cell by cell (`diff()` returns `(changes, marked)`: a `Change` per difference, giving the sheet, berth, column, kind (*Changed*, *Added* or *Removed*) and the old and new text, and the rows to highlight) and carries earlier highlight colours; `engine.py` runs the make / add a round / compare modes.
-  * Tests: `tests/test_berthing.py` (synthetic XMLs and charts: making, updating, comparing and the built-in layout), the Live View berthing tests in `tests/test_live.py` (changed, added, removed and unchanged cells) and the berthing smoke tests of the exe.
+  * Tests: `tests/test_berthing.py` (synthetic XMLs and charts: making, updating, comparing and the built-in layout), the Side by side berthing tests in `tests/test_live.py` (changed, added, removed and unchanged cells) and the berthing smoke tests of the exe.
 * Shared helpers in `rstools/`: `attune_xml.py` (walking an Attune XML safely, times, plan types, location names; used by the Stats Pack, station book and berthing readers), `days.py` (day names and codes), `clock.py` (times as text), `filecache.py` (one thread-safe store of files already read, kept while unchanged), `isolate.py` (PDFium runs in a helper process), `cancel.py` (the Stop button), `xlsave.py` (saving workbooks so Excel opens them quickly; shared fills), `fsutil.py` (output folders, unique names, atomic writes, `save_output`), `naming.py` (output names), `stationbook.py`, `docexport.py` (PDF and Word outputs) and `dropping.py` (drag and drop).
 * Parser safety is central: `rstools/limits.py` holds every input size limit (overridable in `limits.json`), and `rstools/safexml.py` checks XML files and Office XML parts before they are parsed. `rstools/errorlog.py` writes, redacts and exports the error log.
 * The Timing Tools is in `rstools/timetable/`: `parse.py` reads the timetable grids, `compare.py` matches trains and finds issues, `output.py` fills `template.xlsx`, `prints.py` / `attune_print.py` and `trainlist.py` handle train prints and Attune lists, `vpt.py` Attune VPT exports, `base.py` turns a print or list into the reference timetable, `section4.py` / `s4remarks.py` / `s4lines.py` / `s4compare.py` the Section 4 check and comparison, `tpr.py` / `tprcompare.py` the TPRs, `doccompare.py` the document comparison output, `pdfgrid.py` / `pdfmark.py` read PDF tables and highlight PDFs, `xlstyle.py` is the shared report look (headings, filters, page set-up), `engine.py` runs them; the tab is in `tpt_qt/timing/`.

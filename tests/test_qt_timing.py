@@ -408,8 +408,8 @@ def test_the_tpr_check_logs_its_warnings_and_says_what_it_found(tab, qtbot, monk
     tab.out_dir.set_text(str(tmp_path))
     _run(tab, qtbot)
     log = tab.log.toPlainText()
-    assert "WARNING: 'k.pdf' read badly." in log
-    assert "WARNING: 1 headway is at places not in the XML, so it was not checked" in log
+    assert "Warning: 'k.pdf' read badly." in log
+    assert "Warning: 1 headway is at places not in the XML, so it was not checked" in log
     shown = tab.action_bar.result.text.text()
     assert "1 headway closer than the rules." in shown and "2 warnings: see the log." in shown
     assert "differences" not in shown
@@ -428,7 +428,7 @@ def test_the_running_check_asks_for_the_key_then_runs_with_a_made_up_hsp(tab, qt
     tab.out_dir.set_text(str(tmp_path))
     monkeypatch.setattr(account, "hsp_key", lambda *a: "")
     tab.run()
-    assert "Settings > Live data" in _said(tab) and not tab.running
+    assert "Settings > Accounts and keys" in _said(tab) and not tab.running
     assert [b.text() for b in tab.action_bar.result.buttons] == ["Open Settings"]
     monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
     real = running.run
@@ -436,7 +436,7 @@ def test_the_running_check_asks_for_the_key_then_runs_with_a_made_up_hsp(tab, qt
     _run(tab, qtbot)
     assert os.path.basename(tab.outputs[0]).startswith("Running against the plan BTN-VIC")
     shown = tab.action_bar.result.text.text()
-    assert "ended part way" not in shown and "WARNING" not in tab.log.toPlainText()
+    assert "ended part way" not in shown and "Warning:" not in tab.log.toPlainText()
 
 
 def test_the_running_check_explains_an_empty_day_choice_and_a_query_cut_short(tab, qtbot, monkeypatch, tmp_path):
@@ -460,4 +460,4 @@ def test_the_running_check_explains_an_empty_day_choice_and_a_query_cut_short(ta
     _run(tab, qtbot)
     shown = tab.action_bar.result.text.text()
     assert "The query to HSP ended part way, so 3 runs were not read" in shown
-    assert "WARNING: The query to HSP ended part way" in tab.log.toPlainText()
+    assert "Warning: The query to HSP ended part way" in tab.log.toPlainText()

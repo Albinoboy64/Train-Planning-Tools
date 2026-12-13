@@ -313,7 +313,7 @@ def test_comparison_options():
         path = compare_plans(old, new, o, "test")[0][0]
         rows = tab_rows(path, "Differences")
         summary = {r[0]: r for r in rows if r[0] and r[0].startswith("Unit miles")}
-        assert summary["Unit miles - total"][3] == "+5", summary
+        assert summary["Unit miles \u2013 total"][3] == "+5", summary              # (an en dash since 4.37)
         names = [n for n, _t in read_pack(path)]
         assert "Mileage by Unit" in names and "Vehicle Counts at Stops" not in names    # unchanged tab left out
         unit = tab(path, "Mileage by Unit")
@@ -1591,7 +1591,7 @@ def test_one_run_for_the_window_and_the_command_line(tmp_path, capsys):
     write_docx(plan_d, plan_lines())                         # Monday and Tuesday only
     with pytest.raises(SystemExit):
         cli.statspack_cli(["--xml", plan_x, "--trent", plan_d, "--days", "SU", "--out", d])
-    assert "ERROR: None of the ticked days are in the TRENT print" in capsys.readouterr().out
+    assert "Error: None of the ticked days are in the TRENT print" in capsys.readouterr().out
     told = []
     with pytest.raises(StatsPackError, match="No diagrams match"):
         run_task("create", {"xml_a": plan_x, "trent_a": plan_d},

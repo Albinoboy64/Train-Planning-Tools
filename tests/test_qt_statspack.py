@@ -78,16 +78,13 @@ def _show(tab, qtbot, mode, files, **more):
 
 def test_every_task_shows_its_own_boxes_cards_and_run_button(tab):
     for mode in choices.MODES:
-        for two in (False, True):
-            tab.two_plans.setChecked(two)
-            tab.set_mode(mode) if tab.mode() != mode else tab._mode_changed()
-            look = choices.layout(mode, two)
-            assert tab.run_bar.run.text() == look.run_text, mode
-            shown = {k for k, b in tab.boxes.items() if b.isVisibleTo(tab)}
-            assert shown == {k for k, _l in look.boxes}, (mode, two)
-            assert tab.sel_card.isVisibleTo(tab) == look.selection and tab.opt_card.isVisibleTo(tab) == look.options
-            assert tab.cmp_box.isVisibleTo(tab) == look.compare and tab.in_card.title() == look.titles["input"]
-    tab.two_plans.setChecked(False)
+        tab.set_mode(mode) if tab.mode() != mode else tab._mode_changed()
+        look = choices.layout(mode)
+        assert tab.run_bar.run.text() == look.run_text, mode
+        shown = {k for k, b in tab.boxes.items() if b.isVisibleTo(tab)}
+        assert shown == {k for k, _l in look.boxes}, mode
+        assert tab.sel_card.isVisibleTo(tab) == look.selection and tab.opt_card.isVisibleTo(tab) == look.options
+        assert tab.cmp_box.isVisibleTo(tab) == look.compare and tab.in_card.title() == look.titles["input"]
 
 
 def test_dropped_files_go_to_the_task_and_boxes_they_suit(tab, tmp_path):
@@ -182,14 +179,15 @@ def test_every_task_gives_the_same_files_as_the_engine(tab, qtbot, tmp_path):
     f = _plans(str(tmp_path / "in"))
     one = {"xml_a": f["xml_a"], "trent_a": f["trent_a"]}
     tasks = [("create", one, {}), ("mileage", one, {"mileage": {"kind": "month", "month": "January 2027"}}),
-             ("plans", f, {}), ("units", one, {}), ("units", f, {"two_plans": True}), ("seats", one, {}),
+             ("plans", f, {}), ("units", one, {}), ("units_compare", f, {}), ("seats", one, {}),
+             ("seats_compare", f, {}),
              ("summary", {"xml_a": f["xml_a"]}, {}), ("summaries", {"xml_a": f["xml_a"], "xml_b": f["xml_b"]}, {})]
     packs = []
     for i, (mode, files, more) in enumerate(tasks):
         qt_out, direct_out = str(tmp_path / f"qt{i}"), str(tmp_path / f"direct{i}")
         os.makedirs(qt_out)
         os.makedirs(direct_out)
-        _show(tab, qtbot, mode, files, output_dir=qt_out, **dict({"two_plans": False}, **more))
+        _show(tab, qtbot, mode, files, output_dir=qt_out, **more)
         listed = _stabling()                        # a unit report adds new stabling places to the user's list and
         tab.run()                                   # says so: both runs start from the same list
         qtbot.waitUntil(lambda: not tab.running, timeout=120000)

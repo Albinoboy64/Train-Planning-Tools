@@ -198,7 +198,7 @@ def test_generate_chart(data):
     col = [hv.cell(r, 9).value for r in range(2, 4)]                                       # Monday finish
     assert col == ["(4 387) 23+35", "(4 377)"] and hv["I2"].font.color.rgb == "FFFF0000"   # coupled, 387/2 red
     assert hv["C2"].fill.fill_type is None                                                 # a new chart starts clean
-    assert any("Other - BRGHTN platform/road 2" in str(c.value) for c in ws["A"])          # P2 not on the sheet
+    assert any("Other – BRGHTN platform/road 2" in str(c.value) for c in ws["A"])          # P2 not on the sheet
     assert wb["Cover"]["A3"].value == "Proof 2" and wb["Cover"]["C9"].value == "is a 3 car unit"
 
 
@@ -307,7 +307,7 @@ def test_maint_units_are_left_off_the_chart(tmp_path, monkeypatch):
     res = engine.generate([str(tmp_path / "plan.xml")], str(tmp_path / "chart.xlsx"), str(tmp_path), "maint", "P")
     ws = openpyxl.load_workbook(res.chart)["Brighton"]
     text = [str(c.value) for row in ws.iter_rows() for c in row if c.value]
-    assert not any(t.startswith("Other - BRGHTN platform/road 9") for t in text)    # only MAINT berths there
+    assert not any(t.startswith("Other – BRGHTN platform/road 9") for t in text)    # only MAINT berths there
     assert not any("MAINT" in t.upper() for t in text)
 
 
@@ -337,7 +337,7 @@ def test_original_style_formatting_sections_and_counts(data):
     assert ws.cell(p7 - 1, 1).value == "Location \u2013 Platform 7"
     assert ws.cell(p1 - 1, 1).value == "Location \u2013 Platform 1"
     assert _fill(ws.cell(p7 - 1, 1)) == SECTION_LINE and ws.cell(p7 - 1, 1).font.b      # a banner above each location
-    other = labels[next(k for k in labels if str(k).startswith("Other -"))]
+    other = labels[next(k for k in labels if str(k).startswith("Other –"))]
     in_box = [r for r in range(p7, other) if ws.cell(r, 3).value == "OUT OF USE UNTIL FURTHER NOTICE"]
     assert in_box and any(str(rng).startswith(f"C{in_box[0]}:R") for rng in ws.merged_cells.ranges)
     assert ws.cell(in_box[0], 3).font.b and ws.cell(in_box[0], 3).font.color.rgb[-6:] == NOTE_COLOUR
@@ -350,7 +350,7 @@ def test_original_style_formatting_sections_and_counts(data):
     rows = {ws.cell(r, 1).value: r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value}
     heads = [k for k in rows if str(k).startswith("Unit counts")]
     assert heads == ["Unit counts – Platform 1", "Unit counts – Platform 7",
-                     "Unit counts – Other - BRGHTN platform/road 2"] \
+                     "Unit counts – Other – BRGHTN platform/road 2"] \
         or heads[:2] ==["Unit counts – Platform 1", "Unit counts – Platform 7"]
     cars7 = [r for r in range(rows["Unit counts – Platform 7"], ws.max_row + 1) if ws.cell(r, 1).value == "Cars"][0]
     assert ws.cell(cars7, 2).value == "of 2"
@@ -453,7 +453,7 @@ def test_departures_elsewhere_are_unchanged():
 
 
 def _old_width(labels, capacity=()):
-    """Column A's width as it was calculated before the 'Other - ' / counts labels were handled."""
+    """Column A's width as it was calculated before the 'Other – ' / counts labels were handled."""
     a = max([len(x) for x in labels] + [0])
     b = max([len(x) for x in capacity] + [0])
     return max(14.0, min(a * 1.15 + 3, 30.0)), max(10.0, min(b * 1.15 + 3, 18.0))
@@ -479,12 +479,12 @@ def test_siding_widths_are_unchanged_without_other_or_counts_labels():
 def test_other_labels_and_counts_headings_are_not_clipped_beside_column_b():
     from rstools.berthing.layout import COUNTS_HEAD, Block
     from rstools.berthing.writer import WIDE_LABEL_CAP, _siding_widths
-    other = "Other - HORSHAM platform/road 2 (no platform)"
+    other = "Other – HORSHAM platform/road 2 (no platform)"
     layout = _layout([Block("Plat 1", "12"), Block(other, "")])
     a, b = _siding_widths(layout)
     assert a >= len(other) * 1.15 + 3 > 30 and a == min(len(other) * 1.15 + 3, WIDE_LABEL_CAP)
     assert b == _old_width(["Plat 1"], ["12"])[1]                                  # column B as before
-    far = _layout([Block("Other - " + "X" * 80)])
+    far = _layout([Block("Other – " + "X" * 80)])
     assert _siding_widths(far)[0] == WIDE_LABEL_CAP                               # never wider than the cap
     heading = f"{COUNTS_HEAD} – Three Bridges Up Siding North and Tilgate"
     sections = ["Three Bridges Up Siding North and Tilgate"]
@@ -497,7 +497,7 @@ def test_other_labels_and_counts_headings_are_not_clipped_beside_column_b():
 def test_chart_column_a_fits_the_counts_heading_and_other_label(tmp_path):
     from rstools.berthing import writer
     from rstools.berthing.layout import COUNTS_HEAD, Block
-    other = "Other - HORSHAM platform/road 2 (no platform)"
+    other = "Other – HORSHAM platform/road 2 (no platform)"
     name = "Three Bridges Up Siding North and Tilgate"
     layout = _layout([Block("Plat 1", "12", section=0), Block(other, "", section=0)], [name])
     narrow, wide = str(tmp_path / "narrow.xlsx"), str(tmp_path / "wide.xlsx")
@@ -506,7 +506,7 @@ def test_chart_column_a_fits_the_counts_heading_and_other_label(tmp_path):
     plain_a = openpyxl.load_workbook(narrow)["Sheet"].column_dimensions["A"].width
     counts_a = openpyxl.load_workbook(wide)["Sheet"].column_dimensions["A"].width
     heading = f"{COUNTS_HEAD} – {name}"
-    assert plain_a >= len(other) * 1.15 + 3                    # the 'Other - ' label always fits now
+    assert plain_a >= len(other) * 1.15 + 3                    # the 'Other – ' label always fits now
     assert counts_a >= len(heading) * 1.15 + 3 and counts_a >= plain_a
 
 

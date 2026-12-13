@@ -24,8 +24,8 @@ from rstools import run_texts
 from tpt_qt import APP_TITLE, theme, workers
 from tpt_qt.widgets import alive, card as _card, first_lower, note as _small, plain_label
 from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, DayPicker, FileBox, Form, LabelColumn, LogView,
-                            OutputCard, Pills, RunBar, StatusLine, TaskBox, TwoColumns, enter_runs, finish_title, keep,
-                            open_actions, open_files, open_many, open_when_done_tick, page_header, seems_file,
+                            OpenButton, OutputCard, Pills, RunBar, StatusLine, TaskBox, TwoColumns, enter_runs,
+                            finish_title, keep, open_actions, open_files, open_many, page_header, seems_file,
                             set_enabled, settings_link, subheading)
 
 CWN_FILTER = "CWN (*.xlsx *.xlsm *.xls *.xlsb *.xltx *.xltm);;All files (*.*)"
@@ -41,10 +41,11 @@ BOX_EXTS = {"xml": (".xml",), "xlsx": (".xlsx", ".xlsm"), "other": stock_drop.XM
 DROP_NOTE_MS = 10000                           # a drop's note leaves the status line after 10 s
 LABELS_MOST = 170                              # px: the label column (a longer label wraps), so both columns fit
 ONE_COLUMN = 760                               # px: a task with nothing for the right-hand column, at most this wide
-NOTHING_TO_OPEN = "Nothing to open yet. Run the task first."
 ABOUT = ("Compare CWNs and platform workings, put day variants in order, and make station working books and "
          "berthing charts.")
 PARAS = "\n\n"
+OTHERS_SAVE_MS = 600                           # the other operators' files are shared once their box is still this long
+CATS_EDIT, CATS_DONE = "Edit...", "Done"       # the folded 'Changes to include' card's button, folded and open
 
 
 def _row(*widgets: QWidget, indent: int = 0) -> QWidget:
@@ -109,7 +110,11 @@ class StockTab(QWidget):
         self.window_ = window
         self.setAccessibleName("Stock Tools")
         self.running = False
-        self._pairing = False                  # (the batch folders being paired before the question)
+        self._pairing = False                  # (the batch folders being paired before the run starts)
+        self._batch_saved: Optional[Options] = None   # the batch's settings as saved (its own folder, not the one used)
+        self._paired: Tuple[list, list, list] = ([], [], [])     # the batch's pairs and the files left unpaired
+        self._syncing = False                  # (the other operators' boxes being made the same)
+        self.other_boxes: List[FileBox] = []   # every box showing the other operators' files (Options.other_files)
         self.result: Optional[dict] = None
         self._run_task = ""
         self._ran: Tuple[str, Dict[str, str]] = ("", {})     # the last run's task and files (box_texts)
@@ -140,6 +145,9 @@ class StockTab(QWidget):
         self._timers: Dict[str, QTimer] = {}
         self._build()
         self.load(self.window_.opts)
+        changed = getattr(self.window_, "option_changed", None)
+        if changed is not None:                    # (another page changed the shared other operators' files)
+            changed.connect(self._option_changed)
 
     # ================================================================================================ layout
     def _build(self) -> None:
@@ -253,6 +261,8 @@ class StockTab(QWidget):
                                       "cwn" if kind == "xlsx" and "CWN" in words else None)
                 box = self._file_box(label, recent, choose, multi=multi)
                 box.dropped.connect(lambda p, b=box: self.take_files(p, b))
+                if kind == "other":
+                    self._share_box(box)
                 lab = form.add_row(label, box)
                 boxes.append(box)
                 row_widgets += [lab, box]
@@ -384,7 +394,7 @@ class StockTab(QWidget):
         self.places.setToolTip("Leave some locations off this chart, or add others.")
         self.places.clicked.connect(self._choose_locations)
         self.op_lbl = form.add_row("Chart for", self.operator, key="operator")
-        self.places_lbl = _small("Locations: the default")
+        self.places_lbl = _small("Locations: the usual set")
         form.add_full(_row(self.places_lbl, self.places), under_label=True)
         self.timetable = QLineEdit()
         self.timetable.setPlaceholderText("e.g. December 2026")
@@ -425,7 +435,7 @@ class StockTab(QWidget):
         lay.addWidget(self.chart_options)
 
     def _build_output(self) -> None:
-        self.out_card = OutputCard("Output", self._recent("output_dir"), column=self.labels)
+        self.out_card = OutputCard("Output", self._recent("output_dir"), column=self.labels, window=self.window_)
         self.out_dir, self.out_name = self.out_card.folder, self.out_card.name
 
     def _build_book_card(self) -> None:
@@ -479,6 +489,7 @@ class StockTab(QWidget):
                                        "operator. An Attune XML gives their stock too (see the user guide, F1).")
         self.merge_box.changed.connect(lambda _t: self._merge_changed())
         self.merge_box.dropped.connect(self._merge_dropped)
+        self._share_box(self.merge_box)
         form.add_row("Other operators", self.merge_box, optional=True, key="merge")
         at = int(form.grid.getItemPosition(form.grid.indexOf(self.merge_box))[0])  # type: ignore[index]
         form.grid.removeWidget(self.merge_box)                  # (across the buttons' column: the card fits beside
@@ -501,6 +512,25 @@ class StockTab(QWidget):
     def _build_categories(self) -> None:
         self.cats_card = _card("Changes to include", "v")
         lay = self.cats_card.lay                                                     # type: ignore[attr-defined]
+        # folded to one line ('All changes'), with Edit... to open the change types' grid in place
+        self.cats_summary = QLabel()
+        self.cats_summary.setWordWrap(True)
+        self.cats_edit = QPushButton(CATS_EDIT)
+        self.cats_edit.setCheckable(True)
+        self.cats_edit.setAccessibleName("Edit the changes to include")
+        self.cats_edit.setToolTip("Choose which types of change are shown in the CWN and listed in the report.")
+        self.cats_edit.toggled.connect(self._show_cats)
+        summary_row = QWidget()
+        sl = QHBoxLayout(summary_row)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.setSpacing(theme.GAP)
+        sl.addWidget(self.cats_summary, 1)
+        sl.addWidget(self.cats_edit, 0, Qt.AlignmentFlag.AlignTop)
+        lay.addWidget(summary_row)
+        self.cats_body = QWidget()
+        body = QVBoxLayout(self.cats_body)
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(theme.GAP)
         heads = [("type", "Change type", ""),
                  ("cwn", "Show in\nCWN", "Highlight this type of change in the output CWN. For cancelled trains: "
                                          "put them back struck through, or untick to leave them out."),
@@ -512,18 +542,22 @@ class StockTab(QWidget):
         self.cat_grid = CheckGrid(heads, [[(key, by_key[key][1], by_key[key][3]) for key in keys]
                                           for keys in CATEGORY_GROUPS], {},
                                   fixed_off={(key, "show_old") for key in by_key if not by_key[key][2]})
-        lay.addWidget(self.cat_grid)
-        self.loose = QCheckBox("Ignore differences only in spacing or punctuation")
-        self.loose.setToolTip("Destinations, routing and notes that differ only in spaces or punctuation (e.g. "
-                              "'(via  Redhill.)' and '(via Redhill)') are not reported.")
-        lay.addWidget(self.loose)
+        self.cat_grid.itemChanged.connect(lambda _item: self._show_cats_summary())
+        body.addWidget(self.cat_grid)
         reset = QPushButton("Back to built-in")
         reset.setToolTip("Every change type back to the built-in choices.")
         reset.clicked.connect(self._reset_cats)
         hl = QPushButton("Highlight only (no previous values)")
         hl.setToolTip("Untick Show previous value / note for every change type.")
         hl.clicked.connect(self._highlight_only)
-        lay.addWidget(_row(reset, hl))
+        body.addWidget(_row(reset, hl))
+        lay.addWidget(self.cats_body)
+        self.cats_body.hide()
+        self.loose = QCheckBox("Ignore differences only in spacing or punctuation")
+        self.loose.setToolTip("Destinations, routing and notes that differ only in spaces or punctuation (e.g. "
+                              "'(via  Redhill.)' and '(via Redhill)') are not reported.")
+        lay.addWidget(self.loose)
+        self._show_cats_summary()
 
     def _build_run(self) -> ActionBar:
         """The action bar: run, Stop, progress, the status line, Open (the last run's files) and the run's details."""
@@ -533,27 +567,10 @@ class StockTab(QWidget):
         self.status = StatusLine(run_texts.READY)
         self.status.setAccessibleName("Status")
         self.log = LogView(self.window_.colours())
-        self.open_button = QPushButton("Open")
-        self.open_button.setAccessibleName("Open the last run's files")
-        self.open_button.setMenu(self.open_menu())
-        set_enabled(self.open_button, False, NOTHING_TO_OPEN)
-        self.open_when_done = open_when_done_tick(self.window_)
-        self.action_bar = ActionBar(self.run_bar, self.status, self.log, [self.open_button, self.open_when_done],
-                                    self)
+        # Open: what the last run made, its change report and their folder, with 'Open outputs when finished'
+        self.open_button = OpenButton(self.window_, report=True)
+        self.action_bar = ActionBar(self.run_bar, self.status, self.log, [self.open_button], self)
         return self.action_bar
-
-    def open_menu(self) -> QMenu:
-        """The Open button's menu for the last run: its output, its change report (when it made one) and the folder
-        they are in."""
-        menu = QMenu(self.open_button)
-        r = self.result or {}
-        main = r.get("cwn") or ""
-        folder = r.get("folder") or (os.path.dirname(main) if main else "")
-        for words, path in (("Open output", main), ("Open report", r.get("report") or ""), ("Open folder", folder)):
-            if path:
-                act = menu.addAction(words)
-                act.triggered.connect(lambda _c=False, p=path: self._open(p))
-        return menu
 
     def side_by_side(self) -> bool:
         return self.page_scroll.side_by_side()
@@ -599,7 +616,9 @@ class StockTab(QWidget):
         for key, values in f.categories.items():
             for what, on in values.items():
                 self.cat_grid.set_value(key, what, on)
-        self.open_when_done.setChecked(bool(self.window_.opts.open_when_done))
+        if f.other_files is not None and f.other_files != self._other_paths():
+            self.merge_box.set_text(stock_state.others_text(f.other_files))     # (every other box follows it)
+        self._share_others()
         self._show_services_default()
         self._merge_options()
         self._mode_changed()
@@ -629,7 +648,7 @@ class StockTab(QWidget):
                   **self.book_lists},
             book_group=stock_state.book_group_key(self.book_group.currentText()),
             book_hidden_ops=list(self.book_hidden_ops), book_days=self.sheets.chosen(),
-            open_when_done=self.open_when_done.isChecked())
+            open_when_done=bool(self.window_.opts.open_when_done), other_files=self._other_paths())
 
     def collect(self) -> Options:
         return stock_state.collect(self._fields(), self.window_.opts)
@@ -819,6 +838,20 @@ class StockTab(QWidget):
 
     def _out_type_changed(self) -> None:
         self.cat_grid.set_column_enabled("show_old", not self.out_types["highlight"].isChecked())
+        self._show_cats_summary()
+
+    def _show_cats(self, on: bool) -> None:
+        """The change types' grid opened in place under the card's line (Edit...), or folded again (Done)."""
+        self.cats_body.setVisible(on)
+        self.cats_edit.setText(CATS_DONE if on else CATS_EDIT)
+        if self.cats_edit.isChecked() != on:
+            self.cats_edit.setChecked(on)
+
+    def _show_cats_summary(self) -> None:
+        if not hasattr(self, "cats_summary"):          # (still being built)
+            return
+        highlight = hasattr(self, "out_types") and self.out_types["highlight"].isChecked()
+        self.cats_summary.setText(stock_state.categories_summary(self.cat_grid.values(), highlight))
 
     def _reset_cats(self) -> None:
         from cwn_compare.options import default_categories
@@ -952,6 +985,53 @@ class StockTab(QWidget):
         for entry in stock_state.entries(text):
             self.stations.addItem(entry)
         self._boxes_changed()
+
+    # ------------------------------------------------------------------------------- the other operators' files
+    def _share_box(self, box: FileBox) -> None:
+        """A box showing the one list of other operators' files: what is typed, added or dropped in it shows in the
+        others at once, and is saved for every tool (the track map, Section 4...) once the box is still."""
+        self.other_boxes.append(box)
+        box.changed.connect(lambda _t, b=box: self._others_changed(b))
+
+    def _others_changed(self, box: FileBox) -> None:
+        if self._syncing:
+            return
+        self._syncing = True
+        try:
+            for other in self.other_boxes:
+                if other is not box:
+                    other.set_text(box.edit.text())
+        finally:
+            self._syncing = False
+        self._later("others", OTHERS_SAVE_MS, self._share_others)
+
+    def _other_paths(self) -> List[str]:
+        return stock_state.entries(self.merge_box.text())
+
+    def _share_others(self) -> None:
+        """The boxes' list saved as the one every tool shows (a page showing it follows: option_changed)."""
+        paths = self._other_paths()
+        if paths != list(self.window_.opts.other_files or []):
+            setter = getattr(self.window_, "set_option", None)
+            if setter is not None:
+                setter("other_files", paths)
+            else:
+                self.window_.opts.other_files = paths
+
+    def _follow_others(self) -> None:
+        """The boxes show the shared list as another page (or Settings) left it."""
+        shared = list(self.window_.opts.other_files or [])
+        if shared != self._other_paths():
+            self.merge_box.set_text(stock_state.others_text(shared))
+
+    def _option_changed(self, key: str) -> None:
+        if key == "other_files" and alive(self):
+            self._follow_others()
+
+    def showEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+        super().showEvent(event)
+        if not self.running:
+            self._follow_others()
 
     def _merge_changed(self) -> None:
         text = "; ".join(stock_state.entries(self.merge_box.text()))
@@ -1176,9 +1256,10 @@ class StockTab(QWidget):
 
             def takes(e):
                 return lambda p: p.lower().endswith(e)
-            slots = [Slot(box.text(), takes(stock_drop.BOX_TYPES[kind]), key=box)
+            slots = [Slot(box.text(), takes(stock_drop.BOX_TYPES[kind]), multi=box.multi, key=box)
                      for box, (_l, kind) in zip(self.berth_boxes[mode], BERTH_MODES[mode][1])]
-            _placed, left = route_drop(xmls + charts, slots, next((s for s in slots if s.key is target), None))
+            _placed, left = route_drop(xmls + charts, slots, next((s for s in slots if s.key is target), None),
+                                       join=stock_state.others_text)       # (a box of several files adds them)
             self._fill(slots)
             if left:
                 self.window_.statusBar().showMessage(stock_drop.left_out(len(left)), DROP_NOTE_MS)
@@ -1258,13 +1339,14 @@ class StockTab(QWidget):
         return {k: box.text() for k in keys if (box := self.file_box(k)) is not None}
 
     def fill_boxes(self, files: Dict[str, str]) -> None:
-        """Files put in the task's boxes by key (file_box), as Live View's 'Make the report...' gives them; the
+        """Files put in the task's boxes by key (file_box), as Side by side's 'Make the report...' gives them; the
         last run's result goes (it was another run's)."""
         self.action_bar.result.hide()
         for key, text in files.items():
             box = self.file_box(key)
             if box is not None:
                 box.set_text(text)
+        self._share_others()          # at once: showing the page next follows the shared list (_follow_others)
 
     def box_for(self, key: str) -> Optional[QWidget]:
         """The control a check's words are about (stock_checks.Problem.box), for the cursor to go to."""
@@ -1275,6 +1357,8 @@ class StockTab(QWidget):
             return next((b for b in self.days.days.buttons.values() if b.isEnabled()), None)
         if key == "sheets":
             return next(iter(self.sheets.buttons.values()), None)
+        if key == "categories":
+            self._show_cats(True)
         found = {"original": self.orig.edit, "updated": self.upd.edit, "util": self.util.edit,
                  "categories": self.cat_grid, "station": self.station, "platforms": self.book["platforms"],
                  "output_dir": self.out_dir.edit}
@@ -1317,24 +1401,26 @@ class StockTab(QWidget):
     def run(self) -> None:
         if self.running or self._pairing:
             return
-        o = self.collect()
+        o = self.collect()                       # (saved as it is: the page's own folder, blank or not)
+        r = stock_state.run_options(o)           # (run with the folder used: the page's own, else Settings')
         if o.mode == "batch":
-            if self._warn(stock_checks.batch(o)) or not self._folder_ready(o.output_dir):
+            if self._warn(stock_checks.batch(o)) or not self._folder_ready(r.output_dir):
                 return
-            self._pairing = True                         # (a second Run meanwhile would ask, and start, twice)
+            self._pairing = True                         # (a second Run meanwhile would start twice)
+            self._batch_saved = o
             set_enabled(self.run_bar.run, False, "Pairing the CWNs in the two folders...")
             self.window_.setCursor(Qt.CursorShape.WaitCursor)
-            workers.start(lambda: stock_jobs.batch_pairs(o, self.q))
+            workers.start(lambda: stock_jobs.batch_pairs(r, self.q))
             return
         if o.mode == "reorder":
-            if self._warn(stock_checks.reorder(o)) or not self._folder_ready(o.output_dir):
+            if self._warn(stock_checks.reorder(o)) or not self._folder_ready(r.output_dir):
                 return
             self.window_.add_recent("util", o.original)
-            self._begin(o, "Putting day variants in order...", lambda: stock_jobs.reorder(o, self.q))
+            self._begin(o, "Putting day variants in order...", lambda: stock_jobs.reorder(r, self.q))
             return
         if o.mode == "station":
             problem, entries = stock_checks.station_book(o)
-            if self._warn(problem) or not self._folder_ready(o.output_dir):
+            if self._warn(problem) or not self._folder_ready(r.output_dir):
                 return
             merge = stock_checks.merge_files(o)
             others = stock_state.shown_operators(self._book_ops, self.book_hidden_ops) if merge else None
@@ -1342,27 +1428,28 @@ class StockTab(QWidget):
             if merge:
                 self.window_.add_recent("berth_other", *merge)
             self._begin(o, "Making the station working book...",
-                        lambda: stock_jobs.station_books(o, entries, merge, others, self.q))
+                        lambda: stock_jobs.station_books(r, entries, merge, others, self.q))
             return
         if o.mode in BERTH_MODES:
             files = stock_checks.berthing_files(o, self._berth_paths(o.mode))
-            if self._warn(stock_checks.berthing(o, files)) or not self._folder_ready(o.output_dir):
+            if self._warn(stock_checks.berthing(o, files)) or not self._folder_ready(r.output_dir):
                 return
             for path, (_l, kind) in zip(files, BERTH_MODES[o.mode][1]):
                 for one in (p.strip() for p in path.split(";") if p.strip()):
                     self.window_.add_recent(f"berth_{kind}", one)
-            self._begin(o, stock_state.berth_status(o.mode), lambda: stock_jobs.berthing(o.mode, files, o, self.q))
+            self._begin(o, stock_state.berth_status(o.mode), lambda: stock_jobs.berthing(o.mode, files, r, self.q))
             return
-        if self._warn(stock_checks.compare(o)) or not self._folder_ready(o.output_dir):
+        if self._warn(stock_checks.compare(o)) or not self._folder_ready(r.output_dir):
             return
         ticked = [int(k) for k in self.days.chosen()]
         if self._warn(stock_checks.compare_options(o, sorted(self.available_days), ticked)):
             return
         self.window_.add_recent("cwn", o.original, o.updated)
-        self._begin(o, "", lambda: stock_jobs.compare(o, self.q))
+        self._begin(o, "", lambda: stock_jobs.compare(r, self.q))
 
     def _begin(self, o: Options, status: str, job: Callable[[], None]) -> None:
-        """Common start of a run: the settings to start with next time saved, buttons, log and progress reset."""
+        """Common start of a run: the settings to start with next time saved (`o` as the page holds it: its own
+        folder, blank when it uses Settings' one), buttons, log and progress reset."""
         import time
         self.window_.opts = stock_state.saved_for_next_time(o)
         if o.output_dir:
@@ -1415,27 +1502,21 @@ class StockTab(QWidget):
         self.status.setText({"done": run_texts.took(time.monotonic() - getattr(self, "_started", time.monotonic())),
                              "stopped": run_texts.STOPPED, "failed": run_texts.FAILED}[how])
 
-    def _open(self, path) -> None:
-        if path:
-            self.window_.open_outputs([path], force=True, remember=False)
-
     def _result(self, files: dict) -> None:
         """What the last run made ({'cwn': output, 'report': its report, 'folder': where a batch saved}), for the
-        Open button's menu."""
+        Open button and its menu."""
         self.result = files
-        old = self.open_button.menu()
-        self.open_button.setMenu(self.open_menu())
-        if old is not None:
-            old.deleteLater()
-        made = files.get("cwn") or files.get("folder") or ""
-        self.open_button.setProperty("tpt_tip", f"Open what the last run made ({os.path.basename(made)}), or its "
-                                                "folder." if made else "")
-        set_enabled(self.open_button, bool(made), NOTHING_TO_OPEN)
+        main = files.get("cwn") or ""
+        self.open_button.set_files([main] if main else [], files.get("report") or "", files.get("folder") or "")
+
+    def _name_used(self) -> None:
+        """A typed output name lasts one run: once the run has saved, the box is empty again and shows its hint."""
+        self.out_card.name_used()
 
     def _say(self, text: str, warn: bool = False, opens: Sequence[str] = ()) -> None:
         """A run's closing message, said in the result bar above the action bar under '<task> finished' (a Windows
         notification says it when the window is not in front), with Open and Open folder for what it made, and
-        Browse train by train in Live View for a comparison Live View also has (the files this run used)."""
+        Browse side by side for a comparison Side by side also has (the files this run used)."""
         mode, files = self._ran
         self.action_bar.result.say(finish_title(self._run_task),
                                    stock_state.short_result(text.strip(), stock_state.RESULT_PARAGRAPHS + 1), warn,
@@ -1444,7 +1525,7 @@ class StockTab(QWidget):
 
     def _warning_lines(self, warnings: Sequence[str]) -> None:
         for w in warnings:
-            self.log_line("WARNING: " + w)
+            self.log_line("Warning: " + w)
 
     # the jobs' answers (stock_jobs), one handler for each kind of message
     def _compare_done(self, r: dict) -> None:
@@ -1452,6 +1533,7 @@ class StockTab(QWidget):
         from rstools.naming import plural
         self._finish()
         self._result({"cwn": r["cwn"], "report": r.get("report")})
+        self._name_used()
         self.window_.notify_done(finish_title(self._run_task), f"{plural(r['changes'], 'change')} found.")
         self.window_.open_outputs([r["cwn"]])
         warn = excel_warning([r["cwn"], r.get("report")])
@@ -1462,6 +1544,7 @@ class StockTab(QWidget):
     def _book_done(self, path: str, warnings, summary: str) -> None:
         self._finish()
         self._result({"cwn": path})
+        self._name_used()
         self._warning_lines(warnings)
         self.log_line(summary)
         self.window_.notify_done(finish_title(self._run_task), summary)
@@ -1477,6 +1560,7 @@ class StockTab(QWidget):
             self._say(PARAS.join([res.summary, *res.warnings[:3]]), bool(res.warnings))
             return
         self._result({"cwn": res.chart, "report": res.report})
+        self._name_used()
         self.window_.notify_done(finish_title(self._run_task), res.summary)
         self.window_.open_outputs([res.chart])
         warn = excel_warning([res.chart, res.report])
@@ -1491,6 +1575,7 @@ class StockTab(QWidget):
         self._finish("done" if made else "failed")
         if made:
             self._result({"cwn": made[0][1]})
+            self._name_used()
         for station, _p, warns, summary, err in results:
             self.log_line(f"{station}: {summary or 'not made (' + err + ')'}")
             for w in warns:
@@ -1517,6 +1602,7 @@ class StockTab(QWidget):
         notes = list(res["warnings"])
         if path:
             self._result({"cwn": path})
+            self._name_used()
             self.log_line(text)
             self.window_.open_outputs([path])
             warn = excel_warning([path])
@@ -1525,9 +1611,12 @@ class StockTab(QWidget):
         self._say(text + "".join(f"\n\n{w}" for w in notes[:5]), bool(notes), [path] if path else [])
 
     def _batch_paired(self, o: Options, found, error: str) -> None:
+        """The folders paired: the batch starts at once with the pairs as found (no question); the log lists them
+        now, and the result bar says them, with any file left unpaired, after the run. `o`: the run's Options."""
         from cwn_compare.batch import workers_for
         from rstools.naming import plural
         self.window_.setCursor(Qt.CursorShape.ArrowCursor)
+        saved, self._batch_saved = self._batch_saved or o, None
         try:
             if found is None:
                 self._problem(error, "original")
@@ -1538,15 +1627,14 @@ class StockTab(QWidget):
             if not pairs:
                 self._problem(stock_state.NO_PAIRS, "original")
                 return
-            if QMessageBox.question(self, APP_TITLE,
-                                    stock_state.batch_question(pairs, left, right, workers_for(pairs))) \
-                    != QMessageBox.StandardButton.Yes or self.running:
-                return
         finally:
             self._pairing = False
             if not self.running:
                 set_enabled(self.run_bar.run, True)
-        self._begin(o, "", lambda: stock_jobs.batch(pairs, o, self.q))
+        self._paired = (list(pairs), list(left), list(right))
+        self._begin(saved, "", lambda: stock_jobs.batch(pairs, o, self.q))
+        for line in stock_state.pairing_lines(pairs, left, right):
+            self.log_line(line, "warn" if line.startswith(("Original CWNs not", "Updated CWNs not")) else None)
         self.log_line(f"Comparing {plural(len(pairs), 'pair')}, {workers_for(pairs)} at a time")
 
     def _batch_one(self, n: int, total: int, a: str, b: str, res, err) -> None:
@@ -1582,11 +1670,15 @@ class StockTab(QWidget):
         self.window_.notify_done(finish_title(self._run_task), summary, not failed)
         if results:
             self.window_.open_outputs([folder], saved=[r["cwn"] for r in results])
-        self._say(summary, bool(failed or warn), [folder] if folder else [])
+        pairs, left, right = self._paired
+        note = stock_state.pairing_note(pairs, left, right) if pairs else ""
+        self._say(summary + (PARAS + note if note else ""), bool(failed or warn or left or right),
+                  [folder] if folder else [])
 
     def _stopped(self, saved: Sequence[str] = ()) -> None:
         self._finish("stopped")
         if saved:                                 # (the stop came after the run had saved these)
+            self._name_used()
             self.status.setText(run_texts.stopped(saved))
             for path in saved:
                 self.log_line("Saved before the stop: " + path)
@@ -1595,7 +1687,7 @@ class StockTab(QWidget):
 
     def _failed(self, text: str) -> None:
         self._finish("failed")
-        self.log_line("ERROR: " + text)
+        self.log_line("Error: " + text)
         title = f"{self._run_task} failed"
         self.window_.notify_done(title, (text.splitlines() or ["Failed"])[0], False)
         self.action_bar.result.fail(title, stock_state.short_result(text.strip(), stock_state.RESULT_PARAGRAPHS + 1))

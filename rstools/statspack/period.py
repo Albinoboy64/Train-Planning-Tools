@@ -14,6 +14,7 @@ from rstools import raildate
 from rstools.days import DAY_NAMES, DAYS
 
 from .fleet import FleetTable
+from .labels import DASH
 from .model import build_day
 from .stats import Row, Table, build_tables, weekly_tables
 from .trent import TrentData, TrentDiagram
@@ -281,17 +282,17 @@ def write(totals: Sequence[Table], by_date: Table, period: Period, fmt: str, pat
     note = (f"{period.label}: {plural(period.days, 'day')}. Each date counts the diagrams that run on it, with STP "
             "and draft "
             "diagrams only on the dates they are valid for.")
-    sink.report(Report("Mileage by Date", f"Mileage by Date - {period.label}", DATE_HEADERS,
+    sink.report(Report("Mileage by Date", f"Mileage by Date{DASH}{period.label}", DATE_HEADERS,
                        [r.cells for r in by_date.rows], [r.kind for r in by_date.rows], note))
     if period.kind == "timetable":
         rail = by_rail_period(by_date)
-        sink.report(Report("Mileage by Rail Period", f"Mileage by Rail Period - {period.label}", RAIL_HEADERS,
+        sink.report(Report("Mileage by Rail Period", f"Mileage by Rail Period{DASH}{period.label}", RAIL_HEADERS,
                            [r.cells for r in rail.rows], [r.kind for r in rail.rows],
                            "Mileage by Date added up for each rail period; the first and last periods are cut to "
                            "the timetable's dates."))
     for t in totals:
         title = {"Formation Mileage by Service Co": "Formation Mileage by Service Code"}.get(t.name, t.name)
-        sink.table(t.name, f"{title} - total ({period.label})", t)
+        sink.table(t.name, f"{title}{DASH}total ({period.label})", t)
     path = path_for(stem, sink.ext)
     save_sink(sink, path, stem)
     return path

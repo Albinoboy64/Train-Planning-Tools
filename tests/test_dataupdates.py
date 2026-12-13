@@ -99,7 +99,7 @@ def test_a_newer_service_codes_file_in_downloads_is_offered_and_put_in_place(tmp
     downloads.mkdir()
     tsc_file(downloads / "TSC20261127.xml.gz", [item("24747000", 2026, "OLD", "SN")])   # older than the built-in
     found, problems = du.check("", "", downloads=[str(downloads)])
-    assert found == [] and "Settings > Live data" in problems[0]
+    assert found == [] and "Settings > Accounts and keys" in problems[0]
     newest = tsc_file(downloads / "TSC20261211 (1).xml.gz", [item("24747000", 2026, "LONDON - BRIGHTON", "SN"),
                                                              item("99999999", 2026, "A NEW SERVICE", "GN")])
     found, _ = du.check("", "", downloads=[str(downloads)])
@@ -120,7 +120,7 @@ def test_an_own_file_chosen_in_settings_is_left_alone_until_a_newer_list_replace
     account.set_files("", str(tmp_path / "my-corpus.json.gz"))
     found, _ = du.check("me@example.com", "pw", downloads=[str(tmp_path)])
     assert [f.key for f in found] == [du.SMART]                               # (own CORPUS: not fetched)
-    assert du.in_use_text(du.CORPUS) == "Your own file (Settings > Live data)"
+    assert du.in_use_text(du.CORPUS) == "Your own file"
     newer = tsc_file(tmp_path / "dl.TSC20261225.xml.gz", [])                  # (not a TSC name: not taken)
     assert du.newest_service_codes([str(tmp_path)], "20261218") is None and os.path.isfile(newer)
     shutil.copyfile(own, tmp_path / "TSC20261225.xml.gz")
@@ -152,7 +152,7 @@ def test_the_start_up_check_runs_about_once_a_day(served):
 
 def test_a_refused_download_is_said_plainly(monkeypatch):
     def refuse(*a, **k):
-        raise OSError("Network Rail refused the download (401). Check the account in Settings > Live data.")
+        raise OSError("Network Rail refused the download (401). Check the account in Settings > Accounts and keys.")
     monkeypatch.setattr(download, "fetch", refuse)
     found, problems = du.check("me@example.com", "wrong", downloads=[])
     assert found == [] and problems[0].startswith("Location codes (CORPUS): Network Rail refused the download")

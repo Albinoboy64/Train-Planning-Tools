@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QMessageBox, QPushButton, QRadioButton, QVBoxLayout, QWidget)
+                               QLineEdit, QPushButton, QRadioButton, QVBoxLayout, QWidget)
 
 from rstools import run_texts
 from rstools.cancel import Cancelled
@@ -20,7 +20,7 @@ from rstools.fsutil import split_paths
 from rstools.naming import plural
 from rstools.statspack import choices
 from tpt_qt import APP_TITLE, workers
-from tpt_qt.widgets import ActionBar, card as _card, note as _small, open_when_done_tick, page_header
+from tpt_qt.widgets import ActionBar, OpenButton, card as _card, note as _small, page_header
 from tpt_qt.widgets import DayPicker, FileBox, Form, LabelColumn, LogView, OutputCard, Pills, RunBar, StatusLine
 from tpt_qt.widgets import TaskBox, TwoColumns, enter_runs, finish_title, first_lower, folder_ready, form_label_text
 from tpt_qt.widgets import QWIDGETSIZE_MAX, open_actions, open_files, open_many, plain_label, remote, set_enabled
@@ -31,7 +31,6 @@ FILTERS = {kind: ";;".join(f"{name} ({patterns})" for name, patterns in types)
            for kind, types in choices.FILETYPES.items()}
 ABOUT = ("Create stats packs, mileage, unit and capacity reports and timetable summaries from Attune XMLs and TRENT "
          "VL29 prints.")
-NOT_YET = "Available once a run has saved its output."
 ONE_COLUMN = 760                                      # px: the cards' width when the right column is empty
 INDENT = 26                                           # px: choices that belong to the tick above them
 
@@ -92,7 +91,8 @@ class StatsTab(QWidget):
         self._said_error: Dict[str, str] = {}  # the last reading error logged for each kind (logged once)
         self._last_dir = ""
         self._run_mode = "create"             # the task of the run going (or last run)
-        self._ran: Tuple[Dict[str, str], bool] = ({}, False)    # its files (box_texts) and two-plans tick
+        self._ran: Dict[str, str] = {}        # its files (box_texts), for Side by side's button after it
+        self._missing_days: List[str] = []    # ticked days the run's files do not have (said after the run)
         self._tokens: Counter = Counter()
         self._started = 0.0
         self.q = workers.SignalQueue()
@@ -209,7 +209,7 @@ class StatsTab(QWidget):
             self.unit_periods[key] = b
             b.toggled.connect(lambda _on: self._unit_period_changed())
             ul.addWidget(b)
-        self.wash_carry = QCheckBox("Washes: carry over the week")
+        self.wash_carry = QCheckBox(choices.WASH_CARRY)
         self.wash_carry.setToolTip(choices.WASH_CARRY_TIP)
         ul.addWidget(self.wash_carry)
         self.possible_label = QLabel(form_label_text("Show where a wash, CET or fuel could be added"))
@@ -229,11 +229,6 @@ class StatsTab(QWidget):
         self.mileage_box = QWidget()
         self._build_mileage(self.mileage_box)
         lay.addWidget(self.mileage_box)
-        # (unit and capacity reports) the same report for a second plan
-        self.two_plans = QCheckBox(choices.TWO_PLANS)
-        self.two_plans.setToolTip(choices.TWO_PLANS_TIP)
-        self.two_plans.toggled.connect(lambda _on: self._mode_changed())
-        lay.addWidget(self.two_plans)
         left.addWidget(self.opt_card)
 
     def _build_mileage(self, holder: QWidget) -> None:
@@ -380,7 +375,8 @@ class StatsTab(QWidget):
 
     def _build_output(self, left: QVBoxLayout) -> None:
         from rstools.statspack.labels import OUTPUTS
-        self.out = OutputCard(recent=self._recent("stats_out"), formats=choices.FORMATS, column=self.labels)
+        self.out = OutputCard(recent=self._recent("stats_out"), formats=choices.FORMATS, column=self.labels,
+                              window=self.window_)            # (blank folder: Settings > General's)
         self.out_card, self.out_name = self.out, self.out.name
         fmt = self.out.formats
         assert fmt is not None
@@ -469,15 +465,8 @@ class StatsTab(QWidget):
         self.status = StatusLine(run_texts.READY)
         self.status.setAccessibleName("Status")
         self.log = LogView(self.window_.colours())
-        self.open_out, self.open_dir = QPushButton("Open output"), QPushButton("Open folder")
-        self.open_out.clicked.connect(lambda: self.window_.open_outputs(self.outputs, force=True, remember=False))
-        self.open_dir.clicked.connect(lambda: self.window_.open_outputs([os.path.dirname(self.outputs[0])],
-                                                                        force=True, remember=False))
-        for b in (self.open_out, self.open_dir):
-            set_enabled(b, False, NOT_YET)
-        self.open_when_done = open_when_done_tick(self.window_)
-        self.action_bar = ActionBar(self.run_bar, self.status, self.log,
-                                    [self.open_out, self.open_dir, self.open_when_done], self)
+        self.open_button = OpenButton(self.window_)     # (its menu holds 'Open outputs when finished' too)
+        self.action_bar = ActionBar(self.run_bar, self.status, self.log, [self.open_button], self)
         # (after the action bar's own: the click hides the last result first, then a check's words can show)
         self.run_bar.run.clicked.connect(self.run)
         return self.action_bar
@@ -496,16 +485,12 @@ class StatsTab(QWidget):
             self._mode = mode
             self._mode_changed()
 
-    def set_two_plans(self, on: bool) -> None:
-        """The unit and capacity reports' 'Compare two plans...' tick (the task shown follows it)."""
-        self.two_plans.setChecked(on)
-
     def box_texts(self) -> Dict[str, str]:
-        """The file boxes by key (choices.BOXES), for Live View's button after a run."""
+        """The file boxes by key (choices.BOXES), for Side by side's button after a run."""
         return {k: b.text() for k, b in self.boxes.items()}
 
     def fill_boxes(self, files: Dict[str, str]) -> None:
-        """Files put in the boxes by key (choices.BOXES), as Live View's 'Make the report...' gives them; the last
+        """Files put in the boxes by key (choices.BOXES), as Side by side's 'Make the report...' gives them; the last
         run's result goes (it was another run's)."""
         self.action_bar.result.hide()
         for key, text in files.items():
@@ -529,7 +514,6 @@ class StatsTab(QWidget):
                 "unit_reports": {k: t.isChecked() for k, t in self.unit_ticks.items()},
                 "unit_period": next((k for k, b in self.unit_periods.items() if b.isChecked()), "week"),
                 "unit_possible": self.possible.currentData() or "every", "wash_carry": self.wash_carry.isChecked(),
-                "two_plans": self.two_plans.isChecked(),
                 "seats": {"kind": kind if kind in choices.SEAT_KINDS else JOURNEY,
                           "groups": {k: b.currentText() for k, b in self.seat_groups.items()},
                           "corridor_dir": next((k for k, b in self.corridor_dir_buttons.items() if b.isChecked()),
@@ -577,7 +561,6 @@ class StatsTab(QWidget):
             self.unit_periods[st["unit_period"]].setChecked(True)
             self.possible.setCurrentIndex(max(0, self.possible.findData(st["unit_possible"])))
             self.wash_carry.setChecked(bool(st["wash_carry"]))
-            self.two_plans.setChecked(bool(st["two_plans"]))
             seats = st["seats"]
             self.seat_kinds[seats["kind"]].setChecked(True)
             for k, combo in self.seat_groups.items():
@@ -672,7 +655,8 @@ class StatsTab(QWidget):
     def _mode_changed(self) -> None:
         if self._quiet:
             return
-        look = choices.layout(self._mode, self.two_plans.isChecked())
+        look = choices.layout(self._mode)
+        report = choices.report_of(self._mode)
         shown = dict(look.boxes)
         for key, box in self.boxes.items():
             on = key in shown
@@ -684,12 +668,12 @@ class StatsTab(QWidget):
         for key, box in self.extra_boxes.items():
             on = key in extras
             label = self.in_form.label(key)
-            label.optional = self._mode == "seats"                                   # type: ignore[attr-defined]
+            label.optional = report == "seats"                                       # type: ignore[attr-defined]
             label.setText(choices.EXTRA_LABELS[key])
             box.set_label(choices.EXTRA_LABELS[key])
             self.in_form.set_row_visible(key, on)
-            self.extra_notes[key].setVisible(on and self._mode == "seats")      # (the unit reports: its tooltip)
-        self.in_form.label("consists").setToolTip(choices.RAN_TIP if self._mode == "units" else "")
+            self.extra_notes[key].setVisible(on and report == "seats")          # (the unit reports: its tooltip)
+        self.in_form.label("consists").setToolTip(choices.RAN_TIP if report == "units" else "")
         self._consists_usable()
         self.run_bar.set_run_text(look.run_text)
         self.sel_card.setVisible(look.selection)
@@ -700,7 +684,6 @@ class StatsTab(QWidget):
         self.units_box.setVisible(look.units)
         self.seats_box.setVisible(look.seats)
         self.mileage_box.setVisible(look.mileage)
-        self.two_plans.setVisible(look.units or look.seats)
         self.opt_card.setVisible(look.options)
         for card, key in ((self.in_card, "input"), (self.opt_card, "options"), (self.out_card, "output"),
                           (self.sel_card, "selection")):
@@ -729,7 +712,7 @@ class StatsTab(QWidget):
 
     def _consists_usable(self) -> None:
         """The PTAC archive box: for the capacity report always; for the unit reports while Diagrams run is ticked."""
-        on = self._mode != "units" or self.unit_ticks["ran"].isChecked()
+        on = choices.report_of(self._mode) != "units" or self.unit_ticks["ran"].isChecked()
         set_enabled(self.consists, on, "Tick Diagrams run (PTAC archive) under Options to use it.")
 
     # ================================================================================================ files
@@ -772,8 +755,8 @@ class StatsTab(QWidget):
         if self.running:
             self.window_.statusBar().showMessage("Files can be dropped once the run has finished.")
             return
-        plan = choices.drop_plan(found, self._mode, self.two_plans.isChecked(),
-                                 {k: b.text() for k, b in self.boxes.items()}, key)
+        held = {k: b.text() for k, b in (*self.boxes.items(), *self.extra_boxes.items())}
+        plan = choices.drop_plan(found, self._mode, False, held, key)
         if plan.warning:
             self._say_problem(plan.warning)
             return
@@ -786,7 +769,7 @@ class StatsTab(QWidget):
             if k in self.boxes and box.text() == text:
                 self._file_changed(k)           # the same file dropped again: read again (it may have been saved)
             box.set_text(text)
-        if "consists" in plan.files and self._mode == "units":
+        if "consists" in plan.files and choices.report_of(self._mode) == "units":
             self.unit_ticks["ran"].setChecked(True)      # (PTAC days dropped on the unit reports: Diagrams run)
 
     def _say_problem(self, text: str, box: str = "") -> None:
@@ -805,7 +788,7 @@ class StatsTab(QWidget):
         for kind in ("trent", "xml"):
             if only and kind != only:
                 continue
-            paths = choices.box_paths(self._mode, self.two_plans.isChecked(), files, kind)
+            paths = choices.box_paths(self._mode, False, files, kind)
             self._tokens[kind] += 1
             token = self._tokens[kind]
             if not paths:
@@ -1059,27 +1042,28 @@ class StatsTab(QWidget):
         if problem:
             self._say_problem(problem, choices.problem_box(state, "before"))
             return
-        folder = state["output_dir"].strip().strip('"')
+        own = state["output_dir"].strip().strip('"')
+        folder = self.window_.opts.save_folder(own)   # (left blank: the output folder in Settings > General)
         if not folder_ready(self, TITLE, folder):
             return
         problem = choices.check(state, fleets, "after")
         if problem:
             self._say_problem(problem, choices.problem_box(state, "after"))
             return
-        files, opts, extra = choices.run_args(state, fleets)
+        files, opts, extra = choices.run_args(dict(state, output_dir=folder), fleets)
         mode = self._run_mode = state["mode"]
-        self._ran = (dict(state["files"]), bool(state["two_plans"]))     # (for Live View's button after the run)
+        self._ran = dict(state["files"])               # (for Side by side's button after the run)
+        self._missing_days = []
         for kind, path in choices.recent_files(state):
             self.window_.add_recent(kind, path)
-        if folder:
-            self.window_.add_recent("stats_out", folder)
+        if own:
+            self.window_.add_recent("stats_out", own)
         self.save_settings()
         self.window_.save_app_settings()
         self.running = True
         self.outputs = []
         self.action_bar.result.hide()
-        for b in (self.open_out, self.open_dir):
-            set_enabled(b, False, NOT_YET)
+        self.open_button.clear_files()
         self.run_bar.run.setEnabled(False)
         self.task_box.setEnabled(False)                 # (no task change while a run goes)
         self.run_bar.stop.setEnabled(True)
@@ -1101,7 +1085,7 @@ class StatsTab(QWidget):
                                                    lambda m, tag=None: q.put(("log", m, tag)),
                                                    lambda flagged: q.put(("missing_days", flagged)))
                 for msg in warnings:
-                    q.put(("log", "WARNING: " + msg, "warn"))
+                    q.put(("log", "Warning: " + msg, "warn"))
                 q.put(("done", outs, warnings, summary))
             except Cancelled:
                 return                            # (Stop: the queue has said 'stopped' already)
@@ -1145,35 +1129,35 @@ class StatsTab(QWidget):
                              "failed": run_texts.FAILED}[how])
 
     def _missing(self, flagged: List[str]) -> None:
+        """Ticked days a plan does not have: logged now, and said in the result bar once the run has finished (the
+        run goes on without them, as it always has; there is nothing to answer)."""
+        self._missing_days += list(flagged)
         for m in flagged:
             self.log_line("Missing day: " + m, "warn")
-        if self.window_.isActiveWindow():
-            QMessageBox.warning(self, TITLE, choices.missing_days_text(flagged))
 
     def _done(self, outs: List[str], warnings: List[str], summary: str) -> None:
         from rstools.fsutil import excel_warning
-        from rstools.naming import plain_file_name
         self._finish("done")
         self.outputs = list(outs)
         self.log_line(summary, "ok")
         for p in outs:
             self.log_line(f"Saved: {p}", "ok")
-        for b, tip in ((self.open_out, f"Open {plain_file_name(outs[0])}." if len(outs) == 1 else
-                        f"Open the {len(outs)} outputs."), (self.open_dir, "Open the folder the output is in.")):
-            b.setProperty("tpt_tip", tip if outs else "")
-            set_enabled(b, bool(outs), NOT_YET)
-        note = f"\n\n{plural(len(warnings), 'warning')}, listed under Details." if warnings else ""
+        self.open_button.set_files(outs)
+        if outs:
+            self.out.name_used()                       # (a typed name lasts one run)
+            self._update_name_hint()
+        note = f"\n\n{choices.missing_days_text(self._missing_days)}" if self._missing_days else ""
+        note += f"\n\n{plural(len(warnings), 'warning')}, listed under Details." if warnings else ""
         long_warn = excel_warning(outs)
         if long_warn:
-            self.log_line("WARNING: " + long_warn, "warn")
+            self.log_line("Warning: " + long_warn, "warn")
             note += f"\n\n{long_warn}"
         self.window_.open_outputs(outs)
         title = finish_title(choices.FINISHED.get(self._run_mode, "Stats Pack"))
         self.window_.notify_done(title, summary)
-        ran, two = self._ran
         self.action_bar.result.say(title, "\n".join([summary, *outs]) + note, bool(note),
                                    actions=open_actions(outs, self.window_)
-                                   + self.window_.browse_action("stats", self._run_mode, ran, two))
+                                   + self.window_.browse_action("stats", self._run_mode, self._ran))
 
     def _stopped(self, saved: Sequence[str] = ()) -> None:
         self._finish("stopped")
@@ -1188,7 +1172,7 @@ class StatsTab(QWidget):
         """A run that failed: said in the result bar (no message box), and as a notification when the window is not
         in front."""
         self._finish("failed")
-        self.log_line("ERROR: " + text, "error")
+        self.log_line("Error: " + text, "error")
         title = finish_title(choices.FINISHED.get(self._run_mode, "Stats Pack")).replace(" finished", " failed")
         self.window_.notify_done(title, (text.splitlines() or ["Failed"])[0], False)
         self.action_bar.result.fail(title, text)

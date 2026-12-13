@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Sequence, Set,
 
 from rstools.days import DAY_NAMES
 from .fleet import FleetTable, user_fleet_path
+from .labels import DASH
 from .model import DayModel, Part, TrainRun, round_half_up
 from .units import Report
 from rstools.naming import plural
@@ -616,7 +617,7 @@ def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, wi
         rows.append(["Average per day", round_half_up(n / len(days), 1)] + [round_half_up(v / len(days), 1)
                                                                             for v in pick(tot.figures())])
         kinds += ["total", "total"]
-    summary = Report("Capacity Summary", f"Capacity ({', '.join(n.lower() for n in names_shown[2:])}) - {where}",
+    summary = Report("Capacity Summary", f"Capacity ({', '.join(n.lower() for n in names_shown[2:])}){DASH}{where}",
                      ["Day", "Trains"] + names_shown, rows, kinds,
                      note="Capacity per train is for the formation " + (
                          "with the fewest seats between the two stations." if group.kind == JOURNEY else
@@ -636,7 +637,7 @@ def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, wi
         hrows.append(["Total"] + [sum(c) for c in cols])
     at = group.journey[0] if group.kind == JOURNEY else (window.station if window else "")
     by_hour = Report("Capacity by Hour", f"Total {what} by hour {'at ' + at if at else 'of departure'}"
-                     f" - {group.label}", ["Hour"] + [DAY_NAMES[d] for d in days] + (["All days"] if len(days) > 1
+                     f"{DASH}{group.label}", ["Hour"] + [DAY_NAMES[d] for d in days] + (["All days"] if len(days) > 1
                                                                                        else []),
                      hrows, ["body"] * (len(hrows) - 1) + ["total"] if hrows else [])
     # every train
@@ -665,7 +666,7 @@ def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, wi
         if consists is not None:
             row += ran_cells(s)
         trows.append(row)
-    by_train = Report("Capacity by Train", f"Every train - {where}", head, trows, ["body"] * len(trows))
+    by_train = Report("Capacity by Train", f"Every train{DASH}{where}", head, trows, ["body"] * len(trows))
     busiest = busiest_trains(found, names, where, consists is not None) if loadings is not None else []
     if consists is not None:
         busiest += short_formed(found, names, where)
@@ -704,7 +705,7 @@ def seats_reports(found: List[TrainSeats], days: Sequence[int], group: Group, wi
                       + "; ".join(sorted(s.replace("|", " / ") for s in stations.missing)) + "."])
     unknown = sorted({u for s in found for u in s.cap.unknown})
     if unknown:
-        notes.append([f"No seat data for {'fleet' if len(unknown) == 1 else 'fleets'} {', '.join(unknown)} - "
+        notes.append([f"No seat data for {'fleet' if len(unknown) == 1 else 'fleets'} {', '.join(unknown)}{DASH}"
                       f"{'its units count' if len(unknown) == 1 else 'their units count'} as 0 seats. Add "
                       f"{'it' if len(unknown) == 1 else 'them'} to the fleet data."])
     if loadings is not None:
@@ -758,7 +759,7 @@ def busiest_trains(found: List[TrainSeats], names: Dict[str, str], where: str, r
         rows.append([DAY_NAMES[s.day], t.headcode, names.get(t.origin, t.origin), _hhmm(t.dep),
                      names.get(t.dest, t.dest), _hhmm(t.arr), s.formation, s.cap.seats, s.cap.total] + load_cells(s)
                     + (ran_cells(s) if ran else []))
-    return [Report("Busiest Trains", f"Every train with GTR's counts, the fullest first - {where}", head, rows,
+    return [Report("Busiest Trains", f"Every train with GTR's counts, the fullest first{DASH}{where}", head, rows,
                    ["body"] * len(rows))]
 
 
@@ -788,7 +789,7 @@ def short_formed(found: List[TrainSeats], names: Dict[str, str], where: str) -> 
         t = s.train
         rows.append([DAY_NAMES[s.day], t.headcode, names.get(t.origin, t.origin), _hhmm(t.dep),
                      names.get(t.dest, t.dest), _hhmm(t.arr), s.formation, s.cap.vehicles] + ran_cells(s))
-    return [Report("Short-formed Trains", f"Every train that ran with fewer cars than planned - {where}", head, rows,
+    return [Report("Short-formed Trains", f"Every train that ran with fewer cars than planned{DASH}{where}", head, rows,
                    ["body"] * len(rows))]
 
 

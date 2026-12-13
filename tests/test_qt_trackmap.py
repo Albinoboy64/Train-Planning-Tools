@@ -41,7 +41,7 @@ def page(world, qtbot, monkeypatch):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: said.append(a[2] if len(a) > 2 else "")))
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
     qt_app.make_app()
-    w = shell.MainWindow(Options(output_dir=str(world)), save_settings=False)
+    w = shell.MainWindow(Options(output_root=str(world)), save_settings=False)
     monkeypatch.setattr(w.host, "recent", lambda paths: True)
     qtbot.addWidget(w)
     w.resize(1300, 900)
@@ -1026,7 +1026,7 @@ def test_seats_on_a_stretch_picked_on_the_network(page, qtbot, world, monkeypatc
     win = page._stretch_win
     assert win.isVisible() and win.rows and win.table.rowCount() >= 1
     monkeypatch.setattr(page.window_, "open_outputs", lambda paths: None)
-    page.window_.opts.output_dir = str(tmp_path)
+    page.window_.opts.output_root = str(tmp_path)
     path = win.save(".xlsx")
     assert path and os.path.isfile(path)
     from rstools.mapdata import seats
@@ -1090,9 +1090,9 @@ def test_section4_possessions_for_today_without_a_plan(page, qtbot, monkeypatch)
 
 
 def test_delays_from_network_rails_files_on_the_network(page, qtbot, tmp_path):
-    """Maps > Show delays from Network Rail's delay files... reads the file in a helper thread and colours the
-    network's stretches; hovering one shows its card; Maps > Delays shown picks the hours and operator, and takes
-    them off."""
+    """Show > Data on the network > Show delays from Network Rail's delay files... reads the file in a helper thread
+    and colours the network's stretches; hovering one shows its card; Delays shown there picks the hours and
+    operator, and takes them off."""
     import test_delays as td
     from PySide6.QtWidgets import QMenu
     page.show_delays([td.write(tmp_path / "p01.csv")])
@@ -1125,8 +1125,8 @@ def test_delays_from_network_rails_files_on_the_network(page, qtbot, tmp_path):
 
 
 def test_engineering_works_from_a_saved_incidents_file(page, qtbot, tmp_path):
-    """Maps > Show engineering works from a saved file... reads National Rail's incidents and draws each 'between X
-    and Y' along the rails; Maps then offers to take them off."""
+    """Show > Data on the network > Show engineering works from a saved file... reads National Rail's incidents and
+    draws each 'between X and Y' along the rails; the same menu then offers to take them off."""
     import datetime as dt
 
     import test_works as tw
@@ -1144,9 +1144,10 @@ def test_engineering_works_from_a_saved_incidents_file(page, qtbot, tmp_path):
     shown = page.network.extra["works"]
     assert len(shown) == 1 and shown[0].card[0][0] == "Engineering works between Brighton and Haywards Heath"
     from PySide6.QtWidgets import QMenu
-    page._fill_maps_menu()
-    assert "Data on the network" in [a.text() for a in page.maps_menu.actions()]
-    names = [a.text() for a in page._data_menu(QMenu(page)).actions()]
+    assert "Data on the network" in [a.text() for a in page.show_menu.actions()]
+    page._fill_data_menu()
+    names = [a.text() for a in page.data_menu.actions()]
+    assert names == [a.text() for a in page._data_menu(QMenu(page)).actions()]
     assert "Show engineering works and disruption" in names and "Take the engineering works off" in names
     page.clear_works()
     assert "works" not in page.network.extra and page._works is None
@@ -1154,8 +1155,8 @@ def test_engineering_works_from_a_saved_incidents_file(page, qtbot, tmp_path):
 
 
 def test_flood_warnings_near_the_railway(page, qtbot, tmp_path, monkeypatch):
-    """Maps > Show flood warnings near the railway fetches the Environment Agency's warnings (a stand-in here) and
-    draws those near a station as discs, crediting the Agency."""
+    """Show > Data on the network > Show flood warnings near the railway fetches the Environment Agency's warnings
+    (a stand-in here) and draws those near a station as discs, crediting the Agency."""
     import test_floods as tf
 
     from rstools.mapdata import floods
@@ -1173,7 +1174,7 @@ def test_flood_warnings_near_the_railway(page, qtbot, tmp_path, monkeypatch):
 
 
 def test_weather_warnings_open_the_met_offices_page(page, qtbot, monkeypatch):
-    """Maps > Data on the network > Show Met Office weather warnings draws a disc for each region with warnings;
+    """Show > Data on the network > Show Met Office weather warnings draws a disc for each region with warnings;
     its right-click menu opens the Met Office's own page, as the feeds' terms ask."""
     import test_mapdata_more as tm
     from PySide6.QtWidgets import QMenu
@@ -1287,13 +1288,13 @@ def test_the_plans_stations_are_named_from_the_same_zoom_as_the_rest(page, qtbot
 
 
 def test_tpr_breaches_marked_on_the_network(page, qtbot, world):
-    """Maps > Check the trains against the Timetable Planning Rules... runs the check in a helper thread and marks
-    the places."""
+    """Reports > Check the trains against the Timetable Planning Rules... runs the check in a helper thread and
+    marks the places."""
     import test_timetable as tt
     _shown(page, qtbot, world)
     tt.write_rule_docs(str(world))
-    page._fill_maps_menu()
-    texts = [a.text() for a in page.maps_menu.actions()]
+    page._fill_reports_menu()
+    texts = [a.text() for a in page.reports_menu.actions()]
     assert "Check the trains against the Timetable Planning Rules..." in texts
     page.check_tpr(page.xml.text(), [str(world / "tpr_new.pdf")])
     qtbot.waitUntil(lambda: page.status.text().startswith(("Timetable Planning Rules:", "The TPR check failed")),
@@ -1316,7 +1317,7 @@ def test_live_trains_from_a_fake_feed_on_the_network(page, qtbot, world, monkeyp
     from rstools.livefeed import account, stomp
     _shown(page, qtbot, world)
     page.live_button.setChecked(True)
-    assert not page.live_button.isChecked() and "Settings > Live data" in page.status.text()
+    assert not page.live_button.isChecked() and "Settings > Accounts and keys" in page.status.text()
     now = int(clock_time.time() * 1000)
     td = json.dumps([{"CC_MSG": {"time": str(now), "area_id": "ZZ", "to": "0001", "descr": "1A23"}}]).encode()
     trust = json.dumps([{"header": {"msg_type": "0001"},                 # activated: its timetable's UID
@@ -1520,9 +1521,9 @@ def test_stabling_a_units_day_and_live_view_marks_on_the_network(page, qtbot, wo
     assert what is not None and what[0] == "mark"
     net._hovered(x, y)
     assert "Open its track diagram" in [a.text() for a in page.network_menu_for(what).actions()]
-    off = next(a for a in page.network_menu_for(None).actions() if a.text() == "Take off the Live View marks")
+    off = next(a for a in page.network_menu_for(None).actions() if a.text() == "Take off the Side by side marks")
     off.trigger()
-    assert net.marks == [] and page.status.text().startswith("The Live View marks are off")
+    assert net.marks == [] and page.status.text().startswith("The Side by side marks are off")
     page.show_ticks["stabling"].setChecked(True)
     assert net.stabled and page.status.text().startswith("Overnight:")
     page.show_ticks["stabling"].setChecked(False)
@@ -1740,7 +1741,7 @@ def test_the_kept_maps_are_read_ahead_when_the_page_is_first_shown(world, qtbot,
     began = []
     monkeypatch.setattr(engine, "warm_up", lambda stop=None: began.append(stop) or 0)
     qt_app.make_app()
-    w = shell.MainWindow(Options(output_dir=str(world)), save_settings=False)
+    w = shell.MainWindow(Options(output_root=str(world)), save_settings=False)
     monkeypatch.setattr(w.host, "recent", lambda paths: True)
     qtbot.addWidget(w)
     w.show()
@@ -2524,8 +2525,9 @@ def test_overhaul_the_xml_box_looks_at_the_disk_once_typing_stops(page, qtbot, w
     assert looked == [xml]
 
 
-def test_overhaul_a_report_not_saved_names_stock_tools_save_to_folder(page, qtbot, world, monkeypatch):
-    """Settings has no output folder: the map's reports go to Stock Tools' Save to folder (Downloads when blank)."""
+def test_overhaul_a_report_not_saved_names_the_output_folder_in_settings(page, qtbot, world, monkeypatch):
+    """The map's reports go to the output folder in Settings > General (Downloads when blank), said by that name
+    when a report cannot be saved there (4.37: it was Stock Tools' Save to folder)."""
     import errno
 
     from rstools.livefeed import model, report
@@ -2537,7 +2539,7 @@ def test_overhaul_a_report_not_saved_names_stock_tools_save_to_folder(page, qtbo
     page.late_running()
     qtbot.waitUntil(lambda: "could not be saved" in page.status.text(), timeout=20000)
     assert page.status.text() == (f"The late running report could not be saved in {world}. Check that folder can be "
-                                  "written to, or choose another in Stock Tools' Save to folder.")
+                                  "written to, or choose another as the output folder in Settings > General.")
 
 
 def test_overhaul_lives_files_end_at_the_first_failure_every_fetch_would_meet(monkeypatch):
@@ -2576,10 +2578,11 @@ def test_overhaul_lives_timetable_not_fetched_is_said_in_its_own_words(monkeypat
     monkeypatch.setattr(schedule, "load_day", lambda day: None)
 
     def refused(*a, **k):
-        raise download.GiveUp("Network Rail refused the download (401). Check the account in Settings > Live data.")
+        raise download.GiveUp("Network Rail refused the download (401). Check the account in Settings > Accounts "
+                              "and keys.")
     monkeypatch.setattr(schedule, "fetch", refused)
     feed = SimpleNamespace(q=SimpleNamespace(put=items.append), _halt=threading.Event())
     LiveFeed._timetable(feed, "me@example.com", "pw", object(), dt.date(2026, 12, 12), threading.Event())
     plans = next(i for i in items if i[0] == "plans")
-    assert plans[3] == "Network Rail refused the download (401). Check the account in Settings > Live data."
+    assert plans[3] == "Network Rail refused the download (401). Check the account in Settings > Accounts and keys."
     assert logged == []

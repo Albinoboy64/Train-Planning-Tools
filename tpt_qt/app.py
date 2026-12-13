@@ -165,7 +165,7 @@ def selftest(report=None) -> int:
     except Exception as exc:                 # noqa: BLE001 - the selftest reports whatever went wrong
         problems.append(f"{type(exc).__name__}: {exc}")
     for p in problems:
-        say(f"ERROR: {p}")
+        say(f"Error: {p}")
     if not problems:
         say(f"Window OK: Qt {qVersion()}, every tool built, a track map scene drawn, a helper process started")
     return 1 if problems else 0

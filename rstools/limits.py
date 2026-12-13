@@ -134,7 +134,7 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "ZIP_RATIO_LIMIT": "Times a part may grow when unpacked",
           "ZIP_RATIO_FROM": "Smallest part checked for growth", "META_MAX_BYTES": "Comparison data kept in an output",
           "SETTINGS_MAX_BYTES": "Settings file",
-          "SETTINGS_CSV_MAX_BYTES": "Settings list (fleet, depots...)", "PROGRESS_MAX_BYTES": "Live View progress",
+          "SETTINGS_CSV_MAX_BYTES": "Settings list (fleet, depots...)", "PROGRESS_MAX_BYTES": "Side by side progress",
           "BERTH_NOTES_MAX_BYTES": "Berthing notes", "BERTH_NOTE_CHARS": "Characters in one berthing note",
           "BERTH_SET_MAX_BYTES": "Berthing location set", "CIF_MAX_BYTES": "Network Rail CIF",
           "LOADINGS_MAX_ROWS": "Counts in a GTR loading file",

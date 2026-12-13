@@ -225,7 +225,7 @@ def test_a_cwn_is_split_by_date(plan):
     assert own["I3"].value == "3" and autumn["I3"].value == "5"
     assert autumn["I3"].fill.fgColor.rgb == "FF92D050"
     assert autumn["I4"].value == "77"                                       # not in the XML: the same
-    assert autumn["A1"].value == "Hove Yard (HOVEY36) - Autumn (16/09/27 to 11/12/27)"
+    assert autumn["A1"].value == "Hove Yard (HOVEY36) – Autumn (16/09/27 to 11/12/27)"
     link = wb["Cover"]["A1"].hyperlink
     assert (link.location or link.target).lstrip("#") == "'HOVEY36 16.05-15.09'!A1"     # links follow the tab
     assert r["warnings"] and "could not be matched" in r["warnings"][0]

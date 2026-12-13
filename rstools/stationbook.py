@@ -822,7 +822,7 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
                                       f"{group + ' ' if theirs else ''}train departs {station.strip()}"
                                       + (f" from {_plat_label(plats)}" if plats else ""))
     header = (f"{operator.strip() + ' ' if operator.strip() else ''}{timetable + ' ' if timetable else ''}"
-              f"Station Working Book - {station.strip()}" + (f" ({services.strip()})" if services.strip() else ""))
+              f"Station Working Book – {station.strip()}" + (f" ({services.strip()})" if services.strip() else ""))
     folder = output_folder(out_dir)
     from rstools.naming import output_stem
     stem = output_stem(out_name) or (f"{operator.strip() + ' ' if operator.strip() else ''}"

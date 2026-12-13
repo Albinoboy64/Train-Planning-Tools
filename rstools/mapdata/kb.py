@@ -1,5 +1,5 @@
 """National Rail Enquiries' Knowledgebase feeds on the Rail Data Marketplace, each fetched with the planner's own
-address and key for that product (Settings > Live data; rstools.livefeed.account): the incidents
+address and key for that product (Settings > Accounts and keys; rstools.livefeed.account): the incidents
 (rstools.mapdata.works), the stations (version 4: each station's CRS, TIPLOCs, staffing and step-free access, for
 the network's place cards) and the national service indicator (version 4: each operator's service status). The
 formats are National Rail's 'Knowledgebase Data Feeds Specification' (RSPS5050)."""
@@ -66,9 +66,10 @@ def fetch(product: str, url: str, key: str, limit: str = "WEB_LAYER_MAX_BYTES", 
     name = PRODUCTS.get(product, product)
     url, key = (url or "").strip(), (key or "").strip()
     if not url or not key:
-        raise KbError(f"Add the address and key for {name} in Settings > Live data.")
+        raise KbError(f"Add the address and key for {name} in Settings > Accounts and keys.")
     if not url.lower().startswith("https://"):
-        raise KbError(f"The address for {name} must start with https://. Check it in Settings > Live data.")
+        raise KbError(f"The address for {name} must start with https://. Check it in Settings > Accounts and "
+                      "keys.")
     req = urllib.request.Request(url, headers={"Accept": "application/xml", "User-Agent": "TrainPlanningTools-kb"})
     req.add_unredirected_header("x-apikey", key)        # (to that address only: never carried on to a redirect)
     most = limits.get(limit)
@@ -80,10 +81,10 @@ def fetch(product: str, url: str, key: str, limit: str = "WEB_LAYER_MAX_BYTES", 
         exc.close()
         if code in (401, 403):
             raise KbError(f"The Rail Data Marketplace refused the key (error {code}). Check the key for {name} in "
-                          f"Settings > Live data, and that you are subscribed to {name}.", code) from None
+                          f"Settings > Accounts and keys, and that you are subscribed to {name}.", code) from None
         if code == 404:
-            raise KbError(f"The address for {name} was not found (error 404). Check it in Settings > Live data.",
-                          code) from None
+            raise KbError(f"The address for {name} was not found (error 404). Check it in Settings > Accounts and "
+                          "keys.", code) from None
         raise KbError(f"The Rail Data Marketplace did not answer (error {code}). Try again in a few minutes.",
                       code) from None
     except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
@@ -95,7 +96,7 @@ def fetch(product: str, url: str, key: str, limit: str = "WEB_LAYER_MAX_BYTES", 
     raw = _ungzip(raw, most, name)
     if raw.lstrip()[:1] in (b"{", b"["):
         raise KbError(f"The answer was not {name}'s XML (it looks like JSON). Check its address in Settings > "
-                      "Live data.")
+                      "Accounts and keys.")
     return raw
 
 
@@ -260,7 +261,7 @@ def service_status(data: bytes) -> List[OperatorStatus]:
         if local(root.tag) == "Incidents":
             raise KbError("The service status address gives National Rail's incidents, not the national service "
                           "indicator. Copy the address of Knowledgebase National Service Indicator from the Rail Data "
-                          "Marketplace into Settings > Live data.")
+                          "Marketplace into Settings > Accounts and keys.")
         raise KbError("This is not the Knowledgebase national service indicator (it has no NSI).")
     out = []
     for toc in (e for e in root if local(e.tag) == "TOC"):

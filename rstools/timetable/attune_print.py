@@ -337,7 +337,7 @@ def skipped_note(trains: Sequence[AttuneTrain]) -> str:
         return ""
     eg = "; ".join(f"{tid}: '{line}'" for tid, line in lost[:3])
     return (f"{plural(len(lost), 'location line')} in the train print could not be read (a time printed on to the "
-            f"station name), so those calls are not compared - check them by eye (e.g. {eg}).")
+            f"station name), so those calls are not compared – check them by eye (e.g. {eg}).")
 
 
 # --------------------------------------------------------------------------- #

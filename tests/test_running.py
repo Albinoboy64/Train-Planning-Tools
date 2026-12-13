@@ -117,7 +117,7 @@ def test_the_follow_and_compare_decisions_need_no_window():
         ("ghost", ["Original", "1A23 to Preston Park"]), ("run", ["Updated", "1A23 to Preston Park"])]
     rows = F.compare_rows(cmp, t, True, False)
     assert rows[0] == ("Comparing 1A23\n", "head") and ("What changed\n", "head") in rows
-    assert ("In the Live View\n", "head") in rows and any("Time changed" in text for text, _tag in rows)
+    assert ("In Side by side\n", "head") in rows and any("Time changed" in text for text, _tag in rows)
     assert F.follow_text(cmp.b, cmp, t).startswith("Comparing 1A23: Updated drawn as usual")
     follow = from_print(_print("0600", "0610"))
     assert F.follow_text(follow, None, t).startswith(f"Following {follow.label()}: ")

@@ -95,7 +95,7 @@ def compare_statements(a: Statement, b: Statement) -> DocComparison:
         for n, (x, y) in enumerate(pairs, start=1):
             ref = x or y
             assert ref is not None
-            label = f"{ref.number} {ref.night}".strip() + (f" - {norm(ref.blocked)}" if ref.blocked else "")
+            label = f"{ref.number} {ref.night}".strip() + (f" – {norm(ref.blocked)}" if ref.blocked else "")
             if len(pairs) > 1:
                 label += f" ({n})"
             va, vb = (_values(x) if x else {}), (_values(y) if y else {})
@@ -115,7 +115,7 @@ def compare_statements(a: Statement, b: Statement) -> DocComparison:
                     f"{plural(len(a.possessions), 'possession row')} and {plural(len(a.notes), 'note')} in the "
                     "original, "
                     f"{len(b.possessions)} and {len(b.notes)} in the updated."]
-    cmp.not_compared = ["Page headings and footers (found by repetition: version, date, page numbers, next issue - "
+    cmp.not_compared = ["Page headings and footers (found by repetition: version, date, page numbers, next issue – "
                         "shown above for information), and the line of route title."]
     for side, st in (("Original", a), ("Updated", b)):
         cmp.info += [(f"{side} document", f"{name}: {what}") for name, what in st.info]

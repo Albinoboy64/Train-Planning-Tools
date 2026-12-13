@@ -1,9 +1,9 @@
-"""The UI overhaul's links between Live View and the tool pages (rstools.live.crosslinks): every Live View task has
-the tool task that writes its report (or a reason it has none), each Live View box goes to the tool's box of the
-same name and back, and in the window a tool's run offers *Browse train by train in Live View* and a Live View run
-*Make the report in ...*, each showing the other page with the task chosen and the same files in the same boxes,
-not run, the other page's options kept. Synthetic data only; skipped (the window tests) where PySide6 is not
-installed."""
+"""The UI overhaul's links between Side by side (the Live View page) and the tool pages (rstools.live.crosslinks):
+every Side by side task has the tool task that writes its report (or a reason it has none), each Side by side box
+goes to the tool's box of the same name and back, and in the window a tool's run offers *Browse side by side* and a
+Side by side run *Make the report in ...*, each showing the other page with the task chosen and the same files in the
+same boxes, not run, the other page's options kept. Synthetic data only; skipped (the window tests) where PySide6 is
+not installed."""
 import os
 import sys
 
@@ -24,6 +24,8 @@ GROUP_TOOL = {"Stock Tools": "stock", "Stats Pack": "stats", "Timing Tools": "ti
 
 def _tool_labels(link):
     """The tool task's boxes: key -> its label, as that page shows them for the task."""
+    if not link.boxes:                                   # (the running check: no files, Timing Tools' choices)
+        return {}
     if link.tool == "stock":
         if link.mode in BERTH_MODES:
             return {f"berth:{i}": label for i, (label, _k) in enumerate(BERTH_MODES[link.mode][1])}
@@ -31,7 +33,7 @@ def _tool_labels(link):
         look = stock_state.layout(link.mode)
         return {"original": look.orig_label, "updated": look.upd_label}
     if link.tool == "stats":
-        return dict(sp.files_for(link.mode, link.two_plans))
+        return dict(sp.files_for(link.mode, False))
     if link.mode == tt.S4:
         return {f"s4_{k}": label for k, label, _m in tt.S4_BOXES}
     if link.mode == tt.ASSOC:
@@ -73,7 +75,7 @@ def test_each_link_is_to_its_own_tools_task_and_every_box_goes_to_the_box_of_the
             live_labels = {k: label for k, label, _e, _m in FILES[mode]}
             for o, t in link.boxes:
                 assert _words(live_labels[o]) == _words(labels[t]), (mode, o, t)
-            assert crosslinks.for_tool(link.tool, link.mode, link.two_plans) is link, mode
+            assert crosslinks.for_tool(link.tool, link.mode) is link, mode
 
 
 def test_files_go_box_to_box_both_ways():
@@ -89,24 +91,20 @@ def test_files_go_box_to_box_both_ways():
 
 def test_tasks_with_nothing_to_browse_have_no_link():
     for tool, mode in (("stock", "batch"), ("stock", "reorder"), ("stock", "station"), ("stock", "berth_make"),
-                       ("stats", "create"), ("stats", "mileage"), ("stats", "summary"), ("timing", tt.RUNNING),
-                       ("timing", tt.TOVR)):
+                       ("stats", "create"), ("stats", "mileage"), ("stats", "summary"), ("timing", tt.TOVR)):
         assert crosslinks.for_tool(tool, mode) is None, (tool, mode)
     assert crosslinks.for_tool("stats", "units") is None and crosslinks.for_tool("stats", "seats") is None
-    assert crosslinks.for_tool("stats", "units", True).live == "units"            # (only two plans compared)
-    assert crosslinks.for_tool("stats", "seats", True).live == "capacity"
+    assert crosslinks.for_tool("stats", "units_compare").live == "units"           # (choice 5: tasks of their own)
+    assert crosslinks.for_tool("stats", "seats_compare").live == "capacity"
 
 
 def test_the_buttons_words():
     from rstools.live import choices
     for mode in LIVE_MODES:
-        words = crosslinks.browse_words(mode)
-        assert words == (crosslinks.BROWSE_TRAINS if choices.items_word(mode) == "trains" else crosslinks.BROWSE_ITEMS)
+        assert crosslinks.browse_words(mode) == crosslinks.BROWSE == "Browse side by side"      # (choice 1)
         link = crosslinks.for_live(mode)
         assert crosslinks.report_words(link) == f"Make the report in {crosslinks.TOOL_NAMES[link.tool]}..."
-    assert crosslinks.browse_words("cwn") == "Browse train by train in Live View"
-    for mode in ("sp_plans", "sp_packs", "units", "capacity", "sp_summaries"):       # (Stats Pack lists rows)
-        assert crosslinks.browse_words(mode) == "Browse in Live View"
+        assert choices.run_text(mode, "") == crosslinks.run_words(link) != "", mode            # (choice 15)
 
 
 def test_the_backend_module_has_no_window_code():
@@ -169,13 +167,11 @@ def test_every_link_shows_the_other_page_with_the_task_and_the_files_and_back(wi
         go()
         page = win.page(link.tool)
         assert win.current_tool() == link.tool and page.mode() == link.mode, link.live
-        if link.tool == "stats":
-            assert page.two_plans.isChecked() or not link.two_plans
         got = page.box_texts()
         for ours, theirs in link.boxes:
             assert got[theirs] == files[ours], (link.live, ours, theirs)
         assert not page.running and not page.action_bar.result.isVisibleTo(page)
-        (words, back), = win.browse_action(link.tool, link.mode, got, link.two_plans)
+        (words, back), = win.browse_action(link.tool, link.mode, got)
         assert words == crosslinks.browse_words(link.live)
         back()
         assert win.current_tool() == "live" and live.mode() == link.live, link.live
@@ -213,7 +209,7 @@ def test_a_timing_tools_run_offers_live_view_and_a_live_view_run_offers_the_repo
     qtbot.waitUntil(lambda: not timing.running, timeout=60000)
     assert timing.outputs, timing.log.toPlainText()
     timing.cmp_boxes["a"].set_text("")                    # (changed after the run: the run's files still go)
-    _button(timing, "Browse train by train in Live View").click()
+    _button(timing, "Browse side by side").click()
     assert win.current_tool() == "live" and live.mode() == "timetables"
     assert live.boxes["a"].text() == g_path and live.boxes["b"].text() == n_path
     assert live.pax.isChecked() and not live.check.isChecked()
@@ -245,7 +241,7 @@ def test_a_stock_tools_comparison_offers_live_view(win, qtbot, tmp_path):
     qtbot.waitUntil(lambda: not stock.running and stock.status.text().startswith(("Finished", "Failed")),
                     timeout=120000)
     assert stock.status.text().startswith("Finished"), stock.log.toPlainText()
-    _button(stock, "Browse train by train in Live View").click()
+    _button(stock, "Browse side by side").click()
     live = win.page("live")
     assert win.current_tool() == "live" and live.mode() == "cwn"
     assert live.boxes["a"].text() == a and live.boxes["b"].text() == b      # the original in the original's box
@@ -259,21 +255,20 @@ def test_a_stock_tools_comparison_offers_live_view(win, qtbot, tmp_path):
     assert [box.text() for box in stock.berth_boxes["berth_round"]] == [files[k] for k in ("a", "xa", "xb", "tb")]
 
 
-def test_a_stats_pack_report_of_two_plans_offers_live_view(win, qtbot, tmp_path):
+def test_a_stats_pack_comparison_of_two_plans_offers_side_by_side(win, qtbot, tmp_path):
     from test_qt_statspack import _plans, _show
     f = _plans(str(tmp_path / "in"))
     stats = win.page("stats")
     win.show_tool("stats")
     os.makedirs(tmp_path / "out")
-    _show(stats, qtbot, "units", f, output_dir=str(tmp_path / "out"), two_plans=True)
+    _show(stats, qtbot, "units_compare", f, output_dir=str(tmp_path / "out"))
     stats.run()
     qtbot.waitUntil(lambda: not stats.running, timeout=120000)
     assert stats.outputs, stats.log.toPlainText()
-    _button(stats, "Browse in Live View").click()
+    _button(stats, "Browse side by side").click()
     live = win.page("live")
     assert win.current_tool() == "live" and live.mode() == "units"
     assert {k: live.boxes[k].text() for k in ("xa", "ta", "xb", "tb")} == {
         "xa": f["xml_a"], "ta": f["trent_a"], "xb": f["xml_b"], "tb": f["trent_b"]}
     # one plan's unit reports: nothing to browse
-    stats.two_plans.setChecked(False)
-    assert win.browse_action("stats", "units", stats.box_texts(), False) == []
+    assert win.browse_action("stats", "units", stats.box_texts()) == []

@@ -180,7 +180,7 @@ def place(layout: Layout, berthing: Berthing, locations: Locations, units: Units
         for key, stays in wanted.items():
             _assign(sheet, pools[key], stays, units)
         for (loc, plat), stays in sorted(other.items()):
-            blk = Block(f"Other - {loc} {'platform/road ' + plat if plat else '(no platform)'}",
+            blk = Block(f"Other – {loc} {'platform/road ' + plat if plat else '(no platform)'}",
                         section=max([b.section for b in sheet.blocks] + [-1]) + 1)   # its own place, at the bottom
             sheet.blocks.append(blk)
             sheet.sections = list(sheet.sections) + [blk.label]

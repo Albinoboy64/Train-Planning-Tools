@@ -950,13 +950,13 @@ def test_section4_documents_compared(tmp_path):
     wb = openpyxl.load_workbook(res.path)
     assert wb.sheetnames == ["Summary", "Changes", "Added", "Removed", "What Was Compared"]
     changes = [tuple(c.value for c in r[2:6]) for r in wb["Changes"].iter_rows(min_row=2)]
-    assert ("100.1 MID WEEK - Down and Up BLOCKED", "Windows", "0140 Tue to 0350 Tue; 0140 Wed to 0350 Wed; "
+    assert ("100.1 MID WEEK – Down and Up BLOCKED", "Windows", "0140 Tue to 0350 Tue; 0140 Wed to 0350 Wed; "
             "0140 Thu to 0350 Thu; 0140 Fri to 0350 Fri", "0110 Tue to 0350 Tue; 0110 Wed to 0350 Wed; "
             "0110 Thu to 0350 Thu; 0110 Fri to 0350 Fri") in changes, changes
     assert any(c[1] == "Text" and "Alpha depot" in c[2] and "Delta depot" in c[3] for c in changes), changes
     added = [r[2].value for r in wb["Added"].iter_rows(min_row=2)]
     removed = [r[2].value for r in wb["Removed"].iter_rows(min_row=2)]
-    assert added == ["100.3 SUN/MON - BLOCKED"] and removed == ["100.2 WEEK END - BLOCKED"]
+    assert added == ["100.3 SUN/MON – BLOCKED"] and removed == ["100.2 WEEK END – BLOCKED"]
     assert res.differences == 4
     audit = [[c.value for c in r] for r in wb["What Was Compared"].iter_rows(min_row=2)]
     assert any(r[0] == "Original document" and "Version 4.0" in r[1] and "10th July 2026" in r[1] for r in audit)
@@ -986,7 +986,7 @@ def test_section4_rows_repeating_a_section_and_night_pair_correctly(tmp_path):
     a = read_statement([old])
     c = compare_statements(a, read_statement([ins]))
     assert [(i.status, i.label) for i in c.items if i.status != "same"] == [
-        ("added", "100.1 MID WEEK - Down Fast BLOCKED")], [(i.status, i.label) for i in c.items]
+        ("added", "100.1 MID WEEK – Down Fast BLOCKED")], [(i.status, i.label) for i in c.items]
     c = compare_statements(a, read_statement([ren]))
     diff = [i for i in c.items if i.status != "same"]
     assert len(diff) == 1 and diff[0].status == "changed" and [x[0] for x in diff[0].changes] == ["Blocked"]

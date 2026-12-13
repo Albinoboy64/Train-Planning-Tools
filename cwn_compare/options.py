@@ -76,7 +76,9 @@ class Options:
     keep_links: bool = False         # headcode hyperlinks between tabs (slow to open in Excel)
     make_report: bool = True
     report_format: str = "xlsx"      # change report as xlsx | pdf | docx
-    output_dir: str = ""
+    output_dir: str = ""             # Stock Tools' own Save to folder ('' -> output_root)
+    output_root: str = ""            # the folder every tool saves to unless its page names another (Settings >
+    #                                  General; '' -> Downloads)
     output_name: str = ""            # blank -> today's date
     ignore_spacing: bool = True      # ignore spacing / punctuation-only differences in free text
     open_when_done: bool = False     # open the output when a run finishes (both tabs)
@@ -122,8 +124,16 @@ class Options:
     days: List[int] = field(default_factory=list)   # CWN days to check and output (empty = every day)
     window: str = ""                 # a 3.42.x window's last size and place, 'WxH+X+Y' (read once by 4.0)
     window_state: str = ""           # the window's last size, place and maximised state (Qt's saveGeometry, base64)
-    last_tab: int = 0                # tool shown at start: 9 the track map, anything else Stock Tools
+    last_tab: int = 0                # tool shown at start: 9 the track map, anything else Stock Tools (before 4.37)
+    last_tool: str = ""              # the tool shown when the app last closed, shown again at start ('' = Stock)
+    other_files: List[str] = field(default_factory=list)   # other operators' files (XML, VPT, prints), one set for
+    #                                  every tool that takes them (berthing, station book, Section 4, track map...)
     categories: Dict[str, Dict[str, bool]] = field(default_factory=default_categories)
+
+    def save_folder(self, own: str = "") -> str:
+        """The folder a run saves to: its page's own folder, else the one in Settings > General ('' -> Downloads,
+        as rstools.fsutil.output_folder reads a blank)."""
+        return (own or "").strip() or (self.output_root or "").strip()
 
     def cat(self, key: str, what: str) -> bool:
         """Setting `what` (cwn / show_old / report) for change category `key` (default on)."""
@@ -136,6 +146,7 @@ class Options:
                      "trackmap_vpt"):
             setattr(self, name, find_text(getattr(self, name)))
         self.trackmap_others = [find(p) for p in self.trackmap_others]
+        self.other_files = [find(p) for p in self.other_files]
         self.berth_files = {k: [find_text(p) if isinstance(p, str) else p for p in v] if isinstance(v, list) else v
                             for k, v in self.berth_files.items()}
 
@@ -174,6 +185,7 @@ class Options:
         self.days = sorted({x for x in self.days if isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 6})
         self.book_days = [x for x in self.book_days if isinstance(x, str)] or list(defaults.book_days)
         self.trackmap_others = [p for p in self.trackmap_others if isinstance(p, str)]
+        self.other_files = list(dict.fromkeys(p for p in self.other_files if isinstance(p, str) and p.strip()))[:50]
         if not isinstance(self.trackmap_vpt, str):
             self.trackmap_vpt = ""
         if not isinstance(self.trackmap_others_national, bool):
@@ -220,6 +232,21 @@ class Options:
             if "book_group" not in d and isinstance(d.get("book_operator"), str):     # settings before 3.38
                 from rstools.stationbook import book_operator_of
                 o.book_group = book_operator_of(d["book_operator"]) or "TLGN"
+            if "output_root" not in d and o.output_dir.strip():      # settings before 4.37: Stock Tools' folder
+                o.output_root, o.output_dir = o.output_dir, ""       # was the one the other tools borrowed
+            if "other_files" not in d:                               # ... and each tool kept its own other files
+                from rstools.fsutil import split_paths
+                o.other_files = [p for p in d.get("trackmap_others") or [] if isinstance(p, str)]
+                o.other_files += split_paths(o.book_merge) if isinstance(o.book_merge, str) else []
+                from cwn_compare.stock_specs import OTHER_ROW            # ... and the berthing tasks' own boxes
+                kept = d.get("berth_files")
+                kept = kept if isinstance(kept, dict) else {}
+                for mode, at in OTHER_ROW.items():
+                    row = kept.get(mode)
+                    if isinstance(row, list) and len(row) > at and isinstance(row[at], str):
+                        o.other_files += split_paths(row[at])
+            if "last_tool" not in d and o.last_tab == 9:
+                o.last_tool = "trackmap"
             o.clean(d.get("categories"))
             o._kept_copies()
         except (OSError, ValueError, TypeError, AttributeError):

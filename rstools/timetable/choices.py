@@ -119,6 +119,11 @@ HL_TIP = ("Saves a copy of the updated PDFs (changes yellow, additions green) an
 ASSOC_NOTE = "Saved as an updated tracker: the base for the next timetable."
 STOP_TIP = "Stop the run (Esc). Files already finished are kept; the one being made is not saved."
 S4_DROP = "Drop the Attune XML (.xml), Network Rail's Section 4 PDFs and any VPTs."
+# other operators' files: the one list every tool shares (opts.other_files: berthing charts, the station book, the
+# track map...), so the Section 4 check takes whatever the shared reader takes (rstools.stationbook.read_plan)
+OTHERS_EXTS = (".vpt", ".xml", ".pdf", ".docx", ".docm", ".cif", ".mca")
+OTHERS_TIP = ("Other operators' VPTs, Attune XMLs, F3 prints or CIF files, checked too. The same list as on the "
+              "berthing chart, the station book and the track map: a change here shows there.")
 ASSOC_DROP = "Drop the associations tracker (.xlsx), the Attune XML (.xml) and the VPT (.vpt)."
 FILES_DROP = "Drop Excel timetables or train lists (.xlsx), train prints (.pdf / .docx) or Attune VPT exports (.vpt)."
 ONE_FILE = "That box takes one file, so the first was used."
@@ -128,7 +133,7 @@ DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finish
                TOVR: "TOVR sheet created", DAYMERGE: "Merge check finished"}
 FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed", RUNNING: "Running check failed",
                  TOVR: "TOVR sheet not created", DAYMERGE: "Merge check failed"}
-SETTINGS_PAGES = ("Live data", "Rules")           # the Settings pages Timing Tools' messages name
+SETTINGS_PAGES = ("Accounts and keys", "Rules")         # the Settings pages Timing Tools' messages name
 
 
 def settings_path() -> str:
@@ -245,14 +250,14 @@ def failed_title(mode: str) -> str:
 
 
 def settings_page(text: str) -> str:
-    """The Settings page a message names ('Settings > Live data' -> 'Live data'; '' when it names none), for its
-    Open Settings button."""
+    """The Settings page a message names ('Settings > Accounts and keys' -> 'Accounts and keys'; '' when it names
+    none), for its Open Settings button."""
     return next((page for page in SETTINGS_PAGES if f"Settings > {page}" in text), "")
 
 
 def problem_parts(text: str) -> Tuple[str, str]:
     """A message's headline and the rest, for the result bar: its first line, or its first sentence when that line
-    is long ('Add your key in Settings > Live data.', then how to get one)."""
+    is long ('Add your key in Settings > Accounts and keys.', then how to get one)."""
     first, _sep, rest = text.partition("\n")
     if len(first) > 90 and ". " in first:
         first, more = first.split(". ", 1)
@@ -266,7 +271,7 @@ def warnings_note(count: int) -> str:
 
 
 def hsp_key_text(has_key: bool) -> Tuple[str, str]:
-    """The running check's key row: what it says, and its Settings > Live data button's words."""
+    """The running check's key row: what it says, and its Settings > Accounts and keys button's words."""
     if has_key:
         return "Added.", "Change key..."
     return "Not added yet.", "Add key..."
@@ -333,7 +338,12 @@ def all_section4(paths: Sequence[str]) -> bool:
 
 def place_section4(paths: Sequence[str], boxes: Dict[str, str], key: str = "") -> Placed:
     """The Attune XML, Section 4 PDFs and VPTs into the Section 4 check's boxes (`boxes`: their text, by key;
-    `key`: the box they were dropped on, if one: VPTs dropped on Other operators all go there)."""
+    `key`: the box they were dropped on, if one: every file Other operators takes, dropped on it, goes there).
+    The boxes for several files (the PDFs, other operators) add the files dropped to their own."""
+    if key == "others":
+        theirs = [p for p in paths if p.lower().endswith(OTHERS_EXTS)]
+        if theirs:
+            return Placed(mode=S4, files={"others": join(boxes.get("others", ""), theirs)})
     xmls = [p for p in paths if p.lower().endswith(".xml")]
     pdfs = [p for p in paths if p.lower().endswith(".pdf")]
     vpts = [p for p in paths if p.lower().endswith(".vpt")]
@@ -419,15 +429,15 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
     if not prints and not sheets and not vpts:
         return Placed(warning=FILES_DROP)
     cur = mode if mode in MODE_TEXT else ""
-    if vpts:                                            # VPT exports are compared as train prints
-        return Placed(mode="prints", files=_older_newer(vpts + prints, kept(boxes, "prints"), key))
-    if key and cur:                                     # dropped on a box that takes these files: they go there
-        side = 0 if key == "a" else 1
+    if key and cur:                 # dropped on a box that takes these files: they go there (added to its own where
+        side = 0 if key == "a" else 1                   # it takes several, as every such box but a TRENT print's)
         good = [p for p in paths if p.lower().endswith(EXTS[cur][side])]
         if good and len(good) == len(paths):
             many = MULTI.get(cur, (False, False))[side]
             return Placed(mode=cur, files={key: join(boxes.get(key, ""), good) if many else good[0]},
                           status=ONE_FILE if not many and len(good) > 1 else "")
+    if vpts:                                            # VPT exports are compared as train prints
+        return Placed(mode="prints", files=_older_newer(vpts + prints, kept(boxes, "prints"), key))
     if cur in ("s4docs", "tprs") and all(p.lower().endswith(".pdf") for p in paths):
         return Placed(mode=cur, files=_older_newer(paths, boxes, key))
     kinds = {p: sniff_timetable(p) for p in sheets}
@@ -556,6 +566,13 @@ def files_in_state(s: Dict[str, Any]) -> List[str]:
     return split_paths(s.get("a", "")) + split_paths(s.get("b", ""))
 
 
+def saved_others(s: Any) -> List[str]:
+    """The other operators' files a saved setting holds, for the shared list (opts.other_files). A saved setting
+    without any leaves the shared list as it is: it is every tool's, not only this setting's."""
+    text = s.get("s4_others") if isinstance(s, dict) else None
+    return unique(split_paths(text)) if isinstance(text, str) else []
+
+
 def cleared(state: Dict[str, Any]) -> Dict[str, Any]:
     """Settings > Clear remembered inputs: every file box, the folder and the name emptied; options kept."""
     return {**state, **{k: "" for k in FILE_KEYS}, "output_dir": "", "output_name": "", "last_dir": ""}
@@ -633,8 +650,9 @@ def check_running(state: Dict[str, Any], has_key: bool) -> str:
     import re
     from rstools.livefeed.hsp import check_query
     if not has_key:
-        return ("Add your Rail Data Marketplace key for HSP in Settings > Live data. Subscribe to Historical Service "
-                "Performance (HSP) at raildata.org.uk first, then copy the Consumer key from its API access page.")
+        return ("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys. Subscribe to Historical "
+                "Service Performance (HSP) at raildata.org.uk first, then copy the Consumer key from its API access "
+                "page.")
     try:
         q = running_inputs(state)
     except ValueError as exc:
@@ -665,9 +683,11 @@ def check_section4(xml: str, pdfs: Sequence[str], vpt: str, others: Sequence[str
     for p in ([vpt] if vpt else []) + list(others):
         if not os.path.isfile(p):
             return f"This file could not be found:\n{p}"
-        if not p.lower().endswith(".vpt") and not (p in others and p.lower().endswith(PR)):
-            return (f"The VPT should be a .vpt file:\n{p}" if p == vpt else
-                    f"Other operators' files should be VPTs (.vpt) or Attune F3 prints (.pdf / .docx):\n{p}")
+        if p == vpt and not p.lower().endswith(".vpt"):
+            return f"The VPT should be a .vpt file:\n{p}"
+        if p != vpt and not p.lower().endswith(OTHERS_EXTS):
+            return ("Other operators' files should be VPTs (.vpt), Attune XMLs (.xml), F3 prints (.pdf / .docx) or "
+                    f"CIF files (.cif):\n{p}")
     return ""
 
 
@@ -743,7 +763,7 @@ def section4_summary(res: Any, st: Any) -> Tuple[List[str], str, int]:
     every = sum(1 for c in res.clashes if c.all_lines)
     lines = [f"{plural(len(st.possessions), 'possession row')} read; {res.checked:,} checked against the XML "
              f"(periods: {', '.join(p.name for p in res.periods) or 'none'})."]
-    lines += [f"WARNING: {w}" for w in st.warnings + res.warnings]
+    lines += [f"Warning: {w}" for w in st.warnings + res.warnings]
     clashes = nonzero([(every, lambda n: "clash" + "es" * (n != 1) + " where every line is blocked"),
                        (len(res.clashes) - every, lambda n: "clash" + "es" * (n != 1) + " where only some lines are "
                         "blocked (check the line used)")])

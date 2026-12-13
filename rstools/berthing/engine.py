@@ -768,7 +768,7 @@ def make_location_set(xml_paths: Sequence[str], operator: str = "TLGN", leave_ou
     layout = load_default()
     warnings = choose_sheets(layout, xmls, berthing, operator, _table(), leave_out, add, from_xml=True, blank=True)
     for w in warnings:
-        log("WARNING: " + w)
+        log("Warning: " + w)
     for sheet in layout.sheets:
         if isinstance(sheet, GridSheet):
             for blk in sheet.blocks:

@@ -54,8 +54,8 @@ def test_every_task_shows_its_own_boxes_options_and_run_button(tab):
             look = choices.layout(mode)
             assert tab.days.isVisibleTo(tab) == look.days and tab.pax.isVisibleTo(tab) == look.passenger
             assert tab.hdr.isVisibleTo(tab) == look.checks and tab.check.isVisibleTo(tab) == look.paired
-            from rstools.live.specs import run_label
-            assert tab.run_bar.run.text() == run_label(label), mode
+            assert tab.run_bar.run.text() == choices.run_text(mode, label), mode     # (the tool page's words)
+            assert tab.route_tick.isVisibleTo(tab) == choices.route_shown(mode), mode
 
 
 def test_dropped_files_go_to_their_boxes(tab, tmp_path):
@@ -137,7 +137,7 @@ def test_progress_saved_and_loaded_and_the_list_exported(tab, qtbot, tmp_path):
     tab.load_progress(path)
     qtbot.waitUntil(lambda: not tab.running and tab.result is not None, timeout=60000)
     assert tab.confirmed == held and tab.boxes["a"].text()
-    out = str(tmp_path / "out" / "Live View.xlsx")
+    out = str(tmp_path / "out" / "Side by side.xlsx")
     os.makedirs(os.path.dirname(out))
     tab.export(out)
     qtbot.waitUntil(lambda: tab.status.text().startswith("Saved to"), timeout=30000)

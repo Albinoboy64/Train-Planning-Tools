@@ -24,7 +24,7 @@ DAY_WIDTH = 17.0
 ROW_HEIGHT = 15.0
 MIN_ROWS = 3                    # rows in every berth's box, at least
 LONG_NOTE = 40                  # a note longer than this goes on its own full-width row under the location
-OTHER_PREFIX = "Other - "          # the label of a berth made for a location that is not on the chart's sheets
+OTHER_PREFIX = "Other – "          # the label of a berth made for a location that is not on the chart's sheets
 WIDE_LABEL_CAP = 80.0           # column A's widest, for the 'Other - ...' labels and the counts headings
 LONG_DATA_NOTE = 18             # ... and a note in the day columns longer than this (it would spill over the boxes)
 

@@ -1,7 +1,7 @@
 """The planner's own Network Rail open data account, kept for Live: the email in plain text and the password protected
 by Windows (DPAPI, CryptProtectData: only this Windows user on this PC can read it back), in livefeed.json in the
 settings folder. Never written in plain text, put in an address, or logged. Also kept there: how many days of real
-train times to keep (Settings > Live data)."""
+train times to keep (Settings > Accounts and keys)."""
 from __future__ import annotations
 
 import os
@@ -72,7 +72,7 @@ def keep_days(where: Optional[str] = None) -> int:
 
 
 def files(where: Optional[str] = None) -> Tuple[str, str]:
-    """The SMART and CORPUS reference files chosen in Settings > Live data ('' for none)."""
+    """The SMART and CORPUS reference files chosen in Help > Data updates ('' for none)."""
     data = _read(where)
     return str(data.get("smart", "")), str(data.get("corpus", ""))
 
@@ -84,7 +84,7 @@ def set_files(smart: str, corpus: str, where: Optional[str] = None) -> None:
 
 
 def service_codes_file(where: Optional[str] = None) -> str:
-    """Network Rail's train service codes file chosen in Settings > Live data ('' for the built-in list)."""
+    """Network Rail's train service codes file chosen in Help > Data updates ('' for the built-in list)."""
     return str(_read(where).get("service_codes", ""))
 
 
@@ -152,8 +152,8 @@ def forget(where: Optional[str] = None) -> None:
 
 
 def tested_text(state: str) -> str:
-    """What Settings > Live data says after Test the account: the feed client's state ('Connected', 'Account refused:
-    ...', any other state as it is), or with '' (no answer in time) that Network Rail did not answer."""
+    """What Settings > Accounts and keys says after Test the account: the feed client's state ('Connected', 'Account
+    refused: ...', any other state as it is), or with '' (no answer in time) that Network Rail did not answer."""
     if not state:
         return "Network Rail did not answer. Check the internet connection and try again."
     if state.startswith("Account refused"):

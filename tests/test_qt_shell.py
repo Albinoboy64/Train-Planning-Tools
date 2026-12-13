@@ -257,7 +257,7 @@ def test_the_smaller_windows_open_once_each(window, qtbot):
     win = dialogs.guide_window(window, "Stock Tools")
     assert len(win.items()) > 10 and "Stock Tools" in win.page.toHtml()
     assert {win.list.topLevelItem(i).text(0) for i in range(win.list.topLevelItemCount())} >= {
-        "Stock Tools", "Stats Pack", "Timing Tools", "Live View", "Track map"}
+        "Stock Tools", "Stats Pack", "Timing Tools", shell.guide_chapter("live"), "Track map"}
     win.search.setText("berthing chart")
     assert 0 < len(win.items()) < len(win.entries) + win.list.topLevelItemCount()
     win.close()
@@ -571,7 +571,7 @@ def test_the_shortcuts_window_lists_every_key_the_live_view_and_track_map_pages_
     import re
     from PySide6.QtGui import QShortcut
     listed = {tool: " ".join(k for k, _w in rows) for tool, rows in menus.PAGE_SHORTCUTS}
-    for tool, key in (("Track map", "trackmap"), ("Live View", "live")):
+    for tool, key in (("Track map", "trackmap"), ("Side by side", "live")):
         page = window.page(key)
         keys = {sc.key().toString() for sc in page.findChildren(QShortcut)}
         words = set(re.split(r"[ ,]+", listed[tool].replace(" or ", " ")))
@@ -580,7 +580,7 @@ def test_the_shortcuts_window_lists_every_key_the_live_view_and_track_map_pages_
         assert not missing, (tool, missing)
     win = dialogs.shortcuts(window)
     texts = [w.text() for w in win.findChildren(QLabel)]
-    assert "Track map" in texts and "Find a train or place" in texts and "Live View" in texts
+    assert "Track map" in texts and "Find a train or place" in texts and "Side by side" in texts
     win.close()
 
 
@@ -612,9 +612,9 @@ def test_live_data_errors_are_plain_and_an_earlier_test_cannot_end_a_later_one(w
     from rstools import errorlog
     from rstools.livefeed import account, sclass
     from tpt_qt.settings_window import open_settings
-    win = open_settings(window, "Live data")
+    win = open_settings(window, "Accounts and keys")
     qtbot.waitExposed(win)
-    page = win.pages["Live data"]
+    page = win.pages["Accounts and keys"]
     with monkeypatch.context() as m:
         def refuse(*_a, **_k):
             raise PermissionError(13, "Access is denied", str(tmp_path / "x"))
@@ -669,9 +669,9 @@ def test_the_track_map_reads_its_xml_only_when_first_shown(qtbot, tmp_path, monk
 
 def test_signalling_tables_are_added_and_removed_in_live_data(window, qtbot, tmp_path):
     from tpt_qt.settings_window import open_settings
-    win = open_settings(window, "Live data")
+    win = open_settings(window, "Accounts and keys")
     qtbot.waitExposed(win)
-    page = win.pages["Live data"]
+    page = win.pages["Accounts and keys"]
     assert page.tables.text() == "None added" and not page.remove_tables_button.isEnabled()
     table = tmp_path / "table.txt"
     table.write_text("Address Identity\nZZ00:0 S101(OFF)\nZZ00:1 R101A(M)\n", encoding="utf-8")
@@ -688,9 +688,9 @@ def test_many_signalling_tables_keep_live_data_its_width(window, qtbot, tmp_path
     """Tables for 75 areas: the line counts them (the names in its tooltip), the message after adding is one
     sentence, and the page is no wider than with none added."""
     from tpt_qt.settings_window import open_settings
-    win = open_settings(window, "Live data")
+    win = open_settings(window, "Accounts and keys")
     qtbot.waitExposed(win)
-    page = win.pages["Live data"]
+    page = win.pages["Accounts and keys"]
     wide = page.sizeHint().width()
     paths = []
     for i in range(75):
@@ -883,9 +883,12 @@ def test_open_when_finished_and_the_theme_show_the_same_everywhere(window, qtbot
     stock, stats = window.page("stock"), window.page("stats")
     win = open_settings(window, "General")
     general = win.pages["General"]
-    stock.open_when_done.setChecked(not stock.open_when_done.isChecked())
-    now = stock.open_when_done.isChecked()
-    assert stats.open_when_done.isChecked() == now and general.ticks["open_when_done"].isChecked() == now
+    item = stock.action_bar.open_button.when_done              # (4.37: an item in the Open button's menu)
+    item.trigger()
+    now = item.isChecked()
+    assert window.opts.open_when_done == now
+    assert stats.action_bar.open_button.when_done.isChecked() == now
+    assert general.ticks["open_when_done"].isChecked() == now
     window.do("theme", "dark")
     assert next(b for b in general.theme_group.buttons() if b.isChecked()).property("key") == "dark"
     window.do("text_size", "large")
@@ -904,8 +907,8 @@ def test_a_settings_folder_that_cannot_be_written_is_said_not_called_saved(windo
     page.token.setText("abc")
     page.save()
     assert "could not be saved" in page.status.text()
-    win.show_page("Live data")
-    live = win.pages["Live data"]
+    win.show_page("Accounts and keys")
+    live = win.pages["Accounts and keys"]
     live.forget()
     assert "could not be forgotten" in live.status.text()
     window.save_settings = False
@@ -925,19 +928,20 @@ def test_the_new_timetable_rules_reminder_offers_settings_rules(window, monkeypa
     monkeypatch.setattr(rules, "new_timetable_reminder", lambda start: next(texts))
     opened = []
     monkeypatch.setattr(window, "open_settings", lambda page="General": opened.append(page))
-    box = window.rules_reminder("2027-12-12")
-    assert box is not None and "DEC27" in box.text() and box.isVisible()
-    box.done(QMessageBox.StandardButton.Yes)
-    assert opened == ["Rules"]
+    said = window.rules_reminder("2027-12-12")                         # (4.37: a banner, not a box to answer)
+    assert said is not None and "DEC27" in window.banner.text.text() and window.banner.isVisibleTo(window)
+    assert window.banner.action.text() == "Open Settings > Rules..." and not window.findChildren(QMessageBox)
+    window.banner.action.click()
+    assert opened == ["Rules"] and not window.banner.isVisibleTo(window)
     assert window.rules_reminder("2027-12-20") is None                 # once for each timetable
 
 
 def test_the_hsp_key_is_saved_hidden_and_forgotten_with_the_account(window, qtbot):
     from rstools.livefeed import account
     from tpt_qt.settings_window import open_settings
-    win = open_settings(window, "Live data")
+    win = open_settings(window, "Accounts and keys")
     qtbot.waitExposed(win)
-    page = win.pages["Live data"]
+    page = win.pages["Accounts and keys"]
     assert page.hsp_key.echoMode() == page.hsp_key.EchoMode.Password and account.hsp_key() == ""
     page.hsp_key.setText("  made-up-key ")
     assert page.save() and account.hsp_key() == "made-up-key"
@@ -948,24 +952,36 @@ def test_the_hsp_key_is_saved_hidden_and_forgotten_with_the_account(window, qtbo
     win.close()
 
 
-def test_a_newer_service_codes_list_is_chosen_in_live_data(window, qtbot, tmp_path):
+def test_a_newer_service_codes_list_is_chosen_in_data_updates(window, qtbot, tmp_path):
+    """4.37: the reference files are chosen in Help > Data updates only (Settings > Accounts and keys has none), and a
+    choice applies at once."""
     import test_servicecodes as ts
+    from rstools import dataupdates
     from rstools.livefeed import account, servicecodes
-    from tpt_qt.settings_window import open_settings
-    win = open_settings(window, "Live data")
-    qtbot.waitExposed(win)
-    page = win.pages["Live data"]
-    assert page.service_codes.text() == "" and page.service_codes.placeholderText() == "Built-in list"
+    from tpt_qt import data_window
+    win = data_window.open_data_updates(window)
+    box = win.own[dataupdates.SERVICE_CODES]
+    assert box.text() == "" and box.edit.placeholderText() == dataupdates.OWN_HINT[dataupdates.SERVICE_CODES]
     newer = ts.tsc_file(tmp_path / "TSC20261211.xml.gz", [ts.item("24747000", 29, "LONDON - BRIGHTON (NEW)", "SN")])
-    page.service_codes.setText(newer)
-    assert page.save() and page.status.text().endswith("The service codes file has 1 code.")
-    assert account.service_codes_file() == newer
+    box.set_text(newer)                                                   # (as Browse... sets it: applied at once)
+    assert win.sub.text().endswith("your own file has 1 code.") and account.service_codes_file() == newer
+    assert win.table.item(2, 1).text() == "Your own file, from 11/12/2026"
     assert servicecodes.service_text("24747000") == "Service 24747000: LONDON - BRIGHTON (NEW)"
-    page.service_codes.setText(str(tmp_path / "gone.xml.gz"))
-    assert page.save() and "could not be found" in page.status.text() and "built-in list" in page.status.text()
+    box.set_text(str(tmp_path / "gone.xml.gz"))
+    assert "not there" in win.sub.text() and account.service_codes_file() == newer       # (kept as it was)
+    box.set_text("")                                                      # (the clear icon: the kept list again)
+    assert account.service_codes_file() == "" and "kept or built-in list" in win.sub.text()
     assert servicecodes.service_text("24747000") == "Service 24747000: LONDON - BRIGHTON (SOUTHERN)"
-    page.service_codes.setText("")
-    page.save()
+    smart = win.own[dataupdates.SMART]
+    smart.set_text(newer)
+    assert account.files()[0] == newer and win.table.item(1, 1).text() == "Your own file"
+    smart.set_text("")
+    assert account.files() == ("", "")
+    from tpt_qt.settings_window import open_settings
+    settings = open_settings(window, "Accounts and keys")
+    page = settings.pages["Accounts and keys"]
+    assert not hasattr(page, "service_codes") and not hasattr(page, "smart")
+    settings.close()
     win.close()
 
 
@@ -1173,9 +1189,9 @@ def test_audit4_reading_task_errors_are_plain_and_unexpected_ones_logged(monkeyp
 
 def test_audit4_knowledgebase_placeholders_use_the_right_possessive(window, qtbot):
     from tpt_qt.settings_window import open_settings
-    win = open_settings(window, "Live data")
+    win = open_settings(window, "Accounts and keys")
     qtbot.waitExposed(win)
-    page = win.pages["Live data"]
+    page = win.pages["Accounts and keys"]
     url, key = page.kb_boxes["status"]
     assert "Knowledgebase National Service Indicator's specification page" in url.placeholderText()
     assert "Knowledgebase National Service Indicator's API access page" in key.placeholderText() or \
@@ -1185,14 +1201,12 @@ def test_audit4_knowledgebase_placeholders_use_the_right_possessive(window, qtbo
     win.close()
 
 
-def test_audit4_the_guide_says_which_tool_the_app_opens_on(window):
-    """Audit 4: the guide said the app opens on the tool last used; only the track map is remembered."""
-    from rstools import guide
-    text = " ".join(p for _chapter, secs in guide.GUIDE for _s, paras in secs for p in paras)
-    assert "opens on the tool you last used" not in text and "The app opens on Stock Tools, or on the Track map" in text
+def test_audit4_the_app_opens_on_the_tool_last_used(window):
+    """Audit 4 kept only the track map; since 4.37 (the owner's choice 16) the app opens on whichever tool was shown
+    last (opts.last_tool), and last_tab still says 9 or 0 for a copy from before."""
     window.show_tool("timing")
     window.close()
-    assert window.opts.last_tab == 0                            # (Timing Tools shown last: Stock Tools next time)
+    assert window.opts.last_tool == "timing" and window.opts.last_tab == 0
 
 
 def test_audit4_enter_in_add_a_location_adds_it_and_keeps_the_dialog_open(window, qtbot):

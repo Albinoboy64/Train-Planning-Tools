@@ -1,7 +1,7 @@
-"""Every comparison in the app, turned into what the Live View shows.
+"""Every comparison in the app, turned into what Side by side shows.
 
 Each adapter runs the same reading and matching code as its tab (Stock Tools, Stats Pack,
-Timing Tools), so the Live View always agrees with the reports; it only lays the result
+Timing Tools), so Side by side always agrees with the reports; it only lays the result
 out train by train (or row by row) instead of writing a file.
 """
 from __future__ import annotations
@@ -17,6 +17,7 @@ from rstools.naming import plural
 MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the order of that tab's own list
     ("Stock Tools", [("cwn", "Compare two CWNs or platform workings"),
                      ("cwn_round", "Add a new round to an earlier comparison"),
+                     ("berth_next", "Create next-day diagram numbers from an Attune XML"),
                      ("berthing", "Compare two berthing charts"),
                      ("berth_round", "Add a round of changes to a berthing chart")]),
     ("Stats Pack", [("sp_plans", "Compare two plans (XML and TRENT print each)"),
@@ -26,6 +27,7 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
     ("Timing Tools", [("timetables", "Check the GTR timetable against Network Rail"),
                       ("print_tt", "Check a timetable against train prints"),
                       ("list_tt", "Check a timetable against an Attune train list"),
+                      ("running", "Check running against the plan (past trains, from HSP)"),
                       ("prints", "Compare two sets of train prints or VPT exports"),
                       ("lists", "Compare two Attune train lists"),
                       ("s4check", "Check an Attune XML against Section 4 possessions"),
@@ -41,13 +43,20 @@ Log = Callable[[str], None]
 def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]] = None,
             log: Log = lambda m: None, passenger_only: bool = False, loose: bool = True,
             header: bool = True, timing: bool = True, seats: Optional[dict] = None,
-            pack: Optional[dict] = None) -> LiveResult:
+            pack: Optional[dict] = None, running: Optional[dict] = None, next_day: str = "attune",
+            stop: Callable[[], bool] = lambda: False) -> LiveResult:
     """files: box key -> paths (see the Live tab's FILES). passenger_only: leave out passing times and times shown
     in one file only (intermediate timing points). loose: CWN text compared ignoring spacing and punctuation, as
     the Stock Tools option 'Ignore spacing' (on by default). header / timing: whether train header differences and
     timing differences are checked (train prints and timetables). seats / pack: the Stats Pack tab's capacity
     choices and its days, operators, fleets, unit reports and mileage flag (StatsTab.pack_state), so a Stats Pack
-    task compares what its report would."""
+    task compares what its report would. running: the running check's query (Timing Tools' choices and the HSP key:
+    choices.running_query); next_day: Stock Tools' 'Next-day workings from' ('attune' or 'berths'); stop: asked
+    between HSP's calls."""
+    if mode == "running":
+        return running_check(running or {}, log, stop)
+    if mode == "berth_next":
+        return next_day_numbers(files["xa"][0], (files.get("xb") or [""])[0], log, next_day)
     if mode in ("cwn", "cwn_round"):
         return cwn(files["a"][0], files["b"][0], days, log, passenger_only, loose, previous=mode == "cwn_round")
     if mode == "berth_round":
@@ -85,6 +94,119 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
     if mode in ("s4docs", "tprs"):
         return documents(cmp)
     return timetables(cmp, passenger_only, header, timing)
+
+
+def running_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None) -> LiveResult:
+    """Check running against the plan, train by train: HSP's trains between the two stations (the report's reading,
+    rstools.livefeed.running.fetch), each with the report's own figures (running.analyse: on time, up to 5 and more
+    than 5 minutes late, no arrival recorded) and, under it, every run's calls with their booked and actual times.
+    `query`: frm, to, t1, t2, d1, d2, days, tocs and key, the HSP key (choices.running_query)."""
+    from rstools.livefeed import running as R
+    from rstools.livefeed.hsp import DAY_TYPES, HspError
+    from rstools.livefeed.reasons import name as reason
+    from rstools.naming import nonzero
+    frm, to = str(query.get("frm", "")).strip().upper(), str(query.get("to", "")).strip().upper()
+    try:
+        got = R.fetch(str(query.get("key", "")), frm, to, query["t1"], query["t2"], query["d1"], query["d2"],
+                      query["days"], query.get("tocs", ()), log=log, stop=stop, opener=opener)
+    except HspError as exc:
+        raise LiveError(str(exc)) from None
+    names = R.station_names()
+    res = R.analyse(got.services, got.details.runs, frm, to, names)
+    by_rid = {run.rid: run for run in got.details.runs}
+
+    def hh(t: str) -> str:
+        return f"{t[:2]}:{t[2:]}" if t else ""
+
+    def call_state(late: Optional[int], booked: str) -> str:
+        if late is None:
+            return ISSUE if booked else SAME            # (booked, but no time recorded)
+        return SAME if late <= 0 else CHANGED if late <= 5 else ISSUE   # (on time: in the booked minute or earlier)
+    items: List[LiveItem] = []
+    for svc, figures in zip(got.services, res.by_train):
+        days, known, on_time, late_5, late_more, avg, most, none = figures[7:]
+        rows: List[LiveRow] = []
+        for rid in svc.rids:
+            run = by_rid.get(rid)
+            when = f"{run.date:%d/%m/%Y}" if run is not None and run.date else rid
+            calls = R.calls_between(run, frm, to) if run is not None else []
+            if not calls:
+                rows.append(LiveRow([when, names(to), hh(svc.pta), "", "", "", "",
+                                     "No arrival recorded (cancelled, or not recorded)"], ISSUE))
+                continue
+            for c in calls:
+                arr, dep = R.minutes_late(c.pta, c.ata), R.minutes_late(c.ptd, c.atd)
+                late, booked = (arr, c.pta) if c.pta else (dep, c.ptd)
+                rows.append(LiveRow([when, names(c.crs), hh(c.pta), hh(c.ata), hh(c.ptd), hh(c.atd),
+                                     "" if late is None else str(late), reason(c.reason) if c.reason else ""],
+                                    call_state(late, booked)))
+        state = ISSUE if late_more or none else CHANGED if late_5 else SAME
+        status = plural(days, "run") + ": " + nonzero(
+            [(on_time, "on time"), (late_5, "up to 5 min late"), (late_more, "more than 5 min late"),
+             (none, "with no arrival recorded")], none="no arrivals") + (f"; most {most} min late" if most else "")
+        notes = [f"Arrivals recorded at {names(to)}: {known} of {days}."]
+        if avg is not None:
+            notes.append(f"Average {avg} min late at {names(to)}.")
+        label = f"{hh(svc.ptd)} {names(svc.origin)} to {names(svc.destination)}"
+        items.append(LiveItem(f"{svc.ptd}|{svc.origin}|{svc.destination}|{svc.toc}", svc.toc or "Trains", label,
+                              state, status, rows, notes, len(items)))
+    warnings = []
+    if got.details.missing:
+        warnings.append(f"HSP gave no details for {plural(len(got.details.missing), 'run')}; they count as no "
+                        "arrival recorded.")
+    if got.details.unread:
+        warnings.append(f"{R.cut_short(len(got.details.unread))} {got.details.ended}".strip())
+    title = (f"Running against the plan: {names(frm)} to {names(to)}, {DAY_TYPES[query['days']].lower()} "
+             f"{query['d1']:%d/%m/%Y} to {query['d2']:%d/%m/%Y}")
+    return LiveResult(title, ["Date", "Station", "Booked arr", "Actual arr", "Booked dep", "Actual dep", "Late (min)",
+                              "Reason"], items, warnings)
+
+
+def next_day_numbers(xml: str, stp: str, log: Log, how: str = "attune") -> LiveResult:
+    """The next-day diagram numbers of an Attune XML (and its STP XML), unit by unit: the same working out and the
+    same rows as Stock Tools' list (rstools.berthing.nextday: from_xmls, list_rows), over the whole timetable (no
+    date splits). A red row there (it does not work at the berth) is an issue here, an amber one (Attune's notes
+    give another diagram) changed. `how`: 'attune' (Attune's notes, checked against the berths) or 'berths'."""
+    from rstools.berthing import nextday
+    from rstools.berthing.engine import next_day_summary
+    from rstools.berthing.xmlread import read_xml
+    xmls = []
+    for i, path in enumerate(p for p in (xml, stp) if p):
+        log(f"Reading {os.path.basename(path)}")
+        xmls.append(read_xml(path, i))
+    worked = nextday.from_xmls(xmls, how if how in ("attune", "berths") else "attune")
+    names: Dict[str, str] = {}
+    for x in xmls:
+        names.update(x.locations)
+    rows, fills = nextday.list_rows(worked, names)
+    heads = nextday.LIST_HEADERS
+    at = {h: i for i, h in enumerate(heads)}
+    marked_rows = {"review": ("Next-day diagram", "Attune's notes give", "Same as Attune"), "bad": ("Check",)}
+    items: List[LiveItem] = []
+    for n, row in enumerate(rows):
+        fill = fills.get(n, "")
+        state = ISSUE if fill == "bad" else CHANGED if fill == "review" else SAME
+        check = str(row[at["Check"]] or "")
+        if not row[at["Diagram in"]]:                   # (a working nothing could be found for, and where)
+            items.append(LiveItem(f"flag|{check}", "To check", check.split(":")[0][:60] or "Working", ISSUE, check,
+                                  [LiveRow(["Check", check], ISSUE)], [check], len(items)))
+            continue
+        nxt, day, attune = row[at["Next-day diagram"]], row[at["Day"]], row[at["Attune's notes give"]]
+        if fill == "bad":
+            status = check
+        elif fill == "review":
+            status = f"Attune's notes give {attune}"
+        else:
+            status = f"Next: {nxt} ({day})" if nxt else "No next-day working found"
+        details = [LiveRow([h, "" if v is None else str(v)], state if h in marked_rows.get(fill, ()) else SAME)
+                   for h, v in zip(heads, row)]
+        night, tip, diagram, fleet = row[at["Night"]], row[at["TIPLOC"]], row[at["Diagram in"]], row[at["Unit type"]]
+        items.append(LiveItem(f"{night}|{tip}|{diagram}|{fleet}", f"{row[at['Location']]}, "
+                              f"{row[at['Platform or road']]}", f"{diagram} ({night})", state, status, details,
+                              [check] if check else [], len(items)))
+    c = worked.counts()
+    return LiveResult(f"Next-day diagram numbers: {', '.join(os.path.basename(p) for p in (xml, stp) if p)}",
+                      ["Detail", "Value"], items, [next_day_summary(c["links"], c["differ"], c["flagged"])])
 
 
 def tpr_check(xml: str, pdfs: Sequence[str], log: Log) -> LiveResult:
@@ -714,7 +836,9 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
     from rstools.stationbook import plan_of
     (plan,) = read_jobs([(read_plan, xml)])
     own = plan_of(vpt) if vpt else None              # kept while unchanged, like the XML
-    theirs = [plan_of(o) for o in others]
+    from rstools.timetable.choices import unique      # (the GTR VPT is not another operator's too: Timing Tools'
+    theirs = [plan_of(o) for o in unique(others)     # section4_inputs, as the shared list may hold it)
+              if not vpt or len(unique([o, vpt])) == 2]
     res = check(plan, statement, own, theirs)
     stale = rules.coverage_warning(statement, plan.start, plan.end)    # (as Timing Tools warns)
     items: List[LiveItem] = []

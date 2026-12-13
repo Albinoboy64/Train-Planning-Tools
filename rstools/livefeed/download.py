@@ -75,8 +75,8 @@ def fetch(email: str, password: str, url: str, name: str, folder: Optional[str] 
         code = exc.code
         exc.close()
         if code in (401, 403):
-            raise GiveUp(f"Network Rail refused the download ({code}). Check the account in Settings > Live data."
-                         ) from None
+            raise GiveUp(f"Network Rail refused the download ({code}). Check the account in Settings > Accounts and "
+                         "keys.") from None
         raise OSError(f"Network Rail did not answer (error {code}). Try again later.") from None
     except http.client.HTTPException:                   # (not an OSError: a garbled or missing answer)
         raise OSError("Network Rail's server did not answer properly. Try again later.") from None

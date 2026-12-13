@@ -24,7 +24,7 @@ def _note(item) -> str:
         text = "; ".join(f"{n}: {o or '-'} -> {u or '-'}" for n, o, u in item.changes)
     else:
         text = "; ".join(f"{n}: {o or u}" for n, o, u in item.fields if o or u)
-    return f"{WORDS[item.status]} - {item.label}. {text}"[:1500]
+    return f"{WORDS[item.status]} – {item.label}. {text}"[:1500]
 
 
 def marks_by_file(cmp: DocComparison) -> Tuple[Dict[str, Dict[int, List[Mark]]], Dict[str, Dict[int, List[Mark]]], int]:
@@ -114,7 +114,7 @@ def highlight_pdfs(cmp: DocComparison, out_dir: str, log: Callable[[str], None] 
                     n = isolate.run(_annotate, src, tmp, {p: list(m) for p, m in pages.items()}, limits.current(),
                                     name=f"'{os.path.basename(src)}'")
             except Exception as exc:
-                log(f"WARNING: could not highlight {os.path.basename(src)} ({exc}).")
+                log(f"Warning: could not highlight {os.path.basename(src)} ({exc}).")
                 continue
             log(f"Saved: {dest} ({plural(n, 'highlight')})")
             out.append(dest)

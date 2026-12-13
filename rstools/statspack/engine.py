@@ -13,7 +13,7 @@ from rstools.fsutil import output_folder
 from rstools.docexport import ext_for
 
 from .compare import CompareOptions
-from .labels import OUTPUTS, UNIT_REPORTS  # noqa: F401  (named here too, as before)
+from .labels import DASH, OUTPUTS, UNIT_REPORTS  # noqa: F401  (named here too, as before)
 from .attune import AttuneData, AttuneError, parse_attune_xml
 from rstools.days import DAYS, DAY_NAMES
 from .fleet import FleetTable
@@ -251,14 +251,14 @@ def _plan_books(days: List[int], opts: PackOptions, stem: str):
     """[(file stem, [(sheet name, title, tab name, day or 'week')])] for the chosen output.
     A single day always gives one single-day workbook in the TRACS-RS layout."""
     def day_tabs(d, prefix):
-        return [((day_tab(DAYS[d], n) if prefix else n), _title(n) + (f" - {DAY_NAMES[d]}" if prefix else ""), n, d)
+        return [((day_tab(DAYS[d], n) if prefix else n), _title(n) + (f"{DASH}{DAY_NAMES[d]}" if prefix else ""), n, d)
                 for n in TAB_ORDER if not (prefix and n == "Glossary")]
     if len(days) == 1:
         return [(stem, day_tabs(days[0], False))]
     if opts.output == "days":
         return [(f"{stem} {DAYS[d]}", day_tabs(d, False)) for d in days]
     span = "+".join(DAYS[d] for d in days)
-    week = [(n, _title(n) + ("" if n == "Glossary" else f" - total ({span})"), n, "week") for n in TAB_ORDER]
+    week = [(n, _title(n) + ("" if n == "Glossary" else f"{DASH}total ({span})"), n, "week") for n in TAB_ORDER]
     if opts.output == "totals":
         return [(stem, week)]
     return [(stem, week + [t for d in days for t in day_tabs(d, True)])]
@@ -324,7 +324,7 @@ def compare_plans(old: LoadedPlan, new: LoadedPlan, opts: PackOptions, version: 
         key = "week" if any(k == "week" for *_x, k in tabs) else tabs[0][3]
         label = "plans" if key == "week" else DAY_NAMES[int(key)]
         total += write_comparison(sink, entries, f"Differences between {label}" if key == "week" else
-                                  f"Differences - {label}", opts.compare,
+                                  f"Differences{DASH}{label}", opts.compare,
                                   summary_rows(old_t.get(key, {}), new_t[key]))
         p = unique_path(folder, stem, sink.ext)
         save_sink(sink, p, stem)
@@ -356,7 +356,7 @@ def unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], 
                       progress: Callable[[float, str], None] = lambda f, m: None,
                       consists=None) -> Tuple[list, List[str]]:
     """The chosen unit reports' tabs and warnings. 'ran' (Diagrams run) needs `consists`, the PTAC archive read
-    (rstools.statspack.consists); without it, it is left out (Live View)."""
+    (rstools.statspack.consists); without it, it is left out (Side by side)."""
     from .model import operator_of
     from .units import (CET_LIMIT, WASH_LIMIT, Depots, Report, _period, attach_possible, captive_reports,
                         checks_report, depot_reports, follow_units, fuel_reports, over_cet_limit, over_wash_limit,
@@ -750,8 +750,12 @@ def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = 
     'trent_b' (the updated plan), 'pack_a' / 'pack_b'. `extra`: 'two_plans' (a unit or capacity report compared
     with a second plan), 'mileage' {kind, month, from, to}, 'seats' {kind, groups, week, window, station, from,
     to, direction, corridor_dir, journey, seating, standing}, 'which' and 'unit_period' (unit reports).
-    `missing(flagged)` is told the ticked days a plan does not have. Raises StatsPackError."""
+    `missing(flagged)` is told the ticked days a plan does not have. The window's 'units_compare' and
+    'seats_compare' are the unit and capacity reports with 'two_plans' (tasks of their own since 4.37). Raises
+    StatsPackError."""
     extra = extra or {}
+    if mode in ("units_compare", "seats_compare"):     # (the window's tasks: the report, of two plans)
+        mode, extra = mode[:-len("_compare")], {**extra, "two_plans": True}
     if mode == "packs":
         progress(0.1, "Reading and comparing the stats packs...")
         out, n = compare_packs(files["pack_a"], files["pack_b"], opts.output_dir, opts.output_name, opts.compare,

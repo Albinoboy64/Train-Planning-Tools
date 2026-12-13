@@ -60,10 +60,11 @@ def test_failures_are_said_on_the_status_line_with_settings_and_open_beside_it(p
     assert "first" in _told(page) and not page.said and not page.status_settings.isVisibleTo(page)
     opened = []
     monkeypatch.setattr(widgets, "open_settings_at", lambda w, at: opened.append(at))
-    page.tell("To fetch the engineering works, add the incidents address and key in Settings > Live data.")
-    assert page.status_settings.isVisibleTo(page) and page.status_settings.toolTip() == "Open Settings > Live data."
+    page.tell("To fetch the engineering works, add the incidents address and key in Settings > Accounts and keys.")
+    assert page.status_settings.isVisibleTo(page)
+    assert page.status_settings.toolTip() == "Open Settings > Accounts and keys."
     page.status_settings.click()
-    assert opened == ["Live data"]
+    assert opened == ["Accounts and keys"]
     page.tell("The station details could not be fetched.", "National Rail did not answer.\nMore detail here.")
     assert _told(page) == "The station details could not be fetched. National Rail did not answer."
     assert not page.status_settings.isVisibleTo(page)
@@ -86,7 +87,7 @@ def test_messages_of_several_lines_read_as_one_paragraph():
     from tpt_qt.trackmap.window import one_paragraph, settings_page_in
     assert one_paragraph("These were not added:\na.docx\nb.txt") == "These were not added: a.docx; b.txt"
     assert one_paragraph("It failed.\n\nTry again.") == "It failed. Try again."
-    assert settings_page_in("Check the account in Settings > Live data.") == "Live data"
+    assert settings_page_in("Check the account in Settings > Accounts and keys.") == "Accounts and keys"
     assert settings_page_in("Settings > Track map names holds them") == "Track map names"
     assert settings_page_in("No settings named") == ""
 
@@ -132,7 +133,7 @@ def test_f1_opens_the_guide_at_what_the_map_shows(page):  # noqa: F811
 
 
 def test_the_words_on_the_map(page):  # noqa: F811
-    """'Live trains', never Live alone (Live View and Settings > Live data are names); full stops on the menus'
+    """'Live trains', never Live alone (Live View is a name); full stops on the menus'
     tooltips; the picked train's heading."""
     from rstools.trackmap import otherops
     texts = [w.text() for w in page.findChildren(QAbstractButton)] + [w.text() for w in page.findChildren(QLabel)]
@@ -145,7 +146,7 @@ def test_the_words_on_the_map(page):  # noqa: F811
     own = [a for a in menu.actions() if a.text() and a.toolTip() not in (a.text(), a.text().removesuffix("..."))]
     assert own and all(a.toolTip().endswith(".") for a in own)           # (Qt's own tooltip is the item's words)
     _routes, why = otherops.national_plans(0, folder=os.devnull)
-    assert why.endswith("(it needs a Network Rail open data account in Settings > Live data).")
+    assert why.endswith("(it needs a Network Rail open data account in Settings > Accounts and keys).")
 
 
 def test_the_seats_window_has_labelled_times_and_says_why_it_cannot_save(page):  # noqa: F811

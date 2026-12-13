@@ -9,7 +9,7 @@ from typing import Callable, List, Optional, Sequence, Tuple
 
 from rstools.palette import MODES, TEXT_SIZES
 
-TAB_NAMES = ("Stock Tools", "Stats Pack", "Timing Tools", "Live View")      # Saved settings' tabs
+TAB_NAMES = ("Stock Tools", "Stats Pack", "Timing Tools", "Side by side")      # Saved settings' tabs
 # Alt letters: the menu bar's (&Settings, S&aved settings, &Recent outputs, &Help) and the task list's (&Task), which
 # no page control may use (widgets.RESERVED_LETTERS)
 MENU_LETTERS = ("S", "A", "R", "H")
@@ -118,7 +118,7 @@ SHORTCUTS: Tuple[Tuple[str, str, object, str], ...] = (
     ("Ctrl+1", "tool", "stock", "Stock Tools"),
     ("Ctrl+2", "tool", "stats", "Stats Pack"),
     ("Ctrl+3", "tool", "timing", "Timing Tools"),
-    ("Ctrl+4", "tool", "live", "Live View"),
+    ("Ctrl+4", "tool", "live", "Side by side"),
     ("Ctrl+5", "tool", "trackmap", "Track map"),
     ("Ctrl+M", "tool", "trackmap", "Track map"),
     ("Ctrl+Tab", "next_tool", 1, "Next tool"),
@@ -135,7 +135,7 @@ SHORTCUTS: Tuple[Tuple[str, str, object, str], ...] = (
 # the keys a tool's page sets up itself (only while it is shown), for the Shortcuts window; each page's own list of
 # keys is checked against these (tests/test_qt_shell.py)
 PAGE_SHORTCUTS: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = (
-    ("Live View", (("F3 or Shift+F3", "The next or previous train"), ("Ctrl+F", "Find a train"),
+    ("Side by side", (("F3 or Shift+F3", "The next or previous train"), ("Ctrl+F", "Find a train"),
                    ("Space", "Confirm the train selected (in the list)"),
                    ("F11", "Full screen (pop-out window)"),
                    ("Ctrl+Shift+P", "Pop out the results, or bring them back"))),

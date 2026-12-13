@@ -1,4 +1,4 @@
-"""Live View's route pane in Qt (shown with 'Train route' ticked): the picked train's whole planned journey from an
+"""Side by side's route pane in Qt (shown with 'Train route' ticked): the picked train's whole planned journey from an
 Attune XML - a strip of its timing points with the train where the plan has it, and a table of every point with its
 times, platform, line and path, junctions marked - at a time picked on the slider or in real time. The reading is
 rstools.trackmap.route and every rule (rows, states, the strip's layout, stepping) is rstools.live.routeview, as in
@@ -184,7 +184,7 @@ class RoutePane(QWidget):
             self.show_item(self.tab.selected_item())
 
     def show_item(self, item) -> None:
-        """Show the route of a Live View item's train (read in the background, once the picking rests)."""
+        """Show the route of a Side by side item's train (read in the background, once the picking rests)."""
         if item is None:
             self._forget()
             self._clear(routeview.PICK)

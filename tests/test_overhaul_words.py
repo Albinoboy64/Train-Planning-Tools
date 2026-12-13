@@ -42,13 +42,16 @@ def test_every_task_of_every_tool_has_its_own_f1_section():
     assert guide.place_for("Stock Tools", "add_others")[1] == "Adding other operators' trains"
 
 
-def test_live_view_and_track_map_f1_keys_are_real():
+def test_side_by_side_and_track_map_f1_keys_are_real():
     from rstools import guide
     from rstools.live.adapters import MODE_GROUPS
     live = {m for _g, tasks in MODE_GROUPS for m, _t in tasks}
-    assert {m for t, m in guide.TASK_SECTIONS if t == "Live View"} <= live
-    assert guide.place_for("Live View", "s4check") == ("Live View", "Berthing charts and the Section 4 check")
-    assert guide.place_for("Live View", "cwn") == ("Live View", None)            # (the chapter's first section)
+    assert {m for t, m in guide.TASK_SECTIONS if t == "Side by side"} <= live
+    assert guide.place_for("Side by side", "s4check") == ("Side by side", "Berthing charts and the Section 4 check")
+    assert guide.place_for("Side by side", "cwn") == ("Side by side", None)      # (the chapter's first section)
+    assert guide.place_for("Side by side", "running")[1] == "Running against the plan"
+    assert guide.place_for("Side by side", "berth_next")[1] == "Next-day diagram numbers"
+    assert guide.place_for("Live View", "cwn") == (None, None)                    # (the chapter's name before 4.37)
     for view in guide.TRACKMAP_VIEWS:
         assert guide.place_for("Track map", view)[1] in _sections("Track map")
     assert guide.place_for("Track map", "network")[1] == "The network view"
@@ -100,10 +103,15 @@ def test_the_guide_reads_as_settled():
         assert old not in text, old
     timing = " ".join(dict(guide.sections("Timing Tools"))["Timing Tools"])
     assert "Timetable changes" in timing and "TOVR" in timing
-    live = guide.sections("Live View")[0][1][0]
-    for task in ("TPR check", "associations check", "day merge check", "timetable summaries"):
+    live = guide.sections("Side by side")[0][1][0]
+    for task in ("TPR check", "associations check", "day merge check", "timetable summaries",
+                 "running against the plan", "next-day diagram numbers"):
         assert task in live, task
-    assert "Stock Tools' Save to folder" in text
+    assert guide.sections("Live View") == []
+    for old in ("Live View", "Settings > Live data", "Stock Tools' Save to folder", "Maps > Coverage report",
+                "Maps > Data on the network", "ERROR:", "Possible match -"):
+        assert old not in text, old
+    assert "Settings > General > Save outputs to" in text and "Settings > Accounts and keys" in text
 
 
 def test_the_readme_points_to_every_guide_section_and_names_the_settings_pages():
@@ -115,7 +123,7 @@ def test_the_readme_points_to_every_guide_section_and_names_the_settings_pages()
                 f"*Help > User guide > {chapter} > {section}*."
             assert want in readme, want
     top = readme[:readme.index("## Using the app")]
-    for page in ("*General*", "*Updates*", "*Live data*", "*File limits*", "*Track map names*", "*Rules*"):
+    for page in ("*General*", "*Updates*", "*Accounts and keys*", "*File limits*", "*Track map names*", "*Rules*"):
         assert page in top, page
     assert "Show full paths in recent files" not in readme and "*Open outputs when finished*" in top
     command_line = readme[readme.index("## Command line (optional)"):readme.index("## For developers")]

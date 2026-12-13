@@ -335,6 +335,12 @@ QPushButton[role="quiet"]:focus {{ border: 2px solid palette(highlight); }}
 QPushButton[role="quiet"]:disabled {{ color: {disabled}; text-decoration: none; }}
 QPushButton[role="pill"]:checked:disabled {{ background: palette(button); color: {disabled};
     border: 1px dashed {disabled}; }}
+QToolButton#openButton {{
+    background: palette(button); color: palette(button-text); border: 1px solid palette(button-text);
+    border-radius: 4px; padding: 4px 24px 4px 10px; }}
+QToolButton#openButton:hover {{ background: palette(highlight); color: palette(highlighted-text); }}
+QToolButton#openButton:focus {{ border: 2px solid palette(highlight); }}
+QToolButton#openButton::menu-button {{ border-left: 1px solid palette(button-text); width: 18px; }}
 QListWidget::item:selected, QTreeView::item:selected, QTableView::item:selected {{
     background: palette(highlight); color: palette(highlighted-text); }}
 """

@@ -598,7 +598,7 @@ def reorder_cwn(path: str, out_dir: str = "", name: str = "", by_time: bool = Fa
             if len(items) > APART_SHOWN:
                 log(f"  ... and {len(items) - APART_SHOWN} more")
     for w in warnings:
-        log("WARNING: " + w)
+        log("Warning: " + w)
     if not trains:
         log("Every train's day variants are already in order" + (" and none can be merged" if merge else "")
             + " - no copy was saved.")

@@ -1,4 +1,4 @@
-"""Save what the Live View lists - with its filter and search - to Excel, PDF or Word."""
+"""Save what Side by side lists (with its filter and search) to Excel, PDF or Word."""
 from __future__ import annotations
 
 import time
@@ -26,7 +26,7 @@ STATE_FILL = {CHANGED: "review", ADDED: "ok", REMOVED: "bad", ISSUE: "bad"}
 
 
 def export(path: str, result, items: Iterable, filt: str, find: str, confirmed: Iterable[str] = ()):
-    """`confirmed`: keys of the items ticked as confirmed in the Live View (shown in a Confirmed column)."""
+    """`confirmed`: keys of the items ticked as confirmed in Side by side (shown in a Confirmed column)."""
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
     items = list(items)
     done = set(confirmed)
@@ -50,4 +50,4 @@ def export(path: str, result, items: Iterable, filt: str, find: str, confirmed: 
             rows.append([it.group, it.label] + [str(c) for c in row.cells] + [STATE_TEXT.get(row.state, "")])
     add_sheet(wb, "Differences in Detail", ["Section / tab", "Train"] + list(result.columns) + ["Result"], rows,
               [18, 18] + [22] * len(result.columns) + [16], fills=fills)
-    save(wb, path, f"Live View - {result.title}")
+    save(wb, path, f"Side by side \u2013 {result.title}")       # (the PDF or Word heading)

@@ -22,7 +22,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.naming import plural
 
-from .hsp import DAY_TYPES, SOURCE, Call, Run, Service
+from .hsp import DAY_TYPES, SOURCE, Call, Details, Run, Service
 
 LOST = 2                                # minutes lost (or stood over) that a run counts in 'or more'
 
@@ -103,6 +103,18 @@ def _part(run: Run, frm: str, to: str) -> List[Call]:
     a = crs.index(frm)
     b = crs.index(to, a) if to in crs[a:] else -1
     return run.calls[a:b + 1] if b > a else []
+
+
+def calls_between(run: Run, frm: str, to: str) -> List[Call]:
+    """The run's calls from the first station to the second, as the report counts them (empty when it does not call
+    at both in that order): for Side by side, which lists each run."""
+    return _part(run, frm, to)
+
+
+def minutes_late(booked: str, actual: str) -> Optional[int]:
+    """Minutes late (early when negative) of an actual public time against the booked one ('HHMM'), carried over
+    midnight as the report does; None when either is not known."""
+    return _late(booked, actual)
 
 
 def _ends(c: Call) -> Tuple[Optional[int], Optional[int]]:
@@ -252,16 +264,20 @@ def station_names() -> Callable[[str], str]:
     return name
 
 
-def run(key: str, frm: str, to: str, from_time: str, to_time: str, from_date: _dt.date, to_date: _dt.date,
-        days: str, out_dir: str, name: str = "", tocs: Sequence[str] = (),
-        progress: Callable[[float, str], None] = lambda f, m: None, log: Callable[[str], None] = lambda m: None,
-        stop: Callable[[], bool] = lambda: False, opener=None) -> Tuple[str, str, str]:
-    """Ask HSP and save the report: (path, summary, warning). The warning is '' unless the query ended part way (the
-    runs read by then are reported). HspError in plain words."""
-    import os
+@dataclass
+class Fetched:
+    """What HSP gave for a query: its trains, and each run's details (with the runs it gave nothing for, and those
+    not read when the query ended part way)."""
+    services: List[Service]
+    details: Details
 
-    from rstools.fsutil import output_folder, unique_stem
 
+def fetch(key: str, frm: str, to: str, from_time: str, to_time: str, from_date: _dt.date, to_date: _dt.date,
+          days: str, tocs: Sequence[str] = (), progress: Callable[[float, str], None] = lambda f, m: None,
+          log: Callable[[str], None] = lambda m: None, stop: Callable[[], bool] = lambda: False,
+          opener=None) -> Fetched:
+    """Ask HSP for the trains between two stations and each run's details (the report's and Side by side's
+    reading). HspError in plain words."""
     from . import hsp
     frm, to = frm.strip().upper(), to.strip().upper()
     problem = hsp.check_query(frm, to, from_time, to_time, from_date, to_date, days)
@@ -278,6 +294,21 @@ def run(key: str, frm: str, to: str, from_time: str, to_time: str, from_date: _d
     log(f"HSP: {plural(len(svcs), 'train')}, {plural(len(rids), 'run')}.")
     got = hsp.all_details(key, rids, lambda n, of: progress(0.2 + 0.7 * n / of, f"Reading run {n:,} of {of:,}..."),
                           opener, stop)
+    return Fetched(list(svcs), got)
+
+
+def run(key: str, frm: str, to: str, from_time: str, to_time: str, from_date: _dt.date, to_date: _dt.date,
+        days: str, out_dir: str, name: str = "", tocs: Sequence[str] = (),
+        progress: Callable[[float, str], None] = lambda f, m: None, log: Callable[[str], None] = lambda m: None,
+        stop: Callable[[], bool] = lambda: False, opener=None) -> Tuple[str, str, str]:
+    """Ask HSP and save the report: (path, summary, warning). The warning is '' unless the query ended part way (the
+    runs read by then are reported). HspError in plain words."""
+    import os
+
+    from rstools.fsutil import output_folder, unique_stem
+    frm, to = frm.strip().upper(), to.strip().upper()
+    fetched = fetch(key, frm, to, from_time, to_time, from_date, to_date, days, tocs, progress, log, stop, opener)
+    svcs, got = fetched.services, fetched.details
     names = station_names()
     res = analyse(svcs, got.runs, frm, to, names)
     folder = output_folder(out_dir)

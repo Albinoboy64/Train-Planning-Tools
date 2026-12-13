@@ -136,7 +136,7 @@ def test_the_output_name_hint_is_each_engines_own_default():
     assert "May 2027" in stock_state.default_output_name(blank)
 
 
-def test_days_pairs_and_the_batch_question():
+def test_days_and_pairs():
     days, note, cache = stock_state.days_found({"a.xlsx": (1.0, [0, 4], False), "b.xlsx": None})
     assert days == {0, 4} and "Not read: b.xlsx." in note and list(cache) == ["a.xlsx"]
     assert stock_state.days_found({})[1] == "Choose the CWNs to pick which days to check."
@@ -144,8 +144,6 @@ def test_days_pairs_and_the_batch_question():
     assert stock_state.pairs_text(None).startswith("Choose the two folders")
     text = stock_state.pairs_text(([("o/A.xlsx", "u/A.xlsx")], ["o/B.xlsx"], []))
     assert text == "1 pair found: A.xlsx > A.xlsx. Not paired: 1 original, 0 updated."
-    q = stock_state.batch_question([("o/A.xlsx", "u/A.xlsx")], [], [], 2)
-    assert q.startswith("Compare these 1 pair?") and q.endswith("2 will be compared at a time.")
 
 
 def test_drops_on_the_berthing_boxes():
@@ -245,7 +243,7 @@ def test_the_berthing_card_book_texts_and_saved_state():
     assert stock_state.berth_card("berth_make", "SNGX").rows == (0, 1, 2, 3)
     assert stock_state.berth_card("berth_blank", "SNGX").timetable and not stock_state.berth_card("work_berth",
                                                                                                     "SNGX").edit_sets
-    assert stock_state.places_text([], []) == "Locations: the default"
+    assert stock_state.places_text([], []) == "Locations: the usual set"
     assert stock_state.places_text(["a"], ["b", "c"]) == "Locations: 1 left out, 2 added"
     assert stock_state.add_station("Alpha", " Beta ", "1;2") == "Alpha; Beta [1,2]"
     assert stock_state.add_station("Alpha", "Alpha", "") == "Alpha"
@@ -437,7 +435,8 @@ def test_timing_tools_drops_go_where_they_belong(tmp_path):
     assert tpr.mode == "tprcheck" and tpr.files == {"a": "p.xml", "b": "wx.pdf ; sx.pdf ; kt.pdf"}
     # one file dropped on a box goes in that box, whatever is in the other
     assert choices.place_files([str(old)], "prints", {"a": "", "b": ""}, key="b").files == {"b": str(old)}
-    assert choices.place_files([str(old)], "prints", {"a": "x.vpt", "b": "y.vpt"}, key="a").files == {"a": str(old)}
+    assert choices.place_files([str(old)], "prints", {"a": "x.vpt", "b": "y.vpt"}, key="a").files == {
+        "a": "x.vpt ; " + str(old)}                     # (choice 12: a box for several files adds a drop)
     on_others = choices.place_section4(["o.vpt"], {"vpt": "", "others": ""}, key="others")
     assert on_others.files == {"others": "o.vpt"}
 
@@ -466,7 +465,7 @@ def test_timing_tools_settings_checks_and_summaries(tmp_path):
     assert choices.compare_summary(2) == "2 differences found."
     res = SimpleNamespace(clashes=[], checked=4, periods=[], warnings=[], by_line=0, exempt=[], skipped=[], trains=0)
     lines, summary, nwarn = choices.section4_summary(res, SimpleNamespace(possessions=[1, 2], warnings=["w"]))
-    assert summary == "No train runs in a Section 4 possession window." and nwarn == 1 and lines[-1] == "WARNING: w"
+    assert summary == "No train runs in a Section 4 possession window." and nwarn == 1 and lines[-1] == "Warning: w"
     # counts of 0 are left out of the summary (the user run's T7)
     clash = SimpleNamespace(all_lines=False)
     res = SimpleNamespace(clashes=[clash, clash], checked=4, periods=[], warnings=[], by_line=0, exempt=[],

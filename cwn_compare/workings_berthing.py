@@ -345,7 +345,7 @@ def build_sections(model: CWNModel, lay: Layout, roads: Optional[Dict[Tuple[int,
                 if not have and cars:
                     units_at[d][plat].append(Unit(cars, cls, op, time, nd, _stamp(d, nd, _minutes(time)), rear,
                                                   "next day"))
-                    log(f"NOTE: {DAY_NAMES[d]} platform {plat}: {cars} {cls} for {_tt(time)} {DAY_CODES[nd]} "
+                    log(f"Note: {DAY_NAMES[d]} platform {plat}: {cars} {cls} for {_tt(time)} {DAY_CODES[nd]} "
                         f"added from the {DAY_CODES[nd]} tab ({train} leaves a berth there)")
 
     # sidings: stock carried through the week, matched to the next trains out
@@ -357,7 +357,7 @@ def build_sections(model: CWNModel, lay: Layout, roads: Optional[Dict[Tuple[int,
             rows.append((f"Platform {p}", _join(lay, units_at[d].get(p, []))))
         for plat in sorted(set(units_at[d]) - set(lay.platforms), key=_plat_order):
             rows.append((f"Platform {plat}", _join(lay, units_at[d][plat])))
-            log(f"NOTE: {DAY_NAMES[d]} platform {plat} is not in the {lay.name} layout; it is added at the end of "
+            log(f"Note: {DAY_NAMES[d]} platform {plat} is not in the {lay.name} layout; it is added at the end of "
                 "the platforms")
         for lab, text in siding_lines.get(d, []):
             rows.append((lab, text))
@@ -561,7 +561,7 @@ def _with_others(path: str, others: Sequence[str], log: Log):
     model2 = parse_workbook(wb2)
     added, warnings = add_to_workbook(wb2, model2, plans, set(range(7)))
     for w in warnings:
-        log(f"NOTE: {w}")
+        log(f"Note: {w}")
     log(f"Other operators: {plural(added, 'train')} taken into the berthing arrangements")
     return parse_workbook(wb2)
 
@@ -605,7 +605,7 @@ def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", na
     log(f"Station: {lay.name}")
     roads = roads_from_xml(xml_paths, lay, log) if (xml_paths and lay.sidings) else None
     if xml_paths and not lay.sidings:
-        log(f"NOTE: {lay.name} has no sidings in its section, so the XML is not needed")
+        log(f"Note: {lay.name} has no sidings in its section, so the XML is not needed")
     source = model
     if others:
         source = _with_others(path, others, log)

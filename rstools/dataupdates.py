@@ -2,8 +2,10 @@
 without waiting for a release of the app.
 
 - CORPUS (location codes) and SMART (train describer berths) are fetched with the planner's own Network Rail open
-  data account (Settings > Live data). Live names places and places trains with them, and the capacity report's
-  station codes (GTR's loadings, CRS -> TIPLOCs) are made again from CORPUS, as the built-in list is.
+  data account (Settings > Accounts and keys). Live names places and places trains with them, and the capacity
+  report's station codes (GTR's loadings, CRS -> TIPLOCs) are made again from CORPUS, as the built-in list is.
+- A planner may use their own copy of any of the three instead (chosen in the Data updates window: own_file,
+  set_own_file); the account's files are then not fetched.
 - Train service codes (CORPUS Train Service Codes) are a Rail Data Marketplace product. The Marketplace lets a
   subscriber download its files only through its website (or an automatic transfer to the subscriber's own cloud
   storage), so the app cannot fetch them itself: it looks for the newest TSCyyyymmdd.xml.gz in the Downloads folder
@@ -140,7 +142,7 @@ def _stamp_text(when) -> str:
 # the list in use
 # --------------------------------------------------------------------------- #
 def service_codes_date(where: Optional[str] = None) -> str:
-    """The date of the train service codes list in use ('yyyymmdd'): the file chosen in Settings > Live data (its
+    """The date of the train service codes list in use ('yyyymmdd'): your own file chosen in Data updates (its
     name's date, else the day it was saved, so a planner's own list renamed is not taken for an old one), else the
     kept copy's, else the built-in list's."""
     from rstools.livefeed import account, servicecodes
@@ -164,18 +166,56 @@ def in_use_text(key: str, where: Optional[str] = None) -> str:
         from rstools.livefeed import account
         own = account.service_codes_file()
         if own and os.path.isfile(own):
-            return f"Your own file, from {day_text(dated)}" if dated else "Your own file (Settings > Live data)"
+            return f"Your own file, from {day_text(dated)}" if dated else "Your own file"
         if os.path.isfile(in_use_path(key, where)):
             return f"From {day_text(dated)}" if dated else "Kept on this PC"
         return f"Built in, from {day_text(dated)}" if dated else "Built in"
     from rstools.livefeed import account
     smart, corpus = account.files()
     if (corpus if key == CORPUS else smart):
-        return "Your own file (Settings > Live data)"
+        return "Your own file"
     path = in_use_path(key, where)
     if not os.path.isfile(path):
         return "Built in" if key == CORPUS else "Not on this PC yet"
     return f"Updated {_stamp_text(os.path.getmtime(path))}"
+
+
+OWN_HINT = {CORPUS: "Fetched each week with your account", SMART: "Fetched each week with your account",
+            SERVICE_CODES: "Built-in list, or the newest kept on this PC"}
+OWN_FILTER = {CORPUS: "CORPUS (*.json *.gz);;All files (*)", SMART: "SMART (*.json *.gz);;All files (*)",
+              SERVICE_CODES: "Train service codes (*.xml *.gz *.json);;All files (*)"}
+
+
+def own_file(key: str) -> str:
+    """The planner's own copy of a list, used in place of the kept one ('' for none)."""
+    from rstools.livefeed import account
+    if key == SERVICE_CODES:
+        return account.service_codes_file()
+    smart, corpus = account.files()
+    return corpus if key == CORPUS else smart
+
+
+def set_own_file(key: str, path: str) -> str:
+    """Use the planner's own copy of a list ('' goes back to the kept or built-in one). Returns what to say: the
+    train service codes file is read first (its codes counted; one that cannot be read is said, and the built-in or
+    kept list is used until it can be). OSError when the settings folder cannot be written."""
+    from rstools.livefeed import account
+    path = (path or "").strip().strip('"')
+    if key == SERVICE_CODES:
+        account.set_service_codes_file(path)
+        from rstools.livefeed import servicecodes
+        servicecodes.forget()
+        if not path:
+            return "Train service codes: the kept or built-in list is used again."
+        try:
+            return f"Train service codes: your own file has {plural(len(servicecodes.read(path)), 'code')}."
+        except OSError as exc:
+            return f"Train service codes: {exc} The kept or built-in list is used until it can be read."
+    smart, corpus = account.files()
+    account.set_files(path if key == SMART else smart, path if key == CORPUS else corpus)
+    name = NAMES[key]
+    return (f"{name}: your own file is used. Live trains uses it the next time it is switched on." if path else
+            f"{name}: the list fetched with your account is used again.")
 
 
 # --------------------------------------------------------------------------- #
@@ -241,7 +281,7 @@ def check(email: str, password: str, where: Optional[str] = None, downloads: Opt
                 found.append(Found(key, got))
     else:
         problems.append("Location codes and berths are kept up to date with your own Network Rail open data account."
-                        " Add it in Settings > Live data.")
+                        " Add it in Settings > Accounts and keys.")
     if stop():
         return found, problems
     progress("Looking for a newer train service codes file...")
@@ -384,7 +424,7 @@ def _apply_one(f: Found, base: str, state: dict) -> Change:
         own = account.service_codes_file()
         if own:                                         # (the newer list is used in place of the older own file)
             account.set_service_codes_file("")
-            lines.append(f"Used in place of the file chosen in Settings > Live data "
+            lines.append(f"Used in place of your own file chosen in Data updates "
                          f"({os.path.basename(own)}).")
         state[SERVICE_CODES] = {"dated": f.dated, "updated": time.time()}
         return Change(f.key, lines)

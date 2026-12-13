@@ -679,7 +679,7 @@ def test_next_day_workings_paired_by_unit_position():
                                                        ("Berth XX9 09+00MO (3)", "149")])
     _res, changes = _run_pair(old, other, "nw-other")
     descs = sorted(c["description"] for c in changes if c["category"] == "BERTHING")
-    assert len(descs) == 2 and "added - Berth XX9" in descs[0] and "removed - Berth BI150" in descs[1], descs
+    assert len(descs) == 2 and "added – Berth XX9" in descs[0] and "removed – Berth BI150" in descs[1], descs
 
 
 def _berth_changes(old_lines, new_lines, name):

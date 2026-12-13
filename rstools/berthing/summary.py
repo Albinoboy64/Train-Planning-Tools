@@ -192,7 +192,7 @@ def write_sheet(ws, sheets: Sequence[LocationSheet], diagrams: Dict[Tuple[int, s
     hide_zero = '0;-0;;@'
     width = 2 + 4 * 7                                  # the visible columns: location, capacity, 4 for each day
 
-    ws["A1"] = clean_cell(f"Berthing summary - {title}" if title else "Berthing summary")
+    ws["A1"] = clean_cell(f"Berthing summary – {title}" if title else "Berthing summary")
     ws["A1"].font = Font(name="Calibri", size=14, bold=True)
     ws["A2"] = ("Each siding location day by day, counted from the location sheets. The counts change as the "
                 "chart is changed in Excel. Click a location to go to it.")
@@ -204,7 +204,7 @@ def write_sheet(ws, sheets: Sequence[LocationSheet], diagrams: Dict[Tuple[int, s
            ("Capacity", "Cars the siding location holds, where the chart gives its sidings a number.", None),
            ("Red", "In: with the units stabled there, more cars that night than the siding location holds. "
                    "Full: one or more sidings or platforms over capacity (each is red on its own sheet too).", over),
-           ("Amber", "Out: a different number of units there in the morning from the night before - a unit "
+           ("Amber", "Out: a different number of units there in the morning from the night before – a unit "
                      "appears or vanishes (e.g. one with no next working in the XML).", odd)]
     r = 3
     for term, text, look in key:

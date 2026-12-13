@@ -1,7 +1,8 @@
 """Settings: the pages down the left (styled as the main window's navigation), the chosen page on the right, its
-sections in cards and its Save at its foot. General (theme, text size, notices, recent files, Imported files),
-Updates, Live data, File limits, the settings lists (fleet data, depots, stabling locations, corridors, track map
-names), each list in a table that draws only the rows in view, Berthing locations, Berthing notes and Rules. F1 opens
+sections in cards. A change applies at once; only the account and keys, the GitHub token and the lists have a Save.
+General (theme, text size, the output folder, notices, recent files, Imported files), Updates, Accounts and keys,
+File limits, the settings lists (fleet data, depots, stabling locations, corridors, track map names), each list in a
+table that draws only the rows in view, Berthing locations, Berthing notes and Rules. F1 opens
 the user guide at the page's section. The lists, their checks, words and files are the backend's (rstools.list_pages,
 rstools.table_rows, rstools.limits_edit, rstools.berthing.sets and notes, rstools.rules)."""
 from __future__ import annotations
@@ -18,12 +19,14 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
 
 from rstools.naming import plural
 from tpt_qt import APP_TITLE, theme, workers
-from tpt_qt.widgets import Form, JobControls, LabelColumn, Pills, card, fit_table, note, search_box
+from tpt_qt.widgets import (ACCOUNTS_PAGE, SETTINGS_RENAMED, Form, JobControls, LabelColumn, Pills, card, fit_table,
+                            note, search_box)
 
 START_PIN = ("right-click TrainPlanningTools.exe in its folder and choose Pin to Start, or Show more options > "
              "Send to > Desktop (create shortcut)")
 TITLE = f"{APP_TITLE} - Settings"
-PAGES = ("General", "Updates", "Live data", "File limits", "Fleet data", "Depots", "Stabling locations", "Corridors",
+ACCOUNTS = ACCOUNTS_PAGE           # 'Accounts and keys' (was 'Live data' before 4.37: SETTINGS_RENAMED)
+PAGES = ("General", "Updates", ACCOUNTS, "File limits", "Fleet data", "Depots", "Stabling locations", "Corridors",
          "Berthing locations", "Berthing notes", "Track map names", "Rules")
 CHART_TYPES = ("SNGX", "TLGN")
 NOTE_MOST = 640                     # px: a note wraps at this width
@@ -31,7 +34,7 @@ SAVED_PLACEHOLDER = "Saved (type to change it)"
 # the user guide's place for each page, F1 in Settings: (chapter, start of the section's name; None: the chapter)
 GUIDE = {"General": ("Saved settings, notifications and help", "Appearance"),
          "Updates": ("Saved settings, notifications and help", None),
-         "Live data": ("Track map", "Live trains"),
+         ACCOUNTS: ("Track map", "Live trains"),
          "File limits": ("Saved settings, notifications and help", None),
          "Fleet data": ("Stats Pack", "Fleet data"), "Depots": ("Stats Pack", "Unit reports"),
          "Stabling locations": ("Stats Pack", "Unit reports"), "Corridors": ("Stats Pack", "Capacity report"),
@@ -139,6 +142,21 @@ class GeneralPage(QWidget):
             form.add_row("Theme" if setting == "theme" else "Text size", row,
                          key=setting)
         body.addWidget(look)
+        outputs = card("Outputs")
+        out_form = Form(outputs, labels)
+        from tpt_qt.widgets import FileBox, open_folder
+        self.output_root = FileBox("Save outputs to", self._recent_folders,
+                                   open_folder("Choose the folder to save outputs to"))
+        self.output_root.set_text(window.opts.output_root)
+        self.output_root.edit.setPlaceholderText("Downloads")
+        self.output_root.edit.editingFinished.connect(self._apply_root)
+        self.output_root.changed.connect(self._root_typed)
+        out_form.add_row("Save outputs to", self.output_root, key="output_root")
+        out_form.add_note("Every tool saves its outputs, reports and exports here, unless its own Output card names "
+                          "another folder. Left blank, they go to Downloads.").setMaximumWidth(NOTE_MOST)
+        self.root_note = out_form.add_note()
+        self.root_note.setAccessibleName("Output folder status")
+        body.addWidget(outputs)
         self.ticks: Dict[str, QCheckBox] = {}
         runs, runs_lay = _vcard("When a run finishes")
         files, files_lay = _vcard("Files brought in")
@@ -169,10 +187,50 @@ class GeneralPage(QWidget):
             body.addWidget(c)
         body.addStretch(1)
 
+    def _recent_folders(self) -> List[str]:
+        """Folders outputs went to lately (Recent outputs' folders), for the box's list."""
+        seen: List[str] = []
+        for path in self.window_.opts.recent_outputs or []:
+            folder = os.path.dirname(path) if os.path.splitext(path)[1] else path
+            if folder and folder not in seen and os.path.isdir(folder):
+                seen.append(folder)
+        return seen[:8]
+
+    def _root_typed(self, text: str) -> None:
+        """A folder chosen with Browse..., or the box emptied with its clear icon, applies at once; typing applies
+        when the box is left (or Enter)."""
+        if not self.output_root.edit.hasFocus() or not text.strip():
+            self._apply_root()
+
+    def _apply_root(self) -> bool:
+        """Settings > General's 'Save outputs to': kept when it is blank (Downloads) or a folder on this PC that is
+        there; else the note says why and the folder in use stays."""
+        from rstools.fsutil import check_output_folder
+        from tpt_qt.widgets import set_warn
+        folder = self.output_root.text()
+        if folder == (self.window_.opts.output_root or "").strip():
+            return True
+        verdict, _message = check_output_folder(folder)
+        if verdict != "ok":
+            set_warn(self.root_note, True)
+            self.root_note.setText("That folder is not there, or is not on this PC. Choose a folder that exists on "
+                                   "this PC, or leave the box empty for Downloads.")
+            return False
+        set_warn(self.root_note, False)
+        self.root_note.setText("")
+        if not self.window_.set_option("output_root", folder):
+            set_warn(self.root_note, True)
+            self.root_note.setText("The folder could not be kept: the settings folder cannot be written. "
+                                   + FOLDER_NEXT)
+            return False
+        return True
+
     def _follow(self, key: str) -> None:
         from tpt_qt.widgets import alive
         if not alive(self):
             return
+        if key == "output_root" and self.output_root.text() != self.window_.opts.output_root:
+            self.output_root.set_text(self.window_.opts.output_root)
         if key in self.ticks:
             self.ticks[key].setChecked(bool(getattr(self.window_.opts, key)))
         group = {"theme": self.theme_group, "text_size": self.size_group}.get(key)
@@ -241,10 +299,13 @@ class UpdatesPage(QWidget):
         self.status.setText("Token saved." if text else "Token removed.")
 
 
-class LiveDataPage(QWidget):
-    """The planner's own Network Rail open data account for Live trains (rstools.livefeed.account: the password kept
-    with Windows' protection), the SMART and CORPUS reference files, the days of real train times to keep, a test of
-    the connection, and the Rail Data Marketplace keys (HSP, Knowledgebase), each section in its card."""
+class AccountsPage(QWidget):
+    """Settings > Accounts and keys, in a card for each thing that uses them: the planner's own Network Rail open data
+    account (Live trains and the reference files Help > Data updates fetches; rstools.livefeed.account: the password
+    kept with Windows' protection), with a test of the connection, Live trains' days of real times to keep and its
+    signalling tables; the HSP key (Check running against the plan); the Knowledgebase keys (data on the network).
+    The account and keys are kept with Save; the days and the tables apply at once. The reference files themselves
+    are chosen in Help > Data updates."""
 
     TEST_SECS = 20
 
@@ -254,7 +315,6 @@ class LiveDataPage(QWidget):
         self.window_ = window
         body, foot = _frame(self)
         email, password = account.load()
-        smart, corpus = account.files()
         labels = LabelColumn()
         acct = card("Network Rail open data account")
         form = Form(acct, labels)
@@ -272,7 +332,7 @@ class LiveDataPage(QWidget):
         self.test_button.clicked.connect(self.test)
         forget = QPushButton("Forget the account and keys")
         forget.setToolTip("Remove the saved Network Rail open data account, HSP key and Knowledgebase keys from this "
-                          "PC. The days to keep and the reference files stay.")
+                          "PC. The days to keep and the signalling tables stay.")
         forget.clicked.connect(self.forget)
         row = QWidget()
         buttons = QHBoxLayout(row)
@@ -282,29 +342,12 @@ class LiveDataPage(QWidget):
         buttons.addStretch(1)
         form.add_full(row, under_label=True)
         form.add_note(
-            "Live trains shows real trains now on the track map's network and track diagrams. It needs your own free "
-            f"Network Rail open data account ({account.SIGN_UP}), with the TD, train movements, VSTP and SCHEDULE "
-            "feeds switched on for it. The password is kept protected for your Windows login and is only sent to "
-            "Network Rail. Network Rail's live feeds connect without encryption, so give this account a password you "
-            "use nowhere else.").setMaximumWidth(NOTE_MOST)
-        body.addWidget(acct)
-
-        files = card("Reference files")
-        form = Form(files, labels)
-        self.smart, self.corpus = QLineEdit(smart), QLineEdit(corpus)
-        self.service_codes = QLineEdit(account.service_codes_file())
-        self.service_codes.setPlaceholderText("Built-in list")
-        self.service_codes.setToolTip("Network Rail's train service codes (TSCyyyymmdd.xml.gz from CORPUS Train "
-                                      "Service Codes): choose a newer copy than the app's own.")
-        for box, name in ((self.smart, "SMART file"), (self.corpus, "CORPUS file"),
-                          (self.service_codes, "Service codes file")):
-            box.setAccessibleName(name)
-            if box is not self.service_codes:
-                box.setPlaceholderText("Fetched each week with your account")
-            browse = QPushButton("Browse...")
-            browse.setAccessibleName(f"Choose the {name}")
-            browse.clicked.connect(lambda _c=False, b=box, n=name: self._browse(b, n))
-            form.add_row(name, box, browse, optional=True)
+            "Used by Live trains, which shows real trains now on the track map's network and track diagrams, and by "
+            "Help > Data updates, which fetches Network Rail's reference files (SMART and CORPUS) with it. It is your "
+            f"own free Network Rail open data account ({account.SIGN_UP}), with the TD, train movements, VSTP and "
+            "SCHEDULE feeds switched on for it. The password is kept protected for your Windows login and is only sent "
+            "to Network Rail. Network Rail's live feeds connect without encryption, so give this account a password "
+            "you use nowhere else.").setMaximumWidth(NOTE_MOST)
         from PySide6.QtWidgets import QSpinBox
         self.days = QSpinBox()
         self.days.setRange(1, 3650)
@@ -312,17 +355,9 @@ class LiveDataPage(QWidget):
         self.days.setSuffix(" days")
         self.days.setAccessibleName("Days of real train times to keep")
         self.days.setMaximumWidth(120)
-        form.add_row("Keep real times for", self.days)
-        form.add_note(
-            "SMART and CORPUS are Network Rail's reference files (where each signal berth and each TIPLOC is): Live "
-            "trains fetches them with your account each week, so choose files here only to use your own copies. "
-            "Trains are named by their service from Network Rail's train service codes: the app has a list of its "
-            "own, and a newer copy (from CORPUS Train Service Codes on the Rail Data Marketplace) can be chosen. Real "
-            "train times are kept on this PC only, one file a day, for the days set here.").setMaximumWidth(NOTE_MOST)
-        body.addWidget(files)
-
-        signalling = card("Signalling tables")
-        form = Form(signalling, labels)
+        self.days.setKeyboardTracking(False)             # (a number typed applies when Enter or Tab ends it)
+        self.days.valueChanged.connect(lambda _v: self.keep_days())
+        form.add_row("Keep real times for", self.days, key="days")
         self.tables = QLabel("")
         self.tables.setAccessibleName("Signalling tables added")
         add_tables = QPushButton("Add tables...")
@@ -340,15 +375,16 @@ class LiveDataPage(QWidget):
         tables.addWidget(self.tables, 1)
         tables.addWidget(add_tables)
         tables.addWidget(self.remove_tables_button)
-        form.add_row("Tables added", holder)
+        form.add_row("Signalling tables", holder, key="tables")
         form.add_note(
-            "Signalling tables say what each bit of an area's signalling data means (Network Rail's S-class "
-            "definitions, as the Open Rail Data wiki lists some areas). Live trains shows those signals from the table "
-            "and learns the rest itself.").setMaximumWidth(NOTE_MOST)
-        body.addWidget(signalling)
+            "Real train times are kept on this PC only, one file a day, for the days set here. Signalling tables say "
+            "what each bit of an area's signalling data means (Network Rail's S-class definitions, as the Open Rail "
+            "Data wiki lists some areas): Live trains shows those signals from the table and learns the rest itself. "
+            "Both apply at once.").setMaximumWidth(NOTE_MOST)
+        body.addWidget(acct)
 
-        keys = card("Rail Data Marketplace keys")
-        form = Form(keys, labels)
+        hsp = card("HSP key")
+        form = Form(hsp, labels)
         self.hsp_key = QLineEdit()
         self.hsp_key.setEchoMode(QLineEdit.EchoMode.Password)
         self.hsp_key.setAccessibleName("Rail Data Marketplace key for HSP")
@@ -356,10 +392,14 @@ class LiveDataPage(QWidget):
                                         "Consumer key from HSP's API access page")
         form.add_row("HSP key", self.hsp_key, optional=True)
         form.add_note(
-            "For Timing Tools' Check running against the plan: your own Rail Data Marketplace key for Historical "
+            "Used by Timing Tools' Check running against the plan: your own Rail Data Marketplace key for Historical "
             "Service Performance (HSP). Subscribe to HSP at raildata.org.uk and copy the Consumer key from its API "
             "access page. It is kept protected for your Windows login and is only sent to the Rail Data "
             "Marketplace.").setMaximumWidth(NOTE_MOST)
+        body.addWidget(hsp)
+
+        keys = card("Knowledgebase keys")
+        form = Form(keys, labels)
         from rstools.mapdata.kb import PRODUCTS
         self.kb_boxes: Dict[str, Tuple[QLineEdit, QLineEdit]] = {}
         names = {"incidents": "Incidents", "stations": "Stations", "status": "Service status"}
@@ -377,18 +417,23 @@ class LiveDataPage(QWidget):
             form.add_row(f"{names[product]} key", key_box, optional=True)
             self.kb_boxes[product] = (url_box, key_box)
         form.add_note(
-            "Incidents, stations and service status: National Rail's Knowledgebase feeds, for the track map's "
-            "engineering works, station details and operators' service status (Maps menu). Subscribe to each at "
-            "raildata.org.uk (Knowledgebase Incidents, Knowledgebase Stations, Knowledgebase National Service "
-            "Indicator), then copy its address and Consumer key from the product's pages. The keys are kept the same "
-            "way as the HSP key.").setMaximumWidth(NOTE_MOST)
+            "Used by the track map's data on the network: engineering works, station details and operators' service "
+            "status, from National Rail's Knowledgebase feeds. Subscribe to each at raildata.org.uk (Knowledgebase "
+            "Incidents, Knowledgebase Stations, Knowledgebase National Service Indicator), then copy its address and "
+            "Consumer key from the product's pages. The keys are kept the same way as the HSP key."
+        ).setMaximumWidth(NOTE_MOST)
         body.addWidget(keys)
         body.addStretch(1)
         self.status = _note("")
-        self.status.setAccessibleName("Live data status")
+        self.status.setAccessibleName("Accounts and keys status")
         foot.addWidget(self.status, 1)
-        foot.addWidget(_save_button(self.save), 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom)
+        save = _save_button(self.save)
+        save.setToolTip("Keep the account, the HSP key and the Knowledgebase addresses and keys typed here.")
+        foot.addWidget(save, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom)
         self._test: Optional[object] = None             # rstools.livefeed.stomp.Client while a test runs
+        self.dirty = False                              # (the account or a key typed and not saved yet)
+        for box in (self.email, self.password, self.hsp_key, *(b for pair in self.kb_boxes.values() for b in pair)):
+            box.textEdited.connect(self._typed)
         self._show_tables()
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"state": self._tested}, self)
@@ -401,7 +446,7 @@ class LiveDataPage(QWidget):
         self.remove_tables_button.setEnabled(bool(areas))
 
     def add_tables(self, paths: Optional[List[str]] = None) -> None:
-        """Signalling tables chosen (text files), kept in the Live data folder."""
+        """Signalling tables chosen (text files), kept in Live trains' folder (in the settings folder)."""
         from rstools.livefeed import sclass
         from rstools.naming import plain_file_name
         if paths is None:
@@ -420,7 +465,7 @@ class LiveDataPage(QWidget):
                 from rstools import errorlog
                 errorlog.note_once("Adding signalling tables", exc)
                 said.append(f"{plain_file_name(path)} was not added: it could not be read or kept. Check it is not "
-                            "open in another program and that the Live data folder can be written to.")
+                            "open in another program and that the settings folder can be written to.")
                 continue
             added.update(areas)
             added_bits += bits
@@ -442,11 +487,24 @@ class LiveDataPage(QWidget):
             self.status.setText("The signalling tables are removed. Live trains goes on learning signals itself.")
         self._show_tables()
 
-    def _browse(self, box: QLineEdit, name: str) -> None:
-        path, _f = QFileDialog.getOpenFileName(self, f"Choose the {name}", box.text(),
-                                               "Network Rail reference files (*.json *.gz);;All files (*)")
-        if path:
-            box.setText(os.path.normpath(path))
+    def keep_days(self) -> bool:
+        """The days of real train times to keep, applied at once (the saved account is left as it is)."""
+        from rstools.livefeed import account
+        if self.days.value() == account.keep_days():
+            return True
+        try:
+            account.save(account.load()[0], None, self.days.value())
+        except OSError as exc:
+            from rstools import errorlog
+            errorlog.note_once("Saving the days of real train times to keep", exc)
+            self.status.setText("The days to keep could not be kept. Check the settings folder can be written to, "
+                                "then try again.")
+            return False
+        self.status.setText(f"Real train times are now kept for {plural(self.days.value(), 'day')}.")
+        return True
+
+    def _typed(self) -> None:
+        self.dirty = True
 
     def save(self) -> bool:
         from rstools.livefeed import account
@@ -454,8 +512,6 @@ class LiveDataPage(QWidget):
         typed = self.password.text()
         try:
             account.save(email, typed if typed else None, self.days.value())
-            account.set_files(self.smart.text(), self.corpus.text())
-            account.set_service_codes_file(self.service_codes.text())
             key = self.hsp_key.text().strip()
             if key:
                 account.save_hsp_key(key)
@@ -474,17 +530,8 @@ class LiveDataPage(QWidget):
             if box.text().strip():
                 box.clear()
                 box.setPlaceholderText(SAVED_PLACEHOLDER)
-        from rstools.livefeed import servicecodes
-        servicecodes.forget()
-        said = "Saved." if email else "Saved. Add your account's email to use Live trains."
-        chosen = self.service_codes.text().strip()
-        if chosen:
-            try:
-                from rstools.naming import plural
-                said += f" The service codes file has {plural(len(servicecodes.read(chosen)), 'code')}."
-            except OSError as exc:
-                said += f" {exc} The built-in list is used until it can be."
-        self.status.setText(said)
+        self.dirty = False
+        self.status.setText("Saved." if email else "Saved. Add your account's email to use Live trains.")
         return True
 
     def forget(self) -> None:
@@ -504,8 +551,9 @@ class LiveDataPage(QWidget):
         for product, (_url_box, key_box) in self.kb_boxes.items():
             key_box.clear()
             key_box.setPlaceholderText(f"Consumer key from {_owner(PRODUCTS[product])} API access page")
+        self.dirty = False
         self.status.setText("The Network Rail open data account, the Knowledgebase keys and the HSP key are "
-                            "forgotten. The days to keep and the reference files stay.")
+                            "forgotten. The days to keep and the signalling tables stay.")
 
     def test(self) -> None:
         """Connect with the account typed (or saved) for a moment, and say what the feed answered."""
@@ -549,14 +597,16 @@ class LiveDataPage(QWidget):
 
 
 class LimitsPage(QWidget):
+    """The File limits: each box applies when it is left (or Enter), when it holds a positive number; Back to
+    built-in puts every limit back at once."""
+
     def __init__(self, window) -> None:
         super().__init__()
         from rstools import limits
         from rstools.limits_edit import COMMON_LIMITS, _is_mb, _limit_label, _show
-        self.dirty = False
         body, foot = _frame(self)
         intro = _note("The largest files the app reads. A file over a limit is refused with a message saying which "
-                      "limit to raise.")
+                      "limit to raise. A limit changed here is used from the next file read.")
         body.addWidget(intro)
         self.boxes: Dict[str, QLineEdit] = {}
         now = limits.current()
@@ -571,36 +621,52 @@ class LimitsPage(QWidget):
                 box = QLineEdit(_show(now[name], _is_mb(name)))
                 box.setAccessibleName(_limit_label(name))
                 box.setMaximumWidth(120)
-                box.textEdited.connect(lambda _t: setattr(self, "dirty", True))
+                box.editingFinished.connect(lambda n=name: self.apply(n))
                 self.boxes[name] = box
                 form.add_row(_limit_label(name) + (" (MB)" if _is_mb(name) else ""), box, key=name)
             body.addWidget(box_card)
         body.addStretch(1)
         reset = QPushButton("Back to built-in")
-        reset.setToolTip("Put every limit back to the app's own. Press Save to keep them.")
+        reset.setToolTip("Put every limit back to the app's own.")
         reset.clicked.connect(self.reset)
         self.status = _note("")
         self.status.setAccessibleName("File limits status")
         foot.addWidget(reset, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
         foot.addWidget(self.status, 1)
-        foot.addWidget(_save_button(self.save), 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom)
+
+    def apply(self, name: str) -> bool:
+        """One limit, kept as soon as its box is left: a box that is not a positive number says so and the limit in
+        use stays."""
+        from rstools import limits
+        from rstools.limits_edit import _is_mb, _limit_label, _show, parse_limit
+        from tpt_qt.widgets import set_warn
+        box = self.boxes[name]
+        got = parse_limit(name, box.text())
+        now = limits.current()
+        if got is None:
+            set_warn(self.status, True)
+            self.status.setText(f"{_limit_label(name)}: '{box.text()}' is not a positive number, so the limit stays "
+                                f"{_show(now[name], _is_mb(name))}.")
+            return False
+        if got == now[name]:
+            return True
+        return self._keep({**now, name: got}, f"{_limit_label(name)} changed. It is used from the next file read.")
 
     def save(self) -> bool:
+        """Every box at once (a test, or a page that asks): False with the first that is not a positive number."""
+        return all([self.apply(name) for name in self.boxes])
+
+    def _keep(self, values: Dict[str, Any], said: str) -> bool:
         from rstools import limits
-        from rstools.limits_edit import _limit_label, parse_limit, save_limits
-        values = dict(limits.current())
-        for name, box in self.boxes.items():
-            got = parse_limit(name, box.text())
-            if got is None:
-                QMessageBox.warning(self, TITLE, f"{_limit_label(name)}: '{box.text()}' is not a positive number.")
-                return False
-            values[name] = got
+        from rstools.limits_edit import save_limits
+        from tpt_qt.widgets import set_warn
         if not save_limits(values):
-            QMessageBox.warning(self, TITLE, "The settings folder could not be written to.")
+            set_warn(self.status, True)
+            self.status.setText("The limits could not be kept: the settings folder cannot be written. " + FOLDER_NEXT)
             return False
         limits.reload()
-        self.dirty = False
-        self.status.setText("Saved. The new limits are used from the next file read.")
+        set_warn(self.status, False)
+        self.status.setText(said)
         return True
 
     def reset(self) -> None:
@@ -608,8 +674,7 @@ class LimitsPage(QWidget):
         from rstools.limits_edit import _is_mb, _show
         for name, box in self.boxes.items():
             box.setText(_show(limits.DEFAULTS[name], _is_mb(name)))
-        self.dirty = True
-        self.status.setText("Back to the built-in limits. Press Save to keep them.")
+        self._keep(dict(limits.DEFAULTS), "Back to the built-in limits.")
 
 
 class ListPage(QWidget):
@@ -1379,7 +1444,7 @@ class SettingsWindow(QDialog):
     def _make(self, page: str) -> QWidget:
         maker: Dict[str, Callable[[], QWidget]] = {"General": lambda: GeneralPage(self.window_),
                                                     "Updates": lambda: UpdatesPage(self.window_),
-                                                    "Live data": lambda: LiveDataPage(self.window_),
+                                                    ACCOUNTS: lambda: AccountsPage(self.window_),
                                                     "File limits": lambda: LimitsPage(self.window_),
                                                     "Berthing locations": lambda: BerthingPage(self.window_),
                                                     "Berthing notes": lambda: NotesPage(self.window_),
@@ -1387,6 +1452,7 @@ class SettingsWindow(QDialog):
         return maker.get(page, lambda: ListPage(self.window_, page))()
 
     def show_page(self, page: str) -> None:
+        page = SETTINGS_RENAMED.get(page, page)         # (a page's name from before 4.37 opens its new page)
         if page not in PAGES:
             page = "General"
         if page not in self.pages:

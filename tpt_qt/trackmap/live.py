@@ -26,7 +26,7 @@ def fetch_problem(kind: str, exc: OSError) -> str:
     from rstools.livefeed import download
     said = download.in_words(exc)
     return (f"Network Rail's {kind} file could not be fetched: {said} Switch Live trains off and on to fetch it "
-            "again, or add the file in Settings > Live data.")
+            "again, or choose the file in Help > Data updates.")
 
 
 class LiveFeed(QObject):
@@ -85,7 +85,7 @@ class LiveFeed(QObject):
         email, password = account.load()
         if not email or not password:
             return ("Live trains needs your own Network Rail open data account. Sign up free at "
-                    f"{account.SIGN_UP}, then add it in Settings > Live data.")
+                    f"{account.SIGN_UP}, then add it in Settings > Accounts and keys.")
         self.live = model.LiveState()
         self.live.signalling = sclass.Signalling()       # (the meanings kept from before are read in a moment)
         self.live.recording = []                         # (the TD messages kept, to work the signalling out again)
@@ -421,8 +421,8 @@ class LiveFeed(QObject):
         elif missed:                                     # (a fetch failed: said, not left to look like no files)
             self.stateChanged.emit(missed)
         elif not ref.tiplocs:
-            self.stateChanged.emit("Add Network Rail's SMART and CORPUS files in Settings > Live data, so trains "
-                                   "can be placed from the train describer.")
+            self.stateChanged.emit("Add Network Rail's SMART and CORPUS files in Help > Data updates, so trains can "
+                                   "be placed from the train describer.")
 
     def _learned_in(self, learner, table, common, live) -> None:
         if live is self.live and live.signalling is not None:

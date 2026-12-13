@@ -783,10 +783,10 @@ def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log 
     for r in rows:
         r.other = tag
     for w in warnings:
-        log("WARNING: " + w)
+        log("Warning: " + w)
     checked = coverage(rows, plan, entries) if plan is not None else []
     for line in checked:
-        log(("WARNING: " if line.startswith("No entry") else "VPT check: ") + line)
+        log(("Warning: " if line.startswith("No entry") else "VPT check: ") + line)
     folder = output_folder(out_dir)
     stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(report, tracker)))
     out = os.path.join(folder, stem + ".xlsx")
@@ -801,7 +801,7 @@ def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log 
         save_output(lambda: got.append(add_to_tracker(tracker, rows, out)), out, TovrError)
         a = got[0]
         for line in a.notes:
-            log("NOTE: " + line)
+            log("Note: " + line)
         for line in a.already:
             log("Already on the tracker, not added again: " + line)
         summary = (f"{plural(sum(a.added.values()), 'row')} added to the tracker ("
