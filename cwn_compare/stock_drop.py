@@ -106,4 +106,4 @@ def left_out(n: int) -> str:
 def more_than_boxes(n: int) -> str:
     """The status line when more CWNs are dropped than there are boxes (n left out)."""
     from rstools.naming import plural
-    return f"{plural(n, 'more file', 'more files')} dropped than there are boxes - left out."
+    return f"{plural(n, 'file')} left out: more files were dropped than there are boxes."

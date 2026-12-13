@@ -1,6 +1,7 @@
 """The Stock Tools tab's checks before a run (no window code): each says what is wrong in the words the window
-shows, or '' when the run can go ahead. The window shows these messages as they are. The output
-folder is checked by rstools.fsutil.check_output_folder (it may ask a question) after the task's own checks."""
+shows, or '' when the run can go ahead. The window shows these messages as they are, and puts the cursor in the box
+each is about (Problem.box). The output folder is checked by rstools.fsutil.check_output_folder (it may ask a
+question) after the task's own checks."""
 from __future__ import annotations
 
 import os
@@ -11,32 +12,51 @@ from .options import Options
 from .stock_specs import BERTH_MODES, LAYOUT_ROW
 
 
+class Problem(str):
+    """A check's words (a str, so it reads and compares as one), and `box`: the box it is about, for the window to
+    put the cursor in. Boxes: 'original', 'updated', 'util', 'berth:<n>' (the task's nth file box), 'days',
+    'categories', 'station', 'platforms', 'sheets' ('' for none)."""
+    box: str = ""
+
+
+def _at(box: str, words: str) -> Problem:
+    problem = Problem(words)
+    problem.box = box
+    return problem
+
+
+def box_of(problem: str) -> str:
+    """The box a check's words are about ('' for plain words)."""
+    return getattr(problem, "box", "")
+
+
 def compare(o: Options) -> str:
     """A CWN comparison or a new round: both files chosen and there (the output folder is checked next, with
     rstools.fsutil.check_output_folder, then compare_options)."""
     if not o.original or not o.updated:
-        return ("Choose the earlier comparison CWN and the updated CWN." if o.mode == "cumulative"
-                else "Choose the original and the updated CWN.")
-    for p in (o.original, o.updated):
+        return _at("original" if not o.original else "updated",
+                   "Choose the earlier comparison CWN and the updated CWN." if o.mode == "cumulative"
+                   else "Choose the original and the updated CWN.")
+    for box, p in (("original", o.original), ("updated", o.updated)):
         if not os.path.exists(p):
-            return f"This file could not be found:\n{p}"
+            return _at(box, f"This file could not be found:\n{p}")
     return ""
 
 
 def compare_options(o: Options, available_days: Sequence[int] = (), ticked_days: Sequence[int] = ()) -> str:
     """After the folder: at least one day ticked (of the days the CWNs cover) and one change type switched on."""
     if available_days and not set(ticked_days) & set(available_days):
-        return "Tick at least one day to check."
+        return _at("days", "Tick at least one day to check.")
     if not any(o.cat(k, "cwn") or o.cat(k, "report") for k, *_ in CATEGORIES):
-        return "Every change type is switched off. Tick some under Changes to include."
+        return _at("categories", "Every change type is switched off. Tick some under Changes to include.")
     return ""
 
 
 def reorder(o: Options) -> str:
     if not o.original:
-        return "Choose the CWN first."
+        return _at("util", "Choose the CWN first.")
     if not os.path.isfile(o.original):
-        return f"This file could not be found:\n{o.original}"
+        return _at("util", f"This file could not be found:\n{o.original}")
     return ""
 
 
@@ -45,7 +65,7 @@ def batch(o: Options) -> str:
     try:
         check_folders(o.original, o.updated)
     except BatchError as exc:
-        return str(exc)
+        return _at("updated" if o.original and os.path.isdir(o.original) else "original", str(exc))
     return ""
 
 
@@ -60,13 +80,13 @@ def berthing_files(o: Options, files: Sequence[str]) -> List[str]:
 def berthing(o: Options, files: Sequence[str]) -> str:
     """Every box a berthing task needs is filled, and each file in it (';' between several) is there."""
     labels = [lab.rstrip(":") for lab, _k in BERTH_MODES[o.mode][1]]
-    for path, label in zip(files, labels):
+    for i, (path, label) in enumerate(zip(files, labels)):
         if not path and not label.endswith("(optional)"):
             from rstools.naming import first_lower
-            return f"Choose the {first_lower(label)}."
+            return _at(f"berth:{i}", f"Choose the {first_lower(label)}.")
         for one in (p.strip() for p in path.split(";") if p.strip()):
             if not os.path.isfile(one):
-                return f"This file could not be found:\n{one}"
+                return _at(f"berth:{i}", f"This file could not be found:\n{one}")
     return ""
 
 
@@ -74,20 +94,20 @@ def station_book(o: Options) -> Tuple[str, List[Tuple[str, str]]]:
     """(message, the stations to make books for as (station, platforms)): the XML, a station, platforms that
     read (before the XML is read, as on the command line) and a sheet ticked."""
     if not o.original.lower().endswith(".xml") or not os.path.isfile(o.original):
-        return "Choose the Attune XML (.xml).", []
+        return _at("util", "Choose the Attune XML (.xml)."), []
     from rstools.stationbook import StationBookError, parse_platforms, parse_station_list
     entries = parse_station_list(o.book_list)
     if o.book_station and (o.book_station, o.book_platforms) not in entries and entries:
         entries.append((o.book_station, o.book_platforms))      # chosen but not yet added to the list
     if not entries and not o.book_station:
-        return "Choose the station (or add several to the list).", []
+        return _at("station", "Choose the station (or add several to the list)."), []
     for station, plats in entries or [(o.book_station, o.book_platforms)]:
         try:
             parse_platforms(plats)
         except StationBookError as exc:
-            return f"{station}: {exc}", []
+            return _at("platforms", f"{station}: {exc}"), []
     if not o.book_days:
-        return "Tick at least one sheet (SX, SO or Su).", []
+        return _at("sheets", "Tick at least one sheet (SX, SO or Su)."), []
     return "", entries
 
 

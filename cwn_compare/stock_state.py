@@ -163,6 +163,31 @@ def layout(mode: str) -> Layout:
                             if batch else STOP_TIP))
 
 
+# ------------------------------------------------------------------------------------------------- the page's columns
+def options_shown(mode: str, operator: str = "SNGX") -> bool:
+    """The task has choices of its own (the Options card): a comparison's output, the order of day variants, a
+    berthing task's chart choices; adding berthing arrangements or other operators' trains has none, and a station
+    book's choices are in its Stations card."""
+    if mode in BERTH_MODES:
+        card = berth_card(mode, operator)
+        return any((card.issue, card.edit_sets, card.counts, card.timetable, card.operator, card.notes, card.summary,
+                    card.next_day, card.split, card.name_splits))
+    return mode != "station"
+
+
+def columns(mode: str, operator: str = "SNGX"):
+    """(left, right): the cards in each column, top to bottom. Every task has its input, then its options, then the
+    output on the left, and its lists and tables (a comparison's change types, a station book's stations) on the
+    right. A task with no list or table has its options on the right, so neither column is left empty; a task with
+    neither shows one column (right empty)."""
+    look = layout(mode)
+    right = [c for c in ("book", "categories") if c in look.cards]
+    options = ["options"] if options_shown(mode, operator) else []
+    if right:
+        return ("input", *options, "output"), tuple(right)
+    return ("input", "output"), tuple(options)
+
+
 def clears(old: str, new: str) -> Sequence[str]:
     """The boxes emptied when the task changes from old to new: files and folders do not mix (the batch takes
     folders), nor a CWN and an XML (putting variants in order and a station book share one box)."""
@@ -179,17 +204,18 @@ def section_of(mode: str) -> str:
     return "util" if mode in ("reorder", "station") else "berth" if mode in BERTH_MODES else "compare"
 
 
-TASK_NAMES = {"compare": "CWN comparison", "batch": "Batch comparison", "cumulative": "New round",
-              "reorder": "Putting variants in order", "station": "Station working book",
+# each task's short name, for its result and notification ('<name> finished': tpt_qt.widgets.finish_title)
+TASK_NAMES = {"compare": "CWN comparison", "batch": "Folder comparison", "cumulative": "New round",
+              "reorder": "Day variants in order", "station": "Station working book",
               "berth_make": "Berthing chart", "berth_next": "Next-day diagram numbers",
               "berth_blank": "Blank berthing chart",
-              "berth_round": "Berthing chart round", "berth_compare": "Berthing chart comparison",
-              "cwn_split": "Splitting a CWN by date", "work_berth": "Berthing arrangements",
-              "add_others": "Adding other operators' trains"}
+              "berth_round": "Berthing chart changes", "berth_compare": "Berthing chart comparison",
+              "cwn_split": "CWN split by date", "work_berth": "Berthing arrangements",
+              "add_others": "Other operators' trains"}
 
 
 def task_name(mode: str) -> str:
-    """The task as a short name for messages, e.g. 'Berthing chart'."""
+    """The task as a short name for messages, e.g. 'Berthing chart' ('Berthing chart finished')."""
     return TASK_NAMES.get(mode, "Stock Tools")
 
 
@@ -243,6 +269,8 @@ def default_output_name(f: Fields) -> str:
         if mode == "cwn_split":
             from .datesplit import default_stem as split_stem
             return split_stem(files[0])
+        if not files[0] and not files[1]:
+            return "[today's date] [original] vs [updated]"     # (no charts yet: the parts, not the date alone)
         return berth_name("compare", files[:2])
     if mode == "reorder":
         from .reorder import default_stem as reorder_stem
@@ -304,7 +332,7 @@ def days_found(found: Dict[str, Optional[tuple]]):
         days |= set(hit[1])
         assumed = assumed or hit[2]
     if not days:
-        return set(), ("The CWNs' days could not be read - every day will be checked." if unread
+        return set(), ("The CWNs' days could not be read, so every day will be checked." if unread
                        else "Choose the CWNs to pick which days to check."), cache
     from .days import label
     note = f"The CWNs cover {label(days)}" + (" (from the day codes)." if assumed else ".")
@@ -406,7 +434,7 @@ def book_note(stations: Sequence[str], days: Sequence[int]) -> str:
     return f"{plural(len(stations), 'station')} in the XML. " + (
         "It has unit diagrams for every day." if not missing else
         "It has no unit diagrams for " + ", ".join(missing) + ", so stock and inward workings will be "
-        "missing on those days - export the XML with every day's unit diagrams.")
+        "missing on those days. Export the XML with every day's unit diagrams.")
 
 
 def services_default(group: str) -> str:

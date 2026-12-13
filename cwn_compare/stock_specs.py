@@ -24,10 +24,10 @@ BERTH_MODES = {
                    "Choose locations to leave some out or add others. Attach the STP XML too for an STP chart."),
     "berth_next": ("Create next-day diagram numbers from an Attune XML",
                    [("Attune XML (LTP):", "xml"), ("STP XML (optional):", "xml")],
-                   "Create next-day numbers", "Lists every unit that ends a diagram, where it berths and the diagram "
-                   "it works next, worked out from the berths: the platform or road, the order units came in and "
-                   "the end each road is left by. Attune's own number is shown beside it, and any that cannot work "
-                   "is marked."),
+                   "Create next-day diagram numbers", "Lists every unit that ends a diagram, where it berths and "
+                   "the diagram it works next, worked out from the berths: the platform or road, the order units came "
+                   "in and the end each road is left by. Attune's own number is shown beside it, and any that cannot "
+                   "work is marked."),
     "berth_blank": ("Create a blank berthing chart",
                     [("Attune XML for locations (optional):", "xml"), ("Layout from chart (optional):", "xlsx")],
                     "Create blank chart", "Creates a blank berthing chart to fill in by hand: the sheets, berths, "
@@ -50,7 +50,7 @@ BERTH_MODES = {
                    "Add other operators' trains", "Saves a copy of a CWN or platform workings with other operators' "
                    "trains (from their Attune XML, a VPT or a Network Rail CIF) added in time order, in grey italics, "
                    "with the operator code as the stock. The existing rows are not changed."),
-    "cwn_split": ("Split a CWN into its date splits",
+    "cwn_split": ("Split a CWN by date",
                   [("CWN:", "xlsx"), ("Attune XML it was made from:", "xml"), ("STP XML (optional):", "xml")],
                   "Split CWN by date", "Saves a copy of a CWN where each location tab that changes part way through "
                   "the timetable (a date split in the Attune XML's diagrams) has a tab for each part beside it, "
@@ -61,8 +61,8 @@ BERTH_MODES = {
                       "one."),
 }
 
-NEXT_DAY_FROM = (("attune", "Attune's next-working notes (checked against the berths)"),
-                 ("berths", "The berths: platform or road, order of units, ends of each road"))
+NEXT_DAY_FROM = (("attune", "Attune's next-working notes"),
+                 ("berths", "The berths (platform or road, unit order, road ends)"))
 LAYOUT_ROW = {"berth_make": 2, "berth_blank": 1}    # the 'Layout from chart' box of the tasks that take one (SNGX)
 
 # every task of the Stock Tools tab, grouped, each group in the order the work goes: (mode, wording)

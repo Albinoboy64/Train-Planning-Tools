@@ -68,7 +68,8 @@ def test_one_open_button_with_a_menu_of_what_the_last_run_made(tab, monkeypatch,
     assert result_text(tab).startswith("CWN comparison finished")
     tab._result({"folder": str(tmp_path)})                 # (a batch: only its folder)
     assert [a.text() for a in tab.open_menu().actions()] == ["Open folder"]
-    texts = [b.text() for b in tab.action_bar.findChildren(type(tab.open_button))]
+    texts = [b.text() for b in tab.action_bar.findChildren(type(tab.open_button))
+             if not tab.action_bar.result.isAncestorOf(b)]
     assert not {"Open output", "Open report", "Open folder"} & set(texts)
 
 

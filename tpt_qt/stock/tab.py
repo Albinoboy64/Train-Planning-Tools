@@ -1,45 +1,106 @@
-"""The Stock Tools page: its header (with the task), the input card, the output card and the change types in two
-columns, and the action bar at its foot.
+"""The Stock Tools page: its header (with the task), its cards in two columns (the input, the task's options and the
+output on the left; a comparison's change types or a station book's stations on the right: stock_state.columns),
+and the action bar at its foot.
 
-Every decision is the backend's: what each task shows (stock_state.layout, berth_card), the
+Every decision is the backend's: what each task shows (stock_state.layout, berth_card, columns), the
 Options a run is made from (stock_state.collect), its checks (stock_checks, fsutil.check_output_folder), the jobs
 (stock_jobs, on a helper thread, reporting through a SignalQueue: the tab reads it only when something arrives)
 and the texts of the results. So every output is byte for byte the command line's."""
 from __future__ import annotations
 
 import os
-from typing import Callable, Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QMenu, QMessageBox, QPushButton, QRadioButton, QVBoxLayout, QWidget)
+                               QListWidget, QMenu, QMessageBox, QPushButton, QRadioButton, QSizePolicy, QVBoxLayout,
+                               QWidget)
 
 from cwn_compare import stock_checks, stock_drop, stock_jobs, stock_state
 from cwn_compare.compare import CATEGORIES
-from cwn_compare.days import DAY_LABELS
 from cwn_compare.options import Options
 from cwn_compare.stock_specs import (BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, DAY_MODES, REPORT_FORMATS, STOCK_GROUPS)
 from rstools import run_texts
-from tpt_qt import APP_TITLE, workers
-from tpt_qt.widgets import card as _card, first_lower, note as _small
-from tpt_qt.widgets import StatusLine, recent_present, seems_file
-from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, FileBox, LogView, Pills, RunBar, TaskBox, TwoColumns,
-                            folder_ready, keep, open_files, open_folder, open_many, open_when_done_tick, page_header)
+from tpt_qt import APP_TITLE, theme, workers
+from tpt_qt.widgets import alive, card as _card, first_lower, note as _small, plain_label
+from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, DayPicker, FileBox, Form, LabelColumn, LogView,
+                            OutputCard, Pills, RunBar, StatusLine, TaskBox, TwoColumns, enter_runs, finish_title, keep,
+                            open_actions, open_files, open_many, open_when_done_tick, page_header, seems_file,
+                            set_enabled, settings_link, subheading)
 
 CWN_FILTER = "CWN (*.xlsx *.xlsm *.xls *.xlsb *.xltx *.xltm);;All files (*.*)"
+CWN_EXTS = (".xlsx", ".xlsm", ".xls", ".xlsb", ".xltx", ".xltm")
 XML_FILTER = "Attune diagram XML (*.xml);;All files (*.*)"
 CHART_FILTER = "Excel workbook (*.xlsx *.xlsm);;All files (*.*)"
 OTHER_FILTER = "Attune XML, VPT or CIF (*.xml *.vpt *.cif *.mca *.txt);;All files (*.*)"
 MERGE_FILTER = ("Other operators' files (*.xml *.vpt *.cif *.mca *.pdf *.docx *.docm);;Attune XML (*.xml);;"
                 "Attune VPT export (*.vpt);;Network Rail CIF (*.cif *.mca);;Attune F3 print (*.pdf *.docx *.docm);;"
                 "All files (*.*)")
+MERGE_EXTS = (".xml", ".vpt", ".cif", ".mca", ".txt", ".pdf", ".docx", ".docm")
+BOX_EXTS = {"xml": (".xml",), "xlsx": (".xlsx", ".xlsm"), "other": stock_drop.XML_LIKE}
 DROP_NOTE_MS = 10000                           # a drop's note leaves the status line after 10 s
-SHORT_DAYS = list(DAY_LABELS)                  # (the same day names on every page: rstools.days)
+LABELS_MOST = 170                              # px: the label column (a longer label wraps), so both columns fit
+ONE_COLUMN = 760                               # px: a task with nothing for the right-hand column, at most this wide
+NOTHING_TO_OPEN = "Nothing to open yet. Run the task first."
 ABOUT = ("Compare CWNs and platform workings, put day variants in order, and make station working books and "
          "berthing charts.")
-
-
 PARAS = "\n\n"
+
+
+def _row(*widgets: QWidget, indent: int = 0) -> QWidget:
+    """Widgets side by side at their own widths, on the left of a row."""
+    holder = QWidget()
+    lay = QHBoxLayout(holder)
+    lay.setContentsMargins(indent, 0, 0, 0)
+    lay.setSpacing(theme.GAP)
+    for w in widgets:
+        lay.addWidget(w)
+    lay.addStretch(1)
+    return holder
+
+
+def _block(label: str, widget: QWidget, tip: str = "") -> QWidget:
+    """A row too wide to sit beside the label column (the day pills, the output types): its label above it."""
+    holder = QWidget()
+    lay = QVBoxLayout(holder)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(4)
+    head = QLabel(label + ":")
+    if tip:
+        head.setToolTip(tip)
+        widget.setToolTip(tip)
+    lay.addWidget(head)
+    lay.addWidget(widget)
+    holder.setAccessibleName(label)
+    return holder
+
+
+class _ShownLabels(LabelColumn):
+    """The page's label column, as wide as the widest label the task shows (not every task's: a berthing task's
+    long labels made a comparison's boxes too narrow for both columns to fit), at most `most` wide."""
+
+    def __init__(self, root: QWidget, most: int) -> None:
+        super().__init__(most)
+        self.root = root
+
+    def refit(self) -> None:
+        self.labels = [lab for lab in self.labels if alive(lab)]
+        wide = 0
+        for lab in self.labels:
+            need = lab.fontMetrics().horizontalAdvance(plain_label(lab.text()) + ":") + 2
+            lab.setWordWrap(need > self.most)
+            if lab.isVisibleTo(self.root):
+                wide = max(wide, min(need, self.most))
+        self.width = wide
+        for grid in self.grids:
+            grid.setColumnMinimumWidth(0, wide)
+
+
+def _top(form: Form, key: str) -> None:
+    """A row's label at the top of a tall box (a list, choices one under another), in line with its first line."""
+    label = form.label(key)
+    form.grid.setAlignment(label, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+    label.setContentsMargins(0, 5, 0, 0)
 
 
 class StockTab(QWidget):
@@ -51,6 +112,7 @@ class StockTab(QWidget):
         self._pairing = False                  # (the batch folders being paired before the question)
         self.result: Optional[dict] = None
         self._run_task = ""
+        self._mode = "compare"
         self._last_mode = "compare"
         self._last = {"compare": "compare", "util": "reorder", "berth": "berth_make"}
         self.available_days: set = set()
@@ -86,181 +148,185 @@ class StockTab(QWidget):
         self.task_box = TaskBox(STOCK_GROUPS)
         self.task_box.activated.connect(lambda _i: self._task_picked())
         outer.addWidget(page_header("Stock Tools", ABOUT, self.task_box, self))
-        # two columns side by side when they fit, else one above the other (widgets.TwoColumns)
+        # two columns side by side when they fit, else one above the other (widgets.TwoColumns); every form on the
+        # page shares one label column, so every box starts on one line whichever task is shown
+        self.labels = _ShownLabels(self, LABELS_MOST)
         self.page_scroll = TwoColumns(self)
         outer.addWidget(self.page_scroll, 1)
         self.left_col, self.right_col = self.page_scroll.left_col, self.page_scroll.right_col
         left, right = self.page_scroll.left, self.page_scroll.right
-        self._build_compare(left)
-        self._build_util(left)
-        self._build_berthing(left)
-        self._build_output(left)
+        # (built in the order Tab goes through them: the input, the options, a station book's stations, the output,
+        # then a comparison's change types)
+        self._build_compare()
+        self._build_util()
+        self._build_berthing()
+        self._build_options()
+        self._build_book_card()
+        self._build_output()
+        self._build_categories()
+        body = self.page_scroll.widget()
+        for c in (self.cmp_card, self.util_card, self.berth_card, self.opts_card, self.book_card, self.out_card,
+                  self.cats_card):
+            c.setParent(body)                        # (Tab follows the order cards join the page, not the columns)
+        for c in (self.cmp_card, self.util_card, self.berth_card, self.opts_card, self.out_card):
+            left.addWidget(c)
         left.addStretch(1)
-        self._build_book_card(right)
-        self._build_categories(right)
+        right.addWidget(self.book_card)
+        right.addWidget(self.cats_card)
         right.addStretch(1)
         outer.addWidget(self._build_run())
+        enter_runs(self.run, self.orig, self.upd, self.util, *[b for bs in self.berth_boxes.values() for b in bs],
+                   self.issue, self.timetable, self.out_dir, self.out_name, self.book["timetable"],
+                   self.book["services"], self.book["label"], self.merge_box)
 
-    def _recent(self, kind: str) -> Callable[[], List[str]]:
-        def get() -> List[str]:          # (network files are looked at on a helper thread: widgets.present_now)
-            return recent_present(self.window_.opts.recent.get(kind, []), bool(self.window_.opts.recent_full_path))
-        return get
+    def _sub_form(self) -> Tuple[QWidget, Form]:
+        """A part of a card shown for some tasks only: a form of its own, with the page's label column."""
+        holder = QWidget()
+        grid = QGridLayout(holder)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(theme.GAP + 4)
+        grid.setVerticalSpacing(theme.GAP)
+        return holder, Form(column=self.labels, grid=grid)
 
-    def _file_box(self, label: str, kind: str, choose, multi: bool = False) -> FileBox:
-        box = FileBox(label, self._recent(kind), choose, multi=multi)
+    def _recent(self, kind: str, exts: Sequence[str] = (), ftype: Optional[str] = None) -> Callable[[], List[str]]:
+        """The recent files a box offers: its file type's from every page, then its own
+        (MainWindow.recent_files; network files are looked at on a helper thread)."""
+        return lambda: self.window_.recent_files(kind, exts, ftype)
+
+    def _file_box(self, label: str, recent: Callable[[], List[str]], choose, multi: bool = False) -> FileBox:
+        box = FileBox(label, recent, choose, multi=multi)
         box.changed.connect(lambda _t: self._boxes_changed())
         return box
 
-    def _build_compare(self, left: QVBoxLayout) -> None:
+    def _build_compare(self) -> None:
         self.cmp_card = _card("Input")
-        grid = QGridLayout(self.cmp_card)
-        self.orig_lbl, self.upd_lbl = QLabel("Original CWN:"), QLabel("Updated CWN:")
-        self.orig = self._file_box("Original CWN", "cwn", self._choose_cwn(True))
-        self.upd = self._file_box("Updated CWN", "cwn", self._choose_cwn(False))
+        self.cmp_form = form = Form(self.cmp_card, self.labels)
+        cwns = self._recent("cwn", CWN_EXTS)
+        recent = (lambda: [] if self.mode() == "batch" else cwns())     # (a batch takes folders)
+        self.orig = self._file_box("Original CWN", recent, self._choose_cwn(True))
+        self.upd = self._file_box("Updated CWN", recent, self._choose_cwn(False))
         self.orig.dropped.connect(lambda p: self.take_files(p, self.orig))
         self.upd.dropped.connect(lambda p: self.take_files(p, self.upd))
         self.orig.changed.connect(lambda _t: self._later("prev", 400, self._read_prev_info)
                                   if self.mode() == "cumulative" else None)
-        grid.addWidget(self.orig_lbl, 0, 0)
-        grid.addWidget(self.orig, 0, 1)
-        grid.addWidget(self.upd_lbl, 1, 0)
-        grid.addWidget(self.upd, 1, 1)
+        self.orig_lbl = form.add_row("Original CWN", self.orig, key="orig")
+        self.upd_lbl = form.add_row("Updated CWN", self.upd, key="upd")
         self.swap = QPushButton("Swap the two files")
+        self.swap.setToolTip("Put the original CWN in the updated box, and the updated one in the original box.")
         self.swap.clicked.connect(self._swap)
-        grid.addWidget(self.swap, 2, 1, Qt.AlignmentFlag.AlignLeft)
-        self.prev_info = _small()
-        grid.addWidget(self.prev_info, 3, 0, 1, 2)
-        left.addWidget(self.cmp_card)
+        self.swap_row = form.add_full(_row(self.swap), under_label=True)
+        self.prev_info = form.add_note()
+        self.days = DayPicker("Day")
+        self.day_picks: List[QPushButton] = self.days.picks
+        self.day_note = self.days.note
+        self.days_row = form.add_full(_block("Days to check", self.days,
+                                             "Only the trains running on the ticked days are checked and output."))
 
-    def _build_util(self, left: QVBoxLayout) -> None:
+    def _build_util(self) -> None:
         self.util_card = _card("Input")
-        grid = QGridLayout(self.util_card)
-        self.util_lbl = QLabel("CWN:")
-        self.util = self._file_box("CWN", "util", self._choose_util)
+        self.util_form = Form(self.util_card, self.labels)
+        xmls, cwns = self._recent("util", (".xml",), "xml"), self._recent("util", CWN_EXTS, "cwn")
+        self.util = self._file_box("CWN", lambda: xmls() if self.mode() == "station" else cwns(), self._choose_util)
         self.util.dropped.connect(lambda p: self.take_files(p, self.util))
         self.util.changed.connect(lambda _t: self._later("book", 400, self._read_book_xml))
-        grid.addWidget(self.util_lbl, 0, 0)
-        grid.addWidget(self.util, 0, 1)
-        left.addWidget(self.util_card)
+        self.util_lbl = self.util_form.add_row("CWN", self.util, key="util")
 
-    def _build_berthing(self, left: QVBoxLayout) -> None:
-        from rstools.berthing.issues import ISSUES
-        self.berth_card = _card("Input")
-        lay = QVBoxLayout(self.berth_card)
+    def _build_berthing(self) -> None:
+        self.berth_card = _card("Input", "v")
+        lay = self.berth_card.lay                                                    # type: ignore[attr-defined]
         self.berth_rows: Dict[str, List[QWidget]] = {}
         self.berth_boxes: Dict[str, List[FileBox]] = {}
         self.berth_pages: Dict[str, QWidget] = {}
         self.berth_intros: Dict[str, QLabel] = {}
         for mode, (_t, rows, _r, intro) in BERTH_MODES.items():
-            page = QWidget()
-            grid = QGridLayout(page)
-            grid.setContentsMargins(0, 0, 0, 0)
+            page, form = self._sub_form()
             boxes, row_widgets = [], []
-            for i, (label, kind) in enumerate(rows):
+            for label, kind in rows:
+                words = label.rstrip(":").replace(" (optional)", "")
+                multi = kind == "other" or words.endswith("XMLs")          # (a round takes several of each)
                 choose = (open_many("Choose other operators' files", OTHER_FILTER) if kind == "other" else
-                          open_files("Choose the " + first_lower(label.rstrip(":").replace(" (optional)", "")),
+                          open_many("Choose the " + first_lower(words), XML_FILTER) if multi else
+                          open_files("Choose the " + first_lower(words),
                                      XML_FILTER if kind == "xml" else CHART_FILTER))
-                box = self._file_box(label, f"berth_{kind}", choose, multi=kind == "other")
+                recent = self._recent(f"berth_{kind}", BOX_EXTS[kind],
+                                      "cwn" if kind == "xlsx" and "CWN" in words else None)
+                box = self._file_box(label, recent, choose, multi=multi)
                 box.dropped.connect(lambda p, b=box: self.take_files(p, b))
-                lab = QLabel(label)
-                grid.addWidget(lab, i, 0)
-                grid.addWidget(box, i, 1)
+                lab = form.add_row(label, box)
                 boxes.append(box)
                 row_widgets += [lab, box]
             self.berth_intros[mode] = _small(intro)
             self.berth_boxes[mode], self.berth_rows[mode], self.berth_pages[mode] = boxes, row_widgets, page
             lay.addWidget(page)
         self.use_others = QCheckBox("Include other operators' trains")
-        self.use_others.setToolTip("Untick to leave the other operators' files out of this run (they stay in the box "
-                                   "for next time).")
+        self.use_others.setToolTip("Untick to leave the other operators' files out of this run. They stay in the box "
+                                   "for next time.")
         lay.addWidget(self.use_others)             # (under the other operators' box, before the task's note)
         for intro_label in self.berth_intros.values():
             lay.addWidget(intro_label)
-        opts = QGridLayout()
-        self.issue_lbl = QLabel("Issue on cover:")
-        self.issue = QComboBox()
-        self.issue.setEditable(True)
-        self.issue.setAccessibleName("Issue on cover")
-        self.issue.addItems(["", *ISSUES])
-        issue_edit = self.issue.lineEdit()
-        assert issue_edit is not None
-        issue_edit.setPlaceholderText("none, or pick a proof")
-        self.issue.currentTextChanged.connect(lambda _t: self._boxes_changed())
-        self.edit_sets = QPushButton("Edit location sets...")
-        self.edit_sets.clicked.connect(lambda: self.window_.open_settings("Berthing locations"))
-        opts.addWidget(self.issue_lbl, 0, 0)
-        opts.addWidget(self.issue, 0, 1)
-        opts.addWidget(self.edit_sets, 0, 2)
-        self.op_lbl = QLabel("Chart for:")
-        self.operator = Pills([("SNGX", "SNGX"), ("TLGN", "TLGN")], exclusive=True, label="Chart for")
-        self.operator.toggled.connect(self._operator_changed)
-        self.places = QPushButton("Locations on this chart...")
-        self.places.clicked.connect(self._choose_locations)
-        opts.addWidget(self.op_lbl, 1, 0)
-        opts.addWidget(self.operator, 1, 1)
-        opts.addWidget(self.places, 1, 2)
-        self.places_lbl = _small("Locations: the default")
-        opts.addWidget(self.places_lbl, 2, 1, 1, 2)
-        self.tt_lbl = QLabel("Timetable on cover:")
-        self.timetable = QLineEdit()
-        self.timetable.setAccessibleName("Timetable on cover")
-        self.timetable.textChanged.connect(lambda _t: self._boxes_changed())
-        opts.addWidget(self.tt_lbl, 3, 0)
-        opts.addWidget(self.timetable, 3, 1)
-        lay.addLayout(opts)
-        self.counts = QCheckBox("Show unit counts for each siding location")
-        self.notes = QCheckBox("Show location notes on the chart")
-        self.edit_notes = QPushButton("Edit notes...")
-        self.edit_notes.clicked.connect(lambda: self.window_.open_settings("Berthing notes"))
-        self.summary = QCheckBox("Add a front page with each location's counts")
-        notes_row = QHBoxLayout()
-        notes_row.addWidget(self.notes)
-        notes_row.addWidget(self.edit_notes)
-        notes_row.addStretch(1)
-        lay.addWidget(self.counts)
-        lay.addLayout(notes_row)
-        lay.addWidget(self.summary)
-        from cwn_compare.stock_specs import NEXT_DAY_FROM
-        next_row = QHBoxLayout()
-        self.next_lbl = QLabel("Next-day workings from:")
-        self.next_from = QComboBox()
-        self.next_from.setAccessibleName("Next-day workings from")
-        for key, words in NEXT_DAY_FROM:
-            self.next_from.addItem(words, key)
-        self.next_from.setToolTip("Attune's notes are often wrong. The berths way works each one out from where the "
-                                  "units stand, and marks any that cannot work.")
-        self.next_from.currentIndexChanged.connect(lambda _i: self._boxes_changed())
-        self.road_ends = QPushButton("Road ends...")
-        self.road_ends.setToolTip("Which end of each platform or road is closed (guessed, and yours to correct).")
-        self.road_ends.clicked.connect(self._choose_road_ends)
-        next_row.addWidget(self.next_lbl)
-        next_row.addWidget(self.next_from, 1)
-        next_row.addWidget(self.road_ends)
-        lay.addLayout(next_row)
-        split_row = QHBoxLayout()
-        self.split = QCheckBox("Split tabs by date where the diagrams differ")
-        self.split.setToolTip("Where the timetable has date splits, a tab that changes gets a tab for each part "
-                              "beside it, named with the part's dates or the name you give it.")
-        self.split.toggled.connect(lambda _on: self._boxes_changed())
-        self.name_splits = QPushButton("Name the date splits...")
-        self.name_splits.clicked.connect(self._name_date_splits)
-        split_row.addWidget(self.split)
-        split_row.addWidget(self.name_splits)
-        split_row.addStretch(1)
-        lay.addLayout(split_row)
-        left.addWidget(self.berth_card)
 
-    def _build_output(self, left: QVBoxLayout) -> None:
-        self.out_card = _card("Output")
-        lay = QVBoxLayout(self.out_card)
-        # the order of each train's variants (putting variants in order)
+    def _build_options(self) -> None:
+        """The task's own choices: a comparison's output, the order of day variants, a berthing task's chart."""
+        self.opts_card = _card("Options", "v")
+        lay = self.opts_card.lay                                                     # type: ignore[attr-defined]
+        self._build_compare_options(lay)
+        self._build_order(lay)
+        self._build_chart_options(lay)
+
+    def _build_compare_options(self, lay: QVBoxLayout) -> None:
+        self.cmp_options, form = self._sub_form()
+        types = QWidget()
+        tl = QVBoxLayout(types)
+        tl.setContentsMargins(0, 0, 0, 0)
+        tl.setSpacing(4)
+        self.type_group = QButtonGroup(self)
+        self.out_types: Dict[str, QRadioButton] = {}
+        for key, text, tip in (("full", "Full CWN with changes highlighted and noted",
+                                "Changes are highlighted, with the previous values struck through and change notes "
+                                "beside them (as set under Changes to include). Cancelled trains are put back, "
+                                "struck through."),
+                               ("highlight", "Full CWN with new or changed items highlighted only",
+                                "The updated CWN as it is, with anything new or changed highlighted. No previous "
+                                "values, change notes or cancelled trains are shown; the change report still lists "
+                                "them."),
+                               ("acwn", "ACWN (amended trains only)",
+                                "Only the amended trains: unchanged trains, and tabs with no changes, are left "
+                                "out.")):
+            b = QRadioButton(text)
+            b.setToolTip(tip)
+            b.toggled.connect(lambda _on: self._out_type_changed())
+            self.type_group.addButton(b)
+            self.out_types[key] = b
+            tl.addWidget(b)
+        types.setAccessibleName("Output type")
+        form.add_full(_block("Output type", types))
+        self.tabs = QCheckBox("Highlight tabs that contain changes")
+        form.add_full(self.tabs)
+        self.report = QCheckBox("Create a change report as")
+        self.report.setToolTip("A list of every change found, in the format chosen beside it.")
+        self.report_fmt = Pills(list(REPORT_FORMATS.items()), exclusive=True, label="Change report format")
+        form.add_full(_row(self.report, self.report_fmt))
+        self.links = QCheckBox("Keep links between tabs (makes the CWN much slower to open)")
+        self.links.setToolTip("CWNs contain tens of thousands of clickable headcode links between tabs. Excel opens "
+                              "the output far faster without them; the text is kept.")
+        form.add_full(self.links)
+        lay.addWidget(self.cmp_options)
+        self.colour_row, colour_form = self._sub_form()
+        self.colour = ColourPicker(self.window_.opts.colour)
+        self.colour_lbl = colour_form.add_row("Highlight colour", self.colour, key="colour",
+                                              tip="The colour this run's changes are highlighted in.")
+        lay.addWidget(self.colour_row)
+
+    def _build_order(self, lay: QVBoxLayout) -> None:
+        """Putting variants in order: the order, and whether (and when) variants merge."""
         self.order_box = QWidget()
         ol = QVBoxLayout(self.order_box)
         ol.setContentsMargins(0, 0, 0, 0)
-        ol.addWidget(QLabel("Order of each train's day variants:"))
+        ol.setSpacing(theme.GAP)
+        ol.addWidget(subheading("Order of each train's day variants"))
         self.order_group = QButtonGroup(self)
-        self.by_day = QRadioButton("By first day run - MO first, then TO, WO, ThO, FO (then SO, Su)")
-        self.by_time = QRadioButton("By departure time - earliest first, then by day")
+        self.by_day = QRadioButton("By first day run: MO first, then TO, WO, ThO, FO (then SO, Su)")
+        self.by_time = QRadioButton("By departure time: earliest first, then by day")
         for b in (self.by_day, self.by_time):
             self.order_group.addButton(b)
             ol.addWidget(b)
@@ -270,207 +336,173 @@ class StockTab(QWidget):
         self.merge_berth = QCheckBox("Also when they berth for the same next working")
         self.merge_bdiag = QCheckBox("Also when that next working's diagram number differs")
         ol.addWidget(self.merge)
-
-        def indented(widget, by: int = 24) -> None:
-            row = QHBoxLayout()
-            row.addSpacing(by)
-            row.addWidget(widget, 1)
-            ol.addLayout(row)
-        # two sides, checked in this order: the train itself (timings), then its units (diagramming)
-        self.merge_timings = QLabel("Timings side (individual trains):")
-        indented(self.merge_timings)
-        indented(_small(stock_jobs.MERGE_TIMINGS_NOTE))
-        self.merge_diagramming = QLabel("Diagramming side (unit diagrams):")
-        indented(self.merge_diagramming)
-        for i, cb in enumerate((self.merge_diag, self.merge_berth, self.merge_bdiag)):
-            indented(cb, 24 if i < 2 else 44)
+        # what the merge takes into account, under it (greyed together while it is unticked): the train itself
+        # (timings) first, then its units (diagramming)
+        self.merge_block = QWidget()
+        ml = QVBoxLayout(self.merge_block)
+        ml.setContentsMargins(24, 0, 0, 0)
+        ml.setSpacing(theme.GAP)
+        self.merge_timings = subheading("Timings side (individual trains)")
+        ml.addWidget(self.merge_timings)
+        self.merge_timings_note = _small(stock_jobs.MERGE_TIMINGS_NOTE)
+        ml.addWidget(self.merge_timings_note)
+        self.merge_diagramming = subheading("Diagramming side (unit diagrams)")
+        ml.addWidget(self.merge_diagramming)
+        ml.addWidget(self.merge_diag)
+        ml.addWidget(self.merge_berth)
+        deeper = QHBoxLayout()
+        deeper.setContentsMargins(20, 0, 0, 0)
+        deeper.addWidget(self.merge_bdiag, 1)
+        ml.addLayout(deeper)
         self.merge_first = _small(stock_jobs.MERGE_FIRST_NOTE)
-        indented(self.merge_first)
+        ml.addWidget(self.merge_first)
+        ol.addWidget(self.merge_block)
         for cb in (self.merge, self.merge_berth):
             cb.toggled.connect(lambda _on: self._merge_options())
         self.merge.toggled.connect(lambda _on: self._boxes_changed())
         ol.addWidget(_small("Only each train's own variants move (or merge); nothing else in the CWN changes."))
         lay.addWidget(self.order_box)
-        # comparison options
-        self.cmp_options = QWidget()
-        cl = QGridLayout(self.cmp_options)
-        cl.setContentsMargins(0, 0, 0, 0)
-        cl.addWidget(QLabel("Output type:"), 0, 0, Qt.AlignmentFlag.AlignTop)
-        types = QVBoxLayout()
-        self.type_group = QButtonGroup(self)
-        self.out_types: Dict[str, QRadioButton] = {}
-        for key, text, tip in (("full", "Full CWN with changes highlighted and noted",
-                                "Changes are highlighted, with the previous values struck through and change notes "
-                                "beside them (as set under Changes to include); cancelled trains are put back, "
-                                "struck through."),
-                               ("highlight", "Full CWN with new or changed items highlighted only",
-                                "The updated CWN as it is, with anything new or changed highlighted. The original "
-                                "versions are not shown: no previous values, no change notes and no cancelled trains "
-                                "(they are still listed in the change report)."),
-                               ("acwn", "ACWN (amended trains only)",
-                                "Only the amended trains: unchanged trains, and tabs with no changes, are left "
-                                "out.")):
-            b = QRadioButton(text)
-            b.setToolTip(tip)
-            b.toggled.connect(lambda _on: self._out_type_changed())
-            self.type_group.addButton(b)
-            self.out_types[key] = b
-            types.addWidget(b)
-        cl.addLayout(types, 0, 1)
-        cl.setColumnStretch(1, 1)                       # the choices beside their label, not pushed to the right
-        self.tabs = QCheckBox("Highlight tabs that contain changes")
-        cl.addWidget(self.tabs, 1, 0, 1, 2)
-        rep = QHBoxLayout()
-        self.report = QCheckBox("Create change report as")
-        self.report_fmt = Pills(list(REPORT_FORMATS.items()), exclusive=True, label="Change report format")
-        rep.addWidget(self.report)
-        rep.addWidget(self.report_fmt)
-        cl.addLayout(rep, 2, 0, 1, 2)
-        self.links = QCheckBox("Keep links between tabs (makes the CWN much slower to open)")
-        self.links.setToolTip("CWNs contain tens of thousands of clickable headcode links between tabs. Excel opens "
-                              "the output far faster without them; the text is kept.")
-        cl.addWidget(self.links, 3, 0, 1, 2)
-        lay.addWidget(self.cmp_options)
-        colour = QHBoxLayout()
-        colour.setContentsMargins(0, 0, 0, 0)
-        self.colour_lbl = QLabel("Highlight colour:")
-        self.colour = ColourPicker(self.window_.opts.colour)
-        colour.addWidget(self.colour_lbl)
-        colour.addWidget(self.colour, 1)
-        self.colour_row = QWidget()
-        self.colour_row.setLayout(colour)
-        lay.addWidget(self.colour_row)
-        out = QGridLayout()
-        out.addWidget(QLabel("Save to folder:"), 0, 0)
-        self.out_dir = FileBox("Save to folder", lambda: [], open_folder("Choose the output folder"))
-        self.out_dir.edit.setPlaceholderText("Downloads")
-        out.addWidget(self.out_dir, 0, 1)
-        out.addWidget(QLabel("Output name:"), 1, 0)
-        self.out_name = QLineEdit()
-        self.out_name.setAccessibleName("Output name")
-        out.addWidget(self.out_name, 1, 1)
-        lay.addLayout(out)
-        self.days_row = QWidget()
-        dl = QGridLayout(self.days_row)
-        dl.setContentsMargins(0, 0, 0, 0)
-        days_lbl = QLabel("Days to check:")
-        dl.addWidget(days_lbl, 0, 0)
-        # the output card's labels one width, so its boxes start on one line
-        widest = max(QLabel(t).sizeHint().width() for t in ("Highlight colour:", "Save to folder:", "Output name:",
-                                                             "Days to check:"))
-        for grid in (out, dl):
-            grid.setColumnMinimumWidth(0, widest)
-        self.colour_lbl.setMinimumWidth(widest)
-        self.days = Pills([(str(i), d) for i, d in enumerate(SHORT_DAYS)], label="Day")
-        dl.addWidget(self.days, 0, 1)
-        picks = QHBoxLayout()
-        self.day_picks: List[QPushButton] = []
-        for text, test in run_texts.DAY_PICKS:
-            pick = QPushButton(text)
-            pick.setProperty("role", "quiet")
-            pick.setAccessibleName(f"Days: {text}")
-            pick.clicked.connect(lambda _c=False, t=test: self._pick_days(t))
-            self.day_picks.append(pick)
-            picks.addWidget(pick)
-        picks.addStretch(1)
-        dl.addLayout(picks, 1, 1)
-        self.day_note = _small()
-        dl.addWidget(self.day_note, 2, 0, 1, 2)
-        lay.addWidget(self.days_row)
-        left.addWidget(self.out_card)
 
-    def _build_book_card(self, right: QVBoxLayout) -> None:
+    def _build_chart_options(self, lay: QVBoxLayout) -> None:
+        """A berthing task's choices (each shown for the tasks that use it: stock_state.berth_card)."""
+        from cwn_compare.stock_specs import NEXT_DAY_FROM
+        from rstools.berthing.issues import ISSUES
+        self.chart_options, form = self._sub_form()
+        self.chart_form = form
+        self.issue = QComboBox()
+        self.issue.setEditable(True)
+        self.issue.addItems(["", *ISSUES])
+        issue_edit = self.issue.lineEdit()
+        assert issue_edit is not None
+        issue_edit.setPlaceholderText("Pick a proof, or type the issue")
+        self.issue.currentTextChanged.connect(lambda _t: self._boxes_changed())
+        self.issue_lbl = form.add_row("Issue on cover", self.issue, optional=True, key="issue")
+        self.operator = Pills([("SNGX", "SNGX"), ("TLGN", "TLGN")], exclusive=True, label="Chart for")
+        self.operator.toggled.connect(self._operator_changed)
+        self.places = QPushButton("Locations on this chart...")
+        self.places.setToolTip("Leave some locations off this chart, or add others.")
+        self.places.clicked.connect(self._choose_locations)
+        self.op_lbl = form.add_row("Chart for", self.operator, key="operator")
+        self.places_lbl = _small("Locations: the default")
+        form.add_full(_row(self.places_lbl, self.places), under_label=True)
+        self.timetable = QLineEdit()
+        self.timetable.setPlaceholderText("e.g. December 2026")
+        self.tt_lbl = form.add_row("Timetable on cover", self.timetable, optional=True, key="timetable")
+        self.timetable.textChanged.connect(lambda _t: self._boxes_changed())
+        self.counts = QCheckBox("Show unit counts for each siding location")
+        self.notes = QCheckBox("Show location notes on the chart")
+        self.summary = QCheckBox("Add a front page with each location's counts")
+        for tick in (self.counts, self.notes, self.summary):
+            form.add_full(tick)
+        self.next_from = QComboBox()
+        for key, words in NEXT_DAY_FROM:
+            self.next_from.addItem(words, key)
+        # (as wide as the column gives it, not as its longest choice: that set the page's width)
+        self.next_from.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.next_from.setMinimumContentsLength(16)
+        self.next_from.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.next_from.setToolTip("Attune's next-working notes can be out of date. The berths option works each one "
+                                  "out from where the units stand, and marks any that cannot work.")
+        self.next_from.currentIndexChanged.connect(lambda _i: self._boxes_changed())
+        self.road_ends = QPushButton("Road ends...")
+        self.road_ends.setToolTip("Which end of each platform or road is closed. The app guesses, and you can correct "
+                                  "it.")
+        self.road_ends.clicked.connect(self._choose_road_ends)
+        self.next_lbl = form.add_row("Next-day workings from", self.next_from, self.road_ends, key="next_day")
+        self.split = QCheckBox("Split tabs by date where the diagrams differ")
+        self.split.setToolTip("Where the timetable has date splits, a tab that changes gets a tab for each part "
+                              "beside it, named with the part's dates or the name you give it.")
+        self.split.toggled.connect(lambda _on: self._boxes_changed())
+        self.name_splits = QPushButton("Name the date splits...")
+        self.name_splits.setToolTip("Give each part of the timetable a name for its tabs, in place of its dates.")
+        self.name_splits.clicked.connect(self._name_date_splits)
+        self.split_row = form.add_full(_row(self.split, self.name_splits))
+        # the Settings pages these choices come from
+        self.edit_sets = settings_link("Berthing locations...", "Berthing locations", self.window_)
+        self.edit_notes = settings_link("Berthing notes...", "Berthing notes", self.window_)
+        self.links_row = form.add_full(_row(self.edit_sets, self.edit_notes))
+        lay.addWidget(self.chart_options)
+
+    def _build_output(self) -> None:
+        self.out_card = OutputCard("Output", self._recent("output_dir"), column=self.labels)
+        self.out_dir, self.out_name = self.out_card.folder, self.out_card.name
+
+    def _build_book_card(self) -> None:
         """The station book's stations and headings, in the right-hand column (beside its input and output)."""
         self.book_card = _card("Stations")
-        self._build_book(QVBoxLayout(self.book_card))
-        right.addWidget(self.book_card)
-
-    def _build_book(self, lay: QVBoxLayout) -> None:
-        self.book_box = QWidget()
-        g = QGridLayout(self.book_box)
-        g.setContentsMargins(0, 0, 0, 0)
+        self.book_box = self.book_card
+        self.book_form = form = Form(self.book_card, self.labels)
         self.book: Dict[str, QLineEdit] = {}
-        g.addWidget(QLabel("Station:"), 0, 0)
         self.station = QComboBox()
         self.station.setEditable(True)
-        self.station.setAccessibleName("Station")
         station_edit = self.station.lineEdit()
         assert station_edit is not None
+        station_edit.setPlaceholderText("Type or pick a station")
         self.book["station"] = station_edit
         add = QPushButton("Add to list")
+        add.setToolTip("Add the station (and its platforms) to the stations to make, for a book of each.")
         add.clicked.connect(self._add_station)
-        g.addWidget(self.station, 0, 1)
-        g.addWidget(add, 0, 2)
-        for r, (key, label) in enumerate((("platforms", "Platforms (optional):"),), 1):
-            g.addWidget(QLabel(label), r, 0)
-            self.book[key] = QLineEdit()
-            self.book[key].setAccessibleName(label.rstrip(":"))
-            g.addWidget(self.book[key], r, 1)
-        g.addWidget(QLabel("Stations to make:"), 2, 0, Qt.AlignmentFlag.AlignTop)
+        form.add_row("Station", self.station, add, key="station")
+        self.book["platforms"] = QLineEdit()
+        self.book["platforms"].setPlaceholderText("e.g. 1-4, 7")
+        form.add_row("Platforms", self.book["platforms"], optional=True, key="platforms")
         self.stations = QListWidget()
-        self.stations.setAccessibleName("Stations to make")
         self.stations.setMaximumHeight(70)
         self.stations.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
-        g.addWidget(self.stations, 2, 1)
-        sl = QVBoxLayout()
-        for text, slot in (("Remove", lambda: self._remove_from(self.stations, "list")),
-                           ("Clear", lambda: self._set_list("list", ""))):
+        buttons = QWidget()
+        bl = QVBoxLayout(buttons)
+        bl.setContentsMargins(0, 0, 0, 0)
+        bl.setSpacing(4)
+        for text, tip, slot in (("Remove", "Take the selected stations off the list.",
+                                 lambda: self._remove_from(self.stations, "list")),
+                                ("Clear", "Take every station off the list.", lambda: self._set_list("list", ""))):
             b = QPushButton(text)
+            b.setToolTip(tip)
             b.clicked.connect(slot)
-            sl.addWidget(b)
-        sl.addStretch(1)
-        g.addLayout(sl, 2, 2)
-        g.addWidget(QLabel("Operator:"), 3, 0)
+            bl.addWidget(b)
+        bl.addStretch(1)
+        form.add_row("Stations to make", self.stations, buttons, key="list")
+        _top(form, "list")
         self.book_group = QComboBox()
-        self.book_group.setAccessibleName("Operator")
         self.book_group.addItems([shown for _k, shown in BOOK_GROUPS])
         self.book_group.activated.connect(lambda _i: self._book_group_changed())
-        g.addWidget(self.book_group, 3, 1)
-        for r, (key, label) in enumerate((("timetable", "Timetable:"), ("services", "Services line:"),
-                                          ("label", "Sheet name:")), 4):
-            g.addWidget(QLabel(label), r, 0)
+        form.add_row("Operator", self.book_group, key="operator")
+        for key, label in (("timetable", "Timetable"), ("services", "Services line"), ("label", "Sheet name")):
             self.book[key] = QLineEdit()
-            self.book[key].setAccessibleName(label.rstrip(":"))
-            g.addWidget(self.book[key], r, 1)
-        g.addWidget(QLabel("Other operators (optional):"), 7, 0, Qt.AlignmentFlag.AlignTop)
-        self.merge_list = QListWidget()
-        self.merge_list.setAccessibleName("Other operators' files")
-        self.merge_list.setMaximumHeight(70)
-        self.merge_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
-        self.merge_list.setToolTip("Their trains at the station are merged into the book, marked with the "
-                                   "operator; an Attune XML gives their stock too (see the user guide, F1).")
-        g.addWidget(self.merge_list, 7, 1)
-        ml = QVBoxLayout()
-        for text, slot in (("Add...", self._add_merge), ("Remove", lambda: self._remove_from(self.merge_list,
-                                                                                                "merge"))):
-            b = QPushButton(text)
-            b.clicked.connect(slot)
-            ml.addWidget(b)
-        ml.addStretch(1)
-        g.addLayout(ml, 7, 2)
-        g.addWidget(QLabel("Operators shown:"), 8, 0)
+            form.add_row(label, self.book[key], optional=True, key=key)
+        self.book["timetable"].setToolTip("Filled in from the XML when it is read.")
+        self.merge_box = FileBox("Other operators", self._recent("berth_other", MERGE_EXTS),
+                                 open_many("Other operators' files (Attune XML preferred; VPT, CIF or F3 print)",
+                                           MERGE_FILTER), multi=True)
+        self.merge_box.edit.setToolTip("Their trains at the station are merged into the book, marked with the "
+                                       "operator. An Attune XML gives their stock too (see the user guide, F1).")
+        self.merge_box.changed.connect(lambda _t: self._merge_changed())
+        self.merge_box.dropped.connect(self._merge_dropped)
+        form.add_row("Other operators", self.merge_box, optional=True, key="merge")
+        at = int(form.grid.getItemPosition(form.grid.indexOf(self.merge_box))[0])  # type: ignore[index]
+        form.grid.removeWidget(self.merge_box)                  # (across the buttons' column: the card fits beside
+        form.grid.addWidget(self.merge_box, at, 1, 1, 2)       # the input at the default window size)
         self.ops_button = QPushButton()       # (windows11 draws a tool button's arrow over its text)
         self.ops_button.setText("(none added)")
         self.ops_button.setAccessibleName("Operators shown")
+        self.ops_button.setToolTip("Which of the other operators' trains go in the book.")
         self.ops_menu = QMenu(self.ops_button)
         self.ops_button.setMenu(self.ops_menu)
-        g.addWidget(self.ops_button, 8, 1, Qt.AlignmentFlag.AlignLeft)
-        g.addWidget(QLabel("Sheets:"), 9, 0)
+        form.add_row("Operators shown", self.ops_button, key="ops")
+        form.grid.setAlignment(self.ops_button, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.sheets = Pills([("SX", "SX"), ("SO", "SO"), ("Su", "Su")], label="Sheet")
-        g.addWidget(self.sheets, 9, 1)
-        self.book_note = _small()
-        g.addWidget(self.book_note, 10, 0, 1, 3)
-        self.book_lists = {"list": "", "merge": ""}           # the ';' lists behind the two list boxes
+        form.add_row("Sheets", self.sheets, key="sheets")
+        self.book_note = form.add_note()
+        self.book_lists = {"list": "", "merge": ""}           # the ';' lists behind the stations list and the box
         for key in ("station", "timetable", "services", "label"):
             self.book[key].textChanged.connect(lambda _t: self._boxes_changed())
-        lay.addWidget(self.book_box)
 
-    def _build_categories(self, right: QVBoxLayout) -> None:
-        self.cats_card = _card("Changes to include")
-        lay = QVBoxLayout(self.cats_card)
+    def _build_categories(self) -> None:
+        self.cats_card = _card("Changes to include", "v")
+        lay = self.cats_card.lay                                                     # type: ignore[attr-defined]
         heads = [("type", "Change type", ""),
                  ("cwn", "Show in\nCWN", "Highlight this type of change in the output CWN. For cancelled trains: "
-                                         "re-insert them struck through; untick to remove them entirely."),
+                                         "put them back struck through, or untick to leave them out."),
                  ("show_old", "Show previous\nvalue / note", "Show the old value struck through above the new one, "
                                                             "and add notes (e.g. what a train used to form). Untick "
                                                             "for highlight only."),
@@ -484,37 +516,43 @@ class StockTab(QWidget):
         self.loose.setToolTip("Destinations, routing and notes that differ only in spaces or punctuation (e.g. "
                               "'(via  Redhill.)' and '(via Redhill)') are not reported.")
         lay.addWidget(self.loose)
-        bar = QHBoxLayout()
         reset = QPushButton("Back to built-in")
+        reset.setToolTip("Every change type back to the built-in choices.")
         reset.clicked.connect(self._reset_cats)
         hl = QPushButton("Highlight only (no previous values)")
+        hl.setToolTip("Untick Show previous value / note for every change type.")
         hl.clicked.connect(self._highlight_only)
-        bar.addWidget(reset)
-        bar.addWidget(hl)
-        bar.addStretch(1)
-        lay.addLayout(bar)
-        right.addWidget(self.cats_card)
+        lay.addWidget(_row(reset, hl))
 
     def _build_run(self) -> ActionBar:
-        """The action bar: run, Stop, progress, the status line, the open buttons and the run's details."""
+        """The action bar: run, Stop, progress, the status line, Open (the last run's files) and the run's details."""
         self.run_bar = RunBar("Compare")
         self.run_bar.run.clicked.connect(self.run)
         self.run_bar.stop.clicked.connect(self.stop_run)
         self.status = StatusLine(run_texts.READY)
         self.status.setAccessibleName("Status")
         self.log = LogView(self.window_.colours())
-        self.open_cwn, self.open_rep, self.open_dir = (QPushButton("Open output"), QPushButton("Open report"),
-                                                       QPushButton("Open folder"))
-        self.open_cwn.clicked.connect(lambda: self._open(self.result and self.result.get("cwn")))
-        self.open_rep.clicked.connect(lambda: self._open(self.result and self.result.get("report")))
-        self.open_dir.clicked.connect(lambda: self._open(self.result and os.path.dirname(self.result["cwn"])))
-        for b in (self.open_cwn, self.open_rep, self.open_dir):
-            b.setEnabled(False)
+        self.open_button = QPushButton("Open")
+        self.open_button.setAccessibleName("Open the last run's files")
+        self.open_button.setMenu(self.open_menu())
+        set_enabled(self.open_button, False, NOTHING_TO_OPEN)
         self.open_when_done = open_when_done_tick(self.window_)
-        self.action_bar = ActionBar(self.run_bar, self.status, self.log,
-                                    [self.open_cwn, self.open_rep, self.open_dir, self.open_when_done], self)
+        self.action_bar = ActionBar(self.run_bar, self.status, self.log, [self.open_button, self.open_when_done],
+                                    self)
         return self.action_bar
 
+    def open_menu(self) -> QMenu:
+        """The Open button's menu for the last run: its output, its change report (when it made one) and the folder
+        they are in."""
+        menu = QMenu(self.open_button)
+        r = self.result or {}
+        main = r.get("cwn") or ""
+        folder = r.get("folder") or (os.path.dirname(main) if main else "")
+        for words, path in (("Open output", main), ("Open report", r.get("report") or ""), ("Open folder", folder)):
+            if path:
+                act = menu.addAction(words)
+                act.triggered.connect(lambda _c=False, p=path: self._open(p))
+        return menu
 
     def side_by_side(self) -> bool:
         return self.page_scroll.side_by_side()
@@ -657,7 +695,6 @@ class StockTab(QWidget):
             self._show_mode(mode)
             self._mode_changed()
 
-
     def _mode_changed(self) -> None:
         mode = self.mode()
         look = stock_state.layout(mode)
@@ -677,10 +714,10 @@ class StockTab(QWidget):
         self.book_card.setVisible("book" in look.cards)
         self.cats_card.setVisible("categories" in look.cards)
         self.cmp_options.setVisible("compare_options" in look.cards)
+        self.chart_options.setVisible(mode in BERTH_MODES)
         self.days_row.setVisible(look.days)
         if not look.output_name:
             self.out_name.setText("")            # (a batch names each pair after its files)
-        self.out_name.setEnabled(look.output_name)
         self.run_bar.stop.setToolTip(look.stop_tip)
         self.colour_row.setVisible(look.colour)
         for m, page in self.berth_pages.items():
@@ -696,12 +733,12 @@ class StockTab(QWidget):
             box.edit.setPlaceholderText(look.drop_hint)
         self.run_bar.set_run_text(look.run_text)
         self.out_card.setTitle(look.out_card)
-        self.open_rep.setVisible(look.report_button)
-        self.swap.setVisible(look.swap)
+        self.swap_row.setVisible(look.swap)
         self.prev_info.setVisible(mode in ("cumulative", "batch"))   # (else an empty row under Swap)
         if not self.running:
             self.status.setText(run_texts.READY)
         self._operator_changed()
+        self._place_cards()
         if mode == "cumulative":
             self._read_prev_info()
         else:
@@ -711,6 +748,23 @@ class StockTab(QWidget):
         if mode == "station":
             self._read_book_xml()
         self._boxes_changed()
+
+    def _place_cards(self) -> None:
+        """The Options card in the column the task puts it in (stock_state.columns): on the left between the input
+        and the output, or on the right when the task has no list or table there; one column when it has neither."""
+        left, right = stock_state.columns(self.mode(), self.operator.value() or "SNGX")
+        cols = self.page_scroll
+        on_right = "options" in right
+        here, there = (cols.right, cols.left) if on_right else (cols.left, cols.right)
+        if here.indexOf(self.opts_card) < 0:
+            there.removeWidget(self.opts_card)
+            here.insertWidget(here.count() - 1 if on_right else here.indexOf(self.out_card), self.opts_card)
+        self.opts_card.setVisible(on_right or "options" in left)
+        one = not right
+        self.right_col.setVisible(not one)
+        self.left_col.setMaximumWidth(ONE_COLUMN if one else (1 << 24) - 1)
+        cols.cols.setAlignment(self.left_col, Qt.AlignmentFlag.AlignLeft if one else Qt.AlignmentFlag(0))
+        self.labels.refit()
 
     def _later(self, name: str, ms: int, fn: Callable[[], None]) -> None:
         """fn once the boxes have been still for ms (typing a path): one timer per job, restarted on each change."""
@@ -722,9 +776,12 @@ class StockTab(QWidget):
         t.start(ms)
 
     def _boxes_changed(self) -> None:
-        if not hasattr(self, "days"):                 # (still being built)
+        if not hasattr(self, "action_bar"):           # (still being built)
             return
-        self.out_name.setPlaceholderText(stock_state.default_output_name(self._fields()))
+        self.out_card.set_hint(stock_state.default_output_name(self._fields()))
+        self.out_name.setProperty("tpt_tip", self.out_name.toolTip())   # (set_hint's tooltip, kept under a why)
+        set_enabled(self.out_name, stock_state.layout(self.mode()).output_name,
+                    "A batch names each comparison after its pair of files.")
         self._later("days", 500, self._read_days)
         if self.mode() == "batch":
             self._later("pairs", 400, self._show_pairs)
@@ -745,16 +802,19 @@ class StockTab(QWidget):
                         ("split", (self.split,)), ("name_splits", (self.name_splits,))):
             for w in ws:
                 w.setVisible(bool(getattr(card, key)) and mode in BERTH_MODES)
+        self.links_row.setVisible(mode in BERTH_MODES and bool(card.edit_sets or card.notes))
+        self.split_row.setVisible(mode in BERTH_MODES and bool(card.split or card.name_splits))
         self.places_lbl.setText(stock_state.places_text(self.berth_leave_out.get(op, []),
                                                         self.berth_add.get(op, [])))
+        self.labels.refit()
         self._boxes_changed()
 
     def _merge_options(self) -> None:
+        """What a merge takes into account, greyed (and saying why) while Merge is unticked."""
         on = self.merge.isChecked()
-        for label in (self.merge_timings, self.merge_diagramming, self.merge_first):
-            label.setEnabled(on)
-        for i, cb in enumerate((self.merge_diag, self.merge_berth, self.merge_bdiag)):
-            cb.setEnabled(on and (i < 2 or self.merge_berth.isChecked()))
+        set_enabled(self.merge_block, on, "Tick Merge weekday variants first.")
+        set_enabled(self.merge_bdiag, self.merge_berth.isChecked(),
+                    "Tick Also when they berth for the same next working first.")
 
     def _out_type_changed(self) -> None:
         self.cat_grid.set_column_enabled("show_old", not self.out_types["highlight"].isChecked())
@@ -823,10 +883,12 @@ class StockTab(QWidget):
         (with no days found too: the run's own checks then say what is wrong)."""
         self.available_days = set(days)
         pending = self._pending_days if days else None
-        self.days.set_enabled_keys({str(i) for i in days})
         self.days.set_chosen({str(i) for i in range(7) if ((i in pending) if pending else (i in days or not days))})
+        why = "" if days else ("Reading which days the CWNs cover." if reading else "Choose both CWNs first.")
+        for k, b in self.days.days.buttons.items():
+            set_enabled(b, int(k) in days, why or "The CWNs do not cover this day.")
         for b, (_text, test) in zip(self.day_picks, run_texts.DAY_PICKS):
-            b.setEnabled(stock_state.pick_offered(days, test))
+            set_enabled(b, stock_state.pick_offered(days, test), why or "The CWNs do not cover these days.")
         self.day_note.setText(note)
         if reading:
             return
@@ -879,14 +941,31 @@ class StockTab(QWidget):
 
     # ================================================================================================ station book
     def _set_list(self, key: str, text: str) -> None:
-        self.book_lists[key] = text
-        box = self.stations if key == "list" else self.merge_list
-        box.clear()
-        for entry in stock_state.entries(text):
-            box.addItem(os.path.basename(entry.strip('"')) if key == "merge" else entry)
+        """The stations to make ('list'), or the other operators' files ('merge'), as a ';' list."""
         if key == "merge":
+            self.merge_box.set_text(text)
+            self._merge_changed()
+            return
+        self.book_lists[key] = text
+        self.stations.clear()
+        for entry in stock_state.entries(text):
+            self.stations.addItem(entry)
+        self._boxes_changed()
+
+    def _merge_changed(self) -> None:
+        text = "; ".join(stock_state.entries(self.merge_box.text()))
+        if text != self.book_lists["merge"]:
+            self.book_lists["merge"] = text
             self._later("ops", 400, self._read_book_ops)
         self._boxes_changed()
+
+    def _merge_dropped(self, paths: Sequence[str]) -> None:
+        """Other operators' files dropped on their box join those in it."""
+        if self.running:
+            self.window_.statusBar().showMessage("Files can be dropped once the run has finished.", DROP_NOTE_MS)
+            return
+        have = [os.path.normpath(e) for e in stock_state.entries(self.book_lists["merge"])]
+        self._set_list("merge", "; ".join(have + [p for p in (os.path.normpath(x) for x in paths) if p not in have]))
 
     def _remove_from(self, box: QListWidget, key: str) -> None:
         picked = {box.row(i) for i in box.selectedItems()}
@@ -900,17 +979,6 @@ class StockTab(QWidget):
                                                        self.book["platforms"].text()))
         self.book["station"].setText("")
         self.book["platforms"].setText("")
-
-    def _add_merge(self) -> None:
-        from PySide6.QtWidgets import QFileDialog
-        got = QFileDialog.getOpenFileNames(self, "Other operators' files (Attune XML preferred; VPT, CIF or F3 print)",
-                                           "", MERGE_FILTER)[0]
-        if not got:
-            return
-        keep(got)
-        current = [os.path.normpath(e) for e in stock_state.entries(self.book_lists["merge"])]
-        current += [p for p in (os.path.normpath(x) for x in got) if p not in current]
-        self._set_list("merge", "; ".join(current))
 
     def _book_group_changed(self) -> None:
         if stock_state.is_services_default(self.book["services"].text()):
@@ -1015,7 +1083,7 @@ class StockTab(QWidget):
         from tpt_qt.stock.locations import LocationsDialog
         self.places.setEnabled(True)
         if sheets is None:
-            QMessageBox.warning(self, APP_TITLE, error)
+            self._problem(error)
             return
         rows = auto.initial_choices(op, sheets, self.berth_leave_out.get(op, []), self.berth_add.get(op, []))
         find = (lambda log: engine.find_places(xmls, op, layout, log=log)) if xmls else None
@@ -1026,60 +1094,65 @@ class StockTab(QWidget):
             self.berth_leave_out[op], self.berth_add[op] = chosen
             self._operator_changed()
 
+    def _xml_rows(self) -> Tuple[int, ...]:
+        """The task's Attune XML boxes (the updated ones when adding a round)."""
+        mode = self.mode()
+        return (2,) if mode == "berth_round" else (1, 2) if mode == "cwn_split" else (0, 1)
+
     def _timetable_xmls(self) -> List[str]:
         """The task's Attune XMLs as chosen (the updated ones when adding a round)."""
         from rstools.fsutil import split_paths
-        mode = self.mode()
-        files = self._berth_paths(mode)
-        picked = files[2:3] if mode == "berth_round" else files[1:3] if mode == "cwn_split" else files[:2]
+        files = self._berth_paths(self.mode())
+        picked = [files[i] for i in self._xml_rows() if i < len(files)]
         return [p for f in picked for p in split_paths(f) if p and os.path.isfile(p)]
+
+    def _ask_for_xml(self, words: str) -> None:
+        self._problem(words, f"berth:{self._xml_rows()[0]}")
 
     def _choose_road_ends(self) -> None:
         xmls = self._timetable_xmls()
         if not xmls:
-            QMessageBox.information(self, APP_TITLE, "Choose the Attune XML first: the roads are those its units "
-                                                     "berth on.")
+            self._ask_for_xml("Choose the Attune XML first. It lists the roads its units berth on.")
             return
-        self.road_ends.setEnabled(False)
+        set_enabled(self.road_ends, False, "Reading the roads in the XML...")
         workers.start(lambda: stock_jobs.road_ends(xmls, self.q))
 
     def _road_ends_read(self, roads, error: str) -> None:
         from rstools.berthing import nextday
         from tpt_qt.stock.nextday_dialogs import RoadEndsDialog
-        self.road_ends.setEnabled(True)
+        set_enabled(self.road_ends, True)
         if roads is None:
-            QMessageBox.warning(self, APP_TITLE, error)
+            self._problem(error)
             return
         dlg = RoadEndsDialog(self, roads)
         chosen = dlg.result_ if dlg.exec() else None
         dlg.deleteLater()
         if chosen is not None and not nextday.save_ends(nextday.merge_ends(nextday.load_ends(), chosen)):
-            QMessageBox.warning(self, APP_TITLE, "The road ends could not be saved. Check the settings folder can "
-                                                 "be written to, then try again.")
+            self._problem("The road ends could not be saved. Check the settings folder can be written to, then try "
+                          "again.")
 
     def _name_date_splits(self) -> None:
         xmls = self._timetable_xmls()
         if not xmls:
-            QMessageBox.information(self, APP_TITLE, "Choose the Attune XML first: the date splits are found in "
-                                                     "its diagrams.")
+            self._ask_for_xml("Choose the Attune XML first. The date splits are found in its diagrams.")
             return
-        self.name_splits.setEnabled(False)
+        set_enabled(self.name_splits, False, "Reading the date splits in the XML...")
         workers.start(lambda: stock_jobs.date_splits(xmls, self.q))
 
     def _date_splits_read(self, spans, error: str) -> None:
         from rstools import datesplit
         from tpt_qt.stock.nextday_dialogs import DateSplitsDialog
-        self.name_splits.setEnabled(True)
+        set_enabled(self.name_splits, True)
         if spans is None:
-            QMessageBox.warning(self, APP_TITLE, error)
+            self._problem(error)
             return
         kept = datesplit.load_names()
         dlg = DateSplitsDialog(self, spans, kept)
         typed = dlg.result_ if dlg.exec() else None
         dlg.deleteLater()
         if typed and not datesplit.save_names(datesplit.merge_names(kept, typed)):
-            QMessageBox.warning(self, APP_TITLE, "The names could not be saved. Check the settings folder can be "
-                                                 "written to, then try again.")
+            self._problem("The names could not be saved. Check the settings folder can be written to, then try "
+                          "again.")
 
     # ================================================================================================ drops
     def take_files(self, paths: Sequence[str], target) -> None:
@@ -1095,7 +1168,7 @@ class StockTab(QWidget):
         if drop.action == "berth":
             xmls, charts = stock_drop.berth_files(drop.paths)
             if not xmls and not charts:
-                QMessageBox.warning(self, APP_TITLE, stock_drop.BERTH_NOTHING)
+                self._problem(stock_drop.BERTH_NOTHING)
                 return
             mode = stock_drop.berth_mode_for(self.mode(), xmls, charts)
             self.set_mode(mode)
@@ -1116,7 +1189,7 @@ class StockTab(QWidget):
             self.set_mode(drop.action)
             self.util.set_text(drop.paths[0])
         elif drop.action == "warn":
-            QMessageBox.warning(self, APP_TITLE, drop.message)
+            self._problem(drop.message)
         elif drop.action == "batch":
             self.set_mode("batch")
             slots = self._slots([self.orig, self.upd], os.path.isdir, [None, lambda p: True])
@@ -1168,14 +1241,54 @@ class StockTab(QWidget):
             self._read_prev_info()
 
     # ================================================================================================ runs
-    def _folder_ready(self, folder: str) -> bool:
-        return folder_ready(self, APP_TITLE, folder)
+    def box_for(self, key: str) -> Optional[QWidget]:
+        """The control a check's words are about (stock_checks.Problem.box), for the cursor to go to."""
+        if key.startswith("berth:"):
+            boxes = self.berth_boxes.get(self.mode(), [])
+            i = int(key.split(":")[1])
+            return boxes[i].edit if i < len(boxes) else None
+        if key == "days":
+            return next((b for b in self.days.days.buttons.values() if b.isEnabled()), None)
+        if key == "sheets":
+            return next(iter(self.sheets.buttons.values()), None)
+        found = {"original": self.orig.edit, "updated": self.upd.edit, "util": self.util.edit,
+                 "categories": self.cat_grid, "station": self.station, "platforms": self.book["platforms"],
+                 "output_dir": self.out_dir.edit}
+        return found.get(key)
+
+    def _problem(self, words: str, box: str = "") -> None:
+        """Something to put right before a task can run (or a button can do its work): said in the result bar (no
+        message box to close), with the cursor put in the box it is about."""
+        head, _sep, rest = words.strip().partition("\n")
+        self.action_bar.result.say(head.strip(), rest.strip(), state="warn")
+        widget = self.box_for(box) if box else None
+        if widget is not None and widget.isVisibleTo(self):
+            self.page_scroll.ensureWidgetVisible(widget)
+            widget.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _warn(self, problem: str) -> bool:
         if problem:
-            QMessageBox.warning(self, APP_TITLE, problem)
+            self._problem(problem, stock_checks.box_of(problem))
             return True
         return False
+
+    def _folder_ready(self, folder: str) -> bool:
+        """The output folder can be written to: a network folder (or one that is not a full path) is refused in the
+        result bar; a missing one is offered to be made (a question: the planner decides)."""
+        from rstools.fsutil import check_output_folder, make_output_folder
+        kind, message = check_output_folder(folder)
+        if kind == "ok":
+            return True
+        if kind == "refuse":
+            self._problem(message, "output_dir")
+            return False
+        if QMessageBox.question(self, APP_TITLE, message) != QMessageBox.StandardButton.Yes:
+            return False
+        problem = make_output_folder(folder)
+        if problem:
+            self._problem(problem, "output_dir")
+            return False
+        return True
 
     def run(self) -> None:
         if self.running or self._pairing:
@@ -1185,7 +1298,7 @@ class StockTab(QWidget):
             if self._warn(stock_checks.batch(o)) or not self._folder_ready(o.output_dir):
                 return
             self._pairing = True                         # (a second Run meanwhile would ask, and start, twice)
-            self.run_bar.run.setEnabled(False)
+            set_enabled(self.run_bar.run, False, "Pairing the CWNs in the two folders...")
             self.window_.setCursor(Qt.CursorShape.WaitCursor)
             workers.start(lambda: stock_jobs.batch_pairs(o, self.q))
             return
@@ -1202,6 +1315,8 @@ class StockTab(QWidget):
             merge = stock_checks.merge_files(o)
             others = stock_state.shown_operators(self._book_ops, self.book_hidden_ops) if merge else None
             self.window_.add_recent("util", o.original)
+            if merge:
+                self.window_.add_recent("berth_other", *merge)
             self._begin(o, "Making the station working book...",
                         lambda: stock_jobs.station_books(o, entries, merge, others, self.q))
             return
@@ -1226,14 +1341,15 @@ class StockTab(QWidget):
         """Common start of a run: the settings to start with next time saved, buttons, log and progress reset."""
         import time
         self.window_.opts = stock_state.saved_for_next_time(o)
+        if o.output_dir:
+            self.window_.add_recent("output_dir", o.output_dir)
         self.window_.save_app_settings()
         self.running = True
         self._run_task = stock_state.task_name(self.mode())
-        self.result = None
-        for b in (self.open_cwn, self.open_rep, self.open_dir):
-            b.setEnabled(False)
-        self.run_bar.run.setEnabled(False)
-        self.task_box.setEnabled(False)                 # (no task change while a run goes)
+        self._result({})
+        set_enabled(self.run_bar.run, False, "A run is in progress.")
+        set_enabled(self.task_box, False, "A run is in progress. Stop it, or let it finish, to choose another "
+                                          "task.")
         self.run_bar.stop.setEnabled(True)
         self.run_bar.bar.setValue(0)
         self.log.clear()
@@ -1264,8 +1380,8 @@ class StockTab(QWidget):
         import time
         self.running = False
         self.window_.setCursor(Qt.CursorShape.ArrowCursor)
-        self.run_bar.run.setEnabled(True)
-        self.task_box.setEnabled(True)                 # (no task change while a run goes)
+        set_enabled(self.run_bar.run, True)
+        set_enabled(self.task_box, True)
         self.run_bar.stop.setEnabled(False)
         if how == "done":
             self.run_bar.bar.setValue(1000)
@@ -1279,16 +1395,28 @@ class StockTab(QWidget):
             self.window_.open_outputs([path], force=True, remember=False)
 
     def _result(self, files: dict) -> None:
+        """What the last run made ({'cwn': output, 'report': its report, 'folder': where a batch saved}), for the
+        Open button's menu."""
         self.result = files
-        self.open_cwn.setEnabled(bool(files.get("cwn")))
-        self.open_dir.setEnabled(bool(files.get("cwn")))
-        self.open_rep.setEnabled(bool(files.get("report")))
+        old = self.open_button.menu()
+        self.open_button.setMenu(self.open_menu())
+        if old is not None:
+            old.deleteLater()
+        made = files.get("cwn") or files.get("folder") or ""
+        self.open_button.setProperty("tpt_tip", f"Open what the last run made ({os.path.basename(made)}), or its "
+                                                "folder." if made else "")
+        set_enabled(self.open_button, bool(made), NOTHING_TO_OPEN)
 
-    def _box(self, text: str, warn: bool = False) -> None:
-        """A run's closing message, said in the result bar above the action bar (a Windows notification says it
-        when the window is not in front)."""
-        head, _sep, rest = text.partition("\n\n")
-        self.action_bar.result.say(head, stock_state.short_result(rest.strip()), warn)
+    def _say(self, text: str, warn: bool = False, opens: Sequence[str] = ()) -> None:
+        """A run's closing message, said in the result bar above the action bar under '<task> finished' (a Windows
+        notification says it when the window is not in front), with Open and Open folder for what it made."""
+        self.action_bar.result.say(finish_title(self._run_task),
+                                   stock_state.short_result(text.strip(), stock_state.RESULT_PARAGRAPHS + 1), warn,
+                                   actions=open_actions([p for p in opens if p], self.window_))
+
+    def _warning_lines(self, warnings: Sequence[str]) -> None:
+        for w in warnings:
+            self.log_line("WARNING: " + w)
 
     # the jobs' answers (stock_jobs), one handler for each kind of message
     def _compare_done(self, r: dict) -> None:
@@ -1296,43 +1424,37 @@ class StockTab(QWidget):
         from rstools.naming import plural
         self._finish()
         self._result({"cwn": r["cwn"], "report": r.get("report")})
-        self.window_.notify_done(f"{self._run_task} finished", f"{plural(r['changes'], 'change')} found.")
+        self.window_.notify_done(finish_title(self._run_task), f"{plural(r['changes'], 'change')} found.")
         self.window_.open_outputs([r["cwn"]])
         warn = excel_warning([r["cwn"], r.get("report")])
         if warn:
-            self.log_line("WARNING: " + warn)
-        self._box(stock_jobs.comparison_message(r, warn), warn=bool(warn))
+            self._warning_lines([warn])
+        self._say(stock_jobs.comparison_message(r, warn), bool(warn), [r["cwn"]])
 
     def _book_done(self, path: str, warnings, summary: str) -> None:
         self._finish()
         self._result({"cwn": path})
-        for w in warnings:
-            self.log_line("WARNING: " + w)
+        self._warning_lines(warnings)
         self.log_line(summary)
-        self.window_.notify_done(f"{self._run_task} finished", summary)
+        self.window_.notify_done(finish_title(self._run_task), summary)
         self.window_.open_outputs([path])
-        self._box(f"{summary}\n\nSaved: {path}" + "".join(f"\n\n{w}" for w in warnings[:4]), warn=bool(warnings))
+        self._say(f"{summary}\n\nSaved: {path}" + "".join(f"\n\n{w}" for w in warnings[:4]), bool(warnings), [path])
 
     def _berth_done(self, res) -> None:
         from rstools.fsutil import excel_warning
-        if not res.chart:                         # (nothing to save: e.g. a CWN with no date splits)
-            self._finish()
-            for w in res.warnings:
-                self.log_line("WARNING: " + w)
-            self.log_line(res.summary)
-            self._box(PARAS.join([res.summary, *res.warnings[:3]]), warn=bool(res.warnings))
-            return
         self._finish()
-        self._result({"cwn": res.chart, "report": res.report})
-        for w in res.warnings:
-            self.log_line("WARNING: " + w)
+        self._warning_lines(res.warnings)
         self.log_line(res.summary)
-        self.window_.notify_done(f"{self._run_task} finished", res.summary)
+        if not res.chart:                         # (nothing to save: e.g. a CWN with no date splits)
+            self._say(PARAS.join([res.summary, *res.warnings[:3]]), bool(res.warnings))
+            return
+        self._result({"cwn": res.chart, "report": res.report})
+        self.window_.notify_done(finish_title(self._run_task), res.summary)
         self.window_.open_outputs([res.chart])
         warn = excel_warning([res.chart, res.report])
         notes = list(res.warnings) + ([warn] if warn else [])
-        self._box(stock_jobs.chart_message(res.summary, res.chart, res.report, notes,
-                                           self.mode() not in ("work_berth", "add_others")), warn=bool(notes))
+        self._say(stock_jobs.chart_message(res.summary, res.chart, res.report, notes,
+                                           self.mode() not in ("work_berth", "add_others")), bool(notes), [res.chart])
 
     def _books_done(self, results) -> None:
         from rstools.naming import plural
@@ -1344,13 +1466,17 @@ class StockTab(QWidget):
         for station, _p, warns, summary, err in results:
             self.log_line(f"{station}: {summary or 'not made (' + err + ')'}")
             for w in warns:
-                self.log_line(f"  Warning: {w}")
+                self.log_line(f"  Warning: {w}", "warn")
         text = (f"{plural(len(made), 'station working book')} made." if made
                 else "No station working book was made.")
-        self.window_.notify_done(f"{self._run_task} {'finished' if made else 'failed'}", text, bool(made))
+        title = finish_title(self._run_task) if made else f"{self._run_task} failed"
+        self.window_.notify_done(title, text, bool(made))
         self.window_.open_outputs([r[1] for r in made])
-        self._box(text + (f"\n\nSaved in: {os.path.dirname(made[0][1])}" if made else "")
-                  + "".join(f"\n\n{st}: {err}" for st, _p, _w, _s, err in failed[:6]), warn=bool(failed))
+        why = "".join(f"\n\n{st}: {err}" for st, _p, _w, _s, err in failed[:6])
+        if not made:
+            self.action_bar.result.fail(title, text + why)
+            return
+        self._say(text + f"\n\nSaved in: {os.path.dirname(made[0][1])}" + why, bool(failed), [r[1] for r in made])
 
     def _reorder_done(self, res: dict) -> None:
         from rstools.fsutil import excel_warning
@@ -1359,7 +1485,7 @@ class StockTab(QWidget):
         text = stock_jobs.reorder_text(n, tabs, res.get("merged", 0), bool(res.get("merge")))
         if res.get("merge"):
             text += stock_jobs.apart_text(res.get("apart_timings", []), res.get("apart_diagrams", []))
-        self.window_.notify_done(f"{self._run_task} finished", text)
+        self.window_.notify_done(finish_title(self._run_task), text)
         notes = list(res["warnings"])
         if path:
             self._result({"cwn": path})
@@ -1368,7 +1494,7 @@ class StockTab(QWidget):
             warn = excel_warning([path])
             notes += [warn] if warn else []
             text += f"\n\nSaved: {path}"
-        self._box(text + "".join(f"\n\n{w}" for w in notes[:5]), warn=bool(notes))
+        self._say(text + "".join(f"\n\n{w}" for w in notes[:5]), bool(notes), [path] if path else [])
 
     def _batch_paired(self, o: Options, found, error: str) -> None:
         from cwn_compare.batch import workers_for
@@ -1376,13 +1502,13 @@ class StockTab(QWidget):
         self.window_.setCursor(Qt.CursorShape.ArrowCursor)
         try:
             if found is None:
-                QMessageBox.warning(self, APP_TITLE, error)
+                self._problem(error, "original")
                 return
             if self.running:
                 return
             pairs, left, right = found
             if not pairs:
-                QMessageBox.warning(self, APP_TITLE, stock_state.NO_PAIRS)
+                self._problem(stock_state.NO_PAIRS, "original")
                 return
             if QMessageBox.question(self, APP_TITLE,
                                     stock_state.batch_question(pairs, left, right, workers_for(pairs))) \
@@ -1391,7 +1517,7 @@ class StockTab(QWidget):
         finally:
             self._pairing = False
             if not self.running:
-                self.run_bar.run.setEnabled(True)
+                set_enabled(self.run_bar.run, True)
         self._begin(o, "", lambda: stock_jobs.batch(pairs, o, self.q))
         self.log_line(f"Comparing {plural(len(pairs), 'pair')}, {workers_for(pairs)} at a time")
 
@@ -1419,17 +1545,16 @@ class StockTab(QWidget):
         self._finish()
         results = [r for r in all_results if r]
         failed = len(all_results) - len(results)
+        folder = os.path.dirname(results[0]["cwn"]) if results else ""
         if results:
-            self._result({"cwn": results[0]["cwn"]})
-            self.open_cwn.setEnabled(False)
+            self._result({"folder": folder})
         warn = excel_warning([r["cwn"] for r in results])
         summary = stock_jobs.batch_summary(results, failed, warn)
         self.log_line(summary)
-        self.window_.notify_done(f"{self._run_task} finished", summary, not failed)
+        self.window_.notify_done(finish_title(self._run_task), summary, not failed)
         if results:
-            cwns = [r["cwn"] for r in results]
-            self.window_.open_outputs([os.path.dirname(cwns[0])], saved=cwns)
-        self._box(summary, warn=bool(failed or warn))
+            self.window_.open_outputs([folder], saved=[r["cwn"] for r in results])
+        self._say(summary, bool(failed or warn), [folder] if folder else [])
 
     def _stopped(self, saved: Sequence[str] = ()) -> None:
         self._finish("stopped")
@@ -1443,8 +1568,9 @@ class StockTab(QWidget):
     def _failed(self, text: str) -> None:
         self._finish("failed")
         self.log_line("ERROR: " + text)
-        self.window_.notify_done(f"{self._run_task} failed", (text.splitlines() or ["Failed"])[0], False)
-        self._box(text, warn=True)
+        title = f"{self._run_task} failed"
+        self.window_.notify_done(title, (text.splitlines() or ["Failed"])[0], False)
+        self.action_bar.result.fail(title, stock_state.short_result(text.strip(), stock_state.RESULT_PARAGRAPHS + 1))
 
     def close_page(self) -> None:
         if self.running:

@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cwn_compare import stock_state  # noqa: E402
 from rstools import datesplit as DS  # noqa: E402
 from rstools.berthing.nextday import RoadEnd  # noqa: E402
-from test_qt_stock import boxes, tab  # noqa: E402,F401,F811
+from test_qt_stock import boxes, result_text, tab  # noqa: E402,F401,F811
 from tpt_qt.stock.nextday_dialogs import DateSplitsDialog, RoadEndsDialog  # noqa: E402
 
 
@@ -43,8 +43,10 @@ def test_the_choices_go_into_the_settings(tab):  # noqa: F811
 def test_road_ends_and_date_splits_buttons_ask_for_the_xml_first(tab):  # noqa: F811
     tab.set_mode("berth_next")
     tab.road_ends.click()
+    assert result_text(tab).startswith("Choose the Attune XML first")
+    tab.action_bar.result.hide()
     tab.name_splits.click()
-    assert sum("Choose the Attune XML first" in s for s in tab.said) == 2
+    assert result_text(tab).startswith("Choose the Attune XML first") and not tab.said
 
 
 def test_the_road_ends_window(qtbot):

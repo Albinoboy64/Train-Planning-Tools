@@ -32,8 +32,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' keyboard, Tab to the table, move with the arrow keys and press Space to tick. Ignore differences'
              ' only in spacing or punctuation (on by default) and Highlight only (no previous values) are in the'
              ' same card, with Back to built-in.'),
-            ('Run - Press Compare (or Compare folders / Add round), then use Open output, Open report or Open'
-             ' folder.'),
+            ('Run - Press Compare (or Compare folders / Add round), then use Open (Open output, Open report or Open'
+             ' folder).'),
             'Supported input formats are .xlsx, .xlsm, .xls, .xlsb, .xltx and .xltm. The output is always .xlsx.',
         ]),
         ('How trains are compared', [

@@ -214,8 +214,8 @@ def previous_rounds(path: str, token: int, q) -> None:
     try:
         meta = read_meta_file(path)
         if not meta:
-            msg = ("This file was not made by Stock Tools in this app - choose a previous "
-                   "comparison output.")
+            msg = ("This file was not made by Stock Tools in this app. Choose a comparison CWN it made "
+                   "earlier.")
             cols = []
         else:
             rs = meta.get("rounds", [])
@@ -297,7 +297,8 @@ def book_xml(path: str, token: int, q) -> None:
 
 # ------------------------------------------------------------------ the wording of results
 def comparison_message(r: dict, warn: str) -> str:
-    return (f"Comparison complete.\n\n{plural(r['changes'], 'change')} found"
+    """A comparison's closing message (its result is titled '<task> finished'): what it found, then its files."""
+    return (f"{plural(r['changes'], 'change')} found"
             + (f", {plural(r['carried'], 'earlier change', 'earlier changes')} carried forward"
                if r.get('carried') else "")
             + f".\n\nCWN: {r['cwn']}" + (f"\nReport: {r['report']}" if r.get("report") else "")
@@ -343,5 +344,5 @@ def reorder_text(n: int, tabs: int, merged: int, merge: bool = False) -> str:
 def batch_summary(made: list, failed: int, warn: str) -> str:
     return (f"{plural(len(made), 'comparison')} made, "
             f"{plural(sum(r['changes'] for r in made), 'change')} in all."
-            + (f" {failed} could not be compared - see the log." if failed else "")
+            + (f" {failed} could not be compared (Details says why)." if failed else "")
             + (f"\n\n{warn}" if warn else ""))

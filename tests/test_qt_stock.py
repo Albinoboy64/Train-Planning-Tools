@@ -47,6 +47,12 @@ def tab(qtbot, boxes, monkeypatch):
     return t
 
 
+def result_text(tab) -> str:
+    """What the result bar says (a check that fails is said there, not in a message box)."""
+    bar = tab.action_bar.result
+    return bar.accessibleDescription() if bar.isVisibleTo(tab) else ""
+
+
 def test_every_task_shows_its_own_cards_and_run_button(tab):
     for mode, _label in STOCK_TASKS:
         tab.set_mode(mode)
@@ -74,13 +80,14 @@ def test_the_layout_box_goes_for_a_tlgn_chart(tab):
 def test_the_checks_before_a_run_say_what_is_missing(tab, tmp_path):
     tab.set_mode("compare")
     tab.run()
-    assert tab.said[-1] == "Choose the original and the updated CWN." and not tab.running
+    assert result_text(tab) == "Choose the original and the updated CWN." and not tab.running
+    assert tab.orig.edit.hasFocus() and not tab.said
     tab.set_mode("reorder")
     tab.run()
-    assert tab.said[-1] == "Choose the CWN first."
+    assert result_text(tab) == "Choose the CWN first."
     tab.set_mode("berth_round")
     tab.run()
-    assert tab.said[-1] == "Choose the berthing chart."
+    assert result_text(tab) == "Choose the berthing chart."
 
 
 def test_the_name_hint_follows_the_boxes(tab):
@@ -434,7 +441,7 @@ def test_a_batch_shows_only_what_it_uses_and_a_station_book_says_what_is_wrong_w
     tab.out_name.setText("typed")
     tab.set_mode("batch")
     assert not tab.out_name.isEnabled() and tab.out_name.text() == ""
-    assert tab.swap.isHidden() and tab.days_row.isHidden()
+    assert tab.swap_row.isHidden() and tab.days_row.isHidden()
     assert "pairs already compared are kept" in tab.run_bar.stop.toolTip()
     tab.orig.set_text(str(a))
     tab.upd.set_text(str(a))
