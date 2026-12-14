@@ -143,23 +143,22 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' accident.'),
         ]),
         ('Splitting a CWN by date', [
-            ('A timetable often has date splits: diagrams that run only between some dates, as Attune exports'
-             ' them with their start and end dates. A CWN shows only one of the parts. Choose Split a CWN by'
-             ' date, choose the CWN and the Attune XML it was made from (with the STP XML if there is one), and'
-             ' press Split CWN by date.'),
-            ("Each train's units are matched to the XML's diagrams by headcode and diagram number. The part most"
-             " of the CWN's rows run in is the CWN's own. For every other part, each location tab where something"
-             ' changes gets a copy beside it: a unit whose diagram does not run then shows the diagram that works'
-             ' the same place in the same train in that part (highlighted in the Highlight colour), and a train'
-             " no diagram works then is left off. The CWN's own tab and each copy are named with their dates (BAL"
-             ' 16.05-15.09, BAL 16.09-06.10), or with the name you give the part under Name the date splits...,'
-             ' and the title on each says when it runs. Tabs that are the same in every part are left as they'
-             ' are. A row the XML has nothing for (a day it does not cover, or a train it does not have) is the'
-             ' same on every tab, and the run says how many; use an XML covering every day of the CWN. Links'
-             ' between tabs follow a renamed tab. A short week is left out unless Show short weeks is ticked,'
-             ' and two timetable periods that overlap are flagged, as for berthing charts. Save each date split'
-             ' as its own file saves a copy of the CWN for each part instead, each changed tab as that part runs'
-             ' it. Command line: cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour NAME] [--out FOLDER]'
+            ('A timetable often has date splits: diagrams that run only between some dates, as Attune exports them'
+             ' with their start and end dates. A CWN shows only one of the parts. Choose Split a CWN by date, choose'
+             ' the CWN and the Attune XML it was made from (with the STP XML if there is one), and press Split CWN by'
+             ' date.Each train\'s units are matched to the XML\'s diagrams by headcode and diagram number. The part'
+             ' most of the CWN\'s rows run in is the CWN\'s own. For every other part, each location tab where'
+             ' something changes gets a copy beside it: a unit whose diagram does not run then shows the diagram that'
+             ' works the same place in the same train in that part (highlighted in the Highlight colour), and a train'
+             ' no diagram works then is left off. The CWN\'s own tab and each copy are named with their dates (BAL'
+             ' 16.05-15.09, BAL 16.09-06.10), or with the name you give the part under Name the date splits..., and'
+             ' the title on each says when it runs. Tabs that are the same in every part are left as they are. A row'
+             ' the XML has nothing for (a day it does not cover, or a train it does not have) is the same on every'
+             ' tab, and the run says how many; use an XML covering every day of the CWN. Links between tabs follow a'
+             ' renamed tab. Short weeks and small splits are left out unless Show short weeks and small splits is'
+             ' ticked, and two timetable periods that overlap are flagged, as for berthing charts. Save each date'
+             ' split as its own file saves a copy of the CWN for each part instead, each changed tab as that part'
+             ' runs it. Command line: cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour NAME] [--out FOLDER]'
              ' [--name NAME] [--short-weeks] [--each-split].'),
         ]),
         ('Putting day variants in order', [
@@ -424,19 +423,24 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' full list); type a name for any (Autumn A) or leave it blank to use its dates. Names are kept in'
              ' date_splits.json in the settings folder. Without the option, a timetable with date splits is'
              ' shown as one chart and the run says so.'),
-            ('• Short weeks and overlapping periods: a part of a week or less is a short week. At the start or'
-             ' end of the export it is a crossover week, where the export takes in the change from one timetable'
-             ' to the next; in the middle it is a short change, such as a Christmas week. Both are left out, and'
-             ' the chart or list shows only the longer parts (the main part being the one most of the diagrams'
-             ' run in); the run says which weeks were left out, and Name the date splits... marks them. Tick'
-             ' Show short weeks to keep them as parts of their own (command line: --short-weeks). Where one'
-             ' change of diagrams is still running when another change of other diagrams starts (two leaf-fall'
-             ' timetables starting on different dates on different routes, say), the run flags it with the dates'
-             ' and service groups of each; so it does for a temporary change that goes back as it was. On a'
-             ' berthing chart only the diagrams it shows make date splits: the operator\'s own, and another'
+            ('• Short weeks, small splits and overlapping periods: a part of a week or less is a short week. At the'
+             ' start or end of the export it is a crossover week, where the export takes in the change from one'
+             ' timetable to the next; in the middle it is a short change, such as a Christmas week. Both are left'
+             ' out, and the chart or list shows only the longer parts (the main part being the one most of the'
+             ' diagrams run in). A small split, two weeks or less in which 1 diagram in 20 or fewer changes from the'
+             ' part before it (a few diagrams retimed for two weeks, say), is taken into the part beside it, which'
+             ' shows its own diagrams over those dates. The run says which parts were left out or taken in, and Name'
+             ' the date splits... lists only the parts the run shows. Tick Show short weeks and small splits to keep'
+             ' them as parts of their own (command line: --short-weeks). Parts are compared on the weekdays both'
+             ' have, so a week of six days does not count the seventh\'s diagrams as changed. Only LTP diagrams make'
+             ' date splits: an STP export attached replaces the LTP versions on its own dates, as always, without'
+             ' parts of its own. Where one change of diagrams is still running when another change of other diagrams'
+             ' starts (two leaf-fall timetables starting on different dates on different routes, say), the run flags'
+             ' it with the dates and service groups of each; so it does for a temporary change that goes back as it'
+             ' was. On a berthing chart only the diagrams it shows make date splits: the operator\'s own, and another'
              ' operator\'s that berth at a place on the chart.'),
-            ('• Save each date split as its own file (option): a chart or next-day list for each part, short weeks'
-             ' included, each named with the part\'s name or dates ([name] – 16.09-11.12.xlsx) and showing the'
+            ('• Save each date split as its own file (option): a chart or next-day list for each part the run'
+             ' shows, each named with the part\'s name or dates ([name] – 16.09-11.12.xlsx) and showing the'
              ' diagrams that run then. Command line: --each-split.'),
             ('• Without Split tabs by date, a timetable with date splits is shown as its main part: the main'
              ' part\'s version of each diagram, and another part\'s only for a diagram the main part does not'

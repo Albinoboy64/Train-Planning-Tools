@@ -131,6 +131,9 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.37.3** - Platforms lined up with the tracks on the network view
+* **Network view**: platforms now sit beside the tracks they serve. OpenStreetMap draws them against its own tracks, which can lie a few metres from Network Rail's, so tracks ran through 1,609 platforms (148 km of track in all). Each platform is now moved to 1.6 m from the track beside it and follows its curve; about 2 km is left, mostly where points cross a platform's end.
+
 **4.37.2** - Fewer stray lines on the network view, and a polish of the window
 * **Network view**: tracks OpenStreetMap draws a little away from Network Rail's own, mostly in tunnels, are no longer drawn as extra lines (71 of them, 12 km, such as the Northern City Line by Old Street, Totley and the Heathrow tunnels). Platforms, tunnels and bridges away from every track drawn (the Metro's, the DLR's, Metrolink's, heritage lines') no longer float on their own.
 * **Track map**: the Play icon stays visible while Play is greyed out.

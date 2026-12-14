@@ -484,7 +484,7 @@ class BerthCard:
     name_splits: bool = False    # Name the date splits...
     marks: bool = False          # Highlight units missing an activity, Highlight what each date split changes
     rules: bool = False          # Berthing rules... (and, on a chart, Highlight units that break a berthing rule)
-    parts: bool = False          # Show short weeks, Save each date split as its own file
+    parts: bool = False          # Show short weeks and small splits, Save each date split as its own file
 
 
 def berth_card(mode: str, operator: str) -> BerthCard:

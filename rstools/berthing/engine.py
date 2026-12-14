@@ -164,15 +164,46 @@ def _mark_next(berthing, worked, names: dict) -> None:
         berthing.notes.extend(["Next-day workings:"] + detail)
 
 
+def _long_term(d) -> bool:
+    """Whether a diagram is an LTP version (or has no plan given): only those make date splits. An STP or draft
+    version replaces the LTP one on its own dates (rstools.statspack.model.on_day), which is no date split."""
+    from rstools.statspack.model import plan_rank
+    return plan_rank(d.plan) <= plan_rank("LTP")
+
+
+def _items(xmls) -> list:
+    """The XML(s)' LTP diagrams (_long_term) as datesplit.Dated, each by what it is (_diagram_what)."""
+    from rstools import datesplit as DS
+    return [DS.Dated(DS.parse(d.start), DS.parse(d.end), frozenset(d.days), _diagram_what(d))
+            for x in xmls for d in x.diagrams if _long_term(d)]
+
+
 def date_spans(xmls) -> list:
-    """The parts of the XML(s)' timetable where the diagrams differ (rstools.datesplit): one Span when none do."""
+    """Every part of the XML(s)' timetable where the LTP diagrams differ (rstools.datesplit): one Span when none
+    do. STP versions (an STP export attached) make none (_long_term). A run shows shown_parts."""
     from rstools import datesplit as DS
     first, last = (DS.parse(t) for t in _span(xmls))
     if first is None or last is None:
         return []
-    items = [DS.Dated(DS.parse(d.start), DS.parse(d.end), frozenset(d.days), _diagram_what(d))
-             for x in xmls for d in x.diagrams]
-    return DS.spans(items, first, last)
+    return DS.spans(_items(xmls), first, last)
+
+
+def shown_parts(xmls, show: bool = False) -> Tuple[list, list]:
+    """The parts a run shows, and those it leaves out: short weeks (datesplit.short_weeks) are left out, and small
+    splits (datesplit.without_small) taken into the part beside them, which shows its own diagrams over their
+    dates; neither when `show` (Show short weeks and small splits)."""
+    from rstools import datesplit as DS
+    shown, short, small = DS.settle(date_spans(xmls), _items(xmls), show)
+    return shown, sorted(short + small, key=lambda s: s.start)
+
+
+def left_out_rows(hidden) -> List[List[str]]:
+    """A run's About rows for the parts it left out (shown_parts): short weeks, and small splits taken in."""
+    from rstools import datesplit as DS
+    short = [s for s in hidden if (s.end - s.start).days + 1 <= DS.SHORT_DAYS]
+    small = [s for s in hidden if s not in short]
+    return ([["Short weeks left out", ", ".join(s.dates() for s in short)]] if short else []) + (
+        [["Small splits taken in", ", ".join(s.dates() for s in small)]] if small else [])
 
 
 def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", next_day: str = "berths",
@@ -196,7 +227,7 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
         log(f"Reading {os.path.basename(p)}")
         xmls.append(read_xml(p, i))
     progress(0.3, "Working out the next-day workings...")
-    shown, hidden = DS.without_short_weeks(date_spans(xmls), short_weeks)
+    shown, hidden = shown_parts(xmls, short_weeks)
     whole = _whole_keep(shown, hidden)
     only = _one_part(xmls, part, split_names)
     if only is not None:
@@ -221,8 +252,7 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
               "Attune's notes, checked against the berths"]]
     if spans:
         about.append(["Date splits", ", ".join(s.label() for s in spans)])
-    if hidden:
-        about.append(["Short weeks left out", ", ".join(s.dates() for s in hidden)])
+    about += left_out_rows(hidden)
     if only is not None:
         about.append(["Date split", only[0].label() + (f" ({only[0].dates()})" if only[0].name else "")])
     if checker is not None:
@@ -270,15 +300,17 @@ def next_day_summary(total: int, differ: int, check: int) -> str:
     return f"{plural(total, 'next-day working')} listed" + (f": {details}." if details else ".")
 
 
-def describe_date_splits(xml_paths: Sequence[str], operator: str = "") -> Tuple[list, dict]:
+def describe_date_splits(xml_paths: Sequence[str], operator: str = "",
+                         short_weeks: bool = False) -> Tuple[list, dict]:
     """The date splits of an XML (or LTP and STP XMLs) and what each changes (split_details), for Name the date
-    splits... `operator`: for its berthing chart, only the diagrams the chart shows count (on_chart)."""
+    splits... `operator`: for its berthing chart, only the diagrams the chart shows count (on_chart). Short weeks
+    (datesplit.short_weeks) are left out unless `short_weeks`, as the runs leave them out."""
     _check_paths(list(xml_paths), "Attune XML")
     xmls = [read_xml(p, i) for i, p in enumerate(xml_paths)]
     if operator:
         from . import sets
         xmls = on_chart(xmls, operator.upper(), sets.base_layout(operator.upper()), _table())
-    spans = date_spans(xmls)
+    spans = shown_parts(xmls, short_weeks)[0]
     return spans, split_details(xmls, spans)
 
 
@@ -316,7 +348,7 @@ class SplitInfo:
             plain = SplitInfo(self.diagrams, self.missing, self.operators, self.groups)
             return (("A week or less where the export takes in the change to another timetable" if
                      self.short == "crossover" else "A week or less in the middle of the timetable") +
-                    ": left out unless Show short weeks is ticked. " + plain.detail())
+                    ": left out unless Show short weeks and small splits is ticked. " + plain.detail())
         if self.main or not self.diagrams:
             return ("The part most of the timetable runs in: the chart as it is." if self.main else
                     "Its diagrams are the same as the main part's.")
@@ -339,12 +371,13 @@ def split_details(xmls, spans) -> dict:
     if len(spans) < 2:
         return {}
     main = DS.main(spans)
-    base = versions(main, xmls)
+    every = versions(main, xmls)
     out = {main.dates(): SplitInfo(main=True)}
     for span in spans:
         if span == main:
             continue
-        here = versions(span, xmls)
+        days = span.shown().weekdays() & main.shown().weekdays()      # (a part of six days lacks the seventh's)
+        base, here = _on_days(every, days), _on_days(versions(span, xmls), days)
         keys = sorted(_changed(base, here))
         ops = {key_operator(k) for k in keys}
         order = ("SNGX", "TLGN")
@@ -357,14 +390,20 @@ def split_details(xmls, spans) -> dict:
 
 
 def versions(span, xmls) -> dict:
-    """Each diagram's versions that run in a part of a date split: its key -> its diagrams."""
+    """Each diagram's LTP versions (_long_term) that run in a part of a date split: its key -> its diagrams."""
     runs = _runs_in(span)
     out: dict = {}
     for x in xmls:
         for d in x.diagrams:
-            if runs(d):
+            if _long_term(d) and runs(d):
                 out.setdefault(d.key, []).append(d)
     return out
+
+
+def _on_days(vs: dict, days) -> dict:
+    """versions() less the diagrams that run on none of `days` (weekdays, 0 = Monday)."""
+    out = {k: [d for d in ds if set(d.days) & days] for k, ds in vs.items()}
+    return {k: ds for k, ds in out.items() if ds}
 
 
 def _changed(base: dict, here: dict) -> set:
@@ -413,7 +452,8 @@ def temporary_changes(xmls, spans) -> List[str]:
 def period_overlaps(xmls, spans) -> List[str]:
     """Where two timetable periods overlap (two leaf-fall timetables starting on different dates on different
     sides of the network, say): one change of diagrams, then, while it still runs, another change of other
-    diagrams. Looked for between each three parts in a row; a line for each, to flag in the run's notes."""
+    diagrams. Looked for between each three parts in a row; a line for each, to flag in the run's notes. A change
+    that mostly goes back to an earlier part's diagrams (the end of a summer timetable) starts no period."""
     out: List[str] = []
     if len(spans) < 3:
         return out
@@ -422,7 +462,9 @@ def period_overlaps(xmls, spans) -> List[str]:
         first, then = _changed(vs[i], vs[i + 1]), _changed(vs[i + 1], vs[i + 2])
         new = then - first
         still = first - then                              # the first change runs on past the second
-        if not new or not still:
+        back = sum(1 for k in first if any(not _changed({k: vs[j].get(k, [])}, {k: vs[i + 1].get(k, [])})
+                                           for j in range(i)))
+        if not new or not still or back * 2 > len(first):
             continue
         a, b = spans[i + 1], spans[i + 2]
 
@@ -452,6 +494,7 @@ def week_of(span):
     Friday night to the next Saturday morning) lies wholly inside it, so the opening Friday night and the closing
     Saturday morning are both that part's. None when the part is too short for one."""
     from rstools import datesplit as DS
+    span = span.shown()
     fri = span.start + datetime.timedelta(days=(4 - span.start.weekday()) % 7)
     sat = fri + datetime.timedelta(days=8)
     return DS.Span(fri, sat) if sat <= span.end else None
@@ -489,12 +532,14 @@ def on_chart(xmls, operator: str, layout, table) -> list:
 def _whole_keep(shown, hidden) -> Optional[list]:
     """The diagrams of the whole timetable as one, less its short weeks (datesplit.short_weeks): the main part's
     (the longest, the one most of the diagrams run in) first, then the other parts shown fill in the diagrams the
-    main part has none of (None, every diagram, without a date split)."""
+    main part has none of (None, every diagram, without a date split). STP and draft versions are taken with the
+    main part's whatever their dates, so they replace the LTP version as they always do (on_day)."""
     from rstools import datesplit as DS
     if not shown or (len(shown) < 2 and not hidden):
         return None
     first = DS.main(shown)
-    return [_runs_in(first)] + [_runs_in(s) for s in shown if s != first]
+    main = _runs_in(first)
+    return [lambda d: not _long_term(d) or main(d)] + [_runs_in(s) for s in shown if s != first]
 
 
 def _one_part(xmls, part: str, names=None):
@@ -504,7 +549,7 @@ def _one_part(xmls, part: str, names=None):
         return None
     from rstools import datesplit as DS
     every = DS.name_all(date_spans(xmls), names or {})
-    span = next((s for s in every if s.dates() == part), None)
+    span = next((s for s in DS.name_all(shown_parts(xmls)[0], names or {}) + every if s.dates() == part), None)
     if span is None:
         raise BerthingError(f"The XML has no date split {part}: its parts are "
                             + ", ".join(s.dates() for s in every) + ".")
@@ -525,18 +570,19 @@ def _part_note(span) -> str:
             "and for a diagram with none then, the nearest part's.")
 
 
-def part_dates(xml_paths: Sequence[str], operator: str = "") -> List[str]:
-    """The dates (Span.dates()) of every part of the XML(s)' date splits, short weeks included, for saving each
-    as its own file (each_part); for a berthing chart (`operator`) only its own diagrams count (on_chart)."""
-    return [s.dates() for s in describe_date_splits(xml_paths, operator)[0]]
+def part_dates(xml_paths: Sequence[str], operator: str = "", short_weeks: bool = False) -> List[str]:
+    """The dates (Span.dates()) of the parts of the XML(s)' date splits, for saving each as its own file
+    (each_part): short weeks only with `short_weeks`; for a berthing chart (`operator`) only its own diagrams count
+    (on_chart)."""
+    return [s.dates() for s in describe_date_splits(xml_paths, operator, short_weeks)[0]]
 
 
 def each_part(xml_paths: Sequence[str], run: Callable[[str], Result], operator: str = "",
-              log: Log = lambda m: None) -> Result:
+              log: Log = lambda m: None, short_weeks: bool = False) -> Result:
     """`run` once for each part of the date splits (its dates), each saved as its own file: one Result for them
     all (the first file's path; the others are in the same folder and named in the summary). Without a date
     split, `run` once for the whole timetable."""
-    parts = part_dates(xml_paths, operator)
+    parts = part_dates(xml_paths, operator, short_weeks)
     if len(parts) < 2:
         res = run("")
         return Result(res.chart, res.report, res.summary, res.warnings + [
@@ -558,7 +604,7 @@ def timetable_keep(xmls, short_weeks: bool = False) -> Tuple[Optional[list], Lis
     main part's diagrams first and leaves out short weeks (_whole_keep), and the notes for its run (the short weeks
     left out, timetable periods that overlap, and which part was used)."""
     from rstools import datesplit as DS
-    shown, hidden = DS.without_short_weeks(date_spans(xmls), short_weeks)
+    shown, hidden = shown_parts(xmls, short_weeks)
     notes: List[str] = []
     if len(shown) > 1:
         main = DS.main(shown)
@@ -570,9 +616,11 @@ def timetable_keep(xmls, short_weeks: bool = False) -> Tuple[Optional[list], Lis
 
 
 def short_weeks_note(hidden, shown=()) -> str:
-    """The run's note on the short weeks left out (datesplit.short_weeks): crossover weeks at the start or end of
-    the export, short weeks in the middle (`shown`: the other parts, to tell which)."""
+    """The run's note on the parts left out (shown_parts): crossover weeks at the start or end of the export,
+    short weeks in the middle (`shown`: the other parts, to tell which) and small splits taken in."""
     from rstools import datesplit as DS
+    small = [s for s in hidden if (s.end - s.start).days + 1 > DS.SHORT_DAYS]
+    hidden = [s for s in hidden if s not in small]
     every = sorted([*shown, *hidden], key=lambda s: s.start)
     said = []
     for kind, why in (("crossover", "where the export takes in the change to another timetable"),
@@ -581,8 +629,15 @@ def short_weeks_note(hidden, shown=()) -> str:
         if some:
             said.append(f"{plural(len(some), kind + ' week')} ({', '.join(s.dates() for s in some)}) "
                         f"{naming.agree(len(some), 'was', 'were')} left out: a week or less {why}.")
-    return " ".join(said) + (" Only the diagrams of the longer parts are shown. Tick Show short weeks to show "
-                             f"{naming.agree(len(hidden), 'it', 'them')}, or save each date split as its own file.")
+    if small:
+        said.append(f"{plural(len(small), 'small split')} ({', '.join(s.dates() for s in small)}), two weeks or "
+                    "less in which 1 diagram in 20 or fewer changes, "
+                    f"{naming.agree(len(small), 'was', 'were')} taken into the part beside "
+                    f"{naming.agree(len(small), 'it', 'them')}, whose diagrams are shown over those dates.")
+    n = len(hidden) + len(small)
+    return " ".join(said) + ((" Only the diagrams of the longer parts are shown." if hidden else "")
+                             + " Tick Show short weeks and small splits to show "
+                             f"{naming.agree(n, 'it', 'them')}, or save each date split as its own file.")
 
 
 def _keep_for(span, spans=()) -> list:
@@ -896,7 +951,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
         log(f"Reading {os.path.basename(p)}")
         xmls.append(read_xml(p, i))
     seen = on_chart(xmls, operator, layout, _table())      # (only the chart's diagrams make date splits)
-    spans, hidden = DS.without_short_weeks(date_spans(seen), short_weeks)
+    spans, hidden = shown_parts(seen, short_weeks)
     whole = _whole_keep(spans, hidden)
     main_span = DS.main(spans) if len(spans) > 1 else None
     only = _one_part(seen, part, split_names)

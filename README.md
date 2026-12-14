@@ -365,6 +365,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.13** - Date splits: small splits taken in, short weeks hidden everywhere, and STP versions make no splits
+* **Small splits**: a part of two weeks or less in which 1 diagram in 20 or fewer changes (a few diagrams retimed for a fortnight, say) is now taken into the part beside it, which shows its own diagrams over those dates; a blip between two parts that run the same leaves one part. The new May 27 export now shows 4 parts for SNGX, not 8. Tick *Show short weeks and small splits* (was *Show short weeks*) to see every part.
+* **Main part**: the main part is now the timetable that runs on the most days, counting every part nearly the same as it, so a timetable broken by a summer is still the main one.
+* **Weekdays**: parts are compared only on the weekdays both have, so a week of six days no longer counts the seventh day's diagrams as changed (246 diagrams on the new May 27 export, really 23).
+* **Overlaps**: a change that goes back to an earlier part's diagrams (the end of a summer timetable) is no longer flagged as a second timetable period.
+* *Name the date splits...* and *Save each date split as its own file* now list only the parts a run shows.
+* Only LTP diagrams make date splits. An STP export attached (a week's STP, say) used to give each day it changed a part of its own; its versions now replace the LTP ones on their own dates as before, without extra parts. The diagrams chosen for each day are unchanged.
+
 **4.37.12** - Date splits: short weeks left out, overlaps flagged, a file for each part, a check report and mileage by date split
 * **Short weeks**: a part of a week or less is now left out, and the chart, next-day list or CWN split shows only the longer parts, the main one being where most of the diagrams run. At the start or end of the export it is a crossover week (the change to the next timetable); in the middle, a short week. The run says which were left out, and *Name the date splits...* marks them. Tick *Show short weeks* to keep them. Command line: `--short-weeks`.
 * **Overlaps and temporary changes**: where one change of diagrams is still running when another change of other diagrams starts (two leaf-fall timetables on different routes, say), the run flags it with each change's date and service groups; so it does for a change that goes back as it was. May 27's plan has one overlap: 75 diagrams from 16/09/27 and 3 more (1F, 1U, 2U) from 07/10/27.
@@ -422,9 +430,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **4.37.4** - Closed and out-of-use lines sorted on the network view
 * **Network view**: every stretch of Network Rail track with nothing else on the map to back it up was checked against OpenStreetMap. Lines that have been lifted, are now tram lines (Rochdale to Oldham) or lie in France (the Coquelles terminal) are left out. Lines out of use (Anglesey to Amlwch, Blaenau Ffestiniog to Trawsfynydd, the Garw Valley, Ironbridge and others) and heritage lines joined to the railway are drawn in a lighter grey. Of OpenStreetMap's own extra tracks, four lifted ones are left out and two heritage lines drawn faint.
 
-**4.37.3** - Platforms lined up with the tracks on the network view
-* **Network view**: platforms now sit beside the tracks they serve. OpenStreetMap draws them against its own tracks, which can lie a few metres from Network Rail's, so tracks ran through 1,609 platforms (148 km of track in all). Each platform is now moved to 1.6 m from the track beside it and follows its curve; about 2 km is left, mostly where points cross a platform's end.
-
 ## Command line (optional)
 
 ```
@@ -435,7 +440,7 @@ TrainPlanningTools-cli --previous EARLIER_COMPARISON.xlsx --updated NEWEST.xlsx 
 TrainPlanningTools-cli --original OLD.xlsx --updated NEW.xlsx --days MO,FO        (Monday and Friday trains only)
 TrainPlanningTools-cli --original-folder OLD_CWNS --updated NEW_CWNS [--out FOLDER]   (batch: every pair of CWNs in two folders)
 TrainPlanningTools-cli reorder CWN.xlsx [--by-time] [--merge [--merge-diagrams] [--merge-berths [--merge-berth-diagrams]]] [--name NAME] [--out FOLDER]    (day variants in order)
-TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow|RRGGBB] [--name NAME] [--out FOLDER] [--short-weeks] [--each-split]   (a tab for each date split, or a copy for each with --each-split; names kept in the app are used; short weeks left out unless --short-weeks)
+TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow|RRGGBB] [--name NAME] [--out FOLDER] [--short-weeks] [--each-split]   (a tab for each date split, or a copy for each with --each-split; names kept in the app are used; short weeks and small splits left out unless --short-weeks)
 TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--name NAME] [--out FOLDER]   (a report of the date splits and what to check)
 
 TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx [--days MO,TO,WO] [--operators SNGX,TLGN]

@@ -51,7 +51,7 @@ class Plan:
     main: Optional[DS.Span]                                          # the part the CWN itself shows
     tabs: Dict[str, Dict[str, TabPlan]]                              # sheet title -> span dates -> its changes
     unmatched: int = 0                                               # unit rows the XML has nothing for
-    hidden: List[DS.Span] = field(default_factory=list)              # short weeks left out
+    hidden: List[DS.Span] = field(default_factory=list)              # short weeks and small splits left out
 
     def changed(self) -> List[str]:
         return [t for t, parts in self.tabs.items() if any(parts.values())]
@@ -75,9 +75,9 @@ def _dated(d) -> DS.Dated:
 def plan(model, xmls, short_weeks: bool = False) -> Plan:
     """What each part of the timetable changes on each tab of the CWN `model` (cwn_compare.model.parse_workbook),
     from the Attune XML(s) `xmls` (rstools.berthing.xmlread.read_xml). A short week (datesplit.short_weeks) is
-    left out unless `short_weeks`: `hidden` lists it."""
-    from rstools.berthing.engine import date_spans
-    spans, hidden = DS.without_short_weeks(date_spans(xmls), short_weeks)
+    left out, and a small split taken into the part beside it, unless `short_weeks`: `hidden` lists them."""
+    from rstools.berthing.engine import shown_parts
+    spans, hidden = shown_parts(xmls, short_weeks)
     if len(spans) < 2:
         return Plan(spans, spans[0] if spans else None, {}, hidden=hidden)
     # (headcode, diagram number) -> its diagrams and the move on that train
@@ -291,9 +291,9 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
               separate: bool = False) -> dict:
     """A copy of the CWN at `path` with every location tab a date split changes given a tab for each part beside
     it. `names`: the planner's names for parts (a part's dates -> name). A short week is left out unless
-    `short_weeks`. separate: a copy of the CWN for each part instead (short weeks included), each changed tab
-    as that part runs it. Returns {'path' ('' when the timetable has no date splits or none changes a tab; the
-    first file when separate), 'paths' (every file saved), 'summary', 'warnings', 'spans'}."""
+    `short_weeks`. separate: a copy of the CWN for each part instead (short weeks only with `short_weeks`), each
+    changed tab as that part runs it. Returns {'path' ('' when the timetable has no date splits or none changes a
+    tab; the first file when separate), 'paths' (every file saved), 'summary', 'warnings', 'spans'}."""
     from rstools.berthing.xmlread import BerthingError, read_xml
     from rstools.fsutil import output_folder, save_output, unique_stem
     from rstools.naming import output_stem
@@ -325,7 +325,7 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
     if not model.sheets:
         raise SplitError("No CWN location tabs (with an ID / TIME heading row) were found in this file.")
     progress(0.6, "Matching trains to the diagrams...")
-    p = plan(model, xmls, short_weeks or separate)
+    p = plan(model, xmls, short_weeks)
     warnings: List[str] = []
     from rstools.berthing.engine import short_weeks_note, split_flags
     if p.hidden:

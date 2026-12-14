@@ -427,12 +427,12 @@ class StockTab(QWidget):
         self.name_splits = QPushButton("Name the date splits...")
         self.name_splits.setToolTip("Give each part of the timetable a name for its tabs, in place of its dates.")
         self.name_splits.clicked.connect(self._name_date_splits)
-        self.short_weeks = QCheckBox("Show short weeks")
-        self.short_weeks.setToolTip("A part of a week or less (a crossover week at the start or end of the export, or "
-                                   "a short week in the middle) is left out. Tick to show it as a part of its own.")
+        self.short_weeks = QCheckBox("Show short weeks and small splits")
+        self.short_weeks.setToolTip("A week or less is left out, and two weeks or less changing few diagrams is taken "
+                                    "into the part beside it. Tick to show them as parts of their own.")
         self.split_files = QCheckBox("Save each date split as its own file")
-        self.split_files.setToolTip("A file for each part of the date splits, the short weeks included, in place of "
-                                    "one file. Each shows the diagrams that run then.")
+        self.split_files.setToolTip("A file for each part of the date splits shown, in place of one file. Each shows "
+                                    "the diagrams that run then.")
         self.split_row = form.add_full(_row(self.split, self.name_splits))
         self.parts_row = form.add_full(_row(self.short_weeks, self.split_files))
         self.mark_acts = QCheckBox("Highlight units missing an activity")
@@ -1287,7 +1287,8 @@ class StockTab(QWidget):
             return
         set_enabled(self.name_splits, False, "Reading the date splits in the XML...")
         op = (self.operator.value() or "SNGX") if self.mode() == "berth_make" else ""
-        workers.start(lambda: stock_jobs.date_splits(xmls, self.q, op))
+        short = self.short_weeks.isChecked() and self.short_weeks.isVisibleTo(self)
+        workers.start(lambda: stock_jobs.date_splits(xmls, self.q, op, short))
 
     def _date_splits_read(self, found, error: str) -> None:
         from rstools import datesplit

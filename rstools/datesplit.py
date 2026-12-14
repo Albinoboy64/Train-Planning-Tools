@@ -3,15 +3,19 @@ until a date and another way after it. Attune gives each unit diagram the dates 
 enddate); a split is wherever the diagrams that run change. The berthing chart, the next-day list and the CWN
 split (cwn_compare.datesplit) use these to give each such part of the timetable tabs (or a file) of its own; a tool
 that takes the timetable as one uses the main part (the longest), and leaves out short weeks (a week or less) unless
-the planner shows them. Check the date splits (rstools.berthing.splitcheck) reports them, and the Stats Pack's
+the planner shows them, and small splits (a fortnight or less in which few diagrams change) taken into the part
+beside them. Check
+the date splits (rstools.berthing.splitcheck) reports them, and the Stats Pack's
 mileage over a period compares their miles (rstools.statspack.period.by_date_split).
 
 A part is a Span: the dates it runs between and, if the planner gave one, its name (e.g. 'Summer' or 'Engineering
-works'). Without a name it is shown by its dates."""
+works'). Without a name it is shown by its dates. A part that took in a small split keeps, as its `core`, the
+dates whose diagrams it shows."""
 from __future__ import annotations
 
 import datetime as _dt
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import dataclass, field, replace
 from typing import Callable, Dict, FrozenSet, Hashable, Iterable, List, Optional, Sequence, Set, Tuple
 
 DAY = _dt.timedelta(days=1)
@@ -31,6 +35,10 @@ class Span:
     start: _dt.date
     end: _dt.date
     name: str = ""
+    # a part that took in a small split: the dates whose diagrams it shows
+    core: Optional["Span"] = field(default=None, compare=False)
+    # the days its timetable runs, the parts nearly the same as it included (settle); 0: its own length
+    days: int = field(default=0, compare=False)
 
     def dates(self) -> str:
         """'19/05/27 to 15/09/27' (one date when it is one day)."""
@@ -56,7 +64,11 @@ class Span:
         return set(range(7)) if days >= 7 else {(self.start + DAY * i).weekday() for i in range(max(days, 0))}
 
     def named(self, name: str) -> "Span":
-        return Span(self.start, self.end, (name or "").strip())
+        return replace(self, name=(name or "").strip())
+
+    def shown(self) -> "Span":
+        """The dates whose diagrams the part shows: its core when it took in a small split, else itself."""
+        return self.core or self
 
 
 @dataclass(frozen=True)
@@ -75,7 +87,9 @@ def overlaps(start: Optional[_dt.date], end: Optional[_dt.date], span: Span) -> 
 
 
 def runs_in(item: Dated, span: Span) -> bool:
-    """Whether `item` runs on some day of `span`: a date inside both, on one of its weekdays."""
+    """Whether `item` runs on some day of `span` (of its core, Span.shown, when it took in a small split): a date
+    inside both, on one of its weekdays."""
+    span = span.shown()
     a = max(span.start, item.start) if item.start else span.start
     b = min(span.end, item.end) if item.end else span.end
     if b < a:
@@ -144,9 +158,14 @@ def spans(items: Iterable[Dated], first: _dt.date, last: _dt.date) -> List[Span]
     return [p for p, _r in parts]
 
 
-def main(found: Sequence[Span], days: Callable[[Span], int] = lambda s: (s.end - s.start).days) -> Span:
-    """The part most of the timetable runs in (the longest; the first of equals): the chart or CWN as it is."""
-    return max(found, key=lambda s: (days(s), -s.start.toordinal()))
+def _length(s: Span) -> int:
+    return s.days or (s.end - s.start).days + 1
+
+
+def main(found: Sequence[Span], days: Callable[[Span], int] = _length) -> Span:
+    """The part most of the timetable runs in (the longest, counting the days of the parts nearly the same as it
+    where settle has; of equals, the longer on its own, then the first): the chart or CWN as it is."""
+    return max(found, key=lambda s: (days(s), (s.end - s.start).days, -s.start.toordinal()))
 
 
 SHORT_DAYS = 7          # a part this long or shorter, beside a longer one, is a short week
@@ -173,6 +192,99 @@ def without_short_weeks(found: Sequence[Span], show: bool = False) -> Tuple[List
     """The parts to show and the short weeks left out (none when `show`, the planner's choice)."""
     hidden = [] if show else short_weeks(found)
     return [s for s in found if s not in hidden], hidden
+
+
+SMALL_DAYS = 14         # a part this long or shorter...
+SMALL_SHARE = 0.05      # ...changing this share of the diagrams or less from the part beside it is a small split
+
+
+def _compare(items: Iterable[Dated], a: Span, b: Span) -> Tuple[int, int]:
+    """(how many things, by the first item of `what` (a diagram's key), run differently in parts `a` and `b`, how
+    many run in either), on the weekdays both have (a part of six days has no diagrams of the seventh, which is no
+    change)."""
+    days = a.weekdays() & b.weekdays()
+    sides = []
+    for s in (a, b):
+        got: Dict[Hashable, Set[Hashable]] = defaultdict(set)
+        for i in items:
+            if i.days & days and runs_in(i, s):
+                got[_key(i.what)].add(i.what)
+        sides.append(got)
+    keys = set(sides[0]) | set(sides[1])
+    return sum(1 for k in keys if sides[0].get(k) != sides[1].get(k)), len(keys)
+
+
+def changed(items: Iterable[Dated], a: Span, b: Span) -> int:
+    """How many things (diagrams) run differently in parts `a` and `b`, on the weekdays both have."""
+    return _compare(items, a, b)[0]
+
+
+def nearly_same(items: Iterable[Dated], a: Span, b: Span) -> bool:
+    """Whether parts `a` and `b` differ in SMALL_SHARE of their diagrams or fewer."""
+    n, of = _compare(items, a, b)
+    return n <= SMALL_SHARE * of
+
+
+def _key(what: Hashable) -> Hashable:
+    return what[0] if isinstance(what, tuple) and what else what
+
+
+def without_small(found: Sequence[Span], items: Iterable[Dated], show: bool = False) -> Tuple[List[Span], List[Span]]:
+    """The parts with each small split (SMALL_DAYS or fewer, nearly_same as the part before it, or after it for
+    the first) taken into that part, which keeps showing its own diagrams over those dates (its core); and the small
+    splits so taken (none when `show`, every part as it is). The smallest goes first; the main part (counting the
+    days of the parts nearly the same as it, _weighed) never is one."""
+    parts = list(found)
+    small: List[Span] = []
+    if show:
+        return parts, small
+    items = list(items)
+    parts = _weighed(parts, items)
+    while len(parts) > 1:
+        keep = main(parts)
+        best = None
+        for i, s in enumerate(parts):
+            if s == keep or (s.end - s.start).days + 1 > SMALL_DAYS:
+                continue
+            j = i - 1 if i else 1
+            n, of = _compare(items, parts[j], s)
+            if n <= SMALL_SHARE * of and (best is None or n < best[0]):
+                best = (n, i, j)
+        if best is None:
+            break
+        _n, i, j = best
+        taken = parts[i]
+        small.append(Span(taken.start, taken.end, taken.name))
+        if 0 < i < len(parts) - 1 and changed(items, parts[i - 1], parts[i + 1]) == 0:
+            # a blip between two parts that run the same: one part again, shown as the longer of the two
+            a, b = parts[i - 1], parts[i + 1]
+            into = max((a, b), key=lambda s: (s.shown().end - s.shown().start).days)
+            parts[i - 1:i + 2] = [Span(a.start, b.end, into.name, into.shown())]
+        else:
+            into = parts[j]
+            parts[j] = Span(min(into.start, taken.start), max(into.end, taken.end), into.name, into.shown())
+            del parts[i]
+        parts = _weighed(parts, items)
+    return parts, sorted(small, key=lambda s: s.start)
+
+
+def _weighed(parts: List[Span], items: List[Dated]) -> List[Span]:
+    """The parts, each with the days its timetable runs (Span.days): its own and those of every other part nearly
+    the same as it (nearly_same), so a timetable broken by a summer is still the main one."""
+    if len(parts) < 2:
+        return parts
+    own = [(s.end - s.start).days + 1 for s in parts]
+    return [replace(s, days=sum(n for o, n in zip(parts, own) if o == s or nearly_same(items, s, o)))
+            for s in parts]
+
+
+def settle(found: Sequence[Span], items: Iterable[Dated], show: bool = False
+           ) -> Tuple[List[Span], List[Span], List[Span]]:
+    """The parts a run shows: (shown, short weeks left out, small splits taken in), both left as they are when
+    `show` (Show short weeks and small splits)."""
+    shown, short = without_short_weeks(found, show)
+    shown, small = without_small(shown, items, show)
+    return shown, short, small
 
 
 def name_all(found: Sequence[Span], names: Dict[str, str]) -> List[Span]:

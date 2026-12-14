@@ -919,10 +919,11 @@ def berthing_cli(argv):
                     help="with --xml: fill each unit whose diagram is missing STABLD, CET, WASH, ATTACH or DETACH, a "
                          "colour for each (as chosen in the app), and list them in the Notes")
     ap.add_argument("--short-weeks", action="store_true",
-                    help="with --xml: show a short week (a week or less: a crossover week at the start or end of the "
-                         "export, or a short week in the middle) as a part of its own; by default it is left out")
+                    help="with --xml: show short weeks (a week or less) and small splits (two weeks or less with "
+                         "1 diagram in 20 or fewer changed) as parts of their own; by default short weeks are left "
+                         "out and small splits taken into the part beside them")
     ap.add_argument("--each-split", action="store_true",
-                    help="with --xml: save each part of the date splits (short weeks included) as its own file")
+                    help="with --xml: save each part of the date splits the run shows as its own file")
     ap.add_argument("--mark-rules", action="store_true",
                     help="with --xml: fill each unit that breaks a berthing rule (attaching or detaching where it is "
                          "not allowed, over a road's capacity, on a road another road's units block, or a 12-car "
@@ -1049,7 +1050,8 @@ def berthing_cli(argv):
     try:
         if a.xml:
             run = listed if a.next_list else chart
-            res = engine.each_part(a.xml, run, "" if a.next_list else a.operator, print) if a.each_split else run()
+            res = (engine.each_part(a.xml, run, "" if a.next_list else a.operator, print, a.short_weeks)
+                   if a.each_split else run())
         elif a.chart:
             res = engine.add_round(a.chart, a.original, a.updated, colour or "92D050", a.out, a.name, a.issue,
                                    log=print, counts=a.counts, others=a.others, show_notes=not a.no_notes,
@@ -1105,10 +1107,11 @@ def cwn_split_cli(argv):
     ap.add_argument("--colour", default="", help="the colour changed diagrams are highlighted in: a name ("
                                                  + ", ".join(PRESET_COLOURS) + ") or RRGGBB (default yellow)")
     ap.add_argument("--short-weeks", action="store_true",
-                    help="show a short week (a week or less: a crossover week at the start or end of the export, "
-                         "or a short week in the middle) as a part of its own; by default it is left out")
+                    help="show short weeks (a week or less) and small splits (two weeks or less with 1 diagram in "
+                         "20 or fewer changed) as parts of their own; by default short weeks are left out and small "
+                         "splits taken into the part beside them")
     ap.add_argument("--each-split", action="store_true",
-                    help="save a copy of the CWN for each part of the date splits (short weeks included)")
+                    help="save a copy of the CWN for each part of the date splits the run shows")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))

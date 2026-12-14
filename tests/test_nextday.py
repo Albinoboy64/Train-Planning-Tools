@@ -587,6 +587,98 @@ def test_a_short_week_is_left_out_unless_asked_for(plan):
     assert any("crossover week" in w for w in lst.warnings)
 
 
+def _year(n, change=None):
+    """n diagrams (keys 0..n-1) running every day of 2027; `change`: (key, from, to) a version of that diagram
+    for those dates, the usual one around it."""
+    import datetime as dt
+    out = []
+    for k in range(n):
+        if change and k == change[0]:
+            a, b = change[1], change[2]
+            out += [DS.Dated(dt.date(2027, 1, 1), a - dt.timedelta(days=1), frozenset(range(7)), (k, "usual")),
+                    DS.Dated(a, b, frozenset(range(7)), (k, "changed")),
+                    DS.Dated(b + dt.timedelta(days=1), dt.date(2027, 12, 31), frozenset(range(7)), (k, "usual"))]
+        else:
+            out.append(DS.Dated(dt.date(2027, 1, 1), dt.date(2027, 12, 31), frozenset(range(7)), (k, "usual")))
+    return out
+
+
+def test_a_small_split_is_taken_into_the_part_beside_it_unless_shown():
+    """One diagram of 30 changes for ten days: a small split, taken into the part before it, which shows its own
+    diagrams over those dates. For thirty days, or one diagram of five, it is a part of its own."""
+    import datetime as dt
+    a, b = dt.date(2027, 6, 1), dt.date(2027, 6, 10)
+    items = _year(30, (3, a, b))
+    found = DS.spans(items, dt.date(2027, 1, 1), dt.date(2027, 12, 31))
+    assert len(found) == 3
+    shown, short, small = DS.settle(found, items)
+    assert short == [] and [s.dates() for s in small] == ["01/06/27 to 10/06/27"]
+    assert [s.dates() for s in shown] == ["01/01/27 to 31/12/27"]               # one part again
+    assert not DS.runs_in(items[4], shown[0]) and DS.runs_in(items[5], shown[0])  # the usual versions shown
+    assert DS.settle(found, items, show=True) == (found, [], [])
+    longer = _year(30, (3, a, dt.date(2027, 6, 30)))
+    assert DS.settle(DS.spans(longer, dt.date(2027, 1, 1), dt.date(2027, 12, 31)), longer)[2] == []
+    few = _year(5, (3, a, b))
+    assert DS.settle(DS.spans(few, dt.date(2027, 1, 1), dt.date(2027, 12, 31)), few)[2] == []
+
+
+def test_the_main_part_counts_the_parts_nearly_the_same_as_it():
+    """The usual timetable runs May and June (61 days) and September and October (61) around a summer that
+    changes 10 of 30 diagrams (July and August, 62 days): the longest part alone, but the usual timetable, counted
+    together, is the main part."""
+    import datetime as dt
+    items = []
+    for k in range(30):
+        if k < 10:
+            items += [DS.Dated(dt.date(2027, 5, 1), dt.date(2027, 6, 30), frozenset(range(7)), (k, "usual")),
+                      DS.Dated(dt.date(2027, 7, 1), dt.date(2027, 8, 31), frozenset(range(7)), (k, "summer")),
+                      DS.Dated(dt.date(2027, 9, 1), dt.date(2027, 10, 31), frozenset(range(7)), (k, "usual"))]
+        else:
+            items.append(DS.Dated(dt.date(2027, 5, 1), dt.date(2027, 10, 31), frozenset(range(7)), (k, "usual")))
+    found = DS.spans(items, dt.date(2027, 5, 1), dt.date(2027, 10, 31))
+    assert DS.main(found).dates() == "01/07/27 to 31/08/27"
+    assert DS.main(DS.settle(found, items)[0]).dates() == "01/05/27 to 30/06/27"
+
+
+def test_parts_are_compared_on_the_weekdays_both_have():
+    """A part of six days, Sunday to Friday, has no Saturday diagrams: that is no change."""
+    import datetime as dt
+    sat = DS.Dated(dt.date(2027, 1, 1), dt.date(2027, 12, 31), frozenset({5}), ("SO", "usual"))
+    week = DS.Dated(dt.date(2027, 1, 1), dt.date(2027, 12, 31), frozenset(range(5)), ("SX", "usual"))
+    six = DS.Span(dt.date(2027, 10, 3), dt.date(2027, 10, 8))
+    assert DS.changed([sat, week], six, DS.Span(dt.date(2027, 9, 1), dt.date(2027, 9, 30))) == 0
+
+
+def test_name_the_date_splits_and_each_file_leave_a_short_week_out_unless_shown(plan):
+    """Name the date splits... and Save each date split as its own file list the parts the runs show."""
+    (plan / "x.xml").write_text(short_week_plan())
+    path = [str(plan / "x.xml")]
+    spans, info = engine.describe_date_splits(path)
+    assert [s.dates() for s in spans] == ["16/05/27 to 04/12/27"] and engine.part_dates(path) == [spans[0].dates()]
+    spans, info = engine.describe_date_splits(path, short_weeks=True)
+    assert [s.dates() for s in spans] == ["16/05/27 to 04/12/27", "05/12/27 to 11/12/27"]
+    assert info["05/12/27 to 11/12/27"].short == "crossover"
+    assert len(engine.part_dates(path, short_weeks=True)) == 2
+
+
+def test_an_stp_version_makes_no_date_split_and_still_replaces_the_ltp_one(plan):
+    """An STP export attached (a week's STP versions of BI1 and BI3) makes no part of its own: the STP version wins
+    on its dates as always (on_day)."""
+    ltp = later_plan()
+    stp = xml([train("5A01", "1", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "S3")])],
+              [dated(diagram(1, "377/4", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [1])],
+                             "BI3 05+00", plan="S"), "2027-05-16", "2027-05-22")],
+              start="2027-05-16", end="2027-05-22")
+    (plan / "ltp.xml").write_text(ltp)
+    (plan / "stp.xml").write_text(stp)
+    paths = [str(plan / "ltp.xml"), str(plan / "stp.xml")]
+    spans, _ = engine.describe_date_splits(paths)
+    assert [s.dates() for s in spans] == ["16/05/27 to 15/09/27", "16/09/27 to 11/12/27"]
+    xmls = [read_xml(p, i) for i, p in enumerate(paths)]
+    keep = engine.timetable_keep(xmls)[0]
+    assert keep is not None and any(f(d) for f in keep for x in xmls[1:] for d in x.diagrams)
+
+
 def test_two_timetable_periods_that_overlap_are_flagged():
     """BI1 changes from 16/09 (one route's leaf-fall timetable); while that runs, BI2 changes from 07/10 (another
     route's)."""

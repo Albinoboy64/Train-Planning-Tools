@@ -273,8 +273,8 @@ SPLIT_HEADERS = ["Date split", "From", "To", "Days", "Total (unit miles)", "Tota
 
 
 def date_splits(trent: TrentData) -> list:
-    """The parts of the timetable where its LTP diagrams change (rstools.datesplit), short weeks left out (an STP
-    week is not a scheme): one part when none change."""
+    """The parts of the timetable where its LTP diagrams change (rstools.datesplit), short weeks left out and small
+    splits taken into the part beside them (an STP week is not a scheme): one part when none change."""
     from rstools import datesplit as DS
     a, b = timetable_span(trent)
     if a is None or b is None:
@@ -282,7 +282,7 @@ def date_splits(trent: TrentData) -> list:
     items = [DS.Dated(_date(d.start), _date(d.end), frozenset(d.days),
                       (d.key, d.fleet, tuple(sorted(d.days)), tuple((r.loc, r.dep, r.headcode) for r in d.rows)))
              for d in trent.diagrams if d.plan.upper() == "LTP"]
-    return DS.without_short_weeks(DS.spans(items, a, b))[0]
+    return DS.settle(DS.spans(items, a, b), items)[0]
 
 
 def by_date_split(by_date: Table, parts: Sequence, names: Optional[Dict[str, str]] = None) -> Optional[Table]:

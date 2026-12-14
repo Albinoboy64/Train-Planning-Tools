@@ -114,7 +114,8 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                        rule_files=o.berth_rule_files,
                                        rule_colours=_rule_colours(o) if o.berth_mark_rules else None,
                                        short_weeks=o.berth_short_weeks, part=part)
-            res = engine.each_part(xml, chart, op, log) if o.berth_split_files else chart()
+            res = (engine.each_part(xml, chart, op, log, o.berth_short_weeks) if o.berth_split_files
+                   else chart())
         elif mode == "cwn_split":
             from rstools.datesplit import load_names
             from .datesplit import split_cwn
@@ -128,7 +129,8 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                 return engine.next_day_list(xml, o.output_dir, o.output_name, o.berth_next,
                                             o.berth_split, _split_names(o), log, prog, o.berth_rule_files,
                                             short_weeks=o.berth_short_weeks, part=part)
-            res = engine.each_part(xml, listed, "", log) if o.berth_split_files else listed()
+            res = (engine.each_part(xml, listed, "", log, o.berth_short_weeks) if o.berth_split_files
+                   else listed())
         elif mode == "date_check":
             from rstools.berthing import splitcheck
             from rstools.datesplit import load_names
@@ -297,13 +299,14 @@ def road_ends(xmls: List[str], q) -> None:
         q.put(("road_ends", None, errorlog.describe(exc)))
 
 
-def date_splits(xmls: List[str], q, operator: str = "") -> None:
+def date_splits(xmls: List[str], q, operator: str = "", short_weeks: bool = False) -> None:
     """The XML(s)' date splits (for Name the date splits...): 'date_splits' ((spans, what each changes) or None,
-    problem). `operator`: for its berthing chart (only the diagrams the chart shows count)."""
+    problem). `operator`: for its berthing chart (only the diagrams the chart shows count); short weeks only with
+    `short_weeks` (Show short weeks and small splits)."""
     from rstools.berthing import engine
     from rstools.berthing.xmlread import BerthingError
     try:
-        q.put(("date_splits", engine.describe_date_splits(xmls, operator), ""))
+        q.put(("date_splits", engine.describe_date_splits(xmls, operator, short_weeks), ""))
     except BerthingError as exc:
         q.put(("date_splits", None, str(exc)))
     except Exception as exc:              # noqa: BLE001 - shown, and the button is usable again
