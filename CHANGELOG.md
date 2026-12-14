@@ -131,6 +131,25 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.35.60** - A full check of the app: fixes across every tool, Live and the updater
+* **Outputs that change** (they were wrong before):
+  * **Capacity report**: loads and formations run for trains leaving after midnight now come from the night they run, not the day before.
+  * **Diagrams run**: last night's work after midnight no longer shows as a unit swap on today's diagram of the same number.
+  * **Train list comparison**: a time with 30 seconds now reads as the half minute (0634½) whether the cell holds text or an Excel time, so it no longer shows as a change.
+  * **Associations tracker**: a time stored as a whole number (1510) is read as 15:10, and day codes such as SuX are read as the days they mean (SuX was read as Sunday).
+  * **Station book**: platform 7 now includes departures from 7F, and long station names keep their SX, SO or Su on the tab.
+  * **CWN comparison**: the change report's *No longer runs on* and *Now also runs on* name only the days the CWN covers. Tabs made by *Split a CWN into its date splits* keep their frozen headings, print titles, filter, drop-downs and colour rules, and their links follow only their own tab.
+  * **Berthing**: siding roads in the berthing arrangements are the same every run, and the unit stays count no longer counts Friday-night arrivals twice.
+  * Times held in Excel as [h]:mm past midnight (24:30) are now read in timetable checks and CWNs.
+* **Stopping**: a Stop pressed after a CWN is saved no longer loses its change report, and a batch reports every pair it finished.
+* **Live**: a download cut short is never kept as complete, and a damaged SMART or CORPUS file is fetched again. Reconnecting slows down properly when the feed refuses straight after connecting. The helper process starts again after a failure. Memory no longer grows when nothing is reading the trains. Check running against the plan gives up within about 45 seconds when HSP cannot be reached (it could take 7 minutes). A damaged minute of a recording no longer hides the rest of that day.
+* **Keys and updates**: your HSP and Knowledgebase keys, and the GitHub token, are never passed on to a site a request is redirected to. An update larger than the File limits is refused before it downloads. Updates now install into folders whose names contain !, %, & or accents.
+* **Track map**: map windows close with the main window, so the app ends and a downloaded update goes in. Closing a map window during a Maps job no longer greys the Maps jobs out until restart. Space and the arrow keys reach a focused button, box or list. Files dropped on the network view are used. Reading delay files shows its progress and has its own Stop. A printed map is headed with the time as 08:30. A map read again from its Imported files copy is no longer kept twice.
+* **Messages**: errors are shown in plain words, never as internal error names, and unexpected ones are saved to the error log. Station book messages say what to do next.
+* **Command line**: `--report-format` with `--no-report`, `--flag-miles` without a comparison, and an empty `--days` are now refused, as other mistakes are. `statspack --days` and `stationbook --sheets` take day codes in any case, SuO included.
+* **Safety**: an edited rules.json can no longer make the app read or delete a file outside its rules folder. Network Rail files, delay zips and other inputs are size-checked before they are read, and a Sectional Appendix page that cannot be read no longer stops the rest of the book.
+* Smaller fixes: the taskbar preview's Stop stops every run; Enter in *Add a location* keeps the dialog open; Help > Error log opens one window; the user guide says which tool the app opens on. The built app's smoke tests cover seven more modes.
+
 **4.35.59** - Running against the plan ends at once when the connection drops
 * **Check running against the plan**: if the connection to HSP went part way through reading the runs, every run still queued waited out its own tries (about a minute each) before the report gave up, so a large query could hang for a long time. Now the first failure ends the rest at once and says what went wrong, and Stop is noticed during a wait too.
 * **User guide**: the running report's Notes are described as listing runs HSP gave no details for (it said days).

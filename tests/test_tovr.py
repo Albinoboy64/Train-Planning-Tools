@@ -1,7 +1,8 @@
-"""A TOVR sheet from Attune's changes report (rstools.timetable.tovr): the report read from a PDF (wrapped train
-lines and page furniture), every kind of change worded as the planners word it, a train split by its days shown as
-one split row, a cancelled train and the one added in its place, the VPT's extra detail, the workbook's layout and
-the command line. Synthetic reports and VPTs only (CLAUDE.md)."""
+"""A changes sheet (once the TOVR sheet) from Attune's changes report (rstools.timetable.tovr): the report read from
+a PDF (wrapped train lines and page furniture), every kind of change worded as the planners word it, a train split
+by its days shown as one split row, a day merge, a cancelled train and the one added in its place, the VPT's extra
+detail, the operator filter, notes, the list of trains to check, the workbook's layout and the command line.
+Synthetic reports, XMLs and VPTs only (CLAUDE.md)."""
 import os
 import sys
 
@@ -178,7 +179,7 @@ def test_the_vpt_words_a_retime_by_the_stops_it_moves_and_compares_a_splits_part
     assert not any(w.startswith(("5C30XX", "1B20XX", "1A10XX")) for w in warnings)   # (cancelled, or found)
 
 
-def test_the_workbook_has_the_tovr_layout(report, tmp_path):
+def test_the_workbook_has_the_changes_sheet_layout(report, tmp_path):
     import openpyxl
     res = tovr.run(report, "", str(tmp_path), "TOVR 1")
     assert res.path == str(tmp_path / "TOVR 1.xlsx")
@@ -224,13 +225,13 @@ def make_smoke(folder):
     write_vpt(os.path.join(folder, "changes.vpt"))
 
 
-def test_the_command_line_makes_the_tovr(tmp_path, capsys):
+def test_the_command_line_makes_the_changes_sheet(tmp_path, capsys):
     import TrainPlanningTools as cli
     make_smoke(str(tmp_path))
     cli.main(["tovr", "--report", str(tmp_path / "changes.pdf"), "--vpt", str(tmp_path / "changes.vpt"),
               "--out", str(tmp_path), "--name", "tovr"])
     out = capsys.readouterr().out
-    assert (tmp_path / "tovr.xlsx").is_file() and "rows on the TOVR" in out and "Warning: 5D40XX" in out
+    assert (tmp_path / "tovr.xlsx").is_file() and "rows on the changes sheet" in out and "Warning: 5D40XX" in out
     with pytest.raises(SystemExit) as caught:
         cli.main(["tovr", "--report", str(tmp_path / "changes.vpt")])
     assert caught.value.code == 2 and "--report takes .pdf files" in capsys.readouterr().err
@@ -242,15 +243,15 @@ def test_the_timing_tools_rules_for_the_task(tmp_path):
     assert choices.drop_route([pdf, vpt], choices.TOVR) == "tovr"
     placed = choices.place_tovr([vpt, pdf])
     assert placed.files == {"report": pdf, "vpt": vpt} and placed.mode == choices.TOVR
-    assert choices.place_tovr([str(tmp_path / "x.xml")]).warning == choices.TOVR_DROP
+    assert choices.place_tovr([str(tmp_path / "x.docx")]).warning == choices.TOVR_DROP
     assert choices.check_tovr({"report": "", "vpt": ""}) == "Choose the Attune changes report."
     write_report(pdf)
     assert choices.check_tovr({"report": pdf, "vpt": ""}) == ""
     look = choices.layout(choices.TOVR, "timetables")
-    assert look.section == "tovr" and not look.formats and look.run_text == "Create TOVR sheet"
+    assert look.section == "tovr" and not look.formats and look.run_text == "Create changes sheet"
     state = {**choices.defaults(), "mode": choices.TOVR, "tv_report": pdf}
     assert choices.files_in_state(state) == [pdf]
-    assert choices.name_hint(choices.TOVR, "", "", "", "", state) == "c \u2013 TOVR"
+    assert choices.name_hint(choices.TOVR, "", "", "", "", state) == "c \u2013 Changes sheet"
     assert choices.from_saved(choices.saved_state(state), choices.defaults())["tv_report"] == pdf
 
 
@@ -303,7 +304,7 @@ def test_the_vpt_check_says_why_the_counts_differ_and_lists_trains_with_no_entry
     plan = tovr.Plan(vpt)
     rows = tovr.rows_of(entries, plan)
     lines = tovr.coverage(rows, plan, entries)
-    assert lines[0] == f"The VPT has 10 trains and the TOVR {len(rows)} rows."
+    assert lines[0] == f"The VPT has 10 trains and the changes sheet {len(rows)} rows."
     assert "2 day splits: each puts the two parts the VPT has on one row (2 rows fewer)." in lines
     assert "2 rows are for trains the VPT does not have (1 cancelled, 1 added or amended): 2 rows more." in lines
     assert "1 train in the VPT is not in the changes report, so it has no row (1 row fewer)." in lines
@@ -438,3 +439,173 @@ def test_report_times_are_read_as_before():
     for bad in ("", "5:43", "05.43", "0543", " 05:43", "ab:cd"):
         with pytest.raises(ValueError):
             tovr.secs(bad)
+
+
+# ------------------------------------------------------------------------------------------------------ 4.37.7
+MERGE = ["Amended: 1M10XX FSX 06:00 from Brighton to London Victoria (C)",
+         "Date Validity changed from 17/05/2027 -> 09/12/2027 FSX to 17/05/2027 -> 10/12/2027 SX",
+         "Changes at London Victoria (C)", "Platform changed from 13 to 15",
+         "Cancelled: 1M10XX FO 06:05 from Brighton to London Victoria (C)",
+         "Amended: 2N20XX MO 10:00 from Brighton to Hove",
+         "Date Validity changed from 17/05/2027 -> 06/12/2027 MO to 17/05/2027 -> 07/12/2027 MTO",
+         "Cancelled: 2N21XX TO 10:10 from Brighton to Hove",
+         "Amended: 2P30XX SO 12:00 from Brighton to Hove",
+         "Date Validity changed from 22/05/2027 -> 11/12/2027 SO to 16/05/2027 -> 12/12/2027 SSu"]
+
+
+def test_a_day_merge_is_one_row_under_the_new_days():
+    """An FO train cancelled and the FSX one extended to SX: one row, SX vice FSX and FO. A cancelled train of
+    another TID on the same route within the quarter hour is named; days gained with nothing cancelled are said."""
+    warnings = []
+    rows = _by(tovr.rows_of(tovr.parse(MERGE), None, warnings))
+    row = rows[("1M10XX", "SX")]
+    assert row.alteration == ("Day merge: now runs SX vice FSX and FO. Victoria platform 15. FO started 06.05")
+    assert row.sheets == ("SX",) and len(row.entries) == 2 and ("1M10XX", "FO") not in rows
+    other = rows[("2N20XX", "MTO")]
+    assert other.alteration == "Day merge: now runs MTO vice MO and TO (2N21XX). TO started 10.10"
+    assert other.related == ["2N21XX"] and ("2N21XX", "TO") not in rows
+    assert rows[("2P30XX", "SO")].alteration == "Now runs SSu"
+    assert any(w.startswith("2P30XX SO 12.00 now runs SSu (was SO), but no train") for w in warnings)
+    assert all(r.until is None for r in tovr.merge_hours(list(rows.values())))
+    assert "1 day merge" not in tovr.kinds_text(list(rows.values())) and "2 day merges" in tovr.kinds_text(
+        list(rows.values()))
+
+
+def test_changes_that_once_slipped_through_are_shown_or_warned():
+    lines = ["Amended: 5Q40XX SX 10:00 from Brighton to Hove", "Bid / Offer Status changed from OF to CA",
+             "Amended: 5Q41XX SX 11:00 from Brighton to Hove",
+             "Reinstated: 5Q42XX SX 12:00 from Brighton to Hove",
+             "Additional: 5Q43XX SX 13:00 from Brighton to Hove", "Changes at Hove", "Platform changed from 1 to 2",
+             "Additional: 5Q43XX SX 13:00 from Brighton to Hove", "Changes at Hove", "Platform changed from 1 to 2",
+             "Page 1 of 3", "Page 3 of 3"]
+    warnings = []
+    entries = tovr.unique(tovr.parse(lines), warnings)
+    rows = _by(tovr.rows_of(entries, None, warnings))
+    assert rows[("5Q40XX", "SX")].alteration == "Bid / Offer status now CA (was OF)"
+    assert rows[("5Q41XX", "SX")].alteration == "Amended \u2013 no detail in the report"
+    assert rows[("5Q42XX", "SX")].alteration == "Reinstated"
+    assert len([e for e in entries if e.tid == "5Q43XX"]) == 1
+    said = " ".join(warnings)
+    for words in ("5Q41XX SX 11.00 is amended, but the report says nothing", "listed as Reinstated",
+                  "5Q43XX SX 13.00 is in the report twice", "5Q43XX SX 13.00 is additional, and the report lists"):
+        assert words in said, words
+    assert tovr.missing_pages(lines) == [2] and tovr.missing_pages(REPORT) == []
+
+
+def _op_xml(path):
+    """1A10XX worked by a 377 (Southern), 1H80XX by a 700 (Thameslink), 5C31XX by a 387/2 (Gatwick Express)."""
+    def d(num, res, tid):
+        return (f'<unitDiagram id="{num}" type="L" daysrun="1111100"><depot id="XX"/><res id="{res}"/><details>'
+                f'<diagMovement><journey origin="BRGHTN" dep="07:00:00" dest="VICTRIC" arr="08:00:00">'
+                f'<activity trainid="{tid}" trainKey="{num}"/></journey></diagMovement></details></unitDiagram>')
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write('<diagramExchange startdate="2027-05-16" enddate="2027-12-11"><trainList>'
+                 '<train id="1A10XX" trainKey="1" daysRun="0000010" planType="L" validFrom="2027-05-17" '
+                 'validUntil="2027-12-10" bus="false" provisional="false"></train></trainList><unitDiagramList>'
+                 + d("1", "377/4", "1A10XX") + d("2", "700/0", "1H80XX") + d("3", "387/2", "5C31XX")
+                 + "</unitDiagramList></diagramExchange>")
+    return str(path)
+
+
+def test_the_xml_keeps_the_operators_chosen(report, tmp_path):
+    xml = _op_xml(tmp_path / "plan.xml")
+    ops = tovr.xml_operators(xml)
+    assert ops["1A10XX"] == {"Southern"} and ops["1H80XX"] == {"Thameslink"} and ops["5C31XX"] == {"Gatwick Express"}
+    logged = []
+    got = tovr.prepare(report, xml=xml, operators=["Southern", "Gatwick Express"], log=logged.append)
+    tids = {r.tid for r in got.rows}
+    assert "1H80XX" not in tids and "1A10XX" in tids and got.left_out == 1
+    assert "5C30XX" in tids                         # (cancelled: replaced by a Gatwick Express train)
+    assert "1B20XX" in tids and any(m.startswith("Note: 1B20XX") for m in logged)     # (not in the XML: kept)
+    every = tovr.prepare(report, xml=xml, operators=list(tovr.OPERATORS))
+    assert len(every.rows) == len(every.every) and every.left_out == 0
+    bad = tmp_path / "bad.xml"
+    bad.write_text("<diagramExchange><train", encoding="utf-8")
+    with pytest.raises(tovr.TovrError, match="could not be read as an Attune XML"):
+        tovr.xml_operators(str(bad))
+
+
+def test_notes_go_in_their_rows_other_information(report, tmp_path):
+    import openpyxl
+    got = tovr.prepare(report)
+    keys = {tovr.row_key(r): r for r in got.rows}
+    key = next(k for k in keys if k.startswith("1A10XX"))
+    assert key == "1A10XX SO 20.33"
+    res = tovr.run(report, "", str(tmp_path), "noted", other="Bid 5", notes={key: " Driver   request "})
+    sat = openpyxl.load_workbook(res.path)["Sat"]
+    row = next(r for r in sat.iter_rows(min_row=2, values_only=True) if r[0] == "1A10XX")
+    assert row[6] == "Bid 5 \u2013 Driver request"
+    assert {r[6] for r in openpyxl.load_workbook(res.path)["SX"].iter_rows(min_row=2, values_only=True)} == {"Bid 5"}
+    alone = tovr.run(report, "", str(tmp_path), "note only", notes={key: "=x"})
+    cell = next(r for r in openpyxl.load_workbook(alone.path)["Sat"].iter_rows(min_row=2, values_only=True)
+                if r[0] == "1A10XX")[6]
+    assert str(cell).lstrip("'") == "=x"
+
+
+def test_a_list_of_trains_is_checked_against_the_sheet_and_attune(report, tmp_path):
+    import openpyxl
+    wb = openpyxl.Workbook()
+    wb.active.append(["Headcode", "Note"])
+    for tid in ("1A10XX", "1H80", "9Z99XX", "5C30XX", "1B20XX"):
+        wb.active.append([f" {tid} ", "x"])
+    lst = tmp_path / "bid trains.xlsx"
+    wb.save(lst)
+    assert tovr.train_ids(str(lst)) == ["1A10XX", "1H80", "9Z99XX", "5C30XX", "1B20XX"]
+    csv = tmp_path / "list.csv"
+    csv.write_text("TID\n1A10XX,1H80XX\nnot 1A10XXX\n", encoding="utf-8")
+    assert tovr.train_ids(str(csv)) == ["1A10XX", "1H80XX"]
+    xml = _op_xml(tmp_path / "plan.xml")
+    got = tovr.prepare(report, xml=xml, operators=["Southern"], trains=str(lst))
+    said = got.trains
+    assert said[0].startswith("5 trains in the list to check: 3 trains not on the sheet, 2 trains not in Attune")
+    assert "Not on the changes sheet: 9Z99XX (the changes report does not list it)." in said
+    assert "Not on the changes sheet: 1H80 (the operator filter left it out)." in said
+    assert "Not in Attune: 9Z99XX is in the list but not in the plan's XML or VPT." in said
+    assert "Not on the changes sheet: 5C30XX (the operator filter left it out)." in said
+    assert not any(x.startswith("Not in Attune: 5C30XX") for x in said)   # (cancelled: gone, as it should be)
+    assert "Not in Attune: 1B20XX is in the list but not in the plan's XML or VPT." in said
+    alone = tovr.prepare(report, trains=str(lst))
+    assert alone.trains[0] == "5 trains in the list to check: 1 train not on the sheet." and not any(
+        x.startswith("Not in Attune") for x in alone.trains)
+    res = tovr.run(report, "", str(tmp_path), "checked", trains=str(lst))
+    assert "1 train not on the sheet" in res.summary
+    empty = tmp_path / "empty.txt"
+    empty.write_text("nothing here", encoding="utf-8")
+    with pytest.raises(tovr.TovrError, match="No TIDs or headcodes"):
+        tovr.prepare(report, trains=str(empty))
+
+
+def test_the_command_line_takes_the_new_name_and_options(tmp_path, capsys):
+    import TrainPlanningTools as cli
+    make_smoke(str(tmp_path))
+    xml = _op_xml(tmp_path / "plan.xml")
+    cli.main(["changes-sheet", "--report", str(tmp_path / "changes.pdf"), "--xml", xml, "--operators",
+              "southern", "--trains", str(tmp_path / "changes.vpt"), "--out", str(tmp_path), "--name", "cs"])
+    out = capsys.readouterr().out
+    assert (tmp_path / "cs.xlsx").is_file() and "of other operators left out" in out and "in the list to check" in out
+    for argv, said in ((["--operators", "Southern"], "--operators needs --xml"),
+                       (["--xml", xml, "--operators", "Northern Rail"], "not a GTR operator: Northern Rail")):
+        with pytest.raises(SystemExit) as caught:
+            cli.main(["changes-sheet", "--report", str(tmp_path / "changes.pdf"), *argv])
+        assert caught.value.code == 2 and said in capsys.readouterr().err
+
+
+def test_the_rules_for_the_new_boxes(tmp_path):
+    from rstools.timetable import choices
+    pdf, vpt, xml, xl = (str(tmp_path / n) for n in ("c.pdf", "c.vpt", "c.xml", "list.xlsx"))
+    assert choices.drop_route([xml, str(tmp_path / "l.csv")], choices.TOVR) == "tovr"
+    assert choices.place_tovr([pdf, xml, vpt]).files == {"report": pdf, "vpt": vpt, "xml": xml}
+    assert choices.place_tovr([xl], "trains").files == {"trains": xl}
+    assert choices.place_tovr([vpt], "trains").files == {"trains": vpt}
+    assert choices.place_tovr([xl]).files == {"tracker": xl}                 # (dropped on the page: the tracker)
+    assert choices.place_tovr([pdf], "trains").files == {"report": pdf}     # (not a list: placed by its type)
+    assert choices.operators_text(["Thameslink", "Southern"]) == "Southern, Thameslink"
+    assert choices.operators_text(list(tovr.OPERATORS)) == ""
+    assert choices.operators_chosen("") == list(tovr.OPERATORS) == choices.operators_chosen("Nobody")
+    state = {**choices.defaults(), "mode": choices.TOVR, "tv_report": pdf, "tv_xml": xml, "tv_trains": xl,
+             "tv_ops": "Southern"}
+    assert choices.from_settings(choices.settings_of(state))["tv_ops"] == "Southern"
+    back = choices.from_saved(choices.saved_state(state), choices.defaults())
+    assert (back["tv_xml"], back["tv_trains"], back["tv_ops"]) == (xml, xl, "Southern")
+    assert choices.files_in_state(state) == [pdf, xml, xl]
+    assert choices.check_tovr({"report": "", "xml": xml}) == "Choose the Attune changes report."

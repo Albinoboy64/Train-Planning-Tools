@@ -436,7 +436,7 @@ jobs:
           python -c "import sys; sys.path.insert(0,'tests'); import test_associations as t; t.make_smoke('smoke')"
           Smoke @('associations','--base','smoke\assoc_base.xlsx','--xml','smoke\assoc.xml','--vpt','smoke\assoc.vpt','--out','smoke','--name','assoc') 'smoke\assoc.xlsx' 'check associations and RSIDs against a tracker'
           python -c "import sys; sys.path.insert(0,'tests'); import test_tovr as t; t.make_smoke('smoke')"
-          Smoke @('tovr','--report','smoke\changes.pdf','--vpt','smoke\changes.vpt','--out','smoke','--name','tovr') 'smoke\tovr.xlsx' 'make a TOVR sheet from an Attune changes report'
+          Smoke @('changes-sheet','--report','smoke\changes.pdf','--vpt','smoke\changes.vpt','--trains','smoke\changes.vpt','--out','smoke','--name','tovr') 'smoke\tovr.xlsx' 'make a changes sheet from an Attune changes report'
           python -c "import sys; sys.path.insert(0,'tests'); import test_daymerge as t; t.make_smoke('smoke')"
           Smoke @('day-merge','--xml','smoke\daymerge.xml','--vpt','smoke\daymerge.vpt','--out','smoke','--name','daymerge') 'smoke\daymerge.xlsx' 'find day-only trains and diagrams that could merge'
           python -c "import sys; sys.path.insert(0,'tests'); import test_sclass_solve as t; t.make_smoke('smoke')"

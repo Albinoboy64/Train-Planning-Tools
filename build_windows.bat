@@ -131,7 +131,7 @@ call :run berthing --xml smoke\berth.xml --others smoke\se.cif --out smoke --nam
 python -c "import sys; sys.path.insert(0, 'tests'); import test_associations as t; t.make_smoke('smoke')" || goto :failed
 call :run associations --base smoke\assoc_base.xlsx --xml smoke\assoc.xml --vpt smoke\assoc.vpt --out smoke --name assoc || goto :failed
 python -c "import sys; sys.path.insert(0, 'tests'); import test_tovr as t; t.make_smoke('smoke')" || goto :failed
-call :run tovr --report smoke\changes.pdf --vpt smoke\changes.vpt --out smoke --name tovr || goto :failed
+call :run changes-sheet --report smoke\changes.pdf --vpt smoke\changes.vpt --trains smoke\changes.vpt --out smoke --name tovr || goto :failed
 python -c "import sys; sys.path.insert(0, 'tests'); import test_daymerge as t; t.make_smoke('smoke')" || goto :failed
 call :run day-merge --xml smoke\daymerge.xml --vpt smoke\daymerge.vpt --out smoke --name daymerge || goto :failed
 python -c "import sys; sys.path.insert(0, 'tests'); import test_sclass_solve as t; t.make_smoke('smoke')" || goto :failed

@@ -102,7 +102,7 @@ def test_the_guide_reads_as_settled():
                 "Split a CWN into its date splits", "while the Station book task is chosen", "London Blackfriars\\"):
         assert old not in text, old
     timing = " ".join(dict(guide.sections("Timing Tools"))["Timing Tools"])
-    assert "Timetable changes" in timing and "TOVR" in timing
+    assert "Timetable changes" in timing and "changes sheet" in timing
     live = guide.sections("Side by side")[0][1][0]
     for task in ("TPR check", "associations check", "day merge check", "timetable summaries",
                  "running against the plan", "next-day diagram numbers"):

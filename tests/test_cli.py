@@ -146,7 +146,8 @@ def test_every_command_with_files_takes_out():
     """The list above covers every command that saves a file (selftest saves none)."""
     assert set(T.COMMANDS) - {"selftest"} <= {"stationbook", "reorder", "cwn-split", "statspack", "timetable",
                                               "section4", "berthing", "workings-berthing", "other-trains",
-                                              "associations", "live-learn", "running", "tovr", "day-merge"}
+                                              "associations", "live-learn", "running", "tovr", "changes-sheet",
+                                              "day-merge"}
 
 
 # --------------------------------------------------------------------------- #
@@ -209,6 +210,7 @@ ENGINES = ("openpyxl", "cwn_compare.engine", "rstools.statspack.engine", "rstool
                                   ["stationbook", "--help"], ["berthing", "--help"], ["reorder", "--help"],
                                   ["workings-berthing", "--help"], ["other-trains", "--help"], ["section4", "--help"],
                                   ["associations", "--help"], ["live-learn", "--help"], ["tovr", "--help"],
+                                  ["changes-sheet", "--help"],
                                   ["day-merge", "--help"],
                                   ["--original", "a.xlsx"]])
 def test_help_loads_no_engine(argv):

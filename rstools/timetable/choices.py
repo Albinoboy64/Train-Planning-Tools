@@ -51,7 +51,7 @@ SEP = " ; "
 S4 = "section4"                 # the Section 4 possession check
 ASSOC = "associations"          # the associations, RSID and split dwell check (rstools.associations)
 RUNNING = "running"             # running against the plan, from HSP (rstools.livefeed.running)
-TOVR = "tovr"                   # a TOVR sheet from Attune's changes report (rstools.timetable.tovr)
+TOVR = "tovr"                   # a changes sheet (once TOVR) from Attune's changes report (rstools.timetable.tovr)
 DAYMERGE = "daymerge"           # trains and diagrams that could merge across days (rstools.timetable.daymerge)
 SPECIAL = (S4, ASSOC, RUNNING, TOVR, DAYMERGE)  # tasks with their own boxes (not the two-file comparison)
 RUN_KEYS = ("rn_from", "rn_to", "rn_t1", "rn_t2", "rn_d1", "rn_d2", "rn_tocs")      # its typed boxes
@@ -73,18 +73,35 @@ ASSOC_BOXES = (("base", "Associations tracker (base):", (".xlsx", ".xlsm"),
 TOVR_BOXES = (("report", "Attune changes report:", (".pdf",), [("PDF", "*.pdf"), ("All files", "*.*")]),
               ("vpt", "VPT of the same plan (optional):", (".vpt",),
                [("Attune VPT export", "*.vpt"), ("All files", "*.*")]),
+              ("xml", "Attune XML of the same plan (optional):", (".xml",),
+               [("Attune XML", "*.xml"), ("All files", "*.*")]),
+              ("trains", "Trains to check (optional):", (".xlsx", ".xlsm", ".csv", ".txt", ".vpt"),
+               [("Train list", "*.xlsx *.xlsm *.csv *.txt *.vpt"), ("All files", "*.*")]),
               ("tracker", "Add to tracker (optional):", (".xlsx",), [("Excel workbook", "*.xlsx"),
                                                                      ("All files", "*.*")]))
-TOVR_OPTIONAL = ("vpt", "tracker")
+TOVR_OPTIONAL = ("vpt", "xml", "trains", "tracker")
+TOVR_BY_TYPE = ("report", "vpt", "xml", "tracker")    # the boxes a file dropped on the page goes to, by its type
+TOVR_XML_NOTE = ("With the XML, each train's operator is found from the units that work it, so the sheet can show "
+                 "some operators only.")
+TOVR_OPS_TEXT = "Operators to show:"
+TOVR_OPS_TIP = ("Needs the XML. A train whose operator the XML does not show (a cancelled train with no train in "
+                "its place) is kept, and listed in the details.")
+TOVR_TRAINS_NOTE = ("The trains you meant to change (an Excel or CSV list, or a VPT of them from Attune): each one "
+                    "is checked for a row on the sheet and, with the XML or VPT, for a place in Attune.")
+TOVR_REVIEW_TEXT = "Read the report"
+TOVR_REVIEW_TIP = "Read the report and list its rows below, to add a note to any of them before you create the sheet."
+TOVR_REVIEW_NOTE = ("Type a note beside any row: it goes in that row's Other information, after the words above. "
+                    "Read the report again after changing a file.")
+TOVR_NOTES_HEADINGS = ("TID", "Days run", "Time", "Alteration", "Note")
 TOVR_MERGE_TEXT = "Merge trains with the same change at a standard interval into one row"
 TOVR_MERGE_TIP = ("Trains with the same change, days and route every 15, 20 or 30 minutes, hourly or two-hourly "
                   "(three or more) are put on one row that lists each TID.")
 TOVR_OTHER_TEXT = "Other information (optional):"
-TOVR_OTHER_TIP = ("Your own words for the Other information column of every row, e.g. the bid's name (TOVR 5) or "
+TOVR_OTHER_TIP = ("Your own words for the Other information column of every row, e.g. the bid's name (Bid 5) or "
                   "a reason (Signaller request).")
 TOVR_NOTE = ("The changes report, from Attune: select the trains, click Compare to previous timetable by date and "
              "check the report's filter, then right-click, choose Print preview and print it to PDF.")
-TOVR_ABOUT = ("Saved as a TOVR sheet (SX, Sat and Sun tabs), worded as the planners write it. With the VPT, every "
+TOVR_ABOUT = ("Saved as a changes sheet (SX, Sat and Sun tabs), worded as the planners write it. With the VPT, every "
               "train in it is checked for an entry. With a tracker, the rows are added to a copy of it, below its "
               "own rows: nothing on it is changed.")
 DM_BOXES = (("xml", "Attune XML:", (".xml",), [("Attune XML", "*.xml"), ("All files", "*.*")]),
@@ -94,8 +111,8 @@ DM_NOTE = ("Finds trains and unit diagrams written for single days (or groups of
            "Attune, e.g. TO, WO and ThO into TWThO. The VPT adds the trains' other details (lines, allowances, timing "
            "loads). Saved as Excel, with a tab of those that differ in one thing only.")
 DM_DROP = "Drop the plan's Attune XML (.xml) and, if you like, its VPT (.vpt)."
-TOVR_DROP = ("Drop Attune's changes report (.pdf) and, if you like, the VPT of the same plan (.vpt) and the tracker "
-             "to add to (.xlsx).")
+TOVR_DROP = ("Drop Attune's changes report (.pdf) and, if you like, the VPT (.vpt) and Attune XML (.xml) of the "
+             "same plan and the tracker to add to (.xlsx).")
 TASK_GROUPS = [          # the Task list: each group in the order the work goes
     ("Timetable checks", [("timetables", MODE_TEXT["timetables"][0]), ("print_tt", MODE_TEXT["print_tt"][0]),
                           ("list_tt", MODE_TEXT["list_tt"][0]),
@@ -106,7 +123,7 @@ TASK_GROUPS = [          # the Task list: each group in the order the work goes
                                                        ("s4docs", MODE_TEXT["s4docs"][0]),
                                                        ("tprs", MODE_TEXT["tprs"][0])]),
     ("Associations", [(ASSOC, "Check associations and RSIDs against the tracker")]),
-    ("Timetable changes", [(TOVR, "Create a TOVR sheet from an Attune changes report"),
+    ("Timetable changes", [(TOVR, "Create a changes sheet from an Attune changes report"),
                            (DAYMERGE, "Check which day-only trains and diagrams could be merged")]),
 ]
 FORMATS = (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))
@@ -130,9 +147,9 @@ ONE_FILE = "That box takes one file, so the first was used."
 MODES_ALL = tuple(MODE_TEXT) + SPECIAL
 # a run's result and notification: '<task name> finished' (widgets.finish_title), except these short ones
 DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finished", RUNNING: "Running check finished",
-               TOVR: "TOVR sheet created", DAYMERGE: "Merge check finished"}
+               TOVR: "Changes sheet created", DAYMERGE: "Merge check finished"}
 FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed", RUNNING: "Running check failed",
-                 TOVR: "TOVR sheet not created", DAYMERGE: "Merge check failed"}
+                 TOVR: "Changes sheet not created", DAYMERGE: "Merge check failed"}
 SETTINGS_PAGES = ("Accounts and keys", "Rules")         # the Settings pages Timing Tools' messages name
 
 
@@ -167,7 +184,7 @@ def layout(mode: str, last_cmp: str) -> Look:
     section = {S4: "s4", ASSOC: "assoc", RUNNING: "running", TOVR: "tovr", DAYMERGE: "daymerge"}.get(mode,
                                                                                                      "compare")
     run_text = {S4: "Check Section 4", ASSOC: "Check associations", RUNNING: "Check running",
-                TOVR: "Create TOVR sheet", DAYMERGE: "Check what could merge"}.get(mode, MODE_TEXT[cmp][1])
+                TOVR: "Create changes sheet", DAYMERGE: "Check what could merge"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
                 cmp not in ("print_tt", "list_tt", "tprcheck"), mode not in (ASSOC, RUNNING, TOVR, DAYMERGE),
                 run_text)
@@ -213,7 +230,7 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
         tracker = (running or {}).get("tv_tracker", "").strip().strip('"')
         if tracker:
             return tovr_stem(report, tracker)
-        return tovr_stem(report) if report else "[report name] – TOVR"
+        return tovr_stem(report) if report else "[report name] – Changes sheet"
     if mode == DAYMERGE:
         from .daymerge import default_stem as dm_stem
         xml = (running or {}).get("dm_xml", "").strip().strip('"')
@@ -313,7 +330,8 @@ def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
     """Which placing dropped files need: 'assoc', 's4', 'pdfs' (all PDFs: read them to tell Section 4 PDFs from
     train prints, off the window's thread) or 'files'."""
     xmls = [p for p in paths if p.lower().endswith(".xml")]
-    if mode == TOVR and paths and all(p.lower().endswith((".pdf", ".vpt", ".xlsx")) for p in paths) and not on_s4:
+    if mode == TOVR and paths and all(p.lower().endswith((".pdf", ".vpt", ".xlsx", ".xlsm", ".xml", ".csv", ".txt"))
+                                      for p in paths) and not on_s4:
         return "tovr"
     if mode == DAYMERGE and paths and all(p.lower().endswith((".xml", ".vpt")) for p in paths) and not on_s4:
         return "daymerge"
@@ -372,13 +390,34 @@ def place_associations(paths: Sequence[str]) -> Placed:
     return Placed(mode=ASSOC, files=out) if out else Placed(warning=ASSOC_DROP)
 
 
-def place_tovr(paths: Sequence[str]) -> Placed:
+def place_tovr(paths: Sequence[str], box: str = "") -> Placed:
+    """Files dropped for the changes sheet: on a box, there (when it takes that type), else each to the box its type
+    goes to (a list of trains to check only ever by dropping it on its own box: an .xlsx or .vpt is taken as the
+    tracker or the plan's VPT)."""
+    exts_of = {key: exts for key, _text, exts, _ft in TOVR_BOXES}
+    if box in exts_of:
+        fits = [p for p in paths if p.lower().endswith(exts_of[box])]
+        if fits:
+            return Placed(mode=TOVR, files={box: fits[0]})
     out = {}
-    for key, _text, exts, _ft in TOVR_BOXES:
-        found = [p for p in paths if p.lower().endswith(exts)]
+    for key in TOVR_BY_TYPE:
+        found = [p for p in paths if p.lower().endswith(exts_of[key])]
         if found:
             out[key] = found[0]
     return Placed(mode=TOVR, files=out) if out else Placed(warning=TOVR_DROP)
+
+
+def operators_text(chosen: Sequence[str]) -> str:
+    """The operators ticked, as kept in timetable.json ('' for all of them)."""
+    from rstools.trackmap.operators import ORDER
+    return "" if set(chosen) >= set(ORDER) else ", ".join(o for o in ORDER if o in chosen)
+
+
+def operators_chosen(text: str) -> List[str]:
+    """timetable.json's operators read back: every GTR operator when blank, or none known."""
+    from rstools.trackmap.operators import ORDER
+    got = [o for o in ORDER if o in [w.strip() for w in str(text or "").split(",")]]
+    return got or list(ORDER)
 
 
 def place_daymerge(paths: Sequence[str]) -> Placed:
@@ -478,14 +517,15 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
 def defaults() -> Dict[str, Any]:
     return {"mode": "timetables", "a": "", "b": "", "s4_xml": "", "s4_pdf": "", "s4_vpt": "", "s4_others": "",
             "as_base": "", "as_xml": "", "as_vpt": "", "tv_report": "", "tv_vpt": "", "tv_tracker": "",
-            "tv_merge": False, "tv_other": "", "dm_xml": "", "dm_vpt": "", "fmt": "xlsx",
+            "tv_xml": "", "tv_trains": "", "tv_merge": False, "tv_other": "", "tv_ops": "",
+            "dm_xml": "", "dm_vpt": "", "fmt": "xlsx",
             "output_dir": "", "output_name": "",
             "last_dir": "", "passenger_only": False, "highlight_pdfs": False, **{k: "" for k in RUN_KEYS},
             "rn_days": "WEEKDAY"}
 
 
 FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as_xml", "as_vpt", "tv_report",
-             "tv_vpt", "tv_tracker", "dm_xml", "dm_vpt")
+             "tv_vpt", "tv_xml", "tv_trains", "tv_tracker", "dm_xml", "dm_vpt")
 
 
 def from_settings(s: Any) -> Dict[str, Any]:
@@ -503,6 +543,8 @@ def from_settings(s: Any) -> Dict[str, Any]:
     for key in ("passenger_only", "highlight_pdfs", "tv_merge"):
         if isinstance(s.get(key), bool):
             out[key] = s[key]
+    if isinstance(s.get("tv_ops"), str):
+        out["tv_ops"] = operators_text(operators_chosen(s["tv_ops"]))
     _running_from(s, out)
     return out
 
@@ -530,6 +572,7 @@ def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
     out["highlight_pdfs"] = s.get("highlight_pdfs") is True
     out["tv_merge"] = s.get("tv_merge") is True
     out["tv_other"] = s.get("tv_other", "") if isinstance(s.get("tv_other"), str) else ""
+    out["tv_ops"] = operators_text(operators_chosen(s.get("tv_ops", ""))) if isinstance(s.get("tv_ops"), str) else ""
     _running_from(s, out)
     return out
 
@@ -538,7 +581,7 @@ def settings_of(state: Dict[str, Any]) -> Dict[str, Any]:
     """What timetable.json keeps."""
     return {"mode": state["mode"], "fmt": state["fmt"], "output_dir": state["output_dir"].strip(),
             "last_dir": state["last_dir"], "passenger_only": state["passenger_only"],
-            "highlight_pdfs": state["highlight_pdfs"], "tv_merge": state["tv_merge"],
+            "highlight_pdfs": state["highlight_pdfs"], "tv_merge": state["tv_merge"], "tv_ops": state["tv_ops"],
             **{k: state[k].strip() for k in RUN_KEYS},
             "rn_days": state["rn_days"]}
 
@@ -548,7 +591,8 @@ def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
     return {"mode": state["mode"], **{k: state[k] for k in FILE_KEYS}, "fmt": state["fmt"],
             "output_dir": state["output_dir"], "output_name": state["output_name"],
             "passenger_only": state["passenger_only"], "highlight_pdfs": state["highlight_pdfs"],
-            "tv_merge": state["tv_merge"], "tv_other": state["tv_other"], **{k: state[k] for k in RUN_KEYS},
+            "tv_merge": state["tv_merge"], "tv_other": state["tv_other"], "tv_ops": state["tv_ops"],
+            **{k: state[k] for k in RUN_KEYS},
             "rn_days": state["rn_days"]}
 
 

@@ -1,4 +1,5 @@
-"""Attune's changes report (printed to PDF) made into a TOVR sheet: the planners' own layout and wording.
+"""Attune's changes report (printed to PDF) made into a changes sheet (once called the TOVR sheet): the planners'
+own layout and wording.
 
 The report lists each train Attune holds as changed since the last issue, one after another:
 
@@ -12,17 +13,21 @@ The report lists each train Attune holds as changed since the last issue, one af
 
 (a train's line can wrap onto the next; each page ends with the browser's 'Page N of M' and address lines).
 
-The TOVR has a tab for each day type (SX, Sat, Sun) with one row a train: TID, Days run, Time, From, To, Alteration
-and Other information (left for the planner: the report gives no reasons). The alteration is worded as the
+The changes sheet has a tab for each day type (SX, Sat, Sun) with one row a train: TID, Days run, Time, From, To,
+Alteration and Other information (left for the planner: the report gives no reasons). The alteration is worded as the
 planners word it: 'Victoria platform 13F', 'Retimed from Pouparts Jn, UBS from Battersea Pier Jn', 'Additional',
 'Cancelled – replaced by 2S97BV', 'Day split: MO and MSX. MO Victoria platform 14'.
 
 A train split into two is shown by Attune as one Amended train (its days cut down) and one Additional train with the
 same TID on the rest of the days. Both become one row under the days the train ran before, saying how it was split.
+The other way round, a day merge (an FO train cancelled and the FSX train extended to SX) is one row under the new
+days: 'Day merge: now runs SX vice FSX and FO'.
 
 With the plan's VPT beside it, the trains are found in the VPT: a retime with no stop after it is worded as the
 arrival it moves ('Retimed arrival at Victoria'), the two parts of a split are compared stop by stop, and a train the
-VPT does not have is reported (the VPT may be from another plan)."""
+VPT does not have is reported (the VPT may be from another plan). With the plan's Attune XML, each train's operator
+is found from the units that work it, so the sheet can be cut down to some operators. A list of trains (the ones the
+planner meant to change) is checked against the sheet and against Attune, to find any left out of either."""
 from __future__ import annotations
 
 import os
@@ -32,6 +37,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools import days as daycodes
 from rstools.naming import nonzero, plural, same_dash
+from rstools.trackmap.operators import ORDER as OPERATORS
 
 from .engine import TimetableRunError
 
@@ -40,10 +46,14 @@ Progress = Callable[[float, str], None]
 
 HEADINGS = ("TID", "Days run", "Time", "From", "To", "Alteration", "Other information")
 SHEETS = ("SX", "Sat", "Sun")
-WIDTHS = (9.3, 12.1, 9.3, 26.4, 26.4, 93.3, 32.3)          # the planners' own TOVR's columns
+WIDTHS = (9.3, 12.1, 9.3, 26.4, 26.4, 93.3, 32.3)          # the planners' own sheet's columns
 KINDS = ("Amended", "Additional", "Cancelled")
-HEAD = re.compile(r"(Amended|Additional|Cancelled):\s+(\w{4,8})\s+(\S+)\s+(\d\d[:+]\d\d(?::\d\d)?)\s+from\s+(.+?)"
+# a train's line: its kind (Amended, Additional, Cancelled, or one this version does not know), TID, days, start,
+# from and to
+HEAD = re.compile(r"([A-Z][a-z]+(?: [a-z]+)?):\s+(\w{4,8})\s+(\S+)\s+(\d\d[:+]\d\d(?::\d\d)?)\s+from\s+(.+?)"
                   r"\s+to\s+(.+)$")
+HEAD_START = re.compile(r"[A-Z][a-z]+(?: [a-z]+)?:\s+\w{4,8}\s+\S+\s+\d\d[:+]\d\d")   # (its destination may wrap)
+PAGE = re.compile(r"Page (\d+) of (\d+)$")
 CHANGES_AT = re.compile(r"Changes at (.+)$")
 REPLACE_WITHIN = 15 * 60          # a cancelled train and an added one this close on the same route: replaced by it
 
@@ -91,6 +101,7 @@ class Row:
     entries: List["Entry"] = field(default_factory=list)       # the report's trains on this row
     until: Optional[int] = None                                 # a standard-hour row: the last train's time
     other: str = ""                                             # the planner's own tag (Other information)
+    related: List[str] = field(default_factory=list)            # other trains the row names (replaced by, merged)
 
 
 @dataclass
@@ -148,7 +159,7 @@ def secs(text: str) -> int:
 
 
 def _page_furniture(line: str) -> bool:
-    return bool(re.match(r"Page \d+ of \d+$", line) or line.startswith(("about:blank", "file:///"))
+    return bool(PAGE.match(line) or line.startswith(("about:blank", "file:///"))
                 or re.match(r"\d\d/\d\d/\d{4},? \d\d:\d\d", line))
 
 
@@ -159,6 +170,24 @@ def _continues(line: str) -> bool:
                             r"Engineering|Performance|Departure|Arrival|Activit)", line))
 
 
+def _wrapped(line: str) -> bool:
+    """The end of a destination wrapped onto the next line: short, and not a sentence of its own."""
+    return len(line) <= 40 and not line.endswith(".")
+
+
+def missing_pages(lines: Sequence[str]) -> List[int]:
+    """The report's pages not in the PDF, from each page's 'Page N of M' (none when the browser printed no page
+    numbers)."""
+    seen: Set[int] = set()
+    total = 0
+    for raw in lines:
+        m = PAGE.match(" ".join(str(raw).split()))
+        if m:
+            seen.add(int(m.group(1)))
+            total = max(total, int(m.group(2)))
+    return [n for n in range(1, total + 1) if n not in seen]
+
+
 def parse(lines: Sequence[str]) -> List[Entry]:
     """The report's trains (see the module text)."""
     from rstools.fsutil import clean_cell
@@ -167,7 +196,9 @@ def parse(lines: Sequence[str]) -> List[Entry]:
         line = re.sub(r"\s+", " ", str(clean_cell(raw) or "")).strip()
         if not line or _page_furniture(line):
             continue
-        if kept and re.match(r"(Amended|Additional|Cancelled):", kept[-1]) and _continues(line):
+        if kept and HEAD_START.match(kept[-1]) and not HEAD.match(kept[-1] + " ") and _continues(line):
+            kept[-1] += " " + line                     # (a train line cut before its destination)
+        elif kept and HEAD_START.match(kept[-1]) and _continues(line) and _wrapped(line):
             kept[-1] += " " + line
         else:
             kept.append(line)
@@ -234,7 +265,7 @@ def sheets_of(dayset: Set[int]) -> Tuple[str, ...]:
 
 @dataclass
 class Said:
-    """An Amended train's changes, sorted into what the TOVR says first."""
+    """An Amended train's changes, sorted into what the changes sheet says first."""
     retimed: List[str] = field(default_factory=list)         # the places a retime starts at, in order
     starts: Optional[int] = None                              # the start moved by this many seconds
     lines: List[str] = field(default_factory=list)            # 'UBS from Battersea Pier Jn'
@@ -264,6 +295,8 @@ def said(e: Entry) -> Said:
         if m:
             if m.group(2) == "OF" and m.group(1) == "CA":
                 s.other.append("Reinstated")
+            elif m.group(1) != m.group(2):               # (once left out: a train withdrawn showed as 'Retimed')
+                s.other.append(f"Bid / Offer status now {m.group(2)} (was {m.group(1)})")
             continue
         m = re.match(r"Platform changed from (\S*) to (\S*)$", item)
         if m:
@@ -414,9 +447,49 @@ def _split_words(e: Entry, s: Said, parts: Sequence[Entry], plan: Optional[Plan]
     return ". ".join(out)
 
 
+def _merge_words(e: Entry, s: Said, gone: Sequence[Entry], plan: Optional[Plan]) -> str:
+    """One row for a day merge: the train extended over the days of the cancelled ones."""
+    before, after = daycodes.days_of_code(s.days_from), daycodes.days_of_code(s.days_to)
+    names = [s.days_from] + [days_shown(c.days) + (f" ({c.tid})" if c.tid != e.tid else "") for c in gone]
+    out = [f"Day merge: now runs {s.days_to} vice " + " and ".join(names)]
+    changes = _changes(e, s, plan, [], shown_days=False)
+    if changes:
+        out.append(", ".join(changes))
+    for c in gone:
+        if c.time != e.time:
+            out.append(f"{days_shown(c.days)} started {hhmm(c.time)}")
+    extra = (after - before) - set().union(*(c.dayset for c in gone))
+    if extra:
+        out.append(f"Now runs {daycodes.only_code(extra)} too")
+    lost = before - after
+    if lost:
+        out.append(f"No longer runs {daycodes.only_code(lost)}")
+    return ". ".join(out)
+
+
+def _merged_into(e: Entry, s: Said, entries: Sequence[Entry], used: Set[int]) -> List[Entry]:
+    """The cancelled trains an Amended train took the days of: its own TID first, else the same route within
+    REPLACE_WITHIN of its start, on days it gained (each day taken once, the nearest in time first)."""
+    gained = daycodes.days_of_code(s.days_to) - daycodes.days_of_code(s.days_from)
+    if not gained:
+        return []
+    free = [c for c in entries if c.kind == "Cancelled" and id(c) not in used and c.dayset and c.dayset <= gained]
+    same = [c for c in free if c.tid == e.tid]
+    pool = same or [c for c in free if short(c.origin) == short(e.origin) and short(c.dest) == short(e.dest)
+                    and abs(c.time - e.time) <= REPLACE_WITHIN]
+    taken: List[Entry] = []
+    days: Set[int] = set()
+    for c in sorted(pool, key=lambda c: abs(c.time - e.time)):
+        if not c.dayset & days:
+            taken.append(c)
+            days |= c.dayset
+    return taken
+
+
 def rows_of(entries: Sequence[Entry], plan: Optional[Plan] = None,
             warnings: Optional[List[str]] = None) -> List[Row]:
-    """The TOVR's rows: one for each train, a split train's parts on one row (see the module text)."""
+    """The sheet's rows: one for each train, a split train's parts on one row and a day merge on one row (see the
+    module text)."""
     warnings = warnings if warnings is not None else []
     saids = {id(e): said(e) for e in entries if e.kind == "Amended"}
     used: Set[int] = set()
@@ -432,9 +505,22 @@ def rows_of(entries: Sequence[Entry], plan: Optional[Plan] = None,
         if parts and rest:
             split_of[id(e)] = parts
             used.update(id(p) for p in parts)
+    merged_of: Dict[int, List[Entry]] = {}
+    for e in entries:                                   # day merges: Amended with days added, Cancelled on them
+        s = saids.get(id(e))
+        if s is None or not s.days_to or id(e) in split_of:
+            continue
+        gone = _merged_into(e, s, entries, used)
+        if gone:
+            merged_of[id(e)] = gone
+            used.update(id(c) for c in gone)
+        elif daycodes.days_of_code(s.days_to) - daycodes.days_of_code(s.days_from):
+            warnings.append(f"{e.tid} {days_shown(e.days)} {hhmm(e.time)} now runs {s.days_to} (was {s.days_from}), "
+                            "but no train on the days it gained is cancelled in the report: check whether one "
+                            "should be.")
     replaced: Dict[int, Entry] = {}
     for e in entries:                                   # a cancelled train and the one added in its place
-        if e.kind != "Cancelled":
+        if e.kind != "Cancelled" or id(e) in used:
             continue
         near = [p for p in entries if p.kind == "Additional" and id(p) not in used and p.tid != e.tid
                 and short(p.origin) == short(e.origin) and short(p.dest) == short(e.dest)
@@ -447,30 +533,64 @@ def rows_of(entries: Sequence[Entry], plan: Optional[Plan] = None,
         if id(e) in used:
             continue
         days = days_shown(e.days)
+        related: List[str] = []
         if e.kind == "Cancelled":
             new = replaced.get(id(e))
             text = f"Cancelled – replaced by {new.tid}" if new else "Cancelled"
+            related = [new.tid] if new else []
         elif e.kind == "Additional":
             old = by.get(id(e))
             text = f"Replaces {old.tid}" if old else "Additional"
+            related = [old.tid] if old else []
+        elif e.kind != "Amended":                       # a kind this version does not know: copied as it is
+            text = e.kind
+            warnings.append(f"{e.tid} {days} {hhmm(e.time)} is listed as {e.kind}, which this version does not "
+                            "know: check its row.")
         elif id(e) in split_of:
             s = saids[id(e)]
             days = s.days_from
             text = _split_words(e, s, split_of[id(e)], plan)
+        elif id(e) in merged_of:
+            s = saids[id(e)]
+            days = s.days_to
+            text = _merge_words(e, s, merged_of[id(e)], plan)
+            related = [c.tid for c in merged_of[id(e)] if c.tid != e.tid]
         else:
             s = saids[id(e)]
             if s.days_to:
                 days = s.days_from
-            text = ", ".join(_changes(e, s, plan, warnings)) or "Retimed"
+            text = ", ".join(_changes(e, s, plan, warnings))
+            if not text:
+                text = "Amended – no detail in the report"
+                warnings.append(f"{e.tid} {days} {hhmm(e.time)} is amended, but the report says nothing about "
+                                "how: check it in Attune.")
+        if e.kind in ("Additional", "Cancelled") and any(not i.startswith("Bid / Offer Status") for _a, i in e.items):
+            warnings.append(f"{e.tid} {days} {hhmm(e.time)} is {e.kind.lower()}, and the report lists changes to it "
+                            "as well, which the sheet does not show: check them in the report.")
         dayset = daycodes.days_of_code(days) or e.dayset
         out.append(Row(e.tid, days, e.time, short(e.origin), short(e.dest), text, sheets_of(dayset),
-                       [e] + split_of.get(id(e), [])))
+                       [e] + split_of.get(id(e), []) + merged_of.get(id(e), []), related=related))
     out.sort(key=lambda r: (r.tid, r.days, r.time))
     if plan is not None:
         for e in entries:
             if e.kind != "Cancelled" and plan.train(e) is None:
                 warnings.append(f"{e.tid} {days_shown(e.days)} {hhmm(e.time)} is not in the VPT: check the VPT is "
                                 "the same plan as the report.")
+    return out
+
+
+def unique(entries: Sequence[Entry], warnings: List[str]) -> List[Entry]:
+    """The report's trains with any listed twice (word for word: a page printed twice) taken once."""
+    seen: Set[tuple] = set()
+    out: List[Entry] = []
+    for e in entries:
+        key = (e.kind, e.tid, e.days, e.time, e.origin, e.dest, tuple(e.items))
+        if key in seen:
+            warnings.append(f"{e.tid} {days_shown(e.days)} {hhmm(e.time)} is in the report twice, word for word: "
+                            "it is on the sheet once.")
+            continue
+        seen.add(key)
+        out.append(e)
     return out
 
 
@@ -482,7 +602,8 @@ MERGE_LEAST = 3                    # trains in a standard-hour run before they a
 
 def _mergeable(r: Row) -> bool:
     """A change the same for every train of a pattern (not a split, or one that names another train)."""
-    return len(r.entries) == 1 and not r.alteration.startswith(("Day split", "Cancelled – replaced", "Replaces"))
+    return len(r.entries) == 1 and not r.alteration.startswith(("Day split", "Day merge", "Cancelled – replaced",
+                                                                "Replaces"))
 
 
 def merge_hours(rows: Sequence[Row]) -> List[Row]:
@@ -529,7 +650,7 @@ def _train_text(plan: Plan, t) -> str:
 
 
 def coverage(rows: Sequence[Row], plan: Plan, entries: Sequence[Entry]) -> List[str]:
-    """Why the VPT's train count and the TOVR's row count differ, term by term (the terms add up), and which of the
+    """Why the VPT's train count and the sheet's row count differ, term by term (the terms add up), and which of the
     VPT's trains have no entry."""
     every = [t for ts in plan.plan.trains.values() for t in ts if t.calls]
     found: Dict[int, object] = {}
@@ -538,7 +659,7 @@ def coverage(rows: Sequence[Row], plan: Plan, entries: Sequence[Entry]) -> List[
         if t is not None:
             found[id(e)] = t
     union: Set[int] = set()
-    splits = merges = fewer_split = fewer_merge = more = dup = 0
+    splits = merges = fewer_split = fewer_merge = more = dup = day_merges = fewer_day = 0
     more_cancelled = 0
     for r in rows:
         ids = {id(found[id(e)]) for e in r.entries if id(e) in found}
@@ -551,14 +672,20 @@ def coverage(rows: Sequence[Row], plan: Plan, entries: Sequence[Entry]) -> List[
             if r.until is not None:
                 merges += 1
                 fewer_merge += len(ids) - 1
+            elif r.alteration.startswith("Day merge"):
+                day_merges += 1
+                fewer_day += len(ids) - 1
             else:
                 splits += 1
                 fewer_split += len(ids) - 1
     missing = [t for t in every if id(t) not in union]
-    lines = [f"The VPT has {plural(len(every), 'train')} and the TOVR {plural(len(rows), 'row')}."]
+    lines = [f"The VPT has {plural(len(every), 'train')} and the changes sheet {plural(len(rows), 'row')}."]
     if splits:
         lines.append(f"{plural(splits, 'day split')}: each puts the two parts the VPT has on one row "
                      f"({plural(fewer_split, 'row')} fewer).")
+    if day_merges:
+        lines.append(f"{plural(day_merges, 'day merge')}: each puts the trains the VPT still has for it on one row "
+                     f"({plural(fewer_day, 'row')} fewer).")
     if merges:
         lines.append(f"{plural(merges, 'standard-hour row')} put {plural(fewer_merge + merges, 'train')} on "
                      f"{plural(merges, 'row')} ({plural(fewer_merge, 'row')} fewer).")
@@ -742,62 +869,260 @@ def add_to_tracker(tracker: str, rows: Sequence[Row], out: str) -> Added:
     return Added(out, added, already, notes)
 
 
+# ------------------------------------------------------------------------------------------------------ operators
+def xml_operators(path: str) -> Dict[str, Set[str]]:
+    """TID -> the GTR operators (Southern, Gatwick Express, Thameslink, Great Northern) of the units that work it,
+    from the plan's Attune XML (rstools.trackmap.operators: the unit type, the diagram's depot and class 9
+    headcodes). A train no diagram works is listed with no operator."""
+    import xml.etree.ElementTree as ET
+    from rstools import attune_xml
+    from rstools.trackmap.operators import operator_of
+    out: Dict[str, Set[str]] = {}
+    try:
+        for kind, rec in attune_xml.records(path):
+            if kind == "train":
+                assert isinstance(rec, attune_xml.RawTrain)
+                out.setdefault(rec.attrib.get("id", "").strip().upper(), set())
+            elif kind == "diagram":
+                assert isinstance(rec, attune_xml.RawDiagram)
+                for m in rec.moves:
+                    tid = m.train.strip().upper()
+                    if tid:
+                        op = operator_of(rec.fleet, rec.key, tid[:4])
+                        got = out.setdefault(tid, set())
+                        if op:
+                            got.add(op)
+    except ET.ParseError as exc:
+        raise TovrError(f"'{os.path.basename(path)}' could not be read as an Attune XML ({exc}).") from None
+    except OSError as exc:
+        raise TovrError(f"'{os.path.basename(path)}' could not be read ({exc}).") from None
+    out.pop("", None)
+    return out
+
+
+def operators_of(r: Row, ops: Dict[str, Set[str]]) -> Set[str]:
+    """A row's operators: its trains', else (a cancelled train is not in the new plan) the trains it names."""
+    got = set().union(*(ops.get(e.tid, set()) for e in r.entries))
+    return got or set().union(*(ops.get(t, set()) for t in r.related))
+
+
+@dataclass
+class Kept:
+    rows: List[Row]
+    left_out: List[Row]                                 # another operator's
+    unknown: List[Row]                                  # no operator found: kept
+
+
+def keep_operators(rows: Sequence[Row], ops: Dict[str, Set[str]], wanted: Sequence[str]) -> Kept:
+    """The rows of the operators wanted; a row whose operator is not known is kept (and listed)."""
+    keep, left, unknown = [], [], []
+    for r in rows:
+        got = operators_of(r, ops)
+        if not got:
+            unknown.append(r)
+            keep.append(r)
+        elif got & set(wanted):
+            keep.append(r)
+        else:
+            left.append(r)
+    return Kept(keep, left, unknown)
+
+
+# ------------------------------------------------------------------------------------------------------ trains to check
+TID_IN = re.compile(r"(?<![A-Z0-9])(\d[A-Z]\d\d)([A-Z]{2})?(?![A-Z0-9])")
+
+
+def train_ids(path: str) -> List[str]:
+    """The trains of a list the planner made (an Excel workbook, a CSV or text file, or a VPT of the trains chosen
+    in Attune): every TID ('1F63BT') or headcode ('1F63') in it, in order, each once."""
+    ext = os.path.splitext(path)[1].lower()
+    found: List[str] = []
+    if ext == ".vpt":
+        from .prints import PrintError
+        from .vpt import read_plan
+        try:
+            return sorted(read_plan(path).trains)
+        except PrintError as exc:
+            raise TovrError(str(exc)) from None
+    if ext in (".xlsx", ".xlsm"):
+        from cwn_compare.loader import LoadError, load_any
+        try:
+            wb = load_any(path, read_only=True)
+        except LoadError as exc:
+            raise TovrError(str(exc)) from None
+        try:
+            for ws in wb.worksheets:
+                for line in ws.iter_rows(values_only=True):
+                    for v in line:
+                        if isinstance(v, str):
+                            found += ["".join(m.groups("")) for m in TID_IN.finditer(v.upper())]
+        finally:
+            wb.close()
+    else:
+        from rstools import limits
+        try:
+            limits.check_size(path, "CSV_MAX_BYTES")
+            with open(path, encoding="utf-8-sig", errors="replace") as fh:
+                text = fh.read()
+        except OSError as exc:
+            raise TovrError(f"'{os.path.basename(path)}' could not be read ({exc}).") from None
+        found = ["".join(m.groups("")) for m in TID_IN.finditer(text.upper())]
+    return list(dict.fromkeys(found))
+
+
+def _has(tid: str, have: Set[str]) -> bool:
+    """A TID in a set of them; a headcode alone ('1F63') matches any TID it starts."""
+    return tid in have or (len(tid) == 4 and any(t.startswith(tid) for t in have))
+
+
+def check_trains(wanted: Sequence[str], rows: Sequence[Row], every: Sequence[Row],
+                 attune: Optional[Set[str]]) -> List[str]:
+    """The trains of the planner's list missing from the sheet (`rows`; `every` before the operator filter), and
+    those missing from Attune (the XML's or VPT's trains; None when neither was given). A train the sheet shows
+    as cancelled is expected to be gone from Attune."""
+    on = {e.tid for r in rows for e in r.entries}
+    before = {e.tid for r in every for e in r.entries}
+    gone = {e.tid for r in every for e in r.entries if e.kind == "Cancelled"}
+    lines: List[str] = []
+    for tid in wanted:
+        if not _has(tid, on):
+            why = ("the operator filter left it out" if _has(tid, before) else "the changes report does not list it")
+            lines.append(f"Not on the changes sheet: {tid} ({why}).")
+        if attune is not None and not _has(tid, attune) and not _has(tid, gone):
+            lines.append(f"Not in Attune: {tid} is in the list but not in the plan's XML or VPT.")
+    head = f"{plural(len(wanted), 'train')} in the list to check"
+    if not lines:
+        lines.append(f"{head}: every one is on the changes sheet" + (" and in Attune." if attune is not None else
+                                                                     "."))
+    else:
+        lines.insert(0, f"{head}: {plural(sum(x.startswith('Not on') for x in lines), 'train')} not on the sheet"
+                     + (f", {plural(sum(x.startswith('Not in Attune') for x in lines), 'train')} not in Attune"
+                        if attune is not None else "") + ".")
+    return lines
+
+
 # ------------------------------------------------------------------------------------------------------ the run
 def default_stem(report: str, tracker: str = "") -> str:
     if tracker:
         return f"{os.path.splitext(os.path.basename(tracker))[0]} – updated"
-    return f"{os.path.splitext(os.path.basename(report))[0]} – TOVR"
+    return f"{os.path.splitext(os.path.basename(report))[0]} – Changes sheet"
 
 
-def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log = lambda _m: None,
-        progress: Progress = lambda _f, _m: None, tracker: str = "", merge: bool = False,
-        other: str = "") -> Result:
-    """Make a TOVR sheet from Attune's changes report (and the plan's VPT, for more detail and to check every one of
-    its trains has an entry), or add the changes to a copy of an existing tracker. `merge`: trains with the same
-    change at a standard interval on one row. `other`: the planner's own tag, put in every row's Other information
-    (a bid's name, a reason: e.g. TOVR 5 or Signaller request)."""
-    from rstools import naming
-    from rstools.fsutil import output_folder, save_output, unique_stem
+def row_key(r: Row) -> str:
+    """A row's name for its note (the review table in the window): TID, days and time as the sheet shows them."""
+    return f"{r.tid} {r.days} {_cells(r)[2]}"
+
+
+def other_of(tag: str, note: str) -> str:
+    """Other information: the planner's tag for every row, then the row's own note."""
+    parts = [" ".join(tag.split()), " ".join(note.split())]
+    return " – ".join(p for p in parts if p)
+
+
+@dataclass
+class Prepared:
+    """The report read and made into rows, before saving (the window shows them for notes)."""
+    rows: List[Row]
+    every: List[Row]                                    # before the operator filter
+    entries: List[Entry]
+    warnings: List[str]
+    checked: List[str]                                  # the VPT check
+    trains: List[str]                                   # the check of the planner's list of trains
+    plan: Optional[Plan] = None
+    left_out: int = 0                                   # rows of other operators
+
+
+def prepare(report: str, vpt: str = "", log: Log = lambda _m: None, progress: Progress = lambda _f, _m: None,
+            merge: bool = False, xml: str = "", operators: Sequence[str] = (), trains: str = "") -> Prepared:
+    """Read the changes report (and the VPT, the XML and the list of trains to check, each if given) and make the
+    sheet's rows. `operators`: with the XML, only these operators' rows are kept (none: every row)."""
     progress(0.05, "Reading the changes report...")
-    entries = parse(read_lines(report))
+    lines = read_lines(report)
+    warnings: List[str] = []
+    gaps = missing_pages(lines)
+    if gaps:
+        warnings.append(f"The report's {'page' if len(gaps) == 1 else 'pages'} "
+                        f"{', '.join(map(str, gaps))} {'is' if len(gaps) == 1 else 'are'} not in the PDF: print it "
+                        "to PDF again, as its trains are missing from the sheet.")
+    entries = unique(parse(lines), warnings)
     if not entries:
         raise TovrError(f"No Amended, Additional or Cancelled trains were found in '{os.path.basename(report)}'. "
                         "Choose Attune's changes report, printed to PDF.")
     log(f"Read {plural(len(entries), 'train')} from {os.path.basename(report)}")
     plan = None
     if vpt:
-        progress(0.4, "Reading the VPT...")
+        progress(0.3, "Reading the VPT...")
         from .prints import PrintError
         try:
             plan = Plan(vpt)
         except PrintError as exc:
             raise TovrError(str(exc)) from None
         log(f"Read {plural(sum(len(v) for v in plan.plan.trains.values()), 'train')} from {os.path.basename(vpt)}")
+    ops: Optional[Dict[str, Set[str]]] = None
+    if xml:
+        progress(0.45, "Reading the XML...")
+        ops = xml_operators(xml)
+        log(f"Read {plural(len(ops), 'train')} from {os.path.basename(xml)}")
     progress(0.7, "Writing the changes...")
-    warnings: List[str] = []
     rows = rows_of(entries, plan, warnings)
     if merge:
         before = len(rows)
         rows = merge_hours(rows)
         if before != len(rows):
             log(f"Standard-hour changes merged: {plural(before, 'row')} became {plural(len(rows), 'row')}.")
-    tag = " ".join(other.split())
+    every = list(rows)
+    left_out = 0
+    if ops is not None and operators and set(operators) != set(OPERATORS):
+        kept = keep_operators(rows, ops, operators)
+        rows, left_out = kept.rows, len(kept.left_out)
+        log(f"Operators kept: {', '.join(o for o in OPERATORS if o in operators)}. {plural(left_out, 'row')} of "
+            "other operators left out.")
+        for r in kept.unknown:
+            log(f"Note: {r.tid} {r.days} {hhmm(r.time)}: its operator is not in the XML, so it was kept.")
+    checked = coverage(rows, plan, entries) if plan is not None else []
+    check: List[str] = []
+    if trains:
+        progress(0.85, "Checking the list of trains...")
+        wanted = train_ids(trains)
+        if not wanted:
+            raise TovrError(f"No TIDs or headcodes were found in '{os.path.basename(trains)}'. Choose a list of "
+                            "the trains (Excel, CSV or text), or a VPT of them from Attune.")
+        attune: Optional[Set[str]] = None
+        if ops is not None or plan is not None:
+            attune = set(ops or ()) | (set(plan.plan.trains) if plan is not None else set())
+        check = check_trains(wanted, rows, every, attune)
+    return Prepared(rows, every, entries, warnings, checked, check, plan, left_out)
+
+
+def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log = lambda _m: None,
+        progress: Progress = lambda _f, _m: None, tracker: str = "", merge: bool = False,
+        other: str = "", xml: str = "", operators: Sequence[str] = (), notes: Optional[Dict[str, str]] = None,
+        trains: str = "") -> Result:
+    """Make a changes sheet from Attune's changes report (and the plan's VPT, for more detail and to check every one
+    of its trains has an entry), or add the changes to a copy of an existing tracker. `merge`: trains with the same
+    change at a standard interval on one row. `other`: the planner's own tag, put in every row's Other information
+    (a bid's name, a reason: e.g. Bid 5 or Signaller request); `notes`: a note of the planner's for some rows
+    (row_key -> words), after the tag. `xml` and `operators`: only these operators' trains. `trains`: a list of the
+    trains meant to change, each checked for a row and for a place in Attune."""
+    from rstools import naming
+    from rstools.fsutil import output_folder, save_output, unique_stem
+    got_rows = prepare(report, vpt, log, progress, merge, xml, operators, trains)
+    rows, warnings, checked = got_rows.rows, got_rows.warnings, got_rows.checked
+    notes = notes or {}
     for r in rows:
-        r.other = tag
+        r.other = other_of(other, notes.get(row_key(r), ""))
     for w in warnings:
         log("Warning: " + w)
-    checked = coverage(rows, plan, entries) if plan is not None else []
     for line in checked:
         log(("Warning: " if line.startswith("No entry") else "VPT check: ") + line)
+    for line in got_rows.trains:
+        log(("Warning: " if line.startswith("Not ") else "List check: ") + line)
+    progress(0.9, "Saving...")
     folder = output_folder(out_dir)
     stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(report, tracker)))
     out = os.path.join(folder, stem + ".xlsx")
     tabs = {t: sum(t in r.sheets for r in rows) for t in SHEETS}
-    kinds = nonzero([(sum(r.alteration.startswith("Day split") for r in rows), lambda n: "day split" + "s" * (n != 1)),
-                     (sum(r.until is not None for r in rows), lambda n: "standard-hour row" + "s" * (n != 1)),
-                     (sum(r.alteration in ("Additional",) or r.alteration.startswith("Replaces") for r in rows),
-                      "additional"),
-                     (sum(r.alteration.startswith("Cancelled") for r in rows), "cancelled")])
+    kinds = kinds_text(rows)
     if tracker:
         got: List[Added] = []
         save_output(lambda: got.append(add_to_tracker(tracker, rows, out)), out, TovrError)
@@ -813,11 +1138,26 @@ def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log 
             summary += f" {plural(len(a.already), 'row')} {'was' if len(a.already) == 1 else 'were'} on it already."
     else:
         save_output(lambda: write(rows, out), out, TovrError)
-        summary = (f"{plural(len(rows), 'row')} on the TOVR ("
+        summary = (f"{plural(len(rows), 'row')} on the changes sheet ("
                    + ", ".join(f"{n} {t}" for t, n in tabs.items() if n) + ")" + (f": {kinds}" if kinds else "") + ".")
     log(f"Saved: {out}")
+    if got_rows.left_out:
+        summary += f" {plural(got_rows.left_out, 'row')} of other operators left out."
     if checked:
         summary += " " + " ".join(line for line in checked if not line.startswith("No entry"))
-    elif warnings:
-        summary += f" {plural(len(warnings), 'train')} not found in the VPT."
-    return Result(out, summary, rows, warnings, checked)
+    elif any(w.endswith("the same plan as the report.") for w in warnings):
+        summary += (f" {plural(sum(w.endswith('the same plan as the report.') for w in warnings), 'train')} not "
+                    "found in the VPT.")
+    if got_rows.trains:
+        summary += " " + got_rows.trains[0]
+    return Result(out, summary, rows, warnings, checked + got_rows.trains)
+
+
+def kinds_text(rows: Sequence[Row]) -> str:
+    """The kinds of row on the sheet, counted ('2 day splits, 1 day merge, 1 cancelled')."""
+    return nonzero([(sum(r.alteration.startswith("Day split") for r in rows), lambda n: "day split" + "s" * (n != 1)),
+                    (sum(r.alteration.startswith("Day merge") for r in rows), lambda n: "day merge" + "s" * (n != 1)),
+                    (sum(r.until is not None for r in rows), lambda n: "standard-hour row" + "s" * (n != 1)),
+                    (sum(r.alteration in ("Additional",) or r.alteration.startswith("Replaces") for r in rows),
+                     "additional"),
+                    (sum(r.alteration.startswith("Cancelled") for r in rows), "cancelled")])

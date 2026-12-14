@@ -8,7 +8,7 @@ A portable Windows desktop app for GTR train planning (formerly *Rolling Stock T
   1. **A comparison CWN.** This is the updated CWN with every amendment highlighted in a colour you choose. Tabs that contain changes are highlighted too.
   2. **A change report.** This is a separate workbook summarising every change by category, by location tab and by train.
 * **Stats Pack** builds the rolling stock stats pack (the same tabs and figures as the TRACS-RS stats pack), mileage for a period, **unit reports** (washes and CETs, depot returns and swaps, captive units, the 171 fuel check, the diagrams each unit really ran) and **capacity reports** from an Attune diagram XML and the TRENT VL29 prints (SNGX and TLGN). It also compares two plans, or two stats packs, to show the mileage and other effects of a new plan, and makes a **timetable summary** of an Attune XML (or compares two). See [Stats Pack](#stats-pack).
-* **Timing Tools** checks a timetable against the Network Rail timetable, Attune **train prints** or an Attune **train list** and writes the approved *Consolidated Timetable Comparison* workbook. It also compares two sets of train prints or Attune VPT exports, two Attune train lists, two sets of **Section 4** documents and two sets of **Timetable Planning Rules**; checks an Attune XML against Section 4 possessions and against the TPRs; checks associations and RSIDs against the tracker; makes a **TOVR sheet** from Attune's changes report; finds day-only trains and diagrams that could be merged; and shows how trains really ran against the plan. See [Timing Tools](#timing-tools).
+* **Timing Tools** checks a timetable against the Network Rail timetable, Attune **train prints** or an Attune **train list** and writes the approved *Consolidated Timetable Comparison* workbook. It also compares two sets of train prints or Attune VPT exports, two Attune train lists, two sets of **Section 4** documents and two sets of **Timetable Planning Rules**; checks an Attune XML against Section 4 possessions and against the TPRs; checks associations and RSIDs against the tracker; makes a **changes sheet** (once the TOVR sheet) from Attune's changes report; finds day-only trains and diagrams that could be merged; and shows how trains really ran against the plan. See [Timing Tools](#timing-tools).
 * **Side by side** shows these comparisons and checks inside the app, train by train, and compares again as you save the files. See [Side by side](#side-by-side).
 * **Track map** shows the units at a station or siding on its track diagram, through the day or berthed overnight, every train on a map of the network, and the real trains now (*Live trains*). See [Track map](#track-map).
 
@@ -210,9 +210,9 @@ In the app: *Help > User guide > Timing Tools > Check an Attune XML against Sect
 
 In the app: *Help > User guide > Timing Tools > Check associations and RSIDs against the tracker*.
 
-### Create a TOVR sheet from an Attune changes report
+### Create a changes sheet from an Attune changes report
 
-In the app: *Help > User guide > Timing Tools > Create a TOVR sheet from an Attune changes report*.
+In the app: *Help > User guide > Timing Tools > Create a changes sheet from an Attune changes report*.
 
 ### Check which day-only trains and diagrams could be merged
 
@@ -361,6 +361,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.7** - The TOVR sheet is now the changes sheet, with day merges, operators, notes and a check of the trains
+* **Renamed**: *Create a TOVR sheet* is now *Create a changes sheet from an Attune changes report*, and its file is *[report] – Changes sheet*. On the command line it is `changes-sheet`; `tovr` still works.
+* **Day merges**: an FO train cancelled and the FSX train extended to SX are now one row under the new days, *Day merge: now runs SX vice FSX and FO*, with the cancelled train's start if it differed. The cancelled train is matched by its TID first, else by route within a quarter of an hour. A train given extra days with nothing cancelled on them is listed in the log.
+* **Operators**: an optional Attune XML of the same plan gives each train's operator from the units that work it, and *Operators to show* leaves out the operators you untick. A cancelled train takes its replacement's operator; one still not known is kept and listed. (The VPT cannot do this: it gives every GTR train the same operator code.)
+* **Notes**: *Read the report* lists every row the sheet will have, with a Note column. A note goes in that row's Other information, after the words for every row (*Bid 5 – Driver request*).
+* **Trains to check**: an optional list of the trains you meant to change (Excel, CSV or a VPT of them). Each is checked for a row on the sheet and, with the XML or VPT, for a place in Attune.
+* **Changes that slipped through**: a bid status change other than reinstated was dropped, so a withdrawn train read *Retimed*; it now reads *Bid / Offer status now CA (was OF)*. An amended train the report gives no detail for reads *Amended – no detail in the report* (it said *Retimed*). The log now warns of pages missing from the PDF, a train listed twice, an entry kind this version doesn't know (it was taken as a line of the train above), and changes listed under an added or cancelled train. A long unknown line straight after a train is no longer joined onto its destination.
+
 **4.37.6** - The network view's details drawn on the tracks, with fresh OpenStreetMap data
 * **Tunnels, bridges, signals and level crossings** are now drawn on the track they belong to. OpenStreetMap maps them along its own copy of the railway, up to 30 m from Network Rail's, so a tunnel or bridge looked like another track (four at Moorgate, where there are two) and some signals floated off the line.
 * **Platforms**: one with no track within 8 m is left out (one sat on its own at Gospel Oak), and so are Underground platforms OpenStreetMap does not mark as such (Moorgate 1 to 4).
@@ -428,25 +436,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Quicker**: a small CWN is compared in about a fifth of the time, and a station book reads its XML once (a 48 MB XML takes about 3 seconds, not 4.5). A track map page's track network is built once, not up to four times.
 * **Builds**: a merge into `main` whose checks failed was still pushed when `main` had moved on; it is now stopped. The job that merges and checks no longer holds the token that pushes.
 * Behind the scenes: one reader each for GeoPackage files, track cells and past-midnight times; closed update windows are freed.
-
-**4.35.60** - A full check of the app: fixes across every tool, Live and the updater
-* **Outputs that change** (they were wrong before):
-  * **Capacity report**: loads and formations run for trains leaving after midnight now come from the night they run, not the day before.
-  * **Diagrams run**: last night's work after midnight no longer shows as a unit swap on today's diagram of the same number.
-  * **Train list comparison**: a time with 30 seconds now reads as the half minute (0634½) whether the cell holds text or an Excel time, so it no longer shows as a change.
-  * **Associations tracker**: a time stored as a whole number (1510) is read as 15:10, and day codes such as SuX are read as the days they mean (SuX was read as Sunday).
-  * **Station book**: platform 7 now includes departures from 7F, and long station names keep their SX, SO or Su on the tab.
-  * **CWN comparison**: the change report's *No longer runs on* and *Now also runs on* name only the days the CWN covers. Tabs made by *Split a CWN into its date splits* keep their frozen headings, print titles, filter, drop-downs and colour rules, and their links follow only their own tab.
-  * **Berthing**: siding roads in the berthing arrangements are the same every run, and the unit stays count no longer counts Friday-night arrivals twice.
-  * Times held in Excel as [h]:mm past midnight (24:30) are now read in timetable checks and CWNs.
-* **Stopping**: a Stop pressed after a CWN is saved no longer loses its change report, and a batch reports every pair it finished.
-* **Live**: a download cut short is never kept as complete, and a damaged SMART or CORPUS file is fetched again. Reconnecting slows down properly when the feed refuses straight after connecting. The helper process starts again after a failure. Memory no longer grows when nothing is reading the trains. Check running against the plan gives up within about 45 seconds when HSP cannot be reached (it could take 7 minutes). A damaged minute of a recording no longer hides the rest of that day.
-* **Keys and updates**: your HSP and Knowledgebase keys, and the GitHub token, are never passed on to a site a request is redirected to. An update larger than the File limits is refused before it downloads. Updates now install into folders whose names contain !, %, & or accents.
-* **Track map**: map windows close with the main window, so the app ends and a downloaded update goes in. Closing a map window during a Maps job no longer greys the Maps jobs out until restart. Space and the arrow keys reach a focused button, box or list. Files dropped on the network view are used. Reading delay files shows its progress and has its own Stop. A printed map is headed with the time as 08:30. A map read again from its Imported files copy is no longer kept twice.
-* **Messages**: errors are shown in plain words, never as internal error names, and unexpected ones are saved to the error log. Station book messages say what to do next.
-* **Command line**: `--report-format` with `--no-report`, `--flag-miles` without a comparison, and an empty `--days` are now refused, as other mistakes are. `statspack --days` and `stationbook --sheets` take day codes in any case, SuO included.
-* **Safety**: an edited rules.json can no longer make the app read or delete a file outside its rules folder. Network Rail files, delay zips and other inputs are size-checked before they are read, and a Sectional Appendix page that cannot be read no longer stops the rest of the book.
-* Smaller fixes: the taskbar preview's Stop stops every run; Enter in *Add a location* keeps the dialog open; Help > Error log opens one window; the user guide says which tool the app opens on. The built app's smoke tests cover seven more modes.
 
 ## Command line (optional)
 
@@ -516,7 +505,7 @@ TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colou
 TrainPlanningTools-cli workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...] [--out FOLDER] [--name NAME]   (berthing arrangements for platform workings)
 TrainPlanningTools-cli other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...] [--out FOLDER] [--name NAME]   (add other operators' trains)
 TrainPlanningTools-cli associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out FOLDER] [--name NAME]   (associations, RSIDs and split dwells against the tracker; the output is the next base)
-TrainPlanningTools-cli tovr --report CHANGES.pdf [--vpt PLAN.vpt] [--tracker TRACKER.xlsx] [--merge-hours] [--other TEXT] [--out FOLDER] [--name NAME]   (a TOVR sheet from Attune's changes report printed to PDF; the VPT of the same plan adds detail and checks every train in it has an entry; --tracker adds the rows to a copy of an existing tracker, keeping all it has; --merge-hours puts trains with the same change at a standard interval on one row; --other puts your own words in every row's Other information)
+TrainPlanningTools-cli changes-sheet --report CHANGES.pdf [--vpt PLAN.vpt] [--xml PLAN.xml [--operators Southern,Thameslink]] [--trains LIST.xlsx] [--tracker TRACKER.xlsx] [--merge-hours] [--other TEXT] [--out FOLDER] [--name NAME]   (a changes sheet, once the TOVR sheet, from Attune's changes report printed to PDF; tovr still works as the command's name; the VPT of the same plan adds detail and checks every train in it has an entry; --xml finds each train's operator from its units and --operators keeps those operators' rows only; --trains checks a list of the trains meant to change (.xlsx, .xlsm, .csv, .txt or a .vpt of them) for a row on the sheet and, with --xml or --vpt, a place in Attune; --tracker adds the rows to a copy of an existing tracker, keeping all it has; --merge-hours puts trains with the same change at a standard interval on one row; --other puts your own words in every row's Other information)
 TrainPlanningTools-cli day-merge --xml PLAN.xml [--vpt PLAN.vpt] [--out FOLDER] [--name NAME]   (the day-only trains and unit diagrams that could be merged in Attune, and those that differ in one thing only)
 TrainPlanningTools-cli --original OLD_WORKINGS.xlsx --updated NEW_WORKINGS.xlsx    (platform workings are compared like CWNs)
 TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 [--days weekday|saturday|sunday]

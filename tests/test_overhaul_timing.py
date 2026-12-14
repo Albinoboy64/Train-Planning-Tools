@@ -61,10 +61,12 @@ def test_the_output_card_is_under_the_input_in_the_one_column(tab):
     for mode in choices.MODES_ALL:
         tab.set_mode(mode)
         cards = _cards(tab)
-        assert [c.title() for c in cards] == ["Input", "Output"], mode
+        # (the changes sheet has its rows, for notes, between them: read, then noted, then saved)
+        between = ["Rows and notes"] if mode == choices.TOVR else []
+        assert [c.title() for c in cards] == ["Input", *between, "Output"], mode
         assert all(left.isAncestorOf(c) for c in cards), mode
-        assert isinstance(cards[1], widgets.OutputCard)
-        assert cards[0].geometry().bottom() < cards[1].geometry().top()
+        assert isinstance(cards[-1], widgets.OutputCard)
+        assert all(a.geometry().bottom() < b.geometry().top() for a, b in zip(cards, cards[1:]))
     assert not tab.page_scroll.right_col.findChildren(QGroupBox)          # (nothing left empty beside it)
     assert left.maximumWidth() < 5000                                     # (a readable width, not the whole screen)
 
@@ -173,16 +175,17 @@ def test_a_failed_run_is_said_in_the_result_bar(tab, qtbot, monkeypatch, tmp_pat
 # ------------------------------------------------------------------------------------------------ finish titles
 def test_finish_titles_are_the_settled_ones(tab):
     assert choices.done_title(choices.DAYMERGE) == "Merge check finished"
-    assert choices.done_title(choices.TOVR) == "TOVR sheet created"
+    assert choices.done_title(choices.TOVR) == "Changes sheet created"
     assert choices.done_title(choices.RUNNING) == "Running check finished"
     assert choices.done_title("timetables") == ""                        # (widgets.finish_title of the task)
     assert choices.failed_title("prints") == "Compare two sets of train prints or VPT exports failed"
     tab.set_mode("timetables")
     assert tab._title() == "Check the GTR timetable against Network Rail finished"
     tab.set_mode(choices.TOVR)
-    tab._finished([os.path.join("C:\\", "x", "changes \u2013 TOVR.xlsx")], "42 rows.", choices.warnings_note(2))
+    tab._finished([os.path.join("C:\\", "x", "changes \u2013 Changes sheet.xlsx")], "42 rows.",
+                  choices.warnings_note(2))
     said = _said(tab)
-    assert said.startswith("TOVR sheet created 42 rows.") and "Saved: changes \u2013 TOVR.xlsx" in said
+    assert said.startswith("Changes sheet created 42 rows.") and "Saved: changes \u2013 Changes sheet.xlsx" in said
     assert "2 warnings: see the log." in said
     assert [b.text() for b in tab.action_bar.result.buttons] == ["Open", "Open folder"]
     assert tab.open_button.entries()[0][:2] == ("Open output", True) and "Run the task first" not in \

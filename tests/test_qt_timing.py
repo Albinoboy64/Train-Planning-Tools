@@ -1,9 +1,8 @@
 """The Qt window's Timing Tools tab (tpt_qt 0.9): what each task shows, drops, saved settings, and output parity:
-every task (each comparison, the TPR check, the running check, associations, TOVR, days to merge and the Section 4
-check) run through the Qt tab gives the same files, cell for cell, as the engines given the same files directly (the
-tab's rules are
-rstools.timetable.choices). Synthetic data only (tests/test_timetable.py's and test_associations.py's); skipped where
-PySide6 is not installed."""
+every task (each comparison, the TPR check, the running check, associations, the changes sheet, days to merge and the
+Section 4 check) run through the Qt tab gives the same files, cell for cell, as the engines given the same files
+directly (the tab's rules are rstools.timetable.choices). Synthetic data only (tests/test_timetable.py's and
+test_associations.py's); skipped where PySide6 is not installed."""
 import os
 import sys
 
@@ -13,6 +12,7 @@ pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
 from cwn_compare.options import Options  # noqa: E402
@@ -295,7 +295,7 @@ def test_the_tovr_sheet_is_the_same_as_its_engine_gives(tab, qtbot, tmp_path):
     tab.set_mode(choices.TOVR)
     tab.take_files([pdf, vpt])                             # (dropped while the task is shown: its own boxes)
     assert tab.tv_boxes["report"].text() == pdf and tab.tv_boxes["vpt"].text() == vpt
-    assert tab.out_name.placeholderText() == "changes \u2013 TOVR"
+    assert tab.out_name.placeholderText() == "changes \u2013 Changes sheet"
     tab.out_dir.set_text(qt_out)
     _run(tab, qtbot)
     run_tovr(pdf, vpt, direct_out, output_stem(""))
@@ -313,6 +313,51 @@ def test_the_tovr_sheet_is_the_same_as_its_engine_gives(tab, qtbot, tmp_path):
     _run(tab, qtbot)
     run_tovr(pdf, vpt, direct2, output_stem(""), tracker=tracker, merge=True)
     assert _outputs(qt2) == _outputs(direct2) and _outputs(qt2)
+
+
+def test_the_changes_sheets_notes_xml_and_list_are_the_same_as_its_engine_gives(tab, qtbot, tmp_path):
+    """Read the report, type a note beside a row, untick an operator and check a list: the file is the engine's
+    given the same choices."""
+    pytest.importorskip("reportlab")
+    import test_tovr as tt
+    from rstools.naming import output_stem
+    from rstools.timetable.tovr import run as run_tovr
+    tt.make_smoke(str(tmp_path / "in"))
+    pdf, vpt = str(tmp_path / "in" / "changes.pdf"), str(tmp_path / "in" / "changes.vpt")
+    xml = tt._op_xml(tmp_path / "in" / "plan.xml")
+    qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
+    os.makedirs(qt_out)
+    os.makedirs(direct_out)
+    tab.set_mode(choices.TOVR)
+    assert tab.tv_review.isVisibleTo(tab) and not tab.tv_table.isVisibleTo(tab)
+    tab.take_files([pdf, xml])
+    tab.take_files([vpt], "tv_trains")                     # (dropped on its own box: the list, not the plan's VPT)
+    assert tab.tv_boxes["xml"].text() == xml and tab.tv_boxes["trains"].text() == vpt
+    assert not tab.tv_boxes["vpt"].text()
+    tab.tv_ops["Thameslink"].setChecked(False)
+    tab.tv_other.setText("Bid 5")
+    tab.read_report()
+    qtbot.waitUntil(lambda: not tab.running, timeout=120000)
+    table = tab.tv_table
+    assert tab.tv_table.isVisibleTo(tab) and table.rowCount() == len(tab._tv_keys) > 0
+    tids = [table.item(n, 0).text() for n in range(table.rowCount())]
+    assert "1H80XX" not in tids and "1A10XX" in tids
+    n = tids.index("1A10XX")
+    assert not table.item(n, 0).flags() & Qt.ItemFlag.ItemIsEditable
+    table.item(n, 4).setText("Driver request")
+    assert tab.notes() == {tab._tv_keys[n]: "Driver request"}
+    assert "in the list to check" in tab.log.toPlainText()
+    tab.read_report()                                      # (read again: the note is kept for its row)
+    qtbot.waitUntil(lambda: not tab.running, timeout=120000)
+    assert tab.notes() == {tab._tv_keys[n]: "Driver request"}
+    tab.out_dir.set_text(qt_out)
+    _run(tab, qtbot)
+    run_tovr(pdf, "", direct_out, output_stem(""), other="Bid 5", xml=xml,
+             operators=["Southern", "Gatwick Express", "Great Northern"], notes={tab._tv_keys[n]: "Driver request"},
+             trains=vpt)
+    assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
+    assert choices.from_settings(choices.settings_of(tab._state()))["tv_ops"] == ("Southern, Gatwick Express, "
+                                                                                  "Great Northern")
 
 
 def test_the_days_to_merge_are_the_same_as_its_engine_gives(tab, qtbot, tmp_path):

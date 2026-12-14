@@ -1,6 +1,7 @@
 """The Timing Tools page: its header (with the task), one column of cards (the task's input card: two files to
-compare, the Section 4 check's files, the associations check's, the TOVR sheet's, the days to merge or the running
-check's query; then the Output card, where every tool has it) and the action bar at its foot.
+compare, the Section 4 check's files, the associations check's, the changes sheet's (with its review of the rows,
+for notes), the days to merge or the running check's query; then the Output card, where every tool has it) and the
+action bar at its foot.
 Every rule is the shared one (rstools.timetable.choices) and every run calls the same engines as the command line
 (engine.run, section4.run_check, associations.engine.run, tovr.run, daymerge.run), so the files it makes are the
 same.
@@ -15,8 +16,9 @@ from functools import partial
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QDate, QEvent, QStringListModel, Qt
-from PySide6.QtWidgets import (QCheckBox, QCompleter, QDateEdit, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
-                               QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QCompleter, QDateEdit, QFileDialog, QHBoxLayout,
+                               QHeaderView, QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem,
+                               QVBoxLayout, QWidget)
 
 from rstools import run_texts
 from rstools.fsutil import split_paths
@@ -31,7 +33,7 @@ from tpt_qt.widgets import (StatusLine, alive, enter_runs, finish_title, folder_
 TITLE = f"{APP_TITLE} - Timing Tools"
 
 ABOUT = ("Check timetables, train prints, Section 4, Timetable Planning Rules, associations and past running, and "
-         "create TOVR sheets.")
+         "create changes sheets.")
 COLUMN_EMS = 64                     # the page's one column: at most this many text heights wide (wider reads badly)
 DATE_FORMAT = "dd/MM/yyyy"          # (rstools.statspack.period.parse_date reads it)
 
@@ -59,7 +61,8 @@ class TimingTab(QWidget):
         self.dispatcher = workers.Dispatcher(self.q, {
             "prog": self._progress, "log": self.log_line, "dropped": self._pdfs_read, "listed": self._take_found,
             "done": self._done, "stations": self._stations_read,
-            "s4done": self._s4_done, "asdone": self._as_done, "tvdone": self._tv_done, "dmdone": self._dm_done,
+            "s4done": self._s4_done, "asdone": self._as_done, "tvdone": self._tv_done, "tvread": self._tv_read,
+            "dmdone": self._dm_done,
             "rndone": self._rn_done,
             "stopped": self._stopped,
             "error": self._failed}, self)
@@ -81,8 +84,8 @@ class TimingTab(QWidget):
         outer.addWidget(page_header("Timing Tools", ABOUT, self.task_box, self))
         self.page_scroll = TwoColumns(self)
         outer.addWidget(self.page_scroll, 1)
-        # one column of cards (no task has a table or list to show beside them), as wide as reads well: the input
-        # card, then the Output card under it as on the other tools; the space to the right is left to the window
+        # one column of cards, as wide as reads well: the input card, then the Output card under it as on the other
+        # tools; the space to the right is left to the window
         self.page_scroll.cols.setStretchFactor(self.page_scroll.right_col, 0)
         self.labels = LabelColumn()                      # (every card's boxes start on one line)
         left = self.page_scroll.left
@@ -196,9 +199,26 @@ class TimingTab(QWidget):
             form.add_row(text, box, key=key)
             if key == "report":
                 form.add_note(choices.TOVR_NOTE)
+            elif key == "xml":
+                form.add_note(choices.TOVR_XML_NOTE)
+                ops = QWidget()
+                row = QHBoxLayout(ops)
+                row.setContentsMargins(0, 0, 0, 0)
+                self.tv_ops: Dict[str, QCheckBox] = {}
+                for name in choices.operators_chosen(""):
+                    tick = QCheckBox(name)
+                    tick.setChecked(True)
+                    tick.setToolTip(choices.TOVR_OPS_TIP)
+                    tick.setAccessibleName(f"Show {name} trains")
+                    row.addWidget(tick)
+                    self.tv_ops[name] = tick
+                row.addStretch(1)
+                form.add_row(choices.TOVR_OPS_TEXT, ops, key="ops")
+            elif key == "trains":
+                form.add_note(choices.TOVR_TRAINS_NOTE)
             self.tv_boxes[key] = box
         self.tv_other = QLineEdit()
-        self.tv_other.setPlaceholderText("e.g. TOVR 5 or Signaller request")
+        self.tv_other.setPlaceholderText("e.g. Bid 5 or Signaller request")
         self.tv_other.setToolTip(choices.TOVR_OTHER_TIP)
         form.add_row(choices.TOVR_OTHER_TEXT, self.tv_other, key="other")
         self.tv_other.setAccessibleName("Other information")
@@ -207,6 +227,34 @@ class TimingTab(QWidget):
         form.add_full(self.tv_merge, under_label=True)
         form.add_note(choices.TOVR_ABOUT)
         left.addWidget(self.tv_card)
+        self.tv_review = _card("Rows and notes", "v")
+        lay = self.tv_review.lay                                                    # type: ignore[attr-defined]
+        read = QPushButton(choices.TOVR_REVIEW_TEXT)
+        read.setToolTip(choices.TOVR_REVIEW_TIP)
+        read.setAccessibleName(choices.TOVR_REVIEW_TEXT)
+        read.clicked.connect(self.read_report)
+        self.tv_read_button = read
+        top = QHBoxLayout()
+        top.addWidget(read)
+        top.addStretch(1)
+        lay.addLayout(top)
+        lay.addWidget(_small(choices.TOVR_REVIEW_NOTE))
+        self.tv_table = QTableWidget(0, len(choices.TOVR_NOTES_HEADINGS))
+        self.tv_table.setHorizontalHeaderLabels(list(choices.TOVR_NOTES_HEADINGS))
+        self.tv_table.setAccessibleName("Rows of the changes sheet, with a note for each")
+        self.tv_table.verticalHeader().setVisible(False)
+        self.tv_table.setWordWrap(True)
+        self.tv_table.setEditTriggers(QAbstractItemView.EditTrigger.AllEditTriggers)
+        head = self.tv_table.horizontalHeader()
+        for col in range(len(choices.TOVR_NOTES_HEADINGS)):
+            head.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        head.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        head.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        self.tv_table.setMinimumHeight(self.fontMetrics().height() * 16)
+        self.tv_table.hide()
+        lay.addWidget(self.tv_table)
+        self._tv_keys: List[str] = []                 # each table row's key (tovr.row_key)
+        left.addWidget(self.tv_review)
 
     def _build_daymerge(self, left: QVBoxLayout) -> None:
         self.dm_card = _card("Input")
@@ -408,6 +456,7 @@ class TimingTab(QWidget):
                 **{f"as_{k}": b.text() for k, b in self.as_boxes.items()},
                 **{f"tv_{k}": b.text() for k, b in self.tv_boxes.items()}, "tv_merge": self.tv_merge.isChecked(),
                 "tv_other": self.tv_other.text(),
+                "tv_ops": choices.operators_text([k for k, t in self.tv_ops.items() if t.isChecked()]),
                 **{f"dm_{k}": b.text() for k, b in self.dm_boxes.items()},
                 "fmt": self.fmt.value() or "xlsx", "output_dir": self.out.folder_text(),
                 "output_name": self.out_name.text(), "last_dir": self._last_dir,
@@ -434,6 +483,9 @@ class TimingTab(QWidget):
                 b.set_text(st.get(f"tv_{k}", ""))
             self.tv_merge.setChecked(bool(st.get("tv_merge")))
             self.tv_other.setText(st.get("tv_other", ""))
+            chosen = choices.operators_chosen(st.get("tv_ops", ""))
+            for k, tick in self.tv_ops.items():
+                tick.setChecked(k in chosen)
             for k, b in self.dm_boxes.items():
                 b.set_text(st.get(f"dm_{k}", ""))
             self.fmt.set_chosen([st["fmt"]])
@@ -547,6 +599,7 @@ class TimingTab(QWidget):
         self.s4_card.setVisible(look.section == "s4")
         self.as_card.setVisible(look.section == "assoc")
         self.tv_card.setVisible(look.section == "tovr")
+        self.tv_review.setVisible(look.section == "tovr")
         self.dm_card.setVisible(look.section == "daymerge")
         self.rn_card.setVisible(look.section == "running")
         self.out.form.set_row_visible("formats", look.formats)
@@ -635,7 +688,7 @@ class TimingTab(QWidget):
             return
         route = choices.drop_route(found, self._mode, bool(key and key.startswith("s4_")))
         if route == "tovr":
-            self._place_tovr(found)
+            self._place_tovr(found, key[3:] if key and key.startswith("tv_") else "")
         elif route == "daymerge":
             self._place_daymerge(found)
         elif route == "assoc":
@@ -673,8 +726,8 @@ class TimingTab(QWidget):
             self.as_boxes[k].set_text(text)
         self.set_mode(choices.ASSOC)
 
-    def _place_tovr(self, paths: Sequence[str]) -> None:
-        placed = choices.place_tovr(paths)
+    def _place_tovr(self, paths: Sequence[str], box: str = "") -> None:
+        placed = choices.place_tovr(paths, box)
         if placed.warning:
             self.say_problem(placed.warning)
             return
@@ -781,6 +834,7 @@ class TimingTab(QWidget):
                 if p:
                     self.window_.add_recent(f"tv_{key}", p)
             merge, other = bool(state["tv_merge"]), state["tv_other"]
+            ops, notes = choices.operators_chosen(state["tv_ops"]), self.notes()
 
             def work() -> None:
                 from rstools.timetable.tovr import run as run_tovr
@@ -788,7 +842,8 @@ class TimingTab(QWidget):
                     res = run_tovr(files["report"], files["vpt"], out_dir, name,
                                    log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
                                    progress=lambda f, m: q.put(("prog", f, m)), tracker=files["tracker"],
-                                   merge=merge, other=other)
+                                   merge=merge, other=other, xml=files["xml"], operators=ops, notes=notes,
+                                   trains=files["trains"])
                     q.put(("tvdone", res.path, res.summary,
                            len(res.warnings) + sum(c.startswith("No entry") for c in res.checked)))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
@@ -942,6 +997,72 @@ class TimingTab(QWidget):
         self._finish("done")
         self.log_line(summary, "ok")              # (the check's own log already said where it saved)
         self._finished([path], summary)
+
+    # ------------------------------------------------------------------------------------- the changes sheet's notes
+    def read_report(self) -> None:
+        """Read the report (and the other files given) and list the sheet's rows, for the planner's notes."""
+        if self.running:
+            return
+        state = self._state()
+        files = choices.tovr_inputs(state)
+        problem = choices.check_tovr(files)
+        if problem:
+            self.say_problem(problem)
+            return
+        self.action_bar.result.hide()
+        merge, ops, q = bool(state["tv_merge"]), choices.operators_chosen(state["tv_ops"]), self.q
+
+        def work() -> None:
+            from rstools.timetable.tovr import hhmm, prepare, row_key
+            try:
+                got = prepare(files["report"], files["vpt"], log=lambda m: q.put(("log", m, None)),
+                              progress=lambda f, m: q.put(("prog", f, m)), merge=merge, xml=files["xml"],
+                              operators=ops, trains=files["trains"])
+                for w in got.warnings:
+                    q.put(("log", "Warning: " + w, "warn"))
+                for line in got.trains:
+                    q.put(("log", ("Warning: " if line.startswith("Not ") else "List check: ") + line,
+                           "warn" if line.startswith("Not ") else None))
+                rows = [(row_key(r), r.tid, r.days, hhmm(r.time) + (f"-{hhmm(r.until)}" if r.until is not None
+                                                                    else ""), r.alteration) for r in got.rows]
+                q.put(("tvread", rows, len(got.warnings) + sum(x.startswith("Not ") for x in got.trains)))
+            except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                q.put(("error", choices.readable_error(exc)))
+        self._ran = (choices.TOVR, self.box_texts())
+        self._begin()
+        workers.start(work)
+
+    def _tv_read(self, rows: List[Tuple[str, str, str, str, str]], nwarn: int) -> None:
+        self._finish("done")
+        kept = self.notes()                           # (notes typed before, kept for the same rows)
+        table = self.tv_table
+        table.setRowCount(0)
+        table.setRowCount(len(rows))
+        self._tv_keys = [r[0] for r in rows]
+        for n, (key, *cells) in enumerate(rows):
+            for col, text in enumerate(cells):
+                item = QTableWidgetItem(text)
+                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                table.setItem(n, col, item)
+            table.setItem(n, len(cells), QTableWidgetItem(kept.get(key, "")))
+        table.setVisible(bool(rows))
+        table.resizeRowsToContents()
+        from rstools.naming import plural
+        text = (f"{plural(len(rows), 'row')} read. Type any notes, then "
+                f"{choices.layout(choices.TOVR, self._last_cmp).run_text.lower()}.")
+        self.status.setText(text)
+        self.action_bar.result.say("Report read", text + ("\n" + choices.warnings_note(nwarn) if nwarn else ""),
+                                   bool(nwarn))
+
+    def notes(self) -> Dict[str, str]:
+        """The notes typed in the review table, by row (tovr.row_key)."""
+        out: Dict[str, str] = {}
+        for n, key in enumerate(self._tv_keys):
+            item = self.tv_table.item(n, len(choices.TOVR_NOTES_HEADINGS) - 1)
+            text = " ".join((item.text() if item is not None else "").split())
+            if text:
+                out[key] = text
+        return out
 
     def _tv_done(self, path: str, summary: str, nwarn: int) -> None:
         self._finish("done")

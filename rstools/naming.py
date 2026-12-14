@@ -15,7 +15,7 @@ _COPY = re.compile(r"\s*[(\[]\d+[)\]]\s*$")
 MAX_LABEL = 30
 MAX_NAME = 120                      # keeps full paths well inside Windows' path length limit
 DASH = " \u2013 "                    # a dash between words in names, messages and outputs: an en dash
-_EITHER_DASH = re.compile(r" [-\u2013] ")         # either, as older versions wrote ' - ' (names, the TOVR sheet)
+_EITHER_DASH = re.compile(r" [-\u2013] ")         # either, as older versions wrote ' - ' (names, the changes sheet)
 
 
 def same_dash(text: str) -> str:

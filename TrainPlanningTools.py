@@ -42,8 +42,9 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...]
     TrainPlanningTools-cli other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...]
     TrainPlanningTools-cli associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out DIR] [--name NAME]
-    TrainPlanningTools-cli tovr --report CHANGES.pdf [--vpt PLAN.vpt] [--tracker TRACKER.xlsx]
-                           [--merge-hours] [--other TEXT]
+    TrainPlanningTools-cli changes-sheet --report CHANGES.pdf [--vpt PLAN.vpt] [--tracker TRACKER.xlsx]
+                           [--xml PLAN.xml [--operators Southern,Thameslink]] [--trains LIST.xlsx]
+                           [--merge-hours] [--other TEXT]   (tovr still works as its name)
     TrainPlanningTools-cli day-merge --xml PLAN.xml [--vpt PLAN.vpt]   (day-only trains and diagrams that could merge)
     TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27
                            [--days weekday|saturday|sunday] [--operators GX,SN]   (past running, from HSP)
@@ -1070,14 +1071,23 @@ def associations_cli(argv):
     print(res.summary)
 
 
-def tovr_cli(argv):
-    ap = _parser(prog="TrainPlanningTools tovr",
-                 description="Make a TOVR sheet (SX, Sat and Sun tabs: TID, days, time, from, to and the "
-                             "alteration in the planners' words) from Attune's changes report printed to PDF. A "
-                             "train split by its days is one row")
+def changes_sheet_cli(argv):
+    from rstools.trackmap.operators import ORDER
+    ap = _parser(prog="TrainPlanningTools changes-sheet",
+                 description="Make a changes sheet, once called the TOVR sheet (SX, Sat and Sun tabs: TID, days, "
+                             "time, from, to and the alteration in the planners' words) from Attune's changes report "
+                             "printed to PDF. A train split by its days is one row, and so is a day merge (a train "
+                             "cancelled and another extended over its days)")
     ap.add_argument("--report", required=True, help="Attune's changes report, printed to PDF")
     ap.add_argument("--vpt", default="", help="the same plan's Attune VPT export (optional): more detail, and every "
                                               "train in it checked for an entry")
+    ap.add_argument("--xml", default="", help="the same plan's Attune XML (optional): each train's operator, from "
+                                              "the units that work it, for --operators")
+    ap.add_argument("--operators", default="", help="with --xml, the operators to show, separated by commas: "
+                                                    + ", ".join(ORDER) + " (default: every one)")
+    ap.add_argument("--trains", default="", help="a list of the trains meant to change (optional: .xlsx, .xlsm, "
+                                                 ".csv, .txt or a .vpt of them): each checked for a row on the sheet "
+                                                 "and, with --xml or --vpt, for a place in Attune")
     ap.add_argument("--tracker", default="", help="a tracker (.xlsx) to add the changes to (optional): saved as a "
                                                   "copy with the rows added; nothing on it is changed or removed")
     ap.add_argument("--other", default="", help="your own words for every row's Other information (optional), "
@@ -1087,7 +1097,15 @@ def tovr_cli(argv):
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))
+    ops = [w.strip() for w in a.operators.split(",") if w.strip()]
+    unknown = [w for w in ops if w.casefold() not in {o.casefold() for o in ORDER}]
+    if unknown:
+        ap.error(f"--operators: not a GTR operator: {', '.join(unknown)} (choose from {', '.join(ORDER)})")
+    if ops and not a.xml:
+        ap.error("--operators needs --xml (the plan's Attune XML tells each train's operator)")
     for flag, path, ends in (("--report", a.report, (".pdf",)), ("--vpt", a.vpt, (".vpt",)),
+                             ("--xml", a.xml, (".xml",)),
+                             ("--trains", a.trains, (".xlsx", ".xlsm", ".csv", ".txt", ".vpt")),
                              ("--tracker", a.tracker, (".xlsx",))):
         if not path:
             continue
@@ -1096,9 +1114,10 @@ def tovr_cli(argv):
         if not path.lower().endswith(ends):
             ap.error(f"{flag} takes {' or '.join(ends)} files, not {os.path.basename(path)}")
     from rstools.timetable.tovr import TovrError, run
+    chosen = [o for o in ORDER if o.casefold() in {w.casefold() for w in ops}]
     try:
         res = run(a.report, a.vpt, a.out, a.name, log=print, tracker=a.tracker, merge=a.merge_hours,
-                  other=a.other)
+                  other=a.other, xml=a.xml, operators=chosen, trains=a.trains)
     except TovrError as exc:
         _fail(exc)
     print(res.summary)
@@ -1293,8 +1312,8 @@ def selftest_cli(argv):
 
 
 COMMANDS = ("stationbook", "reorder", "cwn-split", "statspack", "timetable", "section4", "berthing",
-            "workings-berthing", "other-trains", "associations", "tovr", "day-merge", "running", "live-learn",
-            "selftest")
+            "workings-berthing", "other-trains", "associations", "changes-sheet", "day-merge", "running",
+            "live-learn", "selftest")
 
 
 def main(argv):
@@ -1317,7 +1336,8 @@ def main(argv):
                "cwn-split": cwn_split_cli,
                "timetable": timetable_cli, "section4": section4_cli, "berthing": berthing_cli,
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
-               "associations": associations_cli, "tovr": tovr_cli,
+               "associations": associations_cli, "changes-sheet": changes_sheet_cli,
+               "tovr": changes_sheet_cli,                             # (its name before 4.37.7)
                "day-merge": day_merge_cli, "running": running_cli, "live-learn": live_learn_cli,
                "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):
