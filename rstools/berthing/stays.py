@@ -47,6 +47,7 @@ class Stay:
     other: str = ""             # another operator's unit: its operator code ('' for the chart's own)
     by_headcode: bool = False   # no unit type known: the headcodes are shown in its place
     flag: str = ""              # why its next-day working does not work at the berth ('' when it does)
+    marks: Tuple[str, str] = ("", "")   # fills for an activity its arrival / departure diagram is missing
 
 
 @dataclass
@@ -68,6 +69,7 @@ class Berthing:
     days: Set[int]                          # weekdays the XML(s) have diagrams for
     warnings: List[str] = field(default_factory=list)
     unlinked: int = 0                       # stays whose next working is not in the XML
+    links: list = field(default_factory=list)   # the units' nights as rstools.berthing.nextday found them
     notes: List[str] = field(default_factory=list)      # lines for the chart's Notes only (each next-day flag)
 
 

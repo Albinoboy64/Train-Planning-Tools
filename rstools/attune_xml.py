@@ -76,6 +76,7 @@ class RawDiagram:
     activities: Counter = field(default_factory=Counter)    # its own WASH / CET / FUEL ... activities
     # each of its own <diagStatic> stops: (location, time in seconds or None, its activity ids), in order
     stops: List[Tuple[str, Optional[int], List[str]]] = field(default_factory=list)
+    stop_after: List[int] = field(default_factory=list)     # each stop's place: how many moves come before it
     start: str = ""                 # the dates it runs between, 'yyyy-mm-dd' ('' when the XML gives none): one
     end: str = ""                   # diagram of a date split (rstools.datesplit)
 
@@ -140,6 +141,7 @@ class UnitDiagramParser:
                 self.cur.static_loc = el.get("loc", "") or self.cur.static_loc
                 if self._depth == 0:
                     self.cur.stops.append((el.get("loc", "").strip(), secs(el.get("time")), []))
+                    self.cur.stop_after.append(len(self.cur.moves))
             return None
         cur = self.cur
         if cur is None:

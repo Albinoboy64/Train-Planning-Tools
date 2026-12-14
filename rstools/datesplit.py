@@ -204,3 +204,51 @@ def merge_names(kept: Dict[str, str], typed: Dict[str, str]) -> Dict[str, str]:
         else:
             out.pop(dates, None)
     return out
+
+
+# ------------------------------------------------------------------------------------------- colours kept
+# each part's colour for its changes on a berthing chart, unless the planner chose one: the app's preset colours,
+# in turn (part 2 the first)
+COLOURS = ("66FFFF", "FF7C80", "CCC0DA", "92D050", "FFC000", "FF99CC", "9BC2E6", "FFFF00")
+
+
+def colours_path() -> str:
+    import os
+
+    from rstools.branding import settings_dir
+    return os.path.join(settings_dir(), "date_split_colours.json")
+
+
+def load_colours(path: str = "") -> Dict[str, str]:
+    """The planner's colours for date splits: a part's dates -> 'RRGGBB'. {} when none."""
+    import os
+    import re
+
+    from rstools.fsutil import read_json
+    path = path or colours_path()
+    if not os.path.isfile(path):
+        return {}
+    try:
+        data = read_json(path, "SETTINGS_MAX_BYTES", "Date split colours file")
+    except (OSError, ValueError):
+        return {}
+    return {str(k): v.upper() for k, v in (data.items() if isinstance(data, dict) else ())
+            if isinstance(v, str) and re.fullmatch(r"[0-9A-Fa-f]{6}", v)}
+
+
+def save_colours(colours: Dict[str, str], path: str = "") -> bool:
+    from rstools.fsutil import write_json
+    return write_json(path or colours_path(), {k: v.upper() for k, v in sorted(colours.items()) if v})
+
+
+def colours_for(found: Sequence[Span], kept: Dict[str, str]) -> Dict[str, str]:
+    """Each part's colour (by its dates) but the main part's: the planner's, else the next of COLOURS."""
+    main_span = main(found) if found else None
+    out: Dict[str, str] = {}
+    n = 0
+    for s in found:
+        if s == main_span:
+            continue
+        out[s.dates()] = kept.get(s.dates()) or COLOURS[n % len(COLOURS)]
+        n += 1
+    return out

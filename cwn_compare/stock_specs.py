@@ -6,7 +6,8 @@ from .compare import CATEGORIES
 STOCK_KEYS = ("mode", "variant_order", "merge_variants", "merge_diagrams", "merge_berths", "merge_berth_diagrams",
               "book_station", "book_platforms", "book_list", "book_group", "book_hidden_ops", "book_timetable",
               "book_services", "book_label", "book_merge", "book_days", "berth_files", "berth_issue", "berth_counts",
-              "berth_summary", "berth_notes", "berth_timetable", "berth_next", "berth_split", "use_others",
+              "berth_summary", "berth_notes", "berth_timetable", "berth_next", "berth_split", "berth_mark_acts",
+              "berth_act_colours", "berth_mark_splits", "berth_split_all", "use_others",
               "berth_operator", "berth_leave_out",
               "berth_add", "original", "updated", "output_type", "colour", "highlight_tabs", "keep_links",
               "make_report", "report_format", "output_dir", "output_name", "ignore_spacing", "days", "categories")

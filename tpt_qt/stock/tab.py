@@ -423,10 +423,28 @@ class StockTab(QWidget):
         self.split.setToolTip("Where the timetable has date splits, a tab that changes gets a tab for each part "
                               "beside it, named with the part's dates or the name you give it.")
         self.split.toggled.connect(lambda _on: self._boxes_changed())
+        self.split.toggled.connect(lambda _on: self._marks_changed())
         self.name_splits = QPushButton("Name the date splits...")
         self.name_splits.setToolTip("Give each part of the timetable a name for its tabs, in place of its dates.")
         self.name_splits.clicked.connect(self._name_date_splits)
         self.split_row = form.add_full(_row(self.split, self.name_splits))
+        self.mark_acts = QCheckBox("Highlight units missing an activity")
+        self.mark_acts.setToolTip("Fill each unit whose diagram is missing STABLD, CET, WASH, ATTACH or DETACH, in a "
+                                  "colour for each, and list them in the chart's Notes.")
+        self.mark_acts.toggled.connect(lambda _on: self._marks_changed())
+        self.act_colours = QPushButton("Activity colours...")
+        self.act_colours.setToolTip("Choose the colour for each kind of missing activity.")
+        self.act_colours.clicked.connect(self._choose_activity_colours)
+        self.acts_row = form.add_full(_row(self.mark_acts, self.act_colours))
+        self.mark_splits = QCheckBox("Highlight what each date split changes")
+        self.mark_splits.setToolTip("On each part's tabs, fill what differs from the main part in the part's colour "
+                                    "(chosen under Name the date splits...).")
+        self.mark_splits.toggled.connect(lambda _on: self._marks_changed())
+        self.split_all = QCheckBox("Include changes the chart does not show")
+        self.split_all.setToolTip("Also split and fill for diagrams that changed in a part though the chart shows "
+                                  "them the same, such as a new headcode.")
+        self.marks_row = form.add_full(_row(self.mark_splits, self.split_all))
+        self.berth_act_colours: Dict[str, str] = {}
         # the Settings pages these choices come from
         self.edit_sets = settings_link("Berthing locations...", "Berthing locations", self.window_)
         self.edit_notes = settings_link("Berthing notes...", "Berthing notes", self.window_)
@@ -592,6 +610,11 @@ class StockTab(QWidget):
         self.notes.setChecked(f.berth_notes)
         self.next_from.setCurrentIndex(max(0, self.next_from.findData(f.berth_next)))
         self.split.setChecked(f.berth_split)
+        self.mark_acts.setChecked(f.berth_mark_acts)
+        self.berth_act_colours = dict(f.berth_act_colours)
+        self.mark_splits.setChecked(f.berth_mark_splits)
+        self.split_all.setChecked(f.berth_split_all)
+        self._marks_changed()
         for key in ("station", "platforms", "timetable", "services", "label"):
             self.book[key].setText(f.book[key])
         self._set_list("list", f.book["list"])
@@ -638,6 +661,8 @@ class StockTab(QWidget):
             use_others=self.use_others.isChecked(), berth_operator=self.operator.value() or "SNGX",
             berth_leave_out=self.berth_leave_out, berth_add=self.berth_add, berth_notes=self.notes.isChecked(),
             berth_next=self.next_from.currentData() or "attune", berth_split=self.split.isChecked(),
+            berth_mark_acts=self.mark_acts.isChecked(), berth_act_colours=dict(self.berth_act_colours),
+            berth_mark_splits=self.mark_splits.isChecked(), berth_split_all=self.split_all.isChecked(),
             output_type=next((k for k, b in self.out_types.items() if b.isChecked()), "full"),
             colour=self.colour.value, highlight_tabs=self.tabs.isChecked(), make_report=self.report.isChecked(),
             keep_links=self.links.isChecked(), report_format=self.report_fmt.value() or "xlsx",
@@ -823,6 +848,8 @@ class StockTab(QWidget):
                 w.setVisible(bool(getattr(card, key)) and mode in BERTH_MODES)
         self.links_row.setVisible(mode in BERTH_MODES and bool(card.edit_sets or card.notes))
         self.split_row.setVisible(mode in BERTH_MODES and bool(card.split or card.name_splits))
+        self.acts_row.setVisible(mode in BERTH_MODES and card.marks)
+        self.marks_row.setVisible(mode in BERTH_MODES and card.marks)
         self.places_lbl.setText(stock_state.places_text(self.berth_leave_out.get(op, []),
                                                         self.berth_add.get(op, [])))
         self.labels.refit()
@@ -1180,6 +1207,22 @@ class StockTab(QWidget):
     def _ask_for_xml(self, words: str) -> None:
         self._problem(words, f"berth:{self._xml_rows()[0]}")
 
+    def _marks_changed(self) -> None:
+        """Activity colours... only with its tick box; the date-split marks only with Split tabs by date."""
+        if not hasattr(self, "split_all"):          # (still being built)
+            return
+        set_enabled(self.act_colours, self.mark_acts.isChecked(), "Tick Highlight units missing an activity first.")
+        set_enabled(self.mark_splits, self.split.isChecked(), "Tick Split tabs by date first.")
+        set_enabled(self.split_all, self.split.isChecked() and self.mark_splits.isChecked(),
+                    "Tick Highlight what each date split changes first.")
+
+    def _choose_activity_colours(self) -> None:
+        from tpt_qt.stock.nextday_dialogs import ActivityColoursDialog
+        dlg = ActivityColoursDialog(self, self.berth_act_colours)
+        if dlg.exec() and dlg.result_ is not None:
+            self.berth_act_colours = dlg.result_
+        dlg.deleteLater()
+
     def _choose_road_ends(self) -> None:
         xmls = self._timetable_xmls()
         if not xmls:
@@ -1219,12 +1262,15 @@ class StockTab(QWidget):
             return
         spans, details = found
         kept = datesplit.load_names()
-        dlg = DateSplitsDialog(self, spans, kept, details)
+        colours = datesplit.load_colours()
+        dlg = DateSplitsDialog(self, spans, kept, details, datesplit.colours_for(spans, colours))
         typed = dlg.result_ if dlg.exec() else None
+        chosen = dlg.colours_
         dlg.deleteLater()
-        if typed and not datesplit.save_names(datesplit.merge_names(kept, typed)):
-            self._problem("The names could not be saved. Check the settings folder can be written to, then try "
-                          "again.")
+        if typed and not (datesplit.save_names(datesplit.merge_names(kept, typed))
+                          and datesplit.save_colours({**colours, **(chosen or {})})):
+            self._problem("The names and colours could not be saved. Check the settings folder can be written to, "
+                          "then try again.")
 
     # ================================================================================================ drops
     def take_files(self, paths: Sequence[str], target) -> None:

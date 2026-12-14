@@ -87,7 +87,35 @@ def _stays(paths: Sequence[str], log: Log, next_day: str = "", keep=None, xmls=N
     berthing = build(xmls, mark_stp=len(xmls) > 1, links=links, keep=keep)
     if worked is not None:
         _mark_next(berthing, worked, _names(xmls))
+        berthing.links = list(worked.links)
     return xmls, berthing
+
+
+def _mark_activities(xmls, keep, berthing, colours: dict) -> List[str]:
+    """Each stay whose arrival or departure diagram is missing an activity (rstools.berthing.activities) gets that
+    cell filled in the kind's colour from `colours` (a kind left out is not marked). Returns the Notes lines for
+    those on the chart's stays."""
+    from . import activities as A
+    from .nextday import chosen
+    best, trains = chosen(xmls, keep)
+    road = A.road_finder(trains)
+    found = A.check(best, berthing.links, road) + A.across_versions(
+        [d for x in xmls for d in x.diagrams], road)
+    first: dict = {}
+    for m in sorted(found, key=lambda m: A.KINDS.index(m.kind)):
+        if colours.get(m.kind):
+            for at in m.at:
+                first.setdefault((at, m.ends), m)
+    shown = []
+    names = _names(xmls)
+    for s in berthing.stays:
+        came = first.get(((s.first_night, s.unit), True))
+        goes = first.get(((s.depart.day, s.depart.unit), False)) if s.depart is not None else None
+        s.marks = (colours[came.kind] if came else "", colours[goes.kind] if goes else "")
+        shown += [m for m in (came, goes) if m is not None and m not in shown]
+    return [f"{names.get(m.loc, m.loc)}{', ' + m.road if m.road else ''}, {m.days}: {m.key} "
+            f"({' to '.join(t for t in (m.train_in, m.train_out) if t)}): {A.KIND_NAMES[m.kind]} – {m.why}"
+            for m in sorted(shown, key=lambda m: (names.get(m.loc, m.loc), m.key, m.days))]
 
 
 def _mark_next(berthing, worked, names: dict) -> None:
@@ -160,8 +188,10 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
     spans = date_spans(xmls) if split_dates else []
     spans = DS.name_all(spans, split_names or {}) if len(spans) > 1 else []
     ends = nextday.load_ends()
-    parts = [(s.label(), nextday.from_xmls(xmls, next_day, _keep_for(s, spans), ends)) for s in spans] or \
-        [("", nextday.from_xmls(xmls, next_day, None, ends))]
+    keeps: List[Tuple[str, Optional[list]]] = [(s.label(), _keep_for(s, spans)) for s in spans] or [("", None)]
+    parts = [(label, nextday.from_xmls(xmls, next_day, keep, ends)) for label, keep in keeps]
+    from . import activities
+    missing = activities.for_parts(xmls, [(label, keep, w) for (label, keep), (_l, w) in zip(keeps, parts)])
     progress(0.7, "Writing the list...")
     path = _out(out_dir, name, default_name("next", xml_paths, timetable=_timetable(xmls)))
     about = [["Made from", ", ".join(os.path.basename(p) for p in xml_paths)],
@@ -170,16 +200,19 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
               "Attune's notes, checked against the berths"]]
     if spans:
         about.append(["Date splits", ", ".join(s.label() for s in spans)])
-    _save(lambda: nextday.write_list(parts, _names(xmls), path, about), path)
+    _save(lambda: nextday.write_list(parts, _names(xmls), path, about, missing), path)
     total = sum(w.counts()["links"] for _l, w in parts)
     differ = sum(w.counts()["differ"] for _l, w in parts)
     check = sum(w.counts()["flagged"] for _l, w in parts)
     warnings = []
     days = {day for x in xmls for d in x.diagrams for day in d.days}
-    missing = [DAY_NAMES[i] for i in range(7) if i not in days]
-    if missing:
-        warnings.append("The XML has no diagrams for " + ", ".join(missing) + ", so no next-day working can be "
+    absent = [DAY_NAMES[i] for i in range(7) if i not in days]
+    if absent:
+        warnings.append("The XML has no diagrams for " + ", ".join(absent) + ", so no next-day working can be "
                         "worked out into or across those days. Use an export covering the whole week.")
+    said = activities.summary(missing)
+    if said:
+        warnings.append(said)
     return Result(path, "", next_day_summary(total, differ, check), warnings)
 
 
@@ -265,24 +298,13 @@ def split_details(xmls, spans) -> dict:
     if len(spans) < 2:
         return {}
     main = DS.main(spans)
-
-    def versions(span) -> dict:
-        runs = _runs_in(span)
-        out: dict = {}
-        for x in xmls:
-            for d in x.diagrams:
-                if runs(d):
-                    out.setdefault(d.key, []).append(d)
-        return out
-    base = versions(main)
-    sig = {k: sorted(_diagram_what(d) for d in v) for k, v in base.items()}
+    base = versions(main, xmls)
     out = {main.dates(): SplitInfo(main=True)}
     for span in spans:
         if span == main:
             continue
-        here = versions(span)
-        keys = sorted(k for k in set(base) | set(here) if sorted(_diagram_what(d) for d in here.get(k, [])) !=
-                      sig.get(k, []))
+        here = versions(span, xmls)
+        keys = sorted(_changed(base, here))
         ops, groups = set(), set()
         for k in keys:
             m = re.match(r"[A-Z]+", k.upper())
@@ -295,6 +317,23 @@ def split_details(xmls, spans) -> dict:
                                       tuple(sorted(ops, key=lambda o: (order.index(o) if o in order else 9, o))),
                                       tuple(sorted(groups)))
     return out
+
+
+def versions(span, xmls) -> dict:
+    """Each diagram's versions that run in a part of a date split: its key -> its diagrams."""
+    runs = _runs_in(span)
+    out: dict = {}
+    for x in xmls:
+        for d in x.diagrams:
+            if runs(d):
+                out.setdefault(d.key, []).append(d)
+    return out
+
+
+def _changed(base: dict, here: dict) -> set:
+    """The diagrams (keys) whose versions differ between two parts (versions()), or that run in only one."""
+    return {k for k in set(base) | set(here)
+            if sorted(_diagram_what(d) for d in here.get(k, [])) != sorted(_diagram_what(d) for d in base.get(k, []))}
 
 
 def _diagram_what(d) -> tuple:
@@ -339,22 +378,55 @@ def _keep_for(span, spans=()) -> list:
     return ([_runs_in(week)] if week is not None else []) + [_runs_in(span)] + [_runs_in(s) for s in others]
 
 
-def _sheet_sig(sheet) -> tuple:
+def _sheet_sig(sheet, fills: frozenset = frozenset()) -> tuple:
     """What a filled sheet shows of its berthing (to tell whether a date split changes it): on each berth (its
     siding, road or platform) each unit's text night by night (the unit type and car count, coupled units in
     brackets, the arrival and departure times) and its colour (387/2 or 387/3). Only those count, as the owner
     chose: not which row a unit is on, nor the STP or next-day check marking, nor anything the chart does not
-    show (headcodes, diagram numbers, Attune's notes)."""
+    show (headcodes, diagram numbers, Attune's notes). `fills`: fills that count as well (a part's colour, where
+    the planner asked to mark its diagrams that changed though the chart shows them the same)."""
     if not isinstance(sheet, GridSheet):
         return ()
-    return tuple((b.label, tuple(sorted(tuple((c.text, c.colour) if c is not None else ("", "") for c in row)
+    return tuple((b.label, tuple(sorted(tuple((c.text, c.colour, c.fill if c.fill in fills else "") if c is not None
+                                              else ("", "", "") for c in row)
                                         for row in b.units.values())))
                  for b in sheet.blocks)
 
 
-def _split_sheets(main_layout: Layout, main_span, others: list) -> Tuple[Layout, int]:
+def _mark_changes(main, part, colour: str) -> None:
+    """Fill the cells of a part's copy of a sheet that differ from the main part's in `colour`: each of its rows
+    not on the main tab is matched with the main row most like it (by its cells), and only the cells that differ
+    are filled; a row like none is filled whole."""
+    for mb, pb in zip(main.blocks, part.blocks):
+        def shown(row):
+            return tuple((c.text, c.colour) if c is not None else ("", "") for c in row)
+        left = [shown(r) for r in mb.units.values()]
+        rows = sorted(pb.units.items())
+        odd = []
+        for o, row in rows:
+            if shown(row) in left:
+                left.remove(shown(row))
+            else:
+                odd.append((o, row))
+        for _o, row in odd:
+            mine = shown(row)
+            best = max(left, key=lambda r: sum(a == b and a != ("", "") for a, b in zip(r, mine)), default=None)
+            if best is not None and any(a == b and a != ("", "") for a, b in zip(best, mine)):
+                left.remove(best)
+            else:
+                best = None
+            for i, c in enumerate(row):
+                if c is not None and c.text and (best is None or best[i] != mine[i]):
+                    c.fill = colour
+
+
+def _split_sheets(main_layout: Layout, main_span, others: list, colours: Optional[dict] = None,
+                  marked: bool = False) -> Tuple[Layout, int]:
     """The chart with every sheet that a date split changes given a tab for each part, beside it: the main part's
-    tab and each other's, named with the part's name or dates. Returns it and how many sheets were split."""
+    tab and each other's, named with the part's name or dates. Returns it and how many sheets were split.
+    colours: each part's colour by its dates (Span.dates()), its changes filled in it on its tabs (none given: not
+    marked). marked: the parts' diagrams that changed though the chart shows them the same are already filled in
+    their part's colour, and count as a change."""
     import copy
     from rstools import datesplit as DS
     out = copy.deepcopy(main_layout)
@@ -365,8 +437,11 @@ def _split_sheets(main_layout: Layout, main_span, others: list) -> Tuple[Layout,
         if not isinstance(sheet, GridSheet):
             sheets.append(sheet)
             continue
+        def fills(span) -> frozenset:
+            return frozenset([colours[span.dates()]]) if marked and colours and span.dates() in colours else \
+                frozenset()
         differ = [(span, lay.sheets[i]) for span, lay in others
-                  if i < len(lay.sheets) and _sheet_sig(lay.sheets[i]) != _sheet_sig(sheet)]
+                  if i < len(lay.sheets) and _sheet_sig(lay.sheets[i], fills(span)) != _sheet_sig(sheet, fills(span))]
         if not differ:
             sheets.append(sheet)
             continue
@@ -374,6 +449,8 @@ def _split_sheets(main_layout: Layout, main_span, others: list) -> Tuple[Layout,
         base = sheet.name
         for span, part in [(main_span, sheet)] + differ:
             part = copy.deepcopy(part)
+            if colours and span != main_span and span.dates() in colours:
+                _mark_changes(sheet, part, colours[span.dates()])
             part.name = DS.tab_name(base, span, names)
             names.append(part.name)
             runs = f"Runs {span.label()}" + (f" ({span.dates()})" if span.name else "") + f", {week_words(span)}"
@@ -550,7 +627,9 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
              progress: Callable[[float, str], None] = lambda f, m: None, operator: str = "SNGX",
              leave_out: Sequence[str] = (), add: Sequence[str] = (), others: Sequence[str] = (),
              show_notes: bool = True, summary: bool = False, next_day: str = "attune",
-             split_dates: bool = False, split_names: Optional[dict] = None) -> Result:
+             split_dates: bool = False, split_names: Optional[dict] = None,
+             activity_colours: Optional[dict] = None, split_colours: Optional[dict] = None,
+             split_all: bool = False) -> Result:
     """A new chart from an LTP XML (or an LTP and an STP XML: STP trains in bold on lavender), laid out like
     `layout_path` - or like the app's built-in layout when none is given. No change colours: the chart starts
     clean. `counts` adds the unit counts of each siding location.
@@ -562,7 +641,12 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     leaves every note off. summary: a front page with each location's counts (berthing.summary).
     next_day: 'attune' (Attune's next-day notes, checked against the berths) or 'berths' (worked out from the
     berths: rstools.berthing.nextday). split_dates: where the XML has date splits, each sheet a split changes gets
-    a tab for each part, named from `split_names` (a part's dates -> its name) or by its dates."""
+    a tab for each part, named from `split_names` (a part's dates -> its name) or by its dates. activity_colours:
+    each unit whose diagram is missing an activity (rstools.berthing.activities: kind -> 'RRGGBB'; None: not
+    marked) is filled in its kind's colour, and listed in the Notes. split_colours: with split_dates, what each
+    part changes is filled on its tabs in its colour (a part's dates -> 'RRGGBB'; a part without one takes the next
+    of datesplit.COLOURS; None: not marked); split_all also marks (and splits for) its diagrams that changed though
+    the chart shows them the same."""
     operator = (operator or "SNGX").upper()
     if operator not in auto.OPERATORS:
         raise BerthingError(f"'{operator}' is not a chart type: use " + " or ".join(auto.OPERATORS) + ".")
@@ -592,6 +676,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     if main_span is not None and split_dates:
         spans = DS.name_all(spans, split_names or {})
         main_span = DS.main(spans)
+    if split_colours is not None:
+        split_colours = DS.colours_for(spans, split_colours) if main_span is not None and split_dates else {}
     read = _stays(xml_paths, log, next_day, _keep_for(main_span, spans) if main_span and split_dates else None,
                   xmls)
     xmls, berthing = read
@@ -608,6 +694,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     layout.cover = auto.set_cover(layout.cover, auto.timetable_name(first.start), issue, clear_issue=True)
     extra = _others(others, log)
     fleets = auto.operator_fleets(operator, table)
+    main_keep = _keep_for(main_span, spans) if main_span and split_dates else None
+    acts = _mark_activities(xmls, main_keep, berthing, activity_colours) if activity_colours else []
     _x, filled, warnings = _fill(layout, xml_paths, log, fleets, read, extra)
     warnings = picked + warnings
     notes_only = list(berthing.notes)
@@ -619,12 +707,22 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
                 continue
             progress(0.4, f"Making the {other.label()} part...")
             part = _stays(xml_paths, lambda m: None, next_day, _keep_for(other, spans), xmls)
+            if activity_colours:
+                acts += [f"{other.label()}: {n}" for n in _mark_activities(xmls, _keep_for(other, spans), part[1],
+                                                                            activity_colours)]
+            colour = (split_colours or {}).get(other.dates(), "")
+            if split_all and colour:
+                changed = _changed(versions(main_span, xmls), versions(other, xmls))
+                for st in part[1].stays:
+                    st.marks = (st.marks[0] or (colour if st.unit in changed else ""),
+                                st.marks[1] or (colour if st.depart is not None and st.depart.unit in changed
+                                                else ""))
             _p, lay, more = _fill(layout, xml_paths, lambda m: None, fleets, part, extra)
             parts.append((other, lay))
             warnings += [f"{other.label()}: {w}" for w in more if w not in warnings]
             notes_only += [f"{other.label()}: {n}" for n in part[1].notes if not n.endswith(":")]
             flagged = flagged or any(s.flag for s in part[1].stays)
-        filled, n_split = _split_sheets(filled, main_span, parts)
+        filled, n_split = _split_sheets(filled, main_span, parts, split_colours, split_all)
         info = split_details(xmls, spans)
         warnings.append("Date splits: " + ", ".join(f"{s.label()} ({info[s.dates()].text()})" for s in spans) + ". "
                         + (f"{plural(n_split, 'sheet')} {naming.agree(n_split, 'differs', 'differ')} between them, "
@@ -642,6 +740,17 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     where = layout_path or (layout.path if not layout.path.startswith("the built-in") or operator == "SNGX"
                             else f"the {operator} locations in the XML")
     legend = _legend(stp, operator, bool(others)) + ([writer.FLAG_LEGEND] if flagged else [])
+    if activity_colours:
+        from . import activities as A
+        from cwn_compare.options import colour_name
+        legend.append("Missing activities (each listed in the Notes): " + ", ".join(
+            f"{A.KIND_NAMES[k]} {colour_name(c).lower()}" for k, c in activity_colours.items() if c) + " fill.")
+        notes_only += (["Missing activities:"] + acts) if acts else []
+    if split_colours and main_span is not None and split_dates:
+        from cwn_compare.options import colour_name
+        legend.append("Changes in each part of a date split, on its tabs: " + ", ".join(
+            f"{s.label()} {colour_name(split_colours[s.dates()]).lower()}" for s in spans
+            if s != main_span and split_colours.get(s.dates())) + " fill.")
     _save(lambda: writer.write(filled, path, writer.cover_rewriter("", *span), legend,
                                _notes(xml_paths, where, warnings, others) + notes_only,
                                counts, _front(summary, _timetable(xmls), xmls, operator, table)), path)

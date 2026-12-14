@@ -63,6 +63,10 @@ class Options:
     berth_notes: bool = True         # berthing chart: location notes shown (with those edited for the timetable)
     berth_next: str = "attune"       # berthing chart: next-day workings from Attune's notes or worked out from berths
     berth_split: bool = False        # berthing chart: a tab for each part of a date split where the sheet differs
+    berth_mark_acts: bool = False    # berthing chart: units missing an activity (berthing.activities) filled
+    berth_act_colours: Dict[str, str] = field(default_factory=dict)    # their colour by kind (none: the built-in)
+    berth_mark_splits: bool = False  # berthing chart: what each part of a date split changes filled in its colour
+    berth_split_all: bool = False    # ... and its diagrams that changed though the chart shows them the same
     berth_timetable: str = ""        # blank berthing chart with no XML: the timetable on the cover, e.g. 'May 2027'
     use_others: bool = True          # include the other operators' files given (berthing charts, workings)
     berth_operator: str = "SNGX"     # berthing chart: SNGX (built-in layout) or TLGN (laid out from the XML)
@@ -178,6 +182,9 @@ class Options:
         for name in ("berth_leave_out", "berth_add"):
             setattr(self, name, {k: [p for p in v if isinstance(p, str)] for k, v in getattr(self, name).items()
                                  if isinstance(k, str) and isinstance(v, list)})
+        self.berth_act_colours = {k: v.upper()[-6:] for k, v in (self.berth_act_colours.items() if isinstance(
+            self.berth_act_colours, dict) else ()) if isinstance(k, str) and isinstance(v, str)
+            and re.fullmatch(r"#?[0-9A-Fa-f]{6}", v)}
         if self.berth_operator not in ("SNGX", "TLGN"):
             self.berth_operator = "SNGX"
         if self.theme not in ("light", "dark", "contrast", "system"):

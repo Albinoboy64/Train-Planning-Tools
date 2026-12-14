@@ -305,3 +305,23 @@ def test_day_lists_are_read_in_any_case_with_suo_or_su(tmp_path, monkeypatch):
     code, _out, err = _run(["stationbook", "--xml", str(xml), "--station", "Alpha", "--sheets", "sx,so,SuO",
                             "--out", str(tmp_path)])
     assert code == 0 and books == [["SX", "SO", "Su"]], (code, _out, err)
+
+
+def test_the_berthing_highlight_flags(monkeypatch, tmp_path):
+    """--mark-activities and --mark-splits reach the chart with the colours kept in the app; --mark-splits needs
+    --split-dates and --mark-all-splits needs --mark-splits; none is for a list or a blank chart."""
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    seen = {}
+
+    class Res:
+        summary, warnings, chart, report = "", [], "c.xlsx", ""
+    monkeypatch.setattr("rstools.berthing.engine.generate", lambda *a, **k: seen.update(k) or Res())
+    assert _run(["berthing", "--xml", "a.xml", "--split-dates", "--mark-activities", "--mark-splits",
+                 "--mark-all-splits", "--out", str(tmp_path)])[0] is None
+    assert seen["activity_colours"]["cet"] and seen["split_colours"] == {} and seen["split_all"]
+    for argv, said in ((["--mark-splits"], "--mark-splits needs --split-dates"),
+                       (["--split-dates", "--mark-all-splits"], "--mark-all-splits needs --mark-splits"),
+                       (["--next-list", "--mark-activities"], "cannot be used with --next-list")):
+        code, _out, err = _run(["berthing", "--xml", "a.xml", "--out", str(tmp_path)] + argv)
+        assert code == 2 and said in err, err

@@ -1,17 +1,18 @@
 """Berthing charts > Road ends... (which end of each platform or road is closed, for working out next-day workings
-from the berths) and Name the date splits... (the names a date split's tabs carry). The rules are
-rstools.berthing.nextday's and rstools.datesplit's."""
+from the berths), Name the date splits... (the names a date split's tabs carry, and the colour of their changes)
+and Activity colours... (the fill for each kind of missing activity). The rules are rstools.berthing.nextday's,
+rstools.datesplit's and rstools.berthing.activities'."""
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTableWidget,
-                               QTableWidgetItem)
+from PySide6.QtWidgets import (QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+                               QTableWidget, QTableWidgetItem)
 
 from rstools.berthing.nextday import CLOSED, RoadEnd
 from rstools.datesplit import Span
 from tpt_qt import APP_TITLE
-from tpt_qt.widgets import dialog_buttons, dialog_layout, fit_table
+from tpt_qt.widgets import ColourPicker, dialog_buttons, dialog_layout, fit_table
 
 ROAD_ENDS_INTRO = ("Units leave a road in the order they stand, so working out next-day workings from the berths "
                    "needs to know which end of each platform or road is closed. Each is guessed from Network Rail's "
@@ -96,10 +97,12 @@ class DateSplitsDialog(QDialog):
     (blank: its dates), else None."""
 
     def __init__(self, parent, spans: Sequence[Span], names: Dict[str, str],
-                 details: Optional[Dict[str, Any]] = None) -> None:
+                 details: Optional[Dict[str, Any]] = None, colours: Optional[Dict[str, str]] = None) -> None:
         super().__init__(parent)
         self.spans = list(spans)
         self.result_: Optional[Dict[str, str]] = None
+        self.colours_: Optional[Dict[str, str]] = None     # after OK: each part's colour (not the main part's)
+        self.pickers: Dict[str, ColourPicker] = {}
         self.setWindowTitle(f"{APP_TITLE} - Date splits")
         lay = dialog_layout(self)
         text = QLabel(DATE_SPLITS_INTRO if len(self.spans) > 1 else
@@ -108,9 +111,9 @@ class DateSplitsDialog(QDialog):
         lay.addWidget(text)
         self.boxes: List[QLineEdit] = []
         if len(self.spans) > 1:
-            self.table = QTableWidget(len(self.spans), 3)
+            self.table = QTableWidget(len(self.spans), 4)
             self.table.setAccessibleName("Date splits")
-            self.table.setHorizontalHeaderLabels(["Runs", "Name (blank: its dates)",
+            self.table.setHorizontalHeaderLabels(["Runs", "Name (blank: its dates)", "Colour of its changes",
                                                   "Diagrams that differ, operator and service groups"])
             self.table.verticalHeader().setVisible(False)
             self.table.setMinimumSize(520, 40 + 34 * len(self.spans))
@@ -129,11 +132,55 @@ class DateSplitsDialog(QDialog):
                 what.setFlags(what.flags() & ~what.flags().ItemIsEditable)
                 if info is not None:
                     what.setToolTip(info.detail())
-                self.table.setItem(row, 2, what)
+                self.table.setItem(row, 3, what)
+                if colours and span.dates() in colours:
+                    pick = ColourPicker(colours[span.dates()])
+                    pick.combo.setAccessibleName(f"Colour for {span.dates()}")
+                    self.table.setCellWidget(row, 2, pick)
+                    self.pickers[span.dates()] = pick
             _fit(self.table)
             lay.addWidget(self.table, 1)
         lay.addLayout(_bar(self))
 
     def accept(self) -> None:
         self.result_ = {s.dates(): b.text().strip() for s, b in zip(self.spans, self.boxes)}
+        self.colours_ = {k: p.value for k, p in self.pickers.items()}
+        super().accept()
+
+
+class ActivityColoursDialog(QDialog):
+    """The colour each kind of missing activity is filled in on a berthing chart. `colours`: the planner's (a kind
+    left out takes the built-in). `result_` after OK: every kind's colour, else None."""
+
+    def __init__(self, parent, colours: Dict[str, str]) -> None:
+        super().__init__(parent)
+        from rstools.berthing.activities import COLOURS, KIND_NAMES
+        self.result_: Optional[Dict[str, str]] = None
+        self.setWindowTitle(f"{APP_TITLE} - Activity colours")
+        lay = dialog_layout(self)
+        text = QLabel("The fill for each unit whose diagram is missing an activity of this kind.")
+        text.setWordWrap(True)
+        lay.addWidget(text)
+        form = QFormLayout()
+        self.pickers: Dict[str, ColourPicker] = {}
+        for kind, built_in in COLOURS.items():
+            pick = ColourPicker(colours.get(kind) or built_in)
+            pick.combo.setAccessibleName(f"{KIND_NAMES[kind]} colour")
+            form.addRow(KIND_NAMES[kind], pick)
+            self.pickers[kind] = pick
+        lay.addLayout(form)
+        reset = QPushButton("Back to built-in")
+        reset.clicked.connect(self._built_in)
+        tools = QHBoxLayout()
+        tools.addWidget(reset)
+        tools.addLayout(_bar(self))
+        lay.addLayout(tools)
+
+    def _built_in(self) -> None:
+        from rstools.berthing.activities import COLOURS
+        for kind, pick in self.pickers.items():
+            pick.set(COLOURS[kind])
+
+    def accept(self) -> None:
+        self.result_ = {k: p.value for k, p in self.pickers.items()}
         super().accept()

@@ -263,7 +263,7 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed]):
             if n == s.first_night:
                 tail = f" {clock(s.arrive.time, s.arrive.ecs)}{suffix}"
                 row[fin] = Cell(unit(s.arrive, coupled_in) + (tail if first_in else ""), colour, s.arrive.stp,
-                                STP_FILL if s.arrive.stp else "", pad="" if first_in else tail)
+                                s.marks[0] or (STP_FILL if s.arrive.stp else ""), pad="" if first_in else tail)
             else:
                 row[fin] = Cell(unit(s.arrive, coupled_in) + (" Berth" if first_in else ""), colour,
                                 pad="" if first_in else " Berth")
@@ -272,7 +272,7 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed]):
                 # Friday night is shown leaving once, in the second Friday pair, not also in the week-opening one
                 if d is not None and not (n == 4 and s.first_night != 4 and pair == 0):
                     text = unit(d, coupled_out) + (f" {_end_text(d)}{suffix}" if first_out else "")
-                    row[sta] = Cell(text, colour, d.stp, STP_FILL if d.stp else "")
+                    row[sta] = Cell(text, colour, d.stp, s.marks[1] or (STP_FILL if d.stp else ""))
             else:
                 row[sta] = Cell(unit(s.arrive, coupled_in) + (" Berth" if first_in else ""), colour)
     if s.flag:

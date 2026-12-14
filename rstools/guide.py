@@ -420,6 +420,21 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' full list); type a name for any (Autumn A) or leave it blank to use its dates. Names are kept in'
              ' date_splits.json in the settings folder. Without the option, a timetable with date splits is'
              ' shown as one chart and the run says so.'),
+            ('• Highlight what each date split changes (option, with Split tabs by date): on each part\'s tabs,'
+             ' the cells that differ from the main part\'s are filled in the part\'s colour, chosen beside its name'
+             ' under Name the date splits... (each part has one of the app\'s colours until you choose). Include'
+             ' changes the chart does not show also gives a tab, and the fill, to units whose diagram changed in'
+             ' the part though the chart shows it the same (a new headcode, say).'),
+            ('• Highlight units missing an activity (option): a unit whose diagram is missing an activity it'
+             ' could or should have is filled in that kind\'s colour (Activity colours... chooses them) and'
+             ' listed in the Notes. Stabled: a diagram ends with no STABLD, wherever it ends. Attach and detach:'
+             ' its formation grows or shrinks, in the day or overnight at the berth, with no ATTACH (or ATTTT) or'
+             ' DETACH (or DETTT) in any of the formation\'s diagrams. CET: it berths overnight on a road where'
+             ' units get a CET, no further from the end it leaves by than the furthest that does (how far the CET'
+             ' point reaches is learned from the XML), with none of its own. CET and wash: another version of the'
+             ' same stand (the same diagram on other days or dates, or the same train in another diagram) has'
+             ' it, and this one stands at the same place and road at least as long. Command line:'
+             ' --mark-activities, --mark-splits and --mark-all-splits.'),
             ('• Create next-day diagram numbers from an Attune XML: a workbook listing every unit that ends a'
              ' diagram, one row each, by location, night, platform or road and place in the formation: the'
              " diagram it arrives on, the next-day diagram, the train it leaves on, Attune's own number and"
@@ -428,7 +443,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " each one out, Attune's next-working notes checks Attune's own. With Split tabs by date, each part"
              ' of a date split has a sheet of its own. A Road ends sheet shows the ends used for each road. An'
              ' export without every day of the week cannot work out next-day workings into or across the missing'
-             ' days, and the run says so. Side by side has the same task, unit by unit.'),
+             ' days, and the run says so. An Activities sheet lists every missing STABLD, CET, wash, attach and'
+             ' detach, by the rules above, each row in its kind\'s colour. Side by side has the same task, unit'
+             ' by unit.'),
             ('• Add a round of changes to a berthing chart: the chart, the original XML it was made from and the'
              ' updated XML (for an STP chart, the LTP and STP XMLs separated by ;). The chart is remade from the'
              ' updated XML, every cell that differs is filled in the chosen colour, earlier highlights are kept,'

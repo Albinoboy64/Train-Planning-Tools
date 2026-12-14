@@ -365,6 +365,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.9** - Missing activities on the next-day list and the berthing chart, and each date split's changes in its own colour
+* **Missing activities**: the next-day list has an *Activities* sheet listing what the diagrams could or should have and don't. *Stabled*: a diagram that ends with no STABLD, wherever it ends. *Attach* and *detach*: a formation that grows or shrinks, in the day or overnight at the berth, with no ATTACH (or ATTTT) or DETACH (or DETTT) in any of its diagrams. *CET*: a unit berthed overnight on a road where units get a CET, no further along than the furthest that does, with none of its own. *CET and wash*: another version of the same stand (the same diagram on other days or dates, or the same train in another diagram) has one, and this one stands at the same place and road at least as long.
+* **On the chart**: *Highlight units missing an activity* fills each such unit in a colour for each kind (*Activity colours...*) and lists them in the Notes. Command line: `--mark-activities`.
+* **Date-split changes**: *Highlight what each date split changes* fills, on each part's tabs, the cells that differ from the main part in the part's colour, chosen beside its name under *Name the date splits...*. *Include changes the chart does not show* also splits and fills for diagrams that changed though they look the same. Command line: `--mark-splits`, `--mark-all-splits`.
+
 **4.37.8** - Berthing chart date splits: every train on every tab, splits only where the chart changes, and what each split covers
 * **Every train on every tab**: with *Split tabs by date*, a diagram with no version of its own in a part (one that ends before it, with nothing in its place) was left off that part's tabs, so trains with no date split of their own went missing. Each part now shows it as the nearest part has it, on the chart and in the next-day list.
 * **Splits only where the chart changes**: a location gets a tab for each part only when an arrival or departure time, the siding, road or platform, the formation or the unit type differs. A change the chart doesn't show (a headcode, a diagram number, Attune's notes, which row a unit sits on, the STP marking) leaves one tab.
@@ -426,21 +431,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Fewer boxes**: the new-timetable rules reminder is a banner. Dropping files on a TRENT print box replaces the prints; every other box that takes several files adds them. The app opens on the tool used last.
 * **Output wording** (approved): dashes in sheet titles, headings and notes are en dashes (*Carriage Working Notice – Change Report*, *Train miles – loaded*, *Possible match – review*) and *train prints* replaces *train print(s)*. Tab names and file names are unchanged, and the Stats Pack comparison still reads packs made by older versions. Log lines start *Warning:*, *Error:* or *Note:* in the window and on the command line.
 
-**4.36.0** - A full overhaul of the window: one layout on every page, problems said on the page, tools linked to Live View, and a quicker, steadier app
-* **Every page** now follows one layout: a page header, the files first, then the options, then one Output section in the same place, with labels lined up and optional boxes marked *(optional)*. Boxes that take several files say *Add...*; each box has its own clear button and offers recent files of its own type. Enter or F5 runs the task, and a greyed control says why it is greyed.
-* **Problems and failures are said on the page**, in the bar under the run button, with the box at fault picked out, instead of a message box (a question you have to answer still asks). After a run the bar names the task (*Capacity report finished*) and offers Open and Open folder; where a message names a Settings page it offers *Open Settings*.
-* **Tools and Live View linked**: after a comparison Live View also has, *Browse train by train in Live View* opens it there with the same files; Live View's *Make the report in Stock Tools...* (or Stats Pack, Timing Tools) goes the other way. Nothing runs until you press F5.
-* **Stock Tools**: cards in a set order, two columns at 1,240 px, one Open button with a menu, other operators' files in a box of their own, *Berthing locations...* and *Berthing notes...* open Settings at their page.
-* **Stats Pack**: the capacity report's optional loadings and PTAC files are in the files section (one PTAC box), and dropped loadings, stats packs and PTAC days go to their own boxes.
-* **Timing Tools**: *Check running against the plan* shows whether the HSP key is added, with a link to add it; dates are date boxes, days are buttons, and the station boxes find a station by name or code. The Section 4 card links to its rule sets.
-* **Live View**: the same footer as the other tools, a tidier results toolbar, and panes that say what to do before a run or when nothing matches; a CWN's days can be picked before Compare; Timing tasks are in Timing Tools' order.
-* **Track map**: a page header with Find at its right (the bar no longer overlaps in a 1,280 px window), file boxes for the XML and VPT, and messages on the status line instead of message boxes. The hover card says *Right-click for more*.
-* **Settings** is in cards with Save at the foot and fits a 1080p screen at 150%; F1 there opens the guide at the page shown. Data updates, updates, About, licences and the error log share one layout.
-* **Plainer words** everywhere: one name for each thing (*Live trains*, *Network Rail open data account*, *Train route*), no hyphens used as dashes, tooltips as sentences. The user guide was read through against the window; the track map chapter is in sections, so F1 opens the right one.
-* **Web problems in plain words**: Network Rail, GitHub, flood and weather fetches that are refused or can't connect say so plainly instead of *Unexpected error*, and give up at once when the PC is offline. Data updates has Stop.
-* **Quicker**: the window opens about a fifth sooner, a change of theme takes half the time, a file box no longer freezes the window for over a second when a recent file is on a server that can't be reached, and the guide opens and searches faster.
-* **Fixes**: a train list or associations tracker time past 24:00 (Excel's [h]:mm) is read as 00:30, not "1 day, 0:30:00"; the built-in data files are the same bytes on every build; a highlighted Section 4 or TPR PDF is made in a helper process; an update's files are written to disk before they replace the app's.
-
 ## Command line (optional)
 
 ```
@@ -498,7 +488,7 @@ TrainPlanningTools-cli stationbook --xml PLAN.xml --station "Cambridge; London B
 TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [--counts] [--summary] [--no-notes] [--issue "Proof 2"]
                [--chart-operator SNGX|TLGN] [--leave-out SHEET ...] [--add LOCATION ...] [--others OTHER.cif ...]
                [--name NAME] [--out FOLDER]                                         (make a berthing chart)
-               [--next-day attune|berths] [--split-dates]   (next-day workings checked against, or worked out from, the berths; a tab per date split)
+               [--next-day attune|berths] [--split-dates [--mark-splits [--mark-all-splits]]] [--mark-activities]   (next-day workings checked against, or worked out from, the berths; a tab per date split, its changes filled in its colour; units missing STABLD, CET, wash, attach or detach filled)
 TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --next-list [--next-day berths|attune] [--split-dates]   (the next-day diagram numbers list)
 TrainPlanningTools-cli berthing --blank [--xml LTP.xml] [--chart-operator SNGX|TLGN] [--add LOCATION ...]
                [--timetable "May 2027"] [--from 2027-05-16 --to 2027-12-11]          (a blank chart to fill in)

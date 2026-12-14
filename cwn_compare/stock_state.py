@@ -38,6 +38,10 @@ class Fields:
     berth_notes: bool = True
     berth_next: str = "attune"
     berth_split: bool = False
+    berth_mark_acts: bool = False
+    berth_act_colours: Dict[str, str] = field(default_factory=dict)
+    berth_mark_splits: bool = False
+    berth_split_all: bool = False
     output_type: str = "full"
     colour: str = "FFFF00"
     highlight_tabs: bool = True
@@ -81,6 +85,8 @@ def collect(f: Fields, current: Options) -> Options:
     o.berth_notes = bool(f.berth_notes)
     o.berth_next = f.berth_next if f.berth_next in ("attune", "berths") else "attune"
     o.berth_split = bool(f.berth_split)
+    o.berth_mark_acts, o.berth_act_colours = bool(f.berth_mark_acts), dict(f.berth_act_colours)
+    o.berth_mark_splits, o.berth_split_all = bool(f.berth_mark_splits), bool(f.berth_split_all)
     util = o.mode in ("reorder", "station")
     o.original = _clean(f.util if util else f.original)
     o.updated = "" if util else _clean(f.updated)
@@ -214,7 +220,7 @@ def options_shown(mode: str, operator: str = "SNGX") -> bool:
     if mode in BERTH_MODES:
         card = berth_card(mode, operator)
         return any((card.issue, card.edit_sets, card.counts, card.timetable, card.operator, card.notes, card.summary,
-                    card.next_day, card.split, card.name_splits))
+                    card.next_day, card.split, card.name_splits, card.marks))
     return mode != "station"
 
 
@@ -466,6 +472,7 @@ class BerthCard:
     next_day: bool = False       # where next-day workings come from (and Road ends...)
     split: bool = False          # Split tabs by date
     name_splits: bool = False    # Name the date splits...
+    marks: bool = False          # Highlight units missing an activity, Highlight what each date split changes
 
 
 def berth_card(mode: str, operator: str) -> BerthCard:
@@ -480,7 +487,7 @@ def berth_card(mode: str, operator: str) -> BerthCard:
                      mode in ("berth_make", "berth_round", "work_berth"), mode in ("berth_make", "berth_blank"), chart,
                      mode in ("berth_make", "berth_round", "berth_blank", "berth_compare"),
                      mode in ("berth_make", "berth_round", "berth_next"), mode in ("berth_make", "berth_next"),
-                     mode in ("berth_make", "berth_next", "cwn_split"))
+                     mode in ("berth_make", "berth_next", "cwn_split"), mode == "berth_make")
 
 
 def places_text(leave_out: Sequence[str], add: Sequence[str]) -> str:
@@ -591,7 +598,9 @@ def fields_from(o: Options) -> Fields:
                   berth_leave_out={k: list(v) for k, v in o.berth_leave_out.items()},
                   berth_add={k: list(v) for k, v in o.berth_add.items()}, berth_notes=bool(o.berth_notes),
                   berth_next=o.berth_next if o.berth_next in ("attune", "berths") else "attune",
-                  berth_split=bool(o.berth_split),
+                  berth_split=bool(o.berth_split), berth_mark_acts=bool(o.berth_mark_acts),
+                  berth_act_colours=dict(o.berth_act_colours), berth_mark_splits=bool(o.berth_mark_splits),
+                  berth_split_all=bool(o.berth_split_all),
                   output_type=o.output_type if o.output_type in ("full", "highlight", "acwn") else "full",
                   colour=o.colour, highlight_tabs=o.highlight_tabs, make_report=o.make_report,
                   keep_links=o.keep_links, report_format=o.report_format if o.report_format in REPORT_FORMATS

@@ -26,8 +26,9 @@ def add_sheet(wb, title: str, headers: Sequence[str], rows: Sequence[Sequence], 
               formats: Optional[Dict[int, str]] = None, fills: Optional[Dict[int, str]] = None,
               bold_last: bool = False, center: Sequence[int] = (), heading: str = "", note: str = ""):
     """A sheet of results. `formats` maps 1-based columns to number formats; `fills` maps 0-based row
-    numbers to a FILLS key (the whole row is shaded); `center` lists 1-based columns to centre. `heading` and
-    `note`, when given, go above the table (what it covers, and how to read it), so the file says so itself."""
+    numbers to a FILLS key or an 'RRGGBB' colour (the whole row is shaded); `center` lists 1-based columns to
+    centre. `heading` and `note`, when given, go above the table (what it covers, and how to read it), so the
+    file says so itself."""
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
 
@@ -66,6 +67,8 @@ def add_sheet(wb, title: str, headers: Sequence[str], rows: Sequence[Sequence], 
     if not rows:
         ws.cell(top + 1, 1, NONE).font = Font(name="Calibri", size=11, italic=True, color="FF595959")
     shaded = {k: PatternFill("solid", fgColor=v) for k, v in FILLS.items()}
+    shaded.update({k: PatternFill("solid", fgColor="FF" + k.upper()) for k in set((fills or {}).values())
+                   if k not in FILLS and len(k) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in k)})
     bold = Font(name="Calibri", size=11, bold=True)
     styles: dict = {}                   # (column, fill, bold) -> finished style, built once and copied
     from rstools import cancel

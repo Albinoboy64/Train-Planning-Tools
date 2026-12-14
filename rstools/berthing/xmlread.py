@@ -40,6 +40,8 @@ class UnitDiagram:
     static_loc: str = ""        # where the diagram ends (its last fixed activity)
     start: str = ""             # the dates it runs between, 'yyyy-mm-dd' ('' when not given: the whole export)
     end: str = ""
+    # its activities where it stands (STABLD, CET, WASH, ATTACH...): (how many of `moves` come before, TIPLOC, ids)
+    stops: List[Tuple[int, str, Tuple[str, ...]]] = field(default_factory=list)
 
 
 @dataclass
@@ -102,8 +104,11 @@ def from_records(path: str, records: Iterable[AttuneRecord], source: int = 0) ->
             cur = UnitDiagram(raw.key, raw.fleet, days_of_mask(raw.days_mask), raw.type, source,
                               notes=list(raw.static_notes), static_loc=raw.static_loc, start=raw.start,
                               end=raw.end)
-            cur.moves = [Move(m.train, m.key, m.origin, m.dest, dep, arr, m.coupled)
-                         for m, dep, arr in AX.timed_moves(raw)]
+            timed = AX.timed_moves(raw)
+            cur.moves = [Move(m.train, m.key, m.origin, m.dest, dep, arr, m.coupled) for m, dep, arr in timed]
+            kept = {id(m) for m, _d, _a in timed}
+            cur.stops = [(sum(1 for m in raw.moves[:after] if id(m) in kept), loc, tuple(ids))
+                         for (loc, _t, ids), after in zip(raw.stops, raw.stop_after) if ids]
             if cur.key and cur.days:
                 diagrams.append(cur)
         elif kind == "train":

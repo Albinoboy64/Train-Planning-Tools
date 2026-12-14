@@ -708,9 +708,11 @@ def list_rows(worked: Worked, names: Dict[str, str]) -> Tuple[List[list], Dict[i
     return rows, fills
 
 
-def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path: str, about: List[list]) -> None:
+def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path: str, about: List[list],
+               missing: Sequence[Tuple[str, list]] = ()) -> None:
     """The next-day diagram numbers as a workbook: a summary, a sheet for each part of the timetable (one when there
-    are no date splits) and the ends of every road as used."""
+    are no date splits), the ends of every road as used and, given `missing` (rstools.berthing.activities.for_parts),
+    the activities the diagrams could or should have and do not."""
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
     wb = new_workbook()
     summary = list(about)
@@ -722,6 +724,11 @@ def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path:
         summary.append([f"{label}: different from Attune's notes" if label else "Different from Attune's notes",
                         c["differ"]])
         summary.append([f"{label}: to check" if label else "To check (red rows)", c["flagged"]])
+    from . import activities
+    for label, found in missing:
+        counts = {k: sum(1 for m in found if m.kind == k) for k in activities.KINDS}
+        summary.append([f"{label}: activities missing", ", ".join(f"{activities.KIND_NAMES[k]} {n}"
+                                                                    for k, n in counts.items() if n) or "None"])
     add_sheet(wb, "Summary", ["Item", "Detail"], summary, [44, 90])
     for label, worked in parts:
         rows, fills = list_rows(worked, names)
@@ -738,6 +745,13 @@ def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path:
                in sorted(ends.items(), key=lambda kv: (names.get(kv[0][0], kv[0][0]), kv[0][1])) if road],
               [26, 10, 16, 26, 30],
               note="Change a road's ends in the berthing chart's Road ends... window; they are kept for every run.")
+    if missing:
+        rows, fills = activities.rows(missing, names)
+        add_sheet(wb, "Activities", activities.HEADERS, rows or [["None identified"] + [""] * 9], activities.WIDTHS,
+                  fills=fills, heading="Activities the diagrams could or should have",
+                  note="STABLD where a diagram ends; ATTACH or DETACH where its formation changes; CET overnight on "
+                       "a road where CET is done, as far along it as units there get one; CET or WASH where another "
+                       "version of the same stand has it and this one stands as long, at the same place and road.")
     save(wb, path, "Next-day diagram numbers")
 
 

@@ -320,6 +320,19 @@ def reorder_cli(argv):
               + (apart_text(res.get("apart_timings", []), res.get("apart_diagrams", [])) if a.merge else ""))
 
 
+def _activity_colours() -> dict:
+    """Each kind of missing activity's colour: the app's choice (Activity colours...), else the built-in."""
+    from cwn_compare.options import Options
+    from rstools.berthing.activities import COLOURS
+    kept = Options.load().berth_act_colours
+    return {k: kept.get(k) or c for k, c in COLOURS.items()}
+
+
+def _kept_split_colours() -> dict:
+    from rstools.datesplit import load_colours
+    return load_colours()
+
+
 def _colour(ap, text: str, default: str = "") -> str:
     """--colour as RRGGBB: a preset name as in the window (any case) or a hex colour, with or without '#'; `default`
     when it is not given. Anything else is a usage error."""
@@ -893,6 +906,15 @@ def berthing_cli(argv):
     ap.add_argument("--split-dates", action="store_true",
                     help="with --xml: where the XML has date splits, give each sheet that differs a tab for each "
                          "part (named with the names kept in the app, else the part's dates)")
+    ap.add_argument("--mark-activities", action="store_true",
+                    help="with --xml: fill each unit whose diagram is missing STABLD, CET, WASH, ATTACH or DETACH, a "
+                         "colour for each (as chosen in the app), and list them in the Notes")
+    ap.add_argument("--mark-splits", action="store_true",
+                    help="with --split-dates: fill what each part changes on its tabs, in its colour (as chosen in "
+                         "the app, else one of the app's colours)")
+    ap.add_argument("--mark-all-splits", action="store_true",
+                    help="with --mark-splits: also split and fill for diagrams that changed though the chart shows "
+                         "them the same")
     ap.add_argument("--original", nargs="+", help="the Attune XMLs the chart was made from")
     ap.add_argument("--updated", nargs="+", help="the changed Attune XMLs")
     ap.add_argument("--issue", default="", help="the issue shown under the cover's title, e.g. 'Proof 2' or 'Final' "
@@ -907,7 +929,8 @@ def berthing_cli(argv):
         extra = [flag for flag, value in [("--chart", a.chart), ("--compare", a.compare), ("--original", a.original),
                                           ("--updated", a.updated), ("--colour", a.colour), ("--others", a.others),
                                           ("--counts", a.counts), ("--next-list", a.next_list),
-                                          ("--split-dates", a.split_dates),
+                                          ("--split-dates", a.split_dates), ("--mark-activities", a.mark_activities),
+                                          ("--mark-splits", a.mark_splits), ("--mark-all-splits", a.mark_all_splits),
                                           ("--next-day", a.next_day != "attune")] if value]
         if a.xml:
             extra += [flag for flag, value in blank_only if value]
@@ -936,7 +959,9 @@ def berthing_cli(argv):
     used_blank = [flag for flag, value in blank_only if value]
     if used_blank:
         ap.error(f"{', '.join(used_blank)} can only be used with --blank")
-    chart_only = [("--operator", a.operator != "SNGX"), ("--leave-out", a.leave_out), ("--add", a.add)]
+    chart_only = [("--operator", a.operator != "SNGX"), ("--leave-out", a.leave_out), ("--add", a.add),
+                  ("--mark-activities", a.mark_activities), ("--mark-splits", a.mark_splits),
+                  ("--mark-all-splits", a.mark_all_splits)]
     ignored = {"--compare": [("--layout", a.layout), ("--issue", a.issue), ("--original", a.original),
                              ("--updated", a.updated), ("--others", a.others), ("--no-notes", a.no_notes)]
                 + chart_only,
@@ -955,10 +980,17 @@ def berthing_cli(argv):
         chart_flags = [flag for flag, value in [("--layout", a.layout), ("--issue", a.issue), ("--counts", a.counts),
                                                 ("--summary", a.summary), ("--others", a.others),
                                                 ("--leave-out", a.leave_out), ("--add", a.add),
-                                                ("--no-notes", a.no_notes), ("--operator", a.operator != "SNGX")]
+                                                ("--no-notes", a.no_notes), ("--operator", a.operator != "SNGX"),
+                                                ("--mark-activities", a.mark_activities),
+                                                ("--mark-splits", a.mark_splits),
+                                                ("--mark-all-splits", a.mark_all_splits)]
                        if value]
         if chart_flags:
             ap.error(f"{', '.join(chart_flags)} cannot be used with --next-list (it makes a list, not a chart)")
+    if a.mark_splits and not a.split_dates:
+        ap.error("--mark-splits needs --split-dates")
+    if a.mark_all_splits and not a.mark_splits:
+        ap.error("--mark-all-splits needs --mark-splits")
     colour = _colour(ap, a.colour)
     if a.chart and not (a.original and a.updated):
         ap.error("--chart needs --original XML and --updated XML")
@@ -975,7 +1007,10 @@ def berthing_cli(argv):
             res = engine.generate(a.xml, a.layout, a.out, a.name, a.issue, log=print, counts=a.counts,
                                   operator=a.operator, leave_out=a.leave_out, add=a.add, others=a.others,
                                   show_notes=not a.no_notes, summary=a.summary, next_day=a.next_day,
-                                  split_dates=a.split_dates, split_names=names)
+                                  split_dates=a.split_dates, split_names=names,
+                                  activity_colours=_activity_colours() if a.mark_activities else None,
+                                  split_colours=_kept_split_colours() if a.mark_splits else None,
+                                  split_all=a.mark_all_splits)
         elif a.chart:
             res = engine.add_round(a.chart, a.original, a.updated, colour or "92D050", a.out, a.name, a.issue,
                                    log=print, counts=a.counts, others=a.others, show_notes=not a.no_notes,

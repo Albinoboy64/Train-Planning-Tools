@@ -26,6 +26,7 @@ def test_the_controls_show_for_the_tasks_that_use_them(tab):  # noqa: F811
         assert tab.road_ends.isVisibleTo(tab) == card.next_day, mode
         assert tab.split.isVisibleTo(tab) == card.split == (mode in ("berth_make", "berth_next")), mode
         assert tab.name_splits.isVisibleTo(tab) == (mode in ("berth_make", "berth_next", "cwn_split")), mode
+        assert tab.mark_acts.isVisibleTo(tab) == tab.mark_splits.isVisibleTo(tab) == (mode == "berth_make"), mode
 
 
 def test_the_choices_go_into_the_settings(tab):  # noqa: F811
@@ -38,6 +39,25 @@ def test_the_choices_go_into_the_settings(tab):  # noqa: F811
     assert o.berth_next == "berths" and o.berth_split
     tab.load(stock_state.collect(stock_state.fields_from(o), o))
     assert tab.next_from.currentData() == "berths" and tab.split.isChecked()
+
+
+def test_the_highlight_choices_go_into_the_settings(tab):  # noqa: F811
+    tab.set_mode("berth_make")
+    tab.split.setChecked(False)
+    assert not tab.mark_splits.isEnabled() and not tab.act_colours.isEnabled()
+    tab.split.setChecked(True)
+    tab.mark_acts.setChecked(True)
+    tab.mark_splits.setChecked(True)
+    assert tab.act_colours.isEnabled() and tab.split_all.isEnabled()
+    tab.split_all.setChecked(True)
+    tab.berth_act_colours = {"cet": "FF7C80"}
+    o = stock_state.collect(tab._fields(), tab.window_.opts)
+    assert o.berth_mark_acts and o.berth_mark_splits and o.berth_split_all and o.berth_act_colours == {"cet": "FF7C80"}
+    from cwn_compare.stock_jobs import _activity_colours
+    assert _activity_colours(o)["cet"] == "FF7C80"
+    tab.mark_acts.setChecked(False)
+    tab.load(stock_state.collect(stock_state.fields_from(o), o))
+    assert tab.mark_acts.isChecked() and tab.split_all.isChecked() and tab.berth_act_colours == {"cet": "FF7C80"}
 
 
 def test_road_ends_and_date_splits_buttons_ask_for_the_xml_first(tab):  # noqa: F811
@@ -69,18 +89,33 @@ def test_the_date_splits_window(qtbot):
     from rstools.berthing.engine import SplitInfo
     details = {"16/05/27 to 15/09/27": SplitInfo(main=True),
                "16/09/27 to 11/12/27": SplitInfo(2, 1, ("SNGX",), ("2A",))}
-    dlg = DateSplitsDialog(None, spans, {"16/09/27 to 11/12/27": "Autumn"}, details)
+    dlg = DateSplitsDialog(None, spans, {"16/09/27 to 11/12/27": "Autumn"}, details,
+                           DS.colours_for(spans, {}))
     qtbot.addWidget(dlg)
     assert dlg.boxes[1].text() == "Autumn" and dlg.boxes[0].placeholderText() == "16/05/27 to 15/09/27"
-    assert [dlg.table.item(r, 2).text() for r in range(2)] == ["Main part", "2 diagrams – SNGX – 2A"]
-    assert "no version in these dates" in dlg.table.item(1, 2).toolTip()
+    assert [dlg.table.item(r, 3).text() for r in range(2)] == ["Main part", "2 diagrams – SNGX – 2A"]
+    assert "no version in these dates" in dlg.table.item(1, 3).toolTip()
+    assert list(dlg.pickers) == ["16/09/27 to 11/12/27"] and dlg.pickers["16/09/27 to 11/12/27"].value == "66FFFF"
+    dlg.pickers["16/09/27 to 11/12/27"].set("FF7C80")
     dlg.boxes[0].setText("Summer")
     dlg.boxes[1].setText("")
     dlg.accept()
     assert dlg.result_ == {"16/05/27 to 15/09/27": "Summer", "16/09/27 to 11/12/27": ""}
+    assert dlg.colours_ == {"16/09/27 to 11/12/27": "FF7C80"}
     one = DateSplitsDialog(None, spans[:1], {})
     qtbot.addWidget(one)
     assert not one.boxes
+
+
+def test_the_activity_colours_window(qtbot):
+    from rstools.berthing.activities import COLOURS
+    from tpt_qt.stock.nextday_dialogs import ActivityColoursDialog
+    dlg = ActivityColoursDialog(None, {"cet": "FF7C80"})
+    qtbot.addWidget(dlg)
+    assert dlg.pickers["cet"].value == "FF7C80" and dlg.pickers["wash"].value == COLOURS["wash"]
+    dlg._built_in()
+    dlg.accept()
+    assert dlg.result_ == COLOURS
 
 
 def test_merging_shows_the_timings_side_then_the_diagramming_side(tab):  # noqa: F811

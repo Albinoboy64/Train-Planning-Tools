@@ -105,7 +105,9 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                   progress=prog, operator=op, leave_out=o.berth_leave_out.get(op, []),
                                   add=o.berth_add.get(op, []), others=mine(3),
                                   show_notes=o.berth_notes, summary=o.berth_summary, next_day=o.berth_next,
-                                  split_dates=o.berth_split, split_names=_split_names(o))
+                                  split_dates=o.berth_split, split_names=_split_names(o),
+                                  activity_colours=_activity_colours(o) if o.berth_mark_acts else None,
+                                  split_colours=_split_colours(o), split_all=o.berth_split_all)
         elif mode == "cwn_split":
             from rstools.datesplit import load_names
             from .datesplit import split_cwn
@@ -134,6 +136,21 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
         q.put(("error", str(exc)))
     except Exception as exc:
         q.put(("error", errorlog.describe(exc)))
+
+
+def _activity_colours(o: Options) -> dict:
+    """Each kind of missing activity's colour on the chart: the planner's, else the built-in."""
+    from rstools.berthing.activities import COLOURS
+    return {k: o.berth_act_colours.get(k) or c for k, c in COLOURS.items()}
+
+
+def _split_colours(o: Options) -> Optional[dict]:
+    """The colours kept for the date splits' changes (Name the date splits...), when they are marked; None when
+    not."""
+    if not (o.berth_split and o.berth_mark_splits):
+        return None
+    from rstools.datesplit import load_colours
+    return load_colours()
 
 
 def _split_names(o: Options) -> dict:
