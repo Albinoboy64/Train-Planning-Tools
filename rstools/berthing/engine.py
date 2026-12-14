@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import os
+import re
 from dataclasses import dataclass, field
 from typing import Callable, List, Optional, Sequence, Tuple
 
@@ -133,10 +134,7 @@ def date_spans(xmls) -> list:
     first, last = (DS.parse(t) for t in _span(xmls))
     if first is None or last is None:
         return []
-    items = [DS.Dated(DS.parse(d.start), DS.parse(d.end), frozenset(d.days),
-                      (d.key, d.plan, tuple(sorted(d.days)), d.fleet,
-                       tuple((m.train, m.origin, m.dest, m.dep, m.arr, tuple(m.coupled)) for m in d.moves),
-                       tuple(d.notes)))
+    items = [DS.Dated(DS.parse(d.start), DS.parse(d.end), frozenset(d.days), _diagram_what(d))
              for x in xmls for d in x.diagrams]
     return DS.spans(items, first, last)
 
@@ -162,7 +160,7 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
     spans = date_spans(xmls) if split_dates else []
     spans = DS.name_all(spans, split_names or {}) if len(spans) > 1 else []
     ends = nextday.load_ends()
-    parts = [(s.label(), nextday.from_xmls(xmls, next_day, _keep_for(s), ends)) for s in spans] or \
+    parts = [(s.label(), nextday.from_xmls(xmls, next_day, _keep_for(s, spans), ends)) for s in spans] or \
         [("", nextday.from_xmls(xmls, next_day, None, ends))]
     progress(0.7, "Writing the list...")
     path = _out(out_dir, name, default_name("next", xml_paths, timetable=_timetable(xmls)))
@@ -208,17 +206,150 @@ def find_date_splits(xml_paths: Sequence[str], log: Log = lambda m: None) -> lis
     return date_spans(xmls)
 
 
-def _keep_for(span):
+def describe_date_splits(xml_paths: Sequence[str]) -> Tuple[list, dict]:
+    """The date splits of an XML (or LTP and STP XMLs) and what each changes (split_details), for Name the date
+    splits..."""
+    _check_paths(list(xml_paths), "Attune XML")
+    xmls = [read_xml(p, i) for i, p in enumerate(xml_paths)]
+    spans = date_spans(xmls)
+    return spans, split_details(xmls, spans)
+
+
+@dataclass(frozen=True)
+class SplitInfo:
+    """What a part of a date split changes: the diagrams whose version in it differs from the main part's (or that
+    have none in it: `missing` of them, shown as the nearest part has them), their operators (by depot: SNGX,
+    TLGN or Other) and the service groups of their passenger trains (a headcode's first two characters)."""
+    diagrams: int = 0
+    missing: int = 0
+    operators: Tuple[str, ...] = ()
+    groups: Tuple[str, ...] = ()
+    main: bool = False
+
+    def text(self, most: int = 0) -> str:
+        """'75 diagrams – SNGX – 1F, 2H' (the main part: 'Main part'); `most` service groups named (0: all), the
+        rest counted."""
+        if self.main:
+            return "Main part"
+        if not self.diagrams:
+            return "No diagram differs"
+        groups = list(self.groups[:most] if most else self.groups)
+        if len(groups) < len(self.groups):
+            groups.append(f"{len(self.groups) - len(groups)} more")
+        return " – ".join([plural(self.diagrams, "diagram")] + ([", ".join(self.operators)] if self.operators else [])
+                          + ([", ".join(groups)] if groups else []))
+
+    def detail(self) -> str:
+        """A sentence for a tooltip: the same, with how many have no version of their own in the part."""
+        if self.main or not self.diagrams:
+            return ("The part most of the timetable runs in: the chart as it is." if self.main else
+                    "Its diagrams are the same as the main part's.")
+        n = self.diagrams
+        out = (f"{plural(n, 'diagram')} {naming.agree(n, 'differs', 'differ')} from the main part"
+               + (f" ({', '.join(self.operators)})" if self.operators else "") + ".")
+        if self.groups:
+            out += " Service groups: " + ", ".join(self.groups) + "."
+        if self.missing:
+            out += (f" {plural(self.missing, 'diagram')} {naming.agree(self.missing, 'has', 'have')} no version "
+                    "in these dates, so the chart shows "
+                    f"{naming.agree(self.missing, 'it', 'them')} as the nearest dates have "
+                    f"{naming.agree(self.missing, 'it', 'them')}.")
+        return out
+
+
+def split_details(xmls, spans) -> dict:
+    """Each part's SplitInfo, by its dates (Span.dates()): the main part (datesplit.main) is marked as such."""
+    from rstools import datesplit as DS
+    from rstools.statspack.model import operator_of
+    from rstools.statspack.trent import is_empty_headcode
+    if len(spans) < 2:
+        return {}
+    main = DS.main(spans)
+
+    def versions(span) -> dict:
+        runs = _runs_in(span)
+        out: dict = {}
+        for x in xmls:
+            for d in x.diagrams:
+                if runs(d):
+                    out.setdefault(d.key, []).append(d)
+        return out
+    base = versions(main)
+    sig = {k: sorted(_diagram_what(d) for d in v) for k, v in base.items()}
+    out = {main.dates(): SplitInfo(main=True)}
+    for span in spans:
+        if span == main:
+            continue
+        here = versions(span)
+        keys = sorted(k for k in set(base) | set(here) if sorted(_diagram_what(d) for d in here.get(k, [])) !=
+                      sig.get(k, []))
+        ops, groups = set(), set()
+        for k in keys:
+            m = re.match(r"[A-Z]+", k.upper())
+            ops.add(operator_of(m.group() if m else ""))
+            for d in here.get(k, []) + base.get(k, []):
+                groups |= {mv.train[:2].upper() for mv in d.moves
+                           if len(mv.train) >= 2 and not is_empty_headcode(mv.train)}
+        order = ("SNGX", "TLGN")
+        out[span.dates()] = SplitInfo(len(keys), sum(1 for k in keys if k not in here),
+                                      tuple(sorted(ops, key=lambda o: (order.index(o) if o in order else 9, o))),
+                                      tuple(sorted(groups)))
+    return out
+
+
+def _diagram_what(d) -> tuple:
+    """What a diagram is, for date_spans and split_details (two alike are the same diagram)."""
+    return (d.key, d.plan, tuple(sorted(d.days)), d.fleet,
+            tuple((m.train, m.origin, m.dest, m.dep, m.arr, tuple(m.coupled)) for m in d.moves), tuple(d.notes))
+
+
+def _runs_in(span):
     from rstools import datesplit as DS
     return lambda d: DS.runs_in(DS.Dated(DS.parse(d.start), DS.parse(d.end), frozenset(d.days), d.key), span)
 
 
+def week_of(span):
+    """The week a part of a date split is shown for: from its first Friday whose week as the chart runs (that
+    Friday night to the next Saturday morning) lies wholly inside it, so the opening Friday night and the closing
+    Saturday morning are both that part's. None when the part is too short for one."""
+    from rstools import datesplit as DS
+    fri = span.start + datetime.timedelta(days=(4 - span.start.weekday()) % 7)
+    sat = fri + datetime.timedelta(days=8)
+    return DS.Span(fri, sat) if sat <= span.end else None
+
+
+def week_words(span) -> str:
+    """'week of Fri 17/09/27 to Sat 25/09/27' (the week a part is shown for), or for a part too short for one, how
+    its other days are shown."""
+    week = week_of(span)
+    if week is None:
+        return "shorter than a week: days it does not have are as the nearest part has them"
+    return f"week of Fri {week.start:%d/%m/%y} to Sat {week.end:%d/%m/%y}"
+
+
+def _keep_for(span, spans=()) -> list:
+    """The diagrams of one part of a date split: those of the week it is shown for (week_of), then the rest of
+    the part's, then for each diagram and weekday still without one (one that ends before the part, say), the
+    nearest other part's (the earlier of two as near), so every train shows on every part's tabs
+    (stays._choose)."""
+    def gap(other) -> int:
+        return max((other.start - span.end).days, (span.start - other.end).days)
+    others = sorted((s for s in spans if s != span), key=lambda s: (gap(s), s.start))
+    week = week_of(span)
+    return ([_runs_in(week)] if week is not None else []) + [_runs_in(span)] + [_runs_in(s) for s in others]
+
+
 def _sheet_sig(sheet) -> tuple:
-    """What a filled sheet shows (to tell whether a date split changes it)."""
+    """What a filled sheet shows of its berthing (to tell whether a date split changes it): on each berth (its
+    siding, road or platform) each unit's text night by night (the unit type and car count, coupled units in
+    brackets, the arrival and departure times) and its colour (387/2 or 387/3). Only those count, as the owner
+    chose: not which row a unit is on, nor the STP or next-day check marking, nor anything the chart does not
+    show (headcodes, diagram numbers, Attune's notes)."""
     if not isinstance(sheet, GridSheet):
         return ()
-    return tuple((b.label, tuple(sorted((o, tuple((c.text, c.fill) if c else None for c in row))
-                                        for o, row in b.units.items()))) for b in sheet.blocks)
+    return tuple((b.label, tuple(sorted(tuple((c.text, c.colour) if c is not None else ("", "") for c in row)
+                                        for row in b.units.values())))
+                 for b in sheet.blocks)
 
 
 def _split_sheets(main_layout: Layout, main_span, others: list) -> Tuple[Layout, int]:
@@ -245,7 +376,7 @@ def _split_sheets(main_layout: Layout, main_span, others: list) -> Tuple[Layout,
             part = copy.deepcopy(part)
             part.name = DS.tab_name(base, span, names)
             names.append(part.name)
-            runs = f"Runs {span.label()}" + (f" ({span.dates()})" if span.name else "")
+            runs = f"Runs {span.label()}" + (f" ({span.dates()})" if span.name else "") + f", {week_words(span)}"
             part.preface = [(runs, "")] + list(part.preface)
             sheets.append(part)
     out.sheets = sheets
@@ -461,7 +592,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     if main_span is not None and split_dates:
         spans = DS.name_all(spans, split_names or {})
         main_span = DS.main(spans)
-    read = _stays(xml_paths, log, next_day, _keep_for(main_span) if main_span and split_dates else None, xmls)
+    read = _stays(xml_paths, log, next_day, _keep_for(main_span, spans) if main_span and split_dates else None,
+                  xmls)
     xmls, berthing = read
     table = _table()
     if operator != "SNGX":
@@ -486,16 +618,18 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
             if other == main_span:
                 continue
             progress(0.4, f"Making the {other.label()} part...")
-            part = _stays(xml_paths, lambda m: None, next_day, _keep_for(other), xmls)
+            part = _stays(xml_paths, lambda m: None, next_day, _keep_for(other, spans), xmls)
             _p, lay, more = _fill(layout, xml_paths, lambda m: None, fleets, part, extra)
             parts.append((other, lay))
             warnings += [f"{other.label()}: {w}" for w in more if w not in warnings]
             notes_only += [f"{other.label()}: {n}" for n in part[1].notes if not n.endswith(":")]
             flagged = flagged or any(s.flag for s in part[1].stays)
         filled, n_split = _split_sheets(filled, main_span, parts)
-        warnings.append(f"Date splits: {', '.join(s.label() for s in spans)}. "
+        info = split_details(xmls, spans)
+        warnings.append("Date splits: " + ", ".join(f"{s.label()} ({info[s.dates()].text()})" for s in spans) + ". "
                         + (f"{plural(n_split, 'sheet')} {naming.agree(n_split, 'differs', 'differ')} between them, "
-                           f"so each has a tab for each part; the other sheets are the same throughout."
+                           f"so each has a tab for each part; the other sheets are the same throughout. Each part "
+                           "is shown for its first whole week (Friday night to the next Saturday morning)."
                            if n_split else "No sheet differs between them, so the chart has one tab for each "
                            "location."))
     elif main_span is not None:

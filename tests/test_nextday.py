@@ -196,6 +196,116 @@ def test_a_chart_gets_a_tab_for_each_date_split_that_changes_it(plan):
     assert any("has date splits" in w for w in plain.warnings)
 
 
+def later_plan(headcode="5A09", arrive="22:30:00", road="S3"):
+    """BI1 berths at Hove Yard all timetable; from 16/09/27 its train is `headcode`, arriving at `arrive` on road
+    `road` (the defaults: only the headcode changes, which the chart does not show). BI7 (a passenger train in, 2A07)
+    berths there only until 15/09/27: the XML has no later version of it (it has no date split of its own)."""
+    end = int(arrive[:2]) * 60 + int(arrive[3:5]) - 30
+    dep = f"{end // 60:02d}:{end % 60:02d}:00"
+    trains = [train("5A01", "1", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "S3")]),
+              train(headcode, "9", [("BRGHTN", dep, "HOVEY36", arrive, "", road)]),
+              train("5A02", "2", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "S3", "")]),
+              train("2A07", "7", [("BRGHTN", "20:30:00", "HOVEY36", "21:00:00", "", "S3")]),
+              train("5A08", "8", [("HOVEY36", "06:00:00", "BRGHTN", "06:30:00", "S3", "")])]
+    diagrams = [dated(diagram(1, "377/4", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [1])],
+                              "BI3 05+00"), "2027-05-16", "2027-09-15"),
+                dated(diagram(1, "377/4", [("BRGHTN", dep, "HOVEY36", arrive, headcode, "9", [1])],
+                              "BI3 05+00"), "2027-09-16", "2027-12-11"),
+                diagram(3, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [3])], "Stabld"),
+                dated(diagram(7, "377/4", [("BRGHTN", "20:30:00", "HOVEY36", "21:00:00", "2A07", "7", [7])],
+                              "BI8 06+00"), "2027-05-16", "2027-09-15"),
+                diagram(8, "377/4", [("HOVEY36", "06:00:00", "BRGHTN", "06:30:00", "5A08", "8", [8])], "Stabld")]
+    return xml(trains, diagrams, start="2027-05-16", end="2027-12-11")
+
+
+def chart_tabs(plan, text, **kw):
+    """The chart made from `text` with Split tabs by date: its date-split warning and, for each tab the split
+    made, every value on it."""
+    (plan / "later.xml").write_text(text)
+    r = engine.generate([str(plan / "later.xml")], out_dir=str(plan), split_dates=True, **kw)
+    wb = openpyxl.load_workbook(r.chart, read_only=True)
+    tabs = {n: {str(v) for row in wb[n].iter_rows(values_only=True) for v in row if v is not None}
+            for n in wb.sheetnames if n.endswith(("16.05-15.09", "16.09-11.12"))}
+    wb.close()
+    return next(w for w in r.warnings if w.startswith("Date splits:")), tabs
+
+
+def test_a_split_only_in_what_the_chart_does_not_show_makes_no_tabs(plan):
+    """A new headcode with the same times and road, and a diagram that simply ends (shown on as before), make one
+    tab for the location, not one for each part."""
+    said, tabs = chart_tabs(plan, later_plan())
+    assert tabs == {} and "No sheet differs between them" in said
+    assert "16/09/27 to 11/12/27 (2 diagrams – SNGX – 2A)" in said and "16/05/27 to 15/09/27 (Main part)" in said
+
+
+@pytest.mark.parametrize("change", [{"arrive": "22:45:00"}, {"road": "S9"}])
+def test_a_visible_change_splits_the_tab_and_every_train_shows_on_each(plan, change):
+    """A later arrival or another road gives the location a tab for each part, and BI7, which has no version in the
+    later part, still shows on both (as the nearest part has it)."""
+    said, tabs = chart_tabs(plan, later_plan(**change))
+    assert len(tabs) == 2 and "differs between them" in said, said
+    for values in tabs.values():
+        assert any("2100" in v for v in values), values
+        assert any("05+00" in v for v in values) and any("06+00" in v for v in values)
+    later = next(v for n, v in tabs.items() if n.endswith("16.09-11.12"))
+    if "arrive" in change:
+        assert any("22+45" in v for v in later) and not any("22+30" in v for v in later)
+
+
+def test_each_part_is_shown_for_a_whole_week_inside_it(plan):
+    """The week runs from a Friday night to the next Saturday morning, both inside the part; a part too short for
+    one says so. The split tabs name the week."""
+    d = datetime.date
+    assert engine.week_words(DS.Span(d(2027, 9, 16), d(2027, 12, 11))) == "week of Fri 17/09/27 to Sat 25/09/27"
+    assert engine.week_of(DS.Span(d(2027, 9, 17), d(2027, 9, 25))) == DS.Span(d(2027, 9, 17), d(2027, 9, 25))
+    assert engine.week_of(DS.Span(d(2027, 9, 18), d(2027, 9, 27))) is None
+    assert engine.week_words(DS.Span(d(2027, 9, 18), d(2027, 9, 27))).startswith("shorter than a week")
+    _said, tabs = chart_tabs(plan, later_plan(arrive="22:45:00"))
+    later = next(v for n, v in tabs.items() if n.endswith("16.09-11.12"))
+    assert any(v.endswith("week of Fri 17/09/27 to Sat 25/09/27") for v in later), later
+
+
+def test_a_part_shows_its_week_s_diagrams_first():
+    """Within a part, the diagram of the week shown wins over another version the part also has."""
+    from rstools.berthing.stays import _choose
+    from types import SimpleNamespace as NS
+    span = DS.Span(datetime.date(2027, 9, 16), datetime.date(2027, 12, 11))
+
+    def diag(start, end, plan):
+        return NS(key="BI1", days={4}, start=start, end=end, plan=plan, source=0, moves=[])
+    early = diag("2027-09-16", "2027-09-30", "L")
+    late = diag("2027-10-01", "2027-12-11", "L")
+    best = _choose([NS(diagrams=[late, early])], engine._keep_for(span, [span]))
+    assert best[(4, "BI1")] is early
+
+
+def test_a_sheet_compares_only_what_the_chart_shows():
+    """Which row a unit is on and the STP or check marking are not differences; a time, the unit type (its
+    colour too) and the berth are."""
+    from rstools.berthing.layout import Block, Cell, GridSheet
+
+    def sheet(rows, label="S3"):
+        return GridSheet("Hove", blocks=[Block(label, units=dict(enumerate(rows)))])
+    a = [Cell("4 377 22+30"), None], [Cell("4 387 21+00", "00B050"), Cell("4 387 05+00")]
+    base = engine._sheet_sig(sheet(a))
+    assert engine._sheet_sig(sheet(a[::-1])) == base
+    assert engine._sheet_sig(sheet([[Cell("4 377 22+30", bold=True, fill="E4DFEC"), None], a[1]])) == base
+    assert engine._sheet_sig(sheet([[Cell("4 377 22+45"), None], a[1]])) != base
+    assert engine._sheet_sig(sheet([a[0], [Cell("4 387 21+00", "FF0000"), Cell("4 387 05+00")]])) != base
+    assert engine._sheet_sig(sheet(a, "S4")) != base
+
+
+def test_the_date_splits_say_what_each_changes(plan):
+    (plan / "later.xml").write_text(later_plan())
+    spans, info = engine.describe_date_splits([str(plan / "later.xml")])
+    main, later = (info[s.dates()] for s in spans)
+    assert main.main and main.text() == "Main part"
+    assert (later.diagrams, later.missing, later.operators, later.groups) == (2, 1, ("SNGX",), ("2A",))
+    assert "1 diagram has no version in these dates" in later.detail()
+    many = engine.SplitInfo(3, 0, ("SNGX", "TLGN"), ("1A", "1B", "2C"))
+    assert many.text(most=2) == "3 diagrams – SNGX, TLGN – 1A, 1B, 1 more"
+
+
 def write_cwn(path):
     """A CWN tab for Hove Yard: 5A02 worked by diagram 3, and 5Z99 (not in the XML)."""
     wb = openpyxl.Workbook()

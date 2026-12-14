@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple, cast
+from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple, Union, cast
 
 from rstools.days import DAY_NAMES, days_of_code
 from rstools.statspack.model import on_day
@@ -71,17 +71,23 @@ class Berthing:
     notes: List[str] = field(default_factory=list)      # lines for the chart's Notes only (each next-day flag)
 
 
-def _choose(xmls: Sequence[BerthXML], keep: Optional[Callable[[UnitDiagram], bool]] = None
-            ) -> Dict[Tuple[int, str], UnitDiagram]:
+Keep = Union[Callable[[UnitDiagram], bool], Sequence[Callable[[UnitDiagram], bool]]]
+
+
+def _choose(xmls: Sequence[BerthXML], keep: Optional[Keep] = None) -> Dict[Tuple[int, str], UnitDiagram]:
     """The diagram that runs for each (weekday, diagram), by the one rule every reader uses
     (rstools.statspack.model.on_day): STP over LTP, the first of equals in a file, and the later XML (an STP export
     attached after the LTP one) over the earlier. `keep` leaves out the diagrams it refuses (those of another part
-    of a date split)."""
-    items = sorted((d for x in xmls for d in x.diagrams if keep is None or keep(d)), key=lambda d: -d.source)
+    of a date split). A list of tests: the first is the part's own; each after it fills only the (weekday,
+    diagram)s those before it left without one (a diagram with no version in the part, as one that ends before
+    it, is shown as the nearest part has it, so every train is on every part's tabs)."""
+    tests = [keep] if keep is None or callable(keep) else list(keep)
     best: Dict[Tuple[int, str], UnitDiagram] = {}
-    for day in range(7):
-        for d in on_day(items, day)[0]:
-            best[(day, d.key)] = cast(UnitDiagram, d)
+    for test in tests:
+        items = sorted((d for x in xmls for d in x.diagrams if test is None or test(d)), key=lambda d: -d.source)
+        for day in range(7):
+            for d in on_day(items, day)[0]:
+                best.setdefault((day, d.key), cast(UnitDiagram, d))
     return best
 
 
@@ -93,7 +99,7 @@ def _next_day(day: int, code: str) -> int:
 
 def build(xmls: Sequence[BerthXML], mark_stp: bool = False,
           links: Optional[Dict[Tuple[int, str], Tuple[int, str]]] = None,
-          keep: Optional[Callable[[UnitDiagram], bool]] = None) -> Berthing:
+          keep: Optional[Keep] = None) -> Berthing:
     """Every overnight stay in the XML(s). With several XMLs (an LTP and an STP export), each day's STP
     diagrams replace the LTP ones; `mark_stp` flags the arrivals and departures that come from STP.
     links: each unit's next-day working as worked out from the berths (rstools.berthing.nextday: (arrival weekday,

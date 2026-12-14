@@ -29,7 +29,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tupl
 
 from rstools.days import days_of_code
 
-from .stays import _NOTE           # an Attune note naming the next-day diagram, read as unit stays read it
+from .stays import _NOTE, Keep     # an Attune note naming the next-day diagram, read as unit stays read it
 from .xmlread import BerthXML, Move, TrainVersion, UnitDiagram
 
 LONDON = (530000.0, 180000.0)       # British National Grid: Charing Cross, near enough
@@ -622,17 +622,17 @@ def _ordinal(n: int) -> str:
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
-def chosen(xmls: Sequence[BerthXML], keep: Optional[Callable[[UnitDiagram], bool]] = None
+def chosen(xmls: Sequence[BerthXML], keep: Optional[Keep] = None
            ) -> Tuple[Dict[Key, UnitDiagram], Dict[Tuple[int, str], TrainVersion]]:
     """Each (weekday, diagram)'s diagram as the chart uses it (STP over LTP, then the later XML), only those
-    `keep` allows (a date split's), and every train by (XML, trainKey)."""
+    `keep` allows (a date split's, filled from the nearest part: stays._choose), and every train by (XML, trainKey)."""
     from .stays import _choose
     best = _choose(xmls, keep)
     trains = {(x.diagrams[0].source if x.diagrams else 0, k): t for x in xmls for k, t in x.trains.items()}
     return best, trains
 
 
-def from_xmls(xmls: Sequence[BerthXML], mode: str = "berths", keep: Optional[Callable[[UnitDiagram], bool]] = None,
+def from_xmls(xmls: Sequence[BerthXML], mode: str = "berths", keep: Optional[Keep] = None,
               set_ends: Optional[Dict] = None, places: Optional[Places] = None, model=None) -> Worked:
     from .xmlread import platform
     best, trains = chosen(xmls, keep)

@@ -66,9 +66,14 @@ def test_the_road_ends_window(qtbot):
 def test_the_date_splits_window(qtbot):
     d = datetime.date
     spans = [DS.Span(d(2027, 5, 16), d(2027, 9, 15)), DS.Span(d(2027, 9, 16), d(2027, 12, 11))]
-    dlg = DateSplitsDialog(None, spans, {"16/09/27 to 11/12/27": "Autumn"})
+    from rstools.berthing.engine import SplitInfo
+    details = {"16/05/27 to 15/09/27": SplitInfo(main=True),
+               "16/09/27 to 11/12/27": SplitInfo(2, 1, ("SNGX",), ("2A",))}
+    dlg = DateSplitsDialog(None, spans, {"16/09/27 to 11/12/27": "Autumn"}, details)
     qtbot.addWidget(dlg)
     assert dlg.boxes[1].text() == "Autumn" and dlg.boxes[0].placeholderText() == "16/05/27 to 15/09/27"
+    assert [dlg.table.item(r, 2).text() for r in range(2)] == ["Main part", "2 diagrams – SNGX – 2A"]
+    assert "no version in these dates" in dlg.table.item(1, 2).toolTip()
     dlg.boxes[0].setText("Summer")
     dlg.boxes[1].setText("")
     dlg.accept()

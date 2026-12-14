@@ -3,7 +3,7 @@ from the berths) and Name the date splits... (the names a date split's tabs carr
 rstools.berthing.nextday's and rstools.datesplit's."""
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTableWidget,
                                QTableWidgetItem)
@@ -91,10 +91,12 @@ class RoadEndsDialog(QDialog):
 
 
 class DateSplitsDialog(QDialog):
-    """`spans` from engine.find_date_splits; `names`: the names kept (a part's dates -> name). `result_` after OK:
-    the names typed for the spans listed (blank: its dates), else None."""
+    """`spans` from engine.describe_date_splits; `names`: the names kept (a part's dates -> name); `details`: what
+    each part changes (engine.SplitInfo by its dates). `result_` after OK: the names typed for the spans listed
+    (blank: its dates), else None."""
 
-    def __init__(self, parent, spans: Sequence[Span], names: Dict[str, str]) -> None:
+    def __init__(self, parent, spans: Sequence[Span], names: Dict[str, str],
+                 details: Optional[Dict[str, Any]] = None) -> None:
         super().__init__(parent)
         self.spans = list(spans)
         self.result_: Optional[Dict[str, str]] = None
@@ -106,9 +108,10 @@ class DateSplitsDialog(QDialog):
         lay.addWidget(text)
         self.boxes: List[QLineEdit] = []
         if len(self.spans) > 1:
-            self.table = QTableWidget(len(self.spans), 2)
+            self.table = QTableWidget(len(self.spans), 3)
             self.table.setAccessibleName("Date splits")
-            self.table.setHorizontalHeaderLabels(["Runs", "Name (blank: its dates)"])
+            self.table.setHorizontalHeaderLabels(["Runs", "Name (blank: its dates)",
+                                                  "Diagrams that differ, operator and service groups"])
             self.table.verticalHeader().setVisible(False)
             self.table.setMinimumSize(520, 40 + 34 * len(self.spans))
             for row, span in enumerate(self.spans):
@@ -121,6 +124,12 @@ class DateSplitsDialog(QDialog):
                 box.setPlaceholderText(span.dates())
                 self.table.setCellWidget(row, 1, box)
                 self.boxes.append(box)
+                info = (details or {}).get(span.dates())
+                what = QTableWidgetItem(info.text(most=8) if info is not None else "")
+                what.setFlags(what.flags() & ~what.flags().ItemIsEditable)
+                if info is not None:
+                    what.setToolTip(info.detail())
+                self.table.setItem(row, 2, what)
             _fit(self.table)
             lay.addWidget(self.table, 1)
         lay.addLayout(_bar(self))

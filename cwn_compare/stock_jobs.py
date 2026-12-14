@@ -258,11 +258,12 @@ def road_ends(xmls: List[str], q) -> None:
 
 
 def date_splits(xmls: List[str], q) -> None:
-    """The XML(s)' date splits (for Name the date splits...): 'date_splits' (spans or None, problem)."""
+    """The XML(s)' date splits (for Name the date splits...): 'date_splits' ((spans, what each changes) or None,
+    problem)."""
     from rstools.berthing import engine
     from rstools.berthing.xmlread import BerthingError
     try:
-        q.put(("date_splits", engine.find_date_splits(xmls), ""))
+        q.put(("date_splits", engine.describe_date_splits(xmls), ""))
     except BerthingError as exc:
         q.put(("date_splits", None, str(exc)))
     except Exception as exc:              # noqa: BLE001 - shown, and the button is usable again

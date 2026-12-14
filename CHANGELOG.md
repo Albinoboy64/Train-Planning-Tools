@@ -131,6 +131,17 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.35.61** - The owner's decisions from the full check: running figures, updates on a share, Live storage and credits
+* **Check running against the plan**: a stretch's booked and actual times now both run from departure to arrival, so *Lost* no longer includes the dwell. A run whose arrival HSP didn't record is left out of that stretch. A date range with none of the chosen days is explained ("There is no Saturday between those dates.") before HSP is asked. If HSP is lost part way, the runs read by then are kept and the rest count as no arrival recorded; Notes and the message after the run say how many.
+* **Live View**: *Check which day-only trains and diagrams could be merged* is now in Live View under Timing Tools.
+* **Updates**: a copy run from a network share is no longer updated in place, as colleagues may be using it. The update is saved to your Downloads folder instead, for whoever looks after the shared copy.
+* **Live**: kept TRUST times are stored gzipped, in much less space (days kept by earlier versions are still read). Live View's saved progress for a comparison not opened for a year is removed.
+* **Berthing chart**: the Notes line leaves out counts of 0 and reads "716 agree with Attune's notes, 68 differ from Attune's notes".
+* **Credits**: the network view credits OpenStreetMap and Ordnance Survey while their data is drawn. *Help > Third-party software* credits the built-in Section 4 rules (Network Rail's Engineering Access Statement) and Historical Service Performance.
+* **Quicker**: a small CWN is compared in about a fifth of the time, and a station book reads its XML once (a 48 MB XML takes about 3 seconds, not 4.5). A track map page's track network is built once, not up to four times.
+* **Builds**: a merge into `main` whose checks failed was still pushed when `main` had moved on; it is now stopped. The job that merges and checks no longer holds the token that pushes.
+* Behind the scenes: one reader each for GeoPackage files, track cells and past-midnight times; closed update windows are freed.
+
 **4.35.60** - A full check of the app: fixes across every tool, Live and the updater
 * **Outputs that change** (they were wrong before):
   * **Capacity report**: loads and formations run for trains leaving after midnight now come from the night they run, not the day before.

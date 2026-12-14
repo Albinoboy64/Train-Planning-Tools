@@ -365,6 +365,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.8** - Berthing chart date splits: every train on every tab, splits only where the chart changes, and what each split covers
+* **Every train on every tab**: with *Split tabs by date*, a diagram with no version of its own in a part (one that ends before it, with nothing in its place) was left off that part's tabs, so trains with no date split of their own went missing. Each part now shows it as the nearest part has it, on the chart and in the next-day list.
+* **Splits only where the chart changes**: a location gets a tab for each part only when an arrival or departure time, the siding, road or platform, the formation or the unit type differs. A change the chart doesn't show (a headcode, a diagram number, Attune's notes, which row a unit sits on, the STP marking) leaves one tab.
+* **A whole week for each part**: each part's tabs show its first whole week, from a Friday night to the next Saturday morning, so the opening Friday night and the closing Saturday morning both belong to that part. The tab names the week.
+* **What each split covers**: *Name the date splits...* shows, for each part, how many diagrams differ from the main part, their operator and their service groups (point at one for the full list). The run's *Date splits* line, also in the chart's Notes, says the same.
+
 **4.37.7** - The TOVR sheet is now the changes sheet, with day merges, operators, kept notes, the previous plan and Side by side
 * **Renamed**: *Create a TOVR sheet* is now *Create a changes sheet from an Attune changes report*, and its file is *[report] – Changes sheet*. On the command line it is `changes-sheet`; `tovr` still works.
 * **Day merges**: an FO train cancelled and the FSX train extended to SX are now one row under the new days, *Day merge: now runs SX vice FSX and FO*, with the cancelled train's start if it differed. The cancelled train is matched by its TID first, else by route within a quarter of an hour. A train given extra days with nothing cancelled on them is listed in the log.
@@ -434,17 +440,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Web problems in plain words**: Network Rail, GitHub, flood and weather fetches that are refused or can't connect say so plainly instead of *Unexpected error*, and give up at once when the PC is offline. Data updates has Stop.
 * **Quicker**: the window opens about a fifth sooner, a change of theme takes half the time, a file box no longer freezes the window for over a second when a recent file is on a server that can't be reached, and the guide opens and searches faster.
 * **Fixes**: a train list or associations tracker time past 24:00 (Excel's [h]:mm) is read as 00:30, not "1 day, 0:30:00"; the built-in data files are the same bytes on every build; a highlighted Section 4 or TPR PDF is made in a helper process; an update's files are written to disk before they replace the app's.
-
-**4.35.61** - The owner's decisions from the full check: running figures, updates on a share, Live storage and credits
-* **Check running against the plan**: a stretch's booked and actual times now both run from departure to arrival, so *Lost* no longer includes the dwell. A run whose arrival HSP didn't record is left out of that stretch. A date range with none of the chosen days is explained ("There is no Saturday between those dates.") before HSP is asked. If HSP is lost part way, the runs read by then are kept and the rest count as no arrival recorded; Notes and the message after the run say how many.
-* **Live View**: *Check which day-only trains and diagrams could be merged* is now in Live View under Timing Tools.
-* **Updates**: a copy run from a network share is no longer updated in place, as colleagues may be using it. The update is saved to your Downloads folder instead, for whoever looks after the shared copy.
-* **Live**: kept TRUST times are stored gzipped, in much less space (days kept by earlier versions are still read). Live View's saved progress for a comparison not opened for a year is removed.
-* **Berthing chart**: the Notes line leaves out counts of 0 and reads "716 agree with Attune's notes, 68 differ from Attune's notes".
-* **Credits**: the network view credits OpenStreetMap and Ordnance Survey while their data is drawn. *Help > Third-party software* credits the built-in Section 4 rules (Network Rail's Engineering Access Statement) and Historical Service Performance.
-* **Quicker**: a small CWN is compared in about a fifth of the time, and a station book reads its XML once (a 48 MB XML takes about 3 seconds, not 4.5). A track map page's track network is built once, not up to four times.
-* **Builds**: a merge into `main` whose checks failed was still pushed when `main` had moved on; it is now stopped. The job that merges and checks no longer holds the token that pushes.
-* Behind the scenes: one reader each for GeoPackage files, track cells and past-midnight times; closed update windows are freed.
 
 ## Command line (optional)
 

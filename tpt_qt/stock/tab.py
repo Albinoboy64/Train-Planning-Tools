@@ -1210,15 +1210,16 @@ class StockTab(QWidget):
         set_enabled(self.name_splits, False, "Reading the date splits in the XML...")
         workers.start(lambda: stock_jobs.date_splits(xmls, self.q))
 
-    def _date_splits_read(self, spans, error: str) -> None:
+    def _date_splits_read(self, found, error: str) -> None:
         from rstools import datesplit
         from tpt_qt.stock.nextday_dialogs import DateSplitsDialog
         set_enabled(self.name_splits, True)
-        if spans is None:
+        if found is None:
             self._problem(error)
             return
+        spans, details = found
         kept = datesplit.load_names()
-        dlg = DateSplitsDialog(self, spans, kept)
+        dlg = DateSplitsDialog(self, spans, kept, details)
         typed = dlg.result_ if dlg.exec() else None
         dlg.deleteLater()
         if typed and not datesplit.save_names(datesplit.merge_names(kept, typed)):
