@@ -102,6 +102,9 @@ class Row:
     until: Optional[int] = None                                 # a standard-hour row: the last train's time
     other: str = ""                                             # the planner's own tag (Other information)
     related: List[str] = field(default_factory=list)            # other trains the row names (replaced by, merged)
+    operator: str = ""                                          # its GTR operator(s), from the XML
+    before: str = ""                                            # against the previous plan (compare_before)
+    as_before: bool = False                                     # ...the same as it: nothing to tell NR
 
 
 @dataclass
@@ -159,7 +162,7 @@ def secs(text: str) -> int:
 
 
 def _page_furniture(line: str) -> bool:
-    return bool(PAGE.match(line) or line.startswith(("about:blank", "file:///"))
+    return bool(PAGE.match(line) or line.startswith(("about:blank", "file:///", "http://", "https://"))
                 or re.match(r"\d\d/\d\d/\d{4},? \d\d:\d\d", line))
 
 
@@ -175,6 +178,26 @@ def _wrapped(line: str) -> bool:
     return len(line) <= 40 and not line.endswith(".")
 
 
+def _open_item(line: str) -> bool:
+    """A change cut short where the browser wrapped it ('Date Validity changed from ... SX to'): the next line
+    carries it on."""
+    if re.match(r"Date Validity changed", line):
+        return not re.match(r"Date Validity changed from \S+ -> \S+ \S+ to \S+ -> \S+ \S+", line)
+    return bool(re.search(r"\bchanged from\b", line) and not re.search(r"\bchanged from\b.*\bto\b", line)
+                or re.search(r"(?:->| to| from| at)$", line))
+
+
+def _clean(raw) -> str:
+    """One line of the report's text: spaces evened out, and the soft hyphens and zero-width characters PDF text
+    can carry taken out."""
+    from rstools.fsutil import clean_cell
+    text = re.sub(r"[\u00ad\u200b\u200c\u200d\ufeff]", "", str(clean_cell(raw) or ""))
+    return re.sub(r"\s+", " ", text).strip()
+
+
+TID_AND_ROUTE = re.compile(r"\b\d[A-Z]\d\d[A-Z0-9]{0,4}\b.*\bfrom\b.+\bto\b")
+
+
 def missing_pages(lines: Sequence[str]) -> List[int]:
     """The report's pages not in the PDF, from each page's 'Page N of M' (none when the browser printed no page
     numbers)."""
@@ -188,18 +211,20 @@ def missing_pages(lines: Sequence[str]) -> List[int]:
     return [n for n in range(1, total + 1) if n not in seen]
 
 
-def parse(lines: Sequence[str]) -> List[Entry]:
-    """The report's trains (see the module text)."""
-    from rstools.fsutil import clean_cell
+def parse(lines: Sequence[str], unread: Optional[List[str]] = None) -> List[Entry]:
+    """The report's trains (see the module text). `unread`: lines that look like a train's line (a TID, from and
+    to) but could not be read as one, for a warning: its changes would otherwise be put under the train above."""
     kept: List[str] = []
     for raw in lines:
-        line = re.sub(r"\s+", " ", str(clean_cell(raw) or "")).strip()
+        line = _clean(raw)
         if not line or _page_furniture(line):
             continue
         if kept and HEAD_START.match(kept[-1]) and not HEAD.match(kept[-1] + " ") and _continues(line):
             kept[-1] += " " + line                     # (a train line cut before its destination)
         elif kept and HEAD_START.match(kept[-1]) and _continues(line) and _wrapped(line):
             kept[-1] += " " + line
+        elif kept and not HEAD_START.match(kept[-1]) and _open_item(kept[-1]) and _continues(line):
+            kept[-1] += " " + line                     # (a change wrapped onto the next line)
         else:
             kept.append(line)
     out: List[Entry] = []
@@ -213,6 +238,9 @@ def parse(lines: Sequence[str]) -> List[Entry]:
             continue
         if not out:
             continue                                   # (the report's own title and heading)
+        if unread is not None and (HEAD_START.match(line) or TID_AND_ROUTE.search(line)) and not CHANGES_AT.match(
+                line) and not re.search(r"\bchanged\b", line):
+            unread.append(line)
         c = CHANGES_AT.match(line)
         if c:
             at = c.group(1).strip()
@@ -274,6 +302,7 @@ class Said:
     days_from: str = ""                                        # Date Validity: the days before and after
     days_to: str = ""
     dated: List[str] = field(default_factory=list)            # 'Re-dated to start 4/10/27'
+    raw: List[str] = field(default_factory=list)              # lines copied as Attune words them (not understood)
 
 
 def said(e: Entry) -> Said:
@@ -335,6 +364,7 @@ def said(e: Entry) -> Said:
             s.other.append(f"{text} at {place}" if place else text)
             continue
         s.other.append(f"{place}: {item}" if place else item)       # (copied as Attune words it)
+        s.raw.append(item)
     if vias and not s.lines:                         # (a pass added with a line change is the way the line runs)
         s.other.append("Now runs via " + " and ".join(dict.fromkeys(vias)))
     return s
@@ -712,14 +742,18 @@ def coverage(rows: Sequence[Row], plan: Plan, entries: Sequence[Entry]) -> List[
 
 
 # ------------------------------------------------------------------------------------------------------ the file
-def _cells(r: Row) -> List:
+OPERATOR_HEADING = "Operator"                     # the column added when asked for (after Other information)
+OPERATOR_WIDTH = 18.0
+
+
+def _cells(r: Row, operator: bool = False) -> List:
     from rstools.fsutil import clean_cell
     time = hhmm(r.time) + (f"-{hhmm(r.until)}" if r.until is not None else "")
     return [clean_cell(v) for v in (r.tid, r.days, time, r.origin, r.dest, r.alteration)] + [
-        clean_cell(r.other) if r.other else None]
+        clean_cell(r.other) if r.other else None] + ([clean_cell(r.operator) or None] if operator else [])
 
 
-def write(rows: Sequence[Row], path: str) -> None:
+def write(rows: Sequence[Row], path: str, operator: bool = False) -> None:
     import openpyxl
     from openpyxl.styles import Alignment, Font
     from openpyxl.utils import get_column_letter
@@ -728,16 +762,18 @@ def write(rows: Sequence[Row], path: str) -> None:
     wb.remove(wb.active)
     plain, bold = Font(name="Calibri", size=11), Font(name="Calibri", size=11, bold=True)
     wrap = Alignment(wrap_text=True, vertical="top")
+    heads = list(HEADINGS) + ([OPERATOR_HEADING] if operator else [])
+    widths = WIDTHS + ((OPERATOR_WIDTH,) if operator else ())
     for title in SHEETS:
         ws = wb.create_sheet(title)
-        ws.append(list(HEADINGS))
+        ws.append(heads)
         for r in rows:
             if title in r.sheets:
-                ws.append(_cells(r))
-        for i, width in enumerate(WIDTHS, 1):
+                ws.append(_cells(r, operator))
+        for i, width in enumerate(widths, 1):
             ws.column_dimensions[get_column_letter(i)].width = width
         ws.freeze_panes = "A2"
-        for line in ws.iter_rows(min_row=1, max_row=ws.max_row, max_col=len(HEADINGS)):
+        for line in ws.iter_rows(min_row=1, max_row=ws.max_row, max_col=len(heads)):
             for cell in line:
                 cell.font = bold if cell.row == 1 else plain
                 cell.alignment = wrap
@@ -758,7 +794,7 @@ def _norm(text) -> str:
 
 def _heading_row(ws) -> Tuple[int, Dict[str, int]]:
     """(the heading row, {heading: column}) of a tracker tab: the row (of the first five) with 'TID' in it."""
-    want = {_norm(h): h for h in HEADINGS}
+    want = {_norm(h): h for h in HEADINGS + (OPERATOR_HEADING,)}
     for r in range(1, 6):
         cols = {want[_norm(ws.cell(r, c).value)]: c for c in range(1, 20) if _norm(ws.cell(r, c).value) in want}
         if "TID" in cols:
@@ -784,13 +820,16 @@ class Added:
     added: Dict[str, int]                               # tab -> rows added
     already: List[str]                                  # the report's rows the tracker has word for word
     notes: List[str]                                    # rows added for a train the tracker already has
+    removable: List[str] = field(default_factory=list)  # tracker rows of trains back as the previous plan has them
 
 
-def add_to_tracker(tracker: str, rows: Sequence[Row], out: str) -> Added:
+def add_to_tracker(tracker: str, rows: Sequence[Row], out: str, operator: bool = False) -> Added:
     """A copy of the tracker with the rows added below the ones it has, on each day's tab. Nothing it has is
     changed, moved or removed: its rows, formatting, formulas and other tabs are kept as they are, and the copy is
     saved under a new name (the tracker itself is not touched). A row the tracker has word for word is not added
-    twice."""
+    twice. A train the tracker has already (on any tab, on any days) is noted with what its row there says, and a
+    train back as the previous plan has it is noted with its rows there, which can come off: the tracker itself is
+    never changed. `operator`: each row's operator in the tracker's Operator column, where it has one."""
     from copy import copy
     from cwn_compare.loader import LoadError, load_any
     from rstools.xlsave import save_workbook
@@ -810,6 +849,28 @@ def add_to_tracker(tracker: str, rows: Sequence[Row], out: str) -> Added:
     added = {t: 0 for t in SHEETS}
     already: List[str] = []
     notes: List[str] = []
+    removable: List[str] = []
+    by_tid: Dict[str, List[Tuple[str, int, str, str]]] = {}      # every tab's rows: TID -> (tab, row, days, words)
+    for ws in tabs.values():
+        head, cols = _heading_row(ws)
+        if not head:
+            continue
+        for n in range(head + 1, _last_row(ws, cols["TID"]) + 1):
+            tid = " ".join(str(ws.cell(n, cols["TID"]).value or "").split())
+            if tid:
+                by_tid.setdefault(tid.casefold(), []).append(
+                    (ws.title, n, str(ws.cell(n, cols["Days run"]).value or "") if "Days run" in cols else "",
+                     " ".join(str(ws.cell(n, cols["Alteration"]).value or "").split()) if "Alteration" in cols
+                     else ""))
+    told: Set[str] = set()
+    for r in rows:                                       # (once a train, whichever tabs its rows are on)
+        theirs = [x for tid in {r.tid} | set(r.related) for x in by_tid.get(tid.casefold(), [])]
+        if r.as_before and theirs and r.tid not in told:
+            told.add(r.tid)
+            removable.append(f"{r.tid} {r.days} is back as the previous plan has it ({r.before}): its "
+                             + ", ".join(f"{tab} row {n}" for tab, n, _d, _w in theirs)
+                             + " on the tracker can come off, and this report's row with them.")
+    no_operator = False
     for title in SHEETS:
         mine = [r for r in rows if title in r.sheets]
         if not mine:
@@ -850,13 +911,18 @@ def add_to_tracker(tracker: str, rows: Sequence[Row], out: str) -> Added:
             if any(alt == _norm(r.alteration) for _n, alt in seen):
                 already.append(f"{r.tid} {r.days} ({ws.title}, row {seen[0][0]})")
                 continue
-            if seen:
-                notes.append(f"{r.tid} {r.days} is on the tracker's {ws.title} tab already (row {seen[0][0]}): "
-                             "this report's change was added below it as well.")
+            theirs = by_tid.get(r.tid.casefold(), [])
+            if theirs and not r.as_before:
+                tab, n, days, words = theirs[-1]
+                notes.append(f"{r.tid} {r.days} is on the tracker already ({tab} row {n}, {days or 'no days'}: "
+                             f"{words[:120] or 'no alteration'}). This report's change was added as well: check "
+                             "whether the earlier row still says what NR need, as this is a second change to it.")
             row += 1
             while not _free(ws, row, cols.values()):
                 row += 1
-            for heading, value in zip(HEADINGS, _cells(r)):
+            if operator and OPERATOR_HEADING not in cols:
+                no_operator = True
+            for heading, value in zip(HEADINGS + (OPERATOR_HEADING,), _cells(r, operator)):
                 col = cols.get(heading)
                 if col is None:
                     continue
@@ -865,8 +931,11 @@ def add_to_tracker(tracker: str, rows: Sequence[Row], out: str) -> Added:
                     cell._style = copy(ws.cell(style_row, col)._style)
                 cell.value = value
             added[title] += 1
+    if no_operator:
+        notes.append("The tracker has no Operator column, so the operators were not added: add the heading "
+                     "Operator to its tabs to have them filled in next time.")
     save_workbook(wb, out, trim="")
-    return Added(out, added, already, notes)
+    return Added(out, added, already, notes, removable)
 
 
 # ------------------------------------------------------------------------------------------------------ operators
@@ -876,26 +945,32 @@ def xml_operators(path: str) -> Dict[str, Set[str]]:
     headcodes). A train no diagram works is listed with no operator."""
     import xml.etree.ElementTree as ET
     from rstools import attune_xml
-    from rstools.trackmap.operators import operator_of
-    out: Dict[str, Set[str]] = {}
     try:
-        for kind, rec in attune_xml.records(path):
-            if kind == "train":
-                assert isinstance(rec, attune_xml.RawTrain)
-                out.setdefault(rec.attrib.get("id", "").strip().upper(), set())
-            elif kind == "diagram":
-                assert isinstance(rec, attune_xml.RawDiagram)
-                for m in rec.moves:
-                    tid = m.train.strip().upper()
-                    if tid:
-                        op = operator_of(rec.fleet, rec.key, tid[:4])
-                        got = out.setdefault(tid, set())
-                        if op:
-                            got.add(op)
+        return operators_from(attune_xml.records(path))
     except ET.ParseError as exc:
         raise TovrError(f"'{os.path.basename(path)}' could not be read as an Attune XML ({exc}).") from None
     except OSError as exc:
         raise TovrError(f"'{os.path.basename(path)}' could not be read ({exc}).") from None
+
+
+def operators_from(records) -> Dict[str, Set[str]]:
+    """xml_operators from an Attune XML's records (rstools.attune_xml.records), read once with its plan."""
+    from rstools import attune_xml
+    from rstools.trackmap.operators import operator_of
+    out: Dict[str, Set[str]] = {}
+    for kind, rec in records:
+        if kind == "train":
+            assert isinstance(rec, attune_xml.RawTrain)
+            out.setdefault(rec.attrib.get("id", "").strip().upper(), set())
+        elif kind == "diagram":
+            assert isinstance(rec, attune_xml.RawDiagram)
+            for m in rec.moves:
+                tid = m.train.strip().upper()
+                if tid:
+                    op = operator_of(rec.fleet, rec.key, tid[:4])
+                    got = out.setdefault(tid, set())
+                    if op:
+                        got.add(op)
     out.pop("", None)
     return out
 
@@ -1001,6 +1076,236 @@ def check_trains(wanted: Sequence[str], rows: Sequence[Row], every: Sequence[Row
     return lines
 
 
+# ------------------------------------------------------------------------------------------------------ previous plan
+PLAN_EXTS = (".xml", ".vpt", ".pdf", ".docx", ".docm", ".cif", ".mca")    # what the shared reader takes
+#   (rstools.stationbook.read_plan: Attune XML and VPT, Attune single train prints, Network Rail CIF)
+
+
+@dataclass
+class Plans:
+    """A plan read from one or more files (each through rstools.stationbook.read_plan), the trains of the first
+    file that has a train used first, and the operators its Attune XML gives."""
+    plans: List[Any] = field(default_factory=list)
+    names: Dict[str, str] = field(default_factory=dict)            # TIPLOC -> name
+    operators: Dict[str, Set[str]] = field(default_factory=dict)
+    files: List[str] = field(default_factory=list)
+
+    @property
+    def tids(self) -> Set[str]:
+        return {t for p in self.plans for t in p.trains}
+
+
+def read_plans(paths: Sequence[str], log: Log = lambda _m: None) -> Plans:
+    """Each file's trains; a VPT is read first where there is one (it has the lines), then the XML, the CIF and
+    the prints."""
+    import xml.etree.ElementTree as ET
+    from rstools import attune_xml
+    from rstools.stationbook import StationBookError, plan_from_records, read_plan
+    order = {".vpt": 0, ".xml": 1, ".cif": 2, ".mca": 2}
+    out = Plans()
+    for path in sorted(paths, key=lambda p: order.get(os.path.splitext(p)[1].lower(), 3)):
+        records: list = []
+        try:
+            if path.lower().endswith(".xml"):
+                try:
+                    records = list(attune_xml.records(path))
+                except ET.ParseError as exc:
+                    raise TovrError(f"'{os.path.basename(path)}' could not be read as an Attune XML ({exc})."
+                                    ) from None
+                for tid, ops in operators_from(records).items():
+                    out.operators.setdefault(tid, set()).update(ops)
+                try:
+                    plan = plan_from_records(path, records)
+                except StationBookError:              # (units only: its operators are still used)
+                    log(f"Read the operators of {plural(len(out.operators), 'train')} from {os.path.basename(path)}"
+                        " (it has no trains' times)")
+                    out.files.append(path)
+                    continue
+            else:
+                plan = read_plan(path)
+        except (StationBookError, OSError) as exc:
+            raise TovrError(f"'{os.path.basename(path)}' could not be read as a plan ({exc}).") from None
+        except Exception as exc:                      # noqa: BLE001 - each reader's own errors, in plain words
+            from .prints import PrintError
+            if isinstance(exc, PrintError):
+                raise TovrError(str(exc)) from None
+            raise
+        out.plans.append(plan)
+        out.files.append(path)
+        for code, name in plan.locations.items():
+            out.names.setdefault(code, name)
+        log(f"Read {plural(sum(len(v) for v in plan.trains.values()), 'train')} from {os.path.basename(path)}")
+    return out
+
+
+def _first(t) -> Optional[int]:
+    c = t.calls[0]
+    return c.dep if c.dep is not None else c.arr
+
+
+def _apart(a: int, b: int) -> int:
+    """Seconds between two times of day (either side of midnight)."""
+    d = (a - b) % 86400
+    return min(d, 86400 - d)
+
+
+def find_train(plans: Plans, tid: str, days: Set[int], start: Optional[int]):
+    """A train of the plan by TID (a CIF has only the headcode), on any of `days`, the nearest `start` first."""
+    return find_with_kind(plans, tid, days, start)[0]
+
+
+def find_with_kind(plans: Plans, tid: str, days: Set[int], start: Optional[int]) -> Tuple[Any, str]:
+    """find_train, with the kind of file it came from ('.vpt', '.xml', '.cif'...)."""
+    for plan in plans.plans:
+        got = [t for t in plan.trains.get(tid, []) or plan.trains.get(tid[:4], [])
+               if t.calls and (not days or set(t.days) & days)]
+        if got:
+            if start is not None:
+                got.sort(key=lambda t: _apart(_first(t) or 0, start))
+            ext = os.path.splitext(plan.path)[1].lower()
+            return got[0], {".mca": ".cif", ".docx": ".pdf", ".docm": ".pdf"}.get(ext, ext)
+    return None, ""
+
+
+def differences(now, old, names: Dict[str, str], kinds: bool = True) -> List[str]:
+    """How train `now` differs from `old` (the same train in the previous plan): its days, a call or time, a
+    platform or a line. None: the same. Only what both files give is compared, and never so loosely that a
+    change is missed: a pass one file leaves out counts as a difference. `kinds`: whether a passenger stop and
+    another call are told apart (only between files of one type: a VPT and an XML of the same plan mark about a
+    sixth of their trains' stops differently)."""
+    from .vpt import days_text
+    out: List[str] = []
+    if set(now.days) != set(old.days):
+        out.append(f"days (it ran {days_shown(days_text(frozenset(old.days)))})")
+
+    def t(x: Optional[int]) -> Optional[int]:
+        return None if x is None else x % 86400
+
+    def same_call(c, d) -> bool:
+        """The same place, time and kind of call. A time one file leaves out (an arrival at a pass or at the
+        start: the VPT gives one, the XML not) is not a difference; a time both give that differs is."""
+        if c.loc != d.loc or (kinds and c.passenger != d.passenger):
+            return False
+        if t(c.dep if c.dep is not None else c.arr) != t(d.dep if d.dep is not None else d.arr):
+            return False
+        return c.arr is None or d.arr is None or t(c.arr) == t(d.arr)
+    if len(now.calls) != len(old.calls) or not all(same_call(c, d) for c, d in zip(now.calls, old.calls)):
+        a, b = now.calls, old.calls
+        at = next((c.loc for c, d in zip(a, b) if not same_call(c, d)), None)
+        if at is None:                               # (one has more calls: the first it has that the other lacks)
+            at = (a[len(b)] if len(a) > len(b) else b[len(a)]).loc
+        out.append(f"calls or times at {short(names.get(at, at))}")
+    else:
+        for c, d in zip(now.calls, old.calls):
+            if c.plat and d.plat and c.plat != d.plat:
+                out.append(f"platform at {short(names.get(c.loc, c.loc))}")
+                break
+        if now.lines and old.lines and now.lines != old.lines:
+            out.append("lines")
+    return out
+
+
+def compare_before(rows: Sequence[Row], now: Plans, old: Plans) -> None:
+    """Each row against the previous plan (the one Network Rail already have): a train now just as it was there
+    (changed and changed back), or one cancelled that was never in it (added since), needs nothing telling NR, so
+    its rows can come off the tracker. Sets each row's `before` and `as_before`; a day split, a standard-hour row
+    and a train not found in either plan are left blank."""
+    for r in rows:
+        if r.until is not None or r.alteration.startswith("Day split"):
+            continue
+        live = [e for e in r.entries if e.kind != "Cancelled"]
+        if not live:
+            e = r.entries[0]
+            if find_train(old, e.tid, e.dayset, e.time) is None and old.plans:
+                r.before, r.as_before = "not in the previous plan: added since, and now cancelled", True
+            else:
+                r.before = "in the previous plan"
+            continue
+        e = live[0]
+        t, kind = find_with_kind(now, e.tid, daycodes.days_of_code(r.days) or e.dayset, e.time)
+        if t is None:
+            continue
+        was, kind_was = find_with_kind(old, e.tid, set(t.days), _first(t))
+        if was is None:
+            r.before = "not in the previous plan"
+            continue
+        diffs = differences(t, was, {**old.names, **now.names}, kind == kind_was)
+        if diffs:
+            r.before = "differs from the previous plan: " + ", ".join(diffs)
+        else:
+            r.before, r.as_before = "the same as the previous plan", True
+
+
+# ------------------------------------------------------------------------------------------------------ notes kept
+NOTES_FILE = "changes_notes.json"      # the review table's notes and edits, by report (in the settings folder)
+NOTES_KEPT = 40                        # reports kept, the latest last
+
+
+def notes_path() -> str:
+    from rstools.branding import settings_dir
+    return os.path.join(settings_dir(), NOTES_FILE)
+
+
+def _report_id(report: str) -> str:
+    return os.path.normcase(os.path.abspath(report))
+
+
+def _all_notes() -> Dict[str, Any]:
+    from rstools.fsutil import read_json
+    try:
+        got = read_json(notes_path(), "SETTINGS_MAX_BYTES")
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def load_review(report: str) -> Dict[str, Dict[str, Any]]:
+    """The notes, edited alterations and rows left off kept for this report: row_key -> {'note', 'alteration',
+    'leave'} (what is missing or not valid is left out)."""
+    rows = _all_notes().get(_report_id(report), {})
+    out: Dict[str, Dict[str, Any]] = {}
+    if isinstance(rows, dict):
+        for key, v in rows.items():
+            if isinstance(key, str) and isinstance(v, dict):
+                out[key] = {"note": v.get("note", "") if isinstance(v.get("note"), str) else "",
+                            "alteration": v.get("alteration", "") if isinstance(v.get("alteration"), str) else "",
+                            "leave": v.get("leave") is True}
+    return out
+
+
+def save_review(report: str, review: Dict[str, Dict[str, Any]]) -> bool:
+    """Keep this report's notes, edits and rows left off (only rows with any), the latest NOTES_KEPT reports."""
+    from rstools.fsutil import write_json
+    data = _all_notes()
+    rid = _report_id(report)
+    data.pop(rid, None)
+    kept = {k: {"note": str(v.get("note", "")), "alteration": str(v.get("alteration", "")),
+                "leave": bool(v.get("leave"))}
+            for k, v in review.items() if v.get("note") or v.get("alteration") or v.get("leave")}
+    if kept:
+        data[rid] = kept
+    data = dict(list(data.items())[-NOTES_KEPT:])
+    return write_json(notes_path(), data)
+
+
+def apply_review(rows: Sequence[Row], other: str, notes: Dict[str, str], edits: Dict[str, str],
+                 leave: Sequence[str]) -> List[Row]:
+    """The planner's choices from the review table: each row's Other information (the tag, then its note), its
+    alteration as edited, and the rows left off the sheet taken out."""
+    gone = set(leave)
+    out: List[Row] = []
+    for r in rows:
+        key = row_key(r)                          # (before an edit: the key is TID, days and time)
+        if key in gone:
+            continue
+        r.other = other_of(other, notes.get(key, ""))
+        edited = " ".join(str(edits.get(key, "")).split())
+        if edited:
+            r.alteration = edited
+        out.append(r)
+    return out
+
+
 # ------------------------------------------------------------------------------------------------------ the run
 def default_stem(report: str, tracker: str = "") -> str:
     if tracker:
@@ -1030,12 +1335,16 @@ class Prepared:
     trains: List[str]                                   # the check of the planner's list of trains
     plan: Optional[Plan] = None
     left_out: int = 0                                   # rows of other operators
+    before: List[str] = field(default_factory=list)     # the check against the previous plan
 
 
 def prepare(report: str, vpt: str = "", log: Log = lambda _m: None, progress: Progress = lambda _f, _m: None,
-            merge: bool = False, xml: str = "", operators: Sequence[str] = (), trains: str = "") -> Prepared:
-    """Read the changes report (and the VPT, the XML and the list of trains to check, each if given) and make the
-    sheet's rows. `operators`: with the XML, only these operators' rows are kept (none: every row)."""
+            merge: bool = False, xml: str = "", operators: Sequence[str] = (), trains: str = "",
+            previous: Sequence[str] = ()) -> Prepared:
+    """Read the changes report (and the VPT, the XML, the list of trains to check and the previous plan's files,
+    each if given) and make the sheet's rows. `operators`: with the XML, only these operators' rows are kept (none:
+    every row). `previous`: the plan Network Rail already have (XML, VPT, prints or CIF), to find trains changed
+    back to it."""
     progress(0.05, "Reading the changes report...")
     lines = read_lines(report)
     warnings: List[str] = []
@@ -1044,7 +1353,11 @@ def prepare(report: str, vpt: str = "", log: Log = lambda _m: None, progress: Pr
         warnings.append(f"The report's {'page' if len(gaps) == 1 else 'pages'} "
                         f"{', '.join(map(str, gaps))} {'is' if len(gaps) == 1 else 'are'} not in the PDF: print it "
                         "to PDF again, as its trains are missing from the sheet.")
-    entries = unique(parse(lines), warnings)
+    unread: List[str] = []
+    entries = unique(parse(lines, unread), warnings)
+    for line in unread:
+        warnings.append(f"This line looks like a train's but could not be read, so its changes may be under the "
+                        f"train above it: {line[:150]}")
     if not entries:
         raise TovrError(f"No Amended, Additional or Cancelled trains were found in '{os.path.basename(report)}'. "
                         "Choose Attune's changes report, printed to PDF.")
@@ -1059,10 +1372,25 @@ def prepare(report: str, vpt: str = "", log: Log = lambda _m: None, progress: Pr
             raise TovrError(str(exc)) from None
         log(f"Read {plural(sum(len(v) for v in plan.plan.trains.values()), 'train')} from {os.path.basename(vpt)}")
     ops: Optional[Dict[str, Set[str]]] = None
+    now = Plans()
+    if plan is not None:
+        now.plans.append(plan.plan)
+        now.names.update(plan.plan.locations)
     if xml:
         progress(0.45, "Reading the XML...")
-        ops = xml_operators(xml)
-        log(f"Read {plural(len(ops), 'train')} from {os.path.basename(xml)}")
+        got_xml = read_plans([xml], log)
+        ops = got_xml.operators
+        now.plans += got_xml.plans
+        for code, place in got_xml.names.items():
+            now.names.setdefault(code, place)
+    old: Optional[Plans] = None
+    if previous:
+        progress(0.55, "Reading the previous plan...")
+        old = read_plans(previous, log)
+        if ops is not None:
+            for tid, got in old.operators.items():              # (a cancelled train's, from the plan it was in)
+                if not ops.get(tid):
+                    ops[tid] = set(got)
     progress(0.7, "Writing the changes...")
     rows = rows_of(entries, plan, warnings)
     if merge:
@@ -1070,6 +1398,21 @@ def prepare(report: str, vpt: str = "", log: Log = lambda _m: None, progress: Pr
         rows = merge_hours(rows)
         if before != len(rows):
             log(f"Standard-hour changes merged: {plural(before, 'row')} became {plural(len(rows), 'row')}.")
+    if ops is not None:
+        for r in rows:
+            r.operator = ", ".join(o for o in OPERATORS if o in operators_of(r, ops))
+    against: List[str] = []
+    if old is not None:
+        if not now.plans:
+            warnings.append("The previous plan was not compared: add the VPT or XML of the plan now as well.")
+        else:
+            compare_before(rows, now, old)
+            back = [r for r in rows if r.as_before]
+            against.append(f"Against the previous plan: {plural(len(back), 'row')} back as NR already have "
+                          f"{'it' if len(back) == 1 else 'them'}"
+                          + (", so nothing need be sent for " + ("it" if len(back) == 1 else "them") if back else "")
+                          + ".")
+            against += [f"{r.tid} {r.days} {hhmm(r.time)}: {r.before}." for r in back]
     every = list(rows)
     left_out = 0
     if ops is not None and operators and set(operators) != set(OPERATORS):
@@ -1091,32 +1434,40 @@ def prepare(report: str, vpt: str = "", log: Log = lambda _m: None, progress: Pr
         if ops is not None or plan is not None:
             attune = set(ops or ()) | (set(plan.plan.trains) if plan is not None else set())
         check = check_trains(wanted, rows, every, attune)
-    return Prepared(rows, every, entries, warnings, checked, check, plan, left_out)
+    return Prepared(rows, every, entries, warnings, checked, check, plan, left_out, against)
 
 
 def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log = lambda _m: None,
         progress: Progress = lambda _f, _m: None, tracker: str = "", merge: bool = False,
         other: str = "", xml: str = "", operators: Sequence[str] = (), notes: Optional[Dict[str, str]] = None,
-        trains: str = "") -> Result:
+        trains: str = "", previous: Sequence[str] = (), operator_column: bool = False,
+        edits: Optional[Dict[str, str]] = None, leave: Sequence[str] = ()) -> Result:
     """Make a changes sheet from Attune's changes report (and the plan's VPT, for more detail and to check every one
     of its trains has an entry), or add the changes to a copy of an existing tracker. `merge`: trains with the same
     change at a standard interval on one row. `other`: the planner's own tag, put in every row's Other information
     (a bid's name, a reason: e.g. Bid 5 or Signaller request); `notes`: a note of the planner's for some rows
-    (row_key -> words), after the tag. `xml` and `operators`: only these operators' trains. `trains`: a list of the
-    trains meant to change, each checked for a row and for a place in Attune."""
+    (row_key -> words), after the tag; `edits`: an alteration reworded (row_key -> words); `leave`: rows left off
+    (row_keys). `xml` and `operators`: only these operators' trains; `operator_column`: an Operator column (the
+    XML's operators). `trains`: a list of the trains meant to change, each checked for a row and for a place in
+    Attune. `previous`: the previous plan's files (prepare)."""
     from rstools import naming
     from rstools.fsutil import output_folder, save_output, unique_stem
-    got_rows = prepare(report, vpt, log, progress, merge, xml, operators, trains)
-    rows, warnings, checked = got_rows.rows, got_rows.warnings, got_rows.checked
-    notes = notes or {}
-    for r in rows:
-        r.other = other_of(other, notes.get(row_key(r), ""))
+    if operator_column and not xml:
+        raise TovrError("The Operator column needs the plan's Attune XML, which tells each train's operator.")
+    got_rows = prepare(report, vpt, log, progress, merge, xml, operators, trains, previous)
+    warnings, checked = got_rows.warnings, got_rows.checked
+    before_left = len(got_rows.rows)
+    rows = apply_review(got_rows.rows, other, notes or {}, edits or {}, leave)
+    if len(rows) != before_left:
+        log(f"Note: {plural(before_left - len(rows), 'row')} left off the sheet, as chosen.")
     for w in warnings:
         log("Warning: " + w)
     for line in checked:
         log(("Warning: " if line.startswith("No entry") else "VPT check: ") + line)
     for line in got_rows.trains:
         log(("Warning: " if line.startswith("Not ") else "List check: ") + line)
+    for line in got_rows.before:
+        log(("Previous plan: " if line.startswith("Against") else "Note: ") + line)
     progress(0.9, "Saving...")
     folder = output_folder(out_dir)
     stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(report, tracker)))
@@ -1125,10 +1476,12 @@ def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log 
     kinds = kinds_text(rows)
     if tracker:
         got: List[Added] = []
-        save_output(lambda: got.append(add_to_tracker(tracker, rows, out)), out, TovrError)
+        save_output(lambda: got.append(add_to_tracker(tracker, rows, out, operator_column)), out, TovrError)
         a = got[0]
         for line in a.notes:
             log("Note: " + line)
+        for line in a.removable:
+            log("Can come off the tracker: " + line)
         for line in a.already:
             log("Already on the tracker, not added again: " + line)
         summary = (f"{plural(sum(a.added.values()), 'row')} added to the tracker ("
@@ -1136,8 +1489,11 @@ def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log 
                    + (f": {kinds}" if kinds else "") + ". Nothing already on it was changed or removed.")
         if a.already:
             summary += f" {plural(len(a.already), 'row')} {'was' if len(a.already) == 1 else 'were'} on it already."
+        if a.removable:
+            summary += (f" {plural(len(a.removable), 'train')} {'is' if len(a.removable) == 1 else 'are'} back as "
+                        "NR already have them: their rows can come off (see the details).")
     else:
-        save_output(lambda: write(rows, out), out, TovrError)
+        save_output(lambda: write(rows, out, operator_column), out, TovrError)
         summary = (f"{plural(len(rows), 'row')} on the changes sheet ("
                    + ", ".join(f"{n} {t}" for t, n in tabs.items() if n) + ")" + (f": {kinds}" if kinds else "") + ".")
     log(f"Saved: {out}")
@@ -1150,6 +1506,8 @@ def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log 
                     "found in the VPT.")
     if got_rows.trains:
         summary += " " + got_rows.trains[0]
+    if got_rows.before:
+        summary += " " + got_rows.before[0]
     return Result(out, summary, rows, warnings, checked + got_rows.trains)
 
 

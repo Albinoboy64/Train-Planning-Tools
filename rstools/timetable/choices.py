@@ -77,9 +77,20 @@ TOVR_BOXES = (("report", "Attune changes report:", (".pdf",), [("PDF", "*.pdf"),
                [("Attune XML", "*.xml"), ("All files", "*.*")]),
               ("trains", "Trains to check (optional):", (".xlsx", ".xlsm", ".csv", ".txt", ".vpt"),
                [("Train list", "*.xlsx *.xlsm *.csv *.txt *.vpt"), ("All files", "*.*")]),
+              ("previous", "Previous plan (optional):", (".xml", ".vpt", ".pdf", ".docx", ".docm", ".cif", ".mca"),
+               [("Plan", "*.xml *.vpt *.pdf *.docx *.docm *.cif *.mca"), ("Attune XML", "*.xml"),
+                ("Attune VPT export", "*.vpt"), ("Attune train prints", "*.pdf *.docx *.docm"),
+                ("Network Rail CIF", "*.cif *.mca"), ("All files", "*.*")]),
               ("tracker", "Add to tracker (optional):", (".xlsx",), [("Excel workbook", "*.xlsx"),
                                                                      ("All files", "*.*")]))
-TOVR_OPTIONAL = ("vpt", "xml", "trains", "tracker")
+TOVR_OPTIONAL = ("vpt", "xml", "trains", "previous", "tracker")
+TOVR_MULTI = ("previous",)                           # boxes that take several files
+TOVR_PREVIOUS_NOTE = ("The plan Network Rail already have (its Attune XML or VPT, train prints or NR's CIF; one or "
+                      "more). A train changed back to it, or added since and now cancelled, is listed: nothing need "
+                      "be sent for it, and its rows can come off the tracker. Needs the VPT or XML of the plan now.")
+TOVR_OPCOL_TEXT = "Add an Operator column (needs the XML)"
+TOVR_OPCOL_TIP = ("Each row's operator in a column after Other information. On a tracker it goes in the tracker's "
+                  "own Operator column, if it has one.")
 TOVR_BY_TYPE = ("report", "vpt", "xml", "tracker")    # the boxes a file dropped on the page goes to, by its type
 TOVR_XML_NOTE = ("With the XML, each train's operator is found from the units that work it, so the sheet can show "
                  "some operators only.")
@@ -91,8 +102,11 @@ TOVR_TRAINS_NOTE = ("The trains you meant to change (an Excel or CSV list, or a 
 TOVR_REVIEW_TEXT = "Read the report"
 TOVR_REVIEW_TIP = "Read the report and list its rows below, to add a note to any of them before you create the sheet."
 TOVR_REVIEW_NOTE = ("Type a note beside any row: it goes in that row's Other information, after the words above. "
-                    "Read the report again after changing a file.")
-TOVR_NOTES_HEADINGS = ("TID", "Days run", "Time", "Alteration", "Note")
+                    "An alteration can be reworded here too, and a row left off the sheet. They are kept for this "
+                    "report, so they are here again when you read it next time.")
+TOVR_NOTES_HEADINGS = ("TID", "Days run", "Time", "Alteration", "Note", "Previous plan", "Leave off")
+TOVR_EDITABLE = (3, 4)                               # the review table's columns the planner types in
+TOVR_LEAVE_COL = 6
 TOVR_MERGE_TEXT = "Merge trains with the same change at a standard interval into one row"
 TOVR_MERGE_TIP = ("Trains with the same change, days and route every 15, 20 or 30 minutes, hourly or two-hourly "
                   "(three or more) are put on one row that lists each TID.")
@@ -112,7 +126,7 @@ DM_NOTE = ("Finds trains and unit diagrams written for single days (or groups of
            "loads). Saved as Excel, with a tab of those that differ in one thing only.")
 DM_DROP = "Drop the plan's Attune XML (.xml) and, if you like, its VPT (.vpt)."
 TOVR_DROP = ("Drop Attune's changes report (.pdf) and, if you like, the VPT (.vpt) and Attune XML (.xml) of the "
-             "same plan and the tracker to add to (.xlsx).")
+             "same plan and the tracker to add to (.xlsx). Drop the previous plan's files on their own box.")
 TASK_GROUPS = [          # the Task list: each group in the order the work goes
     ("Timetable checks", [("timetables", MODE_TEXT["timetables"][0]), ("print_tt", MODE_TEXT["print_tt"][0]),
                           ("list_tt", MODE_TEXT["list_tt"][0]),
@@ -330,8 +344,8 @@ def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
     """Which placing dropped files need: 'assoc', 's4', 'pdfs' (all PDFs: read them to tell Section 4 PDFs from
     train prints, off the window's thread) or 'files'."""
     xmls = [p for p in paths if p.lower().endswith(".xml")]
-    if mode == TOVR and paths and all(p.lower().endswith((".pdf", ".vpt", ".xlsx", ".xlsm", ".xml", ".csv", ".txt"))
-                                      for p in paths) and not on_s4:
+    tovr_exts = tuple(dict.fromkeys(e for _k, _t, exts, _ft in TOVR_BOXES for e in exts))
+    if mode == TOVR and paths and all(p.lower().endswith(tovr_exts) for p in paths) and not on_s4:
         return "tovr"
     if mode == DAYMERGE and paths and all(p.lower().endswith((".xml", ".vpt")) for p in paths) and not on_s4:
         return "daymerge"
@@ -398,7 +412,7 @@ def place_tovr(paths: Sequence[str], box: str = "") -> Placed:
     if box in exts_of:
         fits = [p for p in paths if p.lower().endswith(exts_of[box])]
         if fits:
-            return Placed(mode=TOVR, files={box: fits[0]})
+            return Placed(mode=TOVR, files={box: SEP.join(dict.fromkeys(fits)) if box in TOVR_MULTI else fits[0]})
     out = {}
     for key in TOVR_BY_TYPE:
         found = [p for p in paths if p.lower().endswith(exts_of[key])]
@@ -517,7 +531,8 @@ def place_files(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Opt
 def defaults() -> Dict[str, Any]:
     return {"mode": "timetables", "a": "", "b": "", "s4_xml": "", "s4_pdf": "", "s4_vpt": "", "s4_others": "",
             "as_base": "", "as_xml": "", "as_vpt": "", "tv_report": "", "tv_vpt": "", "tv_tracker": "",
-            "tv_xml": "", "tv_trains": "", "tv_merge": False, "tv_other": "", "tv_ops": "",
+            "tv_xml": "", "tv_trains": "", "tv_previous": "", "tv_merge": False, "tv_other": "", "tv_ops": "",
+            "tv_opcol": False,
             "dm_xml": "", "dm_vpt": "", "fmt": "xlsx",
             "output_dir": "", "output_name": "",
             "last_dir": "", "passenger_only": False, "highlight_pdfs": False, **{k: "" for k in RUN_KEYS},
@@ -525,7 +540,7 @@ def defaults() -> Dict[str, Any]:
 
 
 FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as_xml", "as_vpt", "tv_report",
-             "tv_vpt", "tv_xml", "tv_trains", "tv_tracker", "dm_xml", "dm_vpt")
+             "tv_vpt", "tv_xml", "tv_trains", "tv_previous", "tv_tracker", "dm_xml", "dm_vpt")
 
 
 def from_settings(s: Any) -> Dict[str, Any]:
@@ -540,7 +555,7 @@ def from_settings(s: Any) -> Dict[str, Any]:
     for key in ("output_dir", "last_dir"):
         if isinstance(s.get(key), str):
             out[key] = s[key]
-    for key in ("passenger_only", "highlight_pdfs", "tv_merge"):
+    for key in ("passenger_only", "highlight_pdfs", "tv_merge", "tv_opcol"):
         if isinstance(s.get(key), bool):
             out[key] = s[key]
     if isinstance(s.get("tv_ops"), str):
@@ -571,6 +586,7 @@ def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
     out["passenger_only"] = s.get("passenger_only") is True
     out["highlight_pdfs"] = s.get("highlight_pdfs") is True
     out["tv_merge"] = s.get("tv_merge") is True
+    out["tv_opcol"] = s.get("tv_opcol") is True
     out["tv_other"] = s.get("tv_other", "") if isinstance(s.get("tv_other"), str) else ""
     out["tv_ops"] = operators_text(operators_chosen(s.get("tv_ops", ""))) if isinstance(s.get("tv_ops"), str) else ""
     _running_from(s, out)
@@ -582,7 +598,7 @@ def settings_of(state: Dict[str, Any]) -> Dict[str, Any]:
     return {"mode": state["mode"], "fmt": state["fmt"], "output_dir": state["output_dir"].strip(),
             "last_dir": state["last_dir"], "passenger_only": state["passenger_only"],
             "highlight_pdfs": state["highlight_pdfs"], "tv_merge": state["tv_merge"], "tv_ops": state["tv_ops"],
-            **{k: state[k].strip() for k in RUN_KEYS},
+            "tv_opcol": state["tv_opcol"], **{k: state[k].strip() for k in RUN_KEYS},
             "rn_days": state["rn_days"]}
 
 
@@ -592,7 +608,7 @@ def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
             "output_dir": state["output_dir"], "output_name": state["output_name"],
             "passenger_only": state["passenger_only"], "highlight_pdfs": state["highlight_pdfs"],
             "tv_merge": state["tv_merge"], "tv_other": state["tv_other"], "tv_ops": state["tv_ops"],
-            **{k: state[k] for k in RUN_KEYS},
+            "tv_opcol": state["tv_opcol"], **{k: state[k] for k in RUN_KEYS},
             "rn_days": state["rn_days"]}
 
 
@@ -749,18 +765,21 @@ def check_associations(files: Dict[str, str]) -> str:
     return ""
 
 
-def check_tovr(files: Dict[str, str]) -> str:
+def check_tovr(files: Dict[str, str], operator_column: bool = False) -> str:
     for key, text, exts, _ft in TOVR_BOXES:
-        p = files.get(key, "")
         what = file_label(text)
-        if not p:
-            if key in TOVR_OPTIONAL:
-                continue
-            return f"Choose the {what}."
-        if not os.path.isfile(p):
-            return f"This file could not be found:\n{p}"
-        if not p.lower().endswith(exts):
-            return f"The {what} should be a {' / '.join(exts)} file:\n{p}"
+        paths = split_paths(files.get(key, "")) if key in TOVR_MULTI else [files.get(key, "")]
+        for p in paths:
+            if not p:
+                if key in TOVR_OPTIONAL:
+                    continue
+                return f"Choose the {what}."
+            if not os.path.isfile(p):
+                return f"This file could not be found:\n{p}"
+            if not p.lower().endswith(exts):
+                return f"The {what} should be a {' / '.join(exts)} file:\n{p}"
+    if operator_column and not files.get("xml"):
+        return "The Operator column needs the plan's Attune XML: choose it, or untick Add an Operator column."
     return ""
 
 

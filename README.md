@@ -258,6 +258,10 @@ In the app: *Help > User guide > Side by side > Berthing charts and the Section 
 
 In the app: *Help > User guide > Side by side > Next-day diagram numbers*.
 
+### The changes sheet
+
+In the app: *Help > User guide > Side by side > The changes sheet*.
+
 ### Running against the plan
 
 In the app: *Help > User guide > Side by side > Running against the plan*.
@@ -361,11 +365,16 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**4.37.7** - The TOVR sheet is now the changes sheet, with day merges, operators, notes and a check of the trains
+**4.37.7** - The TOVR sheet is now the changes sheet, with day merges, operators, kept notes, the previous plan and Side by side
 * **Renamed**: *Create a TOVR sheet* is now *Create a changes sheet from an Attune changes report*, and its file is *[report] – Changes sheet*. On the command line it is `changes-sheet`; `tovr` still works.
 * **Day merges**: an FO train cancelled and the FSX train extended to SX are now one row under the new days, *Day merge: now runs SX vice FSX and FO*, with the cancelled train's start if it differed. The cancelled train is matched by its TID first, else by route within a quarter of an hour. A train given extra days with nothing cancelled on them is listed in the log.
 * **Operators**: an optional Attune XML of the same plan gives each train's operator from the units that work it, and *Operators to show* leaves out the operators you untick. A cancelled train takes its replacement's operator; one still not known is kept and listed. (The VPT cannot do this: it gives every GTR train the same operator code.)
-* **Notes**: *Read the report* lists every row the sheet will have, with a Note column. A note goes in that row's Other information, after the words for every row (*Bid 5 – Driver request*).
+* **Rows and notes**: *Read the report* lists every row the sheet will have. Type a note beside a row (it goes in that row's Other information, after the words for every row: *Bid 5 – Driver request*), reword its alteration, or tick *Leave off*. These are kept for the report as you type, so they are there again next time it is read (the last 40 reports).
+* **Previous plan**: the plan Network Rail already have (Attune XML or VPT, train prints or NR's CIF, one or more files). With the plan now, each train is compared with it, and one changed back to it, or added since and now cancelled, is listed: nothing need be sent for it, and with a tracker its rows there that can come off are named. Each row's result shows in the review table.
+* **Operator column**: *Add an Operator column* (needs the XML) puts each row's operator after Other information, and in a tracker's own Operator column if it has one.
+* **Second changes**: a train the tracker has already, on any tab, is noted with what its row there says, so the earlier row can be checked.
+* **Report reading**: a change the browser wrapped onto the next line is joined up, web address footers, soft hyphens and hidden characters are left out, and a line that looks like a train but could not be read is listed in the log.
+* **Side by side**: *Create a changes sheet from an Attune changes report* is now a Side by side task, showing each row with the train call by call in the previous plan and now.
 * **Trains to check**: an optional list of the trains you meant to change (Excel, CSV or a VPT of them). Each is checked for a row on the sheet and, with the XML or VPT, for a place in Attune.
 * **Changes that slipped through**: a bid status change other than reinstated was dropped, so a withdrawn train read *Retimed*; it now reads *Bid / Offer status now CA (was OF)*. An amended train the report gives no detail for reads *Amended – no detail in the report* (it said *Retimed*). The log now warns of pages missing from the PDF, a train listed twice, an entry kind this version doesn't know (it was taken as a line of the train above), and changes listed under an added or cancelled train. A long unknown line straight after a train is no longer joined onto its destination.
 
@@ -505,7 +514,7 @@ TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colou
 TrainPlanningTools-cli workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...] [--out FOLDER] [--name NAME]   (berthing arrangements for platform workings)
 TrainPlanningTools-cli other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...] [--out FOLDER] [--name NAME]   (add other operators' trains)
 TrainPlanningTools-cli associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out FOLDER] [--name NAME]   (associations, RSIDs and split dwells against the tracker; the output is the next base)
-TrainPlanningTools-cli changes-sheet --report CHANGES.pdf [--vpt PLAN.vpt] [--xml PLAN.xml [--operators Southern,Thameslink]] [--trains LIST.xlsx] [--tracker TRACKER.xlsx] [--merge-hours] [--other TEXT] [--out FOLDER] [--name NAME]   (a changes sheet, once the TOVR sheet, from Attune's changes report printed to PDF; tovr still works as the command's name; the VPT of the same plan adds detail and checks every train in it has an entry; --xml finds each train's operator from its units and --operators keeps those operators' rows only; --trains checks a list of the trains meant to change (.xlsx, .xlsm, .csv, .txt or a .vpt of them) for a row on the sheet and, with --xml or --vpt, a place in Attune; --tracker adds the rows to a copy of an existing tracker, keeping all it has; --merge-hours puts trains with the same change at a standard interval on one row; --other puts your own words in every row's Other information)
+TrainPlanningTools-cli changes-sheet --report CHANGES.pdf [--vpt PLAN.vpt] [--xml PLAN.xml [--operators Southern,Thameslink] [--operator-column]] [--trains LIST.xlsx] [--previous OLD.xml [OLD.vpt ...]] [--tracker TRACKER.xlsx] [--merge-hours] [--other TEXT] [--out FOLDER] [--name NAME]   (a changes sheet, once the TOVR sheet, from Attune's changes report printed to PDF; tovr still works as the command's name; the VPT of the same plan adds detail and checks every train in it has an entry; --xml finds each train's operator from its units and --operators keeps those operators' rows only; --operator-column adds an Operator column; --previous takes the plan Network Rail already have (Attune XML, VPT, train prints or CIF) and lists trains changed back to it; --trains checks a list of the trains meant to change (.xlsx, .xlsm, .csv, .txt or a .vpt of them) for a row on the sheet and, with --xml or --vpt, a place in Attune; --tracker adds the rows to a copy of an existing tracker, keeping all it has; --merge-hours puts trains with the same change at a standard interval on one row; --other puts your own words in every row's Other information)
 TrainPlanningTools-cli day-merge --xml PLAN.xml [--vpt PLAN.vpt] [--out FOLDER] [--name NAME]   (the day-only trains and unit diagrams that could be merged in Attune, and those that differ in one thing only)
 TrainPlanningTools-cli --original OLD_WORKINGS.xlsx --updated NEW_WORKINGS.xlsx    (platform workings are compared like CWNs)
 TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 [--days weekday|saturday|sunday]

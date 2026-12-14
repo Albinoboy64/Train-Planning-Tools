@@ -700,7 +700,7 @@ class LiveTab(QWidget):
             shown = page.mode() == link.mode
             if (link.tool == "stock" and (mode != "cwn" or not shown)) or \
                     (link.tool == "timing" and not shown and link.mode not in ("section4", "associations",
-                                                                                "daymerge")):
+                                                                                "daymerge", "tovr")):
                 return {}
             return crosslinks.live_files(link, page.box_texts())
         except (AttributeError, KeyError):

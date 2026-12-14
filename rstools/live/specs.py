@@ -76,11 +76,16 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
               ("xb", "Updated Attune XML (optional):", (".xml",), False),
               ("tb", "Updated TRENT VL29 prints:", (".docx",), True)],
     "daymerge": [("xa", "Attune XML:", (".xml",), False), ("xb", "VPT of the same plan (optional):", (".vpt",), False)],
+    "changes": [("a", "Attune changes report:", (".pdf",), False),
+                ("xa", "Attune XML of the same plan (optional):", (".xml",), False),
+                ("xb", "VPT of the same plan (optional):", (".vpt",), False),
+                ("tb", "Previous plan (optional):", _S4_OTHERS, True)],
     "berth_next": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
     "running": [],                  # (no files: Timing Tools' stations, times, dates and operators, and the HSP key)
 }
 DROP_EXTS = {("s4check", "tb"): (".vpt",),   # ...where a dropped PDF belongs in another box (the Section 4 PDFs),
-             ("berth_round", "tb"): (".xml", ".vpt", ".cif", ".mca", ".txt")}   # (and no prints dropped there)
+             ("berth_round", "tb"): (".xml", ".vpt", ".cif", ".mca", ".txt"),   # (and no prints dropped there)
+             ("changes", "tb"): (".docx", ".docm", ".cif", ".mca")}     # (an XML or VPT dropped: the plan now)
 # the box showing the other operators' files every tool shares (Options.other_files): a change there is every
 # page's, and a change on another page shows there
 OTHERS = {"berth_round": "tb", "s4check": "tb"}
@@ -88,11 +93,12 @@ OTHERS_TIP = ("Other operators' files, read with the plan. The same list as on S
               "track map: a change here shows there.")
 OPTIONAL = {("s4check", "a"), ("s4check", "xb"), ("s4check", "tb"),          # boxes that may be left blank
             ("units", "xa"), ("units", "xb"), ("berth_round", "tb"), ("berth_next", "xb"),
-            ("daymerge", "xa"), ("daymerge", "xb")}     # (day merge: either, but not neither: choices.files_for_run)
+            ("daymerge", "xa"), ("daymerge", "xb"),     # (day merge: either, but not neither: choices.files_for_run)
+            ("changes", "xa"), ("changes", "xb"), ("changes", "tb")}
 PASSENGER_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "prints")  # "passenger times only"
 CHECK_MODES = ("timetables", "print_tt", "list_tt", "prints")      # where header / timing differences can be switched
-UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "daymerge", "berth_next", "running")   # a check of one
-#                                                                     set of files (or one query): nothing paired
+# a check of one set of files (or one query): nothing paired
+UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "daymerge", "changes", "berth_next", "running")
 FILTERS = {"Differences only": DIFF_STATES, "All": None,                      # then by result, then by progress, A-Z
            "Added": (ADDED,), "Changed": (CHANGED,), "Issues": (ISSUE,), "Paired (check by eye)": (PAIRED,),
            "Removed / missing": (REMOVED,), "Unchanged": (SAME,),

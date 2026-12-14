@@ -43,8 +43,9 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...]
     TrainPlanningTools-cli associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out DIR] [--name NAME]
     TrainPlanningTools-cli changes-sheet --report CHANGES.pdf [--vpt PLAN.vpt] [--tracker TRACKER.xlsx]
-                           [--xml PLAN.xml [--operators Southern,Thameslink]] [--trains LIST.xlsx]
-                           [--merge-hours] [--other TEXT]   (tovr still works as its name)
+                           [--xml PLAN.xml [--operators Southern,Thameslink] [--operator-column]]
+                           [--trains LIST.xlsx] [--previous OLD.xml OLD.vpt ...] [--merge-hours] [--other TEXT]
+                           (tovr still works as its name)
     TrainPlanningTools-cli day-merge --xml PLAN.xml [--vpt PLAN.vpt]   (day-only trains and diagrams that could merge)
     TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27
                            [--days weekday|saturday|sunday] [--operators GX,SN]   (past running, from HSP)
@@ -1085,6 +1086,12 @@ def changes_sheet_cli(argv):
                                               "the units that work it, for --operators")
     ap.add_argument("--operators", default="", help="with --xml, the operators to show, separated by commas: "
                                                     + ", ".join(ORDER) + " (default: every one)")
+    ap.add_argument("--operator-column", action="store_true", help="with --xml, an Operator column after Other "
+                                                                   "information (on a tracker, in its own Operator "
+                                                                   "column if it has one)")
+    ap.add_argument("--previous", nargs="+", default=[], help="the plan Network Rail already have (optional: one or "
+                                                              "more of its Attune XML, VPT, train prints or CIF): "
+                                                              "trains changed back to it are listed")
     ap.add_argument("--trains", default="", help="a list of the trains meant to change (optional: .xlsx, .xlsm, "
                                                  ".csv, .txt or a .vpt of them): each checked for a row on the sheet "
                                                  "and, with --xml or --vpt, for a place in Attune")
@@ -1103,10 +1110,16 @@ def changes_sheet_cli(argv):
         ap.error(f"--operators: not a GTR operator: {', '.join(unknown)} (choose from {', '.join(ORDER)})")
     if ops and not a.xml:
         ap.error("--operators needs --xml (the plan's Attune XML tells each train's operator)")
+    if a.operator_column and not a.xml:
+        ap.error("--operator-column needs --xml (the plan's Attune XML tells each train's operator)")
+    if a.previous and not (a.vpt or a.xml):
+        ap.error("--previous needs --vpt or --xml (the plan now, to compare with the previous one)")
     for flag, path, ends in (("--report", a.report, (".pdf",)), ("--vpt", a.vpt, (".vpt",)),
                              ("--xml", a.xml, (".xml",)),
                              ("--trains", a.trains, (".xlsx", ".xlsm", ".csv", ".txt", ".vpt")),
-                             ("--tracker", a.tracker, (".xlsx",))):
+                             ("--tracker", a.tracker, (".xlsx",)),
+                             *(("--previous", p, (".xml", ".vpt", ".pdf", ".docx", ".docm", ".cif", ".mca"))
+                               for p in a.previous)):
         if not path:
             continue
         if not os.path.isfile(path):
@@ -1117,7 +1130,8 @@ def changes_sheet_cli(argv):
     chosen = [o for o in ORDER if o.casefold() in {w.casefold() for w in ops}]
     try:
         res = run(a.report, a.vpt, a.out, a.name, log=print, tracker=a.tracker, merge=a.merge_hours,
-                  other=a.other, xml=a.xml, operators=chosen, trains=a.trains)
+                  other=a.other, xml=a.xml, operators=chosen, trains=a.trains, previous=a.previous,
+                  operator_column=a.operator_column)
     except TovrError as exc:
         _fail(exc)
     print(res.summary)

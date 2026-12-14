@@ -40,6 +40,8 @@ def _tool_labels(link):
         return {f"as_{k}": label for k, label, _e, _f in tt.ASSOC_BOXES}
     if link.mode == tt.DAYMERGE:
         return {f"dm_{k}": label for k, label, _e, _f in tt.DM_BOXES}
+    if link.mode == tt.TOVR:       # (the list to check and the tracker are for the sheet: Side by side has neither)
+        return {f"tv_{k}": label for k, label, _e, _f in tt.TOVR_BOXES if k not in ("trains", "tracker")}
     return dict(zip(("a", "b"), tt.SIDES[link.mode]))
 
 
@@ -91,8 +93,9 @@ def test_files_go_box_to_box_both_ways():
 
 def test_tasks_with_nothing_to_browse_have_no_link():
     for tool, mode in (("stock", "batch"), ("stock", "reorder"), ("stock", "station"), ("stock", "berth_make"),
-                       ("stats", "create"), ("stats", "mileage"), ("stats", "summary"), ("timing", tt.TOVR)):
+                       ("stats", "create"), ("stats", "mileage"), ("stats", "summary")):
         assert crosslinks.for_tool(tool, mode) is None, (tool, mode)
+    assert crosslinks.for_tool("timing", tt.TOVR).live == "changes"                # (4.37.7: rows beside the plans)
     assert crosslinks.for_tool("stats", "units") is None and crosslinks.for_tool("stats", "seats") is None
     assert crosslinks.for_tool("stats", "units_compare").live == "units"           # (choice 5: tasks of their own)
     assert crosslinks.for_tool("stats", "seats_compare").live == "capacity"

@@ -360,6 +360,51 @@ def test_the_changes_sheets_notes_xml_and_list_are_the_same_as_its_engine_gives(
                                                                                   "Great Northern")
 
 
+def test_the_review_table_rewords_leaves_off_keeps_its_choices_and_uses_the_previous_plan(tab, qtbot, tmp_path):
+    """Reword an alteration, tick Leave off and add the previous plan: the file is the engine's given the same
+    choices, and the choices are there again when the report is read in a fresh tab."""
+    pytest.importorskip("reportlab")
+    import test_tovr as tt
+    from rstools.naming import output_stem
+    from rstools.timetable import tovr
+    folder = tmp_path / "in"
+    folder.mkdir()
+    pdf = tt.write_report(folder / "changes.pdf")
+    now, old = tt.write_vpt(folder / "now.vpt"), tt.write_vpt(folder / "old.vpt")
+    xml = tt._op_xml(folder / "plan.xml")
+    qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
+    os.makedirs(qt_out)
+    os.makedirs(direct_out)
+    tab.set_mode(choices.TOVR)
+    tab.take_files([pdf, now, xml])
+    tab.take_files([old], "tv_previous")
+    assert tab.tv_boxes["previous"].text() == old and tab.tv_boxes["vpt"].text() == now
+    tab.tv_opcol.setChecked(True)
+    tab.read_report()
+    qtbot.waitUntil(lambda: not tab.running, timeout=120000)
+    table = tab.tv_table
+    assert table.columnCount() == len(choices.TOVR_NOTES_HEADINGS)
+    tids = [table.item(n, 0).text() for n in range(table.rowCount())]
+    a, h = tids.index("1A10XX"), tids.index("1H80XX")
+    assert table.item(h, 5).text() == "The same as the previous plan"
+    assert not table.item(h, 5).flags() & Qt.ItemFlag.ItemIsEditable
+    assert table.item(a, 3).flags() & Qt.ItemFlag.ItemIsEditable
+    table.item(a, 3).setText("Victoria platform 12")
+    table.item(h, choices.TOVR_LEAVE_COL).setCheckState(Qt.CheckState.Checked)
+    key_a, key_h = tab._tv_keys[a], tab._tv_keys[h]
+    assert tab.edits() == {key_a: "Victoria platform 12"} and tab.leave() == [key_h]
+    assert tovr.load_review(pdf)[key_h]["leave"] is True                    # (kept as it is ticked)
+    tab.out_dir.set_text(qt_out)
+    _run(tab, qtbot)
+    tovr.run(pdf, now, direct_out, output_stem(""), xml=xml, previous=[old], operator_column=True,
+             edits={key_a: "Victoria platform 12"}, leave=[key_h])
+    assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
+    tab._tv_report = ""                                     # (as a fresh window: only what was kept)
+    tab.read_report()
+    qtbot.waitUntil(lambda: not tab.running, timeout=120000)
+    assert tab.edits() == {key_a: "Victoria platform 12"} and tab.leave() == [key_h]
+
+
 def test_the_days_to_merge_are_the_same_as_its_engine_gives(tab, qtbot, tmp_path):
     import test_daymerge as td
     from rstools.naming import output_stem

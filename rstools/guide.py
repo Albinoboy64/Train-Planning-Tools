@@ -1211,8 +1211,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' out and worded the way the planners write one, so the changes are quick to read. Task: Timetable'
              ' changes > Create a changes sheet from an Attune changes report.'),
             ('• Inputs: the changes report, printed from Attune to PDF. If you like, also the VPT export of the'
-             ' same plan for more detail, its Attune XML to show some operators only, and a list of the trains'
-             ' you meant to change, to check none was missed.'),
+             ' same plan for more detail, its Attune XML to show some operators only, a list of the trains you'
+             ' meant to change, to check none was missed, and the previous plan (the one Network Rail already'
+             ' have), to find trains changed back to it.'),
             ('• Making the changes report in Attune: select the relevant trains, click Compare to previous'
              ' timetable by date, show the report and check its filter, then right-click, choose Print preview,'
              ' print it and save it as a PDF. That PDF is the file this task needs. If its pages are numbered'
@@ -1220,15 +1221,18 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Other information (optional): your own words, put in the Other information column of every row,'
              " e.g. the bid's name (Bid 5) or a reason (Signaller request). Left empty, the column is left blank"
              ' for you to fill in.'),
-            ('• Notes on single rows: press Read the report under Rows and notes. Every row the sheet will have is'
-             ' listed (TID, days, time and alteration) with a Note column: type a note beside any row, then'
-             ' Create changes sheet. Each note goes in its row\'s Other information, after the words for every'
-             ' row (Bid 5 – Driver request). Read the report again after changing a file; notes typed for rows'
-             ' still on the list are kept.'),
+            ('• Rows and notes: press Read the report under Rows and notes. Every row the sheet will have is'
+             ' listed: TID, days, time, Alteration, Note, Previous plan and Leave off. Type a note beside any row'
+             " and it goes in that row's Other information, after the words for every row (Bid 5 – Driver"
+             ' request). Reword an alteration in its own cell, and tick Leave off for a row that should not be on'
+             ' the sheet. Notes, rewording and rows left off are kept for that report as you type, so they are'
+             ' there again when you read it next time, after changing a file or in a later session (the last 40'
+             ' reports are kept).'),
             ('• Output: an Excel workbook with SX, Sat and Sun tabs, one row a train: TID, Days run, Time, From,'
              ' To, Alteration and Other information (blank for the reasons, which the report does not give,'
              ' unless you type your own words for it). Places are shortened as the planners write them (Victoria,'
-             ' Lovers Walk, Hove Yd, E Grinstead).'),
+             ' Lovers Walk, Hove Yd, E Grinstead). Tick Add an Operator column (it needs the XML) for each'
+             " row's operator in a column after Other information."),
             ('• Wording: Victoria platform 13F, Hove Yd siding 5, Retimed from Pouparts Jn, UBS from Battersea'
              ' Pier Jn, Starts 4 minutes earlier, Now runs FSX, Extra stop at Berwick, Additional, Cancelled, and'
              " Cancelled – replaced by 2S97BV / Replaces 2H97BV (the planners' own wording) where a train added"
@@ -1267,6 +1271,19 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' out) and, with the XML or VPT, for a place in Attune (a train the sheet shows as cancelled is'
              ' expected to be gone). Drop the list on its own box: dropped anywhere else, an Excel file is taken'
              ' as the tracker and a VPT as the plan\'s.'),
+            ('• Previous plan: the plan Network Rail already have, as an Attune XML or VPT, Attune train prints'
+             " (PDF or Word) or NR's own CIF; choose one or more files. With the VPT or XML of the plan now as"
+             ' well, each train on the sheet is compared with that plan: its days, calls, times, platforms and'
+             ' lines, only where both files give them (a VPT and an XML mark some stops differently, so between'
+             ' those two only times and places are compared). A train changed and then changed back is the same'
+             ' as the previous plan; a train added since and now cancelled was never in it. Neither needs'
+             ' telling NR, so the log lists them and, with a tracker, names their rows there that can come off.'
+             ' Each row\'s result shows in the Previous plan column. Day splits and merged rows are left for you'
+             ' to check.'),
+            ('• Reading the report: page numbers, the browser\'s date and address lines are left out; a change the'
+             ' browser wrapped onto the next line is joined up again; soft hyphens and hidden characters are'
+             ' taken out. A line that looks like a train (a TID, from and to) but could not be read as one is'
+             ' listed in the log, so its changes are never put under the train above without you knowing.'),
             ('• Other checks in the log: a train in the report twice word for word (a page printed twice) is on'
              ' the sheet once; an amended train the report gives no detail for reads Amended – no detail in the'
              ' report; changes listed under an added or cancelled train, and a kind of entry this version does'
@@ -1274,16 +1291,21 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Add to tracker: choose an existing tracker (.xlsx) and the rows are added below the ones on each'
              " day's tab, in the tracker's own columns and formatting. Nothing on it is changed, moved or"
              ' removed, and it is saved as a copy ([tracker name] – updated), so the tracker itself is not'
-             ' touched. A row the tracker already has word for word is not added twice; a train it has with'
-             ' another change is added and noted in the log.'),
+             ' touched. A row the tracker already has word for word is not added twice. A train it has already'
+             ' (on any tab) is added and noted in the log with what its row there says, as this may be a second'
+             ' change to it: check the earlier row still says what NR need. With the Operator column ticked, the'
+             " operator goes in the tracker's own Operator column, if it has one."),
             ('• Merge trains with the same change at a standard interval into one row: trains with the same'
              ' change, days and route every 15, 20 or 30 minutes, hourly or two-hourly (three or more) become one'
              ' row, its TID and Time the first and last (1W15BS-1W41BS, 09.09-15.39) and its alteration the'
              ' change, the interval and every TID (Victoria platform 13F. Every 30 minutes, 14 trains: 1W15BS,'
              ' 1W17BS...). Command line (tovr, its old name, still works):'),
             (' TrainPlanningTools-cli changes-sheet --report "ATTune Changes.pdf" --vpt "Dec 26 SNGX VPT.vpt"'
-             ' --xml "Dec 26 SNGX XML.xml" --operators Southern --trains "Bid 5 trains.xlsx" --tracker "May 26'
-             ' SNGX changes tracker.xlsx" --merge-hours --other "Bid 5" --out "C:\\Planning" --name "SNGX Bid 5"'),
+             ' --xml "Dec 26 SNGX XML.xml" --operators Southern --operator-column --trains "Bid 5 trains.xlsx"'
+             ' --previous "Dec 26 SNGX bid.xml" --tracker "May 26 SNGX changes tracker.xlsx" --merge-hours'
+             ' --other "Bid 5" --out "C:\\Planning" --name "SNGX Bid 5"'),
+            ('• Side by side: the same rows, one item each, with the train call by call in the previous plan and'
+             ' the plan now (see Side by side > The changes sheet).'),
         ]),
         ('Check which day-only trains and diagrams could be merged', [
             ('• What it finds: trains and unit diagrams written separately for single days (or groups of days)'
@@ -1481,8 +1503,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' and two timetable summaries. Timing Tools: the GTR timetable against Network Rail, a timetable'
              ' against train prints or an Attune train list, running against the plan, two sets of train prints'
              ' or VPT exports, two Attune train lists, the Section 4 check (watching the XML as you correct it),'
-             ' the TPR check, two sets of Section 4 documents or TPRs, the associations check and the day merge'
-             ' check.'),
+             ' the TPR check, two sets of Section 4 documents or TPRs, the associations check, the changes sheet'
+             ' and the day merge check.'),
             ('• Choose the task and its files (or drag them onto the tool), then press its run button or F5. The'
              " run button says what the tool's own page says for the same task (Compare, Add round, Compare"
              ' plans, Check timetable, Check running...). The Stats Pack tasks use that tool\'s days, operators,'
@@ -1633,6 +1655,21 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' be found for is listed under To check.'),
             ('• The whole timetable is listed at once: date splits are not split into parts here (use Stock'
              " Tools' Split tabs by date for that)."),
+        ]),
+        ('The changes sheet', [
+            ('Create a changes sheet from an Attune changes report (under Timing Tools in the Task list) shows'
+             ' the rows the changes sheet will have, one item each, under Amended, Additional, Cancelled, Day'
+             ' splits and Day merges. Choose the changes report and, if you like, the VPT or Attune XML of the'
+             ' same plan and the previous plan (the one Network Rail already have; several files can go in its'
+             " box). It reads them as Timing Tools' task does, so its rows are the sheet's."),
+            ("• Each item's details give its alteration, days, from and to, its operator (with the XML) and how it"
+             ' compares with the previous plan, then every call of the train in the Previous plan and Now'
+             ' columns, so a change can be checked against what NR have. A call only one plan has, or with'
+             ' another time or platform, is marked changed.'),
+            ('• A train back as NR have it (changed and changed back, or added since and now cancelled) is an'
+             ' issue (red): nothing need be sent for it, and its tracker rows can come off.'),
+            ("• Notes, rewording and rows left off are made on Timing Tools' Rows and notes, which the sheet"
+             ' uses.'),
         ]),
         ('Running against the plan', [
             ('Check running against the plan (past trains, from HSP), under Timing Tools in the Task list, shows'
@@ -2237,6 +2274,7 @@ TASK_SECTIONS = {
     ("Side by side", "berthing"): "Berthing charts and the Section 4 check",
     ("Side by side", "berth_round"): "Berthing charts and the Section 4 check",
     ("Side by side", "running"): "Running against the plan",
+    ("Side by side", "changes"): "The changes sheet",
     ("Side by side", "s4check"): "Berthing charts and the Section 4 check",
     ("Track map", "place"): "Places and pages",
     ("Track map", "network"): "The network view",

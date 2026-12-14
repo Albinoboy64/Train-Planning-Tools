@@ -35,6 +35,7 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("s4docs", "Compare two sets of Section 4 documents"),
                       ("tprs", "Compare two sets of Timetable Planning Rules"),
                       ("associations", "Check associations and RSIDs against the tracker"),
+                      ("changes", "Create a changes sheet from an Attune changes report"),
                       ("daymerge", "Check which day-only trains and diagrams could be merged")]),
 ]
 Log = Callable[[str], None]
@@ -85,6 +86,9 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
         return tpr_check(files["xa"][0], files["a"], log)
     if mode == "daymerge":
         return day_merge((files.get("xa") or [""])[0], (files.get("xb") or [""])[0], log)
+    if mode == "changes":
+        return changes_sheet(files["a"][0], (files.get("xa") or [""])[0], (files.get("xb") or [""])[0],
+                             files.get("tb", []), log)
     from rstools.timetable.engine import compare_files
     cmp = compare_files(mode, files["a"], files["b"], log=log, passenger_only=passenger_only)
     if mode == "prints":
@@ -280,6 +284,61 @@ def day_merge(xml: str, vpt: str, log: Log) -> LiveResult:
                               f"{n.a.name} ({n.kind.lower()})", ISSUE, status, rows, [why], len(items)))
     return LiveResult(f"Trains and diagrams that could merge: {os.path.basename(xml or vpt)}",
                       ["Detail", "Now", "After merging"], items, [dm.summary_of(found, xml, vpt)])
+
+
+def changes_sheet(report: str, xml: str, vpt: str, previous: Sequence[str], log: Log) -> LiveResult:
+    """The changes sheet (the same rows as Timing Tools makes): each row one item, its alteration and, with the plan
+    now and the previous one, the train call by call in both, so a change can be checked against what NR have."""
+    import difflib
+    from rstools.timetable import tovr
+    got = tovr.prepare(report, vpt, log=log, xml=xml, previous=previous)
+    now = tovr.read_plans([p for p in (vpt, xml) if p]) if (vpt or xml) else tovr.Plans()
+    old = tovr.read_plans(previous) if previous else tovr.Plans()
+    names = {**old.names, **now.names}
+
+    def place(code: str) -> str:
+        return tovr.short(names.get(code, code))
+
+    def call_text(c) -> str:
+        times = " ".join(f"{w} {tovr.hhmm(t)}" for w, t in (("arr", c.arr), ("dep", c.dep)) if t is not None)
+        kind = "" if c.stops else " pass"
+        return f"{times}{kind}" + (f" P{c.plat}" if c.plat else "")
+    items: List[LiveItem] = []
+    for r in got.rows:
+        kinds = {e.kind for e in r.entries}
+        group, state = ("Day splits", CHANGED) if r.alteration.startswith("Day split") else \
+            ("Day merges", CHANGED) if r.alteration.startswith("Day merge") else \
+            ("Cancelled", REMOVED) if kinds == {"Cancelled"} else \
+            ("Additional", ADDED) if kinds == {"Additional"} else ("Amended", CHANGED)
+        rows = [LiveRow(["Alteration", "", r.alteration], state), LiveRow(["Days run", "", r.days], SAME),
+                LiveRow(["From", "", r.origin], SAME), LiveRow(["To", "", r.dest], SAME)]
+        if r.operator:
+            rows.append(LiveRow(["Operator", "", r.operator], SAME))
+        if r.before:
+            rows.append(LiveRow(["Against the previous plan", "", r.before], ISSUE if r.as_before else SAME))
+        e = next((x for x in r.entries if x.kind != "Cancelled"), r.entries[0])
+        t = tovr.find_train(now, e.tid, tovr.daycodes.days_of_code(r.days) or e.dayset, e.time) \
+            if e.kind != "Cancelled" else None
+        was = tovr.find_train(old, e.tid, set(t.days) if t is not None else e.dayset,
+                              tovr._first(t) if t is not None else e.time) if old.plans else None
+        a, b = (was.calls if was is not None else []), (t.calls if t is not None else [])
+        for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=[c.loc for c in a], b=[c.loc for c in b],
+                                                           autojunk=False).get_opcodes():
+            for k in range(max(i2 - i1, j2 - j1)):
+                c = a[i1 + k] if i1 + k < i2 else None
+                d = b[j1 + k] if j1 + k < j2 else None
+                before, after = (call_text(c) if c else ""), (call_text(d) if d else "")
+                loc = d.loc if d is not None else c.loc if c is not None else ""
+                rows.append(LiveRow([place(loc), before, after],
+                                    SAME if op == "equal" and before == after or not (a and b) else CHANGED,
+                                    "details"))
+        status = ("Back as NR have it: can come off the tracker" if r.as_before else r.alteration)[:120]
+        where = tuple(x for x in ((b or a)[0].loc, (b or a)[-1].loc) if x) if (a or b) else ()
+        items.append(LiveItem(f"Row|{tovr.row_key(r)}", group, f"{r.tid} {r.days} {tovr.hhmm(r.time)}",
+                              ISSUE if r.as_before else state, status, rows,
+                              [w for w in got.warnings if w.startswith(r.tid)], len(items), where=where))
+    return LiveResult(f"Changes sheet: {os.path.basename(report)}", ["Detail", "Previous plan", "Now"], items,
+                      got.warnings + got.trains + got.before)
 
 
 def _same(a: str, b: str) -> bool:

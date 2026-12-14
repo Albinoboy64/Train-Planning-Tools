@@ -55,6 +55,7 @@ LINKS: Tuple[Link, ...] = (
     Link("tprs", "timing", "tprs", _TWO),
     Link("associations", "timing", "associations", (("a", "as_base"), ("xa", "as_xml"), ("xb", "as_vpt"))),
     Link("daymerge", "timing", "daymerge", (("xa", "dm_xml"), ("xb", "dm_vpt"))),
+    Link("changes", "timing", "tovr", (("a", "tv_report"), ("xa", "tv_xml"), ("xb", "tv_vpt"), ("tb", "tv_previous"))),
 )
 # Side by side tasks with no tool task to make their report, and why (every one has one as of the UI overhaul). A
 # new Side by side task needs a Link above or a reason here (tests/test_overhaul_links.py).

@@ -609,3 +609,143 @@ def test_the_rules_for_the_new_boxes(tmp_path):
     assert (back["tv_xml"], back["tv_trains"], back["tv_ops"]) == (xml, xl, "Southern")
     assert choices.files_in_state(state) == [pdf, xml, xl]
     assert choices.check_tovr({"report": "", "xml": xml}) == "Choose the Attune changes report."
+
+
+# ------------------------------------------------------------------ 4.37.7: the report read more carefully
+def test_a_wrapped_change_a_web_footer_and_hidden_characters_are_read_as_one():
+    lines = ["Amended: 1F60XX SX 09:00 from Brighton to London Victoria (C)",
+             "Date Validity changed from 17/05/2027 -> 10/12/2027 SX to",
+             "https://attune.example/report?id=7",
+             "17/05/2027 -> 06/12/2027 MO",
+             "Changes at Bright\u00adon",
+             "Platform changed from 3 to\u200b 4",
+             "Amended: 1Q99XX SX 09:00 frm Brighton to London Victoria (C)"]
+    unread: list = []
+    entries = tovr.parse(lines, unread)
+    e = entries[0]
+    said = [" ".join(item) for item in e.items]
+    assert len(entries) == 1 and e.tid == "1F60XX"
+    assert any("06/12/2027 MO" in c for c in said) and not any("http" in c for c in said)
+    assert any("Brighton" in c for c in said) and not any("\u00ad" in c or "\u200b" in c for c in said)
+    assert unread and unread[0].startswith("Amended: 1Q99XX")       # (not read as a train: warned, not lost)
+
+
+# ------------------------------------------------------------------ 4.37.7: against the plan NR already have
+def test_a_train_back_as_the_previous_plan_has_it_is_found(report, tmp_path):
+    now = write_vpt(tmp_path / "now.vpt")
+    old = write_vpt(tmp_path / "old.vpt")
+    got = tovr.prepare(report, now, previous=[old])
+    by = _by(got.rows)
+    assert by[("1H80XX", "SX")].as_before and by[("1H80XX", "SX")].before == "the same as the previous plan"
+    assert by[("5C30XX", "ThO")].as_before and "added since, and now cancelled" in by[("5C30XX", "ThO")].before
+    assert not by[("1B20XX", "SX")].before                         # (a day split: left to the planner)
+    assert got.before[0].startswith("Against the previous plan: 3 rows back as NR already have them")
+    with open(old, encoding="latin-1") as fh:
+        text = fh.read().replace(",4,", ",5,", 1)                          # (1H80XX's platform at Clapham)
+    with open(old, "w", encoding="latin-1", newline="") as fh:
+        fh.write(text)
+    by = _by(tovr.prepare(report, now, previous=[old]).rows)
+    assert not by[("1H80XX", "SX")].as_before
+    assert by[("1H80XX", "SX")].before == "differs from the previous plan: platform at Clapham Jn"
+    alone = tovr.prepare(report, previous=[old])
+    assert any("add the VPT or XML of the plan now as well" in w for w in alone.warnings)
+    with pytest.raises(tovr.TovrError, match="not an Attune Voyager plan train export"):
+        bad = tmp_path / "bad.vpt"
+        bad.write_text("not a vpt", encoding="utf-8")
+        tovr.prepare(report, now, previous=[str(bad)])
+
+
+def test_the_tracker_copy_names_rows_that_can_come_off_and_second_changes(report, tmp_path):
+    tracker = _tracker(tmp_path / "tracker.xlsx")
+    now, old = write_vpt(tmp_path / "now.vpt"), write_vpt(tmp_path / "old.vpt")
+    logged: list = []
+    res = tovr.run(report, now, str(tmp_path), "", tracker=tracker, previous=[old], log=logged.append)
+    off = [m for m in logged if m.startswith("Can come off the tracker:")]
+    assert len(off) == 1 and "1H80XX" in off[0] and "SX" in off[0]
+    assert any("second change" in m and "1A01XX" not in m for m in logged)
+    assert "can come off" in res.summary
+
+
+# ------------------------------------------------------------------ 4.37.7: the planner's review, kept
+def test_the_review_rewords_leaves_off_and_is_kept_for_the_report(report, tmp_path):
+    import openpyxl
+    got = tovr.prepare(report)
+    keys = [tovr.row_key(r) for r in got.rows]
+    a10 = next(k for k in keys if k.startswith("1A10XX"))
+    h80 = next(k for k in keys if k.startswith("1H80XX"))
+    res = tovr.run(report, "", str(tmp_path), "reviewed", notes={a10: "Driver request"},
+                   edits={a10: "Victoria platform 12 =now"}, leave=[h80])
+    wb = openpyxl.load_workbook(res.path)
+    row = next(r for r in wb["Sat"].iter_rows(min_row=2, values_only=True) if r[0] == "1A10XX")
+    assert str(row[5]).lstrip("'") == "Victoria platform 12 =now" and row[6] == "Driver request"
+    assert "1H80XX" not in {r[0] for ws in wb.worksheets for r in ws.iter_rows(min_row=2, values_only=True)}
+    assert tovr.load_review(report) == {}
+    assert tovr.save_review(report, {a10: {"note": "Driver request", "alteration": "", "leave": False},
+                                     h80: {"note": "", "alteration": "", "leave": True},
+                                     "empty": {"note": "", "alteration": "", "leave": False}})
+    kept = tovr.load_review(report)
+    assert set(kept) == {a10, h80} and kept[a10]["note"] == "Driver request" and kept[h80]["leave"] is True
+    other = write_report(tmp_path / "Another report.pdf", REPORT[:4])
+    assert tovr.load_review(other) == {}                                  # (kept for its own report only)
+
+
+def test_the_operator_column_is_added_when_ticked(report, tmp_path):
+    import openpyxl
+    xml = _op_xml(tmp_path / "plan.xml")
+    res = tovr.run(report, "", str(tmp_path), "ops", xml=xml, operator_column=True)
+    sat = openpyxl.load_workbook(res.path)["Sat"]
+    head = [c.value for c in sat[1]]
+    assert head[-1] == tovr.OPERATOR_HEADING and head[:-1] == list(tovr.HEADINGS)
+    row = next(r for r in sat.iter_rows(min_row=2, values_only=True) if r[0] == "1A10XX")
+    assert row[-1] == "Southern"
+    plain = openpyxl.load_workbook(tovr.run(report, "", str(tmp_path), "plain", xml=xml).path)["Sat"]
+    assert [c.value for c in plain[1]] == list(tovr.HEADINGS)
+    with pytest.raises(tovr.TovrError):
+        tovr.run(report, "", str(tmp_path), "no xml", operator_column=True)
+
+
+def test_the_command_line_takes_the_previous_plan_and_operator_column(tmp_path, capsys):
+    import TrainPlanningTools as cli
+    make_smoke(str(tmp_path))
+    old = write_vpt(tmp_path / "old.vpt")
+    xml = _op_xml(tmp_path / "plan.xml")
+    cli.main(["changes-sheet", "--report", str(tmp_path / "changes.pdf"), "--vpt", str(tmp_path / "changes.vpt"),
+              "--xml", xml, "--operator-column", "--previous", old, "--out", str(tmp_path), "--name", "pp"])
+    assert (tmp_path / "pp.xlsx").is_file() and "previous plan" in capsys.readouterr().out.lower()
+    for argv, said in ((["--operator-column"], "--operator-column needs --xml"),
+                       (["--previous", old], "--previous needs --vpt or --xml")):
+        with pytest.raises(SystemExit) as caught:
+            cli.main(["changes-sheet", "--report", str(tmp_path / "changes.pdf"), *argv])
+        assert caught.value.code == 2 and said in capsys.readouterr().err
+
+
+def test_the_rules_take_several_previous_plan_files(tmp_path):
+    from rstools.timetable import choices
+    from rstools.timetable.choices import SEP
+    a, b = tmp_path / "a.xml", tmp_path / "b.cif"
+    a.write_text("<x/>", encoding="utf-8")
+    b.write_text("HD", encoding="utf-8")
+    placed = choices.place_tovr([str(a), str(b)], box="previous")
+    assert placed.files == {"previous": SEP.join([str(a), str(b)])}
+    files = {"report": write_report(tmp_path / "r.pdf"), "previous": SEP.join([str(a), str(b)])}
+    assert choices.check_tovr(files) == ""
+    assert "could not be found" in choices.check_tovr({**files, "previous": str(tmp_path / "gone.xml")})
+    assert "needs the plan's Attune XML" in choices.check_tovr(files, operator_column=True)
+    assert choices.from_settings({"tv_opcol": True})["tv_opcol"] is True
+    saved = choices.from_saved({"tv_opcol": True, "tv_previous": str(a)}, choices.defaults())
+    assert saved["tv_opcol"] is True and saved["tv_previous"] == str(a)
+
+
+# ------------------------------------------------------------------ 4.37.7: Side by side
+def test_side_by_side_shows_the_same_rows_with_the_previous_plan_beside_them(report, tmp_path):
+    from rstools.live import adapters
+    now, old = write_vpt(tmp_path / "now.vpt"), write_vpt(tmp_path / "old.vpt")
+    res = adapters.compute("changes", {"a": [report], "xb": [now], "tb": [old]}, {})
+    rows = tovr.prepare(report, now, previous=[old]).rows
+    assert [i.label for i in res.items] == [f"{r.tid} {r.days} {tovr.hhmm(r.time)}" for r in rows]
+    assert res.columns == ["Detail", "Previous plan", "Now"]
+    h80 = next(i for i in res.items if i.label.startswith("1H80XX"))
+    assert h80.status.startswith("Back as NR have it") and h80.group == "Amended"
+    assert any(r.group == "details" and r.cells[1] == r.cells[2] for r in h80.rows)
+    groups = {i.group for i in res.items}
+    assert {"Day splits", "Cancelled", "Additional", "Amended"} <= groups
