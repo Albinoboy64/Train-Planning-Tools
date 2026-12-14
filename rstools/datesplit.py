@@ -39,6 +39,8 @@ class Span:
     core: Optional["Span"] = field(default=None, compare=False)
     # the days its timetable runs, the parts nearly the same as it included (settle); 0: its own length
     days: int = field(default=0, compare=False)
+    # a part a run leaves out (settle): 'crossover' or 'short' (a short week), 'stagger' or 'small' (taken in)
+    kind: str = field(default="", compare=False)
 
     def dates(self) -> str:
         """'19/05/27 to 15/09/27' (one date when it is one day)."""
@@ -254,7 +256,7 @@ def without_small(found: Sequence[Span], items: Iterable[Dated], show: bool = Fa
             break
         _n, i, j = best
         taken = parts[i]
-        small.append(Span(taken.start, taken.end, taken.name))
+        small.append(Span(taken.start, taken.end, taken.name, kind="small"))
         if 0 < i < len(parts) - 1 and changed(items, parts[i - 1], parts[i + 1]) == 0:
             # a blip between two parts that run the same: one part again, shown as the longer of the two
             a, b = parts[i - 1], parts[i + 1]
@@ -278,13 +280,67 @@ def _weighed(parts: List[Span], items: List[Dated]) -> List[Span]:
             for s in parts]
 
 
+def _slots(items: Sequence[Dated], span: Span) -> Dict[Tuple[Hashable, int], FrozenSet[Hashable]]:
+    """(thing, weekday) -> what runs in `span` on that weekday, for each of its weekdays."""
+    out: Dict[Tuple[Hashable, int], Set[Hashable]] = defaultdict(set)
+    for wd in span.shown().weekdays():
+        for i in items:
+            if wd in i.days and runs_in(Dated(i.start, i.end, frozenset({wd}), i.what), span):
+                out[(_key(i.what), wd)].add(i.what)
+    return {k: frozenset(v) for k, v in out.items()}
+
+
+def without_staggers(found: Sequence[Span], items: Iterable[Dated], show: bool = False
+                     ) -> Tuple[List[Span], List[Span]]:
+    """The parts with each staggered change taken into its period, and those staggers (none when `show`). A
+    stagger is a part of SMALL_DAYS or fewer between two others where every diagram, on every weekday, runs as it
+    does in the part before or in the part after: a change that starts (or ends) on different weekdays, such as a
+    leaf-fall timetable from Monday 4 October for weekdays but Saturday 9 October for Saturdays. It is taken into
+    the part it is most like, which shows its own diagrams over those dates."""
+    parts = list(found)
+    staggers: List[Span] = []
+    if show or len(parts) < 3:
+        return parts, staggers
+    items = list(items)
+    i = 1
+    while i < len(parts) - 1:
+        s, before, after = parts[i], parts[i - 1], parts[i + 1]
+        if (s.end - s.start).days + 1 > SMALL_DAYS or s == main(parts):
+            i += 1
+            continue
+        here, pb, pa = _slots(items, s), _slots(items, before), _slots(items, after)
+        like_b = like_a = 0
+        ok = True
+        for k in set(here) | {k for k in set(pb) | set(pa) if k[1] in s.shown().weekdays()}:
+            v = here.get(k, frozenset())
+            b, a = pb.get(k, frozenset()), pa.get(k, frozenset())
+            if v != b and v != a:
+                ok = False
+                break
+            like_b += v == b and v != a
+            like_a += v == a and v != b
+        if not ok:
+            i += 1
+            continue
+        j = i + 1 if like_a >= like_b else i - 1
+        into = parts[j]
+        staggers.append(Span(s.start, s.end, s.name, kind="stagger"))
+        parts[j] = Span(min(into.start, s.start), max(into.end, s.end), into.name, into.shown())
+        del parts[i]
+    return parts, sorted(staggers, key=lambda s: s.start)
+
+
 def settle(found: Sequence[Span], items: Iterable[Dated], show: bool = False
            ) -> Tuple[List[Span], List[Span], List[Span]]:
-    """The parts a run shows: (shown, short weeks left out, small splits taken in), both left as they are when
-    `show` (Show short weeks and small splits)."""
-    shown, short = without_short_weeks(found, show)
+    """The parts a run shows: (shown, short weeks left out, staggers and small splits taken in), all left as
+    they are when `show` (Show short weeks and small splits). Staggers first (a short week that only staggers a
+    change is part of it, not left out), then short weeks, then small splits."""
+    items = list(items)
+    shown, staggers = without_staggers(found, items, show)
+    shown, short = without_short_weeks(shown, show)
+    short = [replace(s, kind=short_kind(s, found)) for s in short]
     shown, small = without_small(shown, items, show)
-    return shown, short, small
+    return shown, short, sorted(staggers + small, key=lambda s: s.start)
 
 
 def name_all(found: Sequence[Span], names: Dict[str, str]) -> List[Span]:

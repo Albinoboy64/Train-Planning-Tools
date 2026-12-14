@@ -189,21 +189,24 @@ def date_spans(xmls) -> list:
 
 
 def shown_parts(xmls, show: bool = False) -> Tuple[list, list]:
-    """The parts a run shows, and those it leaves out: short weeks (datesplit.short_weeks) are left out, and small
-    splits (datesplit.without_small) taken into the part beside them, which shows its own diagrams over their
-    dates; neither when `show` (Show short weeks and small splits)."""
+    """The parts a run shows, and those it leaves out (datesplit.settle; each with its kind): staggered changes
+    and small splits taken into the part beside them, which shows its own diagrams over their dates, and short
+    weeks left out; none when `show` (Show short weeks and small splits)."""
     from rstools import datesplit as DS
     shown, short, small = DS.settle(date_spans(xmls), _items(xmls), show)
     return shown, sorted(short + small, key=lambda s: s.start)
 
 
 def left_out_rows(hidden) -> List[List[str]]:
-    """A run's About rows for the parts it left out (shown_parts): short weeks, and small splits taken in."""
-    from rstools import datesplit as DS
-    short = [s for s in hidden if (s.end - s.start).days + 1 <= DS.SHORT_DAYS]
-    small = [s for s in hidden if s not in short]
-    return ([["Short weeks left out", ", ".join(s.dates() for s in short)]] if short else []) + (
-        [["Small splits taken in", ", ".join(s.dates() for s in small)]] if small else [])
+    """A run's About rows for the parts it left out (shown_parts): short weeks, and staggered changes and small
+    splits taken in."""
+    rows = []
+    for title, kinds in (("Short weeks left out", ("crossover", "short")), ("Staggered changes taken in", ("stagger",)),
+                         ("Small splits taken in", ("small",))):
+        some = [s for s in hidden if s.kind in kinds]
+        if some:
+            rows.append([title, ", ".join(s.dates() for s in some)])
+    return rows
 
 
 def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", next_day: str = "berths",
@@ -325,6 +328,10 @@ class SplitInfo:
     groups: Tuple[str, ...] = ()
     main: bool = False
     short: str = ""          # 'crossover' or 'short' (datesplit.short_kind): a short week left out unless shown
+    cause: str = ""          # its likely cause (rstools.splitcause.cause), against the main part
+    changes: str = ""        # what changes (splitcause.Change.what)
+    area: str = ""           # the routes and places it touches (splitcause.Change.area)
+    days: str = ""           # the weekdays it changes (Mon–Fri, Sun...)
 
     def text(self, most: int = 0) -> str:
         """'75 diagrams – SNGX – 1F, 2H' (the main part: 'Main part'); `most` service groups named (0: all), the
@@ -332,20 +339,21 @@ class SplitInfo:
         if self.main:
             return "Main part"
         if self.short:
-            plain = SplitInfo(self.diagrams, self.missing, self.operators, self.groups)
+            plain = dataclasses.replace(self, short="")
             return f"{self.short.capitalize()} week – " + plain.text(most)
         if not self.diagrams:
             return "No diagram differs"
         groups = list(self.groups[:most] if most else self.groups)
         if len(groups) < len(self.groups):
             groups.append(f"{len(self.groups) - len(groups)} more")
-        return " – ".join([plural(self.diagrams, "diagram")] + ([", ".join(self.operators)] if self.operators else [])
+        return " – ".join([plural(self.diagrams, "diagram")] + ([self.cause] if self.cause else [])
+                          + ([", ".join(self.operators)] if self.operators else [])
                           + ([", ".join(groups)] if groups else []))
 
     def detail(self) -> str:
         """A sentence for a tooltip: the same, with how many have no version of their own in the part."""
         if self.short:
-            plain = SplitInfo(self.diagrams, self.missing, self.operators, self.groups)
+            plain = dataclasses.replace(self, short="")
             return (("A week or less where the export takes in the change to another timetable" if
                      self.short == "crossover" else "A week or less in the middle of the timetable") +
                     ": left out unless Show short weeks and small splits is ticked. " + plain.detail())
@@ -362,6 +370,17 @@ class SplitInfo:
                     "in these dates, so the chart shows "
                     f"{naming.agree(self.missing, 'it', 'them')} as the nearest dates have "
                     f"{naming.agree(self.missing, 'it', 'them')}.")
+        return out + self.why()
+
+    def why(self) -> str:
+        """' Likely cause: ... What changes (Mon–Fri): ... Area: ...' ('' without them)."""
+        out = ""
+        if self.cause:
+            out += f" Likely cause: {self.cause}."
+        if self.changes:
+            out += f" What changes{f' ({self.days})' if self.days else ''}: {self.changes}."
+        if self.area:
+            out += f" Area: {self.area}."
         return out
 
 
@@ -370,9 +389,11 @@ def split_details(xmls, spans) -> dict:
     from rstools import datesplit as DS
     if len(spans) < 2:
         return {}
+    from rstools import splitcause as SC
     main = DS.main(spans)
     every = versions(main, xmls)
     out = {main.dates(): SplitInfo(main=True)}
+    causes = SC.details(SC.from_xml(xmls), spans, SC.names_for(xmls))
     for span in spans:
         if span == main:
             continue
@@ -381,9 +402,12 @@ def split_details(xmls, spans) -> dict:
         keys = sorted(_changed(base, here))
         ops = {key_operator(k) for k in keys}
         order = ("SNGX", "TLGN")
+        why = causes.get(span.dates())
         out[span.dates()] = SplitInfo(len(keys), sum(1 for k in keys if k not in here),
                                       tuple(sorted(ops, key=lambda o: (order.index(o) if o in order else 9, o))),
-                                      tuple(_groups(keys, here, base)))
+                                      tuple(_groups(keys, here, base)),
+                                      cause=why.cause if why else "", changes=why.what() if why else "",
+                                      area=why.area() if why else "", days=why.days_text() if why else "")
     for span in DS.short_weeks(spans):
         out[span.dates()] = dataclasses.replace(out[span.dates()], short=DS.short_kind(span, spans))
     return out
@@ -453,18 +477,41 @@ def period_overlaps(xmls, spans) -> List[str]:
     """Where two timetable periods overlap (two leaf-fall timetables starting on different dates on different
     sides of the network, say): one change of diagrams, then, while it still runs, another change of other
     diagrams. Looked for between each three parts in a row; a line for each, to flag in the run's notes. A change
-    that mostly goes back to an earlier part's diagrams (the end of a summer timetable) starts no period."""
+    that mostly goes back to an earlier part's diagrams (the end of a summer timetable) starts no period, and only
+    diagrams whose trains change and that run on both sides count (compared on the weekdays both parts have): one
+    that just ends (or starts), or whose notes alone change, is no new period."""
+    from rstools import splitcause as SC
     out: List[str] = []
     if len(spans) < 3:
         return out
     vs = [versions(s, xmls) for s in spans]
+    runs = [dataclasses.replace(v, notes=()) for v in SC.from_xml(xmls)]          # (notes are not running)
+
+    memo: dict = {}
+
+    def slots(s, days) -> dict:
+        key = (s.start, s.end, frozenset(days))
+        if key not in memo:
+            memo[key] = SC.slots(runs, s, days)
+        return memo[key]
+
+    def changed(a, b) -> set:
+        days = a.shown().weekdays() & b.shown().weekdays()
+        sa, sb = slots(a, days), slots(b, days)
+        return {k for (k, _wd) in set(sa) & set(sb) if sa[(k, _wd)] != sb[(k, _wd)]}
+
+    def goes_back(keys, i: int, j: int) -> bool:
+        """Whether most of `keys`, changed into part j, run there as they did in a part before i."""
+        days = spans[i].shown().weekdays() & spans[j].shown().weekdays()
+        sj = slots(spans[j], days)
+        back = {kk for e in range(i) for (kk, wd), w in slots(spans[e], days).items()
+                if kk in keys and sj.get((kk, wd)) == w}
+        return len(back) * 2 > len(keys)
     for i in range(len(spans) - 2):
-        first, then = _changed(vs[i], vs[i + 1]), _changed(vs[i + 1], vs[i + 2])
+        first, then = changed(spans[i], spans[i + 1]), changed(spans[i + 1], spans[i + 2])
         new = then - first
         still = first - then                              # the first change runs on past the second
-        back = sum(1 for k in first if any(not _changed({k: vs[j].get(k, [])}, {k: vs[i + 1].get(k, [])})
-                                           for j in range(i)))
-        if not new or not still or back * 2 > len(first):
+        if not new or not still or goes_back(first, i, i + 1) or goes_back(then, i + 1, i + 2):
             continue
         a, b = spans[i + 1], spans[i + 2]
 
@@ -616,25 +663,34 @@ def timetable_keep(xmls, short_weeks: bool = False) -> Tuple[Optional[list], Lis
 
 
 def short_weeks_note(hidden, shown=()) -> str:
-    """The run's note on the parts left out (shown_parts): crossover weeks at the start or end of the export,
-    short weeks in the middle (`shown`: the other parts, to tell which) and small splits taken in."""
+    """The run's note on the parts left out (shown_parts, each with its kind): crossover weeks at the start or
+    end of the export and short weeks in the middle (left out), staggered changes and small splits (taken in)."""
     from rstools import datesplit as DS
-    small = [s for s in hidden if (s.end - s.start).days + 1 > DS.SHORT_DAYS]
-    hidden = [s for s in hidden if s not in small]
     every = sorted([*shown, *hidden], key=lambda s: s.start)
+    for_kind = [s if s.kind else s.__class__(s.start, s.end, s.name, kind=DS.short_kind(s, every) if
+                                              (s.end - s.start).days + 1 <= DS.SHORT_DAYS else "small")
+                for s in hidden]
+    small = [s for s in for_kind if s.kind == "small"]
+    stagger = [s for s in for_kind if s.kind == "stagger"]
+    hidden = [s for s in for_kind if s.kind in ("crossover", "short")]
     said = []
     for kind, why in (("crossover", "where the export takes in the change to another timetable"),
                       ("short", "in the middle of the timetable, after which the diagrams change again")):
-        some = [s for s in hidden if DS.short_kind(s, every) == kind]
+        some = [s for s in hidden if s.kind == kind]
         if some:
             said.append(f"{plural(len(some), kind + ' week')} ({', '.join(s.dates() for s in some)}) "
                         f"{naming.agree(len(some), 'was', 'were')} left out: a week or less {why}.")
+    if stagger:
+        said.append(f"{plural(len(stagger), 'staggered change')} ({', '.join(s.dates() for s in stagger)}), "
+                    "where a change starts or ends on different weekdays, "
+                    f"{naming.agree(len(stagger), 'was', 'were')} taken into the period "
+                    f"{naming.agree(len(stagger), 'it belongs', 'they belong')} to.")
     if small:
         said.append(f"{plural(len(small), 'small split')} ({', '.join(s.dates() for s in small)}), two weeks or "
                     "less in which 1 diagram in 20 or fewer changes, "
                     f"{naming.agree(len(small), 'was', 'were')} taken into the part beside "
                     f"{naming.agree(len(small), 'it', 'them')}, whose diagrams are shown over those dates.")
-    n = len(hidden) + len(small)
+    n = len(hidden) + len(small) + len(stagger)
     return " ".join(said) + ((" Only the diagrams of the longer parts are shown." if hidden else "")
                              + " Tick Show short weeks and small splits to show "
                              f"{naming.agree(n, 'it', 'them')}, or save each date split as its own file.")

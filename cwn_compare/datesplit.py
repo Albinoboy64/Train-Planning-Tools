@@ -72,6 +72,17 @@ def _dated(d) -> DS.Dated:
     return DS.Dated(DS.parse(d.start), DS.parse(d.end), frozenset(d.days), d.key)
 
 
+def split_causes(xmls, spans) -> str:
+    """The run's note on each part's likely cause and area against the main part (rstools.splitcause)."""
+    from rstools import splitcause as SC
+    found = SC.details(SC.from_xml(xmls), spans, SC.names_for(xmls))
+    said = [f"{s.label()}: {c.cause}" + (f" ({c.area(2)})" if c.area(2) else "")
+            for s in spans for c in [found.get(s.dates())] if c is not None and c.cause]
+    main = DS.main(spans)
+    return (f"The main part is {main.label()}. Likely causes of the other parts (a guess from the diagrams): "
+            + "; ".join(said) + ".") if said else f"The main part is {main.label()}."
+
+
 def plan(model, xmls, short_weeks: bool = False) -> Plan:
     """What each part of the timetable changes on each tab of the CWN `model` (cwn_compare.model.parse_workbook),
     from the Attune XML(s) `xmls` (rstools.berthing.xmlread.read_xml). A short week (datesplit.short_weeks) is
@@ -341,6 +352,7 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
         warnings.append(f"{plural(p.unmatched, 'unit row')} could not be matched to a diagram in the XML (another "
                         f"day's, or a train it does not have), so {agree(p.unmatched, 'it is', 'they are')} the "
                         "same on every tab. Use an XML covering every day of the CWN.")
+    warnings.append(split_causes(xmls, spans))
     if not changed:
         return {"path": "", "summary": f"The XML has date splits ({', '.join(s.dates() for s in spans)}), but no "
                 "tab of the CWN differs between them, so no copy was saved.", "warnings": warnings, "spans": spans}

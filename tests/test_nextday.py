@@ -238,7 +238,8 @@ def test_a_split_only_in_what_the_chart_does_not_show_makes_no_tabs(plan):
     tab for the location, not one for each part."""
     said, tabs = chart_tabs(plan, later_plan())
     assert tabs == {} and "No sheet differs between them" in said
-    assert "16/09/27 to 11/12/27 (2 diagrams – SNGX – 2A)" in said and "16/05/27 to 15/09/27 (Main part)" in said
+    assert "16/09/27 to 11/12/27 (2 diagrams – Trains renumbered – SNGX – 2A)" in said
+    assert "16/05/27 to 15/09/27 (Main part)" in said
 
 
 @pytest.mark.parametrize("change", [{"arrive": "22:45:00"}, {"road": "S9"}])
@@ -758,9 +759,14 @@ def test_the_date_splits_check_lists_each_part_and_what_to_check(plan):
     (plan / "x.xml").write_text(later_plan(arrive="23:30:00"))
     r = splitcheck.check([str(plan / "x.xml")], str(plan), names={"16/09/27 to 11/12/27": "Autumn"})
     wb = openpyxl.load_workbook(r.chart)
-    assert wb.sheetnames == ["Summary", "Parts", "Diagrams"]
+    assert wb.sheetnames == ["Summary", "Parts", "Changes", "Patterns", "Diagrams"]
     parts = [row for row in wb["Parts"].iter_rows(min_row=4, values_only=True) if row[0]]
     assert [(p[0], p[4]) for p in parts] == [("16/05/27 to 15/09/27", "Main part"), ("Autumn", "Part")]
+    assert parts[1][7] and "train" in parts[1][8] and "Hove" in parts[1][10]         # cause, what, area
+    changes = [row for row in wb["Changes"].iter_rows(min_row=4, values_only=True) if row[0]]
+    assert len(changes) == 1 and changes[0][9] == "Shows it"
+    pats = [row for row in wb["Patterns"].iter_rows(min_row=4, values_only=True) if row[0]]
+    assert {(row[3], row[4]) for row in pats} >= {("A", "A"), ("A", "B")}
     diagrams = {row[0]: row[3:] for row in wb["Diagrams"].iter_rows(min_row=4, values_only=True) if row[0]}
     assert diagrams["BI1"] == ("Main part", "Changed") and diagrams["BI7"] == ("Main part", "Not running")
     wb.close()

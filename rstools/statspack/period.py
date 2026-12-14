@@ -269,7 +269,7 @@ def by_rail_period(by_date: Table) -> Table:
 
 SPLIT_HEADERS = ["Date split", "From", "To", "Days", "Total (unit miles)", "Total (vehicle miles)",
                  "Unit miles a week", "Vehicle miles a week", "Unit miles a week against the main part",
-                 "Change (%)"]
+                 "Change (%)", "Likely cause"]
 
 
 def date_splits(trent: TrentData) -> list:
@@ -285,10 +285,20 @@ def date_splits(trent: TrentData) -> list:
     return DS.settle(DS.spans(items, a, b), items)[0]
 
 
-def by_date_split(by_date: Table, parts: Sequence, names: Optional[Dict[str, str]] = None) -> Optional[Table]:
+def split_causes(trent: TrentData, parts: Sequence) -> Dict[str, str]:
+    """Each part's likely cause against the main part (rstools.splitcause), by its dates."""
+    from rstools import splitcause as SC
+    if len(parts) < 2:
+        return {}
+    return {d: c.cause for d, c in SC.details(SC.from_trent(trent), parts, SC.names_for()).items()}
+
+
+def by_date_split(by_date: Table, parts: Sequence, names: Optional[Dict[str, str]] = None,
+                  causes: Optional[Dict[str, str]] = None) -> Optional[Table]:
     """Mileage by Date added up for each part of the date splits the period takes in, with its miles a week
     (to compare parts of different lengths) and how they differ from the main part's (the longest): to see
-    whether a scheme (a leaf-fall timetable, say) saves miles. None without two parts in the period."""
+    whether a scheme (a leaf-fall timetable, say) saves miles, and each part's likely cause (`causes`, by its
+    dates: split_causes). None without two parts in the period."""
     from rstools import datesplit as DS
     if len(parts) < 2:
         return None
@@ -319,13 +329,16 @@ def by_date_split(by_date: Table, parts: Sequence, names: Optional[Dict[str, str
         change = None if diff is None or not base else round(diff / base * 100, 1)
         rows.append(Row([label, group[0].cells[0], group[-1].cells[0], len(group), u, v,
                          None if week is None else round(week, 2),
-                         None if v is None else round(v * 7 / len(group), 2), diff, change]))
+                         None if v is None else round(v * 7 / len(group), 2), diff, change,
+                         (causes or {}).get(part.dates(), "")]))
     return Table("Mileage by Date Split", rows)
 
 
 def split_summary(split: Table) -> str:
     """The run's note on Mileage by Date Split: each part's unit miles a week against the main part's."""
-    said = [f"{r.cells[0]}: {r.cells[8]:+,.0f} unit miles a week ({r.cells[9]:+.1f}%)" for r in split.rows
+    said = [f"{r.cells[0]}: {r.cells[8]:+,.0f} unit miles a week ({r.cells[9]:+.1f}%"
+            + (f"; likely {str(r.cells[10])[0].lower() + str(r.cells[10])[1:]}" if len(r.cells) > 10 and r.cells[10]
+               else "") + ")" for r in split.rows
             if isinstance(r.cells[8], float) and isinstance(r.cells[9], float) and "(main part)" not in r.cells[0]]
     return ("The timetable has date splits; see Mileage by Date Split" + (" against the main part: "
                                                                          + "; ".join(said) if said else "") + ".")
@@ -336,7 +349,8 @@ DATE_HEADERS = ["Date", "Day", "Diagrams", "STP / draft diagrams", "Empty (unit 
 
 
 def write(totals: Sequence[Table], by_date: Table, period: Period, fmt: str, path_for, stem: str,
-          info: dict, splits: Sequence = (), names: Optional[Dict[str, str]] = None) -> str:
+          info: dict, splits: Sequence = (), names: Optional[Dict[str, str]] = None,
+          causes: Optional[Dict[str, str]] = None) -> str:
     """Save the period's tabs: Glossary, Mileage by Date, then each mileage tab added up over the period."""
     from .output import sink_for
     from .stats import glossary
@@ -348,14 +362,15 @@ def write(totals: Sequence[Table], by_date: Table, period: Period, fmt: str, pat
             "diagrams only on the dates they are valid for.")
     sink.report(Report("Mileage by Date", f"Mileage by Date{DASH}{period.label}", DATE_HEADERS,
                        [r.cells for r in by_date.rows], [r.kind for r in by_date.rows], note))
-    split = by_date_split(by_date, splits or [], names)
+    split = by_date_split(by_date, splits or [], names, causes)
     if split is not None:
         sink.report(Report("Mileage by Date Split", f"Mileage by Date Split{DASH}{period.label}", SPLIT_HEADERS,
                            [r.cells for r in split.rows], [r.kind for r in split.rows],
                            "The timetable's LTP diagrams change part way through (date splits). Each part's miles "
                            "are added up from Mileage by Date; a week's miles compare parts of different lengths, "
-                           "and the last two columns show how each differs from the main part (the longest), as a "
-                           "scheme such as a leaf-fall timetable would."))
+                           "and the next two columns show how each differs from the main part (the longest), as a "
+                           "scheme such as a leaf-fall timetable would. The likely cause is a guess from the "
+                           "diagrams alone."))
     if period.kind == "timetable":
         rail = by_rail_period(by_date)
         sink.report(Report("Mileage by Rail Period", f"Mileage by Rail Period{DASH}{period.label}", RAIL_HEADERS,
