@@ -16,9 +16,9 @@ from tpt_qt import APP_TITLE
 from tpt_qt.widgets import ColourPicker, dialog_buttons, dialog_layout, fit_table
 
 ROAD_ENDS_INTRO = ("Units leave a road in the order they stand, so working out next-day workings from the berths "
-                   "needs to know which end of each platform or road is closed. Each is guessed from Network Rail's "
-                   "track model (buffer stops) or from the trains using it. Change any that are wrong: your choice "
-                   "is kept for every run.")
+                   "needs to know which end of each platform or road is closed. Each is guessed from the berthing "
+                   "chart's LE and CE notes, Network Rail's track model (buffer stops) or the trains using it. "
+                   "Change any that are wrong: your choice is kept for every run.")
 AS_GUESSED = "As guessed"
 DATE_SPLITS_INTRO = ("The timetable's diagrams change on these dates. Each part's tabs are named with its dates "
                      "unless you give it a name here (for example Autumn A). Names are kept for next time.")

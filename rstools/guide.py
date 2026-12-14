@@ -399,8 +399,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " Attune's notes give another diagram than the berths, the Notes list both. An earlier round's"
              ' highlight goes over the orange.'),
             ('• Road ends...: which end of each platform or siding road is closed, for working out next-day'
-             " workings. Each road units berth on in the XML is listed with its guess: from Network Rail's track"
-             ' model (a buffer stop at one end), else from the trains using it (every train comes in and leaves'
+             " workings. Each road units berth on in the XML is listed with its guess: from the berthing chart's"
+             " notes (LE: closed at the London end, CE: closed at the Country end), else Network Rail's track"
+             ' model (a buffer stop at one end), else the trains using it (every train comes in and leaves'
              ' at the same end), else not known. Choose another under Use to correct it; As guessed takes your'
              ' choice away again. Your choices are kept in berth_ends.json in the settings folder and used for'
              ' every chart and list.'),

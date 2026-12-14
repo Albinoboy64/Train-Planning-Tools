@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.37.1** - En dashes in output file names and the TOVR sheet
+* **Output file names** now use an en dash like the text inside them: *Section 4 check – ...*, *... – TOVR*, *... – updated*, *... – Change Report*, *[operator] [timetable] Station Working Book – [station]*, *Timetable summary – ...*, *... – highlighted* and the rest. The TOVR sheet says *Cancelled – replaced by ...*.
+* **The last hyphens used as dashes** in messages, Side by side's groups and the user guide are en dashes too (*Cannot open ... – it may be open in Excel*). Window title bars keep Windows' own hyphen.
+* **Older files still work**: a TOVR tracker, berthing chart or batch folder written by an earlier version is read as before, so a row already on the tracker is not added twice and old change reports are still left out of a batch.
+
 **4.37.0** - The owner's choices after the overhaul: Side by side, one output folder, shared other operators' files and tidier menus
 * **Live View is now *Side by side***, which says what it does: two sets of files compared item by item. Tool pages' buttons say *Browse side by side*, its run buttons use each tool's own words (*Check timetable*, *Compare plans*), and the *Train route* tick shows only where the items are trains. Two new tasks: *Check running against the plan* (each train's booked and actual times, minutes late and delay reasons, from HSP) and *Create next-day diagram numbers from an Attune XML*. *Live trains* on the track map keeps its name.
 * **One output folder**: Settings > General has *Save outputs to* (Downloads when blank). Each tool's *Save to folder* is now an override, and when left blank its hint shows the default folder's name. The track map's reports and exports, Side by side's export and the error log save there too. A folder chosen on Stock Tools before moves across as the default.

@@ -19,6 +19,7 @@ from test_berthing import diagram, train, xml  # noqa: E402
 # Brighton stands for a place nearer London, Hove Yard for a siding further out: the trains come in from London
 PLACES = nextday.Places({"BRGHTN": (530000.0, 170000.0), "HOVEY36": (530000.0, 150000.0)})
 NO_MODEL = SimpleNamespace(tracks={}, chains=[])
+CHART_ENDS = nextday.chart_ends          # (the plan fixture puts one that gives none in its place)
 
 
 def dated(text, start, end):
@@ -47,6 +48,7 @@ def plan(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     monkeypatch.setattr(nextday, "Places", lambda at=None: PLACES)        # (the app's own places: as in the town)
     monkeypatch.setattr(nextday, "model_ends", lambda locs, places, model=None: {})
+    monkeypatch.setattr(nextday, "chart_ends", lambda layout=None: {})     # (not the built-in chart's notes)
     trains, diagrams = dead_end()
     (tmp_path / "plan.xml").write_text(xml(trains, diagrams))
     return tmp_path
@@ -526,3 +528,25 @@ def test_a_branch_that_curves_back_takes_its_ends_from_the_mileage():
     meet = nextday.Places(at, [("AAA", [(497000.0, 150000.0, 1.0), (501000.0, 150000.0, 3.5)]),
                                ("BBB", [(500000.0, 149000.0, 9.0), (500000.0, 151000.0, 10.0)])])
     assert meet.side("JN", "W") == nextday.Places(at).side("JN", "W")
+
+
+
+def test_the_charts_le_and_ce_notes_give_a_roads_closed_end(plan, monkeypatch):
+    """A berth's LE / CE note says which end is closed; it comes after the planner's setting and before the track
+    model and the trains (which here say closed at the Country end). A berth whose notes say both is left out."""
+    from rstools.berthing import rules
+    from rstools.berthing.xmlread import platform
+    lay = SimpleNamespace(sheets=[SimpleNamespace(name="Hove Yard", blocks=[
+        SimpleNamespace(label="No 3", notes={1: ("LE", "")}),
+        SimpleNamespace(label="No 4", notes={1: ("LE CET", "CE")}),
+        SimpleNamespace(label="No 5", notes={1: ("CELL", "")})])])
+    monkeypatch.setattr(rules, "berth_ids", lambda layout: {
+        ("Hove Yard", "No 3"): ("HOVEY36", ("S3",)), ("Hove Yard", "No 4"): ("HOVEY36", ("S4",)),
+        ("Hove Yard", "No 5"): ("HOVEY36", ("S5",))})
+    assert CHART_ENDS(lay) == {("HOVEY36", "S3"): "L"}
+    evs = nextday.events(*nextday.chosen([read_xml(str(plan / "plan.xml"))]), PLACES, platform)
+    road = ("HOVEY36", "S3")
+    assert nextday.guess_ends(evs, {}, PLACES, NO_MODEL, {})[road] == ("C", "trains")
+    assert nextday.guess_ends(evs, {}, PLACES, NO_MODEL, {road: "L"})[road] == ("L", "chart")
+    assert nextday.guess_ends(evs, {}, PLACES, NO_MODEL, {("HOVEY36", "*"): "L"})[road] == ("L", "chart")
+    assert nextday.guess_ends(evs, {road: "C"}, PLACES, NO_MODEL, {road: "L"})[road] == ("C", "set")

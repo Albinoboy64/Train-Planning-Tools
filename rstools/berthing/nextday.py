@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
@@ -40,7 +41,8 @@ METRES_A_MILE = 1609.344
 WEEK = 7 * 86400
 SIDES = {"L": "London end", "C": "Country end"}
 CLOSED = {"": "Open at both ends", "L": "Closed at the London end", "C": "Closed at the Country end"}
-SOURCES = {"set": "set by you", "model": "Network Rail's track model", "trains": "the trains using it",
+SOURCES = {"set": "set by you", "chart": "the berthing chart's notes", "model": "Network Rail's track model",
+           "trains": "the trains using it",
            "": "not known"}
 LEFT_OUT = {"MAINT"}                # fleets that are not units (fleet moves, ghost trains)
 
@@ -363,12 +365,35 @@ def events(best: Dict[Key, UnitDiagram], trains: Dict[Tuple[int, str], TrainVers
     return out
 
 
+def chart_ends(layout=None) -> Dict[Tuple[str, str], str]:
+    """The closed end the berthing chart's notes give a berth ('LE': closed at the London end, 'CE': at the Country
+    end), by (TIPLOC, road); road '*' for a berth whose roads the chart does not name (all of that TIPLOC's).
+    A berth whose notes give both is left out. `layout`: the built-in SNGX layout (with any saved set) when None."""
+    from . import rules, sets
+    layout = sets.base_layout("SNGX") if layout is None else layout
+    ids = rules.berth_ids(layout)
+    out: Dict[Tuple[str, str], str] = {}
+    for sh in layout.sheets:
+        for b in sh.blocks:
+            said = {m.upper() for n in b.notes.values() for x in n if x
+                    for m in re.findall(r"\b(LE|CE)\b", str(x))}
+            if len(said) != 1 or (sh.name, b.label) not in ids:
+                continue
+            tip, codes = ids[(sh.name, b.label)]
+            for code in codes:
+                out[(tip, code)] = "L" if said == {"LE"} else "C"
+    return out
+
+
 def guess_ends(evs: Sequence[Event], set_ends: Dict[Tuple[str, str], str], places: Places,
-               model=None) -> Dict[Tuple[str, str], Tuple[str, str]]:
-    """Each road's closed end and where that came from: the planner's setting, Network Rail's track model, or the
-    trains (every train comes in at and leaves by the same end: closed at the other), else open at both ends."""
+               model=None, chart: Optional[Dict[Tuple[str, str], str]] = None
+               ) -> Dict[Tuple[str, str], Tuple[str, str]]:
+    """Each road's closed end and where that came from: the planner's setting, the berthing chart's LE / CE notes
+    (`chart`: chart_ends(), read when None), Network Rail's track model, or the trains (every train comes in at and
+    leaves by the same end: closed at the other), else open at both ends."""
     roads = {(e.loc, e.road) for e in evs}
     from_model = model_ends(roads, places, model) if roads else {}
+    chart = chart_ends() if chart is None and roads else chart or {}
     sides: Dict[Tuple[str, str], Set[str]] = defaultdict(set)
     count: Dict[Tuple[str, str], int] = defaultdict(int)
     for e in evs:
@@ -379,6 +404,8 @@ def guess_ends(evs: Sequence[Event], set_ends: Dict[Tuple[str, str], str], place
     for road in roads:
         if road in set_ends:
             out[road] = (set_ends[road], "set")
+        elif road[1] and (road in chart or (road[0], "*") in chart):
+            out[road] = (chart.get(road) or chart[(road[0], "*")], "chart")
         elif road in from_model:
             out[road] = (from_model[road], "model")
         elif road[1] and len(sides[road]) == 1 and count[road] >= 2:
@@ -697,7 +724,7 @@ class RoadEnd:
     name: str
     road: str
     guess: str                       # '' (open at both ends), 'L' or 'C': the closed end
-    source: str                      # 'model', 'trains' or '' (not known)
+    source: str                      # 'chart', 'model', 'trains' or '' (not known)
     set_to: Optional[str] = None     # the planner's setting, None when there is none
 
     def guess_words(self) -> str:
