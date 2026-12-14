@@ -107,7 +107,9 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                   show_notes=o.berth_notes, summary=o.berth_summary, next_day=o.berth_next,
                                   split_dates=o.berth_split, split_names=_split_names(o),
                                   activity_colours=_activity_colours(o) if o.berth_mark_acts else None,
-                                  split_colours=_split_colours(o), split_all=o.berth_split_all)
+                                  split_colours=_split_colours(o), split_all=o.berth_split_all,
+                                  rule_files=o.berth_rule_files,
+                                  rule_colours=_rule_colours(o) if o.berth_mark_rules else None)
         elif mode == "cwn_split":
             from rstools.datesplit import load_names
             from .datesplit import split_cwn
@@ -116,7 +118,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             res = engine.Result(done["path"], "", done["summary"], done["warnings"])
         elif mode == "berth_next":
             res = engine.next_day_list([p for p in files[:2] if p], o.output_dir, o.output_name, o.berth_next,
-                                       o.berth_split, _split_names(o), log, prog)
+                                       o.berth_split, _split_names(o), log, prog, o.berth_rule_files)
         elif mode == "berth_blank":
             op = o.berth_operator
             res = engine.blank(op, files[1] if op == "SNGX" else "", [p for p in files[:1] if p],
@@ -142,6 +144,12 @@ def _activity_colours(o: Options) -> dict:
     """Each kind of missing activity's colour on the chart: the planner's, else the built-in."""
     from rstools.berthing.activities import COLOURS
     return {k: o.berth_act_colours.get(k) or c for k, c in COLOURS.items()}
+
+
+def _rule_colours(o: Options) -> dict:
+    """Each kind of broken berthing rule's colour on the chart: the planner's, else the built-in."""
+    from rstools.berthing.rules import RULE_COLOURS
+    return {k: o.berth_act_colours.get(k) or c for k, c in RULE_COLOURS.items()}
 
 
 def _split_colours(o: Options) -> Optional[dict]:

@@ -436,6 +436,16 @@ class StockTab(QWidget):
         self.act_colours.setToolTip("Choose the colour for each kind of missing activity.")
         self.act_colours.clicked.connect(self._choose_activity_colours)
         self.acts_row = form.add_full(_row(self.mark_acts, self.act_colours))
+        self.mark_rules = QCheckBox("Highlight units that break a berthing rule")
+        self.mark_rules.setToolTip("Fill each unit that attaches or detaches where it is not allowed, overfills or "
+                                   "blocks a road, or is a 12-car Class 700 where one must not be planned, and list "
+                                   "them in the chart's Notes.")
+        self.rules_btn = QPushButton("Berthing rules...")
+        self.rules_btn.setToolTip("Add TPRs and rule books to check against, and choose the colour for each kind of "
+                                  "broken rule.")
+        self.rules_btn.clicked.connect(self._choose_berthing_rules)
+        self.rules_row = form.add_full(_row(self.mark_rules, self.rules_btn))
+        self.berth_rule_files: List[str] = []
         self.mark_splits = QCheckBox("Highlight what each date split changes")
         self.mark_splits.setToolTip("On each part's tabs, fill what differs from the main part in the part's colour "
                                     "(chosen under Name the date splits...).")
@@ -612,6 +622,8 @@ class StockTab(QWidget):
         self.split.setChecked(f.berth_split)
         self.mark_acts.setChecked(f.berth_mark_acts)
         self.berth_act_colours = dict(f.berth_act_colours)
+        self.mark_rules.setChecked(f.berth_mark_rules)
+        self.berth_rule_files = list(f.berth_rule_files)
         self.mark_splits.setChecked(f.berth_mark_splits)
         self.split_all.setChecked(f.berth_split_all)
         self._marks_changed()
@@ -662,6 +674,7 @@ class StockTab(QWidget):
             berth_leave_out=self.berth_leave_out, berth_add=self.berth_add, berth_notes=self.notes.isChecked(),
             berth_next=self.next_from.currentData() or "attune", berth_split=self.split.isChecked(),
             berth_mark_acts=self.mark_acts.isChecked(), berth_act_colours=dict(self.berth_act_colours),
+            berth_mark_rules=self.mark_rules.isChecked(), berth_rule_files=list(self.berth_rule_files),
             berth_mark_splits=self.mark_splits.isChecked(), berth_split_all=self.split_all.isChecked(),
             output_type=next((k for k, b in self.out_types.items() if b.isChecked()), "full"),
             colour=self.colour.value, highlight_tabs=self.tabs.isChecked(), make_report=self.report.isChecked(),
@@ -849,6 +862,8 @@ class StockTab(QWidget):
         self.links_row.setVisible(mode in BERTH_MODES and bool(card.edit_sets or card.notes))
         self.split_row.setVisible(mode in BERTH_MODES and bool(card.split or card.name_splits))
         self.acts_row.setVisible(mode in BERTH_MODES and card.marks)
+        self.rules_row.setVisible(mode in BERTH_MODES and card.rules)
+        self.mark_rules.setVisible(mode in BERTH_MODES and card.marks)
         self.marks_row.setVisible(mode in BERTH_MODES and card.marks)
         self.places_lbl.setText(stock_state.places_text(self.berth_leave_out.get(op, []),
                                                         self.berth_add.get(op, [])))
@@ -1215,6 +1230,14 @@ class StockTab(QWidget):
         set_enabled(self.mark_splits, self.split.isChecked(), "Tick Split tabs by date first.")
         set_enabled(self.split_all, self.split.isChecked() and self.mark_splits.isChecked(),
                     "Tick Highlight what each date split changes first.")
+
+    def _choose_berthing_rules(self) -> None:
+        from tpt_qt.stock.nextday_dialogs import BerthingRulesDialog
+        dlg = BerthingRulesDialog(self, self.berth_rule_files, self.berth_act_colours)
+        if dlg.exec() and dlg.result_ is not None:
+            self.berth_rule_files, colours = dlg.result_
+            self.berth_act_colours = {**self.berth_act_colours, **colours}
+        dlg.deleteLater()
 
     def _choose_activity_colours(self) -> None:
         from tpt_qt.stock.nextday_dialogs import ActivityColoursDialog

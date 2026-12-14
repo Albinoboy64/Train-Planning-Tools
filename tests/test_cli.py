@@ -325,3 +325,27 @@ def test_the_berthing_highlight_flags(monkeypatch, tmp_path):
                        (["--next-list", "--mark-activities"], "cannot be used with --next-list")):
         code, _out, err = _run(["berthing", "--xml", "a.xml", "--out", str(tmp_path)] + argv)
         assert code == 2 and said in err, err
+
+
+def test_the_berthing_rule_flags(monkeypatch, tmp_path):
+    """--mark-rules reaches the chart with the rule colours and --rules its files; --rules reaches the next-day list;
+    --rules needs one of them and takes only TPRs and rule books."""
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    seen = {}
+
+    class Res:
+        summary, warnings, chart, report = "", [], "c.xlsx", ""
+    monkeypatch.setattr("rstools.berthing.engine.generate", lambda *a, **k: seen.update(k) or Res())
+    monkeypatch.setattr("rstools.berthing.engine.next_day_list", lambda *a, **k: seen.update(k) or Res())
+    assert _run(["berthing", "--xml", "a.xml", "--mark-rules", "--rules", "t.pdf", "b.docx", "--out",
+                 str(tmp_path)])[0] is None
+    assert seen["rule_colours"]["over"] and seen["rule_files"] == ["t.pdf", "b.docx"]
+    seen.clear()
+    assert _run(["berthing", "--xml", "a.xml", "--next-list", "--rules", "t.pdf", "--out", str(tmp_path)])[0] is None
+    assert seen["rule_files"] == ["t.pdf"]
+    for argv, said in ((["--rules", "t.pdf"], "--rules needs --mark-rules or --next-list"),
+                       (["--mark-rules", "--rules", "t.txt"], "not t.txt"),
+                       (["--next-list", "--mark-rules"], "cannot be used with --next-list")):
+        code, _out, err = _run(["berthing", "--xml", "a.xml", "--out", str(tmp_path)] + argv)
+        assert code == 2 and said in err, err

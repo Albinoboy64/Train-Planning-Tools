@@ -435,6 +435,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' same stand (the same diagram on other days or dates, or the same train in another diagram) has'
              ' it, and this one stands at the same place and road at least as long. Command line:'
              ' --mark-activities, --mark-splits and --mark-all-splits.'),
+            ('• Highlight units that break a berthing rule (option): each unit that attaches or detaches where'
+             ' that is not allowed (an ATTACH or DETACH planned there, or a formation that changes overnight at'
+             ' the berth), is on a road holding more cars that night than it takes (or any, where stabling is not'
+             ' allowed), is on a road another road\'s cars block that night, or is a 12-car Class 700 where one'
+             ' must not be planned, is filled in that kind\'s colour and listed in the Notes. The rules are the'
+             ' berthing chart\'s own capacities and notes (NO ATTACH, blocking notes), and those of each TPR (PDF)'
+             ' or station-by-station rule book (Word) added under Berthing rules..., which also chooses the'
+             ' colours. The files are read when the chart is made and never kept in the app; a place or road the'
+             ' XML does not use is left out. Where two sources give a road different capacities, the smaller is'
+             ' used. Command line: --mark-rules and --rules.'),
             ('• Create next-day diagram numbers from an Attune XML: a workbook listing every unit that ends a'
              ' diagram, one row each, by location, night, platform or road and place in the formation: the'
              " diagram it arrives on, the next-day diagram, the train it leaves on, Attune's own number and"
@@ -444,8 +454,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' of a date split has a sheet of its own. A Road ends sheet shows the ends used for each road. An'
              ' export without every day of the week cannot work out next-day workings into or across the missing'
              ' days, and the run says so. An Activities sheet lists every missing STABLD, CET, wash, attach and'
-             ' detach, by the rules above, each row in its kind\'s colour. Side by side has the same task, unit'
-             ' by unit.'),
+             ' detach, by the rules above, each row in its kind\'s colour. A Berthing rules sheet lists every unit'
+             ' that breaks a berthing rule, as above (with the TPRs and rule books added under Berthing rules...),'
+             ' and a Rules read sheet every rule found, where it came from and the platform or road it was matched'
+             ' to, or why not. Side by side has the same task, unit by unit.'),
             ('• Add a round of changes to a berthing chart: the chart, the original XML it was made from and the'
              ' updated XML (for an STP chart, the LTP and STP XMLs separated by ;). The chart is remade from the'
              ' updated XML, every cell that differs is filled in the chosen colour, earlier highlights are kept,'

@@ -66,6 +66,8 @@ class Options:
     berth_mark_acts: bool = False    # berthing chart: units missing an activity (berthing.activities) filled
     berth_act_colours: Dict[str, str] = field(default_factory=dict)    # their colour by kind (none: the built-in)
     berth_mark_splits: bool = False  # berthing chart: what each part of a date split changes filled in its colour
+    berth_mark_rules: bool = False   # berthing chart: units that break a berthing rule (berthing.rules) filled
+    berth_rule_files: List[str] = field(default_factory=list)  # TPRs (.pdf) and rule books (.docx) for those rules
     berth_split_all: bool = False    # ... and its diagrams that changed though the chart shows them the same
     berth_timetable: str = ""        # blank berthing chart with no XML: the timetable on the cover, e.g. 'May 2027'
     use_others: bool = True          # include the other operators' files given (berthing charts, workings)
@@ -182,6 +184,8 @@ class Options:
         for name in ("berth_leave_out", "berth_add"):
             setattr(self, name, {k: [p for p in v if isinstance(p, str)] for k, v in getattr(self, name).items()
                                  if isinstance(k, str) and isinstance(v, list)})
+        self.berth_rule_files = [p for p in self.berth_rule_files if isinstance(p, str) and p.strip()] if isinstance(
+            self.berth_rule_files, list) else []
         self.berth_act_colours = {k: v.upper()[-6:] for k, v in (self.berth_act_colours.items() if isinstance(
             self.berth_act_colours, dict) else ()) if isinstance(k, str) and isinstance(v, str)
             and re.fullmatch(r"#?[0-9A-Fa-f]{6}", v)}

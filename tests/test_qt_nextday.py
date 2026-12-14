@@ -27,6 +27,8 @@ def test_the_controls_show_for_the_tasks_that_use_them(tab):  # noqa: F811
         assert tab.split.isVisibleTo(tab) == card.split == (mode in ("berth_make", "berth_next")), mode
         assert tab.name_splits.isVisibleTo(tab) == (mode in ("berth_make", "berth_next", "cwn_split")), mode
         assert tab.mark_acts.isVisibleTo(tab) == tab.mark_splits.isVisibleTo(tab) == (mode == "berth_make"), mode
+        assert tab.mark_rules.isVisibleTo(tab) == (mode == "berth_make"), mode
+        assert tab.rules_btn.isVisibleTo(tab) == (mode in ("berth_make", "berth_next")), mode
 
 
 def test_the_choices_go_into_the_settings(tab):  # noqa: F811
@@ -131,3 +133,33 @@ def test_merging_shows_the_timings_side_then_the_diagramming_side(tab):  # noqa:
                                                         "first) and 1 variant on the diagramming side. The run log "
                                                         "lists each one.")
     assert stock_jobs.apart_text([], []) == ""
+
+
+def test_the_berthing_rule_choices_go_into_the_settings(tab):  # noqa: F811
+    tab.set_mode("berth_make")
+    tab.mark_rules.setChecked(True)
+    tab.berth_rule_files = ["C:/rules/TPR.pdf", "C:/rules/Book.docx"]
+    o = stock_state.collect(tab._fields(), tab.window_.opts)
+    assert o.berth_mark_rules and o.berth_rule_files == ["C:/rules/TPR.pdf", "C:/rules/Book.docx"]
+    from cwn_compare.stock_jobs import _rule_colours
+    assert _rule_colours(o)["over"] == "CCC0DA"
+    tab.mark_rules.setChecked(False)
+    tab.berth_rule_files = []
+    tab.load(stock_state.collect(stock_state.fields_from(o), o))
+    assert tab.mark_rules.isChecked() and tab.berth_rule_files == ["C:/rules/TPR.pdf", "C:/rules/Book.docx"]
+
+
+def test_the_berthing_rules_window(qtbot):
+    from tpt_qt.stock.nextday_dialogs import BerthingRulesDialog
+    dlg = BerthingRulesDialog(None, ["C:/rules/TPR.pdf"], {"over": "FF0000"})
+    qtbot.addWidget(dlg)
+    dlg.add_paths(["C:/rules/Book.docx", "C:/rules/TPR.pdf", "C:/rules/notes.txt"])
+    assert dlg.paths() == ["C:/rules/TPR.pdf", "C:/rules/Book.docx"]          # no copies, only TPRs and books
+    dlg.files.setCurrentRow(0)
+    dlg._remove()
+    assert dlg.paths() == ["C:/rules/Book.docx"]
+    assert dlg.pickers["over"].value == "FF0000"
+    dlg._built_in()
+    dlg.accept()
+    assert dlg.result_ is not None and dlg.result_[0] == ["C:/rules/Book.docx"]
+    assert dlg.result_[1]["over"] == "CCC0DA"

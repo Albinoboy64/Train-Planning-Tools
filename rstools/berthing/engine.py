@@ -91,18 +91,25 @@ def _stays(paths: Sequence[str], log: Log, next_day: str = "", keep=None, xmls=N
     return xmls, berthing
 
 
-def _mark_activities(xmls, keep, berthing, colours: dict) -> List[str]:
-    """Each stay whose arrival or departure diagram is missing an activity (rstools.berthing.activities) gets that
-    cell filled in the kind's colour from `colours` (a kind left out is not marked). Returns the Notes lines for
-    those on the chart's stays."""
+def _mark_activities(xmls, keep, berthing, colours: dict, checker=None) -> List[str]:
+    """Each stay whose arrival or departure diagram is missing an activity (rstools.berthing.activities), or that
+    breaks a berthing rule (`checker`: rstools.berthing.rules.Checker), gets that cell filled in the kind's colour
+    from `colours` (a kind left out is not marked; a broken rule before a missing activity). Returns the Notes
+    lines for those on the chart's stays."""
     from . import activities as A
+    from . import rules as R
     from .nextday import chosen
     best, trains = chosen(xmls, keep)
     road = A.road_finder(trains)
-    found = A.check(best, berthing.links, road) + A.across_versions(
-        [d for x in xmls for d in x.diagrams], road)
+    found = []
+    if any(colours.get(k) for k in A.KINDS):
+        found += A.check(best, berthing.links, road) + A.across_versions([d for x in xmls for d in x.diagrams], road)
+    if checker is not None:
+        found += checker.check(best, berthing.links or [], road)
+    order = list(R.RULE_KINDS) + list(A.KINDS)
+    kind_names = {**A.KIND_NAMES, **R.RULE_NAMES}
     first: dict = {}
-    for m in sorted(found, key=lambda m: A.KINDS.index(m.kind)):
+    for m in sorted(found, key=lambda m: order.index(m.kind)):
         if colours.get(m.kind):
             for at in m.at:
                 first.setdefault((at, m.ends), m)
@@ -114,7 +121,7 @@ def _mark_activities(xmls, keep, berthing, colours: dict) -> List[str]:
         s.marks = (colours[came.kind] if came else "", colours[goes.kind] if goes else "")
         shown += [m for m in (came, goes) if m is not None and m not in shown]
     return [f"{names.get(m.loc, m.loc)}{', ' + m.road if m.road else ''}, {m.days}: {m.key} "
-            f"({' to '.join(t for t in (m.train_in, m.train_out) if t)}): {A.KIND_NAMES[m.kind]} – {m.why}"
+            f"({' to '.join(t for t in (m.train_in, m.train_out) if t)}): {kind_names[m.kind]} – {m.why}"
             for m in sorted(shown, key=lambda m: (names.get(m.loc, m.loc), m.key, m.days))]
 
 
@@ -169,11 +176,13 @@ def date_spans(xmls) -> list:
 
 def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", next_day: str = "berths",
                   split_dates: bool = False, split_names: Optional[dict] = None, log: Log = lambda m: None,
-                  progress: Callable[[float, str], None] = lambda f, m: None) -> Result:
+                  progress: Callable[[float, str], None] = lambda f, m: None, rule_files: Sequence[str] = (),
+                  check_rules: bool = True) -> Result:
     """The next-day diagram numbers of an XML (or LTP and STP XMLs) as a workbook: every unit that ends a diagram,
     where it berths, the diagram it works next as worked out from the berths ('berths') or as Attune's notes give
     it, checked against the berths ('attune'), and Attune's own. With split_dates, a sheet for each part of a date
-    split."""
+    split. check_rules: the units that break a berthing rule (rstools.berthing.rules: the built-in chart's notes
+    and capacities, and each TPR or rule book in `rule_files`), with every rule read."""
     from rstools import datesplit as DS
     from rstools.days import DAY_NAMES
     from . import nextday
@@ -192,6 +201,12 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
     parts = [(label, nextday.from_xmls(xmls, next_day, keep, ends)) for label, keep in keeps]
     from . import activities
     missing = activities.for_parts(xmls, [(label, keep, w) for (label, keep), (_l, w) in zip(keeps, parts)])
+    checker = broken = None
+    if check_rules:
+        from . import rules, sets
+        progress(0.5, "Checking the berthing rules...")
+        checker = rules.prepare(list(rule_files), xmls, sets.base_layout("SNGX"), log, _table())
+        broken = checker.for_parts(xmls, [(label, keep, w) for (label, keep), (_l, w) in zip(keeps, parts)])
     progress(0.7, "Writing the list...")
     path = _out(out_dir, name, default_name("next", xml_paths, timetable=_timetable(xmls)))
     about = [["Made from", ", ".join(os.path.basename(p) for p in xml_paths)],
@@ -200,7 +215,11 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
               "Attune's notes, checked against the berths"]]
     if spans:
         about.append(["Date splits", ", ".join(s.label() for s in spans)])
-    _save(lambda: nextday.write_list(parts, _names(xmls), path, about, missing), path)
+    if checker is not None:
+        about.append(["Berthing rules from", ", ".join(["The built-in berthing chart"] +
+                                                       [os.path.basename(p) for p in rule_files])])
+    _save(lambda: nextday.write_list(parts, _names(xmls), path, about, missing,
+                                     checker.placed if checker is not None else None, broken), path)
     total = sum(w.counts()["links"] for _l, w in parts)
     differ = sum(w.counts()["differ"] for _l, w in parts)
     check = sum(w.counts()["flagged"] for _l, w in parts)
@@ -213,6 +232,12 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
     said = activities.summary(missing)
     if said:
         warnings.append(said)
+    if checker is not None and broken is not None:
+        from . import rules
+        warnings += checker.warnings
+        said = rules.summary(broken)
+        if said:
+            warnings.append(said)
     return Result(path, "", next_day_summary(total, differ, check), warnings)
 
 
@@ -629,7 +654,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
              show_notes: bool = True, summary: bool = False, next_day: str = "attune",
              split_dates: bool = False, split_names: Optional[dict] = None,
              activity_colours: Optional[dict] = None, split_colours: Optional[dict] = None,
-             split_all: bool = False) -> Result:
+             split_all: bool = False, rule_files: Sequence[str] = (),
+             rule_colours: Optional[dict] = None) -> Result:
     """A new chart from an LTP XML (or an LTP and an STP XML: STP trains in bold on lavender), laid out like
     `layout_path` - or like the app's built-in layout when none is given. No change colours: the chart starts
     clean. `counts` adds the unit counts of each siding location.
@@ -646,7 +672,9 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     marked) is filled in its kind's colour, and listed in the Notes. split_colours: with split_dates, what each
     part changes is filled on its tabs in its colour (a part's dates -> 'RRGGBB'; a part without one takes the next
     of datesplit.COLOURS; None: not marked); split_all also marks (and splits for) its diagrams that changed though
-    the chart shows them the same."""
+    the chart shows them the same. rule_colours: each unit that breaks a berthing rule (rstools.berthing.rules: the
+    chart's own notes and capacities, and each TPR or rule book in `rule_files`; kind -> 'RRGGBB'; None: not
+    checked) is filled in its kind's colour, and listed in the Notes."""
     operator = (operator or "SNGX").upper()
     if operator not in auto.OPERATORS:
         raise BerthingError(f"'{operator}' is not a chart type: use " + " or ".join(auto.OPERATORS) + ".")
@@ -695,7 +723,13 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     extra = _others(others, log)
     fleets = auto.operator_fleets(operator, table)
     main_keep = _keep_for(main_span, spans) if main_span and split_dates else None
-    acts = _mark_activities(xmls, main_keep, berthing, activity_colours) if activity_colours else []
+    checker = None
+    if rule_colours:
+        from . import rules
+        progress(0.2, "Checking the berthing rules...")
+        checker = rules.prepare(list(rule_files), xmls, layout, log, table)
+    marks = {**(activity_colours or {}), **(rule_colours or {})}
+    acts = _mark_activities(xmls, main_keep, berthing, marks, checker) if marks else []
     _x, filled, warnings = _fill(layout, xml_paths, log, fleets, read, extra)
     warnings = picked + warnings
     notes_only = list(berthing.notes)
@@ -707,9 +741,9 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
                 continue
             progress(0.4, f"Making the {other.label()} part...")
             part = _stays(xml_paths, lambda m: None, next_day, _keep_for(other, spans), xmls)
-            if activity_colours:
+            if marks:
                 acts += [f"{other.label()}: {n}" for n in _mark_activities(xmls, _keep_for(other, spans), part[1],
-                                                                            activity_colours)]
+                                                                            marks, checker)]
             colour = (split_colours or {}).get(other.dates(), "")
             if split_all and colour:
                 changed = _changed(versions(main_span, xmls), versions(other, xmls))
@@ -745,7 +779,16 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
         from cwn_compare.options import colour_name
         legend.append("Missing activities (each listed in the Notes): " + ", ".join(
             f"{A.KIND_NAMES[k]} {colour_name(c).lower()}" for k, c in activity_colours.items() if c) + " fill.")
-        notes_only += (["Missing activities:"] + acts) if acts else []
+    if rule_colours:
+        from . import rules as R
+        from cwn_compare.options import colour_name
+        legend.append("Berthing rules broken (each listed in the Notes): " + ", ".join(
+            f"{R.RULE_NAMES[k]} {colour_name(c).lower()}" for k, c in rule_colours.items() if c) + " fill.")
+    if checker is not None:
+        warnings += checker.warnings
+    if marks:
+        notes_only += ([("Missing activities and berthing rules broken:" if activity_colours and rule_colours else
+                         "Berthing rules broken:" if rule_colours else "Missing activities:")] + acts) if acts else []
     if split_colours and main_span is not None and split_dates:
         from cwn_compare.options import colour_name
         legend.append("Changes in each part of a date split, on its tabs: " + ", ".join(

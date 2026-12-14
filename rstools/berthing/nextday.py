@@ -760,10 +760,12 @@ def list_rows(worked: Worked, names: Dict[str, str]) -> Tuple[List[list], Dict[i
 
 
 def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path: str, about: List[list],
-               missing: Sequence[Tuple[str, list]] = ()) -> None:
+               missing: Sequence[Tuple[str, list]] = (), placed: Optional[Sequence] = None,
+               broken: Optional[Sequence[Tuple[str, list]]] = None) -> None:
     """The next-day diagram numbers as a workbook: a summary, a sheet for each part of the timetable (one when there
     are no date splits), the ends of every road as used and, given `missing` (rstools.berthing.activities.for_parts),
-    the activities the diagrams could or should have and do not."""
+    the activities the diagrams could or should have and do not. Given `placed` and `broken`
+    (rstools.berthing.rules), the units that break a berthing rule and every rule read."""
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
     wb = new_workbook()
     summary = list(about)
@@ -780,6 +782,11 @@ def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path:
         counts = {k: sum(1 for m in found if m.kind == k) for k in activities.KINDS}
         summary.append([f"{label}: activities missing", ", ".join(f"{activities.KIND_NAMES[k]} {n}"
                                                                     for k, n in counts.items() if n) or "None"])
+    from . import rules
+    for label, found in broken or ():
+        counts = {k: sum(1 for m in found if m.kind == k) for k in rules.RULE_KINDS}
+        summary.append([f"{label}: berthing rules broken", ", ".join(f"{rules.RULE_NAMES[k]} {n}"
+                                                                      for k, n in counts.items() if n) or "None"])
     add_sheet(wb, "Summary", ["Item", "Detail"], summary, [44, 90])
     for label, worked in parts:
         rows, fills = list_rows(worked, names)
@@ -803,6 +810,18 @@ def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path:
                   note="STABLD where a diagram ends; ATTACH or DETACH where its formation changes; CET overnight on "
                        "a road where CET is done, as far along it as units there get one; CET or WASH where another "
                        "version of the same stand has it and this one stands as long, at the same place and road.")
+    if broken is not None:
+        rows, fills = rules.rows(broken, names)
+        add_sheet(wb, "Berthing rules", rules.HEADERS, rows or [["None identified"] + [""] * 9], rules.WIDTHS,
+                  fills=fills, heading="Units that break a berthing rule",
+                  note="Attaching or detaching where it is not allowed; more cars on a road on a night than it "
+                       "holds; a unit on a road another road's cars block that night; a 12-car Class 700 where it "
+                       "must not be planned. The rules are listed on the Rules read sheet.")
+    if placed is not None:
+        add_sheet(wb, "Rules read", rules.READ_HEADERS, rules.read_rows(placed) or [["None identified"] + [""] * 8],
+                  rules.READ_WIDTHS, heading="The berthing rules read",
+                  note="Every rule from the berthing chart's notes and capacities and each TPR or rule book given, "
+                       "with the platforms or roads of the XML it was matched to. A rule not matched is not checked.")
     save(wb, path, "Next-day diagram numbers")
 
 

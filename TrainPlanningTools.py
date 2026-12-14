@@ -328,6 +328,14 @@ def _activity_colours() -> dict:
     return {k: kept.get(k) or c for k, c in COLOURS.items()}
 
 
+def _rule_colours() -> dict:
+    """Each kind of broken berthing rule's colour: the app's choice (Berthing rules...), else the built-in."""
+    from cwn_compare.options import Options
+    from rstools.berthing.rules import RULE_COLOURS
+    kept = Options.load().berth_act_colours
+    return {k: kept.get(k) or c for k, c in RULE_COLOURS.items()}
+
+
 def _kept_split_colours() -> dict:
     from rstools.datesplit import load_colours
     return load_colours()
@@ -909,6 +917,13 @@ def berthing_cli(argv):
     ap.add_argument("--mark-activities", action="store_true",
                     help="with --xml: fill each unit whose diagram is missing STABLD, CET, WASH, ATTACH or DETACH, a "
                          "colour for each (as chosen in the app), and list them in the Notes")
+    ap.add_argument("--mark-rules", action="store_true",
+                    help="with --xml: fill each unit that breaks a berthing rule (attaching or detaching where it is "
+                         "not allowed, over a road's capacity, on a road another road's units block, or a 12-car "
+                         "Class 700 where one must not be planned), a colour for each, and list them in the Notes")
+    ap.add_argument("--rules", nargs="+", default=[], metavar="FILE",
+                    help="with --mark-rules or --next-list: TPRs (.pdf) and rule books (.docx) to read berthing "
+                         "rules from, as well as the chart's own notes and capacities")
     ap.add_argument("--mark-splits", action="store_true",
                     help="with --split-dates: fill what each part changes on its tabs, in its colour (as chosen in "
                          "the app, else one of the app's colours)")
@@ -931,6 +946,7 @@ def berthing_cli(argv):
                                           ("--counts", a.counts), ("--next-list", a.next_list),
                                           ("--split-dates", a.split_dates), ("--mark-activities", a.mark_activities),
                                           ("--mark-splits", a.mark_splits), ("--mark-all-splits", a.mark_all_splits),
+                                          ("--mark-rules", a.mark_rules), ("--rules", a.rules),
                                           ("--next-day", a.next_day != "attune")] if value]
         if a.xml:
             extra += [flag for flag, value in blank_only if value]
@@ -961,7 +977,7 @@ def berthing_cli(argv):
         ap.error(f"{', '.join(used_blank)} can only be used with --blank")
     chart_only = [("--operator", a.operator != "SNGX"), ("--leave-out", a.leave_out), ("--add", a.add),
                   ("--mark-activities", a.mark_activities), ("--mark-splits", a.mark_splits),
-                  ("--mark-all-splits", a.mark_all_splits)]
+                  ("--mark-all-splits", a.mark_all_splits), ("--mark-rules", a.mark_rules), ("--rules", a.rules)]
     ignored = {"--compare": [("--layout", a.layout), ("--issue", a.issue), ("--original", a.original),
                              ("--updated", a.updated), ("--others", a.others), ("--no-notes", a.no_notes)]
                 + chart_only,
@@ -983,7 +999,8 @@ def berthing_cli(argv):
                                                 ("--no-notes", a.no_notes), ("--operator", a.operator != "SNGX"),
                                                 ("--mark-activities", a.mark_activities),
                                                 ("--mark-splits", a.mark_splits),
-                                                ("--mark-all-splits", a.mark_all_splits)]
+                                                ("--mark-all-splits", a.mark_all_splits),
+                                                ("--mark-rules", a.mark_rules)]
                        if value]
         if chart_flags:
             ap.error(f"{', '.join(chart_flags)} cannot be used with --next-list (it makes a list, not a chart)")
@@ -991,6 +1008,11 @@ def berthing_cli(argv):
         ap.error("--mark-splits needs --split-dates")
     if a.mark_all_splits and not a.mark_splits:
         ap.error("--mark-all-splits needs --mark-splits")
+    if a.rules and not (a.mark_rules or a.next_list):
+        ap.error("--rules needs --mark-rules or --next-list")
+    wrong = [p for p in a.rules if not p.lower().endswith((".pdf", ".docx"))]
+    if wrong:
+        ap.error(f"--rules takes TPRs (.pdf) and rule books (.docx), not {', '.join(wrong)}")
     colour = _colour(ap, a.colour)
     if a.chart and not (a.original and a.updated):
         ap.error("--chart needs --original XML and --updated XML")
@@ -1002,7 +1024,8 @@ def berthing_cli(argv):
         names = load_names()
     try:
         if a.xml and a.next_list:
-            res = engine.next_day_list(a.xml, a.out, a.name, a.next_day, a.split_dates, names, log=print)
+            res = engine.next_day_list(a.xml, a.out, a.name, a.next_day, a.split_dates, names, log=print,
+                                       rule_files=a.rules)
         elif a.xml:
             res = engine.generate(a.xml, a.layout, a.out, a.name, a.issue, log=print, counts=a.counts,
                                   operator=a.operator, leave_out=a.leave_out, add=a.add, others=a.others,
@@ -1010,7 +1033,8 @@ def berthing_cli(argv):
                                   split_dates=a.split_dates, split_names=names,
                                   activity_colours=_activity_colours() if a.mark_activities else None,
                                   split_colours=_kept_split_colours() if a.mark_splits else None,
-                                  split_all=a.mark_all_splits)
+                                  split_all=a.mark_all_splits, rule_files=a.rules,
+                                  rule_colours=_rule_colours() if a.mark_rules else None)
         elif a.chart:
             res = engine.add_round(a.chart, a.original, a.updated, colour or "92D050", a.out, a.name, a.issue,
                                    log=print, counts=a.counts, others=a.others, show_notes=not a.no_notes,

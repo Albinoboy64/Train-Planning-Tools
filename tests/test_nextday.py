@@ -135,7 +135,7 @@ def test_an_unknown_next_day_mode_is_refused(plan):
 def test_the_next_day_list(plan):
     r = engine.next_day_list([str(plan / "plan.xml")], str(plan), next_day="berths")
     wb = openpyxl.load_workbook(r.chart)
-    assert wb.sheetnames == ["Summary", "Next-day workings", "Road ends", "Activities"]
+    assert wb.sheetnames == ["Summary", "Next-day workings", "Road ends", "Activities", "Berthing rules", "Rules read"]
     ws = wb["Next-day workings"]
     head = next(i for i in range(1, 10) if ws.cell(i, 1).value == "Night")
     rows = [[c.value for c in row] for row in ws.iter_rows(min_row=head + 1, values_only=False)]

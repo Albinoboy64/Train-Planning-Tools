@@ -1,7 +1,8 @@
 """Berthing charts > Road ends... (which end of each platform or road is closed, for working out next-day workings
 from the berths), Name the date splits... (the names a date split's tabs carry, and the colour of their changes)
-and Activity colours... (the fill for each kind of missing activity). The rules are rstools.berthing.nextday's,
-rstools.datesplit's and rstools.berthing.activities'."""
+Activity colours... (the fill for each kind of missing activity) and Berthing rules... (the TPRs and rule books
+read, and the fill for each kind of broken rule). The rules are rstools.berthing.nextday's, rstools.datesplit's,
+rstools.berthing.activities' and rstools.berthing.rules'."""
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -183,4 +184,80 @@ class ActivityColoursDialog(QDialog):
 
     def accept(self) -> None:
         self.result_ = {k: p.value for k, p in self.pickers.items()}
+        super().accept()
+
+
+RULES_INTRO = ("Units are checked against the berthing chart's own notes and capacities, and against the rules of "
+               "each TPR (PDF) or rule book (Word) added here: attaching or detaching where it is not allowed, more "
+               "cars on a road than it holds, a road blocked by another's units, and 12-car Class 700s where they "
+               "must not be planned. The files are read when the chart or list is made, never kept in the app.")
+
+
+class BerthingRulesDialog(QDialog):
+    """The TPRs and rule books berthing rules are read from, and the colour each kind of broken rule is filled in
+    (rstools.berthing.rules). `result_` after OK: (files, colours), else None."""
+
+    def __init__(self, parent, files: Sequence[str], colours: Dict[str, str]) -> None:
+        super().__init__(parent)
+        from PySide6.QtWidgets import QListWidget
+        from rstools.berthing.rules import RULE_COLOURS, RULE_NAMES
+        self.result_: Optional[Tuple[List[str], Dict[str, str]]] = None
+        self.setWindowTitle(f"{APP_TITLE} - Berthing rules")
+        lay = dialog_layout(self)
+        text = QLabel(RULES_INTRO)
+        text.setWordWrap(True)
+        lay.addWidget(text)
+        self.files = QListWidget()
+        self.files.setAccessibleName("TPRs and rule books")
+        self.files.addItems(list(files))
+        lay.addWidget(self.files)
+        add = QPushButton("Add files...")
+        add.clicked.connect(self._add)
+        remove = QPushButton("Remove")
+        remove.clicked.connect(self._remove)
+        row = QHBoxLayout()
+        row.addWidget(add)
+        row.addWidget(remove)
+        row.addStretch(1)
+        lay.addLayout(row)
+        form = QFormLayout()
+        self.pickers: Dict[str, ColourPicker] = {}
+        for kind, built_in in RULE_COLOURS.items():
+            pick = ColourPicker(colours.get(kind) or built_in)
+            pick.combo.setAccessibleName(f"{RULE_NAMES[kind]} colour")
+            form.addRow(RULE_NAMES[kind], pick)
+            self.pickers[kind] = pick
+        lay.addLayout(form)
+        reset = QPushButton("Back to built-in")
+        reset.setToolTip("The built-in colours. The files are kept.")
+        reset.clicked.connect(self._built_in)
+        tools = QHBoxLayout()
+        tools.addWidget(reset)
+        tools.addLayout(_bar(self))
+        lay.addLayout(tools)
+
+    def paths(self) -> List[str]:
+        return [self.files.item(i).text() for i in range(self.files.count())]
+
+    def add_paths(self, paths: Sequence[str]) -> None:
+        have = set(self.paths())
+        self.files.addItems([p for p in paths if p and p not in have and p.lower().endswith((".pdf", ".docx"))])
+
+    def _add(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+        paths, _f = QFileDialog.getOpenFileNames(self, "TPRs and rule books", "",
+                                                 "TPRs and rule books (*.pdf *.docx);;All files (*.*)")
+        self.add_paths(paths)
+
+    def _remove(self) -> None:
+        for item in self.files.selectedItems():
+            self.files.takeItem(self.files.row(item))
+
+    def _built_in(self) -> None:
+        from rstools.berthing.rules import RULE_COLOURS
+        for kind, pick in self.pickers.items():
+            pick.set(RULE_COLOURS[kind])
+
+    def accept(self) -> None:
+        self.result_ = (self.paths(), {k: p.value for k, p in self.pickers.items()})
         super().accept()

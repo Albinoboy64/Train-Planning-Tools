@@ -42,6 +42,8 @@ class Fields:
     berth_act_colours: Dict[str, str] = field(default_factory=dict)
     berth_mark_splits: bool = False
     berth_split_all: bool = False
+    berth_mark_rules: bool = False
+    berth_rule_files: List[str] = field(default_factory=list)
     output_type: str = "full"
     colour: str = "FFFF00"
     highlight_tabs: bool = True
@@ -87,6 +89,7 @@ def collect(f: Fields, current: Options) -> Options:
     o.berth_split = bool(f.berth_split)
     o.berth_mark_acts, o.berth_act_colours = bool(f.berth_mark_acts), dict(f.berth_act_colours)
     o.berth_mark_splits, o.berth_split_all = bool(f.berth_mark_splits), bool(f.berth_split_all)
+    o.berth_mark_rules, o.berth_rule_files = bool(f.berth_mark_rules), list(f.berth_rule_files)
     util = o.mode in ("reorder", "station")
     o.original = _clean(f.util if util else f.original)
     o.updated = "" if util else _clean(f.updated)
@@ -473,6 +476,7 @@ class BerthCard:
     split: bool = False          # Split tabs by date
     name_splits: bool = False    # Name the date splits...
     marks: bool = False          # Highlight units missing an activity, Highlight what each date split changes
+    rules: bool = False          # Berthing rules... (and, on a chart, Highlight units that break a berthing rule)
 
 
 def berth_card(mode: str, operator: str) -> BerthCard:
@@ -487,7 +491,8 @@ def berth_card(mode: str, operator: str) -> BerthCard:
                      mode in ("berth_make", "berth_round", "work_berth"), mode in ("berth_make", "berth_blank"), chart,
                      mode in ("berth_make", "berth_round", "berth_blank", "berth_compare"),
                      mode in ("berth_make", "berth_round", "berth_next"), mode in ("berth_make", "berth_next"),
-                     mode in ("berth_make", "berth_next", "cwn_split"), mode == "berth_make")
+                     mode in ("berth_make", "berth_next", "cwn_split"), mode == "berth_make",
+                     mode in ("berth_make", "berth_next"))
 
 
 def places_text(leave_out: Sequence[str], add: Sequence[str]) -> str:
@@ -600,7 +605,8 @@ def fields_from(o: Options) -> Fields:
                   berth_next=o.berth_next if o.berth_next in ("attune", "berths") else "attune",
                   berth_split=bool(o.berth_split), berth_mark_acts=bool(o.berth_mark_acts),
                   berth_act_colours=dict(o.berth_act_colours), berth_mark_splits=bool(o.berth_mark_splits),
-                  berth_split_all=bool(o.berth_split_all),
+                  berth_split_all=bool(o.berth_split_all), berth_mark_rules=bool(o.berth_mark_rules),
+                  berth_rule_files=list(o.berth_rule_files),
                   output_type=o.output_type if o.output_type in ("full", "highlight", "acwn") else "full",
                   colour=o.colour, highlight_tabs=o.highlight_tabs, make_report=o.make_report,
                   keep_links=o.keep_links, report_format=o.report_format if o.report_format in REPORT_FORMATS
