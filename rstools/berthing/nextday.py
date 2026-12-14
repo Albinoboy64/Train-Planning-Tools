@@ -35,6 +35,8 @@ from .xmlread import BerthXML, Move, TrainVersion, UnitDiagram
 LONDON = (530000.0, 180000.0)       # British National Grid: Charing Cross, near enough
 NEAR = 1500.0                       # metres: a neighbouring point nearer than this tells nothing of the side
 SIDE_MARGIN = 400.0                 # metres nearer or further from London before a side is taken
+ON_ROUTE = 150.0                    # metres: a point further than this from a route's reference line is not on it
+METRES_A_MILE = 1609.344
 WEEK = 7 * 86400
 SIDES = {"L": "London end", "C": "Country end"}
 CLOSED = {"": "Open at both ends", "L": "Closed at the London end", "C": "Closed at the Country end"}
@@ -84,9 +86,12 @@ def save_ends(ends: Dict[Tuple[str, str], str], path: str = "") -> bool:
 
 
 class Places:
-    """Where timing points are (British National Grid) and which side of a place another one is on."""
+    """Where timing points are (British National Grid) and which side of a place another one is on: by Network Rail's
+    mileage where both are on one route (ELR), as the railway counts its London and Country ends, else by which is
+    nearer London as the crow flies (which a branch that curves back, such as Tattenham Corner's, gets wrong)."""
 
-    def __init__(self, at: Optional[Dict[str, Tuple[float, float]]] = None):
+    def __init__(self, at: Optional[Dict[str, Tuple[float, float]]] = None,
+                 lines: Optional[Sequence[Tuple[str, List[Tuple[float, float, float]]]]] = None):
         if at is None:
             at = {}
             try:
@@ -94,17 +99,64 @@ class Places:
                 at = {k: (p.east, p.north) for k, p in places.load().items()}
             except (OSError, ValueError):
                 pass
+            if lines is None:
+                try:
+                    from rstools.network import mileage
+                    lines = mileage.load()
+                except (OSError, ValueError):
+                    lines = []
         self.at = at
+        self.lines = list(lines or [])
+        self._boxes = [(min(x for x, _y, _m in pts) - ON_ROUTE, min(y for _x, y, _m in pts) - ON_ROUTE,
+                        max(x for x, _y, _m in pts) + ON_ROUTE, max(y for _x, y, _m in pts) + ON_ROUTE)
+                       for _elr, pts in self.lines]
+        self._miles: Dict[Tuple[float, float], Dict[str, float]] = {}
+
+    def miles(self, p: Tuple[float, float]) -> Dict[str, float]:
+        """The mileage of point p on each route (ELR) whose reference line passes within ON_ROUTE of it."""
+        key = (round(p[0]), round(p[1]))
+        if key in self._miles:
+            return self._miles[key]
+        out: Dict[str, float] = {}
+        for (elr, pts), (x0, y0, x1, y1) in zip(self.lines, self._boxes):
+            if not (x0 <= p[0] <= x1 and y0 <= p[1] <= y1):
+                continue
+            best = (ON_ROUTE, 0.0)
+            for (ax, ay, am), (bx, by, bm) in zip(pts, pts[1:]):
+                dx, dy = bx - ax, by - ay
+                d2 = dx * dx + dy * dy
+                t = 0.0 if d2 == 0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / d2))
+                d = math.hypot(p[0] - ax - dx * t, p[1] - ay - dy * t)
+                if d < best[0]:
+                    best = (d, am + (bm - am) * t)
+            if best[0] < ON_ROUTE:
+                out[elr] = best[1]
+        self._miles[key] = out
+        return out
+
+    def side_of_point(self, here: Tuple[float, float], other: Tuple[float, float], margin: float) -> str:
+        """'L' when `other` is at the London end of `here`, 'C' at the Country end, '' when it cannot be told: by
+        mileage (higher is further from London) where `here` is on one route only and `other` is on it too, else as
+        the crow flies, `margin` metres nearer or further at least. (Where routes meet, as at Brighton, their
+        mileages can run opposite ways from one throat, so there the crow's way is the better guess.)"""
+        a = self.miles(here)
+        if len(a) == 1:
+            elr, at = next(iter(a.items()))
+            there = self.miles(other).get(elr)
+            if there is not None:
+                gap = there - at
+                return ("L" if gap < 0 else "C") if abs(gap) * METRES_A_MILE >= margin else ""
+        da, db = math.dist(here, LONDON), math.dist(other, LONDON)
+        if abs(da - db) < margin:
+            return ""
+        return "L" if db < da else "C"
 
     def side(self, here: str, other: str) -> str:
-        """'L' when `other` is nearer London than `here`, 'C' when further, '' when it cannot be told."""
+        """'L' when `other` is at the London end of `here`, 'C' when at the Country end, '' when it cannot be told."""
         a, b = self.at.get(here), self.at.get(other)
         if a is None or b is None or math.dist(a, b) < NEAR:
             return ""
-        da, db = math.dist(a, LONDON), math.dist(b, LONDON)
-        if abs(da - db) < SIDE_MARGIN:
-            return ""
-        return "L" if db < da else "C"
+        return self.side_of_point(a, b, SIDE_MARGIN)
 
 
 def _side_of(train: Optional[TrainVersion], loc: str, places: Places, arriving: bool) -> str:
@@ -164,10 +216,9 @@ def model_ends(locs: Iterable[Tuple[str, str]], places: Places, model=None) -> D
                         continue                    # (a buffer stop: one stretch only ends there)
                     near = ch.marks[0] if first else ch.marks[-1]
                     far = ch.marks[-1] if first else ch.marks[0]
-                    dn = math.dist((near.east, near.north), LONDON)
-                    df = math.dist((far.east, far.north), LONDON)
-                    if abs(dn - df) >= 20:
-                        closed.add("L" if dn < df else "C")
+                    side = places.side_of_point((far.east, far.north), (near.east, near.north), 20)
+                    if side:
+                        closed.add(side)
         if len(closed) == 1:
             out[(loc, road)] = closed.pop()
     return out

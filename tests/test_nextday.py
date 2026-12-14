@@ -1,5 +1,6 @@
 """Next-day workings worked out from the berths, date splits on berthing charts and CWNs, and the next-day list
 (synthetic Attune XML only)."""
+import math
 import datetime
 import os
 import sys
@@ -510,3 +511,18 @@ def test_the_charts_notes_line_leaves_out_zero_counts_and_agrees():
     assert engine.berths_note(1, 0) == head + ": 1 agrees with Attune's notes."
     assert engine.berths_note(1200, 2) == head + ": 1,200 agree with Attune's notes, 2 differ from Attune's notes."
     assert engine.berths_note(0, 0) == head + "."
+
+
+def test_a_branch_that_curves_back_takes_its_ends_from_the_mileage():
+    """Tattenham Corner's neighbour is further from London as the crow flies, but nearer by the line's mileage: the
+    mileage wins where the place is on one route only; where routes meet, the crow's way is kept."""
+    at = {"END": (520000.0, 158000.0), "NEXT": (521500.0, 156500.0), "JN": (500000.0, 150000.0),
+          "W": (498000.0, 150000.0)}
+    branch = ("TAT", [(523000.0, 155000.0, 22.0), (521500.0, 156500.0, 22.5), (520000.0, 158000.0, 23.4)])
+    places = nextday.Places(at, [branch])
+    assert math.dist(at["NEXT"], nextday.LONDON) > math.dist(at["END"], nextday.LONDON)
+    assert places.side("END", "NEXT") == "L" and places.side("NEXT", "END") == "C"
+    assert nextday.Places(at).side("END", "NEXT") == "C"               # (the crow's way, with no mileage)
+    meet = nextday.Places(at, [("AAA", [(497000.0, 150000.0, 1.0), (501000.0, 150000.0, 3.5)]),
+                               ("BBB", [(500000.0, 149000.0, 9.0), (500000.0, 151000.0, 10.0)])])
+    assert meet.side("JN", "W") == nextday.Places(at).side("JN", "W")
