@@ -462,7 +462,11 @@ def roads_from_xml(paths: Sequence[str], lay: Layout, log: Log) -> Dict[Tuple[in
             xmls.append(read_xml(p, i))
         except BerthingError as exc:
             raise WorkingsError(str(exc))
-    berthing = build(xmls)
+    from rstools.berthing.engine import timetable_keep
+    keep, notes = timetable_keep(xmls)
+    for n in notes:
+        log("Note: " + n)
+    berthing = build(xmls, keep=keep)
     found: Dict[Tuple[int, int, str, int, int], int] = {}
     for s in berthing.stays:
         for siding in lay.sidings:

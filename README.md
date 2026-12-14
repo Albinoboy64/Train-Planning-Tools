@@ -365,6 +365,15 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.12** - Date splits: short weeks left out, overlaps flagged, a file for each part, a check report and mileage by date split
+* **Short weeks**: a part of a week or less is now left out, and the chart, next-day list or CWN split shows only the longer parts, the main one being where most of the diagrams run. At the start or end of the export it is a crossover week (the change to the next timetable); in the middle, a short week. The run says which were left out, and *Name the date splits...* marks them. Tick *Show short weeks* to keep them. Command line: `--short-weeks`.
+* **Overlaps and temporary changes**: where one change of diagrams is still running when another change of other diagrams starts (two leaf-fall timetables on different routes, say), the run flags it with each change's date and service groups; so it does for a change that goes back as it was. May 27's plan has one overlap: 75 diagrams from 16/09/27 and 3 more (1F, 1U, 2U) from 07/10/27.
+* **Only the chart's diagrams**: on a berthing chart, date splits come only from the diagrams it shows: the operator's own and another operator's that berth at a place on the chart.
+* **The main part everywhere**: without *Split tabs by date*, a chart or list shows the main part's version of each diagram (another part's only where the main part has none), not every part's mixed. *Add a round of changes*, platform workings' berthing and other operators' trains take the timetable the same way, and the Stats Pack and station book take the version valid longest where two LTP versions run on a day.
+* **A file for each date split**: *Save each date split as its own file* saves a chart, next-day list or CWN copy for each part, short weeks included, named with the part. Command line: `--each-split`.
+* **Check the date splits** (new task, Berthing charts): a report of each part, its kind and what it changes, every diagram that changes in each part, and what to check (overlaps, temporary changes, parts changing very few diagrams, diagrams with no version in a part). Command line: `date-splits PLAN.xml [STP.xml]`.
+* **Mileage by Date Split**: the Stats Pack's mileage over a period adds a tab with each date split's miles a week and how it differs from the main part, to see whether a scheme saves miles.
+
 **4.37.11** - Road ends from the berthing chart's LE and CE notes
 * **Road ends**: a berth whose notes on the berthing chart say LE or CE is now taken as closed at the London or Country end, after your own choice under *Road ends...* and before Network Rail's track model and the trains. This gives ends to Horsham's Down Sidings North, Carriage Sidings and Up Siding South and Littlehampton's sheds, where none was known, and changes Littlehampton 3 and 4 Sidings and 3 Shed and Oxted Platform 3. On May 26's plan, six next-day workings at Horsham and Littlehampton now leave in reverse order and show as differing from Attune's notes.
 
@@ -416,12 +425,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 **4.37.3** - Platforms lined up with the tracks on the network view
 * **Network view**: platforms now sit beside the tracks they serve. OpenStreetMap draws them against its own tracks, which can lie a few metres from Network Rail's, so tracks ran through 1,609 platforms (148 km of track in all). Each platform is now moved to 1.6 m from the track beside it and follows its curve; about 2 km is left, mostly where points cross a platform's end.
 
-**4.37.2** - Fewer stray lines on the network view, and a polish of the window
-* **Network view**: tracks OpenStreetMap draws a little away from Network Rail's own, mostly in tunnels, are no longer drawn as extra lines (71 of them, 12 km, such as the Northern City Line by Old Street, Totley and the Heathrow tunnels). Platforms, tunnels and bridges away from every track drawn (the Metro's, the DLR's, Metrolink's, heritage lines') no longer float on their own.
-* **Track map**: the Play icon stays visible while Play is greyed out.
-* **High contrast**: the *Follow a train* box no longer runs into its button, and number boxes show their up and down arrows instead of empty squares.
-* Behind the scenes: code left over from before 4.37 removed, and comments say *Side by side* and *Accounts and keys*.
-
 ## Command line (optional)
 
 ```
@@ -432,7 +435,8 @@ TrainPlanningTools-cli --previous EARLIER_COMPARISON.xlsx --updated NEWEST.xlsx 
 TrainPlanningTools-cli --original OLD.xlsx --updated NEW.xlsx --days MO,FO        (Monday and Friday trains only)
 TrainPlanningTools-cli --original-folder OLD_CWNS --updated NEW_CWNS [--out FOLDER]   (batch: every pair of CWNs in two folders)
 TrainPlanningTools-cli reorder CWN.xlsx [--by-time] [--merge [--merge-diagrams] [--merge-berths [--merge-berth-diagrams]]] [--name NAME] [--out FOLDER]    (day variants in order)
-TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow|RRGGBB] [--name NAME] [--out FOLDER]   (a tab for each date split; names kept in the app are used)
+TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow|RRGGBB] [--name NAME] [--out FOLDER] [--short-weeks] [--each-split]   (a tab for each date split, or a copy for each with --each-split; names kept in the app are used; short weeks left out unless --short-weeks)
+TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--name NAME] [--out FOLDER]   (a report of the date splits and what to check)
 
 TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx [--days MO,TO,WO] [--operators SNGX,TLGN]
                [--fleets 377/4,387/3] [--output totals_days|totals|days] [--name NAME] [--out FOLDER]
@@ -480,8 +484,8 @@ TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [-
                [--chart-operator SNGX|TLGN] [--leave-out SHEET ...] [--add LOCATION ...] [--others OTHER.cif ...]
                [--name NAME] [--out FOLDER]                                         (make a berthing chart)
                [--next-day attune|berths] [--split-dates [--mark-splits [--mark-all-splits]]] [--mark-activities]   (next-day workings checked against, or worked out from, the berths; a tab per date split, its changes filled in its colour; units missing STABLD, CET, wash, attach or detach filled)
-               [--mark-rules [--rules TPR.pdf RULEBOOK.docx ...]]   (units that break a berthing rule filled: the chart's own notes and capacities, and each TPR or rule book given)
-TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --next-list [--next-day berths|attune] [--split-dates] [--rules FILE ...]   (the next-day diagram numbers list, with the berthing rules broken)
+               [--mark-rules [--rules TPR.pdf RULEBOOK.docx ...]] [--short-weeks] [--each-split]   (units that break a berthing rule filled: the chart's own notes and capacities, and each TPR or rule book given)
+TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --next-list [--next-day berths|attune] [--split-dates] [--short-weeks] [--each-split] [--rules FILE ...]   (the next-day diagram numbers list, with the berthing rules broken)
 TrainPlanningTools-cli berthing --blank [--xml LTP.xml] [--chart-operator SNGX|TLGN] [--add LOCATION ...]
                [--timetable "May 2027"] [--from 2027-05-16 --to 2027-12-11]          (a blank chart to fill in)
 TrainPlanningTools-cli berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"|RRGGBB]

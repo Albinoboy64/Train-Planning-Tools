@@ -26,10 +26,27 @@ def plan_rank(plan: str) -> int:
     return PLAN_PRIORITY.get((plan or "").strip().upper(), 0)
 
 
+def valid_days(d) -> int:
+    """How many days a version of a diagram is valid for (its start and end: 'dd/mm/yyyy' from TRENT,
+    'yyyy-mm-dd' from Attune); 0 when either is not given."""
+    import datetime as _dt
+    got = []
+    for text in (getattr(d, "start", ""), getattr(d, "end", "")):
+        t = (text or "").strip()[:10]
+        for fmt in ("%d/%m/%Y", "%Y-%m-%d"):
+            try:
+                got.append(_dt.datetime.strptime(t, fmt).date())
+                break
+            except ValueError:
+                continue
+    return (got[1] - got[0]).days + 1 if len(got) == 2 else 0
+
+
 def on_day(items, day: int):
     """(the items running on `day`, the keys of those with more than one version that day): where the LTP and the
-    STP (or draft) version of a diagram both run, the stronger plan's only (plan_rank), the first of equals. Every
-    reader of unit diagrams picks them this way: the stats pack and the station book (IMP-04)."""
+    STP (or draft) version of a diagram both run, the stronger plan's only (plan_rank); of two of the same plan
+    (two parts of a date split), the one valid longest, the main part's (rstools.datesplit.main); the first of
+    equals. Every reader of unit diagrams picks them this way: the stats pack and the station book (IMP-04)."""
     best: Dict[str, object] = {}
     replaced = set()
     for d in items:
@@ -38,9 +55,20 @@ def on_day(items, day: int):
         old = best.get(d.key)
         if old is not None:
             replaced.add(d.key)
-        if old is None or plan_rank(d.plan) > plan_rank(old.plan):      # type: ignore[attr-defined]
+        if old is None or (plan_rank(d.plan), valid_days(d)) > (plan_rank(old.plan),    # type: ignore[attr-defined]
+                                                                valid_days(old)):
             best[d.key] = d
     return list(best.values()), replaced
+
+
+def date_split_keys(items, day: int) -> Set[str]:
+    """The diagrams running on `day` with two versions of the same plan for different dates (a date split): on_day
+    takes the one valid longest."""
+    seen: Dict[Tuple[str, int], Set[Tuple[str, str]]] = defaultdict(set)
+    for d in items:
+        if day in d.days:
+            seen[(d.key, plan_rank(d.plan))].add((getattr(d, "start", ""), getattr(d, "end", "")))
+    return {k for (k, _r), dates in seen.items() if len(dates) > 1}
 
 
 def operator_of(depot: str, fleet_operator: str = "") -> str:
@@ -179,9 +207,16 @@ def _pick_diagrams(trent: TrentData, day: int) -> Tuple[List[TrentDiagram], List
     run, the STP (or draft) version is used."""
     picked, replaced = on_day(trent.diagrams, day)
     best: Dict[str, TrentDiagram] = {d.key: d for d in picked}
+    split = date_split_keys(trent.diagrams, day)
+    replaced = {k for k in replaced if k not in split or any(
+        d.key == k and plan_rank(d.plan) < plan_rank(best[k].plan) for d in trent.diagrams if day in d.days)}
     notes = [f"{plural(len(replaced), 'diagram')} {agree(len(replaced), 'has', 'have')} more than one version on "
              "this day; the STP (or draft) version "
              f"was used (e.g. {', '.join(sorted(replaced)[:8])})."] if replaced else []
+    if split:
+        notes.append(f"{plural(len(split), 'diagram')} {agree(len(split), 'changes', 'change')} part way through "
+                     "the timetable (a date split); the version valid longest, the main part's, was used (e.g. "
+                     f"{', '.join(sorted(split)[:8])}). Choose a period to count each date as it runs.")
     return list(best.values()), notes
 
 

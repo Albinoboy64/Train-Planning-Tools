@@ -51,6 +51,7 @@ class Plan:
     main: Optional[DS.Span]                                          # the part the CWN itself shows
     tabs: Dict[str, Dict[str, TabPlan]]                              # sheet title -> span dates -> its changes
     unmatched: int = 0                                               # unit rows the XML has nothing for
+    hidden: List[DS.Span] = field(default_factory=list)              # short weeks left out
 
     def changed(self) -> List[str]:
         return [t for t, parts in self.tabs.items() if any(parts.values())]
@@ -71,13 +72,14 @@ def _dated(d) -> DS.Dated:
     return DS.Dated(DS.parse(d.start), DS.parse(d.end), frozenset(d.days), d.key)
 
 
-def plan(model, xmls) -> Plan:
+def plan(model, xmls, short_weeks: bool = False) -> Plan:
     """What each part of the timetable changes on each tab of the CWN `model` (cwn_compare.model.parse_workbook),
-    from the Attune XML(s) `xmls` (rstools.berthing.xmlread.read_xml)."""
+    from the Attune XML(s) `xmls` (rstools.berthing.xmlread.read_xml). A short week (datesplit.short_weeks) is
+    left out unless `short_weeks`: `hidden` lists it."""
     from rstools.berthing.engine import date_spans
-    spans = date_spans(xmls)
+    spans, hidden = DS.without_short_weeks(date_spans(xmls), short_weeks)
     if len(spans) < 2:
-        return Plan(spans, spans[0] if spans else None, {})
+        return Plan(spans, spans[0] if spans else None, {}, hidden=hidden)
     # (headcode, diagram number) -> its diagrams and the move on that train
     by: Dict[Tuple[str, str], List[tuple]] = defaultdict(list)
     legs: Dict[Tuple[str, str, int, str], List[tuple]] = defaultdict(list)
@@ -285,10 +287,13 @@ def _drop_rows(ws, ranges: Sequence[Tuple[int, int]]) -> None:
 
 def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str = "", colour: str = "FFFF00",
               names: Optional[Dict[str, str]] = None, log: Log = lambda m: None,
-              progress: Callable[[float, str], None] = lambda f, m: None) -> dict:
+              progress: Callable[[float, str], None] = lambda f, m: None, short_weeks: bool = False,
+              separate: bool = False) -> dict:
     """A copy of the CWN at `path` with every location tab a date split changes given a tab for each part beside
-    it. `names`: the planner's names for parts (a part's dates -> name). Returns {'path' ('' when the timetable
-    has no date splits or none changes a tab), 'summary', 'warnings', 'spans'}."""
+    it. `names`: the planner's names for parts (a part's dates -> name). A short week is left out unless
+    `short_weeks`. separate: a copy of the CWN for each part instead (short weeks included), each changed tab
+    as that part runs it. Returns {'path' ('' when the timetable has no date splits or none changes a tab; the
+    first file when separate), 'paths' (every file saved), 'summary', 'warnings', 'spans'}."""
     from rstools.berthing.xmlread import BerthingError, read_xml
     from rstools.fsutil import output_folder, save_output, unique_stem
     from rstools.naming import output_stem
@@ -320,8 +325,12 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
     if not model.sheets:
         raise SplitError("No CWN location tabs (with an ID / TIME heading row) were found in this file.")
     progress(0.6, "Matching trains to the diagrams...")
-    p = plan(model, xmls)
+    p = plan(model, xmls, short_weeks or separate)
     warnings: List[str] = []
+    from rstools.berthing.engine import short_weeks_note, split_flags
+    if p.hidden:
+        warnings.append(short_weeks_note(p.hidden, p.spans))
+    warnings += split_flags(xmls, p.spans)
     if len(p.spans) < 2 or p.main is None:
         return {"path": "", "summary": "The XML has no date splits: its diagrams are the same on every date, so "
                 "the CWN needs no splitting and no copy was saved.", "warnings": warnings, "spans": p.spans}
@@ -335,6 +344,8 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
     if not changed:
         return {"path": "", "summary": f"The XML has date splits ({', '.join(s.dates() for s in spans)}), but no "
                 "tab of the CWN differs between them, so no copy was saved.", "warnings": warnings, "spans": spans}
+    if separate:
+        return _each_part(path, wb, model, p, spans, main, changed, out_dir, name, colour, log, progress, warnings)
     taken = list(wb.sheetnames)
     renamed: Dict[str, str] = {}
     bare = 0
@@ -382,10 +393,54 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
     save_output(lambda: save_workbook(wb, out, trim="data"), out, SplitError)
     log(f"Saved: {out}")
     progress(1.0, "Done")
-    return {"path": out, "spans": spans, "warnings": warnings,
+    return {"path": out, "paths": [out], "spans": spans, "warnings": warnings,
             "summary": f"Date splits: {', '.join(s.label() for s in spans)}. {plural(len(changed), 'tab')} "
                        f"{agree(len(changed), 'differs', 'differ')} between them, so each has a tab for each part "
                        "beside it, changed diagrams highlighted."}
+
+
+def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, colour, log, progress,
+               warnings: List[str]) -> dict:
+    """split_cwn's separate files: a copy of the CWN for each part, each changed tab as the part runs it."""
+    from rstools.fsutil import output_folder, save_output, unique_stem
+    from rstools.naming import output_stem
+    from rstools.xlsave import save_workbook
+    from .loader import LoadError, load_any
+    folder = output_folder(out_dir)
+    stem = output_stem(name) or default_stem(path)
+    outs: List[str] = []
+    bare = 0
+    for k, s in enumerate(spans):
+        progress(0.65 + 0.3 * k / len(spans), f"Saving the {s.label()} copy...")
+        try:
+            book = wb if k == 0 else load_any(path)
+        except LoadError as exc:
+            raise SplitError(str(exc)) from exc
+        for title in changed:
+            ws = book[title]
+            col = model.sheets[next(key for key, sm in model.sheets.items() if sm.title == title)].cols["diag"]
+            head = _title_cell(ws)
+            base = str(head.value) if head is not None else title
+            part = p.tabs[title].get(s.dates())
+            if s.dates() != main.dates() and part:
+                _apply(ws, part, col, colour, s.label() if s.name else f"from {s.dates()}")
+                bare += len(part.bare)
+            if head is not None:
+                head.value = f"{base} – {s.label()}" + (f" ({s.dates()})" if s.name else "")
+        out = os.path.join(folder, unique_stem(folder, f"{stem} – {s.name or s.tab()}", (".xlsx",)) + ".xlsx")
+        save_output(lambda b=book, o=out: save_workbook(b, o, trim="data"), out, SplitError)
+        log(f"Saved: {out}")
+        outs.append(out)
+    if bare:
+        warnings.append(f"{plural(bare, 'unit')} in the other parts' copies {agree(bare, 'has', 'have')} no diagram "
+                        "in the XML, though the train runs then: the diagram cell is highlighted with a note. Check "
+                        "the XML has every diagram for those dates.")
+    progress(1.0, "Done")
+    return {"path": outs[0], "paths": outs, "spans": spans, "warnings": warnings,
+            "summary": f"Date splits: {', '.join(s.label() for s in spans)}. "
+                       f"{plural(len(outs), 'copy', 'copies')} of the CWN saved, one for each part, "
+                       f"{plural(len(changed), 'tab')} as that part runs "
+                       f"{agree(len(changed), 'it', 'them')}, changed diagrams highlighted."}
 
 
 def default_stem(path: str) -> str:

@@ -11,6 +11,7 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
                                        [--merge OTHER_OPERATOR.xml|.vpt|.cif|F3.pdf ...] [--other-operators XC,SE]
     TrainPlanningTools-cli reorder CWN.xlsx [--by-time] [--merge ...] [--name NAME] [--out DIR]  (day variants in order)
     TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow]   (a tab for each date split)
+    TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--name NAME] [--out DIR]  (date splits, what to check)
     TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --layout CHART.xlsx [--issue "Proof 1"]
     TrainPlanningTools-cli berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"]
     TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Orange]
@@ -917,6 +918,11 @@ def berthing_cli(argv):
     ap.add_argument("--mark-activities", action="store_true",
                     help="with --xml: fill each unit whose diagram is missing STABLD, CET, WASH, ATTACH or DETACH, a "
                          "colour for each (as chosen in the app), and list them in the Notes")
+    ap.add_argument("--short-weeks", action="store_true",
+                    help="with --xml: show a short week (a week or less: a crossover week at the start or end of the "
+                         "export, or a short week in the middle) as a part of its own; by default it is left out")
+    ap.add_argument("--each-split", action="store_true",
+                    help="with --xml: save each part of the date splits (short weeks included) as its own file")
     ap.add_argument("--mark-rules", action="store_true",
                     help="with --xml: fill each unit that breaks a berthing rule (attaching or detaching where it is "
                          "not allowed, over a road's capacity, on a road another road's units block, or a 12-car "
@@ -947,6 +953,7 @@ def berthing_cli(argv):
                                           ("--split-dates", a.split_dates), ("--mark-activities", a.mark_activities),
                                           ("--mark-splits", a.mark_splits), ("--mark-all-splits", a.mark_all_splits),
                                           ("--mark-rules", a.mark_rules), ("--rules", a.rules),
+                                          ("--short-weeks", a.short_weeks), ("--each-split", a.each_split),
                                           ("--next-day", a.next_day != "attune")] if value]
         if a.xml:
             extra += [flag for flag, value in blank_only if value]
@@ -982,10 +989,12 @@ def berthing_cli(argv):
                              ("--updated", a.updated), ("--others", a.others), ("--no-notes", a.no_notes)]
                 + chart_only,
                "--xml": [("--original", a.original), ("--updated", a.updated), ("--colour", a.colour)],
-               "--chart": [("--layout", a.layout), ("--next-list", a.next_list), ("--split-dates", a.split_dates)]
+               "--chart": [("--layout", a.layout), ("--next-list", a.next_list), ("--split-dates", a.split_dates),
+                           ("--short-weeks", a.short_weeks), ("--each-split", a.each_split)]
                + chart_only}
     ignored["--compare"] += [("--next-day", a.next_day != "attune"), ("--next-list", a.next_list),
-                             ("--split-dates", a.split_dates)]
+                             ("--split-dates", a.split_dates), ("--short-weeks", a.short_weeks),
+                             ("--each-split", a.each_split)]
     used = "--compare" if a.compare else "--xml" if a.xml else "--chart"
     extra = [flag for flag, value in ignored[used] if value]
     if extra:
@@ -1019,22 +1028,28 @@ def berthing_cli(argv):
     from rstools.berthing import engine
     from rstools.berthing.xmlread import BerthingError
     names = {}
-    if a.split_dates:
+    if a.split_dates or a.each_split:
         from rstools.datesplit import load_names
         names = load_names()
+
+    def listed(part: str = ""):
+        return engine.next_day_list(a.xml, a.out, a.name, a.next_day, a.split_dates, names, log=print,
+                                    rule_files=a.rules, short_weeks=a.short_weeks, part=part)
+
+    def chart(part: str = ""):
+        return engine.generate(a.xml, a.layout, a.out, a.name, a.issue, log=print, counts=a.counts,
+                             operator=a.operator, leave_out=a.leave_out, add=a.add, others=a.others,
+                             show_notes=not a.no_notes, summary=a.summary, next_day=a.next_day,
+                             split_dates=a.split_dates, split_names=names,
+                             activity_colours=_activity_colours() if a.mark_activities else None,
+                             split_colours=_kept_split_colours() if a.mark_splits else None,
+                             split_all=a.mark_all_splits, rule_files=a.rules,
+                             rule_colours=_rule_colours() if a.mark_rules else None,
+                             short_weeks=a.short_weeks, part=part)
     try:
-        if a.xml and a.next_list:
-            res = engine.next_day_list(a.xml, a.out, a.name, a.next_day, a.split_dates, names, log=print,
-                                       rule_files=a.rules)
-        elif a.xml:
-            res = engine.generate(a.xml, a.layout, a.out, a.name, a.issue, log=print, counts=a.counts,
-                                  operator=a.operator, leave_out=a.leave_out, add=a.add, others=a.others,
-                                  show_notes=not a.no_notes, summary=a.summary, next_day=a.next_day,
-                                  split_dates=a.split_dates, split_names=names,
-                                  activity_colours=_activity_colours() if a.mark_activities else None,
-                                  split_colours=_kept_split_colours() if a.mark_splits else None,
-                                  split_all=a.mark_all_splits, rule_files=a.rules,
-                                  rule_colours=_rule_colours() if a.mark_rules else None)
+        if a.xml:
+            run = listed if a.next_list else chart
+            res = engine.each_part(a.xml, run, "" if a.next_list else a.operator, print) if a.each_split else run()
         elif a.chart:
             res = engine.add_round(a.chart, a.original, a.updated, colour or "92D050", a.out, a.name, a.issue,
                                    log=print, counts=a.counts, others=a.others, show_notes=not a.no_notes,
@@ -1052,6 +1067,33 @@ def berthing_cli(argv):
         print("Saved:", res.report)
 
 
+def date_splits_cli(argv):
+    ap = _parser(prog="TrainPlanningTools date-splits",
+                 description="Save a report of the parts of an Attune XML's timetable where the diagrams change "
+                             "(date splits): the main part, crossover and short weeks, what each part changes, and "
+                             "what needs checking (periods that overlap, temporary changes)")
+    ap.add_argument("xml", nargs="+", help="the Attune XML (and the STP XML)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    if len(a.xml) > 2:
+        ap.error("give at most two XMLs: the LTP one and the STP one")
+    for path in a.xml:
+        if not os.path.isfile(path):
+            ap.error(f"this file could not be found: {path}")
+    from rstools.berthing import splitcheck
+    from rstools.berthing.xmlread import BerthingError
+    from rstools.datesplit import load_names
+    try:
+        res = splitcheck.check(a.xml, a.out, a.name, load_names(), log=print)
+    except BerthingError as exc:
+        _fail(exc)
+    print(res.summary)
+    for w in res.warnings:
+        print("Note:", w)
+    print("Saved:", res.chart)
+
+
 def cwn_split_cli(argv):
     from cwn_compare.options import PRESET_COLOURS
 
@@ -1062,6 +1104,11 @@ def cwn_split_cli(argv):
     ap.add_argument("--xml", nargs="+", required=True, help="the Attune XML the CWN was made from (and the STP XML)")
     ap.add_argument("--colour", default="", help="the colour changed diagrams are highlighted in: a name ("
                                                  + ", ".join(PRESET_COLOURS) + ") or RRGGBB (default yellow)")
+    ap.add_argument("--short-weeks", action="store_true",
+                    help="show a short week (a week or less: a crossover week at the start or end of the export, "
+                         "or a short week in the middle) as a part of its own; by default it is left out")
+    ap.add_argument("--each-split", action="store_true",
+                    help="save a copy of the CWN for each part of the date splits (short weeks included)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))
@@ -1072,7 +1119,8 @@ def cwn_split_cli(argv):
     from cwn_compare.datesplit import SplitError, split_cwn
     from rstools.datesplit import load_names
     try:
-        res = split_cwn(a.cwn, a.xml, a.out, a.name, colour, load_names(), log=print)
+        res = split_cwn(a.cwn, a.xml, a.out, a.name, colour, load_names(), log=print, short_weeks=a.short_weeks,
+                        separate=a.each_split)
     except SplitError as exc:
         _fail(exc)
     print(res["summary"])
@@ -1384,7 +1432,7 @@ def selftest_cli(argv):
         sys.exit(1)
 
 
-COMMANDS = ("stationbook", "reorder", "cwn-split", "statspack", "timetable", "section4", "berthing",
+COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "statspack", "timetable", "section4", "berthing",
             "workings-berthing", "other-trains", "associations", "changes-sheet", "day-merge", "running",
             "live-learn", "selftest")
 
@@ -1406,7 +1454,7 @@ def main(argv):
         attach(_NO_STDOUT, _NO_STDERR)   # what it prints shows in the Command Prompt that started it
     first = argv[0].lower() if argv else ""
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
-               "cwn-split": cwn_split_cli,
+               "cwn-split": cwn_split_cli, "date-splits": date_splits_cli,
                "timetable": timetable_cli, "section4": section4_cli, "berthing": berthing_cli,
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
                "associations": associations_cli, "changes-sheet": changes_sheet_cli,

@@ -100,25 +100,39 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             res = add_other_trains(files[0], _split(files[1]), o.output_dir, o.output_name, log)
         elif mode == "berth_make":
             op = o.berth_operator
-            res = engine.generate([p for p in files[:2] if p], files[2] if op == "SNGX" else "",
-                                  o.output_dir, o.output_name, o.berth_issue, log, counts=o.berth_counts,
-                                  progress=prog, operator=op, leave_out=o.berth_leave_out.get(op, []),
-                                  add=o.berth_add.get(op, []), others=mine(3),
-                                  show_notes=o.berth_notes, summary=o.berth_summary, next_day=o.berth_next,
-                                  split_dates=o.berth_split, split_names=_split_names(o),
-                                  activity_colours=_activity_colours(o) if o.berth_mark_acts else None,
-                                  split_colours=_split_colours(o), split_all=o.berth_split_all,
-                                  rule_files=o.berth_rule_files,
-                                  rule_colours=_rule_colours(o) if o.berth_mark_rules else None)
+            xml = [p for p in files[:2] if p]
+
+            def chart(part: str = "") -> engine.Result:
+                return engine.generate(xml, files[2] if op == "SNGX" else "",
+                                       o.output_dir, o.output_name, o.berth_issue, log, counts=o.berth_counts,
+                                       progress=prog, operator=op, leave_out=o.berth_leave_out.get(op, []),
+                                       add=o.berth_add.get(op, []), others=mine(3),
+                                       show_notes=o.berth_notes, summary=o.berth_summary, next_day=o.berth_next,
+                                       split_dates=o.berth_split, split_names=_split_names(o),
+                                       activity_colours=_activity_colours(o) if o.berth_mark_acts else None,
+                                       split_colours=_split_colours(o), split_all=o.berth_split_all,
+                                       rule_files=o.berth_rule_files,
+                                       rule_colours=_rule_colours(o) if o.berth_mark_rules else None,
+                                       short_weeks=o.berth_short_weeks, part=part)
+            res = engine.each_part(xml, chart, op, log) if o.berth_split_files else chart()
         elif mode == "cwn_split":
             from rstools.datesplit import load_names
             from .datesplit import split_cwn
             done = split_cwn(files[0], [p for p in files[1:3] if p], o.output_dir, o.output_name, o.colour,
-                             load_names(), log, prog)
+                             load_names(), log, prog, o.berth_short_weeks, o.berth_split_files)
             res = engine.Result(done["path"], "", done["summary"], done["warnings"])
         elif mode == "berth_next":
-            res = engine.next_day_list([p for p in files[:2] if p], o.output_dir, o.output_name, o.berth_next,
-                                       o.berth_split, _split_names(o), log, prog, o.berth_rule_files)
+            xml = [p for p in files[:2] if p]
+
+            def listed(part: str = "") -> engine.Result:
+                return engine.next_day_list(xml, o.output_dir, o.output_name, o.berth_next,
+                                            o.berth_split, _split_names(o), log, prog, o.berth_rule_files,
+                                            short_weeks=o.berth_short_weeks, part=part)
+            res = engine.each_part(xml, listed, "", log) if o.berth_split_files else listed()
+        elif mode == "date_check":
+            from rstools.berthing import splitcheck
+            from rstools.datesplit import load_names
+            res = splitcheck.check([p for p in files[:2] if p], o.output_dir, o.output_name, load_names(), log, prog)
         elif mode == "berth_blank":
             op = o.berth_operator
             res = engine.blank(op, files[1] if op == "SNGX" else "", [p for p in files[:1] if p],
@@ -162,8 +176,9 @@ def _split_colours(o: Options) -> Optional[dict]:
 
 
 def _split_names(o: Options) -> dict:
-    """The planner's names for date splits (Name the date splits...), when tabs are split by date."""
-    if not o.berth_split:
+    """The planner's names for date splits (Name the date splits...), when tabs are split by date or each part is
+    saved as its own file."""
+    if not (o.berth_split or o.berth_split_files):
         return {}
     from rstools.datesplit import load_names
     return load_names()
@@ -282,13 +297,13 @@ def road_ends(xmls: List[str], q) -> None:
         q.put(("road_ends", None, errorlog.describe(exc)))
 
 
-def date_splits(xmls: List[str], q) -> None:
+def date_splits(xmls: List[str], q, operator: str = "") -> None:
     """The XML(s)' date splits (for Name the date splits...): 'date_splits' ((spans, what each changes) or None,
-    problem)."""
+    problem). `operator`: for its berthing chart (only the diagrams the chart shows count)."""
     from rstools.berthing import engine
     from rstools.berthing.xmlread import BerthingError
     try:
-        q.put(("date_splits", engine.describe_date_splits(xmls), ""))
+        q.put(("date_splits", engine.describe_date_splits(xmls, operator), ""))
     except BerthingError as exc:
         q.put(("date_splits", None, str(exc)))
     except Exception as exc:              # noqa: BLE001 - shown, and the button is usable again

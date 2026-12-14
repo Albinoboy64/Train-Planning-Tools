@@ -7,7 +7,9 @@ STOCK_KEYS = ("mode", "variant_order", "merge_variants", "merge_diagrams", "merg
               "book_station", "book_platforms", "book_list", "book_group", "book_hidden_ops", "book_timetable",
               "book_services", "book_label", "book_merge", "book_days", "berth_files", "berth_issue", "berth_counts",
               "berth_summary", "berth_notes", "berth_timetable", "berth_next", "berth_split", "berth_mark_acts",
-              "berth_act_colours", "berth_mark_splits", "berth_split_all", "berth_mark_rules", "berth_rule_files",
+              "berth_act_colours", "berth_mark_splits", "berth_split_all", "berth_short_weeks", "berth_split_files",
+              "berth_mark_rules",
+              "berth_rule_files",
               "use_others",
               "berth_operator", "berth_leave_out",
               "berth_add", "original", "updated", "output_type", "colour", "highlight_tabs", "keep_links",
@@ -57,6 +59,11 @@ BERTH_MODES = {
                   "Split CWN by date", "Saves a copy of a CWN where each location tab that changes part way through "
                   "the timetable (a date split in the Attune XML's diagrams) has a tab for each part beside it, "
                   "named with its dates or the name you give it, with the changed diagrams highlighted."),
+    "date_check": ("Check the date splits",
+                   [("Attune XML (LTP):", "xml"), ("STP XML (optional):", "xml")],
+                   "Check date splits", "Lists the parts of the timetable where the diagrams change, the main part, "
+                   "crossover and short weeks, and what each part changes, and flags what needs checking: periods "
+                   "that overlap, temporary changes and parts that change very few diagrams."),
     "berth_compare": ("Compare two berthing charts",
                       [("Original berthing chart:", "xlsx"), ("Updated berthing chart:", "xlsx")],
                       "Compare charts", "Compares two berthing charts and highlights the differences in the updated "
@@ -76,8 +83,8 @@ STOCK_GROUPS = [
                                     ("add_others", BERTH_MODES["add_others"][0]),
                                     ("cwn_split", BERTH_MODES["cwn_split"][0]),
                                     ("reorder", "Put each train's day variants in order (one CWN)")]),
-    ("Berthing charts", [(mode, BERTH_MODES[mode][0]) for mode in ("berth_make", "berth_next", "berth_blank",
-                                                                     "berth_round", "berth_compare")]),
+    ("Berthing charts", [(mode, BERTH_MODES[mode][0]) for mode in ("berth_make", "berth_next", "date_check",
+                                                                     "berth_blank", "berth_round", "berth_compare")]),
     ("Station books", [("station", "Create a station working book from an Attune XML (TRACS-RS layout)")]),
 ]
 CATEGORY_GROUPS = [["CANCELLED", "NEW"],                                  # whole trains

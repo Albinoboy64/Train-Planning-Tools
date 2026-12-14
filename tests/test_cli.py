@@ -124,6 +124,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["stationbook", "--xml", "a.xml", "--station", "Alpha"],
     ["reorder", "a.xlsx"],
     ["cwn-split", "a.xlsx", "--xml", "a.xml"],
+    ["date-splits", "a.xml"],
     ["statspack", "--xml", "a.xml", "--trent", "t.docx"],
     ["timetable", "--gtr", "a.xlsx", "--nr", "b.xlsx"],
     ["section4", "--xml", "a.xml"],
@@ -144,8 +145,8 @@ def test_a_network_out_folder_is_refused_by_every_command(argv, no_reads):
 
 def test_every_command_with_files_takes_out():
     """The list above covers every command that saves a file (selftest saves none)."""
-    assert set(T.COMMANDS) - {"selftest"} <= {"stationbook", "reorder", "cwn-split", "statspack", "timetable",
-                                              "section4", "berthing", "workings-berthing", "other-trains",
+    assert set(T.COMMANDS) - {"selftest"} <= {"stationbook", "reorder", "cwn-split", "date-splits", "statspack",
+                                              "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "tovr", "changes-sheet",
                                               "day-merge"}
 
@@ -349,3 +350,66 @@ def test_the_berthing_rule_flags(monkeypatch, tmp_path):
                        (["--next-list", "--mark-rules"], "cannot be used with --next-list")):
         code, _out, err = _run(["berthing", "--xml", "a.xml", "--out", str(tmp_path)] + argv)
         assert code == 2 and said in err, err
+
+
+def test_the_short_weeks_flag(monkeypatch, tmp_path):
+    """--short-weeks reaches the chart, the next-day list and the CWN split; it is not for --blank."""
+    seen = {}
+
+    class Res:
+        summary, warnings, chart, report = "", [], "c.xlsx", ""
+    monkeypatch.setattr("rstools.berthing.engine.generate", lambda *a, **k: seen.update(k) or Res())
+    monkeypatch.setattr("rstools.berthing.engine.next_day_list", lambda *a, **k: seen.update(k) or Res())
+    for extra in ([], ["--next-list"]):
+        seen.clear()
+        assert _run(["berthing", "--xml", "a.xml", "--short-weeks", "--out", str(tmp_path)] + extra)[0] is None
+        assert seen["short_weeks"] is True
+    code, _out, err = _run(["berthing", "--blank", "--short-weeks", "--out", str(tmp_path)])
+    assert code == 2 and "--short-weeks" in err
+    (tmp_path / "c.xlsx").write_text("x")
+    (tmp_path / "a.xml").write_text("x")
+    monkeypatch.setattr("cwn_compare.datesplit.split_cwn",
+                        lambda *a, **k: seen.update(k) or {"summary": "", "warnings": [], "path": ""})
+    seen.clear()
+    _run(["cwn-split", str(tmp_path / "c.xlsx"), "--xml", str(tmp_path / "a.xml"), "--short-weeks", "--out",
+          str(tmp_path)])
+    assert seen["short_weeks"] is True
+
+
+def test_the_each_split_flag(monkeypatch, tmp_path):
+    """--each-split runs the chart or list once for each part (engine.each_part); it needs --xml."""
+    parts = []
+
+    class Res:
+        summary, warnings, chart, report = "", [], "c.xlsx", ""
+    monkeypatch.setattr("rstools.berthing.engine.part_dates", lambda *a, **k: ["a", "b"])
+    monkeypatch.setattr("rstools.berthing.engine.generate", lambda *a, **k: parts.append(k["part"]) or Res())
+    monkeypatch.setattr("rstools.berthing.engine.next_day_list", lambda *a, **k: parts.append(k["part"]) or Res())
+    for extra in ([], ["--next-list"]):
+        parts.clear()
+        assert _run(["berthing", "--xml", "a.xml", "--each-split", "--out", str(tmp_path)] + extra)[0] is None
+        assert parts == ["a", "b"]
+    code, _out, err = _run(["berthing", "--blank", "--each-split", "--out", str(tmp_path)])
+    assert code == 2 and "--each-split" in err
+    (tmp_path / "c.xlsx").write_text("x")
+    (tmp_path / "a.xml").write_text("x")
+    seen = {}
+    monkeypatch.setattr("cwn_compare.datesplit.split_cwn",
+                        lambda *a, **k: seen.update(k) or {"summary": "", "warnings": [], "path": ""})
+    _run(["cwn-split", str(tmp_path / "c.xlsx"), "--xml", str(tmp_path / "a.xml"), "--each-split", "--out",
+          str(tmp_path)])
+    assert seen["separate"] is True
+
+
+def test_the_date_splits_command(monkeypatch, tmp_path):
+    """date-splits saves the report (splitcheck.check) and prints what to check; at most two XMLs."""
+    from rstools.berthing import engine
+    (tmp_path / "a.xml").write_text("x")
+    seen = {}
+    monkeypatch.setattr("rstools.berthing.splitcheck.check", lambda *a, **k: seen.update(paths=a[0]) or engine.Result(
+        "r.xlsx", "", "2 date splits", ["Two timetable periods overlap"]))
+    code, out, _err = _run(["date-splits", str(tmp_path / "a.xml"), "--out", str(tmp_path)])
+    assert code is None and seen["paths"] == [str(tmp_path / "a.xml")]
+    assert "Note: Two timetable periods overlap" in out and "Saved: r.xlsx" in out
+    code, _out, err = _run(["date-splits", "a", "b", "c", "--out", str(tmp_path)])
+    assert code == 2 and "at most two" in err

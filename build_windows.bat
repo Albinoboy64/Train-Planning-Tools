@@ -79,7 +79,7 @@ python -c "from rstools.docexport import Section as S, write_pdf, write_docx; h=
 python -c "import sys; sys.path.insert(0, 'tests'); import test_timetable as t; t.write_attune_pdf('smoke/attune.pdf'); t._gtr_from(t.ATTUNE[:1], 'smoke/tt_check.xlsx')" || goto :failed
 python -c "import sys, os; sys.path.insert(0, 'tests'); import test_compare as t; [os.makedirs('smoke/' + d, exist_ok=True) for d in ('bo', 'bu', 'bout')]; b, v = t._upd_rows(); [t.make('smoke/bo/' + n + ' Proof 1.xlsx', t.BTN_ORIG, t.VIC_ORIG) or t.make('smoke/bu/' + n + ' Proof 2.xlsx', b, v) for n in ('BTN', 'VIC')]" || goto :failed
 python -c "import sys; sys.path.insert(0, 'tests'); import test_compare as t; t.make_multi_day('smoke/multi.xlsx')" || goto :failed
-for %%f in (sp seats swb prints prints_pax print_tt reordered berth_default units_cmp units_week wk_berth lists base_list cumulative sp_mo packs cap_group cap_ft berth_round wk_xml berth_tlgn berth_places wk_others wk_berth_others berth_others berth_blank berth_blank_tlgn sp_tt sp_month sp_custom swb_sngx s4check_f3 berth_nonotes sp_cmp reordered_merged berth_blank_xml s4builtin reordered_time cmp_pdf sp_totals units_noxml assoc berth_next berth_split cwn_split) do if exist smoke\%%f.xlsx del smoke\%%f.xlsx
+for %%f in (sp seats swb prints prints_pax print_tt reordered berth_default units_cmp units_week wk_berth lists base_list cumulative sp_mo packs cap_group cap_ft berth_round wk_xml berth_tlgn berth_places wk_others wk_berth_others berth_others berth_blank berth_blank_tlgn sp_tt sp_month sp_custom swb_sngx s4check_f3 berth_nonotes sp_cmp reordered_merged berth_blank_xml s4builtin reordered_time cmp_pdf sp_totals units_noxml assoc berth_next berth_split cwn_split date_splits) do if exist smoke\%%f.xlsx del smoke\%%f.xlsx
 if exist "smoke\wk_cmp ? Change Report.xlsx" del "smoke\wk_cmp ? Change Report.xlsx"
 if exist "smoke\cumulative ? Change Report.xlsx" del "smoke\cumulative ? Change Report.xlsx"
 for %%f in (sp.pdf units.docx berth_cmp.xlsx) do if exist smoke\%%f del smoke\%%f
@@ -144,6 +144,7 @@ python -c "import sys; sys.path.insert(0, 'tests'); import test_nextday as t; t.
 call :run berthing --xml smoke\berth.xml --next-list --next-day berths --out smoke --name berth_next || goto :failed
 call :run berthing --xml smoke\split.xml --split-dates --next-day berths --out smoke --name berth_split || goto :failed
 call :run cwn-split smoke\split_cwn.xlsx --xml smoke\split.xml --out smoke --name cwn_split || goto :failed
+call :run date-splits smoke\split.xml --out smoke --name date_splits || goto :failed
 REM smoke test (3.38.6): plan comparison, merged variants, blank chart from an XML, built-in Section 4 rules, PDF / Word
 REM outputs, several station books at once (the frozen exe's helper processes), and a refused option combination
 if exist smoke\s4pdf.pdf del smoke\s4pdf.pdf
@@ -222,7 +223,7 @@ findstr /c:"--original" smoke\cli.txt >nul || (
     echo With no options the console exe did not show them.
     goto :failed
 )
-for %%f in (sp seats swb prints prints_pax print_tt reordered berth_default units_cmp units_week wk_berth lists base_list cumulative sp_mo packs cap_group cap_ft berth_round wk_xml berth_tlgn berth_places wk_others wk_berth_others berth_others berth_blank berth_blank_tlgn sp_tt sp_month sp_custom swb_sngx s4check_f3 berth_nonotes sp_cmp reordered_merged berth_blank_xml s4builtin reordered_time cmp_pdf sp_totals units_noxml assoc tt_summary tt_summary_cmp berth_next berth_split cwn_split tovr daymerge cwn_acwn cwn_hl berth_summary sp_rp units_ran cap_loads units_tt) do if not exist smoke\%%f.xlsx (
+for %%f in (sp seats swb prints prints_pax print_tt reordered berth_default units_cmp units_week wk_berth lists base_list cumulative sp_mo packs cap_group cap_ft berth_round wk_xml berth_tlgn berth_places wk_others wk_berth_others berth_others berth_blank berth_blank_tlgn sp_tt sp_month sp_custom swb_sngx s4check_f3 berth_nonotes sp_cmp reordered_merged berth_blank_xml s4builtin reordered_time cmp_pdf sp_totals units_noxml assoc tt_summary tt_summary_cmp berth_next berth_split cwn_split date_splits tovr daymerge cwn_acwn cwn_hl berth_summary sp_rp units_ran cap_loads units_tt) do if not exist smoke\%%f.xlsx (
     echo The built exe did not produce smoke\%%f.xlsx.
     goto :failed
 )

@@ -69,6 +69,8 @@ class Options:
     berth_mark_rules: bool = False   # berthing chart: units that break a berthing rule (berthing.rules) filled
     berth_rule_files: List[str] = field(default_factory=list)  # TPRs (.pdf) and rule books (.docx) for those rules
     berth_split_all: bool = False    # ... and its diagrams that changed though the chart shows them the same
+    berth_short_weeks: bool = False  # date splits: short weeks (datesplit.short_weeks) shown, not left out
+    berth_split_files: bool = False  # date splits: each part saved as its own file (engine.each_part)
     berth_timetable: str = ""        # blank berthing chart with no XML: the timetable on the cover, e.g. 'May 2027'
     use_others: bool = True          # include the other operators' files given (berthing charts, workings)
     berth_operator: str = "SNGX"     # berthing chart: SNGX (built-in layout) or TLGN (laid out from the XML)

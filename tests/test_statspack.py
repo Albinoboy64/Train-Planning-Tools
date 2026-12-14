@@ -1210,6 +1210,37 @@ def test_mileage_over_a_period_counts_each_date_and_stp_only_on_its_dates():
         assert pm.months(plan.trent)[:2] == ["December 2026", "January 2027"] and len(pm.months(plan.trent)) == 6
 
 
+def test_mileage_by_date_split_compares_each_part_with_the_main_one():
+    """BI1's Monday diagram changes from 01/02/2027 (an LTP scheme running only its 10-mile ECS move): the period's
+    Mileage by Date Split shows each part's miles a week and the change against the main part (the longer, from
+    01/02); the run says so. The day's Stats Pack takes the main part's version, and says so."""
+    import copy
+
+    from rstools.statspack import period as pm
+    from rstools.statspack.engine import period_mileage
+    from rstools.statspack.model import _pick_diagrams
+    with tempfile.TemporaryDirectory() as d:
+        plan = setup_plan(d)
+        ltp = next(x for x in plan.trent.diagrams if x.key == "BI1" and x.days_code == "MO")
+        later = copy.deepcopy(ltp)
+        ltp.end, later.start = "31/01/2027", "01/02/2027"
+        later.rows = [ltp.rows[0], ltp.rows[-1]]
+        plan.trent.diagrams.append(later)
+        parts = pm.date_splits(plan.trent)
+        assert [p.dates() for p in parts] == ["13/12/26 to 31/01/27", "01/02/27 to 15/05/27"]
+        whole, warnings, _s = period_mileage(plan, opts(d, [0]), "timetable", "test")
+        import openpyxl
+        ws = openpyxl.load_workbook(whole[0])["Mileage by Date Split"]
+        rows = {r[0]: r for r in ws.iter_rows(min_row=4, values_only=True) if r[0] and "/" in str(r[0])}
+        assert set(rows) == {"13/12/26 to 31/01/27", "01/02/27 to 15/05/27 (main part)"}
+        first, main = rows["13/12/26 to 31/01/27"], rows["01/02/27 to 15/05/27 (main part)"]
+        assert first[3] == 50 and main[3] == 104 and main[8] == 0 and first[8] > 0 and first[9] > 0
+        assert round(first[8] + main[6], 2) == first[6]
+        assert any("see Mileage by Date Split against the main part: 13/12/26 to 31/01/27: +" in w for w in warnings)
+        picked, notes = _pick_diagrams(plan.trent, 0)
+        assert next(x for x in picked if x.key == "BI1") is later and any("date split" in n for n in notes)
+
+
 DEPOT_GROUPS = {
     "Lovers Walk": ("LOVRSWS",),
     "Selhurst": ("SLHRSTD", "SLHRSTF", "SLHDGUL", "SLHDSRX", "SLHDTRB", "SLHDYRD"),

@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.37.2** - Fewer stray lines on the network view, and a polish of the window
+* **Network view**: tracks OpenStreetMap draws a little away from Network Rail's own, mostly in tunnels, are no longer drawn as extra lines (71 of them, 12 km, such as the Northern City Line by Old Street, Totley and the Heathrow tunnels). Platforms, tunnels and bridges away from every track drawn (the Metro's, the DLR's, Metrolink's, heritage lines') no longer float on their own.
+* **Track map**: the Play icon stays visible while Play is greyed out.
+* **High contrast**: the *Follow a train* box no longer runs into its button, and number boxes show their up and down arrows instead of empty squares.
+* Behind the scenes: code left over from before 4.37 removed, and comments say *Side by side* and *Accounts and keys*.
+
 **4.37.1** - En dashes in output file names and the TOVR sheet
 * **Output file names** now use an en dash like the text inside them: *Section 4 check – ...*, *... – TOVR*, *... – updated*, *... – Change Report*, *[operator] [timetable] Station Working Book – [station]*, *Timetable summary – ...*, *... – highlighted* and the rest. The TOVR sheet says *Cancelled – replaced by ...*.
 * **The last hyphens used as dashes** in messages, Side by side's groups and the user guide are en dashes too (*Cannot open ... – it may be open in Excel*). Window title bars keep Windows' own hyphen.

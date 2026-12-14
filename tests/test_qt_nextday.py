@@ -18,14 +18,18 @@ from tpt_qt.stock.nextday_dialogs import DateSplitsDialog, RoadEndsDialog  # noq
 
 
 def test_the_controls_show_for_the_tasks_that_use_them(tab):  # noqa: F811
-    for mode in ("berth_make", "berth_next", "berth_round", "cwn_split", "berth_blank", "berth_compare"):
+    for mode in ("berth_make", "berth_next", "berth_round", "cwn_split", "berth_blank", "berth_compare",
+                 "date_check"):
         tab.set_mode(mode)
         card = stock_state.berth_card(mode, "SNGX")
         assert tab.next_from.isVisibleTo(tab) == card.next_day == (mode in ("berth_make", "berth_next",
                                                                             "berth_round")), mode
         assert tab.road_ends.isVisibleTo(tab) == card.next_day, mode
         assert tab.split.isVisibleTo(tab) == card.split == (mode in ("berth_make", "berth_next")), mode
-        assert tab.name_splits.isVisibleTo(tab) == (mode in ("berth_make", "berth_next", "cwn_split")), mode
+        assert tab.name_splits.isVisibleTo(tab) == (mode in ("berth_make", "berth_next", "cwn_split",
+                                                             "date_check")), mode
+        parts = mode in ("berth_make", "berth_next", "cwn_split")
+        assert tab.short_weeks.isVisibleTo(tab) == tab.split_files.isVisibleTo(tab) == parts, mode
         assert tab.mark_acts.isVisibleTo(tab) == tab.mark_splits.isVisibleTo(tab) == (mode == "berth_make"), mode
         assert tab.mark_rules.isVisibleTo(tab) == (mode == "berth_make"), mode
         assert tab.rules_btn.isVisibleTo(tab) == (mode in ("berth_make", "berth_next")), mode
@@ -35,12 +39,15 @@ def test_the_choices_go_into_the_settings(tab):  # noqa: F811
     tab.set_mode("berth_make")
     tab.next_from.setCurrentIndex(tab.next_from.findData("berths"))
     tab.split.setChecked(True)
+    tab.short_weeks.setChecked(True)
+    tab.split_files.setChecked(True)
     f = tab._fields()
-    assert f.berth_next == "berths" and f.berth_split
+    assert f.berth_next == "berths" and f.berth_split and f.berth_short_weeks and f.berth_split_files
     o = stock_state.collect(f, tab.window_.opts)
-    assert o.berth_next == "berths" and o.berth_split
+    assert o.berth_next == "berths" and o.berth_split and o.berth_short_weeks
+    tab.short_weeks.setChecked(False)
     tab.load(stock_state.collect(stock_state.fields_from(o), o))
-    assert tab.next_from.currentData() == "berths" and tab.split.isChecked()
+    assert tab.next_from.currentData() == "berths" and tab.split.isChecked() and tab.short_weeks.isChecked()
 
 
 def test_the_highlight_choices_go_into_the_settings(tab):  # noqa: F811

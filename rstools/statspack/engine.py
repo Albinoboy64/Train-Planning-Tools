@@ -670,7 +670,13 @@ def period_mileage(plan: LoadedPlan, opts: PackOptions, kind: str, version: str,
     folder = output_folder(opts.output_dir)
     stem = _safe(opts.output_name.strip() or period_name(plan.trent, per))
     progress(0.95, "Writing...")
-    path = pm.write(totals, by_date, per, opts.fmt, lambda s, ext: unique_path(folder, s, ext), stem, info)
+    from rstools.datesplit import load_names
+    splits = pm.date_splits(plan.trent)
+    path = pm.write(totals, by_date, per, opts.fmt, lambda s, ext: unique_path(folder, s, ext), stem, info,
+                    splits, load_names())
+    split = pm.by_date_split(by_date, splits)
+    if split is not None:
+        warnings = warnings + [pm.split_summary(split)]
     total = by_date.rows[-1].cells
     miles = f"{total[6]:,.2f} unit miles" if isinstance(total[6], float) else "unit miles unknown (???)"
     return [path], warnings, f"{per.label}: {plural(per.days, 'day')}, {miles}."

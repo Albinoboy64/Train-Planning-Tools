@@ -388,6 +388,8 @@ jobs:
           if ($p.ExitCode -ne 0 -or !(Test-Path smoke\berth_next.xlsx)) { throw "exe did not make the next-day diagram numbers list" }
           $p = Run-Exe @('berthing','--xml','smoke\split.xml','--split-dates','--next-day','berths','--out','smoke','--name','berth_split')
           if ($p.ExitCode -ne 0 -or !(Test-Path smoke\berth_split.xlsx)) { throw "exe did not make a berthing chart split by date" }
+          $p = Run-Exe @('date-splits','smoke\split.xml','--out','smoke','--name','date_splits')
+          if ($p.ExitCode -ne 0 -or !(Test-Path smoke\date_splits.xlsx)) { throw "exe did not check the date splits" }
           $p = Run-Exe @('cwn-split','smoke\split_cwn.xlsx','--xml','smoke\split.xml','--out','smoke','--name','cwn_split')
           if ($p.ExitCode -ne 0 -or !(Test-Path smoke\cwn_split.xlsx)) { throw "exe did not split a CWN by date" }
           $p = Run-Exe @('berthing','--compare','smoke\berth_layout.xlsx','smoke\berth.xlsx','--out','smoke','--name','berth_cmp')

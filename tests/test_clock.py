@@ -65,6 +65,23 @@ def test_the_diagrams_of_a_day_are_picked_one_way():
             assert all(day in x.days for x in picked) and len({x.key for x in picked}) == len(picked)
 
 
+def test_of_two_versions_of_the_same_plan_the_main_parts_is_taken():
+    """A date split: two LTP versions of BI1 for different dates. The one valid longest (the main part's) is taken,
+    whichever comes first, TRENT's dates or Attune's; the Stats Pack says so, not that an STP version was used."""
+    from types import SimpleNamespace as NS
+    from rstools.statspack.model import _pick_diagrams, on_day
+    short = NS(key="BI1", plan="LTP", days={0}, start="16/09/2027", end="11/12/2027")
+    long_ = NS(key="BI1", plan="LTP", days={0}, start="16/05/2027", end="15/09/2027")
+    assert on_day([short, long_], 0)[0] == [long_] and on_day([long_, short], 0)[0] == [long_]
+    iso = [NS(key="BI1", plan="LTP", days={0}, start="2027-09-16", end="2027-12-11"),
+           NS(key="BI1", plan="LTP", days={0}, start="2027-05-16", end="2027-09-15")]
+    assert on_day(iso, 0)[0] == [iso[1]]
+    stp = NS(key="BI1", plan="STP", days={0}, start="01/06/2027", end="01/06/2027")
+    assert on_day([long_, stp], 0)[0] == [stp]                          # an STP version still wins
+    _p, notes = _pick_diagrams(NS(diagrams=[short, long_]), 0)
+    assert len(notes) == 1 and "date split" in notes[0] and "STP" not in notes[0]
+
+
 def _unroll_a_day_at_a_time(values, public=None):
     """clock.unroll as it was before audit 2 (a day added at a time), to check the counted days against."""
     out, base, last = [], 0, None

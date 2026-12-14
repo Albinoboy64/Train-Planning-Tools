@@ -1,7 +1,10 @@
 """Date splits: a timetable whose diagrams change part way through, so the same day (say Mondays) runs one way
 until a date and another way after it. Attune gives each unit diagram the dates it runs between (startdate,
-enddate); a split is wherever the diagrams that run change. The berthing chart and the CWN split
-(cwn_compare.datesplit) use these to give each such part of the timetable tabs of its own.
+enddate); a split is wherever the diagrams that run change. The berthing chart, the next-day list and the CWN
+split (cwn_compare.datesplit) use these to give each such part of the timetable tabs (or a file) of its own; a tool
+that takes the timetable as one uses the main part (the longest), and leaves out short weeks (a week or less) unless
+the planner shows them. Check the date splits (rstools.berthing.splitcheck) reports them, and the Stats Pack's
+mileage over a period compares their miles (rstools.statspack.period.by_date_split).
 
 A part is a Span: the dates it runs between and, if the planner gave one, its name (e.g. 'Summer' or 'Engineering
 works'). Without a name it is shown by its dates."""
@@ -144,6 +147,32 @@ def spans(items: Iterable[Dated], first: _dt.date, last: _dt.date) -> List[Span]
 def main(found: Sequence[Span], days: Callable[[Span], int] = lambda s: (s.end - s.start).days) -> Span:
     """The part most of the timetable runs in (the longest; the first of equals): the chart or CWN as it is."""
     return max(found, key=lambda s: (days(s), -s.start.toordinal()))
+
+
+SHORT_DAYS = 7          # a part this long or shorter, beside a longer one, is a short week
+
+
+def short_weeks(found: Sequence[Span]) -> List[Span]:
+    """The short weeks among the parts, left out unless the planner shows them: a part of a week or less. At the
+    start or end of the export it is a crossover week, where the export takes in the change from one timetable to
+    the next; in the middle, a short week (a Christmas week, say, after which the diagrams go back). The part most
+    of the diagrams run in (main) never is one; nor is the only part."""
+    if len(found) < 2:
+        return []
+    keep = main(found)
+    return [s for s in found if s != keep and (s.end - s.start).days + 1 <= SHORT_DAYS]
+
+
+def short_kind(span: Span, found: Sequence[Span]) -> str:
+    """'crossover' for a short week at the start or end of the parts `found`, else 'short'."""
+    starts = [s.start for s in found]
+    return "crossover" if starts and span.start in (min(starts), max(starts)) else "short"
+
+
+def without_short_weeks(found: Sequence[Span], show: bool = False) -> Tuple[List[Span], List[Span]]:
+    """The parts to show and the short weeks left out (none when `show`, the planner's choice)."""
+    hidden = [] if show else short_weeks(found)
+    return [s for s in found if s not in hidden], hidden
 
 
 def name_all(found: Sequence[Span], names: Dict[str, str]) -> List[Span]:

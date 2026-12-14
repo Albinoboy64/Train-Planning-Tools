@@ -550,3 +550,140 @@ def test_the_charts_le_and_ce_notes_give_a_roads_closed_end(plan, monkeypatch):
     assert nextday.guess_ends(evs, {}, PLACES, NO_MODEL, {road: "L"})[road] == ("L", "chart")
     assert nextday.guess_ends(evs, {}, PLACES, NO_MODEL, {("HOVEY36", "*"): "L"})[road] == ("L", "chart")
     assert nextday.guess_ends(evs, {road: "C"}, PLACES, NO_MODEL, {road: "L"})[road] == ("C", "set")
+
+
+def short_week_plan():
+    """later_plan with its second part only the export's last week (05/12/27 to 11/12/27): BI1 arrives at 23:30
+    from then, as the next timetable has it."""
+    return (later_plan(arrive="23:30:00").replace("2027-09-16", "2027-12-05").replace("2027-09-15", "2027-12-04"))
+
+
+def test_a_short_week_is_left_out_unless_asked_for(plan):
+    from rstools import datesplit as DS
+    (plan / "x.xml").write_text(short_week_plan())
+    xmls = [read_xml(str(plan / "x.xml"))]
+    found = engine.date_spans(xmls)
+    assert [s.dates() for s in found] == ["16/05/27 to 04/12/27", "05/12/27 to 11/12/27"]
+    assert DS.short_weeks(found) == [found[1]] and DS.without_short_weeks(found, show=True) == (found, [])
+    r = engine.generate([str(plan / "x.xml")], out_dir=str(plan), split_dates=True)
+    wb = openpyxl.load_workbook(r.chart, read_only=True)
+    names = wb.sheetnames
+    text = {str(v) for n in names for row in wb[n].iter_rows(values_only=True) for v in row if v is not None}
+    wb.close()
+    assert not any(n.endswith("05.12-11.12") for n in names)
+    assert any("crossover week (05/12/27 to 11/12/27) was left out" in w for w in r.warnings)
+    assert "4 377 22+30" in text and "4 377 23+30" not in text        # the next timetable's arrival not shown
+    whole = engine.generate([str(plan / "x.xml")], out_dir=str(plan), name="whole")
+    wb = openpyxl.load_workbook(whole.chart, read_only=True)
+    text = {str(v) for n in wb.sheetnames for row in wb[n].iter_rows(values_only=True) for v in row if v is not None}
+    wb.close()
+    assert "4 377 23+30" not in text and not any("has date splits" in w for w in whole.warnings)
+    shown = engine.generate([str(plan / "x.xml")], out_dir=str(plan), name="shown", split_dates=True,
+                            short_weeks=True)
+    wb = openpyxl.load_workbook(shown.chart, read_only=True)
+    assert any(n.endswith("05.12-11.12") for n in wb.sheetnames)
+    wb.close()
+    lst = engine.next_day_list([str(plan / "x.xml")], str(plan), next_day="berths")
+    assert any("crossover week" in w for w in lst.warnings)
+
+
+def test_two_timetable_periods_that_overlap_are_flagged():
+    """BI1 changes from 16/09 (one route's leaf-fall timetable); while that runs, BI2 changes from 07/10 (another
+    route's)."""
+    from rstools import datesplit as DS
+    from rstools.berthing.xmlread import Move, UnitDiagram
+
+    def d(key, hc, start, end):
+        return UnitDiagram(key, "377/4", set(range(7)), "L", 0, [Move(hc, hc, "BRGHTN", "HOVEY36", 0, 60, [])], [],
+                           start=start, end=end)
+    plan_ = SimpleNamespace(diagrams=[d("BI1", "1A01", "2027-05-16", "2027-09-15"),
+                                      d("BI1", "1A51", "2027-09-16", "2027-12-11"),
+                                      d("BI2", "2B01", "2027-05-16", "2027-10-06"),
+                                      d("BI2", "2B51", "2027-10-07", "2027-12-11")])
+    spans = [DS.Span(datetime.date(2027, 5, 16), datetime.date(2027, 9, 15)),
+             DS.Span(datetime.date(2027, 9, 16), datetime.date(2027, 10, 6)),
+             DS.Span(datetime.date(2027, 10, 7), datetime.date(2027, 12, 11))]
+    said = engine.period_overlaps([plan_], spans)
+    assert len(said) == 1 and "1 diagram change from 16/09/27 (1A)" in said[0]
+    assert "1 more change from 07/10/27 (2B)" in said[0]
+    # one change that ends again is no overlap
+    plan_.diagrams[3:] = []
+    plan_.diagrams[2] = d("BI2", "2B01", "2027-05-16", "2027-12-11")
+    plan_.diagrams[1] = d("BI1", "1A51", "2027-09-16", "2027-10-06")
+    plan_.diagrams.append(d("BI1", "1A01", "2027-10-07", "2027-12-11"))
+    assert engine.period_overlaps([plan_], spans) == []
+
+
+def test_only_the_charts_diagrams_make_its_date_splits():
+    """An SNGX chart counts SNGX diagrams and another operator's that berth at a place on the chart; a TLGN chart
+    made from the XML, its own and others that berth where its own do."""
+    from rstools.berthing.xmlread import BerthXML, Move, UnitDiagram
+
+    def d(key, fleet, origin, dest):
+        return UnitDiagram(key, fleet, {0}, "L", 0, [Move("5A01", "1", origin, dest, 0, 60, [])], [])
+    x = BerthXML("", "", "", {}, {}, [d("BI1", "377/4", "LOVRSWS", "HOVEY36"), d("HE1", "700/0", "BEDFDM", "HOVEY36"),
+                                      d("HE2", "700/0", "BEDFDM", "BEDFDM"), d("TB1", "700/0", "BRGHTN", "BRGHTN")])
+    lay = SimpleNamespace(sheets=[])
+    keys = lambda xs: sorted(dd.key for dd in xs[0].diagrams)  # noqa: E731
+    assert keys(engine.on_chart([x], "TLGN", lay, None)) == ["BI1", "HE1", "HE2", "TB1"]   # BI1 berths where HE1 does
+    assert keys(engine.on_chart([x], "SNGX", lay, None)) == ["BI1", "HE1"]
+    assert len(x.diagrams) == 4                                       # (the XML read is shared: never changed)
+
+
+def test_each_date_split_can_be_saved_as_its_own_file(plan):
+    """The CWN split, the chart and the next-day list each save a file for each part, named with the part."""
+    from cwn_compare.datesplit import split_cwn
+    (plan / "split.xml").write_text(split_plan())
+    write_cwn(str(plan / "cwn.xlsx"))
+    r = split_cwn(str(plan / "cwn.xlsx"), [str(plan / "split.xml")], str(plan), colour="92D050",
+                  names={"16/09/27 to 11/12/27": "Autumn"}, separate=True)
+    assert [os.path.basename(p) for p in r["paths"]] == ["cwn – date splits – 16.05-15.09.xlsx",
+                                                         "cwn – date splits – Autumn.xlsx"]
+    first, autumn = (openpyxl.load_workbook(p) for p in r["paths"])
+    assert first.sheetnames == autumn.sheetnames == ["Cover", "HOVEY36"]
+    assert first["HOVEY36"]["I3"].value == "3" and autumn["HOVEY36"]["I3"].value == "5"
+    assert autumn["HOVEY36"]["A1"].value == "Hove Yard (HOVEY36) – Autumn (16/09/27 to 11/12/27)"
+    xml = [str(plan / "split.xml")]
+    for run in (lambda part: engine.generate(xml, out_dir=str(plan), part=part),
+                lambda part: engine.next_day_list(xml, str(plan), part=part)):
+        res = engine.each_part(xml, run)
+        assert res.summary.startswith("2 files saved, one for each date split")
+        assert "16.05-15.09" in os.path.basename(res.chart)
+    chart = engine.generate(xml, out_dir=str(plan), name="mine", part="16/09/27 to 11/12/27")
+    assert os.path.basename(chart.chart) == "mine – 16.09-11.12.xlsx"
+    assert any("one part of the timetable's date splits: 16/09/27 to 11/12/27" in w for w in chart.warnings)
+    with pytest.raises(engine.BerthingError, match="no date split"):
+        engine.generate(xml, out_dir=str(plan), part="01/01/27 to 02/01/27")
+    one = [str(plan / "plan.xml")]                                     # (no date splits: one file)
+    res = engine.each_part(one, lambda part: engine.next_day_list(one, str(plan), part=part))
+    assert any("no date splits" in w for w in res.warnings)
+
+
+def test_the_date_splits_check_lists_each_part_and_what_to_check(plan):
+    """The report: each part, its kind and what it changes, every diagram that changes, and the flags: a temporary
+    change that goes back as it was (BI2 changed only from 16/09 to 30/09) and parts changing very few diagrams."""
+    from rstools.berthing import splitcheck
+    (plan / "x.xml").write_text(later_plan(arrive="23:30:00"))
+    r = splitcheck.check([str(plan / "x.xml")], str(plan), names={"16/09/27 to 11/12/27": "Autumn"})
+    wb = openpyxl.load_workbook(r.chart)
+    assert wb.sheetnames == ["Summary", "Parts", "Diagrams"]
+    parts = [row for row in wb["Parts"].iter_rows(min_row=4, values_only=True) if row[0]]
+    assert [(p[0], p[4]) for p in parts] == [("16/05/27 to 15/09/27", "Main part"), ("Autumn", "Part")]
+    diagrams = {row[0]: row[3:] for row in wb["Diagrams"].iter_rows(min_row=4, values_only=True) if row[0]}
+    assert diagrams["BI1"] == ("Main part", "Changed") and diagrams["BI7"] == ("Main part", "Not running")
+    wb.close()
+    assert r.summary.startswith("2 date splits: 16/05/27 to 15/09/27, Autumn")
+    assert any("only 2 diagrams differ" in w for w in r.warnings)
+
+    def d(key, hc, start, end):
+        from rstools.berthing.xmlread import Move, UnitDiagram
+        return UnitDiagram(key, "377/4", set(range(7)), "L", 0, [Move(hc, hc, "BRGHTN", "HOVEY36", 0, 60, [])], [],
+                           start=start, end=end)
+    x = SimpleNamespace(start="2027-05-16", end="2027-12-11", diagrams=[d("BI1", "1A01", "2027-05-16", "2027-12-11"),
+                                  d("BI2", "2B01", "2027-05-16", "2027-09-15"),
+                                  d("BI2", "2B51", "2027-09-16", "2027-09-30"),
+                                  d("BI2", "2B01", "2027-10-01", "2027-12-11")])
+    spans = engine.date_spans([x])
+    assert [s.dates() for s in spans] == ["16/05/27 to 15/09/27", "16/09/27 to 30/09/27", "01/10/27 to 11/12/27"]
+    said = engine.temporary_changes([x], spans)
+    assert len(said) == 1 and "from 16/09/27 to 30/09/27, 1 diagram changes and then goes back as it was" in said[0]

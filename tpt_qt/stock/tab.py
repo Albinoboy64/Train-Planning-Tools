@@ -427,7 +427,14 @@ class StockTab(QWidget):
         self.name_splits = QPushButton("Name the date splits...")
         self.name_splits.setToolTip("Give each part of the timetable a name for its tabs, in place of its dates.")
         self.name_splits.clicked.connect(self._name_date_splits)
+        self.short_weeks = QCheckBox("Show short weeks")
+        self.short_weeks.setToolTip("A part of a week or less (a crossover week at the start or end of the export, or "
+                                   "a short week in the middle) is left out. Tick to show it as a part of its own.")
+        self.split_files = QCheckBox("Save each date split as its own file")
+        self.split_files.setToolTip("A file for each part of the date splits, the short weeks included, in place of "
+                                    "one file. Each shows the diagrams that run then.")
         self.split_row = form.add_full(_row(self.split, self.name_splits))
+        self.parts_row = form.add_full(_row(self.short_weeks, self.split_files))
         self.mark_acts = QCheckBox("Highlight units missing an activity")
         self.mark_acts.setToolTip("Fill each unit whose diagram is missing STABLD, CET, WASH, ATTACH or DETACH, in a "
                                   "colour for each, and list them in the chart's Notes.")
@@ -626,6 +633,8 @@ class StockTab(QWidget):
         self.berth_rule_files = list(f.berth_rule_files)
         self.mark_splits.setChecked(f.berth_mark_splits)
         self.split_all.setChecked(f.berth_split_all)
+        self.short_weeks.setChecked(f.berth_short_weeks)
+        self.split_files.setChecked(f.berth_split_files)
         self._marks_changed()
         for key in ("station", "platforms", "timetable", "services", "label"):
             self.book[key].setText(f.book[key])
@@ -676,6 +685,7 @@ class StockTab(QWidget):
             berth_mark_acts=self.mark_acts.isChecked(), berth_act_colours=dict(self.berth_act_colours),
             berth_mark_rules=self.mark_rules.isChecked(), berth_rule_files=list(self.berth_rule_files),
             berth_mark_splits=self.mark_splits.isChecked(), berth_split_all=self.split_all.isChecked(),
+            berth_short_weeks=self.short_weeks.isChecked(), berth_split_files=self.split_files.isChecked(),
             output_type=next((k for k, b in self.out_types.items() if b.isChecked()), "full"),
             colour=self.colour.value, highlight_tabs=self.tabs.isChecked(), make_report=self.report.isChecked(),
             keep_links=self.links.isChecked(), report_format=self.report_fmt.value() or "xlsx",
@@ -856,11 +866,13 @@ class StockTab(QWidget):
                         ("operator", (self.op_lbl, self.operator, self.places, self.places_lbl)),
                         ("notes", (self.notes, self.edit_notes)), ("summary", (self.summary,)),
                         ("next_day", (self.next_lbl, self.next_from, self.road_ends)),
-                        ("split", (self.split,)), ("name_splits", (self.name_splits,))):
+                        ("split", (self.split,)),
+                        ("name_splits", (self.name_splits,)), ("parts", (self.short_weeks, self.split_files))):
             for w in ws:
                 w.setVisible(bool(getattr(card, key)) and mode in BERTH_MODES)
         self.links_row.setVisible(mode in BERTH_MODES and bool(card.edit_sets or card.notes))
         self.split_row.setVisible(mode in BERTH_MODES and bool(card.split or card.name_splits))
+        self.parts_row.setVisible(mode in BERTH_MODES and card.parts)
         self.acts_row.setVisible(mode in BERTH_MODES and card.marks)
         self.rules_row.setVisible(mode in BERTH_MODES and card.rules)
         self.mark_rules.setVisible(mode in BERTH_MODES and card.marks)
@@ -1274,7 +1286,8 @@ class StockTab(QWidget):
             self._ask_for_xml("Choose the Attune XML first. The date splits are found in its diagrams.")
             return
         set_enabled(self.name_splits, False, "Reading the date splits in the XML...")
-        workers.start(lambda: stock_jobs.date_splits(xmls, self.q))
+        op = (self.operator.value() or "SNGX") if self.mode() == "berth_make" else ""
+        workers.start(lambda: stock_jobs.date_splits(xmls, self.q, op))
 
     def _date_splits_read(self, found, error: str) -> None:
         from rstools import datesplit

@@ -95,7 +95,7 @@ def test_the_berthing_and_split_headings_use_an_en_dash():
     assert writer.OTHER_PREFIX == f"Other {EN} "
     assert f"Berthing summary {EN} " in inspect.getsource(summary)
     assert f"' {EN} ' + label" in inspect.getsource(nextday)
-    assert inspect.getsource(datesplit).count(f'f"{{base}} {EN} ') == 2
+    assert inspect.getsource(datesplit).count(f'f"{{base}} {EN} ') == 3          # (and each part's own copy)
 
 
 # ------------------------------------------------------------------------------------------------ the page

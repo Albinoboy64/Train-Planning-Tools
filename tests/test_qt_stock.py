@@ -179,7 +179,8 @@ def _tasks(f: dict, d: str):
              ("berth_next", [f["berth"], ""], {}),
              ("berth_next", [f["split"], ""], by_berths),
              ("berth_make", [f["split"], "", "", ""], by_berths),
-             ("cwn_split", [f["split_cwn"], f["split"], ""], {})]
+             ("cwn_split", [f["split_cwn"], f["split"], ""], {}),
+             ("date_check", [f["split"], ""], {})]
     out = [("compare", {"orig": f["a"], "upd": f["b"]}, dict(original=f["a"], updated=f["b"])),
            ("batch", {"orig": os.path.join(d, "bo"), "upd": os.path.join(d, "bu")},
             dict(original=os.path.join(d, "bo"), updated=os.path.join(d, "bu"))),

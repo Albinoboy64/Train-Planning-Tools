@@ -42,6 +42,8 @@ class Fields:
     berth_act_colours: Dict[str, str] = field(default_factory=dict)
     berth_mark_splits: bool = False
     berth_split_all: bool = False
+    berth_short_weeks: bool = False
+    berth_split_files: bool = False
     berth_mark_rules: bool = False
     berth_rule_files: List[str] = field(default_factory=list)
     output_type: str = "full"
@@ -89,6 +91,7 @@ def collect(f: Fields, current: Options) -> Options:
     o.berth_split = bool(f.berth_split)
     o.berth_mark_acts, o.berth_act_colours = bool(f.berth_mark_acts), dict(f.berth_act_colours)
     o.berth_mark_splits, o.berth_split_all = bool(f.berth_mark_splits), bool(f.berth_split_all)
+    o.berth_short_weeks, o.berth_split_files = bool(f.berth_short_weeks), bool(f.berth_split_files)
     o.berth_mark_rules, o.berth_rule_files = bool(f.berth_mark_rules), list(f.berth_rule_files)
     util = o.mode in ("reorder", "station")
     o.original = _clean(f.util if util else f.original)
@@ -263,7 +266,7 @@ TASK_NAMES = {"compare": "CWN comparison", "batch": "Folder comparison", "cumula
               "berth_blank": "Blank berthing chart",
               "berth_round": "Berthing chart changes", "berth_compare": "Berthing chart comparison",
               "cwn_split": "CWN split by date", "work_berth": "Berthing arrangements",
-              "add_others": "Other operators' trains"}
+              "add_others": "Other operators' trains", "date_check": "Date splits check"}
 
 
 def task_name(mode: str) -> str:
@@ -275,6 +278,7 @@ def berth_status(mode: str) -> str:
     return ("Working on the platform workings..." if mode == "work_berth"
             else "Working out the next-day diagram numbers..." if mode == "berth_next"
             else "Splitting the CWN by date..." if mode == "cwn_split"
+            else "Checking the date splits..." if mode == "date_check"
             else "Adding other operators' trains..." if mode == "add_others" else "Working on the berthing chart...")
 
 
@@ -321,6 +325,9 @@ def default_output_name(f: Fields) -> str:
         if mode == "cwn_split":
             from .datesplit import default_stem as split_stem
             return split_stem(files[0])
+        if mode == "date_check":
+            from rstools.berthing.splitcheck import default_name as check_name
+            return check_name("[timetable]")
         if not files[0] and not files[1]:
             return "[today's date] [original] vs [updated]"     # (no charts yet: the parts, not the date alone)
         return berth_name("compare", files[:2])
@@ -477,6 +484,7 @@ class BerthCard:
     name_splits: bool = False    # Name the date splits...
     marks: bool = False          # Highlight units missing an activity, Highlight what each date split changes
     rules: bool = False          # Berthing rules... (and, on a chart, Highlight units that break a berthing rule)
+    parts: bool = False          # Show short weeks, Save each date split as its own file
 
 
 def berth_card(mode: str, operator: str) -> BerthCard:
@@ -485,14 +493,14 @@ def berth_card(mode: str, operator: str) -> BerthCard:
     if mode in LAYOUT_ROW and operator != "SNGX":
         rows.remove(LAYOUT_ROW[mode])
     chart = mode in ("berth_make", "berth_round", "berth_blank")
-    files_only = ("work_berth", "add_others", "cwn_split")
+    files_only = ("work_berth", "add_others", "cwn_split", "date_check")
     return BerthCard(tuple(rows), chart, mode not in files_only,
                      mode not in files_only + ("berth_blank",), mode == "berth_blank",
                      mode in ("berth_make", "berth_round", "work_berth"), mode in ("berth_make", "berth_blank"), chart,
                      mode in ("berth_make", "berth_round", "berth_blank", "berth_compare"),
                      mode in ("berth_make", "berth_round", "berth_next"), mode in ("berth_make", "berth_next"),
-                     mode in ("berth_make", "berth_next", "cwn_split"), mode == "berth_make",
-                     mode in ("berth_make", "berth_next"))
+                     mode in ("berth_make", "berth_next", "cwn_split", "date_check"), mode == "berth_make",
+                     mode in ("berth_make", "berth_next"), mode in ("berth_make", "berth_next", "cwn_split"))
 
 
 def places_text(leave_out: Sequence[str], add: Sequence[str]) -> str:
@@ -606,6 +614,7 @@ def fields_from(o: Options) -> Fields:
                   berth_split=bool(o.berth_split), berth_mark_acts=bool(o.berth_mark_acts),
                   berth_act_colours=dict(o.berth_act_colours), berth_mark_splits=bool(o.berth_mark_splits),
                   berth_split_all=bool(o.berth_split_all), berth_mark_rules=bool(o.berth_mark_rules),
+                  berth_short_weeks=bool(o.berth_short_weeks), berth_split_files=bool(o.berth_split_files),
                   berth_rule_files=list(o.berth_rule_files),
                   output_type=o.output_type if o.output_type in ("full", "highlight", "acwn") else "full",
                   colour=o.colour, highlight_tabs=o.highlight_tabs, make_report=o.make_report,

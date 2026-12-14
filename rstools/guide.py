@@ -156,8 +156,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' and the title on each says when it runs. Tabs that are the same in every part are left as they'
              ' are. A row the XML has nothing for (a day it does not cover, or a train it does not have) is the'
              ' same on every tab, and the run says how many; use an XML covering every day of the CWN. Links'
-             ' between tabs follow a renamed tab. Command line: cwn-split CWN.xlsx --xml PLAN.xml [STP.xml]'
-             ' [--colour NAME] [--out FOLDER] [--name NAME].'),
+             ' between tabs follow a renamed tab. A short week is left out unless Show short weeks is ticked,'
+             ' and two timetable periods that overlap are flagged, as for berthing charts. Save each date split'
+             ' as its own file saves a copy of the CWN for each part instead, each changed tab as that part runs'
+             ' it. Command line: cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour NAME] [--out FOLDER]'
+             ' [--name NAME] [--short-weeks] [--each-split].'),
         ]),
         ('Putting day variants in order', [
             ('A multi-day CWN often lists the day variants of the same train (for example 1A23 MO, 1A23 TWThO and'
@@ -421,6 +424,30 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' full list); type a name for any (Autumn A) or leave it blank to use its dates. Names are kept in'
              ' date_splits.json in the settings folder. Without the option, a timetable with date splits is'
              ' shown as one chart and the run says so.'),
+            ('• Short weeks and overlapping periods: a part of a week or less is a short week. At the start or'
+             ' end of the export it is a crossover week, where the export takes in the change from one timetable'
+             ' to the next; in the middle it is a short change, such as a Christmas week. Both are left out, and'
+             ' the chart or list shows only the longer parts (the main part being the one most of the diagrams'
+             ' run in); the run says which weeks were left out, and Name the date splits... marks them. Tick'
+             ' Show short weeks to keep them as parts of their own (command line: --short-weeks). Where one'
+             ' change of diagrams is still running when another change of other diagrams starts (two leaf-fall'
+             ' timetables starting on different dates on different routes, say), the run flags it with the dates'
+             ' and service groups of each; so it does for a temporary change that goes back as it was. On a'
+             ' berthing chart only the diagrams it shows make date splits: the operator\'s own, and another'
+             ' operator\'s that berth at a place on the chart.'),
+            ('• Save each date split as its own file (option): a chart or next-day list for each part, short weeks'
+             ' included, each named with the part\'s name or dates ([name] – 16.09-11.12.xlsx) and showing the'
+             ' diagrams that run then. Command line: --each-split.'),
+            ('• Without Split tabs by date, a timetable with date splits is shown as its main part: the main'
+             ' part\'s version of each diagram, and another part\'s only for a diagram the main part does not'
+             ' have. Add a round of changes, the berthing added to platform workings and other operators\' trains'
+             ' take the timetable the same way.'),
+            ('• Check the date splits (task): a report of the parts of the XML\'s timetable: each with its dates,'
+             ' days and kind (main part, crossover week, short week), what it changes from the main part, its'
+             ' operators and service groups; every diagram that changes, with what it does in each part (the'
+             ' same, changed or not running); and what to check: periods that overlap, temporary changes, parts'
+             ' that change only one or two diagrams and diagrams of the main part with no version in a part.'
+             ' Command line: date-splits PLAN.xml [STP.xml] [--name NAME] [--out FOLDER].'),
             ('• Highlight what each date split changes (option, with Split tabs by date): on each part\'s tabs,'
              ' the cells that differ from the main part\'s are filled in the part\'s colour, chosen beside its name'
              ' under Name the date splits... (each part has one of the app\'s colours until you choose). Include'
@@ -666,8 +693,17 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Mileage by Rail Period (whole timetable only): Mileage by Date added up for each rail period,'
              " with its first and last dates and days; the first and last periods are cut to the timetable's"
              ' dates.'),
+            ('• Mileage by Date Split (when the period takes in two or more date splits: parts of the timetable'
+             ' where its LTP diagrams change): Mileage by Date added up for each part, with its miles a week, so'
+             ' parts of different lengths compare, and how each differs from the main part (the longest), in'
+             ' unit miles a week and as a percentage. Use it to see whether a scheme, a leaf-fall timetable say,'
+             ' saves or costs miles. The run says the same in a line.'),
             ('• Mileage by Formation, Mileage by Unit, Mileage by Vehicle, Formation / Unit / Vehicle Mileage by'
              " Service Code: the stats pack's tabs added up over the period, titled with it."),
+            ('A stats pack for a day of the week takes one version of each diagram: an STP or draft version over'
+             ' the LTP one and, of two LTP versions for different dates (a date split), the one valid longest,'
+             ' the main part\'s. The run notes the diagrams this applies to; use a period to count each date as'
+             ' it runs. The station book picks its diagrams the same way.'),
             ('Saved as <timetable> Mileage <period>.xlsx, e.g. DEC26 Mileage January 2027.xlsx, DEC26 Mileage'
              ' 2026-27 P10.xlsx or DEC26 Mileage 13-12-2026 to 15-05-2027.xlsx. Command line: statspack --xml'
              ' PLAN.xml --trent PRINT.docx --mileage-period timetable|month|rail_period|custom [--month "January'
@@ -2280,6 +2316,7 @@ TASK_SECTIONS = {
     ("Stock Tools", "reorder"): "Putting day variants in order",
     ("Stock Tools", "berth_make"): "Berthing charts",
     ("Stock Tools", "berth_next"): "Berthing charts",
+    ("Stock Tools", "date_check"): "Berthing charts",
     ("Stock Tools", "berth_blank"): "Berthing charts",
     ("Stock Tools", "berth_round"): "Berthing charts",
     ("Stock Tools", "berth_compare"): "Berthing charts",

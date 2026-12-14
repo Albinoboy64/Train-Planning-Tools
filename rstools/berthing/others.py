@@ -25,7 +25,8 @@ def _from_diagrams(path: str, source: int, op: str, records: Optional[list] = No
         x = from_records(path, records, source) if records is not None else read_xml(path, source)
     except BerthingError:
         return []
-    stays = build([x]).stays
+    from .engine import timetable_keep
+    stays = build([x], keep=timetable_keep([x])[0]).stays     # (the main part of a date split first)
     if not any(s.depart is not None for s in stays):
         return []
     for s in stays:
