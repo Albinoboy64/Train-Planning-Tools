@@ -21,6 +21,11 @@ reported as not run, and the result is not a pass.
 
 Not run here yet (stage 1 of the plan adds them): the exe build and its smoke tests (`build_windows.bat` runs both).
 
+The PC's heavy run lock (packaging/heavylock.py) is held for the whole run. When another project's full suite or
+build holds it, the full suites are left to GitHub's runners (every push runs them there before anything is
+released; the owner's choice, 15 Dec 2026) and the test files for the code changed run here in their place;
+--wait waits for the PC instead.
+
 Exit code: 0 every check passed, 1 a check failed, 2 none failed but one could not run.
 """
 from __future__ import annotations
@@ -137,6 +142,24 @@ def plan(prose: bool, lowest: bool, py: str = sys.executable) -> List[Check]:
     return checks
 
 
+def light_tests(files: Optional[Sequence[str]], py: str = sys.executable) -> Optional[Check]:
+    """In place of the full suite when the PC is busy: the test files changed, and tests/test_<name>.py for each
+    module changed (None when there are none)."""
+    picked = set()
+    for f in files or ():
+        f = f.replace("\\", "/")
+        name = os.path.splitext(os.path.basename(f))[0]
+        if f.startswith("tests/test_") and f.endswith(".py"):
+            picked.add(f)
+        elif f.endswith(".py") and os.path.exists(os.path.join(ROOT, "tests", f"test_{name}.py")):
+            picked.add(f"tests/test_{name}.py")
+    picked = {p for p in picked if os.path.exists(os.path.join(ROOT, p))}
+    if not picked:
+        return None
+    return Check("changed code's tests", [py, os.path.join("packaging", "run_tests.py"), "-n", "4", "-q",
+                                          *sorted(picked)])
+
+
 def setup(py: str = sys.executable) -> int:
     """Make .venv-audit and .venv-lowest where missing, as the workflow installs them (downloads from PyPI)."""
     steps: List[List[str]] = []
@@ -225,7 +248,19 @@ def run(checks: Sequence[Check]) -> Dict[str, Tuple[str, float]]:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--setup", action="store_true", help="make .venv-audit and .venv-lowest first if missing")
+    ap.add_argument("--wait", action="store_true", help="when another heavy run holds the PC, wait for it rather "
+                                                        "than leave the full suite to GitHub")
     args = ap.parse_args(argv)
+    from heavylock import HeavyRun, holder
+    lock = HeavyRun("prepush checks", "SUITE")
+    busy = "" if lock.take(wait=args.wait) else (holder() or "another heavy run")
+    try:
+        return _main(args, busy)
+    finally:
+        lock.release()
+
+
+def _main(args, busy: str) -> int:
     if args.setup and setup() != 0:
         return 1
     try:
@@ -254,6 +289,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         fails += bad
         print(words)
     checks = plan(prose, lowest)
+    if busy and any(c.suite for c in checks):
+        print(f"The PC is busy ({busy}): the full test suites are left to GitHub's runners, and the changed "
+              "code's tests run here (--wait waits for the PC instead).")
+        checks = [c for c in checks if not c.suite]
+        light = light_tests(files)
+        if light is not None:
+            checks.append(light)
     print("Running: " + ", ".join(c.name for c in checks) + f" (logs in {shown_path(LOGS)})", flush=True)
     t0 = time.monotonic()
     results = run(checks)
@@ -263,6 +305,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"  {c.name:<20} {state}" + (f" ({secs:.0f} s)" if secs else ""))
     if not prose:
         print("  (not run here: the exe build and smoke tests; build_windows.bat runs them)")
+    if busy and not prose:
+        print("  (left to GitHub: the full test suite, as the PC was busy)")
     fails += sum(state.startswith("failed") for state, _s in results.values())
     if fails:
         print("Failed: fix the above before pushing.")

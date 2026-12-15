@@ -857,3 +857,54 @@ def test_prepush_shows_a_log_on_another_drive_whole(monkeypatch):
     assert prepush.shown_path(inside) == os.path.join("build", "prepush", "ruff.log")
     monkeypatch.setattr(prepush.os.path, "relpath", other_drive)
     assert prepush.shown_path(r"C:\Temp\bad.log") == r"C:\Temp\bad.log"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a Windows named mutex")
+def test_the_heavy_run_lock_is_held_by_one_run_at_a_time(tmp_path, monkeypatch):
+    """packaging/heavylock.py (4.37.27): one heavy run at a time across the PC, its holder named in the status file,
+    which goes when it is released; a run started by the holder does not wait on it."""
+    import threading
+    import uuid
+    sys.path.insert(0, os.path.join(ROOT, "packaging"))
+    import heavylock
+    for name in ("GITHUB_ACTIONS", heavylock.HELD):
+        monkeypatch.delenv(name, raising=False)
+    status = tmp_path / "heavy-run.json"
+    monkeypatch.setenv("CLAUDE_HEAVY_RUN_STATUS", str(status))
+    name = f"Local\\TPT-test-{uuid.uuid4().hex}"           # never the real lock
+    took, go = threading.Event(), threading.Event()
+
+    def other():
+        lock = heavylock.HeavyRun("someone's build", "BUILD", name)
+        lock.take()
+        took.set()
+        go.wait(30)
+        lock.release()
+    t = threading.Thread(target=other)
+    t.start()
+    assert took.wait(30)
+    assert "Train Planning Tools: someone's build (BUILD, for 0 min)" == heavylock.holder()
+    monkeypatch.delenv(heavylock.HELD)                       # (set for the holder's children: this test is not one)
+    mine = heavylock.HeavyRun("prepush checks", "SUITE", name)
+    assert not mine.take(wait=False)
+    go.set()
+    t.join(30)
+    assert not status.exists()                               # released: the status file gone
+    assert mine.take(wait=False) and os.environ[heavylock.HELD] == "1" and status.exists()
+    child = heavylock.HeavyRun("its suite", "SUITE", name)
+    assert child.take(wait=False) and child.skipped          # (a child of the holder skips the lock)
+    mine.release()
+    assert heavylock.HELD not in os.environ and not status.exists()
+
+
+def test_only_a_full_run_takes_the_lock_and_a_busy_pc_runs_the_changed_codes_tests():
+    sys.path.insert(0, os.path.join(ROOT, "packaging"))
+    import prepush
+    import run_tests
+    assert run_tests.full_run([]) and run_tests.full_run(["-q", "tests", "-n", "8", "--cov"])
+    assert not run_tests.full_run(["-q", "tests/test_crew_prints.py"])
+    assert not run_tests.full_run(["tests/test_crew_prints.py::test_times_past_midnight_and_the_day_codes"])
+    light = prepush.light_tests(["rstools/crew/compendium.py", "tests/test_crew_prints.py", "README.md",
+                                 "rstools/statspack/consists.py"])
+    assert light is not None and light.argv[-2:] == ["tests/test_consists.py", "tests/test_crew_prints.py"]
+    assert prepush.light_tests(["README.md"]) is None

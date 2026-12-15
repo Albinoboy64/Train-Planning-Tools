@@ -11,7 +11,10 @@ their own, so the windows the tests open never show on the screen (or take the k
 A private desktop is a second desktop in the same Windows session (as the sign-in screen is): the test windows are
 made, shown, laid out, focused and closed exactly as on yours (checked: size, position, focus and key presses come
 out the same), but nothing is drawn where you can see it. The desktop is closed when the run ends, and the tests are
-stopped with this script (Ctrl+C included). Plain `python -m pytest` still runs on your own desktop, as before."""
+stopped with this script (Ctrl+C included). Plain `python -m pytest` still runs on your own desktop, as before.
+
+A full run (no test files named) takes the PC's heavy run lock first (packaging/heavylock.py), waiting while another
+project's full suite or build runs; every run goes at below-normal priority."""
 from __future__ import annotations
 
 import os
@@ -21,6 +24,8 @@ import uuid
 from typing import Dict, List, Optional, Sequence
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+BELOW_NORMAL = 0x4000                       # BELOW_NORMAL_PRIORITY_CLASS (the test workers inherit it)
 
 
 MOST_WORKERS = 10                           # measured with the window tests (8-core / 16-thread PC, two rounds
@@ -156,8 +161,8 @@ def run_hidden(argv: Sequence[str], cwd: Optional[str] = None) -> int:
         si = STARTUPINFOW(cb=ctypes.sizeof(STARTUPINFOW), lpDesktop=name)
         pi = PROCESS_INFORMATION()
         line = ctypes.create_unicode_buffer(subprocess.list2cmdline(list(argv)))
-        if not k32.CreateProcessW(None, line, None, None, True, 0x4, None, cwd, ctypes.byref(si),   # suspended
-                                  ctypes.byref(pi)):
+        if not k32.CreateProcessW(None, line, None, None, True, 0x4 | BELOW_NORMAL, None, cwd,   # suspended
+                                  ctypes.byref(si), ctypes.byref(pi)):
             raise fail()
         try:
             if not k32.AssignProcessToJobObject(job, pi.hProcess):
@@ -177,15 +182,30 @@ def run_hidden(argv: Sequence[str], cwd: Optional[str] = None) -> int:
         u32.CloseDesktop(desk)
 
 
+def full_run(args: Sequence[str]) -> bool:
+    """Whether the arguments run the whole suite: no test file or folder named other than 'tests'."""
+    return not any(not a.startswith("-") and a.replace("\\", "/").rstrip("/") != "tests"
+                   and os.path.exists(os.path.join(ROOT, a.split("::")[0])) for a in args)
+
+
 def main(argv: Sequence[str]) -> int:
+    from heavylock import HeavyRun
     args = list(argv)
     visible = "--visible" in args
     serial = "--serial" in args
-    args = _with_shard([a for a in args if a not in ("--visible", "--serial")])
+    args = [a for a in args if a not in ("--visible", "--serial")]
+    full = full_run(args)
+    args = _with_shard(args)
     command = pytest_command(args, serial)
-    if sys.platform == "win32" and not visible:
-        return run_hidden(command, ROOT)
-    return subprocess.call(command, cwd=ROOT)
+    lock = HeavyRun("full test suite", "SUITE")
+    if full:
+        lock.take()
+    try:
+        if sys.platform == "win32" and not visible:
+            return run_hidden(command, ROOT)
+        return subprocess.call(command, cwd=ROOT, creationflags=BELOW_NORMAL if sys.platform == "win32" else 0)
+    finally:
+        lock.release()
 
 
 if __name__ == "__main__":
