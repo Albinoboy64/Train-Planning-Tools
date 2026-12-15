@@ -2586,3 +2586,29 @@ def test_overhaul_lives_timetable_not_fetched_is_said_in_its_own_words(monkeypat
     plans = next(i for i in items if i[0] == "plans")
     assert plans[3] == "Network Rail refused the download (401). Check the account in Settings > Accounts and keys."
     assert logged == []
+
+
+def test_live_off_while_the_helper_places_is_not_logged_as_an_error(monkeypatch):
+    """Switching Live off (or closing the window) while Live's helper process was placing the trains went in
+    error.log as 'Live trains' helper process stopped' every time (six times in a planner's own log, 4.35-4.37):
+    the helper closed on purpose is not a failure. The trains are placed in the app, as before; a real failure is
+    still logged."""
+    from types import SimpleNamespace
+
+    from rstools import errorlog
+    from rstools.livefeed import placing
+    from tpt_qt.trackmap.live import LiveFeed
+    logged: list = []
+    monkeypatch.setattr(errorlog, "note_once", lambda *a: logged.append(a))
+    here = SimpleNamespace(spots=lambda *a, **k: ["placed here"], marks=lambda *a, **k: None)
+
+    def feed(error):
+        def place(job):
+            raise error
+        apart = SimpleNamespace(gave_up=False, ready=lambda: True, place=place, job=lambda *a: None)
+        return SimpleNamespace(trains=lambda: [], plans={}, bad=set(), live=None, signalling=lambda: [],
+                               steps=lambda: None, apart=apart, smooth=False, placing=here)
+    assert LiveFeed.spots_and_marks(feed(placing.HelperClosed("ended")), None, 0.0) == (["placed here"], None)
+    assert logged == []
+    LiveFeed.spots_and_marks(feed(OSError("crashed")), None, 0.0)
+    assert len(logged) == 1

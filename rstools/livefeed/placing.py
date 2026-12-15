@@ -385,15 +385,16 @@ class Apart:
         threading.Thread(target=start, name="tpt-live-placing-start", daemon=True).start()
 
     def place(self, job: Job) -> Placed:
-        """The Job done in the helper (on a helper thread of the window: it waits). Raises OSError on a failure."""
+        """The Job done in the helper (on a helper thread of the window: it waits). Raises OSError on a failure, and
+        HelperClosed when the helper was ended on purpose (Live off, the window closing) before or while it ran."""
         pool = self._pool
         if self._closed or pool is None:
-            raise OSError("Live's helper process has ended")
+            raise HelperClosed("Live's helper process has ended")
         try:
             return pool.submit(step, job).result(timeout=TIMEOUT)
         except BaseException as exc:     # noqa: BLE001 - any failure: what the helper was told is not known now,
             if self._closed:             # so a new one is told everything (a closed one stays closed)
-                raise OSError("Live's helper process has ended") from exc
+                raise HelperClosed("Live's helper process has ended") from exc
             self._failed()
             raise OSError(f"Live's trains could not be placed in their helper process: {exc!r}") from exc
 
@@ -418,6 +419,11 @@ class Apart:
         if pool is not None:
             from rstools import pools
             pools.stop_now(pool)
+
+
+class HelperClosed(OSError):
+    """The helper was ended on purpose (Apart.close) while a placing waited for it: not a failure to log (4.37.21:
+    it went in error.log each time Live was switched off mid-placing)."""
 
 
 def rebuilt(placed: Placed, trains: list, plans: Dict[str, Any]) -> list:

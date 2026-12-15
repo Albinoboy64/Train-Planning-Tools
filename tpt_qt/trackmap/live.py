@@ -191,6 +191,8 @@ class LiveFeed(QObject):
                 try:                                     # places are drawn from it, and it is the fallback)
                     placed = apart.place(apart.job(net, trains, t, plans, ref, bad, sig, smooth, links))
                     return placing.rebuilt(placed, trains, plans), placed.marks
+                except placing.HelperClosed:             # (Live off or the window closing: placed here, unlogged)
+                    pass
                 except OSError as exc:
                     from rstools import errorlog
                     errorlog.note_once("Live trains' helper process stopped; the trains are placed in the app", exc)

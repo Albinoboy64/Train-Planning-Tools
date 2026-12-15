@@ -125,7 +125,7 @@ def test_a_closed_helper_stays_closed():
     apart.close()
     apart.warm_up(apart.job(net, trains, 0.0, {"A1": plan}, None, set()))
     assert not apart.warming and apart._pool is None and not apart.ready()
-    with pytest.raises(OSError):
+    with pytest.raises(placing.HelperClosed):                       # (an OSError the window does not log)
         apart.place(apart.job(net, trains, 0.0, {"A1": plan}, None, set()))
     assert apart.fails == 0                                          # (not counted as a failure)
 
