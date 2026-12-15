@@ -310,13 +310,14 @@ def _drop_rows(ws, ranges: Sequence[Tuple[int, int]]) -> None:
 def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str = "", colour: str = "FFFF00",
               names: Optional[Dict[str, str]] = None, log: Log = lambda m: None,
               progress: Callable[[float, str], None] = lambda f, m: None, short_weeks: bool = False,
-              separate: bool = False) -> dict:
+              separate: bool = False, calendar: bool = False) -> dict:
     """A copy of the CWN at `path` with every location tab a date split changes given a tab for each part beside
     it. `names`: the planner's names for parts (a part's dates -> name). A short week is left out unless
     `short_weeks`. separate: a copy of the CWN for each part instead (short weeks only with `short_weeks`), each
     changed tab as that part runs it. Returns {'path' ('' when the timetable has no date splits or none changes a
     tab; the first file when separate), 'paths' (every file saved), 'summary', 'warnings', 'notes' (each part's
-    likely cause), 'spans'}."""
+    likely cause), 'spans'}. calendar: a Calendar tab at the end of each copy, every date in its part's colour
+    (4.37.31)."""
     from rstools.berthing.xmlread import BerthingError, read_xml
     from rstools.fsutil import output_folder, save_output, unique_stem
     from rstools.naming import output_stem
@@ -373,6 +374,7 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
                 "notes": notes}
     if separate:
         return dict(_each_part(path, wb, model, p, spans, main, changed, out_dir, name, colour, log, progress,
+                               calendar,
                                warnings), notes=notes)
     taken = list(wb.sheetnames)
     bare = 0
@@ -412,6 +414,9 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
     stem = output_stem(name) or default_stem(path)
     out = os.path.join(folder, unique_stem(folder, stem, (".xlsx",)) + ".xlsx")
     progress(0.9, "Saving...")
+    if calendar:
+        from rstools.berthing import splitother
+        splitother.add_calendar(wb, spans)
     save_output(lambda: save_workbook(wb, out, trim="data"), out, SplitError)
     log(f"Saved: {out}")
     progress(1.0, "Done")
@@ -438,7 +443,7 @@ def _when(group: Sequence[DS.Span]) -> str:
 
 
 def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, colour, log, progress,
-               warnings: List[str]) -> dict:
+               calendar: bool, warnings: List[str]) -> dict:
     """split_cwn's separate files: a copy of the CWN for each part, each changed tab as the part runs it."""
     from rstools.fsutil import output_folder, save_output, unique_stem
     from rstools.naming import output_stem
@@ -469,6 +474,9 @@ def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, co
             if head is not None:
                 head.value = f"{base} – {DS.parts_words(group)}"
         out = os.path.join(folder, unique_stem(folder, f"{stem} – {s.name or s.tab()}", (".xlsx",)) + ".xlsx")
+        if calendar:
+            from rstools.berthing import splitother
+            splitother.add_calendar(book, spans)
         save_output(lambda b=book, o=out: save_workbook(b, o, trim="data"), out, SplitError)
         log(f"Saved: {out}")
         outs.append(out)

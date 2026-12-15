@@ -6,7 +6,7 @@ from __future__ import annotations
 import datetime
 import functools
 import re
-from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from dataclasses import dataclass, field
 
@@ -103,12 +103,8 @@ def _marked_text(unit: Cell, text: str):
 
 
 def _note(text: str):
-    from openpyxl.comments import Comment
-    c = Comment(text, "Train Planning Tools")
-    lines = text.split("\n")
-    c.width = max(150, min(420, 7 * max(len(t) for t in lines) + 20))
-    c.height = 16 * len(lines) + 14
-    return c
+    from rstools.timetable.xlstyle import hover_note
+    return hover_note(text)
 
 
 
@@ -145,8 +141,10 @@ def _border(left: str = "", right: str = "", bottom: str = "", left_colour: str 
 
 def write(layout: Layout, path: str, cover: Callable[[str], str] = lambda t: t,
           legend: Sequence[str] = (), notes: Sequence[str] = (), counts: bool = False,
-          summary: Optional[Tuple[str, Dict[Tuple[int, str], int]]] = None, mark: Optional[Marking] = None):
+          summary: Optional[Tuple[str, Dict[Tuple[int, str], int]]] = None, mark: Optional[Marking] = None,
+          calendar: Optional[Callable[[Any, int], Any]] = None):
     """Save the chart. `mark`: the hover notes and word marking the planner chose (Marking; None: neither).
+    `calendar(wb, index)` adds the date splits' Calendar tab after the cover (and the front page).
     `cover` rewrites each cover line (issue, dates); `legend` lines are added to the cover;
     `notes` go on a Notes sheet at the end; `counts` adds the unit counts of each siding location. `summary`
     (its title and the most diagrams of each unit type, berthing.summary.diagram_counts) adds the front page
@@ -190,6 +188,8 @@ def write(layout: Layout, path: str, cover: Callable[[str], str] = lambda t: t,
         page = wb.create_sheet(front.SHEET_NAME, 1)
         front.write_sheet(page, [rows for _ws, rows in located], summary[1], summary[0])
         wb.calculation.fullCalcOnLoad = True      # Excel works the counts out as the chart opens
+    if calendar is not None:
+        calendar(wb, 2 if summary is not None else 1)
     save_workbook(wb, path)
 
 

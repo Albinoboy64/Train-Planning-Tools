@@ -884,6 +884,17 @@ def _run_section4(a):
         _fail(exc)
 
 
+def _operators(ap, text: str) -> list:
+    """--operators (SNGX, TLGN, Other: rstools.statspack.model.OPERATORS, any case, separated by commas) in the
+    order given; the date splits report, merge check and next-day list share it."""
+    from rstools.statspack.model import OPERATORS
+    known = {k.upper(): k for k in OPERATORS}
+    ops = [o.strip() for o in (text or "").split(",") if o.strip()]
+    if any(o.upper() not in known for o in ops):
+        ap.error(f"--operators takes {', '.join(OPERATORS)}")
+    return list(dict.fromkeys(known[o.upper()] for o in ops))
+
+
 def berthing_cli(argv):
     from cwn_compare.options import PRESET_COLOURS
 
@@ -960,6 +971,12 @@ def berthing_cli(argv):
     ap.add_argument("--only-changed", action="store_true",
                     help="with --chart, --compare or --mark-splits: mark only the words that changed, in bold in a "
                          "darker shade of the highlight colour, in place of filling the whole cell")
+    ap.add_argument("--calendar", action="store_true",
+                    help="with --xml and --split-dates: a Calendar tab after the cover, every date in its part's "
+                         "colour")
+    ap.add_argument("--operators", default="",
+                    help="with --next-list: only these operators' units, e.g. SNGX,TLGN (SNGX, TLGN, Other; "
+                         "default: all)")
     ap.add_argument("--original", nargs="+", help="the Attune XMLs the chart was made from")
     ap.add_argument("--updated", nargs="+", help="the changed Attune XMLs")
     ap.add_argument("--issue", default="", help="the issue shown under the cover's title, e.g. 'Proof 2' or 'Final' "
@@ -979,7 +996,8 @@ def berthing_cli(argv):
                                           ("--mark-rules", a.mark_rules), ("--rules", a.rules),
                                           ("--short-weeks", a.short_weeks), ("--each-split", a.each_split),
                                           ("--next-day", a.next_day != "attune"), ("--cell-notes", a.cell_notes),
-                                          ("--only-changed", a.only_changed)] if value]
+                                          ("--only-changed", a.only_changed), ("--calendar", a.calendar),
+                                          ("--operators", a.operators)] if value]
         if a.xml:
             extra += [flag for flag, value in blank_only if value]
         if extra:
@@ -1015,11 +1033,13 @@ def berthing_cli(argv):
                 + chart_only,
                "--xml": [("--original", a.original), ("--updated", a.updated), ("--colour", a.colour)],
                "--chart": [("--layout", a.layout), ("--next-list", a.next_list), ("--split-dates", a.split_dates),
-                           ("--short-weeks", a.short_weeks), ("--each-split", a.each_split)]
+                           ("--short-weeks", a.short_weeks), ("--each-split", a.each_split),
+                           ("--calendar", a.calendar)]
                + chart_only}
     ignored["--compare"] += [("--next-day", a.next_day != "attune"), ("--next-list", a.next_list),
                              ("--split-dates", a.split_dates), ("--short-weeks", a.short_weeks),
-                             ("--each-split", a.each_split), ("--cell-notes", a.cell_notes)]
+                             ("--each-split", a.each_split), ("--cell-notes", a.cell_notes),
+                             ("--calendar", a.calendar)]
     used = "--compare" if a.compare else "--xml" if a.xml else "--chart"
     extra = [flag for flag, value in ignored[used] if value]
     if extra:
@@ -1035,13 +1055,17 @@ def berthing_cli(argv):
                                                 ("--mark-splits", a.mark_splits),
                                                 ("--mark-all-splits", a.mark_all_splits),
                                                 ("--mark-rules", a.mark_rules),
-                                                ("--cell-notes", a.cell_notes),
-                                                ("--only-changed", a.only_changed)]
+                                                ("--only-changed", a.only_changed), ("--calendar", a.calendar)]
                        if value]
         if chart_flags:
             ap.error(f"{', '.join(chart_flags)} cannot be used with --next-list (it makes a list, not a chart)")
     if a.mark_splits and not a.split_dates:
         ap.error("--mark-splits needs --split-dates")
+    if a.calendar and not a.split_dates:
+        ap.error("--calendar needs --split-dates")
+    if a.operators and not a.next_list:
+        ap.error("--operators needs --next-list (a chart is one operator's: --operator)")
+    ops = _operators(ap, a.operators)
     if a.xml and a.only_changed and not a.mark_splits:
         ap.error("--only-changed with --xml needs --mark-splits (a new chart has no other highlights)")
     if a.mark_all_splits and not a.mark_splits:
@@ -1063,7 +1087,8 @@ def berthing_cli(argv):
 
     def listed(part: str = ""):
         return engine.next_day_list(a.xml, a.out, a.name, a.next_day, a.split_dates, names, log=print,
-                                    rule_files=a.rules, short_weeks=a.short_weeks, part=part)
+                                    rule_files=a.rules, short_weeks=a.short_weeks, part=part, operators=ops,
+                                    cell_notes=a.cell_notes)
 
     def chart(part: str = ""):
         return engine.generate(a.xml, a.layout, a.out, a.name, a.issue, log=print, counts=a.counts,
@@ -1075,7 +1100,7 @@ def berthing_cli(argv):
                              split_all=a.mark_all_splits, rule_files=a.rules,
                              rule_colours=_rule_colours() if a.mark_rules else None,
                              short_weeks=a.short_weeks, part=part, cell_notes=a.cell_notes,
-                             only_changed=a.only_changed)
+                             only_changed=a.only_changed, calendar=a.calendar)
     try:
         if a.xml:
             run = listed if a.next_list else chart
@@ -1116,12 +1141,7 @@ def date_splits_cli(argv):
     a = _local_out(ap, ap.parse_args(argv))
     if len(a.xml) > 2:
         ap.error("give at most two XMLs: the LTP one and the STP one")
-    from cwn_compare.stock_state import SPLIT_OPERATORS
-    ops = [o.strip() for o in a.operators.split(",") if o.strip()]
-    known = {k.upper(): k for k in SPLIT_OPERATORS}
-    if any(o.upper() not in known for o in ops):
-        ap.error(f"--operators takes {', '.join(SPLIT_OPERATORS)}")
-    ops = [known[o.upper()] for o in ops]
+    ops = _operators(ap, a.operators)
     from rstools.berthing.splitcheck import TABS
     tabs = [t.strip().lower() for t in a.tabs.split(",") if t.strip()]
     if any(t not in TABS for t in tabs):
@@ -1158,18 +1178,14 @@ def merge_check_cli(argv):
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))
-    from rstools.statspack.model import OPERATORS
-    known = {k.upper(): k for k in OPERATORS}
-    ops = [o.strip() for o in a.operators.split(",") if o.strip()]
-    if any(o.upper() not in known for o in ops):
-        ap.error(f"--operators takes {', '.join(OPERATORS)}")
+    ops = _operators(ap, a.operators)
     for path in [a.xml] + ([a.after] if a.after else []):
         if not os.path.isfile(path):
             ap.error(f"this file could not be found: {path}")
     from rstools.statspack import merges
     try:
         path, summary = merges.run(a.xml, a.out, a.name, "any" if a.any_days else "neighbours",
-                                   [known[o.upper()] for o in ops], a.after, log=print)
+                                   ops, a.after, log=print)
     except merges.MergeError as exc:
         _fail(exc)
     print(summary)
@@ -1192,6 +1208,8 @@ def cwn_split_cli(argv):
                          "splits taken into the part beside them")
     ap.add_argument("--each-split", action="store_true",
                     help="save a copy of the CWN for each part of the date splits the run shows")
+    ap.add_argument("--calendar", action="store_true",
+                    help="a Calendar tab at the end of each copy, every date in its part's colour")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))
@@ -1203,7 +1221,7 @@ def cwn_split_cli(argv):
     from rstools.datesplit import load_names
     try:
         res = split_cwn(a.cwn, a.xml, a.out, a.name, colour, load_names(), log=print, short_weeks=a.short_weeks,
-                        separate=a.each_split)
+                        separate=a.each_split, calendar=a.calendar)
     except SplitError as exc:
         _fail(exc)
     print(res["summary"])

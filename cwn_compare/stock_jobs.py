@@ -114,14 +114,16 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                        rule_files=o.berth_rule_files,
                                        rule_colours=_rule_colours(o) if o.berth_mark_rules else None,
                                        short_weeks=o.berth_short_weeks, part=part,
-                                       cell_notes=o.berth_cell_notes, only_changed=o.berth_only_changed)
+                                       cell_notes=o.berth_cell_notes, only_changed=o.berth_only_changed,
+                                       calendar=o.berth_calendar)
             res = (engine.each_part(xml, chart, op, log, o.berth_short_weeks) if o.berth_split_files
                    else chart())
         elif mode == "cwn_split":
             from rstools.datesplit import load_names
             from .datesplit import split_cwn
             done = split_cwn(files[0], [p for p in files[1:3] if p], o.output_dir, o.output_name, o.colour,
-                             load_names(), log, prog, o.berth_short_weeks, o.berth_split_files)
+                             load_names(), log, prog, o.berth_short_weeks, o.berth_split_files,
+                             calendar=o.berth_calendar)
             notes = list(done.get("notes", []))
             res = engine.Result(done["path"], "", done["summary"], done["warnings"] + notes, notes)
         elif mode == "berth_next":
@@ -130,7 +132,8 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             def listed(part: str = "") -> engine.Result:
                 return engine.next_day_list(xml, o.output_dir, o.output_name, o.berth_next,
                                             o.berth_split, _split_names(o), log, prog, o.berth_rule_files,
-                                            short_weeks=o.berth_short_weeks, part=part)
+                                            short_weeks=o.berth_short_weeks, part=part,
+                                            operators=o.next_operators, cell_notes=o.berth_cell_notes)
             res = (engine.each_part(xml, listed, "", log, o.berth_short_weeks) if o.berth_split_files
                    else listed())
         elif mode == "date_check":

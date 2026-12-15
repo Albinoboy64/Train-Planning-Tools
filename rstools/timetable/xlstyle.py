@@ -22,10 +22,21 @@ def new_workbook():
     return wb
 
 
+def hover_note(text: str):
+    """An Excel note on a cell (shown when the pointer rests on it, a red corner marks it), sized to its text:
+    the berthing chart's and the next-day list's hover notes (4.37.26, 4.37.31)."""
+    from openpyxl.comments import Comment
+    c = Comment(text, "Train Planning Tools")
+    lines = text.split("\n")
+    c.width = max(150, min(420, 7 * max(len(t) for t in lines) + 20))
+    c.height = 16 * len(lines) + 14
+    return c
+
+
 def add_sheet(wb, title: str, headers: Sequence[str], rows: Sequence[Sequence], widths: Sequence[float],
               formats: Optional[Dict[int, str]] = None, fills: Optional[Dict[int, str]] = None,
               bold_last: bool = False, center: Sequence[int] = (), heading: str = "", note: str = "",
-              groups: Sequence[Tuple[str, int, int]] = ()):
+              groups: Sequence[Tuple[str, int, int]] = (), notes: Optional[Dict[int, Tuple[int, str]]] = None):
     """A sheet of results. `formats` maps 1-based columns to number formats; `fills` maps 0-based row
     numbers to a FILLS key or an 'RRGGBB' colour (the whole row is shaded); `center` lists 1-based columns to
     centre. `heading` and `note`, when given, go above the table (what it covers, and how to read it), so the
@@ -106,6 +117,9 @@ def add_sheet(wb, title: str, headers: Sequence[str], rows: Sequence[Sequence], 
     if rows:
         last = len(rows) + top - (1 if bold_last else 0)
         ws.auto_filter.ref = f"A{top}:{get_column_letter(len(headers))}{max(last, top + 1)}"
+    for i, (col, text) in (notes or {}).items():     # hover notes: 0-based row -> (1-based column, text)
+        if text:
+            ws.cell(top + 1 + i, col).comment = hover_note(clean_cell(text))
     print_setup(ws, top)
     from rstools.fsutil import plain_text
     plain_text(ws)                       # text from the inputs is never stored as a formula

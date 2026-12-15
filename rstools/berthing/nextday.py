@@ -756,6 +756,33 @@ LIST_HEADERS = ["Night", "Location", "TIPLOC", "Platform or road", "Ends of the 
 LIST_WIDTHS = [10, 26, 10, 12, 24, 12, 11, 10, 11, 8, 13, 8, 11, 8, 15, 10, 70]
 
 
+def _in_order(worked: Worked, names: Dict[str, str]) -> List[Link]:
+    """The links as the list shows them: by location, night, road and place."""
+    return sorted(worked.links, key=lambda lk: (names.get(lk.loc, lk.loc), lk.loc, lk.day, lk.road,
+                                                lk.position or 99, lk.key))
+
+
+def link_about(lk: Link, best: Dict[Key, UnitDiagram]):
+    """What a next-day list row's hover note can show (layout.CellAbout, as a chart cell's): the units on the train
+    it arrives on, its activities where it stands and the trains in and out with their places (4.37.31)."""
+    from .layout import CellAbout
+    from .stays import _acts_at
+    came, goes = best.get((lk.day, lk.key)), best.get((lk.next_day, lk.next_key)) if lk.next_key else None
+    last = came.moves[-1] if came is not None and came.moves else None
+    first = goes.moves[0] if goes is not None and goes.moves else None
+    units = tuple(last.coupled) if last is not None and len(last.coupled) > 1 else (lk.key,)
+    return CellAbout(units, _acts_at(came, goes, lk.loc) if came is not None else (),
+                     (lk.train_in, last.origin if last is not None else "", lk.arrived) if lk.train_in else None,
+                     ((lk.train_out, first.dest if first is not None else "", lk.left, lk.next_key),)
+                     if lk.train_out else ())
+
+
+def list_notes(worked: Worked, names: Dict[str, str], note_of: Callable[[Link], str]) -> Dict[int, Tuple[int, str]]:
+    """Each row's hover note (on its Diagram in column), as list_rows orders the rows: row -> (column, text)."""
+    col = LIST_HEADERS.index("Diagram in") + 1
+    return {i: (col, text) for i, lk in enumerate(_in_order(worked, names)) for text in [note_of(lk)] if text}
+
+
 def list_rows(worked: Worked, names: Dict[str, str]) -> Tuple[List[list], Dict[int, str]]:
     """The next-day list's rows for one part of the timetable (by location, night, road and place), and the rows
     to shade: 'bad' for a working that does not work at the berth, 'review' where Attune's notes differ."""
@@ -763,9 +790,7 @@ def list_rows(worked: Worked, names: Dict[str, str]) -> Tuple[List[list], Dict[i
     from rstools.days import DAY_NAMES
     rows: List[list] = []
     fills: Dict[int, str] = {}
-    shown = sorted(worked.links, key=lambda lk: (names.get(lk.loc, lk.loc), lk.loc, lk.day, lk.road,
-                                                 lk.position or 99, lk.key))
-    for lk in shown:
+    for lk in _in_order(worked, names):
         closed, source = worked.ends.get((lk.loc, lk.road), ("", ""))
         ends = CLOSED[closed] + (f" ({SOURCES[source]})" if source else "") if lk.road else ""
         same = "" if lk.agrees is None else "Yes" if lk.agrees else "No"
@@ -789,12 +814,14 @@ def list_rows(worked: Worked, names: Dict[str, str]) -> Tuple[List[list], Dict[i
 def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path: str, about: List[list],
                missing: Sequence[Tuple[str, list]] = (), placed: Optional[Sequence] = None,
                broken: Optional[Sequence[Tuple[str, list]]] = None,
-               titles: Optional[Sequence[str]] = None) -> None:
+               titles: Optional[Sequence[str]] = None,
+               notes: Optional[Sequence[Callable[[Link], str]]] = None) -> None:
     """The next-day diagram numbers as a workbook: a summary, a sheet for each part of the timetable (one when there
     are no date splits), the ends of every road as used and, given `missing` (rstools.berthing.activities.for_parts),
     the activities the diagrams could or should have and do not. Given `placed` and `broken`
     (rstools.berthing.rules), the units that break a berthing rule and every rule read. `titles`: each part's
-    sheet name, where its label (the parts it lists) is longer."""
+    sheet name, where its label (the parts it lists) is longer. `notes`: each part's hover note for a row
+    (list_notes; None: none)."""
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
     wb = new_workbook()
     summary = list(about)
@@ -825,6 +852,7 @@ def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path:
         rows, fills = list_rows(worked, names)
         title = (titles[n] if titles else label) or "Next-day workings"
         add_sheet(wb, title, LIST_HEADERS, rows, LIST_WIDTHS, fills=fills,
+                  notes=list_notes(worked, names, notes[n]) if notes else None,
                   heading=f"Next-day diagram numbers{' – ' + label if label else ''}",
                   note="Worked out from where each unit berths: its platform or road, the order units came in and "
                        "the end each road is left by. Red: it does not work at the berth (see Check). Amber: "

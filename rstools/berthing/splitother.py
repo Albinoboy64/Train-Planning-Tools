@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime
 from collections import Counter, defaultdict
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from rstools import trainchange as TC
 
@@ -103,8 +103,11 @@ def group_rows(p: Parts) -> List[list]:
     return out
 
 
-def calendar(wb, spans, main, first: datetime.date, last: datetime.date, colours: Dict[str, str]) -> None:
-    """The Calendar tab: a row for each week (Monday first), each date filled in its part's colour, and a key."""
+def calendar(wb, spans, main, first: datetime.date, last: datetime.date, colours: Dict[str, str],
+             index: Optional[int] = None) -> None:
+    """The Calendar tab: a row for each week (Monday first), each date filled in its part's colour, and a key.
+    `index`: where the tab goes (None: last). Used by the date splits report, the berthing chart (after its cover)
+    and the split CWN (4.37.31)."""
     from openpyxl.styles import Alignment, Font, PatternFill
 
     from rstools.timetable.xlstyle import print_setup
@@ -138,6 +141,20 @@ def calendar(wb, spans, main, first: datetime.date, last: datetime.date, colours
     ws.freeze_panes = "B4"
     ws.sheet_view.showGridLines = False
     print_setup(ws, 3)
+    if index is not None:
+        wb.move_sheet(ws, index - (len(wb.sheetnames) - 1))
+
+
+def add_calendar(wb, spans, index: Optional[int] = None, colours: Optional[Dict[str, str]] = None) -> bool:
+    """The Calendar tab for a timetable's date splits (`spans`, more than one), in each part's colour (`colours`,
+    a part's dates -> 'RRGGBB'; None: the planner's part colours, datesplit.load_colours). False when there is
+    only one part (no tab)."""
+    from rstools import datesplit as DS
+    if len(spans) < 2:
+        return False
+    calendar(wb, spans, DS.main(spans), spans[0].start, spans[-1].end,
+             colours if colours else DS.colours_for(spans, DS.load_colours()), index)
+    return True
 
 
 def sheets(p: Parts, chosen) -> List[Tuple[str, list, list, list, str, str]]:

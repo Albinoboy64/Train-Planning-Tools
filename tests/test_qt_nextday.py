@@ -33,9 +33,24 @@ def test_the_controls_show_for_the_tasks_that_use_them(tab):  # noqa: F811
         assert tab.mark_acts.isVisibleTo(tab) == tab.mark_splits.isVisibleTo(tab) == (mode == "berth_make"), mode
         assert tab.mark_rules.isVisibleTo(tab) == (mode == "berth_make"), mode
         assert tab.rules_btn.isVisibleTo(tab) == (mode in ("berth_make", "berth_next")), mode
-        notes = mode in ("berth_make", "berth_round")
+        notes = mode in ("berth_make", "berth_round", "berth_next")              # (the next-day list: 4.37.31)
         assert all(t.isVisibleTo(tab) == notes for t in tab.cell_notes.values()), mode
         assert tab.only_changed.isVisibleTo(tab) == (mode in ("berth_make", "berth_round", "berth_compare")), mode
+        assert tab.calendar.isVisibleTo(tab) == (mode in ("berth_make", "cwn_split")), mode
+        assert tab.next_ops.isVisibleTo(tab) == (mode == "berth_next"), mode
+
+
+def test_the_calendar_and_next_day_operators_go_into_the_settings(tab):  # noqa: F811
+    tab.set_mode("berth_next")
+    assert not tab.calendar.isChecked() and tab.next_ops.chosen() == []
+    tab.next_ops.set_chosen(["TLGN"])
+    tab.calendar.setChecked(True)
+    o = stock_state.collect(tab._fields(), tab.window_.opts)
+    assert o.next_operators == ["TLGN"] and o.berth_calendar
+    tab.next_ops.set_chosen([])
+    tab.calendar.setChecked(False)
+    tab.load(stock_state.collect(stock_state.fields_from(o), o))
+    assert tab.next_ops.chosen() == ["TLGN"] and tab.calendar.isChecked()
 
 
 def test_the_cell_notes_and_only_changed_go_into_the_settings(tab):  # noqa: F811

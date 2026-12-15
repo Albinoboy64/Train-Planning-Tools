@@ -1001,3 +1001,55 @@ def test_the_report_tabs_the_window_offers_are_those_the_report_adds():
     from cwn_compare.stock_state import SPLIT_TABS
     from rstools.berthing.splitcheck import TABS
     assert tuple(SPLIT_TABS) == TABS
+
+
+# ------------------------------------------------------------------------- 4.37.31: calendar, operators, notes
+def test_a_chart_and_a_split_cwn_can_add_a_calendar_of_the_date_splits(plan):
+    from cwn_compare.datesplit import split_cwn
+    (plan / "split.xml").write_text(split_plan())
+    r = engine.generate([str(plan / "split.xml")], out_dir=str(plan), split_dates=True, calendar=True, name="cal")
+    names = openpyxl.load_workbook(r.chart, read_only=True).sheetnames
+    assert names[1] == "Calendar"                                           # (after the cover)
+    plain = engine.generate([str(plan / "split.xml")], out_dir=str(plan), split_dates=True, name="plain")
+    assert "Calendar" not in openpyxl.load_workbook(plain.chart, read_only=True).sheetnames
+    write_cwn(str(plan / "cwn.xlsx"))
+    got = split_cwn(str(plan / "cwn.xlsx"), [str(plan / "split.xml")], str(plan), name="cwncal", calendar=True)
+    wb = openpyxl.load_workbook(got["path"])
+    assert wb.sheetnames == ["Cover", "HOVEY36", "HOVEY36 16.09-11.12", "Calendar"]       # (at the end)
+    cal = wb["Calendar"]
+    filled = {c.fill.fgColor.rgb for row in cal.iter_rows(min_row=4) for c in row[1:8] if c.value}
+    assert len(filled - {"00000000"}) == 2                                  # (two parts, a colour each)
+
+
+def _list_rows(path):
+    ws = openpyxl.load_workbook(path)["Next-day workings"]
+    head = next(i for i in range(1, 10) if ws.cell(i, 1).value == "Night")
+    return ws, head, [[c.value for c in row] for row in ws.iter_rows(min_row=head + 1)]
+
+
+def test_the_next_day_list_can_cover_some_operators_only(plan):
+    every = engine.next_day_list([str(plan / "plan.xml")], str(plan), next_day="berths", name="every")
+    sngx = engine.next_day_list([str(plan / "plan.xml")], str(plan), next_day="berths", name="sngx",
+                                operators=["SNGX"])
+    assert _list_rows(every.chart)[2] == _list_rows(sngx.chart)[2]          # (BI diagrams are SNGX's)
+    tlgn = engine.next_day_list([str(plan / "plan.xml")], str(plan), next_day="berths", name="tlgn",
+                                operators=["TLGN"], check_rules=False)
+    assert not [r for r in _list_rows(tlgn.chart)[2] if r[6]]
+    summary = openpyxl.load_workbook(tlgn.chart)["Summary"]
+    assert ["Operators", "TLGN only"] in [[c.value for c in row][:2] for row in summary.iter_rows()]
+    with pytest.raises(engine.BerthingError, match="'GWR' is not an operator"):
+        engine.next_day_list([str(plan / "plan.xml")], str(plan), operators=["GWR"])
+
+
+def test_the_next_day_list_can_have_hover_notes(plan):
+    r = engine.next_day_list([str(plan / "plan.xml")], str(plan), next_day="berths", name="notes",
+                             cell_notes=["units", "trains"], check_rules=False)
+    ws, head, rows = _list_rows(r.chart)
+    at = next(i for i, row in enumerate(rows) if row[0] == "Mon" and row[6] == "BI1")
+    note = ws.cell(head + 1 + at, 7).comment
+    assert note is not None and note.text.split("\n")[0] == "BI1 + BI2"
+    assert note.text.split("\n")[1].startswith("5A01 Brighton 22:30 → 5A02")
+    plain = engine.next_day_list([str(plan / "plan.xml")], str(plan), next_day="berths", name="plain",
+                                 check_rules=False)
+    ws2, head2, _rows = _list_rows(plain.chart)
+    assert not any(c.comment for row in ws2.iter_rows(min_row=head2 + 1) for c in row)

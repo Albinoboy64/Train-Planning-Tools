@@ -437,6 +437,14 @@ class StockTab(RunPage, QWidget):
                                     "the diagrams that run then.")
         self.split_row = form.add_full(_row(self.split, self.name_splits))
         self.parts_row = form.add_full(_row(self.short_weeks, self.split_files))
+        self.calendar = QCheckBox("Add a calendar of the date splits")
+        self.calendar.setToolTip("A Calendar tab with every date filled in its part's colour (on a chart, with Split "
+                                 "tabs by date ticked).")
+        self.next_ops = Pills([(k, k) for k in stock_state.SPLIT_OPERATORS], label="Operators")
+        self.next_ops.setToolTip("The operators whose units the list covers, worked out with every unit at the "
+                                 "berths. None chosen: all of them.")
+        self.next_ops_lbl = _small("Operators")
+        self.extra_row = form.add_full(_row(self.calendar, self.next_ops_lbl, self.next_ops))
         self.split_staggers = QCheckBox("Show staggered changes as their own part")
         self.split_staggers.setToolTip("A change that starts on different weekdays is shown as part of the part it "
                                        "belongs to, as in a chart. Tick to show it as a part of its own.")
@@ -666,6 +674,8 @@ class StockTab(RunPage, QWidget):
         self.split_staggers.setChecked(f.split_staggers)
         self.split_ops.set_chosen(f.split_operators)
         self.split_tabs.set_chosen(f.split_tabs)
+        self.calendar.setChecked(f.berth_calendar)
+        self.next_ops.set_chosen(f.next_operators)
         self._marks_changed()
         for key in ("station", "platforms", "timetable", "services", "label"):
             self.book[key].setText(f.book[key])
@@ -721,6 +731,8 @@ class StockTab(RunPage, QWidget):
             berth_only_changed=self.only_changed.isChecked(), split_staggers=self.split_staggers.isChecked(),
             split_operators=[k for k in stock_state.SPLIT_OPERATORS if k in self.split_ops.chosen()],
             split_tabs=[k for k in stock_state.SPLIT_TABS if k in self.split_tabs.chosen()],
+            berth_calendar=self.calendar.isChecked(),
+            next_operators=[k for k in stock_state.SPLIT_OPERATORS if k in self.next_ops.chosen()],
             output_type=next((k for k, b in self.out_types.items() if b.isChecked()), "full"),
             colour=self.colour.value, highlight_tabs=self.tabs.isChecked(), make_report=self.report.isChecked(),
             keep_links=self.links.isChecked(), report_format=self.report_fmt.value() or "xlsx",
@@ -912,6 +924,10 @@ class StockTab(RunPage, QWidget):
         self.split_tabs_row.setVisible(mode in BERTH_MODES and card.split_report)
         self.cell_notes_row.setVisible(mode in BERTH_MODES and card.cell_notes)
         self.only_changed.setVisible(mode in BERTH_MODES and card.only_changed)
+        self.calendar.setVisible(mode in BERTH_MODES and card.calendar)
+        for w in (self.next_ops_lbl, self.next_ops):
+            w.setVisible(mode in BERTH_MODES and card.next_ops)
+        self.extra_row.setVisible(mode in BERTH_MODES and (card.calendar or card.next_ops))
         self.acts_row.setVisible(mode in BERTH_MODES and card.marks)
         self.rules_row.setVisible(mode in BERTH_MODES and card.rules)
         self.mark_rules.setVisible(mode in BERTH_MODES and card.marks)

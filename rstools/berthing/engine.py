@@ -227,13 +227,16 @@ def left_out_rows(hidden) -> List[List[str]]:
 def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", next_day: str = "berths",
                   split_dates: bool = False, split_names: Optional[dict] = None, log: Log = lambda m: None,
                   progress: Callable[[float, str], None] = lambda f, m: None, rule_files: Sequence[str] = (),
-                  check_rules: bool = True, short_weeks: bool = False, part: str = "") -> Result:
+                  check_rules: bool = True, short_weeks: bool = False, part: str = "", operators: Sequence[str] = (),
+                  cell_notes: Sequence[str] = ()) -> Result:
     """The next-day diagram numbers of an XML (or LTP and STP XMLs) as a workbook: every unit that ends a diagram,
     where it berths, the diagram it works next as worked out from the berths ('berths') or as Attune's notes give
     it, checked against the berths ('attune'), and Attune's own. With split_dates, a sheet for each part of a date
     split; a short week (datesplit.short_weeks) is left out unless `short_weeks`. check_rules: the units that
     break a berthing rule (rstools.berthing.rules: the built-in chart's notes
-    and capacities, and each TPR or rule book in `rule_files`), with every rule read."""
+    and capacities, and each TPR or rule book in `rule_files`), with every rule read. operators: only the units
+    whose arriving diagram is one of theirs are listed (check_operators; none: all), worked out with every unit at
+    the berths. cell_notes: hover notes on each unit's row (writer.NOTE_KINDS; 4.37.31)."""
     from rstools import datesplit as DS
     from rstools.days import DAY_NAMES
     from . import nextday
@@ -252,8 +255,12 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
         shown, hidden, whole, split_dates = [only[0]], [], only[1], False
     spans = DS.name_all(shown, split_names or {}) if len(shown) > 1 and split_dates else []
     ends = nextday.load_ends()
+    ops = check_operators(operators)
+    mine = (lambda key: key_operator(key) in ops) if ops else (lambda key: True)    # noqa: E731
     keeps: List[Tuple[str, Optional[list]]] = [(s.label(), _keep_for(s, spans)) for s in spans] or [("", whole)]
     parts = [(label, nextday.from_xmls(xmls, next_day, keep, ends)) for label, keep in keeps]
+    if ops:                     # (worked out with every operator's units at the berths, then listed for these)
+        parts = [(label, dataclasses.replace(w, links=[lk for lk in w.links if mine(lk.key)])) for label, w in parts]
     titles: Optional[List[str]] = None
     if spans:
         # (4.37.25, the owner's choice: the main part's sheet first, with every part whose list is the same; parts
@@ -266,13 +273,17 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
         parts = [(label, parts[i][1]) for (label, _k), i in zip(keeps, at)]
         titles = [min(g, key=lambda s: s.start).label() for g in groups]     # (each sheet by its first dates)
     from . import activities
-    missing = activities.for_parts(xmls, [(label, keep, w) for (label, keep), (_l, w) in zip(keeps, parts)])
+    missing = [(label, [m for m in got if mine(m.key)])
+               for label, got in activities.for_parts(xmls, [(label, keep, w) for (label, keep), (_l, w)
+                                                              in zip(keeps, parts)])]
     checker = broken = None
     if check_rules:
         from . import rules, sets
         progress(0.5, "Checking the berthing rules...")
         checker = rules.prepare(list(rule_files), xmls, sets.base_layout("SNGX"), log, _table())
-        broken = checker.for_parts(xmls, [(label, keep, w) for (label, keep), (_l, w) in zip(keeps, parts)])
+        broken = [(label, [m for m in got if mine(m.key)])
+                  for label, got in checker.for_parts(xmls, [(label, keep, w) for (label, keep), (_l, w)
+                                                             in zip(keeps, parts)])]
     progress(0.7, "Writing the list...")
     path = _out(out_dir, *_part_stem(name, default_name("next", xml_paths, timetable=_timetable(xmls)), only))
     about = [["Made from", ", ".join(os.path.basename(p) for p in xml_paths)],
@@ -281,14 +292,26 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
               "Attune's notes, checked against the berths"]]
     if spans:
         about.append(["Date splits", ", ".join(s.label() for s in spans)])
+    if ops:
+        about.append(["Operators", ", ".join(ops) + " only"])
     about += left_out_rows(hidden)
     if only is not None:
         about.append(["Date split", only[0].label() + (f" ({only[0].dates()})" if only[0].name else "")])
     if checker is not None:
         about.append(["Berthing rules from", ", ".join(["The built-in berthing chart"] +
                                                        [os.path.basename(p) for p in rule_files])])
+    notes = None
+    mark = _marking(cell_notes, False, xmls)
+    if mark is not None:
+        from . import writer
+        from .layout import Cell
+
+        def note_for(keep):
+            best = nextday.chosen(xmls, keep)[0]
+            return lambda lk: writer.note_text(Cell("", about=nextday.link_about(lk, best)), mark)
+        notes = [note_for(keep) for _label, keep in keeps]
     _save(lambda: nextday.write_list(parts, _names(xmls), path, about, missing,
-                                     checker.placed if checker is not None else None, broken, titles), path)
+                                     checker.placed if checker is not None else None, broken, titles, notes), path)
     total = sum(w.counts()["links"] for _l, w in parts)
     differ = sum(w.counts()["differ"] for _l, w in parts)
     check = sum(w.counts()["flagged"] for _l, w in parts)
@@ -496,6 +519,16 @@ def key_operator(key: str) -> str:
     from rstools.statspack.model import operator_of
     m = re.match(r"[A-Z]+", (key or "").upper())
     return operator_of(m.group() if m else "")
+
+
+def check_operators(operators: Sequence[str]) -> List[str]:
+    """The operator choice (SNGX, TLGN, Other: rstools.statspack.model.OPERATORS) in its own order, refused when one
+    is unknown. The date splits report, merge check, next-day list and delay check share it (4.37.31)."""
+    from rstools.statspack.model import OPERATORS
+    bad = [o for o in operators if o not in OPERATORS]
+    if bad:
+        raise BerthingError(f"'{bad[0]}' is not an operator: use " + ", ".join(OPERATORS) + ".")
+    return [o for o in OPERATORS if o in operators]
 
 
 def _groups(keys, *parts) -> List[str]:
@@ -1073,7 +1106,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
              activity_colours: Optional[dict] = None, split_colours: Optional[dict] = None,
              split_all: bool = False, rule_files: Sequence[str] = (),
              rule_colours: Optional[dict] = None, short_weeks: bool = False, part: str = "",
-             cell_notes: Sequence[str] = (), only_changed: bool = False) -> Result:
+             cell_notes: Sequence[str] = (), only_changed: bool = False, calendar: bool = False) -> Result:
     """A new chart from an LTP XML (or an LTP and an STP XML: STP trains in bold on lavender), laid out like
     `layout_path` - or like the app's built-in layout when none is given. No change colours: the chart starts
     clean. `counts` adds the unit counts of each siding location.
@@ -1096,7 +1129,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     left out, its diagrams not shown, unless `short_weeks`. part: one part of the date splits only (its
     Span.dates()), a chart of its own (each_part), its name ending with the part's. cell_notes: the hover notes
     each train's cell gets (writer.NOTE_KINDS: 'units', 'acts', 'trains'); only_changed: a highlight marks only
-    the changed words, bold in a darker shade, with no fill (writer.Marking; 4.37.26)."""
+    the changed words, bold in a darker shade, with no fill (writer.Marking; 4.37.26). calendar: with split_dates
+    and more than one part, a Calendar tab after the cover, every date in its part's colour (4.37.31)."""
     operator = (operator or "SNGX").upper()
     if operator not in auto.OPERATORS:
         raise BerthingError(f"'{operator}' is not a chart type: use " + " or ".join(auto.OPERATORS) + ".")
@@ -1244,9 +1278,13 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
             f"{s.label()} {colour_name(split_colours[s.dates()]).lower()}" for s in spans
             if s != main_span and split_colours.get(s.dates())) + " fill.")
     mark = _marking(cell_notes, only_changed, xmls)
+    cal = None
+    if calendar and split_dates and main_span is not None and len(spans) > 1:
+        from . import splitother
+        cal = lambda wb, at: splitother.add_calendar(wb, spans, at, split_colours or None)   # noqa: E731
     _save(lambda: writer.write(filled, path, writer.cover_rewriter("", *span), legend,
                                _notes(xml_paths, where, warnings, others) + notes_only,
-                               counts, _front(summary, _timetable(xmls), xmls, operator, table), mark), path)
+                               counts, _front(summary, _timetable(xmls), xmls, operator, table), mark, cal), path)
     n = _count(filled)
     return Result(path, "", f"{plural(n, 'unit stay')} placed on {plural(len(filled.sheets), 'sheet')}." +
                   (" STP trains are in bold on lavender." if stp else ""), warnings, informs)
