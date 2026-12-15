@@ -156,8 +156,7 @@ def test_signals_points_and_crossings_named_on_a_page():
     got = {(s.kind, s.text): s.on for s in signs.signs_of(page)}
     assert set(got) == {("signal", "TVS1069"), ("points", "6044"), ("crossing", "Ashurst LC")}
     assert got[("signal", "TVS1069")] == (50.0, 100.0)
-    assert signs.find_signal(page, "1069").text == "TVS1069" and signs.find_signal(page, "TVS1069") is not None
-    assert signs.find_signal(page, "2000") is None and signs.signs_of(page) is signs.signs_of(page)
+    assert signs.signs_of(page) is signs.signs_of(page)
 
 
 def test_a_platform_named_beside_another_label_of_its_station_is_found():

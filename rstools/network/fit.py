@@ -9,6 +9,8 @@ import heapq
 import math
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
+from rstools.network.paths import length, tidy
+
 Point = Tuple[float, float]
 Spot = Tuple[int, float]            # a place on the railway: (edge, distance along it)
 Seg = Tuple[int, float, float, float, float, float, float, float]   # a piece of an edge filed: (edge, start x and
@@ -130,8 +132,8 @@ class Tracks:
                 break
             if u in goal and c + goal[u] < best_cost and c + goal[u] <= most:
                 best_cost, best = c + goal[u], rail._join(u, prev, origin, kb, sb)
-            for k, v, length in rail.adj.get(u, ()):
-                nc = c + length
+            for k, v, edge_len in rail.adj.get(u, ()):
+                nc = c + edge_len
                 if nc < dist.get(v, math.inf):
                     dist[v], prev[v] = nc, (u, k)
                     heapq.heappush(heap, (nc, v))
@@ -178,7 +180,7 @@ class Tracks:
         if not ends:
             return None
         _d, spot, pts = min(ends, key=lambda e: e[0])
-        return spot, _tidy(pts)
+        return spot, tidy(pts)
 
 
 CROSSOVER = 0.6                     # a crossover's ends are no further apart than this (60 m) ...
@@ -206,18 +208,6 @@ def fits(length: float, metres: float, unit: float) -> bool:
     """Whether a run along the tracks of `length` (network units) is a stretch's run of `metres`."""
     want = metres / unit
     return want / SHORTER - SLACK <= length <= want * LONGER + SLACK
-
-
-def _tidy(pts: Sequence[Point]) -> List[Point]:
-    out: List[Point] = []
-    for p in pts:
-        if not out or math.dist(out[-1], p) > 1e-6:
-            out.append(p)
-    return out
-
-
-def length(pts: Sequence[Point]) -> float:
-    return sum(math.dist(p, q) for p, q in zip(pts, pts[1:]))
 
 
 def cut(pts: Sequence[Point], s: float, t: float, bounds: Sequence[float]

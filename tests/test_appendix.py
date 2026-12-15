@@ -103,7 +103,6 @@ def test_bars_and_lines_taken_out_of_a_scan():
     assert clean[100 * w + 60] == 255 and clean[200 * w + 200] == 255
     assert clean[301 * w + 100] == 0
     assert len(rails) == 1 and rails[0][0] == pytest.approx(200.5 / w) and rails[0][1] == pytest.approx(50 / h)
-    assert appendix.without_bars(bytes(pixels), w, h) == clean
 
 
 def test_the_index_gives_each_place_its_exact_name():

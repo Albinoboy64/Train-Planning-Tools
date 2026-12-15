@@ -22,6 +22,8 @@ from __future__ import annotations
 import math
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from rstools.network.paths import length
+
 Point = Tuple[float, float]
 
 # (network units: 1 is 100 m)
@@ -72,10 +74,6 @@ class _Run:
 
     def end(self) -> Point:
         return self.path[-1] if self.path else (self.x, self.y)
-
-
-def _length(pts: Sequence[Point]) -> float:
-    return sum(math.dist(p, q) for p, q in zip(pts, pts[1:]))
 
 
 def piece(way: Sequence[Point], a: float, b: float) -> List[Point]:
@@ -155,7 +153,7 @@ class Mover:
     def _placed_along(run: _Run, s) -> None:
         way = getattr(s, "way", None)
         if way is not run.way:
-            run.way_len = _length(way) if way else 0.0
+            run.way_len = length(way) if way else 0.0
         run.way_key, run.way, run.gone = getattr(s, "way_key", None), way, getattr(s, "gone", 0.0)
 
     def _ahead(self, run: _Run, s, now: float) -> float:
@@ -174,7 +172,7 @@ class Mover:
             elif math.dist(run.way[-1], way[0]) <= JOINED or (
                     len(key) == 3 and len(run.way_key) == 3 and key[0] == run.way_key[0]
                     and key[1] == run.way_key[2]):       # (the next berth, or the next stretch of its way)
-                got = piece(run.way, run.gone, _length(run.way))[1:] + piece(way, 0.0, gone)
+                got = piece(run.way, run.gone, length(run.way))[1:] + piece(way, 0.0, gone)
         if got is None:                                  # (another stretch of rails: along it from the point on it
             end = run.end()                              # nearest where the train is, when that is close)
             at, off = nearest_along(way, end)
@@ -191,7 +189,7 @@ class Mover:
         run.path += got
         self._placed_along(run, s)
         run.behind = None
-        return _length([start] + got)
+        return length([start] + got)
 
     def _behind_on(self, run: _Run, s, now: float) -> float:
         """Placed behind it on the stretch of rails it is on: it waits (BACK_WAIT at most), then is taken back."""
@@ -231,7 +229,7 @@ class Mover:
     @staticmethod
     def _advance(run: _Run, s, dt: float) -> None:
         """On along the path as a train goes (the module's note); put at its end at once when it is far."""
-        rest = _length([(run.x, run.y)] + run.path)
+        rest = length([(run.x, run.y)] + run.path)
         if rest <= NEAR:
             run.path = []
             run.speed = 0.0

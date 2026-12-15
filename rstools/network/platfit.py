@@ -10,6 +10,8 @@ import math
 from collections import defaultdict
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from rstools.network.paths import seg_dist
+
 Point = Tuple[float, float]
 
 STEP = 4.0              # metres between the places along a platform where it is fitted
@@ -85,13 +87,6 @@ def _axis(pts: Sequence[Point]) -> Optional[Point]:
         return None
     angle = 0.5 * math.atan2(2 * sxy, sxx - syy)
     return math.cos(angle), math.sin(angle)
-
-
-def _seg_dist(p: Point, a: Point, b: Point) -> float:
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    d2 = dx * dx + dy * dy
-    t = 0.0 if d2 == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / d2))
-    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
 
 
 def _unit(a: Point, b: Point) -> Optional[Point]:
@@ -211,7 +206,7 @@ def fit(flat: Sequence[float], tracks: Tracks) -> Optional[List[float]]:
         d = _unit(a, b)
         if d is None or abs(d[0] * u[0] + d[1] * u[1]) < PARALLEL:
             continue
-        dist = min(_seg_dist(p, a, b) for p in pts + [(cx, cy)])
+        dist = min(seg_dist(p, a, b) for p in pts + [(cx, cy)])
         if dist < best_d:
             best, best_d = kj[0], dist
     if best is None:
@@ -282,7 +277,7 @@ def _apart(line: Sequence[Point], other: Sequence[Point]) -> float:
     """The furthest any point of `line` is from `other` (metres)."""
     if len(other) < 2:
         return math.inf
-    return max(min(_seg_dist(q, a, b) for a, b in zip(other, other[1:])) for q in line)
+    return max(min(seg_dist(q, a, b) for a, b in zip(other, other[1:])) for q in line)
 
 
 def _outline(fitted: List[Tuple[Point, Point, float, float]], closed: bool) -> List[Point]:
@@ -318,7 +313,7 @@ def _score(line: Sequence[Point], closed: bool, tracks: Tracks) -> float:
         steps = max(1, int(math.dist(p, q) // SCORE_STEP))
         for i in range(steps):
             m = (p[0] + (q[0] - p[0]) * (i + 0.5) / steps, p[1] + (q[1] - p[1]) * (i + 0.5) / steps)
-            d = min((_seg_dist(m, a, b) for a, b, v in segs if v and abs(v[0] * u[0] + v[1] * u[1]) >= PARALLEL),
+            d = min((seg_dist(m, a, b) for a, b, v in segs if v and abs(v[0] * u[0] + v[1] * u[1]) >= PARALLEL),
                     default=SNAP + EDGE)
             total += min((d - EDGE) ** 2, MISS * MISS) * math.dist(p, q) / steps / SCORE_STEP
     if closed:
@@ -423,7 +418,7 @@ def _simplify(pts: List[Point], tol: float) -> List[Point]:
         a, b = stack.pop()
         far, at = 0.0, -1
         for i in range(a + 1, b):
-            d = _seg_dist(pts[i], pts[a], pts[b])
+            d = seg_dist(pts[i], pts[a], pts[b])
             if d > far:
                 far, at = d, i
         if at >= 0 and far > tol:

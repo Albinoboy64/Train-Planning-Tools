@@ -16,6 +16,7 @@ import sys
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools import limits
+from rstools.network.paths import length, seg_dist
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OVERVIEW_FILE = os.path.join(HERE, "overview.json.gz")
@@ -66,10 +67,6 @@ def _points(graph: dict, edge) -> List[Point]:
     return ([(float(nodes[a][0]), float(nodes[a][1]))] + [(float(mid[i]), float(mid[i + 1]))
                                                           for i in range(0, len(mid) - 1, 2)]
             + [(float(nodes[b][0]), float(nodes[b][1]))])
-
-
-def _length(pts: Sequence[Point]) -> float:
-    return sum(math.dist(p, q) for p, q in zip(pts, pts[1:]))
 
 
 def joins(graph: dict) -> List[List[float]]:
@@ -140,16 +137,9 @@ class _Drawn:
         for i in (ci - 1, ci, ci + 1):
             for j in (cj - 1, cj, cj + 1):
                 for a, b in self.cells.get((i, j), ()):
-                    if _seg_dist(p, a, b) <= most:
+                    if seg_dist(p, a, b) <= most:
                         return True
         return False
-
-
-def _seg_dist(p: Point, a: Point, b: Point) -> float:
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    d2 = dx * dx + dy * dy
-    t = 0.0 if d2 == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / d2))
-    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
 
 
 def _along(pts: Sequence[Point]) -> List[Point]:
@@ -167,7 +157,7 @@ def build(graph: dict, faint: Set[int], gaps: Sequence[Sequence[float]]) -> List
     from rstools.network.tracks import _simplify
     tracks = [(_points(graph, e), k in faint) for k, e in enumerate(graph.get("edges") or [])]
     tracks += [([(g[0], g[1]), (g[2], g[3])], False) for g in gaps]
-    tracks.sort(key=lambda t: (t[1], -_length(t[0])))
+    tracks.sort(key=lambda t: (t[1], -length(t[0])))
     drawn = _Drawn()
     out: List[Tuple[List[float], bool]] = []
     for pts, is_faint in tracks:
@@ -184,7 +174,7 @@ def build(graph: dict, faint: Set[int], gaps: Sequence[Sequence[float]]) -> List
             while j + 1 < len(along) and free[j + 1]:
                 j += 1
             run = along[max(0, i - 1):j + 2]                 # (a step over each end: meets the line drawn there)
-            if len(run) >= 2 and _length(run) >= STEP:
+            if len(run) >= 2 and length(run) >= STEP:
                 simple = _simplify(run, SIMPLE)
                 out.append(([round(v) for p in simple for v in p], is_faint))
             i = j + 1

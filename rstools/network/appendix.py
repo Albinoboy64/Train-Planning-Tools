@@ -150,16 +150,11 @@ def read_pages(path: str, pages: Sequence[int]) -> List[Dict[str, Any]]:
 Rail = Tuple[float, float, float]               # a drawn line: x, top y, bottom y (fractions of the page)
 
 
-def without_bars(pixels: bytes, width: int, height: int) -> bytes:
-    """The picture with every long horizontal or vertical run of dark pixels made white: the bars of stacked speeds
-    (40 over 60), the sides of boxed speeds, the lines and the table's rules, all of which stop the text
-    recognition reading the figures beside them."""
-    return _cleaned(pixels, width, height)[0]
-
-
 def _cleaned(pixels: bytes, width: int, height: int) -> Tuple[bytes, List[Rail]]:
-    """without_bars, and the long vertical strokes taken out (the running lines and the table's rules), joined
-    where neighbouring pixel columns draw the same stroke."""
+    """(the picture, the lines found): every long horizontal or vertical run of dark pixels made white (the bars of
+    stacked speeds (40 over 60), the sides of boxed speeds, the lines and the table's rules, all of which stop the
+    text recognition reading the figures beside them), and the long vertical strokes listed as the lines they draw,
+    joined where neighbouring pixel columns draw the same stroke."""
     run = max(8, int(width * 0.009))
     dark = re.compile(rb"[\x00-\x9f]{%d,}" % run)
     out = bytearray(pixels)

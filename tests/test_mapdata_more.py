@@ -20,7 +20,6 @@ def test_sunrise_and_sunset_in_uk_clock_time():
     rise, set_ = sun.sun_times(51.5074, -0.1278, dt.date(2026, 6, 21))          # midsummer (BST)
     assert abs(rise - (4 * 60 + 43)) <= 2 and abs(set_ - (21 * 60 + 21)) <= 2
     assert sun.sun_times(80.0, 0.0, dt.date(2026, 12, 21)) == (None, None)      # (polar night)
-    assert sun.is_dark(17 * 60, 476, 952) and not sun.is_dark(12 * 60, 476, 952) and sun.is_dark(25 * 60, 476, 952)
     assert sun.words(476, 952) == "Sunrise 07:56, sunset 15:52 (7 h 56 min of daylight)"
     assert sun._utc_offset(dt.date(2026, 3, 29)) == 60 and sun._utc_offset(dt.date(2026, 3, 28)) == 0
 

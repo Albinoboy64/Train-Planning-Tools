@@ -365,6 +365,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.19** - Code clean-up: dead code removed, shared helpers used once
+* Six functions the app no longer called were removed with their tests: a path shortener from the Tk window's Recent menu, an is-it-dark check, a scan clean-up wrapper, an XML operators reader the tracker report reads round, a TPS track finder and a signal finder. Their tests now check the code the app does use.
+* Ending a stuck helper process is done one way everywhere (pools.stop_now). The PDF print reader's own copy could fail with an error of its own when the helpers had already shut down.
+* Line length, repeated points and a point's distance to a segment are worked out by one helper each (rstools/network/paths.py), not four, two and two copies; the track map window uses the shared colour reader. The shipped zoomed-out railway rebuilds byte for byte the same, and the OpenStreetMap layer's check finds nothing to change.
+
 **4.37.18** - Track map: trains' booked tracks no longer wait 15 seconds for a background that is not coming
 * On the network view, each train's booked tracks wait for the background map to be made first, so the two do not slow each other. When the background could not be read, or was never asked for (the map page not yet laid out), they waited the full 15 seconds; they now wait only while the background is being made, and at most 2 seconds for it to be asked for.
 * A message from a helper thread that arrives after its window or page was closed is now dropped, never handed to the closed window. One from a track map window could corrupt memory and end the app (found by the build's tests once the 15-second wait above was gone).
@@ -421,11 +426,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Berthing rules**: the next-day list has a *Berthing rules* sheet listing each unit that breaks one: *Attach or detach not allowed* (an ATTACH or DETACH planned, or a formation that changes overnight, where attaching and detaching is not allowed), *Over capacity* (more cars on a road on a night than it holds, or any where stabling is not allowed), *Blocked* (a unit on a road that another road's cars block that night) and *12-car 700 not allowed*. The rules come from the berthing chart's own notes and capacities and from any TPR (PDF) or rule book (Word) added under *Berthing rules...*; the files are read when the list or chart is made and never kept in the app. A *Rules read* sheet lists every rule, where it came from and the platform or road it was matched to, or why it was not.
 * **On the chart**: *Highlight units that break a berthing rule* fills each such unit in a colour for each kind (chosen under *Berthing rules...*) and lists them in the Notes. Command line: `--mark-rules` and `--rules FILE...`.
 * **Road ends**: where a branch curves back towards London, the end of a road nearer London was sometimes taken as its far end. A place on one route now takes its ends from the route's mileage, so Tattenham Corner's platforms are now closed at the Country end.
-
-**4.37.9** - Missing activities on the next-day list and the berthing chart, and each date split's changes in its own colour
-* **Missing activities**: the next-day list has an *Activities* sheet listing what the diagrams could or should have and don't. *Stabled*: a diagram that ends with no STABLD, wherever it ends. *Attach* and *detach*: a formation that grows or shrinks, in the day or overnight at the berth, with no ATTACH (or ATTTT) or DETACH (or DETTT) in any of its diagrams. *CET*: a unit berthed overnight on a road where units get a CET, no further along than the furthest that does, with none of its own. *CET and wash*: another version of the same stand (the same diagram on other days or dates, or the same train in another diagram) has one, and this one stands at the same place and road at least as long.
-* **On the chart**: *Highlight units missing an activity* fills each such unit in a colour for each kind (*Activity colours...*) and lists them in the Notes. Command line: `--mark-activities`.
-* **Date-split changes**: *Highlight what each date split changes* fills, on each part's tabs, the cells that differ from the main part in the part's colour, chosen beside its name under *Name the date splits...*. *Include changes the chart does not show* also splits and fills for diagrams that changed though they look the same. Command line: `--mark-splits`, `--mark-all-splits`.
 
 ## Command line (optional)
 

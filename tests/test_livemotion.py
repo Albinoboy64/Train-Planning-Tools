@@ -35,7 +35,7 @@ def _along(way, gone, key=("TB", "0001", "0002")):
 
 def _point(way, gone):
     from rstools.livefeed.position import along
-    return along(way, gone / motion._length(way))
+    return along(way, gone / motion.length(way))
 
 
 def _run(mover, spots, start=0.0, every=0.4):

@@ -117,10 +117,7 @@ def helper(name: str = "the file", workers: int = 1) -> Iterator[Helper]:
             yield Helper(name, pool)
         ok = True
     finally:
-        if not ok:
-            for proc in list((getattr(pool, "_processes", None) or {}).values()):   # None once shut down
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-        pool.shutdown(wait=ok, cancel_futures=True)
+        if ok:
+            pool.shutdown(wait=True, cancel_futures=True)
+        else:
+            pools.stop_now(pool)                      # (never wait for a stuck helper: ended at once)

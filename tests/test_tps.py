@@ -312,8 +312,9 @@ def test_a_train_is_put_on_its_platform_and_line_by_the_shipped_tps_and_tracks()
     from rstools.livefeed.position import _along
     from rstools.network import model
     net = model.railway_only()
-    track, leg = position.on_booked_lines(net)
-    assert track is not None and leg is not None
+    placer = position.placer_for(net)
+    assert placer is not None
+    track, leg = placer.track, placer.leg
     six, one = track("ECROYDN", "6", "", "NORWDJ", "SCROYDN"), track("ECROYDN", "1", "", "NORWDJ", "SCROYDN")
     assert six is not None and one is not None
     assert six[0] > one[0] and 0.3 < math.dist(six, one) < 0.8         # platform 6 is 30 to 80 m east of platform 1

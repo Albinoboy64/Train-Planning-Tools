@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (QComboBox, QCompleter, QFileDialog, QFrame, QGrou
                                QVBoxLayout, QWidget)
 
 from rstools.days import DAY_NAMES
+from rstools.palette import rgb
 from rstools.run_texts import settings_page_in
 from rstools.trackmap import playclock, style
 from tpt_qt import APP_TITLE, icons, workers
@@ -75,11 +76,6 @@ def _window_state(win: QWidget, how: str) -> None:
     window stopped for good when it left full screen)."""
     from PySide6.QtCore import QMetaObject
     QMetaObject.invokeMethod(win, how, Qt.ConnectionType.QueuedConnection)
-
-
-def rgb(colour: str) -> Tuple[int, int, int]:
-    c = colour.lstrip("#")
-    return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
 
 
 class _ShortenedLabel(QLabel):

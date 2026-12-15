@@ -914,17 +914,6 @@ def test_command_line_unknown_command_and_help(capsys):
     assert caught.value.code == 2 and "could not be found" in capsys.readouterr().err
 
 
-def test_long_recent_file_paths_keep_the_drive_last_folders_and_file_name():
-    """A path too long for the recent-files list loses folders after the drive first; the file name stays."""
-    shorten_path = naming.shorten_path
-    p = r"C:\Users\Someone\Downloads\Workings\victoria_workings.xlsx"
-    assert shorten_path(p, lambda t: True) == p
-    assert shorten_path(p, lambda t: len(t) <= 48) == r"C:\...\Downloads\Workings\victoria_workings.xlsx"
-    assert shorten_path(p, lambda t: len(t) <= 30) == r"C:\...\victoria_workings.xlsx"
-    assert shorten_path(p, lambda t: len(t) <= 10) == "victoria_workings.xlsx"
-    assert shorten_path("/home/a/b/c.xlsx", lambda t: len(t) <= 14) == "/...\\b/c.xlsx".replace("\\", "/")
-
-
 def test_a_file_that_is_not_a_workbook_is_said_plainly_and_not_logged(tmp_path):
     """K18 / K16: a file in a CWN box that is not a workbook wrote full tracebacks to error.log (an expected bad
     input) and was described as 'File is not a zip file'."""

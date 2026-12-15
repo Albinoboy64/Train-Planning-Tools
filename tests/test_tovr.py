@@ -509,7 +509,8 @@ def _op_xml(path):
 
 def test_the_xml_keeps_the_operators_chosen(report, tmp_path):
     xml = _op_xml(tmp_path / "plan.xml")
-    ops = tovr.xml_operators(xml)
+    from rstools import attune_xml
+    ops = tovr.operators_from(attune_xml.records(xml))
     assert ops["1A10XX"] == {"Southern"} and ops["1H80XX"] == {"Thameslink"} and ops["5C31XX"] == {"Gatwick Express"}
     logged = []
     got = tovr.prepare(report, xml=xml, operators=["Southern", "Gatwick Express"], log=logged.append)
@@ -522,7 +523,7 @@ def test_the_xml_keeps_the_operators_chosen(report, tmp_path):
     bad = tmp_path / "bad.xml"
     bad.write_text("<diagramExchange><train", encoding="utf-8")
     with pytest.raises(tovr.TovrError, match="could not be read as an Attune XML"):
-        tovr.xml_operators(str(bad))
+        tovr.prepare(report, xml=str(bad), operators=["Southern"])
 
 
 def test_notes_go_in_their_rows_other_information(report, tmp_path):

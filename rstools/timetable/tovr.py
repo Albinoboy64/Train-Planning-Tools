@@ -939,20 +939,6 @@ def add_to_tracker(tracker: str, rows: Sequence[Row], out: str, operator: bool =
 
 
 # ------------------------------------------------------------------------------------------------------ operators
-def xml_operators(path: str) -> Dict[str, Set[str]]:
-    """TID -> the GTR operators (Southern, Gatwick Express, Thameslink, Great Northern) of the units that work it,
-    from the plan's Attune XML (rstools.trackmap.operators: the unit type, the diagram's depot and class 9
-    headcodes). A train no diagram works is listed with no operator."""
-    import xml.etree.ElementTree as ET
-    from rstools import attune_xml
-    try:
-        return operators_from(attune_xml.records(path))
-    except ET.ParseError as exc:
-        raise TovrError(f"'{os.path.basename(path)}' could not be read as an Attune XML ({exc}).") from None
-    except OSError as exc:
-        raise TovrError(f"'{os.path.basename(path)}' could not be read ({exc}).") from None
-
-
 def operators_from(records) -> Dict[str, Set[str]]:
     """xml_operators from an Attune XML's records (rstools.attune_xml.records), read once with its plan."""
     from rstools import attune_xml

@@ -5,7 +5,7 @@ import datetime as _dt
 import os
 import re
 from collections import Counter
-from typing import Callable, Iterable, Optional
+from typing import Iterable, Optional
 
 MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 _DATE = re.compile(r"\b\d{1,2}[-./]\d{1,2}[-./]\d{2,4}\b")
@@ -174,21 +174,6 @@ def plural(n: int, word: str, many: str = "") -> str:
 def agree(n: int, one: str, many: str) -> str:
     """The verb (or other word) that goes with a count: agree(1, 'does', 'do') -> 'does', agree(3, ...) -> 'do'."""
     return one if n == 1 else many
-
-
-def shorten_path(path: str, fits: Callable[[str], bool]) -> str:
-    """The path as it is if `fits` says so; else with folders after the drive left out, nearest the drive
-    first ('C:\\...\\Downloads\\file.xlsx'), so the drive, the last folders and the whole file name stay readable."""
-    if fits(path):
-        return path
-    sep = "\\" if "\\" in path else "/"
-    head, _, name = path.rpartition(sep)
-    first, *rest = head.split(sep)
-    for i in range(1, len(rest) + 1):
-        cand = sep.join([first, "...", *rest[i:], name])
-        if fits(cand):
-            return cand
-    return name
 
 
 def plain_file_name(name: str) -> str:

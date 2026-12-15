@@ -203,7 +203,7 @@ class Railway:
                     heapq.heappush(heap, (nc + ahead(v), nc, v))
         if best_path is None or best_cost > most:
             return None
-        return _tidy([p] + best_path + [q])
+        return tidy([p] + best_path + [q])
 
     def _join(self, last: int, prev: Dict[int, Tuple[int, int]], origin: Dict[int, Tuple[int, float]], kb: int,
               sb: float) -> List[Point]:
@@ -223,7 +223,7 @@ class Railway:
         return out
 
 
-def _tidy(pts: Sequence[Point]) -> List[Point]:
+def tidy(pts: Sequence[Point]) -> List[Point]:
     """The points without repeats."""
     out: List[Point] = []
     for p in pts:
@@ -233,7 +233,16 @@ def _tidy(pts: Sequence[Point]) -> List[Point]:
 
 
 def length(pts: Sequence[Point]) -> float:
+    """How long a run of points is."""
     return sum(math.dist(p, q) for p, q in zip(pts, pts[1:]))
+
+
+def seg_dist(p: Point, a: Point, b: Point) -> float:
+    """How far the point p is from the segment a to b."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    d2 = dx * dx + dy * dy
+    t = 0.0 if d2 == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / d2))
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
 
 
 def along(pts: Sequence[Point], frac: float) -> Point:

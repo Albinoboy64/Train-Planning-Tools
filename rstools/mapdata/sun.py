@@ -44,14 +44,6 @@ def at_grid(east: float, north: float, day: _dt.date) -> Tuple[Optional[int], Op
     return sun_times(lat, lon, day)
 
 
-def is_dark(minute: float, rise: Optional[int], set_: Optional[int]) -> bool:
-    """Whether a time of day (minutes past midnight; past 24:00 wraps) is before sunrise or after sunset."""
-    if rise is None or set_ is None:
-        return False
-    m = minute % 1440
-    return m < rise or m >= set_
-
-
 def words(rise: Optional[int], set_: Optional[int]) -> str:
     """'Sunrise 07:58, sunset 15:53 (7 h 55 min of daylight)'."""
     if rise is None or set_ is None:

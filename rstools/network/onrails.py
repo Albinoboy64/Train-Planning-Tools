@@ -45,7 +45,7 @@ def _nearest_track(p: Point, tracks: platfit.Tracks) -> float:
     best = math.inf
     for kj in tracks.near(p, 0.0):
         a, b = tracks.segment(kj)
-        best = min(best, platfit._seg_dist(p, a, b))
+        best = min(best, platfit.seg_dist(p, a, b))
     return best
 
 

@@ -94,19 +94,6 @@ def sign_near(signs: List[Sign], at: Point, reach: float) -> Optional[Sign]:
     return best if best is not None and math.dist(best.on, at) <= reach else None
 
 
-def find_signal(page, number: str, graph=None) -> Optional[Sign]:
-    """The signal a page writes as `number` (a train describer's berth: '1069' finds 'TVS1069'), or None."""
-    want = number.strip().upper()
-    if not want:
-        return None
-    for s in signs_of(page, graph):
-        if s.kind == "signal":
-            m = _SIGNAL.match(s.text.replace(" ", ""))
-            if m and (s.text.replace(" ", "").upper() == want or m.group(2) + m.group(3) == want):
-                return s
-    return None
-
-
 def signal_index(page, graph=None) -> Dict[str, Sign]:
     """The page's signals by what a train describer's berth may call them: as written ('TVS1069') and by number
     ('1069'); the first of each kept. Made once for a page, for finding many berths quickly."""

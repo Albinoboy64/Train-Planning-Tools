@@ -589,13 +589,6 @@ def placer_for(net, bad: Optional[set] = None) -> Optional[Placer]:
     return Placer(net, bad)
 
 
-def on_booked_lines(net) -> Tuple[Optional[TrackFinder], Optional[LegFinder]]:
-    """A Positioner's `track` and `leg` for the network `net`, from TPS (None, None when TPS or the tracks are not
-    shipped)."""
-    placer = placer_for(net)
-    return (placer.track, placer.leg) if placer is not None else (None, None)
-
-
 def across_tracks(rail, p: Point, go: Point, frac: float, count: int, reach: float) -> List[Point]:
     """The tracks of `rail` (rstools.network.paths.Railway) by p (the nearest within reach) that are of one
     railway, looking the way `go`: the one `frac` of the way across them from the left first, then the others from

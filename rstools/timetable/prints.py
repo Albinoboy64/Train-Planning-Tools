@@ -316,13 +316,11 @@ def _pdfium_lines(path: str) -> Optional[List[List[str]]]:
     except Exception:                       # a helper failed, crashed or hung: the caller reads it with pypdf
         return None
     finally:
-        if not ok:                          # never wait for a stuck helper: stop it
-            for proc in list(getattr(pool, "_processes", {}).values()):
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-        pool.shutdown(wait=ok, cancel_futures=True)
+        if ok:
+            pool.shutdown(wait=True, cancel_futures=True)
+        else:                               # never wait for a stuck helper: stop it
+            from rstools import pools
+            pools.stop_now(pool)
         keep.__exit__(None, None, None)
 
 
