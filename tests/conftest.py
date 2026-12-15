@@ -65,10 +65,30 @@ def pytest_runtest_protocol(item, nextitem):
         faulthandler.cancel_dump_traceback_later()
 
 
+def _order_seed(config) -> str:
+    """The random test order's seed (pytest-randomly), '' when the order is not shuffled (-p no:randomly)."""
+    if not config.pluginmanager.has_plugin("randomly"):
+        return ""
+    try:
+        seed = config.getoption("randomly_seed")
+    except ValueError:
+        return ""
+    return "" if seed in (None, "last") else str(seed)
+
+
 def pytest_terminal_summary(terminalreporter):
-    """The speed figures tests measure (record_property("timing", text)) at the end of the run, and in GitHub's run
-    summary: they are reported, never checked against a limit, as a busy PC makes any test slower (4.37.26). The
-    figures come back from pytest -n's workers with each test's report."""
+    """The random test order's seed, so a failure that depends on the order can be run again in the same order
+    (`--randomly-seed=N`), and the speed figures tests
+    measure (record_property("timing", text)), at the end of the run and in GitHub's run summary. Speed is reported,
+    never checked against a limit, as a busy PC makes any test slower (4.37.26). The figures come back from
+    pytest -n's workers with each test's report."""
+    seed = _order_seed(terminalreporter.config)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if seed:
+        terminalreporter.write_line(f"Test order: --randomly-seed={seed} runs the tests in this order again.")
+        if summary:
+            with open(summary, "a", encoding="utf-8") as fh:
+                fh.write(f"Test order seed: `--randomly-seed={seed}`\n\n")
     found = []
     for reports in terminalreporter.stats.values():
         for rep in reports:
@@ -79,7 +99,6 @@ def pytest_terminal_summary(terminalreporter):
     terminalreporter.write_sep("-", "speed (measured, not checked)")
     for line in sorted(found):
         terminalreporter.write_line(line)
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as fh:
             fh.write("### Speed (measured, not checked)\n\n" + "".join(f"- {line}\n" for line in sorted(found)))
