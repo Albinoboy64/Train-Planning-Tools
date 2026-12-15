@@ -14,7 +14,8 @@ import os
 import re
 import socket
 import threading
-from typing import List
+from dataclasses import dataclass, field
+from typing import Dict, List, Tuple
 
 LOG_NAME = "error.log"
 LOG_LIMIT = 1024 * 1024              # keep the log small: past this only the newest half is kept
@@ -254,3 +255,87 @@ def export(text: str, folder: str = "") -> str:
         with open(tmp, "x", encoding="utf-8", newline="\r\n") as fh:
             fh.write(text)
     return path
+
+
+# ------------------------------------------------------------------------------------------- the log in summary
+_HEADER = re.compile(r"^===== (\d\d)/(\d\d)/(\d{4}) (\d\d:\d\d):\d\d  v([\d.]+) =====$", re.M)
+_FRAME = re.compile(r'^\s*File "([^"]+)", line \d+, in (\S+)')
+_LAST = re.compile(r"^([A-Za-z_][\w.]*(?:Error|Exception|Exit|Interrupt|Warning|Ended|Closed)\b[^\n]*|"
+                   r"[A-Za-z_][\w.]*Error)$", re.M)
+
+
+@dataclass
+class Kind:
+    """Entries of the error log that are the same problem: the same error raised at the same place."""
+    what: str                        # the error's own last line (e.g. 'OSError: Live's helper process has ended')
+    where: str                       # the innermost place in the app's code it came from ('' when unknown)
+    times: int = 0
+    first: str = ""                  # dd/mm/yyyy hh:mm of the first and last entries
+    last: str = ""
+    last_version: str = ""
+    advice: str = ""                 # what it means and what to do, in plain words
+    fault: bool = False              # a fault in the app (not the network, an account or a file)
+    at: List[int] = field(default_factory=list)   # where each entry starts in the log text
+
+
+def _version(text: str) -> tuple:
+    try:
+        return tuple(int(x) for x in text.split("."))
+    except ValueError:
+        return ()
+
+
+def _advice(what: str, last_version: str, version: str) -> Tuple[str, bool]:
+    low = what.lower()
+    if "refused" in low and ("network rail" in low or "(401)" in low or "(403)" in low or "(400)" in low):
+        return ("Network Rail turned the request down. Check the account's email and password in Settings > "
+                "Accounts and keys, and that the account has the feed turned on at Network Rail.", False)
+    if (any(w in low for w in ("urlerror", "timed out", "timeout", "getaddrinfo", "connection", "http 5", "http 404",
+                               "could not be fetched", "ssl"))
+            or low.startswith(("socket.", "http.client"))):
+        return ("A download did not get through (no connection, or the site was busy or had moved the file). It "
+                "usually passes on its own; the app carried on without it.", False)
+    if low.startswith(("permissionerror", "filenotfounderror", "fileexistserror")) or "no space left" in low:
+        return ("A file could not be opened or saved: open in another program, a folder that cannot be written "
+                "to, or a full disk. Close the file or choose another folder, then try again.", False)
+    if _version(last_version) and _version(version) and _version(last_version) < _version(version):
+        return (f"A fault in the app, last seen in version {last_version}. It has not happened since, so an update "
+                "may have mended it. If it happens again, copy the log and send it with what you were doing.", True)
+    return ("A fault in the app. Copy the log (with the privacy ticks on) and send it with what you were doing, so "
+            "it can be mended.", True)
+
+
+def summary(raw: str, version: str = "") -> List[Kind]:
+    """The log's entries grouped by kind (the same error from the same place), the most recent kind first: how
+    often each happened, when, in which version, and what it means. `version` is the app's own (default: this
+    one), to tell a fault an update may have mended from one still happening."""
+    if not version:
+        from cwn_compare import __version__ as version
+    heads = list(_HEADER.finditer(raw))
+    kinds: Dict[Tuple[str, str], Kind] = {}
+    order: List[Tuple[str, str]] = []
+    for n, head in enumerate(heads):
+        body = raw[head.end():heads[n + 1].start() if n + 1 < len(heads) else len(raw)]
+        lasts = _LAST.findall(body)
+        what = (lasts[-1] if lasts else next((ln for ln in body.splitlines() if ln.strip()), "")).strip()
+        frames = [m for m in (_FRAME.match(ln) for ln in body.splitlines()) if m]
+        own = [m for m in frames if m.group(1).replace("/", "\\").split("\\")[0] in ("rstools", "cwn_compare",
+                                                                                  "tpt_qt", "TrainPlanningTools.py")]
+        place = (own or frames)[-1] if (own or frames) else None
+        where = f"{place.group(1)} ({place.group(2)})" if place else ""
+        key = (what, where)
+        kind = kinds.get(key)
+        if kind is None:
+            kind = kinds[key] = Kind(what, where)
+        else:
+            order.remove(key)
+        order.append(key)
+        day, month, year, clock, ver = head.groups()
+        stamp = f"{day}/{month}/{year} {clock}"
+        kind.times += 1
+        kind.first = kind.first or stamp
+        kind.last, kind.last_version = stamp, ver
+        kind.at.append(head.start())
+    for kind in kinds.values():
+        kind.advice, kind.fault = _advice(kind.what, kind.last_version, version)
+    return [kinds[k] for k in reversed(order)]

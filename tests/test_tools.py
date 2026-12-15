@@ -639,6 +639,38 @@ def test_error_log_redaction(monkeypatch):
     assert "London Victoria" not in only_content and "jsmith" in only_content
 
 
+def test_the_error_log_in_summary_groups_entries_by_kind():
+    """Help > Error log's summary (4.37.22): the same error from the same place is one kind, counted, with its first
+    and last time and the version it last happened in, the most recent kind first; a network or account problem
+    is said as one, and a fault not seen since an older version may have been mended by an update."""
+    from rstools import errorlog
+
+    def entry(when, version, *lines):
+        return f"\n===== {when}  v{version} =====\n" + "\n".join(lines) + "\n"
+    helper = ('Traceback (most recent call last):', '  File "tpt_qt\\trackmap\\live.py", line 1, in spots',
+              '  File "rstools\\livefeed\\placing.py", line 9, in place', "OSError: Live's helper process has ended")
+    raw = ("(older entries removed)\n"
+           + entry("01/12/2026 09:00:00", "4.9.0", *helper)
+           + entry("02/12/2026 10:30:05", "4.37.6", *helper)
+           + entry("03/12/2026 11:00:00", "4.37.21", "Live's SMART file could not be fetched:",
+                   '  File "rstools\\livefeed\\download.py", line 46, in fetch',
+                   "OSError: Network Rail refused the download (401). Check the account.")
+           + entry("04/12/2026 12:00:00", "4.37.21", '  File "concurrent\\futures\\_base.py", line 4, in result',
+                   '  File "tpt_qt\\trackmap\\window.py", line 7, in _draw', "IndexError: list index out of range"))
+    kinds = errorlog.summary(raw, "4.37.21")
+    assert [k.what for k in kinds] == ["IndexError: list index out of range",
+                                       "OSError: Network Rail refused the download (401). Check the account.",
+                                       "OSError: Live's helper process has ended"]
+    fault, refused, helper_kind = kinds
+    assert fault.fault and fault.where == "tpt_qt\\trackmap\\window.py (_draw)" and "Copy the log" in fault.advice
+    assert not refused.fault and "Accounts and keys" in refused.advice
+    assert helper_kind.times == 2 and helper_kind.first == "01/12/2026 09:00" and helper_kind.last == "02/12/2026 10:30"
+    assert helper_kind.last_version == "4.37.6" and "update may have mended it" in helper_kind.advice
+    assert helper_kind.where == "rstools\\livefeed\\placing.py (place)"
+    assert errorlog.summary(raw, "4.37.6")[2].advice.startswith("A fault in the app. Copy")     # still happening
+    assert errorlog.summary("") == []
+
+
 def test_error_log_never_keeps_file_contents_and_export_never_overwrites(tmp_path, monkeypatch):
     from rstools import errorlog as E
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))

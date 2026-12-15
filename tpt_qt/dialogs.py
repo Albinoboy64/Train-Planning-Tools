@@ -7,7 +7,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import (QDesktopServices, QFont, QFontDatabase, QFontInfo, QGuiApplication, QIcon, QKeySequence,
-                           QShortcut)
+                           QShortcut, QTextDocument)
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSplitter, QTextBrowser,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -340,6 +340,21 @@ class ErrorLogDialog(QDialog):
         note.setProperty("role", "note")
         note.setWordWrap(True)
         lay.addWidget(note)
+        # the log in summary: each kind of error once, most recent first, with what it means (errorlog.summary)
+        self.kinds = errorlog.summary(raw)
+        self.summary = QTreeWidget()
+        self.summary.setHeaderLabels(["What happened", "Times", "Last seen", "Version"])
+        self.summary.setRootIsDecorated(False)
+        self.summary.setAccessibleName("Errors by kind")
+        self.summary.setToolTip("Each kind of error once, the most recent first. Choose one to see what it means and "
+                                "its latest entry in the log below.")
+        self.summary.currentItemChanged.connect(self.show_kind)
+        lay.addWidget(self.summary)
+        self.advice = QLabel()
+        self.advice.setWordWrap(True)
+        self.advice.setProperty("role", "note")
+        self.advice.setAccessibleName("What this error means")
+        lay.addWidget(self.advice)
         self.box = QPlainTextEdit()
         self.box.setReadOnly(True)
         self.box.setFont(mono())
@@ -372,6 +387,49 @@ class ErrorLogDialog(QDialog):
     def show_text(self) -> None:
         self.box.setPlainText(self.shown())
         self.box.verticalScrollBar().setValue(self.box.verticalScrollBar().maximum())
+        self.fill_summary()
+
+    def fill_summary(self) -> None:
+        """The kinds list, its words hidden as the ticks say (a kind's words can name a file)."""
+        hide = {k: t.isChecked() for k, t in self.hide_ticks.items()}
+        current = self.summary.currentItem()
+        row = max(0, self.summary.indexOfTopLevelItem(current)) if current is not None else 0
+        self.summary.blockSignals(True)
+        self.summary.clear()
+        for kind in self.kinds:
+            item = QTreeWidgetItem([self.errorlog.redact(kind.what, **hide), str(kind.times), kind.last,
+                                    kind.last_version])
+            item.setToolTip(0, self.errorlog.redact(kind.what, **hide))
+            item.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self.summary.addTopLevelItem(item)
+        for column in (1, 2, 3):
+            self.summary.resizeColumnToContents(column)
+            self.summary.setColumnWidth(column, self.summary.columnWidth(column) + theme.GAP * 2)
+        self.summary.setColumnWidth(0, max(360, self.summary.width() - sum(self.summary.columnWidth(c)
+                                                                          for c in (1, 2, 3)) - 24))
+        lines = max(2, min(len(self.kinds), 6))
+        self.summary.setFixedHeight(self.summary.header().sizeHint().height()
+                                    + lines * self.summary.sizeHintForRow(0) + 6)
+        self.summary.blockSignals(False)
+        chosen = self.summary.topLevelItem(min(row, len(self.kinds) - 1)) if self.kinds else None
+        if chosen is not None:
+            self.summary.setCurrentItem(chosen)
+
+    def show_kind(self, item: Optional[QTreeWidgetItem]) -> None:
+        """A kind chosen: what it means, and its latest entry shown at the top of the log."""
+        if item is None:
+            return
+        kind = self.kinds[self.summary.indexOfTopLevelItem(item)]
+        self.advice.setText(kind.advice + (f" ({kind.where})" if kind.fault and kind.where else ""))
+        from PySide6.QtGui import QTextCursor
+        cursor = self.box.document().find(f"===== {kind.last}:", self.box.document().characterCount(),
+                                          QTextDocument.FindFlag.FindBackward)
+        if not cursor.isNull():
+            bar = self.box.verticalScrollBar()
+            bar.setValue(bar.maximum())                   # (so the entry ends at the top, not the bottom)
+            cursor.movePosition(QTextCursor.MoveOperation.StartOfLine)
+            self.box.setTextCursor(cursor)
+            self.box.ensureCursorVisible()
 
     def copy(self) -> None:
         QGuiApplication.clipboard().setText(self.shown())

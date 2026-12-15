@@ -63,8 +63,13 @@ def shoot(out: str, label: str, theme_name: str, scale: str) -> None:
         win.show_page(page) if hasattr(win, "show_page") else None
         save(win, "settings-" + page.lower().replace(" ", "-"))
     win.close()
+    from rstools import errorlog                    # (made-up entries, in this set's own settings folder)
+    errorlog.write("Traceback (most recent call last):\n  File \"rstools\\livefeed\\download.py\", line 46, in "
+                   "fetch\nOSError: Network Rail refused the download (401).")
+    errorlog.write("Traceback (most recent call last):\n  File \"tpt_qt\\trackmap\\window.py\", line 1, in "
+                   "_draw\nIndexError: list index out of range")
     for name, make in (("about", dialogs.about), ("shortcuts", dialogs.shortcuts), ("licences", dialogs.licences),
-                       ("guide", dialogs.guide_window)):
+                       ("guide", dialogs.guide_window), ("error-log", dialogs.error_log)):
         dlg = make(window)
         if dlg is not None:
             save(dlg, name)

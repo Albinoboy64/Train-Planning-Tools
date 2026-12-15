@@ -267,6 +267,28 @@ def test_the_error_log_hides_paths_and_names_until_asked(window, qtbot, tmp_path
     win.close()
 
 
+def test_the_error_log_shows_each_kind_once_with_what_it_means(window, qtbot):
+    """4.37.22: a list of the kinds of error above the log, the latest first; choosing one says what it means and
+    shows its latest entry."""
+    from rstools import errorlog
+    for _ in range(2):
+        errorlog.write("Traceback\nOSError: Network Rail refused the download (401).")
+    errorlog.write('Traceback\n  File "tpt_qt\\x.py", line 1, in go\nValueError: boom')
+    win = dialogs.error_log(window)
+    qtbot.waitExposed(win)
+    assert win.summary.topLevelItemCount() == 2
+    first, second = win.summary.topLevelItem(0), win.summary.topLevelItem(1)
+    assert first.text(0) == "ValueError: boom" and first.text(1) == "1"
+    assert second.text(1) == "2" and second.text(3) == dialogs.__version__
+    assert "fault in the app" in win.advice.text() and "tpt_qt\\x.py (go)" in win.advice.text()
+    win.summary.setCurrentItem(second)
+    assert "Accounts and keys" in win.advice.text()
+    assert win.box.textCursor().block().text().startswith("===== ")
+    win.hide_ticks["content"].setChecked(False)                   # the list keeps its place as the ticks change
+    assert win.summary.currentItem().text(1) == "2"
+    win.close()
+
+
 def test_settings_pages_and_a_list_saved_to_the_users_copy(window, qtbot):
     from tpt_qt.settings_window import PAGES, open_settings
     win = open_settings(window, "Depots")
