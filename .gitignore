@@ -6,6 +6,7 @@ dist/
 !packaging/TrainPlanningTools.spec
 !packaging/TrainPlanningTools-qt.spec
 .venv/
+.venv-*/
 # Never commit real planning data, wherever it appears. The patterns ignore letter case (a.XML, b.XLSX...),
 # since commits made on Linux match case-sensitively.
 # Excel workbooks and templates (.xlsx .xls .xlsb .xlsm .xltx .xltm ...)

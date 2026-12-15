@@ -289,7 +289,9 @@ def test_the_qt_window_opens_without_readers_web_code_or_traceback(tmp_path):
     """Building and showing the window loads none of the tools' readers (station book, Stats
     Pack, berthing, XML, zipfile), no web code and no traceback (only an error to log needs it). PySide6 loads
     zipfile and traceback itself when it is imported (its own start-up code), so only what the window adds to
-    PySide6's own modules is checked."""
+    PySide6's own modules is checked. The other pages are built in the background a moment after the window opens
+    (MainWindow.start_prebuild): that build is held here, as on a busy PC the window can take longer to open than
+    that moment, and the one processEvents then built them (a full run beside other work failed so, 4.37.26)."""
     heavy = ["rstools.stationbook", "rstools.statspack.model", "rstools.statspack.trent", "rstools.berthing.auto",
              "rstools.berthing.layout", "rstools.attune_xml", "xml.etree.ElementTree", "openpyxl", "zipfile",
              "urllib.request", "http.client", "email.parser", "xml.sax.saxutils", "traceback", "tkinter"]
@@ -300,7 +302,9 @@ def test_the_qt_window_opens_without_readers_web_code_or_traceback(tmp_path):
         "from tpt_qt import app\n"
         "from tpt_qt.shell import MainWindow\n"
         "qapp = app.make_app()\n"
-        "w = MainWindow(); w.show(); qapp.processEvents()\n"
+        "w = MainWindow(); w.show()\n"
+        "assert w._prebuild_timer is not None and w._prebuild_timer.isActive()\n"     # (held, not left out)
+        "w._prebuild_timer.stop(); qapp.processEvents()\n"
         f"print(sorted(m for m in {heavy!r} if m in sys.modules and m not in before))\n"
         "w.close()\n")
     assert code == 0, err

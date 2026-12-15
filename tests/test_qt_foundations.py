@@ -277,20 +277,18 @@ def test_a_new_scale_is_built_in_a_helper_thread_keeping_the_lines_shown(qtbot, 
     assert (9, 9, 9) in layer._meshes
 
 
-# the map's speed limits, checked in every build (4.37.21). On the owner's PC a page of 15,000 strokes builds in
+# The map's speed, measured in every build (4.37.21) and reported, not checked (4.37.26): a timing limit fails on a
+# busy PC, and the full suite shares the PC with other work. On the owner's PC a page of 15,000 strokes builds in
 # about 20 ms, and each frame takes 0.1 to 0.3 ms of Python and draws at the screen's rate (WARP, the software
-# renderer the tests and GitHub's runners use, keeps up too). The limits are wide, so a slow shared runner passes and
-# a change that makes the map ten times slower fails.
-MAP_BUILD_MS = 1000
-MAP_PYTHON_PER_FRAME_MS = 5.0
-MAP_MEDIAN_FRAME_MS = 250
+# renderer the tests and GitHub's runners use, keeps up too). The figures are printed at the end of every run and in
+# GitHub's run summary (conftest's 'timing' properties); packaging/qt_timing.py map measures the built app.
 MAP_FRAMES = 60
 
 
-def test_the_map_builds_and_draws_a_busy_page_fast_enough(qtbot):
+def test_the_map_builds_and_draws_a_busy_page(qtbot, record_property):
     """packaging/qt_timing.py map's busy page (600 tracks, 600 names, trains moving), panned, zoomed and played a
-    frame at a time: its build, the Python each frame takes and the time between frames shown stay within the
-    limits above."""
+    frame at a time: every frame is drawn, and its build, the Python each frame takes and the time between frames
+    shown are reported."""
     import statistics
     import time
     view, item = _view(qtbot, 1200, 800)
@@ -319,10 +317,9 @@ def test_the_map_builds_and_draws_a_busy_page_fast_enough(qtbot):
             shown.append(time.perf_counter())
         gaps = [1000 * (b - a) for a, b in zip(shown[5:], shown[6:])]        # (the first frames left out)
         per_frame, median = statistics.mean(work[5:]), statistics.median(gaps)
-        print(f"map: build {build_ms:.0f} ms, Python {per_frame:.2f} ms a frame, median frame {median:.1f} ms")
+        record_property("timing", f"map: build {build_ms:.0f} ms, Python {per_frame:.2f} ms a frame, median frame "
+                                  f"{median:.1f} ms")
         assert item.lines.triangle_count() > 25000
-        assert build_ms < MAP_BUILD_MS, f"the busy page took {build_ms:.0f} ms to build"
-        assert per_frame < MAP_PYTHON_PER_FRAME_MS, f"each frame took {per_frame:.2f} ms of Python"
-        assert median < MAP_MEDIAN_FRAME_MS, f"frames were {median:.0f} ms apart"
+        assert len(shown) == MAP_FRAMES
     finally:
         view.close()

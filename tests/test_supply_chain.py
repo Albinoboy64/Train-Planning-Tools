@@ -795,3 +795,53 @@ def test_the_notices_refuse_a_package_without_a_licence(monkeypatch):
                         lambda name: [] if name == "pypdf" else real(name) if name == "pyxlsb" else [("LICENSE", "x")])
     with _pytest.raises(ValueError, match="no licence file found for: pypdf"):
         make_notices.build(bootloader=False)
+
+
+def test_prepush_runs_what_the_workflow_runs():
+    """packaging/prepush.py (4.37.26) runs the checks the workflow runs for a change of each kind, with the same
+    arguments, so a push GitHub would fail is found here first. Each check's own exit code decides its result."""
+    import prepush
+    jobs = _jobs(_read(".github", "workflows", "build-windows.yml"))
+    names = lambda checks: [c.name for c in checks]                                       # noqa: E731
+    prose = prepush.plan(prose=True, lowest=False, py="py")
+    assert names(prose) == ["ruff", "prose tests"]
+    assert " ".join(prose[1].argv[1:]) in jobs["prose"].replace("\n          ", " ")     # the same files, in order
+    code = prepush.plan(prose=False, lowest=False, py="py")
+    assert names(code) == ["ruff", "mypy", "tests with coverage", "pip-audit"]
+    assert code[0].argv[1:] == ["-m", "ruff", "check", "."] and "run: ruff check ." in jobs["lint"]
+    assert code[1].argv[1:] == ["-m", "mypy"] and "run: mypy" in jobs["typecheck"]
+    tests = code[2]
+    assert tests.suite and "-q" in tests.argv and "tests" in tests.argv and "--cov" in tests.argv
+    assert f"--cov-fail-under={prepush.coverage_floor()}" in tests.argv                  # pyproject's floor
+    assert ["-n", "8"] == tests.argv[tests.argv.index("-n"):tests.argv.index("-n") + 2]  # half the PC
+    audit = code[3]
+    assert " ".join(audit.argv[3:]).replace("packaging\\", "packaging/") in jobs["audit"]
+    assert names(prepush.plan(prose=False, lowest=True, py="py"))[-1] == "oldest versions"
+    lowest = _read(".github", "workflows", "lowest.yml")
+    assert f"--only {prepush.LOWEST_TOOLS}" in lowest.replace("`\n            ", "")
+    for check in code + prose:                                     # run directly, never through a shell or a pipe
+        assert "|" not in check.argv
+    assert "shell=True" not in _read("packaging", "prepush.py")
+
+
+def test_prepush_reports_failed_and_missing_checks_and_runs_one_suite_at_a_time(tmp_path, monkeypatch):
+    import prepush
+    monkeypatch.setattr(prepush, "LOGS", str(tmp_path))
+    py = sys.executable
+    order = tmp_path / "order.txt"
+    note = f"import time; open(r'{order}', 'a').write('%s'); time.sleep(0.3)"
+    checks = [prepush.Check("ok", [py, "-c", "pass"]),
+              prepush.Check("bad", [py, "-c", "import sys; print('broken'); sys.exit(3)"]),
+              prepush.Check("gone", ["no-such-program"], missing="no .venv-audit"),
+              prepush.Check("suite a", [py, "-c", note % "a"], suite=True),
+              prepush.Check("suite b", [py, "-c", note % "b"], suite=True)]
+    got = prepush.run(checks)
+    assert got["ok"][0] == "passed"
+    assert got["bad"][0].startswith("failed (exit code 3")
+    assert got["gone"][0] == "not run: no .venv-audit"
+    assert "broken" in (tmp_path / "bad.log").read_text()
+    assert order.read_text() == "ab"                                   # b started after a ended
+    assert prepush.version_note("4.37.26", "4.37.25") == (False, "Version 4.37.26, above main's 4.37.25.")
+    assert prepush.version_note("4.37.9", "4.37.25")[0] is True        # compared as numbers, not text
+    assert prepush.version_note("4.37.25", "4.37.25")[0] is False
+    assert "not released" in prepush.version_note("4.37.25", "4.37.25")[1]

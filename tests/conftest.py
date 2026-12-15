@@ -65,6 +65,26 @@ def pytest_runtest_protocol(item, nextitem):
         faulthandler.cancel_dump_traceback_later()
 
 
+def pytest_terminal_summary(terminalreporter):
+    """The speed figures tests measure (record_property("timing", text)) at the end of the run, and in GitHub's run
+    summary: they are reported, never checked against a limit, as a busy PC makes any test slower (4.37.26). The
+    figures come back from pytest -n's workers with each test's report."""
+    found = []
+    for reports in terminalreporter.stats.values():
+        for rep in reports:
+            if getattr(rep, "when", None) == "call":
+                found += [str(v) for k, v in getattr(rep, "user_properties", ()) if k == "timing"]
+    if not found:
+        return
+    terminalreporter.write_sep("-", "speed (measured, not checked)")
+    for line in sorted(found):
+        terminalreporter.write_line(line)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as fh:
+            fh.write("### Speed (measured, not checked)\n\n" + "".join(f"- {line}\n" for line in sorted(found)))
+
+
 def _blocked(*_a, **_k):
     raise urllib.error.URLError("network blocked in tests")
 

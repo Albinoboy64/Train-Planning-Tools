@@ -9,6 +9,18 @@
   3. `python packaging/run_tests.py` (the whole suite in parallel, on a hidden desktop so no test window shows on the
      owner's screen; any pytest arguments may follow). Stage new files with `git add` first: `tests/test_audit.py`
      checks tracked files.
+- **Before every push: `python packaging/prepush.py`** (4.37.26). It runs what GitHub's build runs for the change
+  (as `packaging/ci_scope.py` decides: prose only, or code with the oldest-versions tests when `requirements.txt` or
+  `pyproject.toml` changed): ruff, mypy, the suite with coverage and its floor (`-n 8`, half the PC), pip-audit,
+  side by side, each to its own log in `build/prepush`, each judged by its own exit code. It also refuses untracked
+  files and a version below `main`'s. pip-audit and the oldest-versions tests need `.venv-audit` and `.venv-lowest`
+  (`prepush.py --setup` makes them, downloading from PyPI); without them it ends with exit code 2, *not every check
+  ran*. Not yet covered: the exe build and smoke tests (`build_windows.bat`), added in stage 1 of the plan.
+- **Tests never fail on time alone** (4.37.26): a speed figure is measured and reported
+  (`record_property("timing", text)`, printed at the end of the run and in GitHub's run summary by
+  `tests/conftest.py`), never checked against a limit, as a busy PC slows every test. A guard against a runaway
+  search (a ReDoS, a quadratic join) may keep a wall-clock limit when it is at least 50 times what the code takes
+  and the fault it catches takes minutes.
 - **Run the full suite only when it is useful** (about 2¼ minutes with `run_tests.py` as of 4.37.20: 2,323 tests,
   the window tests included, on the owner's 8-core Ryzen 7 7800X3D; it was 3.5 to 6 minutes before 4.37.18). If the window
   tests show as skipped (about 220 fewer tests), the `.venv` has no Qt: install the pinned packages as in *Working
@@ -368,7 +380,7 @@ Collected on 15 Dec 2026 from the releases 4.37.7 to 4.37.25 and the plan to 5.0
 lesson here when a fault teaches one (with its version), and keep each to a line or two.
 
 - **Check each tool's own exit code.** `mypy ... | tail -1 && git commit` committed mypy errors twice (4.37.25):
-  the pipe hides the exit code. Run checks one by one, or with `packaging/prepush.py` once it exists.
+  the pipe hides the exit code. Run checks one by one, or with `packaging/prepush.py` (4.37.26).
 - **A test that picks files by type or pattern fails when it finds none.** The credits test quietly stopped
   covering the network files when they moved from `.json.gz` to `.json.zst` (4.37.25).
 - **A failure only GitHub sees is a real fault,** never one to rerun to green. The runner is slower than this PC,
@@ -401,6 +413,9 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   504 and retry 503 after a pause that notices Stop (4.35.23, 4.35.59).
 - **When an owner's answer and the evidence disagree** (the berthing chart's LE / CE notes, 4.37.11), build on
   neither: show the owner the evidence and ask again.
+- **A window test that lets events run must hold the window's own timers:** the other pages are built 1.5 s
+  after the window opens (`MainWindow.start_prebuild`), so on a busy PC one `processEvents()` built them and a
+  start-up test failed only in a full run (4.37.26). Stop the timer, or wait for the condition itself.
 - **`build_windows.bat` matches en-dash file names with `?` wildcards** (cmd's code page); the workflow uses the real
   dashes.
 
