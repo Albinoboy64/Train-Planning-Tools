@@ -1075,6 +1075,34 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' calls changed, with the original and updated figures side by side. The Side by side task of the'
              ' same name shows every group, route and fleet so each can be checked and confirmed.'),
         ]),
+        ('Merge check', [
+            ('Choose Check unit diagrams and trains for possible merges under Task, with an Attune XML of the'
+             ' whole week (no TRENT print is needed), and press Check for merges. Attune holds a Monday to Friday'
+             ' diagram as up to five day versions (MO, TO, WO, ThO, FO); the check finds where days could be one.'
+             ' Saturday and Sunday are never merged into weekdays, LTP is compared with LTP and STP with STP, and'
+             ' versions only within the same dates. Under Options, Day groups chooses neighbouring days only (SX,'
+             ' MTWO, TWThO...) or any days (MWFO, TThO...); under Operators, whose diagrams are checked.'),
+            ('• Diagram merges: day versions of a diagram that are identical (every train, time, stop, activity,'
+             ' formation and note; a day code inside a note is not a difference), that would be identical once'
+             ' their trains are merged, that differ only in unit numbers (the coupled units\' and next-day'
+             ' numbers; not their unit types), or that a renumbering lets merge.'),
+            ('• Next-day merges: day versions that differ only in the next-day number, where the next-day'
+             ' diagrams match too: unit type, formation, first departure time and place, and platform.'),
+            ('• Train merges: versions of a headcode that differ in nothing but their days and Attune\'s train'
+             ' key, compared as Timing Tools\' Check which day-only trains and diagrams could be merged compares'
+             ' them, weekdays only.'),
+            ('• Crew turn merges: versions of a crew turn the same in everything but their days and dates, from'
+             ' the crew prints read under Settings > Crew rules > Read crew prints... (none until they are read).'
+             ' A turn that works a train with a train merge is marked.'),
+            ('• Suggested numbering: a renumbering of each weekday\'s diagrams, within each depot and unit type and'
+             ' using only that day\'s own numbers, that lets the most diagrams share a number across the week,'
+             ' then changes the fewest. Saturday and Sunday keep their numbers.'),
+            ('• Steps: the merges in the order to make them in Attune: trains first, then the renumbering, then'
+             ' the diagrams, then the crew turns.'),
+            ('Choose the Attune XML after the merges too, and the check also compares the two on every date: every'
+             ' train and diagram should run the same, only held as fewer versions. Anything that differs is'
+             ' listed on Check after the merges, by weekday, with its first and last date.'),
+        ]),
     ]),
     ('Timing Tools', [
         ('Timing Tools', [
@@ -2464,6 +2492,7 @@ TASK_SECTIONS = {
     ("Stats Pack", "seats_compare"): "Comparing two plans (unit and capacity reports)",
     ("Stats Pack", "summary"): "Timetable summary",
     ("Stats Pack", "summaries"): "Timetable summary",
+    ("Stats Pack", "merges"): "Merge check",
     ("Timing Tools", "timetables"): "Check the GTR timetable against Network Rail",
     ("Timing Tools", "print_tt"): "Check a timetable against train prints or an Attune train list",
     ("Timing Tools", "list_tt"): "Check a timetable against train prints or an Attune train list",

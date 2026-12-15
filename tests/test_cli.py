@@ -125,6 +125,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["reorder", "a.xlsx"],
     ["cwn-split", "a.xlsx", "--xml", "a.xml"],
     ["date-splits", "a.xml"],
+    ["merge-check", "a.xml"],
     ["statspack", "--xml", "a.xml", "--trent", "t.docx"],
     ["timetable", "--gtr", "a.xlsx", "--nr", "b.xlsx"],
     ["section4", "--xml", "a.xml"],
@@ -147,7 +148,7 @@ def test_every_command_with_files_takes_out():
     """The list above covers every command that saves a file (selftest saves none; crew-rules saves only the data
     folder's lists)."""
     saving = set(T.COMMANDS) - {"selftest", "crew-rules"}
-    assert saving <= {"stationbook", "reorder", "cwn-split", "date-splits", "statspack",
+    assert saving <= {"stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "tovr", "changes-sheet",
                                               "day-merge"}
@@ -415,6 +416,20 @@ def test_the_date_splits_command(monkeypatch, tmp_path):
     assert "Note: Two timetable periods overlap" in out and "Saved: r.xlsx" in out
     code, _out, err = _run(["date-splits", "a", "b", "c", "--out", str(tmp_path)])
     assert code == 2 and "at most two" in err
+
+
+def test_the_merge_check_command(monkeypatch, tmp_path):
+    """merge-check saves the check (merges.run) with its day groups, operators and the XML after the merges."""
+    (tmp_path / "a.xml").write_text("x")
+    (tmp_path / "b.xml").write_text("x")
+    seen = {}
+    monkeypatch.setattr("rstools.statspack.merges.run", lambda *a, **k: seen.update(args=a) or ("m.xlsx", "2 found."))
+    code, out, _err = _run(["merge-check", str(tmp_path / "a.xml"), "--after", str(tmp_path / "b.xml"), "--any-days",
+                            "--operators", "sngx", "--out", str(tmp_path)])
+    assert code is None and "2 found." in out and "Saved: m.xlsx" in out
+    assert seen["args"][3:6] == ("any", ["SNGX"], str(tmp_path / "b.xml"))
+    code, _out, err = _run(["merge-check", str(tmp_path / "a.xml"), "--operators", "GWR"])
+    assert code == 2 and "--operators takes SNGX, TLGN, Other" in err
 
 
 def test_date_splits_refuses_an_unknown_operator(tmp_path):

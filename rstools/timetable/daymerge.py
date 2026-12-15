@@ -91,7 +91,7 @@ class Result:
 _CODE = re.compile(r"(?<![A-Za-z])((?:Su|Sa|Th|M|T|W|F|S)+)([OX])(?![A-Za-z])")
 
 
-def _code_free(note: str) -> Tuple[str, Tuple[str, ...]]:
+def code_free(note: str) -> Tuple[str, Tuple[str, ...]]:
     """A note with its day codes taken out (so 'BI20 04+29TO' and 'BI20 04+29WO' read the same), and the codes."""
     codes: List[str] = []
 
@@ -107,8 +107,8 @@ def merged_notes(versions: Sequence[Version]) -> List[str]:
     """The notes of a merged diagram: each note's day codes put together over its versions ('BI20 04+29TWO')."""
     out = []
     for i, note in enumerate(versions[0].notes):
-        bare, _codes = _code_free(note)
-        slots = [_code_free(v.notes[i])[1] for v in versions]
+        bare, _codes = code_free(note)
+        slots = [code_free(v.notes[i])[1] for v in versions]
         parts = bare.split("\x00")
         text = parts[0]
         for n, rest in enumerate(parts[1:]):
@@ -168,7 +168,7 @@ def read_xml(path: str):
                      "trains worked": tuple((m.train, m.origin, m.dest, m.dep, m.arr) for m in rec.moves),
                      "units coupled": tuple(tuple(m.coupled) for m in rec.moves),
                      "activities": (tuple(sorted(rec.activities.items())), tuple(sorted(stops))),
-                     "notes": tuple(_code_free(n)[0] for n in notes)}
+                     "notes": tuple(code_free(n)[0] for n in notes)}
             first = rec.moves[0] if rec.moves else None
             diagrams.append(Version(rec.key, (rec.type or "L").strip().upper()[:1],
                                     frozenset(days_of_mask(rec.days_mask)), parts,
@@ -256,7 +256,7 @@ def differs(a: Version, b: Version) -> List[str]:
             and not (n in UNKNOWN_OK and (n not in a.parts or n not in b.parts))]
 
 
-def _sig(v: Version) -> tuple:
+def signature(v: Version) -> tuple:
     return tuple(sorted((k, val) for k, val in v.parts.items() if k not in UNKNOWN_OK))
 
 
@@ -274,7 +274,7 @@ def groups_of(versions: Sequence[Version], kind: str, fleet: bool = False) -> Tu
             continue
         same: Dict[tuple, List[Version]] = defaultdict(list)
         for v in vs:
-            same[_sig(v)].append(v)
+            same[signature(v)].append(v)
         placed: Dict[int, int] = {}
         for g in same.values():
             taken: Set[int] = set()

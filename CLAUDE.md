@@ -160,8 +160,12 @@
     shipped; the tests use made-up prints and compendiums): `rstools/crew/compendium.py` (4.37.27).
   - Comparing two timetables train by train (added, removed, renumbered, retimed, rerouted, turned short,
     platforms, calls, formation, unit type): `rstools/trainchange.py` (4.37.28), used by the date splits report's
-    Train changes, crew and other tabs (`rstools/berthing/splitcrew.py`, `splitother.py`); the merge and delay
-    checks should use it too.
+    Train changes, crew and other tabs (`rstools/berthing/splitcrew.py`, `splitother.py`); the delay check should
+    use it too.
+  - Day versions that could merge: trains compare as Timing Tools' day merge check compares them
+    (`rstools/timetable/daymerge.signature`, `code_free` for day codes in notes), used by the Stats Pack's merge
+    check (`rstools/statspack/merges.py`, 4.37.29). A crew turn version's work: `rstools.crew.reliefs.turn_print`
+    (the `crew_turns` list).
   - Day codes: `rstools/days.py`. Settings CSV lists: `rstools/csvfile.py`. Sheet titles, output names and path lists:
     `rstools/fsutil.py` and each engine's `default_name` / `default_stem`.
   - A day's unit diagrams: `rstools.statspack.model.on_day`. The STP or draft version wins over LTP, and the first of

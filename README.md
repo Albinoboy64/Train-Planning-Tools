@@ -172,6 +172,10 @@ In the app: *Help > User guide > Stats Pack > Capacity report*.
 
 In the app: *Help > User guide > Stats Pack > Timetable summary*.
 
+### Merge check
+
+In the app: *Help > User guide > Stats Pack > Merge check*.
+
 ## Timing Tools
 
 In the app: *Help > User guide > Timing Tools*.
@@ -371,6 +375,13 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.29** - Merge check: weekday diagrams, trains and crew turns that could be one version
+* **Stats Pack** has a new task, *Check unit diagrams and trains for possible merges* (Reports, *Unit diagrams*). Given a whole-week Attune XML, it finds the weekday versions (MO, TO, WO, ThO, FO) that could be held as one: diagrams that are identical, that would be once their trains are merged, that differ only in unit numbers, or only in the next-day number where the next-day diagrams match; trains that differ only in their days; and crew turns from the crew prints that differ only in their days. Saturday and Sunday are never merged into weekdays, LTP is compared with LTP and STP with STP, and each version only within its own dates.
+* It also suggests a renumbering of each weekday's diagrams (within each depot and unit type, using only that day's own numbers) that lets more diagrams merge, and lists the steps in the order to make them in Attune.
+* *Day groups* chooses neighbouring days only (SX, MTWO...) or any days (MWFO...). Choose the XML after the merges too, and the check confirms every train and diagram still runs the same on every date.
+* The same check is in Side by side, and on the command line as `merge-check`.
+* **Settings > Crew rules > Read crew prints...** now also keeps a list of each crew turn version with a fingerprint of its work, for the merge check. It stays on this PC.
+
 **4.37.28** - Date splits report: one Parts tab, two causes, an operator choice and tabs to add
 * **Check the date splits** report: the Parts and Changes tabs are now one Parts tab, a row per part with its dates, days and kind once, then what it changes *Against the main part* and *Against the part before* side by side.
 * A staggered change (a few diagrams moving a week or so before the rest) is now shown in the part it belongs to, in the report, the chart, the next-day list and the CWN split. Tick *Show staggered changes as their own part* (command line: `--show-staggers`) to see it as a part of its own, as before.
@@ -432,11 +443,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * A dead-code check (vulture) now runs with the tests and fails on any code nothing uses. What it found is removed: two window values stored but never read, three unused constants (the map's zoom limits and a narrow side bar width), a file-type list, a map focus helper only a test called, and an association field never read.
 * pypdf 7.4.0, pytest-xdist 3.9.0 and ruff 0.17.7. Checked the built app: it opens in half a second and uses 106 MB and under 1% CPU while idle.
 
-**4.37.19** - Code clean-up: dead code removed, shared helpers used once
-* Six functions the app no longer called were removed with their tests: a path shortener from the Tk window's Recent menu, an is-it-dark check, a scan clean-up wrapper, an XML operators reader the tracker report reads round, a TPS track finder and a signal finder. Their tests now check the code the app does use.
-* Ending a stuck helper process is done one way everywhere (pools.stop_now). The PDF print reader's own copy could fail with an error of its own when the helpers had already shut down.
-* Line length, repeated points and a point's distance to a segment are worked out by one helper each (rstools/network/paths.py), not four, two and two copies; the track map window uses the shared colour reader. The shipped zoomed-out railway rebuilds byte for byte the same, and the OpenStreetMap layer's check finds nothing to change.
-
 
 ## Command line (optional)
 
@@ -449,6 +455,7 @@ TrainPlanningTools-cli --original OLD.xlsx --updated NEW.xlsx --days MO,FO      
 TrainPlanningTools-cli --original-folder OLD_CWNS --updated NEW_CWNS [--out FOLDER]   (batch: every pair of CWNs in two folders)
 TrainPlanningTools-cli reorder CWN.xlsx [--by-time] [--merge [--merge-diagrams] [--merge-berths [--merge-berth-diagrams]]] [--name NAME] [--out FOLDER]    (day variants in order)
 TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow|RRGGBB] [--name NAME] [--out FOLDER] [--short-weeks] [--each-split]   (a tab for each date split, or a copy for each with --each-split; names kept in the app are used; short weeks and small splits left out unless --short-weeks)
+TrainPlanningTools-cli merge-check PLAN.xml [--after AFTER.xml] [--any-days] [--operators SNGX,TLGN,Other] [--name NAME] [--out FOLDER]   (weekday versions of unit diagrams, trains and crew turns that could be one version, a suggested renumbering and the steps for Attune; --after checks the XML after the merges runs the same on every date)
 TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--show-staggers] [--operators SNGX,TLGN,Other] [--tabs trains,crew,stations,stock,calendar,groups] [--name NAME] [--out FOLDER]   (a report of the date splits and what to check; staggered changes are shown in the part they belong to unless --show-staggers; --tabs adds tabs, none by default)
 
 TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx [--days MO,TO,WO] [--operators SNGX,TLGN]

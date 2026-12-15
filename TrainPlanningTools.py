@@ -13,6 +13,8 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow]   (a tab for each date split)
     TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--show-staggers] [--operators SNGX,TLGN]
                            [--tabs trains,crew,...] [--name NAME] [--out DIR]  (date splits, what to check)
+    TrainPlanningTools-cli merge-check PLAN.xml [--after AFTER.xml] [--any-days] [--operators SNGX,TLGN]
+                           [--name NAME] [--out DIR]  (weekday versions of diagrams, trains and turns that could merge)
     TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --layout CHART.xlsx [--issue "Proof 1"]
     TrainPlanningTools-cli berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"]
     TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Orange]
@@ -1139,6 +1141,39 @@ def date_splits_cli(argv):
     print("Saved:", res.chart)
 
 
+def merge_check_cli(argv):
+    ap = _parser(prog="TrainPlanningTools merge-check",
+                 description="Save a check of a whole-week Attune XML for weekday versions (MO, TO, WO, ThO, FO) of "
+                             "unit diagrams, trains and crew turns that could be one version, with a suggested "
+                             "renumbering and the steps for Attune")
+    ap.add_argument("xml", help="the Attune XML of the whole week")
+    ap.add_argument("--after", default="", help="the Attune XML after the merges: checked to run the same on every "
+                    "date")
+    ap.add_argument("--any-days", action="store_true", help="put any weekdays together (MWFO), not only "
+                    "neighbouring ones (MTWO)")
+    ap.add_argument("--operators", default="", help="only these operators' diagrams, e.g. SNGX,TLGN (SNGX, TLGN, "
+                    "Other; default: all)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    from rstools.statspack.model import OPERATORS
+    known = {k.upper(): k for k in OPERATORS}
+    ops = [o.strip() for o in a.operators.split(",") if o.strip()]
+    if any(o.upper() not in known for o in ops):
+        ap.error(f"--operators takes {', '.join(OPERATORS)}")
+    for path in [a.xml] + ([a.after] if a.after else []):
+        if not os.path.isfile(path):
+            ap.error(f"this file could not be found: {path}")
+    from rstools.statspack import merges
+    try:
+        path, summary = merges.run(a.xml, a.out, a.name, "any" if a.any_days else "neighbours",
+                                   [known[o.upper()] for o in ops], a.after, log=print)
+    except merges.MergeError as exc:
+        _fail(exc)
+    print(summary)
+    print("Saved:", path)
+
+
 def cwn_split_cli(argv):
     from cwn_compare.options import PRESET_COLOURS
 
@@ -1524,8 +1559,8 @@ def selftest_cli(argv):
         sys.exit(1)
 
 
-COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "statspack", "timetable", "section4", "berthing",
-            "workings-berthing", "other-trains", "associations", "changes-sheet", "day-merge", "running",
+COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "statspack", "timetable", "section4",
+            "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "day-merge", "running",
             "live-learn", "crew-rules", "selftest")
 
 
@@ -1546,7 +1581,7 @@ def main(argv):
         attach(_NO_STDOUT, _NO_STDERR)   # what it prints shows in the Command Prompt that started it
     first = argv[0].lower() if argv else ""
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
-               "cwn-split": cwn_split_cli, "date-splits": date_splits_cli,
+               "cwn-split": cwn_split_cli, "date-splits": date_splits_cli, "merge-check": merge_check_cli,
                "timetable": timetable_cli, "section4": section4_cli, "berthing": berthing_cli,
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
                "associations": associations_cli, "changes-sheet": changes_sheet_cli,

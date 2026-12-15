@@ -24,7 +24,8 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
     ("Stats Pack", [("sp_plans", "Compare two plans (XML and TRENT print each)"),
                     ("sp_packs", "Compare two stats pack files"), ("units", "Compare the unit reports of two plans"),
                     ("capacity", "Compare the capacity report of two plans"),
-                    ("sp_summaries", "Compare two timetable summaries: what changed in the passenger timetable")]),
+                    ("sp_summaries", "Compare two timetable summaries: what changed in the passenger timetable"),
+                    ("sp_merges", "Check unit diagrams and trains for possible merges")]),
     ("Timing Tools", [("timetables", "Check the GTR timetable against Network Rail"),
                       ("print_tt", "Check a timetable against train prints"),
                       ("list_tt", "Check a timetable against an Attune train list"),
@@ -72,6 +73,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
         return stats_packs(files["a"][0], files["b"][0], log, pack)
     if mode == "sp_summaries":
         return timetable_summaries(files["xa"][0], files["xb"][0], log, pack)
+    if mode == "sp_merges":
+        return merge_check(files["xa"][0], (files.get("xb") or [""])[0], log, pack)
     if mode == "sp_plans":
         return stats_plans(files["xa"][0], " ; ".join(files["ta"]), files["xb"][0], " ; ".join(files["tb"]), log,
                            pack)
@@ -813,6 +816,69 @@ def _pack_options(pack: Optional[dict], common: Iterable[int]):
     ops = set(pack["operators"]) if pack.get("operators") else set(OPERATORS)
     fleets = set(pack["fleets"]) if pack.get("fleets") is not None else None
     return PackOptions(days=days, operators=ops, fleets=fleets, possible=pack.get("possible", "every"))
+
+
+def merge_check(xml: str, after: str, log: Log, pack: Optional[dict] = None) -> LiveResult:
+    """The Stats Pack's merge check (rstools.statspack.merges), with the tab's day groups and operators: each
+    diagram, train and crew turn that could be one version as an item, its versions now and what it could be; and,
+    with the XML after the merges, each date that differs."""
+    from rstools.berthing.xmlread import BerthingError, read_xml
+    from rstools.days import DAY_NAMES
+    from rstools.statspack import merges as M
+    from rstools.statspack.model import OPERATORS
+    pack = pack or {}
+    how = pack.get("merge_days") or "neighbours"
+    ops = sorted(pack.get("operators") or OPERATORS)
+    ops = [] if set(ops) >= set(OPERATORS) else ops
+    log(f"Reading {os.path.basename(xml)}")
+    try:
+        x = read_xml(xml)
+        y = read_xml(after, 1) if after else None
+    except BerthingError as exc:
+        raise LiveError(str(exc))
+    got = M.find(x, how, ops, M._crew_turns())
+    items: List[LiveItem] = []
+    for m in got.diagrams + got.after_renumber:
+        group = "Next-day merges" if m.kind == "Next-day number only" else "Diagram merges"
+        rows = [LiveRow(["Unit type", m.fleet, ""], SAME), LiveRow(["Plan and dates", M._dates(m.period), ""], SAME),
+                LiveRow(["Versions", ", ".join(M.days_code(d) for d in m.days), M.days_code(m.merged)], CHANGED),
+                LiveRow(["How alike", m.kind, ""], SAME)]
+        items.append(LiveItem(f"D|{m.key}|{m.period}|{sorted(m.merged)}|{m.kind}", group, m.key, CHANGED,
+                              f"Could be one {M.days_code(m.merged)} version ({m.kind.lower()})", rows, [],
+                              len(items)))
+    for t in got.trains:
+        merged = set().union(*t.days)
+        rows = [LiveRow(["Plan and dates", M._dates(t.period), ""], SAME),
+                LiveRow(["From", x.locations.get(t.origin, t.origin), ""], SAME),
+                LiveRow(["Departs", M._hhmm(t.dep), ""], SAME),
+                LiveRow(["Versions", ", ".join(M.days_code(d) for d in t.days), M.days_code(merged)], CHANGED)]
+        items.append(LiveItem(f"T|{t.headcode}|{t.period}|{sorted(merged)}", "Train merges", t.headcode, CHANGED,
+                              f"Could be one {M.days_code(merged)} version", rows, [], len(items)))
+    for c in got.turns:
+        rows = [LiveRow(["Versions", ", ".join(c.days), M.days_code(c.merged)], CHANGED),
+                LiveRow(["Trains worked", " ".join(c.trains), ""], SAME),
+                LiveRow(["A train merge too", "Yes" if c.trains_merge else "", ""], SAME)]
+        items.append(LiveItem(f"C|{c.turn}|{sorted(c.merged)}", "Crew turn merges", c.turn, CHANGED,
+                              f"Could be one {M.days_code(c.merged)} version", rows, [], len(items)))
+    for r in got.renumber:
+        items.append(LiveItem(f"R|{r.day}|{r.old}", "Suggested numbering", f"{DAY_NAMES[r.day]} {r.old}", CHANGED,
+                              f"Renumber to {r.new}", [LiveRow(["Number", r.old, r.new], CHANGED),
+                                                       LiveRow(["Depot and unit type", f"{r.depot} {r.fleet}", ""],
+                                                               SAME)], [], len(items)))
+    notes = []
+    if y is not None:
+        log(f"Checking {os.path.basename(after)} against it")
+        rows_after, _counts = M.check_after(x, y, ops)
+        for first, last, day, n, what, which, gone, new in rows_after:
+            items.append(LiveItem(f"A|{what}|{which}|{day}|{first}", "Check after the merges", f"{what} {which}",
+                                  ISSUE, f"{day}s {first:%d/%m/%y} to {last:%d/%m/%y} ({n} dates)",
+                                  [LiveRow(["Before", gone, ""], ISSUE), LiveRow(["After", "", new], ISSUE)], [],
+                                  len(items)))
+        notes.append("After the merges: " + ("every train and diagram runs the same on every date." if not rows_after
+                                             else f"{plural(len(rows_after), 'difference')} listed."))
+    if not got.crew_read:
+        notes.append("No crew prints read (Settings > Crew rules > Read crew prints...): no crew turn merges.")
+    return LiveResult(f"Merge check: {os.path.basename(xml)}", ["Detail", "Now", "Could be"], items, notes)
 
 
 def timetable_summaries(xml_a: str, xml_b: str, log: Log, pack: Optional[dict] = None) -> LiveResult:

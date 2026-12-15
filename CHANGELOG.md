@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.37.19** - Code clean-up: dead code removed, shared helpers used once
+* Six functions the app no longer called were removed with their tests: a path shortener from the Tk window's Recent menu, an is-it-dark check, a scan clean-up wrapper, an XML operators reader the tracker report reads round, a TPS track finder and a signal finder. Their tests now check the code the app does use.
+* Ending a stuck helper process is done one way everywhere (pools.stop_now). The PDF print reader's own copy could fail with an error of its own when the helpers had already shut down.
+* Line length, repeated points and a point's distance to a segment are worked out by one helper each (rstools/network/paths.py), not four, two and two copies; the track map window uses the shared colour reader. The shipped zoomed-out railway rebuilds byte for byte the same, and the OpenStreetMap layer's check finds nothing to change.
+
 **4.37.18** - Track map: trains' booked tracks no longer wait 15 seconds for a background that is not coming
 * On the network view, each train's booked tracks wait for the background map to be made first, so the two do not slow each other. When the background could not be read, or was never asked for (the map page not yet laid out), they waited the full 15 seconds; they now wait only while the background is being made, and at most 2 seconds for it to be asked for.
 * A message from a helper thread that arrives after its window or page was closed is now dropped, never handed to the closed window. One from a track map window could corrupt memory and end the app (found by the build's tests once the 15-second wait above was gone).

@@ -793,7 +793,8 @@ def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = 
     summary). `files`: 'xml_a' / 'trent_a' (the plan; the original when two plans are compared), 'xml_b' /
     'trent_b' (the updated plan), 'pack_a' / 'pack_b'. `extra`: 'two_plans' (a unit or capacity report compared
     with a second plan), 'mileage' {kind, month, from, to}, 'seats' {kind, groups, week, window, station, from,
-    to, direction, corridor_dir, journey, seating, standing}, 'which' and 'unit_period' (unit reports).
+    to, direction, corridor_dir, journey, seating, standing}, 'which' and 'unit_period' (unit reports),
+    'merge_days' (the merge check: 'neighbours' or 'any').
     `missing(flagged)` is told the ticked days a plan does not have. The window's 'units_compare' and
     'seats_compare' are the unit and capacity reports with 'two_plans' (tasks of their own since 4.37). Raises
     StatsPackError."""
@@ -807,6 +808,18 @@ def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = 
         return [out], [], f"{plural(n, 'difference')} found between the stats packs."
     if mode in ("summary", "summaries"):
         return timetable_summary(files, opts, mode == "summaries", progress)
+    if mode == "merges":
+        from . import merges
+        from .model import OPERATORS
+        chosen = sorted(opts.operators or ())
+        try:
+            path, summary = merges.run(files["xml_a"], opts.output_dir, opts.output_name,
+                                       str(extra.get("merge_days") or "neighbours"),
+                                       () if set(chosen) >= set(OPERATORS) else chosen,
+                                       (files.get("xml_b") or "").strip(), log, progress)
+        except merges.MergeError as exc:
+            raise StatsPackError(str(exc))
+        return [path], [], summary
     progress(0.02, "Reading the files...")
     plans = [load_plan(PlanInputs(files["xml_a"], files["trent_a"]), log, xml_optional=mode == "units")]
     two = mode == "plans" or bool(extra.get("two_plans"))

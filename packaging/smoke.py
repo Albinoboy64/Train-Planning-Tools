@@ -296,6 +296,11 @@ RUNS: Tuple[Run, ...] = (
         'exe did not check the date splits',
     ),
     Run(
+        ['merge-check', 'smoke\\split.xml', '--out', 'smoke', '--name', 'merge_check'],
+        ['smoke\\merge_check.xlsx'],
+        'exe did not check for merges',
+    ),
+    Run(
         ['cwn-split', 'smoke\\split_cwn.xlsx', '--xml', 'smoke\\split.xml', '--out', 'smoke', '--name', 'cwn_split'],
         ['smoke\\cwn_split.xlsx'],
         'exe did not split a CWN by date',

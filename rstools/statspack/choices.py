@@ -25,7 +25,8 @@ NAME_EXAMPLES = {"create": "Stats pack for [timetable]", "mileage": "[timetable]
                  "units": "Unit report for [timetable]", "seats": "Capacity [service group or journey] [timetable]",
                  "units_compare": "Unit report [first plan] vs [second plan]",
                  "seats_compare": "Capacity [service group or journey] [timetable] compared",
-                 "summary": "Timetable summary – [XML]", "summaries": "Timetable summary – [first XML] vs [second XML]"}
+                 "summary": "Timetable summary – [XML]", "summaries": "Timetable summary – [first XML] vs [second XML]",
+                 "merges": "Merge check – [XML]"}
 EXT = {"xml": (".xml",), "trent": (".docx",), "pack": (".xlsx", ".xlsm"),    # (a pack saved with macros too)
        "loadings": (".xlsx", ".xlsm"), "consists": (".log.gz", ".log", ".gz")}
 EXTRAS = ("loadings", "consists")        # the optional files of the capacity report (PTAC: the unit reports too)
@@ -49,10 +50,12 @@ MODES = {"create": ("Create a stats pack", "Create stats pack"),
          "summary": ("Create a timetable summary: service groups, trains per hour, diagrams and stock",
                      "Create timetable summary"),
          "summaries": ("Compare two timetable summaries: what changed in the passenger timetable",
-                       "Compare timetable summaries")}
+                       "Compare timetable summaries"),
+         "merges": ("Check unit diagrams and trains for possible merges", "Check for merges")}
 TASK_GROUPS = [("Stats packs", [(m, MODES[m][0]) for m in ("create", "mileage", "plans", "packs")]),
                ("Reports", [(m, MODES[m][0]) for m in ("units", "seats", "units_compare", "seats_compare")]),
-               ("Timetable summaries", [(m, MODES[m][0]) for m in ("summary", "summaries")])]
+               ("Timetable summaries", [(m, MODES[m][0]) for m in ("summary", "summaries")]),
+               ("Unit diagrams", [("merges", MODES["merges"][0])])]
 FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")],
          "plans": [("xml_a", "Original Attune XML:"), ("trent_a", "Original TRENT VL29 prints:"),
                    ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 prints:")],
@@ -65,7 +68,8 @@ FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")]
          "seats_compare": [("xml_a", "Original Attune XML:"), ("trent_a", "Original TRENT VL29 prints:"),
                            ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 prints:")],
          "summary": [("xml_a", "Attune XML:")],
-         "summaries": [("xml_a", "Original Attune XML:"), ("xml_b", "Updated Attune XML:")]}
+         "summaries": [("xml_a", "Original Attune XML:"), ("xml_b", "Updated Attune XML:")],
+         "merges": [("xml_a", "Attune XML (the whole week):"), ("xml_b", "Attune XML after the merges (optional):")]}
 BOXES = ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b")
 # the tasks that compare a report of two plans, and the report each one makes for both (before 4.37 a tick on the
 # report's own task, 'two_plans'; the command line still runs them as the report with --old-xml / --old-trent)
@@ -86,7 +90,10 @@ SEAT_KINDS = ("Service group", "Corridor", "Station to station")
 SEAT_KIND_LABELS = {"Service group": "Service group", "Corridor": "Corridor",
                     "Station to station": "Station to station"}
 CORRIDOR_DIRS = ("forward", "reverse", "both")
-OPTIONAL = {("units", "xml_a")}         # boxes that may be left blank
+OPTIONAL = {("units", "xml_a"), ("merges", "xml_b")}         # boxes that may be left blank
+MERGE_DAYS = (("neighbours", "Neighbouring days only (SX, MTWO, TWThO...)"), ("any", "Any days (MWFO, TThO...)"))
+MERGE_DAYS_TIP = ("Which weekdays may be put together: next to each other only, or any of Monday to Friday. Saturday "
+                  "and Sunday are never merged into weekdays.")
 OP_LABEL = {op: f"{op} ({', '.join(deps)})" for op, deps in OPERATOR_DEPOTS.items()}
 OP_LABEL[OTHER] = "Other depots"
 DEFAULT_STATION, DEFAULT_FROM, DEFAULT_TO = "London Victoria", "07:00", "10:00"
@@ -116,10 +123,12 @@ DROP_EXTRAS = {"loadings": "GTR loading files are used by the capacity report: c
 FINISHED = {"create": "Stats pack", "plans": "Plan comparison", "packs": "Stats pack comparison",
             "mileage": "Mileage", "units": "Unit reports", "seats": "Capacity report",
             "units_compare": "Unit report comparison", "seats_compare": "Capacity report comparison",
-            "summary": "Timetable summary", "summaries": "Timetable summary comparison"}   # (finish titles)
+            "summary": "Timetable summary", "summaries": "Timetable summary comparison",
+            "merges": "Merge check"}   # (finish titles)
 WASH_CARRY = "Carry wash gaps over into the next week"
 DAYS_OFF = {"packs": "Two stats packs are compared as they were made: days are not chosen.",
-            "mileage": "Mileage counts every date in the period: days are not chosen."}
+            "mileage": "Mileage counts every date in the period: days are not chosen.",
+            "merges": "The merge check compares Monday to Friday: days are not chosen."}
 JOURNEY_NOTE = "(departing the first station)"
 
 
@@ -168,19 +177,20 @@ class Look:
     selection: bool                  # the days, operators and fleets card
     days: bool                       # the day pills can be used
     titles: Dict[str, str] = field(default_factory=dict)    # card -> its title (the cards shown only)
+    merges: bool = False             # the merge check's choices
 
 
 def layout(mode: str) -> Look:
     report = report_of(mode)
-    options = report in ("units", "seats", "mileage")
+    options = report in ("units", "seats", "mileage", "merges")
     selection = mode != "packs"
     cards = [("input", "Input"), ("options", "Options"), ("output", "Output"),
-             ("selection", "Days, operators and fleets"), ("run", "Run")]
+             ("selection", "Operators" if mode == "merges" else "Days, operators and fleets"), ("run", "Run")]
     titles = {key: title for key, title in cards
               if not ((key == "options" and not options) or (key == "selection" and not selection))}
     return Look(files_for(mode), MODES[mode][1], options, report == "units", report == "seats",
                 mode == "mileage", mode in ("create", "plans"), mode in ("plans", "packs"), selection,
-                mode not in ("packs", "mileage"), titles)
+                mode not in ("packs", "mileage", "merges"), titles, mode == "merges")
 
 
 # ------------------------------------------------------------------------------------------------------ notes
@@ -216,6 +226,9 @@ def name_hint(mode: str, prints: Sequence[Any], files: Dict[str, str], ticked: S
         elif mode == "summary" and get.get("xml_a"):
             from .engine import summary_name
             name = summary_name(get["xml_a"])
+        elif mode == "merges" and get.get("xml_a"):
+            from .merges import default_name
+            name = default_name(get["xml_a"])
         elif mode == "summaries" and get.get("xml_a") and get.get("xml_b"):
             from .engine import summaries_name
             name = summaries_name(get["xml_a"], get["xml_b"])
@@ -227,7 +240,7 @@ def name_hint(mode: str, prints: Sequence[Any], files: Dict[str, str], ticked: S
 def day_note(mode: str, ticked: Sequence[int], print_days, xml_days, train_days=None) -> Tuple[str, bool]:
     """(the note under the day pills, whether it is only information rather than a warning). A timetable summary
     reads the XML's trains, not its unit diagrams: its days are the days trains run (`train_days`)."""
-    days = [] if mode in ("packs", "mileage") else list(ticked)
+    days = [] if mode in ("packs", "mileage", "merges") else list(ticked)
     if mode in ("summary", "summaries"):
         print_days, xml_days = None, train_days
     info = mode == "mileage"
@@ -560,7 +573,8 @@ def defaults() -> Dict[str, Any]:
             "unit_reports": {k: k not in ("ran", "allowances") for k in UNIT_REPORTS}, "unit_period": "week",
             "unit_possible": "every",
             "wash_carry": False, "seats": default_seats(),
-            "mileage": {"kind": "timetable", "month": "", "rail": "", "from": "", "to": ""}}
+            "mileage": {"kind": "timetable", "month": "", "rail": "", "from": "", "to": ""},
+            "merge_days": "neighbours"}
 
 
 def normalise(s: Any, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -596,6 +610,8 @@ def normalise(s: Any, base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     possible = s.get("unit_possible")
     out["unit_possible"] = possible if possible in dict(UNIT_POSSIBLE) else "every"
     out["wash_carry"] = s.get("wash_carry") is True
+    if s.get("merge_days") in dict(MERGE_DAYS):
+        out["merge_days"] = s["merge_days"]
     seats = s.get("seats")
     if isinstance(seats, dict):
         st = out["seats"]
@@ -649,7 +665,7 @@ def settings_of(state: Dict[str, Any], fleets_shown: Dict[str, bool]) -> Dict[st
             "unit_reports": dict(state["unit_reports"]), "unit_period": state["unit_period"],
             "unit_possible": state["unit_possible"], "wash_carry": state["wash_carry"],
             "seats": {**seat_state(state), "loadings": [], "consists": []}, "fmt": state["fmt"],
-            "mileage": mileage_state(state)}
+            "mileage": mileage_state(state), "merge_days": state["merge_days"]}
 
 
 def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
@@ -659,7 +675,7 @@ def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
             "operators": dict(state["operators"]), "compare": dict(state["compare"]), "flag_miles": state_flag(state),
             "unit_reports": dict(state["unit_reports"]), "unit_period": state["unit_period"],
             "unit_possible": state["unit_possible"], "wash_carry": state["wash_carry"], "seats": seat_state(state),
-            "mileage": mileage_state(state)}
+            "mileage": mileage_state(state), "merge_days": state["merge_days"]}
 
 
 def state_flag(state: Dict[str, Any]) -> Optional[float]:
@@ -749,7 +765,7 @@ def check(state: Dict[str, Any], fleets: Optional[set], part: str = "all") -> st
             if b < a:
                 return "The last date is before the first date."
     if mode != "packs":
-        if not state["days"] and mode != "mileage":
+        if not state["days"] and mode not in ("mileage", "merges"):
             return "Tick at least one diagram day."
         if not any(state["operators"].values()):
             return "Tick at least one operator."
@@ -841,7 +857,7 @@ def run_args(state: Dict[str, Any], fleets: Optional[set]) -> Tuple[Dict[str, st
                        fmt=state["fmt"], possible=state["unit_possible"], wash_carry=state["wash_carry"])
     extra = {"two_plans": mode in REPORT_OF, "seats": seat_state(state),
              "which": [k for k, on in state["unit_reports"].items() if on], "unit_period": state["unit_period"],
-             "mileage": mileage_state(state)}
+             "mileage": mileage_state(state), "merge_days": state["merge_days"]}
     return files, opts, extra
 
 
@@ -866,5 +882,5 @@ def pack_state(state: Dict[str, Any], fleets: Optional[set]) -> Dict[str, Any]:
             "fleets": sorted(fleets) if fleets is not None else None,
             "which": [k for k, on in state["unit_reports"].items() if on and k != "ran"],
             "possible": state["unit_possible"],
-            "flag_miles": state_flag(state)}
+            "flag_miles": state_flag(state), "merge_days": state["merge_days"]}
 

@@ -233,6 +233,20 @@ class StatsTab(RunPage, QWidget):
         self.mileage_box = QWidget()
         self._build_mileage(self.mileage_box)
         lay.addWidget(self.mileage_box)
+        # the merge check
+        self.merges_box = QWidget()
+        mg = QVBoxLayout(self.merges_box)
+        mg.setContentsMargins(0, 0, 0, 0)
+        mg.addWidget(subheading("Day groups"))
+        self.merge_group = QButtonGroup(self)
+        self.merge_days: Dict[str, QRadioButton] = {}
+        for key, text in choices.MERGE_DAYS:
+            b = QRadioButton(text)
+            b.setToolTip(choices.MERGE_DAYS_TIP)
+            self.merge_group.addButton(b)
+            self.merge_days[key] = b
+            mg.addWidget(b)
+        lay.addWidget(self.merges_box)
         left.addWidget(self.opt_card)
 
     def _build_mileage(self, holder: QWidget) -> None:
@@ -532,7 +546,8 @@ class StatsTab(RunPage, QWidget):
                 "mileage": {"kind": next((k for k, b in self.mileage_kinds.items() if b.isChecked()), "timetable"),
                             "month": self.month.currentText(), "rail": self.rail_period.currentText(),
                             "from": self.date_from.text(),
-                            "to": self.date_to.text()}}
+                            "to": self.date_to.text()},
+                "merge_days": next((k for k, b in self.merge_days.items() if b.isChecked()), "neighbours")}
 
     def _apply(self, st: Dict[str, Any]) -> None:
         """Show a complete state (choices.normalise gives one)."""
@@ -588,6 +603,7 @@ class StatsTab(RunPage, QWidget):
             self.date_from.setText(mileage["from"])
             self.date_to.setText(mileage["to"])
             self.mileage_kinds[mileage["kind"]].setChecked(True)
+            self.merge_days[st.get("merge_days", "neighbours")].setChecked(True)
         finally:
             self._quiet = False
         self._seat_window_changed()
@@ -688,6 +704,7 @@ class StatsTab(RunPage, QWidget):
         self.units_box.setVisible(look.units)
         self.seats_box.setVisible(look.seats)
         self.mileage_box.setVisible(look.mileage)
+        self.merges_box.setVisible(look.merges)
         self.opt_card.setVisible(look.options)
         for card, key in ((self.in_card, "input"), (self.opt_card, "options"), (self.out_card, "output"),
                           (self.sel_card, "selection")):
@@ -1035,7 +1052,7 @@ class StatsTab(RunPage, QWidget):
     def run(self) -> None:
         if self.running:
             return
-        if self._mode not in ("packs", "summary", "summaries") and self._trent_pending():
+        if self._mode not in ("packs", "summary", "summaries", "merges") and self._trent_pending():
             self._run_when_read = True               # the fleets ticked are known once the print is read (Load
             self.status.setText("Reading the TRENT print...")   # and run straight after start-up, or F5)
             return

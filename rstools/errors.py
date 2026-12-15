@@ -37,6 +37,7 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.stationbook import StationBookError
     from rstools.statspack.compare import PackReadError
     from rstools.statspack.engine import StatsPackError
+    from rstools.statspack.merges import MergeError
     from rstools.statspack.trent import TrentFormatError
     from rstools.timetable.engine import TimetableRunError
     from rstools.timetable.parse import TimetableError
@@ -51,7 +52,8 @@ def user_errors() -> Tuple[type, ...]:
             PackReadError, TrentFormatError, Section4Error, TPRError, BerthingError, StationBookError, LiveError,
             HspError, ReorderError, OtherTrainsError, OthersError, UpdateError, CifError, BatchError, AssociationsError,
             TrackerError, SignallingError, SplitError, WorkingsError, FloodError, KbError, WeatherError, UsageError,
-            DelayFileError, TrackMapError, RouteError, TPRCheckError, InstallError)
+            DelayFileError, TrackMapError, RouteError, TPRCheckError, InstallError,
+            MergeError)
 
 
 def own_words() -> Tuple[type, ...]:
