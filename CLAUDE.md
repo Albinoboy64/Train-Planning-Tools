@@ -9,8 +9,8 @@
   3. `python packaging/run_tests.py` (the whole suite in parallel, on a hidden desktop so no test window shows on the
      owner's screen; any pytest arguments may follow). Stage new files with `git add` first: `tests/test_audit.py`
      checks tracked files.
-- **Run the full suite only when it is useful** (about 3 minutes with `run_tests.py` as of 4.37.2: 2,237 tests,
-  the window tests included, on the owner's 8-core Ryzen 7 7800X3D; it was 1.5 minutes at 4.0.0). If the window
+- **Run the full suite only when it is useful** (about 2¼ minutes with `run_tests.py` as of 4.37.20: 2,323 tests,
+  the window tests included, on the owner's 8-core Ryzen 7 7800X3D; it was 3.5 to 6 minutes before 4.37.18). If the window
   tests show as skipped (about 220 fewer tests), the `.venv` has no Qt: install the pinned packages as in *Working
   locally* below.
   - No code changed (only notes, the README, `CHANGELOG.md`, `CLAUDE.md`, comments or other prose): no checks are
@@ -216,11 +216,11 @@ them in new text; the README's version history has the detail.
   after a green build of any branch other than `main`, merges it into `main`, builds `main` and publishes the release.
 - A release is made once per version, so each new set of changes bumps `__version__` in `cwn_compare/__init__.py`
   (patch number for fixes and small features) and adds its entry at the top of the README's *Version history*.
-- **Push once per request, not once per item** (the owner's choice: each push takes about 7 minutes to release - the
-  branch build, with the exe built while the tests run, then promote; `main` reuses the branch's exe in about 30
-  seconds, so it is not tested twice). For a request with several items, work through them locally with one
+- **Push once per request, not once per item** (the owner's choice: a push takes about 15 minutes from push to
+  download as of 4.37.25 - the branch build, with the exe built while the two test shards run, then promote and the
+  build on `main`). For a request with several items, work through them locally with one
   commit per item, each checked with ruff, mypy and the tests for the code it touches. Then run the full suite once
-  (`python packaging/run_tests.py`, never plain `pytest -q tests`: in parallel it takes about 5 minutes),
+  (`python packaging/run_tests.py`, never plain `pytest -q tests`),
   bump the version once, write one *Version history* entry covering every item, and push at the end. Run
   `build_windows.bat` locally first when the packaging, the workflow smoke tests or the exe's start-up changed.
   Don't wait on GitHub between items.
@@ -361,6 +361,48 @@ them in new text; the README's version history has the detail.
   `python -m rstools.livefeed.shared "PATH/TrainPlanningTools-data/livefeed"`
 - Generate app icons:
   `python packaging/make_icon.py`
+
+## Lessons learned (keep to these)
+
+Collected on 15 Dec 2026 from the releases 4.37.7 to 4.37.25 and the plan to 5.0. Every chat follows them; add a
+lesson here when a fault teaches one (with its version), and keep each to a line or two.
+
+- **Check each tool's own exit code.** `mypy ... | tail -1 && git commit` committed mypy errors twice (4.37.25):
+  the pipe hides the exit code. Run checks one by one, or with `packaging/prepush.py` once it exists.
+- **A test that picks files by type or pattern fails when it finds none.** The credits test quietly stopped
+  covering the network files when they moved from `.json.gz` to `.json.zst` (4.37.25).
+- **A failure only GitHub sees is a real fault,** never one to rerun to green. The runner is slower than this PC,
+  its screen is 1024 pixels wide and Windows is in light mode there: window tests must not assume a fast PC, a wide
+  screen or dark mode.
+- **Delete a working branch only after the release run has passed** (in 4.37.23 a clean-up removed it first; it was
+  restored from the run's commit).
+- **Bump the version above `main`'s at push time,** not when the work starts: another session's release can take the
+  number in between (4.35.16 and 4.35.17 were taken once).
+- **Helper threads' messages can arrive after their window is deleted:** drop them (`workers.Dispatcher`, 4.37.18;
+  a late one crashed the CI run with heap corruption). A test's teardown never waits for work that was not started
+  (the booked tracks' 15 s wait made the suite take 3.5 to 6 minutes).
+- **Scripts run from source keep away from the owner's data:** set `LOCALAPPDATA` as well as `APPDATA`. The owner's
+  own copy is `Downloads\Train Planning Tools` (with its data folder): read it, never write to it or close it.
+- **Measurements say what was measured:** a data folder that opens on the track map adds about 200 MB of graphics
+  driver memory. Sizes are in MB of 1,000,000 bytes, never MiB (the README once said 11 MB for 7.3 MB).
+- **Before an output changes on purpose,** run the previous release and the new code on every real file and compare
+  them cell by cell (the berthing date-split check, 4.37.11 against 4.37.17): only the intended differences may
+  show. Real-file findings in notes, messages and commits are counts only.
+- **Never format empty cells in a workbook:** Excel counts every formatted blank cell and calls the file slow
+  (`xlsxw.SheetWriter.row` skips them, 4.35.37). New writers do the same.
+- **Data worked out at build time** (`detail_off`, `fitted`) carries a fingerprint of its sources and a test that
+  fails until it is rebuilt; new shipped data follows the same pattern. Network files are read and written through
+  `rstools/zfile.py` (`ZstdError` is not an `OSError`).
+- **Tried and dropped (don't retry without a new reason):** `PYTHON_JIT=1` (slower on the line-speed fit); lazy
+  imports for Qt (`-X lazy_imports=all` ends the process in shiboken); caching PyInstaller's build folder (every
+  release changes code). A package upgrade also runs the suite with `TPT_LAZY_IMPORTS=1`: PySide6 6.12.0 broke
+  Python 3.15's lazy imports.
+- **HSP's gateway** answers 504 after about 55 seconds and 503 when busy: ask in 60-minute pieces, split a piece on
+  504 and retry 503 after a pause that notices Stop (4.35.23, 4.35.59).
+- **When an owner's answer and the evidence disagree** (the berthing chart's LE / CE notes, 4.37.11), build on
+  neither: show the owner the evidence and ask again.
+- **`build_windows.bat` matches en-dash file names with `?` wildcards** (cmd's code page); the workflow uses the real
+  dashes.
 
 ## Audit follow-up checklist
 
