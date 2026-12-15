@@ -381,7 +381,7 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 ## Version history
 
-The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
+The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
 **4.37.31** - Operators, highlights on only what changed, hover notes and the calendar in more tools
 * Each new choice is off until chosen; with all of them off, every output is as in 4.37.30.
@@ -414,45 +414,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Add tabs** (none until chosen; command line: `--tabs`): *Train changes* (each train added, removed, renumbered, retimed, rerouted, turned short, with other platforms, calls, formation or unit type); six *Crew* tabs (parts crews can share, what splits a crew diagram, unit starts and finishes, the crew turns each change touches, crew rules after the change, route knowledge); *Stations and platforms*, *Stock and stabling*, *Calendar* and *Service groups*.
 * **Settings > Crew rules**: *Work out relief points...* is now *Read crew prints...*, and also keeps each turn's trains worked (with its breaks) in the data folder for the crew tabs. Like the other crew lists, it stays on this PC.
 * Checked on the real files against 4.37.27: the chart notes change only in their cause words (4 of 6 XMLs), the Stats Pack's mileage by date split in its note and one cause now left blank; the next-day lists and CWN splits are the same cell for cell.
-
-**4.37.27** - Crew diagram compendium rules: berthing chart checks, an attach and change-ends check, and the shared PC lock
-* **Settings > Crew rules** reads your crew diagram compendium (Word: the compendium, its taxi times and the walking times file) into lists kept in the data folder on this PC only, never in the app or its releases: full berth locations, trains prepped by depot staff, sidings signed by association, running lines trains may berth on, platforms where units may be left for up to two hours, restricted waiting, relief on buffer stops, the prep, dispose, change-ends, attach and detach allowances, sign on and off allowances, walking times and taxi times. *Open list in Excel* checks or edits one; read the next issue the same way. Command line: `crew-rules`.
-* **Berthing charts**: with a compendium read, the berthing rules check also marks a unit of a class the compendium does not allow on a running line it berths on (*Class not allowed to berth here*), and notes units at full berth locations, at depots whose staff prep them and in sidings signed by association, each listed in the chart's Notes. Without a compendium the charts are as before.
-* **Stats Pack, unit reports**: a new *Attach, detach and change-ends times* tick (off until chosen) lists each attach, detach and change of ends in the Attune XML's unit diagrams with less time than the compendium allows. Command line: `--unit-reports allowances`.
-* **Work out relief points...** (Settings > Crew rules) reads TRENT's crew diagram prints saved as Word (SNGX drivers and on-board staff, TLGN drivers) and lists every place a crew takes over or hands over a train, linked to the Attune XML's places by headcode and time; rows you add yourself are kept. Command line: `crew-rules --prints PRINT.docx --xml PLAN.xml`. The date split report and the merge check will use them.
-* The test and pre-push scripts now share the PC with other projects' heavy runs: a full test run waits while another project's full suite or build runs, and runs at below-normal priority. When the PC is busy, `packaging/prepush.py` leaves the full suite to GitHub and runs the changed code's tests here (`--wait` waits instead).
-* Checked on the real files: every crew print version matches its schedule card (1,530 SNGX driver, 828 OBS and 1,326 TLGN versions, none missing either way); 92% of the SNGX drivers' train times are found in the May 27 XML; every berthing chart is the same as 4.37.26 cell for cell without a compendium.
-
-**4.37.26** - Berthing chart: cells a unit has left, notes on each cell, and highlights on only what changed
-* **Cells a unit has left** are now filled in the round's colour (or the part's, on a date split's tabs), with a note saying what was there, its units and the train it came in on (*Vacated: was 4 387 02+02 (BI1, in on 5H73BV)*), and listed in the chart's Notes. *Compare two berthing charts* fills them too; its change report lists them as before. A vacated cell never adds a row: where a box has no free row, the note goes on a cell already there.
-* **Notes on each cell** (new options for a new chart and a round, off by default): *Show unit numbers* (*BI8 + BI12*), *Show activities* (*CET 22:40, WASH*; STABLD is left out) and *Show trains in and out* (*1A23 Brighton 22:28 → 2B05 London Victoria 05:42*; a train that divides names where each unit goes). Hover over a unit's cell in Excel to see them. Command line: `--cell-notes units acts trains`.
-* **Highlight only what changed** (new option for a round, a comparison and a date split's marks, off by default): only the changed words are marked, in bold in a darker shade of the highlight colour, in place of filling the cell. Broken berthing rules are marked the same way; STP, missing activities and next-day workings that do not work stay fills. The marks are read back from the chart, so a later round keeps them. Command line: `--only-changed`.
-* **Before every push** `packaging/prepush.py` runs what GitHub's build runs (lint, types, the suite with coverage, pip-audit and the oldest versions), and speed tests now report their times instead of failing on a busy PC.
-* Checked against 4.37.25 on every real XML and chart: with the new options off, the only differences are the cells a unit has left and their Notes lines. With every option on, the biggest chart (2,324 notes) opens in LibreOffice as quickly as without them (Excel's open time is not measured: no Excel on this PC).
-
-**4.37.25** - Date splits: base timetable first, matching periods merged; quicker map overlays
-* **Berthing chart, Split tabs by date**: each location that a date split changes now has its base tab first, under the location's own name, listing every period that shows it as the base timetable does, such as a return to the base timetable after the summer. Each other part that shows it differently has a tab after it; parts that show it alike share one tab, which lists all their dates. A part whose diagrams differ only in their dates still makes no tab, and a location no part changes keeps its one tab. The run's note lists the base timetable first.
-* **The same for every date-split output.** *Split CWN by date*: the CWN's own tab is the base tab. It keeps its name (links to it still work) and its title lists every part that runs it as the base timetable does. Parts that change a tab in the same way share one copy, whose title lists all their dates. With *Save each date split as its own file*, there is one copy for the base timetable and one for each other way the parts run it. *Next-day diagram numbers*: the base timetable's sheet comes first, named by its first dates and listing every part whose list is the same. Parts whose lists are alike share a sheet. *Stats Pack, Mileage by Date Split*: the main part's row comes first. A return to the main part's timetable is added to its row, with both ranges named, and parts whose diagrams run alike share a row.
-* The track map's line speed, gradient, electrified line and curve overlays show sooner the first time: their pieces are now worked out when the app is built, not each time. Line speeds take about 1 second, was 6; electrified lines 0.4 seconds, was 3.
-* The network view's map data is stored with Zstandard instead of gzip: 1.4 MB smaller, which pays for most of those overlays (the download is 0.5 MB larger in all).
-* The app's own code now loads each part only when it is first used (Python 3.15's lazy imports), so the window opens a little sooner.
-* Updated: pip 26.3.1, the audit tools' packages and GitHub's CodeQL check. Python 3.15.3 and the app's own packages were already the newest.
-
-**4.37.24** - Quicker builds: the app's checks run side by side
-* Each release builds about a minute sooner. After the app is built, every subcommand and main mode is run once with the real app to check it saves what it should. Those 79 runs now go several at a time (four on GitHub's runner), each waiting only for the runs whose files it reads: 15 seconds here with four at once, was 45 one at a time (99 seconds on the runner).
-* The release build and `build_windows.bat` now run one shared list of these checks (`packaging/smoke.py`), where each kept its own copy before.
-
-**4.37.23** - Python 3.15, a quicker first zoom-in, and new errors counted in the Help menu
-* The app is now built on Python 3.15.3 (was 3.14.11). Every check and test passes on it, and its own work runs faster: sorting the track map's details takes 18% less time. Start-up and the download's size are unchanged.
-* The first zoom-in on the network view is quicker: the few shipped details that are not near a track (354 of about 93,000) are listed when the data is built, so the map no longer checks every detail against every track of Great Britain the first time (0.4 s in place of 1.6 s).
-* **Help > Error log** says how many entries are new since you last opened it, as *Error log (2 new)...*.
-* An Attune XML read that stops early now closes the file at once.
-* Running from source needs PySide6 6.12.1 or later (`requirements.txt`): 6.12.0 breaks Python 3.15's lazy imports, which the app's helper threads use.
-
-**4.37.22** - Error log by kind, quicker releases, and the track map stops its work when closed
-* **Help > Error log** lists each kind of error once, the latest first, with how many times it happened, when and in which version. Choose one to see what it means (a fault in the app, perhaps mended since, or a network, account or file problem, with what to do) and its latest entry in the log. The list follows the privacy ticks.
-* Closing the track map now stops the network view's background work (the background map's shapes and the trains' booked tracks) where it is, rather than letting it run for up to 11 seconds after the window has gone.
-* Releases take about 4 minutes less: the tests run on two GitHub runners side by side, each with half the test files by time, and the final merge sets up Python only when the merge needs checking.
 
 ## Command line (optional)
 

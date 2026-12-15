@@ -90,8 +90,8 @@ def test_changelog_has_no_pointer_line():
     history = readme.split("\n## Version history\n", 1)[1].split("\n## ", 1)[0]
     pointer, first = history.index("CHANGELOG.md"), history.index("\n**")
     assert pointer < first
-    assert "last ten versions" in history[:first]
-    assert len(re.findall(r"^\*\*\d+\.\d+\.\d+\*\*", history, re.M)) == 10
+    assert "last five versions" in history[:first]
+    assert len(re.findall(r"^\*\*\d+\.\d+\.\d+\*\*", history, re.M)) == 5
     # no version is in both, and the CHANGELOG starts where the README stops
     def versions(t):
         return re.findall(r"^\*\*(\d+\.\d+\.\d+)\*\*", t, re.M)
