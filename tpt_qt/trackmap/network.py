@@ -196,6 +196,8 @@ class NetworkView(QWidget):
         self._bg_making = False                          # a background is being painted (one at a time)
         import threading
         self._shapes_made = threading.Event()            # its painter has made (or failed to make) its shapes
+        self._gone = threading.Event()                   # its page closed (or the view deleted): helper threads
+        self.destroyed.connect(self._gone.set)           # stop early (an Event's own method: never this widget's)
         self._bg_again = False                           # ... and the view has moved since it was asked for
         self._booking = False                            # each train's booked tracks being worked out (busy)
         self._bg_queue = workers.SignalQueue()
@@ -368,19 +370,20 @@ class NetworkView(QWidget):
         scale, dx, dy = self.map.scale_, self.map.dx, self.map.dy
         self.net = net                                   # (every station of GB, the plan's or not)
         self._wide = {}
-        net_now = self.net
+        net_now, gone = self.net, self._gone
 
         def index_tracks() -> None:                      # (every track's index made now, in a helper thread, not on
             got = None                                   # the first zoom in)
             try:
                 model.tracks_in(net_now, (0.0, 0.0, 0.0, 0.0))
                 start = time.monotonic()                 # (the background first: the two share Python, and this
-                while (not self._shapes_made.is_set() and self._background_wanted()   # took 7 s of it, so the
-                       and time.monotonic() < start + BG_FIRST):   # background came 8 s late), while its painter
-                    if not self._bg_making and time.monotonic() > start + BG_ASKED:   # makes the shapes (one not
-                        break                            # asked for soon, as on a closed page, is not waited for);
+                while (not self._shapes_made.is_set() and not gone.is_set()       # took 7 s of it, so the
+                       and self._background_wanted()               # background came 8 s late), while its painter
+                       and time.monotonic() < start + BG_FIRST):   # makes the shapes; not once the view has gone
+                    if not self._bg_making and time.monotonic() > start + BG_ASKED:   # (one not asked for soon,
+                        break                            # as on a closed page, is not waited for);
                     time.sleep(0.05)                     # then each train on its own booked tracks,
-                got = model.booked_timelines(net_now)    # shown when they are ready
+                got = None if gone.is_set() else model.booked_timelines(net_now, gone.is_set)  # shown when ready
             finally:
                 self._bg_queue.put(("booked", net_now, got))
         from tpt_qt import workers
@@ -454,6 +457,11 @@ class NetworkView(QWidget):
             return self._background
         return None
 
+    def closing(self) -> None:
+        """Its page is closing: the background shapes, the booked tracks and the wait between them stop where they
+        are (they took up to 11 s after the window had gone)."""
+        self._gone.set()
+
     def _paint_background(self) -> None:
         """The background of the view (and a margin round it) painted for the zoom now, under the tracks (in a
         helper thread, which first makes the shapes when there are none for this network yet)."""
@@ -479,7 +487,7 @@ class NetworkView(QWidget):
         self._bg_asked += 1
         asked = self._bg_asked
 
-        north = self.net.north
+        north, gone = self.net.north, self._gone
         if self._bg_making:                              # (one painting at a time: Qt's shapes are not safe to draw
             self._bg_again = True                        # from two threads at once; the view now is painted next)
             return
@@ -491,11 +499,16 @@ class NetworkView(QWidget):
                 if shapes is None:
                     from tpt_qt.trackmap.basemap import Background
                     try:
-                        shapes = Background(basemap.load(keep=False), north)
+                        shapes = Background(basemap.load(keep=False), north, stop=gone.is_set)
                     finally:
                         self._shapes_made.set()          # (the booked tracks wait no longer, made or not)
+                if gone.is_set():
+                    return
                 self._bg_queue.put(("background", asked, shapes.render(box, size, scale, colours), box, shapes))
             except Exception as exc:                     # noqa: BLE001 - logged; the next view is painted again
+                from tpt_qt.trackmap.basemap import Stopped
+                if isinstance(exc, Stopped):
+                    return                               # (the view has gone: nothing to paint for)
                 from rstools import errorlog
                 errorlog.note_once("The background map could not be painted", exc)
                 self._bg_queue.put(("background", asked, None, box, None))

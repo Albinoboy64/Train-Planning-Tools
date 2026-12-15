@@ -2612,3 +2612,22 @@ def test_live_off_while_the_helper_places_is_not_logged_as_an_error(monkeypatch)
     assert logged == []
     LiveFeed.spots_and_marks(feed(OSError("crashed")), None, 0.0)
     assert len(logged) == 1
+
+
+def test_closing_the_map_stops_the_networks_background_work(qtbot):
+    """4.37.22: when its page closes, the network view's helper threads stop where they are (the background's shapes,
+    the trains' booked tracks and the wait between them), not up to 11 s after the window has gone."""
+    from tpt_qt.trackmap import basemap
+    from tpt_qt.trackmap.network import NetworkView
+    data = {layer: [[[(1.0, 2.0), (3.0, 4.0), (5.0, 1.0)]]] for layer in basemap.AREAS}
+    assert basemap.Background(data, 1000.0).chunks                  # made in full when nothing says stop
+    with pytest.raises(basemap.Stopped):
+        basemap.Background(data, 1000.0, stop=lambda: True)
+    from rstools.network import model
+    net = model.Network(routes=[object()], north=1.0)
+    assert model._booked_timelines(net.routes, net, None, stop=lambda: True) is None
+    view = NetworkView.__new__(NetworkView)                          # (the method alone: no window needed)
+    import threading
+    view._gone = threading.Event()
+    NetworkView.closing(view)
+    assert view._gone.is_set()

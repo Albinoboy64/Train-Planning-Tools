@@ -5275,6 +5275,7 @@ class MapPage(QWidget):
         self.map.stop(settle=False)
         if self.network is not None:
             self.network.map.stop(settle=False)
+            self.network.closing()
         self.window_.save_app_settings()
 
 

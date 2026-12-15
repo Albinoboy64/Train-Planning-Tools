@@ -347,10 +347,12 @@ def build(routes: Sequence, stations: Optional[Dict[str, station_list.Station]] 
     return net
 
 
-def booked_timelines(net: Network) -> Optional[List[Tuple[List[float], List[Point]]]]:
+def booked_timelines(net: Network, stop: Callable[[], bool] = lambda: False
+                     ) -> Optional[List[Tuple[List[float], List[Point]]]]:
     """The network's trains on their own tracks (_booked_timelines): worked out after the network is made (several
     seconds for a day of GTR's, in a helper thread), its timelines then replaced. None when the network was not made
-    on the shipped railway, has no trains, or TPS is not shipped."""
+    on the shipped railway, has no trains, or TPS is not shipped, or when `stop()` says the view has gone (checked
+    for each train)."""
     if not net.shipped or not net.routes or not net.north:
         return None
     with _RAILWAY_LOCK:
@@ -358,7 +360,7 @@ def booked_timelines(net: Network) -> Optional[List[Tuple[List[float], List[Poin
         if not graph or not graph.get("edges"):
             return None
         rail = _railway(graph, net.north)
-    return _booked_timelines(net.routes, net, rail)
+    return _booked_timelines(net.routes, net, rail, stop)
 
 
 KEEP_LEFT_REACH = 0.3               # tracks looked across for the one a train keeps to (30 m either side)
@@ -408,8 +410,8 @@ def _leg_marks(run: Sequence[Point], secs: float, from_stop: bool, to_stop: bool
     return marks
 
 
-def _booked_timelines(routes: Sequence, net: Network, rail: railway_paths.Railway
-                      ) -> Optional[List[Tuple[List[float], List[Point]]]]:
+def _booked_timelines(routes: Sequence, net: Network, rail: railway_paths.Railway,
+                      stop: Callable[[], bool] = lambda: False) -> Optional[List[Tuple[List[float], List[Point]]]]:
     """Every route's timeline on its own tracks: at each placed point on its booked platform or line (TPS, through
     rstools.livefeed.position.Placer), else on the track of its own side of the railway (_left_track), and between
     them along TPS's route for its booked lines, else along the rails keeping to those tracks. Trains the opposite
@@ -449,6 +451,8 @@ def _booked_timelines(routes: Sequence, net: Network, rail: railway_paths.Railwa
 
     out: List[Tuple[List[float], List[Point]]] = []
     for r in routes:
+        if stop():
+            return None
         placed = [p for p in r.points if p.loc in net.places]
         times: List[float] = []
         where: List[Point] = []

@@ -3,7 +3,7 @@ picture each time the map settles, laid under the tracks (MapView.backdrop) and 
 the map moves. Its colours follow the light or dark theme; it is off in high contrast."""
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
+from typing import Callable, Dict, List, Tuple
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPainterPath, QPen, QTransform
@@ -23,19 +23,27 @@ def colours_for(background: str) -> Dict[str, str]:
     return DARK if QColor(background).lightnessF() < 0.5 else LIGHT
 
 
+class Stopped(Exception):
+    """The background's shapes were not finished: the view they were for has gone."""
+
+
 class Background:
     """The background's shapes as painter paths in the network's units (made once for a grid origin), each layer in
     chunks of nearby shapes with their bounds: only the chunks in view are painted, and each in a short call, so
     the window's thread is never kept waiting long by the painter thread (Qt's painter holds Python's lock while it
     draws one path: a whole layer of Great Britain held it for a quarter of a second)."""
 
-    def __init__(self, data: dict, north: float, unit: float = 100.0) -> None:
+    def __init__(self, data: dict, north: float, unit: float = 100.0, stop: Callable[[], bool] = lambda: False
+                 ) -> None:
+        """`stop()` is asked as the shapes are made (about 2 s of work): True (the view has gone) raises Stopped."""
         self.north, self.unit = north, unit
         self.chunks: Dict[str, List[Tuple[QRectF, QPainterPath]]] = {}
         for layer in AREAS + tuple(name for name, _w, _z in LINES):
             closed = layer in AREAS
             cells: Dict[Tuple[int, int], List[Tuple[list, Tuple[float, float, float, float]]]] = {}
-            for shape in data.get(layer, []):
+            for n, shape in enumerate(data.get(layer, [])):
+                if n % 500 == 0 and stop():
+                    raise Stopped()
                 rings = [[self._xy(p) for p in ring] for ring in shape if len(ring) >= 2]
                 if not rings:
                     continue
@@ -49,6 +57,8 @@ class Background:
                 cells.setdefault(key, []).append((rings, (x0, y0, x1, y1)))
             out: List[Tuple[QRectF, QPainterPath]] = []
             for shapes in cells.values():
+                if stop():
+                    raise Stopped()
                 path = QPainterPath()
                 path.setFillRule(Qt.FillRule.WindingFill)   # (a hole is a hole in its own shape; where two shapes
                 #                                             overlap, both are filled)
