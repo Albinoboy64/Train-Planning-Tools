@@ -897,7 +897,9 @@ def test_the_date_splits_check_lists_each_part_and_what_to_check(plan):
     (plan / "x.xml").write_text(later_plan(arrive="23:30:00"))
     r = splitcheck.check([str(plan / "x.xml")], str(plan), names={"16/09/27 to 11/12/27": "Autumn"})
     wb = openpyxl.load_workbook(r.chart)
-    assert wb.sheetnames == ["Summary", "Parts", "Patterns", "Diagrams"]
+    assert wb.sheetnames == ["Summary", "Parts", "Train changes", "Patterns", "Diagrams"]
+    trains = [row for row in wb["Train changes"].iter_rows(min_row=4, values_only=True) if row[1]][1:]
+    assert trains and {row[0] for row in trains} == {"Autumn"} and {"Added", "Removed"} <= {row[6] for row in trains}
     ws = wb["Parts"]
     assert (ws["G3"].value, ws["M3"].value) == ("Against the main part", "Against the part before")
     assert [c.value for c in ws[4]][:7] == ["Part", "From", "To", "Days", "Kind", "A run", "Diagrams"]

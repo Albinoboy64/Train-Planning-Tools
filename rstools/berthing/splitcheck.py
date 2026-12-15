@@ -96,6 +96,20 @@ def only_operators(x, operators: Sequence[str]):
     return dataclasses.replace(x, diagrams=kept, trains={k: t for k, t in x.trains.items() if k in keys})
 
 
+def train_rows(xmls, spans, main, name) -> List[list]:
+    """The Train changes tab's rows: each train that changes in each part other than the main one
+    (rstools.trainchange.part_rows)."""
+    from rstools import splitcause as SC
+    from rstools import trainchange as TC
+    rows = []
+    for s in spans:
+        if s == main:
+            continue
+        for r in sorted(TC.part_rows(xmls, main, s, name), key=lambda r: (r.headcode, r.dep, r.days)):
+            rows.append([s.label(), r.headcode, SC.weekdays_text(r.days), r.origin, r.dest, r.dep, r.what, r.detail])
+    return rows
+
+
 @dataclass
 class Survey:
     """The date splits of an XML (or LTP and STP XMLs), as the report and Side by side show them."""
@@ -203,6 +217,15 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
                    "is compared with the main part and with the part before, on the weekdays both have, counted "
                    "in diagrams, diagram-days (a diagram on one weekday) and trains (headcodes). The cause is "
                    "given only for a summer timetable or leaf fall.")
+    progress(0.8, "Comparing the trains...")
+    trains = train_rows(xmls, spans, main, name_of) if len(spans) > 1 else []
+    add_sheet(wb, "Train changes", ["Part", "Train", "Days", "From", "To", "Departs", "What changed", "Detail"],
+              trains, [24, 9, 14, 26, 26, 9, 28, 80], heading="The trains that change in each part",
+              note="Each train (headcode) that runs differently in a part from the main part, on the weekdays both "
+                   "have, as the unit diagrams work it: added, removed, renumbered (the same journey and times "
+                   "under another headcode), retimed (from its first call, and the most at any call), rerouted, "
+                   "turned short or running further, its platforms, the places it calls at, its formation (units) "
+                   "and its unit type.")
     pats = SC.patterns(versions, spans) if len(spans) > 1 else []
     add_sheet(wb, "Patterns", ["Diagram-days", "Diagrams", "Weekdays"] + [s.name or s.dates() for s in spans],
               [[n, k, days] + p.split(" ") for p, n, k, days in pats], [12, 10, 14] + [14] * len(spans),
