@@ -1291,3 +1291,28 @@ def test_overhaul_a_data_updates_failure_is_said_in_its_own_words(window, qtbot,
     qtbot.waitUntil(lambda: win.sub.text() == download.UNREACHABLE, timeout=5000)
     assert logged == []
     win.close()
+
+
+def test_a_message_for_a_window_that_has_gone_is_dropped(qtbot):
+    """A helper thread's message that arrives after its window was deleted is not handed to it (asking a deleted
+    window anything can corrupt memory, as a track map window's late 'outdated maps' message did); one for a
+    window still there, or a plain function, is."""
+    qt_app.make_app()
+
+    class Page(QWidget):
+        def __init__(self):
+            super().__init__()
+            self.got = []
+
+        def took(self, value):
+            self.got.append(value)
+    gone, kept, plain = Page(), Page(), []
+    q = workers.SignalQueue()
+    dispatcher = workers.Dispatcher(q, {"gone": gone.took, "kept": kept.took, "plain": plain.append})
+    from shiboken6 import delete
+    delete(gone)
+    for key in ("gone", "kept", "plain"):
+        q.put((key, 1))
+    qtbot.waitUntil(lambda: kept.got == [1] and plain == [1], timeout=3000)
+    assert dispatcher.q is q and q.empty() and gone.got == []
+    kept.deleteLater()

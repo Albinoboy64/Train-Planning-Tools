@@ -55,8 +55,16 @@ class Dispatcher(QObject):
             except queue.Empty:
                 return
             handler = self.handlers.get(item[0])
-            if handler is not None:
+            if handler is not None and _owner_alive(handler):
                 handler(*item[1:])
+
+
+def _owner_alive(handler: Callable) -> bool:
+    """False for a method of a window or widget that has been deleted (a message that arrives after its window
+    closed: asking a deleted window anything can corrupt memory rather than raise)."""
+    from shiboken6 import isValid
+    owner = getattr(handler, "__self__", None)
+    return not isinstance(owner, QObject) or isValid(owner)
 
 
 _threads: List[threading.Thread] = []

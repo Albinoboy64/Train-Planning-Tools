@@ -367,6 +367,7 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.37.18** - Track map: trains' booked tracks no longer wait 15 seconds for a background that is not coming
 * On the network view, each train's booked tracks wait for the background map to be made first, so the two do not slow each other. When the background could not be read, or was never asked for (the map page not yet laid out), they waited the full 15 seconds; they now wait only while the background is being made, and at most 2 seconds for it to be asked for.
+* A message from a helper thread that arrives after its window or page was closed is now dropped, never handed to the closed window. One from a track map window could corrupt memory and end the app (found by the build's tests once the 15-second wait above was gone).
 * Tests: the network view's tests no longer wait 15 seconds each at the end for that helper, and a window-styling test no longer gives 3 warnings.
 
 **4.37.17** - Date splits: names follow their part, CWN split matched on the CWN's days
