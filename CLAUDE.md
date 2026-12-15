@@ -431,6 +431,9 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   the window is active, and on the runner another window can be (main's 4.37.27 build failed on it).
 - **GitHub's runner keeps the repository on D: and its temp folder on C:**: `os.path.relpath` across drives raises
   ValueError, so a path shown relative to the repository needs a fallback (`prepush.shown_path`, 4.37.26).
+- **One full suite or build at a time across the PC:** a TPT run beside the Sims 2 build at 13:31 on 15 Dec had no
+  line in the coordination note, and the build ran four times slower and failed. The heavy run lock (4.37.27) now
+  makes the runs take turns; never get round it.
 - **`build_windows.bat` matches en-dash file names with `?` wildcards** (cmd's code page); the workflow uses the real
   dashes.
 
