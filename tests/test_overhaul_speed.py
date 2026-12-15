@@ -53,17 +53,24 @@ def sheets(monkeypatch):
 
 
 # ------------------------------------------------------------------------------------- the look, applied once
-def test_the_look_is_applied_with_one_stylesheet_and_not_again_when_nothing_changed(window, sheets):
+def _unfollow_scheme(keep=None) -> None:
+    """Windows other than `keep` stop following Windows' colour scheme. A window left from an earlier test may have
+    been unhooked already (the two tests below both do this): PySide then warns rather than raises, so neither is
+    reported."""
     from PySide6.QtGui import QGuiApplication
-    app = QApplication.instance()
-    for w in QApplication.topLevelWidgets():         # (theme.apply alone: a window following Windows' scheme would
-        if isinstance(w, shell.MainWindow):          #  restyle for its own theme when Windows is light, as on the
-            with warnings.catch_warnings():          #  build machine; a window left from an earlier test may
-                warnings.simplefilter("ignore", RuntimeWarning)   # have none to undo: PySide warns, not raises)
+    for w in QApplication.topLevelWidgets():
+        if isinstance(w, shell.MainWindow) and w is not keep:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
                 try:
                     QGuiApplication.styleHints().colorSchemeChanged.disconnect(w._recolour)
                 except (RuntimeError, TypeError):
                     pass
+
+
+def test_the_look_is_applied_with_one_stylesheet_and_not_again_when_nothing_changed(window, sheets):
+    app = QApplication.instance()
+    _unfollow_scheme()          # (theme.apply alone: a window following Windows' scheme restyles for its own theme)
     theme.apply(app, "dark", "large")
     assert len(sheets) == 1                         # (font, scheme and accent: one stylesheet at the end)
     theme.apply(app, "dark", "large")
@@ -73,13 +80,7 @@ def test_the_look_is_applied_with_one_stylesheet_and_not_again_when_nothing_chan
 
 
 def test_a_theme_change_restyles_once_and_the_same_theme_not_at_all(window, sheets):
-    from PySide6.QtGui import QGuiApplication
-    for other in QApplication.topLevelWidgets():          # (an earlier test's window, closed but not yet gone,
-        if isinstance(other, shell.MainWindow) and other is not window:      # would follow the scheme too)
-            try:
-                QGuiApplication.styleHints().colorSchemeChanged.disconnect(other._recolour)
-            except (RuntimeError, TypeError):
-                pass
+    _unfollow_scheme(keep=window)   # (an earlier test's window, closed but not yet gone, would follow it too)
     for mode in ("dark", "light", "contrast", "system"):
         before = len(sheets)
         window.set_theme(mode)
