@@ -178,6 +178,16 @@ def _tail(path: str, lines: int = 40) -> str:
         return ""
 
 
+def shown_path(path: str) -> str:
+    """A path as the log lines show it: from the repository when it is inside it, else whole (another drive has no
+    relative path: GitHub's runner keeps the repository on D: and its temporary files on C:)."""
+    try:
+        rel = os.path.relpath(path, ROOT)
+    except ValueError:
+        return path
+    return path if rel.startswith("..") else rel
+
+
 def run(checks: Sequence[Check]) -> Dict[str, Tuple[str, float]]:
     """Every check to its own log: {name: (passed / failed... / not run: why, seconds)}. The checks run side by
     side, except that full test suites run one after another (each takes about half the PC)."""
@@ -192,17 +202,23 @@ def run(checks: Sequence[Check]) -> Dict[str, Tuple[str, float]]:
     waves += [[c] for c in todo if c.suite and c is not first_suite]
     for wave in waves:
         started: Dict[str, Tuple[subprocess.Popen, float, str]] = {}
-        for c in wave:
-            log = os.path.join(LOGS, c.name.replace(" ", "-") + ".log")
-            with open(log, "w", encoding="utf-8") as out:       # the child keeps its own handle
-                started[c.name] = (subprocess.Popen(c.argv, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
-                                                    env={**os.environ, **c.env}), time.monotonic(), log)
-        for name, (proc, t0, log) in started.items():
-            code = proc.wait()
-            results[name] = ("passed" if code == 0
-                             else f"failed (exit code {code}; log {os.path.relpath(log, ROOT)})", time.monotonic() - t0)
-            if code != 0:
-                print(f"\n----- {name}: the end of its log -----\n{_tail(log)}")
+        try:
+            for c in wave:
+                log = os.path.join(LOGS, c.name.replace(" ", "-") + ".log")
+                with open(log, "w", encoding="utf-8") as out:       # the child keeps its own handle
+                    started[c.name] = (subprocess.Popen(c.argv, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
+                                                        env={**os.environ, **c.env}), time.monotonic(), log)
+            for name, (proc, t0, log) in started.items():
+                code = proc.wait()
+                results[name] = ("passed" if code == 0 else f"failed (exit code {code}; log {shown_path(log)})",
+                                 time.monotonic() - t0)
+                if code != 0:
+                    print(f"\n----- {name}: the end of its log -----\n{_tail(log)}")
+        finally:                    # (whatever went wrong, no check is left running or unwaited)
+            for proc, _t0, _log in started.values():
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait()
     return results
 
 
@@ -238,7 +254,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         fails += bad
         print(words)
     checks = plan(prose, lowest)
-    print("Running: " + ", ".join(c.name for c in checks) + f" (logs in {os.path.relpath(LOGS, ROOT)})", flush=True)
+    print("Running: " + ", ".join(c.name for c in checks) + f" (logs in {shown_path(LOGS)})", flush=True)
     t0 = time.monotonic()
     results = run(checks)
     print(f"\nResults ({time.monotonic() - t0:.0f} s):")

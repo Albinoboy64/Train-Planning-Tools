@@ -845,3 +845,15 @@ def test_prepush_reports_failed_and_missing_checks_and_runs_one_suite_at_a_time(
     assert prepush.version_note("4.37.9", "4.37.25")[0] is True        # compared as numbers, not text
     assert prepush.version_note("4.37.25", "4.37.25")[0] is False
     assert "not released" in prepush.version_note("4.37.25", "4.37.25")[1]
+
+
+def test_prepush_shows_a_log_on_another_drive_whole(monkeypatch):
+    """GitHub's runner keeps the repository on D: and temporary files on C:, where relpath raises (4.37.26)."""
+    import prepush
+
+    def other_drive(path, start=None):
+        raise ValueError("path is on mount 'C:', start on mount 'D:'")
+    inside = os.path.join(prepush.ROOT, "build", "prepush", "ruff.log")
+    assert prepush.shown_path(inside) == os.path.join("build", "prepush", "ruff.log")
+    monkeypatch.setattr(prepush.os.path, "relpath", other_drive)
+    assert prepush.shown_path(r"C:\Temp\bad.log") == r"C:\Temp\bad.log"
