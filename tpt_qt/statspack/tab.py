@@ -6,7 +6,6 @@ in statspack.json in the settings folder."""
 from __future__ import annotations
 
 import os
-import time
 from collections import Counter
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -20,6 +19,7 @@ from rstools.fsutil import split_paths
 from rstools.naming import plural
 from rstools.statspack import choices
 from tpt_qt import APP_TITLE, workers
+from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import ActionBar, OpenButton, card as _card, note as _small, page_header
 from tpt_qt.widgets import DayPicker, FileBox, Form, LabelColumn, LogView, OutputCard, Pills, RunBar, StatusLine
 from tpt_qt.widgets import TaskBox, TwoColumns, enter_runs, finish_title, first_lower, folder_ready, form_label_text
@@ -67,7 +67,7 @@ def _version() -> str:
         return ""
 
 
-class StatsTab(QWidget):
+class StatsTab(RunPage, QWidget):
     def __init__(self, window) -> None:
         super().__init__()
         self.window_ = window
@@ -1060,20 +1060,10 @@ class StatsTab(QWidget):
             self.window_.add_recent("stats_out", own)
         self.save_settings()
         self.window_.save_app_settings()
-        self.running = True
         self.outputs = []
         self.action_bar.result.hide()
         self.open_button.clear_files()
-        self.run_bar.run.setEnabled(False)
-        self.task_box.setEnabled(False)                 # (no task change while a run goes)
-        self.run_bar.stop.setEnabled(True)
-        self.run_bar.bar.setValue(0)
-        self.log.clear()
-        self.q.reset()
-        self._started = time.monotonic()
-        self.status.setText("Working...")
-        self.window_.host.running(True)
-        self.window_.host.progress(0.0)
+        self.begin_run()
         q, version = self.q, _version()
 
         def work() -> None:
@@ -1099,34 +1089,6 @@ class StatsTab(QWidget):
         """A TRENT print is being read, or is about to be (typing in its box has just paused)."""
         timer = self._timers.get("read_trent")
         return "trent" in self._reading or (timer is not None and timer.isActive())
-
-    def _progress(self, fraction, message: str = "") -> None:
-        f = min(max(float(fraction or 0.0), 0.0), 1.0)
-        self.run_bar.bar.setValue(round(f * 1000))
-        self.window_.host.progress(f)
-        if message:
-            self.status.setText(message)
-
-    def log_line(self, msg: str, tag: Optional[str] = None) -> None:
-        self.log.add(msg, tag)
-
-    def stop_run(self) -> None:
-        if self.running and not self.q.stopping:
-            self.q.stop()
-            self.run_bar.stop.setEnabled(False)
-            self.status.setText("Stopping...")
-
-    def _finish(self, how: str) -> None:
-        self.running = False
-        self.run_bar.run.setEnabled(True)
-        self.task_box.setEnabled(True)                 # (no task change while a run goes)
-        self.run_bar.stop.setEnabled(False)
-        if how == "done":
-            self.run_bar.bar.setValue(1000)
-        self.window_.host.running(False)
-        self.window_.host.clear(keep_failed=how == "failed")
-        self.status.setText({"done": run_texts.took(time.monotonic() - self._started), "stopped": run_texts.STOPPED,
-                             "failed": run_texts.FAILED}[how])
 
     def _missing(self, flagged: List[str]) -> None:
         """Ticked days a plan does not have: logged now, and said in the result bar once the run has finished (the

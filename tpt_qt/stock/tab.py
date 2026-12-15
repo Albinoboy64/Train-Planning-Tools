@@ -22,6 +22,7 @@ from cwn_compare.options import Options
 from cwn_compare.stock_specs import (BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, DAY_MODES, REPORT_FORMATS, STOCK_GROUPS)
 from rstools import run_texts
 from tpt_qt import APP_TITLE, theme, workers
+from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import alive, card as _card, first_lower, note as _small, plain_label
 from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, DayPicker, FileBox, Form, LabelColumn, LogView,
                             OpenButton, OutputCard, Pills, RunBar, StatusLine, TaskBox, TwoColumns, enter_runs,
@@ -104,7 +105,7 @@ def _top(form: Form, key: str) -> None:
     label.setContentsMargins(0, 5, 0, 0)
 
 
-class StockTab(QWidget):
+class StockTab(RunPage, QWidget):
     def __init__(self, window) -> None:
         super().__init__()
         self.window_ = window
@@ -1526,57 +1527,15 @@ class StockTab(QWidget):
     def _begin(self, o: Options, status: str, job: Callable[[], None]) -> None:
         """Common start of a run: the settings to start with next time saved (`o` as the page holds it: its own
         folder, blank when it uses Settings' one), buttons, log and progress reset."""
-        import time
         self.window_.opts = stock_state.saved_for_next_time(o)
         if o.output_dir:
             self.window_.add_recent("output_dir", o.output_dir)
         self.window_.save_app_settings()
-        self.running = True
         self._run_task = stock_state.task_name(self.mode())
         self._ran = (self.mode(), self.box_texts())         # (for Side by side's button: the files this run used)
         self._result({})
-        set_enabled(self.run_bar.run, False, "A run is in progress.")
-        set_enabled(self.task_box, False, "A run is in progress. Stop it, or let it finish, to choose another "
-                                          "task.")
-        self.run_bar.stop.setEnabled(True)
-        self.run_bar.bar.setValue(0)
-        self.log.clear()
-        self.q.reset()
-        self._started = time.monotonic()
-        self.status.setText(status or "Working...")
-        self.window_.host.running(True)
-        self.window_.host.progress(0.0)
+        self.begin_run(status)
         workers.start(job)
-
-    def _progress(self, fraction, message: str = "") -> None:
-        f = min(max(float(fraction or 0.0), 0.0), 1.0)
-        self.run_bar.bar.setValue(round(f * 1000))
-        self.window_.host.progress(f)
-        if message:
-            self.status.setText(message)
-
-    def log_line(self, msg: str, tag: Optional[str] = None) -> None:
-        self.log.add(msg, tag)
-
-    def stop_run(self) -> None:
-        if self.running and not self.q.stopping:
-            self.q.stop()
-            self.run_bar.stop.setEnabled(False)
-            self.status.setText("Stopping...")
-
-    def _finish(self, how: str = "done") -> None:
-        import time
-        self.running = False
-        self.window_.setCursor(Qt.CursorShape.ArrowCursor)
-        set_enabled(self.run_bar.run, True)
-        set_enabled(self.task_box, True)
-        self.run_bar.stop.setEnabled(False)
-        if how == "done":
-            self.run_bar.bar.setValue(1000)
-        self.window_.host.running(False)
-        self.window_.host.clear(keep_failed=how == "failed")
-        self.status.setText({"done": run_texts.took(time.monotonic() - getattr(self, "_started", time.monotonic())),
-                             "stopped": run_texts.STOPPED, "failed": run_texts.FAILED}[how])
 
     def _result(self, files: dict) -> None:
         """What the last run made ({'cwn': output, 'report': its report, 'folder': where a batch saved}), for the

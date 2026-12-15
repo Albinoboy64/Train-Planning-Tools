@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import datetime as _dt
 import os
-import time
 from functools import partial
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -25,6 +24,7 @@ from rstools.fsutil import split_paths
 from rstools.naming import file_label
 from rstools.timetable import choices
 from tpt_qt import APP_TITLE, workers
+from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import ActionBar, OpenButton, card as _card, note as _small, page_header
 from tpt_qt.widgets import FileBox, Form, LabelColumn, LogView, OutputCard, Pills, RunBar, TaskBox, TwoColumns
 from tpt_qt.widgets import (StatusLine, alive, enter_runs, finish_title, folder_ready, open_actions, remote,
@@ -42,7 +42,7 @@ def _filters(types) -> str:
     return ";;".join(f"{name} ({patterns})" for name, patterns in types)
 
 
-class TimingTab(QWidget):
+class TimingTab(RunPage, QWidget):
     def __init__(self, window) -> None:
         super().__init__()
         self.window_ = window
@@ -923,47 +923,9 @@ class TimingTab(QWidget):
         workers.start(work)
 
     def _begin(self) -> None:
-        self.running = True
         self.outputs = []
         self.open_button.clear_files()
-        self.run_bar.run.setEnabled(False)
-        self.task_box.setEnabled(False)                 # (no task change while a run goes)
-        self.run_bar.stop.setEnabled(True)
-        self.run_bar.bar.setValue(0)
-        self.log.clear()
-        self.q.reset()
-        self._started = time.monotonic()
-        self.status.setText("Working...")
-        self.window_.host.running(True)
-        self.window_.host.progress(0.0)
-
-    def _progress(self, fraction, message: str = "") -> None:
-        f = min(max(float(fraction or 0.0), 0.0), 1.0)
-        self.run_bar.bar.setValue(round(f * 1000))
-        self.window_.host.progress(f)
-        if message:
-            self.status.setText(message)
-
-    def log_line(self, msg: str, tag: Optional[str] = None) -> None:
-        self.log.add(msg, tag)
-
-    def stop_run(self) -> None:
-        if self.running and not self.q.stopping:
-            self.q.stop()
-            self.run_bar.stop.setEnabled(False)
-            self.status.setText("Stopping...")
-
-    def _finish(self, how: str) -> None:
-        self.running = False
-        self.run_bar.run.setEnabled(True)
-        self.task_box.setEnabled(True)                 # (no task change while a run goes)
-        self.run_bar.stop.setEnabled(False)
-        if how == "done":
-            self.run_bar.bar.setValue(1000)
-        self.window_.host.running(False)
-        self.window_.host.clear(keep_failed=how == "failed")
-        self.status.setText({"done": run_texts.took(time.monotonic() - self._started), "stopped": run_texts.STOPPED,
-                             "failed": run_texts.FAILED}[how])
+        self.begin_run()
 
     def _settings_actions(self, text: str) -> list:
         """An Open Settings button for words that name a Settings page ('...in Settings > Accounts and keys')."""
