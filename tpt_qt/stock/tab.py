@@ -549,6 +549,10 @@ class StockTab(RunPage, QWidget):
         self.book_group.addItems([shown for _k, shown in BOOK_GROUPS])
         self.book_group.activated.connect(lambda _i: self._book_group_changed())
         form.add_row("Operator", self.book_group, key="operator")
+        self.book_notes = Pills(list(stock_state.BOOK_NOTES), label="Notes on each train")
+        self.book_notes.setToolTip("A note on each train with its unit diagrams and units, or the train each unit "
+                                   "works next. None chosen: no notes.")
+        form.add_row("Notes on each train", self.book_notes, optional=True, key="book_notes")
         for key, label in (("timetable", "Timetable"), ("services", "Services line"), ("label", "Sheet name")):
             self.book[key] = QLineEdit()
             form.add_row(label, self.book[key], optional=True, key=key)
@@ -686,6 +690,7 @@ class StockTab(RunPage, QWidget):
         self._set_list("list", f.book["list"])
         self._set_list("merge", f.book["merge"])
         self.book_group.setCurrentText(stock_state.book_group_shown(f.book_group))
+        self.book_notes.set_chosen(f.book_notes)
         self.book_hidden_ops = f.book_hidden_ops
         self.sheets.set_chosen(f.book_days)
         (self.by_time if f.variant_order == "time" else self.by_day).setChecked(True)
@@ -747,6 +752,7 @@ class StockTab(RunPage, QWidget):
             book={**{k: self.book[k].text() for k in ("station", "platforms", "timetable", "services", "label")},
                   **self.book_lists},
             book_group=stock_state.book_group_key(self.book_group.currentText()),
+            book_notes=[k for k, _w in stock_state.BOOK_NOTES if k in self.book_notes.chosen()],
             book_hidden_ops=list(self.book_hidden_ops), book_days=self.sheets.chosen(),
             other_files=self._other_paths())
 

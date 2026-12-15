@@ -4,7 +4,8 @@ from .compare import CATEGORIES
 # the settings that are Stock Tools' own: what its Saved settings keep and put back (every other setting, another
 # tool's or the window's, is left as it is)
 STOCK_KEYS = ("mode", "variant_order", "merge_variants", "merge_diagrams", "merge_berths", "merge_berth_diagrams",
-              "book_station", "book_platforms", "book_list", "book_group", "book_hidden_ops", "book_timetable",
+              "book_station", "book_platforms", "book_list", "book_group", "book_notes", "book_hidden_ops",
+              "book_timetable",
               "book_services", "book_label", "book_merge", "book_days", "berth_files", "berth_issue", "berth_counts",
               "berth_summary", "berth_notes", "berth_timetable", "berth_next", "berth_split", "berth_mark_acts",
               "berth_act_colours", "berth_mark_splits", "berth_split_all", "berth_short_weeks", "berth_split_files",

@@ -474,3 +474,21 @@ def test_an_earlier_change_whose_tab_is_gone_is_named_in_the_log(tmp_path):
                             output_dir=str(tmp_path), output_name="r2"), log=log.append)
     assert r2["carried"] == 0
     assert any(m.startswith("Warning: 1 earlier change not carried forward") for m in log), log
+
+
+def test_each_platform_line_can_have_a_hover_note(tmp_path):
+    """Notes on each cell (4.37.31): each train berthed at the platform, its units and the train they leave on."""
+    src = wf.make(str(tmp_path / "w.xlsx"), "victoria")
+    res = wb.add_berthing(src, (), str(tmp_path), "notes", cell_notes=["units", "trains"])
+    ws = openpyxl.load_workbook(res.chart)["MO "]
+    notes = {str(row[0].value): c.comment.text for row in ws.iter_rows() for c in row
+             if c.comment is not None and row[0].value}
+    assert set(notes) >= {"Platform 14", "Platform 15", "Platform 16"} and "Platform 9" not in notes
+    assert all(line.startswith("In on ") for line in notes["Platform 15"].split("\n"))
+    assert " – out on " in notes["Platform 14"] and notes["Platform 14"].endswith(" TO")
+    assert " BI56 " in notes["Platform 14"].split("\n")[0]
+    trains = openpyxl.load_workbook(wb.add_berthing(src, (), str(tmp_path), "trains", cell_notes=["trains"]).chart)
+    assert any(c.comment and c.comment.text.startswith("In on 1F71 at 23.50 \u2013 out on 1R06")
+               for row in trains["MO "].iter_rows() for c in row)
+    plain = openpyxl.load_workbook(wb.add_berthing(src, (), str(tmp_path), "plain").chart)["MO "]
+    assert not any(c.comment for row in plain.iter_rows() for c in row)

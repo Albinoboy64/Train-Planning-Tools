@@ -50,6 +50,7 @@ class Options:
     book_platforms: str = ""
     book_list: str = ""              # several stations: 'London Kings Cross; London Bridge [10-15]; Cambridge'
     book_group: str = "TLGN"         # station book operator: TLGN | SNGX | GTR (its trains and title)
+    book_notes: List[str] = field(default_factory=list)  # station book hover notes: units, trains (4.37.31)
     book_hidden_ops: List[str] = field(default_factory=list)   # merged operators left out (unticked)
     book_timetable: str = ""
     book_services: str = ""          # '' -> the operator's ('Thameslink and Great Northern services only')

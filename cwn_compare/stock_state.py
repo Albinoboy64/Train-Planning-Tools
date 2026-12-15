@@ -12,6 +12,7 @@ from .stock_specs import BERTH_MODES, BOOK_GROUPS, CELL_NOTES as CELL_NOTE_TICKS
 
 CELL_NOTES = tuple(k for k, _words in CELL_NOTE_TICKS)
 
+BOOK_NOTES = (("units", "Unit numbers"), ("trains", "Next trains"))     # the station book's hover notes (4.37.31)
 MODES = ("compare", "cumulative", "batch", "reorder", "station", *BERTH_MODES)
 BOOK_KEYS = ("station", "platforms", "list", "timetable", "services", "label", "merge")
 
@@ -69,6 +70,7 @@ class Fields:
     categories: Dict[str, Dict[str, bool]] = field(default_factory=dict)
     book: Dict[str, str] = field(default_factory=dict)      # BOOK_KEYS -> text
     book_group: str = "TLGN"                                # the operator's key (TLGN, SNGX, GTR)
+    book_notes: List[str] = field(default_factory=list)     # hover notes: units, trains (4.37.31)
     book_hidden_ops: List[str] = field(default_factory=list)
     book_days: List[str] = field(default_factory=list)
     # the other operators' files, one list for every tool (Options.other_files; None: not given, the boxes' own text
@@ -126,6 +128,7 @@ def collect(f: Fields, current: Options) -> Options:
     for k in BOOK_KEYS:
         setattr(o, f"book_{k}", f.book.get(k, "").strip())
     o.book_group = f.book_group
+    o.book_notes = [k for k, _w in BOOK_NOTES if k in f.book_notes]
     o.book_hidden_ops = list(f.book_hidden_ops)
     o.book_days = list(f.book_days)
     if f.other_files is not None:
@@ -530,7 +533,7 @@ def berth_card(mode: str, operator: str) -> BerthCard:
                      mode in ("berth_make", "berth_round", "berth_next"), mode in ("berth_make", "berth_next"),
                      mode in ("berth_make", "berth_next", "cwn_split", "date_check"), mode == "berth_make",
                      mode in ("berth_make", "berth_next"), mode in ("berth_make", "berth_next", "cwn_split"),
-                     mode in ("berth_make", "berth_round", "berth_next"),
+                     mode in ("berth_make", "berth_round", "berth_next", "work_berth"),
                      mode in ("berth_make", "berth_round", "berth_compare", "cwn_split"),
                      mode == "date_check", calendar=mode in ("berth_make", "cwn_split"), next_ops=mode == "berth_next")
 
@@ -662,6 +665,7 @@ def fields_from(o: Options) -> Fields:
                   output_name=o.output_name, days=list(o.days), categories=cats, book=book,
                   book_group=o.book_group if o.book_group in dict(BOOK_GROUPS) else BOOK_GROUPS[0][0],
                   book_hidden_ops=[x for x in (o.book_hidden_ops or []) if isinstance(x, str)],
+                  book_notes=[k for k, _w in BOOK_NOTES if k in (o.book_notes or [])],
                   book_days=[x for x in (o.book_days or []) if isinstance(x, str)],
                   other_files=others)
 

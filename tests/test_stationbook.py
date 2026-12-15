@@ -511,3 +511,20 @@ def test_choosing_an_xml_reads_it_once_with_the_same_summary(tmp_path):
             assert SB.xml_summary(x) == expected and len(reads) == 1
     finally:
         filecache.clear()
+
+
+def test_each_train_can_have_a_hover_note(tmp_path, monkeypatch):
+    """Notes on each train (4.37.31): its unit diagrams and units, and the train each works next."""
+    import openpyxl
+    d = str(tmp_path)
+    monkeypatch.setenv("LOCALAPPDATA", d)
+    x = os.path.join(d, "plan.xml")
+    write_xml(x)
+    path, _w, _s = SB.make_book(x, "Alpha", d, day_types=["SX"], cell_notes=["units", "trains"])
+    ws = openpyxl.load_workbook(path).worksheets[0]
+    notes = {str(r[1].value).split("\n")[0]: r[1].comment.text for r in ws.iter_rows(min_row=2) if r[1].comment}
+    assert notes["1A02XX"].split("\n") == ["XX1 (377/4) + XX2 (377/4)", "XX1: no more trains in its diagram",
+                                           "XX2 next: 2B03XX 05:45 to Delta Town"]      # (not 1A02XX's next leg)
+    assert notes["2E05XX"] == "XX4 (377/3)\nXX4: no more trains in its diagram"
+    plain, _w, _s = SB.make_book(x, "Alpha", d, "plain", day_types=["SX"])
+    assert not any(c.comment for r in openpyxl.load_workbook(plain).worksheets[0].iter_rows() for c in r)

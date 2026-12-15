@@ -32,6 +32,7 @@ from .days import sheet_day
 from .model import Block, CWNModel, SheetModel, parse_workbook
 from rstools.clock import cwn_minutes
 from rstools.days import DAY_CODES, DAY_NAMES
+from rstools.naming import DASH
 from rstools.naming import agree, plural
 
 Log = Callable[[str], None]
@@ -365,6 +366,49 @@ def build_sections(model: CWNModel, lay: Layout, roads: Optional[Dict[Tuple[int,
     return out
 
 
+def platform_notes(model: CWNModel, kinds: Sequence[str] = ("units", "trains")) -> Dict[int, Dict[str, str]]:
+    """{day: {'Platform 3': note}}: the hover note on each platform's berthing line (4.37.31), a line for each
+    train that berths there: the train in and its time, its units, and the train they leave on, from the workings
+    rows ('In on 1A91 at 00.41: 4 387 BI56 – out on 1W92 at 05.05 TO'; the cars and unit as the workings write
+    them). kinds: 'units' (the cars, unit and diagram) and 'trains' (in and out); the workings have no activities."""
+    tabs = day_tabs(model)
+    units_too, trains_too = "units" in kinds, "trains" in kinds
+    if not (units_too or trains_too):
+        return {}
+    departs = {d: berth_departures(sm) for d, sm in tabs.items()}
+    out: Dict[int, Dict[str, List[str]]] = {d: defaultdict(list) for d in tabs}
+    for d, sm in tabs.items():
+        for b in sm.blocks:
+            plat = _plat(b.raw.get("plat", ""))
+            if not b.is_berth or not plat:
+                continue
+            by_row = {r: _next_working(t) for r, _k, t in b.nw}
+            only = next(iter(by_row.values())) if len(by_row) == 1 else None
+            units = []
+            for u in b.units:
+                kind = " ".join(str(u.raw.get("unit", "") or "").split())
+                cars = str(u.raw.get("cars", "") or "").strip()
+                op = (u.raw.get("op") or b.raw.get("op") or "").upper()
+                diagram = re.match(r"\s*berth\s+([A-Z]+\d+)", str(u.raw.get("dest", "") or ""), re.I)
+                units.append((" ".join(t for t in (cars, kind, diagram.group(1).upper() if diagram else "") if t)
+                              + (f" ({op})" if op else ""), by_row.get(u.row, only)))
+            came = (b.raw.get("in_id") or b.raw.get("id") or b.base_id).upper()
+            arr = b.raw.get("inwards") or b.raw.get("time", "")
+            for text, nxt in units:
+                line = text or "unit"
+                if not trains_too:
+                    out[d][f"Platform {plat}"].append(line)
+                    continue
+                came_in = f"In on {came}" + (f" at {arr}" if arr else "")
+                line = f"{came_in}: {line}" if units_too else came_in
+                if nxt is not None:
+                    time, nd = nxt
+                    leaves = [f[4] for f in departs.get(nd, {}).get((plat, time), [])]
+                    line += (f"{DASH}out" + (f" on {leaves[0]}" if leaves else "") + f" at {time} {DAY_CODES[nd]}")
+                out[d][f"Platform {plat}"].append(line)
+    return {d: {k: "\n".join(v) for k, v in notes.items()} for d, notes in out.items()}
+
+
 def _siding_units(tabs: Dict[int, SheetModel], lay: Layout, roads, log: Log) -> Dict[int, List[Tuple[str, str]]]:
     if not lay.sidings:
         return {}
@@ -494,9 +538,10 @@ def _section_rows(lay: Layout, lines: List[Tuple[str, str]]) -> int:
     return rows
 
 
-def _write(ws, sm: SheetModel, lay: Layout, day: int, lines: List[Tuple[str, str]], log: Log) -> int:
-    """Write one tab's section in place of the one it has (if any). Returns the number of lines that differ
-    from the old section."""
+def _write(ws, sm: SheetModel, lay: Layout, day: int, lines: List[Tuple[str, str]], log: Log,
+           notes: Optional[Dict[str, str]] = None) -> int:
+    """Write one tab's section in place of the one it has (if any), with a hover note on each line `notes` has
+    (4.37.31). Returns the number of lines that differ from the old section."""
     from openpyxl.styles import Alignment, Font
     last = max((b.end_row for b in sm.blocks), default=sm.header_row)
     old = {e["label"].casefold(): e["text"] for e in sm.footer}
@@ -541,6 +586,9 @@ def _write(ws, sm: SheetModel, lay: Layout, day: int, lines: List[Tuple[str, str
         b = ws.cell(row=r, column=tc, value=clean_cell(text))
         for cell in (a, b):
             cell.font, cell.alignment = bold, top
+        if notes and notes.get(label):
+            from rstools.timetable.xlstyle import hover_note
+            b.comment = hover_note(notes[label])
         if siding and lay.siding_merge:
             ws.merge_cells(start_row=r, start_column=lay.siding_merge[0], end_row=r, end_column=lay.siding_merge[1])
             ws.merge_cells(start_row=r, start_column=tc, end_row=r, end_column=lay.siding_text_to or tc)
@@ -576,8 +624,9 @@ def default_stem(path: str) -> str:
 
 
 def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", name: str = "",
-                 log: Log = lambda _m: None, others: Sequence[str] = ()):
-    """Save a copy of the platform workings with each day's berthing arrangements made from its trains.
+                 log: Log = lambda _m: None, others: Sequence[str] = (), cell_notes: Sequence[str] = ()):
+    """Save a copy of the platform workings with each day's berthing arrangements made from its trains
+    (cell_notes: a hover note on each platform's line showing these kinds, platform_notes; 4.37.31).
     others: other operators' files (Attune XML, VPT or CIF): their units berthed at the platforms are in the
     arrangements too (worked out from a copy with their trains added; the workings' own rows are not changed)."""
     from rstools.berthing.engine import Result
@@ -615,8 +664,9 @@ def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", na
         source = _with_others(path, others, log)
     sections = build_sections(source, lay, roads, log)
     diffs = 0
+    notes = platform_notes(model, cell_notes) if cell_notes else {}
     for day, sm in tabs.items():
-        diffs += _write(wb[sm.title], sm, lay, day, sections[day], log)
+        diffs += _write(wb[sm.title], sm, lay, day, sections[day], log, notes.get(day))
     folder = output_folder(out_dir)
     stem = naming.clip(naming.output_stem(name) or default_stem(path))
     stem = unique_stem(folder, stem)

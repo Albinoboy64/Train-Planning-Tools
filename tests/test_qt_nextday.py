@@ -33,7 +33,7 @@ def test_the_controls_show_for_the_tasks_that_use_them(tab):  # noqa: F811
         assert tab.mark_acts.isVisibleTo(tab) == tab.mark_splits.isVisibleTo(tab) == (mode == "berth_make"), mode
         assert tab.mark_rules.isVisibleTo(tab) == (mode == "berth_make"), mode
         assert tab.rules_btn.isVisibleTo(tab) == (mode in ("berth_make", "berth_next")), mode
-        notes = mode in ("berth_make", "berth_round", "berth_next")              # (the next-day list: 4.37.31)
+        notes = mode in ("berth_make", "berth_round", "berth_next", "work_berth")   # (4.37.31: next-day, workings)
         assert all(t.isVisibleTo(tab) == notes for t in tab.cell_notes.values()), mode
         assert tab.only_changed.isVisibleTo(tab) == (mode in ("berth_make", "berth_round", "berth_compare",
                                                               "cwn_split")), mode
@@ -209,3 +209,14 @@ def test_the_berthing_rules_window(qtbot):
     dlg.accept()
     assert dlg.result_ is not None and dlg.result_[0] == ["C:/rules/Book.docx"]
     assert dlg.result_[1]["over"] == "CCC0DA"
+
+
+def test_the_station_books_notes_go_into_the_settings(tab):  # noqa: F811
+    tab.set_mode("station")
+    assert tab.book_notes.isVisibleTo(tab) and tab.book_notes.chosen() == []
+    tab.book_notes.set_chosen(["trains"])
+    o = stock_state.collect(tab._fields(), tab.window_.opts)
+    assert o.book_notes == ["trains"]
+    tab.book_notes.set_chosen([])
+    tab.load(stock_state.collect(stock_state.fields_from(o), o))
+    assert tab.book_notes.chosen() == ["trains"]

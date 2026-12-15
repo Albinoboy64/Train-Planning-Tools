@@ -58,7 +58,8 @@ def station_books(o: Options, entries: list, merge: List[str], others: Optional[
             results = make_books(o.original, entries, o.output_dir, "", o.book_timetable,
                                  o.book_services, o.book_days, log=_log(q),
                                  progress=_prog(q), merge_xml=merge,
-                                 book_operator=o.book_group, other_operators=others)
+                                 book_operator=o.book_group, other_operators=others,
+                                 cell_notes=o.book_notes)
             q.put(("books_done", results))
             return
         if entries:
@@ -67,7 +68,8 @@ def station_books(o: Options, entries: list, merge: List[str], others: Optional[
             o.original, o.book_station, o.output_dir, o.output_name, "", o.book_timetable,
             o.book_services, o.book_label, o.book_platforms, o.book_days,
             log=_log(q), progress=_prog(q),
-            merge_xml=merge, book_operator=o.book_group, other_operators=others)
+            merge_xml=merge, book_operator=o.book_group, other_operators=others,
+            cell_notes=o.book_notes)
         q.put(("book_done", path, warnings, summary))
     except StationBookError as exc:
         q.put(("error", str(exc)))
@@ -94,7 +96,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
         if mode == "work_berth":
             from .workings_berthing import add_berthing
             res = add_berthing(files[0], [p for p in files[1:2] if p], o.output_dir, o.output_name, log,
-                               others=mine(2))
+                               others=mine(2), cell_notes=o.berth_cell_notes)
         elif mode == "add_others":
             from .other_trains import add_other_trains
             res = add_other_trains(files[0], _split(files[1]), o.output_dir, o.output_name, log)

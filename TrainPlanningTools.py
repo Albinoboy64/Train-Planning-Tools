@@ -240,6 +240,9 @@ def stationbook_cli(argv):
                     help="only these merged operators, e.g. XC,SE (default: all of them); needs --merge")
     ap.add_argument("--name", default="", help="output name")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--cell-notes", nargs="+", default=[], choices=["units", "trains"], metavar="KIND",
+                    help="a note on each train showing its unit diagrams and units (units) and the train each works "
+                         "next (trains)")
     a = _local_out(ap, ap.parse_args(argv))
     if a.other_operators is not None and not a.merge:
         ap.error("--other-operators chooses among the merged operators: give their files with --merge")
@@ -268,7 +271,8 @@ def stationbook_cli(argv):
                      "in the list ('London Bridge [10-15]'); each book is named after its station.")
         try:
             results = make_books(a.xml, entries, a.out, a.operator, a.timetable, a.services, sheets, log=print,
-                                 merge_xml=a.merge, book_operator=a.book_operator, other_operators=others)
+                                 merge_xml=a.merge, book_operator=a.book_operator, other_operators=others,
+                                 cell_notes=a.cell_notes)
         except StationBookError as exc:
             _fail(exc)
         for station, path, warnings, summary, error in results:
@@ -287,7 +291,8 @@ def stationbook_cli(argv):
     try:
         path, warnings, summary = make_book(a.xml, station, a.out, a.name, a.operator, a.timetable, a.services,
                                             a.label, platforms, sheets, log=print, merge_xml=a.merge,
-                                            book_operator=a.book_operator, other_operators=others)
+                                            book_operator=a.book_operator, other_operators=others,
+                                            cell_notes=a.cell_notes)
     except StationBookError as exc:
         _fail(exc)
     for w in warnings:
@@ -1254,13 +1259,16 @@ def workings_berthing_cli(argv):
                          "platforms are added to the arrangements (the workings' own rows are not changed)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    ap.add_argument("--cell-notes", nargs="+", default=[], choices=["units", "trains"], metavar="KIND",
+                    help="a note on each platform's line showing its units (units) and the trains they come in and "
+                         "leave on (trains)")
     a = _local_out(ap, ap.parse_args(argv))
     for path in [a.workings, *a.xml, *a.others]:
         if not os.path.isfile(path):
             ap.error(f"this file could not be found: {path}")
     from cwn_compare.workings_berthing import WorkingsError, add_berthing
     try:
-        res = add_berthing(a.workings, a.xml, a.out, a.name, log=print, others=a.others)
+        res = add_berthing(a.workings, a.xml, a.out, a.name, log=print, others=a.others, cell_notes=a.cell_notes)
     except WorkingsError as exc:
         _fail(exc)
     print(res.summary)                          # add_berthing has logged where it saved
