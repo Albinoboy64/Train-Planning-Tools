@@ -653,7 +653,7 @@ jobs:
 
       - name: Publish release (version tags, a manual run with a release tag, or a new version on main)
         if: steps.rel.outputs.tag != ''
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
         with:
           tag_name: ${{ steps.rel.outputs.tag }}
           name: Train Planning Tools ${{ steps.rel.outputs.tag }}
@@ -714,7 +714,7 @@ jobs:
 
       - name: Publish release (the exe the branch build made of this commit)
         if: steps.rel.outputs.tag != ''
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5  # v3.0.6
         with:
           tag_name: ${{ steps.rel.outputs.tag }}
           name: Train Planning Tools ${{ steps.rel.outputs.tag }}
