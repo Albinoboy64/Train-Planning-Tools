@@ -165,6 +165,10 @@
   - Real running of chosen trains against an Attune XML (HSP and Live's TRUST records matched to its trains, the
     measures On Time, T3, T15, PPM and CaSL, minutes lost by section): `rstools/livefeed/delays.py` (4.37.30), the
     engine later stages build on. HSP's answers are kept in the settings folder's `hsp-cache`.
+  - Highlight only what changed (a changed cell's changed words bold in a darker shade of its colour, no fill):
+    `rstools/richmark.py` (4.37.31), used by the CWN comparison and the split CWN; the berthing chart's marks
+    are built with its `rich`, and the Stats Pack's `xlsxw.WORDS` marks use the same shade (`layout.text_shade`).
+    Hover notes in a workbook: `rstools.timetable.xlstyle.hover_note`.
   - Day versions that could merge: trains compare as Timing Tools' day merge check compares them
     (`rstools/timetable/daymerge.signature`, `code_free` for day codes in notes), used by the Stats Pack's merge
     check (`rstools/statspack/merges.py`, 4.37.29). A crew turn version's work: `rstools.crew.reliefs.turn_print`

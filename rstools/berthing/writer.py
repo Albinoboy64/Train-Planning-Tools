@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from .chart import FLAG_FILL, STP_FILL, fix_text
 from .layout import (COUNTS_END, COUNTS_HEAD, COVER_DATES, DAY_COLUMNS, DEPOT_DAYS, SECTION_HEAD, SECTION_LINE, Block,
-                     Cell, CoverRow, DepotSheet, GridSheet, Layout, split_words, text_shade)
+                     Cell, CoverRow, DepotSheet, GridSheet, Layout, text_shade)
 
 FONT = "Arial"
 HEADER_FILL = "FFFF00"
@@ -84,22 +84,14 @@ def note_text(cell: Cell, mark: Marking) -> str:
 def _marked_text(unit: Cell, text: str):
     """The cell's text with its changed words (all of them when Cell.words is None) bold in the shade of its
     highlight, as Excel rich text."""
-    from openpyxl.cell.rich_text import CellRichText, TextBlock
     from openpyxl.cell.text import InlineFont
+
+    from rstools.richmark import rich
     shade = "FF" + text_shade(unit.fill)
     plain = InlineFont(rFont=FONT, sz=10, b=unit.bold or None, i=unit.italic or None,
                        color=("FF" + unit.colour) if unit.colour else None)
     marked = InlineFont(rFont=FONT, sz=10, b=True, i=unit.italic or None, color=shade)
-    words = split_words(text)
-    runs: list = []
-    for n, w in enumerate(words):
-        font = marked if unit.words is None or n in unit.words else plain
-        piece = w + (" " if n < len(words) - 1 else "")
-        if runs and runs[-1].font is font:
-            runs[-1] = TextBlock(font, runs[-1].text + piece)
-        elif piece:
-            runs.append(TextBlock(font, piece))
-    return CellRichText(runs)
+    return rich(text, unit.words, plain, marked)
 
 
 def _note(text: str):

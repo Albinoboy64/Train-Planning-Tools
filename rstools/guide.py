@@ -25,7 +25,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' original versions: no previous values, notes or cancelled trains, which are still in the change'
              ' report), or ACWN (amended trains only, with unchanged trains and unchanged tabs removed). Choose'
              ' the Highlight colour, Save to folder and the Output name; Highlight tabs that contain changes'
-             ' colours those tabs too. Save to folder is only needed to save somewhere else: left blank, the'
+             ' colours those tabs too, and Highlight only what changed marks only the changed words of a cell, in'
+             ' bold in a darker shade of the colour, in place of filling it (old values are still struck through'
+             ' above; command line: --only-changed). Save to folder is only needed to save somewhere else: left'
+             ' blank, the'
              ' output goes to the folder in Settings > General > Save outputs to (Downloads if that is blank too),'
              " and the box's hint names it. If you leave the name blank, today's date and the two CWN names are"
              ' used, e.g. 19-11-2026 Proof 1 vs Proof 2. A name you type is used for that run only: the box is'
@@ -166,9 +169,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' ticked, and two timetable periods that overlap are flagged, as for berthing charts. The run notes each'
              ' part\'s cause and area on the CWN\'s own weekdays (see Berthing charts in this guide): a'
              ' Saturday CWN hears only of Saturdays\' changes. Save each date split as its own file saves a copy of'
-             ' the CWN for the base timetable and one for each other way the parts run it instead. Command line:'
-             ' cwn-split CWN.xlsx'
-             ' --xml PLAN.xml [STP.xml] [--colour NAME] [--out FOLDER] [--name NAME] [--short-weeks] [--each-split].'),
+             ' the CWN for the base timetable and one for each other way the parts run it instead. Add a calendar'
+             ' of the date splits adds a Calendar tab at the end, every date filled in its part\'s colour. Highlight'
+             ' only what changed marks only the changed words of each diagram cell, in bold in a darker shade of'
+             ' the colour, in place of filling the cell. Command line: cwn-split CWN.xlsx'
+             ' --xml PLAN.xml [STP.xml] [--colour NAME] [--out FOLDER] [--name NAME] [--short-weeks] [--each-split]'
+             ' [--calendar] [--only-changed].'),
         ]),
         ('Putting day variants in order', [
             ('A multi-day CWN often lists the day variants of the same train (for example 1A23 MO, 1A23 TWThO and'
@@ -267,6 +273,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Operators shown: tick which of the operators found in those files are shown (all by default; one'
              ' ticked off stays off for files added later). Add... adds files to the list and Remove takes off'
              ' the ones picked. Command line: --other-operators XC,SE (needs --merge).'),
+            ('• Notes on each train (option): hover over a train in Excel to see its unit diagrams and units'
+             ' (Unit numbers: BI8 (377/4) + BI9 (377/4)) and the train each unit works next (Next trains: BI8 next:'
+             ' 1A55 07:10 to Brighton). Command line: --cell-notes units trains.'),
             ('• Several stations at once: pick a station (and any platforms) and press Add to list; each one goes'
              ' into Stations to make (Remove takes off the ones picked, Clear empties it). Each station gets its'
              ' own book (named after the station), made on several CPU cores at once; a station that cannot be'
@@ -462,6 +471,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Save each date split as its own file (option): a chart or next-day list for each part the run'
              ' shows, each named with the part\'s name or dates ([name] – 16.09-11.12.xlsx) and showing the'
              ' diagrams that run then. Command line: --each-split.'),
+            ('• Add a calendar of the date splits (option, for a chart with Split tabs by date): a Calendar tab'
+             ' after the cover, every date of the timetable filled in its part\'s colour. Command line:'
+             ' --calendar.'),
+            ('• Next-day list, Operators (option): only the units of the operators chosen (SNGX, TLGN, Other), the'
+             ' next-day workings still worked out with every unit at the berths. None chosen: all of them. Notes on'
+             ' each cell work on the list too, on its Diagram in column. Command line: --operators SNGX,TLGN.'),
             ('• Without Split tabs by date, a timetable with date splits is shown as its main part: the main'
              ' part\'s version of each diagram, and another part\'s only for a diagram the main part does not'
              ' have. Add a round of changes, the berthing added to platform workings and other operators\' trains'
@@ -621,7 +636,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' numbers (Supp 1, Supplement No 2) are ignored when folders are paired.'),
             ('• Add berthing arrangements to platform workings makes the Berthing Arrangements section under each'
              ' day, which the CWN export does not make. Choose the workings (and, optionally, the Attune XML); a'
-             ' copy is saved as ... (berthing added).xlsx, and the file itself is not touched.'),
+             ' copy is saved as ... (berthing added).xlsx, and the file itself is not touched. Notes on each cell'
+             ' (Show unit numbers, Show trains in and out) put a note on each platform\'s line: each train berthed'
+             ' there, its units and diagrams and the train they leave on (In on 1A91 at 00.41: 4 387 BI56 – out on'
+             ' 1W92 at 05.05 TO). Command line: --cell-notes units trains.'),
             ('• Platforms: every unit that berths at a platform (the Berth BI151 05.50TO (3) lines) is added up'
              ' by platform and by the train it works next, e.g. 12 377 for 05 50 TO. Platforms 15 and 15F are one'
              " platform; longest wait first. The next day's tab is checked: the train must leave that platform"
@@ -831,7 +849,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Comparison options (in the Output card): Flag mileage increases over 10 miles (on by default;'
              ' change the number as needed), Summary of key figures (on by default), Changed tabs only (leave out'
              ' tabs with no differences) and Changed rows only (on each tab, only rows that changed, plus'
-             ' totals). The last two make large comparisons much smaller and quicker to review.'),
+             ' totals). The last two make large comparisons much smaller and quicker to review. Highlight only'
+             ' what changed (Excel) shows each changed figure in bold in a darker shade of its colour, in place of'
+             ' a filled cell; a PDF or Word comparison keeps the fills. Command line: --only-changed.'),
         ]),
         ('Unit reports (washes and CETs, depot returns / swaps, captive units, fuel check, diagrams run)', [
             ('Choose Create unit reports under Task, tick the reports you want, the days, operators and fleets,'
@@ -1607,6 +1627,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' place on most days recorded there: candidates for a retime), Section running against the plan'
              ' (each section\'s median and 90th percentile running time against the planned one) and Compare'
              ' with a second range of dates (the same trains before and after a change).'),
+            ('• Operators (option): only the trains worked by the operators chosen (SNGX, TLGN, Other), by the'
+             ' depots of the unit diagrams that work them. None chosen: all of them. Command line: --operators'
+             ' SNGX,TLGN.'),
             ('• Side by side has the same check (Check delays for chosen services, under Timing Tools in its Task'
              ' list), with each train as an item. Command line:'),
             (' TrainPlanningTools-cli delays "May 26 SNGX.xml" --trains "1F23, 2H" --dates 2026-11-02:2026-11-27'

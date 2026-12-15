@@ -16,10 +16,9 @@ def marked_text(new: str, old: Optional[str], colour: str, font=None, words: Opt
     """`new` as Excel rich text, the words that differ from `old` (all of them when `old` is None or blank, or the
     places in `words` when given) bold in the shade of `colour`; the rest in the cell's own `font` (an openpyxl
     Font; None: Excel's default)."""
-    from openpyxl.cell.rich_text import CellRichText, TextBlock
     from openpyxl.cell.text import InlineFont
 
-    from rstools.berthing.layout import changed_words, split_words
+    from rstools.berthing.layout import changed_words
     if words is None and old:
         words = changed_words(str(old), new)
     base = dict(rFont=getattr(font, "name", None) or None, sz=getattr(font, "sz", None) or None,
@@ -28,7 +27,16 @@ def marked_text(new: str, old: Optional[str], colour: str, font=None, words: Opt
     plain = InlineFont(**base, b=getattr(font, "b", None) or None,
                        color=colour_of if isinstance(colour_of, str) else None)
     mark = InlineFont(**base, b=True, color="FF" + shade(colour))
-    pieces = split_words(new)
+    return rich(new, words, plain, mark)
+
+
+def rich(text: str, words: Optional[Sequence[int]], plain, mark):
+    """`text` as Excel rich text: the words at the places in `words` (every word when None) in the InlineFont
+    `mark`, the rest in `plain` (the berthing chart's marks are made here too)."""
+    from openpyxl.cell.rich_text import CellRichText, TextBlock
+
+    from rstools.berthing.layout import split_words
+    pieces = split_words(text)
     runs: list = []
     for n, w in enumerate(pieces):
         f = mark if words is None or n in words else plain

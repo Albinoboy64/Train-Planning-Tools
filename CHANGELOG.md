@@ -131,6 +131,13 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.37.21** - A smaller download, date splits in Side by side, and a map speed check
+* The release zip is 7.3 MB smaller (60.5 MB, was 67.8 MB). `TrainPlanningTools-cli.exe` was a second copy of the whole app; it is now a small launcher that runs `TrainPlanningTools.exe` with the same options. It still waits, prints as the app runs, can be piped or sent to a file, keeps the exit code, and Ctrl+C stops it with its helper processes.
+* **Side by side** has *Check the date splits* (under Stock Tools): each part of the timetable with what it changes, what needs checking, and every diagram that changes with what it does in each part. It reads the XML the same way as Stock Tools' report of the same name, so the two agree.
+* Switching Live off while its helper process was placing the trains no longer writes an error to the error log.
+* Stock Tools, the Stats Pack and Timing Tools now share one copy of their run, Stop and progress code, so all three now explain why their greyed buttons are greyed, as Stock Tools already did.
+* Every build now checks the track map's speed on a busy page (15,000 lines, moving trains): how long it takes to build, the Python each frame takes and the time between frames.
+
 **4.37.20** - Clean-up: old upgrade code and pre-4.0 releases removed, a dead-code check, newer tools
 * The code that upgraded 3.42.x copies and the 4.0 preview is gone (the preview's settings file, the old window-size setting, files only those versions shipped). Copies from 4.0 on update as before.
 * The 231 releases before 4.0 were removed from GitHub; their tags stay. Train Planning Tools Classic's releases are kept.
