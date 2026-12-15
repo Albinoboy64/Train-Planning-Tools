@@ -1398,10 +1398,11 @@ def test_a_superscript_digit_is_not_a_digit_to_any_reader(tmp_path):
     from rstools.clock import cif_secs
     assert cif_secs("1¹00") is None and cif_secs("0534H") == 5 * 3600 + 34 * 60 + 30
     root = pathlib.Path(__file__).resolve().parent.parent
-    for folder in ("rstools", "cwn_compare"):
-        for f in (root / folder).rglob("*.py"):
-            for line in f.read_text(encoding="utf-8").splitlines():   # (bytes.isdigit is ASCII only: marked '# bytes')
-                assert ".isdigit()" not in line or line.rstrip().endswith("# bytes"), (f, line)
+    files = [f for folder in ("rstools", "cwn_compare") for f in (root / folder).rglob("*.py")]
+    assert len(files) > 50                                      # (finds the modules)
+    for f in files:
+        for line in f.read_text(encoding="utf-8").splitlines():       # (bytes.isdigit is ASCII only: marked '# bytes')
+            assert ".isdigit()" not in line or line.rstrip().endswith("# bytes"), (f, line)
 
 
 def test_an_xml_naming_an_encoding_that_does_not_exist_is_reported(tmp_path):

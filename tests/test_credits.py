@@ -49,6 +49,9 @@ def test_every_shipped_data_file_is_credited_in_the_notices():
     shipped = {name for folder in ("network", "livefeed", "statspack", "timetable")
                for name in os.listdir(os.path.join(ROOT, "rstools", folder))
                if name.endswith((".json.gz", ".json.zst"))}
+    # finds files of both kinds: when the network files moved from .json.gz to .json.zst, this test quietly
+    # stopped covering them (4.37.25)
+    assert {n.rsplit(".", 1)[1] for n in shipped} == {"gz", "zst"}, shipped
     assert shipped <= set(source), shipped - set(source)
     for name in shipped:
         assert source[name] in notices, name

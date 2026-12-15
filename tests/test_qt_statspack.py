@@ -216,7 +216,7 @@ def test_every_task_gives_the_same_files_as_the_engine(tab, qtbot, tmp_path):
     assert tab.outputs, tab.log.toPlainText()
     files_, opts, extra = choices.run_args(dict(tab._state(), output_dir=direct_out), tab.fleets())
     run_task("packs", files_, opts, extra, _version())
-    assert _outputs(qt_out) == _outputs(direct_out)
+    assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
 
 
 def test_a_run_can_be_stopped(tab, qtbot, tmp_path):

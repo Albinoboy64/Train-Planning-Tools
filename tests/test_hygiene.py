@@ -173,6 +173,7 @@ def test_app_code_imports_modules_by_name_so_the_exe_bundles_them():
     'rstools.timetable.gui_tab'), though every test, run from source, passed."""
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     found = []
+    seen = 0
     for folder in ("cwn_compare", "rstools"):
         for base, _dirs, files in os.walk(os.path.join(root, folder)):
             for f in files:
@@ -182,7 +183,8 @@ def test_app_code_imports_modules_by_name_so_the_exe_bundles_them():
                         for n, line in enumerate(fh, 1):
                             if re.search(r"\bimport_module\(|\b__import__\(", line.split("#")[0]):
                                 found.append(f"{os.path.relpath(path, root)}:{n}")
-    assert not found, found
+                    seen += 1
+    assert seen > 50 and not found, found                       # (finds the modules)
 
 
 # ------------------------------------------------------------------ the Qt window (tpt_qt) and the backend

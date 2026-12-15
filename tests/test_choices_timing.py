@@ -85,7 +85,9 @@ def test_timing_output_text_has_no_s_in_brackets_and_no_hyphen_as_a_dash():
     """Choice 14: 'train print(s)' became 'train prints', and ' - ' used as a dash in notes, labels and titles an en
     dash; file names and the changes sheet's words since."""
     found = []
-    for path in sorted(glob.glob(os.path.join(ROOT, "rstools", "timetable", "*.py"))):
+    paths = sorted(glob.glob(os.path.join(ROOT, "rstools", "timetable", "*.py")))
+    assert len(paths) > 5                                       # (finds the modules)
+    for path in paths:
         kept = HYPHEN_KEPT.get(os.path.basename(path), set())
         for line, text in _strings(path):
             if "(s)" in text or ((" - " in text or text.endswith(" -") or text.startswith("- ")) and text not in kept):
