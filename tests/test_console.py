@@ -89,8 +89,7 @@ def test_the_console_exe_shows_the_options_and_prints_the_version(monkeypatch, c
     from cwn_compare import __version__
     monkeypatch.setattr("rstools.console.attach", lambda o, e: None)
     monkeypatch.setattr(tpt, "_open_window", lambda: pytest.fail("a window was opened"))
-    monkeypatch.setattr(sys, "executable",
-                        os.path.join("C:\\Apps", "Train Planning Tools", "TrainPlanningTools-cli.exe"))
+    monkeypatch.setattr(tpt, "_FROM_CLI", True)              # (started by the console launcher)
     with pytest.raises(SystemExit) as stop:
         tpt.main([])
     assert stop.value.code == 0 and "--original" in capsys.readouterr().out
@@ -111,6 +110,68 @@ def test_the_console_exe_is_built_packaged_and_smoke_tested():
         assert re.search(r"python packaging[\\/]make_portable\.py dist\\TrainPlanningTools "
                          r"TrainPlanningTools-portable\.zip", text)
         assert "dist\\TrainPlanningTools\\TrainPlanningTools-cli.exe" in text and "--version" in text
-    assert '_exe("TrainPlanningTools-cli", console=True)' in spec
-    assert '_exe("TrainPlanningTools", console=False)' in spec
+    assert '_exe("TrainPlanningTools-cli", cli_pyz, cli.scripts, console=True)' in spec
+    assert "cli_launcher.py" in spec
+    assert '_exe("TrainPlanningTools", pyz, a.scripts, console=False)' in spec
     assert not os.path.exists(os.path.join(ROOT, "packaging", "TrainPlanningTools-cli.cmd"))
+
+
+def test_the_console_launcher_passes_on_output_arguments_and_exit_code(tmp_path):
+    """TrainPlanningTools-cli.exe (packaging/cli_launcher.py) runs the app with its arguments and the marker, passes
+    on what it prints (UTF-8 across chunk ends: en dashes and the like arrive whole) and ends with its exit code."""
+    sys.path.insert(0, os.path.join(ROOT, "packaging"))
+    import io
+
+    import cli_launcher
+    app = tmp_path / "app.py"                            # (a stand-in for the app: this Python runs it)
+    app.write_text("import os, sys\n"
+                   "sys.stdout.reconfigure(encoding='utf-8', newline='\\n')\n"
+                   "sys.stderr.reconfigure(encoding='utf-8', newline='\\n')\n"
+                   "print('args', sys.argv[1:], os.environ.get('TPT_CLI_PIPE'))\n"
+                   "print('Saved: Berthing Chart \u2013 Brighton')\n"
+                   "sys.stderr.write('error: wrong\\n')\nsys.exit(2)\n", encoding="utf-8")
+    out, err = io.StringIO(), io.StringIO()
+    assert cli_launcher.run([str(app), "berthing", "--blank"], sys.executable, out, err) == 2
+    assert "args ['berthing', '--blank'] 1" in out.getvalue()
+    assert "Saved: Berthing Chart \u2013 Brighton" in out.getvalue() and err.getvalue() == "error: wrong\n"
+
+
+def test_the_console_launcher_says_when_the_app_is_missing(tmp_path):
+    sys.path.insert(0, os.path.join(ROOT, "packaging"))
+    import io
+
+    import cli_launcher
+    err = io.StringIO()
+    assert cli_launcher.run([], str(tmp_path / "TrainPlanningTools.exe"), io.StringIO(), err) == 1
+    assert err.getvalue().startswith("Error: TrainPlanningTools.exe is missing")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows jobs")
+def test_the_console_launcher_ends_the_app_and_its_helpers_with_it():
+    """The app runs in a Windows job that ends every process in it when the launcher's handle closes (Ctrl+C,
+    closing the console window, the launcher ending), helper processes included, as when the app was the console
+    exe itself."""
+    import ctypes
+    import subprocess
+    sys.path.insert(0, os.path.join(ROOT, "packaging"))
+    import cli_launcher
+    child = ("import subprocess, sys, time;"
+             " h = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']);"
+             " print(h.pid, flush=True); time.sleep(60)")
+    proc = subprocess.Popen([sys.executable, "-c", child], stdout=subprocess.PIPE)
+    try:
+        job = cli_launcher._job_for(proc)
+        assert job
+        assert proc.stdout is not None
+        helper = int(proc.stdout.readline())
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        held = kernel.OpenProcess(0x00100000, False, helper)          # SYNCHRONIZE: to wait for it to end
+        kernel.CloseHandle(ctypes.c_void_p(job))
+        proc.wait(10)                                                 # (it would sleep a minute)
+        assert kernel.WaitForSingleObject(ctypes.c_void_p(held), 10000) == 0      # the helper ended too
+        kernel.CloseHandle(ctypes.c_void_p(held))
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+        proc.stdout.close()

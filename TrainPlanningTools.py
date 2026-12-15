@@ -68,6 +68,15 @@ if sys.stdout is None:
     sys.stdout = open(os.devnull, "w")
 if sys.stderr is None:
     sys.stderr = open(os.devnull, "w")
+# Started by TrainPlanningTools-cli.exe (packaging/cli_launcher.py): what is printed goes to it through pipes, as
+# UTF-8 a line at a time with plain line ends, and it writes it to the console or file it was given.
+_FROM_CLI = os.environ.get("TPT_CLI_PIPE") == "1"
+if _FROM_CLI:
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace", newline="\n", line_buffering=True)  # type: ignore[union-attr]
+        except (AttributeError, ValueError):
+            pass
 
 # Exit codes: 0 done; 1 the run failed (an Error: line; an error no reader explained also goes in error.log);
 # 2 the command was given wrongly (a usage line and 'error: ...' on stderr), refused before any input is read.
@@ -1444,9 +1453,9 @@ COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "statspack", "
 
 def main(argv):
     """Open the window (no arguments), run a subcommand, or compare two CWNs (arguments starting with --).
-    TrainPlanningTools-cli.exe (the same app built for a Command Prompt) shows the options instead of a window;
+    TrainPlanningTools-cli.exe (the console launcher, packaging/cli_launcher.py) shows the options instead of a window;
     --version prints the version."""
-    if not argv and os.path.basename(sys.executable).lower() == "trainplanningtools-cli.exe":
+    if not argv and _FROM_CLI:
         argv = ["--help"]
     if argv in (["--version"], ["-V"]):
         from rstools.console import attach

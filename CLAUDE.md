@@ -40,8 +40,11 @@
   set in a process of its own on a private desktop with its own settings folder. The track map's drawing (Qt Quick)
   is saved apart (`-map.png`). Compare two sets with `--label before` / `--label after`.
 - **The folder app** (3.42.143; Qt since 4.0.0): `packaging/TrainPlanningTools.spec` builds
-  `dist/TrainPlanningTools/` (`TrainPlanningTools.exe`, the window, `TrainPlanningTools-cli.exe`, the console exe,
-  which never loads Qt, and their contents folder `TrainPlanningTools-app`; the Python code stays packed inside each
+  `dist/TrainPlanningTools/` (`TrainPlanningTools.exe`, the window, `TrainPlanningTools-cli.exe`, the console exe:
+  since 4.37.21 a 1.4 MB launcher, `packaging/cli_launcher.py`, built from its own small Analysis, that runs
+  `TrainPlanningTools.exe` with the same arguments and `TPT_CLI_PIPE=1`, passes on its output through pipes and its
+  exit code, and holds it in a Windows job so Ctrl+C ends it and its helpers; it saved 11 MB of the zip), and their
+  contents folder `TrainPlanningTools-app`; the Python code stays packed inside each
   exe, so nothing in the folder is kept open and it can be renamed while the app runs). Qt's DLLs stay loose in
   `TrainPlanningTools-app/PySide6` (the LGPL lets them be replaced); the spec's `EXCLUDES` and `DROP` leave out what
   the window does not use (every QML module, Designer, the virtual keyboard, opengl32sw, Qt PDF, 3D, translations).

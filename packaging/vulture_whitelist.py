@@ -21,6 +21,7 @@ _.delays_dispatcher  # attribute: tpt_qt/trackmap/window.py
 _.dispatcher  # attribute: tpt_qt/data_window.py, tpt_qt/live/route.py, tpt_qt/live/tab.py, tpt_qt/settings_window.py, tpt_qt/statspack/tab.py, tpt_qt/stock/locations.py, tpt_qt/stock/tab.py, tpt_qt/timing/tab.py, tpt_qt/trackmap/live.py, tpt_qt/trackmap/window.py, tpt_qt/update_window.py
 _.displayAlignment  # attribute: tpt_qt/widgets.py
 _.dwSize  # attribute: rstools/console.py, rstools/install.py
+_.LimitFlags  # attribute: packaging/cli_launcher.py
 _.error_log_win  # attribute: tpt_qt/dialogs.py
 _.external_attr  # attribute: packaging/make_portable.py
 _.fitToHeight  # attribute: rstools/berthing/summary.py, rstools/berthing/writer.py, rstools/timetable/xlstyle.py

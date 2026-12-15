@@ -3,10 +3,11 @@
 # Build:  python packaging/make_version_file.py version_info.txt
 #         python packaging/make_notices.py build/notices/THIRD_PARTY_NOTICES.txt
 #         pyinstaller --noconfirm packaging/TrainPlanningTools.spec
-# Makes dist/TrainPlanningTools/ with TrainPlanningTools.exe (the window), TrainPlanningTools-cli.exe (the same app
-# for a Command Prompt or PowerShell: it waits, its output can be piped and Ctrl+C stops it; it never loads Qt) and
-# TrainPlanningTools-app/ (Python, Qt, the libraries and the app's data, shared by both). The names are the ones every
-# 3.42.x copy's updater expects (rstools/install.py), so those copies update to version 4 in place.
+# Makes dist/TrainPlanningTools/ with TrainPlanningTools.exe (the window, and the command line when given arguments),
+# TrainPlanningTools-cli.exe (packaging/cli_launcher.py, for a Command Prompt or PowerShell: it runs
+# TrainPlanningTools.exe with the same arguments and passes on its output and exit code, so it waits, its output can
+# be piped and Ctrl+C stops it; since 4.37.21 a small launcher, not a second copy of the app's code) and
+# TrainPlanningTools-app/ (Python, Qt, the libraries and the app's data, shared by both).
 # packaging/make_portable.py zips it for the release.
 #
 # A folder rather than one file: nothing is unpacked to a temporary folder at each start, and the app's Python code
@@ -134,10 +135,23 @@ pyz = PYZ(a.pure)
 CONTENTS = "TrainPlanningTools-app"        # rstools.install.APP_DIR: the updater renames it by this name
 
 
-def _exe(name, console):
+# the console launcher: only the standard library it needs (subprocess, threading, codecs, ctypes)
+cli = Analysis(
+    [os.path.join(ROOT, "packaging", "cli_launcher.py")],
+    pathex=[ROOT],
+    excludes=EXCLUDES + ["PySide6", "shiboken6", "openpyxl", "reportlab", "pypdf", "pypdfium2", "pypdfium2_raw", "PIL",
+                         "xlrd", "pyxlsb", "rstools", "cwn_compare", "tpt_qt", "email", "http", "urllib", "xml",
+                         "ssl", "_ssl", "multiprocessing", "concurrent", "decimal", "_decimal"],
+    noarchive=False,
+    optimize=2,
+)
+cli_pyz = PYZ(cli.pure)
+
+
+def _exe(name, code, scripts, console):
     return EXE(
-        pyz,
-        a.scripts,
+        code,
+        scripts,
         [],
         exclude_binaries=True,               # in the folder (COLLECT), not inside each exe
         name=name,
@@ -151,5 +165,7 @@ def _exe(name, console):
     )
 
 
-coll = COLLECT(_exe("TrainPlanningTools", console=False), _exe("TrainPlanningTools-cli", console=True),
-               a.binaries, a.datas, strip=False, upx=False, name="TrainPlanningTools")
+coll = COLLECT(_exe("TrainPlanningTools", pyz, a.scripts, console=False),
+               _exe("TrainPlanningTools-cli", cli_pyz, cli.scripts, console=True),
+               a.binaries, a.datas, [t for t in cli.binaries + cli.datas if _kept(t[0])],
+               strip=False, upx=False, name="TrainPlanningTools")
