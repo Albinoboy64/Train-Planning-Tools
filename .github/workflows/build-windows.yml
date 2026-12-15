@@ -824,7 +824,7 @@ jobs:
           set -euo pipefail
           mkdir published && cd published
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p TrainPlanningTools-portable.zip -p SHA256SUMS.txt
-          grep -E ' \*?TrainPlanningTools-portable\.zip$' SHA256SUMS.txt | tr -d '\r' | sha256sum -c -
+          tr -d '\r' < SHA256SUMS.txt | grep -E ' \*?TrainPlanningTools-portable\.zip$' | sha256sum -c -
           size=$(stat -c %s TrainPlanningTools-portable.zip)
           mb=$(awk "BEGIN { printf \"%.1f\", $size / 1000000 }")
           {
