@@ -333,10 +333,12 @@ def _stubs(tmp_path, origin, move_main_once=False, fail_checks=False):
     return str(folder), log
 
 
-def _promote(tmp_path, origin, work, tested, branch="claude/x", move_main_once=False, fail_checks=False):
+def _promote(tmp_path, origin, work, tested, branch="claude/x", move_main_once=False, fail_checks=False,
+             python_ready="true"):
     stubs, log = _stubs(tmp_path, origin, move_main_once, fail_checks)
     merge = _run_block(_step("promote", "Merge the tested commit"))
-    env = {"GITHUB_SHA": tested, "GITHUB_REF_NAME": branch, "FETCH_TOKEN": "fetch-secret", "PATH_FIRST": stubs}
+    env = {"GITHUB_SHA": tested, "GITHUB_REF_NAME": branch, "FETCH_TOKEN": "fetch-secret", "PATH_FIRST": stubs,
+           "PYTHON_READY": python_ready}
     proc, out = _run_step(tmp_path, merge, str(work), env)
     return proc, out, log
 
@@ -421,6 +423,37 @@ def test_promote_refuses_a_version_going_backwards_and_skips_checks_for_a_fast_f
     shutil.rmtree(tmp_path / "stubs")
     proc, out, _ = _promote(tmp_path, origin, work, back, branch="old")
     assert proc.returncode == 1 and "back to 1.0.0" in proc.stdout and "target" not in out
+
+
+@needs_bash
+def test_promote_sets_up_python_only_when_the_merge_needs_checking(tmp_path):
+    """4.37.22: a fast-forward (main not moved since the branch was made) needs no checks, so promote skips setting
+    up Python (about 50 s); the versions are compared in bash. If main moves while it runs and a merge then needs
+    checking, it stops and asks for a re-run rather than checking with the wrong Python."""
+    job = _jobs(_read(".github", "workflows", "build-windows.yml"))["promote"]
+    setup = next(st for st in _steps(job) if "actions/setup-python@" in st)
+    assert "if: steps.need.outputs.checks == 'true'" in setup
+    assert "PYTHON_READY: ${{ steps.need.outputs.checks }}" in job
+    need = _run_block(_step("promote", "Does the merge need checking?"))
+    origin, work = _repo(tmp_path)
+    base = _git(work, "rev-parse", "HEAD")
+    ahead = _commit(work, "1.0.10", "b.txt", "two\n")             # (1.0.10 is above 1.0.9: compared by number)
+    _git(work, "fetch", "-q", "origin")
+    proc, out = _run_step(tmp_path, need, str(work), {"GITHUB_SHA": ahead})
+    assert proc.returncode == 0 and out["checks"] == "false", proc.stdout + proc.stderr
+    _git(work, "checkout", "-q", base)
+    (work / "c.txt").write_text("elsewhere\n")                   # main moves on (its version unchanged, 1.0.0)
+    _git(work, "add", "-A")
+    _git(work, "commit", "-q", "-m", "elsewhere")
+    other = _git(work, "rev-parse", "HEAD")
+    _git(work, "push", "-q", "origin", "HEAD:main")
+    _git(work, "fetch", "-q", "origin")
+    proc, out = _run_step(tmp_path, need, str(work), {"GITHUB_SHA": ahead})
+    assert proc.returncode == 0 and out["checks"] == "true", proc.stdout + proc.stderr
+    assert other != ahead
+    proc, out, log = _promote(tmp_path, origin, work, ahead, python_ready="false")
+    assert proc.returncode == 1 and "Re-run this job" in proc.stdout and "target" not in out
+    assert not log.exists()
 
 
 @needs_bash

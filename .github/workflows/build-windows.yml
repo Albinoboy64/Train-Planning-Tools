@@ -779,7 +779,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false   # the checks below run the branch's code: no token left in .git/config
 
+      # Python is set up only when main has moved on since the branch was made, so the merge result needs checking
+      # (ruff, mypy, the tests); a fast-forward (the usual case) needs none, which saves about 50 seconds
+      - name: Does the merge need checking?
+        id: need
+        run: |
+          if git merge-base --is-ancestor origin/main "$GITHUB_SHA"; then echo "checks=false"; else echo "checks=true"; fi >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        if: steps.need.outputs.checks == 'true'
         with:
           python-version: "3.14.11"
           cache: pip
@@ -789,6 +797,7 @@ jobs:
         id: merge
         env:
           FETCH_TOKEN: ${{ github.token }}     # read-only, only to fetch main; the checks run in a child without it
+          PYTHON_READY: ${{ steps.need.outputs.checks }}
         run: |
           set -euo pipefail
           header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 -w0)"
@@ -806,7 +815,7 @@ jobs:
             GIT_AUTHOR_DATE="$stamp +0000" GIT_COMMITTER_DATE="$stamp +0000" \
               git commit-tree --no-gpg-sign "$tree" -p "$1" -p "$2" -m "Merge $GITHUB_REF_NAME into main (build passed)"
           }
-          version_of() { git show "$1:cwn_compare/__init__.py" | python -c "import re, sys; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', sys.stdin.read()).group(1))"; }
+          version_of() { git show "$1:cwn_compare/__init__.py" | sed -nE 's/^__version__ *= *"([^"]+)".*/\1/p' | head -n 1; }
           installed=""
           check_merge() {     # in a child process without the token or the outputs file: the merged code sees neither
             # '|| return 1': this function is called after '!', where bash ignores set -e, so without it a failed
@@ -838,11 +847,15 @@ jobs:
               merged=true
             fi
             old=$(version_of "$main_sha"); new=$(version_of "$target")
-            if ! python -c "import sys; v=lambda s: tuple(int(x) for x in s.split('.')); sys.exit(0 if v(sys.argv[2]) >= v(sys.argv[1]) else 1)" "$old" "$new"; then
+            if [[ -z "$old" || -z "$new" || "$(printf '%s\n%s\n' "$old" "$new" | sort -V | head -n 1)" != "$old" ]]; then
               echo "::error::Merging $GITHUB_REF_NAME would take the version from $old back to $new (the branch was made from an older main). Merge main into the branch, bump __version__, push, and this runs again."
               exit 1
             fi
             if [[ "$merged" == true ]]; then
+              if [[ "${PYTHON_READY:-true}" != true ]]; then
+                echo "::error::main moved on while $GITHUB_REF_NAME was being merged, so the merge now needs checking, and Python was not set up for that. Re-run this job."
+                exit 1
+              fi
               git checkout -q --detach "$target"
               if ! check_merge; then
                 echo "::error::main has changed since $GITHUB_REF_NAME was made, and the two merged together fail the checks above. Merge main into the branch, fix what fails, push, and this runs again. main is unchanged."
