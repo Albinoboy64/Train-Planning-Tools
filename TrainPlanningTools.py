@@ -1367,13 +1367,14 @@ def crew_rules_cli(argv):
         from rstools.crew import reliefs
         from rstools.crew.prints import PrintError
         try:
-            rows, work, said = reliefs.read_prints(a.prints, a.xml)
+            rows, work, turns, said = reliefs.read_prints(a.prints, a.xml)
         except (OSError, ValueError, PrintError) as exc:
             print(f"Error: {exc}")
             sys.exit(1)
         print(f"{said}. The relief points list has {len(reliefs.keep('relief_points', rows))} rows; "
               f"{len(work):,} trains worked are kept for the date splits report.")
         reliefs.keep("crew_work", work)
+        reliefs.keep("crew_turns", turns)
     if a.compendiums:
         kept, errors = compendium.add(a.compendiums)
         for e in errors:

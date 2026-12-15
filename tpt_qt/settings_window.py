@@ -1465,9 +1465,10 @@ class CrewRulesPage(QWidget):
         from rstools.crew import reliefs
 
         def job(log):
-            rows, work, said = reliefs.read_prints([os.path.normpath(p) for p in prints],
-                                                   [os.path.normpath(x) for x in xmls], log)
+            rows, work, turns, said = reliefs.read_prints([os.path.normpath(p) for p in prints],
+                                                          [os.path.normpath(x) for x in xmls], log)
             reliefs.keep("crew_work", work)
+            reliefs.keep("crew_turns", turns)
             return said, len(reliefs.keep("relief_points", rows)), len(work)
         self.points_button.setEnabled(False)
         self.job.begin(self.q, "Reading the crew prints...")

@@ -149,11 +149,32 @@ def worked(v: Version) -> List[Tuple[str, str, int, str, Optional[int]]]:
     return out
 
 
+def turn_print(v: Version) -> str:
+    """A short fingerprint of everything in a turn version but its days and dates (the merge check compares
+    versions by it): its work, breaks, reliefs, routes, notes and times. A line's own day code is left out where
+    it covers the whole version (TRENT marks the lines of an FO version FO)."""
+    import dataclasses
+    import hashlib
+
+    from rstools.days import days_of_code
+
+    def own(code: str) -> Set[int]:
+        try:
+            return set(days_of_code(code)) if code else set()
+        except (ValueError, KeyError):
+            return set()
+    mine = own(v.days)
+    steps = [dataclasses.replace(s, days="") if s.days and mine and mine <= own(s.days) else s for s in v.steps]
+    text = repr((v.plan, v.grade, v.link, v.on, v.off, v.hours, v.miles, steps, v.breaks, v.reliefs, v.routes,
+                 v.notes))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
 def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: None
-                ) -> Tuple[List[dict], List[dict], str]:
-    """The relief points list's rows and the crew work list's rows (each version's trains worked: crew_work)
-    worked out from crew prints (Word), each place linked to its TIPLOC through the XMLs given, and a line saying
-    what was read."""
+                ) -> Tuple[List[dict], List[dict], List[dict], str]:
+    """The relief points list's rows, the crew work list's rows (each version's trains worked: crew_work) and the
+    crew turns list's rows (each turn version with its fingerprint, turn_print: crew_turns) worked out from crew
+    prints (Word), each place linked to its TIPLOC through the XMLs given, and a line saying what was read."""
     import os
 
     from .prints import read_print
@@ -189,13 +210,18 @@ def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: N
                          "Joins": joins, "Joins at": _hhmm(at), "Joins TIPLOC": tip(joins), "Leaves": leaves,
                          "Leaves at": _hhmm(off), "Leaves TIPLOC": tip(leaves), "Source": src})
             before = off
+    turn_rows = [{"Print": f"{kind_of[id(v)]} {v.grade}".strip(), "Depot": v.depot, "Turn": v.turn, "Plan": v.plan,
+                  "Days": v.days, "From": f"{v.start:%d/%m/%y}" if v.start else "",
+                  "To": f"{v.end:%d/%m/%y}" if v.end else "", "Signs on": _hhmm(v.on), "Signs off": _hhmm(v.off),
+                  "Trains": " ".join(t for t, *_r in worked(v)), "Fingerprint": turn_print(v), "Source": src}
+                 for v in versions]
     from rstools.naming import plural
     said = f"{plural(len(rows), 'relief point')} from {plural(turns, 'turn')}"
     if calls:
         found, total = found_share(versions, calls)
         said += (f"; {sum(1 for r in rows if r['TIPLOC'])} linked to the XML's places, which has {found} of the "
                  f"prints' {plural(total, 'train time')}".replace(f"has {found} ", f"has {found:,} "))
-    return rows, work, said
+    return rows, work, turn_rows, said
 
 
 def _kinds(source: str) -> Set[str]:

@@ -353,7 +353,9 @@ def test_relief_points_are_kept_as_a_list_with_the_planners_own_rows(tmp_path):
     from rstools.crew import reliefs
     where = str(tmp_path / "crew_rules")
     xml = allowance_xml(tmp_path / "plan.xml")
-    rows, work, said = reliefs.read_prints([docx(tmp_path / "tlgn.docx", TLGN)], [xml])
+    rows, work, turns, said = reliefs.read_prints([docx(tmp_path / "tlgn.docx", TLGN)], [xml])
+    assert [(t["Print"], t["Depot"], t["Turn"], len(t["Fingerprint"])) for t in turns] == [("TLGN DVR", "ABD", "1",
+                                                                                            16)]
     assert said.startswith("3 relief points from 1 turn;") and "linked to the XML's places" in said
     assert [(r["Place"], r["Joins"], r["Leaves"], r["Depots"]) for r in rows] == [
         ("Dale", "1", "2", "ABD"), ("Bigcity", "1", "1", "ABD"), ("Dale DS", "2", "0", "ABD")]
