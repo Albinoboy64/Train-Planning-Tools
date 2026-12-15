@@ -367,6 +367,13 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.21** - A smaller download, date splits in Side by side, and a map speed check
+* The release zip is 11 MB smaller (56.6 MB, was 67.8 MB). `TrainPlanningTools-cli.exe` was a second copy of the whole app; it is now a small launcher that runs `TrainPlanningTools.exe` with the same options. It still waits, prints as the app runs, can be piped or sent to a file, keeps the exit code, and Ctrl+C stops it with its helper processes.
+* **Side by side** has *Check the date splits* (under Stock Tools): each part of the timetable with what it changes, what needs checking, and every diagram that changes with what it does in each part. It reads the XML the same way as Stock Tools' report of the same name, so the two agree.
+* Switching Live off while its helper process was placing the trains no longer writes an error to the error log.
+* Stock Tools, the Stats Pack and Timing Tools now share one copy of their run, Stop and progress code, so all three now explain why their greyed buttons are greyed, as Stock Tools already did.
+* Every build now checks the track map's speed on a busy page (15,000 lines, moving trains): how long it takes to build, the Python each frame takes and the time between frames.
+
 **4.37.20** - Clean-up: old upgrade code and pre-4.0 releases removed, a dead-code check, newer tools
 * The code that upgraded 3.42.x copies and the 4.0 preview is gone (the preview's settings file, the old window-size setting, files only those versions shipped). Copies from 4.0 on update as before.
 * The 231 releases before 4.0 were removed from GitHub; their tags stay. Train Planning Tools Classic's releases are kept.
@@ -426,9 +433,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **A file for each date split**: *Save each date split as its own file* saves a chart, next-day list or CWN copy for each part, short weeks included, named with the part. Command line: `--each-split`.
 * **Check the date splits** (new task, Berthing charts): a report of each part, its kind and what it changes, every diagram that changes in each part, and what to check (overlaps, temporary changes, parts changing very few diagrams, diagrams with no version in a part). Command line: `date-splits PLAN.xml [STP.xml]`.
 * **Mileage by Date Split**: the Stats Pack's mileage over a period adds a tab with each date split's miles a week and how it differs from the main part, to see whether a scheme saves miles.
-
-**4.37.11** - Road ends from the berthing chart's LE and CE notes
-* **Road ends**: a berth whose notes on the berthing chart say LE or CE is now taken as closed at the London or Country end, after your own choice under *Road ends...* and before Network Rail's track model and the trains. This gives ends to Horsham's Down Sidings North, Carriage Sidings and Up Siding South and Littlehampton's sheds, where none was known, and changes Littlehampton 3 and 4 Sidings and 3 Shed and Oxted Platform 3. On May 26's plan, six next-day workings at Horsham and Littlehampton now leave in reverse order and show as differing from Attune's notes.
 
 ## Command line (optional)
 
