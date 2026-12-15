@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.37.18** - Track map: trains' booked tracks no longer wait 15 seconds for a background that is not coming
+* On the network view, each train's booked tracks wait for the background map to be made first, so the two do not slow each other. When the background could not be read, or was never asked for (the map page not yet laid out), they waited the full 15 seconds; they now wait only while the background is being made, and at most 2 seconds for it to be asked for.
+* A message from a helper thread that arrives after its window or page was closed is now dropped, never handed to the closed window. One from a track map window could corrupt memory and end the app (found by the build's tests once the 15-second wait above was gone).
+* Tests: the network view's tests no longer wait 15 seconds each at the end for that helper, and a window-styling test no longer gives 3 warnings.
+
 **4.37.17** - Date splits: names follow their part, CWN split matched on the CWN's days
 * **Names and colours follow their part**: a name or colour given under *Name the date splits...* stays with its part when the dates move (a new export, or a staggered change or small split taken in): the part that shares most of the old dates takes it. Renaming or clearing it there replaces the old one. This covers the chart, next-day list, CWN split, *Check the date splits* report and the Stats Pack.
 * **Split a CWN by date**: the CWN's days come from its wording, file name or day codes. Where diagrams on different days share a number, each row is matched to the one running on those days, so a weekday diagram can no longer split a Saturday CWN's tab, and the likely causes name the CWN's days (a Saturday CWN was said to be for Wednesday).

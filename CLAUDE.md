@@ -158,6 +158,10 @@
   - TRENT crew diagram prints (Word): `rstools/crew/prints.py`; relief points and their TIPLOCs:
     `rstools/crew/reliefs.py`; crew diagram compendiums, read into the data folder's `crew_rules` lists (never
     shipped; the tests use made-up prints and compendiums): `rstools/crew/compendium.py` (4.37.27).
+  - Comparing two timetables train by train (added, removed, renumbered, retimed, rerouted, turned short,
+    platforms, calls, formation, unit type): `rstools/trainchange.py` (4.37.28), used by the date splits report's
+    Train changes, crew and other tabs (`rstools/berthing/splitcrew.py`, `splitother.py`); the merge and delay
+    checks should use it too.
   - Day codes: `rstools/days.py`. Settings CSV lists: `rstools/csvfile.py`. Sheet titles, output names and path lists:
     `rstools/fsutil.py` and each engine's `default_name` / `default_stem`.
   - A day's unit diagrams: `rstools.statspack.model.on_day`. The STP or draft version wins over LTP, and the first of
