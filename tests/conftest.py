@@ -8,6 +8,7 @@ import os
 import socket
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 
@@ -76,14 +77,33 @@ def _order_seed(config) -> str:
     return "" if seed in (None, "last") else str(seed)
 
 
+_STARTED: list = []
+
+
+def pytest_sessionstart(session):
+    _STARTED[:] = [time.monotonic()]
+
+
+def counts_text(stats, seconds: float) -> str:
+    """'2,426 passed, 3 skipped in 135.7 s': the run's results by kind (0s left out), for GitHub's run summary."""
+    kinds = ("passed", "failed", "error", "skipped", "xfailed", "xpassed")
+    counts = [(len([r for r in stats.get(k, ()) if getattr(r, "when", "call") in ("call", "setup", "teardown")]), k)
+              for k in kinds]
+    return ", ".join(f"{n:,} {k}" for n, k in counts if n) + f" in {seconds:.1f} s"
+
+
 def pytest_terminal_summary(terminalreporter):
-    """The random test order's seed, so a failure that depends on the order can be run again in the same order
-    (`--randomly-seed=N`), and the speed figures tests
+    """The run's test count and time and the random test order's seed (so a failure that depends on the order can
+    be run again in the same order, `--randomly-seed=N`) in GitHub's run summary, and the speed figures tests
     measure (record_property("timing", text)), at the end of the run and in GitHub's run summary. Speed is reported,
     never checked against a limit, as a busy PC makes any test slower (4.37.26). The figures come back from
     pytest -n's workers with each test's report."""
     seed = _order_seed(terminalreporter.config)
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    summary = None if hasattr(terminalreporter.config, "workerinput") else os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:                                       # (pytest -n's workers write none: the main run has it all)
+        took = time.monotonic() - _STARTED[0] if _STARTED else 0.0
+        with open(summary, "a", encoding="utf-8") as fh:
+            fh.write(f"Tests: {counts_text(terminalreporter.stats, took)}\n\n")
     if seed:
         terminalreporter.write_line(f"Test order: --randomly-seed={seed} runs the tests in this order again.")
         if summary:
