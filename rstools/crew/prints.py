@@ -42,7 +42,6 @@ class PrintError(Exception):
 class Time:
     secs: int                   # seconds after midnight, continued past 24:00 within a version
     ecs: bool = False           # written with '+' (an empty move's time)
-    bracketed: bool = False     # written in brackets (a time given for information)
 
 
 @dataclass
@@ -129,8 +128,7 @@ def time_of(text: str) -> Optional[Time]:
     m = _TIME.match(text.strip())
     if not m or bool(m.group(1)) != bool(m.group(6)) or int(m.group(2)) > 29 or int(m.group(4)) > 59:
         return None
-    return Time(clock.secs_of(int(m.group(2)), int(m.group(4)), bool(m.group(5))), m.group(3) == "+",
-                bool(m.group(1)))
+    return Time(clock.secs_of(int(m.group(2)), int(m.group(4)), bool(m.group(5))), m.group(3) == "+")
 
 
 def _secs(text: str) -> Optional[int]:

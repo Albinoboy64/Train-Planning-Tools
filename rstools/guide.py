@@ -548,6 +548,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' of the highlight colour (02+10 in 4 387 02+10). The marks are read back from the chart, so a later'
              ' round keeps them. Fills that say what a cell is (STP, a next-day working that does not work,'
              ' missing activities, rules broken) stay fills. Command line: --only-changed.'),
+            ('• Crew compendium rules: once a crew diagram compendium has been read (Settings > Crew rules), the'
+             ' berthing rules check uses it too. A unit of a class the compendium does not allow on a running line'
+             ' it berths on is a rule broken (Class not allowed to berth here); units at full berth locations, units'
+             ' at a depot whose staff prep them and units in sidings signed by association are marked as notes'
+             ' from the compendium, listed on the Berthing rules sheet. Without a compendium nothing changes.'),
             ("Each row is one unit's stay: its arrival in the night's FINISH column and its departure in the next"
              ' START column (02+02 an empty move, 0500 a passenger train), Berth on any day it stays put, and RP'
              ' when it leaves as the rear portion of another train, attached to by a unit that moved onto it that'
@@ -621,6 +626,24 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Command line: workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others FILE ...]'
              ' [--out FOLDER] [--name NAME].'),
         ]),
+        ('Crew rules from a compendium', [
+            ('Settings > Crew rules reads your crew diagram compendium (Word: the compendium itself, its taxi'
+             ' times and the walking times file) into lists kept in the data folder on this PC, never in the app'
+             ' or its releases: full berth locations, trains prepped by depot staff, sidings signed by'
+             ' association, running lines trains may berth on, platforms where units may be left for up to two'
+             ' hours, restricted waiting, relief on buffer stops, prep, dispose and change-ends allowances,'
+             ' attach and detach allowances, sign on and off allowances, walking times and taxi times.'),
+            ('• Each list is read from the heading that names it in the compendium (Full Berth Locations, Walking'
+             ' Times...). Read the next issue the same way: the lists it gives replace the ones kept, and a list'
+             ' it does not give is left as it was. Open list in Excel to check or edit one; your edits are kept'
+             ' until a compendium that gives that list is read again.'),
+            ('• Work out relief points... reads TRENT\'s crew diagram prints saved as Word (SNGX drivers and'
+             ' on-board staff, TLGN drivers) and lists every place a crew takes over or hands over a train it works,'
+             ' busiest first, each linked to the TIPLOC of the Attune XML you choose by the trains\' headcodes and'
+             ' times. Rows you add to the list yourself are kept when it is worked out again.'),
+            ('• Used by the berthing rules check (Berthing charts) and the Stats Pack\'s attach, detach and'
+             ' change-ends check (Unit reports).'),
+            ]),
         ("Adding other operators' trains", [
             ("Choose Add other operators' trains to a CWN or platform workings under Task. It saves a copy (..."
              " (other operators added).xlsx) with other operators' trains added from their Attune XML, VPT or"
@@ -824,6 +847,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' by their number (e.g. BI117), so choose archive days from the timetable the plan is for; the Notes'
              " tab says when they are outside the plan's dates. A day with only a few trains in the files chosen"
              ' (late messages about the day before or after) is left out. It is not part of Side by side.'),
+            ('Attach, detach and change-ends times (tick, off until chosen): with a crew diagram compendium read'
+             ' (Settings > Crew rules), the Allowances tab lists each attach, detach and change of ends in the'
+             " Attune XML's unit diagrams with less time than the compendium allows: the time from the train in"
+             ' arriving to the train out leaving, against the allowance for the traction (passenger or empty for'
+             " attach and detach; for the train's cars for change ends). A change of ends is a turn round where the"
+             " train out's next stop is the train in's last. Prep and dispose are in the crew prints, not the unit"
+             ' diagrams, so they are not checked here.'),
             ("How units are followed: each diagram's WASH / CET / FUEL lines and start and end locations come"
              ' from the TRENT print; the next-day working of each diagram comes from the note at the end of its'
              ' unit diagram in the Attune XML (e.g. BI20 04+29ThO (F)). For exact results the XML must contain'

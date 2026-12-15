@@ -199,6 +199,10 @@ class StatsTab(RunPage, QWidget):
         ran_tick.toggled.connect(lambda _on: self._consists_usable())
         self.unit_ticks["ran"] = ran_tick
         ticks.addWidget(ran_tick, 1, 2)
+        allow_tick = QCheckBox(choices.UNIT_REPORTS["allowances"])
+        allow_tick.setToolTip(choices.ALLOWANCES_TIP)
+        self.unit_ticks["allowances"] = allow_tick
+        ticks.addWidget(allow_tick, 2, 0)
         ul.addLayout(ticks)
         ul.addWidget(subheading("Period"))
         self.unit_period_group = QButtonGroup(self)

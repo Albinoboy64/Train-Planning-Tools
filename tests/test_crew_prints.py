@@ -116,8 +116,7 @@ def test_an_sngx_print_reads_every_version_and_line(tmp_path):
     assert v.notes == ["ALLOCATED DUTY", "SHUNTING AS REQUIRED"] and v.routes == ["BBR010", "BLI020", "VTB100"]
     taxi, walk, prep, work, ra, pas, end = v.steps
     assert (taxi.act, taxi.place, taxi.dep.secs, taxi.days) == ("TAXI", "Townville", 3 * 3600 + 29 * 60, "FO")
-    assert (prep.unit, prep.act, prep.place, prep.train, prep.dep.ecs, prep.dep.bracketed) == (
-        "377", "PP", "Otherton Sdg", "5P03", True, True)
+    assert (prep.unit, prep.act, prep.place, prep.train, prep.dep.ecs) == ("377", "PP", "Otherton Sdg", "5P03", True)
     assert (work.arr.secs, work.dep.secs, work.train, work.extra) == (5 * 3600 + 34 * 60, 5 * 3600 + 39 * 60,
                                                                       "1P03", ((4, "QL"), (5, "OBS")))
     assert ra.arr.secs == 6 * 3600 + 54 * 60 + 30                                      # a half minute
@@ -347,3 +346,21 @@ def test_the_crew_rules_command_reads_a_compendium_into_the_data_folder(tmp_path
     assert "Full berth locations: 2" in said and "Taxi times in minutes (day 06" in said and "not read" in said
     with pytest.raises(SystemExit):
         T.crew_rules_cli([str(tmp_path / "missing.docx")])
+
+
+def test_relief_points_are_kept_as_a_list_with_the_planners_own_rows(tmp_path):
+    from rstools.crew import compendium as C
+    from rstools.crew import reliefs
+    where = str(tmp_path / "crew_rules")
+    xml = allowance_xml(tmp_path / "plan.xml")
+    rows, said = reliefs.relief_rows([docx(tmp_path / "tlgn.docx", TLGN)], [xml])
+    assert said.startswith("3 relief points from 1 turn;") and "linked to the XML's places" in said
+    assert [(r["Place"], r["Joins"], r["Leaves"], r["Depots"]) for r in rows] == [
+        ("Dale", "1", "2", "ABD"), ("Bigcity", "1", "1", "ABD"), ("Dale DS", "2", "0", "ABD")]
+    assert rows[0]["Source"] == "Crew prints (TLGN): tlgn.docx"
+    C.save({"relief_points": [{"Place": "Mine", "TIPLOC": "MINE", "Source": "added by me"},
+                              {"Place": "Gone", "Source": "Crew prints (TLGN): old.docx"},
+                              {"Place": "Kept", "Source": "Crew prints (SNGX): sngx.docx"}]}, where)
+    kept = reliefs.keep_points(rows, where)
+    assert [r["Place"] for r in kept] == ["Dale", "Bigcity", "Dale DS", "Mine", "Kept"]
+    assert next(r for r in C.load(where)["relief_points"] if r["Place"] == "Mine")["TIPLOC"] == "MINE"

@@ -82,6 +82,9 @@ dist/
 *.[pP][bB][fF]
 # Never commit local app data or generated smoke-test inputs/outputs.
 TrainPlanningTools-data/
+# crew rules read from a compendium (internal use only), whatever is in the folder; crew prints and compendiums
+# are Word, PDF or Excel, ignored above
+crew_rules/
 smoke/
 version_info.txt
 version_info-qt.txt

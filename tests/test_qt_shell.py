@@ -1347,3 +1347,30 @@ def test_a_message_for_a_window_that_has_gone_is_dropped(qtbot):
     qtbot.waitUntil(lambda: kept.got == [1] and plain == [1], timeout=3000)
     assert dispatcher.q is q and q.empty() and gone.got == []
     kept.deleteLater()
+
+
+def test_the_crew_rules_page_reads_a_compendium(window, qtbot, monkeypatch, tmp_path):
+    import test_crew_prints as made
+    from rstools.crew import compendium
+    from tpt_qt.settings_window import open_settings
+    where = str(tmp_path / "crew_rules")
+    monkeypatch.setattr(compendium, "folder", lambda w=None: w or where)
+    opened = []
+    monkeypatch.setattr("tpt_qt.winhost.open_path", lambda p: opened.append(p) or "")
+    win = open_settings(window, "Crew rules")
+    qtbot.waitExposed(win)
+    page = win.pages["Crew rules"]
+    assert page.table.rowCount() == len(compendium.LISTS) and page.table.item(0, 1).text() == "Not read"
+    assert not page.open_button.isEnabled()
+    page.read_files([made.compendium_docx(tmp_path / "book.docx", made.BOOK)])
+    assert page.status.text().startswith("Read 10 lists: Full berth locations (2)")
+    assert page.table.item(0, 1).text() == "2" and page.table.item(0, 2).text() == "book.docx"
+    page.table.selectRow(0)
+    page.open_list()
+    assert opened == [str(tmp_path / "crew_rules" / "full_berth.csv")]
+    page.work_out([made.docx(tmp_path / "tlgn.docx", made.TLGN)], [made.allowance_xml(tmp_path / "plan.xml")])
+    qtbot.waitUntil(lambda: "relief points" in page.status.text(), timeout=20000)
+    assert page.status.text().startswith("3 relief points from 1 turn;") and page.points_button.isEnabled()
+    row = list(compendium.LISTS).index("relief_points")
+    assert page.table.item(row, 1).text() == "3"
+    win.close()

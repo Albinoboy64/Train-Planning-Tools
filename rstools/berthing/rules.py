@@ -24,13 +24,23 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 NO_ATTACH, OVER, BLOCKED, NO_700 = "no_attach", "over", "blocked", "no_700"
-RULE_KINDS = (NO_ATTACH, OVER, BLOCKED, NO_700)
+# from the crew diagram compendium's lists (rstools.crew.compendium, 4.37.27): a class not allowed on a running
+# line it berths on, and three notes for planners (not rules broken): full berth locations, trains prepped by depot
+# staff and sidings signed by association
+CLASS_ONLY, FULL_BERTH, DEPOT_PREP, BY_ASSOCIATION = "class_only", "full_berth", "depot_prep", "by_association"
+RULE_KINDS = (NO_ATTACH, OVER, BLOCKED, NO_700, CLASS_ONLY, FULL_BERTH, DEPOT_PREP, BY_ASSOCIATION)
+NOTE_KINDS = (FULL_BERTH, DEPOT_PREP, BY_ASSOCIATION)
+COMPENDIUM_KINDS = (CLASS_ONLY,) + NOTE_KINDS       # named in a chart's key only when a compendium has been read
 RULE_NAMES = {NO_ATTACH: "Attach or detach not allowed", OVER: "Over capacity", BLOCKED: "Blocked",
-              NO_700: "12-car 700 not allowed"}
-RULE_COLOURS = {NO_ATTACH: "FF7C80", OVER: "CCC0DA", BLOCKED: "66FFFF", NO_700: "FFCC99"}
+              NO_700: "12-car 700 not allowed", CLASS_ONLY: "Class not allowed to berth here",
+              FULL_BERTH: "Full berth location", DEPOT_PREP: "Prepped by depot staff",
+              BY_ASSOCIATION: "Siding signed by association"}
+RULE_COLOURS = {NO_ATTACH: "FF7C80", OVER: "CCC0DA", BLOCKED: "66FFFF", NO_700: "FFCC99", CLASS_ONLY: "F4B084",
+                FULL_BERTH: "B4C6E7", DEPOT_PREP: "C6E0B4", BY_ASSOCIATION: "FFE699"}
 # what a rule is, in the Rules read sheet
 WHAT = {NO_ATTACH: "No attaching or detaching", "cars": "Holds", "block": "Blocks when over",
-        NO_700: "No 12-car Class 700"}
+        NO_700: "No 12-car Class 700", CLASS_ONLY: "Only these classes berth", FULL_BERTH: "Full berth and prep "
+        "every night", DEPOT_PREP: "Prepped by depot staff", BY_ASSOCIATION: "Signed by association"}
 
 OPERATORS = {"southern", "arl", "swr", "gwr", "southeastern", "gatwick express", "thameslink", "great northern",
              "swr/southern", "southern / gatwick express", "southern/gatwick express", "gtr", "se"}
@@ -51,6 +61,7 @@ class Rule:
     tiploc: str = ""                # already known (a chart's berth): no matching needed
     codes: Tuple[str, ...] = ()
     block_codes: Tuple[Tuple[str, str], ...] = ()
+    classes: Tuple[str, ...] = ()   # CLASS_ONLY, DEPOT_PREP: the classes ('377', '387')
 
 
 @dataclass
@@ -584,6 +595,8 @@ def gather(rule_files: Sequence[str], places: Sequence[str], layout=None,
     Returns the rules and warnings for files that could not be read."""
     out = from_layout(layout) if layout is not None else []
     warnings: List[str] = []
+    from rstools.crew import compendium
+    out += from_crew_rules(compendium.load(warn=warnings.append))
     for path in rule_files:
         name = os.path.basename(path)
         try:
@@ -599,6 +612,43 @@ def gather(rule_files: Sequence[str], places: Sequence[str], layout=None,
         except (OSError, ValueError, zipfile.BadZipFile, KeyError, RuntimeError) as exc:
             warnings.append(f"Berthing rules: '{name}' could not be read ({exc}), so its rules were left out.")
     return out, warnings
+
+
+_ROAD_START = re.compile(r"\b(up|down|no|platforms?|sidings?|sdgs?|loops?|yard|depot|shed|berthing|carriage|"
+                         r"station)\b", re.I)
+
+
+def _place_and_road(text: str) -> Tuple[str, str]:
+    """'Horsham Down Siding South' -> ('Horsham', 'Down Siding South'); a road that says 'station' is the whole
+    place ('Tattenham Corner station and siding')."""
+    m = _ROAD_START.search(text)
+    if not m or m.start() == 0:
+        return text.strip(), ""
+    road = text[m.start():].strip()
+    return text[:m.start()].strip(), "" if re.search(r"\bstation\b", road, re.I) else road
+
+
+def from_crew_rules(lists: Dict[str, List[Dict[str, str]]]) -> List[Rule]:
+    """The berthing rules in the compendium's lists kept in the data folder (rstools.crew.compendium.load)."""
+    out: List[Rule] = []
+    for row in lists.get("running_lines", []):
+        classes = tuple(row.get("Classes", "").split())
+        if classes:
+            out.append(Rule(CLASS_ONLY, row.get("Place", ""), row.get("Lines", ""), source=row.get("Source", ""),
+                            text=f"{row.get('Place', '')} {row.get('Lines', '')}: class "
+                                 f"{' and '.join(classes)} only".replace("  ", " "), classes=classes))
+    for name, kind in (("full_berth", FULL_BERTH), ("by_association", BY_ASSOCIATION)):
+        for row in lists.get(name, []):
+            said = row.get("Place") or row.get("Siding") or ""
+            place, road = _place_and_road(said)
+            out.append(Rule(kind, place, road, source=row.get("Source", ""), text=said))
+    for row in lists.get("depot_prep", []):
+        place, road = _place_and_road(row.get("Depot", ""))
+        classes = tuple(row.get("Classes", "").split())
+        out.append(Rule(DEPOT_PREP, place, road, source=row.get("Source", ""), classes=classes,
+                        text=f"Class {' and '.join(classes)} at {row.get('Depot', '')}: drivers only prepare to "
+                             "couple (PC)"))
+    return [r for r in out if r.place]
 
 
 _CACHE: Dict[Tuple[str, int, float, int], List[Rule]] = {}
@@ -637,6 +687,7 @@ def check(placed: Sequence[Placed], best: Dict, links: Sequence, road, cars_of: 
     banned: Dict[Tuple[str, str], Rule] = {}
     most: Dict[Tuple[str, str], Rule] = {}
     no700: Dict[Tuple[str, str], Rule] = {}
+    notes: Dict[str, Dict[Tuple[str, str], Rule]] = defaultdict(dict)       # CLASS_ONLY and the NOTE_KINDS
     blocking: List[Placed] = []
     for p in placed:
         if not p.roads:
@@ -648,6 +699,8 @@ def check(placed: Sequence[Placed], best: Dict, links: Sequence, road, cars_of: 
                 most[k] = p.rule
             elif p.rule.what == NO_700:
                 no700.setdefault(k, p.rule)
+            elif p.rule.what in (CLASS_ONLY,) + NOTE_KINDS:
+                notes[p.rule.what].setdefault(k, p.rule)
         if p.rule.what == "block" and p.blocks:
             blocking.append(p)
     grouped: Dict[Tuple, List[Tuple[int, str]]] = defaultdict(list)
@@ -689,6 +742,23 @@ def check(placed: Sequence[Placed], best: Dict, links: Sequence, road, cars_of: 
         if rule is not None and lk.fleet.split("/")[0] == "700" and (cars_of(lk.fleet) or 0) >= 12:
             add(NO_700, lk.key, (lk.day, lk.key), lk.loc, lk.road, lk.train_in, lk.train_out,
                 f"A 12-car Class 700 berths here: {_said(rule)}")
+        cls = lk.fleet.split("/")[0]
+        rule = notes[CLASS_ONLY].get((lk.loc, lk.road))
+        if rule is not None and cls and cls not in rule.classes:
+            add(CLASS_ONLY, lk.key, (lk.day, lk.key), lk.loc, lk.road, lk.train_in, lk.train_out,
+                f"A Class {cls} berths on this running line: {_said(rule)}")
+        rule = notes[FULL_BERTH].get((lk.loc, lk.road))
+        if rule is not None:
+            add(FULL_BERTH, lk.key, (lk.day, lk.key), lk.loc, lk.road, lk.train_in, lk.train_out,
+                f"Fully berthed and prepped every night here: {_said(rule)}")
+        rule = notes[DEPOT_PREP].get((lk.loc, lk.road))
+        if rule is not None and (not rule.classes or cls in rule.classes):
+            add(DEPOT_PREP, lk.key, (lk.day, lk.key), lk.loc, lk.road, lk.train_in, lk.train_out,
+                f"Prepped by depot staff: {_said(rule)}")
+        rule = notes[BY_ASSOCIATION].get((lk.loc, lk.road))
+        if rule is not None:
+            add(BY_ASSOCIATION, lk.key, (lk.day, lk.key), lk.loc, lk.road, lk.train_in, lk.train_out,
+                f"Any driver who signs the main line may work it: {_said(rule)}")
 
     def total(units: Sequence) -> int:
         return sum(cars_of(u.fleet) or 0 for u in units)
@@ -758,10 +828,14 @@ def summary(parts: Sequence[Tuple[str, list]]) -> str:
     for _label, found in parts:
         for m in found:
             counts[m.kind] += 1
-    said = [f"{n} {RULE_NAMES[k] if k == NO_700 else RULE_NAMES[k].lower()}" for k, n in counts.items() if n]
-    total = sum(counts.values())
-    return (f"{plural(total, 'unit')} {'breaks' if total == 1 else 'break'} a berthing rule ({', '.join(said)}): see "
-            "the Berthing rules sheet.") if total else ""
+    said = [f"{n} {RULE_NAMES[k] if k == NO_700 else RULE_NAMES[k].lower()}" for k, n in counts.items()
+            if n and k not in NOTE_KINDS]
+    total = sum(n for k, n in counts.items() if k not in NOTE_KINDS)
+    noted = [f"{n} {RULE_NAMES[k].lower()}" for k, n in counts.items() if n and k in NOTE_KINDS]
+    broke = (f"{plural(total, 'unit')} {'breaks' if total == 1 else 'break'} a berthing rule ({', '.join(said)}): see "
+             "the Berthing rules sheet.") if total else ""
+    return " ".join(x for x in (broke, f"Notes from the crew compendium: {', '.join(noted)} (on the Berthing rules "
+                                       "sheet)." if noted else "") if x)
 
 
 class Checker:
@@ -769,6 +843,11 @@ class Checker:
 
     def __init__(self, placed: List[Placed], warnings: List[str], cars_of: Callable[[str], Optional[int]]) -> None:
         self.placed, self.warnings, self.cars_of = placed, warnings, cars_of
+        self.kinds = {"over" if p.rule.what == "cars" else p.rule.what for p in placed}
+
+    def shown(self, kind: str) -> bool:
+        """Whether a chart's key names this kind: a compendium's only when one has been read."""
+        return kind not in COMPENDIUM_KINDS or kind in self.kinds
 
     def check(self, best: Dict, links: Sequence, road) -> list:
         return check(self.placed, best, links, road, self.cars_of)

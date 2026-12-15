@@ -107,6 +107,10 @@ FIXTURES: Tuple[str, ...] = (
         "import sys; sys.path.insert(0,'tests'); import test_consists as c, test_loadings as l; "
         "c.write_archive('smoke/passenger-consist-20261026.log.gz'); l.write_book('smoke/loads.xlsx')"
     ),
+    (
+        "import sys; sys.path.insert(0,'tests'); import test_crew_prints as t; "
+        "t.compendium_docx('smoke/crew.docx', t.BOOK)"
+    ),
 )
 
 RUNS: Tuple[Run, ...] = (
@@ -476,6 +480,11 @@ RUNS: Tuple[Run, ...] = (
          'daymerge'],
         ['smoke\\daymerge.xlsx'],
         'find day-only trains and diagrams that could merge',
+    ),
+    Run(
+        ['crew-rules', 'smoke\\crew.docx'],
+        ['dist\\TrainPlanningTools\\TrainPlanningTools-data\\crew_rules\\full_berth.csv'],
+        'read a crew diagram compendium into the data folder',
     ),
     Run(
         ['live-learn', '--work-out', '--recordings', 'smoke\\rec', '--no-keep', '--out', 'smoke', '--name',

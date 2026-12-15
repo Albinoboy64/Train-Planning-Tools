@@ -815,7 +815,11 @@ def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path:
     for label, found in broken or ():
         counts = {k: sum(1 for m in found if m.kind == k) for k in rules.RULE_KINDS}
         summary.append([f"{label}: berthing rules broken", ", ".join(f"{rules.RULE_NAMES[k]} {n}"
-                                                                      for k, n in counts.items() if n) or "None"])
+                                                                      for k, n in counts.items()
+                                                                      if n and k not in rules.NOTE_KINDS) or "None"])
+        if any(counts[k] for k in rules.NOTE_KINDS):
+            summary.append([f"{label}: from the crew compendium", ", ".join(
+                f"{rules.RULE_NAMES[k]} {counts[k]}" for k in rules.NOTE_KINDS if counts[k])])
     add_sheet(wb, "Summary", ["Item", "Detail"], summary, [44, 90])
     for n, (label, worked) in enumerate(parts):
         rows, fills = list_rows(worked, names)

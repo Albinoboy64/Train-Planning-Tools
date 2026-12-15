@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.37.17** - Date splits: names follow their part, CWN split matched on the CWN's days
+* **Names and colours follow their part**: a name or colour given under *Name the date splits...* stays with its part when the dates move (a new export, or a staggered change or small split taken in): the part that shares most of the old dates takes it. Renaming or clearing it there replaces the old one. This covers the chart, next-day list, CWN split, *Check the date splits* report and the Stats Pack.
+* **Split a CWN by date**: the CWN's days come from its wording, file name or day codes. Where diagrams on different days share a number, each row is matched to the one running on those days, so a weekday diagram can no longer split a Saturday CWN's tab, and the likely causes name the CWN's days (a Saturday CWN was said to be for Wednesday).
+* Checked against 4.37.16 on every real XML and CWN: every output is the same except the Saturday CWN's cause note, which now says Saturday.
+
 **4.37.16** - Date splits: review, clearer Name the date splits window, one main part everywhere
 * **Name the date splits...** has a column each for the part's kind, how many diagrams differ, its likely cause and its service groups, so nothing is cut off; point at a part for the full detail. With *Show short weeks and small splits* ticked, each part says what a run would do with it (crossover week, short week, staggered change, small split): a stagger was called a short week before.
 * **One main part**: ticking *Show short weeks and small splits*, and the *Check the date splits* report, now keep the main part a normal run uses (on the new May 27 export, ticking it moved the main part to 28/08–19/09).

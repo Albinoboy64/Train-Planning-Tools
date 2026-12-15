@@ -1327,6 +1327,47 @@ def other_trains_cli(argv):
     print("Saved:", res.chart)
 
 
+def crew_rules_cli(argv):
+    ap = _parser(prog="TrainPlanningTools crew-rules",
+                 description="Read crew diagram compendiums (Word) into the crew rules lists kept in the data folder "
+                             "on this PC (as Settings > Crew rules does), work out the relief points from crew "
+                             "prints, or list what is kept")
+    ap.add_argument("compendiums", nargs="*", help="the compendium's Word files (the compendium, its taxi times, the "
+                                                   "walking times)")
+    ap.add_argument("--prints", nargs="+", default=[], help="TRENT crew diagram prints saved as Word: work out the "
+                                                            "relief points from them")
+    ap.add_argument("--xml", nargs="+", default=[], help="with --prints: the Attune XML(s) whose places the relief "
+                                                         "points are linked to")
+    a = ap.parse_args(argv)
+    if a.xml and not a.prints:
+        ap.error("--xml goes with --prints")
+    for p in a.compendiums + a.prints + a.xml:
+        if not os.path.isfile(p):
+            ap.error(f"the file '{p}' does not exist")
+    from rstools.crew import compendium
+    if a.prints:
+        from rstools.crew import reliefs
+        from rstools.crew.prints import PrintError
+        try:
+            rows, said = reliefs.relief_rows(a.prints, a.xml)
+        except (OSError, ValueError, PrintError) as exc:
+            print(f"Error: {exc}")
+            sys.exit(1)
+        print(f"{said}. The relief points list has {len(reliefs.keep_points(rows))} rows.")
+    if a.compendiums:
+        kept, errors = compendium.add(a.compendiums)
+        for e in errors:
+            print(f"Error: {e}")
+        for name, n in kept.items():
+            print(f"{compendium.LISTS[name][1].split(':')[0]}: {n}")
+        if errors and not kept:
+            sys.exit(1)
+    if a.compendiums or a.prints:
+        return
+    for name, rows in compendium.load(warn=print).items():
+        print(f"{compendium.LISTS[name][1].split(':')[0]}: {len(rows) if rows else 'not read'}")
+
+
 def live_learn_cli(argv):
     ap = _parser(prog="TrainPlanningTools live-learn",
                  description="Learn what each bit of the train describer's signalling data means, for Live trains' "
@@ -1464,7 +1505,7 @@ def selftest_cli(argv):
 
 COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "statspack", "timetable", "section4", "berthing",
             "workings-berthing", "other-trains", "associations", "changes-sheet", "day-merge", "running",
-            "live-learn", "selftest")
+            "live-learn", "crew-rules", "selftest")
 
 
 def main(argv):
@@ -1490,7 +1531,7 @@ def main(argv):
                "associations": associations_cli, "changes-sheet": changes_sheet_cli,
                "tovr": changes_sheet_cli,                             # (its name before 4.37.7)
                "day-merge": day_merge_cli, "running": running_cli, "live-learn": live_learn_cli,
-               "selftest": selftest_cli}
+               "crew-rules": crew_rules_cli, "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):
         sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}' (commands: {', '.join(COMMANDS)}; "
                          "or compare CWNs with --original and --updated; run with --help for the options)\n")

@@ -381,3 +381,13 @@ def test_audit4_an_unexpected_error_reading_a_print_is_logged_not_shown_in_pytho
     tab.boxes["trent_a"].set_text(f["trent_b"])
     qtbot.waitUntil(lambda: "could not be opened" in tab.fleet_note.text(), timeout=30000)
     assert "Errno" not in tab.fleet_note.text()
+
+
+def test_the_allowances_tick_is_off_until_chosen(tab):
+    """Attach, detach and change-ends times (4.37.27): a unit report of its own, never ticked by default."""
+    tab.set_mode("units")
+    tick = tab.unit_ticks["allowances"]
+    assert not tick.isChecked() and "compendium" in tick.toolTip()
+    assert tab._state()["unit_reports"]["allowances"] is False
+    tick.setChecked(True)
+    assert tab._state()["unit_reports"]["allowances"] is True

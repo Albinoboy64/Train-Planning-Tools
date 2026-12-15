@@ -16,6 +16,10 @@
   files and a version below `main`'s. pip-audit and the oldest-versions tests need `.venv-audit` and `.venv-lowest`
   (`prepush.py --setup` makes them, downloading from PyPI); without them it ends with exit code 2, *not every check
   ran*. Not yet covered: the exe build and smoke tests (`build_windows.bat`), added in stage 1 of the plan.
+- **The PC's heavy run lock** (4.37.27, `packaging/heavylock.py`; the design is in `Desktop\Claude\Heavy run
+  lock.md`): a full `run_tests.py` run and `prepush.py` take the Windows mutex `Local\Claude-HeavyRun` shared with
+  the owner's other projects, and test runs go at below-normal priority. When it is taken, `prepush.py` leaves the
+  full suite to GitHub and runs the changed code's tests (`--wait` waits). GitHub's runners never take it.
 - **Tests never fail on time alone** (4.37.26): a speed figure is measured and reported
   (`record_property("timing", text)`, printed at the end of the run and in GitHub's run summary by
   `tests/conftest.py`), never checked against a limit, as a busy PC slows every test. A guard against a runaway
@@ -151,6 +155,9 @@
     `cell_hhmm`, `typed_secs`, `report_secs`). Times past midnight are continued only with `clock.unroll` /
     `unroll_calls`, where only working times move the day and public times never do; `clock.roll_on` holds the
     six-hour rule itself, for a reader such as TRENT's that moves times one by one.
+  - TRENT crew diagram prints (Word): `rstools/crew/prints.py`; relief points and their TIPLOCs:
+    `rstools/crew/reliefs.py`; crew diagram compendiums, read into the data folder's `crew_rules` lists (never
+    shipped; the tests use made-up prints and compendiums): `rstools/crew/compendium.py` (4.37.27).
   - Day codes: `rstools/days.py`. Settings CSV lists: `rstools/csvfile.py`. Sheet titles, output names and path lists:
     `rstools/fsutil.py` and each engine's `default_name` / `default_stem`.
   - A day's unit diagrams: `rstools.statspack.model.on_day`. The STP or draft version wins over LTP, and the first of
@@ -416,6 +423,8 @@ lesson here when a fault teaches one (with its version), and keep each to a line
 - **A window test that lets events run must hold the window's own timers:** the other pages are built 1.5 s
   after the window opens (`MainWindow.start_prebuild`), so on a busy PC one `processEvents()` built them and a
   start-up test failed only in a full run (4.37.26). Stop the timer, or wait for the condition itself.
+- **GitHub's runner keeps the repository on D: and its temp folder on C:**: `os.path.relpath` across drives raises
+  ValueError, so a path shown relative to the repository needs a fallback (`prepush.shown_path`, 4.37.26).
 - **`build_windows.bat` matches en-dash file names with `?` wildcards** (cmd's code page); the workflow uses the real
   dashes.
 

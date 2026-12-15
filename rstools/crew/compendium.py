@@ -38,6 +38,8 @@ LISTS: Dict[str, Tuple[Tuple[str, ...], str]] = {
     "sign_on": (("Depot", "Location", "Drivers on", "Drivers off", "Conductors on", "Conductors off", "OBS on",
                  "OBS off", "Source"), "Sign on and off allowances in minutes, walking included"),
     "walking": (("From", "To", "Minutes", "Source"), "Walking times in minutes"),
+    "relief_points": (("Place", "TIPLOC", "Joins", "Leaves", "Depots", "Source"), "Relief points worked out from "
+                      "the crew prints (add your own rows)"),
     "taxi": (("From", "To", "Day minutes", "Night minutes", "Source"), "Taxi times in minutes (day 06:00-21:59, "
              "night 22:00-05:59)"),
 }

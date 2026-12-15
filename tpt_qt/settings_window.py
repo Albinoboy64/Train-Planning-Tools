@@ -40,7 +40,8 @@ GUIDE = {"General": ("Saved settings, notifications and help", "Appearance"),
          "Stabling locations": ("Stats Pack", "Unit reports"), "Corridors": ("Stats Pack", "Capacity report"),
          "Berthing locations": ("Stock Tools", "Berthing charts"), "Berthing notes": ("Stock Tools", "Berthing charts"),
          "Track map names": ("Track map", "Track map names"),
-         "Rules": ("Timing Tools", "Check an Attune XML against Section 4")}
+         "Rules": ("Timing Tools", "Check an Attune XML against Section 4"),
+         "Crew rules": ("Stock Tools", "Crew rules from a compendium")}
 
 
 FOLDER_NEXT = "Check the app's folder is not read-only (or move the app to a folder of your own), then save again."
@@ -1394,6 +1395,148 @@ class RulesPage(QWidget):
             tab.show_rule_set()
 
 
+class CrewRulesPage(QWidget):
+    """The crew diagram compendium's rules, read into editable lists in the data folder (rstools.crew.compendium):
+    read again, open a list or the folder."""
+
+    def __init__(self, window) -> None:
+        super().__init__()
+        from rstools.crew import compendium
+        self.window_ = window
+        lay, _foot = _frame(self)
+        lay.addWidget(_note("Read your crew diagram compendium (Word) into lists the app uses: the berthing chart's "
+                            "compendium rules and the Stats Pack's attach, detach and change-ends check. They are "
+                            "kept on this PC only. Read the next issue the same way; a list you have edited is kept "
+                            "until a compendium that gives it is read again."))
+        box, bl = _vcard("Lists")
+        self.table = QTableWidget(0, 3)
+        self.table.setAccessibleName("Crew rules lists")
+        self.table.setHorizontalHeaderLabels(["List", "Rows", "Read from"])
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.verticalHeader().hide()
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setMinimumHeight(220)
+        self.table.itemSelectionChanged.connect(self._buttons)
+        self.table.itemDoubleClicked.connect(lambda _i: self.open_list())
+        bl.addWidget(self.table, 1)
+        bar = QHBoxLayout()
+        self.read_button = QPushButton("Read compendiums...")
+        self.read_button.setToolTip("Read one or more compendium parts saved as Word (the compendium, its taxi "
+                                    "times, walking times). The lists they give replace the ones kept.")
+        self.read_button.clicked.connect(self.read)
+        self.open_button = QPushButton("Open list in Excel")
+        self.open_button.setToolTip("Open the list selected, to check or edit it.")
+        self.open_button.clicked.connect(self.open_list)
+        folder_button = QPushButton("Open folder")
+        folder_button.setToolTip("Open the folder the lists are kept in.")
+        folder_button.clicked.connect(lambda: self._open(compendium.folder()))
+        self.points_button = QPushButton("Work out relief points...")
+        self.points_button.setToolTip("Read TRENT crew diagram prints saved as Word, then the Attune XML whose places "
+                                      "they are linked to. Rows you add to the list yourself are kept.")
+        self.points_button.clicked.connect(self.points)
+        for b in (self.read_button, self.points_button, self.open_button, folder_button):
+            bar.addWidget(b)
+        bar.addStretch(1)
+        bl.addLayout(bar)
+        self.status = _note("")
+        self.status.setAccessibleName("Crew rules status")
+        bl.addWidget(self.status)
+        self.job = JobControls(self.status, self)
+        bar.addWidget(self.job)
+        lay.addWidget(box, 1)
+        self.q = workers.SignalQueue()
+        self.dispatcher = workers.Dispatcher(self.q, {"points": self._pointed, "progress": self.job.step,
+                                                      "stopped": self._points_stopped}, self)
+        self.fill()
+
+    def points(self) -> None:
+        prints, _f = QFileDialog.getOpenFileNames(self, "TRENT crew diagram prints (Word)", "",
+                                                  "Word (*.docx);;All files (*.*)")
+        if not prints:
+            return
+        xml, _f = QFileDialog.getOpenFileName(self, "The Attune XML to link them to (Cancel: no TIPLOCs)", "",
+                                              "Attune XML (*.xml);;All files (*.*)")
+        self.work_out(prints, [xml] if xml else [])
+
+    def work_out(self, prints: Sequence[str], xmls: Sequence[str]) -> None:
+        from rstools.crew import reliefs
+
+        def job(log):
+            rows, said = reliefs.relief_rows([os.path.normpath(p) for p in prints],
+                                             [os.path.normpath(x) for x in xmls], log)
+            return said, len(reliefs.keep_points(rows))
+        self.points_button.setEnabled(False)
+        self.job.begin(self.q, "Reading the crew prints...")
+        workers.run_job(self.q, "points", job)
+
+    def _points_stopped(self, *_a) -> None:
+        self.job.end()
+        self.points_button.setEnabled(True)
+        self.status.setText("Stopped: the relief points were not changed.")
+
+    def _pointed(self, result, error: str) -> None:
+        self.job.end()
+        self.points_button.setEnabled(True)
+        if error:
+            self.status.setText(error)
+            return
+        said, n = result
+        self.fill()
+        self.status.setText(f"{said}. The relief points list has {plural(n, 'row')}.")
+
+    def fill(self) -> None:
+        from rstools.crew import compendium
+        lists = compendium.load(warn=self.status.setText)
+        self.names = list(compendium.LISTS)
+        self.table.setRowCount(len(self.names))
+        for r, name in enumerate(self.names):
+            rows = lists[name]
+            sources = sorted({x.get("Source", "") for x in rows} - {""})
+            for c, value in enumerate((compendium.LISTS[name][1], str(len(rows)) if rows else "Not read",
+                                       ", ".join(sources))):
+                self.table.setItem(r, c, QTableWidgetItem(value))
+        fit_table(self.table, least=(420, 70, 160))
+        self._buttons()
+
+    def _buttons(self) -> None:
+        self.open_button.setEnabled(bool(self.table.selectedIndexes()))
+
+    def _open(self, path: str) -> None:
+        from tpt_qt.winhost import open_path
+        if not os.path.splitext(path)[1]:
+            os.makedirs(path, exist_ok=True)
+        problem = open_path(path)
+        if problem:
+            self.status.setText(problem)
+
+    def open_list(self) -> None:
+        from rstools.crew import compendium
+        rows = sorted({i.row() for i in self.table.selectedIndexes()})
+        if not rows:
+            return
+        path = os.path.join(compendium.folder(), self.names[rows[0]] + ".csv")
+        if not os.path.exists(path):
+            self.status.setText("That list has not been read yet: read a compendium that gives it first.")
+            return
+        self._open(path)
+
+    def read(self) -> None:
+        files, _f = QFileDialog.getOpenFileNames(self, "Crew diagram compendiums (Word)", "",
+                                                 "Word (*.docx);;All files (*.*)")
+        if files:
+            self.read_files(files)
+
+    def read_files(self, files: Sequence[str]) -> None:
+        from rstools.crew import compendium
+        kept, errors = compendium.add([os.path.normpath(p) for p in files])
+        self.fill()
+        said = [f"{compendium.LISTS[k][1].split(':')[0]} ({n})" for k, n in kept.items() if n]
+        self.status.setText((f"Read {plural(len(said), 'list')}: {', '.join(said)}." if said else
+                             "No lists were read.") + (" " + " ".join(errors) if errors else ""))
+
+
 class SettingsWindow(QDialog):
     def __init__(self, window) -> None:
         super().__init__(window)
@@ -1448,7 +1591,8 @@ class SettingsWindow(QDialog):
                                                     "File limits": lambda: LimitsPage(self.window_),
                                                     "Berthing locations": lambda: BerthingPage(self.window_),
                                                     "Berthing notes": lambda: NotesPage(self.window_),
-                                                    "Rules": lambda: RulesPage(self.window_)}
+                                                    "Rules": lambda: RulesPage(self.window_),
+                                                    "Crew rules": lambda: CrewRulesPage(self.window_)}
         return maker.get(page, lambda: ListPage(self.window_, page))()
 
     def show_page(self, page: str) -> None:

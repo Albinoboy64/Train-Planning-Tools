@@ -367,6 +367,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.27** - Crew diagram compendium rules: berthing chart checks, an attach and change-ends check, and the shared PC lock
+* **Settings > Crew rules** reads your crew diagram compendium (Word: the compendium, its taxi times and the walking times file) into lists kept in the data folder on this PC only, never in the app or its releases: full berth locations, trains prepped by depot staff, sidings signed by association, running lines trains may berth on, platforms where units may be left for up to two hours, restricted waiting, relief on buffer stops, the prep, dispose, change-ends, attach and detach allowances, sign on and off allowances, walking times and taxi times. *Open list in Excel* checks or edits one; read the next issue the same way. Command line: `crew-rules`.
+* **Berthing charts**: with a compendium read, the berthing rules check also marks a unit of a class the compendium does not allow on a running line it berths on (*Class not allowed to berth here*), and notes units at full berth locations, at depots whose staff prep them and in sidings signed by association, each listed in the chart's Notes. Without a compendium the charts are as before.
+* **Stats Pack, unit reports**: a new *Attach, detach and change-ends times* tick (off until chosen) lists each attach, detach and change of ends in the Attune XML's unit diagrams with less time than the compendium allows. Command line: `--unit-reports allowances`.
+* **Work out relief points...** (Settings > Crew rules) reads TRENT's crew diagram prints saved as Word (SNGX drivers and on-board staff, TLGN drivers) and lists every place a crew takes over or hands over a train, linked to the Attune XML's places by headcode and time; rows you add yourself are kept. Command line: `crew-rules --prints PRINT.docx --xml PLAN.xml`. The date split report and the merge check will use them.
+* The test and pre-push scripts now share the PC with other projects' heavy runs: a full test run waits while another project's full suite or build runs, and runs at below-normal priority. When the PC is busy, `packaging/prepush.py` leaves the full suite to GitHub and runs the changed code's tests here (`--wait` waits instead).
+* Checked on the real files: every crew print version matches its schedule card (1,530 SNGX driver, 828 OBS and 1,326 TLGN versions, none missing either way); 92% of the SNGX drivers' train times are found in the May 27 XML; every berthing chart is the same as 4.37.26 cell for cell without a compendium.
+
 **4.37.26** - Berthing chart: cells a unit has left, notes on each cell, and highlights on only what changed
 * **Cells a unit has left** are now filled in the round's colour (or the part's, on a date split's tabs), with a note saying what was there, its units and the train it came in on (*Vacated: was 4 387 02+02 (BI1, in on 5H73BV)*), and listed in the chart's Notes. *Compare two berthing charts* fills them too; its change report lists them as before. A vacated cell never adds a row: where a box has no free row, the note goes on a cell already there.
 * **Notes on each cell** (new options for a new chart and a round, off by default): *Show unit numbers* (*BI8 + BI12*), *Show activities* (*CET 22:40, WASH*; STABLD is left out) and *Show trains in and out* (*1A23 Brighton 22:28 → 2B05 London Victoria 05:42*; a train that divides names where each unit goes). Hover over a unit's cell in Excel to see them. Command line: `--cell-notes units acts trains`.
@@ -421,11 +429,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * A message from a helper thread that arrives after its window or page was closed is now dropped, never handed to the closed window. One from a track map window could corrupt memory and end the app (found by the build's tests once the 15-second wait above was gone).
 * Tests: the network view's tests no longer wait 15 seconds each at the end for that helper, and a window-styling test no longer gives 3 warnings.
 
-**4.37.17** - Date splits: names follow their part, CWN split matched on the CWN's days
-* **Names and colours follow their part**: a name or colour given under *Name the date splits...* stays with its part when the dates move (a new export, or a staggered change or small split taken in): the part that shares most of the old dates takes it. Renaming or clearing it there replaces the old one. This covers the chart, next-day list, CWN split, *Check the date splits* report and the Stats Pack.
-* **Split a CWN by date**: the CWN's days come from its wording, file name or day codes. Where diagrams on different days share a number, each row is matched to the one running on those days, so a weekday diagram can no longer split a Saturday CWN's tab, and the likely causes name the CWN's days (a Saturday CWN was said to be for Wednesday).
-* Checked against 4.37.16 on every real XML and CWN: every output is the same except the Saturday CWN's cause note, which now says Saturday.
-
 ## Command line (optional)
 
 ```
@@ -451,7 +454,7 @@ TrainPlanningTools-cli statspack --xml PLAN.xml --trent VL29.docx --capacity-gro
                (capacity reports; the older --seats-group / --seats-corridor / --seats-from / --seats-to still work)
 TrainPlanningTools-cli statspack --old-pack OLD.xlsx --new-pack NEW.xlsx
                [--no-summary] [--changed-tabs-only] [--changed-rows-only] [--flag-miles 10] [--format xlsx|pdf|docx]
-TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports washes,cets,depots,captive,fuel [--possible every|over|off] [--wash-carry]
+TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports washes,cets,depots,captive,fuel,allowances [--possible every|over|off] [--wash-carry]
 TrainPlanningTools-cli statspack --trent "TLGN_SX.docx;TLGN_SO.docx;TLGN_SU.docx" --unit-reports washes,depots,captive   (no XML needed)
                [--unit-period week|days|timetable] [--format xlsx|pdf|docx]
 TrainPlanningTools-cli statspack --xml PLAN.xml --trent VehicleLayout29.docx --unit-reports ran --consists passenger-consist-20261203.log.gz ...
@@ -503,6 +506,8 @@ TrainPlanningTools-cli day-merge --xml PLAN.xml [--vpt PLAN.vpt] [--out FOLDER] 
 TrainPlanningTools-cli --original OLD_WORKINGS.xlsx --updated NEW_WORKINGS.xlsx    (platform workings are compared like CWNs)
 TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 [--days weekday|saturday|sunday]
                [--operators GX,SN] [--out FOLDER] [--name NAME]   (running against the plan on past days, from HSP; needs the HSP key in Settings > Accounts and keys)
+TrainPlanningTools-cli crew-rules COMPENDIUM.docx [TAXI_TIMES.docx WALKING_TIMES.docx ...]   (read crew diagram compendiums into the crew rules lists on this PC; with no files, list what is kept)
+TrainPlanningTools-cli crew-rules --prints PRINT.docx [PRINT.docx ...] [--xml PLAN.xml]   (work out the relief points list from TRENT crew prints, linked to the XML's places)
 TrainPlanningTools-cli live-learn --hours HOURS [--no-record]     (Live's signalling: listen with the saved account, learning and recording)
 TrainPlanningTools-cli live-learn --work-out [--recordings FOLDER] [--areas TB,XA] [--no-keep] [--out FOLDER] [--name NAME]   (work every bit out from the recordings; a CSV report)
 TrainPlanningTools-cli selftest ATTUNE_PRINT.pdf     (checks a built exe: PDF reader, built-in rules and layout, drag and drop, the window with every tool)

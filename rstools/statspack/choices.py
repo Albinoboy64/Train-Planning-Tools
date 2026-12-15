@@ -77,6 +77,8 @@ UNIT_PERIODS = (("week", "Whole week (follows each unit with the next-day workin
                 ("days", "Each day separately"),
                 ("timetable", "Whole timetable (totals by fleet only)"))
 UNIT_REPORT_CHOICES = tuple((k, UNIT_REPORTS[k]) for k in ("washes", "cets", "fuel", "depots", "captive"))
+ALLOWANCES_TIP = ("Attach, detach and change-ends times in the Attune XML's unit diagrams shorter than the crew "
+                  "diagram compendium's allowances. Read a compendium first (Settings > Crew rules).")
 COMPARE_CHOICES = (("summary", "Summary of key figures"), ("changed_tabs_only", "Changed tabs only"),
                    ("changed_rows_only", "Changed rows only"))
 FORMATS = (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))
@@ -555,7 +557,8 @@ def defaults() -> Dict[str, Any]:
             "output_dir": "", "output_name": "", "last_dir": "", "days": list(range(len(DAYS))),
             "operators": {op: True for op in OPERATORS}, "fleets": {},
             "compare": {k: k == "summary" for k, _t in COMPARE_CHOICES}, "flag_on": True, "flag_miles": 10.0,
-            "unit_reports": {k: k != "ran" for k in UNIT_REPORTS}, "unit_period": "week", "unit_possible": "every",
+            "unit_reports": {k: k not in ("ran", "allowances") for k in UNIT_REPORTS}, "unit_period": "week",
+            "unit_possible": "every",
             "wash_carry": False, "seats": default_seats(),
             "mileage": {"kind": "timetable", "month": "", "rail": "", "from": "", "to": ""}}
 

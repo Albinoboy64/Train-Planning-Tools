@@ -107,3 +107,55 @@ def xml_calls(paths: Sequence[str]) -> Dict[Tuple[str, int], Set[str]]:
                     if tiploc and secs is not None:
                         out[(head, secs % 86400)].add(tiploc)
     return out
+
+
+MADE = "Crew prints"        # the Source of a row worked out from the prints: 'Crew prints (SNGX): file names' (any
+                            # other row is the planner's own)
+
+
+def relief_rows(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: None) -> Tuple[List[dict], str]:
+    """The relief points list's rows worked out from crew prints (Word), each place linked to its TIPLOC through
+    the XMLs given, and a line saying what was read."""
+    import os
+
+    from .prints import read_print
+    versions: List[Version] = []
+    turns = 0
+    kinds = set()
+    for p in prints:
+        log(f"Reading {os.path.basename(p)}")
+        got = read_print(p)
+        versions += got.versions
+        turns += len(got.turns())
+        kinds.add(got.kind)
+    calls = xml_calls(list(xmls)) if xmls else {}
+    linked = link_places(versions, calls) if calls else {}
+    src = f"{MADE} ({' and '.join(sorted(kinds))}): " + ", ".join(os.path.basename(p) for p in prints)
+    rows = [{"Place": r.place, "TIPLOC": linked[r.place].tiploc if r.place in linked else "", "Joins": str(r.joins),
+             "Leaves": str(r.leaves), "Depots": " ".join(sorted(r.depots)), "Source": src}
+            for r in relief_points(versions)]
+    from rstools.naming import plural
+    said = f"{plural(len(rows), 'relief point')} from {plural(turns, 'turn')}"
+    if calls:
+        found, total = found_share(versions, calls)
+        said += (f"; {sum(1 for r in rows if r['TIPLOC'])} linked to the XML's places, which has {found} of the "
+                 f"prints' {plural(total, 'train time')}".replace(f"has {found} ", f"has {found:,} "))
+    return rows, said
+
+
+def _kinds(source: str) -> Set[str]:
+    """The print kinds a row was worked out from ('Crew prints (SNGX and TLGN): ...' -> {'SNGX', 'TLGN'})."""
+    import re
+    m = re.match(re.escape(MADE) + r" \(([^)]*)\)", source)
+    return set(m.group(1).split(" and ")) if m else set()
+
+
+def keep_points(rows: List[dict], where=None) -> List[dict]:
+    """Save the relief points worked out, replacing those worked out before from the same kind of print (SNGX or
+    TLGN) and keeping the rest: the other kind's, and the rows the planner added (the whole list returned)."""
+    from . import compendium
+    now = set().union(*(_kinds(str(r.get("Source", ""))) for r in rows)) if rows else set()
+    own = [r for r in compendium.load(where)["relief_points"] if not _kinds(str(r.get("Source", ""))) & now]
+    out = rows + own                # (a place both kinds use has a row for each)
+    compendium.save({"relief_points": out}, where)
+    return out

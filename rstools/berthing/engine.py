@@ -1227,7 +1227,12 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
         from . import rules as R
         from cwn_compare.options import colour_name
         legend.append("Berthing rules broken (each listed in the Notes): " + ", ".join(
-            f"{R.RULE_NAMES[k]} {colour_name(c).lower()}" for k, c in rule_colours.items() if c) + " fill.")
+            f"{R.RULE_NAMES[k]} {colour_name(c).lower()}" for k, c in rule_colours.items()
+            if c and k not in R.NOTE_KINDS and (checker is None or checker.shown(k))) + " fill.")
+        said = [f"{R.RULE_NAMES[k]} {colour_name(c).lower()}" for k, c in rule_colours.items()
+                if c and k in R.NOTE_KINDS and checker is not None and checker.shown(k)]
+        if said:
+            legend.append("From the crew compendium (each listed in the Notes): " + ", ".join(said) + " fill.")
     if checker is not None:
         warnings += checker.warnings
     if marks:

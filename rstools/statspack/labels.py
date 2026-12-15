@@ -12,4 +12,5 @@ DASH = " \u2013 "      # an en dash between a sheet title's parts, as in 'Train 
 
 UNIT_REPORTS = {"washes": "Washes", "cets": "CETs", "depots": "Depot returns / swaps",      # (the window's ticks
                 "captive": "Captive units", "fuel": "Fuel check (171s)",                    # and the run summary)
-                "ran": "Diagrams run (PTAC archive)"}
+                "ran": "Diagrams run (PTAC archive)",
+                "allowances": "Attach, detach and change-ends times"}

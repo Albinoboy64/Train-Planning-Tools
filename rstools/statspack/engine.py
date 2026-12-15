@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as _dt
+from types import SimpleNamespace
 import os
 import re
 from dataclasses import dataclass, field
@@ -418,6 +419,8 @@ def unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], 
         reports += captive_reports(units, per_day, depots, names, week, days)
     if "fuel" in which:                              # always across days: a 48-hour rule spans days
         reports += fuel_reports(units, diesel, days, possible)
+    if "allowances" in which:
+        reports += _allowances(plan, days, table, wanted, warnings)
     ran_notes: List[str] = []
     if "ran" in which and consists is not None:
         from .units_ran import diagrams_run
@@ -434,6 +437,39 @@ def unit_report_list(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], 
                               "cycle there unless the XML or TRENT print names their next working (never "
                               "inferred), as those depots form whatever is needed the next day."]]))
     return reports, warnings
+
+
+def _allowances(plan: LoadedPlan, days: Sequence[int], table, wanted, warnings: List[str]) -> list:
+    """The Allowances tab: the XML's attach, detach and change-ends times shorter than the compendium's allowances
+    (rstools.statspack.allowances)."""
+    from rstools.crew import compendium
+    from .allowances import check
+    from .units import Report
+    from .units_report import _at
+    lists = compendium.load(warn=warnings.append)
+    xml = getattr(plan.attune, "path", "") or ""
+    if not (lists["attach_detach"] or lists["prep"]):
+        warnings.append("Note: attach, detach and change-ends times were not checked: no crew diagram compendium "
+                        "has been read (Settings > Crew rules).")
+        return []
+    if not xml:
+        warnings.append("Note: attach, detach and change-ends times were not checked: they are checked in the "
+                        "Attune XML's unit diagrams, and none was chosen.")
+        return []
+    short = check(xml, days, lists, lambda f: table.get(f).cars if table.get(f) else None,
+                  lambda key, fleet: wanted(SimpleNamespace(key=key, fleet=fleet)))
+    rows = [[", ".join(DAYS[d] for d in s.days), s.diagram, s.fleet, plan.attune.locations.get(s.place, s.place),
+             s.what + (f" ({s.cars} cars)" if s.cars else ""), s.train_in, _at(s.arrives // 60), s.train_out,
+             _at(s.departs // 60), round(s.secs / 60, 1), s.allowed] for s in short]
+    if short:
+        warnings.append(f"{plural(len(short), 'attach, detach or change of ends', 'attaches, detaches or changes '
+                                              'of ends')} {agree(len(short), 'has', 'have')} less time than the "
+                        "compendium allows: see the Allowances tab.")
+    return [Report("Allowances", "Attach, detach and change-ends times shorter than the compendium allows",
+                   ["Days", "Diagram", "Fleet", "Location", "Activity", "Train in", "Arrives", "Train out", "Departs",
+                    "Minutes", "Allowed"], rows or [["None identified"] + [""] * 10], ["body"] * max(1, len(rows)),
+                   "From the Attune XML's unit diagrams. Change ends: the train out's next stop is the train in's "
+                   "last; its allowance is for the train's cars.")]
 
 
 def _plan_dates(plan: LoadedPlan):
