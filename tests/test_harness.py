@@ -169,3 +169,32 @@ def test_the_stuck_report_names_this_processs_own_windows_that_do_not_answer():
         root.close()
         root.deleteLater()
         app.processEvents()
+
+
+def test_a_repeated_run_says_which_rounds_failed_and_their_seeds():
+    """run_tests.py --repeat N (stage 1 of the plan to 5.0): a new or changed test run N times, each round in its own
+    random order, its failing rounds' seeds given so each can be run again; --busy keeps half the cores spinning."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "run_tests", os.path.join(os.path.dirname(__file__), "..", "packaging", "run_tests.py"))
+    rt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rt)
+    ran, said = [], []
+
+    def run(cmd):
+        ran.append(cmd[-1])
+        return 1 if len(ran) == 2 else 0
+    assert rt.repeated(["pytest", "tests/test_x.py"], 3, run, 500, said.append) == 1
+    assert ran == ["--randomly-seed=501", "--randomly-seed=502", "--randomly-seed=503"]
+    assert said[-1] == "1 of 3 rounds failed: run one again with --randomly-seed=502."
+    assert rt.repeated(["pytest"], 2, lambda _c: 0, 0, said.append) == 0 and said[-1] == "All 2 rounds passed."
+    args = ["--repeat", "20", "tests/test_x.py"]
+    assert rt._take(args, "--repeat") == "20" and args == ["tests/test_x.py"]
+    with pytest.raises(SystemExit, match="not the suite"):
+        rt.main(["--repeat", "2"])
+    load = rt.busy_load(1)
+    try:
+        assert len(load) == 1 and load[0].poll() is None
+    finally:
+        rt.end_load(load)
+    assert load[0].poll() is not None

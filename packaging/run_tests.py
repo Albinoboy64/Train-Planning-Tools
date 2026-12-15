@@ -7,14 +7,19 @@ their own, so the windows the tests open never show on the screen (or take the k
     python packaging/run_tests.py --serial ...          one process, as plain pytest
     python packaging/run_tests.py --shard 1/2 ...       'tests' narrowed to this runner's share of the test files
                                                         (the workflow's test job runs two shards side by side)
+    python packaging/run_tests.py --repeat 20 --busy tests/test_qt_x.py
+                                                        a new or changed test run 20 times, each in a new random
+                                                        order, with the PC kept busy (half its logical cores
+                                                        spinning) as GitHub's slower runner is; it says how many
+                                                        rounds failed and each failing round's seed
 
 A private desktop is a second desktop in the same Windows session (as the sign-in screen is): the test windows are
 made, shown, laid out, focused and closed exactly as on yours (checked: size, position, focus and key presses come
 out the same), but nothing is drawn where you can see it. The desktop is closed when the run ends, and the tests are
 stopped with this script (Ctrl+C included). Plain `python -m pytest` still runs on your own desktop, as before.
 
-A full run (no test files named) takes the PC's heavy run lock first (packaging/heavylock.py), waiting while another
-project's full suite or build runs; every run goes at below-normal priority."""
+A full run (no test files named), --repeat and --busy take the PC's heavy run lock first (packaging/heavylock.py),
+waiting while another project's full suite or build runs; every run goes at below-normal priority."""
 from __future__ import annotations
 
 import os
@@ -182,6 +187,57 @@ def run_hidden(argv: Sequence[str], cwd: Optional[str] = None) -> int:
         u32.CloseDesktop(desk)
 
 
+def _take(args: List[str], flag: str) -> Optional[str]:
+    """The value after `flag`, taken out of args (None when the flag is not there)."""
+    if flag not in args:
+        return None
+    i = args.index(flag)
+    if i + 1 >= len(args):
+        raise SystemExit(f"{flag} needs a number")
+    value = args[i + 1]
+    del args[i:i + 2]
+    return value
+
+
+def busy_load(count: Optional[int] = None) -> List[subprocess.Popen]:
+    """Processes that keep `count` logical cores busy (half of them by default), at the tests' own below-normal
+    priority, so the tests run as on a slower PC rather than not at all. End them with end_load."""
+    count = count or max(1, (os.cpu_count() or 2) // 2)
+    flags = BELOW_NORMAL if sys.platform == "win32" else 0
+    return [subprocess.Popen([sys.executable, "-c", "while True: pass"], creationflags=flags,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(count)]
+
+
+def end_load(load: Sequence[subprocess.Popen]) -> None:
+    for p in load:
+        p.kill()
+    for p in load:
+        p.wait()
+
+
+def seed_of(round_no: int, base: int) -> int:
+    """Each round's test order seed: different every round, and given so a failing round can be run again."""
+    return base + round_no
+
+
+def repeated(command: List[str], rounds: int, run, base: int, said=print) -> int:
+    """The command run `rounds` times (`run` gives each round's exit code), each round in its own random order; 0
+    when every round passed, else 1, saying which rounds failed and their seeds."""
+    failed = []
+    for n in range(1, rounds + 1):
+        seed = seed_of(n, base)
+        code = run(command + [f"--randomly-seed={seed}"])
+        said(f"Round {n} of {rounds}: {'passed' if code == 0 else 'FAILED'} (--randomly-seed={seed})")
+        if code != 0:
+            failed.append(seed)
+    if failed:
+        said(f"{len(failed)} of {rounds} rounds failed: run one again with --randomly-seed="
+             + ", ".join(str(s) for s in failed) + ".")
+        return 1
+    said(f"All {rounds} rounds passed.")
+    return 0
+
+
 def full_run(args: Sequence[str]) -> bool:
     """Whether the arguments run the whole suite: no test file or folder named other than 'tests'."""
     return not any(not a.startswith("-") and a.replace("\\", "/").rstrip("/") != "tests"
@@ -193,18 +249,31 @@ def main(argv: Sequence[str]) -> int:
     args = list(argv)
     visible = "--visible" in args
     serial = "--serial" in args
-    args = [a for a in args if a not in ("--visible", "--serial")]
+    busy = "--busy" in args
+    args = [a for a in args if a not in ("--visible", "--serial", "--busy")]
+    rounds = _take(args, "--repeat")
+    if rounds is not None and (not rounds.isdigit() or int(rounds) < 1):
+        raise SystemExit("--repeat takes a number of rounds, e.g. --repeat 20")
     full = full_run(args)
+    if full and (rounds or busy):
+        raise SystemExit("--repeat and --busy are for the tests named (a new or changed test file), not the suite.")
     args = _with_shard(args)
     command = pytest_command(args, serial)
-    lock = HeavyRun("full test suite", "SUITE")
-    if full:
+    lock = HeavyRun("test repeated under load" if rounds or busy else "full test suite", "SUITE")
+    if full or rounds or busy:
         lock.take()
-    try:
+
+    def run(cmd: Sequence[str]) -> int:
         if sys.platform == "win32" and not visible:
-            return run_hidden(command, ROOT)
-        return subprocess.call(command, cwd=ROOT, creationflags=BELOW_NORMAL if sys.platform == "win32" else 0)
+            return run_hidden(cmd, ROOT)
+        return subprocess.call(cmd, cwd=ROOT, creationflags=BELOW_NORMAL if sys.platform == "win32" else 0)
+    load = busy_load() if busy else []
+    try:
+        if rounds:
+            return repeated(command, int(rounds), run, int(uuid.uuid4().int % 1_000_000) * 100)
+        return run(command)
     finally:
+        end_load(load)
         lock.release()
 
 
