@@ -167,7 +167,7 @@ def test_the_exe_is_built_alongside_the_checks_and_released_only_after_all_of_th
     jobs = _jobs(_read(".github", "workflows", "build-windows.yml"))
     assert ("    needs: reuse\n    if: needs.reuse.outputs.run == '' && needs.reuse.outputs.prose != 'true'\n"
             in jobs["build"])
-    every = {"reuse", "build", "lint", "typecheck", "test", "audit", "lowest"}
+    every = {"reuse", "build", "lint", "typecheck", "test", "coverage", "audit", "lowest"}
     for name, also in (("release", set()), ("promote", {"prose"})):
         got = re.search(r"    needs: \[([^\]]*)\]", jobs[name])
         assert got and {n.strip() for n in got.group(1).split(",")} == every | also, name
@@ -468,7 +468,7 @@ def test_release_and_promote_never_count_a_skipped_check_as_passed():
     for name in ("release", "promote"):
         cond = jobs[name][jobs[name].index("if: >-"):jobs[name].index("runs-on:")]
         assert "!cancelled()" in cond and "always()" not in cond
-        for check in ("lint", "build", "typecheck", "test", "audit"):
+        for check in ("lint", "build", "typecheck", "test", "coverage", "audit"):
             assert f"needs.{check}.result == 'success'" in cond, (name, check)
         assert ("needs.lowest.result == 'success' || (needs.lowest.result == 'skipped' && needs.reuse.outputs.lowest "
                 "== 'false')") in cond

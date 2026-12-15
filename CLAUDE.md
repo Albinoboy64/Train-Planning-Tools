@@ -34,6 +34,11 @@
     berthing, XML, zipfile), no web code (urllib, http, email) and no `traceback`
     (`tests/test_hygiene.py::test_the_qt_window_opens_without_readers_web_code_or_traceback`; use
     `errorlog.format_exc()`).
+- **The workflow's tests run on two runners side by side** (4.37.22): `run_tests.py --shard K/2` gives each half
+  the test files by time (`packaging/test_times.json`, seconds per file); the `coverage` job combines both halves'
+  data and checks the floor. A new test file without a time counts as the median. Refresh the times when the suite
+  changes a lot: run `python packaging/run_tests.py -q tests --durations=0 --durations-min=0` and sum each file's
+  times into the JSON.
 - **Pictures of the window** for checking a change to its look: `python packaging/qt_snapshots.py OUT [--label
   before] [--quick | --theme contrast]` (OUT outside the repo) takes every tool page, Settings page and small window
   in light, dark and high contrast at 100% and 150% (`--quick`: light at 100% only; `--theme`: one theme), each

@@ -5,6 +5,8 @@ their own, so the windows the tests open never show on the screen (or take the k
     python packaging/run_tests.py tests/test_x.py       any pytest arguments; -n 4 sets the number of processes
     python packaging/run_tests.py --visible ...         on your own desktop (to watch a window test)
     python packaging/run_tests.py --serial ...          one process, as plain pytest
+    python packaging/run_tests.py --shard 1/2 ...       'tests' narrowed to this runner's share of the test files
+                                                        (the workflow's test job runs two shards side by side)
 
 A private desktop is a second desktop in the same Windows session (as the sign-in screen is): the test windows are
 made, shown, laid out, focused and closed exactly as on yours (checked: size, position, focus and key presses come
@@ -16,7 +18,7 @@ import os
 import subprocess
 import sys
 import uuid
-from typing import List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
@@ -28,6 +30,57 @@ MOST_WORKERS = 10                           # measured with the window tests (8-
 def workers() -> int:
     """The number of test processes: one per logical core, at most MOST_WORKERS (GitHub's runners have 4)."""
     return max(1, min(os.cpu_count() or 1, MOST_WORKERS))
+
+
+TIMES = os.path.join(ROOT, "packaging", "test_times.json")    # seconds each test file took (summed over its tests)
+
+
+def test_files() -> List[str]:
+    """Every test file, as pytest finds them (tests/test_*.py), in name order."""
+    folder = os.path.join(ROOT, "tests")
+    return sorted(f"tests/{n}" for n in os.listdir(folder) if n.startswith("test_") and n.endswith(".py"))
+
+
+def shard(which: int, of: int, files: Optional[Sequence[str]] = None,
+          times: Optional[Dict[str, float]] = None) -> List[str]:
+    """The test files runner `which` (1 to `of`) runs: every file goes to exactly one runner, the slowest first to
+    whichever has least so far (by test_times.json; a file not in it counts as the median). Times out of date only
+    make the shares less even, never leave a file out."""
+    import json
+    import statistics
+    files = list(files if files is not None else test_files())
+    if times is None:
+        try:
+            with open(TIMES, encoding="utf-8") as fh:
+                times = json.load(fh)
+        except (OSError, ValueError):
+            times = {}
+    known = times or {}
+    usual = statistics.median(known.values()) if known else 1.0
+    loads = [0.0] * of
+    mine: List[str] = []
+    for f in sorted(files, key=lambda f: (-known.get(f, usual), f)):
+        k = min(range(of), key=lambda i: (loads[i], i))
+        loads[k] += known.get(f, usual)
+        if k == which - 1:
+            mine.append(f)
+    return sorted(mine)
+
+
+def _with_shard(args: List[str]) -> List[str]:
+    """--shard K/N taken out of args, and 'tests' (or nothing) replaced by that shard's files."""
+    if "--shard" not in args:
+        return args
+    i = args.index("--shard")
+    k, n = (int(x) for x in args[i + 1].split("/"))
+    if not 1 <= k <= n:
+        raise SystemExit(f"--shard {args[i + 1]}: give K/N with K from 1 to N")
+    rest = args[:i] + args[i + 2:]
+    picked = shard(k, n)
+    if "tests" in rest:
+        at = rest.index("tests")
+        return rest[:at] + picked + rest[at + 1:]
+    return ["-q"] + rest + picked
 
 
 def pytest_command(args: Sequence[str], serial: bool = False) -> List[str]:
@@ -128,7 +181,7 @@ def main(argv: Sequence[str]) -> int:
     args = list(argv)
     visible = "--visible" in args
     serial = "--serial" in args
-    args = [a for a in args if a not in ("--visible", "--serial")]
+    args = _with_shard([a for a in args if a not in ("--visible", "--serial")])
     command = pytest_command(args, serial)
     if sys.platform == "win32" and not visible:
         return run_hidden(command, ROOT)

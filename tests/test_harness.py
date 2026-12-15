@@ -72,6 +72,33 @@ def test_run_tests_runs_the_whole_suite_in_parallel_once():
     assert rt.pytest_command(["tests/test_x.py"], serial=True) == py + ["tests/test_x.py"]
 
 
+def test_the_test_shards_run_every_test_file_once():
+    """The workflow's test job runs two shards side by side (run_tests.py --shard K/2): each test file in exactly one,
+    split by the times in test_times.json; a file missing from it still runs (counted as the median)."""
+    import importlib.util
+    import re
+    spec = importlib.util.spec_from_file_location(
+        "run_tests", os.path.join(os.path.dirname(__file__), "..", "packaging", "run_tests.py"))
+    rt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rt)
+    every = rt.test_files()
+    assert "tests/test_harness.py" in every
+    one, two = rt.shard(1, 2), rt.shard(2, 2)
+    assert sorted(one + two) == every and not set(one) & set(two)
+    files = ["tests/test_a.py", "tests/test_b.py", "tests/test_c.py", "tests/test_new.py"]
+    times = {"tests/test_a.py": 10.0, "tests/test_b.py": 6.0, "tests/test_c.py": 5.0}
+    assert rt.shard(1, 2, files, times) == ["tests/test_a.py", "tests/test_c.py"]      # (10 + 5)
+    assert rt.shard(2, 2, files, times) == ["tests/test_b.py", "tests/test_new.py"]    # (6 + the median, 6)
+    assert rt._with_shard(["--shard", "2/2", "-q", "tests", "--cov"]) == ["-q", *two, "--cov"]
+    with pytest.raises(SystemExit):
+        rt._with_shard(["--shard", "3/2"])
+    with open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows", "build-windows.yml"),
+              encoding="utf-8") as fh:
+        flow = fh.read()
+    assert "shard: [1, 2]" in flow and "--shard ${{ matrix.shard }}/2" in flow
+    assert re.search(r"coverage combine coverage-1\.data coverage-2\.data", flow)
+
+
 def test_a_stuck_test_reports_the_native_stack_and_the_windows_not_responding():
     """A test stuck inside the window's own event handling shows nothing above it in Python's stack, so the stuck-test
     guard also prints the main thread's native stack, the windows Windows marks as not responding and the
