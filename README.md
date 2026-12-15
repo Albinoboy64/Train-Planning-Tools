@@ -368,7 +368,7 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
 **4.37.21** - A smaller download, date splits in Side by side, and a map speed check
-* The release zip is 11 MB smaller (56.6 MB, was 67.8 MB). `TrainPlanningTools-cli.exe` was a second copy of the whole app; it is now a small launcher that runs `TrainPlanningTools.exe` with the same options. It still waits, prints as the app runs, can be piped or sent to a file, keeps the exit code, and Ctrl+C stops it with its helper processes.
+* The release zip is 7.3 MB smaller (60.5 MB, was 67.8 MB). `TrainPlanningTools-cli.exe` was a second copy of the whole app; it is now a small launcher that runs `TrainPlanningTools.exe` with the same options. It still waits, prints as the app runs, can be piped or sent to a file, keeps the exit code, and Ctrl+C stops it with its helper processes.
 * **Side by side** has *Check the date splits* (under Stock Tools): each part of the timetable with what it changes, what needs checking, and every diagram that changes with what it does in each part. It reads the XML the same way as Stock Tools' report of the same name, so the two agree.
 * Switching Live off while its helper process was placing the trains no longer writes an error to the error log.
 * Stock Tools, the Stats Pack and Timing Tools now share one copy of their run, Stop and progress code, so all three now explain why their greyed buttons are greyed, as Stock Tools already did.

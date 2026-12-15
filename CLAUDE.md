@@ -43,7 +43,7 @@
   `dist/TrainPlanningTools/` (`TrainPlanningTools.exe`, the window, `TrainPlanningTools-cli.exe`, the console exe:
   since 4.37.21 a 1.4 MB launcher, `packaging/cli_launcher.py`, built from its own small Analysis, that runs
   `TrainPlanningTools.exe` with the same arguments and `TPT_CLI_PIPE=1`, passes on its output through pipes and its
-  exit code, and holds it in a Windows job so Ctrl+C ends it and its helpers; it saved 11 MB of the zip), and their
+  exit code, and holds it in a Windows job so Ctrl+C ends it and its helpers; it saved 7.3 MB of the zip), and their
   contents folder `TrainPlanningTools-app`; the Python code stays packed inside each
   exe, so nothing in the folder is kept open and it can be renamed while the app runs). Qt's DLLs stay loose in
   `TrainPlanningTools-app/PySide6` (the LGPL lets them be replaced); the spec's `EXCLUDES` and `DROP` leave out what
