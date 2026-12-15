@@ -2,7 +2,7 @@
 
 ## Stack and verification
 
-- **Target runtime:** Python 3.14 on Windows (`pyproject.toml`, `.github/workflows/build-windows.yml`, `build_windows.bat`).
+- **Target runtime:** Python 3.15 on Windows (`pyproject.toml`, `.github/workflows/build-windows.yml`, `build_windows.bat`).
 - **Required checks before finishing any task that changes code:**
   1. `ruff check .`
   2. `mypy` (every function body is checked, window modules included; there is no exception list)
@@ -242,7 +242,7 @@ them in new text; the README's version history has the detail.
   that change. A fix made on one line is offered to the owner for the other, never brought across unasked.
 - PySide6-Essentials, shiboken6 and pytest-qt are approved (pinned in `packaging/build-requirements.txt`); any other
   new dependency needs the owner's approval first.
-- **Working locally:** a worktree's own `.venv` (Python 3.14.10 here; the builds use 3.14.11): `python -m venv .venv`, then
+- **Working locally:** a worktree's own `.venv` (Python 3.15.3 here and in the builds, since 4.37.23): `python -m venv .venv`, then
   `.venv\Scripts\python.exe -m pip install --require-hashes --no-deps -r packaging\build-requirements.txt`. Run
   commands from PowerShell with that venv's Python (`python` in Git Bash is the Microsoft Store stub). Run the window
   with `python -m tpt_qt` (or `python TrainPlanningTools.py`); `--selftest` opens it with every tool, draws a map
@@ -304,6 +304,10 @@ them in new text; the README's version history has the detail.
   those hidden, tracks side by side as one line, and short gaps between facing track ends joined; about 5 seconds)
   after `tracks.json.gz` or `review.json.gz` changes: `python -m rstools.network.overview` (it says how many of the
   review list's tracks are no longer found; those need the review again)
+- Rebuild the network view's list of details off the tracks (writes `rstools/network/detail_off.json.gz`: the
+  shipped details not near a track drawn, with a fingerprint of tracks, review, infra and osm; the first zoom-in uses
+  it in place of checking every detail against every track, 0.4 s, not 1.6 s) after any of those four files changes:
+  `python -m rstools.network.detailoff` (`tests/test_network.py` fails until it is made again)
 - Rebuild the network view's background map (writes `rstools/network/basemap.json.gz`: land, towns, lakes, national
   parks, rivers, motorways, main roads and place names from Ordnance Survey's OS Open Zoomstack, OGL v3, credited in
   the notices): `python -m rstools.network.basemap OS_Open_Zoomstack.gpkg`

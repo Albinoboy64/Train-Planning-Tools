@@ -1,8 +1,8 @@
 # The dependency audit (the 'audit' job in .github/workflows/build-windows.yml): pip-audit checks every package
 # pinned in build-requirements.txt against the Python Packaging Advisory Database. Kept apart so its own
 # dependencies never change the app's pinned build packages. pip-audit and everything it needs on the Linux runner
-# (Python 3.14) are pinned with hashes and installed with --require-hashes. To update: change pip-audit's version,
-# resolve its dependencies again (for example `uv pip compile` for Python 3.14 on Linux), then
+# (Python 3.15) are pinned with hashes and installed with --require-hashes. To update: change pip-audit's version,
+# resolve its dependencies again (for example `uv pip compile` for Python 3.15 on Linux), then
 # `python packaging/pins.py hash packaging/audit-requirements.txt`.
 
 # pip-audit and its dependencies

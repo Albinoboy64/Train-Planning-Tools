@@ -72,7 +72,7 @@ def test_exe_bundles_no_planning_data_or_personal_files():
 
 
 def test_python_version_is_the_same_everywhere():
-    """ruff, mypy, the release workflow and build_windows.bat all target the same Python (3.14)."""
+    """ruff, mypy, the release workflow and build_windows.bat all target the same Python (3.15)."""
     py = _read("pyproject.toml")
     wf = _read(".github", "workflows", "build-windows.yml")
     bat = _read("build_windows.bat")
@@ -83,7 +83,7 @@ def test_python_version_is_the_same_everywhere():
     launcher = set(re.findall(r"py -(\d+\.\d+)", bat))          # IMP-37: the py launcher when python is not on PATH
     assert ruff and mypy and pins and bat_ver and launcher
     target = f"{ruff.group(1)}.{ruff.group(2)}"
-    assert target == "3.14"
+    assert target == "3.15"
     assert mypy.group(1) == target and pins == {target} and f"{bat_ver.group(1)}.{bat_ver.group(2)}" == target
     assert launcher == {target}
 
@@ -108,10 +108,10 @@ def test_promote_checks_the_merge_and_skips_dependabot():
 
 
 def test_readme_python_version():
-    """The README and CONTRIBUTING name the same Python as the build (3.14), and no other."""
+    """The README and CONTRIBUTING name the same Python as the build (3.15), and no other."""
     for name in ("README.md", "CONTRIBUTING.md"):
         said = set(re.findall(r"Python (3\.\d+)", _read(name)))
-        assert said == {"3.14"}, (name, said)
+        assert said == {"3.15"}, (name, said)
 
 
 def test_requirements_ranges_match_build_pins():

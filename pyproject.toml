@@ -2,7 +2,7 @@
 
 [tool.ruff]
 line-length = 120
-target-version = "py314"
+target-version = "py315"
 extend-exclude = ["build", "dist"]
 
 [tool.ruff.lint]
@@ -18,7 +18,7 @@ ignore = [
 "tests/*" = ["E702"]          # compact one-line test set-up
 
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.15"
 platform = "win32"          # the app is built for Windows (ctypes.windll, winreg)
 ignore_missing_imports = true
 warn_unused_configs = true
