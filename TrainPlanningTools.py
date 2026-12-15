@@ -949,6 +949,12 @@ def berthing_cli(argv):
     ap.add_argument("--mark-all-splits", action="store_true",
                     help="with --mark-splits: also split and fill for diagrams that changed though the chart shows "
                          "them the same")
+    ap.add_argument("--cell-notes", nargs="+", default=[], choices=["units", "acts", "trains"], metavar="KIND",
+                    help="with --xml or --chart: a note on each unit's cells showing its units (units), its "
+                         "activities where it stands (acts) and the trains it comes in and leaves on (trains)")
+    ap.add_argument("--only-changed", action="store_true",
+                    help="with --chart, --compare or --mark-splits: mark only the words that changed, in bold in a "
+                         "darker shade of the highlight colour, in place of filling the whole cell")
     ap.add_argument("--original", nargs="+", help="the Attune XMLs the chart was made from")
     ap.add_argument("--updated", nargs="+", help="the changed Attune XMLs")
     ap.add_argument("--issue", default="", help="the issue shown under the cover's title, e.g. 'Proof 2' or 'Final' "
@@ -967,7 +973,8 @@ def berthing_cli(argv):
                                           ("--mark-splits", a.mark_splits), ("--mark-all-splits", a.mark_all_splits),
                                           ("--mark-rules", a.mark_rules), ("--rules", a.rules),
                                           ("--short-weeks", a.short_weeks), ("--each-split", a.each_split),
-                                          ("--next-day", a.next_day != "attune")] if value]
+                                          ("--next-day", a.next_day != "attune"), ("--cell-notes", a.cell_notes),
+                                          ("--only-changed", a.only_changed)] if value]
         if a.xml:
             extra += [flag for flag, value in blank_only if value]
         if extra:
@@ -1007,7 +1014,7 @@ def berthing_cli(argv):
                + chart_only}
     ignored["--compare"] += [("--next-day", a.next_day != "attune"), ("--next-list", a.next_list),
                              ("--split-dates", a.split_dates), ("--short-weeks", a.short_weeks),
-                             ("--each-split", a.each_split)]
+                             ("--each-split", a.each_split), ("--cell-notes", a.cell_notes)]
     used = "--compare" if a.compare else "--xml" if a.xml else "--chart"
     extra = [flag for flag, value in ignored[used] if value]
     if extra:
@@ -1022,12 +1029,16 @@ def berthing_cli(argv):
                                                 ("--mark-activities", a.mark_activities),
                                                 ("--mark-splits", a.mark_splits),
                                                 ("--mark-all-splits", a.mark_all_splits),
-                                                ("--mark-rules", a.mark_rules)]
+                                                ("--mark-rules", a.mark_rules),
+                                                ("--cell-notes", a.cell_notes),
+                                                ("--only-changed", a.only_changed)]
                        if value]
         if chart_flags:
             ap.error(f"{', '.join(chart_flags)} cannot be used with --next-list (it makes a list, not a chart)")
     if a.mark_splits and not a.split_dates:
         ap.error("--mark-splits needs --split-dates")
+    if a.xml and a.only_changed and not a.mark_splits:
+        ap.error("--only-changed with --xml needs --mark-splits (a new chart has no other highlights)")
     if a.mark_all_splits and not a.mark_splits:
         ap.error("--mark-all-splits needs --mark-splits")
     if a.rules and not (a.mark_rules or a.next_list):
@@ -1058,7 +1069,8 @@ def berthing_cli(argv):
                              split_colours=_kept_split_colours() if a.mark_splits else None,
                              split_all=a.mark_all_splits, rule_files=a.rules,
                              rule_colours=_rule_colours() if a.mark_rules else None,
-                             short_weeks=a.short_weeks, part=part)
+                             short_weeks=a.short_weeks, part=part, cell_notes=a.cell_notes,
+                             only_changed=a.only_changed)
     try:
         if a.xml:
             run = listed if a.next_list else chart
@@ -1067,10 +1079,11 @@ def berthing_cli(argv):
         elif a.chart:
             res = engine.add_round(a.chart, a.original, a.updated, colour or "92D050", a.out, a.name, a.issue,
                                    log=print, counts=a.counts, others=a.others, show_notes=not a.no_notes,
-                                   summary=a.summary, next_day=a.next_day)
+                                   summary=a.summary, next_day=a.next_day, cell_notes=a.cell_notes,
+                                   only_changed=a.only_changed)
         else:
             res = engine.compare_charts(a.compare[0], a.compare[1], colour or "FFFF00", a.out, a.name, log=print,
-                                        counts=a.counts, summary=a.summary)
+                                        counts=a.counts, summary=a.summary, only_changed=a.only_changed)
     except BerthingError as exc:
         _fail(exc)
     print(res.summary)

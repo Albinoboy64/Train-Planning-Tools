@@ -8,9 +8,11 @@ import functools
 import re
 from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
-from .chart import fix_text
+from dataclasses import dataclass, field
+
+from .chart import FLAG_FILL, STP_FILL, fix_text
 from .layout import (COUNTS_END, COUNTS_HEAD, COVER_DATES, DAY_COLUMNS, DEPOT_DAYS, SECTION_HEAD, SECTION_LINE, Block,
-                     CoverRow, DepotSheet, GridSheet, Layout)
+                     Cell, CoverRow, DepotSheet, GridSheet, Layout, split_words, text_shade)
 
 FONT = "Arial"
 HEADER_FILL = "FFFF00"
@@ -27,6 +29,86 @@ LONG_NOTE = 40                  # a note longer than this goes on its own full-w
 OTHER_PREFIX = "Other – "          # the label of a berth made for a location that is not on the chart's sheets
 WIDE_LABEL_CAP = 80.0           # column A's widest, for the 'Other - ...' labels and the counts headings
 LONG_DATA_NOTE = 18             # ... and a note in the day columns longer than this (it would spill over the boxes)
+
+# (4.37.26) the hover notes a planner can choose (Excel notes on each train's cell), in the order they are written
+NOTE_KINDS = ("units", "acts", "trains")
+NOT_HIGHLIGHTS = (STP_FILL, FLAG_FILL)  # fills that mark what a cell is, not a change: never turned into marked words
+
+
+@dataclass
+class Marking:
+    """How a chart's cells are marked beyond their fill (the planner's choices, 4.37.26). `notes`: which hover
+    notes each train's cell gets (NOTE_KINDS); `names`: place names by TIPLOC, for the trains in and out; `words`:
+    a highlight marks only the changed words, bold in a darker shade of its colour, with no fill (a vacated cell
+    keeps its fill). The defaults leave the chart as before."""
+    notes: Sequence[str] = ()
+    names: Dict[str, str] = field(default_factory=dict)
+    words: bool = False
+
+
+def _hhmm(secs: Optional[int]) -> str:
+    return "" if secs is None else f"{secs // 3600 % 24:02d}:{secs // 60 % 60:02d}"
+
+
+def note_text(cell: Cell, mark: Marking) -> str:
+    """A cell's hover note: a line for each note ticked that it has something for, the vacated line last. The
+    owner's short form (15 December): 'BI8 + BI12' / 'CET 22:40, WASH' / '1A23 Brighton 22:28 → 2B05 London
+    Victoria 05:42'."""
+    lines = []
+    told = cell.about
+    if told is not None:
+        place = lambda t: mark.names.get(t, t)                                  # noqa: E731
+        if "units" in mark.notes and told.units:
+            lines.append(" + ".join(told.units))
+        if "acts" in mark.notes and told.acts:
+            lines.append(", ".join(f"{a} {_hhmm(t)}" if t is not None else a for a, t in told.acts))
+        if "trains" in mark.notes and (told.came or told.goes):
+            text = ""
+            if told.came:
+                train, origin, secs = told.came
+                text = " ".join(t for t in (train, place(origin), _hhmm(secs)) if t)
+            if told.goes:
+                train, _p, secs, _u = told.goes[0]
+                places = [place(p) for _t, p, _s, _u in told.goes]
+                if len(set(places)) == 1:
+                    out = " ".join(t for t in (train, places[0], _hhmm(secs)) if t)
+                else:                       # a train that divides: where each unit's portion goes
+                    out = f"{train} {_hhmm(secs)} to " + ", ".join(f"{place(p)} ({u})" for _t, p, _s, u in told.goes)
+                text = f"{text} → {out}" if text else f"→ {out}"
+            lines.append(text)
+    if cell.vacated:
+        lines.append(cell.vacated)
+    return "\n".join(lines)
+
+
+def _marked_text(unit: Cell, text: str):
+    """The cell's text with its changed words (all of them when Cell.words is None) bold in the shade of its
+    highlight, as Excel rich text."""
+    from openpyxl.cell.rich_text import CellRichText, TextBlock
+    from openpyxl.cell.text import InlineFont
+    shade = "FF" + text_shade(unit.fill)
+    plain = InlineFont(rFont=FONT, sz=10, b=unit.bold or None, i=unit.italic or None,
+                       color=("FF" + unit.colour) if unit.colour else None)
+    marked = InlineFont(rFont=FONT, sz=10, b=True, i=unit.italic or None, color=shade)
+    words = split_words(text)
+    runs: list = []
+    for n, w in enumerate(words):
+        font = marked if unit.words is None or n in unit.words else plain
+        piece = w + (" " if n < len(words) - 1 else "")
+        if runs and runs[-1].font is font:
+            runs[-1] = TextBlock(font, runs[-1].text + piece)
+        elif piece:
+            runs.append(TextBlock(font, piece))
+    return CellRichText(runs)
+
+
+def _note(text: str):
+    from openpyxl.comments import Comment
+    c = Comment(text, "Train Planning Tools")
+    lines = text.split("\n")
+    c.width = max(150, min(420, 7 * max(len(t) for t in lines) + 20))
+    c.height = 16 * len(lines) + 14
+    return c
 
 
 
@@ -63,8 +145,9 @@ def _border(left: str = "", right: str = "", bottom: str = "", left_colour: str 
 
 def write(layout: Layout, path: str, cover: Callable[[str], str] = lambda t: t,
           legend: Sequence[str] = (), notes: Sequence[str] = (), counts: bool = False,
-          summary: Optional[Tuple[str, Dict[Tuple[int, str], int]]] = None):
-    """Save the chart. `cover` rewrites each cover line (issue, dates); `legend` lines are added to the cover;
+          summary: Optional[Tuple[str, Dict[Tuple[int, str], int]]] = None, mark: Optional[Marking] = None):
+    """Save the chart. `mark`: the hover notes and word marking the planner chose (Marking; None: neither).
+    `cover` rewrites each cover line (issue, dates); `legend` lines are added to the cover;
     `notes` go on a Notes sheet at the end; `counts` adds the unit counts of each siding location. `summary`
     (its title and the most diagrams of each unit type, berthing.summary.diagram_counts) adds the front page
     after the cover, its counts Excel formulas over the location sheets."""
@@ -79,9 +162,9 @@ def write(layout: Layout, path: str, cover: Callable[[str], str] = lambda t: t,
     for sheet in layout.sheets:
         ws = wb.create_sheet(sheet_title(sheet.name, wb.sheetnames))
         if isinstance(sheet, DepotSheet):
-            _depot(ws, sheet)
+            _depot(ws, sheet, mark)
         else:
-            rows = _grid(ws, sheet, widths, counts)
+            rows = _grid(ws, sheet, widths, counts, mark)
             if not sheet.hidden and rows.berths:
                 located.append((ws, rows))
         if sheet.hidden:
@@ -199,7 +282,7 @@ def _notes_start(blk: Block) -> int:
     return max(used) + 1 if used else 0
 
 
-def _rows_needed(blk: Block) -> int:
+def rows_needed(blk: Block) -> int:
     short, _long = _short_notes(blk)
     used = [o for o, row in blk.units.items() if any(row)] + [o for o, _i in blk.data_notes]
     notes = _box_notes(blk)
@@ -213,14 +296,38 @@ def pad_format(tail: str) -> str:
     return "@" + "".join("_" + ch for ch in tail if ch not in '"\\')
 
 
-def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), counts: bool = False):
+def _put(cell, unit: Optional[Cell], mark: Optional[Marking]) -> bool:
+    """A unit's cell written: its text and font (its changed words marked when the planner chose that), its fill,
+    and its hover note. False when there is nothing to write (no unit)."""
+    from rstools.fsutil import clean_cell
+    if unit is None or not (unit.text or unit.vacated):
+        return False
+    if unit.text:
+        text = clean_cell(unit.text)
+        cell.font = _font(10, unit.bold, unit.colour, unit.italic)
+        if mark is not None and mark.words and unit.changed and unit.fill \
+                and unit.fill.upper() not in NOT_HIGHLIGHTS:
+            cell.value = _marked_text(unit, text)
+        else:
+            cell.value = text
+            cell.fill = _fill(unit.fill)
+    else:
+        cell.fill = _fill(unit.fill)                # a vacated cell: filled, with only its note
+    if mark is not None or unit.vacated:
+        note = note_text(unit, mark or Marking())
+        if note:
+            cell.comment = _note(note)
+    return True
+
+
+def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), counts: bool = False,
+          mark: Optional[Marking] = None):
     """A location sheet. Returns where its berths are, for the front page (berthing.summary)."""
     from openpyxl.styles import Alignment
     from .summary import Berth, LocationSheet
     rows = LocationSheet(ws.title, fix_text(sheet.name), 0, 0,
                          sections=[fix_text(n) for n in sheet.sections])
     from openpyxl.utils import get_column_letter
-    from rstools.fsutil import clean_cell
     # a long unit shrinks, never spills; each night reads across its night line: the arrival (a FINISH column)
     # against the right of its cell, the departure (a START column) against the left
     fit = Alignment(horizontal="left", vertical="center", shrink_to_fit=True)
@@ -246,7 +353,7 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
             continue
         _note_row(ws, r, a, b)
         _frame(ws, r)
-    height = max([_rows_needed(b) for b in sheet.blocks] + [MIN_ROWS])      # every box on the sheet the same
+    height = max([rows_needed(b) for b in sheet.blocks] + [MIN_ROWS])      # every box on the sheet the same
     sections = sorted({b.section for b in sheet.blocks})
     for sec in sections:
         blocks = [b for b in sheet.blocks if b.section == sec]
@@ -272,10 +379,8 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
                 for i in range(16):
                     cell = ws.cell(r, 3 + i)
                     unit = cells[i] if i < len(cells) else None
-                    if unit is not None and unit.text:
-                        cell.value = clean_cell(unit.text)
-                        cell.font = _font(10, unit.bold, unit.colour, unit.italic)
-                        cell.fill = _fill(unit.fill)
+                    if _put(cell, unit, mark):
+                        pass
                     elif (off, i) in blk.data_notes and len(blk.data_notes[(off, i)]) <= LONG_DATA_NOTE:
                         cell.value = fix_text(blk.data_notes[(off, i)])
                         cell.font = _font(10, True, NOTE_COLOUR)
@@ -462,10 +567,9 @@ def _frame(ws, r: int, bottom: str = ""):
             cell.font = _font()
 
 
-def _depot(ws, sheet: DepotSheet):
+def _depot(ws, sheet: DepotSheet, mark: Optional[Marking] = None):
     from openpyxl.styles import Alignment
     from openpyxl.utils import get_column_letter
-    from rstools.fsutil import clean_cell
     r = 0
     for blk in sheet.blocks:
         r += 1
@@ -492,11 +596,7 @@ def _depot(ws, sheet: DepotSheet):
             for c in range(16):
                 cell = ws.cell(r, c + 1)
                 v = cells[c] if c < len(cells) else None
-                if v is not None and v.text:
-                    cell.value = clean_cell(v.text)
-                    cell.font = _font(10, v.bold, v.colour)
-                    cell.fill = _fill(v.fill)
-                else:
+                if not _put(cell, v, mark):
                     cell.font = _font()
                 cell.border = _border(left="thin" if c % 2 == 1 else "",
                                       bottom="thin" if row == max(blk.rows, len(blk.cells)) - 1 else "")

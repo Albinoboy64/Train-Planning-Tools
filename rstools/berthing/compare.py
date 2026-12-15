@@ -10,7 +10,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from .layout import DAY_COLUMNS, Cell, DepotSheet, GridSheet, Layout
+from .layout import DAY_COLUMNS, Cell, DepotSheet, GridSheet, Layout, changed_words, vacated_words
 from .mapping import norm
 
 Key = Tuple[str, str, int]              # (sheet, berth, day column)
@@ -95,11 +95,22 @@ def same_cells(old: Layout, new: Layout) -> Dict[Tuple[str, str], List[Tuple[int
     return out
 
 
+Words = Dict[Tuple[Key, int], Tuple[int, ...]]     # (key, row) -> the changed words of a CHANGED cell
+Gone = Dict[Key, List[Tuple[int, Cell]]]            # key -> the older chart's cells REMOVED: (row, cell)
+
+
 def diff(old: Layout, new: Layout) -> Tuple[List[Change], Dict[Key, set]]:
-    """(changes, marked): every Change between the charts, in sheet / berth / column order, and {key: rows of the
-    newer chart that changed} (for highlighting). A cell counts as changed when its unit and time are not in the
-    same berth's same column in the old chart; within a berth and column, added and removed cells are paired up as
-    CHANGED, and any left over are ADDED / REMOVED."""
+    """(changes, marked) of diff_all."""
+    changes, marked, _w, _g = diff_all(old, new)
+    return changes, marked
+
+
+def diff_all(old: Layout, new: Layout) -> Tuple[List[Change], Dict[Key, set], Words, Gone]:
+    """(changes, marked, words, gone): every Change between the charts, in sheet / berth / column order, {key: rows
+    of the newer chart that changed} (for highlighting), and (4.37.26) each CHANGED cell's changed words and the
+    older chart's cells that are REMOVED (for the vacated cells). A cell counts as changed when its unit and time
+    are not in the same berth's same column in the old chart; within a berth and column, added and removed cells
+    are paired up as CHANGED, and any left over are ADDED / REMOVED."""
     a, b = cells(old), cells(new)
     # a sheet renamed slightly between issues ('RDH Up Tonb Goods Loop' / 'RDH Up Tonb Sdg') is the same sheet
     old_sheets = {norm(sh.name) for sh in old.sheets}
@@ -140,6 +151,8 @@ def diff(old: Layout, new: Layout) -> Tuple[List[Change], Dict[Key, set]]:
                     where[(sheet_key, norm(blk.label))] = (name, blk.section)
     changes: List[Change] = []
     marked: Dict[Key, set] = defaultdict(set)
+    words: Words = {}
+    went: Gone = defaultdict(list)
     heads = {sheet.name: (DAY_COLUMNS if isinstance(sheet, GridSheet) else _depot_heads()) for lay in (old, new)
              for sheet in lay.sheets}
     for gone in sorted(old_sheets - new_sheets):
@@ -164,9 +177,11 @@ def diff(old: Layout, new: Layout) -> Tuple[List[Change], Dict[Key, set]]:
             else:
                 added.append((r, c))
         removed = []
-        for t in olds:                          # old cells not found in the new chart
+        was: List[Tuple[int, Cell]] = []
+        for (r0, c0), t in zip(a.get(key, []), olds):   # old cells not found in the new chart
             if left[t] > 0:
                 removed.append(t)
+                was.append((r0, c0))
                 left[t] -= 1
         sheet_name = names.get(sheet_key, sheet_key)
         head = heads.get(sheet_name, DAY_COLUMNS)
@@ -177,11 +192,15 @@ def diff(old: Layout, new: Layout) -> Tuple[List[Change], Dict[Key, set]]:
             marked[key].add(r)
             if i < len(removed):
                 changes.append(Change(sheet_name, berth, column, CHANGED, removed[i], c.text, place, rank, col))
+                got = changed_words(was[i][1].text, c.text)
+                if got:
+                    words[(key, r)] = got
             else:
                 changes.append(Change(sheet_name, berth, column, ADDED, "", c.text, place, rank, col))
         for t in removed[len(added):]:
             changes.append(Change(sheet_name, berth, column, REMOVED, t, "", place, rank, col))
-    return changes, marked
+        went[key] += was[len(added):]
+    return changes, marked, words, dict(went)
 
 
 def _depot_heads() -> List[str]:
@@ -193,21 +212,90 @@ def _depot_heads() -> List[str]:
     return out
 
 
-def highlight(layout: Layout, marked: Dict[Key, set], colour: str):
-    """Fill the changed cells of a chart with this round's colour."""
+def highlight(layout: Layout, marked: Dict[Key, set], colour: str, words: Optional[Words] = None,
+              gone: Optional[Gone] = None) -> List[str]:
+    """Fill the changed cells of a chart with this round's colour, each with the words that changed (Cell.words:
+    for a CHANGED cell those in `words`, else all). Each cell in `gone` (a unit that left, 4.37.26) is put back as
+    a vacated cell: filled, with a note of what was there, on its old row where that is free, else the first free
+    row of its berth. Returns the Notes lines for the vacated cells ('sheet, berth, COLUMN: Vacated: was ...')."""
+    words = words or {}
     for sheet in layout.sheets:
         if isinstance(sheet, DepotSheet):
             for dblk in sheet.blocks:
                 for r, row in enumerate(dblk.cells):
                     for c, cell in enumerate(row):
-                        if cell is not None and r in marked.get((norm(sheet.name), norm(dblk.title), c), ()):
-                            cell.fill = colour
+                        key = (norm(sheet.name), norm(dblk.title), c)
+                        if cell is not None and r in marked.get(key, ()):
+                            cell.fill, cell.changed = colour, True
+                            cell.words = words.get((key, r))
             continue
         for blk in sheet.blocks:
             for off, units in blk.units.items():
                 for c, unit in enumerate(units):
-                    if unit is not None and off in marked.get((norm(sheet.name), norm(blk.label), c), ()):
-                        unit.fill = colour
+                    key = (norm(sheet.name), norm(blk.label), c)
+                    if unit is not None and off in marked.get(key, ()):
+                        unit.fill, unit.changed = colour, True
+                        unit.words = words.get((key, off))
+    return _vacate_all(layout, gone or {}, colour)
+
+
+def sheet_room(sheet) -> Optional[int]:
+    """The rows every berth's box on a location sheet will have as the writer lays it out (None for a depot)."""
+    from .writer import MIN_ROWS, rows_needed
+    if not isinstance(sheet, GridSheet):
+        return None
+    return max([rows_needed(b) for b in sheet.blocks] + [MIN_ROWS])
+
+
+def _vacate_all(layout: Layout, gone: Gone, colour: str) -> List[str]:
+    lines: List[str] = []
+    for sheet in layout.sheets:
+        heads = DAY_COLUMNS if isinstance(sheet, GridSheet) else _depot_heads()
+        room = sheet_room(sheet)
+        for blk in sheet.blocks:
+            label = getattr(blk, "label", "") or getattr(blk, "title", "")
+            for c in range(16):
+                for r, was in gone.get((norm(sheet.name), norm(label), c), []):
+                    note = vacated_words(was)
+                    put_vacated(blk, r, c, note, colour, room)
+                    lines.append(f"{sheet.name}, {label}, {heads[c] if c < len(heads) else c + 1}: {note}")
+    return lines
+
+
+def put_vacated(blk, r: int, c: int, note: str, colour: str, room: Optional[int] = None) -> None:
+    """A vacated cell put in a berth's box (or depot block) without moving anything on the sheet (4.37.26): on row
+    r if that cell is free, else the box's first free row in that column. Where every row is taken, the note joins
+    a vacated cell in that column, else goes on the unit's cell on row r (or the column's last unit): a box never
+    grows, as the boxes of a sheet share one height and one more row would move every row under it. `room`: the
+    rows each box of the sheet will have (sheet_room), else the box's own height."""
+    grid = isinstance(getattr(blk, "units", None), dict)
+    height = (blk.height if room is None else room) if grid else len(blk.cells)
+
+    def at(o: int) -> Optional[Cell]:
+        if grid:
+            row = blk.units.get(o)
+            return row[c] if row is not None else None
+        return blk.cells[o][c] if o < len(blk.cells) else None
+
+    def empty(o: int) -> bool:
+        cell = at(o)
+        return cell is None or not (cell.text or cell.vacated)
+    spot = next((o for o in [r, *range(height)] if o < height and empty(o)), None)
+    if spot is None and height:
+        taken = [at(o) for o in range(height)]
+        held = (next((x for x in taken if x is not None and x.vacated and not x.text), None)
+                or (at(r) if r < height else None) or next(x for x in reversed(taken) if x is not None))
+        held.vacated = f"{held.vacated}\n{note}" if held.vacated else note
+        return
+    spot = r if spot is None else spot
+    cell = Cell("", fill=colour, vacated=note)
+    if grid:
+        blk.units.setdefault(spot, [None] * 16)[c] = cell
+        blk.height = max(blk.height, spot + 1)
+        return
+    while len(blk.cells) <= spot:
+        blk.cells.append([None] * 16)
+    blk.cells[spot][c] = cell
 
 
 def carry_colours(earlier: Layout, layout: Layout, skip: Iterable[str] = (), over: Iterable[str] = ()):
@@ -216,16 +304,17 @@ def carry_colours(earlier: Layout, layout: Layout, skip: Iterable[str] = (), ove
     fill goes over one in `over` (the mark of a next-day working that does not work: it is in the Notes too)."""
     skip = {s.upper() for s in skip}
     under = {s.upper() for s in over}
-    old: Dict[Tuple[str, str, int, str], List[str]] = defaultdict(list)
+    old: Dict[Tuple[str, str, int, str], List[Tuple[str, Optional[Tuple[int, ...]]]]] = defaultdict(list)
     for key, items in cells(earlier).items():
         for _r, c in items:
             if c.fill and c.fill.upper() not in skip:
-                old[key + (canonical(c.text),)].append(c.fill)
+                old[key + (canonical(c.text),)].append((c.fill, c.words))
     for key, items in cells(layout).items():
         for _r, c in items:
             fills = old.get(key + (canonical(c.text),))
             if fills and (not c.fill or c.fill.upper() in under):
-                c.fill = fills.pop(0)
+                c.fill, c.words = fills.pop(0)                  # (with the words it marked, 4.37.26)
+                c.changed = True
 
 
 def write_report(path: str, changes: List[Change], title: str, about: List[Tuple[str, str]]):

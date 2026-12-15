@@ -71,6 +71,8 @@ class Options:
     berth_split_all: bool = False    # ... and its diagrams that changed though the chart shows them the same
     berth_short_weeks: bool = False  # date splits: short weeks (datesplit.short_weeks) shown, not left out
     berth_split_files: bool = False  # date splits: each part saved as its own file (engine.each_part)
+    berth_cell_notes: List[str] = field(default_factory=list)  # berthing chart: hover notes (writer.NOTE_KINDS)
+    berth_only_changed: bool = False  # berthing chart: a highlight marks only the words that changed
     berth_timetable: str = ""        # blank berthing chart with no XML: the timetable on the cover, e.g. 'May 2027'
     use_others: bool = True          # include the other operators' files given (berthing charts, workings)
     berth_operator: str = "SNGX"     # berthing chart: SNGX (built-in layout) or TLGN (laid out from the XML)

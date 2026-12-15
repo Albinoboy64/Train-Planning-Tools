@@ -367,6 +367,13 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.26** - Berthing chart: cells a unit has left, notes on each cell, and highlights on only what changed
+* **Cells a unit has left** are now filled in the round's colour (or the part's, on a date split's tabs), with a note saying what was there, its units and the train it came in on (*Vacated: was 4 387 02+02 (BI1, in on 5H73BV)*), and listed in the chart's Notes. *Compare two berthing charts* fills them too; its change report lists them as before. A vacated cell never adds a row: where a box has no free row, the note goes on a cell already there.
+* **Notes on each cell** (new options for a new chart and a round, off by default): *Show unit numbers* (*BI8 + BI12*), *Show activities* (*CET 22:40, WASH*; STABLD is left out) and *Show trains in and out* (*1A23 Brighton 22:28 → 2B05 London Victoria 05:42*; a train that divides names where each unit goes). Hover over a unit's cell in Excel to see them. Command line: `--cell-notes units acts trains`.
+* **Highlight only what changed** (new option for a round, a comparison and a date split's marks, off by default): only the changed words are marked, in bold in a darker shade of the highlight colour, in place of filling the cell. Broken berthing rules are marked the same way; STP, missing activities and next-day workings that do not work stay fills. The marks are read back from the chart, so a later round keeps them. Command line: `--only-changed`.
+* **Before every push** `packaging/prepush.py` runs what GitHub's build runs (lint, types, the suite with coverage, pip-audit and the oldest versions), and speed tests now report their times instead of failing on a busy PC.
+* Checked against 4.37.25 on every real XML and chart: with the new options off, the only differences are the cells a unit has left and their Notes lines. With every option on, the biggest chart (2,324 notes) opens in LibreOffice as quickly as without them (Excel's open time is not measured: no Excel on this PC).
+
 **4.37.25** - Date splits: base timetable first, matching periods merged; quicker map overlays
 * **Berthing chart, Split tabs by date**: each location that a date split changes now has its base tab first, under the location's own name, listing every period that shows it as the base timetable does, such as a return to the base timetable after the summer. Each other part that shows it differently has a tab after it; parts that show it alike share one tab, which lists all their dates. A part whose diagrams differ only in their dates still makes no tab, and a location no part changes keeps its one tab. The run's note lists the base timetable first.
 * **The same for every date-split output.** *Split CWN by date*: the CWN's own tab is the base tab. It keeps its name (links to it still work) and its title lists every part that runs it as the base timetable does. Parts that change a tab in the same way share one copy, whose title lists all their dates. With *Save each date split as its own file*, there is one copy for the base timetable and one for each other way the parts run it. *Next-day diagram numbers*: the base timetable's sheet comes first, named by its first dates and listing every part whose list is the same. Parts whose lists are alike share a sheet. *Stats Pack, Mileage by Date Split*: the main part's row comes first. A return to the main part's timetable is added to its row, with both ranges named, and parts whose diagrams run alike share a row.
@@ -418,15 +425,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Names and colours follow their part**: a name or colour given under *Name the date splits...* stays with its part when the dates move (a new export, or a staggered change or small split taken in): the part that shares most of the old dates takes it. Renaming or clearing it there replaces the old one. This covers the chart, next-day list, CWN split, *Check the date splits* report and the Stats Pack.
 * **Split a CWN by date**: the CWN's days come from its wording, file name or day codes. Where diagrams on different days share a number, each row is matched to the one running on those days, so a weekday diagram can no longer split a Saturday CWN's tab, and the likely causes name the CWN's days (a Saturday CWN was said to be for Wednesday).
 * Checked against 4.37.16 on every real XML and CWN: every output is the same except the Saturday CWN's cause note, which now says Saturday.
-
-**4.37.16** - Date splits: review, clearer Name the date splits window, one main part everywhere
-* **Name the date splits...** has a column each for the part's kind, how many diagrams differ, its likely cause and its service groups, so nothing is cut off; point at a part for the full detail. With *Show short weeks and small splits* ticked, each part says what a run would do with it (crossover week, short week, staggered change, small split): a stagger was called a short week before.
-* **One main part**: ticking *Show short weeks and small splits*, and the *Check the date splits* report, now keep the main part a normal run uses (on the new May 27 export, ticking it moved the main part to 28/08–19/09).
-* **Notes and warnings**: the berthing chart and next-day list log their date-split notes (the parts found, those left out or taken in) as *Note:* lines, and the result bar lists what needs checking first. The chart's own Notes sheet is unchanged.
-* **Split a CWN by date**: its likely causes cover only the CWN's own weekdays (a Saturday CWN hears only of Saturdays' changes).
-* **Likely cause**: *What changes* names the biggest change first (a summer's trains taken out before its retimings); two causes are shorter: *Notes and coupling only* and *Longer running times (engineering works?)*.
-* A temporary change is now found on the weekdays both parts have, so a Monday to Friday part no longer counts the Saturday diagrams it lacks as changed.
-* Checked against 4.37.11 on every real XML, CWN and TRENT print: every difference is one of the date-split changes made since.
 
 ## Command line (optional)
 
@@ -488,12 +486,14 @@ TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [-
                [--name NAME] [--out FOLDER]                                         (make a berthing chart)
                [--next-day attune|berths] [--split-dates [--mark-splits [--mark-all-splits]]] [--mark-activities]   (next-day workings checked against, or worked out from, the berths; a tab per date split, its changes filled in its colour; units missing STABLD, CET, wash, attach or detach filled)
                [--mark-rules [--rules TPR.pdf RULEBOOK.docx ...]] [--short-weeks] [--each-split]   (units that break a berthing rule filled: the chart's own notes and capacities, and each TPR or rule book given)
+               [--cell-notes units acts trains] [--only-changed]   (a hover note on each unit's cells: its units, activities, trains in and out; with --mark-splits, only the changed words marked)
 TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --next-list [--next-day berths|attune] [--split-dates] [--short-weeks] [--each-split] [--rules FILE ...]   (the next-day diagram numbers list, with the berthing rules broken)
 TrainPlanningTools-cli berthing --blank [--xml LTP.xml] [--chart-operator SNGX|TLGN] [--add LOCATION ...]
                [--timetable "May 2027"] [--from 2027-05-16 --to 2027-12-11]          (a blank chart to fill in)
 TrainPlanningTools-cli berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"|RRGGBB]
                [--issue "Proof 3"] [--counts] [--summary] [--next-day attune|berths]   (add a round of changes)
-TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Yellow|RRGGBB] [--summary]  (compare two charts)
+               [--cell-notes units acts trains] [--only-changed]   (hover notes as above; only the changed words marked, bold in a darker shade, in place of filling the cell)
+TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Yellow|RRGGBB] [--summary] [--only-changed]  (compare two charts)
                (--summary, with any of these or --blank: a front page with each location's counts, as Excel formulas)
 TrainPlanningTools-cli workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...] [--out FOLDER] [--name NAME]   (berthing arrangements for platform workings)
 TrainPlanningTools-cli other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...] [--out FOLDER] [--name NAME]   (add other operators' trains)

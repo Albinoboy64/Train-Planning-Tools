@@ -32,6 +32,7 @@ class End:
     coupled: List[str]          # the units on that train, front first ([] for a unit on its own)
     rp: bool = False            # leaves as the rear portion of a unit that moved in that day
     unit: str = ""              # the diagram (departure: the one the unit works next)
+    place: str = ""             # (4.37.26) arrival: the train's origin; departure: where this unit's portion goes
 
 
 @dataclass
@@ -48,6 +49,10 @@ class Stay:
     by_headcode: bool = False   # no unit type known: the headcodes are shown in its place
     flag: str = ""              # why its next-day working does not work at the berth ('' when it does)
     marks: Tuple[str, str] = ("", "")   # fills for an activity its arrival / departure diagram is missing
+    # (4.37.26) whether each mark is a broken rule or a date split's change (Highlight only what changed turns it
+    # into marked words), not a missing activity (which stays a fill)
+    marks_change: Tuple[bool, bool] = (False, False)
+    acts: Tuple[Tuple[str, Optional[int]], ...] = ()    # (4.37.26) activities where it stands: (id, seconds)
 
 
 @dataclass
@@ -134,7 +139,8 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False,
                                          is_stp(d)))
         loc = last.dest
         arrive = End(day, last.arr, last.train, platform(train_of(d, last), loc, True),
-                     is_empty_headcode(last.train), is_stp(d), (d.source, last.key), list(last.coupled))
+                     is_empty_headcode(last.train), is_stp(d), (d.source, last.key), list(last.coupled),
+                     place=_origin(train_of(d, last), last))
         # follow the next-day working, through any diagrams in which the unit only stands (still berthed)
         nights, at, notes, depart, nxt = 0, day, d.notes, None, None
         stood = 0                               # nights through diagrams in which the unit only stands
@@ -162,6 +168,7 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False,
                     elsewhere += 1
                 depart.rp = _moved_in_front(best, nday, nxt.key, fm)
                 depart.unit = nxt.key
+                depart.place = fm.dest
                 break
             if links is not None:
                 break                           # (worked out from the berths: the departure is always a move)
@@ -173,9 +180,10 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False,
             # LOW-139: a stay that went on through a standing-only diagram keeps those nights: up to the day the
             # missing diagram is named for, or (no note to follow) at least the night after the standing day
             held = 1 if not stood else min(max(nights if nxt is None else stood + 1, 1), 7)
-            stays.append(Stay(key, d.fleet, loc, arrive.plat, day, held, arrive, None))
+            stays.append(Stay(key, d.fleet, loc, arrive.plat, day, held, arrive, None, acts=_acts_at(d, None, loc)))
             continue
-        stay = Stay(key, d.fleet, loc, arrive.plat, day, min(max(nights, 1), 7), arrive, depart)
+        stay = Stay(key, d.fleet, loc, arrive.plat, day, min(max(nights, 1), 7), arrive, depart,
+                    acts=_acts_at(d, nxt, loc))
         target = (depart.day, nxt.key)
         if target in claimed:                   # two units cannot form the same diagram: keep the first
             clashes += 1
@@ -196,6 +204,25 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False,
         warnings.append(f"{plural(elsewhere, 'unit')} {agree(elsewhere, 'starts its', 'start their')} next diagram "
                         f"away from where {agree(elsewhere, 'it', 'they')} berthed (a move the diagrams do not show).")
     return Berthing(stays, dict(finishes), dict(starts), days, warnings, unlinked)
+
+
+def _origin(train: Optional[TrainVersion], move: Move) -> str:
+    """Where the train that brings a unit in starts (its first call), else where the unit joined it."""
+    return train.calls[0].loc if train is not None and train.calls else move.origin
+
+
+def _acts_at(came: UnitDiagram, goes: Optional[UnitDiagram], loc: str) -> Tuple[Tuple[str, Optional[int]], ...]:
+    """The activities a unit has where it stands overnight (4.37.26, a cell's hover note): those of its arrival
+    diagram after its last move and of its next diagram before its first, at `loc`, in that order, each with its
+    time where the XML gives one. STABLD is left out: nearly every overnight stay has it."""
+    out: List[Tuple[str, Optional[int]]] = []
+    for d, after_all in ((came, True), (goes, False)):
+        if d is None:
+            continue
+        for (after, at, ids), secs in zip(d.stops, d.stop_secs or [None] * len(d.stops)):
+            if at == loc and (after == len(d.moves) if after_all else after == 0):
+                out += [(i, secs) for i in ids if i.upper() != "STABLD" and (i, secs) not in out]
+    return tuple(out)
 
 
 def _moved_in_front(best: Dict[Tuple[int, str], UnitDiagram], day: int, key: str, fm: Move) -> bool:

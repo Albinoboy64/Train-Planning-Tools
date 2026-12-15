@@ -33,6 +33,24 @@ def test_the_controls_show_for_the_tasks_that_use_them(tab):  # noqa: F811
         assert tab.mark_acts.isVisibleTo(tab) == tab.mark_splits.isVisibleTo(tab) == (mode == "berth_make"), mode
         assert tab.mark_rules.isVisibleTo(tab) == (mode == "berth_make"), mode
         assert tab.rules_btn.isVisibleTo(tab) == (mode in ("berth_make", "berth_next")), mode
+        notes = mode in ("berth_make", "berth_round")
+        assert all(t.isVisibleTo(tab) == notes for t in tab.cell_notes.values()), mode
+        assert tab.only_changed.isVisibleTo(tab) == (mode in ("berth_make", "berth_round", "berth_compare")), mode
+
+
+def test_the_cell_notes_and_only_changed_go_into_the_settings(tab):  # noqa: F811
+    tab.set_mode("berth_round")
+    assert not any(t.isChecked() for t in tab.cell_notes.values()) and not tab.only_changed.isChecked()
+    tab.cell_notes["trains"].setChecked(True)
+    tab.cell_notes["units"].setChecked(True)
+    tab.only_changed.setChecked(True)
+    o = stock_state.collect(tab._fields(), tab.window_.opts)
+    assert o.berth_cell_notes == ["units", "trains"] and o.berth_only_changed
+    tab.cell_notes["units"].setChecked(False)
+    tab.only_changed.setChecked(False)
+    tab.load(stock_state.collect(stock_state.fields_from(o), o))
+    assert [k for k, t in tab.cell_notes.items() if t.isChecked()] == ["units", "trains"]
+    assert tab.only_changed.isChecked()
 
 
 def test_the_choices_go_into_the_settings(tab):  # noqa: F811

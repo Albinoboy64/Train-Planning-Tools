@@ -42,6 +42,65 @@ class Cell:
     italic: bool = False
     pad: str = ""               # an arrival's later unit of a coupled train: the first unit's text after its unit
     #                             (' 22+30'), as blank room on the right, so the units line up when aligned right
+    # (4.37.26) what the cell's hover note can show, for a cell filled from an XML (None for one read from a chart)
+    about: Optional["CellAbout"] = None
+    vacated: str = ""           # a cell a unit has left: what was there, for its note ('' for any other cell)
+    words: Optional[Tuple[int, ...]] = None     # its highlight covers only these words (by place; None: all of it)
+    changed: bool = False       # its fill is a change highlight (a round's, a comparison's or a date split's), not a
+    #                             mark of what the cell is (activities, rules, next-day checks): only it becomes words
+
+
+def text_shade(fill: str) -> str:
+    """The darker shade of a highlight colour that marks changed words (half way to black; 4.37.26)."""
+    fill = fill[-6:]
+    return "".join(f"{int(fill[i:i + 2], 16) // 2:02X}" for i in (0, 2, 4))
+
+
+def shade_fill(shade: str) -> str:
+    """The highlight colour a shade of changed words came from (text_shade undone): one of the app's colours when
+    it gives that shade, else the nearest colour that does."""
+    from cwn_compare.options import PRESET_COLOURS
+    shade = shade[-6:].upper()
+    for colour in PRESET_COLOURS.values():
+        if text_shade(colour) == shade:
+            return colour[-6:].upper()
+    return "".join(f"{min(255, int(shade[i:i + 2], 16) * 2):02X}" for i in (0, 2, 4))
+
+
+def split_words(text: str) -> List[str]:
+    """A cell's words as a highlight counts them (Cell.words): split at each space."""
+    return (text or "").split(" ")
+
+
+def changed_words(old: str, new: str) -> Tuple[int, ...]:
+    """The places of the words in `new` that are not in `old` where they stand (a time, a unit type, 'Berth'...),
+    for marking only what changed (4.37.26)."""
+    from difflib import SequenceMatcher
+    a, b = split_words(old), split_words(new)
+    out: List[int] = []
+    for op, _i1, _i2, j1, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op in ("replace", "insert"):
+            out += range(j1, j2)
+    return tuple(i for i in out if b[i])
+
+
+def vacated_words(cell: "Cell") -> str:
+    """The note on a cell a unit has left (the owner's choice, 15 December): what the cell showed, and where known
+    the units and the train that brought them in: 'Vacated: was 4 377 22+15 (BI8, in on 1A23)'."""
+    told = cell.about
+    extra = ", ".join(t for t in (" + ".join(told.units) if told else "",
+                                  f"in on {told.came[0]}" if told and told.came and told.came[0] else "") if t)
+    return f"Vacated: was {cell.text}" + (f" ({extra})" if extra else "")
+
+
+@dataclass
+class CellAbout:
+    """What a chart cell's hover note can show (writer.note_text picks by the planner's tick boxes)."""
+    units: Tuple[str, ...] = ()             # the unit diagrams on the train, front first ('BI8', 'BI12')
+    acts: Tuple[Tuple[str, Optional[int]], ...] = ()   # activities where it stands: (id, seconds or None)
+    came: Optional[Tuple[str, str, int]] = None        # the train in: (headcode, origin TIPLOC, arrival seconds)
+    goes: Tuple[Tuple[str, str, int, str], ...] = ()   # the train out: (headcode, destination TIPLOC, departure
+    #                                                    seconds, unit) a unit's portion each, front first
 
 
 @dataclass
@@ -128,8 +187,38 @@ def _rgb(color) -> str:
 def _cell(c) -> Cell:
     fill = _rgb(c.fill.fgColor) if c.fill is not None and c.fill.fill_type == "solid" else ""
     colour = _rgb(c.font.color) if c.font is not None else ""
-    return Cell(_text(c.value), "" if colour == "000000" else colour, bool(c.font.b), "" if fill == "FFFFFF" else fill,
-                bool(c.font.i))
+    value, words, shade = c.value, None, ""
+    if value is not None and not isinstance(value, (str, int, float)):     # rich text: a highlight's marked words
+        value, words, shade = _marked(value)
+    out = Cell(_text(value), "" if colour == "000000" else colour, bool(c.font.b), "" if fill == "FFFFFF" else fill,
+               bool(c.font.i))
+    if shade and not out.fill:
+        out.fill, out.words, out.changed = shade_fill(shade), words, True
+    return out
+
+
+def _marked(value) -> Tuple[str, Optional[Tuple[int, ...]], str]:
+    """A rich text cell's (text, marked words, their shade) as the writer marks a highlight's changed words (bold,
+    in a shade of its colour): every word marked gives None; no bold coloured words gives (text, None, '')."""
+    text, hits, shade = "", [], ""
+    for run in value:
+        piece = run if isinstance(run, str) else run.text
+        font = getattr(run, "font", None)
+        rgb = getattr(getattr(font, "color", None), "rgb", None) if font is not None else None
+        hit = font is not None and bool(font.b) and isinstance(rgb, str)
+        if hit and isinstance(rgb, str) and not shade:
+            shade = rgb[-6:].upper()
+        text += piece
+        hits += [hit] * len(piece)
+    if not shade:
+        return text, None, ""
+    marked, at = [], 0
+    for n, word in enumerate(split_words(text)):
+        if word and any(hits[at:at + len(word)]):
+            marked.append(n)
+        at += len(word) + 1
+    every = [n for n, w in enumerate(split_words(text)) if w]
+    return text, (None if marked == every else tuple(marked)), shade
 
 
 def is_unit(text: str) -> bool:
@@ -143,7 +232,7 @@ def read_chart(path: str, locations: Optional[Locations] = None) -> Layout:
     name = os.path.basename(path)
     try:
         check_office_file(long_path(path))
-        wb = openpyxl.load_workbook(long_path(path))
+        wb = openpyxl.load_workbook(long_path(path), rich_text=True)     # (a highlight's marked words)
     except PermissionError:
         raise BerthingError(f"'{name}' could not be opened – it may be open in Excel. Close it and try again.")
     except Exception as exc:

@@ -464,6 +464,19 @@ class StockTab(RunPage, QWidget):
                                   "them the same, such as a new headcode.")
         self.marks_row = form.add_full(_row(self.mark_splits, self.split_all))
         self.berth_act_colours: Dict[str, str] = {}
+        from cwn_compare.stock_specs import CELL_NOTES
+        self.cell_notes = {key: QCheckBox(words) for key, words in CELL_NOTES}
+        self.cell_notes["units"].setToolTip("A note on each unit's cells naming its units, coupled ones together.")
+        self.cell_notes["acts"].setToolTip("A note on each unit's cells with its activities where it stands, such as "
+                                           "CET or WASH, and their times.")
+        self.cell_notes["trains"].setToolTip("A note on each unit's cells with the train it comes in on and the "
+                                             "train it leaves on, their places and times.")
+        self.cell_notes_lbl = _small("Notes on each cell")
+        self.cell_notes_row = form.add_full(_row(self.cell_notes_lbl, *self.cell_notes.values()))
+        self.only_changed = QCheckBox("Highlight only what changed")
+        self.only_changed.setToolTip("Mark the changed words in bold in a darker shade of the highlight colour, in "
+                                     "place of filling the whole cell.")
+        form.add_full(self.only_changed)
         # the Settings pages these choices come from
         self.edit_sets = settings_link("Berthing locations...", "Berthing locations", self.window_)
         self.edit_notes = settings_link("Berthing notes...", "Berthing notes", self.window_)
@@ -637,6 +650,9 @@ class StockTab(RunPage, QWidget):
         self.split_all.setChecked(f.berth_split_all)
         self.short_weeks.setChecked(f.berth_short_weeks)
         self.split_files.setChecked(f.berth_split_files)
+        for key, tick in self.cell_notes.items():
+            tick.setChecked(key in f.berth_cell_notes)
+        self.only_changed.setChecked(f.berth_only_changed)
         self._marks_changed()
         for key in ("station", "platforms", "timetable", "services", "label"):
             self.book[key].setText(f.book[key])
@@ -688,6 +704,8 @@ class StockTab(RunPage, QWidget):
             berth_mark_rules=self.mark_rules.isChecked(), berth_rule_files=list(self.berth_rule_files),
             berth_mark_splits=self.mark_splits.isChecked(), berth_split_all=self.split_all.isChecked(),
             berth_short_weeks=self.short_weeks.isChecked(), berth_split_files=self.split_files.isChecked(),
+            berth_cell_notes=[k for k, tick in self.cell_notes.items() if tick.isChecked()],
+            berth_only_changed=self.only_changed.isChecked(),
             output_type=next((k for k, b in self.out_types.items() if b.isChecked()), "full"),
             colour=self.colour.value, highlight_tabs=self.tabs.isChecked(), make_report=self.report.isChecked(),
             keep_links=self.links.isChecked(), report_format=self.report_fmt.value() or "xlsx",
@@ -875,6 +893,8 @@ class StockTab(RunPage, QWidget):
         self.links_row.setVisible(mode in BERTH_MODES and bool(card.edit_sets or card.notes))
         self.split_row.setVisible(mode in BERTH_MODES and bool(card.split or card.name_splits))
         self.parts_row.setVisible(mode in BERTH_MODES and card.parts)
+        self.cell_notes_row.setVisible(mode in BERTH_MODES and card.cell_notes)
+        self.only_changed.setVisible(mode in BERTH_MODES and card.only_changed)
         self.acts_row.setVisible(mode in BERTH_MODES and card.marks)
         self.rules_row.setVisible(mode in BERTH_MODES and card.rules)
         self.mark_rules.setVisible(mode in BERTH_MODES and card.marks)

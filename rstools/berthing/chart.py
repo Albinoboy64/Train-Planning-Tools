@@ -10,7 +10,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
-from .layout import NIGHTS, Block, Cell, DepotBlock, DepotSheet, GridSheet, Layout
+from .layout import NIGHTS, Block, Cell, CellAbout, DepotBlock, DepotSheet, GridSheet, Layout
 from .mapping import ANY, Berth, Locations
 from .stays import Berthing, End, Stay, Visit
 from rstools.naming import agree, plural
@@ -145,6 +145,7 @@ def place(layout: Layout, berthing: Berthing, locations: Locations, units: Units
                and (fleets is None or s.fleet in fleets or s.other)]
     for s in charted:
         by_loc[s.loc].append(s)
+    portions = _portions(berthing.stays)
     no_location = []
     placed_locs: Set[str] = set()
     for sheet in out.sheets:
@@ -178,13 +179,13 @@ def place(layout: Layout, berthing: Berthing, locations: Locations, units: Units
                 else:
                     other[(loc, s.plat)].append(s)
         for key, stays in wanted.items():
-            _assign(sheet, pools[key], stays, units)
+            _assign(sheet, pools[key], stays, units, portions)
         for (loc, plat), stays in sorted(other.items()):
             blk = Block(f"Other – {loc} {'platform/road ' + plat if plat else '(no platform)'}",
                         section=max([b.section for b in sheet.blocks] + [-1]) + 1)   # its own place, at the bottom
             sheet.blocks.append(blk)
             sheet.sections = list(sheet.sections) + [blk.label]
-            _assign(sheet, [len(sheet.blocks) - 1], stays, units)
+            _assign(sheet, [len(sheet.blocks) - 1], stays, units, portions)
             warnings.append(f"{sheet.name}: {plural(len(stays), 'unit')} {agree(len(stays), 'berths', 'berth')} at "
                             f"{loc} "
                             f"{'platform/road ' + plat if plat else 'with no platform in the XML'}, which is not a "
@@ -208,7 +209,37 @@ def place(layout: Layout, berthing: Berthing, locations: Locations, units: Units
     return out
 
 
-def _assign(sheet: GridSheet, blocks: List[int], stays: List[Stay], units: Units):
+Portions = Dict[Tuple[Tuple[int, str], int], List[Tuple[str, str]]]
+
+
+def _portions(stays: Sequence[Stay]) -> Portions:
+    """Each departing train's units and where each one's portion goes, front first: (group, day) -> [(unit,
+    TIPLOC)], for the hover notes (a train that divides goes to more than one place)."""
+    out: Portions = defaultdict(list)
+    for s in stays:
+        d = s.depart
+        if d is not None:
+            out[(d.group, d.day)].append((d.unit, d.place))
+    for (group, day), got in out.items():
+        order = next((s.depart.coupled for s in stays if s.depart is not None and s.depart.group == group
+                      and s.depart.day == day and s.depart.coupled), [])
+        got.sort(key=lambda u: order.index(u[0]) if u[0] in order else len(order))
+    return out
+
+
+def about(s: Stay, portions: Optional[Portions] = None) -> CellAbout:
+    """What a stay's cells can show in their hover notes (4.37.26)."""
+    a, d = s.arrive, s.depart
+    goes: Tuple[Tuple[str, str, int, str], ...] = ()
+    if d is not None:
+        ways = (portions or {}).get((d.group, d.day)) or [(d.unit, d.place)]
+        goes = tuple((d.train, place, d.time, unit) for unit, place in ways)
+    return CellAbout(tuple(a.coupled) if len(a.coupled) > 1 else (s.unit,), s.acts, (a.train, a.place, a.time),
+                     goes)
+
+
+def _assign(sheet: GridSheet, blocks: List[int], stays: List[Stay], units: Units,
+            portions: Optional[Portions] = None):
     """Give each unit a row on one of the berths (a pool shares rows when the XML gives no road)."""
     taken: Dict[Tuple[int, int], Set[int]] = defaultdict(set)      # (block, row) -> nights used
     placed: List[Placed] = []
@@ -227,14 +258,15 @@ def _assign(sheet: GridSheet, blocks: List[int], stays: List[Stay], units: Units
             if done:
                 break
     for p in placed:
-        _write_stay(sheet.blocks[p.block], p, units, placed)
+        _write_stay(sheet.blocks[p.block], p, units, placed, portions)
 
 
 FLAG_FILL = "FCE4D6"                    # light orange: a next-day working that does not work at the berth
 
 
-def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed]):
+def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed], portions: Optional[Portions] = None):
     s = p.stay
+    told = about(s, portions)
     row = blk.units.setdefault(p.row, [None] * 16)
     blk.height = max(blk.height, p.row + 1)
     if s.other:
@@ -263,7 +295,8 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed]):
             if n == s.first_night:
                 tail = f" {clock(s.arrive.time, s.arrive.ecs)}{suffix}"
                 row[fin] = Cell(unit(s.arrive, coupled_in) + (tail if first_in else ""), colour, s.arrive.stp,
-                                s.marks[0] or (STP_FILL if s.arrive.stp else ""), pad="" if first_in else tail)
+                                s.marks[0] or (STP_FILL if s.arrive.stp else ""), pad="" if first_in else tail,
+                                changed=bool(s.marks[0]) and s.marks_change[0])
             else:
                 row[fin] = Cell(unit(s.arrive, coupled_in) + (" Berth" if first_in else ""), colour,
                                 pad="" if first_in else " Berth")
@@ -272,14 +305,21 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed]):
                 # Friday night is shown leaving once, in the second Friday pair, not also in the week-opening one
                 if d is not None and not (n == 4 and s.first_night != 4 and pair == 0):
                     text = unit(d, coupled_out) + (f" {_end_text(d)}{suffix}" if first_out else "")
-                    row[sta] = Cell(text, colour, d.stp, s.marks[1] or (STP_FILL if d.stp else ""))
+                    row[sta] = Cell(text, colour, d.stp, s.marks[1] or (STP_FILL if d.stp else ""),
+                                    changed=bool(s.marks[1]) and s.marks_change[1])
             else:
                 row[sta] = Cell(unit(s.arrive, coupled_in) + (" Berth" if first_in else ""), colour)
+    for n in nights:
+        for pair in _pairs(n):
+            for i in (2 * pair, 2 * pair + 1):
+                cell = row[i]
+                if cell is not None:
+                    cell.about = told
     if s.flag:
         for i, cell in enumerate(row):
             if cell is not None and cell.text and not cell.fill and any(2 * q <= i <= 2 * q + 1
                                                                          for n in nights for q in _pairs(n)):
-                row[i] = Cell(cell.text, cell.colour, cell.bold, FLAG_FILL, cell.italic, cell.pad)
+                row[i] = Cell(cell.text, cell.colour, cell.bold, FLAG_FILL, cell.italic, cell.pad, cell.about)
 
 
 def _depot_columns() -> List[Tuple[str, int]]:

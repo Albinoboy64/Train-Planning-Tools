@@ -113,7 +113,8 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                        split_colours=_split_colours(o), split_all=o.berth_split_all,
                                        rule_files=o.berth_rule_files,
                                        rule_colours=_rule_colours(o) if o.berth_mark_rules else None,
-                                       short_weeks=o.berth_short_weeks, part=part)
+                                       short_weeks=o.berth_short_weeks, part=part,
+                                       cell_notes=o.berth_cell_notes, only_changed=o.berth_only_changed)
             res = (engine.each_part(xml, chart, op, log, o.berth_short_weeks) if o.berth_split_files
                    else chart())
         elif mode == "cwn_split":
@@ -146,10 +147,12 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             res = engine.add_round(files[0], _split(files[1]), _split(files[2]), o.colour, o.output_dir,
                                    o.output_name, o.berth_issue, log, counts=o.berth_counts,
                                    progress=prog, others=mine(3), show_notes=o.berth_notes,
-                                   summary=o.berth_summary, next_day=o.berth_next)
+                                   summary=o.berth_summary, next_day=o.berth_next,
+                                   cell_notes=o.berth_cell_notes, only_changed=o.berth_only_changed)
         else:
             res = engine.compare_charts(files[0], files[1], o.colour, o.output_dir, o.output_name, log,
-                                        counts=o.berth_counts, progress=prog, summary=o.berth_summary)
+                                        counts=o.berth_counts, progress=prog, summary=o.berth_summary,
+                                        only_changed=o.berth_only_changed)
         q.put(("berth_done", res))
     except (BerthingError, WorkingsError, OtherTrainsError, SplitError) as exc:
         q.put(("error", str(exc)))

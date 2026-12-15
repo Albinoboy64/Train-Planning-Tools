@@ -8,7 +8,7 @@ STOCK_KEYS = ("mode", "variant_order", "merge_variants", "merge_diagrams", "merg
               "book_services", "book_label", "book_merge", "book_days", "berth_files", "berth_issue", "berth_counts",
               "berth_summary", "berth_notes", "berth_timetable", "berth_next", "berth_split", "berth_mark_acts",
               "berth_act_colours", "berth_mark_splits", "berth_split_all", "berth_short_weeks", "berth_split_files",
-              "berth_mark_rules",
+              "berth_mark_rules", "berth_cell_notes", "berth_only_changed",
               "berth_rule_files",
               "use_others",
               "berth_operator", "berth_leave_out",
@@ -73,6 +73,8 @@ BERTH_MODES = {
 
 NEXT_DAY_FROM = (("attune", "Attune's next-working notes"),
                  ("berths", "The berths (platform or road, unit order, road ends)"))
+# a berthing chart cell's hover notes (4.37.26, the owner's words): (rstools.berthing.writer.NOTE_KINDS key, tick box)
+CELL_NOTES = (("units", "Show unit numbers"), ("acts", "Show activities"), ("trains", "Show trains in and out"))
 LAYOUT_ROW = {"berth_make": 2, "berth_blank": 1}    # the 'Layout from chart' box of the tasks that take one (SNGX)
 
 # every task of the Stock Tools tab, grouped, each group in the order the work goes: (mode, wording)

@@ -8,7 +8,9 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence
 
 from .options import Options
-from .stock_specs import BERTH_MODES, BOOK_GROUPS, DAY_MODES, REPORT_FORMATS, STOCK_KEYS
+from .stock_specs import BERTH_MODES, BOOK_GROUPS, CELL_NOTES as CELL_NOTE_TICKS, DAY_MODES, REPORT_FORMATS, STOCK_KEYS
+
+CELL_NOTES = tuple(k for k, _words in CELL_NOTE_TICKS)
 
 MODES = ("compare", "cumulative", "batch", "reorder", "station", *BERTH_MODES)
 BOOK_KEYS = ("station", "platforms", "list", "timetable", "services", "label", "merge")
@@ -44,6 +46,8 @@ class Fields:
     berth_split_all: bool = False
     berth_short_weeks: bool = False
     berth_split_files: bool = False
+    berth_cell_notes: List[str] = field(default_factory=list)
+    berth_only_changed: bool = False
     berth_mark_rules: bool = False
     berth_rule_files: List[str] = field(default_factory=list)
     output_type: str = "full"
@@ -93,6 +97,8 @@ def collect(f: Fields, current: Options) -> Options:
     o.berth_mark_splits, o.berth_split_all = bool(f.berth_mark_splits), bool(f.berth_split_all)
     o.berth_short_weeks, o.berth_split_files = bool(f.berth_short_weeks), bool(f.berth_split_files)
     o.berth_mark_rules, o.berth_rule_files = bool(f.berth_mark_rules), list(f.berth_rule_files)
+    o.berth_cell_notes = [k for k in CELL_NOTES if k in f.berth_cell_notes]
+    o.berth_only_changed = bool(f.berth_only_changed)
     util = o.mode in ("reorder", "station")
     o.original = _clean(f.util if util else f.original)
     o.updated = "" if util else _clean(f.updated)
@@ -485,6 +491,8 @@ class BerthCard:
     marks: bool = False          # Highlight units missing an activity, Highlight what each date split changes
     rules: bool = False          # Berthing rules... (and, on a chart, Highlight units that break a berthing rule)
     parts: bool = False          # Show short weeks and small splits, Save each date split as its own file
+    cell_notes: bool = False     # Notes on each cell (4.37.26): unit numbers, activities, trains in and out
+    only_changed: bool = False   # Highlight only what changed (4.37.26)
 
 
 def berth_card(mode: str, operator: str) -> BerthCard:
@@ -500,7 +508,8 @@ def berth_card(mode: str, operator: str) -> BerthCard:
                      mode in ("berth_make", "berth_round", "berth_blank", "berth_compare"),
                      mode in ("berth_make", "berth_round", "berth_next"), mode in ("berth_make", "berth_next"),
                      mode in ("berth_make", "berth_next", "cwn_split", "date_check"), mode == "berth_make",
-                     mode in ("berth_make", "berth_next"), mode in ("berth_make", "berth_next", "cwn_split"))
+                     mode in ("berth_make", "berth_next"), mode in ("berth_make", "berth_next", "cwn_split"),
+                     mode in ("berth_make", "berth_round"), mode in ("berth_make", "berth_round", "berth_compare"))
 
 
 def places_text(leave_out: Sequence[str], add: Sequence[str]) -> str:
@@ -616,6 +625,8 @@ def fields_from(o: Options) -> Fields:
                   berth_split_all=bool(o.berth_split_all), berth_mark_rules=bool(o.berth_mark_rules),
                   berth_short_weeks=bool(o.berth_short_weeks), berth_split_files=bool(o.berth_split_files),
                   berth_rule_files=list(o.berth_rule_files),
+                  berth_cell_notes=[k for k in CELL_NOTES if k in (o.berth_cell_notes or [])],
+                  berth_only_changed=bool(o.berth_only_changed),
                   output_type=o.output_type if o.output_type in ("full", "highlight", "acwn") else "full",
                   colour=o.colour, highlight_tabs=o.highlight_tabs, make_report=o.make_report,
                   keep_links=o.keep_links, report_format=o.report_format if o.report_format in REPORT_FORMATS

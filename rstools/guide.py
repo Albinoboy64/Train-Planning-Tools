@@ -534,6 +534,20 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Compare two berthing charts: every unit or time in the newer chart that differs from the older'
              ' one is highlighted, with a change report. Spacing slips ((4 387) 00 45), the old L marker and'
              ' 12700 / 12 700 are not differences.'),
+            ('• Cells a unit has left: when a round or a comparison takes a unit out of a cell, the empty cell is'
+             ' filled in the colour too, with a note saying what was there (Vacated: was 4 387 02+02, its units'
+             ' and the train it came in on), and the chart\'s Notes list each one. With Highlight what each date'
+             ' split changes, a part\'s tabs do the same in its colour.'),
+            ('• Notes on each cell (options, for a new chart or a round): hover over a unit\'s cell in Excel to see'
+             ' its unit numbers (Show unit numbers: BI8 + BI12, coupled units front first), its activities where'
+             ' it stands (Show activities: CET 22:40, WASH; STABLD is left out) and the trains it comes in and'
+             ' leaves on (Show trains in and out: 1A23 Brighton 22:28 → 2B05 London Victoria 05:42; a train that'
+             ' divides names where each unit goes). Command line: --cell-notes units acts trains.'),
+            ('• Highlight only what changed (option, for a round, a comparison or a date split\'s marks): in'
+             ' place of filling the whole cell, only the words that changed are marked, in bold in a darker shade'
+             ' of the highlight colour (02+10 in 4 387 02+10). The marks are read back from the chart, so a later'
+             ' round keeps them. Fills that say what a cell is (STP, a next-day working that does not work,'
+             ' missing activities, rules broken) stay fills. Command line: --only-changed.'),
             ("Each row is one unit's stay: its arrival in the night's FINISH column and its departure in the next"
              ' START column (02+02 an empty move, 0500 a passenger train), Berth on any day it stays put, and RP'
              ' when it leaves as the rear portion of another train, attached to by a unit that moved onto it that'
