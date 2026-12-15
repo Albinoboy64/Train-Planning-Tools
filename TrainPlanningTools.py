@@ -1336,7 +1336,7 @@ def crew_rules_cli(argv):
                                                    "walking times)")
     ap.add_argument("--prints", nargs="+", default=[], help="TRENT crew diagram prints saved as Word: work out the "
                                                             "relief points from them")
-    ap.add_argument("--xml", nargs="+", default=[], help="with --prints: the Attune XML(s) whose places the relief "
+    ap.add_argument("--xml", nargs="+", default=[], help="with --prints: the Attune XMLs whose places the relief "
                                                          "points are linked to")
     a = ap.parse_args(argv)
     if a.xml and not a.prints:

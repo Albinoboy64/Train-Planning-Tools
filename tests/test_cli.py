@@ -144,8 +144,10 @@ def test_a_network_out_folder_is_refused_by_every_command(argv, no_reads):
 
 
 def test_every_command_with_files_takes_out():
-    """The list above covers every command that saves a file (selftest saves none)."""
-    assert set(T.COMMANDS) - {"selftest"} <= {"stationbook", "reorder", "cwn-split", "date-splits", "statspack",
+    """The list above covers every command that saves a file (selftest saves none; crew-rules saves only the data
+    folder's lists)."""
+    saving = set(T.COMMANDS) - {"selftest", "crew-rules"}
+    assert saving <= {"stationbook", "reorder", "cwn-split", "date-splits", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "tovr", "changes-sheet",
                                               "day-merge"}
