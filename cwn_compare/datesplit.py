@@ -13,8 +13,8 @@ from __future__ import annotations
 import os
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from dataclasses import dataclass, field, replace
+from typing import Callable, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 from rstools import datesplit as DS
 from rstools.naming import agree, plural
@@ -52,6 +52,7 @@ class Plan:
     main: Optional[DS.Span]                                          # the part the CWN itself shows
     tabs: Dict[str, Dict[str, TabPlan]]                              # sheet title -> span dates -> its changes
     unmatched: int = 0                                               # unit rows the XML has nothing for
+    days: FrozenSet[int] = frozenset()                               # the weekdays of the diagrams its rows match
     hidden: List[DS.Span] = field(default_factory=list)              # short weeks and small splits left out
 
     def changed(self) -> List[str]:
@@ -73,14 +74,22 @@ def _dated(d) -> DS.Dated:
     return DS.Dated(DS.parse(d.start), DS.parse(d.end), frozenset(d.days), d.key)
 
 
-def split_causes(xmls, spans) -> str:
-    """The run's note on each part's likely cause and area against the main part (rstools.splitcause)."""
+def split_causes(xmls, spans, days: Iterable[int] = range(7)) -> str:
+    """The run's note on each part's likely cause and area against the main part (rstools.splitcause), on the
+    weekdays `days` only (those of the CWN's rows: an SO CWN hears only of Saturdays' changes)."""
     from rstools import splitcause as SC
-    found = SC.details(SC.from_xml(xmls), spans, SC.names_for(xmls))
-    said = [f"{s.label()}: {c.cause}" + (f" ({c.area(2)})" if c.area(2) else "")
-            for s in spans for c in [found.get(s.dates())] if c is not None and c.cause]
+    days = frozenset(days)
+    versions = [replace(v, days=v.days & days) for v in SC.from_xml(xmls) if v.days & days]
+    found = SC.details(versions, spans, SC.names_for(xmls))
     main = DS.main(spans)
-    return (f"The main part is {main.label()}. Likely causes of the other parts (a guess from the diagrams): "
+    said = [f"{s.label()}: " + (f"{c.cause}" + (f" ({c.area(2)})" if c.area(2) else "") if c.cause
+                                else "no change on these days")
+            for s in spans if s != main for c in [found.get(s.dates())] if c is not None]
+    said_days = SC.weekdays_text(days)
+    if said_days[:3] not in SC.WD:                       # ('every day but Sun', 'weekends' in a sentence; 'Sat' stays)
+        said_days = said_days[0].lower() + said_days[1:]
+    on = "" if len(days) == 7 else f" on the CWN's days ({said_days})"
+    return (f"The main part is {main.label()}. Likely causes of the other parts{on} (a guess from the diagrams): "
             + "; ".join(said) + ".") if said else f"The main part is {main.label()}."
 
 
@@ -105,6 +114,7 @@ def plan(model, xmls, short_weeks: bool = False) -> Plan:
                 legs[(m.train.upper(), m.origin, m.dep, m.dest)].append((d, m))
     tabs: Dict[str, Dict[str, TabPlan]] = {}
     unmatched = 0
+    days: Set[int] = set()
     for sm in model.sheets.values():
         col = sm.cols.get("diag")
         if not col or not sm.blocks:
@@ -119,6 +129,7 @@ def plan(model, xmls, short_weeks: bool = False) -> Plan:
             known = [(u, f) for u, f in found if f]
             if not known:
                 continue
+            days.update(day for _u, f in known for d, _m in f for day in d.days)
             for s in spans:
                 plan_s = parts[s.dates()]
                 runs = [any(DS.runs_in(_dated(d), s) for d, _m in f) for _u, f in known]
@@ -146,7 +157,7 @@ def plan(model, xmls, short_weeks: bool = False) -> Plan:
     main = DS.main(spans)               # the same main part as every other date-split output
     for parts in tabs.values():
         parts.pop(main.dates(), None)
-    return Plan(spans, main, tabs, unmatched)
+    return Plan(spans, main, tabs, unmatched, days=frozenset(days))
 
 
 def _diagrams(by, head: str, u: _Unit) -> list:
@@ -365,7 +376,7 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
         warnings.append(f"{plural(p.unmatched, 'unit row')} could not be matched to a diagram in the XML (another "
                         f"day's, or a train it does not have), so {agree(p.unmatched, 'it is', 'they are')} the "
                         "same on every tab. Use an XML covering every day of the CWN.")
-    notes = [split_causes(xmls, spans)]
+    notes = [split_causes(xmls, spans, p.days or range(7))]
     if not changed:
         return {"path": "", "summary": f"The XML has date splits ({', '.join(s.dates() for s in spans)}), but no "
                 "tab of the CWN differs between them, so no copy was saved.", "warnings": warnings, "spans": spans,

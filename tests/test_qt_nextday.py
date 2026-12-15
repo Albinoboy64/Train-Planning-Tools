@@ -97,13 +97,18 @@ def test_the_date_splits_window(qtbot):
     spans = [DS.Span(d(2027, 5, 16), d(2027, 9, 15)), DS.Span(d(2027, 9, 16), d(2027, 12, 11))]
     from rstools.berthing.engine import SplitInfo
     details = {"16/05/27 to 15/09/27": SplitInfo(main=True),
-               "16/09/27 to 11/12/27": SplitInfo(2, 1, ("SNGX",), ("2A",))}
+               "16/09/27 to 11/12/27": SplitInfo(2, 1, ("SNGX",), ("2A",), cause="Trains renumbered",
+                                                 kind="stagger")}
     dlg = DateSplitsDialog(None, spans, {"16/09/27 to 11/12/27": "Autumn"}, details,
                            DS.colours_for(spans, {}))
     qtbot.addWidget(dlg)
     assert dlg.boxes[1].text() == "Autumn" and dlg.boxes[0].placeholderText() == "16/05/27 to 15/09/27"
-    assert [dlg.table.item(r, 3).text() for r in range(2)] == ["Main part", "2 diagrams – SNGX – 2A"]
-    assert "no version in these dates" in dlg.table.item(1, 3).toolTip()
+    row = [dlg.table.item(1, c).text() for c in (0, 3, 4, 5, 6)]
+    assert row == ["16/09/27 to 11/12/27", "Staggered change", "2 diagrams", "Trains renumbered", "SNGX – 2A"]
+    assert dlg.table.item(0, 3).text() == "Main part" and dlg.table.item(0, 4).text() == ""
+    tip = dlg.table.item(1, 5).toolTip()
+    assert "no version in these dates" in tip and tip.startswith("A change that starts or ends on different weekdays")
+    assert dlg.table.columnWidth(1) >= dlg.fontMetrics().horizontalAdvance("16/09/27 to 11/12/27")
     assert list(dlg.pickers) == ["16/09/27 to 11/12/27"] and dlg.pickers["16/09/27 to 11/12/27"].value == "66FFFF"
     dlg.pickers["16/09/27 to 11/12/27"].set("FF7C80")
     dlg.boxes[0].setText("Summer")

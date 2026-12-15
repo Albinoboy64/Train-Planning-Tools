@@ -1062,8 +1062,8 @@ def berthing_cli(argv):
     except BerthingError as exc:
         _fail(exc)
     print(res.summary)
-    for w in res.warnings:
-        print("Warning:", w)
+    for line in engine.log_lines(res):
+        print(line)
     print("Saved:", res.chart)
     if res.report:
         print("Saved:", res.report)

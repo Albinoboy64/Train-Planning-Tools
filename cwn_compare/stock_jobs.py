@@ -121,8 +121,8 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             from .datesplit import split_cwn
             done = split_cwn(files[0], [p for p in files[1:3] if p], o.output_dir, o.output_name, o.colour,
                              load_names(), log, prog, o.berth_short_weeks, o.berth_split_files)
-            res = engine.Result(done["path"], "", "\n\n".join([done["summary"], *done.get("notes", [])]),
-                                done["warnings"])
+            notes = list(done.get("notes", []))
+            res = engine.Result(done["path"], "", done["summary"], done["warnings"] + notes, notes)
         elif mode == "berth_next":
             xml = [p for p in files[:2] if p]
 

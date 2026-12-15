@@ -2,15 +2,17 @@
 until a date and another way after it. Attune gives each unit diagram the dates it runs between (startdate,
 enddate); a split is wherever the diagrams that run change. The berthing chart, the next-day list and the CWN
 split (cwn_compare.datesplit) use these to give each such part of the timetable tabs (or a file) of its own; a tool
-that takes the timetable as one uses the main part (the longest), and leaves out short weeks (a week or less) unless
-the planner shows them, and small splits (a fortnight or less in which few diagrams change) taken into the part
-beside them. Check
-the date splits (rstools.berthing.splitcheck) reports them, and the Stats Pack's
-mileage over a period compares their miles (rstools.statspack.period.by_date_split).
+that takes the timetable as one uses the main part (the timetable that runs on the most days, main). Unless the
+planner shows every part (settle), staggered changes (a change that starts on different weekdays) are taken into
+their period, short weeks (a week or less) left out, and small splits (a fortnight or less in which few diagrams
+change) taken into the part beside them. Check the date splits (rstools.berthing.splitcheck) reports them, with
+each part's likely cause (rstools.splitcause), and the Stats Pack's mileage over a period compares their miles
+(rstools.statspack.period.by_date_split).
 
 A part is a Span: the dates it runs between and, if the planner gave one, its name (e.g. 'Summer' or 'Engineering
 works'). Without a name it is shown by its dates. A part that took in a small split keeps, as its `core`, the
 dates whose diagrams it shows."""
+
 from __future__ import annotations
 
 import datetime as _dt
@@ -270,6 +272,17 @@ def without_small(found: Sequence[Span], items: Iterable[Dated], show: bool = Fa
     return parts, sorted(small, key=lambda s: s.start)
 
 
+def with_main(found: Sequence[Span], items: Iterable[Dated]) -> List[Span]:
+    """Every part as it is, weighted (Span.days) so that main() picks the part a run without Show short weeks
+    and small splits takes as its main part (settle): the same main part whether or not the planner shows them."""
+    found = list(found)
+    if len(found) < 2:
+        return found
+    m = main(settle(found, items)[0]).shown()
+    total = sum((s.end - s.start).days + 1 for s in found)
+    return [replace(s, days=total if s.start <= m.start <= s.end else (s.end - s.start).days + 1) for s in found]
+
+
 def _weighed(parts: List[Span], items: List[Dated]) -> List[Span]:
     """The parts, each with the days its timetable runs (Span.days): its own and those of every other part nearly
     the same as it (nearly_same), so a timetable broken by a summer is still the main one."""
@@ -336,6 +349,8 @@ def settle(found: Sequence[Span], items: Iterable[Dated], show: bool = False
     they are when `show` (Show short weeks and small splits). Staggers first (a short week that only staggers a
     change is part of it, not left out), then short weeks, then small splits."""
     items = list(items)
+    if show:
+        return with_main(found, items), [], []      # (every part, the main one picked as without `show`)
     shown, staggers = without_staggers(found, items, show)
     shown, short = without_short_weeks(shown, show)
     short = [replace(s, kind=short_kind(s, found)) for s in short]

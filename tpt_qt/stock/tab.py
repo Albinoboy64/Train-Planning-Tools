@@ -428,8 +428,9 @@ class StockTab(QWidget):
         self.name_splits.setToolTip("Give each part of the timetable a name for its tabs, in place of its dates.")
         self.name_splits.clicked.connect(self._name_date_splits)
         self.short_weeks = QCheckBox("Show short weeks and small splits")
-        self.short_weeks.setToolTip("A week or less is left out, and two weeks or less changing few diagrams is taken "
-                                    "into the part beside it. Tick to show them as parts of their own.")
+        self.short_weeks.setToolTip("A week or less is left out, a change that starts on different weekdays is taken "
+                                    "into its period, and two weeks or less changing few diagrams is taken into the "
+                                    "part beside it. Tick to show them all as parts of their own.")
         self.split_files = QCheckBox("Save each date split as its own file")
         self.split_files.setToolTip("A file for each part of the date splits shown, in place of one file. Each shows "
                                     "the diagrams that run then.")
@@ -1628,19 +1629,24 @@ class StockTab(QWidget):
     def _berth_done(self, res) -> None:
         from rstools.fsutil import excel_warning
         self._finish()
-        self._warning_lines(res.warnings)
+        from rstools.berthing.engine import log_lines, needs_eye
+        for line in log_lines(res):               # (notes that only inform as Note:, the rest Warning:)
+            self.log_line(line)
         self.log_line(res.summary)
         if not res.chart:                         # (nothing to save: e.g. a CWN with no date splits)
-            self._say(PARAS.join([res.summary, *res.warnings[:3]]), bool(res.warnings))
+            self._say(PARAS.join([res.summary, *res.warnings[:3]]), needs_eye(res))
             return
         self._result({"cwn": res.chart, "report": res.report})
         self._name_used()
         self.window_.notify_done(finish_title(self._run_task), res.summary)
         self.window_.open_outputs([res.chart])
         warn = excel_warning([res.chart, res.report])
-        notes = list(res.warnings) + ([warn] if warn else [])
+        informs = getattr(res, "notes", ())
+        notes = ([w for w in res.warnings if w not in informs] + ([warn] if warn else [])
+                 + [w for w in res.warnings if w in informs])            # (what needs checking first)
         self._say(stock_jobs.chart_message(res.summary, res.chart, res.report, notes,
-                                           self.mode() not in ("work_berth", "add_others")), bool(notes), [res.chart])
+                                           self.mode() not in ("work_berth", "add_others")),
+                  needs_eye(res) or bool(warn), [res.chart])
 
     def _books_done(self, results) -> None:
         from rstools.naming import plural

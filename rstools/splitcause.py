@@ -74,8 +74,9 @@ class Change:
     cause: str = ""
 
     def what(self) -> str:
-        """'312 trains retimed (280 with longer running times, usually +2 min); 4 added; 2 taken out'."""
-        bits = []
+        """'312 trains retimed (280 with longer running times, usually +2 min); 4 added; 2 taken out': the
+        biggest change first."""
+        bits: List[Tuple[int, str]] = []
         if self.retimed:
             s = f"{plural(self.retimed, 'train')} retimed"
             if self.longer or self.shorter:
@@ -86,27 +87,28 @@ class Change:
                     more.append(f"{self.shorter} with shorter")
                 s += " (" + ", ".join(more) + (f", usually {self.minutes:+.0f} min" if round(self.minutes) else "")
                 s += ")"
-            bits.append(s)
+            bits.append((self.retimed, s))
         for n, word in ((self.added, "added"), (self.removed, "taken out"), (self.renumbered, "renumbered"),
                         (self.rerouted, "running from or to somewhere else")):
             if n:
-                bits.append(f"{plural(n, 'train')} {word}")
+                bits.append((n, f"{plural(n, 'train')} {word}"))
         if self.formation:
-            bits.append(f"{plural(self.formation, 'train')} with "
-                        + ("fewer" if self.fewer_units * 2 > self.formation else "more" if not self.fewer_units
-                           else "more or fewer") + " units")
+            bits.append((self.formation, f"{plural(self.formation, 'train')} with "
+                         + ("fewer" if self.fewer_units * 2 > self.formation else "more" if not self.fewer_units
+                            else "more or fewer") + " units"))
         if self.coupling:
-            bits.append(f"{plural(self.coupling, 'train')} coupled with other diagrams")
+            bits.append((self.coupling, f"{plural(self.coupling, 'train')} coupled with other diagrams"))
         if self.units:
-            bits.append(f"{plural(self.units, 'diagram-day')} with another unit type")
+            bits.append((self.units, f"{plural(self.units, 'diagram-day')} with another unit type"))
         if self.notes:
-            bits.append(f"{plural(self.notes, 'diagram-day')} with only other notes (next-day workings or "
-                        "stabling)")
+            bits.append((self.notes, f"{plural(self.notes, 'diagram-day')} with only other notes (next-day "
+                                     "workings or stabling)"))
         if self.started:
-            bits.append(f"{plural(self.started, 'diagram-day')} starting")
+            bits.append((self.started, f"{plural(self.started, 'diagram-day')} starting"))
         if self.stopped:
-            bits.append(f"{plural(self.stopped, 'diagram-day')} stopping")
-        return "; ".join(bits) if bits else "Nothing that runs changes"
+            bits.append((self.stopped, f"{plural(self.stopped, 'diagram-day')} stopping"))
+        bits.sort(key=lambda b: -b[0])                      # (stable: equal counts keep this order)
+        return "; ".join(t for _n, t in bits) if bits else "Nothing that runs changes"
 
     def area(self, most: int = 3) -> str:
         """'Mainly Brighton – Victoria (12), Littlehampton – Bognor Regis (8); around Haywards Heath, Three Bridges'"""
@@ -336,7 +338,7 @@ def cause(c: Change, part: DS.Span) -> str:
     if c.notes == c.slots:
         return _temp(c, "Notes only: next-day workings or stabling")
     if not trains and not c.units and not c.started and not c.stopped:
-        return _temp(c, "Notes and coupling only: next-day workings, stabling or the units run with")
+        return _temp(c, "Notes and coupling only")
     if c.stopped * 3 >= c.slots * 2 and c.started * 4 < c.stopped:
         return _temp(c, "Diagrams end with no later version (missing from the export?)")
     if c.started * 3 >= c.slots * 2 and c.stopped * 4 < c.started:
@@ -346,7 +348,7 @@ def cause(c: Change, part: DS.Span) -> str:
     if c.longer >= 3 and c.longer >= c.shorter * 2 and c.longer * 3 >= c.retimed and _autumn(when):
         return _temp(c, "Autumn (leaf fall): longer running times")
     if c.retimed and c.longer * 2 >= c.retimed and c.longer >= c.shorter * 2 and c.retimed * 3 >= trains:
-        return _temp(c, "Longer running times (engineering works or speed restrictions?)")
+        return _temp(c, "Longer running times (engineering works?)")
     if c.rerouted and c.rerouted * 4 >= trains:
         return _temp(c, "Trains diverted or turned short (engineering works?)")
     if _summer(when) and (c.removed > c.added or c.fewer_units * 2 > c.formation > 0):

@@ -22,8 +22,7 @@ from .xmlread import read_xml
 
 Log = Callable[[str], None]
 FEW = 2                     # a part that changes this many diagrams or fewer is flagged: a one-off, or a mistake?
-KINDS = {"main": "Main part", "crossover": "Crossover week", "short": "Short week", "stagger": "Staggered change",
-         "small": "Small split", "": "Part"}
+KINDS = engine.PART_KINDS
 PART_HEADERS = ["Date split", "From", "To", "Days", "Kind", "Diagrams that differ from the main part",
                 "With no version in it", "Likely cause", "What changes", "Weekdays", "Area", "Operators",
                 "Service groups"]
@@ -98,8 +97,8 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
         xmls.append(read_xml(p, n))
     progress(0.4, "Finding the date splits...")
     from rstools import splitcause as SC
-    spans = DS.name_all(engine.date_spans(xmls), names or {})
-    info = engine.split_details(xmls, spans) if len(spans) > 1 else {}
+    spans = DS.name_all(DS.with_main(engine.date_spans(xmls), engine._items(xmls)), names or {})
+    info = engine.split_details(xmls, spans, engine.part_kinds(xmls)) if len(spans) > 1 else {}
     found = flags(xmls, spans, info) if len(spans) > 1 else []
     main = DS.main(spans) if spans else None
     shown, hidden = engine.shown_parts(xmls)
@@ -118,13 +117,14 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
     about += [["To check", f] for f in found] or ([["To check", "Nothing"]] if len(spans) > 1 else [])
     add_sheet(wb, "Summary", ["Item", "Detail"], about, [34, 110], heading="Date splits",
               note="The parts of the timetable where the diagrams change. A chart, next-day list or CWN split shows "
-                   "the main part, or each part with Split tabs by date; short weeks are left out unless shown.")
+                   "the main part, or each part with Split tabs by date; short weeks are left out, and staggered "
+                   "changes and small splits taken in, unless shown.")
     rows: List[list] = []
     fills: Dict[int, str] = {}
     for s in spans:
         si = info.get(s.dates())
         kind = ("main" if (si is not None and si.main) or len(spans) == 1
-                else kind_of.get(s.dates(), "") or (si.short if si is not None else ""))
+                else kind_of.get(s.dates(), "") or (si.kind if si is not None else ""))
         if kind:
             fills[len(rows)] = FILLS.get(kind, "")
         o = si if si is not None and not si.main else None

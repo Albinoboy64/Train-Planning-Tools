@@ -21,7 +21,8 @@ ROAD_ENDS_INTRO = ("Units leave a road in the order they stand, so working out n
                    "Change any that are wrong: your choice is kept for every run.")
 AS_GUESSED = "As guessed"
 DATE_SPLITS_INTRO = ("The timetable's diagrams change on these dates. Each part's tabs are named with its dates "
-                     "unless you give it a name here (for example Autumn A). Names are kept for next time.")
+                     "unless you give it a name here (for example Autumn A). Names are kept for next time. Point at "
+                     "a part to see what changes in it.")
 
 
 def _bar(dlg: QDialog, ok_text: str = "OK") -> QHBoxLayout:
@@ -112,36 +113,46 @@ class DateSplitsDialog(QDialog):
         lay.addWidget(text)
         self.boxes: List[QLineEdit] = []
         if len(self.spans) > 1:
-            self.table = QTableWidget(len(self.spans), 4)
+            self.table = QTableWidget(len(self.spans), 7)
             self.table.setAccessibleName("Date splits")
-            self.table.setHorizontalHeaderLabels(["Runs", "Name (blank: its dates)", "Colour of its changes",
-                                                  "Diagrams that differ, operator and service groups"])
+            self.table.setHorizontalHeaderLabels(["Runs", "Name", "Colour of its changes", "Kind", "Differ",
+                                                  "Likely cause", "Service groups"])
             self.table.verticalHeader().setVisible(False)
-            self.table.setMinimumSize(520, 40 + 34 * len(self.spans))
+            self.table.setMinimumHeight(40 + 34 * len(self.spans))
             for row, span in enumerate(self.spans):
-                item = QTableWidgetItem(span.dates())
-                item.setFlags(item.flags() & ~item.flags().ItemIsEditable)
-                self.table.setItem(row, 0, item)
+                info = (details or {}).get(span.dates())
+                self._text(row, 0, span.dates(), info)
                 box = QLineEdit(names.get(span.dates(), ""))
                 box.setAccessibleName(f"Name for {span.dates()}")
                 box.setMaxLength(40)
                 box.setPlaceholderText(span.dates())
                 self.table.setCellWidget(row, 1, box)
                 self.boxes.append(box)
-                info = (details or {}).get(span.dates())
-                what = QTableWidgetItem(info.text(most=8) if info is not None else "")
-                what.setFlags(what.flags() & ~what.flags().ItemIsEditable)
                 if info is not None:
-                    what.setToolTip(info.detail())
-                self.table.setItem(row, 3, what)
+                    for col, text in ((3, info.kind_text()), (4, info.count_text()), (5, info.cause),
+                                      (6, info.groups_text(most=4))):
+                        self._text(row, col, text, info)
                 if colours and span.dates() in colours:
                     pick = ColourPicker(colours[span.dates()])
                     pick.combo.setAccessibleName(f"Colour for {span.dates()}")
                     self.table.setCellWidget(row, 2, pick)
                     self.pickers[span.dates()] = pick
             _fit(self.table)
+            name_width = self.fontMetrics().horizontalAdvance("00/00/00 to 00/00/00") + 32
+            if self.table.columnWidth(1) < name_width:        # (the placeholder dates shown whole)
+                self.table.setColumnWidth(1, name_width)
+                wide = sum(self.table.columnWidth(c) for c in range(7)) + 2 * self.table.frameWidth() + 24
+                self.table.setMinimumWidth(min(wide, 1100))
             lay.addWidget(self.table, 1)
         lay.addLayout(_bar(self))
+
+    def _text(self, row: int, col: int, text: str, info) -> None:
+        """A cell that cannot be edited, with the part's full detail as its tooltip."""
+        item = QTableWidgetItem(text)
+        item.setFlags(item.flags() & ~item.flags().ItemIsEditable)
+        if info is not None:
+            item.setToolTip(info.detail())
+        self.table.setItem(row, col, item)
 
     def accept(self) -> None:
         self.result_ = {s.dates(): b.text().strip() for s, b in zip(self.spans, self.boxes)}

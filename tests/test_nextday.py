@@ -195,8 +195,40 @@ def test_a_chart_gets_a_tab_for_each_date_split_that_changes_it(plan):
     split = [n for n in names if n.endswith(("16.05-15.09", "Autumn"))]
     assert len(split) == 2 and names.index(split[1]) == names.index(split[0]) + 1
     assert any(w.startswith("Date splits:") for w in r.warnings)
+    said = next(w for w in r.warnings if w.startswith("Date splits:"))
+    assert said in r.notes and "Note: " + said in engine.log_lines(r)            # (only informs: a note)
     plain = engine.generate([str(plan / "split.xml")], out_dir=str(plan))
     assert any("has date splits" in w for w in plain.warnings)
+    assert next(w for w in plain.warnings if "has date splits" in w) in plain.notes
+
+
+def test_a_cwn_splits_causes_cover_only_its_days(plan):
+    """The CWN split's note on likely causes names only changes on the CWN's own weekdays."""
+    from cwn_compare.datesplit import split_causes
+    x = [read_xml(str((plan / "split.xml").write_text(split_plan()) and plan / "split.xml"), 0)]
+    spans = engine.shown_parts(x)[0]
+    every = split_causes(x, spans)
+    assert every.startswith("The main part is 16/05/27 to 15/09/27. Likely causes of the other parts (a guess")
+    sat = split_causes(x, spans, {5})
+    assert "on the CWN's days (Sat)" in sat
+    for x0 in x:
+        for d in x0.diagrams:
+            d.days = [0, 1, 2, 3, 4]                                            # (a weekday-only change)
+    assert "16/09/27 to 11/12/27: no change on these days" in split_causes(x, spans, {5})
+
+
+def test_a_temporary_change_is_compared_on_the_days_both_parts_have():
+    """A Monday to Friday part lacks the Saturday-only BI1: that is no temporary change."""
+    from rstools.berthing.xmlread import Move, UnitDiagram
+    d = datetime.date
+
+    def one(key, days):
+        return UnitDiagram(key, "377/4", set(days), "L", 0, [Move("1A01", "1A01", "BRGHTN", "HOVEY36", 0, 60, [])], [],
+                           start="2027-05-16", end="2027-12-11")
+    x = SimpleNamespace(start="2027-05-16", end="2027-12-11", diagrams=[one("BI1", {5}), one("BI2", range(5))])
+    spans = [DS.Span(d(2027, 5, 16), d(2027, 10, 3)), DS.Span(d(2027, 10, 4), d(2027, 10, 8)),
+             DS.Span(d(2027, 10, 9), d(2027, 12, 11))]
+    assert engine.temporary_changes([x], spans) == []
 
 
 def later_plan(headcode="5A09", arrive="22:30:00", road="S3"):
@@ -670,7 +702,7 @@ def test_name_the_date_splits_and_each_file_leave_a_short_week_out_unless_shown(
     assert [s.dates() for s in spans] == ["16/05/27 to 04/12/27"] and engine.part_dates(path) == [spans[0].dates()]
     spans, info = engine.describe_date_splits(path, short_weeks=True)
     assert [s.dates() for s in spans] == ["16/05/27 to 04/12/27", "05/12/27 to 11/12/27"]
-    assert info["05/12/27 to 11/12/27"].short == "crossover"
+    assert info["05/12/27 to 11/12/27"].kind == "crossover"
     assert len(engine.part_dates(path, short_weeks=True)) == 2
 
 

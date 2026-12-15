@@ -365,6 +365,15 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.16** - Date splits: review, clearer Name the date splits window, one main part everywhere
+* **Name the date splits...** has a column each for the part's kind, how many diagrams differ, its likely cause and its service groups, so nothing is cut off; point at a part for the full detail. With *Show short weeks and small splits* ticked, each part says what a run would do with it (crossover week, short week, staggered change, small split): a stagger was called a short week before.
+* **One main part**: ticking *Show short weeks and small splits*, and the *Check the date splits* report, now keep the main part a normal run uses (on the new May 27 export, ticking it moved the main part to 28/08–19/09).
+* **Notes and warnings**: the berthing chart and next-day list log their date-split notes (the parts found, those left out or taken in) as *Note:* lines, and the result bar lists what needs checking first. The chart's own Notes sheet is unchanged.
+* **Split a CWN by date**: its likely causes cover only the CWN's own weekdays (a Saturday CWN hears only of Saturdays' changes).
+* **Likely cause**: *What changes* names the biggest change first (a summer's trains taken out before its retimings); two causes are shorter: *Notes and coupling only* and *Longer running times (engineering works?)*.
+* A temporary change is now found on the weekdays both parts have, so a Monday to Friday part no longer counts the Saturday diagrams it lacks as changed.
+* Checked against 4.37.11 on every real XML, CWN and TRENT print: every difference is one of the date-split changes made since.
+
 **4.37.15** - Split a CWN by date: diagram letters matched, the same main part as everywhere else
 * **Diagram letters**: a diagram number the CWN writes with a letter (*102A*) is now matched to the XML's diagram 102 when the XML has no 102A, and the letter stays on the number shown in each part. On a real Monday to Friday CWN, about a quarter of the unit rows were left unmatched (the same on every tab) before this.
 * **One main part**: the CWN's own tab is now the main part as every other date-split output takes it (the timetable that runs on the most days), not the part most of the CWN's rows ran in, which could be a different one.
@@ -426,14 +435,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Side by side**: *Create a changes sheet from an Attune changes report* is now a Side by side task, showing each row with the train call by call in the previous plan and now.
 * **Trains to check**: an optional list of the trains you meant to change (Excel, CSV or a VPT of them). Each is checked for a row on the sheet and, with the XML or VPT, for a place in Attune.
 * **Changes that slipped through**: a bid status change other than reinstated was dropped, so a withdrawn train read *Retimed*; it now reads *Bid / Offer status now CA (was OF)*. An amended train the report gives no detail for reads *Amended – no detail in the report* (it said *Retimed*). The log now warns of pages missing from the PDF, a train listed twice, an entry kind this version doesn't know (it was taken as a line of the train above), and changes listed under an added or cancelled train. A long unknown line straight after a train is no longer joined onto its destination.
-
-**4.37.6** - The network view's details drawn on the tracks, with fresh OpenStreetMap data
-* **Tunnels, bridges, signals and level crossings** are now drawn on the track they belong to. OpenStreetMap maps them along its own copy of the railway, up to 30 m from Network Rail's, so a tunnel or bridge looked like another track (four at Moorgate, where there are two) and some signals floated off the line.
-* **Platforms**: one with no track within 8 m is left out (one sat on its own at Gospel Oak), and so are Underground platforms OpenStreetMap does not mark as such (Moorgate 1 to 4).
-* **Live trains**: a learned signal TPS does not place exactly is now put on the nearest track, not beside the railway.
-* **Show > Signals, points and crossings** now works on the network view too; it worked on track diagram pages only.
-* The Taff Bargoed branch near Nelson (out of use, still in Network Rail's model) is drawn faint rather than hidden, as the line speeds overlay draws it.
-* OpenStreetMap's details rebuilt from Geofabrik's extracts of 13 December 2026.
 
 ## Command line (optional)
 

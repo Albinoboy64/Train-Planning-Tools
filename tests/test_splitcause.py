@@ -102,6 +102,7 @@ def test_a_staggered_change_is_taken_into_its_period():
     assert [s.dates() for s in shown] == ["16/05/27 to 03/10/27", "04/10/27 to 11/12/27"] and short == []
     assert [(s.dates(), s.kind) for s in taken] == [("04/10/27 to 08/10/27", "stagger")]
     assert DS.settle(found, items, show=True)[0] == found
+    assert DS.main(DS.settle(found, items, show=True)[0]).start == DS.main(shown).start     # (the same main part)
 
 
 def test_a_tiny_change_in_a_week_is_no_stagger():
@@ -146,3 +147,9 @@ def test_a_part_without_a_weekday_leaves_its_pattern_cell_blank():
     pats = {p: (n, days) for p, n, _k, days in SC.patterns(vs, spans)}
     assert pats == {"A  A": (1, "Sat"), "A B B": (5, "Mon–Fri")}
     assert "A  A".split(" ") == ["A", "", "A"]                               # (the report's cells)
+
+
+def test_what_changes_says_the_biggest_change_first():
+    c = SC.Change(retimed=14, longer=1, added=94, removed=142)
+    assert c.what().startswith("142 trains taken out; 94 trains added; 14 trains retimed (1 with longer")
+    assert SC.Change().what() == "Nothing that runs changes"

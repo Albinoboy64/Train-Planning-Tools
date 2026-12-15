@@ -61,9 +61,10 @@ BERTH_MODES = {
                   "named with its dates or the name you give it, with the changed diagrams highlighted."),
     "date_check": ("Check the date splits",
                    [("Attune XML (LTP):", "xml"), ("STP XML (optional):", "xml")],
-                   "Check date splits", "Lists the parts of the timetable where the diagrams change, the main part, "
-                   "crossover and short weeks, and what each part changes, and flags what needs checking: periods "
-                   "that overlap, temporary changes and parts that change very few diagrams."),
+                   "Check date splits", "Lists the parts of the timetable where the diagrams change: the main part, "
+                   "crossover and short weeks, staggered changes and small splits, what each part changes and its "
+                   "likely cause. Flags what needs checking: periods that overlap, temporary changes and parts that "
+                   "change very few diagrams."),
     "berth_compare": ("Compare two berthing charts",
                       [("Original berthing chart:", "xlsx"), ("Updated berthing chart:", "xlsx")],
                       "Compare charts", "Compares two berthing charts and highlights the differences in the updated "
