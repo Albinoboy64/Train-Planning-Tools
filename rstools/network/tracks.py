@@ -3,7 +3,7 @@ Britain, as a graph of the points where tracks meet joined by the tracks between
 National Grid metres. Contains information from Network Rail's Infrastructure Network Model, released under the
 Open Government Licence v3.0.
 
-The app ships the graph it needs (tracks.json.gz beside this file), made from Network Rail's GIS release
+The app ships the graph it needs (tracks.json.zst beside this file), made from Network Rail's GIS release
 (github.com/openraildata/network-rail-gis, network-model.gpkg) with:
 
     python -m rstools.network.tracks network-model.gpkg
@@ -12,7 +12,6 @@ Every track link is kept (the release's link status does not match its rows, so 
 they meet (within LINK_JOIN metres) and each simplified to within SIMPLIFY metres of Network Rail's line."""
 from __future__ import annotations
 
-import gzip
 import json
 import math
 import os
@@ -20,11 +19,11 @@ import sys
 from collections import defaultdict
 from typing import Dict, List, Sequence, Tuple
 
-from rstools import limits
+from rstools import limits, zfile
 from rstools.network.packing import PACKED, packed, steps, unsteps, whole
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TRACKS_FILE = os.path.join(HERE, "tracks.json.gz")
+TRACKS_FILE = os.path.join(HERE, "tracks.json.zst")
 ATTRIBUTION = ("Railway lines: Network Rail Infrastructure Network Model. Contains information released under the "
                "Open Government Licence v3.0.")
 BOX = (0, 0, 700000, 1250000)              # British National Grid (E0, N0, E1, N1): the whole of Great Britain
@@ -249,7 +248,7 @@ def write(graph: Graph, path: str = TRACKS_FILE) -> None:
             "nodes": steps([c for p in nodes for c in p], 2),
             "ends": steps([n for a, b, _mid in edges for n in (a, b)]),
             "mids": [steps([*nodes[a], *mid], 2)[2:] for a, _b, mid in edges]}
-    with gzip.GzipFile(path, "wb", mtime=0) as fh:                 # (the same bytes from the same release)
+    with zfile.open_write(path) as fh:                 # (the same bytes from the same release)
         fh.write(json.dumps(data, separators=(",", ":")).encode("utf-8"))
 
 
@@ -262,7 +261,7 @@ def load(path: str = TRACKS_FILE) -> Graph:
     try:
         most = limits.get("NETWORK_DATA_MAX_BYTES")
         from rstools.fsutil import read_most
-        with gzip.open(path, "rb") as fh:
+        with zfile.open_read(path) as fh:
             unpacked = read_most(fh, most)              # never more than the limit, however far it unpacks
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))

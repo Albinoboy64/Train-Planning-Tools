@@ -6,24 +6,23 @@ mileposts along it (Waymarks: miles.yards, or kilometres on a route measured so)
 distance between them, which is good to a few chains. Contains information from Network Rail's Infrastructure
 Network Model, released under the Open Government Licence v3.0.
 
-The app ships the lines it needs (mileage.json.gz beside this file), made from Network Rail's GIS release with:
+The app ships the lines it needs (mileage.json.zst beside this file), made from Network Rail's GIS release with:
 
     python -m rstools.network.mileage network-model.gpkg"""
 from __future__ import annotations
 
 import bisect
-import gzip
 import json
 import math
 import os
 import sys
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from rstools import limits
+from rstools import limits, zfile
 from rstools.network.packing import PACKED, numbers, packed, steps, unsteps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MILEAGE_FILE = os.path.join(HERE, "mileage.json.gz")
+MILEAGE_FILE = os.path.join(HERE, "mileage.json.zst")
 MILE_STEP = 10000                           # stored mileages: ten-thousandths of a mile, whole numbers
 YARDS = 1760                                # yards in a mile
 CHAIN = 22                                  # yards in a chain
@@ -183,7 +182,7 @@ def write(lines: Sequence[Line], path: str = MILEAGE_FILE) -> None:
             "packed": PACKED,               # (each line's places as steps, east and north, then its mileages)
             "lines": [[elr, steps([c for e, n, _m in pts for c in (e, n)], 2),
                        steps([m * MILE_STEP for _e, _n, m in pts])] for elr, pts in lines]}
-    with gzip.GzipFile(path, "wb", mtime=0) as fh:
+    with zfile.open_write(path) as fh:
         fh.write(json.dumps(data, separators=(",", ":")).encode("utf-8"))
 
 
@@ -195,7 +194,7 @@ def load(path: str = MILEAGE_FILE) -> List[Line]:
     try:
         most = limits.get("NETWORK_DATA_MAX_BYTES")
         from rstools.fsutil import read_most
-        with gzip.open(path, "rb") as fh:
+        with zfile.open_read(path) as fh:
             unpacked = read_most(fh, most)
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))

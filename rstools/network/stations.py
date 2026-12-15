@@ -2,7 +2,7 @@
 the Department for Transport's NaPTAN rail stops (atcoAreaCode 910: 'ATCOCode' is 9100 + TIPLOC). Contains public
 sector information licensed under the Open Government Licence v3.0.
 
-The app ships the list it needs (stations.json.gz beside this file), made from a NaPTAN download with:
+The app ships the list it needs (stations.json.zst beside this file), made from a NaPTAN download with:
 
     python -m rstools.network.stations NAPTAN-910.csv
 
@@ -10,7 +10,6 @@ The app ships the list it needs (stations.json.gz beside this file), made from a
 from __future__ import annotations
 
 import csv
-import gzip
 import json
 import math
 import os
@@ -18,10 +17,10 @@ import re
 import sys
 from typing import Dict, Tuple
 
-from rstools import limits
+from rstools import limits, zfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STATIONS_FILE = os.path.join(HERE, "stations.json.gz")
+STATIONS_FILE = os.path.join(HERE, "stations.json.zst")
 ATTRIBUTION = ("Station locations: NaPTAN, Department for Transport. Contains public sector information licensed "
                "under the Open Government Licence v3.0.")
 _CODE = re.compile(r"^9100([A-Z0-9]{3,7})$")
@@ -62,7 +61,7 @@ def write(stations: Dict[str, Station], path: str = STATIONS_FILE) -> None:
     data = {"source": ATTRIBUTION, "stations": {k: [n, int(e), int(nn)] for k, (n, e, nn) in sorted(stations.items())}}
     from rstools.fsutil import atomic_path
     with (atomic_path(path) as tmp, open(tmp, "xb") as raw,                # (written safely, with no file name or
-          gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as fh):         # time in the gzip header)
+          zfile.open_write(raw) as fh):         # time in the file)
         fh.write(json.dumps(data, separators=(",", ":")).encode("utf-8"))
 
 
@@ -74,7 +73,7 @@ def load(path: str = STATIONS_FILE) -> Dict[str, Station]:
     try:
         most = limits.get("STATIONS_MAX_BYTES")
         from rstools.fsutil import read_most
-        with gzip.open(path, "rb") as fh:
+        with zfile.open_read(path) as fh:
             unpacked = read_most(fh, most)              # never more than the limit, however far it unpacks
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))

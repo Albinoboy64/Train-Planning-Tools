@@ -37,14 +37,14 @@ def test_the_built_in_section4_rules_are_credited_in_the_notices():
 def test_every_shipped_data_file_is_credited_in_the_notices():
     """Each data file the app ships that was made from someone else's data is credited by name or source."""
     notices = _read("rstools", "assets", "THIRD_PARTY_NOTICES.txt")
-    source = {"section4_builtin.json.gz": "Engineering Access Statement", "stations.json.gz": "NaPTAN",
-              "tracks.json.gz": "Infrastructure Network", "mileage.json.gz": "route mileages",
-              "infra.json.gz": "mileposts", "osm.json.gz": "osm.json.gz", "basemap.json.gz": "OS Open Zoomstack",
-              "bplan.json.gz": "BPLAN", "places.json.gz": "timing points", "tps.json.gz": "TPS",
+    source = {"section4_builtin.json.gz": "Engineering Access Statement", "stations.json.zst": "NaPTAN",
+              "tracks.json.zst": "Infrastructure Network", "mileage.json.zst": "route mileages",
+              "infra.json.zst": "mileposts", "osm.json.zst": "osm.json.zst", "basemap.json.zst": "OS Open Zoomstack",
+              "bplan.json.zst": "BPLAN", "places.json.zst": "timing points", "tps.json.zst": "TPS",
               "crs.json.gz": "crs.json.gz", "service_codes.json.gz": "service_codes.json.gz",
               "delay_reasons.json.gz": "delay_reasons.json.gz",
-              "signalling_shared.json.gz": "signalling_shared.json.gz", "review.json.gz": "review.json.gz",
-              "overview.json.gz": "overview.json.gz", "detail_off.json.gz": "detail_off.json.gz"}
+              "signalling_shared.json.gz": "signalling_shared.json.gz", "review.json.zst": "review.json.zst",
+              "overview.json.zst": "overview.json.zst", "detail_off.json.zst": "detail_off.json.zst"}
     shipped = {name for folder in ("network", "livefeed", "statspack", "timetable")
                for name in os.listdir(os.path.join(ROOT, "rstools", folder)) if name.endswith(".json.gz")}
     assert shipped <= set(source), shipped - set(source)

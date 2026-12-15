@@ -5,7 +5,7 @@ follow; OpenStreetMap's own tracks, drawn where Network Rail's model has none un
 beside Network Rail's and stubs to nowhere (the owner's choice, 13 Dec 2026). Data (c) OpenStreetMap contributors,
 available under the Open Database Licence (ODbL); the layer made from it is too.
 
-The app ships what it needs (osm.json.gz beside this file), made from OpenStreetMap extracts in the PBF format
+The app ships what it needs (osm.json.zst beside this file), made from OpenStreetMap extracts in the PBF format
 (Geofabrik's county files) with:
 
     python -m rstools.network.osm FILE.osm.pbf [FILE.osm.pbf ...]
@@ -19,7 +19,6 @@ The PBF files are read here with a small reader of their own (protocol buffer fi
 only blocks holding railway features are looked at closely. Only features inside tracks.BOX are kept."""
 from __future__ import annotations
 
-import gzip
 import json
 import math
 import os
@@ -28,12 +27,12 @@ import sys
 import zlib
 from typing import Any, Callable, Dict, Iterator, List, Sequence, Set, Tuple
 
-from rstools import jsonparts, limits, quietgc
+from rstools import jsonparts, limits, quietgc, zfile
 from rstools.network import onrails, platfit
 from rstools.network.packing import PACKED, numbers, packed, steps, unsteps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OSM_FILE = os.path.join(HERE, "osm.json.gz")
+OSM_FILE = os.path.join(HERE, "osm.json.zst")
 ATTRIBUTION = ("Signals, level crossings, platforms, tunnels, bridges and electrification: (c) OpenStreetMap "
                "contributors, under the Open Database Licence (openstreetmap.org/copyright).")
 KINDS = ("signals", "crossings", "platforms", "tunnels", "bridges", "electric")
@@ -422,7 +421,7 @@ def write(data: dict, path: str = OSM_FILE) -> None:
             return [steps(line, 2)] + list(r[1:])
         return r                                                        # (a damaged row is kept for load to refuse)
     stored = {k: [pack(r) for r in v] if k in LINES else v for k, v in data.items()}
-    with gzip.GzipFile(path, "wb", mtime=0) as fh:
+    with zfile.open_write(path) as fh:
         fh.write(json.dumps({"source": ATTRIBUTION, "packed": PACKED, **stored}, separators=(",", ":"),
                             sort_keys=True).encode("utf-8"))
 
@@ -446,7 +445,7 @@ def load(path: str = OSM_FILE) -> dict:
         try:
             most = limits.get("NETWORK_DATA_MAX_BYTES")
             from rstools.fsutil import read_most
-            with gzip.open(path, "rb") as fh:
+            with zfile.open_read(path) as fh:
                 unpacked = read_most(fh, most)
             if len(unpacked) <= most:
                 data = jsonparts.loads(unpacked.decode("utf-8"))   # (in parts: rstools.jsonparts)
@@ -560,7 +559,7 @@ def _drawn() -> dict:
 def _has_rails(path: str) -> bool:
     """Whether the layer still holds OpenStreetMap's own tracks (rails, a key load() leaves out)."""
     try:
-        with gzip.open(path, "rb") as fh:
+        with zfile.open_read(path) as fh:
             return b'"rails"' in fh.read(limits.get("NETWORK_DATA_MAX_BYTES"))
     except (OSError, EOFError):
         return False

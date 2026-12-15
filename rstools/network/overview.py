@@ -1,25 +1,24 @@
 """The railway as the network view draws it zoomed out, made from the same tracks the trains follow
-(tracks.json.gz, less those rstools.network.review hides): tracks side by side are drawn as one line, and short gaps
-in Network Rail's tracks (two ends facing each other) are joined. Shipped as overview.json.gz beside this file:
+(tracks.json.zst, less those rstools.network.review hides): tracks side by side are drawn as one line, and short gaps
+in Network Rail's tracks (two ends facing each other) are joined. Shipped as overview.json.zst beside this file:
 
     "lines": [[flat e, n, ...], faint], in whole metres, simplified (SIMPLE); faint: out of use or heritage (review);
     "joins": [[e1, n1, e2, n2], ...]: the gaps joined (drawn zoomed in as well).
 
-Rebuild after tracks.json.gz or review.json.gz changes (about a minute): `python -m rstools.network.overview`."""
+Rebuild after tracks.json.zst or review.json.zst changes (about a minute): `python -m rstools.network.overview`."""
 from __future__ import annotations
 
-import gzip
 import json
 import math
 import os
 import sys
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
-from rstools import limits
+from rstools import limits, zfile
 from rstools.network.paths import length, seg_dist
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OVERVIEW_FILE = os.path.join(HERE, "overview.json.gz")
+OVERVIEW_FILE = os.path.join(HERE, "overview.json.zst")
 STEP = 20.0             # metres: each track is looked at every this far
 SAME_LINE = 40.0        # metres: a track this close to one already drawn is drawn by it (zoomed out, under 1.2 px)
 SIMPLE = 20.0           # metres: the lines kept are this close to the tracks
@@ -39,7 +38,7 @@ def load(path: str = OVERVIEW_FILE) -> dict:
     try:
         from rstools.fsutil import read_most
         most = limits.get("NETWORK_DATA_MAX_BYTES")
-        with gzip.open(path, "rb") as fh:
+        with zfile.open_read(path) as fh:
             raw = read_most(fh, most)
         data = json.loads(raw.decode("utf-8")) if len(raw) <= most else {}
         for row in data.get("lines", []):
@@ -47,7 +46,7 @@ def load(path: str = OVERVIEW_FILE) -> dict:
             if isinstance(flat, list) and len(flat) >= 4 and len(flat) % 2 == 0:
                 out["lines"].append(([float(v) for v in flat], bool(faint)))
         out["joins"] = [[float(v) for v in r] for r in data.get("joins", []) if isinstance(r, list) and len(r) == 4]
-    except (OSError, ValueError, TypeError, EOFError, gzip.BadGzipFile):
+    except (OSError, ValueError, TypeError, EOFError):
         pass
     _CACHE[path] = out
     return out
@@ -56,7 +55,7 @@ def load(path: str = OVERVIEW_FILE) -> dict:
 def write(data: dict, path: str = OVERVIEW_FILE) -> None:
     rows = [[[int(round(v)) for v in flat], bool(faint)] for flat, faint in data["lines"]]
     joins = [[int(round(v)) for v in r] for r in data["joins"]]
-    with gzip.GzipFile(path, "wb", mtime=0) as fh:
+    with zfile.open_write(path) as fh:
         fh.write(json.dumps({"lines": rows, "joins": joins}, separators=(",", ":")).encode("utf-8"))
     _CACHE.pop(path, None)
 
@@ -184,7 +183,7 @@ def build(graph: dict, faint: Set[int], gaps: Sequence[Sequence[float]]) -> List
 
 
 def make() -> Tuple[int, int]:
-    """overview.json.gz made again from the shipped tracks and review: (lines, gaps joined)."""
+    """overview.json.zst made again from the shipped tracks and review: (lines, gaps joined)."""
     from rstools.network import review, tracks
     graph = tracks.load()
     hidden, faint = review.marks(graph)
@@ -220,7 +219,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     lines, gaps = make()
     from rstools.network import review, tracks
     lost = review.lost(tracks.load())
-    print(f"{lines:,} lines, {gaps:,} gaps joined" + (f"; {lost:,} of review.json.gz's tracks no longer found (review"
+    print(f"{lines:,} lines, {gaps:,} gaps joined" + (f"; {lost:,} of review.json.zst's tracks no longer found (review"
                                                      " them again)" if lost else ""))
     return 0
 

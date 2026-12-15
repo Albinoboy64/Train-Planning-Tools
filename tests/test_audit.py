@@ -262,9 +262,21 @@ def test_a_rule_set_is_the_same_bytes_each_time_it_is_written(tmp_path):
         assert json.load(fh) == {"a": [1, "é"]}
 
 
+ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"      # (a Zstandard frame keeps no file name or time: rstools.zfile)
+
+
 def _no_name_or_time(data: bytes) -> bool:
-    """A gzip header with no file name, comment or extra field (FLG 0) and no time (MTIME 0)."""
+    """A gzip header with no file name, comment or extra field (FLG 0) and no time (MTIME 0), or Zstandard."""
+    if data[:4] == ZSTD_MAGIC:
+        return True
     return data[:3] == b"\x1f\x8b\x08" and data[3] == 0 and data[4:8] == b"\0\0\0\0"
+
+
+def _unpacked(data: bytes) -> bytes:
+    if data[:4] == ZSTD_MAGIC:
+        from compression import zstd
+        return zstd.decompress(data)
+    return gzip.decompress(data)
 
 
 def _write_service_codes(path):
@@ -307,12 +319,12 @@ def test_built_in_data_files_are_the_same_bytes_each_time_with_no_name_or_time(w
     with open(second, "rb") as fh:
         assert fh.read() == data
     assert _no_name_or_time(data), data[:40]
-    assert json.loads(gzip.decompress(data))
+    assert json.loads(_unpacked(data))
     assert sorted(os.listdir(tmp_path)) == ["one.json.gz", "other.json.gz"]        # (no temporary file left)
 
 
 @pytest.mark.parametrize("rel", ["rstools/livefeed/service_codes.json.gz", "rstools/statspack/crs.json.gz",
-                                 "rstools/network/stations.json.gz", "rstools/berthing/default_layout.json.gz"])
+                                 "rstools/network/stations.json.zst", "rstools/berthing/default_layout.json.gz"])
 def test_the_shipped_data_files_of_those_writers_hold_no_name_or_time(rel):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(root, rel), "rb") as fh:

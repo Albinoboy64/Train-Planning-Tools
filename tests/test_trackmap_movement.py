@@ -1,7 +1,7 @@
 """Trains on their way on the track maps: the line BPLAN says a leg most likely runs on (rstools.network.bplan), a
 following train held back behind the one ahead rather than drawn over it (rstools.trackmap.spacing), and a train
 standing at a stop on the page drawn there (rstools.trackmap.follow). Synthetic data only."""
-import gzip
+from compression import zstd
 import json
 from types import SimpleNamespace
 
@@ -37,7 +37,7 @@ def _lines(tmp_path):
     src = tmp_path / "Geography_test.txt"
     src.write_text(GEOGRAPHY, encoding="latin-1")
     data = bplan.from_geography(str(src))
-    out = tmp_path / "bplan.json.gz"
+    out = tmp_path / "bplan.json.zst"
     bplan.write(data, str(out))
     return data, bplan.load(str(out))
 
@@ -52,7 +52,7 @@ def test_bplan_keeps_the_lines_and_running_times_of_the_area(tmp_path):
     assert lines.running_time("AAA", "BBB", "FL", "377", True, True) == 180
     assert lines.running_time("AAA", "BBB", "SL", "999", False, False) == 180     # another unit's where none
     assert lines.running_time("AAA", "BBB", "SL", "377", True, True) is None
-    with gzip.open(tmp_path / "bplan.json.gz", "rt", encoding="utf-8") as fh:
+    with zstd.open(tmp_path / "bplan.json.zst", "rt", encoding="utf-8") as fh:
         assert "Open Government Licence" in json.load(fh)["source"]
     assert not bplan.load(str(tmp_path / "missing.json.gz"))
 

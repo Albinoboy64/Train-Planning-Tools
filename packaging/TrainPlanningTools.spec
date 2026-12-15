@@ -37,7 +37,6 @@ if not os.path.isfile(NOTICES):
 EXCLUDES = [
     "tkinter", "_tkinter",                # no Tk window since 4.0 (Train Planning Tools Classic keeps it)
     "bz2", "_bz2", "lzma", "_lzma",       # zipfile handles their absence
-    "compression.zstd", "_zstd",          # (zipfile and shutil too: Zstandard is optional to both)
     "asyncio",                            # nothing the app runs imports it
     "numpy", "pandas", "lxml",            # optional openpyxl extras, not used
     "cryptography",                       # pypdf extra for encrypted PDFs (train prints are not encrypted)
@@ -141,7 +140,8 @@ cli = Analysis(
     pathex=[ROOT],
     excludes=EXCLUDES + ["PySide6", "shiboken6", "openpyxl", "reportlab", "pypdf", "pypdfium2", "pypdfium2_raw", "PIL",
                          "xlrd", "pyxlsb", "rstools", "cwn_compare", "tpt_qt", "email", "http", "urllib", "xml",
-                         "ssl", "_ssl", "multiprocessing", "concurrent", "decimal", "_decimal"],
+                         "ssl", "_ssl", "multiprocessing", "concurrent", "decimal", "_decimal",
+                         "compression.zstd", "_zstd"],       # (only the app reads its network data with Zstandard)
     noarchive=False,
     optimize=2,
 )

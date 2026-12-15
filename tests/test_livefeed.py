@@ -701,7 +701,7 @@ def test_every_timing_point_of_great_britain_from_bplan(tmp_path):
                               "NWK\tA\tTESTA\tTESTB\tFL"]), encoding="latin-1")
     got = places.from_geography(str(geo), {})
     assert list(got) == ["TESTA"] and got["TESTA"] == places.Place("Test A", 530000, 180000, "99001")
-    out = str(tmp_path / "places.json.gz")
+    out = str(tmp_path / "places.json.zst")
     places.write(got, out)
     assert places.load(out) == got and places.by_stanox(got) == {"99001": "TESTA"}
     assert places.load(str(tmp_path / "missing.json.gz")) == {}

@@ -152,10 +152,10 @@ def test_the_shipped_file_is_written_the_same_each_time_and_read_with_its_guards
     data = _model()
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
-    a, b = str(tmp_path / "a" / "tps.json.gz"), str(tmp_path / "b" / "tps.json.gz")
+    a, b = str(tmp_path / "a" / "tps.json.zst"), str(tmp_path / "b" / "tps.json.zst")
     tps.write(data, a)
     tps.write(data, b)
-    assert (tmp_path / "a" / "tps.json.gz").read_bytes() == (tmp_path / "b" / "tps.json.gz").read_bytes()
+    assert (tmp_path / "a" / "tps.json.zst").read_bytes() == (tmp_path / "b" / "tps.json.zst").read_bytes()
     assert tps.load_model(a) == data and tps.load(a) == data.tracks
     assert tps.load(str(tmp_path / "missing.json.gz")) == {}
     shipped = tps.load_model()

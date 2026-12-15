@@ -4,25 +4,24 @@ in miles (the posts of a route measured in kilometres, such as High Speed 1's TR
 Rail's Infrastructure Network Model (VectorNodes and Waymarks), in British National Grid metres.
 Contains information released under the Open Government Licence v3.0.
 
-The app ships what it needs (infra.json.gz beside this file), made from network-model.gpkg with:
+The app ships what it needs (infra.json.zst beside this file), made from network-model.gpkg with:
 
     python -m rstools.network.infra network-model.gpkg
 
-Only details inside tracks.BOX are kept, and only the mileposts near a shipped track (so rebuild tracks.json.gz
+Only details inside tracks.BOX are kept, and only the mileposts near a shipped track (so rebuild tracks.json.zst
 first)."""
 from __future__ import annotations
 
-import gzip
 import json
 import math
 import os
 import sys
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from rstools import limits
+from rstools import limits, zfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-INFRA_FILE = os.path.join(HERE, "infra.json.gz")
+INFRA_FILE = os.path.join(HERE, "infra.json.zst")
 ATTRIBUTION = ("Points, buffer stops and mileposts: Network Rail Infrastructure Network Model. Contains information "
                "released under the Open Government Licence v3.0.")
 POST_NEAR = 40.0                    # metres: a milepost further than about this from every shipped track is left out
@@ -71,7 +70,7 @@ def from_gpkg(path: str, graph: Optional[dict] = None) -> dict:
 
 
 def write(data: dict, path: str = INFRA_FILE) -> None:
-    with gzip.GzipFile(path, "wb", mtime=0) as fh:
+    with zfile.open_write(path) as fh:
         fh.write(json.dumps({"source": ATTRIBUTION, **data}, separators=(",", ":")).encode("utf-8"))
 
 
@@ -83,7 +82,7 @@ def load(path: str = INFRA_FILE) -> dict:
     try:
         most = limits.get("NETWORK_DATA_MAX_BYTES")
         from rstools.fsutil import read_most
-        with gzip.open(path, "rb") as fh:
+        with zfile.open_read(path) as fh:
             unpacked = read_most(fh, most)
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))
@@ -116,7 +115,7 @@ def main(argv: Sequence[str]) -> int:
         print(__doc__)
         return 2
     from rstools.network import tracks
-    data = from_gpkg(argv[0], tracks.load())               # (so rebuild tracks.json.gz first)
+    data = from_gpkg(argv[0], tracks.load())               # (so rebuild tracks.json.zst first)
     write(data)
     print(f"{len(data['points']):,} points and crossings, {len(data['ends']):,} track ends and "
           f"{len(data['posts']):,} mileposts written to {INFRA_FILE} ({os.path.getsize(INFRA_FILE) // 1024} KB)")

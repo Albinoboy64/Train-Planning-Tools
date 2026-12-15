@@ -1,7 +1,7 @@
 """The network view's rules (rstools.network): station places from a NaPTAN file, every timing point placed (a
 station, a point named after one, one between its neighbours, a depot past the end of the line), the lines between
 them, where each train is at a moment, the card, Find and the station list's guards. Synthetic data only."""
-import gzip
+from compression import zstd
 import json
 import math
 
@@ -81,13 +81,13 @@ def test_station_places_from_a_naptan_file_and_the_shipped_list(tmp_path):
                         "9100HOVE,Hove\x07 Rail Station,529000,105000,RLY,active\n", encoding="utf-8")
     found = stations.from_naptan(str(csv_path))
     assert found == {"BRGHTN": ("Brighton", 531000.0, 104900.0), "HOVE": ("Hove", 529000.0, 105000.0)}
-    out = tmp_path / "stations.json.gz"
+    out = tmp_path / "stations.json.zst"
     stations.write(found, str(out))
     assert stations.load(str(out)) == found
-    with gzip.open(out, "rt", encoding="utf-8") as fh:
+    with zstd.open(out, "rt", encoding="utf-8") as fh:
         assert "Open Government Licence" in json.load(fh)["source"]
     bad = tmp_path / "bad.json.gz"
-    bad.write_bytes(b"not gzip")
+    bad.write_bytes(b"not zstd")
     assert stations.load(str(bad)) == {}
     shipped = stations.load()
     assert len(shipped) > 2000 and shipped["BRGHTN"][0] == "Brighton"
@@ -187,10 +187,10 @@ def test_edge_cases_found_in_the_4_2_audit(tmp_path):
     # the station list: a file unpacking past the limit, or with NaN places, gives no stations or leaves them out
     from rstools import limits
     big = tmp_path / "big.json.gz"
-    with gzip.open(big, "wt", encoding="utf-8") as fh:
+    with zstd.open(big, "wt", encoding="utf-8") as fh:
         fh.write('{"stations": {"AAA": ["Alpha", 1, 2]}, "pad": "' + " " * 2000 + '"}')
     nan = tmp_path / "nan.json.gz"
-    with gzip.open(nan, "wt", encoding="utf-8") as fh:
+    with zstd.open(nan, "wt", encoding="utf-8") as fh:
         fh.write('{"stations": {"AAA": ["Alpha", NaN, 2], "BBB": ["Beta", 3, 4]}}')
     limits.use({"STATIONS_MAX_BYTES": 1000})
     try:
@@ -232,7 +232,7 @@ def test_the_track_file_is_read_with_its_guards(tmp_path):
                        ("odd", '{"nodes": [[1, 2], [3, 4]], "edges": [[0, 1, [7]]]}'),
                        ("list", '[1, 2]')):
         p = tmp_path / f"{name}.json.gz"
-        with gzip.open(p, "wt", encoding="utf-8") as fh:
+        with zstd.open(p, "wt", encoding="utf-8") as fh:
             fh.write(data)
         assert tracks.load(str(p)) == {"nodes": [], "edges": []}, name
     assert tracks.load(str(tmp_path / "missing.json.gz")) == {"nodes": [], "edges": []}
@@ -372,15 +372,15 @@ def test_the_railways_details_files(tmp_path):
     (nothing when missing or damaged); an OpenStreetMap block is read field by field (protocol buffers)."""
     from rstools.network import infra, osm
     data = {"points": [[1, 2, 3]], "ends": [[4, 5]], "posts": [[6, 7, "AAA", 1.5]]}
-    path = str(tmp_path / "infra.json.gz")
+    path = str(tmp_path / "infra.json.zst")
     infra.write(data, path)
     assert infra.load(path) == data and infra.load(str(tmp_path / "none.json.gz"))["points"] == []
     o = {k: [] for k in osm.KINDS}
     o["signals"] = [[1, 2, "T1"]]
-    path = str(tmp_path / "osm.json.gz")
+    path = str(tmp_path / "osm.json.zst")
     osm.write(o, path)
     assert osm.load(path)["signals"] == [[1, 2, "T1"]]
-    (tmp_path / "bad.json.gz").write_bytes(b"not gzip")
+    (tmp_path / "bad.json.gz").write_bytes(b"not zstd")
     assert osm.load(str(tmp_path / "bad.json.gz")) == {k: [] for k in osm.KINDS}
     # a message: field 1 varint 150, field 2 bytes 'hi', field 3 packed zigzag deltas 1, 1, -1 (= 1, 2, 1)
     msg = bytes([0x08, 0x96, 0x01, 0x12, 0x02]) + b"hi" + bytes([0x1A, 0x03, 0x02, 0x02, 0x01])
@@ -403,14 +403,14 @@ def test_damaged_rows_of_the_details_files_are_left_out(tmp_path):
     from rstools.network import infra, osm
     data = {"points": [[1, 2, 3], [1, 2], [1, "x", 3], [1, 2, 3.5]], "ends": [[4, 5], [4, float("nan")], 7],
             "posts": [[6, 7, "AAA", 1.5], [6, 7, 8, 1.5]]}
-    path = str(tmp_path / "infra.json.gz")
+    path = str(tmp_path / "infra.json.zst")
     infra.write(data, path)
     assert infra.load(path) == {"points": [[1, 2, 3]], "ends": [[4, 5]], "posts": [[6, 7, "AAA", 1.5]]}
     o = {k: [] for k in osm.KINDS}
     o["signals"] = [[1, 2, "T1"], [1, 2], [True, 2, "T2"]]
     o["platforms"] = [[[1, 2, 3, 4], "1"], [[1, 2, 3], "2"], [[1, 2, 3, 4]], [5, "3"]]
     o["electric"] = [[[1, 2, 3, 4], "o", 25000], [[1, 2, 3, 4], "o", "25000"]]
-    path = str(tmp_path / "osm.json.gz")
+    path = str(tmp_path / "osm.json.zst")
     osm.write(o, path)
     got = osm.load(path)
     assert got["signals"] == [[1, 2, "T1"]] and got["platforms"] == [[[1, 2, 3, 4], "1"]]
@@ -598,7 +598,7 @@ def test_the_background_map_made_from_os_open_zoomstack(tmp_path):
     assert len(data["land"]) == 1 and len(data["land"][0]) == 2              # (the islet left out; the lake a hole)
     assert len(data["motorways"]) == 1 and len(data["primary"]) == 1 and data["urban"] == []
     assert data["names"] == [[505000, 105000, basemap.NAMES.index("City"), "Testchester"]]
-    out = str(tmp_path / "basemap.json.gz")
+    out = str(tmp_path / "basemap.json.zst")
     basemap.write(data, out)
     got = basemap.load(out)
     assert basemap.load(out, keep=False) == got and basemap.load(out, keep=False) is not got   # (read afresh)
@@ -782,19 +782,19 @@ def test_release_lets_go_of_the_larger_data_and_it_is_read_again_when_needed(mon
 
 
 def test_mileages_are_stored_in_steps_and_read_back_the_same(tmp_path):
-    import gzip
+    from compression import zstd
     import json
 
     from rstools.network import mileage
     lines = [("BTH1", [(530000, 180000, 0.0), (530120, 180400, 0.2591), (531000, 181000, 1.0057)]),
              ("XYZ", [(400000, 100000, 12.5), (399000, 100500, 11.8125)])]
-    out = tmp_path / "mileage.json.gz"
+    out = tmp_path / "mileage.json.zst"
     mileage.write(lines, str(out))
-    data = json.loads(gzip.decompress(out.read_bytes()))
+    data = json.loads(zstd.decompress(out.read_bytes()))
     assert data["packed"] == 1 and data["lines"][0][2] == [0, 2591, 7466]
     assert mileage.load(str(out)) == lines
     old = tmp_path / "old.json.gz"                            # (a file from before 4.35.9: points as they are)
-    old.write_bytes(gzip.compress(json.dumps({"lines": [["XYZ", [c for p in lines[1][1] for c in p]]]}).encode()))
+    old.write_bytes(zstd.compress(json.dumps({"lines": [["XYZ", [c for p in lines[1][1] for c in p]]]}).encode()))
     assert mileage.load(str(old)) == lines[1:]
 
 
@@ -821,17 +821,17 @@ def test_the_track_file_is_stored_compactly_and_older_files_still_read(tmp_path)
     from rstools.network import tracks
     path = tmp_path / "t.json.gz"
     tracks.write(_rails(), str(path))
-    data = json.loads(gzip.decompress(path.read_bytes()))
+    data = json.loads(zstd.decompress(path.read_bytes()))
     assert data["compact"] == 1 and data["nodes"][:4] == [500000, 100000, 5000, 3000]
     assert data["ends"][:4] == [0, 1, 0, 1] and data["mids"][0] == [2500, 2500]
     old = tmp_path / "old.json.gz"                            # (a file from before 4.35.23: nodes as they are)
-    old.write_bytes(gzip.compress(json.dumps({"packed": 1, "nodes": _rails()["nodes"],
+    old.write_bytes(zstd.compress(json.dumps({"packed": 1, "nodes": _rails()["nodes"],
                                               "edges": [[0, 1, [502500, 102500]]]}).encode()))
     assert tracks.load(str(old))["edges"] == [[0, 1, [502500, 102500]]]
     for name, bad in (("index", dict(data, ends=[0, 99] + data["ends"][2:])),
                       ("count", dict(data, mids=data["mids"][:-1])), ("text", dict(data, mids=["x"] * 4))):
         p = tmp_path / f"{name}.json.gz"
-        p.write_bytes(gzip.compress(json.dumps(bad).encode()))
+        p.write_bytes(zstd.compress(json.dumps(bad).encode()))
         assert tracks.load(str(p)) == {"nodes": [], "edges": []}, name
 
 
@@ -1083,7 +1083,7 @@ def test_shipped_data_of_the_wrong_shape_reads_as_empty(tmp_path, data):
     """Valid JSON that is not the list's shape is no list, as an unreadable file is, not an error (audit 4)."""
     from rstools.network import places, tps
     path = str(tmp_path / "x.json.gz")
-    with gzip.open(path, "wt", encoding="utf-8") as fh:
+    with zstd.open(path, "wt", encoding="utf-8") as fh:
         json.dump(data, fh)
     assert places.load(path) == {}
     got = tps.load_model(path)
@@ -1120,7 +1120,7 @@ def test_the_three_near_a_track_checks_keep_their_cell_sizes_and_reach(tmp_path)
 
 
 def test_tracks_reviewed_as_gone_are_hidden_and_those_out_of_use_drawn_faint(tmp_path):
-    """review.json.gz: a track listed hidden is not drawn (nor kept by the zoomed-out lines), one listed faint is
+    """review.json.zst: a track listed hidden is not drawn (nor kept by the zoomed-out lines), one listed faint is
     drawn and marked faint, whichever way round its ends are listed; a row that no longer matches a track is
     counted as lost."""
     from rstools.network import overview, review
@@ -1128,7 +1128,7 @@ def test_tracks_reviewed_as_gone_are_hidden_and_those_out_of_use_drawn_faint(tmp
     branch = review.ends_of([505000, 110000], [505000, 103000])           # (listed the other way round)
     gone = review.ends_of([510000, 100000], [520000, 100000])
     data = {"hidden": [gone], "faint": [branch]}
-    path = tmp_path / "review.json.gz"
+    path = tmp_path / "review.json.zst"
     review.write(data, str(path))
     assert review.load(str(path))["hidden"] == [[float(v) for v in gone]]
     hidden, faint = review.marks(graph, data)
@@ -1155,16 +1155,16 @@ def test_the_zoomed_out_railway_draws_tracks_side_by_side_as_one_and_joins_short
     lines = overview.build(graph, set(), gaps)
     norths = sorted({flat[1] for flat, _f in lines if flat[0] < 510000})
     assert norths == [100000, 100200] or norths == [100004, 100200]       # (the pair as one line)
-    path = str(tmp_path / "overview.json.gz")
+    path = str(tmp_path / "overview.json.zst")
     overview.write({"lines": lines, "joins": gaps}, path)
     got = overview.load(path)
     assert got["joins"] == gaps and len(got["lines"]) == len(lines)
-    (tmp_path / "bad.json.gz").write_bytes(b"not gzip")
+    (tmp_path / "bad.json.gz").write_bytes(b"not zstd")
     assert overview.load(str(tmp_path / "bad.json.gz")) == {"lines": [], "joins": []}
 
 
 def test_the_shipped_review_and_zoomed_out_railway_match_the_tracks():
-    """The shipped list: every track it names is still in tracks.json.gz and the view leaves the hidden ones out;
+    """The shipped list: every track it names is still in tracks.json.zst and the view leaves the hidden ones out;
     the zoomed-out lines are made from the same tracks (so none is beyond the tracks drawn)."""
     from rstools.network import overview, review, tracks
     data, graph = review.load(), tracks.load()
@@ -1179,7 +1179,7 @@ def test_the_shipped_review_and_zoomed_out_railway_match_the_tracks():
 
 
 def test_the_shipped_list_of_details_off_the_tracks_fits_the_shipped_data(monkeypatch):
-    """4.37.23: detail_off.json.gz was made from the shipped tracks, review, infra and osm files (rebuild it with
+    """4.37.23: detail_off.json.zst was made from the shipped tracks, review, infra and osm files (rebuild it with
     `python -m rstools.network.detailoff` after any of them), and with it the first zoom-in keeps exactly the details
     the full check against every track keeps, without that check. A list made from other files is never used."""
     from rstools.network import detailoff, model

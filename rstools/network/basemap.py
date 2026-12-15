@@ -2,7 +2,7 @@
 place names, made small from Ordnance Survey's OS Open Zoomstack (Contains OS data (c) Crown copyright and database
 right, released under the Open Government Licence v3.0).
 
-The app ships it (basemap.json.gz beside this file), made from OS_Open_Zoomstack.gpkg (British National Grid) with:
+The app ships it (basemap.json.zst beside this file), made from OS_Open_Zoomstack.gpkg (British National Grid) with:
 
     python -m rstools.network.basemap OS_Open_Zoomstack.gpkg
 
@@ -10,17 +10,16 @@ Shapes are simplified (SIMPLIFY metres) and stored in tens of metres; islands, t
 least area are left out. The window draws it with Qt's painter for the part in view (tpt_qt.trackmap.basemap)."""
 from __future__ import annotations
 
-import gzip
 import json
 import os
 import sys
 from itertools import accumulate
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from rstools import jsonparts, limits, quietgc
+from rstools import jsonparts, limits, quietgc, zfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BASEMAP_FILE = os.path.join(HERE, "basemap.json.gz")
+BASEMAP_FILE = os.path.join(HERE, "basemap.json.zst")
 ATTRIBUTION = ("Background map: Contains OS data (c) Crown copyright and database right. OS Open Zoomstack, released "
                "under the Open Government Licence v3.0.")
 STEP = 10                           # metres: the stored unit
@@ -113,7 +112,7 @@ def _read(db) -> dict:
 
 
 def write(data: dict, path: str = BASEMAP_FILE) -> None:
-    with gzip.GzipFile(path, "wb", mtime=0) as fh:
+    with zfile.open_write(path) as fh:
         fh.write(json.dumps({"source": ATTRIBUTION, "step": STEP, **data}, separators=(",", ":"),
                             sort_keys=True).encode("utf-8"))
 
@@ -129,7 +128,7 @@ def load(path: str = BASEMAP_FILE, keep: bool = True) -> dict:
         try:
             most = limits.get("BASEMAP_MAX_BYTES")
             from rstools.fsutil import read_most
-            with gzip.open(path, "rb") as fh:
+            with zfile.open_read(path) as fh:
                 unpacked = read_most(fh, most)
             if len(unpacked) <= most:
                 data = jsonparts.loads(unpacked.decode("utf-8"))   # (in parts: rstools.jsonparts)

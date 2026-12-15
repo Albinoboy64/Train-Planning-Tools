@@ -18,12 +18,12 @@ mileage (TPS gives every point its Engineer's Line Reference and metres along it
 across the railway its track is there, so the train is drawn along TPS's route on its own track the whole way.
 Contains information of Network Rail Infrastructure Limited, licensed under Network Rail's data feeds licence.
 
-The app ships what it needs (tps.json.gz beside this file), made from the TPS extract on Network Rail's open data
+The app ships what it needs (tps.json.zst beside this file), made from the TPS extract on Network Rail's open data
 platform (SupportingFileAuthenticate?type=TPS, a tar.bz2 of one XML file, with the planner's own account) with:
 
     python -m rstools.network.tps TPS_Data.tar.bz2
 
-Each stretch's points are then matched onto the shipped tracks (rstools.network.fit), so build tracks.json.gz
+Each stretch's points are then matched onto the shipped tracks (rstools.network.fit), so build tracks.json.zst
 first; after rebuilding the tracks alone, match the shipped model's points again with:
 
     python -m rstools.network.tps --refit
@@ -39,7 +39,6 @@ from __future__ import annotations
 
 import bisect
 import contextlib
-import gzip
 import heapq
 import json
 import math
@@ -49,11 +48,11 @@ import sys
 from collections import defaultdict
 from typing import IO, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
 
-from rstools import jsonparts, limits, quietgc, safexml
+from rstools import jsonparts, limits, quietgc, safexml, zfile
 from rstools.network.packing import PACKED, numbers as _numbers, packed, steps, unsteps, whole as _whole
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TPS_FILE = os.path.join(HERE, "tps.json.gz")
+TPS_FILE = os.path.join(HERE, "tps.json.zst")
 ATTRIBUTION = ("Platforms and running lines: Network Rail TPS network model. Contains information of Network Rail "
                "Infrastructure Limited, licensed under Network Rail's data feeds licence.")
 SAME_TRACK = 4.0                            # plan units: tracks this near across are one track (tracks are 12 apart)
@@ -650,7 +649,7 @@ def write(model: Model, path: str = TPS_FILE) -> None:
               + ([list(c.sets), list(c.grades), c.signalled] if c.sets else []) for c in model.chains]
     signals = [list(sg) for sg in model.signals]
     sets = [[g, [list(p) for p in other]] for g, other in model.speed_sets]
-    with gzip.GzipFile(path, "wb", mtime=0) as fh:                 # (the same bytes from the same extract)
+    with zfile.open_write(path) as fh:                 # (the same bytes from the same extract)
         fh.write(json.dumps({"source": ATTRIBUTION, "places": rows, "chains": chains, "signals": signals,
                              "speedsets": sets, "packed": PACKED}, separators=(",", ":"),
                             sort_keys=True).encode("utf-8"))
@@ -763,7 +762,7 @@ def load_model(path: str = TPS_FILE) -> Model:
         try:
             most = limits.get("NETWORK_DATA_MAX_BYTES")
             from rstools.fsutil import read_most
-            with gzip.open(path, "rb") as fh:
+            with zfile.open_read(path) as fh:
                 unpacked = read_most(fh, most)              # never more than the limit, however far it unpacks
             if len(unpacked) <= most:
                 data = jsonparts.loads(unpacked.decode("utf-8"))   # (in parts: rstools.jsonparts)

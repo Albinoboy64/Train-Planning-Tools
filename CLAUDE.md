@@ -275,23 +275,23 @@ them in new text; the README's version history has the detail.
   `python -m rstools.rules SECTION4.pdf [SECTION4.pdf ...]`
 - Rebuild the built-in berthing chart layout (keeps sheets, berths, capacities, and notes, but removes train/unit data):
   `python -m rstools.berthing.layout CHART.xlsx`
-- Rebuild the network view's station places (writes `rstools/network/stations.json.gz`, from the Department for
+- Rebuild the network view's station places (writes `rstools/network/stations.json.zst`, from the Department for
   Transport's NaPTAN rail stops, area 910; OGL v3, credited in the notices):
   `python -m rstools.network.stations NAPTAN-910.csv`
-- Rebuild the network view's railway lines (writes `rstools/network/tracks.json.gz`, every running track of Great Britain
+- Rebuild the network view's railway lines (writes `rstools/network/tracks.json.zst`, every running track of Great Britain
   from Network Rail's Infrastructure Network Model, `network-model.gpkg` from github.com/openraildata/network-rail-gis;
   OGL v3, credited in the notices). Check the result with the real plans before shipping it: every leg's speed along
   the rails and the junctions' places should still be sensible.
   `python -m rstools.network.tracks network-model.gpkg`
-- Rebuild the network view's route mileages (writes `rstools/network/mileage.json.gz`, each ELR's reference line with
+- Rebuild the network view's route mileages (writes `rstools/network/mileage.json.zst`, each ELR's reference line with
   its mileage, from the same `network-model.gpkg`; its miles.yards turned into miles and chains):
   `python -m rstools.network.mileage network-model.gpkg`
-- Rebuild the network view's points, buffer stops and mileposts (writes `rstools/network/infra.json.gz` from the
+- Rebuild the network view's points, buffer stops and mileposts (writes `rstools/network/infra.json.zst` from the
   same `network-model.gpkg`'s VectorNodes and Waymarks; OGL v3): `python -m rstools.network.infra network-model.gpkg`
-- Rebuild the network view's OpenStreetMap layer (writes `rstools/network/osm.json.gz`: signals, level crossings,
+- Rebuild the network view's OpenStreetMap layer (writes `rstools/network/osm.json.zst`: signals, level crossings,
   electrified lines, platforms, tunnels and bridges, from Geofabrik's England, Scotland and Wales extracts (no
   Great Britain file since 2026; about 2.2 GB together, read side by side), read by the module's own PBF reader;
-  ODbL, credited in the notices; rebuild it after `tracks.json.gz` or `review.json.gz`): `python -m
+  ODbL, credited in the notices; rebuild it after `tracks.json.zst` or `review.json.zst`): `python -m
   rstools.network.osm england-latest.osm.pbf scotland-latest.osm.pbf wales-latest.osm.pbf` (details away from every
   track drawn are left out, the platforms left are lined up with the tracks drawn (`platfit`), and tunnels, bridges,
   signals and level crossings are put on them (`onrails`: OpenStreetMap maps them along its own tracks, up to 30 m
@@ -300,34 +300,34 @@ them in new text; the README's version history has the detail.
   runs, as lining up a platform can move its neighbour). The tracks drawn are Network
   Rail's only, the ones trains follow: OpenStreetMap's own tracks (`rails`) were taken out in 4.37.5 (the owner's
   choice: copies beside Network Rail's and stubs to nowhere).
-- The network view's reviewed tracks (`rstools/network/review.json.gz`, the owner's choices of 13 Dec 2026 from a
+- The network view's reviewed tracks (`rstools/network/review.json.zst`, the owner's choices of 13 Dec 2026 from a
   review of every stretch nothing else on the map backs up): Network Rail's tracks hidden (lifted, now tram lines, in
   France) or drawn faint (out of use, heritage), each by its two ends.
-- Rebuild the network view's zoomed-out railway (writes `rstools/network/overview.json.gz`: the shipped tracks less
+- Rebuild the network view's zoomed-out railway (writes `rstools/network/overview.json.zst`: the shipped tracks less
   those hidden, tracks side by side as one line, and short gaps between facing track ends joined; about 5 seconds)
-  after `tracks.json.gz` or `review.json.gz` changes: `python -m rstools.network.overview` (it says how many of the
+  after `tracks.json.zst` or `review.json.zst` changes: `python -m rstools.network.overview` (it says how many of the
   review list's tracks are no longer found; those need the review again)
-- Rebuild the network view's list of details off the tracks (writes `rstools/network/detail_off.json.gz`: the
+- Rebuild the network view's list of details off the tracks (writes `rstools/network/detail_off.json.zst`: the
   shipped details not near a track drawn, with a fingerprint of tracks, review, infra and osm; the first zoom-in uses
   it in place of checking every detail against every track, 0.4 s, not 1.6 s) after any of those four files changes:
   `python -m rstools.network.detailoff` (`tests/test_network.py` fails until it is made again)
-- Rebuild the network view's background map (writes `rstools/network/basemap.json.gz`: land, towns, lakes, national
+- Rebuild the network view's background map (writes `rstools/network/basemap.json.zst`: land, towns, lakes, national
   parks, rivers, motorways, main roads and place names from Ordnance Survey's OS Open Zoomstack, OGL v3, credited in
   the notices): `python -m rstools.network.basemap OS_Open_Zoomstack.gpkg`
-- Rebuild Live's timing points of Great Britain (writes `rstools/network/places.json.gz` from a BPLAN geography
+- Rebuild Live's timing points of Great Britain (writes `rstools/network/places.json.zst` from a BPLAN geography
   file's LOC records): `python -m rstools.network.places Geography_YYYYMMDD_to_YYYYMMDD_from_YYYYMMDD.txt`
-- Rebuild the track maps' running lines and sectional running times (writes `rstools/network/bplan.json.gz`, the
+- Rebuild the track maps' running lines and sectional running times (writes `rstools/network/bplan.json.zst`, the
   GTR area's lines and electric units' running times, from a BPLAN geography file, `Geography_*.txt` from the Open
   Rail Data wiki's BPLAN page; OGL v3, credited in the notices). Then run `packaging/trackmap_check.py check`:
   `python -m rstools.network.bplan Geography_YYYYMMDD_to_YYYYMMDD_from_YYYYMMDD.txt`
-- Rebuild Live's platforms and running lines (writes `rstools/network/tps.json.gz`: each timing point's tracks, with
+- Rebuild Live's platforms and running lines (writes `rstools/network/tps.json.zst`: each timing point's tracks, with
   platform, line code and order across the railway; every plain stretch of track between points with its length,
   the way its signals face, each edge's line speed (EMU where TPS gives one) and a point every 250 m placed by ELR
-  mileage (`mileage.json.gz`, so rebuild mileages first if both change); and every numbered signal's place, facing
+  mileage (`mileage.json.zst`, so rebuild mileages first if both change); and every numbered signal's place, facing
   and track (Live's berths: berth 0273 is signal T273, matched near SMART's place for it in `tps.BerthSignals`).
   From Network Rail's TPS network model, the tar.bz2 served at `SupportingFileAuthenticate?type=TPS` with the
   owner's account, downloaded by the owner; Network Rail's data feeds licence, credited in the notices; bz2 is
-  unpacked only in this builder). Each stretch's points are then matched onto `tracks.json.gz`'s tracks
+  unpacked only in this builder). Each stretch's points are then matched onto `tracks.json.zst`'s tracks
   (`rstools/network/fit.py`: by mileage alone a point can be 100 m off, on another railway), so rebuild the tracks
   first; after rebuilding the tracks alone, run `python -m rstools.network.tps --refit`:
   `python -m rstools.network.tps TPS_Data.tar.bz2`

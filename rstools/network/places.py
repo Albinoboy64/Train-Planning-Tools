@@ -4,22 +4,21 @@ Network Rail reports (a TRUST report names a STANOX; a timetable names TIPLOCs),
 the Attune XML. Contains information of Network Rail Infrastructure Limited, released under the Open Government
 Licence v3.0.
 
-The app ships it (places.json.gz beside this file), made from a BPLAN geography file with:
+The app ships it (places.json.zst beside this file), made from a BPLAN geography file with:
 
     python -m rstools.network.places Geography_YYYYMMDD_to_YYYYMMDD_from_YYYYMMDD.txt"""
 from __future__ import annotations
 
-import gzip
 import json
 import math
 import os
 import sys
 from typing import Dict, List, NamedTuple, Optional, Sequence, Set, Tuple
 
-from rstools import limits
+from rstools import limits, zfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLACES_FILE = os.path.join(HERE, "places.json.gz")
+PLACES_FILE = os.path.join(HERE, "places.json.zst")
 ATTRIBUTION = ("Timing points: Network Rail BPLAN. Contains information of Network Rail Infrastructure Limited, "
                "released under the Open Government Licence v3.0.")
 _CACHE: Dict[str, Dict[str, "Place"]] = {}
@@ -153,7 +152,7 @@ def from_geography(path: str, graph=None, known: Optional[Dict[str, Tuple[float,
 
 def write(data: Dict[str, Place], path: str = PLACES_FILE) -> None:
     rows = {tip: [p.name, p.east, p.north, p.stanox] for tip, p in data.items()}
-    with gzip.GzipFile(path, "wb", mtime=0) as fh:
+    with zfile.open_write(path) as fh:
         fh.write(json.dumps({"source": ATTRIBUTION, "places": rows}, separators=(",", ":"),
                             sort_keys=True).encode("utf-8"))
 
@@ -166,7 +165,7 @@ def load(path: str = PLACES_FILE) -> Dict[str, Place]:
     try:
         most = limits.get("NETWORK_DATA_MAX_BYTES")
         from rstools.fsutil import read_most
-        with gzip.open(path, "rb") as fh:
+        with zfile.open_read(path) as fh:
             unpacked = read_most(fh, most)
         if len(unpacked) <= most:
             data = json.loads(unpacked.decode("utf-8"))

@@ -7,16 +7,16 @@ changes, the fingerprint no longer matches and the view checks the details itsel
 by a rebuild is never used. Rebuild it after any of those files: `python -m rstools.network.detailoff`."""
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
 import os
 import sys
 from typing import Dict, List, Optional
+from rstools import zfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OFF_FILE = os.path.join(HERE, "detail_off.json.gz")
-INPUTS = ("tracks.json.gz", "review.json.gz", "infra.json.gz", "osm.json.gz")
+OFF_FILE = os.path.join(HERE, "detail_off.json.zst")
+INPUTS = ("tracks.json.zst", "review.json.zst", "infra.json.zst", "osm.json.zst")
 POINT_KINDS = {"points": "infra", "ends": "infra", "posts": "infra", "signals": "osm", "crossings": "osm"}
 LINE_KINDS = ("platforms", "tunnels", "bridges")
 
@@ -57,8 +57,8 @@ def off_rails() -> Optional[Dict[str, List[int]]]:
         return _KEPT["off"]
     got: Optional[Dict[str, List[int]]] = None
     try:
-        with gzip.open(OFF_FILE, "rt", encoding="utf-8") as fh:
-            data = json.load(fh)
+        with zfile.open_read(OFF_FILE) as fh:
+            data = json.loads(fh.read().decode("utf-8"))
         off = data.get("off") if isinstance(data, dict) else None
         if (isinstance(off, dict) and data.get("made_from") == fingerprint()
                 and all(isinstance(off.get(k), list) for k in (*POINT_KINDS, *LINE_KINDS))):
@@ -71,7 +71,7 @@ def off_rails() -> Optional[Dict[str, List[int]]]:
 
 def main(argv: List[str]) -> int:
     data = make()
-    with gzip.GzipFile(OFF_FILE, "wb", mtime=0) as fh:          # (the same bytes for the same data)
+    with zfile.open_write(OFF_FILE) as fh:          # (the same bytes for the same data)
         fh.write(json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8"))
     _KEPT.clear()
     count = sum(len(v) for v in data["off"].values())

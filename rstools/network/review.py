@@ -1,23 +1,22 @@
 """Tracks of the shipped railway that the network view leaves out or draws faint, as the owner chose from a review
 of every stretch nothing else on the map backs up (no signal, platform, electrification or timing point), checked
 against OpenStreetMap (13 Dec 2026): those lifted, now tram lines or in France are hidden; those out of use and
-heritage lines are drawn faint. Shipped as review.json.gz beside this file: "hidden" and "faint", Network Rail's
-tracks (tracks.json.gz), each by its two ends [e1, n1, e2, n2] (metres), so the list holds while the tracks do,
+heritage lines are drawn faint. Shipped as review.json.zst beside this file: "hidden" and "faint", Network Rail's
+tracks (tracks.json.zst), each by its two ends [e1, n1, e2, n2] (metres), so the list holds while the tracks do,
 whatever their order in the file.
 
-After rebuilding tracks.json.gz, rebuild the zoomed-out railway (`python -m rstools.network.overview`): it says how
+After rebuilding tracks.json.zst, rebuild the zoomed-out railway (`python -m rstools.network.overview`): it says how
 many tracks of the list are no longer found (those need reviewing again)."""
 from __future__ import annotations
 
-import gzip
 import json
 import os
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
-from rstools import limits
+from rstools import limits, zfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REVIEW_FILE = os.path.join(HERE, "review.json.gz")
+REVIEW_FILE = os.path.join(HERE, "review.json.zst")
 SAME_END = 2.0          # metres: an end this close to the one listed is the same
 _CACHE: Dict[str, dict] = {}
 _MARKS: Dict[int, Tuple[object, Set[int], Set[int]]] = {}
@@ -32,20 +31,20 @@ def load(path: str = REVIEW_FILE) -> dict:
     try:
         from rstools.fsutil import read_most
         most = limits.get("NETWORK_DATA_MAX_BYTES")
-        with gzip.open(path, "rb") as fh:
+        with zfile.open_read(path) as fh:
             raw = read_most(fh, most)
         data = json.loads(raw.decode("utf-8")) if len(raw) <= most else {}
         for key in ("hidden", "faint"):
             rows = data.get(key, [])
             out[key] = [[float(v) for v in r] for r in rows if isinstance(r, list) and len(r) == 4]
-    except (OSError, ValueError, TypeError, EOFError, gzip.BadGzipFile):
+    except (OSError, ValueError, TypeError, EOFError):
         pass
     _CACHE[path] = out
     return out
 
 
 def write(data: dict, path: str = REVIEW_FILE) -> None:
-    with gzip.GzipFile(path, "wb", mtime=0) as fh:
+    with zfile.open_write(path) as fh:
         fh.write(json.dumps({k: data[k] for k in ("hidden", "faint")},
                             separators=(",", ":"), sort_keys=True).encode("utf-8"))
     _CACHE.pop(path, None)

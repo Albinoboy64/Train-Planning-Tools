@@ -4,7 +4,7 @@ but not its lines, so the track maps take each leg's line from here: the only li
 several (the Fast and Slow lines), the one whose running time fits the time the plan gives the leg.
 Contains information of Network Rail Infrastructure Limited, released under the Open Government Licence v3.0.
 
-The app ships what it needs for GTR's area (bplan.json.gz beside this file), made from a BPLAN geography file
+The app ships what it needs for GTR's area (bplan.json.zst beside this file), made from a BPLAN geography file
 (Geography_*.txt, from the Open Rail Data wiki's BPLAN page) with:
 
     python -m rstools.network.bplan Geography_YYYYMMDD_to_YYYYMMDD_from_YYYYMMDD.txt
@@ -13,17 +13,16 @@ Only timing points inside BOX (British National Grid), the running lines between
 records that have ended) and the running times of electric multiple units are kept."""
 from __future__ import annotations
 
-import gzip
 import json
 import os
 import re
 import sys
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from rstools import limits
+from rstools import limits, zfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BPLAN_FILE = os.path.join(HERE, "bplan.json.gz")
+BPLAN_FILE = os.path.join(HERE, "bplan.json.zst")
 ATTRIBUTION = ("Running lines and sectional running times: Network Rail BPLAN. Contains information of Network Rail "
                "Infrastructure Limited, released under the Open Government Licence v3.0.")
 BOX = (440000, 80000, 660000, 330000)      # as rstools.network.tracks.BOX: GTR's area and round it
@@ -84,7 +83,7 @@ def from_geography(path: str) -> dict:
 
 
 def write(data: dict, path: str = BPLAN_FILE) -> None:
-    with gzip.GzipFile(path, "wb", mtime=0) as fh:                     # (the same bytes from the same file)
+    with zfile.open_write(path) as fh:                     # (the same bytes from the same file)
         fh.write(json.dumps({"source": ATTRIBUTION, **data}, separators=(",", ":"), sort_keys=True).encode("utf-8"))
 
 
@@ -96,7 +95,7 @@ def load(path: str = BPLAN_FILE) -> "Lines":
     try:
         most = limits.get("NETWORK_DATA_MAX_BYTES")
         from rstools.fsutil import read_most
-        with gzip.open(path, "rb") as fh:
+        with zfile.open_read(path) as fh:
             unpacked = read_most(fh, most)                  # never more than the limit, however far it unpacks
         if len(unpacked) <= most:
             got = json.loads(unpacked.decode("utf-8"))
