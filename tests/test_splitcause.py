@@ -133,3 +133,16 @@ def test_a_trent_print_is_read_as_versions():
     assert vs[0].days == frozenset(range(5)) and vs[0].start == D(2027, 5, 16)
     assert [(g.train, g.origin, g.dest, g.dep, g.arr, g.units) for g in vs[0].legs] == [
         ("1A01", "BRGHTN", "VICTRIC", 36000, 39600, 1), ("1A02", "VICTRIC", "BRGHTN", 42000, 45600, 2)]
+
+
+def test_a_part_without_a_weekday_leaves_its_pattern_cell_blank():
+    """A part of Monday to Friday only (a stagger) has no Saturday: a Saturday diagram's cell is blank there, not
+    '–' (not running)."""
+    first, last = D(2027, 5, 16), D(2027, 12, 11)
+    vs = [ver("BI1", first, last, [leg("1A01", 600, 660)], days={5}),
+          ver("BI2", first, D(2027, 10, 3), [leg("1B01", 600, 660)], days=range(5)),
+          ver("BI2", D(2027, 10, 4), last, [leg("1B01", 600, 663)], days=range(5))]
+    spans = [DS.Span(first, D(2027, 10, 3)), DS.Span(D(2027, 10, 4), D(2027, 10, 8)), DS.Span(D(2027, 10, 9), last)]
+    pats = {p: (n, days) for p, n, _k, days in SC.patterns(vs, spans)}
+    assert pats == {"A  A": (1, "Sat"), "A B B": (5, "Mon–Fri")}
+    assert "A  A".split(" ") == ["A", "", "A"]                               # (the report's cells)

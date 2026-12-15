@@ -32,6 +32,7 @@ class _Unit:
     row: int
     text: str                    # the DIAG cell as shown
     num: str                     # its diagram number, e.g. '175' or '102A'
+    letter: str = ""             # a letter the CWN adds to the XML's number ('102A' for diagram 102), kept on a change
 
 
 @dataclass
@@ -102,7 +103,6 @@ def plan(model, xmls, short_weeks: bool = False) -> Plan:
             for m in d.moves:
                 by[(m.train.upper(), _num(d.key))].append((d, m))
                 legs[(m.train.upper(), m.origin, m.dep, m.dest)].append((d, m))
-    running = {s.dates(): 0 for s in spans}
     tabs: Dict[str, Dict[str, TabPlan]] = {}
     unmatched = 0
     for sm in model.sheets.values():
@@ -114,7 +114,7 @@ def plan(model, xmls, short_weeks: bool = False) -> Plan:
             head = (b.base_id or "").upper()
             units = [_Unit(u.row, u.raw.get("diag", "") or u.diag, _cell_num(u.raw.get("diag", "") or u.diag))
                      for u in b.units if _cell_num(u.raw.get("diag", "") or u.diag)]
-            found = [(u, by.get((head, u.num), [])) for u in units]
+            found = [(u, _diagrams(by, head, u)) for u in units]
             unmatched += sum(1 for _u, f in found if not f)
             known = [(u, f) for u, f in found if f]
             if not known:
@@ -123,7 +123,6 @@ def plan(model, xmls, short_weeks: bool = False) -> Plan:
                 plan_s = parts[s.dates()]
                 runs = [any(DS.runs_in(_dated(d), s) for d, _m in f) for _u, f in known]
                 if all(runs):
-                    running[s.dates()] += len(known)
                     continue
                 # (a train the XML does not have, or has without dates, is taken to run)
                 train_runs = not trains.get(head) or any(DS.runs_in(t, s) for t in trains[head])
@@ -135,7 +134,8 @@ def plan(model, xmls, short_weeks: bool = False) -> Plan:
                     if new is None:
                         gone.append(u.row)
                     elif new != u.num:
-                        plan_s.diag[u.row] = _NUM.sub(new, u.text.upper(), count=1) if u.text else new
+                        plan_s.diag[u.row] = (_NUM.sub(new + u.letter, u.text.upper(), count=1) if u.text
+                                              else new + u.letter)
                 if len(gone) == len(known) and not train_runs:
                     for u, _f in known:
                         plan_s.diag.pop(u.row, None)
@@ -143,10 +143,22 @@ def plan(model, xmls, short_weeks: bool = False) -> Plan:
                 else:
                     plan_s.bare += gone
         tabs[sm.title] = parts
-    main = max(spans, key=lambda s: (running[s.dates()], (s.end - s.start).days))
+    main = DS.main(spans)               # the same main part as every other date-split output
     for parts in tabs.values():
         parts.pop(main.dates(), None)
     return Plan(spans, main, tabs, unmatched)
+
+
+def _diagrams(by, head: str, u: _Unit) -> list:
+    """The diagrams (and moves) of the XML on train `head` with the unit's number: the number as the CWN writes
+    it, else without the letter the CWN may add ('102A' is diagram 102 when the XML has no 102A; u.num and
+    u.letter are set to say so)."""
+    found = by.get((head, u.num), [])
+    if not found and u.num[-1:].isalpha():
+        found = by.get((head, u.num[:-1]), [])
+        if found:
+            u.num, u.letter = u.num[:-1], u.num[-1]
+    return found
 
 
 def _instead(found: List[tuple], span: DS.Span, legs) -> Optional[str]:
@@ -304,7 +316,8 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
     it. `names`: the planner's names for parts (a part's dates -> name). A short week is left out unless
     `short_weeks`. separate: a copy of the CWN for each part instead (short weeks only with `short_weeks`), each
     changed tab as that part runs it. Returns {'path' ('' when the timetable has no date splits or none changes a
-    tab; the first file when separate), 'paths' (every file saved), 'summary', 'warnings', 'spans'}."""
+    tab; the first file when separate), 'paths' (every file saved), 'summary', 'warnings', 'notes' (each part's
+    likely cause), 'spans'}."""
     from rstools.berthing.xmlread import BerthingError, read_xml
     from rstools.fsutil import output_folder, save_output, unique_stem
     from rstools.naming import output_stem
@@ -352,12 +365,14 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
         warnings.append(f"{plural(p.unmatched, 'unit row')} could not be matched to a diagram in the XML (another "
                         f"day's, or a train it does not have), so {agree(p.unmatched, 'it is', 'they are')} the "
                         "same on every tab. Use an XML covering every day of the CWN.")
-    warnings.append(split_causes(xmls, spans))
+    notes = [split_causes(xmls, spans)]
     if not changed:
         return {"path": "", "summary": f"The XML has date splits ({', '.join(s.dates() for s in spans)}), but no "
-                "tab of the CWN differs between them, so no copy was saved.", "warnings": warnings, "spans": spans}
+                "tab of the CWN differs between them, so no copy was saved.", "warnings": warnings, "spans": spans,
+                "notes": notes}
     if separate:
-        return _each_part(path, wb, model, p, spans, main, changed, out_dir, name, colour, log, progress, warnings)
+        return dict(_each_part(path, wb, model, p, spans, main, changed, out_dir, name, colour, log, progress,
+                               warnings), notes=notes)
     taken = list(wb.sheetnames)
     renamed: Dict[str, str] = {}
     bare = 0
@@ -405,7 +420,7 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
     save_output(lambda: save_workbook(wb, out, trim="data"), out, SplitError)
     log(f"Saved: {out}")
     progress(1.0, "Done")
-    return {"path": out, "paths": [out], "spans": spans, "warnings": warnings,
+    return {"path": out, "paths": [out], "spans": spans, "warnings": warnings, "notes": notes,
             "summary": f"Date splits: {', '.join(s.label() for s in spans)}. {plural(len(changed), 'tab')} "
                        f"{agree(len(changed), 'differs', 'differ')} between them, so each has a tab for each part "
                        "beside it, changed diagrams highlighted."}

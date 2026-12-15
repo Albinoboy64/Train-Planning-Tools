@@ -365,6 +365,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.15** - Split a CWN by date: diagram letters matched, the same main part as everywhere else
+* **Diagram letters**: a diagram number the CWN writes with a letter (*102A*) is now matched to the XML's diagram 102 when the XML has no 102A, and the letter stays on the number shown in each part. On a real Monday to Friday CWN, about a quarter of the unit rows were left unmatched (the same on every tab) before this.
+* **One main part**: the CWN's own tab is now the main part as every other date-split output takes it (the timetable that runs on the most days), not the part most of the CWN's rows ran in, which could be a different one.
+* The run's likely causes are shown as a note, not a warning.
+* *Check the date splits*: in *Patterns*, a part without a weekday (a Monday to Friday stagger) leaves that weekday's cells blank instead of showing *–* (not running); a staggered change says *Takes it into its period*.
+
 **4.37.14** - Date splits: the likely cause and area of each, staggered changes taken in, and fewer false flags
 * **Likely cause and area**: each part of a date split is now compared with the main part, diagram by diagram and weekday by weekday, and the app says what changes (trains retimed, with longer or shorter running times; added; taken out; renumbered; diverted; more or fewer units; notes only), a likely cause (*Autumn (leaf fall): longer running times*, *Summer: fewer or shorter trains*, *Notes only: next-day workings or stabling*, *Diagrams end with no later version*...) and the routes and places it touches. *Name the date splits...*, the chart's and CWN split's run notes, the *Check the date splits* report and the Stats Pack's *Mileage by Date Split* (a new *Likely cause* column) show it. It is a guess from the diagrams alone.
 * **Check the date splits** has two new sheets: *Changes* (each change from the part before) and *Patterns* (how the diagrams run across the parts), and the *Parts* sheet gains the cause, what changes, the weekdays and the area.
@@ -428,11 +434,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Show > Signals, points and crossings** now works on the network view too; it worked on track diagram pages only.
 * The Taff Bargoed branch near Nelson (out of use, still in Network Rail's model) is drawn faint rather than hidden, as the line speeds overlay draws it.
 * OpenStreetMap's details rebuilt from Geofabrik's extracts of 13 December 2026.
-
-**4.37.5** - The network view draws only the tracks trains follow, and speed restrictions collected more reliably
-* **Network view, zoomed in**: OpenStreetMap's own tracks are no longer drawn. Most were copies beside Network Rail's (such as a second set of depot sidings at Brighton) or short stubs to nowhere; the tracks drawn are now Network Rail's only, the same ones the trains follow. Level crossings, tunnels and bridges that lay only on those tracks go with them. The 18 short gaps where two of Network Rail's track ends face each other are joined.
-* **Network view, zoomed out**: the railway is now drawn from those same tracks, with tracks side by side shown as one line, in place of one line per route code. Lines no longer run side by side into termini or carry on past the end of the track.
-* **Speed restrictions**: Network Rail sends the week's restrictions once, at 06:00 on Friday. The job that collects them for every copy of the app did not start on 12 December, so only the routes a PC heard itself were shown (Kent and Sussex). The job is now asked to start four times before 06:00, so a late or skipped start no longer loses the week.
 
 ## Command line (optional)
 

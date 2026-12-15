@@ -435,9 +435,13 @@ def names_for(xmls=()) -> Callable[[str], str]:
 
 def patterns(versions: Sequence[Version], spans: Sequence[DS.Span]) -> List[Tuple[str, int, int, str]]:
     """How the diagrams run across the parts: for each pattern ('A A B B A', a letter for each version of a
-    diagram-day, '-' where it does not run), how many diagram-days and diagrams follow it and on which weekdays.
-    Most common first."""
-    per: Dict[Tuple[str, int], List[str]] = defaultdict(lambda: ["–"] * len(spans))
+    diagram-day, '–' where it does not run, nothing where the part has no such weekday: a short part), how many
+    diagram-days and diagrams follow it and on which weekdays. Most common first."""
+    has = [s.shown().weekdays() for s in spans]
+    per: Dict[Tuple[str, int], List[str]] = {}
+    for v in versions:
+        for wd in v.days:
+            per.setdefault((v.key, wd), ["–" if wd in has[i] else "" for i in range(len(spans))])
     seen: Dict[Tuple[str, int], Dict[tuple, str]] = defaultdict(dict)
     for i, s in enumerate(spans):
         for slot, what in slots(versions, s).items():
@@ -447,6 +451,8 @@ def patterns(versions: Sequence[Version], spans: Sequence[DS.Span]) -> List[Tupl
     keys: Dict[str, set] = defaultdict(set)
     days: Dict[str, set] = defaultdict(set)
     for (k, wd), row in per.items():
+        if all(c in ("–", "") for c in row):
+            continue                                    # (runs in none of the parts)
         pat = " ".join(row)
         count[pat] += 1
         keys[pat].add(k)

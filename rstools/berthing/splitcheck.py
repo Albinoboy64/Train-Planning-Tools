@@ -32,7 +32,7 @@ FILLS = {"main": "E2EFDA", "crossover": "FCE4D6", "short": "FFF2CC", "stagger": 
 CHANGE_HEADERS = ["From", "To", "Days", "Weekdays", "Diagrams", "Diagram-days", "Likely cause", "What changes",
                   "Area", "A run"]
 CHANGE_WIDTHS = [11, 11, 7, 12, 10, 12, 40, 80, 60, 34]
-RUN = {"crossover": "Leaves it out", "short": "Leaves it out", "stagger": "Takes it into the part beside it",
+RUN = {"crossover": "Leaves it out", "short": "Leaves it out", "stagger": "Takes it into its period",
        "small": "Takes it into the part beside it", "": "Shows it"}
 
 
@@ -151,8 +151,9 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
               [[n, k, days] + p.split(" ") for p, n, k, days in pats], [12, 10, 14] + [14] * len(spans),
               heading="How the diagrams run across the parts",
               note="Each row is a pattern that diagram-days (a diagram on one weekday) follow: A is the version a "
-                   "diagram-day runs first, B the next different one and so on; – where it does not run. 'A B B A' "
-                   "is a change that goes back, as a summer timetable does.")
+                   "diagram-day runs first, B the next different one and so on; – where it does not run, and "
+                   "blank where the part has no such weekday. 'A B B A' is a change that goes back, as a summer "
+                   "timetable does.")
     changed = diagram_rows(xmls, spans) if len(spans) > 1 else []
     add_sheet(wb, "Diagrams", ["Diagram", "Operator", "Unit type"] + [s.name or s.dates() for s in spans],
               changed, [10, 10, 10] + [16] * len(spans), heading="The diagrams that change",

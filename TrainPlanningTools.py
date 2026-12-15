@@ -1129,6 +1129,8 @@ def cwn_split_cli(argv):
     print(res["summary"])
     for w in res["warnings"]:
         print("Warning:", w)
+    for n in res.get("notes", []):
+        print("Note:", n)
 
 
 def workings_berthing_cli(argv):

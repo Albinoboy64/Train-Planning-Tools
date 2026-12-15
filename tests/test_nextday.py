@@ -310,15 +310,15 @@ def test_the_date_splits_say_what_each_changes(plan):
     assert many.text(most=2) == "3 diagrams – SNGX, TLGN – 1A, 1B, 1 more"
 
 
-def write_cwn(path):
-    """A CWN tab for Hove Yard: 5A02 worked by diagram 3, and 5Z99 (not in the XML)."""
+def write_cwn(path, diag="3"):
+    """A CWN tab for Hove Yard: 5A02 worked by diagram 3 (`diag`), and 5Z99 (not in the XML)."""
     wb = openpyxl.Workbook()
     wb.active.title = "Cover"
     ws = wb.create_sheet("HOVEY36")
     ws["A1"] = "Hove Yard (HOVEY36)"
     for c, h in enumerate(["ID", "DAYS", "TIME", "PL", "DESTINATION", "UNIT", "AM", "PM", "DIAG"], 1):
         ws.cell(2, c, h)
-    for c, v in enumerate(["5A02", "", "05/00", "S3", "Brighton", "377/4", "", "XBI", "3"], 1):
+    for c, v in enumerate(["5A02", "", "05/00", "S3", "Brighton", "377/4", "", "XBI", diag], 1):
         ws.cell(3, c, v)
     for c, v in enumerate(["5Z99", "", "06/00", "S3", "Brighton", "377/4", "", "XBI", "77"], 1):
         ws.cell(4, c, v)
@@ -343,6 +343,18 @@ def test_a_cwn_is_split_by_date(plan):
     link = wb["Cover"]["A1"].hyperlink
     assert (link.location or link.target).lstrip("#") == "'HOVEY36 16.05-15.09'!A1"     # links follow the tab
     assert r["warnings"] and "could not be matched" in r["warnings"][0]
+    assert r["notes"][0].startswith("The main part is 16/05/27 to 15/09/27. Likely causes")
+
+
+def test_a_cwn_diagram_with_a_letter_is_the_xmls_diagram(plan):
+    """The CWN writes diagram 3 as '3A': it is matched to the XML's BI3, and the letter stays on the new number."""
+    from cwn_compare.datesplit import split_cwn
+    (plan / "split.xml").write_text(split_plan())
+    write_cwn(str(plan / "cwn.xlsx"), "3A")
+    r = split_cwn(str(plan / "cwn.xlsx"), [str(plan / "split.xml")], str(plan))
+    wb = openpyxl.load_workbook(r["path"])
+    assert wb["HOVEY36 16.05-15.09"]["I3"].value == "3A" and wb["HOVEY36 16.09-11.12"]["I3"].value == "5A"
+    assert "1 unit row could not" in r["warnings"][0]                       # 5Z99 only
 
 
 def test_a_cwn_without_date_splits_is_left_alone(plan):
