@@ -597,3 +597,8 @@ def test_the_delay_check_gives_the_same_file_as_its_engine(tab, qtbot, monkeypat
     tab.set_state(state)
     assert tab.mode() == choices.DELAYS and tab.dl_trains.text() == "1F23" and tab.dl_sections.isChecked()
     assert tab.dl_source.value() == "live"
+    tab.dl_ops.set_chosen(["TLGN"])
+    state = tab.get_state()
+    tab.dl_ops.set_chosen([])
+    tab.set_state(state)
+    assert tab.dl_ops.chosen() == ["TLGN"] and choices.delays_query(tab._state()).operators == ("TLGN",)

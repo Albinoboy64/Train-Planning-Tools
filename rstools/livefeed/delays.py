@@ -669,6 +669,17 @@ class Query:
     late_daily: bool = False
     sections: bool = False
     compare: Optional[Tuple[_dt.date, _dt.date]] = None
+    operators: Tuple[str, ...] = ()            # only these operators' trains (SNGX, TLGN, Other; none: all; 4.37.31)
+
+
+def of_operators(plan, versions: List[Version], operators: Sequence[str]) -> List[Version]:
+    """The versions of trains `operators` work (by the depots of the unit diagrams that work them, as the station
+    book tells them: stationbook.train_groups; a train no SNGX or TLGN diagram works is Other's); all when none."""
+    if not operators:
+        return versions
+    from rstools.stationbook import train_groups
+    groups = train_groups(plan)
+    return [v for v in versions if (groups.get(v.train.id) or {"Other"}) & set(operators)]
 
 
 @dataclass
@@ -714,6 +725,10 @@ def read_days(q: Query, d1: _dt.date, d2: _dt.date, key: str = "", plan=None, pr
     versions = choose(plan, picks, corridors)
     if not versions:
         raise DelayError(f"The XML has no trains for {picks_text(picks)}. Check the headcodes and service groups.")
+    versions = of_operators(plan, versions, q.operators)
+    if not versions:
+        raise DelayError(f"None of the trains for {picks_text(picks)} are worked by {', '.join(q.operators)}. "
+                         "Choose other operators, or none for all of them.")
     dates = dates_in(d1, d2, q.weekdays)
     planned: Dict[Service, int] = defaultdict(int)
     for d in dates:
@@ -1046,7 +1061,8 @@ def write(path: str, q: Query, found: Found, second: Optional[Found] = None) -> 
         secs.append(("Sources Compared", Section(
             "HSP and Live records compared (runs both hold)", COMPARED_HEADERS, sources_compared(found),
             note="The measures use HSP's figures where both hold a run."), [8, 8, 12]))
-    notes = [[f"Trains: {q.picks}, on {_days_words(q.weekdays)} from {span}, timetable {os.path.basename(q.xml)}."],
+    notes = [[f"Trains: {q.picks}, on {_days_words(q.weekdays)} from {span}, timetable {os.path.basename(q.xml)}."
+              + (f" Operators: {', '.join(q.operators)} only." if q.operators else "")],
              [f"Source: {SOURCE_LABELS[q.source]}. HSP is Historical Service Performance, Rail Data Marketplace, "
               "from Darwin (shared under its licence, not to be resold as it is); Live records are Network Rail's "
               "train movements (TRUST) kept on this PC while Live was on."]]

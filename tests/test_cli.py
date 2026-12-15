@@ -448,13 +448,13 @@ def test_the_delays_command(monkeypatch, tmp_path):
     code, out, _err = _run(["delays", str(tmp_path / "a.xml"), "--trains", "1F23, 2H", "--dates",
                             "02/11/2026:06/11/2026", "--days", "MSX", "--source", "live", "--late-daily",
                             "--sections", "--compare", "2026-10-05:2026-10-09", "--records", str(tmp_path),
-                            "--out", str(tmp_path)])
+                            "--operators", "tlgn,sngx", "--out", str(tmp_path)])
     assert code is None and "3 trains, 9 runs." in out and "Saved: d.xlsx" in out
     q = seen["q"]
     assert (q.picks, q.weekdays, q.source, q.late_daily, q.sections) == ("1F23, 2H", (1, 2, 3, 4), "live", True,
                                                                          True)
     assert str(q.d1) == "2026-11-02" and q.compare and str(q.compare[1]) == "2026-10-09"
-    assert seen["key"] == "" and seen["records"] == str(tmp_path)
+    assert seen["key"] == "" and seen["records"] == str(tmp_path) and q.operators == ("TLGN", "SNGX")
     code, _out, err = _run(["delays", str(tmp_path / "a.xml"), "--trains", "1F", "--dates", "2026-11-02:2026-11-06",
                             "--days", "Q"])
     assert code == 2 and "--days" in err

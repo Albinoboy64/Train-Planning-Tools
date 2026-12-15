@@ -567,7 +567,7 @@ def defaults() -> Dict[str, Any]:
             "output_dir": "", "output_name": "",
             "last_dir": "", "passenger_only": False, "highlight_pdfs": False, **{k: "" for k in RUN_KEYS},
             "rn_days": "WEEKDAY", "dl_xml": "", **{k: "" for k in DL_KEYS}, **{k: False for k in DL_FLAGS},
-            "dl_days": "01234", "dl_source": "both"}
+            "dl_days": "01234", "dl_source": "both", "dl_ops": ""}
 
 
 FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as_xml", "as_vpt", "tv_report",
@@ -613,6 +613,8 @@ def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
         out["dl_days"] = "".join(sorted(set(days)))
     if s.get("dl_source") in dict(DL_SOURCES):
         out["dl_source"] = s["dl_source"]
+    if isinstance(s.get("dl_ops"), str):
+        out["dl_ops"] = ",".join(delay_operators(s["dl_ops"]))
 
 
 def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
@@ -657,7 +659,16 @@ def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
 
 def _delay_settings(state: Dict[str, Any]) -> Dict[str, Any]:
     return {**{k: str(state.get(k, "")).strip() for k in DL_KEYS}, **{k: bool(state.get(k)) for k in DL_FLAGS},
-            "dl_days": state.get("dl_days", "01234"), "dl_source": state.get("dl_source", "both")}
+            "dl_days": state.get("dl_days", "01234"), "dl_source": state.get("dl_source", "both"),
+            "dl_ops": ",".join(delay_operators(state.get("dl_ops", "")))}
+
+
+def delay_operators(text: Any) -> List[str]:
+    """The delay check's operators (SNGX, TLGN, Other: rstools.statspack.model.OPERATORS) from their saved text,
+    in that order; unknown ones left out."""
+    from rstools.statspack.model import OPERATORS
+    got = {o.strip().upper() for o in str(text or "").split(",")}
+    return [o for o in OPERATORS if o.upper() in got]
 
 
 def files_in_state(s: Dict[str, Any]) -> List[str]:
@@ -791,7 +802,7 @@ def delays_query(state: Dict[str, Any]):
     days = tuple(sorted(int(d) for d in set(str(state.get("dl_days") or "")) if d in dict(DL_DAYS)))
     return Query(str(state.get("dl_xml", "") or "").strip().strip('"'), get["dl_trains"], d1, d2, days,
                  state.get("dl_source") or "both", bool(state.get("dl_daily")), bool(state.get("dl_sections")),
-                 compare)
+                 compare, tuple(delay_operators(state.get("dl_ops", ""))))
 
 
 def check_delays(state: Dict[str, Any], has_key: bool) -> str:

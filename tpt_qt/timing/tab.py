@@ -405,6 +405,10 @@ class TimingTab(RunPage, QWidget):
         self.dl_source = Pills(choices.DL_SOURCES, exclusive=True, label="Source")
         self.dl_source.setToolTip(choices.DL_SOURCE_TIP)
         form.add_row("Source", self.dl_source, key="dl_source")
+        from rstools.statspack.model import OPERATORS
+        self.dl_ops = Pills([(k, k) for k in OPERATORS], label="Operators")
+        self.dl_ops.setToolTip("Only the trains these operators' unit diagrams work. None chosen: all of them.")
+        form.add_row("Operators", self.dl_ops, key="dl_ops")
         self.dl_hsp_state = _small("")
         self.dl_hsp_state.setAccessibleName("HSP key")
         self.dl_hsp_link = settings_link("Add key...", "Accounts and keys", self.window_)
@@ -565,6 +569,7 @@ class TimingTab(RunPage, QWidget):
                 "dl_xml": self.dl_xml.text(), "dl_trains": self.dl_trains.text(),
                 **{k: d.date().toString(DATE_FORMAT) for k, d in {**self.dl_dates, **self.dl_cdates}.items()},
                 "dl_days": "".join(self.dl_days.chosen()), "dl_source": self.dl_source.value() or "both",
+                "dl_ops": ",".join(self.dl_ops.chosen()),
                 "dl_daily": self.dl_daily.isChecked(), "dl_sections": self.dl_sections.isChecked(),
                 "dl_compare": self.dl_compare.isChecked()}
 
@@ -609,6 +614,7 @@ class TimingTab(RunPage, QWidget):
                 d.setDate(self._date_from(st.get(k, "")))
             self.dl_days.set_chosen(list(st.get("dl_days") or "01234"))
             self.dl_source.set_chosen([st.get("dl_source") or "both"])
+            self.dl_ops.set_chosen(choices.delay_operators(st.get("dl_ops", "")))
             self.dl_daily.setChecked(bool(st.get("dl_daily")))
             self.dl_sections.setChecked(bool(st.get("dl_sections")))
             self.dl_compare.setChecked(bool(st.get("dl_compare")))

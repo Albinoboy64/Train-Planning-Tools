@@ -280,3 +280,13 @@ def test_two_ranges_pair_a_retimed_train_and_say_what_changed(tmp_path):
     assert [(r[0], r[1], r[-1]) for r in rows] == [("1F23", "07:02", "Retimed: +2 min from Brighton"),
                                                    ("1F", "", "")]
     assert rows[0][11:14] == [100.0, 100.0, 0.0]                            # PPM first, second and change
+
+
+def test_the_check_can_cover_some_operators_only(tmp_path):
+    """The made-up plan has no unit diagrams, so its trains are Other's (stationbook.train_groups)."""
+    keep(str(tmp_path), DAY, live_rows())
+    q = D.Query("x.xml", "1F23", DAY, DAY, source="live", operators=("Other",))
+    assert len(D.read_days(q, DAY, DAY, plan=base(), records=str(tmp_path)).days) == 1
+    with pytest.raises(D.DelayError, match="None of the trains for 1F23 are worked by SNGX"):
+        D.read_days(D.Query("x.xml", "1F23", DAY, DAY, source="live", operators=("SNGX",)), DAY, DAY,
+                    plan=base(), records=str(tmp_path))

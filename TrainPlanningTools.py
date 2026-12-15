@@ -1568,6 +1568,8 @@ def delays_cli(argv):
     ap.add_argument("--compare", default="", metavar="FIRST:LAST",
                     help="compare with a second range of dates (before and after a change)")
     ap.add_argument("--records", default="", help="a folder of Live records (default: this PC's)")
+    ap.add_argument("--operators", default="", help="only the trains these operators' unit diagrams work, e.g. "
+                    "SNGX,TLGN (SNGX, TLGN, Other; default: all)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))
@@ -1590,7 +1592,8 @@ def delays_cli(argv):
         ap.error("--days: give a days-run code, e.g. SX, SO or SuO")
     if a.records and not os.path.isdir(a.records):
         ap.error(f"--records: this folder could not be found: {a.records}")
-    q = delays.Query(a.xml, a.trains, d1, d2, weekdays, a.source, a.late_daily, a.sections, compare)
+    q = delays.Query(a.xml, a.trains, d1, d2, weekdays, a.source, a.late_daily, a.sections, compare,
+                     tuple(_operators(ap, a.operators)))
     problem = delays.check_query(q)
     if problem:
         ap.error(problem)
