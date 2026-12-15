@@ -807,14 +807,16 @@ def test_prepush_runs_what_the_workflow_runs():
     assert names(prose) == ["ruff", "prose tests"]
     assert " ".join(prose[1].argv[1:]) in jobs["prose"].replace("\n          ", " ")     # the same files, in order
     code = prepush.plan(prose=False, lowest=False, py="py")
-    assert names(code) == ["ruff", "mypy", "tests with coverage", "pip-audit"]
+    assert names(code) == ["ruff", "mypy", "tests with coverage", "smoke tests from source", "pip-audit"]
     assert code[0].argv[1:] == ["-m", "ruff", "check", "."] and "run: ruff check ." in jobs["lint"]
     assert code[1].argv[1:] == ["-m", "mypy"] and "run: mypy" in jobs["typecheck"]
     tests = code[2]
     assert tests.suite and "-q" in tests.argv and "tests" in tests.argv and "--cov" in tests.argv
     assert f"--cov-fail-under={prepush.coverage_floor()}" in tests.argv                  # pyproject's floor
     assert ["-n", "8"] == tests.argv[tests.argv.index("-n"):tests.argv.index("-n") + 2]  # half the PC
-    audit = code[3]
+    smoke = code[3]                                                # the exe's smoke list, from the source
+    assert smoke.argv[1:3] == [os.path.join("packaging", "smoke.py"), "--source"] and "smoke.py" in jobs["build"]
+    audit = code[4]
     assert " ".join(audit.argv[3:]).replace("packaging\\", "packaging/") in jobs["audit"]
     assert names(prepush.plan(prose=False, lowest=True, py="py"))[-1] == "oldest versions"
     lowest = _read(".github", "workflows", "lowest.yml")
@@ -908,3 +910,18 @@ def test_only_a_full_run_takes_the_lock_and_a_busy_pc_runs_the_changed_codes_tes
                                  "rstools/statspack/consists.py"])
     assert light is not None and light.argv[-2:] == ["tests/test_consists.py", "tests/test_crew_prints.py"]
     assert prepush.light_tests(["README.md"]) is None
+
+
+def test_the_pre_push_hook_runs_the_quick_checks_and_leaves_another_hook_alone(tmp_path, monkeypatch):
+    """prepush.py --hook (stage 1 of the plan to 5.0) writes a pre-push hook that runs --quick (ruff, mypy, untracked
+    files, the version); a different hook already there is kept."""
+    import prepush
+    hooks = tmp_path / "hooks"
+    monkeypatch.setattr(prepush, "_git", lambda *a: str(hooks))
+    assert prepush.install_hook() == 0
+    text = (hooks / "pre-push").read_text(encoding="utf-8")
+    assert text == prepush.HOOK and "prepush.py\" --quick" in text and "\r" not in text
+    assert prepush.install_hook() == 0                                  # (the same hook again: fine)
+    (hooks / "pre-push").write_text("#!/bin/sh\necho mine\n", encoding="utf-8")
+    assert prepush.install_hook() == 1
+    assert (hooks / "pre-push").read_text(encoding="utf-8") == "#!/bin/sh\necho mine\n"

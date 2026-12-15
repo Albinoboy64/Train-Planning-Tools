@@ -4,6 +4,8 @@ run. Each check's own exit code decides its result: output is never piped throug
 
     python packaging/prepush.py             the checks GitHub runs for the change since main
     python packaging/prepush.py --setup     first makes the two extra environments below if they are missing
+    python packaging/prepush.py --quick     the quick part only: untracked files, the version, ruff and mypy
+    python packaging/prepush.py --hook      installs a git pre-push hook that runs --quick before every push
 
 What runs is decided as GitHub decides it (packaging/ci_scope.py), from the files changed since this branch left
 origin/main, uncommitted changes included:
@@ -19,7 +21,8 @@ pip-audit and the oldest-versions tests need environments of their own, kept apa
 pinned test tools). `--setup` makes them; it downloads their packages from PyPI. Without them those checks are
 reported as not run, and the result is not a pass.
 
-Not run here yet (stage 1 of the plan adds them): the exe build and its smoke tests (`build_windows.bat` runs both).
+The exe's smoke tests (packaging/smoke.py) run from the source. Not run here: the exe build itself, and the smoke
+tests on the exe (`build_windows.bat` runs both).
 
 The PC's heavy run lock (packaging/heavylock.py) is held for the whole run. When another project's full suite or
 build holds it, the full suites are left to GitHub's runners (every push runs them there before anything is
@@ -127,6 +130,9 @@ def plan(prose: bool, lowest: bool, py: str = sys.executable) -> List[Check]:
                         [py, os.path.join("packaging", "run_tests.py"), "-n", str(WORKERS), "-q", "tests", "--cov",
                          "--cov-report=term:skip-covered", f"--cov-fail-under={coverage_floor()}"],
                         env={"COVERAGE_FILE": os.path.join(LOGS, ".coverage")}, suite=True))
+    # the exe's smoke tests (packaging/smoke.py) run from the source: a fault only they find shows before the push
+    checks.append(Check("smoke tests from source", [py, os.path.join("packaging", "smoke.py"), "--source",
+                                                    "--workers", "4"]))
     audit = _venv_python(".venv-audit")
     checks.append(Check("pip-audit",
                         [audit, "-m", "pip_audit", "--strict", "--disable-pip", "--require-hashes", "-r",
@@ -193,6 +199,37 @@ def setup(py: str = sys.executable) -> int:
     return 0
 
 
+HOOK = """#!/bin/sh
+# Train Planning Tools: the quick checks before every push (packaging/prepush.py --quick: untracked files, the
+# version, ruff and mypy). Installed by packaging/prepush.py --hook. The full checks: python packaging/prepush.py
+top=$(git rev-parse --show-toplevel)
+py="$top/.venv/Scripts/python.exe"
+if [ ! -x "$py" ]; then
+    echo "pre-push: no .venv in $top, so the quick checks did not run"
+    exit 0
+fi
+exec "$py" "$top/packaging/prepush.py" --quick
+"""
+
+
+def install_hook() -> int:
+    """Write the pre-push hook into git's hooks folder (shared by every worktree of the repository); a hook already
+    there that is not this one is left alone."""
+    hooks = _git("rev-parse", "--git-path", "hooks")
+    path = os.path.join(ROOT, hooks) if not os.path.isabs(hooks) else hooks
+    target = os.path.join(path, "pre-push")
+    if os.path.exists(target):
+        with open(target, encoding="utf-8", errors="replace") as fh:
+            if fh.read() != HOOK:
+                print(f"A different pre-push hook is already at {target}: left as it is.")
+                return 1
+    os.makedirs(path, exist_ok=True)
+    with open(target, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(HOOK)
+    print(f"Pre-push hook installed: {target}")
+    return 0
+
+
 def _tail(path: str, lines: int = 40) -> str:
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
@@ -250,7 +287,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--setup", action="store_true", help="make .venv-audit and .venv-lowest first if missing")
     ap.add_argument("--wait", action="store_true", help="when another heavy run holds the PC, wait for it rather "
                                                         "than leave the full suite to GitHub")
+    ap.add_argument("--quick", action="store_true", help="the quick part only (the pre-push hook runs it)")
+    ap.add_argument("--hook", action="store_true", help="install the git pre-push hook that runs --quick")
     args = ap.parse_args(argv)
+    if args.hook:
+        return install_hook()
+    if args.quick:
+        return _main(args, "")
     from heavylock import HeavyRun, holder
     lock = HeavyRun("prepush checks", "SUITE")
     busy = "" if lock.take(wait=args.wait) else (holder() or "another heavy run")
@@ -289,6 +332,8 @@ def _main(args, busy: str) -> int:
         fails += bad
         print(words)
     checks = plan(prose, lowest)
+    if args.quick:
+        checks = [c for c in checks if c.name in ("ruff", "mypy")]
     if busy and any(c.suite for c in checks):
         print(f"The PC is busy ({busy}): the full test suites are left to GitHub's runners, and the changed "
               "code's tests run here (--wait waits for the PC instead).")
@@ -302,9 +347,11 @@ def _main(args, busy: str) -> int:
     print(f"\nResults ({time.monotonic() - t0:.0f} s):")
     for c in checks:
         state, secs = results[c.name]
-        print(f"  {c.name:<20} {state}" + (f" ({secs:.0f} s)" if secs else ""))
-    if not prose:
-        print("  (not run here: the exe build and smoke tests; build_windows.bat runs them)")
+        print(f"  {c.name:<24} {state}" + (f" ({secs:.0f} s)" if secs else ""))
+    if args.quick:
+        print("  (the quick part only: python packaging/prepush.py runs everything GitHub runs)")
+    elif not prose:
+        print("  (not run here: the exe build, and the smoke tests on the exe; build_windows.bat runs them)")
     if busy and not prose:
         print("  (left to GitHub: the full test suite, as the PC was busy)")
     fails += sum(state.startswith("failed") for state, _s in results.values())

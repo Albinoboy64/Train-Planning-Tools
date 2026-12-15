@@ -2,6 +2,7 @@
 exit code and the files it saves. The release workflow and build_windows.bat both run this list:
 
     python packaging/smoke.py dist\\TrainPlanningTools [--workers N]
+    python packaging/smoke.py --source [--workers N]      the same runs from the source (packaging/prepush.py)
 
 The inputs are made first, in this process, from the test modules' own helpers (synthetic data only). Then one run
 makes the app's data folder beside the exe, and the rest run side by side (N at once: the PC's cores, at most 8): a
@@ -642,14 +643,14 @@ def _count(folder: str, pattern: str, left_out: str) -> int:
     return sum(1 for n in names if fnmatch.fnmatch(n, pattern) and not (left_out and fnmatch.fnmatch(n, left_out)))
 
 
-def check_run(exe: str, run: Run) -> str:
+def check_run(cmd: Sequence[str], run: Run) -> str:
     """One run of the exe: '' when it did what it should, else what went wrong."""
     for path in run.outs:
         if os.path.exists(os.path.join(ROOT, path)):
             os.remove(os.path.join(ROOT, path))
     start = time.monotonic()
     try:
-        done = subprocess.run([exe, *run.args], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        done = subprocess.run([*cmd, *run.args], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL, timeout=TIMEOUT, check=False)
     except subprocess.TimeoutExpired:
         return f"timed out after {TIMEOUT // 60} minutes"
@@ -666,9 +667,10 @@ def check_run(exe: str, run: Run) -> str:
     return ""
 
 
-def run_all(exe: str, workers: int) -> List[str]:
-    """Every run, side by side where they do not depend on each other: the failures, as lines to print."""
-    runs = order_runs(RUNS)
+def run_all(cmd: Sequence[str], workers: int, runs_: Sequence[Run] = ()) -> List[str]:
+    """Every run (of `runs_`, else RUNS), side by side where they do not depend on each other: the failures, as lines
+    to print. `cmd` starts the app: the exe, or Python and TrainPlanningTools.py."""
+    runs = order_runs(runs_ or RUNS)
     failed: List[str] = []
     done: Dict[int, bool] = {}
     lock = threading.Lock()
@@ -679,7 +681,7 @@ def run_all(exe: str, workers: int) -> List[str]:
             for k in [k for k in waiting if all(n in done for n in runs[k].needs)]:
                 waiting.remove(k)
                 if all(done[n] for n in runs[k].needs):
-                    going[pool.submit(check_run, exe, runs[k])] = k
+                    going[pool.submit(check_run, cmd, runs[k])] = k
                 else:
                     done[k] = False                        # (an earlier run it needs failed: not run)
                     failed.append(f"not run (an earlier run failed): {' '.join(runs[k].args)}")
@@ -745,6 +747,8 @@ def main(argv: Sequence[str]) -> int:
         i = args.index("--workers")
         workers = max(1, int(args[i + 1]))
         del args[i:i + 2]
+    if args == ["--source"]:
+        return from_source(workers)
     if len(args) != 1:
         raise SystemExit(__doc__)
     folder = os.path.abspath(args[0])
@@ -756,12 +760,38 @@ def main(argv: Sequence[str]) -> int:
     sys.path.insert(0, ROOT)
     make_inputs()
     made = time.monotonic()
-    failed = run_all(exe, workers) + check_console(cli)
+    failed = run_all([exe], workers) + check_console(cli)
     end = time.monotonic()
     print(f"Smoke tests: {len(FIXTURES)} inputs made in {made - start:.0f} s; {len(RUNS)} runs of the exe and the "
           f"console exe's checks in {end - made:.0f} s ({workers} at once).")
     for line in failed:
         print(f"Error: {line}")
+    return 1 if failed else 0
+
+
+def from_source(workers: int) -> int:
+    """The same runs from the source (Python and TrainPlanningTools.py), so a fault the exe's smoke tests would find
+    shows before a push. Its own data folder, never the owner's; selftest (it opens the window on this screen) and
+    the console exe's own checks (the exe's launcher) are left to the build."""
+    import tempfile
+    data = tempfile.mkdtemp(prefix="tpt-smoke-data-")
+    os.environ["APPDATA"] = os.environ["LOCALAPPDATA"] = data
+    start = time.monotonic()
+    sys.path.insert(0, ROOT)
+    make_inputs()
+    beside_exe = os.path.join("dist", "TrainPlanningTools", "TrainPlanningTools-data") + os.sep
+    own = os.path.join(data, "TrainPlanningTools") + os.sep           # the data folder from source (rstools.branding)
+
+    def here(path: str) -> str:
+        return own + path[len(beside_exe):] if path.startswith(beside_exe) else path
+    runs = [Run(r.args, [here(o) for o in r.outs], r.what, r.fails, r.count) for r in RUNS
+            if r.args[:1] != ["selftest"]]
+    failed = run_all([sys.executable, os.path.join(ROOT, "TrainPlanningTools.py")], workers, runs)
+    print(f"Smoke tests from source: {len(runs)} runs in {time.monotonic() - start:.0f} s ({workers} at once).")
+    for line in failed:
+        print(f"Error: {line}")
+    import shutil
+    shutil.rmtree(data, ignore_errors=True)
     return 1 if failed else 0
 
 
