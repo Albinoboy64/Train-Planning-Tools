@@ -131,6 +131,13 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.37.14** - Date splits: the likely cause and area of each, staggered changes taken in, and fewer false flags
+* **Likely cause and area**: each part of a date split is now compared with the main part, diagram by diagram and weekday by weekday, and the app says what changes (trains retimed, with longer or shorter running times; added; taken out; renumbered; diverted; more or fewer units; notes only), a likely cause (*Autumn (leaf fall): longer running times*, *Summer: fewer or shorter trains*, *Notes only: next-day workings or stabling*, *Diagrams end with no later version*...) and the routes and places it touches. *Name the date splits...*, the chart's and CWN split's run notes, the *Check the date splits* report and the Stats Pack's *Mileage by Date Split* (a new *Likely cause* column) show it. It is a guess from the diagrams alone.
+* **Check the date splits** has two new sheets: *Changes* (each change from the part before) and *Patterns* (how the diagrams run across the parts), and the *Parts* sheet gains the cause, what changes, the weekdays and the area.
+* **Staggered changes**: a change that starts on different weekdays (leaf fall from Monday 4 October for weekdays but Saturday 9 October for Saturdays) is now taken into its period, not left out as a short week. The new May 27 export now shows main 16/05–16/07, summer 17/07–27/08, 28/08–02/10 and leaf fall 03/10–11/12 with no gaps.
+* **Fewer false flags**: a change of notes only, the end of a summer (going back to the earlier diagrams) and diagrams that simply end are no longer flagged as two timetable periods overlapping. The old May 27 export's flag was one of these: its 75 and 78 diagrams have no later version in the export.
+* The *Diagrams* sheet no longer marks diagrams as changed in a week that lacks their weekday.
+
 **4.37.13** - Date splits: small splits taken in, short weeks hidden everywhere, and STP versions make no splits
 * **Small splits**: a part of two weeks or less in which 1 diagram in 20 or fewer changes (a few diagrams retimed for a fortnight, say) is now taken into the part beside it, which shows its own diagrams over those dates; a blip between two parts that run the same leaves one part. The new May 27 export now shows 4 parts for SNGX, not 8. Tick *Show short weeks and small splits* (was *Show short weeks*) to see every part.
 * **Main part**: the main part is now the timetable that runs on the most days, counting every part nearly the same as it, so a timetable broken by a summer is still the main one.

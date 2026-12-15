@@ -1,0 +1,748 @@
+"""The built app's smoke tests: every subcommand and major mode run once with the real exe, each checked for its
+exit code and the files it saves. The release workflow and build_windows.bat both run this list:
+
+    python packaging/smoke.py dist\\TrainPlanningTools [--workers N]
+
+The inputs are made first, in this process, from the test modules' own helpers (synthetic data only). Then one run
+makes the app's data folder beside the exe, and the rest run side by side (N at once: the PC's cores, at most 8): a
+run waits only for the earlier runs whose files it reads, and for one saving under the same name in the same folder.
+Run one by one (95 starts of the exe) they took 99 seconds of every build. A run is stopped after 5 minutes (a crash
+in the windowed exe can wait on a dialog for ever). The console exe's own checks (TrainPlanningTools-cli.exe: piped
+output, exit codes, no options) run last.
+
+A new subcommand or mode needs a Run here (CLAUDE.md)."""
+from __future__ import annotations
+
+import fnmatch
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Sequence, Tuple
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+TIMEOUT = 300                       # seconds one run of the exe may take
+
+
+@dataclass
+class Run:
+    args: List[str]                 # the exe's arguments (paths relative to the repository: smoke\\...)
+    outs: List[str]                 # files it must save
+    what: str                       # what it does, for the message when it does not
+    fails: bool = False             # it must refuse (exit code not 0) and save nothing
+    count: Optional[Tuple[str, str, str, int]] = None   # (folder, pattern, pattern left out, how many files)
+    needs: List[int] = field(default_factory=list)      # earlier runs it waits for (worked out by order_runs)
+
+
+# the smoke tests' inputs, made with the test modules' helpers (run in this order, in the repository folder)
+FIXTURES: Tuple[str, ...] = (
+    "import os; os.makedirs('smoke/books', exist_ok=True)",          # (several station books at once go here)
+    (
+        "import sys; sys.path.insert(0,'tests'); import test_compare as t, os; d=os.path.abspath('smoke'); "
+        "os.makedirs(d, exist_ok=True); t.make(os.path.join(d,'a.xlsx'), t.BTN_ORIG, t.VIC_ORIG); b,v=t._upd_rows(); "
+        "t.make(os.path.join(d,'b.xlsx'), b, v)"
+    ),
+    (
+        "import sys; sys.path.insert(0,'tests'); import test_statspack as t; t.write_xml('smoke/sp.xml'); "
+        "t.write_docx('smoke/sp.docx', t.plan_lines())"
+    ),
+    "import sys; sys.path.insert(0,'tests'); import test_stationbook as t; t.write_xml('smoke/swb.xml')",
+    "import sys, os; sys.path.insert(0,'tests'); import test_timetable as t; t._books(os.path.abspath('smoke'))",
+    (
+        "from rstools.docexport import Section as S, write_pdf, write_docx; h=['Location','Arr','Dep']; "
+        "write_pdf('smoke/p1.pdf', 'P', [S('Train 1A00  UID C12340  SX', h, [['Brighton','','0500'],['London Bridge"
+        "','0553','']])]); "
+        "write_docx('smoke/p2.docx', 'P', [S('Train 1A00  UID C12340  SX', h, [['Brighton','','0502'],['London Brid"
+        "ge','0555','']])])"
+    ),
+    (
+        "import sys; sys.path.insert(0,'tests'); import test_timetable as t; t.write_attune_pdf('smoke/attune.pdf'); "
+        "t._gtr_from(t.ATTUNE[:1], 'smoke/tt_check.xlsx')"
+    ),
+    (
+        "import sys; sys.path.insert(0,'tests'); import test_timetable as t; "
+        "t.write_vpt('smoke/v1.vpt',[t.vpt_1h05()]); t.write_vpt('smoke/v2.vpt',[t.vpt_1h05(HYWRDSH_plat='5')])"
+    ),
+    (
+        "import sys, os; sys.path.insert(0,'tests'); import test_timetable as t; "
+        "t.write_rule_docs(os.path.abspath('smoke')); t.write_s4_xml('smoke/s4plan.xml')"
+    ),
+    (
+        "import sys; sys.path.insert(0,'tests'); import test_stationbook as t; t.write_late_xml('smoke/late.xml'); "
+        "t.write_late_xml('smoke/other.xml', operator='XC')"
+    ),
+    (
+        "import sys, os; sys.path.insert(0,'tests'); import test_compare as t; "
+        "[os.makedirs(f'smoke/{d}', exist_ok=True) for d in ('bo', 'bu', 'bout')]; b, v = t._upd_rows(); "
+        "[t.make(f'smoke/bo/{n} Proof 1.xlsx', t.BTN_ORIG, t.VIC_ORIG) or t.make(f'smoke/bu/{n} Proof 2.xlsx', b, v"
+        ") for n in ('BTN', 'VIC')]"
+    ),
+    "import sys; sys.path.insert(0,'tests'); import test_compare as t; t.make_multi_day('smoke/multi.xlsx')",
+    (
+        "import sys; sys.path.insert(0,'tests'); import test_berthing as t; tr, dg = t.base_plan(); "
+        "open('smoke/berth.xml', 'w').write(t.xml(tr, dg)); t.make_chart('smoke/berth_layout.xlsx')"
+    ),
+    "import sys; sys.path.insert(0,'tests'); import test_nextday as t; t.make_smoke('smoke')",
+    "import sys; sys.path.insert(0,'tests'); import workings_fixture as w; w.make_smoke('smoke')",
+    (
+        "open('smoke/l1.csv','w').write('Headcode,UID,Days,Origin,Origin Dep,Destination,Class\\n1A00,C10000,SX,Brig"
+        "hton,0600,Bedford,377\\n1A01,C10001,SX,Brighton,0610,Bedford,377\\n'); "
+        "open('smoke/l2.csv','w',encoding='cp1252').write('Headcode,UID,Days,Origin,Origin Dep,Destination,Class\\n1"
+        "A00,C10000,SX,Brighton,0603,Bedford \\u00a3,377\\n')"
+    ),
+    (
+        "import sys; sys.path.insert(0,'tests'); import test_berthing as t; "
+        "open('smoke/tlgn.xml', 'w').write(t.tlgn_xml())"
+    ),
+    "import sys; sys.path.insert(0,'tests'); import others_fixture as f; f.southeastern_cif('smoke/se.cif')",
+    "import sys; sys.path.insert(0,'tests'); import test_associations as t; t.make_smoke('smoke')",
+    "import sys; sys.path.insert(0,'tests'); import test_tovr as t; t.make_smoke('smoke')",
+    "import sys; sys.path.insert(0,'tests'); import test_daymerge as t; t.make_smoke('smoke')",
+    "import sys; sys.path.insert(0,'tests'); import test_sclass_solve as t; t.make_smoke('smoke')",
+    (
+        "import sys; sys.path.insert(0,'tests'); import test_consists as c, test_loadings as l; "
+        "c.write_archive('smoke/passenger-consist-20261026.log.gz'); l.write_book('smoke/loads.xlsx')"
+    ),
+)
+
+RUNS: Tuple[Run, ...] = (
+    Run(
+        ['--original', 'smoke\\a.xlsx', '--updated', 'smoke\\b.xlsx', '--out', 'smoke', '--name', 'smoke'],
+        ['smoke\\smoke.xlsx'],
+        'exe did not produce output',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--days', 'MO,TO', '--out', 'smoke',
+         '--name', 'sp'],
+        ['smoke\\sp.xlsx'],
+        'exe did not produce a stats pack',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--days', 'MO,TO', '--out', 'smoke',
+         '--name', 'sp', '--format', 'pdf'],
+        ['smoke\\sp.pdf'],
+        'exe did not produce a PDF stats pack',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--days', 'MO,TO', '--out', 'smoke',
+         '--name', 'units', '--unit-reports', 'washes,cets,depots,captive,fuel', '--unit-period', 'days', '--format',
+         'docx'],
+        ['smoke\\units.docx'],
+        'exe did not produce a Word unit report',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--days', 'MO,TO', '--out', 'smoke',
+         '--name', 'seats', '--capacity-corridor', 'Brighton Main Line (East Croydon - Brighton)',
+         '--corridor-direction', 'reverse', '--between', '06:00-09:00', '--at', 'East Croydon', '--direction', 'both'],
+        ['smoke\\seats.xlsx'],
+        'exe did not produce a capacity report',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--old-xml', 'smoke\\sp.xml',
+         '--old-trent', 'smoke\\sp.docx', '--days', 'MO,TO', '--out', 'smoke', '--name', 'units_cmp',
+         '--unit-reports', 'washes,depots'],
+        ['smoke\\units_cmp.xlsx'],
+        'exe did not produce a unit report comparison',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--days', 'MO,TO', '--out', 'smoke',
+         '--name', 'units_week', '--unit-reports', 'washes,cets,fuel', '--possible', 'over'],
+        ['smoke\\units_week.xlsx'],
+        'exe did not produce a whole-week unit report with the possible-slot option',
+    ),
+    Run(
+        ['stationbook', '--xml', 'smoke\\swb.xml', '--station', 'Alpha', '--out', 'smoke', '--name', 'swb'],
+        ['smoke\\swb.xlsx'],
+        'exe did not produce a station working book',
+    ),
+    Run(
+        ['timetable', '--gtr', 'smoke\\gtr.xlsx', '--nr', 'smoke\\nr.xlsx', '--out', 'smoke'],
+        ['smoke\\K_D26 Consolidated Timetable Comparison.xlsx'],
+        'exe did not produce a timetable comparison',
+    ),
+    Run(
+        ['timetable', '--prints', 'smoke\\p1.pdf', '--vs', 'smoke\\p2.docx', '--out', 'smoke', '--name', 'prints'],
+        ['smoke\\prints.xlsx'],
+        'exe did not produce a train print comparison',
+    ),
+    Run(
+        ['timetable', '--base-prints', 'smoke\\attune.pdf', '--check', 'smoke\\tt_check.xlsx', '--out', 'smoke',
+         '--name', 'print_tt'],
+        ['smoke\\print_tt.xlsx'],
+        'exe did not produce a print-against-timetable comparison',
+    ),
+    Run(
+        ['timetable', '--prints', 'smoke\\p1.pdf', '--vs', 'smoke\\p2.docx', '--passenger-only', '--out', 'smoke',
+         '--name', 'prints_pax'],
+        ['smoke\\prints_pax.xlsx'],
+        'exe did not produce a passenger-times-only print comparison',
+    ),
+    Run(
+        ['timetable', '--prints', 'smoke\\v1.vpt', '--vs', 'smoke\\v2.vpt', '--out', 'smoke', '--name', 'vpt_cmp'],
+        ['smoke\\vpt_cmp.xlsx'],
+        'exe did not compare two VPT exports',
+    ),
+    Run(
+        ['timetable', '--s4', 'smoke\\s4_old.pdf', '--vs-s4', 'smoke\\s4_new.pdf', '--highlight-pdfs', '--out',
+         'smoke', '--name', 's4cmp'],
+        ['smoke\\s4cmp.xlsx', 'smoke\\s4_new – highlighted.pdf'],
+        'exe did not save the highlighted Section 4 PDFs',
+    ),
+    Run(
+        ['timetable', '--tpr', 'smoke\\tpr_old.pdf', '--vs-tpr', 'smoke\\tpr_new.pdf', '--out', 'smoke', '--name',
+         'tprcmp'],
+        ['smoke\\tprcmp.xlsx'],
+        'exe did not compare two sets of TPR documents',
+    ),
+    Run(
+        ['timetable', '--tpr-check', 'smoke\\s4plan.xml', '--tpr-pdf', 'smoke\\tpr_new.pdf', '--out', 'smoke',
+         '--name', 'tprcheck'],
+        ['smoke\\tprcheck.xlsx'],
+        'exe did not check an XML against the TPRs',
+    ),
+    Run(
+        ['timetable', '--s4-check', 'smoke\\s4plan.xml', '--s4', 'smoke\\s4_old.pdf', '--out', 'smoke', '--name',
+         's4check'],
+        ['smoke\\s4check.xlsx'],
+        'exe did not run the Section 4 check',
+    ),
+    Run(
+        ['timetable', '--s4-check', 'smoke\\s4plan.xml', '--s4', 'smoke\\s4_old.pdf', '--vpt', 'smoke\\v1.vpt',
+         '--other-vpt', 'smoke\\v2.vpt', '--out', 'smoke', '--name', 's4check_vpt'],
+        ['smoke\\s4check_vpt.xlsx'],
+        'exe did not run the Section 4 check with VPTs',
+    ),
+    Run(
+        ['section4', '--xml', 'smoke\\s4plan.xml', '--pdf', 'smoke\\s4_old.pdf', '--vpt', 'smoke\\v1.vpt', '--out',
+         'smoke', '--name', 's4sub'],
+        ['smoke\\s4sub.xlsx'],
+        'exe did not run the section4 subcommand',
+    ),
+    Run(
+        ['stationbook', '--xml', 'smoke\\late.xml', '--station', 'Alpha', '--merge-xml', 'smoke\\other.xml', '--out',
+         'smoke', '--name', 'swb_merged'],
+        ['smoke\\swb_merged.xlsx'],
+        'exe did not make a station book with another operator merged in',
+    ),
+    Run(
+        ['stationbook', '--xml', 'smoke\\swb.xml', '--station', 'Alpha', '--book-operator', 'SNGX', '--merge',
+         'smoke\\attune.pdf', '--other-operators', 'SN', '--out', 'smoke', '--name', 'swb_sngx'],
+        ['smoke\\swb_sngx.xlsx'],
+        'exe did not make an SNGX station book with an F3 print merged in',
+    ),
+    Run(
+        ['timetable', '--s4-check', 'smoke\\s4plan.xml', '--s4', 'smoke\\s4_old.pdf', '--other', 'smoke\\attune.pdf',
+         '--out', 'smoke', '--name', 's4check_f3'],
+        ['smoke\\s4check_f3.xlsx'],
+        'exe did not run the Section 4 check with an F3 print for another operator',
+    ),
+    Run(
+        ['selftest', 'smoke\\attune.pdf'],
+        [],
+        'the exe could not read an Attune print with PDFium, find its built-in Section 4 rules or berthing layout, '
+        'or open its window with every tool',
+    ),
+    Run(
+        ['--original-folder', 'smoke\\bo', '--updated', 'smoke\\bu', '--out', 'smoke\\bout'],
+        [],
+        'exe batch comparison did not produce two CWNs',
+        count=('smoke\\bout', '*Proof*.xlsx', '*Change Report*', 2),
+    ),
+    Run(
+        ['reorder', 'smoke\\multi.xlsx', '--out', 'smoke', '--name', 'reordered'],
+        ['smoke\\reordered.xlsx'],
+        'exe did not put day variants in order',
+    ),
+    Run(
+        ['berthing', '--xml', 'smoke\\berth.xml', '--layout', 'smoke\\berth_layout.xlsx', '--issue', 'Smoke',
+         '--out', 'smoke', '--name', 'berth'],
+        ['smoke\\berth.xlsx'],
+        'exe did not make a berthing chart',
+    ),
+    Run(
+        ['berthing', '--xml', 'smoke\\berth.xml', '--counts', '--issue', 'Smoke', '--out', 'smoke', '--name',
+         'berth_default'],
+        ['smoke\\berth_default.xlsx'],
+        'exe did not make a berthing chart in its built-in layout',
+    ),
+    Run(
+        ['berthing', '--xml', 'smoke\\berth.xml', '--no-notes', '--out', 'smoke', '--name', 'berth_nonotes'],
+        ['smoke\\berth_nonotes.xlsx'],
+        'exe did not make a berthing chart without notes',
+    ),
+    Run(
+        ['berthing', '--xml', 'smoke\\berth.xml', '--next-list', '--next-day', 'berths', '--out', 'smoke', '--name',
+         'berth_next'],
+        ['smoke\\berth_next.xlsx'],
+        'exe did not make the next-day diagram numbers list',
+    ),
+    Run(
+        ['berthing', '--xml', 'smoke\\split.xml', '--split-dates', '--next-day', 'berths', '--out', 'smoke',
+         '--name', 'berth_split'],
+        ['smoke\\berth_split.xlsx'],
+        'exe did not make a berthing chart split by date',
+    ),
+    Run(
+        ['date-splits', 'smoke\\split.xml', '--out', 'smoke', '--name', 'date_splits'],
+        ['smoke\\date_splits.xlsx'],
+        'exe did not check the date splits',
+    ),
+    Run(
+        ['cwn-split', 'smoke\\split_cwn.xlsx', '--xml', 'smoke\\split.xml', '--out', 'smoke', '--name', 'cwn_split'],
+        ['smoke\\cwn_split.xlsx'],
+        'exe did not split a CWN by date',
+    ),
+    Run(
+        ['berthing', '--compare', 'smoke\\berth_layout.xlsx', 'smoke\\berth.xlsx', '--out', 'smoke', '--name',
+         'berth_cmp'],
+        ['smoke\\berth_cmp – Change Report.xlsx'],
+        'exe did not compare two berthing charts',
+    ),
+    Run(
+        ['berthing', '--blank', '--leave-out', 'Barnham', '--issue', 'Smoke', '--out', 'smoke', '--name',
+         'berth_blank'],
+        ['smoke\\berth_blank.xlsx'],
+        'exe did not make a blank SNGX berthing chart',
+    ),
+    Run(
+        ['berthing', '--blank', '--operator', 'TLGN', '--add', 'Brighton', '--timetable', 'May 2027', '--out',
+         'smoke', '--name', 'berth_blank_tlgn'],
+        ['smoke\\berth_blank_tlgn.xlsx'],
+        'exe did not make a blank TLGN berthing chart',
+    ),
+    Run(
+        ['workings-berthing', '--workings', 'smoke\\wk_a.xlsx', '--out', 'smoke', '--name', 'wk_berth'],
+        ['smoke\\wk_berth.xlsx'],
+        'exe did not add berthing arrangements to platform workings',
+    ),
+    Run(
+        ['--original', 'smoke\\wk_a.xlsx', '--updated', 'smoke\\wk_b.xlsx', '--out', 'smoke', '--name', 'wk_cmp'],
+        ['smoke\\wk_cmp – Change Report.xlsx'],
+        'exe did not compare two platform workings',
+    ),
+    Run(
+        ['timetable', '--lists', 'smoke\\l1.csv', '--vs', 'smoke\\l2.csv', '--out', 'smoke', '--name', 'lists'],
+        ['smoke\\lists.xlsx'],
+        'compare two train lists',
+    ),
+    Run(
+        ['timetable', '--base-list', 'smoke\\l1.csv', '--check', 'smoke\\tt_check.xlsx', '--out', 'smoke', '--name',
+         'base_list'],
+        ['smoke\\base_list.xlsx'],
+        'check a timetable against a train list',
+    ),
+    Run(
+        ['--previous', 'smoke\\smoke.xlsx', '--updated', 'smoke\\b.xlsx', '--out', 'smoke', '--name', 'cumulative'],
+        ['smoke\\cumulative.xlsx'],
+        'add a round to a comparison CWN',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--days', 'MO', '--out', 'smoke',
+         '--name', 'sp_mo'],
+        ['smoke\\sp_mo.xlsx'],
+        'make a one-day stats pack',
+    ),
+    Run(
+        ['reorder', 'smoke\\multi.xlsx', '--by-time', '--out', 'smoke', '--name', 'reordered_time'],
+        ['smoke\\reordered_time.xlsx'],
+        'put day variants in time order',
+    ),
+    Run(
+        ['--original', 'smoke\\a.xlsx', '--updated', 'smoke\\b.xlsx', '--days', 'MO,FO', '--report-format', 'pdf',
+         '--out', 'smoke', '--name', 'cmp_pdf'],
+        ['smoke\\cmp_pdf – Change Report.pdf'],
+        'compare chosen days with a PDF change report',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--days', 'MO,TO', '--output', 'totals',
+         '--out', 'smoke', '--name', 'sp_totals'],
+        ['smoke\\sp_totals.xlsx'],
+        'make a stats pack of totals only',
+    ),
+    Run(
+        ['statspack', '--trent', 'smoke\\sp.docx', '--days', 'MO,TO', '--unit-reports', 'washes,depots', '--out',
+         'smoke', '--name', 'units_noxml'],
+        ['smoke\\units_noxml.xlsx'],
+        'make unit reports from the TRENT print alone',
+    ),
+    Run(
+        ['statspack', '--old-pack', 'smoke\\sp.xlsx', '--new-pack', 'smoke\\sp_mo.xlsx', '--out', 'smoke', '--name',
+         'packs'],
+        ['smoke\\packs.xlsx'],
+        'compare two stats packs',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--timetable-summary', '--days', 'MO,TO', '--out', 'smoke', '--name',
+         'tt_summary'],
+        ['smoke\\tt_summary.xlsx'],
+        'make a timetable summary',
+    ),
+    Run(
+        ['statspack', '--old-xml', 'smoke\\sp.xml', '--xml', 'smoke\\sp.xml', '--timetable-summary', '--days', 'MO',
+         '--out', 'smoke', '--name', 'tt_summary_cmp'],
+        ['smoke\\tt_summary_cmp.xlsx'],
+        'compare two timetable summaries',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--mileage-period', 'timetable',
+         '--out', 'smoke', '--name', 'sp_tt'],
+        ['smoke\\sp_tt.xlsx'],
+        'make the mileage for the whole timetable',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--mileage-period', 'month', '--month',
+         '2027-01', '--out', 'smoke', '--name', 'sp_month'],
+        ['smoke\\sp_month.xlsx'],
+        'make the mileage for one month',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--mileage-period', 'custom',
+         '--period-from', '14/12/2026', '--period-to', '20/12/2026', '--out', 'smoke', '--name', 'sp_custom'],
+        ['smoke\\sp_custom.xlsx'],
+        'make the mileage for a custom period',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--days', 'MO,TO', '--out', 'smoke',
+         '--name', 'cap_group', '--capacity-group', '1A'],
+        ['smoke\\cap_group.xlsx'],
+        'make a service group capacity report',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--days', 'MO,TO', '--out', 'smoke',
+         '--name', 'cap_ft', '--capacity-from', 'Brighton', '--capacity-to', 'East Croydon'],
+        ['smoke\\cap_ft.xlsx'],
+        'make a from-to capacity report',
+    ),
+    Run(
+        ['berthing', '--chart', 'smoke\\berth.xlsx', '--original', 'smoke\\berth.xml', '--updated',
+         'smoke\\berth.xml', '--out', 'smoke', '--name', 'berth_round'],
+        ['smoke\\berth_round.xlsx'],
+        'add a round to a berthing chart',
+    ),
+    Run(
+        ['workings-berthing', '--workings', 'smoke\\wk_a.xlsx', '--xml', 'smoke\\berth.xml', '--out', 'smoke',
+         '--name', 'wk_xml'],
+        ['smoke\\wk_xml.xlsx'],
+        'add berthing arrangements with siding roads from an XML',
+    ),
+    Run(
+        ['berthing', '--xml', 'smoke\\tlgn.xml', '--operator', 'TLGN', '--issue', 'Final', '--out', 'smoke',
+         '--name', 'berth_tlgn'],
+        ['smoke\\berth_tlgn.xlsx'],
+        'make a TLGN berthing chart',
+    ),
+    Run(
+        ['berthing', '--xml', 'smoke\\tlgn.xml', '--leave-out', 'Hove Yard', '--add', 'Bedford', '--out', 'smoke',
+         '--name', 'berth_places'],
+        ['smoke\\berth_places.xlsx'],
+        'make a berthing chart with locations left out and added',
+    ),
+    Run(
+        ['other-trains', '--file', 'smoke\\wk_a.xlsx', '--others', 'smoke\\se.cif', '--out', 'smoke', '--name',
+         'wk_others'],
+        ['smoke\\wk_others.xlsx'],
+        'add other operators trains to platform workings',
+    ),
+    Run(
+        ['workings-berthing', '--workings', 'smoke\\wk_a.xlsx', '--others', 'smoke\\se.cif', '--out', 'smoke',
+         '--name', 'wk_berth_others'],
+        ['smoke\\wk_berth_others.xlsx'],
+        'add berthing arrangements with other operators',
+    ),
+    Run(
+        ['berthing', '--xml', 'smoke\\berth.xml', '--others', 'smoke\\se.cif', '--out', 'smoke', '--name',
+         'berth_others'],
+        ['smoke\\berth_others.xlsx'],
+        'make a berthing chart with other operators',
+    ),
+    Run(
+        ['associations', '--base', 'smoke\\assoc_base.xlsx', '--xml', 'smoke\\assoc.xml', '--vpt',
+         'smoke\\assoc.vpt', '--out', 'smoke', '--name', 'assoc'],
+        ['smoke\\assoc.xlsx'],
+        'check associations and RSIDs against a tracker',
+    ),
+    Run(
+        ['changes-sheet', '--report', 'smoke\\changes.pdf', '--vpt', 'smoke\\changes.vpt', '--trains',
+         'smoke\\changes.vpt', '--out', 'smoke', '--name', 'tovr'],
+        ['smoke\\tovr.xlsx'],
+        'make a changes sheet from an Attune changes report',
+    ),
+    Run(
+        ['day-merge', '--xml', 'smoke\\daymerge.xml', '--vpt', 'smoke\\daymerge.vpt', '--out', 'smoke', '--name',
+         'daymerge'],
+        ['smoke\\daymerge.xlsx'],
+        'find day-only trains and diagrams that could merge',
+    ),
+    Run(
+        ['live-learn', '--work-out', '--recordings', 'smoke\\rec', '--no-keep', '--out', 'smoke', '--name',
+         'learned'],
+        ['smoke\\learned.csv'],
+        'work out the signalling from a recording',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--old-xml', 'smoke\\sp.xml',
+         '--old-trent', 'smoke\\sp.docx', '--days', 'MO,TO', '--out', 'smoke', '--name', 'sp_cmp'],
+        ['smoke\\sp_cmp.xlsx'],
+        'compare two plans',
+    ),
+    Run(
+        ['reorder', 'smoke\\multi.xlsx', '--merge', '--out', 'smoke', '--name', 'reordered_merged'],
+        ['smoke\\reordered_merged.xlsx'],
+        'merge day variants',
+    ),
+    Run(
+        ['berthing', '--blank', '--xml', 'smoke\\berth.xml', '--out', 'smoke', '--name', 'berth_blank_xml'],
+        ['smoke\\berth_blank_xml.xlsx'],
+        'make a blank berthing chart from an XML',
+    ),
+    Run(
+        ['--original', 'smoke\\a.xlsx', '--updated', 'smoke\\b.xlsx', '--acwn', '--out', 'smoke', '--name',
+         'cwn_acwn'],
+        ['smoke\\cwn_acwn.xlsx'],
+        'output amended trains only',
+    ),
+    Run(
+        ['--original', 'smoke\\a.xlsx', '--updated', 'smoke\\b.xlsx', '--highlight-only', '--exclude', 'PLATFORM',
+         '--keep-links', '--out', 'smoke', '--name', 'cwn_hl'],
+        ['smoke\\cwn_hl.xlsx'],
+        'highlight changes only, without platforms, keeping links',
+    ),
+    Run(
+        ['berthing', '--xml', 'smoke\\berth.xml', '--summary', '--out', 'smoke', '--name', 'berth_summary'],
+        ['smoke\\berth_summary.xlsx'],
+        'make a berthing chart with its summary page',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--mileage-period', 'rail_period',
+         '--rail-period', '2026-27 P10', '--out', 'smoke', '--name', 'sp_rp'],
+        ['smoke\\sp_rp.xlsx'],
+        'make the mileage for a rail period',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--days', 'MO,TO', '--unit-reports',
+         'ran', '--consists', 'smoke\\passenger-consist-20261026.log.gz', '--out', 'smoke', '--name', 'units_ran'],
+        ['smoke\\units_ran.xlsx'],
+        'compare the diagrams run with the plan',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--days', 'MO,TO', '--capacity-group',
+         '1A', '--loadings', 'smoke\\loads.xlsx', '--consists', 'smoke\\passenger-consist-20261026.log.gz', '--out',
+         'smoke', '--name', 'cap_loads'],
+        ['smoke\\cap_loads.xlsx'],
+        'add loads and formations run to a capacity report',
+    ),
+    Run(
+        ['statspack', '--xml', 'smoke\\sp.xml', '--trent', 'smoke\\sp.docx', '--unit-reports', 'washes,depots',
+         '--unit-period', 'timetable', '--out', 'smoke', '--name', 'units_tt'],
+        ['smoke\\units_tt.xlsx'],
+        'make unit reports for the whole timetable',
+    ),
+    Run(
+        ['section4', '--xml', 'smoke\\s4plan.xml', '--out', 'smoke', '--name', 's4builtin'],
+        ['smoke\\s4builtin.xlsx'],
+        'run the Section 4 check with its built-in rules',
+    ),
+    Run(
+        ['section4', '--xml', 'smoke\\s4plan.xml', '--pdf', 'smoke\\s4_old.pdf', '--format', 'pdf', '--out', 'smoke',
+         '--name', 's4pdf'],
+        ['smoke\\s4pdf.pdf'],
+        'save the Section 4 check as a PDF',
+    ),
+    Run(
+        ['timetable', '--s4', 'smoke\\s4_old.pdf', '--vs-s4', 'smoke\\s4_new.pdf', '--format', 'docx', '--out',
+         'smoke', '--name', 's4cmp_docx'],
+        ['smoke\\s4cmp_docx.docx'],
+        'save a Section 4 comparison as Word',
+    ),
+    Run(
+        ['stationbook', '--xml', 'smoke\\swb.xml', '--station', 'Alpha; Beta; Gamma; Alpha [1-2]', '--out',
+         'smoke\\books'],
+        [],
+        'exe did not make four station books at once',
+        count=('smoke\\books', '*.xlsx', '', 4),
+    ),
+    Run(
+        ['--original', 'smoke\\a.xlsx', '--updated', 'smoke\\b.xlsx', '--acwn', '--highlight-only'],
+        ['smoke\\berth_blank_cli.xlsx'],
+        'with no options the console exe did not show them: $out',
+        fails=True,
+    ),
+)
+
+
+def _key(path: str) -> str:
+    return os.path.normcase(os.path.normpath(path.strip('"')))
+
+
+def order_runs(runs: Sequence[Run]) -> List[Run]:
+    """Each run with the earlier runs it must wait for: the first run (it makes the app's data folder), every run
+    whose files it reads, and one saving under the same name in the same folder (its file names would clash)."""
+    out: List[Run] = []
+    made: Dict[str, int] = {}
+    named: Dict[Tuple[str, str], int] = {}
+    for k, run in enumerate(runs):
+        args = [_key(a) for a in run.args]
+        needs = {0} if k else set()
+        needs |= {made[a] for a in args if a in made}
+        if "--name" in run.args and "--out" in run.args:
+            spot = (_key(run.args[run.args.index("--out") + 1]), run.args[run.args.index("--name") + 1])
+            if spot in named:
+                needs.add(named[spot])
+            named[spot] = k
+        out.append(Run(run.args, run.outs, run.what, run.fails, run.count, sorted(needs)))
+        for path in run.outs:
+            made[_key(path)] = k
+        if run.count:
+            made[_key(run.count[0])] = k
+    return out
+
+
+def make_inputs() -> None:
+    """The smoke folder emptied and the inputs made in it (in the repository folder, where the runs find them)."""
+    import shutil
+    folder = os.path.join(ROOT, "smoke")
+    if os.path.isdir(folder):
+        shutil.rmtree(folder)
+    os.makedirs(folder)
+    os.chdir(ROOT)
+    for code in FIXTURES:
+        exec(compile(code, "<smoke input>", "exec"), {"__name__": "smoke_input"})    # noqa: S102 - our own text
+
+
+def _count(folder: str, pattern: str, left_out: str) -> int:
+    try:
+        names = os.listdir(os.path.join(ROOT, folder))
+    except OSError:
+        return 0
+    return sum(1 for n in names if fnmatch.fnmatch(n, pattern) and not (left_out and fnmatch.fnmatch(n, left_out)))
+
+
+def check_run(exe: str, run: Run) -> str:
+    """One run of the exe: '' when it did what it should, else what went wrong."""
+    for path in run.outs:
+        if os.path.exists(os.path.join(ROOT, path)):
+            os.remove(os.path.join(ROOT, path))
+    start = time.monotonic()
+    try:
+        done = subprocess.run([exe, *run.args], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=TIMEOUT, check=False)
+    except subprocess.TimeoutExpired:
+        return f"timed out after {TIMEOUT // 60} minutes"
+    took = time.monotonic() - start
+    if run.fails:
+        return "" if done.returncode != 0 else f"was accepted ({run.what})"
+    if done.returncode != 0:
+        return f"exited with {done.returncode} after {took:.1f} s ({run.what})"
+    missing = [p for p in run.outs if not os.path.exists(os.path.join(ROOT, p))]
+    if missing:
+        return f"saved no {', '.join(missing)} ({run.what})"
+    if run.count and _count(*run.count[:3]) != run.count[3]:
+        return f"made {_count(*run.count[:3])} files in {run.count[0]}, not {run.count[3]} ({run.what})"
+    return ""
+
+
+def run_all(exe: str, workers: int) -> List[str]:
+    """Every run, side by side where they do not depend on each other: the failures, as lines to print."""
+    runs = order_runs(RUNS)
+    failed: List[str] = []
+    done: Dict[int, bool] = {}
+    lock = threading.Lock()
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        going: Dict[Future, int] = {}
+        waiting = list(range(len(runs)))
+        while waiting or going:
+            for k in [k for k in waiting if all(n in done for n in runs[k].needs)]:
+                waiting.remove(k)
+                if all(done[n] for n in runs[k].needs):
+                    going[pool.submit(check_run, exe, runs[k])] = k
+                else:
+                    done[k] = False                        # (an earlier run it needs failed: not run)
+                    failed.append(f"not run (an earlier run failed): {' '.join(runs[k].args)}")
+            if not going:
+                continue
+            finished, _ = wait(list(going), return_when=FIRST_COMPLETED)
+            for f in finished:
+                k = going.pop(f)
+                problem = f.result()
+                with lock:
+                    done[k] = not problem
+                if problem:
+                    failed.append(f"{problem}: {' '.join(runs[k].args)}")
+    return failed
+
+
+def check_console(cli: str) -> List[str]:
+    """TrainPlanningTools-cli.exe: its output piped here, its exit code kept, and its options shown with none."""
+    def run(*args: str, to_file: bool = False) -> Tuple[int, str]:
+        if to_file:                                      # (as `> file 2>&1`: a file, not a pipe)
+            path = os.path.join(ROOT, "smoke", "cli.txt")
+            with open(path, "wb") as fh:
+                code = subprocess.run([cli, *args], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=fh,
+                                      stderr=subprocess.STDOUT, timeout=TIMEOUT, check=False).returncode
+            with open(path, "rb") as fh:
+                return code, fh.read().decode("cp1252", errors="replace")
+        done = subprocess.run([cli, *args], cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT,
+                              check=False)
+        text = (done.stdout + done.stderr).decode(sys.getfilesystemencoding() or "utf-8", errors="replace")
+        return done.returncode, text
+    failed = []
+    code, out = run("--original", r"smoke\a.xlsx", "--updated", r"smoke\b.xlsx", "--acwn", "--highlight-only",
+                    to_file=True)
+    if code != 2 or "cannot be used together" not in out:
+        failed.append(f"a wrong command sent to a file gave exit code {code} (not 2) or no error: {out}")
+    code, out = run("--version", to_file=True)
+    if code != 0 or not re.search(r"Train Planning Tools \d+\.\d+\.\d+", out):
+        failed.append(f"--version sent to a file gave exit code {code}: {out}")
+    code, out = run("--original", r"smoke\a.xlsx", "--updated", r"smoke\b.xlsx", "--acwn", "--highlight-only")
+    if code != 2 or "cannot be used together" not in out:
+        failed.append(f"a wrong command gave exit code {code} (not 2) or no error: {out}")
+    code, out = run("berthing", "--blank", "--out", "smoke", "--name", "berth_blank_cli")
+    if code != 0 or not os.path.exists(os.path.join(ROOT, "smoke", "berth_blank_cli.xlsx")) or "Saved:" not in out:
+        failed.append(f"a blank chart: exit code {code}, output: {out}")
+    # (running, HSP, needs the web and a key, so only its checks are run: the same station twice is refused)
+    code, out = run("running", "--from", "BTN", "--to", "BTN", "--times", "0700-1000", "--dates",
+                    "2026-11-02:2026-11-06")
+    if code != 2 or "two different stations" not in out:
+        failed.append(f"running with the same station twice: exit code {code}, output: {out}")
+    code, out = run("--version")
+    if code != 0 or not re.search(r"Train Planning Tools \d+\.\d+\.\d+", out):
+        failed.append(f"--version gave exit code {code}: {out}")
+    code, out = run()
+    if code != 0 or "--original" not in out:
+        failed.append(f"with no options it did not show them (exit code {code}): {out}")
+    return [f"TrainPlanningTools-cli.exe: {line}" for line in failed]
+
+
+def main(argv: Sequence[str]) -> int:
+    args = list(argv)
+    workers = min(os.cpu_count() or 1, 8)
+    if "--workers" in args:
+        i = args.index("--workers")
+        workers = max(1, int(args[i + 1]))
+        del args[i:i + 2]
+    if len(args) != 1:
+        raise SystemExit(__doc__)
+    folder = os.path.abspath(args[0])
+    exe = os.path.join(folder, "TrainPlanningTools.exe")
+    cli = os.path.join(folder, "TrainPlanningTools-cli.exe")
+    if not os.path.isfile(exe) or not os.path.isfile(cli):
+        raise SystemExit(f"Error: {folder} has no built app (TrainPlanningTools.exe and TrainPlanningTools-cli.exe).")
+    start = time.monotonic()
+    sys.path.insert(0, ROOT)
+    make_inputs()
+    made = time.monotonic()
+    failed = run_all(exe, workers) + check_console(cli)
+    end = time.monotonic()
+    print(f"Smoke tests: {len(FIXTURES)} inputs made in {made - start:.0f} s; {len(RUNS)} runs of the exe and the "
+          f"console exe's checks in {end - made:.0f} s ({workers} at once).")
+    for line in failed:
+        print(f"Error: {line}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

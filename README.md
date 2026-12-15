@@ -367,6 +367,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.24** - Quicker builds: the app's checks run side by side
+* Each release builds about a minute sooner. After the app is built, every subcommand and main mode is run once with the real app to check it saves what it should. Those 79 runs now go several at a time (four on GitHub's runner), each waiting only for the runs whose files it reads: 15 seconds here with four at once, was 45 one at a time (99 seconds on the runner).
+* The release build and `build_windows.bat` now run one shared list of these checks (`packaging/smoke.py`), where each kept its own copy before.
+
 **4.37.23** - Python 3.15, a quicker first zoom-in, and new errors counted in the Help menu
 * The app is now built on Python 3.15.3 (was 3.14.11). Every check and test passes on it, and its own work runs faster: sorting the track map's details takes 18% less time. Start-up and the download's size are unchanged.
 * The first zoom-in on the network view is quicker: the few shipped details that are not near a track (354 of about 93,000) are listed when the data is built, so the map no longer checks every detail against every track of Great Britain the first time (0.4 s in place of 1.6 s).
@@ -421,13 +425,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **One main part**: the CWN's own tab is now the main part as every other date-split output takes it (the timetable that runs on the most days), not the part most of the CWN's rows ran in, which could be a different one.
 * The run's likely causes are shown as a note, not a warning.
 * *Check the date splits*: in *Patterns*, a part without a weekday (a Monday to Friday stagger) leaves that weekday's cells blank instead of showing *–* (not running); a staggered change says *Takes it into its period*.
-
-**4.37.14** - Date splits: the likely cause and area of each, staggered changes taken in, and fewer false flags
-* **Likely cause and area**: each part of a date split is now compared with the main part, diagram by diagram and weekday by weekday, and the app says what changes (trains retimed, with longer or shorter running times; added; taken out; renumbered; diverted; more or fewer units; notes only), a likely cause (*Autumn (leaf fall): longer running times*, *Summer: fewer or shorter trains*, *Notes only: next-day workings or stabling*, *Diagrams end with no later version*...) and the routes and places it touches. *Name the date splits...*, the chart's and CWN split's run notes, the *Check the date splits* report and the Stats Pack's *Mileage by Date Split* (a new *Likely cause* column) show it. It is a guess from the diagrams alone.
-* **Check the date splits** has two new sheets: *Changes* (each change from the part before) and *Patterns* (how the diagrams run across the parts), and the *Parts* sheet gains the cause, what changes, the weekdays and the area.
-* **Staggered changes**: a change that starts on different weekdays (leaf fall from Monday 4 October for weekdays but Saturday 9 October for Saturdays) is now taken into its period, not left out as a short week. The new May 27 export now shows main 16/05–16/07, summer 17/07–27/08, 28/08–02/10 and leaf fall 03/10–11/12 with no gaps.
-* **Fewer false flags**: a change of notes only, the end of a summer (going back to the earlier diagrams) and diagrams that simply end are no longer flagged as two timetable periods overlapping. The old May 27 export's flag was one of these: its 75 and 78 diagrams have no later version in the export.
-* The *Diagrams* sheet no longer marks diagrams as changed in a week that lacks their weekday.
 
 ## Command line (optional)
 

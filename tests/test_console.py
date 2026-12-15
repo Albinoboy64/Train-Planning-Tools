@@ -109,7 +109,11 @@ def test_the_console_exe_is_built_packaged_and_smoke_tested():
     for text in (workflow, bat):                         # the zip is made by make_portable.py in both builds
         assert re.search(r"python packaging[\\/]make_portable\.py dist\\TrainPlanningTools "
                          r"TrainPlanningTools-portable\.zip", text)
-        assert "dist\\TrainPlanningTools\\TrainPlanningTools-cli.exe" in text and "--version" in text
+        assert re.search(r"python packaging[\\/]smoke\.py dist\\TrainPlanningTools", text)
+    with open(os.path.join(ROOT, "packaging", "smoke.py"), encoding="utf-8") as f:
+        smoke = f.read()                                 # (the console exe's checks: piped and sent to a file)
+    assert '"TrainPlanningTools-cli.exe"' in smoke and 'run("--version")' in smoke
+    assert 'run("--version", to_file=True)' in smoke
     assert '_exe("TrainPlanningTools-cli", cli_pyz, cli.scripts, console=True)' in spec
     assert "cli_launcher.py" in spec
     assert '_exe("TrainPlanningTools", pyz, a.scripts, console=False)' in spec

@@ -152,7 +152,10 @@
 - **CLI subcommands (`TrainPlanningTools.py`):**
   - Raise domain errors (for example `RunError`, `ReorderError`, `StatsPackError`, `StationBookError`, `BerthingError`, or `TimetableRunError`) inside helpers rather than calling `sys.exit()` directly.
   - Validate invalid flag combinations up front before reading large input files.
-  - Add matching `.exe` smoke tests to both `.github/workflows/build-windows.yml` and `build_windows.bat` for every new subcommand or major mode.
+  - Add an `.exe` smoke test (a `Run` in `packaging/smoke.py`, its inputs in `FIXTURES`) for every new subcommand or
+    major mode. Both the workflow and `build_windows.bat` run that one list, side by side (4.37.24: 99 s one by
+    one, now about 25 s on the runner): a run waits for the runs whose files it reads, so name each input path
+    exactly as the run that saves it does.
   - Document new subcommands and flags in `README.md`.
 - **Side by side parity** (the page planners call *Side by side*; its code is still `live`): expose any new comparison
   mode in `rstools/live/adapters.py` and `tpt_qt/live/tab.py`, using the same underlying matching engine as the

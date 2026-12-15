@@ -132,63 +132,68 @@ def test_requirements_ranges_match_build_pins():
         assert pins[name] in SpecifierSet(spec), (name, str(pins[name]), spec)
 
 
-def _workflow_runs(text: str) -> set:
-    """Every run of the exe in the workflow's smoke test: the argument lists of Run-Exe @(...) and Smoke @(...)."""
-    runs = set()
-    for m in re.finditer(r"\b(?:Run-Exe|Smoke) @\(", text):
-        args, i = [], m.end()
-        while text[i] != ")":
-            if text[i] == "'":
-                end = text.index("'", i + 1)
-                args.append(text[i + 1:end].strip('"'))
-                i = end
-            i += 1
-        runs.add(tuple(args))
-    return runs
+def _smoke():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "packaging"))
+    import smoke
+    return smoke
 
 
-def _bat_runs(text: str) -> set:
-    """Every run of the exe in build_windows.bat: `call :run ARGS` and `start /wait "" dist\\...exe ARGS`."""
-    runs = set()
-    for line in text.splitlines():
-        m = (re.match(r"\s*call :run (.+?)\s*\|\|", line)
-             or re.match(r'\s*start /wait "" dist\\TrainPlanningTools\\TrainPlanningTools\.exe (.+)$', line))
-        if m and m.group(1).strip() != "%*":
-            runs.add(tuple(a.strip('"') for a in re.findall(r'"[^"]*"|\S+', m.group(1))))
-    return runs
-
-
-def test_smoke_lists_match():
+def test_both_builds_run_the_one_list_of_smoke_tests():
     """TEST-21 (LOW-80): build_windows.bat runs the built exe exactly as the release workflow does, so a mode
-    checked in one is checked in the other."""
-    workflow = _workflow_runs(_read(".github", "workflows", "build-windows.yml"))
-    bat = _bat_runs(_read("build_windows.bat"))
-    assert len(workflow) > 50 and ("selftest", r"smoke\attune.pdf") in workflow
+    checked in one is checked in the other: both run packaging/smoke.py (4.37.24; before, each kept its own copy
+    of the list)."""
+    smoke = _smoke()
+    for text in (_read(".github", "workflows", "build-windows.yml"), _read("build_windows.bat")):
+        assert re.search(r"python packaging[\\/]smoke\.py dist\\TrainPlanningTools\b", text)
+        assert "Run-Exe" not in text and "call :run" not in text
+    runs = {tuple(r.args) for r in smoke.RUNS}
+    assert len(runs) == len(smoke.RUNS) > 50 and ("selftest", r"smoke\attune.pdf") in runs
     assert ("statspack", "--xml", r"smoke\sp.xml", "--trent", r"smoke\sp.docx", "--days", "MO,TO", "--out", "smoke",
             "--name", "seats", "--capacity-corridor", "Brighton Main Line (East Croydon - Brighton)",
             "--corridor-direction", "reverse", "--between", "06:00-09:00", "--at", "East Croydon",
-            "--direction", "both") in workflow
-    assert sorted(workflow - bat) == [] and sorted(bat - workflow) == []
+            "--direction", "both") in runs
+    for run in smoke.RUNS:                       # each run checks something: a file, a count or a refusal
+        assert run.outs or run.count or run.fails or run.args[0] == "selftest", run.args
+        assert all("$" not in p for p in run.outs), run.args
 
 
-def _fixture_commands(text: str) -> list:
-    """The `python -c "..."` lines that make the smoke tests' synthetic inputs from the test modules' helpers."""
-    return re.findall(r'python -c "(import sys[^"]*sys\.path\.insert\(0, ?\'tests\'\)[^"]*)"', text)
+def test_smoke_runs_wait_for_the_runs_whose_files_they_read():
+    """Side by side, a run starts only after the first run (the data folder), the runs that save the files it
+    reads, and the last run saving under the same name in the same folder."""
+    smoke = _smoke()
+    runs = smoke.order_runs([
+        smoke.Run(["--original", r"smoke\a.xlsx", "--out", "smoke", "--name", "one"], [r"smoke\one.xlsx"], "one"),
+        smoke.Run(["berthing", "--out", "smoke", "--name", "two"], [r"smoke\two.xlsx"], "two"),
+        smoke.Run(["--previous", r"smoke\one.xlsx", "--out", "smoke", "--name", "three"], [r"smoke\three.xlsx"], "3"),
+        smoke.Run(["berthing", "--out", "smoke", "--name", "two"], [r"smoke\two.xlsx"], "two again"),
+        smoke.Run(["stationbook", "--out", r"smoke\books"], [], "books", count=(r"smoke\books", "*.xlsx", "", 2)),
+        smoke.Run(["reorder", r"SMOKE\books"], [r"smoke\r.xlsx"], "r"),
+    ])
+    assert [r.needs for r in runs] == [[], [0], [0], [0, 1], [0], [0, 4]]
+    real = smoke.order_runs(smoke.RUNS)          # the real list: every run that reads an earlier output waits for it
+    made = {}
+    for k, run in enumerate(real):
+        for a in run.args:
+            if a in made:
+                assert made[a] in run.needs, (run.args, a)
+        for p in run.outs:
+            made[p] = k
+    packs = next(r for r in real if "packs" in r.args)            # two stats packs compared: both made first
+    assert len(packs.needs) == 3
 
 
 def test_every_smoke_fixture_command_runs(tmp_path):
-    """IMP-29: the release build and build_windows.bat make their smoke-test inputs with helpers from the test
-    modules. Each of those commands is run here, so renaming or changing a helper fails the tests (with the
-    command named) instead of the exe build after it."""
+    """IMP-29: the smoke tests make their inputs with helpers from the test modules (packaging/smoke.py's
+    FIXTURES). Each is run here, so renaming or changing a helper fails the tests (with the command named) instead
+    of the exe build after it."""
     import subprocess
+    smoke = _smoke()
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    cmds = dict.fromkeys(_fixture_commands(_read(".github", "workflows", "build-windows.yml"))
-                         + _fixture_commands(_read("build_windows.bat")))
-    assert len(cmds) >= 20
+    assert len(smoke.FIXTURES) >= 20
     tests = f"sys.path.insert(0, {os.path.join(root, 'tests')!r})"          # no symlink: the Windows runner
     (tmp_path / "smoke").mkdir()
     env = {**os.environ, "PYTHONPATH": root + os.pathsep + os.environ.get("PYTHONPATH", "")}
-    for cmd in cmds:
+    for cmd in smoke.FIXTURES:
         code = re.sub(r"sys\.path\.insert\(0, ?'tests'\)", lambda _m: tests, cmd)
         done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, capture_output=True, text=True,
                               timeout=300)
@@ -197,6 +202,7 @@ def test_every_smoke_fixture_command_runs(tmp_path):
     for name in ("a.xlsx", "b.xlsx", "sp.xml", "sp.docx", "swb.xml", "attune.pdf", "v1.vpt", "s4plan.xml",
                  "late.xml", "multi.xlsx", "berth.xml", "berth_layout.xlsx", "tlgn.xml", "se.cif"):
         assert name in made, name
+    assert (tmp_path / "smoke" / "books").is_dir()
 
 
 def test_the_build_script_has_windows_line_endings():
