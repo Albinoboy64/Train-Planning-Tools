@@ -275,3 +275,54 @@ def test_a_new_scale_is_built_in_a_helper_thread_keeping_the_lines_shown(qtbot, 
     assert half == pytest.approx(2.0 / 4.0 / 2.0)                    # built for the last scale asked for
     layer.set_lines([(0.0, 0.0, 10.0, 0.0, 2.0, (9, 9, 9))])         # new strokes: made now, not later
     assert (9, 9, 9) in layer._meshes
+
+
+# the map's speed limits, checked in every build (4.37.21). On the owner's PC a page of 15,000 strokes builds in
+# about 20 ms, and each frame takes 0.1 to 0.3 ms of Python and draws at the screen's rate (WARP, the software
+# renderer the tests and GitHub's runners use, keeps up too). The limits are wide, so a slow shared runner passes and
+# a change that makes the map ten times slower fails.
+MAP_BUILD_MS = 1000
+MAP_PYTHON_PER_FRAME_MS = 5.0
+MAP_MEDIAN_FRAME_MS = 250
+MAP_FRAMES = 60
+
+
+def test_the_map_builds_and_draws_a_busy_page_fast_enough(qtbot):
+    """packaging/qt_timing.py map's busy page (600 tracks, 600 names, trains moving), panned, zoomed and played a
+    frame at a time: its build, the Python each frame takes and the time between frames shown stay within the
+    limits above."""
+    import statistics
+    import time
+    view, item = _view(qtbot, 1200, 800)
+    try:
+        lines, labels, routes = sample.page()
+        markers = sample.trains(routes)
+        keys = list(markers)
+        t0 = time.perf_counter()
+        item.set_page(lines, labels, QRectF(0, 0, sample.WIDTH, sample.HEIGHT))
+        trains = sample.Trains(item)
+        trains.set_markers(markers)
+        build_ms = 1000 * (time.perf_counter() - t0)
+        item.fit()
+        s0, x0, y0 = item.scale_, item.dx, item.dy
+        work, shown = [], []
+        for n in range(MAP_FRAMES):
+            with qtbot.waitSignal(view.frameSwapped, timeout=10000):
+                t = time.perf_counter()
+                if n < MAP_FRAMES // 2:                                       # pan, then zoom about the centre
+                    item.set_view(s0 * 2, x0 - n * 4, y0 - n * 2)
+                else:
+                    item.zoom_at(1.03 if n % 20 < 10 else 1 / 1.03, 600, 400)
+                trains.move(sample.places(routes, keys, n / 60.0 * 15))      # playing at 15 min/s
+                view.update()
+                work.append(1000 * (time.perf_counter() - t))
+            shown.append(time.perf_counter())
+        gaps = [1000 * (b - a) for a, b in zip(shown[5:], shown[6:])]        # (the first frames left out)
+        per_frame, median = statistics.mean(work[5:]), statistics.median(gaps)
+        print(f"map: build {build_ms:.0f} ms, Python {per_frame:.2f} ms a frame, median frame {median:.1f} ms")
+        assert item.lines.triangle_count() > 25000
+        assert build_ms < MAP_BUILD_MS, f"the busy page took {build_ms:.0f} ms to build"
+        assert per_frame < MAP_PYTHON_PER_FRAME_MS, f"each frame took {per_frame:.2f} ms of Python"
+        assert median < MAP_MEDIAN_FRAME_MS, f"frames were {median:.0f} ms apart"
+    finally:
+        view.close()
