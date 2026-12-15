@@ -69,6 +69,14 @@
   in light, dark and high contrast at 100% and 150% (`--quick`: light at 100% only; `--theme`: one theme), each
   set in a process of its own on a private desktop with its own settings folder. The track map's drawing (Qt Quick)
   is saved apart (`-map.png`). Compare two sets with `--label before` / `--label after`.
+- **Fixed pictures of the network map** (stage 1 of the plan to 5.0), the baseline for a change to how the map draws:
+  `python packaging/map_pictures.py OUT [--label baseline] [--xml PLAN.xml]` (OUT outside the repo; the owner's set
+  is `%LOCALAPPDATA%\TrainPlanningTools-checks\map-pictures\baseline`) takes 20 pictures of the network view (six
+  places at fixed coordinates and zooms, light and dark, details on and off) and 4 more with an Attune XML's trains
+  at 08:00, 1600 x 1000 at a device pixel ratio of 1, each theme in its own process on a private desktop with its
+  own settings folder (about 30 s in all). Qt's and Python's hash seeds are fixed (`QT_HASH_SEED`: unfixed, the
+  text's glyphs moved in Qt's atlas and 1 pixel in 10,000 changed run to run), so two runs give identical pixels.
+  `map_pictures.py compare A B [--threshold 0.0001]` lists the pictures that differ and the share of pixels changed.
 - **The folder app** (3.42.143; Qt since 4.0.0): `packaging/TrainPlanningTools.spec` builds
   `dist/TrainPlanningTools/` (`TrainPlanningTools.exe`, the window, `TrainPlanningTools-cli.exe`, the console exe:
   since 4.37.21 a 1.4 MB launcher, `packaging/cli_launcher.py`, built from its own small Analysis, that runs
