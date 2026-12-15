@@ -114,7 +114,7 @@ def filled(plan, text, **kw):  # noqa: F811
     wb = openpyxl.load_workbook(r.chart)
     out = {ws.title: {(str(c.value), c.fill.fgColor.rgb[-6:]) for row in ws.iter_rows() for c in row
                       if c.value and c.fill.fill_type == "solid"}
-           for ws in wb if ws.title.endswith(("16.05-15.09", "16.09-11.12"))}
+           for ws in wb if any(str(c.value).startswith("Runs ") for row in ws.iter_rows(max_row=3) for c in row)}
     wb.close()
     return out
 
@@ -122,7 +122,7 @@ def filled(plan, text, **kw):  # noqa: F811
 def test_what_a_date_split_changes_is_filled_in_its_colour(plan):  # noqa: F811
     tabs = filled(plan, later_plan(arrive="22:45:00"), split_colours={})
     later = next(v for n, v in tabs.items() if n.endswith("16.09-11.12"))
-    main = next(v for n, v in tabs.items() if n.endswith("16.05-15.09"))
+    main = next(v for n, v in tabs.items() if not n.endswith("16.09-11.12"))     # (the base tab: its own name)
     assert {v for v, f in later if f == "66FFFF"} == {"4 377 22+45"}        # only the changed arrival
     assert not any(f == "66FFFF" for _v, f in main)
 

@@ -414,8 +414,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' every chart and list.'),
             ('• Split tabs by date where the diagrams differ (option): a timetable with date splits (diagrams that'
              ' run only between some dates, as Attune exports them) gets, for each sheet that differs between the'
-             ' parts, a tab for each part beside it: the part most of the timetable runs in first, each named with'
-             ' its dates (Brighton 16.05-15.09) or the name you give it. Each part is shown for its first whole week,'
+             ' parts, its base tab first (the part most of the timetable runs in, under the location\'s own name),'
+             ' then a tab for each part that shows it differently, named with its dates (Brighton 16.07-31.08) or'
+             ' the name you give it. A part that shows the sheet as the base timetable does (a return to it after'
+             ' the summer, say) has no tab of its own: its dates are listed on the base tab. Parts that show the'
+             ' sheet alike share one tab, which lists all their dates. Each part is shown for its first whole week,'
              ' from a Friday night to the next Saturday morning, so the first and last columns are that part\'s too;'
              ' the tab says which week (a part shorter than that says so). Every tab lists every unit berthed there:'
              ' a diagram with no version of its own in a part (one that ends before it, say) is shown as the nearest'

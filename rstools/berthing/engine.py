@@ -797,11 +797,15 @@ def _mark_changes(main, part, colour: str) -> None:
 
 def _split_sheets(main_layout: Layout, main_span, others: list, colours: Optional[dict] = None,
                   marked: bool = False) -> Tuple[Layout, int]:
-    """The chart with every sheet that a date split changes given a tab for each part, beside it: the main part's
-    tab and each other's, named with the part's name or dates. Returns it and how many sheets were split.
-    colours: each part's colour by its dates (Span.dates()), its changes filled in it on its tabs (none given: not
-    marked). marked: the parts' diagrams that changed though the chart shows them the same are already filled in
-    their part's colour, and count as a change."""
+    """The chart with every sheet that a date split changes given tabs beside it: first the base tab (the main
+    part's, under the location's own name), then a tab for each other part that shows it differently, named with
+    the part's name or dates. The owner's choice (4.37.25): a part that shows a sheet as the main part does (a
+    return to the base timetable after the summer, say, or a part whose diagrams differ only in their dates) has no
+    tab of its own but is named on the base tab with the main part's dates; parts that show it alike share one
+    tab, which names all their dates. A sheet no part changes keeps its one tab. Returns the chart and how many
+    sheets were split. colours: each part's colour by its dates (Span.dates()), its changes filled in it on its
+    tabs (none given: not marked). marked: the parts' diagrams that changed though the chart shows them the same
+    are already filled in their part's colour, and count as a change."""
     import copy
     from rstools import datesplit as DS
     out = copy.deepcopy(main_layout)
@@ -812,27 +816,49 @@ def _split_sheets(main_layout: Layout, main_span, others: list, colours: Optiona
         if not isinstance(sheet, GridSheet):
             sheets.append(sheet)
             continue
+
         def fills(span) -> frozenset:
             return frozenset([colours[span.dates()]]) if marked and colours and span.dates() in colours else \
                 frozenset()
-        differ = [(span, lay.sheets[i]) for span, lay in others
-                  if i < len(lay.sheets) and _sheet_sig(lay.sheets[i], fills(span)) != _sheet_sig(sheet, fills(span))]
-        if not differ:
+        base_like: list = []
+        groups: Dict[tuple, list] = {}                   # (signature -> [(span, its sheet)], in date order)
+        for span, lay in sorted(others, key=lambda o: o[0].start):
+            if i >= len(lay.sheets):
+                continue
+            sig = _sheet_sig(lay.sheets[i], fills(span))
+            if sig == _sheet_sig(sheet, fills(span)):
+                base_like.append(span)
+            else:
+                groups.setdefault(sig, []).append((span, lay.sheets[i]))
+        if not groups:
             sheets.append(sheet)
             continue
         split += 1
         base = sheet.name
-        for span, part in [(main_span, sheet)] + differ:
+        tabs = [([main_span] + base_like, sheet)] + [([sp for sp, _p in g], g[0][1]) for g in groups.values()]
+        for spans, part in tabs:
+            first = spans[0]
             part = copy.deepcopy(part)
-            if colours and span != main_span and span.dates() in colours:
-                _mark_changes(sheet, part, colours[span.dates()])
-            part.name = DS.tab_name(base, span, names)
-            names.append(part.name)
-            runs = f"Runs {span.label()}" + (f" ({span.dates()})" if span.name else "") + f", {week_words(span)}"
-            part.preface = [(runs, "")] + list(part.preface)
+            if colours and first != main_span and first.dates() in colours:
+                _mark_changes(sheet, part, colours[first.dates()])
+            if first == main_span:
+                part.name = base                         # (the base tab: the location's own name, kept)
+            else:
+                part.name = DS.tab_name(base, first, names)
+                names.append(part.name)
+            part.preface = [(runs_words(spans), "")] + list(part.preface)
             sheets.append(part)
     out.sheets = sheets
     return out, split
+
+
+def runs_words(spans) -> str:
+    """A split tab's first line: the parts it shows in date order, each by its name or dates (a named part's
+    dates after it), and the week the first given (the tab's own part) is shown for: 'Runs Summer (16/05/27 to
+    15/09/27) and 07/10/27 to 11/12/27, week of Fri 21/05/27 to Sat 29/05/27'."""
+    said = [s.label() + (f" ({s.dates()})" if s.name else "") for s in sorted(spans, key=lambda s: s.start)]
+    joined = said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1]
+    return f"Runs {joined}, {week_words(spans[0])}"
 
 
 def _ltp(xmls):
@@ -1116,12 +1142,15 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
             flagged = flagged or any(s.flag for s in read_p[1].stays)
         filled, n_split = _split_sheets(filled, main_span, parts, split_colours, split_all)
         info = split_details(seen, spans)
-        informs.append("Date splits: " + ", ".join(f"{s.label()} ({info[s.dates()].text()})" for s in spans)
+        in_order = [main_span] + [s for s in spans if s != main_span]          # (the base timetable first)
+        informs.append("Date splits: " + ", ".join(f"{s.label()} ({info[s.dates()].text()})" for s in in_order)
                        + ". " + (f"{plural(n_split, 'sheet')} {naming.agree(n_split, 'differs', 'differ')} "
-                                 "between them, so each has a tab for each part; the other sheets are the same "
-                                 "throughout. Each part is shown for its first whole week (Friday night to the next "
-                                 "Saturday morning)." if n_split else "No sheet differs between them, so the chart "
-                                 "has one tab for each location."))
+                                 "between them, so each has its base tab (the main part's, with every part that "
+                                 "shows it the same) and a tab for each part that shows it differently; parts "
+                                 "that show it alike share a tab. The other sheets are the same throughout. Each "
+                                 "part is shown for its first whole week (Friday night to the next Saturday "
+                                 "morning)." if n_split else "No sheet differs between them, so the chart has "
+                                 "one tab for each location."))
     if hidden:
         informs.append(short_weeks_note(hidden, spans))
     warnings += informs + split_flags(seen, spans)

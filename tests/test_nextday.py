@@ -192,8 +192,8 @@ def test_a_chart_gets_a_tab_for_each_date_split_that_changes_it(plan):
     r = engine.generate([str(plan / "split.xml")], out_dir=str(plan),
                         split_dates=True, split_names={"16/09/27 to 11/12/27": "Autumn"})
     names = openpyxl.load_workbook(r.chart, read_only=True).sheetnames
-    split = [n for n in names if n.endswith(("16.05-15.09", "Autumn"))]
-    assert len(split) == 2 and names.index(split[1]) == names.index(split[0]) + 1
+    split = [n for n in names if n.endswith("Autumn")]
+    assert len(split) == 1 and names[names.index(split[0]) - 1] + " Autumn" == split[0]   # (after the base tab)
     assert any(w.startswith("Date splits:") for w in r.warnings)
     said = next(w for w in r.warnings if w.startswith("Date splits:"))
     assert said in r.notes and "Note: " + said in engine.log_lines(r)            # (only informs: a note)
@@ -260,7 +260,8 @@ def chart_tabs(plan, text, **kw):
     r = engine.generate([str(plan / "later.xml")], out_dir=str(plan), split_dates=True, **kw)
     wb = openpyxl.load_workbook(r.chart, read_only=True)
     tabs = {n: {str(v) for row in wb[n].iter_rows(values_only=True) for v in row if v is not None}
-            for n in wb.sheetnames if n.endswith(("16.05-15.09", "16.09-11.12"))}
+            for n in wb.sheetnames
+            if any(str(v).startswith("Runs ") for row in wb[n].iter_rows(max_row=3, values_only=True) for v in row)}
     wb.close()
     return next(w for w in r.warnings if w.startswith("Date splits:")), tabs
 
@@ -286,6 +287,61 @@ def test_a_visible_change_splits_the_tab_and_every_train_shows_on_each(plan, cha
     later = next(v for n, v in tabs.items() if n.endswith("16.09-11.12"))
     if "arrive" in change:
         assert any("22+45" in v for v in later) and not any("22+30" in v for v in later)
+
+
+def returning_plan(ranges):
+    """BI1 berths at Hove Yard all timetable: arriving 22:30 (the base timetable) except over `ranges`
+    ((start, end) dates), where it arrives at 22:45. Each 22:45 range is its own part of the date split."""
+    trains = [train("5A01", "1", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "S3")]),
+              train("5A09", "9", [("BRGHTN", "22:15:00", "HOVEY36", "22:45:00", "", "S3")]),
+              train("5A02", "2", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "S3", "")])]
+    late = [(datetime.date.fromisoformat(a), datetime.date.fromisoformat(b)) for a, b in ranges]
+    edges, day = [], datetime.date(2027, 5, 16)
+    for a, b in late:
+        edges.append((day, a - datetime.timedelta(days=1), "5A01", "22:00:00", "22:30:00", "1"))
+        edges.append((a, b, "5A09", "22:15:00", "22:45:00", "9"))
+        day = b + datetime.timedelta(days=1)
+    edges.append((day, datetime.date(2027, 12, 11), "5A01", "22:00:00", "22:30:00", "1"))
+    diagrams = [dated(diagram(1, "377/4", [("BRGHTN", dep, "HOVEY36", arr, hc, tid, [1])], "BI3 05+00"),
+                      f"{a:%Y-%m-%d}", f"{b:%Y-%m-%d}") for a, b, hc, dep, arr, tid in edges]
+    diagrams.append(diagram(3, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [3])], "Stabld"))
+    return xml(trains, diagrams, start="2027-05-16", end="2027-12-11")
+
+
+def runs_lines(plan, text):
+    """The chart made from `text` with Split tabs by date: each split tab's name and its 'Runs ...' line."""
+    (plan / "back.xml").write_text(text)
+    r = engine.generate([str(plan / "back.xml")], out_dir=str(plan), split_dates=True)
+    wb = openpyxl.load_workbook(r.chart, read_only=True)
+    out = {}
+    for n in wb.sheetnames:
+        got = [str(v) for row in wb[n].iter_rows(max_row=3, values_only=True) for v in row
+               if str(v).startswith("Runs ")]
+        if got:
+            out[n] = got[0]
+    wb.close()
+    return r, out
+
+
+def test_a_return_to_the_base_timetable_shares_the_base_tab(plan):
+    """The owner's choice (4.37.25): base timetable, a summer change, then the base timetable again: the location
+    has its base tab (its own name, first) naming both base ranges, and one tab for the summer."""
+    r, tabs = runs_lines(plan, returning_plan([("2027-07-16", "2027-08-31")]))
+    assert list(tabs) == ["Hove Yard", "Hove Yard 16.07-31.08"], tabs
+    assert tabs["Hove Yard"].startswith("Runs 16/05/27 to 15/07/27 and 01/09/27 to 11/12/27, week of Fri")
+    assert tabs["Hove Yard 16.07-31.08"].startswith("Runs 16/07/27 to 31/08/27, week of Fri")
+    said = next(w for w in r.warnings if w.startswith("Date splits:"))
+    assert said.startswith("Date splits: 16/05/27 to 15/07/27 (Main part)") or "(Main part)" in said.split(",")[0]
+    assert "base tab" in said
+
+
+def test_parts_that_show_a_location_alike_share_one_tab(plan):
+    """Two separate 22:45 periods show Hove Yard the same: one tab for both, naming both ranges."""
+    _r, tabs = runs_lines(plan, returning_plan([("2027-06-11", "2027-07-01"), ("2027-08-13", "2027-09-02")]))
+    assert len(tabs) == 2, tabs
+    other = next(v for n, v in tabs.items() if n != "Hove Yard")
+    assert other.startswith("Runs 11/06/27 to 01/07/27 and 13/08/27 to 02/09/27, week of Fri"), other
+    assert tabs["Hove Yard"].startswith("Runs 16/05/27 to 10/06/27, 02/07/27 to 12/08/27 and 03/09/27 to 11/12/27")
 
 
 def test_each_part_is_shown_for_a_whole_week_inside_it(plan):
