@@ -570,7 +570,7 @@ def place_all(rules: Sequence[Rule], roads: Sequence[Road]) -> List[Placed]:
 
 def _whole(target: str, road: str) -> str:
     """A blocked road named in short ('No 3', 'all Carriage Sdgs') with the kind of road the rule is about."""
-    tw, tn = words(target)
+    tw, _tn = words(target)
     if tw - {"platform"}:
         return target
     rw, _rn = words(road)

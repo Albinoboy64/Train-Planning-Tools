@@ -1063,8 +1063,8 @@ def check_trains(wanted: Sequence[str], rows: Sequence[Row], every: Sequence[Row
 
 
 # ------------------------------------------------------------------------------------------------------ previous plan
-PLAN_EXTS = (".xml", ".vpt", ".pdf", ".docx", ".docm", ".cif", ".mca")    # what the shared reader takes
-#   (rstools.stationbook.read_plan: Attune XML and VPT, Attune single train prints, Network Rail CIF)
+#   (the shared reader, rstools.stationbook.read_plan: Attune XML and VPT, Attune single train prints, Network Rail
+#   CIF)
 
 
 @dataclass

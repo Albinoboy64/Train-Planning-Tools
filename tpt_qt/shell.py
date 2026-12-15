@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMenu,
                                QMessageBox, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
@@ -771,15 +771,7 @@ class MainWindow(QMainWindow):
                         return
             except (ValueError, UnicodeEncodeError):
                 pass
-        import re
-        m = re.fullmatch(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", self.opts.window or "")      # a 3.42.x copy's place
         screen = QGuiApplication.primaryScreen().availableGeometry()
-        if m:
-            w, h, x, y = (int(v) for v in m.groups())
-            rect = QRect(x, y, w, h)
-            if any(s.availableGeometry().intersects(rect) for s in QGuiApplication.screens()):
-                self.setGeometry(rect)
-                return
         self.resize(min(1240, screen.width() - 40), min(800, screen.height() - 40))
 
     def place(self) -> str:

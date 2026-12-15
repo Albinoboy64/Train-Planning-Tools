@@ -3,7 +3,7 @@ places that depend on the zoom. The window (tpt_qt.trackmap) draws from here."""
 from __future__ import annotations
 
 import math
-from typing import Dict, Optional, Sequence, Tuple
+from typing import Dict, Optional, Tuple
 
 COLOURS = {"running": "#6E6E80", "siding": "#5DAA45", "points": "#C0504D", "platform": "#A6469A"}
 UNIT = ("#1E6EDC", "#5B9BF0")                    # units of one train, alternately
@@ -85,7 +85,6 @@ ORIGINAL_LINES = 0.35                            # ... with the map's own lines 
 SIGNS_FROM = 2.5                                 # screen pixels per page point: signals and points shown from here
 #                                                  (closer in than a whole page: a page's 2,000 numbers would crowd it)
 DAY_MODE, NIGHT_MODE = "Through the day", "Overnight berthing"
-MIN_ZOOM, MAX_ZOOM = 0.2, 40.0                   # screen pixels per page point
 
 
 LARGER = 1.4                                     # Show > Larger trains: trains this much bigger
@@ -146,13 +145,6 @@ def show_flags(saved: Dict[str, bool]) -> Dict[str, bool]:
     flags = default_show()
     flags.update({k: v for k, v in saved.items() if k in flags and isinstance(v, bool)})
     return flags
-
-
-def focus_scale(width: float, height: float, box: Sequence[float]) -> Tuple[float, float, float]:
-    """(zoom, page x, page y at the view's top left) that fit the box (x0, y0, x1, y1) in a view of this size."""
-    x0, y0, x1, y1 = box
-    k = min(width / max(x1 - x0, 1), height / max(y1 - y0, 1))
-    return k, (x0 + x1) / 2 - width / 2 / k, (y0 + y1) / 2 - height / 2 / k
 
 
 # the map in dark mode (the Qt window): the page dark grey, its track and names lighter, trains as they are

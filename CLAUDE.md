@@ -42,18 +42,17 @@
 - **The folder app** (3.42.143; Qt since 4.0.0): `packaging/TrainPlanningTools.spec` builds
   `dist/TrainPlanningTools/` (`TrainPlanningTools.exe`, the window, `TrainPlanningTools-cli.exe`, the console exe,
   which never loads Qt, and their contents folder `TrainPlanningTools-app`; the Python code stays packed inside each
-  exe, so nothing in the folder is kept open and it can be renamed while the app runs). These are the names every
-  3.42.x updater expects, so those copies update to 4.0 in place. Qt's DLLs stay loose in
+  exe, so nothing in the folder is kept open and it can be renamed while the app runs). Qt's DLLs stay loose in
   `TrainPlanningTools-app/PySide6` (the LGPL lets them be replaced); the spec's `EXCLUDES` and `DROP` leave out what
   the window does not use (every QML module, Designer, the virtual keyboard, opengl32sw, Qt PDF, 3D, translations).
   `packaging/make_portable.py` zips it reproducibly as `TrainPlanningTools-portable.zip` (one folder,
   *Train Planning Tools*), which the updater downloads, unpacks beside the app (`TrainPlanningTools-update`) and
   puts in place by renaming (`rstools/install.py`: each part becomes `.old`, undone if a rename fails; a script does
-  it after the app ends if Windows refuses). A copy from before 3.42.143 is moved by hand (README, Updates). A
-  release has three files: the zip, the SBOM, SHA256SUMS. The licence and notices are inside
-  `TrainPlanningTools-app`; `install.RETIRED` lists what older versions left beside the exe, removed by
-  `install.clean`. The workflow fails a release zip over 70 MB (raised from 60 MB for the background map and Great
-  Britain's detail, the owner's choice on 2026-12-07; the aim is still to keep it small).
+  it after the app ends if Windows refuses; `install.clean` removes what an update left). A release has three files:
+  the zip, the SBOM, SHA256SUMS. The licence and notices are inside `TrainPlanningTools-app`. The workflow fails a
+  release zip over 70 MB (raised from 60 MB for the background map and Great Britain's detail, the owner's choice on
+  2026-12-07; the aim is still to keep it small). Upgrade code for 3.42.x copies and the 4.0 preview was removed in
+  4.37.20 (the owner's choice, 15 Dec 2026: no such copies are in use).
 - **The Windows shell** (3.42.147-148): `rstools/taskbar.py` (ITaskbarList3: progress), `rstools/winshell.py`
   (the window subclassed: the taskbar preview's Stop button, Windows notifications from a notification-area icon, no
   registry) and `rstools/jumplist.py` (Recent outputs on the taskbar button), all through ctypes, used by
@@ -229,8 +228,7 @@ them in new text; the README's version history has the detail.
 - **Since 4.0.0 the window is Qt 6 (PySide6, `tpt_qt/`)** on `main`, released as Train Planning Tools. The Tk window
   is **Train Planning Tools Classic** on the `tk-classic` branch, released on its own (tags `classic-v<version>`,
   files `TrainPlanningTools-classic-portable.zip`, never GitHub's latest release); its updater offers only Classic
-  releases, and `main`'s updater never takes a `classic-v` release. 3.42.x copies update to 4.0 as an ordinary
-  update.
+  releases, and `main`'s updater never takes a `classic-v` release.
 - **The two never touch each other automatically.** Nothing (no workflow, script or session) merges, cherry-picks or
   copies changes between `main` and `tk-classic`, in either direction, without the owner's confirmation in chat for
   that change. A fix made on one line is offered to the owner for the other, never brought across unasked.
@@ -256,8 +254,7 @@ them in new text; the README's version history has the detail.
 - **The built app loads Qt plug-ins only from its own folder** (`tpt_qt.app.own_plugins_only`: `QT_PLUGIN_PATH` and
   the like are ignored) and loads no QML.
 - **Settings** are one `settings.json` (`cwn_compare/options.py`; the window's place is `window_state`, Qt's
-  saveGeometry), `statspack.json` and `timetable.json`; the preview's `settings-qt.json` is read once when there is
-  no `settings.json`.
+  saveGeometry), `statspack.json` and `timetable.json`.
 - `python packaging/qt_timing.py start|idle|map|size` measures the built app (start-up, idle CPU and memory, the
   map's frame rate, the zip's size).
 
@@ -352,6 +349,10 @@ Before finishing a bugfix or audit pass:
 When asked for a cleanup, audit, or debloat pass:
 
 1. Check for duplicated helpers across `cwn_compare/` and `rstools/`, especially Attune XML parsing, workbook saving, and path helpers.
+   Dead code is checked by vulture in `tests/test_hygiene.py::test_no_dead_code` (`python -m vulture cwn_compare
+   rstools tpt_qt TrainPlanningTools.py packaging --min-confidence 60`, about 3 seconds): code only a test calls
+   counts as dead. Add a name to `packaging/vulture_whitelist.py` only when Qt, Python, openpyxl or ctypes uses it
+   unseen, or it is a hook the window tests drive (added 4.37.20, the owner's choice).
 2. Remove dead parameters, unreachable branches, and stale references left behind by renamed flags or modes.
 3. Verify `pyproject.toml`, `build_windows.bat`, `.github/workflows/build-windows.yml`, `packaging/TrainPlanningTools.spec`, and `README.md` agree on the Python version (checked by `tests/test_release.py`), bundled data files, and packaging steps.
 4. Preserve synthetic test coverage for parsing and output behaviour; real CWN, TRENT, or Attune data must not be committed.

@@ -26,7 +26,7 @@ SCHEMES = {"light": Qt.ColorScheme.Light, "dark": Qt.ColorScheme.Dark, "system":
 GAP, CARD_PAD, CARD_GAP, PAGE_PAD = 8, 14, 12, 18
 CARD_EDGE = 6
 RADIUS, CONTROL_RADIUS, PILL_RADIUS = 8, 4, 13
-NAV_WIDTH, NAV_NARROW = 196, 52
+NAV_WIDTH = 196
 TITLE_SCALE, SECTION_SCALE = 1.75, 1.08           # page title and card heading, against the body text
 MIN_WINDOW = (880, 560)                           # the main window is never smaller (every page fits it)
 

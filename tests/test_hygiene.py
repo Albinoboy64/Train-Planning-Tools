@@ -3,6 +3,8 @@ import os
 import re
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -335,3 +337,15 @@ def test_no_app_module_loads_what_the_build_leaves_out():
     out = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, timeout=240)
     assert out.returncode == 0, out.stderr[-2000:]
     assert out.stdout.strip().splitlines()[-1] == "[]", out.stdout
+
+
+def test_no_dead_code():
+    """vulture finds no unused function, class, method, attribute, variable or import in the app (and its packaging
+    scripts): what it cannot see being used is listed, with why, in packaging/vulture_whitelist.py. Code only a test
+    calls counts as dead: remove it with its test."""
+    pytest.importorskip("vulture")
+    import subprocess
+    got = subprocess.run([sys.executable, "-m", "vulture", "cwn_compare", "rstools", "tpt_qt", "TrainPlanningTools.py",
+                          "packaging", "--min-confidence", "60"], cwd=ROOT, capture_output=True, text=True,
+                         timeout=300)
+    assert got.returncode == 0 and not got.stdout.strip(), got.stdout + got.stderr

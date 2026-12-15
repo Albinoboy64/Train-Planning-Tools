@@ -98,7 +98,6 @@ class Assoc:
     days: FrozenSet[int]
     through_time: int
     portion_time: int
-    through_arr: Optional[int] = None
     date_ind: str = "S"
     plat: str = ""
     marked: bool = False
@@ -233,8 +232,8 @@ def find(path: str, log=lambda _m: None) -> Found:
             k = (kind, here, through.id, portion.id, ind, t_time)
             got = found.get(k)
             if got is None:
-                found[k] = Assoc(kind, here, through.id, portion.id, days, t_time, p_time, through.arr.get(here),
-                                 ind, through.plat.get(here, ""), diagrams=(raw.key,))
+                found[k] = Assoc(kind, here, through.id, portion.id, days, t_time, p_time, ind,
+                                 through.plat.get(here, ""), diagrams=(raw.key,))
             else:
                 got.days = got.days | days
                 if raw.key not in got.diagrams:

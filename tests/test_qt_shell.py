@@ -1,4 +1,4 @@
-"""The Qt window's shell (tpt_qt 0.2): menus (read as plain data, never opened), shortcuts, settings-qt.json,
+"""The Qt window's shell (tpt_qt 0.2): menus (read as plain data, never opened), shortcuts, settings.json,
 Saved settings, Recent outputs, the theme and text size, Settings, the smaller windows, drops and the Windows shell
 hookups (mocked). Synthetic data only; skipped where PySide6 is not installed."""
 import os
@@ -114,19 +114,13 @@ def test_theme_and_text_size(window):
     assert window.opts.theme == "system"
 
 
-def test_the_window_uses_settings_json_and_reads_a_preview_copy_once():
-    """4.0: the window's settings are settings.json, as every version's; a preview's settings-qt.json is read only
-    when there is no settings.json yet."""
+def test_the_window_uses_settings_json():
+    """The window's settings are settings.json, as every version's."""
     assert settings_file.path() == Options.settings_path()
-    preview = os.path.join(os.path.dirname(Options.settings_path()), settings_file.PREVIEW_NAME)
-    Options(theme="dark").save(preview)
     first = settings_file.load()
-    assert first.theme == "dark" and os.path.exists(Options.settings_path())        # saved as settings.json
     first.theme = "light"
-    settings_file.save(first)
+    assert settings_file.save(first) and os.path.exists(Options.settings_path())
     assert Options.load().theme == "light" and settings_file.load().theme == "light"
-    Options(theme="dark").save(preview)
-    assert settings_file.load().theme == "light"                # settings.json wins once it is there
 
 
 def test_recent_outputs_and_the_status_bar(window, tmp_path, monkeypatch):

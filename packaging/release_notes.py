@@ -15,9 +15,8 @@ INTRO = ("Portable Windows app for GTR train planning: Stock Tools (compare Carr
          "possession check), Side by side to browse any comparison train by train, and the track map. No "
          "installation or admin rights needed.\n\nDownload **TrainPlanningTools-portable.zip**, unzip it and "
          "double-click TrainPlanningTools.exe in its Train Planning Tools folder. Keep the folder together: the app "
-         "keeps its settings in a TrainPlanningTools-data folder beside it. Already have 3.42.143 or later? Use "
-         "Help > Check for updates. A copy from before 3.42.143 (a single exe) cannot update itself to this version: "
-         "download the zip once by hand and unzip it over the old copy's folder (settings are kept). The previous "
+         "keeps its settings in a TrainPlanningTools-data folder beside it. Already have it? Use "
+         "Help > Check for updates. The previous "
          "window is released separately as Train Planning Tools Classic.")
 
 

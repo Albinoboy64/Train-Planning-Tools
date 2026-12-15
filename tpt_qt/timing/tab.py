@@ -240,7 +240,6 @@ class TimingTab(QWidget):
         read.setToolTip(choices.TOVR_REVIEW_TIP)
         read.setAccessibleName(choices.TOVR_REVIEW_TEXT)
         read.clicked.connect(self.read_report)
-        self.tv_read_button = read
         top = QHBoxLayout()
         top.addWidget(read)
         top.addStretch(1)

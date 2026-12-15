@@ -22,13 +22,10 @@ import zipfile
 from typing import List, Optional, Tuple
 
 EXE = "TrainPlanningTools.exe"
-CLI = "TrainPlanningTools-cli.exe"          # the same app built for a Command Prompt (since 3.42.145)
+CLI = "TrainPlanningTools-cli.exe"          # the same app built for a Command Prompt
 APP_DIR = "TrainPlanningTools-app"          # PyInstaller's contents folder (contents_directory in the spec)
 PARTS = (APP_DIR, CLI, EXE)                 # what makes up the app, in the order they are put in place
 EXTRAS = ("README.md",)                     # shipped beside it, replaced too
-# shipped beside the app by 3.42.143 and 3.42.144: the console exe took the .cmd's place, and the licence and notices
-# are in TrainPlanningTools-app; removed by `clean` once the console exe is there
-RETIRED = ("TrainPlanningTools-cli.cmd", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt")
 STAGING = "TrainPlanningTools-update"       # where a new version is unpacked before it is put in place
 ZIP_FOLDER = "Train Planning Tools"         # the one folder at the top of the release zip
 
@@ -216,9 +213,8 @@ def swap(staging: str, root: str) -> List[str]:
 
 def clean(root: str, stale_after: float = 3600):
     """Delete what an update leaves behind: the parts of the version replaced ('<part>.old', and any renamed aside),
-    the one-file exe an older version kept as 'TrainPlanningTools.exe.new' / '.old', and an unpacked update never put
-    in place (the app closed after 'Cancel') once it is `stale_after` seconds old: a second copy of the app that has
-    just unpacked one keeps it. Anything still in use is left for the next start."""
+    and an unpacked update never put in place (the app closed after 'Cancel') once it is `stale_after` seconds old:
+    a second copy of the app that has just unpacked one keeps it. Anything still in use is left for the next start."""
     import time
     try:
         names = os.listdir(root)
@@ -226,9 +222,7 @@ def clean(root: str, stale_after: float = 3600):
         return
     for name in names:
         base, _dot, tail = name.rpartition(".old")
-        if base in PARTS + EXTRAS + RETIRED and (not tail or tail.startswith("-")):
-            remove(os.path.join(root, name))
-        elif name == EXE + ".new" or (name in RETIRED and CLI in names):
+        if base in PARTS + EXTRAS and (not tail or tail.startswith("-")):
             remove(os.path.join(root, name))
     staging = os.path.join(root, STAGING)
     try:

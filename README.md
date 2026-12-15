@@ -19,7 +19,7 @@ Version 4 has a new window. The previous one is kept as **Train Planning Tools C
 1. Download `TrainPlanningTools-portable.zip` from the latest release on the [Releases](https://github.com/Albinoboy64/Train-Planning-Tools/releases) page and extract it anywhere you can write to, such as your Desktop, Documents or a network drive. It holds one folder, **Train Planning Tools**, with the app in it: `TrainPlanningTools.exe`, `TrainPlanningTools-cli.exe` for the command line, its **TrainPlanningTools-app** folder (Python, the libraries the app uses, its licence and notices), and this guide. Everything the app keeps is saved in that same folder, so the whole app is in one place. Keep the folder together: the exe does not run without its *TrainPlanningTools-app* folder beside it. Whatever it runs from, its outputs are only ever saved on your PC (see [Where outputs are saved](#where-outputs-are-saved)).
 2. Double-click `TrainPlanningTools.exe`. Nothing is installed, and no admin rights or Python are needed. To open it from the Start menu or the desktop, right-click `TrainPlanningTools.exe` and choose *Pin to Start*, or *Show more options > Send to > Desktop (create shortcut)*: on the Start menu it can then be found by typing its name.
 
-Since 3.42.143 the app is a folder rather than a single exe. It opens in about 1.2 seconds rather than 2: a single exe had to unpack itself into a temporary folder at every start, and antivirus checked those files again each time. It also runs on PCs where IT does not allow programs to start from the temporary folder, and leaves nothing behind there. A copy from before 3.42.143 (a single exe) is moved to the folder app by hand once (see [Updates](#updates)).
+The app is a folder rather than a single exe, so it opens quickly (nothing is unpacked into a temporary folder at each start), runs on PCs where IT does not allow programs to start from the temporary folder, and leaves nothing behind there.
 
 ### "Windows protected your PC" / unknown publisher
 
@@ -55,8 +55,6 @@ A file box shows each file's name (with its folder where two share a name); *Sho
 *Help > Check for updates...* finds the latest release, shows what is new and installs it in place (the app closes and reopens on the new version). The new version is downloaded and checked against the checksum GitHub publishes for it, unpacked beside the app, and put in place in a moment once the window has closed. If anything goes wrong, the version you had is kept as it was. Your *TrainPlanningTools-data* folder is never touched. A copy run from a network share is never updated in place, as colleagues may be using it: the update is saved to your Downloads folder instead, for whoever looks after the shared copy to install when nobody has the app open. A 3.42 copy updates to version 4 in the same way, keeping its settings. **Train Planning Tools Classic** (the previous window) is released on its own as *TrainPlanningTools-classic-portable.zip*; a Classic copy is only ever offered Classic updates, so to move from Classic to version 4, download *TrainPlanningTools-portable.zip* once and copy it over the Classic folder. The repository is public, so no account or token is needed. (For a private copy of the repository, add a read-only access token once in *Settings > Updates*: on GitHub go to *Settings > Developer settings > Personal access tokens > Fine-grained tokens*, give it access to that repository only with *Contents: Read-only*, and paste it in. The token is stored encrypted for your Windows login (DPAPI) and is only ever sent to GitHub.)
 
 *Help > Data updates...* keeps Network Rail's reference lists (location codes, train describer berths and train service codes) up to date between versions of the app (see the guide's *Live trains* section).
-
-**Upgrading from a copy before 3.42.143 (a single exe):** those versions cannot update themselves to the folder app (from 3.42.143 to 3.42.146 a release carried a helper that did it; it is no longer published), and copies of 3.11.0 or earlier look for updates in the app's previous repository. Download **TrainPlanningTools-portable.zip** from this repository's [Releases](https://github.com/Albinoboy64/Train-Planning-Tools/releases) once and copy what is in its *Train Planning Tools* folder into the old exe's folder. Your settings (the *TrainPlanningTools-data* folder) are kept, and updates work from the app again after that.
 
 ### Where outputs are saved
 
@@ -365,6 +363,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.20** - Clean-up: old upgrade code and pre-4.0 releases removed, a dead-code check, newer tools
+* The code that upgraded 3.42.x copies and the 4.0 preview is gone (the preview's settings file, the old window-size setting, files only those versions shipped). Copies from 4.0 on update as before.
+* The 231 releases before 4.0 were removed from GitHub; their tags stay. Train Planning Tools Classic's releases are kept.
+* A dead-code check (vulture) now runs with the tests and fails on any code nothing uses. What it found is removed: two window values stored but never read, three unused constants (the map's zoom limits and a narrow side bar width), a file-type list, a map focus helper only a test called, and an association field never read.
+* pypdf 7.4.0, pytest-xdist 3.9.0 and ruff 0.17.7. Checked the built app: it opens in half a second and uses 106 MB and under 1% CPU while idle.
+
 **4.37.19** - Code clean-up: dead code removed, shared helpers used once
 * Six functions the app no longer called were removed with their tests: a path shortener from the Tk window's Recent menu, an is-it-dark check, a scan clean-up wrapper, an XML operators reader the tracker report reads round, a TPS track finder and a signal finder. Their tests now check the code the app does use.
 * Ending a stuck helper process is done one way everywhere (pools.stop_now). The PDF print reader's own copy could fail with an error of its own when the helpers had already shut down.
@@ -421,11 +425,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 
 **4.37.11** - Road ends from the berthing chart's LE and CE notes
 * **Road ends**: a berth whose notes on the berthing chart say LE or CE is now taken as closed at the London or Country end, after your own choice under *Road ends...* and before Network Rail's track model and the trains. This gives ends to Horsham's Down Sidings North, Carriage Sidings and Up Siding South and Littlehampton's sheds, where none was known, and changes Littlehampton 3 and 4 Sidings and 3 Shed and Oxted Platform 3. On May 26's plan, six next-day workings at Horsham and Littlehampton now leave in reverse order and show as differing from Attune's notes.
-
-**4.37.10** - Berthing rules checked on the next-day list and the berthing chart, and road ends from route mileages
-* **Berthing rules**: the next-day list has a *Berthing rules* sheet listing each unit that breaks one: *Attach or detach not allowed* (an ATTACH or DETACH planned, or a formation that changes overnight, where attaching and detaching is not allowed), *Over capacity* (more cars on a road on a night than it holds, or any where stabling is not allowed), *Blocked* (a unit on a road that another road's cars block that night) and *12-car 700 not allowed*. The rules come from the berthing chart's own notes and capacities and from any TPR (PDF) or rule book (Word) added under *Berthing rules...*; the files are read when the list or chart is made and never kept in the app. A *Rules read* sheet lists every rule, where it came from and the platform or road it was matched to, or why it was not.
-* **On the chart**: *Highlight units that break a berthing rule* fills each such unit in a colour for each kind (chosen under *Berthing rules...*) and lists them in the Notes. Command line: `--mark-rules` and `--rules FILE...`.
-* **Road ends**: where a branch curves back towards London, the end of a road nearer London was sometimes taken as its far end. A place on one route now takes its ends from the route's mileage, so Tattenham Corner's platforms are now closed at the Country end.
 
 ## Command line (optional)
 

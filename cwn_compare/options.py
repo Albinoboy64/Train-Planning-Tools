@@ -131,7 +131,6 @@ class Options:
     recent_outputs: List[str] = field(default_factory=list)    # outputs saved lately, newest first
     keep_imported: bool = True       # copy each file brought in into Imported files (rstools.imported, IMP-38)
     days: List[int] = field(default_factory=list)   # CWN days to check and output (empty = every day)
-    window: str = ""                 # a 3.42.x window's last size and place, 'WxH+X+Y' (read once by 4.0)
     window_state: str = ""           # the window's last size, place and maximised state (Qt's saveGeometry, base64)
     last_tab: int = 0                # tool shown at start: 9 the track map, anything else Stock Tools (before 4.37)
     last_tool: str = ""              # the tool shown when the app last closed, shown again at start ('' = Stock)

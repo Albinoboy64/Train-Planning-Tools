@@ -293,8 +293,6 @@ def test_the_map_style_rules():
     assert style.badge_spot((0.0, 0.0), (10.0, 0.0)) == (-12.0, 0.0)
     flags = style.show_flags({"times": True, "nonsense": True, "alltext": "yes"})
     assert flags["times"] and "nonsense" not in flags and flags["alltext"] is False
-    k, x, y = style.focus_scale(200, 100, (0, 0, 100, 100))
-    assert k == 1.0 and (x, y) == (-50.0, 0.0)
     assert style.SPEED_CHOICES[0] == style.REAL_TIME
 
 

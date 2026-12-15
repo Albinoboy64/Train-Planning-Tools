@@ -975,7 +975,7 @@ class MapPage(QWidget):
             self.tell(error)
             return
         _r, places, trains, day, matched, note, then_show = value
-        self._routes, self._vpt_matched = trains, matched
+        self._routes = trains
         self._remember_files(matched is not None)
         self._pages_for = {}
         self._legend()

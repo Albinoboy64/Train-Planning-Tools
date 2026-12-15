@@ -145,7 +145,7 @@ def test_an_old_part_still_in_use_is_renamed_aside(tmp_path, monkeypatch):
 def test_clean_removes_what_an_update_left_and_nothing_else(tmp_path):
     import time
     installed(tmp_path)
-    for name in (install.EXE + ".old", install.EXE + ".old-1a2b3c4d", install.EXE + ".new", "README.md.old"):
+    for name in (install.EXE + ".old", install.EXE + ".old-1a2b3c4d", "README.md.old"):
         (tmp_path / name).write_text("x")
     (tmp_path / (install.APP_DIR + ".old") / "sub").mkdir(parents=True)
     keep = ["notes.old", "TrainPlanningTools-data", "my.old.xlsx", install.EXE, install.CLI, install.APP_DIR]
@@ -158,20 +158,6 @@ def test_clean_removes_what_an_update_left_and_nothing_else(tmp_path):
     os.utime(tmp_path / install.STAGING, (old, old))
     install.clean(str(tmp_path))
     assert sorted(os.listdir(tmp_path)) == sorted(keep)
-
-
-def test_files_the_app_no_longer_ships_beside_it_are_removed_once_the_console_exe_is_there(tmp_path):
-    """3.42.143 and 3.42.144 shipped TrainPlanningTools-cli.cmd, LICENSE.txt and THIRD_PARTY_NOTICES.txt beside the
-    exe: the console exe took the .cmd's place, and the licence and notices are in the app folder now."""
-    installed(tmp_path)
-    for name in install.RETIRED:
-        (tmp_path / name).write_text("from 3.42.144")
-    (tmp_path / install.CLI).unlink()
-    install.clean(str(tmp_path))
-    assert all((tmp_path / name).exists() for name in install.RETIRED)      # an older layout: left alone
-    (tmp_path / install.CLI).write_text("cli new")
-    install.clean(str(tmp_path))
-    assert not any((tmp_path / name).exists() for name in install.RETIRED)
 
 
 def test_only_the_packaged_folder_app_counts_as_the_folder_app(tmp_path, monkeypatch):
