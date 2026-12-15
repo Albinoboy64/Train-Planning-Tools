@@ -81,7 +81,7 @@ def test_the_checks_before_a_run_say_what_is_missing(tab, tmp_path):
     tab.set_mode("compare")
     tab.run()
     assert result_text(tab) == "Choose the original and the updated CWN." and not tab.running
-    assert tab.orig.edit.hasFocus() and not tab.said
+    assert tab.window().focusWidget() is tab.orig.edit and not tab.said      # (hasFocus needs the window active)
     tab.set_mode("reorder")
     tab.run()
     assert result_text(tab) == "Choose the CWN first."

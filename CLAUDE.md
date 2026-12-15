@@ -423,6 +423,8 @@ lesson here when a fault teaches one (with its version), and keep each to a line
 - **A window test that lets events run must hold the window's own timers:** the other pages are built 1.5 s
   after the window opens (`MainWindow.start_prebuild`), so on a busy PC one `processEvents()` built them and a
   start-up test failed only in a full run (4.37.26). Stop the timer, or wait for the condition itself.
+- **A window test checks focus with `window().focusWidget()`, never `hasFocus()`:** `hasFocus` is true only while
+  the window is active, and on the runner another window can be (main's 4.37.27 build failed on it).
 - **GitHub's runner keeps the repository on D: and its temp folder on C:**: `os.path.relpath` across drives raises
   ValueError, so a path shown relative to the repository needs a fallback (`prepush.shown_path`, 4.37.26).
 - **`build_windows.bat` matches en-dash file names with `?` wildcards** (cmd's code page); the workflow uses the real

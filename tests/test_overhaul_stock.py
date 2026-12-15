@@ -40,7 +40,7 @@ def test_a_check_goes_to_the_box_it_is_about(tab, qtbot):  # noqa: F811
     tab.set_mode("berth_round")
     tab.run()
     assert result_text(tab) == "Choose the berthing chart." and tab.action_bar.result.state == "warn"
-    qtbot.waitUntil(lambda: tab.berth_boxes["berth_round"][0].edit.hasFocus(), timeout=2000)
+    qtbot.waitUntil(lambda: tab.window().focusWidget() is tab.berth_boxes["berth_round"][0].edit, timeout=2000)
     assert not tab.said                                     # (no message box to close)
 
 
