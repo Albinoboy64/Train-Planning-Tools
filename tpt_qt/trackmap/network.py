@@ -81,6 +81,7 @@ def _to_segment(p, a, b) -> float:
 SAME_SIGNAL = 0.3                # an OpenStreetMap signal this near (30 m) one of TPS's drawn is the same signal
 MADE_HERE = 300                 # a day of this many trains or fewer is made at once; more in a helper thread
 BG_FIRST = 15.0                 # seconds each train's booked tracks wait for the background map's shapes, at most
+BG_ASKED = 2.0                  # ... and for its painting to be asked for, when none is under way
 
 
 class NetworkView(QWidget):
@@ -193,6 +194,8 @@ class NetworkView(QWidget):
         from tpt_qt import workers
         self._bg_asked = 0                               # backgrounds asked for (only the last one painted is shown)
         self._bg_making = False                          # a background is being painted (one at a time)
+        import threading
+        self._shapes_made = threading.Event()            # its painter has made (or failed to make) its shapes
         self._bg_again = False                           # ... and the view has moved since it was asked for
         self._booking = False                            # each train's booked tracks being worked out (busy)
         self._bg_queue = workers.SignalQueue()
@@ -371,14 +374,18 @@ class NetworkView(QWidget):
             got = None                                   # the first zoom in)
             try:
                 model.tracks_in(net_now, (0.0, 0.0, 0.0, 0.0))
-                end = time.monotonic() + BG_FIRST        # (the background first: the two share Python, and this
-                while self._background_wanted() and time.monotonic() < end:   # took 7 s of it, so the background
-                    time.sleep(0.05)                     # came 8 s late); then each train on its own booked tracks,
+                start = time.monotonic()                 # (the background first: the two share Python, and this
+                while (not self._shapes_made.is_set() and self._background_wanted()   # took 7 s of it, so the
+                       and time.monotonic() < start + BG_FIRST):   # background came 8 s late), while its painter
+                    if not self._bg_making and time.monotonic() > start + BG_ASKED:   # makes the shapes (one not
+                        break                            # asked for soon, as on a closed page, is not waited for);
+                    time.sleep(0.05)                     # then each train on its own booked tracks,
                 got = model.booked_timelines(net_now)    # shown when they are ready
             finally:
                 self._bg_queue.put(("booked", net_now, got))
         from tpt_qt import workers
         self._booking = True
+        self._shapes_made.clear()
         workers.start(index_tracks)
         self.picked = next((i for i, r in enumerate(self.net.routes) if r is picked), None)
         self.route_shown = next((i for i, r in enumerate(self.net.routes) if r is shown), None)
@@ -483,7 +490,10 @@ class NetworkView(QWidget):
                 shapes = bg
                 if shapes is None:
                     from tpt_qt.trackmap.basemap import Background
-                    shapes = Background(basemap.load(keep=False), north)
+                    try:
+                        shapes = Background(basemap.load(keep=False), north)
+                    finally:
+                        self._shapes_made.set()          # (the booked tracks wait no longer, made or not)
                 self._bg_queue.put(("background", asked, shapes.render(box, size, scale, colours), box, shapes))
             except Exception as exc:                     # noqa: BLE001 - logged; the next view is painted again
                 from rstools import errorlog

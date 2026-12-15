@@ -365,6 +365,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.18** - Track map: trains' booked tracks no longer wait 15 seconds for a background that is not coming
+* On the network view, each train's booked tracks wait for the background map to be made first, so the two do not slow each other. When the background could not be read, or was never asked for (the map page not yet laid out), they waited the full 15 seconds; they now wait only while the background is being made, and at most 2 seconds for it to be asked for.
+* Tests: the network view's tests no longer wait 15 seconds each at the end for that helper, and a window-styling test no longer gives 3 warnings.
+
 **4.37.17** - Date splits: names follow their part, CWN split matched on the CWN's days
 * **Names and colours follow their part**: a name or colour given under *Name the date splits...* stays with its part when the dates move (a new export, or a staggered change or small split taken in): the part that shares most of the old dates takes it. Renaming or clearing it there replaces the old one. This covers the chart, next-day list, CWN split, *Check the date splits* report and the Stats Pack.
 * **Split a CWN by date**: the CWN's days come from its wording, file name or day codes. Where diagrams on different days share a number, each row is matched to the one running on those days, so a weekday diagram can no longer split a Saturday CWN's tab, and the likely causes name the CWN's days (a Saturday CWN was said to be for Wednesday).
@@ -421,12 +425,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Missing activities**: the next-day list has an *Activities* sheet listing what the diagrams could or should have and don't. *Stabled*: a diagram that ends with no STABLD, wherever it ends. *Attach* and *detach*: a formation that grows or shrinks, in the day or overnight at the berth, with no ATTACH (or ATTTT) or DETACH (or DETTT) in any of its diagrams. *CET*: a unit berthed overnight on a road where units get a CET, no further along than the furthest that does, with none of its own. *CET and wash*: another version of the same stand (the same diagram on other days or dates, or the same train in another diagram) has one, and this one stands at the same place and road at least as long.
 * **On the chart**: *Highlight units missing an activity* fills each such unit in a colour for each kind (*Activity colours...*) and lists them in the Notes. Command line: `--mark-activities`.
 * **Date-split changes**: *Highlight what each date split changes* fills, on each part's tabs, the cells that differ from the main part in the part's colour, chosen beside its name under *Name the date splits...*. *Include changes the chart does not show* also splits and fills for diagrams that changed though they look the same. Command line: `--mark-splits`, `--mark-all-splits`.
-
-**4.37.8** - Berthing chart date splits: every train on every tab, splits only where the chart changes, and what each split covers
-* **Every train on every tab**: with *Split tabs by date*, a diagram with no version of its own in a part (one that ends before it, with nothing in its place) was left off that part's tabs, so trains with no date split of their own went missing. Each part now shows it as the nearest part has it, on the chart and in the next-day list.
-* **Splits only where the chart changes**: a location gets a tab for each part only when an arrival or departure time, the siding, road or platform, the formation or the unit type differs. A change the chart doesn't show (a headcode, a diagram number, Attune's notes, which row a unit sits on, the STP marking) leaves one tab.
-* **A whole week for each part**: each part's tabs show its first whole week, from a Friday night to the next Saturday morning, so the opening Friday night and the closing Saturday morning both belong to that part. The tab names the week.
-* **What each split covers**: *Name the date splits...* shows, for each part, how many diagrams differ from the main part, their operator and their service groups (point at one for the full list). The run's *Date splits* line, also in the chart's Notes, says the same.
 
 ## Command line (optional)
 
