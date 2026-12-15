@@ -339,3 +339,23 @@ def summary(raw: str, version: str = "") -> List[Kind]:
     for kind in kinds.values():
         kind.advice, kind.fault = _advice(kind.what, kind.last_version, version)
     return [kinds[k] for k in reversed(order)]
+
+
+def newest_mark(raw: str) -> str:
+    """The newest entry's time ('yyyy-mm-dd hh:mm:ss', '' when none): kept when the log is looked at, so later
+    entries can be counted as new."""
+    marks = [_mark(m) for m in _FULL_HEADER.finditer(raw)]
+    return max(marks, default="")
+
+
+def new_since(raw: str, seen: str) -> int:
+    """The entries newer than `seen` (newest_mark when the log was last looked at; '' = never: all are new)."""
+    return sum(1 for m in _FULL_HEADER.finditer(raw) if _mark(m) > seen)
+
+
+_FULL_HEADER = re.compile(r"^===== (\d\d)/(\d\d)/(\d{4}) (\d\d:\d\d:\d\d)  v[\d.]+ =====$", re.M)
+
+
+def _mark(m: "re.Match") -> str:
+    day, month, year, clock = m.groups()
+    return f"{year}-{month}-{day} {clock}"

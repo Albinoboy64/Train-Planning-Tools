@@ -1539,7 +1539,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' files: a line long enough to be file contents is cut short when it is written. The list at the top'
              ' shows each kind of error once, the latest first, with how many times it happened, when and in which'
              ' version; choose one to see what it means (a fault in the app, or a network, account or file problem'
-             ' with what to do) and its latest entry in the log.'),
+             ' with what to do) and its latest entry in the log. The Help menu says how many entries are new since'
+             ' you last opened the log, as in Error log (2 new)...'),
             ('• Settings lists (Fleet data, Depots, Stabling locations, Corridors, Berthing locations, Track map'
              ' names): the search box above each table shows only the rows with that text in any column, with a'
              ' count. Click a column heading to sort what is shown (the file keeps its own order). Add row clears'

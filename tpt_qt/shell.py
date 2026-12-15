@@ -349,8 +349,10 @@ class MainWindow(QMainWindow):
         self.menu_settings.aboutToShow.connect(lambda: self._fill(self.menu_settings, self.settings_items()))
         self.menu_saved.aboutToShow.connect(lambda: self._fill(self.menu_saved, self.saved_items()))
         self.menu_outputs.aboutToShow.connect(lambda: self._fill(self.menu_outputs, self.outputs_items()))
+        self.menu_help.aboutToShow.connect(lambda: self._fill(self.menu_help, self.help_items()))
         self._fill(self.menu_settings, self.settings_items())         # (their shortcuts work before first shown)
-        self._fill(self.menu_help, menus.help_menu())
+        self._new_data = False
+        self._fill(self.menu_help, menus.help_menu())                 # (the log is read only when Help opens)
         for menu in (self.menu_saved, self.menu_outputs):
             self._fill(menu, [menus.Item("...", enabled=False)])
         more = bar.findChild(QToolButton, "qt_menubar_ext_button")     # Qt's own button for menus that do not fit
@@ -363,6 +365,19 @@ class MainWindow(QMainWindow):
     def saved_items(self) -> List[menus.Item]:
         tab = TAB_OF.get(self.current_tool())          # (None on the track map: it has no saved settings)
         return menus.saved_menu(self.opts.saved, tab, [TAB_OF[k] for k in TAB_OF if self._has_state(k)])
+
+    def help_items(self) -> List[menus.Item]:
+        """Help, with how many error log entries are new since the log was last looked at."""
+        from rstools import errorlog
+        return menus.help_menu(self._new_data, errorlog.new_since(errorlog.read(), self.opts.error_log_seen))
+
+    def open_error_log(self) -> None:
+        """Help > Error log: shown, and its entries now counted as seen."""
+        from rstools import errorlog
+        from tpt_qt import dialogs
+        dialogs.error_log(self, self.opts.save_folder())
+        self.opts.error_log_seen = errorlog.newest_mark(errorlog.read()) or self.opts.error_log_seen
+        self.save_app_settings()
 
     def outputs_items(self) -> List[menus.Item]:
         return menus.outputs_menu(self.opts.recent_outputs)
@@ -427,7 +442,7 @@ class MainWindow(QMainWindow):
             "guide": self.open_guide, "project_page": lambda: dialogs.open_url(dialogs.project_url()),
             "shortcuts": lambda: dialogs.shortcuts(self), "updates": self.check_for_updates,
             "data_updates": self.open_data_updates,
-            "error_log": lambda: dialogs.error_log(self, self.opts.save_folder()),
+            "error_log": self.open_error_log,
             "licences": lambda: dialogs.licences(self),
             "map_speed": self.check_map_speed,
             "about": lambda: dialogs.about(self),
@@ -559,7 +574,8 @@ class MainWindow(QMainWindow):
 
     def mark_new_data(self, waiting: bool) -> None:
         """Mark Help > Data updates while a newer reference list is waiting to be put in place."""
-        self._fill(self.menu_help, menus.help_menu(waiting))
+        self._new_data = waiting
+        self._fill(self.menu_help, self.help_items())
 
     # ------------------------------------------------------------------------------------------------ runs
     def run_current(self) -> None:

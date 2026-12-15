@@ -129,6 +129,8 @@ class Options:
     recent: Dict[str, List[str]] = field(default_factory=dict)   # file box -> recent files
     recent_full_path: bool = False   # recent-file lists show the full path (else the file name only)
     recent_outputs: List[str] = field(default_factory=list)    # outputs saved lately, newest first
+    error_log_seen: str = ""         # the error log's newest entry when it was last looked at (Help > Error log
+    #                                  counts the entries since; errorlog.newest_mark)
     keep_imported: bool = True       # copy each file brought in into Imported files (rstools.imported, IMP-38)
     days: List[int] = field(default_factory=list)   # CWN days to check and output (empty = every day)
     window_state: str = ""           # the window's last size, place and maximised state (Qt's saveGeometry, base64)

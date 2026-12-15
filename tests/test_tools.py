@@ -671,6 +671,17 @@ def test_the_error_log_in_summary_groups_entries_by_kind():
     assert errorlog.summary("") == []
 
 
+def test_the_error_logs_new_entries_are_counted_from_the_last_look():
+    """Help > Error log (n new) (4.37.23): entries newer than the newest one when the log was last looked at."""
+    from rstools import errorlog
+    raw = ("\n===== 30/11/2026 23:59:59  v4.37.20 =====\nValueError: a\n"
+           "\n===== 01/12/2026 00:00:01  v4.37.21 =====\nValueError: b\n")      # (compared as dates, not as text)
+    assert errorlog.newest_mark(raw) == "2026-12-01 00:00:01" and errorlog.newest_mark("") == ""
+    assert errorlog.new_since(raw, "") == 2
+    assert errorlog.new_since(raw, "2026-11-30 23:59:59") == 1
+    assert errorlog.new_since(raw, errorlog.newest_mark(raw)) == 0
+
+
 def test_error_log_never_keeps_file_contents_and_export_never_overwrites(tmp_path, monkeypatch):
     from rstools import errorlog as E
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))

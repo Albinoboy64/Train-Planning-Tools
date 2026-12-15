@@ -267,6 +267,21 @@ def test_the_error_log_hides_paths_and_names_until_asked(window, qtbot, tmp_path
     win.close()
 
 
+def test_help_counts_the_error_logs_new_entries_until_it_is_opened(window, qtbot):
+    """4.37.23: Help > Error log (2 new)... until the log is opened; then plain again until another entry comes."""
+    from rstools import errorlog
+
+    def label() -> str:
+        return next(i.label for i in window.help_items() if i.action == "error_log")
+    assert label() == "Error log..."
+    errorlog.write("Traceback\nValueError: one")
+    errorlog.write("Traceback\nValueError: two")
+    assert label() == "Error log (2 new)..."
+    window.open_error_log()
+    assert label() == "Error log..." and window.opts.error_log_seen
+    window.error_log_win.close()
+
+
 def test_the_error_log_shows_each_kind_once_with_what_it_means(window, qtbot):
     """4.37.22: a list of the kinds of error above the log, the latest first; choosing one says what it means and
     shows its latest entry."""
