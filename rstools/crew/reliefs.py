@@ -113,18 +113,59 @@ MADE = "Crew prints"        # the Source of a row worked out from the prints: 'C
                             # other row is the planner's own)
 
 
-def relief_rows(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: None) -> Tuple[List[dict], str]:
-    """The relief points list's rows worked out from crew prints (Word), each place linked to its TIPLOC through
-    the XMLs given, and a line saying what was read."""
+def _hhmm(secs: Optional[int]) -> str:
+    """'05:12', or '25:10' past midnight (a turn's times continue past 24:00)."""
+    return "" if secs is None else f"{secs // 3600:02d}:{secs % 3600 // 60:02d}"
+
+
+def _break_between(v: Version, after: Optional[int], until: int) -> str:
+    """The version's break (PNB, TEB...) that lies between two trains worked, with its minutes ('PNB 30'); ''."""
+    if after is None:
+        return ""
+    for b in v.breaks:
+        if b.start is not None and b.end is not None and after <= b.start and b.end <= until:
+            return f"{b.kind} {(b.end - b.start) // 60}"
+    return ""
+
+
+def worked(v: Version) -> List[Tuple[str, str, int, str, Optional[int]]]:
+    """A version's trains worked, in order: (headcode, where it is joined, when, where it is left, when; '' and
+    None when the print does not say), as relief_points reads joins and leaves."""
+    out: List[Tuple[str, str, int, str, Optional[int]]] = []
+    on: Optional[Tuple[str, str, int]] = None
+    for s in v.steps:
+        if on is not None and s.arr is not None and s.train != on[0] and s.place:
+            out.append(on + (s.place, s.arr.secs))
+            on = None
+        if s.dep is not None and _worked(s) and s.place and (on is None or on[0] != s.train):
+            if on is not None:
+                out.append(on + ("", None))
+            on = (s.train, s.place, s.dep.secs)
+        elif not _worked(s) and s.dep is not None and on is not None:
+            out.append(on + ("", None))
+            on = None
+    if on is not None:
+        out.append(on + ("", None))
+    return out
+
+
+def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: None
+                ) -> Tuple[List[dict], List[dict], str]:
+    """The relief points list's rows and the crew work list's rows (each version's trains worked: crew_work)
+    worked out from crew prints (Word), each place linked to its TIPLOC through the XMLs given, and a line saying
+    what was read."""
     import os
 
     from .prints import read_print
     versions: List[Version] = []
+    kind_of: Dict[int, str] = {}
     turns = 0
     kinds = set()
     for p in prints:
         log(f"Reading {os.path.basename(p)}")
         got = read_print(p)
+        for v in got.versions:
+            kind_of[id(v)] = got.kind
         versions += got.versions
         turns += len(got.turns())
         kinds.add(got.kind)
@@ -134,13 +175,27 @@ def relief_rows(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: N
     rows = [{"Place": r.place, "TIPLOC": linked[r.place].tiploc if r.place in linked else "", "Joins": str(r.joins),
              "Leaves": str(r.leaves), "Depots": " ".join(sorted(r.depots)), "Source": src}
             for r in relief_points(versions)]
+
+    def tip(place: str) -> str:
+        return linked[place].tiploc if place in linked else ""
+    work = []
+    for v in versions:
+        before: Optional[int] = None                # when the train before was left
+        for train, joins, at, leaves, off in worked(v):
+            work.append({"Print": f"{kind_of[id(v)]} {v.grade}".strip(), "Depot": v.depot, "Turn": v.turn,
+                         "Days": v.days, "From": f"{v.start:%d/%m/%y}" if v.start else "",
+                         "To": f"{v.end:%d/%m/%y}" if v.end else "", "Signs on": _hhmm(v.on),
+                         "Signs off": _hhmm(v.off), "Break before": _break_between(v, before, at), "Train": train,
+                         "Joins": joins, "Joins at": _hhmm(at), "Joins TIPLOC": tip(joins), "Leaves": leaves,
+                         "Leaves at": _hhmm(off), "Leaves TIPLOC": tip(leaves), "Source": src})
+            before = off
     from rstools.naming import plural
     said = f"{plural(len(rows), 'relief point')} from {plural(turns, 'turn')}"
     if calls:
         found, total = found_share(versions, calls)
         said += (f"; {sum(1 for r in rows if r['TIPLOC'])} linked to the XML's places, which has {found} of the "
                  f"prints' {plural(total, 'train time')}".replace(f"has {found} ", f"has {found:,} "))
-    return rows, said
+    return rows, work, said
 
 
 def _kinds(source: str) -> Set[str]:
@@ -150,12 +205,13 @@ def _kinds(source: str) -> Set[str]:
     return set(m.group(1).split(" and ")) if m else set()
 
 
-def keep_points(rows: List[dict], where=None) -> List[dict]:
-    """Save the relief points worked out, replacing those worked out before from the same kind of print (SNGX or
-    TLGN) and keeping the rest: the other kind's, and the rows the planner added (the whole list returned)."""
+def keep(name: str, rows: List[dict], where=None) -> List[dict]:
+    """Save a list worked out from the prints (relief_points or crew_work), replacing the rows worked out before
+    from the same kind of print (SNGX or TLGN) and keeping the rest: the other kind's, and the rows the planner
+    added (the whole list returned)."""
     from . import compendium
     now = set().union(*(_kinds(str(r.get("Source", ""))) for r in rows)) if rows else set()
-    own = [r for r in compendium.load(where)["relief_points"] if not _kinds(str(r.get("Source", ""))) & now]
+    own = [r for r in compendium.load(where)[name] if not _kinds(str(r.get("Source", ""))) & now]
     out = rows + own                # (a place both kinds use has a row for each)
-    compendium.save({"relief_points": out}, where)
+    compendium.save({name: out}, where)
     return out

@@ -895,9 +895,16 @@ def test_the_date_splits_check_lists_each_part_and_what_to_check(plan):
     change that goes back as it was (BI2 changed only from 16/09 to 30/09) and parts changing very few diagrams."""
     from rstools.berthing import splitcheck
     (plan / "x.xml").write_text(later_plan(arrive="23:30:00"))
-    r = splitcheck.check([str(plan / "x.xml")], str(plan), names={"16/09/27 to 11/12/27": "Autumn"})
+    plain = splitcheck.check([str(plan / "x.xml")], str(plan), name="plain")
+    assert openpyxl.load_workbook(plain.chart).sheetnames == ["Summary", "Parts", "Patterns", "Diagrams"]
+    r = splitcheck.check([str(plan / "x.xml")], str(plan), names={"16/09/27 to 11/12/27": "Autumn"},
+                         tabs=["trains", "crew"])
     wb = openpyxl.load_workbook(r.chart)
-    assert wb.sheetnames == ["Summary", "Parts", "Train changes", "Patterns", "Diagrams"]
+    assert wb.sheetnames == ["Summary", "Parts", "Train changes", "Patterns", "Diagrams", "Crew – shared parts",
+                             "Crew – what splits", "Unit starts and finishes", "Crew turns", "Crew rules",
+                             "Route knowledge"]
+    about = {row[0]: row[1] for row in wb["Summary"].iter_rows(values_only=True)}
+    assert about["Crew prints"].startswith("No crew prints read")
     trains = [row for row in wb["Train changes"].iter_rows(min_row=4, values_only=True) if row[1]][1:]
     assert trains and {row[0] for row in trains} == {"Autumn"} and {"Added", "Removed"} <= {row[6] for row in trains}
     ws = wb["Parts"]
@@ -988,3 +995,9 @@ def test_the_date_splits_report_covers_only_the_operators_chosen(plan, monkeypat
     r = splitcheck.check([str(plan / "x.xml")], str(plan), operators=["SNGX"])
     about = {row[0]: row[1] for row in openpyxl.load_workbook(r.chart)["Summary"].iter_rows(values_only=True)}
     assert about["Operators"] == "SNGX only"
+
+
+def test_the_report_tabs_the_window_offers_are_those_the_report_adds():
+    from cwn_compare.stock_state import SPLIT_TABS
+    from rstools.berthing.splitcheck import TABS
+    assert tuple(SPLIT_TABS) == TABS

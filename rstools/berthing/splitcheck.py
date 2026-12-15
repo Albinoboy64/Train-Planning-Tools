@@ -32,6 +32,8 @@ PART_HEADERS = ["From", "To", "Days", "Kind", "A run",
                 "Operators", "Service groups"]
 PART_WIDTHS = [11, 11, 7, 16, 18, 10, 12, 12, 18, 60, 44, 10, 12, 12, 18, 60, 44, 14, 40]
 MAIN_COLS, BEFORE_COLS = (6, 11), (12, 17)          # the two groups of columns, 1-based, without a Part column
+# The tabs a report may add (none unless chosen; cwn_compare.stock_state.SPLIT_TABS names them in the window)
+TABS = ("trains", "crew", "stations", "stock", "calendar", "groups")
 FILLS = {"main": "E2EFDA", "crossover": "FCE4D6", "short": "FFF2CC", "stagger": "DDEBF7", "small": "EDEDED"}
 RUN = {"crossover": "Leaves it out", "short": "Leaves it out", "stagger": "Takes it into its period",
        "small": "Takes it into the part beside it", "": "Shows it"}
@@ -96,16 +98,15 @@ def only_operators(x, operators: Sequence[str]):
     return dataclasses.replace(x, diagrams=kept, trains={k: t for k, t in x.trains.items() if k in keys})
 
 
-def train_rows(xmls, spans, main, name) -> List[list]:
+def train_rows(parts) -> List[list]:
     """The Train changes tab's rows: each train that changes in each part other than the main one
-    (rstools.trainchange.part_rows)."""
+    (rstools.trainchange.part_rows, through splitcrew.Parts)."""
     from rstools import splitcause as SC
-    from rstools import trainchange as TC
     rows = []
-    for s in spans:
-        if s == main:
+    for s in parts.spans:
+        if s == parts.main:
             continue
-        for r in sorted(TC.part_rows(xmls, main, s, name), key=lambda r: (r.headcode, r.dep, r.days)):
+        for r in sorted(parts.rows(s), key=lambda r: (r.headcode, r.dep, r.days)):
             rows.append([s.label(), r.headcode, SC.weekdays_text(r.days), r.origin, r.dest, r.dep, r.what, r.detail])
     return rows
 
@@ -158,10 +159,10 @@ def survey(xml_paths: Sequence[str], names: Optional[Dict[str, str]] = None, log
 
 def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Optional[Dict[str, str]] = None,
           log: Log = lambda m: None, progress: Callable[[float, str], None] = lambda f, m: None,
-          show_staggers: bool = False, operators: Sequence[str] = ()) -> engine.Result:
+          show_staggers: bool = False, operators: Sequence[str] = (), tabs: Sequence[str] = ()) -> engine.Result:
     """The date splits report of an XML (or LTP and STP XMLs); `names`: the planner's names for parts;
     `show_staggers`: a staggered change as a part of its own (as before 4.37.28); `operators`: only their
-    diagrams (none: all)."""
+    diagrams (none: all); `tabs`: the tabs added to it (TABS), none by default."""
     from rstools import splitcause as SC
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
     got = survey(xml_paths, names, log, progress, show_staggers, operators)
@@ -217,15 +218,18 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
                    "is compared with the main part and with the part before, on the weekdays both have, counted "
                    "in diagrams, diagram-days (a diagram on one weekday) and trains (headcodes). The cause is "
                    "given only for a summer timetable or leaf fall.")
-    progress(0.8, "Comparing the trains...")
-    trains = train_rows(xmls, spans, main, name_of) if len(spans) > 1 else []
-    add_sheet(wb, "Train changes", ["Part", "Train", "Days", "From", "To", "Departs", "What changed", "Detail"],
-              trains, [24, 9, 14, 26, 26, 9, 28, 80], heading="The trains that change in each part",
-              note="Each train (headcode) that runs differently in a part from the main part, on the weekdays both "
-                   "have, as the unit diagrams work it: added, removed, renumbered (the same journey and times "
-                   "under another headcode), retimed (from its first call, and the most at any call), rerouted, "
-                   "turned short or running further, its platforms, the places it calls at, its formation (units) "
-                   "and its unit type.")
+    from . import splitcrew
+    parts = splitcrew.Parts(xmls, spans, main, name_of)
+    if "trains" in tabs:
+        progress(0.8, "Comparing the trains...")
+        add_sheet(wb, "Train changes", ["Part", "Train", "Days", "From", "To", "Departs", "What changed", "Detail"],
+                  train_rows(parts) if len(spans) > 1 else [], [24, 9, 14, 26, 26, 9, 28, 80],
+                  heading="The trains that change in each part",
+                  note="Each train (headcode) that runs differently in a part from the main part, on the weekdays "
+                       "both have, as the unit diagrams work it: added, removed, renumbered (the same journey and "
+                       "times under another headcode), retimed (from its first call, and the most at any call), "
+                       "rerouted, turned short or running further, its platforms, the places it calls at, its "
+                       "formation (units) and its unit type.")
     pats = SC.patterns(versions, spans) if len(spans) > 1 else []
     add_sheet(wb, "Patterns", ["Diagram-days", "Diagrams", "Weekdays"] + [s.name or s.dates() for s in spans],
               [[n, k, days] + p.split(" ") for p, n, k, days in pats], [12, 10, 14] + [14] * len(spans),
@@ -238,6 +242,12 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
     add_sheet(wb, "Diagrams", ["Diagram", "Operator", "Unit type"] + [s.name or s.dates() for s in spans],
               changed, [10, 10, 10] + [16] * len(spans), heading="The diagrams that change",
               note="What each diagram does in each part: the same as in the main part, changed, or not running.")
+    if "crew" in tabs and len(spans) > 1:
+        progress(0.85, "Working out the crew tabs...")
+        crew = splitcrew.load_crew()
+        for title, heads, rows_, widths, heading, note in splitcrew.sheets(parts, crew):
+            add_sheet(wb, title, heads, rows_, widths, heading=heading, note=note)
+        wb["Summary"].append(["Crew prints", splitcrew.summary(crew)])
     stem = name or default_name(engine._timetable(xmls))
     path = engine._out(out_dir, stem, stem)
     engine._save(lambda: save(wb, path, "Date splits"), path)

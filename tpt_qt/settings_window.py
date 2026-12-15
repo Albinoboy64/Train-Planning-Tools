@@ -1432,9 +1432,10 @@ class CrewRulesPage(QWidget):
         folder_button = QPushButton("Open folder")
         folder_button.setToolTip("Open the folder the lists are kept in.")
         folder_button.clicked.connect(lambda: self._open(compendium.folder()))
-        self.points_button = QPushButton("Work out relief points...")
+        self.points_button = QPushButton("Read crew prints...")
         self.points_button.setToolTip("Read TRENT crew diagram prints saved as Word, then the Attune XML whose places "
-                                      "they are linked to. Rows you add to the list yourself are kept.")
+                                      "they are linked to: the relief points, and each turn's trains for the date "
+                                      "splits report. Rows you add to the relief points yourself are kept.")
         self.points_button.clicked.connect(self.points)
         for b in (self.read_button, self.points_button, self.open_button, folder_button):
             bar.addWidget(b)
@@ -1464,9 +1465,10 @@ class CrewRulesPage(QWidget):
         from rstools.crew import reliefs
 
         def job(log):
-            rows, said = reliefs.relief_rows([os.path.normpath(p) for p in prints],
-                                             [os.path.normpath(x) for x in xmls], log)
-            return said, len(reliefs.keep_points(rows))
+            rows, work, said = reliefs.read_prints([os.path.normpath(p) for p in prints],
+                                                   [os.path.normpath(x) for x in xmls], log)
+            reliefs.keep("crew_work", work)
+            return said, len(reliefs.keep("relief_points", rows)), len(work)
         self.points_button.setEnabled(False)
         self.job.begin(self.q, "Reading the crew prints...")
         workers.run_job(self.q, "points", job)
@@ -1482,9 +1484,10 @@ class CrewRulesPage(QWidget):
         if error:
             self.status.setText(error)
             return
-        said, n = result
+        said, n, work = result
         self.fill()
-        self.status.setText(f"{said}. The relief points list has {plural(n, 'row')}.")
+        self.status.setText(f"{said}. The relief points list has {plural(n, 'row')}; "
+                            f"{plural(work, 'train')} worked kept for the date splits report.")
 
     def fill(self) -> None:
         from rstools.crew import compendium

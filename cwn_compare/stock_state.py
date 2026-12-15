@@ -50,6 +50,7 @@ class Fields:
     berth_only_changed: bool = False
     split_staggers: bool = False
     split_operators: List[str] = field(default_factory=list)
+    split_tabs: List[str] = field(default_factory=list)
     berth_mark_rules: bool = False
     berth_rule_files: List[str] = field(default_factory=list)
     output_type: str = "full"
@@ -103,6 +104,7 @@ def collect(f: Fields, current: Options) -> Options:
     o.berth_only_changed = bool(f.berth_only_changed)
     o.split_staggers = bool(f.split_staggers)
     o.split_operators = [k for k in SPLIT_OPERATORS if k in f.split_operators]
+    o.split_tabs = [k for k in SPLIT_TABS if k in f.split_tabs]
     util = o.mode in ("reorder", "station")
     o.original = _clean(f.util if util else f.original)
     o.updated = "" if util else _clean(f.updated)
@@ -501,6 +503,9 @@ class BerthCard:
 
 
 SPLIT_OPERATORS = ("SNGX", "TLGN", "Other")         # the date splits report's operator choice (model.operator_of)
+# the tabs the date splits report may add (rstools.berthing.splitcheck.TABS), with their names in the window
+SPLIT_TABS = {"trains": "Train changes", "crew": "Crew", "stations": "Stations and platforms",
+              "stock": "Stock and stabling", "calendar": "Calendar", "groups": "Service groups"}
 
 
 def berth_card(mode: str, operator: str) -> BerthCard:
@@ -637,6 +642,7 @@ def fields_from(o: Options) -> Fields:
                   berth_cell_notes=[k for k in CELL_NOTES if k in (o.berth_cell_notes or [])],
                   berth_only_changed=bool(o.berth_only_changed), split_staggers=bool(o.split_staggers),
                   split_operators=[k for k in SPLIT_OPERATORS if k in (o.split_operators or [])],
+                  split_tabs=[k for k in SPLIT_TABS if k in (o.split_tabs or [])],
                   output_type=o.output_type if o.output_type in ("full", "highlight", "acwn") else "full",
                   colour=o.colour, highlight_tabs=o.highlight_tabs, make_report=o.make_report,
                   keep_links=o.keep_links, report_format=o.report_format if o.report_format in REPORT_FORMATS

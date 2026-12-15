@@ -443,6 +443,10 @@ class StockTab(RunPage, QWidget):
         self.split_ops = Pills([(k, k) for k in stock_state.SPLIT_OPERATORS], label="Operators")
         self.split_ops.setToolTip("The operators whose diagrams the report covers. None chosen: all of them.")
         self.split_report_row = form.add_full(_row(self.split_staggers, self.split_ops))
+        self.split_tabs = Pills(list(stock_state.SPLIT_TABS.items()), label="Add tabs")
+        self.split_tabs.setToolTip("Tabs to add to the report: each train that changes, what the parts mean for "
+                                   "crews, stations, stock, a calendar and service groups.")
+        self.split_tabs_row = form.add_full(_row(self.split_tabs))
         self.mark_acts = QCheckBox("Highlight units missing an activity")
         self.mark_acts.setToolTip("Fill each unit whose diagram is missing STABLD, CET, WASH, ATTACH or DETACH, in a "
                                   "colour for each, and list them in the chart's Notes.")
@@ -661,6 +665,7 @@ class StockTab(RunPage, QWidget):
         self.only_changed.setChecked(f.berth_only_changed)
         self.split_staggers.setChecked(f.split_staggers)
         self.split_ops.set_chosen(f.split_operators)
+        self.split_tabs.set_chosen(f.split_tabs)
         self._marks_changed()
         for key in ("station", "platforms", "timetable", "services", "label"):
             self.book[key].setText(f.book[key])
@@ -715,6 +720,7 @@ class StockTab(RunPage, QWidget):
             berth_cell_notes=[k for k, tick in self.cell_notes.items() if tick.isChecked()],
             berth_only_changed=self.only_changed.isChecked(), split_staggers=self.split_staggers.isChecked(),
             split_operators=[k for k in stock_state.SPLIT_OPERATORS if k in self.split_ops.chosen()],
+            split_tabs=[k for k in stock_state.SPLIT_TABS if k in self.split_tabs.chosen()],
             output_type=next((k for k, b in self.out_types.items() if b.isChecked()), "full"),
             colour=self.colour.value, highlight_tabs=self.tabs.isChecked(), make_report=self.report.isChecked(),
             keep_links=self.links.isChecked(), report_format=self.report_fmt.value() or "xlsx",
@@ -903,6 +909,7 @@ class StockTab(RunPage, QWidget):
         self.split_row.setVisible(mode in BERTH_MODES and bool(card.split or card.name_splits))
         self.parts_row.setVisible(mode in BERTH_MODES and card.parts)
         self.split_report_row.setVisible(mode in BERTH_MODES and card.split_report)
+        self.split_tabs_row.setVisible(mode in BERTH_MODES and card.split_report)
         self.cell_notes_row.setVisible(mode in BERTH_MODES and card.cell_notes)
         self.only_changed.setVisible(mode in BERTH_MODES and card.only_changed)
         self.acts_row.setVisible(mode in BERTH_MODES and card.marks)

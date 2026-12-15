@@ -137,7 +137,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             from rstools.berthing import splitcheck
             from rstools.datesplit import load_names
             res = splitcheck.check([p for p in files[:2] if p], o.output_dir, o.output_name, load_names(), log, prog,
-                                   o.split_staggers, o.split_operators)
+                                   o.split_staggers, o.split_operators, o.split_tabs)
         elif mode == "berth_blank":
             op = o.berth_operator
             res = engine.blank(op, files[1] if op == "SNGX" else "", [p for p in files[:1] if p],

@@ -8,7 +8,7 @@ part; the merge check and the change summary use the same comparison."""
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 Name = Callable[[str], str]
@@ -50,6 +50,10 @@ class Run:
     def dep(self) -> Optional[int]:
         return self.calls[0].dep if self.calls else None
 
+    @property
+    def arr(self) -> Optional[int]:
+        return self.calls[-1].arr if self.calls else None
+
     def same_run(self, other: "Run") -> bool:
         """The same journey at the same times (a renumbered train): where it runs and when."""
         return [(c.loc, c.arr, c.dep) for c in self.calls] == [(c.loc, c.arr, c.dep) for c in other.calls]
@@ -61,6 +65,7 @@ class Change:
     headcode: str
     kinds: Tuple[Tuple[str, str], ...]
     run: Run                             # the train as it runs in the later part (the earlier one when removed)
+    was: Optional[Run] = None            # ... and in the earlier part (None when added)
 
     def what(self) -> str:
         return ", ".join(k for k, _d in self.kinds)
@@ -162,7 +167,7 @@ def compare(a: Run, b: Run, name: Name = lambda t: t) -> List[Tuple[str, str]]:
     return out
 
 
-def _pair(before: Sequence[Run], after: Sequence[Run]) -> Tuple[List[Tuple[Run, Run]], List[Run], List[Run]]:
+def pairs(before: Sequence[Run], after: Sequence[Run]) -> Tuple[List[Tuple[Run, Run]], List[Run], List[Run]]:
     """The runs of each headcode paired in order of departure; those left over are removed and added."""
     by_a: Dict[str, List[Run]] = defaultdict(list)
     by_b: Dict[str, List[Run]] = defaultdict(list)
@@ -170,28 +175,28 @@ def _pair(before: Sequence[Run], after: Sequence[Run]) -> Tuple[List[Tuple[Run, 
         by_a[r.headcode].append(r)
     for r in after:
         by_b[r.headcode].append(r)
-    pairs, gone, new = [], [], []
+    paired, gone, new = [], [], []
     for hc in sorted(set(by_a) | set(by_b)):
         xs, ys = by_a.get(hc, []), by_b.get(hc, [])
-        pairs += list(zip(xs, ys))
+        paired += list(zip(xs, ys))
         gone += xs[len(ys):]
         new += ys[len(xs):]
-    return pairs, gone, new
+    return paired, gone, new
 
 
 def changes(before: Sequence[Run], after: Sequence[Run], name: Name = lambda t: t) -> List[Change]:
     """Every train that changed between two parts' runs on one weekday: added, removed, renumbered (a run that
     is the same journey at the same times under another headcode) or changed (compare)."""
-    pairs, gone, new = _pair(before, after)
-    out = [Change(b.headcode, tuple(kinds), b) for a, b in pairs for kinds in [compare(a, b, name)] if kinds]
+    paired, gone, new = pairs(before, after)
+    out = [Change(b.headcode, tuple(kinds), b, a) for a, b in paired for kinds in [compare(a, b, name)] if kinds]
     for b in list(new):
         a = next((g for g in gone if g.same_run(b)), None)
         if a is not None:
             gone.remove(a)
             new.remove(b)
-            out.append(Change(b.headcode, ((RENUMBERED, f"was {a.headcode}"),) + tuple(compare(a, b, name)), b))
+            out.append(Change(b.headcode, ((RENUMBERED, f"was {a.headcode}"),) + tuple(compare(a, b, name)), b, a))
     out += [Change(r.headcode, ((ADDED, ""),), r) for r in new]
-    out += [Change(r.headcode, ((REMOVED, ""),), r) for r in gone]
+    out += [Change(r.headcode, ((REMOVED, ""),), r, r) for r in gone]
     return sorted(out, key=lambda c: (c.headcode, c.run.dep if c.run.dep is not None else -1))
 
 
@@ -205,20 +210,25 @@ class Row:
     dep: str
     what: str
     detail: str
+    change: Optional[Change] = field(default=None, compare=False)     # (one weekday's: its runs, for the crew tabs)
 
 
-def part_rows(xmls, main, part, name: Name = lambda t: t, days: Optional[Iterable[int]] = None) -> List[Row]:
+def part_rows(xmls, main, part, name: Name = lambda t: t, days: Optional[Iterable[int]] = None,
+              runs_of: Optional[Callable[[object, int], List[Run]]] = None) -> List[Row]:
     """Every train that changes from the main part to `part`, on the weekdays both have (or `days`), each
-    change once with the weekdays it happens on."""
+    change once with the weekdays it happens on; `runs_of(span, weekday)`: the runs, if already worked out."""
+    get = runs_of or (lambda span, wd: runs(xmls, span, wd))
     common = part.shown().weekdays() & main.shown().weekdays()
     if days is not None:
         common &= set(days)
     seen: Dict[tuple, List[int]] = {}
+    first: Dict[tuple, Change] = {}
     for wd in sorted(common):
-        for c in changes(runs(xmls, main, wd), runs(xmls, part, wd), name):
+        for c in changes(get(main, wd), get(part, wd), name):
             key = (c.headcode, name(c.run.origin), name(c.run.dest), _hhmm(c.run.dep), c.what(), c.detail())
             seen.setdefault(key, []).append(wd)
-    return [Row(k[0], tuple(v), k[1], k[2], k[3], k[4], k[5]) for k, v in seen.items()]
+            first.setdefault(key, c)
+    return [Row(k[0], tuple(v), k[1], k[2], k[3], k[4], k[5], first[k]) for k, v in seen.items()]
 
 
 def counts(rows: Iterable[Row]) -> Dict[str, int]:

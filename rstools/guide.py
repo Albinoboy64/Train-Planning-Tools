@@ -478,7 +478,20 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' every diagram that changes, with what it does in each part (the same, changed or not running). And'
              ' what to check: periods that overlap, temporary changes, parts that change only one or two diagrams and'
              ' diagrams of the main part with no version in a part. Command line: date-splits PLAN.xml [STP.xml]'
-             ' [--show-staggers] [--operators SNGX,TLGN] [--name NAME] [--out FOLDER].'),
+             ' [--show-staggers] [--operators SNGX,TLGN] [--tabs trains,crew,...] [--name NAME] [--out FOLDER].'),
+            ('• Add tabs (none until chosen): Train changes lists each train (headcode and days) that runs'
+             ' differently in a part from the main part, as the unit diagrams work it: added, removed, renumbered'
+             ' (the same journey and times under another headcode), retimed (from its first call, and the most at'
+             ' any call), rerouted, turned short or running further, its platforms, the places it calls at, its'
+             ' formation and unit type. Crew adds six tabs: the parts crews can share (their trains run alike, so'
+             ' one set of crew diagrams covers them); what splits a crew diagram (trains retimed at relief points,'
+             ' formation, unit type, next-day working and activity changes); unit starts and finishes (first'
+             ' departure, last arrival, stabling place); the crew turns that work each train that changes; crew'
+             ' rules after the change (connections and breaks a retiming cuts, a train that no longer calls where'
+             ' the crew leaves it, a sign-on or sign-off that moves; diagram length and break windows are not'
+             ' checked); and route knowledge (trains sent somewhere new, with the depots whose turns work them and'
+             ' work no other train through those places). The last three need the crew prints read under'
+             ' Settings > Crew rules > Read crew prints....'),
             ('• Cause and area: each part is compared with the main part, diagram by diagram and weekday by'
              ' weekday: trains retimed (and whether their running times are longer or shorter), added, taken out,'
              ' renumbered, running from or to somewhere else, with more or fewer units or coupled differently, unit'
@@ -641,12 +654,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' Times...). Read the next issue the same way: the lists it gives replace the ones kept, and a list'
              ' it does not give is left as it was. Open list in Excel to check or edit one; your edits are kept'
              ' until a compendium that gives that list is read again.'),
-            ('• Work out relief points... reads TRENT\'s crew diagram prints saved as Word (SNGX drivers and'
+            ('• Read crew prints... reads TRENT\'s crew diagram prints saved as Word (SNGX drivers and'
              ' on-board staff, TLGN drivers) and lists every place a crew takes over or hands over a train it works,'
              ' busiest first, each linked to the TIPLOC of the Attune XML you choose by the trains\' headcodes and'
-             ' times. Rows you add to the list yourself are kept when it is worked out again.'),
-            ('• Used by the berthing rules check (Berthing charts) and the Stats Pack\'s attach, detach and'
-             ' change-ends check (Unit reports).'),
+             ' times. Rows you add to the list yourself are kept when it is worked out again. It also keeps each'
+             ' turn\'s trains worked (Crew work), which the date splits report\'s crew tabs use. Reading one kind'
+             ' of print (SNGX or TLGN) replaces only what was read from that kind before.'),
+            ('• Used by the berthing rules check (Berthing charts), the Stats Pack\'s attach, detach and'
+             ' change-ends check (Unit reports) and the date splits report\'s crew tabs.'),
             ]),
         ("Adding other operators' trains", [
             ("Choose Add other operators' trains to a CWN or platform workings under Task. It saves a copy (..."

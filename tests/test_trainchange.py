@@ -78,3 +78,74 @@ def test_a_parts_trains_come_from_its_diagrams_with_their_units_and_weekdays():
     rows = TC.part_rows([x], main, part, NAMES)
     assert rows == [TC.Row("1A01", (0, 1, 2, 3, 4), "Brighton", "London Victoria", "10:02", "Retimed, Formation",
                            "+2 min from Brighton; 2 units (was 1)")]
+
+
+def test_the_crew_tabs_find_the_turns_rules_and_routes_a_part_touches():
+    """From 16/09 1A01 runs five minutes later from Haywards Heath (a relief point) and 1C01 runs via Gatwick.
+    Turn BHD 1 leaves 1A01 at Haywards Heath and joins 2X01 there five minutes later; BHD's turns work no train
+    through Gatwick."""
+    from rstools.berthing import splitcrew as SCR
+
+    def calls(*stops):
+        return [Call(loc, a, a, d, d, "1", True, True) for loc, a, d in stops]
+    m = 60
+    trains = {
+        "a1": TrainVersion("1A01", "a1", "L", set(range(7)), calls(("BTN", None, 600 * m), ("HHE", 615 * m, 616 * m),
+                                                                   ("VIC", 660 * m, None))),
+        "a2": TrainVersion("1A01", "a2", "L", set(range(7)), calls(("BTN", None, 600 * m), ("HHE", 620 * m, 621 * m),
+                                                                   ("VIC", 665 * m, None))),
+        "x1": TrainVersion("2X01", "x1", "L", set(range(7)), calls(("HHE", None, 620 * m), ("BTN", 640 * m, None))),
+        "c1": TrainVersion("1C01", "c1", "L", set(range(7)), calls(("BTN", None, 700 * m), ("HHE", 715 * m, 716 * m),
+                                                                   ("VIC", 760 * m, None))),
+        "c2": TrainVersion("1C01", "c2", "L", set(range(7)), calls(("BTN", None, 700 * m), ("GTW", 725 * m, 726 * m),
+                                                                   ("VIC", 760 * m, None)))}
+
+    def diag(key, keys, start, end, static=""):
+        moves = [Move(trains[k].id, k, trains[k].calls[0].loc, trains[k].calls[-1].loc, trains[k].calls[0].dep,
+                      trains[k].calls[-1].arr, []) for k in keys]
+        return UnitDiagram(key, "377/4", set(range(7)), "L", 0, moves, static_loc=static, start=start, end=end)
+    x = SimpleNamespace(trains=trains, diagrams=[
+        diag("BI1", ["a1", "c1"], "2027-05-16", "2027-09-15", "BTN"),
+        diag("BI1", ["a2", "c2"], "2027-09-16", "2027-12-11", "VIC"),
+        diag("BI2", ["x1"], "2027-05-16", "2027-12-11")])
+    main, part = DS.Span(dt.date(2027, 5, 16), dt.date(2027, 9, 15)), DS.Span(dt.date(2027, 9, 16),
+                                                                              dt.date(2027, 12, 11))
+    work = [{"Print": "SNGX DVR", "Depot": "BHD", "Turn": "1", "Days": "SX", "From": "", "Signs on": "09:30",
+             "Train": "1A01", "Joins": "Btn", "Joins at": "10:00", "Joins TIPLOC": "BTN", "Leaves": "HHeath",
+             "Leaves at": "10:15", "Leaves TIPLOC": "HHE"},
+            {"Print": "SNGX DVR", "Depot": "BHD", "Turn": "1", "Days": "SX", "From": "", "Train": "2X01",
+             "Joins": "HHeath", "Joins at": "10:20", "Joins TIPLOC": "HHE", "Leaves": "Btn", "Leaves at": "10:40",
+             "Leaves TIPLOC": "BTN"},
+            {"Print": "SNGX DVR", "Depot": "BHD", "Turn": "2", "Days": "SX", "From": "", "Train": "1C01",
+             "Joins": "Btn", "Joins at": "11:40", "Joins TIPLOC": "BTN", "Leaves": "Vic", "Leaves at": "12:40",
+             "Leaves TIPLOC": "VIC"}]
+    crew = SCR.Crew({"HHE"}, work)
+    p = SCR.Parts([x], [main, part], main, NAMES)
+    shared = SCR.share_rows(p)
+    assert shared[1][1:] == ["", "Yes", 2]                     # (two trains differ: its own crew diagrams)
+    splits = SCR.splits_rows(p, crew)
+    assert splits == [["16/09/27 to 11/12/27", 1, 0, 0, 0, 0, "1A01"]]
+    ends = SCR.ends_rows(p)
+    assert ends == [["16/09/27 to 11/12/27", "BI1", "SNGX", "Every day", "Stables at London Victoria (was Brighton)"]]
+    turns = SCR.turn_rows(p, crew)
+    assert [(t[1], t[2], t[4]) for t in turns] == [("1A01", "Every day", "BHD 1 SX (DVR)"),
+                                                   ("1C01", "Every day", "BHD 2 SX (DVR)")]
+    rules = SCR.rule_rows(p, crew)
+    assert rules == [["16/09/27 to 11/12/27", "BHD 1 SX (DVR)", "1A01", "Mon–Fri",
+                      "connection at HHeath cut to 0 min (was 5)"]]
+    routes = SCR.route_rows(p, crew)
+    assert routes == [["16/09/27 to 11/12/27", "1C01", "Every day", "Gatwick Airport", "BHD"]]
+    assert SCR.route_rows(p, SCR.Crew()) == [] and SCR.turn_rows(p, SCR.Crew()) == []
+
+
+def test_a_train_calling_twice_at_a_relief_point_is_not_retimed_when_it_runs_alike():
+    from rstools.berthing import splitcrew as SCR
+    twice = run(calls=(("HHE", None, 600, "1"), ("BTN", 620, 625, "4"), ("HHE", 645, None, "2")))
+    main, part = DS.Span(dt.date(2027, 5, 16), dt.date(2027, 9, 15)), DS.Span(dt.date(2027, 9, 16),
+                                                                              dt.date(2027, 12, 11))
+    p = SCR.Parts([SimpleNamespace(trains={}, diagrams=[])], [main, part], main, NAMES)
+    p.runs = lambda span, wd: [twice]
+    assert SCR.splits_rows(p, SCR.Crew({"HHE"}, [{}]))[0][1] == 0
+    p.runs = lambda span, wd: [twice] if span == main else [run(calls=(("HHE", None, 600, "1"), ("BTN", 620, 625, "4"),
+                                                                       ("HHE", 650, None, "2")))]
+    assert SCR.splits_rows(p, SCR.Crew({"HHE"}, [{}]))[0][1] == 1

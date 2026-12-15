@@ -75,6 +75,7 @@ class Options:
     berth_only_changed: bool = False  # berthing chart: a highlight marks only the words that changed
     split_staggers: bool = False     # date splits report: a staggered change as a part of its own (4.37.28)
     split_operators: List[str] = field(default_factory=list)  # date splits report: only these operators ([]: all)
+    split_tabs: List[str] = field(default_factory=list)  # date splits report: tabs added (splitcheck.TABS)
     berth_timetable: str = ""        # blank berthing chart with no XML: the timetable on the cover, e.g. 'May 2027'
     use_others: bool = True          # include the other operators' files given (berthing charts, workings)
     berth_operator: str = "SNGX"     # berthing chart: SNGX (built-in layout) or TLGN (laid out from the XML)

@@ -353,7 +353,7 @@ def test_relief_points_are_kept_as_a_list_with_the_planners_own_rows(tmp_path):
     from rstools.crew import reliefs
     where = str(tmp_path / "crew_rules")
     xml = allowance_xml(tmp_path / "plan.xml")
-    rows, said = reliefs.relief_rows([docx(tmp_path / "tlgn.docx", TLGN)], [xml])
+    rows, work, said = reliefs.read_prints([docx(tmp_path / "tlgn.docx", TLGN)], [xml])
     assert said.startswith("3 relief points from 1 turn;") and "linked to the XML's places" in said
     assert [(r["Place"], r["Joins"], r["Leaves"], r["Depots"]) for r in rows] == [
         ("Dale", "1", "2", "ABD"), ("Bigcity", "1", "1", "ABD"), ("Dale DS", "2", "0", "ABD")]
@@ -361,6 +361,6 @@ def test_relief_points_are_kept_as_a_list_with_the_planners_own_rows(tmp_path):
     C.save({"relief_points": [{"Place": "Mine", "TIPLOC": "MINE", "Source": "added by me"},
                               {"Place": "Gone", "Source": "Crew prints (TLGN): old.docx"},
                               {"Place": "Kept", "Source": "Crew prints (SNGX): sngx.docx"}]}, where)
-    kept = reliefs.keep_points(rows, where)
+    kept = reliefs.keep("relief_points", rows, where)
     assert [r["Place"] for r in kept] == ["Dale", "Bigcity", "Dale DS", "Mine", "Kept"]
     assert next(r for r in C.load(where)["relief_points"] if r["Place"] == "Mine")["TIPLOC"] == "MINE"
