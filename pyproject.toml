@@ -31,7 +31,7 @@ branch = false
 
 [tool.coverage.report]
 # a floor that catches large untested additions; raise it as coverage grows (measured in CI on Windows)
-fail_under = 75        # measured 82% (Python 3.14, Linux, with the window tests) at 3.42.29
+fail_under = 88        # measured 89.9% (Python 3.15.3, Windows, with the window tests) at 4.37.31; raised in stage 1
 skip_empty = true
 show_missing = false
 
