@@ -19,8 +19,14 @@ def walk(path: str) -> Iterator[Tuple[str, str, ET.Element]]:
     from rstools.fsutil import long_path
     try:
         with progress.reading() as counted:
-            for event, el in ET.iterparse(counted(safexml.check_file(long_path(path))), events=("start", "end")):
-                yield event, el.tag.rsplit("}", 1)[-1], el
+            events = ET.iterparse(counted(safexml.check_file(long_path(path))), events=("start", "end"))
+            try:
+                for event, el in events:
+                    yield event, el.tag.rsplit("}", 1)[-1], el
+            finally:                          # (a reader that stops early closes the file now: Python 3.15 warns
+                close = getattr(events, "close", None)   # of an iterparse left open, 3.14 closed it unseen)
+                if close is not None:
+                    close()
     except LookupError as exc:                # audit 2: encoding="utf-9" (damaged) is a parse error, as callers expect
         raise ET.ParseError(f"it names an encoding that does not exist ({exc})") from None
 
