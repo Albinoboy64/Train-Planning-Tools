@@ -39,6 +39,12 @@
   data and checks the floor. A new test file without a time counts as the median. Refresh the times when the suite
   changes a lot: run `python packaging/run_tests.py -q tests --durations=0 --durations-min=0` and sum each file's
   times into the JSON.
+- **Finding what is slow**: Python 3.15's sampling profiler needs no change to the code: `python -m profiling.sampling
+  run --pstats --sort tottime -l 20 SCRIPT.py` (or `--flamegraph -o out.html`; `attach PID` for a running app).
+  It showed in 4.37.25 that the line-speed fit has no single hot spot (so its result is shipped,
+  `rstools/network/fitted.py`). `PYTHON_JIT=1` was tried then and made the fit slower; making every import lazy
+  ends the process in shiboken, so `rstools/lazyload.py` makes only the app's own imports lazy, and
+  `TPT_LAZY_IMPORTS=1 python packaging/run_tests.py` runs the suite that way (it passed in 4.37.25).
 - **Pictures of the window** for checking a change to its look: `python packaging/qt_snapshots.py OUT [--label
   before] [--quick | --theme contrast]` (OUT outside the repo) takes every tool page, Settings page and small window
   in light, dark and high contrast at 100% and 150% (`--quick`: light at 100% only; `--theme`: one theme), each

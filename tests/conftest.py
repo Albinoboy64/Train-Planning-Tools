@@ -15,6 +15,10 @@ import pytest
 
 from rstools import fsutil
 
+if os.environ.get("TPT_LAZY_IMPORTS") == "1":     # (the whole suite with the app's lazy imports)
+    from rstools import lazyload
+    lazyload.switch_on()
+
 # The window's tests (tests/test_qt_*.py, skipped where PySide6 is not installed). Qt's own Windows platform, not
 # its off-screen one: the off-screen platform draws Qt Quick with the software renderer, which leaves out the map's
 # own geometry. packaging/run_tests.py runs them on its private desktop. Direct3D 11 runs on Windows' WARP

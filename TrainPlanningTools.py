@@ -59,7 +59,10 @@ import argparse
 import os
 import sys
 
-from rstools.naming import plural
+from rstools import lazyload
+
+lazyload.switch_on()                   # (the app's own imports load when first used: rstools.lazyload)
+from rstools.naming import plural      # noqa: E402
 
 # A windowed (no console) build has no stdout/stderr - avoid crashes on print(). A command shows them in the
 # console it was started from instead (main, rstools.console).

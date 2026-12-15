@@ -783,6 +783,8 @@ def test_a_window_has_the_line_speeds_fitted_in_a_helper_process(monkeypatch):
     named = pieces + [linespeed.Piece(0.0, 0.0, 0.0, 0.0, -1, 0, 2, 0, "T273")]
     assert linespeed.unpack(linespeed.pack(named)) == named and linespeed.unpack(linespeed.pack([])) == []
     asked = []
+    from rstools.network import fitted
+    monkeypatch.setattr(fitted, "shipped", lambda source, north: None)      # (none worked out in advance)
     monkeypatch.setattr(linespeed, "_LOOKUP", {})
     monkeypatch.setattr(tps, "load_model", lambda *a: asked.append("model"))
     packed = linespeed.pack(pieces)

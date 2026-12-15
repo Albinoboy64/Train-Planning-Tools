@@ -45,7 +45,7 @@ def test_sbom_refuses_an_unpinned_runtime_package(tmp_path):
         make_sbom.runtime_pins(str(req))
 
 
-SHIPPED_OK = (".png", ".csv", ".json", ".json.gz", ".ico")
+SHIPPED_OK = (".png", ".csv", ".json", ".json.gz", ".json.zst", ".ico")
 SHIPPED_NAMES = {"THIRD_PARTY_NOTICES.txt", "template.xlsx"}      # licences; the empty TT Comparison template
 NEVER = (".xml", ".xls", ".xlsx", ".xlsm", ".xlsb", ".docx", ".doc", ".pdf", ".vpt", ".pif", ".log", ".txt", ".zip")
 

@@ -349,3 +349,19 @@ def test_no_dead_code():
                           "packaging", "--min-confidence", "60"], cwd=ROOT, capture_output=True, text=True,
                          timeout=300)
     assert got.returncode == 0 and not got.stdout.strip(), got.stdout + got.stderr
+
+
+def test_lazy_imports_are_only_the_app_s_own_and_never_qt():
+    """4.37.25: TrainPlanningTools.py makes the app's own imports lazy (rstools.lazyload); Qt is always loaded at
+    once (a lazy PySide6 ends the process in shiboken) and other packages' own imports are left alone."""
+    from rstools import lazyload
+    assert lazyload._lazy("rstools.network.model", "json", None)
+    assert lazyload._lazy("__main__", "rstools.naming", ("plural",))
+    assert lazyload._lazy("tpt_qt.shell", "rstools.guide", None)
+    assert not lazyload._lazy("tpt_qt.shell", "PySide6.QtWidgets", ("QWidget",))
+    assert not lazyload._lazy("tpt_qt.app", "shiboken6", None)
+    assert not lazyload._lazy("openpyxl.workbook", "json", None)
+    assert not lazyload._lazy(None, "json", None)
+    with open(os.path.join(ROOT, "TrainPlanningTools.py"), encoding="utf-8") as fh:
+        head = fh.read().split("def ", 1)[0]
+    assert head.index("lazyload.switch_on()") < head.index("from rstools.naming import plural")
