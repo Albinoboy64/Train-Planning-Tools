@@ -372,6 +372,7 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * The first zoom-in on the network view is quicker: the few shipped details that are not near a track (354 of about 93,000) are listed when the data is built, so the map no longer checks every detail against every track of Great Britain the first time (0.4 s in place of 1.6 s).
 * **Help > Error log** says how many entries are new since you last opened it, as *Error log (2 new)...*.
 * An Attune XML read that stops early now closes the file at once.
+* Running from source needs PySide6 6.12.1 or later (`requirements.txt`): 6.12.0 breaks Python 3.15's lazy imports, which the app's helper threads use.
 
 **4.37.22** - Error log by kind, quicker releases, and the track map stops its work when closed
 * **Help > Error log** lists each kind of error once, the latest first, with how many times it happened, when and in which version. Choose one to see what it means (a fault in the app, perhaps mended since, or a network, account or file problem, with what to do) and its latest entry in the log. The list follows the privacy ticks.
