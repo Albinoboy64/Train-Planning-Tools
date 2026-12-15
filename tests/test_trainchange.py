@@ -149,3 +149,51 @@ def test_a_train_calling_twice_at_a_relief_point_is_not_retimed_when_it_runs_ali
     p.runs = lambda span, wd: [twice] if span == main else [run(calls=(("HHE", None, 600, "1"), ("BTN", 620, 625, "4"),
                                                                        ("HHE", 650, None, "2")))]
     assert SCR.splits_rows(p, SCR.Crew({"HHE"}, [{}]))[0][1] == 1
+
+
+def test_the_station_stock_group_and_calendar_tabs():
+    """From 16/09 BI1 (377/4) works 1A01 calling at Haywards Heath on platform 2, two minutes later, and gains a
+    CET at Brighton; 2B01 (BI2, 377/3) stops running."""
+    import openpyxl
+    from rstools.berthing import splitcrew as SCR
+    from rstools.berthing import splitother as SO
+
+    def calls(hhe_plat, shift):
+        return [Call("BTN", None, None, 36000, 36000, "4", True, True),
+                Call("HHE", 36900 + shift, 36900 + shift, 36960 + shift, 36960 + shift, hhe_plat, True, True),
+                Call("VIC", 39600, 39600, None, None, "15", True, True)]
+    trains = {"a1": TrainVersion("1A01", "a1", "L", set(range(7)), calls("1", 0)),
+              "a2": TrainVersion("1A01", "a2", "L", set(range(7)), calls("2", 120)),
+              "b1": TrainVersion("2B01", "b1", "L", set(range(7)), [Call("BTN", None, None, 40000, 40000, "1", True,
+                                                                         True), Call("PRP", 40300, 40300, None, None,
+                                                                                     "1", True, True)])}
+
+    def diag(key, fleet, mkey, start, end, stops=()):
+        t = trains[mkey]
+        return UnitDiagram(key, fleet, set(range(7)), "L", 0, [Move(t.id, mkey, t.calls[0].loc, t.calls[-1].loc,
+                                                                    t.calls[0].dep, t.calls[-1].arr, [])],
+                           static_loc="BTN", start=start, end=end, stops=list(stops))
+    x = SimpleNamespace(trains=trains, diagrams=[diag("BI1", "377/4", "a1", "2027-05-16", "2027-09-15"),
+                                                 diag("BI1", "377/4", "a2", "2027-09-16", "2027-12-11",
+                                                      [(1, "BTN", ("CET",))]),
+                                                 diag("BI2", "377/3", "b1", "2027-05-16", "2027-09-15")])
+    main, part = DS.Span(dt.date(2027, 5, 16), dt.date(2027, 9, 15)), DS.Span(dt.date(2027, 9, 16),
+                                                                              dt.date(2027, 12, 11))
+    p = SCR.Parts([x], [main, part], main, NAMES)
+    stations = {r[1]: r[2:] for r in SO.station_rows(p)}
+    assert stations["Haywards Heath"] == [0, 0, 1, 1] and stations["Preston Park"] == [0, 1, 0, 0]
+    stock = {(r[1], r[2]): r[3:] for r in SO.stock_rows(p)}
+    assert stock[("Diagram-days by unit type", "377/3")] == [7, 0, -7]
+    assert stock[("Stabling overnight", "Brighton")] == [14, 7, -7]
+    assert stock[("Activities", "CET")] == [0, 7, 7]
+    groups = {r[1]: r[2:] for r in SO.group_rows(p)}
+    assert groups == {"1A": [0, 0, 1, 0, 1], "2B": [0, 1, 0, 0, 0]}          # (1A01's platform: another change)
+    assert [t[0] for t in SO.sheets(p, ["groups", "stations"])] == ["Stations and platforms", "Service groups"]
+    wb = openpyxl.Workbook()
+    SO.calendar(wb, [main, part], main, main.start, part.end, {part.dates(): "FF7C80"})
+    ws = wb["Calendar"]
+    assert ws["A4"].value == dt.date(2027, 5, 10) and ws["H4"].value == "16/05"              # (Sunday 16 May)
+    assert ws["H4"].fill.fgColor.rgb == "FFE2EFDA"
+    sept = next(r for r in ws.iter_rows(min_row=4) if r[0].value == dt.date(2027, 9, 13))
+    assert sept[4].value == "16/09" and sept[4].fill.fgColor.rgb == "FFFF7C80"
+    assert sept[3].value == "15/09" and sept[3].fill.fgColor.rgb == "FFE2EFDA"

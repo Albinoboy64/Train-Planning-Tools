@@ -248,6 +248,16 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
         for title, heads, rows_, widths, heading, note in splitcrew.sheets(parts, crew):
             add_sheet(wb, title, heads, rows_, widths, heading=heading, note=note)
         wb["Summary"].append(["Crew prints", splitcrew.summary(crew)])
+    if len(spans) > 1 and set(tabs) & {"stations", "stock", "groups", "calendar"}:
+        from rstools import datesplit as DS
+
+        from . import splitother
+        progress(0.9, "Working out the other tabs...")
+        for title, heads, rows_, widths, heading, note in splitother.sheets(parts, tabs):
+            add_sheet(wb, title, heads, rows_, widths, heading=heading, note=note)
+        if "calendar" in tabs:
+            splitother.calendar(wb, spans, main, spans[0].start, spans[-1].end,
+                                DS.colours_for(spans, DS.load_colours()))
     stem = name or default_name(engine._timetable(xmls))
     path = engine._out(out_dir, stem, stem)
     engine._save(lambda: save(wb, path, "Date splits"), path)

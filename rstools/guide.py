@@ -492,6 +492,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' checked); and route knowledge (trains sent somewhere new, with the depots whose turns work them and'
              ' work no other train through those places). The last three need the crew prints read under'
              ' Settings > Crew rules > Read crew prints....'),
+            ('• More tabs to add: Stations and platforms (for each part and station, the trains whose call there is'
+             ' added, removed or retimed, or whose platform changes, busiest first); Stock and stabling (diagram-days'
+             ' by unit type, where diagrams stable overnight and their activities, against the main part, only what'
+             ' changes); Calendar (every date of the timetable in its part\'s colour, a row for each week, with a'
+             ' key); Service groups (for each part and group, the trains added, removed, retimed, with another'
+             ' formation or changed in other ways).'),
             ('• Cause and area: each part is compared with the main part, diagram by diagram and weekday by'
              ' weekday: trains retimed (and whether their running times are longer or shorter), added, taken out,'
              ' renumbered, running from or to somewhere else, with more or fewer units or coupled differently, unit'
