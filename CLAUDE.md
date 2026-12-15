@@ -15,7 +15,10 @@
   side by side, each to its own log in `build/prepush`, each judged by its own exit code. It also refuses untracked
   files and a version below `main`'s. pip-audit and the oldest-versions tests need `.venv-audit` and `.venv-lowest`
   (`prepush.py --setup` makes them, downloading from PyPI); without them it ends with exit code 2, *not every check
-  ran*. Not yet covered: the exe build and smoke tests (`build_windows.bat`), added in stage 1 of the plan.
+  ran*. Since stage 1 it also runs the exe's smoke list from the source (`packaging/smoke.py --source`, about
+  20 s); the exe build and the smoke tests on the exe are still `build_windows.bat`'s. `prepush.py --quick`
+  (untracked files, the version, ruff and mypy, about 3 s) is what the git pre-push hook runs: install it once per
+  clone with `prepush.py --hook`.
 - **The PC's heavy run lock** (4.37.27, `packaging/heavylock.py`; the design is in `Desktop\Claude\Heavy run
   lock.md`): a full `run_tests.py` run and `prepush.py` take the Windows mutex `Local\Claude-HeavyRun` shared with
   the owner's other projects, and test runs go at below-normal priority. When it is taken, `prepush.py` leaves the
@@ -430,7 +433,13 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   driver memory. Sizes are in MB of 1,000,000 bytes, never MiB (the README once said 11 MB for 7.3 MB).
 - **Before an output changes on purpose,** run the previous release and the new code on every real file and compare
   them cell by cell (the berthing date-split check, 4.37.11 against 4.37.17): only the intended differences may
-  show. Real-file findings in notes, messages and commits are counts only.
+  show. Real-file findings in notes, messages and commits are counts only. Since stage 1 of the plan to 5.0 this is
+  `python packaging/output_check.py check` (about 16 minutes, under the heavy run lock; `--only NAME ...` for a few
+  runs, `show NAME` for one run's differences in full): every tool on the real test files with its newer choices
+  off and on, compared cell by cell, line by line and page by page with the accepted baseline (today's date, the
+  version and its work folder masked), and every workbook and Word file opened in LibreOffice. Its input names map
+  to real files in `inputs.json` in its results folder (`%LOCALAPPDATA%\TrainPlanningTools-checks\outputs`), never
+  in the repository. When every difference listed is one the change means, `accept`.
 - **Never format empty cells in a workbook:** Excel counts every formatted blank cell and calls the file slow
   (`xlsxw.SheetWriter.row` skips them, 4.35.37). New writers do the same.
 - **Data worked out at build time** (`detail_off`, `fitted`) carries a fingerprint of its sources and a test that
