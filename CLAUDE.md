@@ -311,6 +311,12 @@ them in new text; the README's version history has the detail.
   shipped details not near a track drawn, with a fingerprint of tracks, review, infra and osm; the first zoom-in uses
   it in place of checking every detail against every track, 0.4 s, not 1.6 s) after any of those four files changes:
   `python -m rstools.network.detailoff` (`tests/test_network.py` fails until it is made again)
+- Rebuild the network view's overlay pieces worked out in advance (writes `rstools/network/fitted.json.zst`: TPS's
+  line speeds fitted onto the tracks, OpenStreetMap's electrified lines put on them, and the tracks' curves, in
+  grid metres, with a fingerprint of tps, tracks, review and osm and `fitted.VERSION`; the app works them out as
+  before while it is out of date, about 10 s each time an overlay is first shown) after any of those files, or
+  the way the pieces are worked out (then bump `VERSION`), changes: `python -m rstools.network.fitted`
+  (`tests/test_network.py` fails until it is made again)
 - Rebuild the network view's background map (writes `rstools/network/basemap.json.zst`: land, towns, lakes, national
   parks, rivers, motorways, main roads and place names from Ordnance Survey's OS Open Zoomstack, OGL v3, credited in
   the notices): `python -m rstools.network.basemap OS_Open_Zoomstack.gpkg`

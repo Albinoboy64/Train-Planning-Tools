@@ -1178,6 +1178,46 @@ def test_the_shipped_review_and_zoomed_out_railway_match_the_tracks():
     assert got["lines"] and any(f for _flat, f in got["lines"]) and got["joins"]
 
 
+def test_the_overlays_shipped_pieces_are_those_worked_out_now():
+    """4.37.25: fitted.json.zst holds the line speeds, electrified lines and curves as working them out from the
+    shipped files gives them (to a tenth of a metre), so the overlays show at once. Rebuild it with `python -m
+    rstools.network.fitted` after tps, tracks, review or osm change, or bump fitted.VERSION when the way they are
+    worked out changes."""
+    from rstools.network import fitted, stations
+    fitted._KEPT.clear()
+    assert fitted._shipped() is not None, "rebuild it: python -m rstools.network.fitted"
+    north = max(n for _name, _e, n in stations.load().values())
+    for source in fitted.SOURCES:
+        got, want = fitted.shipped(source, north), fitted.made(source, north)
+        assert got is not None and len(got) == len(want), source
+        assert all((a.speeds, a.grade, a.value, a.more) == (b.speeds, b.grade, b.value, b.more)
+                   and max(abs(a.x0 - b.x0), abs(a.y0 - b.y0), abs(a.x1 - b.x1), abs(a.y1 - b.y1)) <= 0.0006
+                   for a, b in zip(got, want)), source
+
+
+def test_overlay_pieces_pack_for_any_grid_origin_and_out_of_date_ones_are_not_used(monkeypatch):
+    """Pieces are kept in grid metres, so they unpack for a network of another origin; a file made from other
+    inputs is never used (the pieces are worked out instead)."""
+    from rstools.network import fitted, linespeed, overlays
+    from rstools.network.linespeed import Piece
+    found = [Piece(1.0, 2.0, 1.5, 2.25, 3, -12, 0, 0), Piece(1.5, 2.25, 1.75, 2.0, 4, 5, 1, 750)]
+    cols = fitted.pack(found, 1000.0)
+    again = fitted.unpack(cols, 1000.0)
+    assert [(*(round(c, 6) for c in p[:4]), *p[4:]) for p in again] == [tuple(p) for p in found]
+    moved = fitted.unpack(cols, 1100.0)                      # (100 m further north: every y one unit more)
+    assert all(abs(m.y0 - p.y0 - 1.0) < 1e-9 and m.x0 == a.x0 for m, p, a in zip(moved, found, again))
+    monkeypatch.setattr(fitted, "fingerprint", lambda: "something else")
+    fitted._KEPT.clear()
+    monkeypatch.setattr(overlays, "_LAYERS", {})
+    monkeypatch.setattr(overlays, "made", lambda source, north: [found[0]])
+    try:
+        assert fitted.shipped("curves", 1000.0) is None
+        assert overlays.layer("curves", 1000.0).pieces == [found[0]]
+    finally:
+        fitted._KEPT.clear()
+    assert linespeed.UNIT == 100.0
+
+
 def test_the_shipped_list_of_details_off_the_tracks_fits_the_shipped_data(monkeypatch):
     """4.37.23: detail_off.json.zst was made from the shipped tracks, review, infra and osm files (rebuild it with
     `python -m rstools.network.detailoff` after any of them), and with it the first zoom-in keeps exactly the details

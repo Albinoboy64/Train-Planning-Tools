@@ -601,6 +601,15 @@ def lookup(north: float, apart: bool = False) -> Optional[Lookup]:
     about 7 s of Python, which in a helper thread would take turns with the window and slow the map for as long;
     only its result, as plain arrays of numbers, comes back here."""
     if north not in _LOOKUP:
+        from rstools.network import fitted
+        ready = fitted.shipped("tps", north)                # (worked out in advance: rstools.network.fitted)
+        if ready is not None:
+            if not ready:
+                return None
+            from rstools.network import tps
+            tps.load_model()                                # (the model's speed sets, for the cards)
+            _LOOKUP[north] = Lookup(ready)
+            return _LOOKUP[north]
         packed = None
         if apart:
             from rstools import isolate

@@ -53,6 +53,7 @@ dist/
 !rstools/network/review.json.zst
 !rstools/network/overview.json.zst
 !rstools/network/detail_off.json.zst
+!rstools/network/fitted.json.zst
 !rstools/berthing/default_layout.json.gz
 !rstools/statspack/layout.json
 !rstools/timetable/section4_builtin.info.json

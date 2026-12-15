@@ -44,9 +44,11 @@ def test_every_shipped_data_file_is_credited_in_the_notices():
               "crs.json.gz": "crs.json.gz", "service_codes.json.gz": "service_codes.json.gz",
               "delay_reasons.json.gz": "delay_reasons.json.gz",
               "signalling_shared.json.gz": "signalling_shared.json.gz", "review.json.zst": "review.json.zst",
-              "overview.json.zst": "overview.json.zst", "detail_off.json.zst": "detail_off.json.zst"}
+              "overview.json.zst": "overview.json.zst", "detail_off.json.zst": "detail_off.json.zst",
+              "fitted.json.zst": "fitted.json.zst"}
     shipped = {name for folder in ("network", "livefeed", "statspack", "timetable")
-               for name in os.listdir(os.path.join(ROOT, "rstools", folder)) if name.endswith(".json.gz")}
+               for name in os.listdir(os.path.join(ROOT, "rstools", folder))
+               if name.endswith((".json.gz", ".json.zst"))}
     assert shipped <= set(source), shipped - set(source)
     for name in shipped:
         assert source[name] in notices, name

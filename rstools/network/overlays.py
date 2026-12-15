@@ -185,25 +185,35 @@ def layer(source: str, north: float, apart: bool = False) -> Optional[Lookup]:
     data is not shipped; apart: TPS's line speeds fitted in a helper process, linespeed.lookup)."""
     key = (source, north)
     if key not in _LAYERS:
-        found: List[Piece] = []
         if source == "tps":
             _LAYERS[key] = linespeed.lookup(north, apart)
             return _LAYERS[key]
-        if source == "electric":
-            from rstools.network import osm
-            found = electric_pieces(osm.load(), north)
-            from rstools.network import model as network, tracks
-            graph = tracks.load()
-            if found and graph.get("edges"):            # (on the tracks drawn, not beside them)
-                found = on_tracks(found, network._railway(graph, north))
-        elif source == "curves":
-            from rstools.network import review, tracks
-            found = curve_pieces(review.shown(tracks.load()), north)
-        elif source == "signals":
-            from rstools.network import tps
-            found = signal_pieces(tps.load_model(), north)
+        from rstools.network import fitted
+        found = fitted.shipped(source, north) if source in fitted.SOURCES else None   # (worked out in advance)
+        if found is None:
+            found = made(source, north)
         _LAYERS[key] = Lookup(found) if found else None
     return _LAYERS[key]
+
+
+def made(source: str, north: float) -> List[Piece]:
+    """The pieces of one of SOURCE's sources other than TPS's line speeds, worked out now (rstools.network.fitted
+    ships electric's and curves')."""
+    found: List[Piece] = []
+    if source == "electric":
+        from rstools.network import osm
+        found = electric_pieces(osm.load(), north)
+        from rstools.network import model as network, tracks
+        graph = tracks.load()
+        if found and graph.get("edges"):            # (on the tracks drawn, not beside them)
+            found = on_tracks(found, network._railway(graph, north))
+    elif source == "curves":
+        from rstools.network import review, tracks
+        found = curve_pieces(review.shown(tracks.load()), north)
+    elif source == "signals":
+        from rstools.network import tps
+        found = signal_pieces(tps.load_model(), north)
+    return found
 
 
 def ready(source: str, north: float) -> Optional[Lookup]:
