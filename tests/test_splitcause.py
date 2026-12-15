@@ -37,21 +37,24 @@ def test_longer_running_times_in_autumn_look_like_leaf_fall():
                    [[leg(f"1A{i:02}", 600 + i, 663 + i)] for i in range(10)])
     c = SC.compare(vs, a, b, {"BRGHTN": "Brighton", "VICTRIC": "London Victoria"}.get)
     assert c.retimed == 10 and c.longer == 10 and c.minutes == 3
-    assert c.cause == "Autumn (leaf fall): longer running times"
+    assert c.cause == "Leaf fall"
     assert c.days_text() == "Every day" and c.area().startswith("Mainly Brighton – London Victoria (10)")
     assert "10 trains retimed (10 with longer running times, usually +3 min)" in c.what()
     spring, a2, b2 = two([[leg("1A01", 600, 660)]] * 4, [[leg("1A01", 600, 665)]] * 4, split=D(2027, 6, 1))
-    assert SC.compare(spring, a2, b2).cause.startswith("Longer running times (engineering works")
+    assert SC.compare(spring, a2, b2).cause == ""          # (only a summer timetable and leaf fall are named)
 
 
 def test_a_summer_with_fewer_trains_and_trains_turned_short():
     vs, a, b = two([[leg("1A01", 600, 660), leg("1A02", 700, 760)]] * 5, [[leg("1A01", 600, 660)]] * 5,
+                   split=D(2027, 7, 17), last=D(2027, 9, 4))
+    assert SC.compare(vs, a, b).cause == "Summer timetable"
+    vs, a, b = two([[leg("1A01", 600, 660), leg("1A02", 700, 760)]] * 5, [[leg("1A01", 600, 660)]] * 5,
                    split=D(2027, 7, 17))
-    assert SC.compare(vs, a, b).cause == "Summer: fewer or shorter trains"
+    assert SC.compare(vs, a, b).cause == ""                # (runs on to December: not within the summer)
     vs, a, b = two([[leg("1A01", 600, 660)]] * 4, [[leg("1A01", 600, 640, dest="CLPHMJC")]] * 4,
                    split=D(2027, 6, 1))
     c = SC.compare(vs, a, b)
-    assert c.rerouted == 1 and c.cause.startswith("Trains diverted or turned short")
+    assert c.rerouted == 1 and c.cause == ""
 
 
 def test_notes_only_renumbered_and_ending_diagrams():
@@ -59,12 +62,12 @@ def test_notes_only_renumbered_and_ending_diagrams():
     vs[0] = ver("BI0", a.start, a.end, [leg("1A01", 600, 660)], notes=("BI3 05+00",))
     vs[1] = ver("BI0", b.start, b.end, [leg("1A01", 600, 660)], notes=("BI4 05+00",))
     c = SC.compare(vs, a, b)
-    assert c.notes == 7 and c.cause == "Notes only: next-day workings or stabling"
+    assert c.notes == 7 and c.cause == "" and "only other notes" in c.what()
     vs, a, b = two([[leg("1A01", 600, 660)]] * 3, [[leg("1B01", 605, 665)]] * 3, split=D(2027, 6, 1))
-    assert SC.compare(vs, a, b).cause == "Trains renumbered"
+    assert SC.compare(vs, a, b).renumbered == 1
     gone = [ver(f"BI{i}", D(2027, 5, 16), D(2027, 9, 15), [leg(f"1A{i:02}", 600, 660)]) for i in range(4)]
     c = SC.compare(gone, DS.Span(D(2027, 5, 16), D(2027, 9, 15)), DS.Span(D(2027, 9, 16), D(2027, 12, 11)))
-    assert c.stopped == 28 and c.cause.startswith("Diagrams end with no later version")
+    assert c.stopped == 28 and c.cause == ""
 
 
 def test_the_end_of_a_change_is_named_and_patterns_show_it():
@@ -80,8 +83,8 @@ def test_the_end_of_a_change_is_named_and_patterns_show_it():
             vs.append(ver(f"BI{i}", first, last, usual))
     spans = [DS.Span(first, s - dt.timedelta(days=1)), DS.Span(s, e), DS.Span(e + dt.timedelta(days=1), last)]
     steps = SC.steps(vs, spans)
-    assert steps[0][1].cause == "Summer: fewer or shorter trains (temporary)"
-    assert steps[1][1].cause == "End of the change: back to the diagrams of 16/05/27 to 16/07/27"
+    assert steps[0][1].cause == "Summer timetable"
+    assert steps[1][1].cause == "Back to the diagrams of 16/05/27 to 16/07/27"  # (the last is the main part)
     pats = SC.patterns(vs, spans)
     assert pats[0] == ("A B A", 21, 3, "Every day") and pats[1] == ("A A A", 7, 1, "Every day")
 

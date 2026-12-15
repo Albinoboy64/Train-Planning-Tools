@@ -46,7 +46,7 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
             log: Log = lambda m: None, passenger_only: bool = False, loose: bool = True,
             header: bool = True, timing: bool = True, seats: Optional[dict] = None,
             pack: Optional[dict] = None, running: Optional[dict] = None, next_day: str = "attune",
-            stop: Callable[[], bool] = lambda: False) -> LiveResult:
+            stop: Callable[[], bool] = lambda: False, split: Optional[dict] = None) -> LiveResult:
     """files: box key -> paths (see the Live tab's FILES). passenger_only: leave out passing times and times shown
     in one file only (intermediate timing points). loose: CWN text compared ignoring spacing and punctuation, as
     the Stock Tools option 'Ignore spacing' (on by default). header / timing: whether train header differences and
@@ -60,7 +60,7 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
     if mode == "berth_next":
         return next_day_numbers(files["xa"][0], (files.get("xb") or [""])[0], log, next_day)
     if mode == "date_check":
-        return date_splits(files["xa"][0], (files.get("xb") or [""])[0], log)
+        return date_splits(files["xa"][0], (files.get("xb") or [""])[0], log, **(split or {}))
     if mode in ("cwn", "cwn_round"):
         return cwn(files["a"][0], files["b"][0], days, log, passenger_only, loose, previous=mode == "cwn_round")
     if mode == "berth_round":
@@ -219,13 +219,15 @@ def next_day_numbers(xml: str, stp: str, log: Log, how: str = "attune") -> LiveR
 PART_STATES = {"Main part": SAME, "Same": SAME, "Changed": CHANGED, "Not running": REMOVED}
 
 
-def date_splits(xml: str, stp: str, log: Log) -> LiveResult:
+def date_splits(xml: str, stp: str, log: Log, show_staggers: bool = False, operators: Sequence[str] = ()
+                ) -> LiveResult:
     """The date splits of an Attune XML (and its STP XML), as Stock Tools' Check the date splits reports them
     (rstools.berthing.splitcheck.survey, with the planner's names for parts): each part with what it changes, what
     needs checking, and each diagram that changes with what it does in each part."""
     from rstools.berthing import splitcheck as SPC
     from rstools.datesplit import load_names
-    got = SPC.survey([p for p in (xml, stp) if p], load_names(), log)
+    got = SPC.survey([p for p in (xml, stp) if p], load_names(), log, show_staggers=show_staggers,
+                     operators=operators)
     made = ", ".join(os.path.basename(p) for p in (xml, stp) if p)
     if len(got.spans) < 2:
         return LiveResult(f"Date splits: {made}", ["Item", "Detail"], [],

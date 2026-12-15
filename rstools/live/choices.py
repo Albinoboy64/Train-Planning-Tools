@@ -201,10 +201,12 @@ def days_note(known: Optional[Set[int]]) -> str:
 
 # ------------------------------------------------------------------------------------------------------ the run
 def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[dict],
-                pack: Optional[dict], running: Optional[dict] = None, next_day: str = "attune") -> Dict[str, Any]:
+                pack: Optional[dict], running: Optional[dict] = None, next_day: str = "attune",
+                split: Optional[dict] = None) -> Dict[str, Any]:
     """adapters.compute's options for a task: the tab's ticks (only those the task shows), Stock Tools' 'Ignore
-    spacing' and 'Next-day workings from', the Stats Pack tab's capacity and pack choices for the Stats Pack tasks,
-    and the running check's query (running_query)."""
+    spacing', 'Next-day workings from' and date splits report choices (`split`: show_staggers, operators), the
+    Stats Pack tab's capacity and pack choices for the Stats Pack tasks, and the running check's query
+    (running_query)."""
     extra: Dict[str, Any] = dict(passenger_only=mode in PASSENGER_MODES and opts["passenger_only"],
                                  header=opts["check_header"] or mode not in CHECK_MODES,
                                  timing=opts["check_timing"] or mode not in CHECK_MODES, loose=loose)
@@ -216,6 +218,10 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
         extra["running"] = dict(running or {})
     if mode == "berth_next":
         extra["next_day"] = next_day if next_day in ("attune", "berths") else "attune"
+    if mode == "date_check":
+        got = split or {}
+        extra["split"] = {"show_staggers": bool(got.get("show_staggers")),
+                          "operators": [str(o) for o in got.get("operators") or []]}
     return extra
 
 
@@ -383,9 +389,10 @@ def find_hint(mode: str) -> str:
     return f"Find {items_word(mode)} (Ctrl+F)"
 
 
-def uses_note(mode: str, loose: bool, next_day: str = "attune") -> Tuple[str, str]:
+def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[dict] = None) -> Tuple[str, str]:
     """(the note saying which other page's choices a task follows, that page's key) or ('', '') (flow 8: Side by side
-    used them without saying so). `loose`: Stock Tools' spacing tick; `next_day`: its Next-day workings from."""
+    used them without saying so). `loose`: Stock Tools' spacing tick; `next_day`: its Next-day workings from;
+    `split`: its date splits report choices."""
     if mode in ("cwn", "cwn_round"):
         how = "ignored" if loose else "shown"
         return (f"Follows Stock Tools' spacing and punctuation tick: differences only in spacing or punctuation are "
@@ -398,6 +405,12 @@ def uses_note(mode: str, loose: bool, next_day: str = "attune") -> Tuple[str, st
                else "from Attune's notes, checked against the berths")
         return (f"Follows Stock Tools' Next-day workings from: next-day workings {how}. The whole timetable is "
                 "listed (no date splits).", "stock")
+    if mode == "date_check":
+        got = split or {}
+        ops = list(got.get("operators") or [])
+        return ("Follows Stock Tools' date splits choices: staggered changes "
+                + ("shown as parts of their own" if got.get("show_staggers") else "shown in the part they belong to")
+                + (f"; {', '.join(ops)} only." if ops else "; every operator."), "stock")
     if mode == "capacity":
         return ("Uses the Stats Pack page's days, operators, fleets and capacity choices (seating and loadings), so "
                 "the list matches its report.", "stats")

@@ -11,7 +11,8 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
                                        [--merge OTHER_OPERATOR.xml|.vpt|.cif|F3.pdf ...] [--other-operators XC,SE]
     TrainPlanningTools-cli reorder CWN.xlsx [--by-time] [--merge ...] [--name NAME] [--out DIR]  (day variants in order)
     TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow]   (a tab for each date split)
-    TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--name NAME] [--out DIR]  (date splits, what to check)
+    TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--show-staggers] [--operators SNGX,TLGN] [--name NAME]
+                           [--out DIR]  (date splits, what to check)
     TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --layout CHART.xlsx [--issue "Proof 1"]
     TrainPlanningTools-cli berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"]
     TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Orange]
@@ -1102,9 +1103,19 @@ def date_splits_cli(argv):
     ap.add_argument("xml", nargs="+", help="the Attune XML (and the STP XML)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    ap.add_argument("--show-staggers", action="store_true", help="show a staggered change (one that starts on "
+                    "different weekdays) as a part of its own, not in the part it belongs to")
+    ap.add_argument("--operators", default="", help="only these operators' diagrams, e.g. SNGX,TLGN (SNGX, TLGN, "
+                    "Other; default: all)")
     a = _local_out(ap, ap.parse_args(argv))
     if len(a.xml) > 2:
         ap.error("give at most two XMLs: the LTP one and the STP one")
+    from cwn_compare.stock_state import SPLIT_OPERATORS
+    ops = [o.strip() for o in a.operators.split(",") if o.strip()]
+    known = {k.upper(): k for k in SPLIT_OPERATORS}
+    if any(o.upper() not in known for o in ops):
+        ap.error(f"--operators takes {', '.join(SPLIT_OPERATORS)}")
+    ops = [known[o.upper()] for o in ops]
     for path in a.xml:
         if not os.path.isfile(path):
             ap.error(f"this file could not be found: {path}")
@@ -1112,7 +1123,8 @@ def date_splits_cli(argv):
     from rstools.berthing.xmlread import BerthingError
     from rstools.datesplit import load_names
     try:
-        res = splitcheck.check(a.xml, a.out, a.name, load_names(), log=print)
+        res = splitcheck.check(a.xml, a.out, a.name, load_names(), log=print, show_staggers=a.show_staggers,
+                               operators=ops)
     except BerthingError as exc:
         _fail(exc)
     print(res.summary)

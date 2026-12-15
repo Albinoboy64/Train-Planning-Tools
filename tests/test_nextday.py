@@ -203,12 +203,13 @@ def test_a_chart_gets_a_tab_for_each_date_split_that_changes_it(plan):
 
 
 def test_a_cwn_splits_causes_cover_only_its_days(plan):
-    """The CWN split's note on likely causes names only changes on the CWN's own weekdays."""
+    """The CWN split's note on what each part changes names only changes on the CWN's own weekdays."""
     from cwn_compare.datesplit import split_causes
     x = [read_xml(str((plan / "split.xml").write_text(split_plan()) and plan / "split.xml"), 0)]
     spans = engine.shown_parts(x)[0]
     every = split_causes(x, spans)
-    assert every.startswith("The main part is 16/05/27 to 15/09/27. Likely causes of the other parts (a guess")
+    assert every.startswith("The main part is 16/05/27 to 15/09/27. What the other parts change: 16/09/27 to "
+                            "11/12/27: ") and "train" in every
     sat = split_causes(x, spans, {5})
     assert "on the CWN's days (Sat)" in sat
     for x0 in x:
@@ -271,7 +272,7 @@ def test_a_split_only_in_what_the_chart_does_not_show_makes_no_tabs(plan):
     tab for the location, not one for each part."""
     said, tabs = chart_tabs(plan, later_plan())
     assert tabs == {} and "No sheet differs between them" in said
-    assert "16/09/27 to 11/12/27 (2 diagrams – Trains renumbered – SNGX – 2A)" in said
+    assert "16/09/27 to 11/12/27 (2 diagrams – SNGX – 2A)" in said
     assert "16/05/27 to 15/09/27 (Main part)" in said
 
 
@@ -445,7 +446,7 @@ def test_a_cwn_is_split_by_date(plan):
     assert (link.location or link.target).lstrip("#") == "'HOVEY36'!A1"    # links still find the base tab
     assert own["A1"].value == "Hove Yard (HOVEY36) – 16/05/27 to 15/09/27"
     assert r["warnings"] and "could not be matched" in r["warnings"][0]
-    assert r["notes"][0].startswith("The main part is 16/05/27 to 15/09/27. Likely causes")
+    assert r["notes"][0].startswith("The main part is 16/05/27 to 15/09/27. What the other parts change: Autumn:")
 
 
 def test_a_cwn_diagram_with_a_letter_is_the_xmls_diagram(plan):
@@ -896,12 +897,15 @@ def test_the_date_splits_check_lists_each_part_and_what_to_check(plan):
     (plan / "x.xml").write_text(later_plan(arrive="23:30:00"))
     r = splitcheck.check([str(plan / "x.xml")], str(plan), names={"16/09/27 to 11/12/27": "Autumn"})
     wb = openpyxl.load_workbook(r.chart)
-    assert wb.sheetnames == ["Summary", "Parts", "Changes", "Patterns", "Diagrams"]
-    parts = [row for row in wb["Parts"].iter_rows(min_row=4, values_only=True) if row[0]]
-    assert [(p[0], p[4]) for p in parts] == [("16/05/27 to 15/09/27", "Main part"), ("Autumn", "Part")]
-    assert parts[1][7] and "train" in parts[1][8] and "Hove" in parts[1][10]         # cause, what, area
-    changes = [row for row in wb["Changes"].iter_rows(min_row=4, values_only=True) if row[0]]
-    assert len(changes) == 1 and changes[0][9] == "Shows it"
+    assert wb.sheetnames == ["Summary", "Parts", "Patterns", "Diagrams"]
+    ws = wb["Parts"]
+    assert (ws["G3"].value, ws["M3"].value) == ("Against the main part", "Against the part before")
+    assert [c.value for c in ws[4]][:7] == ["Part", "From", "To", "Days", "Kind", "A run", "Diagrams"]
+    parts = [row for row in ws.iter_rows(min_row=5, values_only=True) if row[1]]
+    assert [(p[0], p[4], p[5]) for p in parts] == [(None, "Main part", "Shows it"), ("Autumn", "Part", "Shows it")]
+    assert parts[1][6] and "train" in parts[1][10] and "Hove" in parts[1][11]        # diagrams, what, area
+    assert parts[1][9] is None and parts[1][14] == "Every day" and "taken out" in parts[1][16]  # (no cause)
+    assert parts[0][6] is None and parts[0][12] is None                              # (the main part: nothing)
     pats = [row for row in wb["Patterns"].iter_rows(min_row=4, values_only=True) if row[0]]
     assert {(row[3], row[4]) for row in pats} >= {("A", "A"), ("A", "B")}
     diagrams = {row[0]: row[3:] for row in wb["Diagrams"].iter_rows(min_row=4, values_only=True) if row[0]}
@@ -933,3 +937,52 @@ def test_a_cwn_row_is_matched_to_the_diagram_on_its_days():
     assert _on_days([week, sat], frozenset({5})) == [sat]
     assert _on_days([week], frozenset({5})) == [week]
     assert _on_days([week, sat], frozenset()) == [week, sat]
+
+
+def test_a_staggered_change_is_folded_into_its_part_unless_shown(plan, monkeypatch):
+    """A leaf-fall change from Monday 4 October for weekdays and Saturday 9 October for Saturdays: the report shows
+    two parts, the second from 04/10/27, as a chart does; with show_staggers, the stagger is a part of its own."""
+    import datetime as dt
+    from rstools.berthing import splitcheck
+    from rstools.berthing.xmlread import Move, UnitDiagram
+
+    def d(key, days, dep, start, end):
+        return UnitDiagram(key, "377/4", set(days), "L", 0, [Move(f"1A{key[2:]}", "k", "BRGHTN", "VICTRIC", dep,
+                                                                    dep + 3600, [])], [], start=start, end=end)
+    diagrams = []
+    for k in range(12):
+        days, start = ({5}, dt.date(2027, 10, 9)) if k < 4 else (set(range(5)), dt.date(2027, 10, 4))
+        diagrams += [d(f"BI{k}", days, 36000, "2027-05-16", str(start - dt.timedelta(days=1))),
+                     d(f"BI{k}", days, 36300, str(start), "2027-12-11")]
+    x = SimpleNamespace(path="x.xml", start="2027-05-16", end="2027-12-11", diagrams=diagrams, trains={},
+                        locations={})
+    monkeypatch.setattr(splitcheck, "read_xml", lambda p, n=0: x)
+    (plan / "x.xml").write_text("<x/>")
+    got = splitcheck.survey([str(plan / "x.xml")])
+    assert [s.dates() for s in got.spans] == ["16/05/27 to 03/10/27", "04/10/27 to 11/12/27"]
+    shown = splitcheck.survey([str(plan / "x.xml")], show_staggers=True)
+    assert [s.dates() for s in shown.spans] == ["16/05/27 to 03/10/27", "04/10/27 to 08/10/27", "09/10/27 to 11/12/27"]
+    r = splitcheck.check([str(plan / "x.xml")], str(plan))
+    rows = [row for row in openpyxl.load_workbook(r.chart)["Parts"].iter_rows(min_row=4, values_only=True)
+            if row[0] and row[0] != "From"]
+    assert len(rows) == 2 and rows[1][0] == dt.datetime(2027, 10, 4) and rows[1][3] == "Part"
+
+
+def test_the_date_splits_report_covers_only_the_operators_chosen(plan, monkeypatch):
+    from rstools.berthing import splitcheck
+    from rstools.berthing.xmlread import Move, UnitDiagram
+    x = SimpleNamespace(path="x.xml", start="2027-05-16", end="2027-12-11", locations={},
+                        trains={"a": "A", "b": "B"},
+                        diagrams=[UnitDiagram("BI1", "377/4", {0}, "L", 0, [Move("1A01", "a", "X", "Y", 0, 60, [])]),
+                                  UnitDiagram("HE1", "700/0", {0}, "L", 0, [Move("1B01", "b", "X", "Y", 0, 60, [])])])
+    x = __import__("dataclasses").make_dataclass("X", list(vars(x)))(**vars(x))
+    kept = splitcheck.only_operators(x, ["TLGN"])
+    assert [d.key for d in kept.diagrams] == ["HE1"] and kept.trains == {"b": "B"}
+    assert splitcheck.only_operators(x, []) is x
+    monkeypatch.setattr(splitcheck, "read_xml", lambda p, n=0: x)
+    (plan / "x.xml").write_text("<x/>")
+    with pytest.raises(engine.BerthingError, match="no unit diagrams of Other"):
+        splitcheck.survey([str(plan / "x.xml")], operators=["Other"])
+    r = splitcheck.check([str(plan / "x.xml")], str(plan), operators=["SNGX"])
+    about = {row[0]: row[1] for row in openpyxl.load_workbook(r.chart)["Summary"].iter_rows(values_only=True)}
+    assert about["Operators"] == "SNGX only"

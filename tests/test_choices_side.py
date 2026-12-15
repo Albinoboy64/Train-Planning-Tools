@@ -385,3 +385,13 @@ def test_side_by_side_checks_the_date_splits_as_the_report_does(tmp_path, monkey
     assert dict(crosslinks.for_live("date_check").boxes) == {"xa": "berth:0", "xb": "berth:1"}
     assert crosslinks.for_tool("stock", "date_check").live == "date_check"
     assert ("date_check", "Check the date splits") in dict(MODE_GROUPS)["Stock Tools"]
+
+
+def test_the_date_splits_task_follows_stock_tools_report_choices():
+    extra = choices.run_options("date_check", {"passenger_only": False, "check_header": True, "check_timing": True},
+                                True, None, None, split={"show_staggers": True, "operators": ["SNGX"]})
+    assert extra["split"] == {"show_staggers": True, "operators": ["SNGX"]}
+    assert "split" not in choices.run_options("cwn", {"passenger_only": False, "check_header": True,
+                                                      "check_timing": True}, True, None, None)
+    text, key = choices.uses_note("date_check", True, split={"operators": ["SNGX", "TLGN"]})
+    assert key == "stock" and "shown in the part they belong to; SNGX, TLGN only." in text

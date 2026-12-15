@@ -7,7 +7,7 @@ page wide, heading row repeated on every page).
 from __future__ import annotations
 
 from copy import copy
-from typing import Dict, Optional, Sequence
+from typing import Dict, Optional, Sequence, Tuple
 
 NONE = "None identified"
 HEAD_FILL = "FF1F4E78"
@@ -24,11 +24,13 @@ def new_workbook():
 
 def add_sheet(wb, title: str, headers: Sequence[str], rows: Sequence[Sequence], widths: Sequence[float],
               formats: Optional[Dict[int, str]] = None, fills: Optional[Dict[int, str]] = None,
-              bold_last: bool = False, center: Sequence[int] = (), heading: str = "", note: str = ""):
+              bold_last: bool = False, center: Sequence[int] = (), heading: str = "", note: str = "",
+              groups: Sequence[Tuple[str, int, int]] = ()):
     """A sheet of results. `formats` maps 1-based columns to number formats; `fills` maps 0-based row
     numbers to a FILLS key or an 'RRGGBB' colour (the whole row is shaded); `center` lists 1-based columns to
     centre. `heading` and `note`, when given, go above the table (what it covers, and how to read it), so the
-    file says so itself."""
+    file says so itself. `groups`: a band over the headings naming columns that belong together, as (title, first
+    column, last column), 1-based."""
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
 
@@ -56,6 +58,16 @@ def add_sheet(wb, title: str, headers: Sequence[str], rows: Sequence[Sequence], 
             ws.merge_cells(f"A{top}:{last_col}{top}")
         across = sum(widths[:len(headers)]) or 60
         ws.row_dimensions[top].height = 15 * max(1, -(-len(note) // max(int(across), 20)))
+        top += 1
+    if groups:
+        for title, first, last in groups:
+            cell = ws.cell(top, first, clean_cell(title))
+            cell.font, cell.fill, cell.alignment = head_font, head_fill, Alignment(horizontal="center")
+            for c in range(first, last + 1):
+                ws.cell(top, c).border = border
+                ws.cell(top, c).fill = head_fill
+            if last > first:
+                ws.merge_cells(start_row=top, start_column=first, end_row=top, end_column=last)
         top += 1
     for c, text in enumerate(headers, start=1):
         cell = ws.cell(top, c, clean_cell(text))     # headings may come from an input file

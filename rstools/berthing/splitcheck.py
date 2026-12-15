@@ -1,15 +1,17 @@
 """Check the date splits: a report of the parts of an Attune XML's timetable (or LTP and STP XMLs) where the
 diagrams change (rstools.datesplit), to see them before making a chart, list or CWN from it.
 
-Each part with its dates, how long it runs, its kind (the main part, the one most of the diagrams run in; a
-crossover week at the start or end of the export; a short week in the middle; a staggered change or a small split,
-which a run takes into the part beside it; or another part), what it changes from the main part, its likely cause
-and the area it touches (rstools.splitcause). Then each change from the part before, what needs checking
-(timetable periods that overlap, temporary changes that go back as they were, parts that change only one or two
-diagrams, diagrams with no version in a part), how the diagrams run across the parts (their patterns) and every
-diagram that changes, with what it does in each part."""
+The Parts tab has a row per part: its dates, how long it runs and its kind (the main part, the one most of the
+diagrams run in; a crossover week at the start or end of the export; a short week in the middle; a small split,
+which a run takes into the part beside it; or another part), then what it changes against the main part and
+against the part before, side by side: the diagrams, weekdays, cause (a summer timetable or leaf fall only) and
+the area it touches (rstools.splitcause). A staggered change (one that starts on different weekdays) is folded
+into the part it belongs to, as a run does, unless `show_staggers`. Then what needs checking (timetable periods
+that overlap, parts that change only one or two diagrams, diagrams with no version in a part), how the diagrams run
+across the parts (their patterns) and every diagram that changes, with what it does in each part."""
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import os
 from dataclasses import dataclass
@@ -24,14 +26,13 @@ from .xmlread import read_xml
 Log = Callable[[str], None]
 FEW = 2                     # a part that changes this many diagrams or fewer is flagged: a one-off, or a mistake?
 KINDS = engine.PART_KINDS
-PART_HEADERS = ["Date split", "From", "To", "Days", "Kind", "Diagrams that differ from the main part",
-                "With no version in it", "Likely cause", "What changes", "Weekdays", "Area", "Operators",
-                "Service groups"]
-PART_WIDTHS = [26, 11, 11, 7, 16, 18, 16, 34, 70, 12, 60, 14, 40]
+PART_HEADERS = ["From", "To", "Days", "Kind", "A run",
+                "Diagrams", "With no version in it", "Weekdays", "Cause", "What changes", "Area",
+                "Diagrams", "Diagram-days", "Weekdays", "Cause", "What changes", "Area",
+                "Operators", "Service groups"]
+PART_WIDTHS = [11, 11, 7, 16, 18, 10, 12, 12, 18, 60, 44, 10, 12, 12, 18, 60, 44, 14, 40]
+MAIN_COLS, BEFORE_COLS = (6, 11), (12, 17)          # the two groups of columns, 1-based, without a Part column
 FILLS = {"main": "E2EFDA", "crossover": "FCE4D6", "short": "FFF2CC", "stagger": "DDEBF7", "small": "EDEDED"}
-CHANGE_HEADERS = ["From", "To", "Days", "Weekdays", "Diagrams", "Diagram-days", "Likely cause", "What changes",
-                  "Area", "A run"]
-CHANGE_WIDTHS = [11, 11, 7, 12, 10, 12, 40, 80, 60, 34]
 RUN = {"crossover": "Leaves it out", "short": "Leaves it out", "stagger": "Takes it into its period",
        "small": "Takes it into the part beside it", "": "Shows it"}
 
@@ -86,6 +87,15 @@ def diagram_rows(xmls, spans) -> List[list]:
     return rows
 
 
+def only_operators(x, operators: Sequence[str]):
+    """An XML's diagrams of `operators` only (engine.key_operator), and the trains they work; all when none."""
+    if not operators:
+        return x
+    kept = [d for d in x.diagrams if engine.key_operator(d.key) in operators]
+    keys = {m.key for d in kept for m in d.moves}
+    return dataclasses.replace(x, diagrams=kept, trains={k: t for k, t in x.trains.items() if k in keys})
+
+
 @dataclass
 class Survey:
     """The date splits of an XML (or LTP and STP XMLs), as the report and Side by side show them."""
@@ -107,16 +117,24 @@ class Survey:
 
 
 def survey(xml_paths: Sequence[str], names: Optional[Dict[str, str]] = None, log: Log = lambda m: None,
-           progress: Callable[[float, str], None] = lambda f, m: None) -> Survey:
-    """Read the XMLs and find their date splits: what the report and Side by side's task both show."""
+           progress: Callable[[float, str], None] = lambda f, m: None, show_staggers: bool = False,
+           operators: Sequence[str] = ()) -> Survey:
+    """Read the XMLs and find their date splits: what the report and Side by side's task both show. A staggered
+    change is folded into the part it belongs to (datesplit.without_staggers, as a run does), which then shows
+    its overall dates, unless `show_staggers`. `operators`: only their diagrams (by depot, SNGX, TLGN or Other;
+    none: all), and the trains they work."""
     from rstools import datesplit as DS
     engine._check_paths(list(xml_paths), "Attune XML")
     xmls = []
     for n, p in enumerate(xml_paths):
         log(f"Reading {os.path.basename(p)}")
-        xmls.append(read_xml(p, n))
+        xmls.append(only_operators(read_xml(p, n), operators))
+    if not any(x.diagrams for x in xmls):
+        raise engine.BerthingError(f"The XML has no unit diagrams of {', '.join(operators)}. Choose other operators.")
     progress(0.4, "Finding the date splits...")
-    spans = DS.name_all(DS.with_main(engine.date_spans(xmls), engine._items(xmls)), names or {})
+    items = engine._items(xmls)
+    parts, _folded = DS.without_staggers(engine.date_spans(xmls), items, show_staggers)
+    spans = DS.name_all(DS.with_main(parts, items), names or {})
     info = engine.split_details(xmls, spans, engine.part_kinds(xmls)) if len(spans) > 1 else {}
     found = flags(xmls, spans, info) if len(spans) > 1 else []
     shown, hidden = engine.shown_parts(xmls)
@@ -125,11 +143,14 @@ def survey(xml_paths: Sequence[str], names: Optional[Dict[str, str]] = None, log
 
 
 def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Optional[Dict[str, str]] = None,
-          log: Log = lambda m: None, progress: Callable[[float, str], None] = lambda f, m: None) -> engine.Result:
-    """The date splits report of an XML (or LTP and STP XMLs); `names`: the planner's names for parts."""
+          log: Log = lambda m: None, progress: Callable[[float, str], None] = lambda f, m: None,
+          show_staggers: bool = False, operators: Sequence[str] = ()) -> engine.Result:
+    """The date splits report of an XML (or LTP and STP XMLs); `names`: the planner's names for parts;
+    `show_staggers`: a staggered change as a part of its own (as before 4.37.28); `operators`: only their
+    diagrams (none: all)."""
     from rstools import splitcause as SC
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
-    got = survey(xml_paths, names, log, progress)
+    got = survey(xml_paths, names, log, progress, show_staggers, operators)
     xmls, spans, info, found, main, hidden = got.xmls, got.spans, got.info, got.found, got.main, got.hidden
     kind_of = {s.dates(): s.kind for s in hidden}
     versions = SC.from_xml(xmls)
@@ -137,8 +158,10 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
     progress(0.7, "Writing the report...")
     wb = new_workbook()
     about = [["Made from", ", ".join(os.path.basename(p) for p in xml_paths)],
-             ["Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}"],
-             ["Date splits", str(len(spans)) if len(spans) > 1 else "None: the diagrams are the same throughout"]]
+             ["Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}"]]
+    if operators:
+        about.append(["Operators", ", ".join(operators) + " only"])
+    about.append(["Date splits", str(len(spans)) if len(spans) > 1 else "None: the diagrams are the same throughout"])
     if main is not None and len(spans) > 1:
         about.append(["Main part", f"{main.label()} ({main.dates()})" if main.name else main.dates()])
         about.append(["A run shows", ", ".join(s.label() for s in got.shown)])
@@ -148,6 +171,8 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
               note="The parts of the timetable where the diagrams change. A chart, next-day list or CWN split shows "
                    "the main part, or each part with Split tabs by date; short weeks are left out, and staggered "
                    "changes and small splits taken in, unless shown.")
+    before = {s.dates(): c for s, c in SC.steps(versions, spans, name_of)} if len(spans) > 1 else {}
+    named = any(s.name for s in spans)
     rows: List[list] = []
     fills: Dict[int, str] = {}
     for s in spans:
@@ -156,24 +181,28 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
         if kind:
             fills[len(rows)] = FILLS.get(kind, "")
         o = si if si is not None and not si.main else None
-        rows.append([s.name or s.dates(), s.start, s.end, (s.end - s.start).days + 1, KINDS[kind],
-                     o.diagrams if o else None, o.missing if o else None,
-                     o.cause if o else "", o.changes if o else "", o.days if o else "", o.area if o else "",
-                     ", ".join(si.operators) if si is not None else "", ", ".join(si.groups) if si is not None else ""])
-    add_sheet(wb, "Parts", PART_HEADERS, rows, PART_WIDTHS, formats={2: "dd/mm/yyyy", 3: "dd/mm/yyyy"},
+        c = before.get(s.dates())
+        rows.append(([s.name] if named else [])
+                    + [s.start, s.end, (s.end - s.start).days + 1, KINDS[kind],
+                       "Shows it" if kind == "main" else RUN.get(kind_of.get(s.dates(), ""), "Shows it"),
+                       o.diagrams if o else None, o.missing if o else None, o.days if o else "",
+                       o.cause if o else "", o.changes if o else "", o.area if o else "",
+                       c.diagrams if c else None, c.slots if c else None, c.days_text() if c else "",
+                       c.cause if c else "", c.what() if c else "", c.area() if c else "",
+                       ", ".join(si.operators) if si is not None else "",
+                       ", ".join(si.groups) if si is not None else ""])
+    lead = 1 if named else 0
+    add_sheet(wb, "Parts", (["Part"] if named else []) + PART_HEADERS, rows, ([24] if named else []) + PART_WIDTHS,
+              formats={1 + lead: "dd/mm/yyyy", 2 + lead: "dd/mm/yyyy"},
               fills={k: v for k, v in fills.items() if v}, heading="The parts of the timetable",
+              groups=[("Against the main part", MAIN_COLS[0] + lead, MAIN_COLS[1] + lead),
+                      ("Against the part before", BEFORE_COLS[0] + lead, BEFORE_COLS[1] + lead)],
               note="Green: the main part. Orange: a crossover week. Yellow: a short week in the middle. Blue: a "
-                   "staggered change (a change starting on different weekdays). Grey: a small split. Each is "
-                   "compared with the main part; the likely cause is a guess from the diagrams alone.")
-    steps = []
-    for s, c in SC.steps(versions, spans, name_of):
-        steps.append([s.start, s.end, (s.end - s.start).days + 1, c.days_text(), c.diagrams, c.slots, c.cause,
-                      c.what(), c.area(), RUN.get(kind_of.get(s.dates(), ""), "Shows it")])
-    add_sheet(wb, "Changes", CHANGE_HEADERS, steps, CHANGE_WIDTHS, formats={1: "dd/mm/yyyy", 2: "dd/mm/yyyy"},
-              heading="Each change from the part before",
-              note="What changes where each part starts, counted in diagram-days (a diagram on one weekday) and in "
-                   "trains (headcodes), on the weekdays both parts have. The likely cause is a guess from the "
-                   "diagrams alone: check it with the timetable's planners.")
+                   "staggered change (a change starting on different weekdays), shown only when asked for: "
+                   "otherwise it is part of the part it belongs to, as in a chart. Grey: a small split. Each part "
+                   "is compared with the main part and with the part before, on the weekdays both have, counted "
+                   "in diagrams, diagram-days (a diagram on one weekday) and trains (headcodes). The cause is "
+                   "given only for a summer timetable or leaf fall.")
     pats = SC.patterns(versions, spans) if len(spans) > 1 else []
     add_sheet(wb, "Patterns", ["Diagram-days", "Diagrams", "Weekdays"] + [s.name or s.dates() for s in spans],
               [[n, k, days] + p.split(" ") for p, n, k, days in pats], [12, 10, 14] + [14] * len(spans),

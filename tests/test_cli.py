@@ -415,3 +415,10 @@ def test_the_date_splits_command(monkeypatch, tmp_path):
     assert "Note: Two timetable periods overlap" in out and "Saved: r.xlsx" in out
     code, _out, err = _run(["date-splits", "a", "b", "c", "--out", str(tmp_path)])
     assert code == 2 and "at most two" in err
+
+
+def test_date_splits_refuses_an_unknown_operator(tmp_path):
+    xml = tmp_path / "x.xml"
+    xml.write_text("<x/>")
+    code, _out, err = _run(["date-splits", str(xml), "--operators", "SNGX,GWR"])
+    assert code == 2 and "--operators takes SNGX, TLGN, Other" in err

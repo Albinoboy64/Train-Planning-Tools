@@ -395,8 +395,8 @@ def write(totals: Sequence[Table], by_date: Table, period: Period, fmt: str, pat
                            "(a return to the main part's, say) share a row. A week's miles compare parts of "
                            "different lengths, "
                            "and the next two columns show how each differs from the main part (the longest), as a "
-                           "scheme such as a leaf-fall timetable would. The likely cause is a guess from the "
-                           "diagrams alone."))
+                           "scheme such as a leaf-fall timetable would. The cause is given only for a summer "
+                           "timetable or leaf fall."))
     if period.kind == "timetable":
         rail = by_rail_period(by_date)
         sink.report(Report("Mileage by Rail Period", f"Mileage by Rail Period{DASH}{period.label}", RAIL_HEADERS,

@@ -8,7 +8,7 @@ STOCK_KEYS = ("mode", "variant_order", "merge_variants", "merge_diagrams", "merg
               "book_services", "book_label", "book_merge", "book_days", "berth_files", "berth_issue", "berth_counts",
               "berth_summary", "berth_notes", "berth_timetable", "berth_next", "berth_split", "berth_mark_acts",
               "berth_act_colours", "berth_mark_splits", "berth_split_all", "berth_short_weeks", "berth_split_files",
-              "berth_mark_rules", "berth_cell_notes", "berth_only_changed",
+              "berth_mark_rules", "berth_cell_notes", "berth_only_changed", "split_staggers", "split_operators",
               "berth_rule_files",
               "use_others",
               "berth_operator", "berth_leave_out",

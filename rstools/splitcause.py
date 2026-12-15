@@ -1,9 +1,9 @@
 """Why a date split is there: what changes between two parts of a timetable (rstools.datesplit), diagram by
-diagram and weekday by weekday, the likely cause (a leaf-fall timetable's longer running times, a summer's fewer or
-shorter trains, a diversion, Christmas...) and the area it touches (the routes and places of the trains changed).
+diagram and weekday by weekday, its cause where it is a summer timetable or leaf fall (else blank), and the area it
+touches (the routes and places of the trains changed).
 
 Made from plain Versions, so the berthing chart's Attune XML (from_xml) and the Stats Pack's TRENT print
-(from_trent) are read the same way. The cause is a guess from the diagrams alone, said as such."""
+(from_trent) are read the same way."""
 from __future__ import annotations
 
 import datetime as _dt
@@ -70,7 +70,6 @@ class Change:
     notes: int = 0                  # diagram-days whose trains are the same and only their notes change
     routes: List[Tuple[str, int]] = field(default_factory=list)   # 'Brighton – Victoria', trains changed
     places: List[Tuple[str, int]] = field(default_factory=list)   # the places most of the changes touch
-    back: bool = False              # the change goes back as it was afterwards (temporary)
     cause: str = ""
 
     def what(self) -> str:
@@ -225,13 +224,12 @@ def _match(old: Sequence[Leg], new: Sequence[Leg]):
     return pairs, still, left_new
 
 
-def compare(versions: Sequence[Version], a: DS.Span, b: DS.Span, name: Callable[[str], str] = lambda t: t,
-            back: bool = False) -> Change:
-    """What changes from part `a` to part `b`, on the weekdays both have, and its likely cause; `back`: the
-    change goes back as it was afterwards."""
+def compare(versions: Sequence[Version], a: DS.Span, b: DS.Span, name: Callable[[str], str] = lambda t: t
+            ) -> Change:
+    """What changes from part `a` to part `b`, on the weekdays both have, and its cause (cause)."""
     days = a.shown().weekdays() & b.shown().weekdays()
     sa, sb = slots(versions, a, days), slots(versions, b, days)
-    c = Change(back=back)
+    c = Change()
     keys = sorted(k for k in set(sa) | set(sb) if sa.get(k) != sb.get(k))
     c.slots = len(keys)
     c.diagrams = len({k for k, _wd in keys})
@@ -314,67 +312,31 @@ def compare(versions: Sequence[Version], a: DS.Span, b: DS.Span, name: Callable[
     return c
 
 
-def _autumn(day: _dt.date) -> bool:
-    return 9 <= day.month <= 12
+# The only causes named (the owner's choice, 15 Dec 2026): a part that lies within these dates (month, day) and
+# changes as such a timetable does. Anything else leaves the cause blank and shows only the facts.
+SUMMER = ((7, 10), (9, 15))         # mid-July to early September: fewer or shorter trains
+LEAF_FALL = ((9, 15), (12, 20))     # late September to mid-December: longer running times
 
 
-def _summer(day: _dt.date) -> bool:
-    return 7 <= day.month <= 8
-
-
-def _christmas(span: DS.Span) -> bool:
-    days = (span.end - span.start).days + 1
-    xmas = [span.start + _dt.timedelta(days=i) for i in range(min(days, 40))]
-    return days <= 21 and any((d.month == 12 and d.day >= 20) or (d.month == 1 and d.day <= 3) for d in xmas)
+def _within(span: DS.Span, first: Tuple[int, int], last: Tuple[int, int]) -> bool:
+    """Whether the dates a part shows lie within `first` to `last` (month, day) of one year."""
+    s = span.shown()
+    return (s.start.year == s.end.year and first <= (s.start.month, s.start.day)
+            and (s.end.month, s.end.day) <= last)
 
 
 def cause(c: Change, part: DS.Span) -> str:
-    """The likely cause of a change into `part`, from what changes and when: a guess from the diagrams alone.
-    Coupling partners change whenever other diagrams do, so they decide nothing unless nothing else changes."""
-    trains = c.retimed + c.added + c.removed + c.renumbered + c.rerouted + c.formation
-    when = part.shown().start
+    """The cause of a change into `part`: *Summer timetable* for a part within mid-July to early September with
+    fewer or shorter trains, *Leaf fall* for one within late September to mid-December with longer running times,
+    else blank (the facts are in Change.what)."""
     if not c.slots:
         return ""
-    if c.notes == c.slots:
-        return _temp(c, "Notes only: next-day workings or stabling")
-    if not trains and not c.units and not c.started and not c.stopped:
-        return _temp(c, "Notes and coupling only")
-    if c.stopped * 3 >= c.slots * 2 and c.started * 4 < c.stopped:
-        return _temp(c, "Diagrams end with no later version (missing from the export?)")
-    if c.started * 3 >= c.slots * 2 and c.stopped * 4 < c.started:
-        return _temp(c, "New diagrams start")
-    if _christmas(part):
-        return _temp(c, "Christmas and New Year")
-    if c.longer >= 3 and c.longer >= c.shorter * 2 and c.longer * 3 >= c.retimed and _autumn(when):
-        return _temp(c, "Autumn (leaf fall): longer running times")
-    if c.retimed and c.longer * 2 >= c.retimed and c.longer >= c.shorter * 2 and c.retimed * 3 >= trains:
-        return _temp(c, "Longer running times (engineering works?)")
-    if c.rerouted and c.rerouted * 4 >= trains:
-        return _temp(c, "Trains diverted or turned short (engineering works?)")
-    if _summer(when) and (c.removed > c.added or c.fewer_units * 2 > c.formation > 0):
-        return _temp(c, "Summer: fewer or shorter trains")
-    if c.formation and c.formation * 2 >= trains:
-        return _temp(c, ("Shorter trains" if c.fewer_units * 2 > c.formation else "Longer trains" if not c.fewer_units
-                       else "Train lengths changed"))
-    if c.units and c.units * 2 >= c.slots:
-        return _temp(c, "Unit types changed")
-    if c.renumbered and c.renumbered * 2 >= trains:
-        return _temp(c, "Trains renumbered")
-    if c.removed > max(c.added * 2, 2) and c.removed * 2 >= trains:
-        return _temp(c, "Trains taken out")
-    if c.added > max(c.removed * 2, 2) and c.added * 2 >= trains:
-        return _temp(c, "Trains added")
-    if _summer(when):
-        return _temp(c, "Summer timetable")
-    if c.retimed or trains:
-        return _temp(c, "Retimings and re-diagramming")
-    if c.coupling:
-        return _temp(c, "Units coupled differently")
-    return _temp(c, "Diagram changes")
-
-
-def _temp(c: Change, text: str) -> str:
-    return text + " (temporary)" if c.back else text
+    if _within(part, *SUMMER) and (c.removed > c.added or c.fewer_units * 2 > c.formation > 0):
+        return "Summer timetable"
+    if (_within(part, *LEAF_FALL) and c.longer >= 3 and c.longer >= c.shorter * 2
+            and c.longer * 3 >= c.retimed):
+        return "Leaf fall"
+    return ""
 
 
 def details(versions: Sequence[Version], spans: Sequence[DS.Span], name: Callable[[str], str] = lambda t: t
@@ -388,16 +350,15 @@ def details(versions: Sequence[Version], spans: Sequence[DS.Span], name: Callabl
 
 def steps(versions: Sequence[Version], spans: Sequence[DS.Span], name: Callable[[str], str] = lambda t: t
           ) -> List[Tuple[DS.Span, Change]]:
-    """Each part's Change from the part before it (the first part has none), `back` set where its diagrams go
-    back to the part before's afterwards."""
+    """Each part's Change from the part before it (the first part has none); a part whose diagrams go back to an
+    earlier part's says so as its cause: *Back to the main part*, or *Back to the diagrams of* that part."""
     out = []
     for i in range(1, len(spans)):
-        later = spans[i + 1:]
-        back = bool(later) and not compare(versions, spans[i - 1], later[0]).slots
-        c = compare(versions, spans[i - 1], spans[i], name, back)
+        c = compare(versions, spans[i - 1], spans[i], name)
         j = _back_to(versions, spans, i)
         if j is not None:
-            c.cause = f"End of the change: back to the diagrams of {spans[j].label()}"
+            c.cause = ("Back to the main part" if spans[j] == DS.main(spans)
+                       else f"Back to the diagrams of {spans[j].label()}")
         out.append((spans[i], c))
     return out
 

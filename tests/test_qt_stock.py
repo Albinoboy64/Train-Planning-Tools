@@ -483,3 +483,15 @@ def test_the_page_puts_each_control_where_it_belongs(tab, qtbot):
     tab._show_days({0, 1, 2, 3, 4}, "weekdays")
     enabled = {b.text(): b.isEnabled() for b in tab.day_picks}
     assert enabled == {"All": True, "Weekdays": True, "Weekend": False, "None": True}
+
+
+def test_the_date_splits_report_choices_show_only_for_its_task_and_are_kept(tab):
+    tab.set_mode("berth_make")
+    assert not tab.split_report_row.isVisibleTo(tab)
+    tab.set_mode("date_check")
+    assert tab.split_report_row.isVisibleTo(tab) and not tab.split_staggers.isChecked()
+    assert tab.split_ops.chosen() == []                                    # (every operator, until chosen)
+    tab.split_staggers.setChecked(True)
+    tab.split_ops.set_chosen(["TLGN"])
+    o = stock_state.collect(tab._fields(), Options())
+    assert o.split_staggers and o.split_operators == ["TLGN"]

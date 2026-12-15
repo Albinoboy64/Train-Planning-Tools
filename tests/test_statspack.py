@@ -1236,7 +1236,7 @@ def test_mileage_by_date_split_compares_each_part_with_the_main_one():
         first, main = rows["13/12/26 to 31/01/27"], rows["01/02/27 to 15/05/27 (main part)"]
         assert first[3] == 50 and main[3] == 104 and main[8] == 0 and first[8] > 0 and first[9] > 0
         assert round(first[8] + main[6], 2) == first[6]
-        assert first[10] and not main[10]                                   # the likely cause, against the main part
+        assert not first[10] and not main[10]       # the cause: only a summer timetable or leaf fall is named
         assert any("see Mileage by Date Split against the main part: 13/12/26 to 31/01/27: +" in w for w in warnings)
         picked, notes = _pick_diagrams(plan.trent, 0)
         assert next(x for x in picked if x.key == "BI1") is later and any("date split" in n for n in notes)
