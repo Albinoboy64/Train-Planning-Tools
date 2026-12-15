@@ -271,6 +271,15 @@ them in new text; the README's version history has the detail.
 - This holds for a branch pushed from any account (another Claude user on a separate account included): start the
   branch from the latest `main` and bump `__version__` above `main`'s. When `main` has moved on, `promote` checks the
   merge result (ruff, mypy, pytest) before pushing it and refuses a version lower than `main`'s.
+- **Undoing a bad release** (the updater never goes back a version, so a release is never deleted or moved back):
+  1. From the latest `main`, on a new `claude/**` branch, `git revert` the release's commits (the merge, or each
+     commit, newest first), keeping any fix that is not at fault.
+  2. Bump `__version__` one patch above `main`'s and write a *Version history* entry that says what was taken back
+     and why (*4.38.1 – takes back 4.38.0's ... , which ...*).
+  3. `packaging/prepush.py --wait`, push, and watch the release as usual. Copies update to the patch as they would
+     to any release; nothing else is needed on the owner's or the planners' PCs.
+  4. Keep the faulty release on GitHub (its notes can say *Replaced by 4.38.1*): deleting it would not take it off
+     the PCs that have it, and the updater would offer nothing in its place until the patch is out.
 - GitHub's own token cannot push changes to `.github/workflows`. Unless the `AUTO_MERGE_TOKEN` secret is set, a change
   to a workflow file is merged into `main` with a pull request (open and merge it) once its branch build is green.
 

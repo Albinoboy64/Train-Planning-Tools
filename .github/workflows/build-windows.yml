@@ -136,7 +136,7 @@ jobs:
     needs: reuse
     if: needs.reuse.outputs.run == '' && needs.reuse.outputs.prose != 'true'
     timeout-minutes: 40
-    runs-on: windows-latest
+    runs-on: windows-2025
     # two runners side by side, each with half the test files by time (run_tests.py --shard, test_times.json): the
     # tests took 8 minutes on one 4-core runner, the slowest part of a release. 'test' passes only when both pass.
     strategy:
@@ -177,7 +177,7 @@ jobs:
     needs: test
     if: needs.test.result == 'success'
     timeout-minutes: 10
-    runs-on: windows-latest
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -241,7 +241,7 @@ jobs:
     needs: reuse
     if: needs.reuse.outputs.run == '' && needs.reuse.outputs.prose == 'true'
     timeout-minutes: 15
-    runs-on: windows-latest
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -267,7 +267,7 @@ jobs:
     needs: reuse
     if: needs.reuse.outputs.run == '' && needs.reuse.outputs.prose != 'true'
     timeout-minutes: 90
-    runs-on: windows-latest
+    runs-on: windows-2025
     permissions:
       contents: read
       id-token: write            # build provenance attestation
@@ -411,6 +411,8 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write            # the release
+    outputs:
+      tag: ${{ steps.rel.outputs.tag }}               # the release made ('' for a build only), for after-release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -495,6 +497,8 @@ jobs:
     permissions:
       contents: write            # the release
       actions: read              # the branch run's files
+    outputs:
+      tag: ${{ steps.rel.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
@@ -581,7 +585,7 @@ jobs:
           && needs.test.result == 'success' && needs.coverage.result == 'success' && needs.audit.result == 'success'
           && (needs.lowest.result == 'success' || (needs.lowest.result == 'skipped' && needs.reuse.outputs.lowest == 'false'))))
     timeout-minutes: 60
-    runs-on: windows-latest        # the same system as the tests, so the merge result is checked like the branch
+    runs-on: windows-2025        # the same system as the tests, so the merge result is checked like the branch
     permissions:
       contents: read               # no write token here: the merged branch's code runs in this job
     outputs:
@@ -790,3 +794,78 @@ jobs:
           TAG: ${{ steps.push.outputs.tag }}
           SHA: ${{ steps.push.outputs.sha }}
         run: gh workflow run build-windows.yml --ref main -f release_tag="$TAG" -f sha="$SHA"
+
+  # After a release has passed (stage 1 of the plan to 5.0): the published zip is downloaded as a planner's updater
+  # gets it, checked against the release's own checksums and started (the console exe must give the release's
+  # version), its size is set against the 70 MB limit in the run's summary, and the claude/** branch the release came
+  # from is deleted. Only then: in 4.37.23 a clean-up deleted a branch before its release had been checked. The
+  # branch is the one whose tip is the released commit (a fast-forward) or that commit's second parent (promote's
+  # merge); any other branch is left alone.
+  after-release:
+    needs: [release, release-reused]
+    if: >-
+      !cancelled()
+      && (needs.release.result == 'success' || needs.release-reused.result == 'success')
+      && (needs.release.outputs.tag != '' || needs.release-reused.outputs.tag != '')
+    timeout-minutes: 15
+    runs-on: windows-2025
+    permissions:
+      contents: write            # deleting the released branch
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.release.outputs.tag || needs.release-reused.outputs.tag }}
+      SHA: ${{ inputs.sha || github.sha }}
+    steps:
+      - name: Download the published release and check it against its checksums
+        run: |
+          set -euo pipefail
+          mkdir published && cd published
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p TrainPlanningTools-portable.zip -p SHA256SUMS.txt
+          grep -E ' \*?TrainPlanningTools-portable\.zip$' SHA256SUMS.txt | tr -d '\r' | sha256sum -c -
+          size=$(stat -c %s TrainPlanningTools-portable.zip)
+          mb=$(awk "BEGIN { printf \"%.1f\", $size / 1000000 }")
+          {
+            echo "### Release $TAG"
+            echo
+            echo "- Published zip: $mb MB ($size bytes) of the 70 MB limit; checksum matches SHA256SUMS.txt."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if (( size > 65000000 )); then
+            echo "::warning::The release zip is $mb MB, within 5 MB of the 70 MB limit."
+            echo "- **Within 5 MB of the limit.**" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Start the published app (the console exe gives the release's version)
+        run: |
+          set -euo pipefail
+          cd published
+          7z x -y -bso0 TrainPlanningTools-portable.zip
+          got=$("Train Planning Tools/TrainPlanningTools-cli.exe" --version 2>&1 | tr -d '\r')
+          echo "$got"
+          if [[ "$got" != *"${TAG#v}"* ]]; then
+            echo "::error::The published app says '$got', not ${TAG#v}."
+            exit 1
+          fi
+          echo "- The published app starts and gives ${TAG#v}." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete the branch this release came from
+        run: |
+          set -euo pipefail
+          tips=("$SHA")
+          second=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA" -q '.parents[1].sha // empty')
+          [[ -n "$second" ]] && tips+=("$second")
+          branches=$(gh api --paginate "repos/$GITHUB_REPOSITORY/branches?per_page=100" \
+            -q '.[] | select(.name | startswith("claude/")) | "\(.name) \(.commit.sha)"')
+          gone=""
+          while read -r name tip; do
+            [[ -z "$name" ]] && continue
+            for t in "${tips[@]}"; do
+              if [[ "$tip" == "$t" ]]; then
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$name" && gone="$gone $name"
+              fi
+            done
+          done <<< "$branches"
+          echo "Deleted:${gone:- none (the branch was gone, or moved on after it was released)}"
+          echo "- Branch deleted:${gone:- none}" >> "$GITHUB_STEP_SUMMARY"
