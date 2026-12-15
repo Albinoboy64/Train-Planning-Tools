@@ -303,6 +303,7 @@ def by_date_split(by_date: Table, parts: Sequence, names: Optional[Dict[str, str
     if len(parts) < 2:
         return None
     main = DS.main(parts)
+    carried_names = DS.carried(parts, names or {})
     rows: List[Row] = []
     weekly: Dict[object, Optional[float]] = {}
     found = []
@@ -322,7 +323,7 @@ def by_date_split(by_date: Table, parts: Sequence, names: Optional[Dict[str, str
     base = weekly.get(main)
     for part, group, u, v in found:
         week = weekly[part]
-        label = (names or {}).get(part.dates(), "") or part.dates()
+        label = carried_names.get(part.dates(), "") or part.dates()
         if part == main:
             label += " (main part)"
         diff = None if week is None or base is None else round(week - base, 2)

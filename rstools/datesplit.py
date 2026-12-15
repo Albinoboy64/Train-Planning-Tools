@@ -359,8 +359,50 @@ def settle(found: Sequence[Span], items: Iterable[Dated], show: bool = False
 
 
 def name_all(found: Sequence[Span], names: Dict[str, str]) -> List[Span]:
-    """The spans with the planner's names (keyed by Span.dates()); a blank name keeps the dates."""
-    return [s.named(names.get(s.dates(), "")) for s in found]
+    """The spans with the planner's names (keyed by Span.dates(), carried to a part whose dates moved: carried);
+    a blank name keeps the dates."""
+    have = carried(found, names)
+    return [s.named(have.get(s.dates(), "")) for s in found]
+
+
+def span_of(dates: str) -> Optional[Span]:
+    """The Span a key such as '16/09/27 to 06/10/27' (Span.dates()) names; None when it is not one."""
+    try:
+        bits = [_dt.datetime.strptime(b.strip(), "%d/%m/%y").date() for b in dates.split(" to ")]
+    except ValueError:
+        return None
+    if len(bits) == 1:
+        return Span(bits[0], bits[0])
+    return Span(bits[0], bits[1]) if len(bits) == 2 and bits[0] <= bits[1] else None
+
+
+def carry(found: Sequence[Span], kept: Dict[str, str]) -> Dict[str, Tuple[str, str]]:
+    """Each part's kept value (a name or a colour) and the key it was kept under: its own dates', else that of
+    a kept part whose dates have since moved (a stagger taken in, a small split folded, a new export): the kept key
+    that shares the most days with it, when they share at least half the days of one of the two. A key goes to one
+    part only, and never away from a part that has its own."""
+    out = {s.dates(): (s.dates(), kept[s.dates()]) for s in found if kept.get(s.dates())}
+    own = {s.dates() for s in found}
+    spare = [(k, sp) for k, v in kept.items() if v and k not in own for sp in [span_of(k)] if sp is not None]
+    pairs = []
+    for s in found:
+        if s.dates() in out:
+            continue
+        for k, sp in spare:
+            shared = (min(s.end, sp.end) - max(s.start, sp.start)).days + 1
+            if shared > 0 and shared * 2 >= min((s.end - s.start).days + 1, (sp.end - sp.start).days + 1):
+                pairs.append((shared, s.dates(), k))
+    used = set()
+    for _shared, dates, k in sorted(pairs, key=lambda p: (-p[0], p[1], p[2])):
+        if dates not in out and k not in used:
+            out[dates] = (k, kept[k])
+            used.add(k)
+    return out
+
+
+def carried(found: Sequence[Span], kept: Dict[str, str]) -> Dict[str, str]:
+    """Each part's kept value by its dates (carry)."""
+    return {d: v for d, (_k, v) in carry(found, kept).items()}
 
 
 def tab_name(base: str, span: Span, taken: Iterable[str] = ()) -> str:
@@ -407,10 +449,16 @@ def save_names(names: Dict[str, str], path: str = "") -> bool:
     return write_json(path or names_path(), {k: v.strip()[:40] for k, v in sorted(names.items()) if v.strip()})
 
 
-def merge_names(kept: Dict[str, str], typed: Dict[str, str]) -> Dict[str, str]:
-    """The names kept with those typed put in (a name cleared is taken out)."""
+def merge_names(kept: Dict[str, str], typed: Dict[str, str], found: Sequence[Span] = ()) -> Dict[str, str]:
+    """The names (or colours) kept with those typed put in (a name cleared is taken out). `found`: the parts
+    they were typed for, so a name carried from a part whose dates moved (carry) is kept under the new dates only,
+    and clearing it clears the old one too."""
     out = dict(kept)
+    sources = {d: k for d, (k, _v) in carry(found, kept).items()}
     for dates, name in typed.items():
+        old = sources.get(dates)
+        if old and old != dates:
+            out.pop(old, None)
         if name:
             out[dates] = name
         else:
@@ -456,11 +504,12 @@ def save_colours(colours: Dict[str, str], path: str = "") -> bool:
 def colours_for(found: Sequence[Span], kept: Dict[str, str]) -> Dict[str, str]:
     """Each part's colour (by its dates) but the main part's: the planner's, else the next of COLOURS."""
     main_span = main(found) if found else None
+    have = carried(found, kept)             # (a colour kept for a part whose dates have moved goes with it)
     out: Dict[str, str] = {}
     n = 0
     for s in found:
         if s == main_span:
             continue
-        out[s.dates()] = kept.get(s.dates()) or COLOURS[n % len(COLOURS)]
+        out[s.dates()] = have.get(s.dates()) or COLOURS[n % len(COLOURS)]
         n += 1
     return out

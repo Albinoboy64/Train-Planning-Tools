@@ -1301,12 +1301,13 @@ class StockTab(QWidget):
         spans, details = found
         kept = datesplit.load_names()
         colours = datesplit.load_colours()
-        dlg = DateSplitsDialog(self, spans, kept, details, datesplit.colours_for(spans, colours))
+        dlg = DateSplitsDialog(self, spans, datesplit.carried(spans, kept), details,
+                               datesplit.colours_for(spans, colours))
         typed = dlg.result_ if dlg.exec() else None
         chosen = dlg.colours_
         dlg.deleteLater()
-        if typed and not (datesplit.save_names(datesplit.merge_names(kept, typed))
-                          and datesplit.save_colours({**colours, **(chosen or {})})):
+        if typed and not (datesplit.save_names(datesplit.merge_names(kept, typed, spans))
+                          and datesplit.save_colours(datesplit.merge_names(colours, chosen or {}, spans))):
             self._problem("The names and colours could not be saved. Check the settings folder can be written to, "
                           "then try again.")
 

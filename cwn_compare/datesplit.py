@@ -93,10 +93,13 @@ def split_causes(xmls, spans, days: Iterable[int] = range(7)) -> str:
             + "; ".join(said) + ".") if said else f"The main part is {main.label()}."
 
 
-def plan(model, xmls, short_weeks: bool = False) -> Plan:
+def plan(model, xmls, short_weeks: bool = False, cwn_days: Optional[Iterable[int]] = None) -> Plan:
     """What each part of the timetable changes on each tab of the CWN `model` (cwn_compare.model.parse_workbook),
     from the Attune XML(s) `xmls` (rstools.berthing.xmlread.read_xml). A short week (datesplit.short_weeks) is
-    left out, and a small split taken into the part beside it, unless `short_weeks`: `hidden` lists them."""
+    left out, and a small split taken into the part beside it, unless `short_weeks`: `hidden` lists them.
+    `cwn_days`: the weekdays the CWN is for (cwn_compare.days.coverage), when it says: a row is matched to the
+    diagrams of that number running on those days, where there are any, so a weekday diagram of the same number
+    cannot split a Saturday CWN's tab; `days` is then those days."""
     from rstools.berthing.engine import shown_parts
     spans, hidden = shown_parts(xmls, short_weeks)
     if len(spans) < 2:
@@ -115,6 +118,7 @@ def plan(model, xmls, short_weeks: bool = False) -> Plan:
     tabs: Dict[str, Dict[str, TabPlan]] = {}
     unmatched = 0
     days: Set[int] = set()
+    on = frozenset(cwn_days) if cwn_days is not None else frozenset()
     for sm in model.sheets.values():
         col = sm.cols.get("diag")
         if not col or not sm.blocks:
@@ -124,7 +128,7 @@ def plan(model, xmls, short_weeks: bool = False) -> Plan:
             head = (b.base_id or "").upper()
             units = [_Unit(u.row, u.raw.get("diag", "") or u.diag, _cell_num(u.raw.get("diag", "") or u.diag))
                      for u in b.units if _cell_num(u.raw.get("diag", "") or u.diag)]
-            found = [(u, _diagrams(by, head, u)) for u in units]
+            found = [(u, _on_days(_diagrams(by, head, u), on)) for u in units]
             unmatched += sum(1 for _u, f in found if not f)
             known = [(u, f) for u, f in found if f]
             if not known:
@@ -157,7 +161,12 @@ def plan(model, xmls, short_weeks: bool = False) -> Plan:
     main = DS.main(spans)               # the same main part as every other date-split output
     for parts in tabs.values():
         parts.pop(main.dates(), None)
-    return Plan(spans, main, tabs, unmatched, days=frozenset(days))
+    return Plan(spans, main, tabs, unmatched, days=on or frozenset(days))
+
+
+def _on_days(found: List[tuple], on: FrozenSet[int]) -> List[tuple]:
+    """The diagrams `found` that run on the weekdays `on`, where there are any; else all of them."""
+    return [f for f in found if set(f[0].days) & on] or found if on else found
 
 
 def _diagrams(by, head: str, u: _Unit) -> list:
@@ -360,7 +369,9 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
     if not model.sheets:
         raise SplitError("No CWN location tabs (with an ID / TIME heading row) were found in this file.")
     progress(0.6, "Matching trains to the diagrams...")
-    p = plan(model, xmls, short_weeks)
+    from .days import coverage
+    cover, assumed = coverage(model, path)
+    p = plan(model, xmls, short_weeks, None if assumed else cover)
     warnings: List[str] = []
     from rstools.berthing.engine import short_weeks_note, split_flags
     if p.hidden:

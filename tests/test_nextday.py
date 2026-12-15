@@ -829,3 +829,14 @@ def test_the_date_splits_check_lists_each_part_and_what_to_check(plan):
     assert [s.dates() for s in spans] == ["16/05/27 to 15/09/27", "16/09/27 to 30/09/27", "01/10/27 to 11/12/27"]
     said = engine.temporary_changes([x], spans)
     assert len(said) == 1 and "from 16/09/27 to 30/09/27, 1 diagram changes and then goes back as it was" in said[0]
+
+
+def test_a_cwn_row_is_matched_to_the_diagram_on_its_days():
+    """Two diagrams share number 102: a Saturday one and a weekday one. A Saturday CWN's row is matched to the
+    Saturday one, unless no diagram of that number runs on its days."""
+    from cwn_compare.datesplit import _on_days
+    sat = (SimpleNamespace(days=[5]), None)
+    week = (SimpleNamespace(days=[0, 1, 2, 3, 4]), None)
+    assert _on_days([week, sat], frozenset({5})) == [sat]
+    assert _on_days([week], frozenset({5})) == [week]
+    assert _on_days([week, sat], frozenset()) == [week, sat]

@@ -153,3 +153,22 @@ def test_what_changes_says_the_biggest_change_first():
     c = SC.Change(retimed=14, longer=1, added=94, removed=142)
     assert c.what().startswith("142 trains taken out; 94 trains added; 14 trains retimed (1 with longer")
     assert SC.Change().what() == "Nothing that runs changes"
+
+
+def test_a_kept_name_follows_its_part_when_the_dates_move():
+    """'Autumn' was kept for 09/10/27 to 03/12/27; the part is now 03/10/27 to 11/12/27 (a stagger and a small split
+    taken in): the name, and its colour, go with it. A part with its own name keeps it; a name kept for another
+    timetable's dates goes nowhere; clearing a carried name clears the old one too."""
+    parts = [DS.Span(D(2027, 5, 16), D(2027, 7, 16)), DS.Span(D(2027, 7, 17), D(2027, 8, 27)),
+             DS.Span(D(2027, 10, 3), D(2027, 12, 11))]
+    kept = {"09/10/27 to 03/12/27": "Autumn", "17/07/27 to 15/08/27": "Summer", "17/07/27 to 27/08/27": "Summer 2",
+            "21/09/26 to 12/12/26": "Last year"}
+    assert DS.carried(parts, kept) == {"17/07/27 to 27/08/27": "Summer 2", "03/10/27 to 11/12/27": "Autumn"}
+    assert [s.label() for s in DS.name_all(parts, kept)] == ["16/05/27 to 16/07/27", "Summer 2", "Autumn"]
+    assert DS.colours_for(parts, {"17/07/27 to 15/08/27": "FFC000"})["17/07/27 to 27/08/27"] == "FFC000"
+    typed = {"16/05/27 to 16/07/27": "", "17/07/27 to 27/08/27": "Summer 2", "03/10/27 to 11/12/27": "Leaf fall"}
+    merged = DS.merge_names(kept, typed, parts)
+    assert merged["03/10/27 to 11/12/27"] == "Leaf fall" and "09/10/27 to 03/12/27" not in merged
+    cleared = DS.merge_names(kept, {"03/10/27 to 11/12/27": ""}, parts)
+    assert "09/10/27 to 03/12/27" not in cleared and DS.carried(parts, cleared).get("03/10/27 to 11/12/27") is None
+    assert DS.span_of("16/09/27") == DS.Span(D(2027, 9, 16), D(2027, 9, 16)) and DS.span_of("Autumn") is None

@@ -156,7 +156,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' 16.05-15.09, BAL 16.09-06.10), or with the name you give the part under Name the date splits..., and'
              ' the title on each says when it runs. Tabs that are the same in every part are left as they are. A row'
              ' the XML has nothing for (a day it does not cover, or a train it does not have) is the same on every'
-             ' tab, and the run says how many; use an XML covering every day of the CWN. Links between tabs follow a'
+             ' tab, and the run says how many; use an XML covering every day of the CWN. Where diagrams on different'
+             ' days share a number, each row is matched to the one running on the CWN\'s days (from its wording,'
+             ' file name or day codes). Links between tabs follow a'
              ' renamed tab. Short weeks and small splits are left out unless Show short weeks and small splits is'
              ' ticked, and two timetable periods that overlap are flagged, as for berthing charts. The run notes each'
              ' part\'s likely cause and area on the CWN\'s own weekdays (see Berthing charts in this guide): a'
@@ -424,8 +426,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' small splits ticked, the crossover weeks, short weeks, staggered changes and small splits a run would'
              ' leave out or take in), how many diagrams it changes from the main part, its likely cause and its'
              ' service groups (point at a part for what changes, the weekdays and the area); type a name for any'
-             ' (Autumn A) or leave it blank to use its dates. Names are kept in date_splits.json in the settings'
-             ' folder. Without the option, a timetable with date splits is shown as one chart and the run says so.'),
+             ' (Autumn A) or leave it blank to use its dates. Names and colours are kept in date_splits.json in the'
+             ' settings folder, and stay with their part when its dates move (a new export, or a staggered change'
+             ' taken in): the part that shares most of the old dates takes the name. Without the option, a'
+             ' timetable with date splits is shown as one chart and the run says so.'),
             ('• Short weeks, staggered changes, small splits and overlapping periods: a part of a week or less is a'
              ' short week. At the start or end of the export it is a crossover week, where the export takes in the'
              ' change from one timetable to the next; in the middle it is a short change, such as a Christmas week.'
