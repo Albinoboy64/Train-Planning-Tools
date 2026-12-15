@@ -11,8 +11,10 @@ What it finds:
   identical once their trains are merged.
 - Next-day merges: day versions that differ only in the next-day number, where the next-day diagrams match too
   (unit type, formation, first departure time and place, and platform).
-- Train merges: versions of a headcode with nothing different but their days, dates and Attune's train key, as
-  Timing Tools' day merge check compares them (rstools.timetable.daymerge), weekdays only.
+- Train merges: versions of a headcode with nothing different but their days, dates and Attune's train key
+  (rstools.timetable.daymerge's comparison), weekdays only; given the plan's VPT, its trains in full (lines,
+  allowances, timing load and the rest).
+- Nearly the same: weekday versions of a train or diagram, on separate days, that differ in one thing only.
 - Crew turn merges: versions of a turn in the crew prints read under Settings > Crew rules that are the same
   in everything but their days and dates (work, times, breaks, unit types, reliefs and notes).
 - Suggested numbering: a renumbering of each day's diagrams, within each depot and unit type and using only that
@@ -252,18 +254,22 @@ class TrainMerge:
     dep: Optional[int] = None
 
 
-def train_merges(w: Week, how: str = "neighbours") -> List[TrainMerge]:
+def _weekday_versions(w: Week, versions: Sequence[Any]) -> List[Any]:
+    """The daymerge versions (trains or diagrams) that run on weekdays only, and with an operator chosen, only
+    those its diagrams work."""
+    return [v for v in versions if v.days and not v.days - WEEKDAYS
+            and not (w.operators and not set(v.keys) & w.used)]
+
+
+def train_merges(w: Week, how: str = "neighbours", trains: Optional[Sequence[Any]] = None) -> List[TrainMerge]:
     """Versions of a headcode that differ in nothing but their days and Attune's train key (weekdays only),
-    compared as Timing Tools' day merge check compares them (rstools.timetable.daymerge: times, platforms, stops,
-    dates by week, formation and other details)."""
+    compared as rstools.timetable.daymerge compares them: times, platforms, stops, dates by week, formation and
+    other details; `trains`: daymerge's versions (the VPT's, when given), else the XML's."""
     from rstools.timetable import daymerge as dm
-    trains, *_rest = dm.read_xml(w.x.path)
+    if trains is None:
+        trains = dm.read_xml(w.x.path)[0]
     by: Dict[Tuple[str, str], List[Item]] = defaultdict(list)
-    for v in trains:
-        if not v.days or v.days - WEEKDAYS:
-            continue
-        if w.operators and not set(v.keys) & w.used:
-            continue                                   # (an operator chosen: only its diagrams' trains)
+    for v in _weekday_versions(w, trains):
         by[(v.name, plan_class(v.plan))].append(Item(frozenset(v.days), dm.signature(v), v))
     out = []
     for (hc, _plan), items in sorted(by.items(), key=lambda kv: kv[0]):
@@ -498,6 +504,7 @@ class Found:
     after_renumber: List[DiagramMerge] = field(default_factory=list)
     crew_read: bool = False
     weekend_mixed: int = 0
+    near: List[Any] = field(default_factory=list)          # daymerge.Near: weekday versions one thing apart
 
 
 def _iso(text) -> str:
@@ -514,15 +521,32 @@ def in_period(turn: dict, start: str, end: str) -> bool:
     return not ((last and start and last < start) or (first and end and first > end))
 
 
-def find(x, how: str = "neighbours", operators: Sequence[str] = (), turns: Optional[Sequence[dict]] = None) -> Found:
-    """Every merge in the XML; crew turns only those whose dates overlap the XML's."""
+def find(x, how: str = "neighbours", operators: Sequence[str] = (), turns: Optional[Sequence[dict]] = None,
+         vpt: str = "") -> Found:
+    """Every merge in the XML (its trains from `vpt`, the same plan's VPT, when given); crew turns only those whose
+    dates overlap the XML's. Raises MergeError (a VPT that cannot be read)."""
+    from rstools.timetable import daymerge as dm
     w = Week(x, operators)
-    trains = train_merges(w, how)
+    dm_trains, dm_diagrams, formation, keys, _names = dm.read_xml(x.path)
+    if vpt:
+        try:
+            dm_trains = dm.read_vpt(vpt, formation, keys)
+        except dm.DayMergeError as exc:
+            raise MergeError(str(exc)) from None
+    trains = train_merges(w, how, dm_trains)
+    near = (dm.groups_of(_weekday_versions(w, dm_trains), "Train")[1]
+            + dm.groups_of(_weekday_versions(w, dm_diagrams), "Diagram", fleet=True)[1])
     read = bool(turns)
     turns = [t for t in (turns or []) if in_period(t, x.start, x.end)]
     changes, allowed = suggest_numbers(w, how)
-    return Found(diagram_merges(w, how), trains, turn_merges(turns, how, [t.headcode for t in trains]),
-                 changes, allowed, read, w.weekend_mixed)
+    diagrams = diagram_merges(w, how)
+    together = {("Train", t.headcode, d): i for i, t in enumerate(trains) for d in t.days}
+    together.update({("Diagram", m.key, d): i for i, m in enumerate(diagrams + allowed, len(trains)) for d in m.days})
+    near = [n for n in near                            # (pairs a merge above already puts together left out)
+            if together.get((n.kind, n.a.name, n.a.days), -1)
+            != together.get((n.kind, n.b.name, n.b.days), -2)]
+    return Found(diagrams, trains, turn_merges(turns, how, [t.headcode for t in trains]),
+                 changes, allowed, read, w.weekend_mixed, near)
 
 
 def _crew_turns() -> List[dict]:
@@ -537,9 +561,9 @@ def default_name(xml: str) -> str:
 
 def run(xml: str, out_dir: str = "", name: str = "", how: str = "neighbours", operators: Sequence[str] = (),
         after: str = "", log: Log = lambda m: None, progress: Progress = lambda f, m: None,
-        turns: Optional[Sequence[dict]] = None) -> Tuple[str, str]:
-    """The merge check of a whole-week Attune XML (`after`: the XML after the merges, checked against it).
-    Returns (path, summary). Raises MergeError."""
+        turns: Optional[Sequence[dict]] = None, vpt: str = "") -> Tuple[str, str]:
+    """The merge check of a whole-week Attune XML (`after`: the XML after the merges, checked against it; `vpt`:
+    the same plan's VPT, whose trains are compared in full). Returns (path, summary). Raises MergeError."""
     from rstools.berthing.xmlread import BerthingError, read_xml
     from rstools.fsutil import output_folder, unique_stem
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
@@ -552,12 +576,13 @@ def run(xml: str, out_dir: str = "", name: str = "", how: str = "neighbours", op
     except BerthingError as exc:
         raise MergeError(str(exc))
     progress(0.3, "Comparing the day versions...")
-    got = find(x, how, operators, _crew_turns() if turns is None else turns)
+    got = find(x, how, operators, _crew_turns() if turns is None else turns, vpt)
     name_of = {k: v for k, v in x.locations.items()}
     wb = new_workbook()
     n_diag = [m for m in got.diagrams if m.kind != "Next-day number only"]
     n_next = [m for m in got.diagrams if m.kind == "Next-day number only"]
-    about = [["Made from", os.path.basename(xml)], ["Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}"],
+    about = [["Made from", os.path.basename(xml) + (f" and {os.path.basename(vpt)}" if vpt else "")],
+             ["Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}"],
              ["Day groups", dict(GROUPINGS)[how]],
              ["Operators", ", ".join(operators) + " only" if operators else "Every operator"],
              ["Diagram merges", str(len(n_diag))], ["Next-day merges", str(len(n_next))],
@@ -565,7 +590,8 @@ def run(xml: str, out_dir: str = "", name: str = "", how: str = "neighbours", op
              ["Crew turn merges", str(len(got.turns)) if got.crew_read else
               "No crew prints read (Settings > Crew rules > Read crew prints...)"],
              ["Diagrams renumbered (suggested)", str(len(got.renumber))],
-             ["Merges the renumbering allows", str(len(got.after_renumber))]]
+             ["Merges the renumbering allows", str(len(got.after_renumber))],
+             ["Nearly the same", str(len(got.near))]]
     if got.weekend_mixed:
         about.append(["Left out", f"{plural(got.weekend_mixed, 'diagram version')} running on weekdays and at the "
                                   "weekend together"])
@@ -592,6 +618,13 @@ def run(xml: str, out_dir: str = "", name: str = "", how: str = "neighbours", op
               [10, 36, 30, 9, 30, 12], heading="Trains that could be one version",
               note="Versions of a headcode that differ in nothing but their days, dates and Attune's train key: "
                    "every call's place, working and public times, stop type and platform.")
+    near = sorted(got.near, key=lambda n: (n.kind != "Diagram", n.a.name, sorted(n.a.days), sorted(n.b.days)))
+    add_sheet(wb, "Nearly the same", ["Kind", "Name", "Plan", "Days", "Other days", "What differs"],
+              [[n.kind, n.a.name, n.a.plan, days_code(n.a.days), days_code(n.b.days), "; ".join(n.differs)]
+               for n in near], [10, 10, 6, 12, 12, 70], heading="Weekday versions that differ in one thing",
+              note="Versions of a train or diagram on separate weekdays that would merge but for the one thing "
+                   "listed. " + ("Trains are compared in full from the VPT: lines, allowances, timing load and "
+                                 "the rest." if vpt else "With the plan's VPT, trains are compared in full."))
     add_sheet(wb, "Crew turn merges", ["Turn", "Versions now", "Could be", "Trains worked", "A train merge too"],
               [[t.turn, ", ".join(t.days), days_code(t.merged), ", ".join(t.trains[:10])
                 + (f" and {len(t.trains) - 10} more" if len(t.trains) > 10 else ""), "Yes" if t.trains_merge else ""]

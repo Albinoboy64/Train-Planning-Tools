@@ -180,15 +180,13 @@ def test_stock_tools_names(tmp_path):
 
 def test_timing_tools_names():
     from rstools.associations.names import default_stem as assoc
-    from rstools.timetable import choices, daymerge, tovr
+    from rstools.timetable import choices, tovr
     assert tovr.default_stem("C:/x/changes.pdf") == f"changes{DASH}Changes sheet"
     assert tovr.default_stem("C:/x/changes.pdf", "C:/x/May tracker.xlsx") == f"May tracker{DASH}updated"
-    assert daymerge.default_stem("C:/x/Plan.xml", "") == f"Plan{DASH}days that could merge"
     assert assoc("C:/x/Plan.xml") == f"Plan{DASH}Associations and RSIDs"
     blank = choices.defaults()
     assert choices.name_hint(choices.S4, "", "", "", "") == f"Section 4 check{DASH}[XML name]"
     assert choices.name_hint(choices.TOVR, "", "", "", "", blank) == f"[report name]{DASH}Changes sheet"
-    assert choices.name_hint(choices.DAYMERGE, "", "", "", "", blank) == f"[XML name]{DASH}days that could merge"
     assert choices.name_hint(choices.ASSOC, "", "", "", "") == f"[XML name]{DASH}Associations and RSIDs"
 
 

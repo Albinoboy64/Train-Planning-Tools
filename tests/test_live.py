@@ -697,31 +697,23 @@ def test_live_tpr_check_shows_the_checks_notes(monkeypatch):
     assert not any("Not checked" in w for w in got.warnings)
 
 
-def test_the_day_merge_check_is_in_live_view_as_on_timing_tools(tmp_path):
-    """Audit 4 (Side by side parity): the day merge check runs on the same engine as Timing Tools, one item for each
-    train or diagram that could be merged and each pair nearly the same; either file will do, but not neither."""
+def test_the_merge_check_in_side_by_side_takes_the_vpt_and_lists_the_near_misses(tmp_path, monkeypatch):
+    """The day merge check's VPT and near misses moved into the merge check (stage 1 of the plan to 5.0): Side by
+    side's merge check takes the same plan's VPT and has a Nearly the same item for each pair one thing apart."""
     import test_daymerge as td
     from rstools.live import choices
     from rstools.live.adapters import MODE_GROUPS, compute
-    from rstools.timetable import daymerge as dm
-    from rstools.timetable.choices import TASK_GROUPS
+    from rstools.statspack import merges as M
+    monkeypatch.setattr(M, "_crew_turns", lambda: [])
     live = dict(t for _g, group in MODE_GROUPS for t in group)
-    tab = dict(t for _g, group in TASK_GROUPS for t in group)
-    assert live["daymerge"] == tab["daymerge"]                            # the same task name on both
+    assert "daymerge" not in live
     xml, vpt = td.write_xml(tmp_path / "p.xml"), td.write_vpt(tmp_path / "p.vpt")
-    files, problem = choices.files_for_run("daymerge", {"xa": xml, "xb": ""})
-    assert problem == "" and files == {"xa": [xml]}
-    assert choices.files_for_run("daymerge", {"xa": "", "xb": ""}) == ({}, "Choose the Attune XML.")
-    assert not choices.layout("daymerge").paired
-    res = compute("daymerge", files)
-    found = dm.find(xml)
-    by = {(i.group, i.label): i for i in res.items}
-    assert by[("Trains", "1A01XX (L)")].status == "Could merge into TWThO"
-    assert by[("Trains", "1A01XX (L)")].state == "changed"
-    assert {k[1] for k in by if k[0] == "Diagrams"} == {"XX1 (377/4)", "XX4 (377/4)"}
-    assert len([i for i in res.items if i.group == "Nearly the same"]) == len(found.near) + len(found.blocked)
+    files, problem = choices.files_for_run("sp_merges", {"xa": xml, "tb": vpt, "xb": ""})
+    assert problem == "" and files == {"xa": [xml], "tb": [vpt]}
+    plain = compute("sp_merges", {"xa": [xml]})
+    by = {(i.group, i.label): i for i in plain.items}
+    assert by[("Train merges", "1A01XX")].status == "Could be one TWThO version"
     assert by[("Nearly the same", "1A02XX (train)")].status == "Differs only in platforms"
-    assert by[("Nearly the same", "XX3 (diagram)")].status.startswith("Nearly the same: its trains differ")
-    assert res.warnings == [dm.summary_of(found, xml, "")]
-    both = compute("daymerge", {"xa": [xml], "xb": [vpt]})
-    assert [i.status for i in both.items if i.group == "Trains"] == ["Could merge into TWO"]
+    both = compute("sp_merges", files)
+    assert [i.status for i in both.items if i.group == "Train merges"] == ["Could be one TWO version"]
+    assert "1A01XX (train)" in {i.label for i in both.items if i.group == "Nearly the same"}

@@ -1,9 +1,9 @@
 """The Timing Tools page: its header (with the task), one column of cards (the task's input card: two files to
 compare, the Section 4 check's files, the associations check's, the changes sheet's (with its review of the rows,
-for notes), the days to merge or the running check's query; then the Output card, where every tool has it) and the
+for notes) or the running check's query; then the Output card, where every tool has it) and the
 action bar at its foot.
 Every rule is the shared one (rstools.timetable.choices) and every run calls the same engines as the command line
-(engine.run, section4.run_check, associations.engine.run, tovr.run, daymerge.run), so the files it makes are the
+(engine.run, section4.run_check, associations.engine.run, tovr.run), so the files it makes are the
 same.
 
 Its choices are kept in timetable.json in the settings folder."""
@@ -74,7 +74,6 @@ class TimingTab(RunPage, QWidget):
             "prog": self._progress, "log": self.log_line, "dropped": self._pdfs_read, "listed": self._take_found,
             "done": self._done, "stations": self._stations_read,
             "s4done": self._s4_done, "asdone": self._as_done, "tvdone": self._tv_done, "tvread": self._tv_read,
-            "dmdone": self._dm_done,
             "rndone": self._rn_done,
             "dldone": self._rn_done,
             "stopped": self._stopped,
@@ -106,7 +105,6 @@ class TimingTab(RunPage, QWidget):
         self._build_section4(left)
         self._build_associations(left)
         self._build_tovr(left)
-        self._build_daymerge(left)
         self._build_running(left)
         self._build_delays(left)
         self._build_output(left)
@@ -115,7 +113,7 @@ class TimingTab(RunPage, QWidget):
         outer.addWidget(self._build_run())
         self._fit_column()
         enter_runs(self.run, *self.cmp_boxes.values(), *self.s4_boxes.values(), *self.as_boxes.values(),
-                   *self.tv_boxes.values(), self.tv_other, *self.dm_boxes.values(), *self.rn_boxes.values(),
+                   *self.tv_boxes.values(), self.tv_other, *self.rn_boxes.values(),
                    self.dl_xml, self.dl_trains, self.out.folder, self.out.name)
 
     def _fit_column(self) -> None:
@@ -280,18 +278,6 @@ class TimingTab(RunPage, QWidget):
         self._tv_words: List[str] = []                # ...and its alteration as the report gives it
         self._tv_report = ""                          # the report the table was read from
         left.addWidget(self.tv_review)
-
-    def _build_daymerge(self, left: QVBoxLayout) -> None:
-        self.dm_card = _card("Input")
-        form = Form(self.dm_card, self.labels)
-        self.dm_boxes: Dict[str, FileBox] = {}
-        for key, text, exts, ft in choices.DM_BOXES:
-            box = self._file_box(text, f"dm_{key}", partial(self._choose_assoc, text=text, types=ft),
-                                 partial(tuple, exts), target=f"dm_{key}")
-            form.add_row(text, box, key=key)
-            self.dm_boxes[key] = box
-        form.add_note(choices.DM_NOTE)
-        left.addWidget(self.dm_card)
 
     def _build_running(self, left: QVBoxLayout) -> None:
         """Check running against the plan: the HSP key, two stations, the booked departure times, the dates, the day
@@ -532,10 +518,10 @@ class TimingTab(RunPage, QWidget):
 
     def _file_boxes(self) -> Dict[str, FileBox]:
         """Every file box by key: 'a' and 'b' (the two files compared), then 's4_xml', 'as_base', 'tv_report',
-        'dm_vpt'... as the state names them (rstools.live.crosslinks uses the same keys)."""
+        'dl_xml'... as the state names them (rstools.live.crosslinks uses the same keys)."""
         return {**self.cmp_boxes, **{f"s4_{k}": b for k, b in self.s4_boxes.items()},
                 **{f"as_{k}": b for k, b in self.as_boxes.items()}, **{f"tv_{k}": b for k, b in self.tv_boxes.items()},
-                **{f"dm_{k}": b for k, b in self.dm_boxes.items()}, "dl_xml": self.dl_xml}
+                "dl_xml": self.dl_xml}
 
     def box_texts(self) -> Dict[str, str]:
         """The file boxes by key (_file_boxes), for Side by side's button after a run."""
@@ -559,7 +545,6 @@ class TimingTab(RunPage, QWidget):
                 "tv_other": self.tv_other.text(),
                 "tv_ops": choices.operators_text([k for k, t in self.tv_ops.items() if t.isChecked()]),
                 "tv_opcol": self.tv_opcol.isChecked(),
-                **{f"dm_{k}": b.text() for k, b in self.dm_boxes.items()},
                 "fmt": self.fmt.value() or "xlsx", "output_dir": self.out.folder_text(),
                 "output_name": self.out_name.text(), "last_dir": self._last_dir,
                 "passenger_only": self.pax.isChecked(), "highlight_pdfs": self.hl.isChecked(),
@@ -595,8 +580,6 @@ class TimingTab(RunPage, QWidget):
             chosen = choices.operators_chosen(st.get("tv_ops", ""))
             for k, tick in self.tv_ops.items():
                 tick.setChecked(k in chosen)
-            for k, b in self.dm_boxes.items():
-                b.set_text(st.get(f"dm_{k}", ""))
             self.fmt.set_chosen([st["fmt"]])
             self.out_dir.set_text(st["output_dir"])
             self.out_name.setText(st["output_name"])
@@ -721,7 +704,6 @@ class TimingTab(RunPage, QWidget):
         self.as_card.setVisible(look.section == "assoc")
         self.tv_card.setVisible(look.section == "tovr")
         self.tv_review.setVisible(look.section == "tovr")
-        self.dm_card.setVisible(look.section == "daymerge")
         self.rn_card.setVisible(look.section == "running")
         self.dl_card.setVisible(look.section == "delays")
         self.out.form.set_row_visible("formats", look.formats)
@@ -814,8 +796,6 @@ class TimingTab(RunPage, QWidget):
         route = choices.drop_route(found, self._mode, bool(key and key.startswith("s4_")))
         if route == "tovr":
             self._place_tovr(found, key[3:] if key and key.startswith("tv_") else "")
-        elif route == "daymerge":
-            self._place_daymerge(found)
         elif route == "delays":
             self.dl_xml.set_text(found[0])
         elif route == "assoc":
@@ -862,15 +842,6 @@ class TimingTab(RunPage, QWidget):
             self.tv_boxes[k].set_text(text)
         self.set_mode(choices.TOVR)
 
-    def _place_daymerge(self, paths: Sequence[str]) -> None:
-        placed = choices.place_daymerge(paths)
-        if placed.warning:
-            self.say_problem(placed.warning)
-            return
-        for k, text in placed.files.items():
-            self.dm_boxes[k].set_text(text)
-        self.set_mode(choices.DAYMERGE)
-
     def _place_files(self, paths: Sequence[str], key: Optional[str]) -> None:
         if self._mode in choices.SPECIAL:
             self.set_mode(self._last_cmp)
@@ -901,9 +872,6 @@ class TimingTab(RunPage, QWidget):
         elif mode == choices.TOVR:
             files = choices.tovr_inputs(state)
             problem = choices.check_tovr(files, bool(state["tv_opcol"]))
-        elif mode == choices.DAYMERGE:
-            files = choices.daymerge_inputs(state)
-            problem = choices.check_daymerge(files)
         elif mode == choices.RUNNING:
             from rstools.livefeed import account
             key = account.hsp_key()
@@ -997,20 +965,6 @@ class TimingTab(RunPage, QWidget):
                                    edits=edits, leave=leave)
                     q.put(("tvdone", res.path, res.summary,
                            len(res.warnings) + sum(c.startswith("No entry") for c in res.checked)))
-                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
-                    q.put(("error", choices.readable_error(exc)))
-        elif mode == choices.DAYMERGE:
-            for key, p in files.items():
-                if p:
-                    self.window_.add_recent(f"dm_{key}", p)
-
-            def work() -> None:
-                from rstools.timetable.daymerge import run as run_daymerge
-                try:
-                    res = run_daymerge(files["xml"], files["vpt"], out_dir, name,
-                                       log=lambda m: q.put(("log", m, None)),
-                                       progress=lambda f, m: q.put(("prog", f, m)))
-                    q.put(("dmdone", res.path, res.summary))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.ASSOC:
@@ -1226,11 +1180,6 @@ class TimingTab(RunPage, QWidget):
         self._finish("done")
         self.log_line(summary, "ok")              # (the run's own log already said where it saved)
         self._finished([path], summary, choices.warnings_note(nwarn))
-
-    def _dm_done(self, path: str, summary: str) -> None:
-        self._finish("done")
-        self.log_line(summary, "ok")              # (the run's own log already said where it saved)
-        self._finished([path], summary)
 
     def _rn_done(self, path: str, summary: str, warning: str = "") -> None:
         self._finish("done")

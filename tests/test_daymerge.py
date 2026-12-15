@@ -1,4 +1,5 @@
-"""Trains and unit diagrams that could be merged across days (rstools.timetable.daymerge): made-up plans only."""
+"""How day versions of trains and unit diagrams compare (rstools.timetable.daymerge), and the merge check's use of
+it with a VPT and its near misses (rstools.statspack.merges): made-up plans only."""
 import os
 
 import pytest
@@ -82,39 +83,52 @@ def write_vpt(path):
 
 
 def make_smoke(folder):
-    """The exe smoke test's files (build_windows.bat, the workflow): plan.xml and plan.vpt."""
+    """The exe smoke test's files (build_windows.bat, the workflow): daymerge.xml and daymerge.vpt, for the merge
+    check with a VPT."""
     os.makedirs(folder, exist_ok=True)
     write_xml(os.path.join(folder, "daymerge.xml"))
     write_vpt(os.path.join(folder, "daymerge.vpt"))
 
 
+def _code(days):
+    from rstools.days import only_code
+    return only_code(set(days))
+
+
 def _named(groups):
-    return [(g.versions[0].name, [dm.days_text(v.days) for v in g.versions], dm.days_text(g.days)) for g in groups]
+    return [(g.versions[0].name, [_code(v.days) for v in g.versions]) for g in groups]
 
 
-def test_the_same_train_and_diagram_on_separate_days_are_found(tmp_path):
-    found = dm.find(write_xml(tmp_path / "p.xml"))
-    assert _named(found.trains) == [("1A01XX", ["TO", "WO", "ThO"], "TWThO")]
-    assert _named(found.diagrams) == [("XX1", ["TO", "WO", "ThO"], "TWThO"), ("XX4", ["MO", "TO"], "MTO")]
-    xx1 = found.diagrams[0]
-    assert xx1.needs == ["1A01XX"]                       # (its trains are separate versions, merged with it)
-    assert dm.merged_notes(xx1.versions) == ["XX2 06+00WThFO"]
-    assert found.diagrams[1].needs == []                 # (1C01XX is one train already)
-    near = {(n.a.name, dm.days_text(n.a.days), dm.days_text(n.b.days)): n.differs for n in found.near}
-    assert near[("1A02XX", "MO", "TO")] == ["platforms"]
-    assert near[("XX4", "MO", "WO")] == ["units coupled"]
-    blocked = [(n.a.name, n.differs) for n in found.blocked]
-    assert blocked == [("XX3", ["its trains differ: 1A02XX (platforms)"])]
+def _near(near):
+    return {(n.a.name, _code(n.a.days), _code(n.b.days)): n.differs for n in near}
+
+
+def test_the_same_train_and_diagram_on_separate_days_are_grouped(tmp_path):
+    trains, diagrams, formation, keys, names = dm.read_xml(write_xml(tmp_path / "p.xml"))
+    groups, near = dm.groups_of(trains, "Train")
+    assert _named(groups) == [("1A01XX", ["TO", "WO", "ThO"])]
+    assert _near(near) == {("1A02XX", "MO", "TO"): ["platforms"]}
+    dgroups, dnear = dm.groups_of(diagrams, "Diagram", fleet=True)
+    assert _named(dgroups) == [("XX1", ["TO", "WO", "ThO"]), ("XX3", ["MO", "TO"]), ("XX4", ["MO", "TO"])]
+    assert _near(dnear)[("XX4", "MO", "WO")] == ["units coupled"]
+    assert names["BRGHTN"] == "Brighton" and formation["1"] == (("BRGHTN", "VICTRIC", "377/4"),)
+    assert keys[("1A01XX", frozenset({1}))] == "1"
+
+
+def test_a_day_code_in_a_note_is_not_a_difference():
+    assert dm.code_free("XX2 06+00WO")[0] == dm.code_free("XX2 06+00ThO")[0]
+    assert dm.code_free("XX2 06+00WO")[1] == ("WO",)
+    assert dm.code_free("Stops at HOVE")[1] == ()                        # (no day code in it)
 
 
 def test_the_vpt_compares_every_detail_but_stamps_and_keys(tmp_path):
-    found = dm.find(write_xml(tmp_path / "p.xml"), write_vpt(tmp_path / "p.vpt"))
-    assert _named(found.trains) == [("1A01XX", ["TO", "WO"], "TWO")]
-    assert [(n.a.name, dm.days_text(n.b.days), n.differs) for n in found.near if n.kind == "Train"] == [
-        ("1A01XX", "ThO", ["lines"]), ("1A01XX", "ThO", ["lines"])]
-    assert all("formation" in v.parts for v in found.trains[0].versions)      # (from the XML's diagrams)
-    alone = dm.find("", write_vpt(tmp_path / "q.vpt"))
-    assert _named(alone.trains) == [("1A01XX", ["TO", "WO"], "TWO")] and not alone.diagrams
+    _t, _d, formation, keys, _n = dm.read_xml(write_xml(tmp_path / "p.xml"))
+    trains = dm.read_vpt(write_vpt(tmp_path / "p.vpt"), formation, keys)
+    groups, near = dm.groups_of(trains, "Train")
+    assert _named(groups) == [("1A01XX", ["TO", "WO"])]
+    assert [(n.a.name, _code(n.b.days), n.differs) for n in near] == [("1A01XX", "ThO", ["lines"]),
+                                                                       ("1A01XX", "ThO", ["lines"])]
+    assert all("formation" in v.parts for v in groups[0].versions)       # (from the XML's diagrams)
 
 
 def test_versions_in_other_weeks_or_on_the_same_day_are_not_merged(tmp_path):
@@ -123,63 +137,64 @@ def test_versions_in_other_weeks_or_on_the_same_day_are_not_merged(tmp_path):
     p = tmp_path / "w.xml"
     p.write_text('<diagramExchange startdate="2027-05-16" enddate="2027-12-11"><trainList>' + "".join(trains)
                  + "</trainList></diagramExchange>", encoding="utf-8")
-    found = dm.find(str(p))
-    assert found.trains == []
-    assert [(n.a.name, n.differs) for n in found.near] == [("1A01XX", ["dates"])]
+    groups, near = dm.groups_of(dm.read_xml(str(p))[0], "Train")
+    assert groups == []
+    assert [(n.a.name, n.differs) for n in near] == [("1A01XX", ["dates"])]
 
 
-def test_days_are_written_as_planners_write_them():
-    assert [dm.days_text(d) for d in ({0, 1, 2, 3, 4}, {1, 2, 3, 4}, {0, 1, 2, 3}, set(range(6)), {1, 2, 3},
-                                       {0, 4}, {6})] == ["SX", "MSX", "FSX", "SuX", "TWThO", "MFO", "SuO"]
-
-
-def test_the_workbook_and_its_summary(tmp_path):
-    import openpyxl
-    res = dm.run(write_xml(tmp_path / "Plan.xml"), "", str(tmp_path))
-    assert res.path == str(tmp_path / "Plan \u2013 days that could merge.xlsx")
-    assert res.summary.startswith("Could be merged across days: 1 train (3 versions) and 2 diagrams (5 versions), "
-                                  "which would leave 5 fewer in Attune.")
-    wb = openpyxl.load_workbook(res.path)
-    assert wb.sheetnames == ["Trains", "Diagrams", "Nearly the same"]
-    assert [c.value for c in wb["Trains"][2]] == ["1A01XX", "L", "Brighton", "London Victoria", "07:00",
-                                                 "TO, WO, ThO", "TWThO", 3, "377/4"]
-    assert [c.value for c in wb["Diagrams"][2]][:5] == ["XX1", "377/4", "L", "TO, WO, ThO", "TWThO"]
-    assert wb["Diagrams"]["I2"].value == "1A01XX" and wb["Diagrams"]["J2"].value == "XX2 06+00WThFO"
-    again = dm.run(write_xml(tmp_path / "Plan.xml"), "", str(tmp_path))
-    assert again.path.endswith("Plan \u2013 days that could merge (2).xlsx")       # (never over an earlier one)
-
-
-def test_bad_inputs_are_refused(tmp_path):
-    with pytest.raises(dm.DayMergeError, match="Choose the plan's Attune XML"):
-        dm.run("", "", str(tmp_path))
-    bad = tmp_path / "bad.xml"
+def test_a_vpt_that_cannot_be_read_is_refused(tmp_path):
+    bad = tmp_path / "bad.vpt"
     bad.write_text("<diagramExchange><train", encoding="utf-8")
-    with pytest.raises(dm.DayMergeError, match="could not be read as an Attune XML"):
-        dm.run(str(bad), "", str(tmp_path))
     with pytest.raises(dm.DayMergeError, match="not an Attune Voyager"):
-        dm.run("", str(bad), str(tmp_path))
+        dm.read_vpt(str(bad), {}, {})
+
+
+def test_the_merge_check_compares_the_vpt_and_lists_the_near_misses(tmp_path):
+    """The day merge task's VPT details and near misses, moved into the merge check (stage 1 of the plan to 5.0):
+    weekday versions only, and pairs a merge already puts together left out."""
+    import openpyxl
+
+    from rstools.berthing.xmlread import read_xml
+    from rstools.statspack import merges as M
+    x = write_xml(tmp_path / "Plan.xml")
+    v = write_vpt(tmp_path / "Plan.vpt")
+    plain = M.find(read_xml(x), turns=[])
+    assert [(t.headcode, [M.days_code(d) for d in t.days]) for t in plain.trains] == [("1A01XX", ["TO", "WO", "ThO"])]
+    near = _near(plain.near)
+    assert near[("1A02XX", "MO", "TO")] == ["platforms"] and ("XX4", "MO", "TO") not in near
+    full = M.find(read_xml(x), turns=[], vpt=v)
+    assert [(t.headcode, [M.days_code(d) for d in t.days]) for t in full.trains] == [("1A01XX", ["TO", "WO"])]
+    assert _near(full.near)[("1A01XX", "TO", "ThO")] == ["lines"]
+    with pytest.raises(M.MergeError, match="not an Attune Voyager"):
+        M.find(read_xml(x), turns=[], vpt=x)
+    path, summary = M.run(x, str(tmp_path), "check", turns=[], vpt=v)
+    wb = openpyxl.load_workbook(path)
+    assert "Nearly the same" in wb.sheetnames and wb["Summary"]["B4"].value == "Plan.xml and Plan.vpt"
+    rows = [r for r in wb["Nearly the same"].iter_rows(min_row=4, values_only=True) if r[0]]
+    assert ("Train", "1A01XX", "L", "TO", "ThO", "lines") in rows
 
 
 def test_the_command_line(tmp_path, capsys):
     import TrainPlanningTools as cli
     make_smoke(str(tmp_path))
-    cli.main(["day-merge", "--xml", str(tmp_path / "daymerge.xml"), "--vpt", str(tmp_path / "daymerge.vpt"),
+    cli.main(["merge-check", str(tmp_path / "daymerge.xml"), "--vpt", str(tmp_path / "daymerge.vpt"),
               "--out", str(tmp_path), "--name", "merge"])
-    assert (tmp_path / "merge.xlsx").is_file() and "Could be merged across days" in capsys.readouterr().out
+    assert (tmp_path / "merge.xlsx").is_file() and "1 train merge" in capsys.readouterr().out
     with pytest.raises(SystemExit) as caught:
-        cli.main(["day-merge", "--xml", str(tmp_path / "daymerge.vpt")])
-    assert caught.value.code == 2 and "--xml takes .xml files" in capsys.readouterr().err
+        cli.main(["merge-check", str(tmp_path / "daymerge.xml"), "--vpt", str(tmp_path / "daymerge.xml")])
+    assert caught.value.code == 2 and "--vpt takes .vpt files" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["day-merge", "--xml", str(tmp_path / "daymerge.xml")])
+    assert caught.value.code == 2 and "run merge-check" in capsys.readouterr().err
 
 
-def test_the_task_in_the_rules(tmp_path):
-    from rstools.timetable import choices
+def test_a_vpt_dropped_on_the_stats_pack_goes_to_the_merge_check(tmp_path):
+    from rstools.statspack import choices
     x, v = write_xml(tmp_path / "Plan.xml"), write_vpt(tmp_path / "Plan.vpt")
-    assert choices.drop_route([x, v], choices.DAYMERGE) == "daymerge"
-    assert choices.place_daymerge([v, x]).files == {"xml": x, "vpt": v}
-    assert choices.check_daymerge({"xml": "", "vpt": ""}).startswith("Choose")
-    assert choices.check_daymerge({"xml": x, "vpt": ""}) == ""
-    assert "could not be found" in choices.check_daymerge({"xml": x, "vpt": str(tmp_path / "gone.vpt")})
-    state = {**choices.defaults(), "mode": choices.DAYMERGE, "dm_xml": x}
-    assert choices.name_hint(choices.DAYMERGE, "", "", "", "", state) == "Plan \u2013 days that could merge"
-    assert choices.layout(choices.DAYMERGE, "timetables").section == "daymerge"
-    assert x in choices.files_in_state(state)
+    empty = {k: "" for k in choices.BOXES}
+    plan = choices.drop_plan([x, v], "create", empty)
+    assert plan.mode == "merges" and plan.files == {"xml_a": x, "vpt_a": v}
+    assert choices.drop_plan([v], "merges", empty, "vpt_a").files == {"vpt_a": v}
+    state = {**choices.defaults(), "mode": "merges", "files": {**empty, "xml_a": x, "vpt_a": str(tmp_path / "no.vpt")}}
+    assert "could not be found" in choices.check(state, None, "before")
+    assert choices.check({**state, "files": {**empty, "xml_a": x}}, None, "before") == ""

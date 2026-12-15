@@ -27,7 +27,7 @@ _.external_attr  # attribute: packaging/make_portable.py
 _.fitToHeight  # attribute: rstools/berthing/summary.py, rstools/berthing/writer.py, rstools/timetable/xlstyle.py
 _.fitToPage  # attribute: rstools/berthing/summary.py, rstools/berthing/writer.py
 _.fitToWidth  # attribute: rstools/berthing/summary.py, rstools/berthing/writer.py, rstools/timetable/xlstyle.py
-_.freeze_panes  # attribute: cwn_compare/report.py, rstools/associations/tracker.py, rstools/berthing/summary.py, rstools/berthing/writer.py, rstools/stationbook.py, rstools/timetable/daymerge.py, rstools/timetable/tovr.py, rstools/timetable/xlstyle.py, rstools/trackmap/engine.py
+_.freeze_panes  # attribute: cwn_compare/report.py, rstools/associations/tracker.py, rstools/berthing/summary.py, rstools/berthing/writer.py, rstools/stationbook.py, rstools/timetable/tovr.py, rstools/timetable/xlstyle.py, rstools/trackmap/engine.py
 _.fullCalcOnLoad  # attribute: rstools/berthing/writer.py
 _.guide_win  # attribute: tpt_qt/dialogs.py
 _.lastModifiedBy  # attribute: cwn_compare/report.py, rstools/berthing/writer.py, rstools/stationbook.py, rstools/timetable/xlstyle.py

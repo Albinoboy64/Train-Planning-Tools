@@ -56,6 +56,7 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
     "sp_packs": [("a", "Original stats pack:", _XL, False), ("b", "Updated stats pack:", _XL, False)],
     "sp_summaries": [("xa", "Original Attune XML:", (".xml",), False), ("xb", "Updated Attune XML:", (".xml",), False)],
     "sp_merges": [("xa", "Attune XML (the whole week):", (".xml",), False),
+                  ("tb", "VPT of the same plan (optional):", (".vpt",), False),
                   ("xb", "Attune XML after the merges (optional):", (".xml",), False)],
     "timetables": [("a", "GTR timetable:", _XL, False), ("b", "Network Rail timetable:", _XL, False)],
     "print_tt": [("a", "Train prints (reference):", _PR, True), ("b", "Timetable to check:", _XL, False)],
@@ -77,7 +78,6 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
               ("ta", "Original TRENT VL29 prints:", (".docx",), True),
               ("xb", "Updated Attune XML (optional):", (".xml",), False),
               ("tb", "Updated TRENT VL29 prints:", (".docx",), True)],
-    "daymerge": [("xa", "Attune XML:", (".xml",), False), ("xb", "VPT of the same plan (optional):", (".vpt",), False)],
     "changes": [("a", "Attune changes report:", (".pdf",), False),
                 ("xa", "Attune XML of the same plan (optional):", (".xml",), False),
                 ("xb", "VPT of the same plan (optional):", (".vpt",), False),
@@ -97,12 +97,12 @@ OTHERS_TIP = ("Other operators' files, read with the plan. The same list as on S
               "track map: a change here shows there.")
 OPTIONAL = {("s4check", "a"), ("s4check", "xb"), ("s4check", "tb"),          # boxes that may be left blank
             ("units", "xa"), ("units", "xb"), ("berth_round", "tb"), ("berth_next", "xb"), ("date_check", "xb"),
-            ("daymerge", "xa"), ("daymerge", "xb"),     # (day merge: either, but not neither: choices.files_for_run)
-            ("changes", "xa"), ("changes", "xb"), ("changes", "tb"), ("sp_merges", "xb")}
+            ("changes", "xa"), ("changes", "xb"), ("changes", "tb"), ("sp_merges", "xb"),
+            ("sp_merges", "tb")}
 PASSENGER_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "prints")  # "passenger times only"
 CHECK_MODES = ("timetables", "print_tt", "list_tt", "prints")      # where header / timing differences can be switched
 # a check of one set of files (or one query): nothing paired
-UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "daymerge", "changes", "berth_next", "date_check", "sp_merges",
+UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "changes", "berth_next", "date_check", "sp_merges",
                   "running", "delays")
 FILTERS = {"Differences only": DIFF_STATES, "All": None,                      # then by result, then by progress, A-Z
            "Added": (ADDED,), "Changed": (CHANGED,), "Issues": (ISSUE,), "Paired (check by eye)": (PAIRED,),

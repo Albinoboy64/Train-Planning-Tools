@@ -174,7 +174,6 @@ def test_a_failed_run_is_said_in_the_result_bar(tab, qtbot, monkeypatch, tmp_pat
 
 # ------------------------------------------------------------------------------------------------ finish titles
 def test_finish_titles_are_the_settled_ones(tab):
-    assert choices.done_title(choices.DAYMERGE) == "Merge check finished"
     assert choices.done_title(choices.TOVR) == "Changes sheet created"
     assert choices.done_title(choices.RUNNING) == "Running check finished"
     assert choices.done_title("timetables") == ""                        # (widgets.finish_title of the task)
@@ -247,9 +246,8 @@ def test_the_page_words_follow_the_rules(tab):
     assert choices.SIDES["print_tt"][0] == "Train prints (reference):"
     assert choices.SIDES["list_tt"][0] == "Attune train list (reference):"
     assert "Section 4 and Timetable Planning Rules (TPRs)" in [g for g, _t in choices.TASK_GROUPS]
-    assert choices.layout(choices.DAYMERGE, "timetables").run_text == "Check what could merge"
     words = [choices.ONE_FILE, choices.RUN_NOTE, choices.RUN_TIP, choices.RUN_TOCS_TIP, choices.TOVR_NOTE,
-             choices.TOVR_ABOUT, choices.DM_NOTE, choices.rule_set_text("")]
+             choices.TOVR_ABOUT, choices.rule_set_text("")]
     words += [t for _g, tasks in choices.TASK_GROUPS for _m, t in tasks] + [g for g, _t in choices.TASK_GROUPS]
     for w in tab.findChildren(QWidget):
         text = getattr(w, "text", None)

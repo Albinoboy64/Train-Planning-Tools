@@ -135,7 +135,6 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["associations", "--base", "t.xlsx", "--xml", "p.xml", "--vpt", "p.vpt"],
     ["live-learn", "--work-out"],
     ["tovr", "--report", "c.pdf"],
-    ["day-merge", "--xml", "p.xml"],
     ["running", "--from", "BTN", "--to", "VIC", "--times", "0700-1000", "--dates", "2026-11-02:2026-11-06"],
     ["delays", "a.xml", "--trains", "1F", "--dates", "2026-11-02:2026-11-06"],
 ])
@@ -152,8 +151,7 @@ def test_every_command_with_files_takes_out():
     assert saving <= {"stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "delays", "tovr",
-                                              "changes-sheet",
-                                              "day-merge"}
+                                              "changes-sheet"}
 
 
 # --------------------------------------------------------------------------- #
@@ -216,8 +214,7 @@ ENGINES = ("openpyxl", "cwn_compare.engine", "rstools.statspack.engine", "rstool
                                   ["stationbook", "--help"], ["berthing", "--help"], ["reorder", "--help"],
                                   ["workings-berthing", "--help"], ["other-trains", "--help"], ["section4", "--help"],
                                   ["associations", "--help"], ["live-learn", "--help"], ["tovr", "--help"],
-                                  ["changes-sheet", "--help"],
-                                  ["day-merge", "--help"],
+                                  ["changes-sheet", "--help"], ["merge-check", "--help"],
                                   ["--original", "a.xlsx"]])
 def test_help_loads_no_engine(argv):
     code = ("import sys, io, contextlib, TrainPlanningTools as T\n"

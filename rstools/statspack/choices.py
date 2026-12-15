@@ -28,14 +28,15 @@ NAME_EXAMPLES = {"create": "Stats pack for [timetable]", "mileage": "[timetable]
                  "summary": "Timetable summary – [XML]", "summaries": "Timetable summary – [first XML] vs [second XML]",
                  "merges": "Merge check – [XML]"}
 EXT = {"xml": (".xml",), "trent": (".docx",), "pack": (".xlsx", ".xlsm"),    # (a pack saved with macros too)
-       "loadings": (".xlsx", ".xlsm"), "consists": (".log.gz", ".log", ".gz")}
+       "loadings": (".xlsx", ".xlsm"), "consists": (".log.gz", ".log", ".gz"), "vpt": (".vpt",)}
 EXTRAS = ("loadings", "consists")        # the optional files of the capacity report (PTAC: the unit reports too)
 EXTRA_LABELS = {"loadings": "GTR loadings", "consists": "PTAC archive"}
 FILETYPES = {"xml": [("Attune XML", "*.xml"), ("All files", "*.*")],
              "trent": [("TRENT VL29 print (Word)", "*.docx"), ("All files", "*.*")],
              "pack": [("Stats pack (Excel)", "*.xlsx *.xlsm"), ("All files", "*.*")],
              "loadings": [("GTR passenger loading data (Excel)", "*.xlsx *.xlsm"), ("All files", "*.*")],
-             "consists": [("PTAC archive (a day's messages)", "*.log.gz *.log *.gz"), ("All files", "*.*")]}
+             "consists": [("PTAC archive (a day's messages)", "*.log.gz *.log *.gz"), ("All files", "*.*")],
+             "vpt": [("Attune VPT", "*.vpt"), ("All files", "*.*")]}
 MODES = {"create": ("Create a stats pack", "Create stats pack"),
          "plans": ("Compare two plans (XML and TRENT print each)", "Compare plans"),
          "packs": ("Compare two stats pack files", "Compare stats packs"),
@@ -69,8 +70,9 @@ FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")]
                            ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 prints:")],
          "summary": [("xml_a", "Attune XML:")],
          "summaries": [("xml_a", "Original Attune XML:"), ("xml_b", "Updated Attune XML:")],
-         "merges": [("xml_a", "Attune XML (the whole week):"), ("xml_b", "Attune XML after the merges (optional):")]}
-BOXES = ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b")
+         "merges": [("xml_a", "Attune XML (the whole week):"), ("vpt_a", "VPT of the same plan (optional):"),
+                    ("xml_b", "Attune XML after the merges (optional):")]}
+BOXES = ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b", "vpt_a")
 # the tasks that compare a report of two plans, and the report each one makes for both (before 4.37 a tick on the
 # report's own task, 'two_plans'; the command line still runs them as the report with --old-xml / --old-trent)
 REPORT_OF = {"units_compare": "units", "seats_compare": "seats"}
@@ -91,7 +93,7 @@ SEAT_KINDS = ("Service group", "Corridor", "Station to station")
 SEAT_KIND_LABELS = {"Service group": "Service group", "Corridor": "Corridor",
                     "Station to station": "Station to station"}
 CORRIDOR_DIRS = ("forward", "reverse", "both")
-OPTIONAL = {("units", "xml_a"), ("merges", "xml_b")}         # boxes that may be left blank
+OPTIONAL = {("units", "xml_a"), ("merges", "xml_b"), ("merges", "vpt_a")}         # boxes that may be left blank
 MERGE_DAYS = (("neighbours", "Neighbouring days only (SX, MTWO, TWThO...)"), ("any", "Any days (MWFO, TThO...)"))
 MERGE_DAYS_TIP = ("Which weekdays may be put together: next to each other only, or any of Monday to Friday. Saturday "
                   "and Sunday are never merged into weekdays.")
@@ -117,7 +119,8 @@ MILEAGE_NOTE = ("Each date counts the diagrams that run on it (from the TRENT pr
 GROUP_NOTE = "Built-in GTR groups. Choose the Attune XML for this timetable's own list, or type any group."
 DOC_HINT = ("A whole stats pack runs to hundreds of pages as a document. For a shorter one, choose the totals only, "
             "fewer days, or Changed rows only for a comparison.")
-DROP_WARNING = "Drop an Attune XML (.xml), a TRENT VL29 print (.docx) or stats packs (.xlsx)."
+DROP_WARNING = ("Drop an Attune XML (.xml), a TRENT VL29 print (.docx) or stats packs (.xlsx), or for the merge "
+                "check a VPT (.vpt).")
 DROP_EXTRAS = {"loadings": "GTR loading files are used by the capacity report: choose Create a capacity report first.",
                "consists": ("PTAC archive days are used by the capacity report and the unit reports' Diagrams run: "
                             "choose one of those tasks first.")}
@@ -326,9 +329,9 @@ def drop_plan(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Optio
     """Where dropped files go: on a box of their kind, there (TRENT prints: all of them, in place of the set it
     held; GTR loadings and PTAC days: added to those it holds, `boxes` giving their text too); anywhere else, the
     task they suit (stats packs: Compare two stats pack files; two XMLs: Compare two plans, or the compare task of a
-    timetable summary, unit report or capacity report) and its empty boxes. On the capacity report, an Excel file
-    that is not a stats pack goes to GTR loadings, and PTAC archive days (.log.gz) go to the PTAC archive there and
-    on the unit reports."""
+    timetable summary, unit report or capacity report; a VPT: the merge check) and its empty boxes. On the
+    capacity report, an Excel file that is not a stats pack goes to GTR loadings, and PTAC archive days (.log.gz) go
+    to the PTAC archive there and on the unit reports."""
     if key in EXTRAS:
         found = [p for p in paths if p.lower().endswith(EXT[key])]
         if found:
@@ -342,11 +345,14 @@ def drop_plan(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Optio
     extra = {"loadings": [p for p in excel if p not in packs],
              "consists": [p for p in paths if p.lower().endswith(EXT["consists"])]}
     by_kind = {"xml": [p for p in paths if p.lower().endswith(EXT["xml"])],
-               "trent": [p for p in paths if p.lower().endswith(EXT["trent"])], "pack": packs}
+               "trent": [p for p in paths if p.lower().endswith(EXT["trent"])], "pack": packs,
+               "vpt": [p for p in paths if p.lower().endswith(EXT["vpt"])]}
     if not any(by_kind.values()) and not any(extra.values()):
         return DropPlan(warning=DROP_WARNING, mode=mode)
     if by_kind["pack"] and not by_kind["xml"] and not by_kind["trent"]:
         mode = "packs"
+    elif by_kind["vpt"] and not by_kind["trent"] and not by_kind["pack"] and len(by_kind["xml"]) < 2:
+        mode = "merges"                                # (only the merge check reads a VPT)
     elif len(by_kind["xml"]) > 1:
         mode = ("summaries" if mode in ("summary", "summaries") and not by_kind["trent"] else
                 compare_mode(report_of(mode), True) if report_of(mode) in REPORT_OF.values() else "plans")

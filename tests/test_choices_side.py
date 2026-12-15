@@ -29,7 +29,7 @@ def test_the_run_button_says_the_tool_pages_own_words_for_the_task():
         tt.layout("timetables", "timetables").run_text
     assert choices.run_text("prints", TASKS["prints"]) == "Compare train prints"
     assert choices.run_text("s4check", TASKS["s4check"]) == tt.layout(tt.S4, "timetables").run_text
-    assert choices.run_text("daymerge", TASKS["daymerge"]) == "Check what could merge"
+    assert "daymerge" not in TASKS                          # (retired: its VPT and near misses are in sp_merges)
     assert choices.run_text("sp_plans", TASKS["sp_plans"]) == sp.MODES["plans"][1]
     for mode, label in TASKS.items():                       # every task: its tool's words, never a copy of them
         link = crosslinks.for_live(mode)
@@ -43,7 +43,7 @@ def test_the_train_route_is_offered_only_where_the_items_are_trains():
     assert all(choices.route_shown(m) for m in choices.TRAIN_MODES
                if m not in ("running", "delays"))      # (HSP's trains, and the delay check's: no XML of their own here)
     assert not choices.route_shown("running") and not choices.route_shown("delays")
-    assert choices.route_shown("tprcheck") and choices.route_shown("s4check") and choices.route_shown("daymerge")
+    assert choices.route_shown("tprcheck") and choices.route_shown("s4check")
     for mode in ("berthing", "berth_round", "sp_plans", "sp_packs", "units", "capacity", "sp_summaries", "s4docs",
                  "tprs", "associations"):
         assert not choices.route_shown(mode), mode

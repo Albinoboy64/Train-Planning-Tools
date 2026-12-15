@@ -816,7 +816,8 @@ def run_task(mode: str, files: dict, opts: PackOptions, extra: Optional[dict] = 
             path, summary = merges.run(files["xml_a"], opts.output_dir, opts.output_name,
                                        str(extra.get("merge_days") or "neighbours"),
                                        () if set(chosen) >= set(OPERATORS) else chosen,
-                                       (files.get("xml_b") or "").strip(), log, progress)
+                                       (files.get("xml_b") or "").strip(), log, progress,
+                                       vpt=(files.get("vpt_a") or "").strip())
         except merges.MergeError as exc:
             raise StatsPackError(str(exc))
         return [path], [], summary

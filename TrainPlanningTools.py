@@ -13,8 +13,9 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow]   (a tab for each date split)
     TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--show-staggers] [--operators SNGX,TLGN]
                            [--tabs trains,crew,...] [--name NAME] [--out DIR]  (date splits, what to check)
-    TrainPlanningTools-cli merge-check PLAN.xml [--after AFTER.xml] [--any-days] [--operators SNGX,TLGN]
-                           [--name NAME] [--out DIR]  (weekday versions of diagrams, trains and turns that could merge)
+    TrainPlanningTools-cli merge-check PLAN.xml [--vpt PLAN.vpt] [--after AFTER.xml] [--any-days]
+                           [--operators SNGX,TLGN] [--name NAME] [--out DIR]
+                           (weekday versions of diagrams, trains and turns that could merge)
     TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --layout CHART.xlsx [--issue "Proof 1"]
     TrainPlanningTools-cli berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"]
     TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Orange]
@@ -50,7 +51,6 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
                            [--xml PLAN.xml [--operators Southern,Thameslink] [--operator-column]]
                            [--trains LIST.xlsx] [--previous OLD.xml OLD.vpt ...] [--merge-hours] [--other TEXT]
                            (tovr still works as its name)
-    TrainPlanningTools-cli day-merge --xml PLAN.xml [--vpt PLAN.vpt]   (day-only trains and diagrams that could merge)
     TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27
                            [--days weekday|saturday|sunday] [--operators GX,SN]   (past running, from HSP)
     TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 [--days SX]
@@ -1182,6 +1182,8 @@ def merge_check_cli(argv):
                              "unit diagrams, trains and crew turns that could be one version, with a suggested "
                              "renumbering and the steps for Attune")
     ap.add_argument("xml", help="the Attune XML of the whole week")
+    ap.add_argument("--vpt", default="", help="the same plan's Attune VPT export (optional): the trains compared in "
+                    "full (lines, allowances, timing loads)")
     ap.add_argument("--after", default="", help="the Attune XML after the merges: checked to run the same on every "
                     "date")
     ap.add_argument("--any-days", action="store_true", help="put any weekdays together (MWFO), not only "
@@ -1192,13 +1194,15 @@ def merge_check_cli(argv):
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))
     ops = _operators(ap, a.operators)
-    for path in [a.xml] + ([a.after] if a.after else []):
+    if a.vpt and not a.vpt.lower().endswith(".vpt"):
+        ap.error(f"--vpt takes .vpt files, not {os.path.basename(a.vpt)}")
+    for path in [a.xml] + [p for p in (a.vpt, a.after) if p]:
         if not os.path.isfile(path):
             ap.error(f"this file could not be found: {path}")
     from rstools.statspack import merges
     try:
         path, summary = merges.run(a.xml, a.out, a.name, "any" if a.any_days else "neighbours",
-                                   ops, a.after, log=print)
+                                   ops, a.after, log=print, vpt=a.vpt)
     except merges.MergeError as exc:
         _fail(exc)
     print(summary)
@@ -1367,31 +1371,10 @@ def changes_sheet_cli(argv):
 
 
 def day_merge_cli(argv):
-    ap = _parser(prog="TrainPlanningTools day-merge",
-                 description="List the trains and unit diagrams written for separate days that have no difference "
-                             "that matters and could be merged in Attune (TO, WO and ThO into TWThO), and those that "
-                             "differ in one thing only")
-    ap.add_argument("--xml", default="", help="the plan's Attune XML: its diagrams, formations and trains")
-    ap.add_argument("--vpt", default="", help="the same plan's Attune VPT export (optional): every other detail of "
-                                              "the trains (lines, allowances, timing loads)")
-    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
-    ap.add_argument("--name", default="", help="output file name, without .xlsx")
-    a = _local_out(ap, ap.parse_args(argv))
-    if not a.xml and not a.vpt:
-        ap.error("choose the plan's Attune XML with --xml (and, if you like, its VPT with --vpt)")
-    for flag, path, ends in (("--xml", a.xml, (".xml",)), ("--vpt", a.vpt, (".vpt",))):
-        if not path:
-            continue
-        if not path.lower().endswith(ends):
-            ap.error(f"{flag} takes {' or '.join(ends)} files, not {os.path.basename(path)}")
-        if not os.path.isfile(path):
-            ap.error(f"{flag}: this file could not be found: {path}")
-    from rstools.timetable.daymerge import DayMergeError, run
-    try:
-        res = run(a.xml, a.vpt, a.out, a.name, log=print)
-    except DayMergeError as exc:
-        _fail(exc)
-    print(res.summary)
+    """The day merge check, retired: its VPT details and near misses are part of merge-check (weekdays only)."""
+    print("day-merge has been retired: run merge-check PLAN.xml --vpt PLAN.vpt instead (weekday versions only).",
+          file=sys.stderr)
+    sys.exit(2)
 
 
 def other_trains_cli(argv):
@@ -1669,7 +1652,7 @@ def selftest_cli(argv):
 
 
 COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "statspack", "timetable", "section4",
-            "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "day-merge", "running",
+            "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
             "delays", "live-learn", "crew-rules", "selftest")
 
 
@@ -1695,7 +1678,8 @@ def main(argv):
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
                "associations": associations_cli, "changes-sheet": changes_sheet_cli,
                "tovr": changes_sheet_cli,                             # (its name before 4.37.7)
-               "day-merge": day_merge_cli, "running": running_cli, "delays": delays_cli, "live-learn": live_learn_cli,
+               "day-merge": day_merge_cli,                            # (retired: it says so)
+               "running": running_cli, "delays": delays_cli, "live-learn": live_learn_cli,
                "crew-rules": crew_rules_cli, "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):
         sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}' (commands: {', '.join(COMMANDS)}; "

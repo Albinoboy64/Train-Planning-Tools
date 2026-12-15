@@ -38,8 +38,6 @@ def _tool_labels(link):
         return {f"s4_{k}": label for k, label, _m in tt.S4_BOXES}
     if link.mode == tt.ASSOC:
         return {f"as_{k}": label for k, label, _e, _f in tt.ASSOC_BOXES}
-    if link.mode == tt.DAYMERGE:
-        return {f"dm_{k}": label for k, label, _e, _f in tt.DM_BOXES}
     if link.mode == tt.TOVR:       # (the list to check and the tracker are for the sheet: Side by side has neither)
         return {f"tv_{k}": label for k, label, _e, _f in tt.TOVR_BOXES if k not in ("trains", "tracker")}
     return dict(zip(("a", "b"), tt.SIDES[link.mode]))

@@ -1109,14 +1109,19 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Next-day merges: day versions that differ only in the next-day number, where the next-day'
              ' diagrams match too: unit type, formation, first departure time and place, and platform.'),
             ('• Train merges: versions of a headcode that differ in nothing but their days and Attune\'s train'
-             ' key, compared as Timing Tools\' Check which day-only trains and diagrams could be merged compares'
-             ' them, weekdays only.'),
+             ' key (times, platforms, stops, dates by week and formation), weekdays only. Choose the VPT of the'
+             ' same plan too, and every other detail of the trains is compared as well: lines, allowances,'
+             ' activities, timing load, power type and speed.'),
+            ('• Nearly the same: versions of a train or diagram on separate weekdays that differ in one thing only,'
+             ' with what differs, for you to look at. Pairs a merge above already puts together are left out.'),
             ('• Crew turn merges: versions of a crew turn the same in everything but their days and dates, from'
              ' the crew prints read under Settings > Crew rules > Read crew prints... (none until they are read).'
              ' A turn that works a train with a train merge is marked.'),
             ('• Suggested numbering: a renumbering of each weekday\'s diagrams, within each depot and unit type and'
              ' using only that day\'s own numbers, that lets the most diagrams share a number across the week,'
              ' then changes the fewest. Saturday and Sunday keep their numbers.'),
+            ('• Weekend versions are not merged. Timing Tools\' older day merge check, which merged them too, has'
+             ' been retired; its VPT details and near misses are part of this check now.'),
             ('• Steps: the merges in the order to make them in Attune: trains first, then the renumbering, then'
              ' the diagrams, then the crew turns.'),
             ('Choose the Attune XML after the merges too, and the check also compares the two on every date: every'
@@ -1127,16 +1132,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ('Timing Tools', [
         ('Timing Tools', [
             ('Choose the Task at the top. The list is grouped: Timetable checks (including Check running against'
-             ' the plan), Train prints and lists, Section 4 and Timetable Planning Rules (TPRs), Associations,'
-             ' and Timetable changes (Create a changes sheet from an Attune changes report, and Check which day-only'
-             ' trains and diagrams could be merged). Under Input choose its files (or drag and drop them on that'
-             ' card, or anywhere on the tool: the comparison type and the boxes are picked from the files), then'
-             ' press its run button (or F5). The Section 4 check, the associations check, the changes sheet and the'
-             ' day merge check have boxes of their own (see their sections), and Check running against the plan'
-             ' takes two stations, times and dates instead of files. Under Output, Save as can be Excel'
-             ' (default), PDF or Word, and Save to folder left blank uses the folder in Settings > General > Save'
-             ' outputs to (Downloads if that is blank). A typed Output name is used for that run only. Open opens'
-             ' the output; its arrow has Open output, Open folder and Open outputs when finished.'),
+             ' the plan), Train prints and lists, Section 4 and Timetable Planning Rules (TPRs), Associations, and'
+             ' Timetable changes (Create a changes sheet from an Attune changes report). Under Input choose its'
+             ' files (or drag and drop them on that card, or anywhere on the tool: the comparison type and the'
+             ' boxes are picked from the files), then press its run button (or F5). The Section 4 check, the'
+             ' associations check and the changes sheet have boxes of their own (see their sections), and Check'
+             ' running against the plan takes two stations, times and dates instead of files. Under Output, Save as'
+             ' can be Excel (default), PDF or Word, and Save to folder left blank uses the folder in Settings >'
+             ' General > Save outputs to (Downloads if that is blank). A typed Output name is used for that run'
+             ' only. Open opens the output; its arrow has Open output, Open folder and Open outputs when finished.'),
             ('After a task Side by side also has (every one but the changes sheet), Browse side by side under the'
              ' result shows the same task there with the same files and choices, ready for F5.'),
         ]),
@@ -1542,33 +1546,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Side by side: the same rows, one item each, with the train call by call in the previous plan and'
              ' the plan now (see Side by side > The changes sheet).'),
         ]),
-        ('Check which day-only trains and diagrams could be merged', [
-            ('• What it finds: trains and unit diagrams written separately for single days (or groups of days)'
-             ' that have no difference that matters, so they could be merged into one in Attune: TO, WO and ThO'
-             ' into TWThO. Task: Timetable changes > Check which day-only trains and diagrams could be merged.'),
-            ("• Choose the plan's Attune XML and, if you like, its VPT. The XML gives the diagrams, the units"
-             " working each train (its formation) and the trains' times, platforms and stops. The VPT adds every"
-             ' other detail of the trains: lines, allowances, activities, timing load, power type and speed.'
-             ' Without the VPT those are not compared; without the XML the formations are not.'),
-            ('• A train can be merged when its versions share the TID and plan type, run on separate days and in'
-             " the same weeks, and have the same times, platforms, stops, details and formation. Attune's own"
-             ' keys, edit stamps and the bid status are not compared.'),
-            ('• A diagram can be merged when its versions share the name, fleet and plan type, run on separate'
-             ' days and work the same trains at the same times, with the same units coupled, activities and'
-             ' notes. A note that differs only in its day code (BI20 04+29TO on the Monday, BI20 04+29WO on the'
-             ' Tuesday) is merged too, its days put together (BI20 04+29TWO). Where the trains it works are'
-             ' separate versions on each day, the sheet names them under Merge with its trains: merge those with'
-             ' it.'),
-            ('• The workbook: Trains and Diagrams list what could be merged, with the days now and the merged'
-             ' days (SX for Monday to Friday, MSX, FSX, SuX, else the days themselves). Nearly the same lists the'
-             ' pairs that differ in one thing only, and diagrams whose trains differ, with what differs, for you'
-             ' to look at.'),
-            ('• Side by side has the same check (Check which day-only trains and diagrams could be merged, under'
-             ' Timing Tools in its Task list), with each train, diagram and nearly-the-same pair as an item.'
-             ' Command line:'),
-            (' TrainPlanningTools-cli day-merge --xml "May 27 SNGX.xml" --vpt "May 27 SNGX.vpt" --out'
-             ' "C:\\Planning"'),
-        ]),
         ('Check running against the plan', [
             ('• What it shows: how the trains between two stations really ran on past days against their booked'
              ' times, and where on the way they gained or lost time. That shows where the running times or dwells'
@@ -1772,8 +1749,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' and two timetable summaries. Timing Tools: the GTR timetable against Network Rail, a timetable'
              ' against train prints or an Attune train list, running against the plan, two sets of train prints'
              ' or VPT exports, two Attune train lists, the Section 4 check (watching the XML as you correct it),'
-             ' the TPR check, two sets of Section 4 documents or TPRs, the associations check, the changes sheet'
-             ' and the day merge check.'),
+             ' the TPR check, two sets of Section 4 documents or TPRs, the associations check and the changes'
+             ' sheet.'),
             ('• Choose the task and its files (or drag them onto the tool), then press its run button or F5. The'
              " run button says what the tool's own page says for the same task (Compare, Add round, Compare"
              ' plans, Check timetable, Check running...). The Stats Pack tasks use that tool\'s days, operators,'
@@ -1859,8 +1836,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ("• Train route (ticked above the results; remembered) shows the selected train's whole planned"
              " journey under the list, read from the Attune XML: the task's own XML when it has one (the updated"
              " one first), else one chosen with Plan XML..., else the track map's. The tick is offered only for"
-             ' tasks whose items are trains (the train comparisons, the TPR check, the Section 4 check and the day'
-             " merge check); for the others it is hidden and the right-click menu's planned route is greyed."),
+             ' tasks whose items are trains (the train comparisons, the TPR check and the Section 4 check); for'
+             " the others it is hidden and the right-click menu's planned route is greyed."),
             ('• It has a strip of the journey from end to end, with its stops, the junctions it takes (red'
              ' diamonds) and the train where the plan has it at the time shown, and a table of every timing'
              ' point: arrival, departure or passing time, platform, the line it leaves on and the path it takes'
@@ -2567,7 +2544,6 @@ TASK_SECTIONS = {
     ("Timing Tools", "running"): "Check running against the plan",
     ("Timing Tools", "delays"): "Check delays for chosen services",
     ("Timing Tools", "tovr"): "Create a changes sheet from an Attune changes report",
-    ("Timing Tools", "daymerge"): "Check which day-only trains and diagrams could be merged",
     ("Side by side", "berth_next"): "Next-day diagram numbers",
     ("Side by side", "date_check"): "Date splits",
     ("Side by side", "berthing"): "Berthing charts and the Section 4 check",

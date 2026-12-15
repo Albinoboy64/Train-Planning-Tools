@@ -691,7 +691,7 @@ class LiveTab(QWidget):
     def _files_elsewhere(self, mode: str) -> Dict[str, str]:
         """The files of the same check on the Stock Tools or Timing Tools tab, if built (nothing is built for it),
         each in its own box (rstools.live.crosslinks): a CWN comparison's while Stock Tools shows it, a Timing Tools
-        comparison's while that tab shows it, and the Section 4, associations and day merge checks' always."""
+        comparison's while that tab shows it, and the Section 4, associations checks' and changes sheet's always."""
         from rstools.live import crosslinks
         link = crosslinks.for_live(mode)
         page = getattr(self.window_, "made", {}).get(link.tool) if link is not None else None
@@ -701,7 +701,7 @@ class LiveTab(QWidget):
             shown = page.mode() == link.mode
             if (link.tool == "stock" and (mode != "cwn" or not shown)) or \
                     (link.tool == "timing" and not shown and link.mode not in ("section4", "associations",
-                                                                                "daymerge", "tovr")):
+                                                                                "tovr")):
                 return {}
             return crosslinks.live_files(link, page.box_texts())
         except (AttributeError, KeyError):

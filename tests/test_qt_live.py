@@ -372,23 +372,27 @@ def test_audit4_the_route_panes_real_time_ticks_only_while_the_train_moves_and_i
     assert not pane.live_timer.isActive()
 
 
-def test_the_day_merge_check_takes_timing_tools_files_and_lists_what_could_merge(tab, qtbot, tmp_path):
-    """Audit 4 (Side by side parity): the day merge task picks up the files last chosen for it on Timing Tools and
-    lists the same items as adapters.compute."""
+def test_the_merge_check_takes_the_vpt_and_lists_the_near_misses(tab, qtbot, tmp_path, monkeypatch):
+    """The day merge check's VPT and near misses moved into the merge check (stage 1 of the plan to 5.0): Side by
+    side's merge check takes the plan's VPT in its own box and lists the same items as adapters.compute."""
     import test_daymerge as td
     from rstools.live.adapters import compute
+    from rstools.statspack import merges as M
+    monkeypatch.setattr(M, "_crew_turns", lambda: [])
     xml, vpt = td.write_xml(tmp_path / "p.xml"), td.write_vpt(tmp_path / "p.vpt")
-    timing = tab.window_.page("timing")
-    timing.dm_boxes["xml"].set_text(xml)
-    timing.dm_boxes["vpt"].set_text(vpt)
-    tab.set_mode("daymerge")
-    assert tab.boxes["xa"].text() == xml and tab.boxes["xb"].text() == vpt
-    assert not tab.ignore.isVisibleTo(tab) and not tab.check.isVisibleTo(tab)
+    stats = tab.window_.page("stats")
+    chosen = stats.pack_state
+    monkeypatch.setattr(stats, "pack_state", lambda: {**chosen(), "operators": ["SNGX", "TLGN", "Other"]})
+    tab.set_mode("sp_merges")                               # (every operator: the made-up depot is no TOC's)
+    assert tab.labels["tb"].text() == "VPT of the same plan (optional):"
+    tab.fill_boxes({"xa": xml, "tb": vpt})
     tab.run()
     qtbot.waitUntil(lambda: not tab.running, timeout=60000)
     assert tab.result is not None, tab.said
-    want = compute("daymerge", {"xa": [xml], "xb": [vpt]})
+    want = compute("sp_merges", {"xa": [xml], "tb": [vpt]})
     assert [(i.key, i.status) for i in tab.result.items] == [(i.key, i.status) for i in want.items]
+    assert any(i.group == "Nearly the same" for i in tab.result.items)
+
 
 def test_overhaul_a_stops_menu_on_the_route_pane_is_made_by_a_function(tab, qtbot, tmp_path):
     """Menus are made by a function that returns the QMenu, so they are tested without being shown."""

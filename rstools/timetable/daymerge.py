@@ -1,32 +1,28 @@
-"""Which day-specific trains and unit diagrams in an Attune plan could be merged into one (TO, WO and ThO into TWThO).
+"""How day versions of trains and unit diagrams in an Attune plan compare, for the Stats Pack's merge check
+(rstools.statspack.merges; Timing Tools' own day merge task, which used it first, was retired in stage 1 of the
+plan to 5.0).
 
-A train's versions can be merged when they share their TID and plan type, run on separate days, cover the same weeks
-and have no difference in anything that matters: times, platforms, stops, lines, allowances, timing load and the rest
-of the train's details (from the VPT, when one is chosen; the XML alone gives times, platforms and stops), and the
-same formation (the units of the XML's diagrams working it). A unit diagram's versions can be merged when they share
-their name, fleet and plan type, run on separate days and work the same trains at the same times with the same units
-coupled, the same activities and the same notes. A note that differs only in a day code (BI20 04+29TO, BI20 04+29WO)
-is merged too, its day codes put together. A diagram whose trains are separate versions on each day can be merged
-only with those trains, which the sheet names.
-
-Versions that differ in one thing only are listed as nearly the same, with what differs, for the planner to
-look at. Edit stamps, Attune's own keys and the bid status are not compared."""
+A train's versions are the same when they share their TID and plan type, cover the same weeks and have no difference
+in anything that matters: times, platforms, stops, lines, allowances, timing load and the rest of the train's details
+(from the VPT, when one is read; the XML alone gives times, platforms and stops), and the same formation (the units
+of the XML's diagrams working it). A unit diagram's versions are the same when they share their name, fleet and plan
+type and work the same trains at the same times with the same units coupled, the same activities and the same notes
+(a note that differs only in a day code, BI20 04+29TO and BI20 04+29WO, reads the same). Versions on separate days
+that differ in one thing only are nearly the same. Edit stamps, Attune's own keys and the bid status are not
+compared."""
 from __future__ import annotations
 
 import os
 import re
-from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
+from typing import Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
 from rstools import days as daycodes
-from rstools.naming import plural
 
 from .engine import TimetableRunError
 
-Log = Callable[[str], None]
-Progress = Callable[[float, str], None]
 
 NEAR_MOST = 1                  # a pair differing in up to this many things is 'nearly the same'
 
@@ -56,7 +52,6 @@ class Version:
 class Group:
     kind: str                               # 'Train' or 'Diagram'
     versions: List[Version]
-    needs: List[str] = field(default_factory=list)     # trains that must be merged with it (a diagram)
 
     @property
     def days(self) -> FrozenSet[int]:
@@ -69,22 +64,6 @@ class Near:
     a: Version
     b: Version
     differs: List[str]
-
-
-@dataclass
-class Found:
-    trains: List[Group]
-    diagrams: List[Group]
-    near: List[Near]
-    blocked: List[Near]                     # diagrams the same but for trains that cannot be merged
-    names: Dict[str, str] = field(default_factory=dict)     # the XML's place names
-
-
-@dataclass
-class Result:
-    path: str
-    summary: str
-    found: Found
 
 
 # ---------------------------------------------------------------------------------------------------- day codes
@@ -101,39 +80,6 @@ def code_free(note: str) -> Tuple[str, Tuple[str, ...]]:
         codes.append(m.group(0))
         return "\x00"
     return _CODE.sub(take, note), tuple(codes)
-
-
-def merged_notes(versions: Sequence[Version]) -> List[str]:
-    """The notes of a merged diagram: each note's day codes put together over its versions ('BI20 04+29TWO')."""
-    out = []
-    for i, note in enumerate(versions[0].notes):
-        bare, _codes = code_free(note)
-        slots = [code_free(v.notes[i])[1] for v in versions]
-        parts = bare.split("\x00")
-        text = parts[0]
-        for n, rest in enumerate(parts[1:]):
-            days: Set[int] = set()
-            for s in slots:
-                days |= daycodes.days_of_code(s[n])
-            text += daycodes.only_code(days) + rest
-        out.append(text)
-    return out
-
-
-def days_text(days) -> str:
-    """Days as planners write them: SX (Monday to Friday), MSX (Monday to Friday but Monday), SuX (Monday to
-    Saturday), else the days themselves (TWThO, MFO, SuO)."""
-    days = set(days)
-    weekdays = set(range(5))
-    if days == set(range(6)):
-        return "SuX"
-    if days <= weekdays and days:
-        missing = weekdays - days
-        if not missing:
-            return "SX"
-        if len(missing) == 1 and len(days) > 2:
-            return daycodes.DAY_LETTERS[missing.pop()] + "SX"
-    return daycodes.only_code(days)
 
 
 def _week(iso: str) -> str:
@@ -295,203 +241,3 @@ def groups_of(versions: Sequence[Version], kind: str, fleet: bool = False) -> Tu
                 if 0 < len(d) <= NEAR_MOST:
                     near.append(Near(kind, a, b, d))
     return groups, near
-
-
-def find(xml: str = "", vpt: str = "") -> Found:
-    """Every train and diagram that could be merged across days, from the XML (diagrams, formations, and the trains
-    when there is no VPT) and the VPT (the trains, in full)."""
-    trains: List[Version] = []
-    diagrams: List[Version] = []
-    formation: Dict[str, tuple] = {}
-    keys: Dict[Tuple[str, FrozenSet[int]], str] = {}
-    names: Dict[str, str] = {}
-    if xml:
-        trains, diagrams, formation, keys, names = read_xml(xml)
-    if vpt:
-        trains = read_vpt(vpt, formation, keys)
-    tgroups, tnear = groups_of(trains, "Train")
-    merged_with: Dict[str, int] = {}
-    for n, g in enumerate(tgroups):
-        for v in g.versions:
-            for k in v.keys:
-                merged_with[k] = n
-    by_key = {k: v for v in trains for k in v.keys}
-    dgroups, dnear = groups_of(diagrams, "Diagram", fleet=True)
-    ok: List[Group] = []
-    blocked: List[Near] = []
-    for g in dgroups:
-        first = g.versions[0]
-        needs: List[str] = []
-        stuck: List[str] = []
-        for v in g.versions[1:]:
-            for ka, kb, tid in zip(first.keys, v.keys, first.trains):
-                if ka == kb:
-                    continue
-                if ka in merged_with and merged_with[ka] == merged_with.get(kb):
-                    needs.append(tid)
-                elif ka in by_key and kb in by_key:
-                    stuck.append(f"{tid} ({', '.join(differs(by_key[ka], by_key[kb])) or 'days overlap'})")
-                else:
-                    stuck.append(f"{tid} (separate trains)")
-        if stuck:
-            why = "its trains differ: " + "; ".join(sorted(set(stuck)))
-            blocked.append(Near("Diagram", first, g.versions[1], [why]))
-        else:
-            g.needs = sorted(set(needs))
-            ok.append(g)
-    return Found(tgroups, ok, tnear + dnear, blocked, names)
-
-
-# ---------------------------------------------------------------------------------------------------- the sheet
-def _hhmm(sec: Optional[int]) -> str:
-    if sec is None:
-        return ""
-    sec %= 86400
-    return f"{sec // 3600:02d}:{sec % 3600 // 60:02d}"
-
-
-def _formation(g: Group) -> str:
-    """The units working the train (the same on every day), or what could not be checked."""
-    known = [v for v in g.versions if "formation" in v.parts]
-    if not known:
-        return "Not checked (no diagram in the XML works it)"
-    units = known[0].parts["formation"]
-    fleets = Counter(str(f[2]) for f in units) if isinstance(units, (tuple, list)) else Counter()
-    text = ", ".join(f"{n} x {fleet}" if n > 1 else fleet for fleet, n in sorted(fleets.items()))
-    missing = [v for v in g.versions if "formation" not in v.parts]
-    if missing:
-        text += f" (not checked on {', '.join(days_text(v.days) for v in missing)})"
-    return text
-
-
-def _list(versions: Sequence[Version]) -> str:
-    return ", ".join(days_text(v.days) for v in versions)
-
-
-TRAIN_HEADINGS = ("TID", "Plan", "From", "To", "Departs", "Days now", "Merged days", "Versions", "Formation")
-DIAGRAM_HEADINGS = ("Diagram", "Fleet", "Plan", "Days now", "Merged days", "Trains worked", "First train",
-                    "Last train", "Merge with its trains", "Notes after merging")
-NEAR_HEADINGS = ("Kind", "Name", "Plan", "Days", "Other days", "What differs")
-
-
-def write(found: Found, path: str, names: Dict[str, str]) -> None:
-    import openpyxl
-    from openpyxl.styles import Alignment, Font
-    from openpyxl.utils import get_column_letter
-
-    from rstools.fsutil import clean_cell
-    from rstools.xlsave import save_workbook
-
-    def place(code: str) -> str:
-        return names.get(code, code)
-
-    wb = openpyxl.Workbook()
-    wb.remove(wb.active)
-    plain, bold = Font(name="Calibri", size=11), Font(name="Calibri", size=11, bold=True)
-    wrap = Alignment(wrap_text=True, vertical="top")
-
-    def sheet(title: str, headings, rows, widths):
-        ws = wb.create_sheet(title)
-        ws.append(list(headings))
-        for r in rows:
-            ws.append([clean_cell(x) for x in r])
-        if not rows:
-            ws.append(["None identified"])
-        for i, w in enumerate(widths, 1):
-            ws.column_dimensions[get_column_letter(i)].width = w
-        ws.freeze_panes = "A2"
-        for line in ws.iter_rows(min_row=1, max_row=ws.max_row, max_col=len(headings)):
-            for cell in line:
-                cell.font = bold if cell.row == 1 else plain
-                cell.alignment = wrap
-                cell.number_format = "@"
-
-    trains = sorted(found.trains, key=lambda g: (g.versions[0].name, sorted(g.days)))
-    sheet("Trains", TRAIN_HEADINGS,
-          [[g.versions[0].name, g.versions[0].plan, place(g.versions[0].origin), place(g.versions[0].dest),
-            _hhmm(g.versions[0].time), _list(g.versions), days_text(g.days), len(g.versions), _formation(g)]
-           for g in trains],
-          (10, 6, 26, 26, 9, 22, 13, 9, 30))
-    diagrams = sorted(found.diagrams, key=lambda g: (g.versions[0].name, sorted(g.days)))
-    sheet("Diagrams", DIAGRAM_HEADINGS,
-          [[g.versions[0].name, g.versions[0].fleet, g.versions[0].plan, _list(g.versions), days_text(g.days),
-            g.versions[0].moves, f"{g.versions[0].trains[0]} {_hhmm(g.versions[0].time)}" if g.versions[0].trains
-            else "", g.versions[0].trains[-1] if g.versions[0].trains else "", ", ".join(g.needs),
-            "\n".join(merged_notes(g.versions))] for g in diagrams],
-          (10, 9, 6, 22, 13, 9, 16, 11, 30, 40))
-    near = sorted(found.near + found.blocked, key=lambda n: (n.kind != "Diagram", n.a.name, sorted(n.a.days)))
-    sheet("Nearly the same", NEAR_HEADINGS,
-          [[n.kind, n.a.name, n.a.plan, days_text(n.a.days), days_text(n.b.days), "; ".join(n.differs)] for n in near],
-          (9, 10, 6, 12, 12, 70))
-    save_workbook(wb, path)
-
-
-def default_stem(xml: str, vpt: str = "") -> str:
-    base = os.path.splitext(os.path.basename(xml or vpt))[0]
-    return f"{base} – days that could merge"
-
-
-def read(xml: str = "", vpt: str = "") -> Found:
-    """find(), with a plan that cannot be read raised as DayMergeError in plain words."""
-    import xml.etree.ElementTree as ET
-    if not xml and not vpt:
-        raise DayMergeError("Choose the plan's Attune XML (and, for every detail of its trains, its VPT).")
-    try:
-        return find(xml, vpt)
-    except ET.ParseError as exc:
-        raise DayMergeError(f"'{os.path.basename(xml)}' could not be read as an Attune XML ({exc}).") from None
-    except OSError as exc:
-        raise DayMergeError(f"The plan could not be read ({exc}).") from None
-
-
-def place_names(found: Found) -> Dict[str, str]:
-    """TIPLOC -> name: the built-in list, then the XML's own names."""
-    names: Dict[str, str] = {}
-    try:
-        from .base import load_tiplocs
-        names = dict(load_tiplocs())
-    except OSError:
-        pass
-    names.update(found.names)
-    return names
-
-
-def summary_of(found: Found, xml: str, vpt: str) -> str:
-    """The check's result in a few sentences (the window, the command line and Side by side)."""
-    ntv = sum(len(g.versions) for g in found.trains)
-    ndv = sum(len(g.versions) for g in found.diagrams)
-    parts = " and ".join(([f"{plural(len(found.trains), 'train')} ({plural(ntv, 'version')})"] if found.trains else [])
-                         + ([f"{plural(len(found.diagrams), 'diagram')} ({plural(ndv, 'version')})"]
-                            if found.diagrams else []))
-    if parts:
-        summary = (f"Could be merged across days: {parts}, which would leave "
-                   f"{ntv - len(found.trains) + ndv - len(found.diagrams):,} fewer in Attune.")
-    else:
-        summary = "No trains or diagrams could be merged across days."
-    if found.near or found.blocked:
-        summary += (f" {plural(len(found.near) + len(found.blocked), 'pair')} nearly the same, with what differs, "
-                    "on the Nearly the same tab.")
-    if not vpt:
-        summary += " Without the VPT, trains are compared by times, platforms, stops and formation only."
-    elif not xml:
-        summary += " Without the XML, formations are not compared."
-    return summary
-
-
-def run(xml: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log = lambda _m: None,
-        progress: Progress = lambda _f, _m: None) -> Result:
-    """Find the trains and diagrams that could be merged across days and save them as a workbook."""
-    from rstools import naming
-    from rstools.fsutil import output_folder, save_output, unique_stem
-    if not xml and not vpt:
-        raise DayMergeError("Choose the plan's Attune XML (and, for every detail of its trains, its VPT).")
-    progress(0.1, "Reading the XML..." if xml else "Reading the VPT...")
-    found = read(xml, vpt)
-    names = place_names(found)
-    progress(0.8, "Writing the workbook...")
-    folder = output_folder(out_dir)
-    stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(xml, vpt)))
-    out = os.path.join(folder, stem + ".xlsx")
-    save_output(lambda: write(found, out, names), out, DayMergeError)
-    log(f"Saved: {out}")
-    return Result(out, summary_of(found, xml, vpt), found)

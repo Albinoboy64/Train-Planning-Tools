@@ -107,7 +107,7 @@ def files_for_run(mode: str, boxes: Dict[str, str]) -> Tuple[Dict[str, List[str]
             if not p.lower().endswith(exts):
                 return {}, f"The {what} should be a {' / '.join(exts)} file:\n{p}"
         out[key] = paths
-    if not out:                                         # (every box optional, but one is needed: the day merge)
+    if not out:                                         # (a task whose every box is optional still needs one)
         return {}, f"Choose the {file_label(FILES[mode][0][1])}."
     # (the shared other operators' files may hold one of the task's own, as on the tool pages, which take it too)
     problem = same_file_problem({k: v for k, v in out.items() if k != others_box(mode)})
@@ -471,9 +471,8 @@ def items_word(mode: str) -> str:
 
 
 # the tasks whose items are trains with a planned route in an Attune XML: the train comparisons, a train against the
-# rules or a possession, and a day-only train that could merge (its list also holds diagrams, which say they have no
-# route). The running check's trains are HSP's (no headcode, no XML), so it has none.
-ROUTE_MODES = tuple(m for m in TRAIN_MODES if m not in ("running", "delays")) + ("tprcheck", "s4check", "daymerge")
+# rules or a possession. The running check's trains are HSP's (no headcode, no XML), so it has none.
+ROUTE_MODES = tuple(m for m in TRAIN_MODES if m not in ("running", "delays")) + ("tprcheck", "s4check")
 
 
 def route_shown(mode: str) -> bool:

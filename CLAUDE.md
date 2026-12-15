@@ -172,10 +172,12 @@
     `rstools/richmark.py` (4.37.31), used by the CWN comparison and the split CWN; the berthing chart's marks
     are built with its `rich`, and the Stats Pack's `xlsxw.WORDS` marks use the same shade (`layout.text_shade`).
     Hover notes in a workbook: `rstools.timetable.xlstyle.hover_note`.
-  - Day versions that could merge: trains compare as Timing Tools' day merge check compares them
-    (`rstools/timetable/daymerge.signature`, `code_free` for day codes in notes), used by the Stats Pack's merge
-    check (`rstools/statspack/merges.py`, 4.37.29). A crew turn version's work: `rstools.crew.reliefs.turn_print`
-    (the `crew_turns` list).
+  - Day versions that could merge: the Stats Pack's merge check (`rstools/statspack/merges.py`, 4.37.29), weekdays
+    only; trains and diagrams compare as `rstools/timetable/daymerge` compares them (`signature`, `differs`,
+    `groups_of` for the near misses, `read_vpt` for a VPT's details, `code_free` for day codes in notes). Timing
+    Tools' own day merge task was retired in stage 1 of the plan to 5.0 (the owner: no weekend merges; its VPT
+    details and near misses moved into the merge check); `day-merge` on the command line says so. A crew turn
+    version's work: `rstools.crew.reliefs.turn_print` (the `crew_turns` list).
   - Day codes: `rstools/days.py`. Settings CSV lists: `rstools/csvfile.py`. Sheet titles, output names and path lists:
     `rstools/fsutil.py` and each engine's `default_name` / `default_stem`.
   - A day's unit diagrams: `rstools.statspack.model.on_day`. The STP or draft version wins over LTP, and the first of

@@ -483,10 +483,10 @@ RUNS: Tuple[Run, ...] = (
         'make a changes sheet from an Attune changes report',
     ),
     Run(
-        ['day-merge', '--xml', 'smoke\\daymerge.xml', '--vpt', 'smoke\\daymerge.vpt', '--out', 'smoke', '--name',
-         'daymerge'],
-        ['smoke\\daymerge.xlsx'],
-        'find day-only trains and diagrams that could merge',
+        ['merge-check', 'smoke\\daymerge.xml', '--vpt', 'smoke\\daymerge.vpt', '--out', 'smoke', '--name',
+         'merge_vpt'],
+        ['smoke\\merge_vpt.xlsx'],
+        'check for merges with the VPT of the same plan',
     ),
     Run(
         ['delays', 'smoke\\swb.xml', '--trains', '1A02', '--dates', '2026-11-02:2026-11-02', '--source', 'live',

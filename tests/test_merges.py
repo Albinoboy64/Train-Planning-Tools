@@ -114,8 +114,8 @@ def test_the_workbook_and_the_check_after_the_merges(tmp_path):
     assert summary == ("4 diagram merges, 1 next-day merge, 1 train merge found. After the merges: every train "
                        "and diagram runs the same on every date.")
     wb = openpyxl.load_workbook(path)
-    assert wb.sheetnames == ["Summary", "Diagram merges", "Next-day merges", "Train merges", "Crew turn merges",
-                             "Suggested numbering", "Steps", "Check after the merges"]
+    assert wb.sheetnames == ["Summary", "Diagram merges", "Next-day merges", "Train merges", "Nearly the same",
+                             "Crew turn merges", "Suggested numbering", "Steps", "Check after the merges"]
     steps = [r[1] for r in wb["Steps"].iter_rows(min_row=4, values_only=True) if r[0]]
     assert steps == ["Merge trains", "Renumber diagrams", "Renumber diagrams", "Merge diagrams",
                          "Merge diagrams", "Merge diagrams", "Merge diagrams", "Merge diagrams"]

@@ -8,8 +8,8 @@ a Side by side run; and for Side by side's run button, which says the tool's own
 Box keys: Side by side's are rstools.live.specs.FILES'. Stock Tools': 'original', 'updated' (the comparison's two
 boxes) and 'berth:0', 'berth:1'... (a berthing task's boxes, in the order stock_specs.BERTH_MODES lists them, as
 StockTab.box_for names them). Stats Pack's: rstools.statspack.choices.BOXES. Timing Tools': 'a' and 'b' (the two
-files compared), then 's4_', 'as_' and 'dm_' and the box's own key (the Section 4, associations and day merge
-checks' boxes, as TimingTab's state names them)."""
+files compared), then 's4_', 'as_' and 'tv_' and the box's own key (the Section 4 check's, associations check's
+and changes sheet's boxes, as TimingTab's state names them)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -43,7 +43,7 @@ LINKS: Tuple[Link, ...] = (
     Link("units", "stats", "units_compare", _PLANS),
     Link("capacity", "stats", "seats_compare", _PLANS),
     Link("sp_summaries", "stats", "summaries", (("xa", "xml_a"), ("xb", "xml_b"))),
-    Link("sp_merges", "stats", "merges", (("xa", "xml_a"), ("xb", "xml_b"))),
+    Link("sp_merges", "stats", "merges", (("xa", "xml_a"), ("tb", "vpt_a"), ("xb", "xml_b"))),
     Link("timetables", "timing", "timetables", _TWO),
     Link("print_tt", "timing", "print_tt", _TWO),
     Link("list_tt", "timing", "list_tt", _TWO),
@@ -57,7 +57,6 @@ LINKS: Tuple[Link, ...] = (
     Link("s4docs", "timing", "s4docs", _TWO),
     Link("tprs", "timing", "tprs", _TWO),
     Link("associations", "timing", "associations", (("a", "as_base"), ("xa", "as_xml"), ("xb", "as_vpt"))),
-    Link("daymerge", "timing", "daymerge", (("xa", "dm_xml"), ("xb", "dm_vpt"))),
     Link("changes", "timing", "tovr", (("a", "tv_report"), ("xa", "tv_xml"), ("xb", "tv_vpt"), ("tb", "tv_previous"))),
 )
 # Side by side tasks with no tool task to make their report, and why (every one has one as of the UI overhaul). A
