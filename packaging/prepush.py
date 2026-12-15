@@ -156,6 +156,7 @@ def setup(py: str = sys.executable) -> int:
             subprocess.run([py, os.path.join("packaging", "pins.py"), "select", "--only", LOWEST_TOOLS],
                            stdout=fh, check=True, cwd=ROOT)
         steps += [[py, "-m", "venv", ".venv-lowest"],
+                  [low, "-m", "pip", "install", "pip==26.3.1"],                     # as lowest.yml
                   [low, "-m", "pip", "install", "-r", lowest_txt],
                   [low, "-m", "pip", "install", "--require-hashes", "--no-deps", "-r", tools_txt],
                   [low, "-m", "pip", "check"]]
