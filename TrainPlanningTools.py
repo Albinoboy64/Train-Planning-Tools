@@ -53,6 +53,8 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli day-merge --xml PLAN.xml [--vpt PLAN.vpt]   (day-only trains and diagrams that could merge)
     TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27
                            [--days weekday|saturday|sunday] [--operators GX,SN]   (past running, from HSP)
+    TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 [--days SX]
+                          [--source both|hsp|live] [--late-daily] [--sections] [--compare FIRST:LAST]
     TrainPlanningTools-cli live-learn --hours HOURS [--no-record]       (learn Live trains' signalling data)
     TrainPlanningTools-cli live-learn --work-out [--areas TB,XA] [--no-keep]
     TrainPlanningTools-cli selftest ATTUNE_PRINT.pdf     (checks a built exe)
@@ -1526,6 +1528,73 @@ def running_cli(argv):
     print("Saved:", path)
 
 
+def delays_cli(argv):
+    ap = _parser(prog="TrainPlanningTools delays",
+                 description="Check delays for chosen services: how the trains of one or more headcodes, service "
+                             "groups or corridors really ran between two dates, from HSP (with the key saved in "
+                             "Settings > Accounts and keys) and Live records on this PC, matched to the trains "
+                             "of an Attune XML. Saved as Excel")
+    ap.add_argument("xml", help="the Attune XML of the timetable that ran")
+    ap.add_argument("--trains", required=True,
+                    help="headcodes, service groups or corridors, separated by commas, e.g. \"1F23, 2H\"")
+    ap.add_argument("--dates", required=True, metavar="FIRST:LAST",
+                    help="the days to look at, e.g. 2026-11-02:2026-11-27 (or 02/11/2026:27/11/2026)")
+    ap.add_argument("--days", default="SX", metavar="CODE",
+                    help="the days of the week as a days-run code, e.g. SX (weekdays, the default), SO, SuO, MSX")
+    ap.add_argument("--source", choices=["both", "hsp", "live"], default="both",
+                    help="HSP, Live records on this PC, or both (default both)")
+    ap.add_argument("--late-daily", action="store_true",
+                    help="add Late day after day: trains late at the same place on most days")
+    ap.add_argument("--sections", action="store_true",
+                    help="add Section running: each section's real running time against the planned one")
+    ap.add_argument("--compare", default="", metavar="FIRST:LAST",
+                    help="compare with a second range of dates (before and after a change)")
+    ap.add_argument("--records", default="", help="a folder of Live records (default: this PC's)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    from rstools.days import days_of_code
+    from rstools.livefeed import delays
+    from rstools.statspack.period import PeriodError, parse_date
+
+    def span(text: str, flag: str):
+        parts = text.split(":")
+        if len(parts) != 2:
+            ap.error(f"{flag}: give the first and last dates as FIRST:LAST, e.g. 2026-11-02:2026-11-27")
+        try:
+            return parse_date(parts[0], "first date"), parse_date(parts[1], "last date")
+        except PeriodError as exc:
+            ap.error(f"{flag}: {exc}")
+    d1, d2 = span(a.dates, "--dates")
+    compare = span(a.compare, "--compare") if a.compare else None
+    weekdays = tuple(sorted(days_of_code(a.days)))
+    if not weekdays:
+        ap.error("--days: give a days-run code, e.g. SX, SO or SuO")
+    if a.records and not os.path.isdir(a.records):
+        ap.error(f"--records: this folder could not be found: {a.records}")
+    q = delays.Query(a.xml, a.trains, d1, d2, weekdays, a.source, a.late_daily, a.sections, compare)
+    problem = delays.check_query(q)
+    if problem:
+        ap.error(problem)
+    if not os.path.isfile(a.xml):
+        ap.error(f"the XML could not be found: {a.xml}")
+    key = ""
+    if a.source != "live":
+        from rstools.livefeed import account
+        key = account.hsp_key()
+        if not key:
+            _fail(delays.DelayError("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys "
+                                    "(in the window), or use --source live."))
+    try:
+        res = delays.run(q, a.out, a.name, key, log=print, records=a.records or None)
+    except delays.DelayError as exc:
+        _fail(exc)
+    print(res.summary)
+    if res.warning:
+        print("Warning:", res.warning)
+    print("Saved:", res.path)
+
+
 def selftest_cli(argv):
     """Checks the packaged exe (used by the build): its fast PDF reader reads an Attune print, the built-in
     Section 4 rule set and berthing layout are inside it, and the window opens with every tool, draws a track map
@@ -1561,7 +1630,7 @@ def selftest_cli(argv):
 
 COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "statspack", "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "day-merge", "running",
-            "live-learn", "crew-rules", "selftest")
+            "delays", "live-learn", "crew-rules", "selftest")
 
 
 def main(argv):
@@ -1586,7 +1655,7 @@ def main(argv):
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
                "associations": associations_cli, "changes-sheet": changes_sheet_cli,
                "tovr": changes_sheet_cli,                             # (its name before 4.37.7)
-               "day-merge": day_merge_cli, "running": running_cli, "live-learn": live_learn_cli,
+               "day-merge": day_merge_cli, "running": running_cli, "delays": delays_cli, "live-learn": live_learn_cli,
                "crew-rules": crew_rules_cli, "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):
         sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}' (commands: {', '.join(COMMANDS)}; "

@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.37.20** - Clean-up: old upgrade code and pre-4.0 releases removed, a dead-code check, newer tools
+* The code that upgraded 3.42.x copies and the 4.0 preview is gone (the preview's settings file, the old window-size setting, files only those versions shipped). Copies from 4.0 on update as before.
+* The 231 releases before 4.0 were removed from GitHub; their tags stay. Train Planning Tools Classic's releases are kept.
+* A dead-code check (vulture) now runs with the tests and fails on any code nothing uses. What it found is removed: two window values stored but never read, three unused constants (the map's zoom limits and a narrow side bar width), a file-type list, a map focus helper only a test called, and an association field never read.
+* pypdf 7.4.0, pytest-xdist 3.9.0 and ruff 0.17.7. Checked the built app: it opens in half a second and uses 106 MB and under 1% CPU while idle.
+
 **4.37.19** - Code clean-up: dead code removed, shared helpers used once
 * Six functions the app no longer called were removed with their tests: a path shortener from the Tk window's Recent menu, an is-it-dark check, a scan clean-up wrapper, an XML operators reader the tracker report reads round, a TPS track finder and a signal finder. Their tests now check the code the app does use.
 * Ending a stuck helper process is done one way everywhere (pools.stop_now). The PDF print reader's own copy could fail with an error of its own when the helpers had already shut down.

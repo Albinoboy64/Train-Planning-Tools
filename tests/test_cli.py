@@ -137,6 +137,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["tovr", "--report", "c.pdf"],
     ["day-merge", "--xml", "p.xml"],
     ["running", "--from", "BTN", "--to", "VIC", "--times", "0700-1000", "--dates", "2026-11-02:2026-11-06"],
+    ["delays", "a.xml", "--trains", "1F", "--dates", "2026-11-02:2026-11-06"],
 ])
 def test_a_network_out_folder_is_refused_by_every_command(argv, no_reads):
     from rstools.fsutil import NETWORK_REFUSED
@@ -150,7 +151,8 @@ def test_every_command_with_files_takes_out():
     saving = set(T.COMMANDS) - {"selftest", "crew-rules"}
     assert saving <= {"stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
-                                              "associations", "live-learn", "running", "tovr", "changes-sheet",
+                                              "associations", "live-learn", "running", "delays", "tovr",
+                                              "changes-sheet",
                                               "day-merge"}
 
 
@@ -430,6 +432,34 @@ def test_the_merge_check_command(monkeypatch, tmp_path):
     assert seen["args"][3:6] == ("any", ["SNGX"], str(tmp_path / "b.xml"))
     code, _out, err = _run(["merge-check", str(tmp_path / "a.xml"), "--operators", "GWR"])
     assert code == 2 and "--operators takes SNGX, TLGN, Other" in err
+
+
+def test_the_delays_command(monkeypatch, tmp_path):
+    """delays saves the check (delays.run) with its trains, dates, days, source, options and second range; a bad
+    days code or range is refused before the XML is read."""
+    (tmp_path / "a.xml").write_text("x")
+    seen = {}
+
+    def run(q, out, name, key, **kw):
+        seen.update(q=q, key=key, records=kw.get("records"))
+        from rstools.livefeed.delays import Result
+        return Result("d.xlsx", "3 trains, 9 runs.")
+    monkeypatch.setattr("rstools.livefeed.delays.run", run)
+    code, out, _err = _run(["delays", str(tmp_path / "a.xml"), "--trains", "1F23, 2H", "--dates",
+                            "02/11/2026:06/11/2026", "--days", "MSX", "--source", "live", "--late-daily",
+                            "--sections", "--compare", "2026-10-05:2026-10-09", "--records", str(tmp_path),
+                            "--out", str(tmp_path)])
+    assert code is None and "3 trains, 9 runs." in out and "Saved: d.xlsx" in out
+    q = seen["q"]
+    assert (q.picks, q.weekdays, q.source, q.late_daily, q.sections) == ("1F23, 2H", (1, 2, 3, 4), "live", True,
+                                                                         True)
+    assert str(q.d1) == "2026-11-02" and q.compare and str(q.compare[1]) == "2026-10-09"
+    assert seen["key"] == "" and seen["records"] == str(tmp_path)
+    code, _out, err = _run(["delays", str(tmp_path / "a.xml"), "--trains", "1F", "--dates", "2026-11-02:2026-11-06",
+                            "--days", "Q"])
+    assert code == 2 and "--days" in err
+    code, _out, err = _run(["delays", str(tmp_path / "a.xml"), "--trains", "1F", "--dates", "2026-11-06:2026-11-02"])
+    assert code == 2 and "before the first date" in err
 
 
 def test_date_splits_refuses_an_unknown_operator(tmp_path):

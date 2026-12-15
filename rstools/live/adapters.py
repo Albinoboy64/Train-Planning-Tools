@@ -30,6 +30,7 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("print_tt", "Check a timetable against train prints"),
                       ("list_tt", "Check a timetable against an Attune train list"),
                       ("running", "Check running against the plan (past trains, from HSP)"),
+                      ("delays", "Check delays for chosen services (past trains, from HSP and Live)"),
                       ("prints", "Compare two sets of train prints or VPT exports"),
                       ("lists", "Compare two Attune train lists"),
                       ("s4check", "Check an Attune XML against Section 4 possessions"),
@@ -58,6 +59,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
     between HSP's calls."""
     if mode == "running":
         return running_check(running or {}, log, stop)
+    if mode == "delays":
+        return delay_check(running or {}, log, stop)
     if mode == "berth_next":
         return next_day_numbers(files["xa"][0], (files.get("xb") or [""])[0], log, next_day)
     if mode == "date_check":
@@ -170,6 +173,51 @@ def running_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: Fals
              f"{query['d1']:%d/%m/%Y} to {query['d2']:%d/%m/%Y}")
     return LiveResult(title, ["Date", "Station", "Booked arr", "Actual arr", "Booked dep", "Actual dep", "Late (min)",
                               "Reason"], items, warnings)
+
+
+def delay_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None,
+                records: Optional[str] = None) -> LiveResult:
+    """Check delays for chosen services, train by train: the report's reading (rstools.livefeed.delays.read_days)
+    and its By Train figures, with each run under its train. `query`: {'query': delays.Query, 'key': the HSP key}
+    (choices.running_query)."""
+    from rstools.livefeed import delays as DL
+    q = query["query"]
+    try:
+        found = DL.read_days(q, q.d1, q.d2, str(query.get("key", "")), log=log, stop=stop, opener=opener,
+                             records=records)
+    except DL.DelayError as exc:
+        raise LiveError(str(exc)) from None
+    runs: Dict[object, list] = {}
+    for d in found.days:
+        runs.setdefault(d.service, []).append(d)
+    measured = {(d.service, d.date, d.source) for d in DL.measured(found.days)}
+    rows_of = {(r[0], r[1], r[2], r[3]): r for r in DL.by_train(found)}
+    items: List[LiveItem] = []
+    for s in sorted(found.planned, key=DL.Service.sort_key):
+        figures = rows_of[(s.headcode, DL._hm(s.dep), found.names(s.origin), found.names(s.dest))]
+        on, t3, t15, ppm, casl, avg, most = figures[9:16]
+        rows: List[LiveRow] = []
+        for d in sorted(runs.get(s, []), key=lambda d: (d.date, d.source)):
+            stops = d.stops
+            on_time = sum(1 for p in stops if (p.late or 0) < 60)
+            late = "" if d.arrived is None else f"{d.arrived / 60:.1f}"
+            state = ISSUE if d.arrived is None or d.arrived >= DL.CASL_SECONDS else \
+                SAME if d.arrived < DL.PPM_SECONDS else CHANGED
+            used = "" if (d.service, d.date, d.source) in measured else "not counted: HSP has this run"
+            rows.append(LiveRow([f"{d.date:%d/%m/%Y}", d.source, str(len(stops)), str(on_time),
+                                 late if late else "No arrival recorded", ", ".join(dict.fromkeys(d.reasons)), used],
+                                state))
+        bad = [r for r in rows if r.state == ISSUE]
+        state = ISSUE if bad else CHANGED if any(r.state == CHANGED for r in rows) else SAME
+        status = plural(figures[7], "day") + " recorded of " + str(figures[6]) + (
+            f"; PPM {ppm}%" if ppm is not None else "") + (f"; most {most} min late" if most else "")
+        notes = [f"{m}: {v}" for m, v in zip(DL.MEASURES, (on, t3, t15, ppm, casl, avg, most)) if v is not None]
+        label = f"{s.headcode} {DL._hm(s.dep)} {found.names(s.origin)} to {found.names(s.dest)}"
+        items.append(LiveItem(f"{s.headcode}|{s.dep}|{s.origin}|{s.dest}", s.headcode[:2], label, state, status,
+                              rows, notes, len(items)))
+    title = f"Delays: {q.picks}, {q.d1:%d/%m/%Y} to {q.d2:%d/%m/%Y}"
+    return LiveResult(title, ["Date", "Source", "Station stops", "On time", "Min late at destination", "Reasons",
+                              "Note"], items, list(found.notes))
 
 
 def next_day_numbers(xml: str, stp: str, log: Log, how: str = "attune") -> LiveResult:

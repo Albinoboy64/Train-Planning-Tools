@@ -1585,6 +1585,33 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             (' TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27'
              ' --days weekday --operators GX,SN --out "C:\\Planning"'),
         ]),
+        ('Check delays for chosen services', [
+            ('• What it shows: how chosen trains really ran over a range of dates, measured as Network Rail'
+             ' publishes it (On Time, Time to 3, Time to 15, PPM and CaSL), with their lateness, the minutes lost'
+             ' between places and the delay reasons. Task: Timetable checks > Check delays for chosen services.'),
+            ('• Inputs: the Attune XML of the timetable that ran (each train is matched to it), the trains'
+             ' (headcodes such as 1F23, service groups such as 1F or 2H, or corridors from Settings > Corridors,'
+             ' separated by commas), the first and last dates and the days of the week.'),
+            ('• Source: HSP (Historical Service Performance, which needs the key in Settings > Accounts and keys;'
+             " see Check running against the plan), Live records (the train movements kept on this PC while"
+             ' Live was on: only those days) or both. Where both have a run, HSP\'s is used for the figures and the'
+             ' two are compared on a tab of their own. HSP\'s answers are kept on this PC, so a later check asks'
+             ' only for the weeks not asked before.'),
+            ('• By Train and By Service Group: the days planned and recorded, the station stops recorded, the five'
+             ' measures, the average and most minutes late at the destination, and the days with no arrival'
+             ' recorded (cancelled, or not recorded), which are left out of PPM and CaSL. Lateness is against the'
+             ' public times; where the XML has none at a stop, the working time stands in for it.'),
+            ('• Minutes Lost by Section: lateness gained between two places recorded in turn. Delay Reasons:'
+             " Darwin's codes from HSP, in words."),
+            ('• Options, each off until ticked: Late day after day (trains 3 minutes late or more at the same'
+             ' place on most days recorded there: candidates for a retime), Section running against the plan'
+             ' (each section\'s median and 90th percentile running time against the planned one) and Compare'
+             ' with a second range of dates (the same trains before and after a change).'),
+            ('• Side by side has the same check (Check delays for chosen services, under Timing Tools in its Task'
+             ' list), with each train as an item. Command line:'),
+            (' TrainPlanningTools-cli delays "May 26 SNGX.xml" --trains "1F23, 2H" --dates 2026-11-02:2026-11-27'
+             ' --days SX --source both --out "C:\\Planning"'),
+        ]),
     ]),
     ('Saved settings, notifications and help', [
         ('Saved settings, notifications and help', [
@@ -1917,6 +1944,17 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' (amber); more than 5 minutes late, or no arrival recorded, is an issue (red).'),
             ('• HSP is asked a question at a time, as for the report, so a long query takes a while. Stop is'
              ' noticed between its calls.'),
+        ]),
+        ('Delays for chosen services', [
+            ('Check delays for chosen services, under Timing Tools in the Task list, shows the delay check train'
+             " by train. It takes no files here: it uses Timing Tools' own XML, trains, dates, days, source and"
+             ' options for the task, and the HSP key in Settings > Accounts and keys. Its run button is Check'
+             ' delays.'),
+            ('• Each item is one train, with its runs (a train on one day) under it: the date, where the figures'
+             ' come from, the station stops recorded and how many were on time, and the minutes late at the'
+             ' destination.'),
+            ('• A run less than 5 minutes late at its destination is the same (green); 5 to 29 minutes late is'
+             ' changed (amber); 30 minutes or more, or no arrival recorded, is an issue (red).'),
         ]),
     ]),
     ('Track map', [
@@ -2504,6 +2542,7 @@ TASK_SECTIONS = {
     ("Timing Tools", "tprcheck"): "Check an Attune XML against the Timetable Planning Rules",
     ("Timing Tools", "associations"): "Check associations and RSIDs against the tracker",
     ("Timing Tools", "running"): "Check running against the plan",
+    ("Timing Tools", "delays"): "Check delays for chosen services",
     ("Timing Tools", "tovr"): "Create a changes sheet from an Attune changes report",
     ("Timing Tools", "daymerge"): "Check which day-only trains and diagrams could be merged",
     ("Side by side", "berth_next"): "Next-day diagram numbers",
@@ -2511,6 +2550,7 @@ TASK_SECTIONS = {
     ("Side by side", "berthing"): "Berthing charts and the Section 4 check",
     ("Side by side", "berth_round"): "Berthing charts and the Section 4 check",
     ("Side by side", "running"): "Running against the plan",
+    ("Side by side", "delays"): "Delays for chosen services",
     ("Side by side", "changes"): "The changes sheet",
     ("Side by side", "s4check"): "Berthing charts and the Section 4 check",
     ("Track map", "place"): "Places and pages",

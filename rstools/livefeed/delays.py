@@ -1,0 +1,1104 @@
+"""Delays for chosen services: how the trains of one or more headcodes, service groups or corridors really ran
+over a range of dates, from HSP (Historical Service Performance, past days) and Live's own records (TRUST reports
+kept on this PC while Live was on), matched to the trains of a timetable XML.
+
+The real-running engine of the plan to 5.0: later reports (did the change work, crowding and performance, delay
+replay, crew cancellations) read real running through `read_days` and measure it with `Measures`.
+
+How a run is matched to the XML's train:
+- Live: TRUST reports carry the headcode and each place's planned (working) time. The reports of one TRUST train ID
+  are matched to the XML version of that headcode running that date whose working times agree best (within
+  MATCH_SECONDS at most of the places both have); lateness is then counted against the XML's public times.
+- HSP: its trains are found by station pair (the train's first and last public calls) and matched to the XML by the
+  booked public departure there; lateness is against the public times HSP gives.
+
+The industry measures as Network Rail publishes them, from the station stops recorded:
+- On Time: arrived at a station stop early or less than a minute late; Time to 3 and Time to 15: less than 3 and
+  15 minutes late (each a share of station stops recorded; at the first stop, its departure).
+- PPM: arrived at its destination less than 5 minutes late (the London and South East and regional measure); CaSL:
+  arrived 30 minutes late or more (each a share of days with an arrival recorded). A day with no arrival recorded
+  (cancelled, or not recorded) is counted in its own column, not in PPM or CaSL.
+HSP's times are to the minute, so a train on time there arrived in its booked minute or earlier. Where the XML has
+no public time at a stop, the working time stands in for it as the station book shows it (an arrival to the next
+whole minute)."""
+from __future__ import annotations
+
+import calendar
+import datetime as _dt
+import gzip
+import json
+import os
+import re
+import statistics
+from collections import defaultdict
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+
+from rstools.naming import nonzero, plural
+
+SOURCES = ("both", "hsp", "live")
+MATCH_SECONDS = 90          # a TRUST planned time this near the XML's working time is the same train's
+LATE_DAILY = 180            # seconds late at a place that count as late, for Late day after day
+LATE_DAILY_SHARE = 0.5      # ... on more than this share of the days recorded there
+LATE_DAILY_DAYS = 3         # ... and on at least this many days
+LOST = 2                    # minutes lost on a section that a run counts in 'or more'
+SECTION_RUNS = 3            # runs a section needs to be listed in Section running
+PPM_SECONDS = 300
+CASL_SECONDS = 1800
+HSP, LIVE = "HSP", "Live"
+
+
+class DelayError(Exception):
+    pass
+
+
+Progress = Callable[[float, str], None]
+Log = Callable[[str], None]
+
+
+# ------------------------------------------------------------------------------------------------------ choosing
+@dataclass(frozen=True)
+class Pick:
+    """One thing typed in the trains box: a headcode ('1F23'), a service group ('1F', or any start of a headcode)
+    or a corridor (by its name in Settings > Corridors)."""
+    text: str
+    kind: str               # 'headcode', 'group' or 'corridor'
+
+
+def parse_picks(text: str, corridors: Sequence[str] = ()) -> List[Pick]:
+    """The picks typed, separated by commas or semicolons (DelayError in plain words for one not understood)."""
+    out: List[Pick] = []
+    names = {c.casefold(): c for c in corridors}
+    for raw in re.split(r"[,;]", text or ""):
+        t = raw.strip()
+        if not t:
+            continue
+        up = t.upper()
+        if t.casefold() in names:
+            out.append(Pick(names[t.casefold()], "corridor"))
+        elif re.fullmatch(r"\d[A-Z]\d\d", up):
+            out.append(Pick(up, "headcode"))
+        elif re.fullmatch(r"\d[A-Z]?\d?", up):
+            out.append(Pick(up, "group"))
+        else:
+            raise DelayError(f"'{t}' is not a headcode (e.g. 1F23), a service group (e.g. 1F) or a corridor in "
+                             "Settings > Corridors.")
+    if not out:
+        raise DelayError("Type one or more headcodes or service groups, e.g. 1F23, 2H.")
+    return list(dict.fromkeys(out))
+
+
+def picks_text(picks: Sequence[Pick]) -> str:
+    return ", ".join(p.text for p in picks)
+
+
+@dataclass(frozen=True)
+class Service:
+    """A train of the XML as the report lists it: its headcode and journey (a headcode can be two journeys)."""
+    headcode: str
+    origin: str
+    dest: str
+    dep: Optional[int]                  # public (else working) departure from its origin, seconds
+    arr: Optional[int]
+
+    def sort_key(self) -> tuple:
+        return (self.headcode, self.dep if self.dep is not None else -1, self.origin)
+
+
+@dataclass
+class Version:
+    """An XML train version chosen: its service, the groups it was chosen by and the train (its calls)."""
+    service: Service
+    groups: Tuple[str, ...]
+    train: Any                          # rstools.stationbook.Train
+
+
+def pub_arr(c) -> Optional[int]:
+    """A call's public arrival; where the XML gives none, the working one to the next whole minute (as the station
+    book shows it: never early)."""
+    if c.arr_pub is not None:
+        return c.arr_pub
+    return -(-c.arr // 60) * 60 if c.arr is not None else None
+
+
+def pub_dep(c) -> Optional[int]:
+    """A call's public departure; where the XML gives none, the working one to the whole minute."""
+    if c.dep_pub is not None:
+        return c.dep_pub
+    return c.dep // 60 * 60 if c.dep is not None else None
+
+
+def station_stop(train, c) -> bool:
+    """A passenger train's stop for passengers (where the measures count it)."""
+    return bool(train.passenger and c.stops and c.passenger)
+
+
+def _ends(train) -> Tuple[str, Optional[int], str, Optional[int]]:
+    """(origin, departure, destination, arrival): a passenger train's first and last stops for passengers with their
+    public times, else the train's ends with working times."""
+    calls = list(train.calls)
+    pub = [c for c in calls if station_stop(train, c)]
+    if len(pub) >= 2:
+        return pub[0].loc, pub_dep(pub[0]), pub[-1].loc, pub_arr(pub[-1])
+    a, b = calls[0], calls[-1]
+    return a.loc, a.dep, b.loc, (b.arr if b.arr is not None else b.dep)
+
+
+def choose(plan, picks: Sequence[Pick], corridors: Sequence[Any] = ()) -> List[Version]:
+    """The XML's train versions the picks choose (a corridor takes the trains it would in the capacity report, by
+    the places they call at or pass). Attune's train IDs add letters to the headcode (1F01BS): the headcode is the
+    first four characters."""
+    from rstools.statspack.seats import Call as SeatCall, Matcher, Stations
+    matchers = []
+    by_name: Dict[str, Any] = {getattr(g, "name", ""): g for g in corridors}
+    stations = None
+    for p in picks:
+        if p.kind == "corridor":
+            if stations is None:
+                stations = Stations(plan.locations)
+            matchers.append((p.text, Matcher.build(by_name[p.text], stations)))
+    fleets = _fleets(plan)
+    out: List[Version] = []
+    for tid, versions in plan.trains.items():
+        head = tid[:4].upper()
+        for t in versions:
+            if not t.calls:
+                continue
+            groups: List[str] = []
+            for p in picks:
+                if p.kind == "headcode" and head == p.text:
+                    groups.append(p.text[:2])
+                elif p.kind == "group" and head.startswith(p.text):
+                    groups.append(p.text)
+            if matchers:
+                cs = [SeatCall(c.loc, (c.dep if c.dep is not None else c.arr) or 0, c.stops, None,  # type: ignore
+                               c.arr, i == len(t.calls) - 1) for i, c in enumerate(t.calls)]
+                for name, m in matchers:
+                    if m.matches(cs, fleets.get(tid, set()), head):
+                        groups.append(name)
+            if groups:
+                o, dep, d, arr = _ends(t)
+                out.append(Version(Service(head, o, d, dep, arr), tuple(dict.fromkeys(groups)), t))
+    return out
+
+
+def _fleets(plan) -> Dict[str, Set[str]]:
+    out: Dict[str, Set[str]] = defaultdict(set)
+    for d in plan.diagrams:
+        for m in d.moves:
+            if d.fleet:
+                out[m.train].add(d.fleet)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------ dates
+def dates_in(d1: _dt.date, d2: _dt.date, weekdays: Iterable[int]) -> List[_dt.date]:
+    days = set(weekdays)
+    return [d1 + _dt.timedelta(n) for n in range((d2 - d1).days + 1) if (d1 + _dt.timedelta(n)).weekday() in days]
+
+
+def _iso(text: str) -> str:
+    t = (text or "").strip()[:10]
+    if re.fullmatch(r"\d{2}/\d{2}/\d{4}", t):
+        return f"{t[6:]}-{t[3:5]}-{t[:2]}"
+    return t
+
+
+def running_on(versions: Sequence[Version], date: _dt.date) -> List[Version]:
+    """The versions that run on a date: its weekday in their days and the date within their validity; where an
+    STP (or draft) version of a headcode runs, its LTP versions do not (rstools.statspack.model.plan_rank)."""
+    from rstools.statspack.model import plan_rank
+    iso = date.isoformat()
+    on = [v for v in versions if date.weekday() in v.train.days
+          and (not _iso(v.train.valid_from) or _iso(v.train.valid_from) <= iso)
+          and (not _iso(v.train.valid_until) or iso <= _iso(v.train.valid_until))]
+    best: Dict[str, int] = {}
+    for v in on:
+        best[v.service.headcode] = max(best.get(v.service.headcode, 0), plan_rank(v.train.plan))
+    return [v for v in on if plan_rank(v.train.plan) == best[v.service.headcode]]
+
+
+_PLACE: Dict[str, str] = {}
+
+
+def place(tiploc: str) -> str:
+    """A place to compare TRUST's reports with the XML by: the station's CRS (Attune and TRUST can name one station
+    by different TIPLOCs: London Bridge's platforms), else the TIPLOC itself."""
+    if not _PLACE:
+        from rstools.statspack.loadings import crs_table
+        for crs, tips in crs_table().items():
+            for t in tips:
+                _PLACE.setdefault(t, crs)
+        _PLACE.setdefault("", "")
+    return _PLACE.get(tiploc, tiploc)
+
+
+def midnight(date: _dt.date) -> int:
+    """Seconds since 1970 of the date's midnight in Great Britain (GMT, or BST in summer)."""
+    from .model import summer_time
+    utc = calendar.timegm((date.year, date.month, date.day, 0, 0, 0))
+    return utc - 3600 if summer_time(utc - 3600) else utc
+
+
+# ------------------------------------------------------------------------------------------------------ real running
+@dataclass
+class Point:
+    """A place a run was recorded at: whether it is a station stop, the booked public time there (seconds from the
+    day's midnight; None away from station stops), the planned working time (Live's), the actual time and how late
+    it was against the public time, else the working time (seconds; negative when early)."""
+    loc: str
+    stop: bool
+    booked: Optional[int]
+    working: Optional[int]
+    actual: Optional[int]
+    late: Optional[int]
+
+
+@dataclass
+class Day:
+    """One run of a service on one date, from one source."""
+    service: Service
+    date: _dt.date
+    source: str
+    points: List[Point]
+    arrived: Optional[int]              # seconds late at its destination (None: no arrival recorded)
+    reasons: List[str] = field(default_factory=list)
+
+    @property
+    def stops(self) -> List[Point]:
+        return [p for p in self.points if p.stop and p.late is not None]
+
+
+def live_days(versions: Sequence[Version], dates: Sequence[_dt.date], folder: Optional[str] = None,
+              stop: Callable[[], bool] = lambda: False) -> Tuple[List[Day], int]:
+    """The runs Live records hold for the versions on the dates: (days, TRUST trains at the XML's places that no
+    version matched). Other operators' trains with the same headcodes are left out without a count."""
+    from .model import kept
+    if not dates:
+        return [], 0
+    heads = {v.service.headcode for v in versions}
+    first, last = midnight(min(dates)), midnight(max(dates)) + 86400 + 6 * 3600
+    wanted = {d.isoformat() for d in dates}
+    moves = kept(folder, since=first, stop=stop,
+                 wanted=lambda m: m.headcode in heads and m.planned is not None and m.planned < last)
+    by_id: Dict[str, list] = defaultdict(list)
+    for m in moves:
+        by_id[m.train_id].append(m)
+    on_date = {d: running_on(versions, d) for d in dates}
+    places: Dict[str, Set[str]] = defaultdict(set)
+    for v in versions:
+        places[v.service.headcode].update(place(c.loc) for c in v.train.calls)
+    out: List[Day] = []
+    unmatched = 0
+    for reports in by_id.values():
+        head = reports[0].headcode
+        best: Optional[Tuple[int, _dt.date, Version]] = None
+        for d in _dates_near(reports, dates):
+            base = midnight(d)
+            for v in on_date.get(d, []):
+                if v.service.headcode != head:
+                    continue
+                n = _agree(v, reports, base)
+                if n and (best is None or n > best[0]):
+                    best = (n, d, v)
+        if best is None:
+            unmatched += sum(1 for m in reports if place(m.tiploc) in places[head]) > len(reports) // 2
+            continue
+        _n, d, v = best
+        if d.isoformat() in wanted:
+            out.append(_live_day(v, d, reports))
+    return out, unmatched
+
+
+def _dates_near(reports, dates: Sequence[_dt.date]) -> List[_dt.date]:
+    """The dates a TRUST train's reports could belong to (its first planned time's day, and the days either side
+    for a train running past midnight)."""
+    t = min(m.planned for m in reports)
+    day = _dt.datetime.fromtimestamp(t, _dt.UTC).date()
+    near = {day, day - _dt.timedelta(1), day + _dt.timedelta(1)}
+    return [d for d in dates if d in near]
+
+
+def _agree(v: Version, reports, base: int) -> int:
+    """How many of the train's TRUST reports agree with the version's working times (0 when most do not)."""
+    times = _working(v)
+    n = bad = 0
+    for m in reports:
+        got = times.get(place(m.tiploc))
+        if not got:
+            continue
+        if any(abs(base + s - m.planned) <= MATCH_SECONDS for s in got):
+            n += 1
+        else:
+            bad += 1
+    return n if n > bad else 0
+
+
+def _working(v: Version) -> Dict[str, List[int]]:
+    out: Dict[str, List[int]] = defaultdict(list)
+    for c in v.train.calls:
+        for s in (c.arr, c.dep):
+            if s is not None:
+                out[place(c.loc)].append(s)
+    return out
+
+
+def _live_day(v: Version, d: _dt.date, reports) -> Day:
+    """A run from Live records: each place TRUST reported, late against the public time at a station stop (the
+    departure at the first, else the arrival) and against the working time elsewhere."""
+    base = midnight(d)
+    at: Dict[Tuple[str, str], Any] = {}
+    for m in reports:
+        at[(place(m.tiploc), m.event)] = m
+    train = v.train
+    calls = list(train.calls)
+    first = v.service.origin
+    points: List[Point] = []
+    arrived: Optional[int] = None
+    for i, c in enumerate(calls):
+        arr = at.get((place(c.loc), "arrival"))
+        dep = at.get((place(c.loc), "departure"))
+        m = (dep if dep is not None else arr) if c.loc == first or i == 0 else (arr if arr is not None else dep)
+        if m is None:
+            continue
+        is_arr = m is arr
+        work = c.arr if is_arr else c.dep
+        if work is None:
+            work = c.dep if c.dep is not None else c.arr
+        stop = station_stop(train, c) and (is_arr or c.loc == first)
+        booked = (pub_arr(c) if is_arr else pub_dep(c)) if stop else None
+        actual = m.actual - base
+        ref = booked if booked is not None else work
+        late = actual - ref if ref is not None else None
+        points.append(Point(c.loc, stop, booked, work, actual, late))
+        if c.loc == v.service.dest and is_arr and stop:
+            arrived = late
+    return Day(v.service, d, LIVE, in_order(points), arrived)
+
+
+def in_order(points: List[Point]) -> List[Point]:
+    """The points less any whose actual time is after a later point's: TRUST can give a place the train passes
+    twice (a junction into and out of a terminus) one report, against the first pass but at the second's time."""
+    out: List[Point] = []
+    least: Optional[int] = None
+    for p in reversed(points):
+        if p.actual is not None and least is not None and p.actual > least:
+            continue
+        if p.actual is not None:
+            least = p.actual if least is None else min(least, p.actual)
+        out.append(p)
+    return out[::-1]
+
+
+# HSP ---------------------------------------------------------------------------------------------------------
+def cache_dir() -> str:
+    from rstools.branding import settings_dir
+    return os.path.join(settings_dir(), "hsp-cache")
+
+
+class _Cache:
+    """HSP's answers kept on this PC (the settings folder's hsp-cache), so a check asks only for days not asked
+    before: each serviceMetrics query's trains, and each run by its RID (a month's runs to a file)."""
+
+    def __init__(self, folder: Optional[str]) -> None:
+        self.folder = folder
+        self.metrics: Dict[str, list] = self._read("metrics.json.gz")
+        self.runs: Dict[str, Dict[str, dict]] = {}
+        self.dirty: Set[str] = set()
+
+    def _read(self, name: str) -> dict:
+        if not self.folder:
+            return {}
+        path = os.path.join(self.folder, name)
+        try:
+            with gzip.open(path, "rt", encoding="utf-8") as fh:
+                got = json.load(fh)
+            return got if isinstance(got, dict) else {}
+        except (OSError, ValueError, EOFError):
+            return {}
+
+    def month(self, ym: str) -> Dict[str, dict]:
+        if ym not in self.runs:
+            self.runs[ym] = self._read(f"runs-{ym}.json.gz")
+        return self.runs[ym]
+
+    def save(self) -> None:
+        if not self.folder or not self.dirty:
+            return
+        from rstools.fsutil import atomic_path
+        os.makedirs(self.folder, exist_ok=True)
+        for name in sorted(self.dirty):
+            data = self.metrics if name == "metrics.json.gz" else self.runs[name[5:12]]
+            with atomic_path(os.path.join(self.folder, name)) as tmp:
+                with gzip.open(tmp, "wt", encoding="utf-8") as fh:
+                    json.dump(data, fh, separators=(",", ":"))
+        self.dirty.clear()
+
+
+def _hhmm(secs: Optional[int]) -> str:
+    if secs is None:
+        return ""
+    m = (secs // 60) % 1440
+    return f"{m // 60:02d}{m % 60:02d}"
+
+
+def _day_type(weekday: int) -> str:
+    return "WEEKDAY" if weekday < 5 else ("SATURDAY" if weekday == 5 else "SUNDAY")
+
+
+def _windows(deps: Sequence[int]) -> List[Tuple[int, int]]:
+    """Departure minutes in windows of under an hour (each asked of HSP as one query)."""
+    out: List[Tuple[int, int]] = []
+    for m in sorted(set(deps)):
+        if out and m - out[-1][0] < 60:
+            out[-1] = (out[-1][0], m)
+        else:
+            out.append((m, m))
+    return out
+
+
+def _weeks(dates: Sequence[_dt.date]) -> List[Tuple[_dt.date, _dt.date]]:
+    """The dates in Monday-to-Sunday weeks (first and last date of each), so a later check over more days asks HSP
+    again only for its new weeks."""
+    by: Dict[_dt.date, List[_dt.date]] = defaultdict(list)
+    for d in dates:
+        by[d - _dt.timedelta(d.weekday())].append(d)
+    return [(min(v), max(v)) for _k, v in sorted(by.items())]
+
+
+def _clock4(mins: int) -> str:
+    mins = min(mins, 1439)
+    return f"{mins // 60:02d}{mins % 60:02d}"
+
+
+def hsp_days(key: str, versions: Sequence[Version], dates: Sequence[_dt.date],
+             progress: Progress = lambda f, m: None, log: Log = lambda m: None,
+             stop: Callable[[], bool] = lambda: False, opener=None,
+             folder: Optional[str] = "") -> Tuple[List[Day], List[str]]:
+    """The runs HSP holds for the versions on the dates (before today): (days, notes). `folder`: where HSP's
+    answers are kept ('' the settings folder's, None not kept)."""
+    from . import hsp
+    from rstools.statspack.loadings import crs_table
+    today = _dt.date.today()
+    dates = [d for d in dates if d < today]
+    if not dates:
+        return [], []
+    crs_of: Dict[str, str] = {}
+    for crs, tips in crs_table().items():
+        for t in tips:
+            crs_of.setdefault(t, crs)
+    cache = _Cache(cache_dir() if folder == "" else folder)
+    # (from CRS, to CRS, day type) -> {booked departure HHMM: [(date, version)]}
+    want: Dict[Tuple[str, str, str], Dict[str, List[Tuple[_dt.date, Version]]]] = defaultdict(
+        lambda: defaultdict(list))
+    no_crs = 0
+    for d in dates:
+        for v in running_on(versions, d):
+            s = v.service
+            a, b = crs_of.get(s.origin, ""), crs_of.get(s.dest, "")
+            if not v.train.passenger or not a or not b or a == b or s.dep is None:
+                no_crs += 1
+                continue
+            want[(a, b, _day_type(d.weekday()))][_hhmm(s.dep)].append((d, v))
+    queries = []
+    for (a, b, kind), trains in want.items():
+        ds = sorted({d for runs in trains.values() for d, _v in runs})
+        mins = [int(p[:2]) * 60 + int(p[2:]) for p in trains]
+        for w1, w2 in _windows(mins):
+            for d1, d2 in _weeks(ds):
+                queries.append((a, b, kind, _clock4(w1), _clock4(w2 + 1), d1, d2))
+    rids: Dict[str, Tuple[_dt.date, Version]] = {}
+    asked = 0
+    for n, (a, b, kind, t1, t2, d1, d2) in enumerate(queries):
+        if stop():
+            raise DelayError("Stopped.")
+        progress(0.05 + 0.25 * n / max(1, len(queries)),
+                 f"Asking HSP for the trains (query {n + 1:,} of {len(queries):,})...")
+        k = "|".join((a, b, kind, t1, t2, d1.isoformat(), d2.isoformat()))
+        got = cache.metrics.get(k)
+        if got is None:
+            svcs = hsp.services(key, a, b, t1, t2, d1, d2, kind, (), opener, stop)
+            got = [[s.ptd, s.pta, s.rids] for s in svcs]
+            cache.metrics[k] = got
+            cache.dirty.add("metrics.json.gz")
+            asked += 1
+        trains = want[(a, b, kind)]
+        for ptd, _pta, rid_list in got:
+            for d, v in trains.get(ptd, []):
+                for rid in rid_list:
+                    if str(rid)[:8] == d.strftime("%Y%m%d"):
+                        rids[str(rid)] = (d, v)
+    todo = [r for r, (d, _v) in rids.items() if r not in cache.month(d.strftime("%Y-%m"))]
+    runs: Dict[str, Any] = {}
+    unread = 0
+    if todo:
+        got_details = hsp.all_details(key, todo, lambda n, of: progress(0.3 + 0.6 * n / of,
+                                                                         f"Reading run {n:,} of {of:,}..."),
+                                      opener, stop)
+        for r in got_details.runs:
+            runs[r.rid] = r
+            when = rids[r.rid][0] if r.rid in rids else r.date
+            if when is not None:
+                ym = when.strftime("%Y-%m")
+                cache.month(ym)[r.rid] = {"toc": r.toc,
+                                          "calls": [[c.crs, c.pta, c.ptd, c.ata, c.atd, c.reason] for c in r.calls]}
+                cache.dirty.add(f"runs-{ym}.json.gz")
+        unread = len(got_details.unread)
+    try:
+        cache.save()
+    except OSError as exc:
+        log(f"Warning: HSP's answers could not be kept on this PC ({exc}); they will be asked for again.")
+    out: List[Day] = []
+    for rid, (d, v) in rids.items():
+        run = runs.get(rid)
+        if run is None:
+            kept = cache.month(d.strftime("%Y-%m")).get(rid)
+            if not kept:
+                continue
+            run = hsp.Run(rid, d, kept.get("toc", ""), [hsp.Call(*c) for c in kept.get("calls", [])])
+        out.append(_hsp_day(v, d, run, crs_of))
+    notes = []
+    if no_crs:
+        notes.append(f"HSP was not asked for {plural(no_crs, 'run')} of empty trains, or whose first or last stop "
+                     "has no station code.")
+    if unread:
+        notes.append(f"The query to HSP ended part way, so {plural(unread, 'run')} "
+                     f"{'was' if unread == 1 else 'were'} not read. Run the check again for complete figures.")
+    log(f"HSP: {plural(len(rids), 'run')} matched to the XML ({plural(asked, 'query', 'queries')} asked, the rest "
+        "kept from before).")
+    return out, notes
+
+
+def _secs(t: str) -> Optional[int]:
+    return int(t[:2]) * 3600 + int(t[2:]) * 60 if t else None
+
+
+def _over(base: int, t: Optional[int]) -> Optional[int]:
+    if t is None:
+        return None
+    while t < base - 21600:
+        t += 86400
+    return t
+
+
+def _hsp_day(v: Version, d: _dt.date, run, crs_of: Dict[str, str]) -> Day:
+    """A run from HSP: its calls from the service's first station on, each late against the public time (to the
+    minute: the arrival, or the departure at the first), carried over midnight from the departure."""
+    first = crs_of.get(v.service.origin, "")
+    dest = crs_of.get(v.service.dest, "")
+    crs = [c.crs for c in run.calls]
+    start = crs.index(first) if first in crs else 0
+    base = v.service.dep or 0
+    points: List[Point] = []
+    reasons: List[str] = []
+    arrived: Optional[int] = None
+    for i, c in enumerate(run.calls[start:]):
+        is_arr = i > 0 and bool(c.pta)
+        booked = _over(base, _secs(c.pta if is_arr else c.ptd))
+        actual = _over(base, _secs(c.ata if is_arr else c.atd))
+        if c.reason:
+            reasons.append(c.reason)
+        if booked is None:
+            continue
+        late = actual - booked if actual is not None else None
+        points.append(Point(c.crs, True, booked, None, actual, late))
+        if c.crs == dest and is_arr:
+            arrived = late
+            break
+    return Day(v.service, d, HSP, points, arrived, reasons)
+
+
+# ------------------------------------------------------------------------------------------------------ measures
+@dataclass
+class Measures:
+    """The industry measures and lateness over a set of runs."""
+    stops: int = 0
+    on_time: int = 0
+    t3: int = 0
+    t15: int = 0
+    days: int = 0
+    arrivals: int = 0
+    ppm: int = 0
+    casl: int = 0
+    no_arrival: int = 0
+    late_total: int = 0                 # seconds late at destinations, early counted as 0
+    most: Optional[int] = None
+
+    def add(self, day: Day) -> None:
+        self.days += 1
+        for p in day.stops:
+            self.stops += 1
+            late = p.late or 0
+            self.on_time += late < 60
+            self.t3 += late < 180
+            self.t15 += late < 900
+        if day.arrived is None:
+            self.no_arrival += 1
+            return
+        self.arrivals += 1
+        self.ppm += day.arrived < PPM_SECONDS
+        self.casl += day.arrived >= CASL_SECONDS
+        self.late_total += max(day.arrived, 0)
+        self.most = max(self.most or 0, day.arrived)
+
+    @staticmethod
+    def _pc(n: int, of: int) -> Optional[float]:
+        return round(100.0 * n / of, 1) if of else None
+
+    def figures(self) -> list:
+        """On Time, Time to 3, Time to 15, PPM, CaSL (percent), average and most minutes late at destination."""
+        avg = round(self.late_total / self.arrivals / 60, 1) if self.arrivals else None
+        most = round(max(self.most, 0) / 60) if self.most is not None else None
+        return [self._pc(self.on_time, self.stops), self._pc(self.t3, self.stops), self._pc(self.t15, self.stops),
+                self._pc(self.ppm, self.arrivals), self._pc(self.casl, self.arrivals), avg, most]
+
+
+MEASURES = ["On Time (%)", "Time to 3 (%)", "Time to 15 (%)", "PPM (%)", "CaSL (%)", "Average min late",
+            "Most min late"]
+
+
+# ------------------------------------------------------------------------------------------------------ the check
+@dataclass
+class Query:
+    xml: str
+    picks: str
+    d1: _dt.date
+    d2: _dt.date
+    weekdays: Tuple[int, ...] = (0, 1, 2, 3, 4)
+    source: str = "both"
+    late_daily: bool = False
+    sections: bool = False
+    compare: Optional[Tuple[_dt.date, _dt.date]] = None
+
+
+@dataclass
+class Found:
+    """What a check read: the services chosen, how many days each was planned, and the runs from each source."""
+    versions: List[Version]
+    planned: Dict[Service, int]
+    days: List[Day]
+    names: Callable[[str], str]
+    notes: List[str] = field(default_factory=list)
+
+
+def check_query(q: Query) -> str:
+    """What stops a check ('' when it can run), in plain words."""
+    from rstools import limits
+    if q.source not in SOURCES:
+        return "Choose HSP, Live records or both."
+    if q.d2 < q.d1:
+        return "The last date is before the first date."
+    if not q.weekdays:
+        return "Choose at least one day of the week."
+    if q.compare and q.compare[1] < q.compare[0]:
+        return "The second range's last date is before its first."
+    most = limits.get("HSP_MAX_DAYS")
+    for a, b in [(q.d1, q.d2)] + ([q.compare] if q.compare else []):
+        if (b - a).days + 1 > most:
+            return f"Choose at most {most:,} days in a range."
+    return ""
+
+
+def read_days(q: Query, d1: _dt.date, d2: _dt.date, key: str = "", plan=None, progress: Progress = lambda f, m: None,
+              log: Log = lambda m: None, stop: Callable[[], bool] = lambda: False, opener=None,
+              records: Optional[str] = None, cache: Optional[str] = "") -> Found:
+    """The chosen services' runs between two dates, from the sources asked for (`records`: Live records folder,
+    None the settings folder's; `cache`: HSP's answers, as hsp_days)."""
+    from rstools import stationbook
+    from rstools.statspack.choices import corridor_list
+    if plan is None:
+        progress(0.01, "Reading the XML...")
+        plan = stationbook.read_plan(q.xml)
+    corridors = corridor_list()
+    picks = parse_picks(q.picks, [g.name for g in corridors])
+    versions = choose(plan, picks, corridors)
+    if not versions:
+        raise DelayError(f"The XML has no trains for {picks_text(picks)}. Check the headcodes and service groups.")
+    dates = dates_in(d1, d2, q.weekdays)
+    planned: Dict[Service, int] = defaultdict(int)
+    for d in dates:
+        for v in running_on(versions, d):
+            planned[v.service] += 1
+    days: List[Day] = []
+    notes: List[str] = []
+    if not planned:
+        notes.append(f"None of the chosen trains runs in the XML between {d1:%d/%m/%Y} and {d2:%d/%m/%Y} on the "
+                     "days chosen: check the XML covers those dates.")
+    if q.source in ("both", "live") and planned:
+        progress(0.02, "Reading Live records...")
+        got, unmatched = live_days(versions, dates, records, stop)
+        days += got
+        log(f"Live records: {plural(len(got), 'run')} matched to the XML" + (
+            f"; {plural(unmatched, 'train')} of those headcodes at the XML's places did not match its times"
+            if unmatched else "") + ".")
+    if q.source in ("both", "hsp") and planned:
+        if not key:
+            raise DelayError("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys, or choose "
+                             "Live records only.")
+        got, hsp_notes = hsp_days(key, versions, dates, progress, log, stop, opener, cache)
+        days += got
+        notes += hsp_notes
+    return Found(versions, dict(planned), days, _names(plan), notes)
+
+
+def _names(plan) -> Callable[[str], str]:
+    """A place's name: the XML's for a TIPLOC, the station's for a CRS (HSP's)."""
+    from .running import station_names
+    crs = station_names()
+
+    def name(code: str) -> str:
+        return plan.locations.get(code) or crs(code)
+    return name
+
+
+def measured(days: Sequence[Day]) -> List[Day]:
+    """The runs the measures count: HSP's where it has the service's run that day, else Live's."""
+    has = {(d.service, d.date) for d in days if d.source == HSP}
+    return [d for d in days if d.source == HSP or (d.service, d.date) not in has]
+
+
+def compared(days: Sequence[Day]) -> List[Tuple[Day, Day]]:
+    """(HSP's, Live's) for each run both hold."""
+    live = {(d.service, d.date): d for d in days if d.source == LIVE}
+    return [(d, live[(d.service, d.date)]) for d in days if d.source == HSP and (d.service, d.date) in live]
+
+
+# ------------------------------------------------------------------------------------------------------ tables
+def _hm(secs: Optional[int]) -> str:
+    if secs is None:
+        return ""
+    m = (secs // 60) % 1440
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def _min(secs: Optional[int]) -> Optional[float]:
+    return round(secs / 60, 1) if secs is not None else None
+
+
+TRAIN_HEADERS = ["Train", "Departs", "From", "To", "Arrives", "Chosen by", "Days planned", "Days recorded",
+                 "Station stops recorded"] + MEASURES + ["No arrival recorded", "Days from HSP", "Days from Live"]
+GROUP_HEADERS = ["Chosen by", "Trains", "Days planned", "Days recorded", "Station stops recorded"] + MEASURES + [
+    "No arrival recorded"]
+SECTION_HEADERS = ["Source", "From", "To", "Runs", "Average min lost", "Minutes lost in all",
+                   f"Runs losing {LOST} min or more", "Most min lost"]
+REASON_HEADERS = ["Reason code", "Reason", "Calls", "Trains"]
+DAILY_HEADERS = ["Train", "Departs", "Place", "Days late 3 min or more", "Days recorded there", "Median min late"]
+RUNNING_HEADERS = ["Source", "From", "To", "Runs", "Planned (min)", "Median actual (min)", "90th percentile (min)",
+                   "Median over plan (min)", "90th percentile over plan (min)"]
+COMPARED_HEADERS = ["Train", "Departs", "Date", "HSP min late at destination", "Live min late at destination",
+                    "Difference (min)"]
+SOURCE_LABELS = {"both": "HSP and Live records", "hsp": "HSP", "live": "Live records"}
+
+
+def _service_cells(s: Service, names: Callable[[str], str]) -> list:
+    return [s.headcode, _hm(s.dep), names(s.origin), names(s.dest), _hm(s.arr)]
+
+
+def _groups(found: Found) -> Dict[Service, Tuple[str, ...]]:
+    out: Dict[Service, Tuple[str, ...]] = {}
+    for v in found.versions:
+        out[v.service] = tuple(dict.fromkeys(out.get(v.service, ()) + v.groups))
+    return out
+
+
+def by_train(found: Found) -> List[list]:
+    per: Dict[Service, Measures] = defaultdict(Measures)
+    src: Dict[Service, Dict[str, int]] = defaultdict(lambda: {HSP: 0, LIVE: 0})
+    for d in measured(found.days):
+        per[d.service].add(d)
+    for d in found.days:
+        src[d.service][d.source] += 1
+    groups = _groups(found)
+    rows = []
+    for s in sorted(found.planned, key=Service.sort_key):
+        m = per.get(s, Measures())
+        rows.append(_service_cells(s, found.names) + [", ".join(groups.get(s, ())), found.planned[s], m.days,
+                                                      m.stops] + m.figures() + [m.no_arrival, src[s][HSP],
+                                                                                src[s][LIVE]])
+    return rows
+
+
+def by_group(found: Found) -> List[list]:
+    runs = measured(found.days)
+    groups = _groups(found)
+    rows = []
+    for g in sorted({g for gs in groups.values() for g in gs}):
+        svcs = [s for s in found.planned if g in groups.get(s, ())]
+        m = Measures()
+        for d in runs:
+            if g in groups.get(d.service, ()):
+                m.add(d)
+        rows.append([g, len(svcs), sum(found.planned[s] for s in svcs), m.days, m.stops] + m.figures()
+                    + [m.no_arrival])
+    return rows
+
+
+def _sections(days: Sequence[Day]) -> Dict[Tuple[str, str, str], List[Tuple[Optional[int], int, int]]]:
+    """(source, from, to) -> [(planned seconds, actual seconds, seconds lost)] between two places recorded in turn:
+    Live's against the working times, HSP's against the public times."""
+    out: Dict[Tuple[str, str, str], List[Tuple[Optional[int], int, int]]] = {}
+    for d in days:
+        pts = [p for p in d.points if p.actual is not None and p.late is not None]
+        for a, b in zip(pts, pts[1:]):
+            plan_a = a.working if d.source == LIVE else a.booked
+            plan_b = b.working if d.source == LIVE else b.booked
+            actual = b.actual - a.actual                                            # type: ignore[operator]
+            if plan_a is not None and plan_b is not None:
+                planned: Optional[int] = plan_b - plan_a
+                lost = actual - plan_b + plan_a
+            else:
+                planned, lost = None, b.late - a.late                               # type: ignore[operator]
+            out.setdefault((d.source, a.loc, b.loc), []).append((planned, actual, lost))
+    return out
+
+
+def lost_by_section(found: Found) -> List[list]:
+    rows: List[List[Any]] = []
+    for (src, a, b), runs in _sections(found.days).items():
+        lost = [r[2] for r in runs]
+        rows.append([src, found.names(a), found.names(b), len(lost), round(sum(lost) / len(lost) / 60, 1),
+                     round(sum(x for x in lost if x > 0) / 60), sum(1 for x in lost if x >= LOST * 60),
+                     round(max(lost) / 60)])
+    rows.sort(key=lambda r: (-r[5], r[0], r[1], r[2]))
+    return rows
+
+
+def _pct(values: Sequence[int], share: float) -> int:
+    s = sorted(values)
+    return s[min(len(s) - 1, int(round(share * (len(s) - 1))))]
+
+
+def section_running(found: Found) -> List[list]:
+    rows: List[List[Any]] = []
+    for (src, a, b), runs in _sections(found.days).items():
+        have = [(p, act) for p, act, _l in runs if p is not None]
+        if len(have) < SECTION_RUNS:
+            continue
+        planned = statistics.median(p for p, _a in have)
+        actual = [act for _p, act in have]
+        over = [act - p for p, act in have]
+        rows.append([src, found.names(a), found.names(b), len(have), round(planned / 60, 1),
+                     round(statistics.median(actual) / 60, 1), round(_pct(actual, 0.9) / 60, 1),
+                     round(statistics.median(over) / 60, 1), round(_pct(over, 0.9) / 60, 1)])
+    rows.sort(key=lambda r: (-r[7], -r[8], r[0], r[1], r[2]))
+    return rows
+
+
+def reasons(found: Found) -> List[list]:
+    from .reasons import name
+    calls: Dict[str, int] = defaultdict(int)
+    trains: Dict[str, Set[Service]] = defaultdict(set)
+    for d in found.days:
+        for r in d.reasons:
+            calls[r] += 1
+            trains[r].add(d.service)
+    return [[code, name(code), n, len(trains[code])]
+            for code, n in sorted(calls.items(), key=lambda kv: (-kv[1], kv[0]))]
+
+
+def late_daily(found: Found) -> List[list]:
+    at: Dict[Tuple[Service, str], List[int]] = defaultdict(list)
+    for d in measured(found.days):
+        for p in d.points:
+            if p.late is not None:
+                at[(d.service, p.loc)].append(p.late)
+    rows: List[list] = []
+    for (s, loc), lates in at.items():
+        n = sum(1 for x in lates if x >= LATE_DAILY)
+        if n >= LATE_DAILY_DAYS and n > LATE_DAILY_SHARE * len(lates):
+            rows.append([s.headcode, _hm(s.dep), found.names(loc), n, len(lates),
+                         round(statistics.median(lates) / 60, 1)])
+    rows.sort(key=lambda r: (-int(r[3]) / int(r[4]), -float(r[5]), str(r[0]), str(r[1]), str(r[2])))
+    return rows
+
+
+def sources_compared(found: Found) -> List[list]:
+    rows = []
+    for h, li in sorted(compared(found.days), key=lambda p: (p[0].service.sort_key(), p[0].date)):
+        a, b = _min(h.arrived), _min(li.arrived)
+        rows.append([h.service.headcode, _hm(h.service.dep), h.date.strftime("%d/%m/%Y"), a, b,
+                     round(b - a, 1) if a is not None and b is not None else None])
+    return rows
+
+
+ONLY_FIRST, ONLY_SECOND = "Only in the first range", "Only in the second range"   # (Two Date Ranges)
+
+
+def _runs(found: Found) -> Dict[Service, Any]:
+    """Each service chosen as trainchange.Run, from the first of its versions (for pairing the two ranges)."""
+    from rstools import trainchange as TC
+    out: Dict[Service, Any] = {}
+    for v in found.versions:
+        if v.service in found.planned and v.service not in out:
+            out[v.service] = TC.Run(v.service.headcode, tuple(TC.Stop(c.loc, c.arr, c.dep, c.plat, c.stops)
+                                                              for c in v.train.calls))
+    return out
+
+
+def two_ranges(first: Found, second: Found) -> Tuple[List[str], List[list]]:
+    """Each train's and group's measures in the two ranges and the change (the second less the first). A train is
+    paired across the ranges as the date splits report pairs them (rstools.trainchange: by headcode, in order of
+    departure, once the trains the same in both are paired), so a train retimed between the two shows on one row,
+    with what changed in its timetable; a train planned in one range only (another weekday's, or a new train) says
+    so."""
+    from rstools import trainchange as TC
+    heads = ["Train or group", "Departs"]
+    for m in MEASURES:
+        heads += [f"{m} first", f"{m} second", f"{m} change"]
+    heads.append("Timetable change")
+    n = len(MEASURES)
+
+    def figures(found: Found) -> Dict[Service, list]:
+        rows = {(r[0], r[1], r[2], r[3]): r[9:9 + n] for r in by_train(found)}
+        return {s: rows[(s.headcode, _hm(s.dep), found.names(s.origin), found.names(s.dest))]
+                for s in found.planned}
+    a, b = figures(first), figures(second)
+    runs_a, runs_b = _runs(first), _runs(second)
+    service_of = {id(r): s for runs in (runs_a, runs_b) for s, r in runs.items()}
+    trains: List[Tuple[Optional[Service], Optional[Service], str]] = [(sv, sv, "") for sv in runs_a if sv in runs_b]
+    by_dep = lambda r: (r.dep is None, r.dep or 0)                                  # noqa: E731
+    order = sorted((r for sv, r in runs_a.items() if sv not in runs_b), key=by_dep)  # (the same train in both: paired)
+    later = sorted((r for sv, r in runs_b.items() if sv not in runs_a), key=by_dep)
+    paired, gone, new = TC.pairs(order, later)
+    for ra, rb in paired:
+        trains.append((service_of[id(ra)], service_of[id(rb)],
+                       "; ".join(f"{k}: {d}" if d else k for k, d in TC.compare(ra, rb, first.names))))
+    trains += [(service_of[id(r)], None, ONLY_FIRST) for r in gone]
+    trains += [(None, service_of[id(r)], ONLY_SECOND) for r in new]
+
+    def row(name: str, departs: str, x: Optional[list], y: Optional[list], change: str) -> list:
+        out: list = [name, departs]
+        for p, q in zip(x or [None] * n, y or [None] * n):
+            out += [p, q, round(q - p, 1) if p is not None and q is not None else None]
+        return out + [change]
+    rows = []
+    for sa, sb, change in sorted(trains, key=lambda t: Service.sort_key(t[1] or t[0])):   # type: ignore[arg-type]
+        s = sb or sa
+        assert s is not None
+        rows.append(row(s.headcode, _hm(s.dep), a.get(sa) if sa else None, b.get(sb) if sb else None, change))
+    ga = {str(r[0]): r[5:5 + n] for r in by_group(first)}
+    gb = {str(r[0]): r[5:5 + n] for r in by_group(second)}
+    rows += [row(g, "", ga.get(g), gb.get(g), "") for g in sorted(set(ga) | set(gb))]
+    return heads, rows
+
+
+# ------------------------------------------------------------------------------------------------------ saving
+def default_name(picks: str, d1: _dt.date, d2: _dt.date) -> str:
+    short = re.sub(r"[^\w ,]+", " ", picks).strip()
+    short = short if len(short) <= 40 else short[:37].rstrip(" ,") + "..."
+    return f"Delays {short} {d1:%d-%m-%Y} to {d2:%d-%m-%Y}"
+
+
+@dataclass
+class Result:
+    path: str
+    summary: str
+    warning: str = ""
+    found: Optional[Found] = None
+    second: Optional[Found] = None
+
+
+def _days_words(weekdays: Sequence[int]) -> str:
+    from rstools.days import DAY_NAMES
+    ds = sorted(set(weekdays))
+    if ds == [0, 1, 2, 3, 4]:
+        return "weekdays"
+    return ", ".join(DAY_NAMES[d] + "s" for d in ds)
+
+
+def write(path: str, q: Query, found: Found, second: Optional[Found] = None) -> str:
+    """The workbook (Excel), written safely; the path."""
+    from rstools.docexport import Section
+    from rstools.fsutil import clean_cell
+    from rstools.timetable.xlstyle import add_sheet, new_workbook, save
+    span = f"{q.d1:%d/%m/%Y} to {q.d2:%d/%m/%Y}"
+    note = ("On Time, Time to 3 and Time to 15 are shares of station stops recorded; PPM (arrived less than 5 "
+            "minutes late) and CaSL (30 minutes late or more) are shares of days with an arrival recorded. Lateness "
+            "is against the public times.")
+    secs = [("By Train", Section(f"Delays by train: {q.picks}, {span}", TRAIN_HEADERS, by_train(found), note=note),
+             [8, 8, 22, 22, 8, 14]),
+            ("By Service Group", Section("Delays by service group", GROUP_HEADERS, by_group(found)), [16]),
+            ("Minutes Lost by Section", Section(
+                "Minutes lost by section (lateness gained between two places recorded in turn)",
+                SECTION_HEADERS, lost_by_section(found),
+                note="Live records count against the working times, HSP's against the public times; a negative "
+                     "figure is time made up."), [8, 24, 24]),
+            ("Delay Reasons", Section("Delay reasons (Darwin's late running and cancellation codes, from HSP)",
+                                      REASON_HEADERS, reasons(found),
+                                      note="Reasons in words from National Rail's Darwin reference data, via the "
+                                           "Open Rail Data wiki (CC BY-SA 4.0)."), [12, 60])]
+    if q.late_daily:
+        secs.append(("Late Day After Day", Section(
+            "Late day after day: trains 3 minutes late or more at the same place on most days recorded there",
+            DAILY_HEADERS, late_daily(found)), [8, 8, 24]))
+    if q.sections:
+        secs.append(("Section Running", Section(
+            f"Section running against the plan (planned and actual minutes between two places recorded in turn, "
+            f"where {SECTION_RUNS} runs or more were recorded)",
+            RUNNING_HEADERS, section_running(found),
+            note="Live records against the working times, HSP's against the public times."), [8, 24, 24]))
+    if second is not None and q.compare:
+        heads, rows = two_ranges(found, second)
+        secs.append(("Two Date Ranges", Section(
+            f"Two date ranges compared: {span} (first) and {q.compare[0]:%d/%m/%Y} to {q.compare[1]:%d/%m/%Y} "
+            "(second)", heads, rows, note="Change is the second range less the first."), [16, 8]))
+    if q.source == "both":
+        secs.append(("Sources Compared", Section(
+            "HSP and Live records compared (runs both hold)", COMPARED_HEADERS, sources_compared(found),
+            note="The measures use HSP's figures where both hold a run."), [8, 8, 12]))
+    notes = [[f"Trains: {q.picks}, on {_days_words(q.weekdays)} from {span}, timetable {os.path.basename(q.xml)}."],
+             [f"Source: {SOURCE_LABELS[q.source]}. HSP is Historical Service Performance, Rail Data Marketplace, "
+              "from Darwin (shared under its licence, not to be resold as it is); Live records are Network Rail's "
+              "train movements (TRUST) kept on this PC while Live was on."]]
+    notes += [[n] for n in found.notes + (second.notes if second is not None else [])]
+    secs.append(("Notes", Section("Notes", ["Note"], notes), [120]))
+    wb = new_workbook()
+    for title, sec, widths in secs:
+        cols = widths + [12] * (len(sec.headers) - len(widths))
+        fmts = {i + 1: "0.0" for i, h in enumerate(sec.headers)
+                if "(%)" in h or "change" in h or h.endswith((" first", " second"))
+                or h.startswith(("Average", "Median", "90th", "Planned (", "Difference", "HSP min", "Live min"))}
+        add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in sec.rows], cols, formats=fmts,
+                  heading=sec.title, note=sec.note)
+    save(wb, path, secs[0][1].title, [s for _t, s, _w in secs])
+    return path
+
+
+def run(q: Query, out_dir: str, name: str = "", key: str = "", progress: Progress = lambda f, m: None,
+        log: Log = lambda m: None, stop: Callable[[], bool] = lambda: False, opener=None,
+        records: Optional[str] = None, cache: Optional[str] = "") -> Result:
+    """Check the chosen services' delays and save the workbook. DelayError in plain words."""
+    from rstools import stationbook
+    from rstools.fsutil import output_folder, unique_stem
+    from .hsp import HspError
+    problem = check_query(q)
+    if problem:
+        raise DelayError(problem)
+    try:
+        progress(0.01, "Reading the XML...")
+        plan = stationbook.read_plan(q.xml)
+        found = read_days(q, q.d1, q.d2, key, plan, progress, log, stop, opener, records, cache)
+        second = read_days(q, q.compare[0], q.compare[1], key, plan, progress, log, stop, opener, records,
+                           cache) if q.compare else None
+    except HspError as exc:
+        raise DelayError(str(exc)) from None
+    except stationbook.StationBookError as exc:
+        raise DelayError(str(exc)) from None
+    folder = output_folder(out_dir)
+    os.makedirs(folder, exist_ok=True)
+    stem = unique_stem(folder, name or default_name(q.picks, q.d1, q.d2), (".xlsx",))
+    path = os.path.join(folder, stem + ".xlsx")
+    progress(0.95, "Saving...")
+    write(path, q, found, second)
+    runs = measured(found.days)
+    m = Measures()
+    for d in runs:
+        m.add(d)
+    ppm = m.figures()[3]
+    summary = nonzero([(len(found.planned), lambda n: "train" if n == 1 else "trains"),
+                       (len(runs), lambda n: "run" if n == 1 else "runs")], "No trains found") + (
+        f"; PPM {ppm:.1f}%" if ppm is not None else "") + "."
+    warning = "" if runs else "No runs were found for these trains and dates: " + (
+        "Live records cover only days Live was on." if q.source == "live" else
+        "check the dates are before today and covered by the XML.")
+    return Result(path, summary, warning, found, second)

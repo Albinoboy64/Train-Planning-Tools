@@ -102,6 +102,7 @@ FIXTURES: Tuple[str, ...] = (
     "import sys; sys.path.insert(0,'tests'); import test_associations as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_tovr as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_daymerge as t; t.make_smoke('smoke')",
+    "import sys; sys.path.insert(0,'tests'); import test_delay_check as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_sclass_solve as t; t.make_smoke('smoke')",
     (
         "import sys; sys.path.insert(0,'tests'); import test_consists as c, test_loadings as l; "
@@ -485,6 +486,12 @@ RUNS: Tuple[Run, ...] = (
          'daymerge'],
         ['smoke\\daymerge.xlsx'],
         'find day-only trains and diagrams that could merge',
+    ),
+    Run(
+        ['delays', 'smoke\\swb.xml', '--trains', '1A02', '--dates', '2026-11-02:2026-11-02', '--source', 'live',
+         '--records', 'smoke\\delay_records', '--sections', '--out', 'smoke', '--name', 'delays'],
+        ['smoke\\delays.xlsx'],
+        'check delays for chosen services from Live records',
     ),
     Run(
         ['crew-rules', 'smoke\\crew.docx'],

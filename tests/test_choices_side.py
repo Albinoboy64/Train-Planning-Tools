@@ -40,7 +40,9 @@ def test_the_run_button_says_the_tool_pages_own_words_for_the_task():
 
 
 def test_the_train_route_is_offered_only_where_the_items_are_trains():
-    assert all(choices.route_shown(m) for m in choices.TRAIN_MODES if m != "running")    # (HSP's trains: no XML)
+    assert all(choices.route_shown(m) for m in choices.TRAIN_MODES
+               if m not in ("running", "delays"))      # (HSP's trains, and the delay check's: no XML of their own here)
+    assert not choices.route_shown("running") and not choices.route_shown("delays")
     assert choices.route_shown("tprcheck") and choices.route_shown("s4check") and choices.route_shown("daymerge")
     for mode in ("berthing", "berth_round", "sp_plans", "sp_packs", "units", "capacity", "sp_summaries", "s4docs",
                  "tprs", "associations"):

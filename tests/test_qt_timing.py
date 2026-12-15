@@ -551,3 +551,49 @@ def test_the_running_check_explains_an_empty_day_choice_and_a_query_cut_short(ta
     shown = tab.action_bar.result.text.text()
     assert "The query to HSP ended part way, so 3 runs were not read" in shown
     assert "Warning: The query to HSP ended part way" in tab.log.toPlainText()
+
+
+def test_the_delay_check_gives_the_same_file_as_its_engine(tab, qtbot, monkeypatch, tmp_path):
+    """Check delays for chosen services through the Qt tab and straight through rstools.livefeed.delays.run, both
+    reading the made-up trains and Live records of tests/test_delay_check.py: the same file, cell for cell. Without the
+    HSP key the tab asks for Live records only."""
+    import test_delay_check as td
+    from PySide6.QtCore import QDate
+    from rstools import stationbook
+    from rstools.livefeed import account, delays
+    records = tmp_path / "records"
+    records.mkdir()
+    td.keep(str(records), td.DAY, td.live_rows())
+    xml = tmp_path / "plan.xml"
+    xml.write_text("<x/>")
+    monkeypatch.setattr(stationbook, "read_plan", lambda path: td.base())
+    real = delays.run
+    monkeypatch.setattr(delays, "run", lambda *a, **k: real(*a, **k, records=str(records)))
+    monkeypatch.setattr(account, "hsp_key", lambda *a: "")
+    qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
+    os.makedirs(qt_out)
+    os.makedirs(direct_out)
+    tab.set_mode(choices.DELAYS)
+    assert tab.dl_card.isVisibleTo(tab) and not tab.cmp_card.isVisibleTo(tab)
+    assert tab.run_bar.run.text() == "Check delays"
+    tab.dl_xml.set_text(str(xml))
+    tab.dl_trains.setText("1F23")
+    for key in ("dl_d1", "dl_d2"):
+        tab.dl_dates[key].setDate(QDate(2026, 11, 2))
+    tab.dl_sections.setChecked(True)
+    tab.out_dir.set_text(qt_out)
+    tab.run()
+    assert "Settings > Accounts and keys" in _said(tab) and not tab.running
+    tab.dl_source.buttons["live"].click()
+    assert not tab._dl_form.label("dl_hsp").isVisibleTo(tab)
+    _run(tab, qtbot)
+    assert "1 train, 1 run; PPM 100.0%." in tab.action_bar.result.text.text()
+    real(delays.Query(str(xml), "1F23", td.DAY, td.DAY, source="live", sections=True), direct_out,
+         records=str(records))
+    assert sorted(os.listdir(qt_out)) == sorted(os.listdir(direct_out))
+    assert _outputs(qt_out) == _outputs(direct_out) and _outputs(qt_out)
+    state = tab.get_state()
+    tab.set_mode("timetables")
+    tab.set_state(state)
+    assert tab.mode() == choices.DELAYS and tab.dl_trains.text() == "1F23" and tab.dl_sections.isChecked()
+    assert tab.dl_source.value() == "live"

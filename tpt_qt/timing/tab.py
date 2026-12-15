@@ -42,6 +42,18 @@ def _filters(types) -> str:
     return ";;".join(f"{name} ({patterns})" for name, patterns in types)
 
 
+def _pair(first: QWidget, second: QWidget) -> QWidget:
+    """'[first] to [second]', with no gap between them."""
+    row = QWidget()
+    lay = QHBoxLayout(row)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.addWidget(first)
+    lay.addWidget(QLabel("to"))
+    lay.addWidget(second)
+    lay.addStretch(1)
+    return row
+
+
 class TimingTab(RunPage, QWidget):
     def __init__(self, window) -> None:
         super().__init__()
@@ -64,6 +76,7 @@ class TimingTab(RunPage, QWidget):
             "s4done": self._s4_done, "asdone": self._as_done, "tvdone": self._tv_done, "tvread": self._tv_read,
             "dmdone": self._dm_done,
             "rndone": self._rn_done,
+            "dldone": self._rn_done,
             "stopped": self._stopped,
             "error": self._failed}, self)
         self._build()
@@ -95,6 +108,7 @@ class TimingTab(RunPage, QWidget):
         self._build_tovr(left)
         self._build_daymerge(left)
         self._build_running(left)
+        self._build_delays(left)
         self._build_output(left)
         left.addStretch(1)
         self.page_scroll.right.addStretch(1)
@@ -102,7 +116,7 @@ class TimingTab(RunPage, QWidget):
         self._fit_column()
         enter_runs(self.run, *self.cmp_boxes.values(), *self.s4_boxes.values(), *self.as_boxes.values(),
                    *self.tv_boxes.values(), self.tv_other, *self.dm_boxes.values(), *self.rn_boxes.values(),
-                   self.out.folder, self.out.name)
+                   self.dl_xml, self.dl_trains, self.out.folder, self.out.name)
 
     def _fit_column(self) -> None:
         """The column's widest, from the text size (looked at again when it changes)."""
@@ -114,7 +128,8 @@ class TimingTab(RunPage, QWidget):
         kind = event.type()
         if kind == QEvent.Type.FontChange:
             self._fit_column()
-        elif kind == QEvent.Type.ActivationChange and self._mode == choices.RUNNING and not self._quiet:
+        elif kind == QEvent.Type.ActivationChange and self._mode in (choices.RUNNING, choices.DELAYS) \
+                and not self._quiet:
             self.show_hsp_key()                          # (back from Settings > Accounts and keys: a key added?)
 
     def _file_box(self, label: str, kind: str, choose, exts: Callable[[], Sequence[str]], multi: bool = False,
@@ -354,6 +369,71 @@ class TimingTab(RunPage, QWidget):
         form.add_note(choices.RUN_NOTE)
         left.addWidget(self.rn_card)
 
+    def _date_box(self, name: str, tip: str) -> QDateEdit:
+        d = QDateEdit()
+        d.setDisplayFormat(DATE_FORMAT)
+        d.setCalendarPopup(True)
+        d.setAccessibleName(name)
+        d.setToolTip(tip)
+        d.setMaximumDate(QDate.currentDate())
+        d.dateChanged.connect(lambda _d: self._update_name_hint())
+        return d
+
+    def _build_delays(self, left: QVBoxLayout) -> None:
+        """Check delays for chosen services: the XML, the trains, the dates and days, the source (HSP, Live records
+        or both; HSP needs the key) and the options, each off until chosen."""
+        self.dl_card = _card("Input")
+        form = self._dl_form = Form(self.dl_card, self.labels)
+        text = "Attune XML:"
+        self.dl_xml = self._file_box(text, "dl_xml", partial(self._choose_assoc, text=text,
+                                                             types=choices.FILETYPES[(".xml",)]),
+                                     partial(tuple, (".xml",)), target="dl_xml")
+        form.add_row(text, self.dl_xml, key="dl_xml")
+        self.dl_trains = QLineEdit()
+        self.dl_trains.setAccessibleName("Trains")
+        self.dl_trains.setPlaceholderText("e.g. 1F23, 2H")
+        self.dl_trains.setToolTip(choices.DL_TRAINS_TIP)
+        self.dl_trains.textChanged.connect(lambda _t: self._update_name_hint())
+        form.add_row("Trains", self.dl_trains, key="dl_trains", tip=choices.DL_TRAINS_TIP)
+        self.dl_dates = {k: self._date_box(n, choices.DL_DATES_TIP) for k, n in (("dl_d1", "First date"),
+                                                                                ("dl_d2", "Last date"))}
+        form.add_row("Dates from", _pair(self.dl_dates["dl_d1"], self.dl_dates["dl_d2"]), key="dl_dates",
+                     tip=choices.DL_DATES_TIP)
+        form.label("dl_dates").setBuddy(self.dl_dates["dl_d1"])
+        self.dl_days = Pills(choices.DL_DAYS, label="Days")
+        form.add_row("Days", self.dl_days, key="dl_days")
+        self.dl_source = Pills(choices.DL_SOURCES, exclusive=True, label="Source")
+        self.dl_source.setToolTip(choices.DL_SOURCE_TIP)
+        form.add_row("Source", self.dl_source, key="dl_source")
+        self.dl_hsp_state = _small("")
+        self.dl_hsp_state.setAccessibleName("HSP key")
+        self.dl_hsp_link = settings_link("Add key...", "Accounts and keys", self.window_)
+        key_row = QWidget()
+        lay = QHBoxLayout(key_row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.dl_hsp_state)
+        lay.addWidget(self.dl_hsp_link)
+        lay.addStretch(1)
+        form.add_row("HSP key", key_row, key="dl_hsp")
+        form.label("dl_hsp").setBuddy(self.dl_hsp_link)
+        self.dl_daily = QCheckBox(choices.DL_DAILY_TEXT)
+        form.add_full(self.dl_daily, under_label=True)
+        self.dl_sections = QCheckBox(choices.DL_SECTIONS_TEXT)
+        form.add_full(self.dl_sections, under_label=True)
+        self.dl_compare = QCheckBox(choices.DL_COMPARE_TEXT)
+        self.dl_compare.setToolTip(choices.DL_COMPARE_TIP)
+        form.add_full(self.dl_compare, under_label=True)
+        self.dl_cdates = {k: self._date_box(n, choices.DL_COMPARE_TIP) for k, n in (
+            ("dl_c1", "Second range's first date"), ("dl_c2", "Second range's last date"))}
+        form.add_row("Second range", _pair(self.dl_cdates["dl_c1"], self.dl_cdates["dl_c2"]), key="dl_second",
+                     tip=choices.DL_COMPARE_TIP)
+        form.label("dl_second").setBuddy(self.dl_cdates["dl_c1"])
+        self.dl_compare.toggled.connect(lambda on: self._dl_form.set_row_visible("dl_second", on))
+        self.dl_source.toggled.connect(lambda: self._dl_form.set_row_visible(
+            "dl_hsp", self.dl_source.value() != "live"))
+        form.add_note(choices.DL_NOTE)
+        left.addWidget(self.dl_card)
+
     def _build_output(self, left: QVBoxLayout) -> None:
         # the folder is an override: left blank, a run saves to the one in Settings > General (opts.output_root,
         # else Downloads), which the box's placeholder names
@@ -451,7 +531,7 @@ class TimingTab(RunPage, QWidget):
         'dm_vpt'... as the state names them (rstools.live.crosslinks uses the same keys)."""
         return {**self.cmp_boxes, **{f"s4_{k}": b for k, b in self.s4_boxes.items()},
                 **{f"as_{k}": b for k, b in self.as_boxes.items()}, **{f"tv_{k}": b for k, b in self.tv_boxes.items()},
-                **{f"dm_{k}": b for k, b in self.dm_boxes.items()}}
+                **{f"dm_{k}": b for k, b in self.dm_boxes.items()}, "dl_xml": self.dl_xml}
 
     def box_texts(self) -> Dict[str, str]:
         """The file boxes by key (_file_boxes), for Side by side's button after a run."""
@@ -481,7 +561,12 @@ class TimingTab(RunPage, QWidget):
                 "passenger_only": self.pax.isChecked(), "highlight_pdfs": self.hl.isChecked(),
                 **{k: b.text() for k, b in self.rn_boxes.items()},
                 **{k: d.date().toString(DATE_FORMAT) for k, d in self.rn_dates.items()},
-                "rn_days": self.rn_days.value() or "WEEKDAY"}
+                "rn_days": self.rn_days.value() or "WEEKDAY",
+                "dl_xml": self.dl_xml.text(), "dl_trains": self.dl_trains.text(),
+                **{k: d.date().toString(DATE_FORMAT) for k, d in {**self.dl_dates, **self.dl_cdates}.items()},
+                "dl_days": "".join(self.dl_days.chosen()), "dl_source": self.dl_source.value() or "both",
+                "dl_daily": self.dl_daily.isChecked(), "dl_sections": self.dl_sections.isChecked(),
+                "dl_compare": self.dl_compare.isChecked()}
 
     def _apply(self, st: Dict[str, Any]) -> None:
         quiet, self._quiet = self._quiet, True
@@ -518,6 +603,17 @@ class TimingTab(RunPage, QWidget):
             for k, d in self.rn_dates.items():
                 d.setDate(self._date_from(st.get(k, "")))
             self.rn_days.set_chosen([st.get("rn_days") or "WEEKDAY"])
+            self.dl_xml.set_text(st.get("dl_xml", ""))
+            self.dl_trains.setText(st.get("dl_trains", ""))
+            for k, d in {**self.dl_dates, **self.dl_cdates}.items():
+                d.setDate(self._date_from(st.get(k, "")))
+            self.dl_days.set_chosen(list(st.get("dl_days") or "01234"))
+            self.dl_source.set_chosen([st.get("dl_source") or "both"])
+            self.dl_daily.setChecked(bool(st.get("dl_daily")))
+            self.dl_sections.setChecked(bool(st.get("dl_sections")))
+            self.dl_compare.setChecked(bool(st.get("dl_compare")))
+            self._dl_form.set_row_visible("dl_second", self.dl_compare.isChecked())
+            self._dl_form.set_row_visible("dl_hsp", (st.get("dl_source") or "both") != "live")
         finally:
             self._quiet = quiet
 
@@ -621,6 +717,7 @@ class TimingTab(RunPage, QWidget):
         self.tv_review.setVisible(look.section == "tovr")
         self.dm_card.setVisible(look.section == "daymerge")
         self.rn_card.setVisible(look.section == "running")
+        self.dl_card.setVisible(look.section == "delays")
         self.out.form.set_row_visible("formats", look.formats)
         if self._mode not in choices.SPECIAL:
             self._last_cmp = self._mode
@@ -641,6 +738,8 @@ class TimingTab(RunPage, QWidget):
         if look.section == "running":
             self.show_hsp_key()
             self._ask_stations()
+        elif look.section == "delays":
+            self.show_hsp_key()
         self._update_name_hint()
 
     def show_rule_set(self) -> None:
@@ -656,10 +755,11 @@ class TimingTab(RunPage, QWidget):
         except (OSError, ValueError):
             has = False
         text, link = choices.hsp_key_text(has)
-        self.hsp_state.setText(text)
-        set_warn(self.hsp_state, not has)
-        self.hsp_link.setText(link)
-        self.hsp_link.setAccessibleName(link)
+        for state, button in ((self.hsp_state, self.hsp_link), (self.dl_hsp_state, self.dl_hsp_link)):
+            state.setText(text)
+            set_warn(state, not has)
+            button.setText(link)
+            button.setAccessibleName(link)
 
     def _ask_stations(self) -> None:
         """The stations the running check's boxes offer, read once, off the window's thread."""
@@ -710,6 +810,8 @@ class TimingTab(RunPage, QWidget):
             self._place_tovr(found, key[3:] if key and key.startswith("tv_") else "")
         elif route == "daymerge":
             self._place_daymerge(found)
+        elif route == "delays":
+            self.dl_xml.set_text(found[0])
         elif route == "assoc":
             self._place_associations(found)
         elif route == "s4":
@@ -800,6 +902,10 @@ class TimingTab(RunPage, QWidget):
             from rstools.livefeed import account
             key = account.hsp_key()
             problem = choices.check_running(state, bool(key))
+        elif mode == choices.DELAYS:
+            from rstools.livefeed import account
+            key = account.hsp_key() if state["dl_source"] != "live" else ""
+            problem = choices.check_delays(state, bool(key))
         else:
             problem = choices.check_compare(mode, state["a"], state["b"])
         if problem:
@@ -845,6 +951,21 @@ class TimingTab(RunPage, QWidget):
                                                          stop=lambda: q.stopping)
                     q.put(("rndone", path, summary, warning))
                 except HspError as exc:
+                    q.put(("stopped",) if q.stopping else ("error", str(exc)))
+                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                    q.put(("error", choices.readable_error(exc)))
+        elif mode == choices.DELAYS:
+            query = choices.delays_query(state)
+            self.window_.add_recent("dl_xml", query.xml)
+
+            def work() -> None:
+                from rstools.livefeed.delays import DelayError, run as run_delays
+                try:
+                    res = run_delays(query, out_dir, name, key, progress=lambda f, m: q.put(("prog", f, m)),
+                                     log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                     stop=lambda: q.stopping)
+                    q.put(("dldone", res.path, res.summary, res.warning))
+                except DelayError as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))

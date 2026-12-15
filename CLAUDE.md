@@ -162,6 +162,9 @@
     platforms, calls, formation, unit type): `rstools/trainchange.py` (4.37.28), used by the date splits report's
     Train changes, crew and other tabs (`rstools/berthing/splitcrew.py`, `splitother.py`); the delay check should
     use it too.
+  - Real running of chosen trains against an Attune XML (HSP and Live's TRUST records matched to its trains, the
+    measures On Time, T3, T15, PPM and CaSL, minutes lost by section): `rstools/livefeed/delays.py` (4.37.30), the
+    engine later stages build on. HSP's answers are kept in the settings folder's `hsp-cache`.
   - Day versions that could merge: trains compare as Timing Tools' day merge check compares them
     (`rstools/timetable/daymerge.signature`, `code_free` for day codes in notes), used by the Stats Pack's merge
     check (`rstools/statspack/merges.py`, 4.37.29). A crew turn version's work: `rstools.crew.reliefs.turn_print`

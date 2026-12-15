@@ -214,7 +214,7 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
         extra["seats"] = seats or {}
     if mode in STATS_MODES and pack is not None:
         extra["pack"] = pack
-    if mode == "running":
+    if mode in ("running", "delays"):
         extra["running"] = dict(running or {})
     if mode == "berth_next":
         extra["next_day"] = next_day if next_day in ("attune", "berths") else "attune"
@@ -225,10 +225,13 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
     return extra
 
 
-def running_query(state: Dict[str, Any], key: str) -> Tuple[Optional[Dict[str, Any]], str]:
-    """(the running check's query, '') from Timing Tools' choices (its state) and the HSP key, else (None, what to
-    fix): the same checks and words as Timing Tools' own run (rstools.timetable.choices)."""
+def running_query(state: Dict[str, Any], key: str, mode: str = "running") -> Tuple[Optional[Dict[str, Any]], str]:
+    """(the running check's or the delay check's query, '') from Timing Tools' choices (its state) and the HSP key,
+    else (None, what to fix): the same checks and words as Timing Tools' own run (rstools.timetable.choices)."""
     from rstools.timetable import choices as timing
+    if mode == "delays":
+        problem = timing.check_delays(state, bool(key))
+        return (None, problem) if problem else ({"query": timing.delays_query(state), "key": key}, "")
     problem = timing.check_running(state, bool(key))
     if problem:
         return None, problem
@@ -400,6 +403,9 @@ def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[
     if mode == "running":
         return ("Uses Timing Tools' stations, departure times, dates, days and operators for Check running against "
                 "the plan, and the HSP key in Settings > Accounts and keys.", "timing")
+    if mode == "delays":
+        return ("Uses Timing Tools' XML, trains, dates, days, source and options for Check delays for chosen "
+                "services, and the HSP key in Settings > Accounts and keys.", "timing")
     if mode == "berth_next":
         how = ("worked out from the berths" if next_day == "berths"
                else "from Attune's notes, checked against the berths")
@@ -455,7 +461,8 @@ def count_text(shown: int, total: int, listed: int) -> str:
 
 
 # ------------------------------------------------------------------------------------------------------ words
-TRAIN_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "prints", "lists", "running")   # trains
+TRAIN_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "prints", "lists", "running",
+               "delays")   # trains
 
 
 def items_word(mode: str) -> str:
@@ -466,7 +473,7 @@ def items_word(mode: str) -> str:
 # the tasks whose items are trains with a planned route in an Attune XML: the train comparisons, a train against the
 # rules or a possession, and a day-only train that could merge (its list also holds diagrams, which say they have no
 # route). The running check's trains are HSP's (no headcode, no XML), so it has none.
-ROUTE_MODES = tuple(m for m in TRAIN_MODES if m != "running") + ("tprcheck", "s4check", "daymerge")
+ROUTE_MODES = tuple(m for m in TRAIN_MODES if m not in ("running", "delays")) + ("tprcheck", "s4check", "daymerge")
 
 
 def route_shown(mode: str) -> bool:

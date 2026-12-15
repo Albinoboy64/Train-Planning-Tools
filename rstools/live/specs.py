@@ -85,6 +85,7 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
     "berth_next": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
     "date_check": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
     "running": [],                  # (no files: Timing Tools' stations, times, dates and operators, and the HSP key)
+    "delays": [],                   # (no files: Timing Tools' XML, trains, dates, days, source and options)
 }
 DROP_EXTS = {("s4check", "tb"): (".vpt",),   # ...where a dropped PDF belongs in another box (the Section 4 PDFs),
              ("berth_round", "tb"): (".xml", ".vpt", ".cif", ".mca", ".txt"),   # (and no prints dropped there)
@@ -102,7 +103,7 @@ PASSENGER_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "pri
 CHECK_MODES = ("timetables", "print_tt", "list_tt", "prints")      # where header / timing differences can be switched
 # a check of one set of files (or one query): nothing paired
 UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "daymerge", "changes", "berth_next", "date_check", "sp_merges",
-                  "running")
+                  "running", "delays")
 FILTERS = {"Differences only": DIFF_STATES, "All": None,                      # then by result, then by progress, A-Z
            "Added": (ADDED,), "Changed": (CHANGED,), "Issues": (ISSUE,), "Paired (check by eye)": (PAIRED,),
            "Removed / missing": (REMOVED,), "Unchanged": (SAME,),

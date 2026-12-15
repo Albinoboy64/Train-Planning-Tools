@@ -48,6 +48,7 @@ LINKS: Tuple[Link, ...] = (
     Link("print_tt", "timing", "print_tt", _TWO),
     Link("list_tt", "timing", "list_tt", _TWO),
     Link("running", "timing", "running", ()),        # (no files: Side by side uses Timing Tools' own choices)
+    Link("delays", "timing", "delays", ()),          # (the same)
     Link("prints", "timing", "prints", _TWO),
     Link("lists", "timing", "lists", _TWO),
     Link("s4check", "timing", "section4", (("xa", "s4_xml"), ("a", "s4_pdf"), ("xb", "s4_vpt"),

@@ -908,8 +908,8 @@ class LiveTab(QWidget):
         self._share_others()                             # (typed in the box and not yet in the shared list)
         files, problem = choices.files_for_run(mode, self._boxes())
         running = None
-        if not problem and mode == "running":            # (Timing Tools' choices and the HSP key)
-            running, problem = self._running_query()
+        if not problem and mode in ("running", "delays"):     # (Timing Tools' choices and the HSP key)
+            running, problem = self._running_query(mode)
         if problem:
             if kind == choices.COMPARED:                # said on the page, the cursor put in the box at fault
                 first, _n, rest = problem.partition("\n")
@@ -964,11 +964,11 @@ class LiveTab(QWidget):
                 q.put(("error", msg, kind == choices.REFRESHED, stamps))
         workers.start(work)
 
-    def _running_query(self):
-        """(the running check's query, '') from Timing Tools' choices (its page built if need be) and the HSP key,
-        else (None, what to fix)."""
+    def _running_query(self, mode: str = "running"):
+        """(the running or delay check's query, '') from Timing Tools' choices (its page built if need be) and the
+        HSP key, else (None, what to fix)."""
         from rstools.livefeed import account
-        return choices.running_query(self.window_.page("timing")._state(), account.hsp_key())
+        return choices.running_query(self.window_.page("timing")._state(), account.hsp_key(), mode)
 
     def _next_day_from(self) -> str:
         """Stock Tools' 'Next-day workings from' as it is shown now (else as saved): 'attune' or 'berths'."""

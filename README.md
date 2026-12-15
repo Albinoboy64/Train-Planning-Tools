@@ -228,6 +228,10 @@ In the app: *Help > User guide > Timing Tools > Check which day-only trains and 
 
 In the app: *Help > User guide > Timing Tools > Check running against the plan*.
 
+### Check delays for chosen services
+
+In the app: *Help > User guide > Timing Tools > Check delays for chosen services*.
+
 ## Saved settings, notifications and help
 
 In the app: *Help > User guide > Saved settings, notifications and help*.
@@ -275,6 +279,10 @@ In the app: *Help > User guide > Side by side > The changes sheet*.
 ### Running against the plan
 
 In the app: *Help > User guide > Side by side > Running against the plan*.
+
+### Delays for chosen services
+
+In the app: *Help > User guide > Side by side > Delays for chosen services*.
 
 ## Track map
 
@@ -375,6 +383,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.30** - Delays for chosen services: how chosen trains really ran, from HSP and Live records
+* **Timing Tools** has a new task, *Check delays for chosen services* (Timetable checks). Choose the Attune XML of the timetable that ran, the trains (headcodes such as 1F23, service groups such as 1F or 2H, or corridors from Settings > Corridors), the dates and days of the week, and where the running comes from: HSP (needs the key in Settings > Accounts and keys), Live records kept on this PC, or both.
+* The workbook gives each train and each service group On Time, Time to 3, Time to 15, PPM and CaSL, the average and most minutes late, and the days with no arrival recorded (left out of PPM and CaSL), with minutes lost by section and the delay reasons. Where both sources hold a run, HSP's is used and the two are compared on a tab of their own.
+* Options, each off until ticked: *Late day after day* (trains late at the same place on most days), *Section running against the plan*, and *Compare with a second range of dates* (a train retimed between the two ranges is paired, with what changed in its timetable).
+* HSP's answers are kept on this PC, so a later check asks HSP only for the weeks it has not asked before.
+* The same check is in Side by side, and on the command line as `delays`.
+* Checked on the real files: Live records for 7 to 13 December against the May 26 and Dec 26 XMLs (three service groups) give 303 and 67 trains; no other task's output changes. HSP is checked with made-up answers only.
+
 **4.37.29** - Merge check: weekday diagrams, trains and crew turns that could be one version
 * **Stats Pack** has a new task, *Check unit diagrams and trains for possible merges* (Reports, *Unit diagrams*). Given a whole-week Attune XML, it finds the weekday versions (MO, TO, WO, ThO, FO) that could be held as one: diagrams that are identical, that would be once their trains are merged, that differ only in unit numbers, or only in the next-day number where the next-day diagrams match; trains that differ only in their days; and crew turns from the crew prints that differ only in their days. Saturday and Sunday are never merged into weekdays, LTP is compared with LTP and STP with STP, and each version only within its own dates.
 * It also suggests a renumbering of each weekday's diagrams (within each depot and unit type, using only that day's own numbers) that lets more diagrams merge, and lists the steps in the order to make them in Attune.
@@ -436,13 +452,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * Switching Live off while its helper process was placing the trains no longer writes an error to the error log.
 * Stock Tools, the Stats Pack and Timing Tools now share one copy of their run, Stop and progress code, so all three now explain why their greyed buttons are greyed, as Stock Tools already did.
 * Every build now checks the track map's speed on a busy page (15,000 lines, moving trains): how long it takes to build, the Python each frame takes and the time between frames.
-
-**4.37.20** - Clean-up: old upgrade code and pre-4.0 releases removed, a dead-code check, newer tools
-* The code that upgraded 3.42.x copies and the 4.0 preview is gone (the preview's settings file, the old window-size setting, files only those versions shipped). Copies from 4.0 on update as before.
-* The 231 releases before 4.0 were removed from GitHub; their tags stay. Train Planning Tools Classic's releases are kept.
-* A dead-code check (vulture) now runs with the tests and fails on any code nothing uses. What it found is removed: two window values stored but never read, three unused constants (the map's zoom limits and a narrow side bar width), a file-type list, a map focus helper only a test called, and an association field never read.
-* pypdf 7.4.0, pytest-xdist 3.9.0 and ruff 0.17.7. Checked the built app: it opens in half a second and uses 106 MB and under 1% CPU while idle.
-
 
 ## Command line (optional)
 
@@ -522,6 +531,8 @@ TrainPlanningTools-cli day-merge --xml PLAN.xml [--vpt PLAN.vpt] [--out FOLDER] 
 TrainPlanningTools-cli --original OLD_WORKINGS.xlsx --updated NEW_WORKINGS.xlsx    (platform workings are compared like CWNs)
 TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 2026-11-02:2026-11-27 [--days weekday|saturday|sunday]
                [--operators GX,SN] [--out FOLDER] [--name NAME]   (running against the plan on past days, from HSP; needs the HSP key in Settings > Accounts and keys)
+TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 [--days SX] [--source both|hsp|live] [--late-daily] [--sections]
+               [--compare FIRST:LAST] [--records FOLDER] [--out FOLDER] [--name NAME]   (delays for chosen trains (headcodes, service groups or corridors) on past days: On Time, Time to 3 and 15, PPM and CaSL, minutes lost by section and delay reasons, from HSP and Live records; HSP needs the key in Settings > Accounts and keys; --records reads Live records from another folder)
 TrainPlanningTools-cli crew-rules COMPENDIUM.docx [TAXI_TIMES.docx WALKING_TIMES.docx ...]   (read crew diagram compendiums into the crew rules lists on this PC; with no files, list what is kept)
 TrainPlanningTools-cli crew-rules --prints PRINT.docx [PRINT.docx ...] [--xml PLAN.xml]   (work out the relief points list from TRENT crew prints, linked to the XML's places)
 TrainPlanningTools-cli live-learn --hours HOURS [--no-record]     (Live's signalling: listen with the saved account, learning and recording)
