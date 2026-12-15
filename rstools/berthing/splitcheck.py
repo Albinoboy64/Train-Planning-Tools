@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import datetime
 import os
-from typing import Callable, Dict, List, Optional, Sequence
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from rstools import naming
 from rstools.naming import plural
@@ -85,23 +86,51 @@ def diagram_rows(xmls, spans) -> List[list]:
     return rows
 
 
-def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Optional[Dict[str, str]] = None,
-          log: Log = lambda m: None, progress: Callable[[float, str], None] = lambda f, m: None) -> engine.Result:
-    """The date splits report of an XML (or LTP and STP XMLs); `names`: the planner's names for parts."""
+@dataclass
+class Survey:
+    """The date splits of an XML (or LTP and STP XMLs), as the report and Side by side show them."""
+    xmls: list
+    spans: list                 # every part, named (short weeks included)
+    info: dict                  # part's dates -> engine.SplitInfo (empty with no date splits)
+    found: List[str]            # what needs checking (flags)
+    main: Any                   # the main part (None for an empty XML)
+    shown: list                 # the parts a run shows
+    hidden: list                # the parts a run leaves out or takes in, each with its kind
+
+    def kind(self, span) -> str:
+        """'main', 'crossover', 'short', 'stagger', 'small' or '' (another part)."""
+        si = self.info.get(span.dates())
+        if (si is not None and si.main) or len(self.spans) == 1:
+            return "main"
+        hid = {s.dates(): s.kind for s in self.hidden}
+        return hid.get(span.dates(), "") or (si.kind if si is not None else "")
+
+
+def survey(xml_paths: Sequence[str], names: Optional[Dict[str, str]] = None, log: Log = lambda m: None,
+           progress: Callable[[float, str], None] = lambda f, m: None) -> Survey:
+    """Read the XMLs and find their date splits: what the report and Side by side's task both show."""
     from rstools import datesplit as DS
-    from rstools.timetable.xlstyle import add_sheet, new_workbook, save
     engine._check_paths(list(xml_paths), "Attune XML")
     xmls = []
     for n, p in enumerate(xml_paths):
         log(f"Reading {os.path.basename(p)}")
         xmls.append(read_xml(p, n))
     progress(0.4, "Finding the date splits...")
-    from rstools import splitcause as SC
     spans = DS.name_all(DS.with_main(engine.date_spans(xmls), engine._items(xmls)), names or {})
     info = engine.split_details(xmls, spans, engine.part_kinds(xmls)) if len(spans) > 1 else {}
     found = flags(xmls, spans, info) if len(spans) > 1 else []
-    main = DS.main(spans) if spans else None
     shown, hidden = engine.shown_parts(xmls)
+    return Survey(xmls, spans, info, found, DS.main(spans) if spans else None,
+                  DS.name_all(shown, names or {}), hidden)
+
+
+def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Optional[Dict[str, str]] = None,
+          log: Log = lambda m: None, progress: Callable[[float, str], None] = lambda f, m: None) -> engine.Result:
+    """The date splits report of an XML (or LTP and STP XMLs); `names`: the planner's names for parts."""
+    from rstools import splitcause as SC
+    from rstools.timetable.xlstyle import add_sheet, new_workbook, save
+    got = survey(xml_paths, names, log, progress)
+    xmls, spans, info, found, main, hidden = got.xmls, got.spans, got.info, got.found, got.main, got.hidden
     kind_of = {s.dates(): s.kind for s in hidden}
     versions = SC.from_xml(xmls)
     name_of = SC.names_for(xmls)
@@ -112,7 +141,7 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
              ["Date splits", str(len(spans)) if len(spans) > 1 else "None: the diagrams are the same throughout"]]
     if main is not None and len(spans) > 1:
         about.append(["Main part", f"{main.label()} ({main.dates()})" if main.name else main.dates()])
-        about.append(["A run shows", ", ".join(s.label() for s in DS.name_all(shown, names or {}))])
+        about.append(["A run shows", ", ".join(s.label() for s in got.shown)])
         about += engine.left_out_rows(hidden)
     about += [["To check", f] for f in found] or ([["To check", "Nothing"]] if len(spans) > 1 else [])
     add_sheet(wb, "Summary", ["Item", "Detail"], about, [34, 110], heading="Date splits",
@@ -123,8 +152,7 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
     fills: Dict[int, str] = {}
     for s in spans:
         si = info.get(s.dates())
-        kind = ("main" if (si is not None and si.main) or len(spans) == 1
-                else kind_of.get(s.dates(), "") or (si.kind if si is not None else ""))
+        kind = got.kind(s)
         if kind:
             fills[len(rows)] = FILLS.get(kind, "")
         o = si if si is not None and not si.main else None

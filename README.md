@@ -256,6 +256,10 @@ In the app: *Help > User guide > Side by side > Berthing charts and the Section 
 
 In the app: *Help > User guide > Side by side > Next-day diagram numbers*.
 
+### Date splits
+
+In the app: *Help > User guide > Side by side > Date splits*.
+
 ### The changes sheet
 
 In the app: *Help > User guide > Side by side > The changes sheet*.

@@ -1762,6 +1762,20 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• The whole timetable is listed at once: date splits are not split into parts here (use Stock'
              " Tools' Split tabs by date for that)."),
         ]),
+        ('Date splits', [
+            ('Check the date splits (under Stock Tools in the Task list, run button Check date splits) shows what'
+             " Stock Tools' report of the same name has, item by item. Choose the Attune XML (LTP) and, if there is"
+             ' one, the STP XML. Parts you have named under Name the date splits... keep their names here.'),
+            ('• Parts: each part of the timetable, with its dates, kind (the main part, a crossover or short week, a'
+             ' staggered change or a small split), what a run does with it, and what it changes from the main part:'
+             ' how many diagrams, its likely cause and the area. The main part is unchanged; the others are changed'
+             ' (amber).'),
+            ('• To check: what the report flags, each an issue (red): periods that overlap, temporary changes, parts'
+             ' that change very few diagrams and diagrams with no version in a part.'),
+            ('• Diagrams: every diagram that changes, by operator, with what it does in each part (the same as the'
+             ' main part, changed, or not running). Search for a diagram number to see it at once. With Refresh'
+             ' when a file is saved ticked, the list follows a new export as soon as it is saved.'),
+        ]),
         ('The changes sheet', [
             ('Create a changes sheet from an Attune changes report (under Timing Tools in the Task list) shows'
              ' the rows the changes sheet will have, one item each, under Amended, Additional, Cancelled, Day'
@@ -2378,6 +2392,7 @@ TASK_SECTIONS = {
     ("Timing Tools", "tovr"): "Create a changes sheet from an Attune changes report",
     ("Timing Tools", "daymerge"): "Check which day-only trains and diagrams could be merged",
     ("Side by side", "berth_next"): "Next-day diagram numbers",
+    ("Side by side", "date_check"): "Date splits",
     ("Side by side", "berthing"): "Berthing charts and the Section 4 check",
     ("Side by side", "berth_round"): "Berthing charts and the Section 4 check",
     ("Side by side", "running"): "Running against the plan",

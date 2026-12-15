@@ -18,6 +18,7 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
     ("Stock Tools", [("cwn", "Compare two CWNs or platform workings"),
                      ("cwn_round", "Add a new round to an earlier comparison"),
                      ("berth_next", "Create next-day diagram numbers from an Attune XML"),
+                     ("date_check", "Check the date splits"),
                      ("berthing", "Compare two berthing charts"),
                      ("berth_round", "Add a round of changes to a berthing chart")]),
     ("Stats Pack", [("sp_plans", "Compare two plans (XML and TRENT print each)"),
@@ -58,6 +59,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
         return running_check(running or {}, log, stop)
     if mode == "berth_next":
         return next_day_numbers(files["xa"][0], (files.get("xb") or [""])[0], log, next_day)
+    if mode == "date_check":
+        return date_splits(files["xa"][0], (files.get("xb") or [""])[0], log)
     if mode in ("cwn", "cwn_round"):
         return cwn(files["a"][0], files["b"][0], days, log, passenger_only, loose, previous=mode == "cwn_round")
     if mode == "berth_round":
@@ -211,6 +214,59 @@ def next_day_numbers(xml: str, stp: str, log: Log, how: str = "attune") -> LiveR
     c = worked.counts()
     return LiveResult(f"Next-day diagram numbers: {', '.join(os.path.basename(p) for p in (xml, stp) if p)}",
                       ["Detail", "Value"], items, [next_day_summary(c["links"], c["differ"], c["flagged"])])
+
+
+PART_STATES = {"Main part": SAME, "Same": SAME, "Changed": CHANGED, "Not running": REMOVED}
+
+
+def date_splits(xml: str, stp: str, log: Log) -> LiveResult:
+    """The date splits of an Attune XML (and its STP XML), as Stock Tools' Check the date splits reports them
+    (rstools.berthing.splitcheck.survey, with the planner's names for parts): each part with what it changes, what
+    needs checking, and each diagram that changes with what it does in each part."""
+    from rstools.berthing import splitcheck as SPC
+    from rstools.datesplit import load_names
+    got = SPC.survey([p for p in (xml, stp) if p], load_names(), log)
+    made = ", ".join(os.path.basename(p) for p in (xml, stp) if p)
+    if len(got.spans) < 2:
+        return LiveResult(f"Date splits: {made}", ["Item", "Detail"], [],
+                          ["The XML has no date splits: its diagrams are the same throughout."])
+    items: List[LiveItem] = []
+    for s in got.spans:
+        si = got.info.get(s.dates())
+        kind = got.kind(s)
+        main = kind == "main"
+        days = (s.end - s.start).days + 1
+        rows = [["Dates", s.dates()], ["Days", str(days)], ["Kind", SPC.KINDS[kind]],
+                ["A run", "Shows it" if main else SPC.RUN.get(kind, "Shows it")]]
+        if si is not None and not main:
+            rows += [["Diagrams that differ from the main part", str(si.diagrams)],
+                     ["With no version in it", str(si.missing)], ["Likely cause", si.cause],
+                     ["What changes", si.changes], ["Weekdays", si.days], ["Area", si.area]]
+        if si is not None:
+            rows += [["Operators", ", ".join(si.operators)], ["Service groups", ", ".join(si.groups)]]
+        status = ("Main part" if main else
+                  f"{SPC.KINDS[kind]}: {plural(si.diagrams, 'diagram')} differ" if si is not None else SPC.KINDS[kind])
+        items.append(LiveItem(f"part|{s.dates()}", "Parts", s.label(), SAME if main else CHANGED, status,
+                              [LiveRow(r, SAME if main or r[0] in ("Dates", "Days", "Kind", "A run") else CHANGED)
+                               for r in rows if r[1]], [], len(items)))
+    for n, text in enumerate(got.found):
+        items.append(LiveItem(f"check|{n}", "To check", text.split(":")[0][:60], ISSUE, text,
+                              [LiveRow(["To check", text], ISSUE)], [text], len(items)))
+    names = [s.label() for s in got.spans]
+    for cells in SPC.diagram_rows(got.xmls, got.spans):
+        key, operator, fleet, states = cells[0], cells[1], cells[2], cells[3:]
+        said = [f"{state.lower()} in {name}" for name, state in zip(names, states) if state in ("Changed",
+                                                                                              "Not running")]
+        each = [LiveRow([name, state], PART_STATES.get(state, SAME)) for name, state in zip(names, states)]
+        items.append(LiveItem(f"diagram|{key}", f"Diagrams ({operator})" if operator else "Diagrams",
+                              f"{key} ({fleet})" if fleet else key,
+                              REMOVED if all("not running" in t for t in said) else CHANGED,
+                              "; ".join(said)[:1].upper() + "; ".join(said)[1:], each, [], len(items)))
+    changed = sum(1 for it in items if it.key.startswith("diagram|"))
+    return LiveResult(f"Date splits: {made}", ["Item", "Detail"], items,
+                      [f"{plural(len(got.spans), 'date split')}: {', '.join(names)}; {plural(changed, 'diagram')} "
+                       f"{'changes' if changed == 1 else 'change'}" + (f"; {plural(len(got.found), 'thing')} to check."
+                                                                       if got.found else ".")])
 
 
 def tpr_check(xml: str, pdfs: Sequence[str], log: Log) -> LiveResult:

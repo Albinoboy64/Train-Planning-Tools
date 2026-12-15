@@ -81,6 +81,7 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
                 ("xb", "VPT of the same plan (optional):", (".vpt",), False),
                 ("tb", "Previous plan (optional):", _S4_OTHERS, True)],
     "berth_next": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
+    "date_check": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
     "running": [],                  # (no files: Timing Tools' stations, times, dates and operators, and the HSP key)
 }
 DROP_EXTS = {("s4check", "tb"): (".vpt",),   # ...where a dropped PDF belongs in another box (the Section 4 PDFs),
@@ -92,13 +93,14 @@ OTHERS = {"berth_round": "tb", "s4check": "tb"}
 OTHERS_TIP = ("Other operators' files, read with the plan. The same list as on Stock Tools, Timing Tools and the "
               "track map: a change here shows there.")
 OPTIONAL = {("s4check", "a"), ("s4check", "xb"), ("s4check", "tb"),          # boxes that may be left blank
-            ("units", "xa"), ("units", "xb"), ("berth_round", "tb"), ("berth_next", "xb"),
+            ("units", "xa"), ("units", "xb"), ("berth_round", "tb"), ("berth_next", "xb"), ("date_check", "xb"),
             ("daymerge", "xa"), ("daymerge", "xb"),     # (day merge: either, but not neither: choices.files_for_run)
             ("changes", "xa"), ("changes", "xb"), ("changes", "tb")}
 PASSENGER_MODES = ("cwn", "cwn_round", "timetables", "print_tt", "list_tt", "prints")  # "passenger times only"
 CHECK_MODES = ("timetables", "print_tt", "list_tt", "prints")      # where header / timing differences can be switched
 # a check of one set of files (or one query): nothing paired
-UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "daymerge", "changes", "berth_next", "running")
+UNPAIRED_MODES = ("associations", "s4check", "tprcheck", "daymerge", "changes", "berth_next", "date_check",
+                  "running")
 FILTERS = {"Differences only": DIFF_STATES, "All": None,                      # then by result, then by progress, A-Z
            "Added": (ADDED,), "Changed": (CHANGED,), "Issues": (ISSUE,), "Paired (check by eye)": (PAIRED,),
            "Removed / missing": (REMOVED,), "Unchanged": (SAME,),

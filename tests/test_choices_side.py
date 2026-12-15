@@ -353,3 +353,35 @@ def test_side_by_side_lists_next_day_numbers_with_stock_tools_choice(tab, qtbot,
     assert [(it.key, it.state, it.status) for it in tab.result.items] == \
         [(it.key, it.state, it.status) for it in want.items]
     assert tab.run_bar.run.text() == "Create next-day diagram numbers"
+
+
+def test_side_by_side_checks_the_date_splits_as_the_report_does(tmp_path, monkeypatch):
+    """Check the date splits in Side by side (4.37.21): the report's parts, flags and changed diagrams item by item
+    (both read through splitcheck.survey), linked to Stock Tools' task of the same name."""
+    import openpyxl
+
+    import test_nextday as tn
+    from rstools.berthing import splitcheck
+    from rstools.live import crosslinks
+    from rstools.live.adapters import MODE_GROUPS, compute
+    from rstools.live.model import CHANGED, ISSUE, REMOVED, SAME
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    xml = tmp_path / "x.xml"
+    xml.write_text(tn.later_plan(arrive="23:30:00"))
+    res = compute("date_check", {"xa": [str(xml)]})
+    rep = splitcheck.check([str(xml)], str(tmp_path))
+    parts = [it for it in res.items if it.group == "Parts"]
+    assert [(it.label, it.state) for it in parts] == [("16/05/27 to 15/09/27", SAME), ("16/09/27 to 11/12/27", CHANGED)]
+    assert [it.status for it in res.items if it.state == ISSUE] == rep.warnings
+    wb = openpyxl.load_workbook(rep.chart)
+    sheet = {row[0]: row[3:] for row in wb["Diagrams"].iter_rows(min_row=4, values_only=True) if row[0]}
+    wb.close()
+    shown = {it.label.split(" ")[0]: tuple(r.cells[1] for r in it.rows) for it in res.items
+             if it.key.startswith("diagram|")}
+    assert shown == sheet
+    assert {it.label: it.state for it in res.items if it.key.startswith("diagram|")} == {
+        "BI1 (377/4)": CHANGED, "BI7 (377/4)": REMOVED}
+    assert res.warnings[0].startswith("2 date splits") and "2 things to check" in res.warnings[0]
+    assert dict(crosslinks.for_live("date_check").boxes) == {"xa": "berth:0", "xb": "berth:1"}
+    assert crosslinks.for_tool("stock", "date_check").live == "date_check"
+    assert ("date_check", "Check the date splits") in dict(MODE_GROUPS)["Stock Tools"]
