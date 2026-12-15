@@ -1176,3 +1176,30 @@ def test_the_shipped_review_and_zoomed_out_railway_match_the_tracks():
     assert len(review.shown(graph)["edges"]) == len(graph["edges"]) - len(hidden)
     got = overview.load()
     assert got["lines"] and any(f for _flat, f in got["lines"]) and got["joins"]
+
+
+def test_the_shipped_list_of_details_off_the_tracks_fits_the_shipped_data(monkeypatch):
+    """4.37.23: detail_off.json.gz was made from the shipped tracks, review, infra and osm files (rebuild it with
+    `python -m rstools.network.detailoff` after any of them), and with it the first zoom-in keeps exactly the details
+    the full check against every track keeps, without that check. A list made from other files is never used."""
+    from rstools.network import detailoff, model
+    detailoff._KEPT.clear()
+    off = detailoff.off_rails()
+    assert off is not None, "rebuild it: python -m rstools.network.detailoff"
+    made = detailoff.make()
+    assert made["off"] == off and made["made_from"] == detailoff.fingerprint()
+
+    def cells():
+        net = model.Network()
+        net.north, net.places = 1300000.0, {"_": (0.0, 0.0)}
+        model._DETAIL.clear()
+        model.detail_in(net, (0.0, 0.0, 0.0, 0.0), model.POINTS_FROM)
+        return model._DETAIL[0][1]
+    with_list = cells()
+    monkeypatch.setitem(detailoff._KEPT, "off", None)                 # (as if the list did not fit)
+    assert cells() == with_list
+    detailoff._KEPT.clear()
+    monkeypatch.setattr(detailoff, "fingerprint", lambda folder=detailoff.HERE: "other files")
+    assert detailoff.off_rails() is None
+    detailoff._KEPT.clear()
+    model._DETAIL.clear()

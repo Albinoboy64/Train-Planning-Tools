@@ -980,7 +980,11 @@ def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, da
     if shipped and kept is not None and kept[0] == ("shipped", net.north):    # same railway uses them again)
         return _in_box(kept[1], box, k, out)
     from . import infra, osm
-    if graph is None and data is None:
+    off = None
+    if shipped:                                          # (the details off the tracks, listed when the data was
+        from . import detailoff                          #  built: no check against every track, about a second)
+        off = detailoff.off_rails()
+    if graph is None and data is None and off is None:
         from . import tracks
         graph = tracks.load()
     d = infra.load() if data is None else data
@@ -990,25 +994,31 @@ def detail_in(net: Network, box: Tuple[float, float, float, float], k: float, da
             a is not b for a, b in zip(kept[0][:3], made_of[:3]))) or (shipped and kept[0] != made_of):
         cells: Dict[Tuple[int, int], List[tuple]] = {}
         from . import review
-        on_rails = osm.near_tracks(review.shown(graph), NEAR_TRACK, cell=_TRACK_CELL, step=10.0) if graph else None
+        on_rails = (osm.near_tracks(review.shown(graph), NEAR_TRACK, cell=_TRACK_CELL, step=10.0)
+                    if graph and off is None else None)
+        left_out = {k: set(v) for k, v in (off or {}).items()}
 
         def put(kind: str, e: float, n: float, *rest) -> None:
             if on_rails is not None and not on_rails(e, n):
                 return
             x, y = e / UNIT, (net.north - n) / UNIT
             cells.setdefault((int(x // _DETAIL_CELL), int(y // _DETAIL_CELL)), []).append((kind, (x, y)) + rest)
-        for e, n, links in d.get("points", []):
+
+        def rows(source: dict, kind: str):
+            gone = left_out.get(kind, ())
+            return (row for k, row in enumerate(source.get(kind, [])) if k not in gone)
+        for e, n, links in rows(d, "points"):
             put("point", e, n, links)
-        for e, n in d.get("ends", []):
+        for e, n in rows(d, "ends"):
             put("end", e, n)
-        for e, n, elr, miles in d.get("posts", []):
+        for e, n, elr, miles in rows(d, "posts"):
             put("post", e, n, elr, miles)
-        for e, n, ref in o.get("signals", []):
+        for e, n, ref in rows(o, "signals"):
             put("signal", e, n, ref)
-        for e, n, name in o.get("crossings", []):
+        for e, n, name in rows(o, "crossings"):
             put("crossing", e, n, name)
         for kind in ("platforms", "tunnels", "bridges"):
-            for flat, name in o.get(kind, []):
+            for flat, name in rows(o, kind):
                 if on_rails is not None and not any(on_rails(flat[i], flat[i + 1])
                                                     for i in range(0, len(flat) - 1, 2)):
                     continue
