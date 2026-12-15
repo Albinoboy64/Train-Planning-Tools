@@ -35,7 +35,8 @@ def test_the_controls_show_for_the_tasks_that_use_them(tab):  # noqa: F811
         assert tab.rules_btn.isVisibleTo(tab) == (mode in ("berth_make", "berth_next")), mode
         notes = mode in ("berth_make", "berth_round", "berth_next")              # (the next-day list: 4.37.31)
         assert all(t.isVisibleTo(tab) == notes for t in tab.cell_notes.values()), mode
-        assert tab.only_changed.isVisibleTo(tab) == (mode in ("berth_make", "berth_round", "berth_compare")), mode
+        assert tab.only_changed.isVisibleTo(tab) == (mode in ("berth_make", "berth_round", "berth_compare",
+                                                              "cwn_split")), mode
         assert tab.calendar.isVisibleTo(tab) == (mode in ("berth_make", "cwn_split")), mode
         assert tab.next_ops.isVisibleTo(tab) == (mode == "berth_next"), mode
 

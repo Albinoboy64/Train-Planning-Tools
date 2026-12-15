@@ -103,7 +103,7 @@ class _SheetOps:
         self.footer_changed = False
 
     def cell(self, r, c):
-        return self.cells.setdefault((r, c), {"fill": None, "old": [], "cur": None, "seen": set()})
+        return self.cells.setdefault((r, c), {"fill": None, "old": [], "cur": None, "seen": set(), "prev": None})
 
     @property
     def any(self):
@@ -145,7 +145,7 @@ def apply_changes(wb, model: CWNModel, changes: List[Change], opts: Options,
             summary[sm.title] = n_applied
         dims = ws.row_dimensions                 # .get: looking a row up must not create one for every row
         orig_heights = {r: d.height for r, d in dims.items() if r > sm.header_row}
-        _write_cell_ops(ws, ops)
+        _write_cell_ops(ws, ops, opts.only_changed)
         if ops.inserts or acwn or only_blocks:
             keep: Optional[Set[int]] = None
             if acwn or only_blocks:
@@ -198,6 +198,8 @@ def _apply_one(c: Change, ops: _SheetOps, blocks: Dict[str, Block], opts: Option
         st = ops.cell(entry["r"], entry["col"])
         st["fill"] = colour
         st["cur"] = c.new
+        if st["prev"] is None and c.old:
+            st["prev"] = c.old
         if show_old and c.old and c.old != c.new:
             st["old"].append(c.old)
         ops.footer_changed = True
@@ -235,6 +237,8 @@ def _apply_one(c: Change, ops: _SheetOps, blocks: Dict[str, Block], opts: Option
     st["fill"] = colour
     if c.target != "inrow":
         st["cur"] = c.new
+        if st["prev"] is None and c.old:
+            st["prev"] = c.old                       # (the first value it had: what the words are marked against)
         old_text = c.old or "-"
         if show_old and c.old != c.new and (c.round, old_text) not in st["seen"]:
             st["seen"].add((c.round, old_text))       # never stack the same old value twice
@@ -246,15 +250,30 @@ def _apply_one(c: Change, ops: _SheetOps, blocks: Dict[str, Block], opts: Option
     return True
 
 
-def _write_cell_ops(ws, ops: _SheetOps):
+def _marked(cell, st: dict):
+    """A changed cell's text with only its changed words marked (rstools.richmark), or None where nothing would
+    show the change (no text left, or a number or date): that cell keeps its fill."""
+    from rstools.richmark import marked_text
+    cur = clean_cell(st["cur"] if st["cur"] is not None else cell_text(cell.value))
+    if not cur or (st["cur"] is None and not isinstance(cell.value, str)):
+        return None
+    return marked_text(cur, clean_cell(st["prev"]) if st["prev"] else None, st["fill"][-6:], cell.font)
+
+
+def _write_cell_ops(ws, ops: _SheetOps, words: bool = False):
+    """The changes on a tab: each changed cell filled (words: its changed words bold in a darker shade of the
+    colour, no fill, 4.37.31), with its old values struck through above where shown, and added rows filled."""
     default_h = ws.sheet_format.defaultRowHeight or 15
     lines_per_row: Dict[int, tuple] = {}
     col_need: Dict[int, float] = {}
     for (r, c), st in ops.cells.items():
         cell = ws.cell(row=r, column=c)
-        if st["fill"]:
+        marked = _marked(cell, st) if words and st["fill"] else None
+        if st["fill"] and marked is None:
             cell.fill = _fill(st["fill"])
         if not st["old"]:
+            if marked is not None:
+                cell.value = marked
             continue
         font = cell.font
         cur = clean_cell(st["cur"] if st["cur"] is not None else cell_text(cell.value))
@@ -265,7 +284,7 @@ def _write_cell_ops(ws, ops: _SheetOps):
             # the line break sits inside the struck run so it is never a whitespace-only run
             runs.append(TextBlock(_inline(font, strike=True), old if (last and not cur) else old + "\n"))
         if cur:
-            runs.append(TextBlock(_inline(font), cur))
+            runs += list(marked) if marked is not None else [TextBlock(_inline(font), cur)]
         cell.value = CellRichText(runs)
         al = cell.alignment
         cell.alignment = Alignment(horizontal=al.horizontal, vertical=al.vertical, wrap_text=True,
@@ -292,7 +311,11 @@ def _write_cell_ops(ws, ops: _SheetOps):
         for c in range(1, max_col + 1):
             cell = ws.cell(row=r, column=c)
             if cell.value not in (None, ""):             # colour the text, not the empty cells
-                cell.fill = f
+                if words and isinstance(cell.value, str) and cell.value.strip():
+                    from rstools.richmark import marked_text   # (a new row: all its text marked)
+                    cell.value = marked_text(clean_cell(cell.value), None, colour[-6:], cell.font)
+                else:
+                    cell.fill = f
     if ops.notes:
         _write_notes(ws, ops)
 

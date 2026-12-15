@@ -58,6 +58,7 @@ class Fields:
     output_type: str = "full"
     colour: str = "FFFF00"
     highlight_tabs: bool = True
+    only_changed: bool = False
     make_report: bool = True
     keep_links: bool = False
     report_format: str = "xlsx"
@@ -115,6 +116,7 @@ def collect(f: Fields, current: Options) -> Options:
     o.output_type = f.output_type
     o.colour = f.colour
     o.highlight_tabs, o.make_report, o.keep_links = f.highlight_tabs, f.make_report, f.keep_links
+    o.only_changed = bool(f.only_changed)
     o.report_format = f.report_format if f.report_format in REPORT_FORMATS else "xlsx"
     o.ignore_spacing = f.ignore_spacing
     o.output_dir = _clean(f.output_dir)
@@ -529,7 +531,7 @@ def berth_card(mode: str, operator: str) -> BerthCard:
                      mode in ("berth_make", "berth_next", "cwn_split", "date_check"), mode == "berth_make",
                      mode in ("berth_make", "berth_next"), mode in ("berth_make", "berth_next", "cwn_split"),
                      mode in ("berth_make", "berth_round", "berth_next"),
-                     mode in ("berth_make", "berth_round", "berth_compare"),
+                     mode in ("berth_make", "berth_round", "berth_compare", "cwn_split"),
                      mode == "date_check", calendar=mode in ("berth_make", "cwn_split"), next_ops=mode == "berth_next")
 
 
@@ -654,6 +656,7 @@ def fields_from(o: Options) -> Fields:
                   next_operators=[k for k in SPLIT_OPERATORS if k in (o.next_operators or [])],
                   output_type=o.output_type if o.output_type in ("full", "highlight", "acwn") else "full",
                   colour=o.colour, highlight_tabs=o.highlight_tabs, make_report=o.make_report,
+                  only_changed=bool(o.only_changed),
                   keep_links=o.keep_links, report_format=o.report_format if o.report_format in REPORT_FORMATS
                   else "xlsx", ignore_spacing=o.ignore_spacing, output_dir=o.output_dir,
                   output_name=o.output_name, days=list(o.days), categories=cats, book=book,

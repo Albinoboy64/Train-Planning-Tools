@@ -13,7 +13,8 @@ STOCK_KEYS = ("mode", "variant_order", "merge_variants", "merge_diagrams", "merg
               "berth_rule_files",
               "use_others",
               "berth_operator", "berth_leave_out",
-              "berth_add", "original", "updated", "output_type", "colour", "highlight_tabs", "keep_links",
+              "berth_add", "original", "updated", "output_type", "colour", "highlight_tabs", "only_changed",
+              "keep_links",
               "make_report", "report_format", "output_dir", "output_name", "ignore_spacing", "days", "categories")
 REPORT_FORMATS = {"xlsx": "Excel", "pdf": "PDF", "docx": "Word"}
 DAY_MODES = ("compare", "cumulative")     # the tasks whose ticked days pick the trains checked

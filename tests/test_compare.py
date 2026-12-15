@@ -1447,3 +1447,21 @@ def test_a_small_original_is_read_here_and_a_large_one_in_a_helper(tmp_path, mon
     monkeypatch.setattr(engine, "READ_APART", 1)
     apart = read_meta_file(run(Options(original=o_p, updated=u_p, output_dir=d, output_name="apart"))["cwn"])
     assert started == [1] and apart["changes"] == here["changes"] and here["changes"]
+
+
+def test_only_the_changed_words_can_be_marked(tmp_path):
+    """Highlight only what changed (4.37.31): a retimed cell keeps its old time struck through above and its new
+    time bold in the darker shade, with no fill; a new train's text is all marked; with it off, cells are filled."""
+    btn, vic = _upd_rows()
+    res, _changes = _run_pair(BTN_ORIG, btn, "words", VIC_ORIG, vic, only_changed=True)
+    ws = openpyxl.load_workbook(res["cwn"], rich_text=True)["BTN"]
+    cell = ws.cell(row=3, column=3)
+    runs = list(cell.value)
+    assert runs[0].font.strike and "05.23" in runs[0].text
+    assert runs[-1].text == "05.25" and runs[-1].font.b and runs[-1].font.color.rgb == "FF7F7F00"
+    assert cell.fill.fill_type is None
+    new = next(r for r in ws.iter_rows(min_row=3) if str(r[0].value) == "2C99BT")
+    assert new[0].fill.fill_type is None and list(new[0].value)[0].font.b
+    filled, _c = _run_pair(BTN_ORIG, btn, "filled", VIC_ORIG, vic)
+    ws2 = openpyxl.load_workbook(filled["cwn"], rich_text=True)["BTN"]
+    assert ws2.cell(row=3, column=3).fill.fgColor.rgb.endswith("FFFF00")

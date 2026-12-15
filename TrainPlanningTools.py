@@ -127,6 +127,9 @@ def cli(argv):
                     help="keep the headcode hyperlinks between tabs (output opens more slowly)")
     ap.add_argument("--highlight-only", action="store_true",
                     help="highlight new and changed items only: no previous values, notes or cancelled trains")
+    ap.add_argument("--only-changed", action="store_true",
+                    help="mark only the words that changed, in bold in a darker shade of the highlight colour, in "
+                         "place of filling the whole cell")
     ap.add_argument("--report-format", choices=["xlsx", "pdf", "docx"], default=None,
                     help="change report as Excel (default), PDF or Word")
     ap.add_argument("--exact-text", action="store_true",
@@ -160,6 +163,7 @@ def cli(argv):
     o.original = a.previous or a.original or a.original_folder
     o.updated = a.updated
     o.output_type = "acwn" if a.acwn else "highlight" if a.highlight_only else "full"
+    o.only_changed = a.only_changed
     if a.colour:
         o.colour = a.colour
     elif a.previous:
@@ -1210,6 +1214,9 @@ def cwn_split_cli(argv):
                     help="save a copy of the CWN for each part of the date splits the run shows")
     ap.add_argument("--calendar", action="store_true",
                     help="a Calendar tab at the end of each copy, every date in its part's colour")
+    ap.add_argument("--only-changed", action="store_true",
+                    help="mark only the words that changed in each diagram cell, in bold in a darker shade of the "
+                         "colour, in place of filling the whole cell")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))
@@ -1221,7 +1228,7 @@ def cwn_split_cli(argv):
     from rstools.datesplit import load_names
     try:
         res = split_cwn(a.cwn, a.xml, a.out, a.name, colour, load_names(), log=print, short_weeks=a.short_weeks,
-                        separate=a.each_split, calendar=a.calendar)
+                        separate=a.each_split, calendar=a.calendar, only_changed=a.only_changed)
     except SplitError as exc:
         _fail(exc)
     print(res["summary"])

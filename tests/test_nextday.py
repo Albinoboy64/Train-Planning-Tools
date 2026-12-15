@@ -1053,3 +1053,19 @@ def test_the_next_day_list_can_have_hover_notes(plan):
                                  check_rules=False)
     ws2, head2, _rows = _list_rows(plain.chart)
     assert not any(c.comment for row in ws2.iter_rows(min_row=head2 + 1) for c in row)
+
+
+def test_a_split_cwn_can_mark_only_the_changed_words(plan):
+    from cwn_compare.datesplit import split_cwn
+    (plan / "split.xml").write_text(split_plan())
+    write_cwn(str(plan / "cwn.xlsx"))
+    r = split_cwn(str(plan / "cwn.xlsx"), [str(plan / "split.xml")], str(plan), colour="92D050", name="words",
+                  only_changed=True)
+    wb = openpyxl.load_workbook(r["path"], rich_text=True)
+    cell = wb[wb.sheetnames[2]]["I3"]
+    assert str(cell.value) == "5" and cell.fill.fgColor.rgb in ("00000000", None)       # (no fill)
+    run = cell.value[0]
+    assert run.font.b and run.font.color.rgb == "FF496828"                 # (92D050 half way to black)
+    plain = openpyxl.load_workbook(split_cwn(str(plan / "cwn.xlsx"), [str(plan / "split.xml")], str(plan),
+                                             colour="92D050", name="filled")["path"])
+    assert plain[plain.sheetnames[2]]["I3"].fill.fgColor.rgb == "FF92D050"

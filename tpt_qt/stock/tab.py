@@ -314,6 +314,10 @@ class StockTab(RunPage, QWidget):
         form.add_full(_block("Output type", types))
         self.tabs = QCheckBox("Highlight tabs that contain changes")
         form.add_full(self.tabs)
+        self.cwn_only_changed = QCheckBox("Highlight only what changed")
+        self.cwn_only_changed.setToolTip("Mark the changed words in bold in a darker shade of the highlight colour, "
+                                         "in place of filling the whole cell.")
+        form.add_full(self.cwn_only_changed)
         self.report = QCheckBox("Create a change report as")
         self.report.setToolTip("A list of every change found, in the format chosen beside it.")
         self.report_fmt = Pills(list(REPORT_FORMATS.items()), exclusive=True, label="Change report format")
@@ -692,6 +696,7 @@ class StockTab(RunPage, QWidget):
         self.out_types[f.output_type].setChecked(True)
         self.colour.set(f.colour)
         self.tabs.setChecked(f.highlight_tabs)
+        self.cwn_only_changed.setChecked(f.only_changed)
         self.report.setChecked(f.make_report)
         self.links.setChecked(f.keep_links)
         self.report_fmt.set_chosen([f.report_format])
@@ -735,6 +740,7 @@ class StockTab(RunPage, QWidget):
             next_operators=[k for k in stock_state.SPLIT_OPERATORS if k in self.next_ops.chosen()],
             output_type=next((k for k, b in self.out_types.items() if b.isChecked()), "full"),
             colour=self.colour.value, highlight_tabs=self.tabs.isChecked(), make_report=self.report.isChecked(),
+            only_changed=self.cwn_only_changed.isChecked(),
             keep_links=self.links.isChecked(), report_format=self.report_fmt.value() or "xlsx",
             ignore_spacing=self.loose.isChecked(), output_dir=self.out_dir.text(), output_name=self.out_name.text(),
             days=self.chosen_days() if mode in DAY_MODES else [], categories=self.cat_grid.values(),

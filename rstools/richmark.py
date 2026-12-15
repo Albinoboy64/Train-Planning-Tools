@@ -1,0 +1,40 @@
+"""Highlight only what changed (4.37.26 on the berthing chart, 4.37.31 on the split CWN and the CWN comparison):
+a changed cell keeps its own look and its changed words are bold in a darker shade of the highlight colour, with
+no fill. Excel can colour part of a cell's text (rich text), but only fill a whole cell."""
+from __future__ import annotations
+
+from typing import Optional, Sequence
+
+
+def shade(colour: str) -> str:
+    """The darker shade of a highlight colour ('RRGGBB') that marks changed words: half way to black."""
+    from rstools.berthing.layout import text_shade
+    return text_shade(colour)
+
+
+def marked_text(new: str, old: Optional[str], colour: str, font=None, words: Optional[Sequence[int]] = None):
+    """`new` as Excel rich text, the words that differ from `old` (all of them when `old` is None or blank, or the
+    places in `words` when given) bold in the shade of `colour`; the rest in the cell's own `font` (an openpyxl
+    Font; None: Excel's default)."""
+    from openpyxl.cell.rich_text import CellRichText, TextBlock
+    from openpyxl.cell.text import InlineFont
+
+    from rstools.berthing.layout import changed_words, split_words
+    if words is None and old:
+        words = changed_words(str(old), new)
+    base = dict(rFont=getattr(font, "name", None) or None, sz=getattr(font, "sz", None) or None,
+                i=getattr(font, "i", None) or None)
+    colour_of = getattr(getattr(font, "color", None), "rgb", None)
+    plain = InlineFont(**base, b=getattr(font, "b", None) or None,
+                       color=colour_of if isinstance(colour_of, str) else None)
+    mark = InlineFont(**base, b=True, color="FF" + shade(colour))
+    pieces = split_words(new)
+    runs: list = []
+    for n, w in enumerate(pieces):
+        f = mark if words is None or n in words else plain
+        piece = w + (" " if n < len(pieces) - 1 else "")
+        if runs and runs[-1].font is f:
+            runs[-1] = TextBlock(f, runs[-1].text + piece)
+        elif piece:
+            runs.append(TextBlock(f, piece))
+    return CellRichText(runs)

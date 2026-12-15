@@ -214,14 +214,22 @@ def _title_cell(ws):
     return None
 
 
-def _apply(ws, part: TabPlan, col: int, colour: str, when: str) -> None:
+def _apply(ws, part: TabPlan, col: int, colour: str, when: str, only_changed: bool = False) -> None:
+    """A part's tab: each changed diagram cell given its new text and filled (only_changed: its changed words bold
+    in a darker shade of the colour, no fill: rstools.richmark), a unit with no diagram filled with a note, and the
+    trains it does not run taken off."""
     from openpyxl.comments import Comment
     from openpyxl.styles import PatternFill
     fill = PatternFill("solid", fgColor="FF" + colour.upper()[-6:])
     for row, text in part.diag.items():
         c = ws.cell(row, col)
-        c.value = text
-        c.fill = fill
+        if only_changed:
+            from rstools.fsutil import clean_cell
+            from rstools.richmark import marked_text
+            c.value = marked_text(clean_cell(text), None if c.value is None else str(c.value), colour[-6:], c.font)
+        else:
+            c.value = text
+            c.fill = fill
     for row in part.bare:
         c = ws.cell(row, col)
         c.fill = fill
@@ -310,14 +318,15 @@ def _drop_rows(ws, ranges: Sequence[Tuple[int, int]]) -> None:
 def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str = "", colour: str = "FFFF00",
               names: Optional[Dict[str, str]] = None, log: Log = lambda m: None,
               progress: Callable[[float, str], None] = lambda f, m: None, short_weeks: bool = False,
-              separate: bool = False, calendar: bool = False) -> dict:
+              separate: bool = False, calendar: bool = False, only_changed: bool = False) -> dict:
     """A copy of the CWN at `path` with every location tab a date split changes given a tab for each part beside
     it. `names`: the planner's names for parts (a part's dates -> name). A short week is left out unless
     `short_weeks`. separate: a copy of the CWN for each part instead (short weeks only with `short_weeks`), each
     changed tab as that part runs it. Returns {'path' ('' when the timetable has no date splits or none changes a
     tab; the first file when separate), 'paths' (every file saved), 'summary', 'warnings', 'notes' (each part's
     likely cause), 'spans'}. calendar: a Calendar tab at the end of each copy, every date in its part's colour
-    (4.37.31)."""
+    (4.37.31). only_changed: a changed diagram cell's changed words bold in a darker shade of `colour`, with no
+    fill (4.37.31)."""
     from rstools.berthing.xmlread import BerthingError, read_xml
     from rstools.fsutil import output_folder, save_output, unique_stem
     from rstools.naming import output_stem
@@ -374,8 +383,7 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
                 "notes": notes}
     if separate:
         return dict(_each_part(path, wb, model, p, spans, main, changed, out_dir, name, colour, log, progress,
-                               calendar,
-                               warnings), notes=notes)
+                               calendar, only_changed, warnings), notes=notes)
     taken = list(wb.sheetnames)
     bare = 0
     for n, title in enumerate(changed):
@@ -395,7 +403,7 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
             copy.title = DS.tab_name(title, group[0], taken)
             taken.append(copy.title)
             copy.sheet_properties.tabColor = ws.sheet_properties.tabColor
-            _apply(copy, part, col, colour, _when(group))
+            _apply(copy, part, col, colour, _when(group), only_changed)
             c = _title_cell(copy)
             if c is not None:
                 c.value = f"{base} – {DS.parts_words(group)}"
@@ -443,7 +451,7 @@ def _when(group: Sequence[DS.Span]) -> str:
 
 
 def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, colour, log, progress,
-               calendar: bool, warnings: List[str]) -> dict:
+               calendar: bool, only_changed: bool, warnings: List[str]) -> dict:
     """split_cwn's separate files: a copy of the CWN for each part, each changed tab as the part runs it."""
     from rstools.fsutil import output_folder, save_output, unique_stem
     from rstools.naming import output_stem
@@ -469,7 +477,7 @@ def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, co
             base = str(head.value) if head is not None else title
             part = p.tabs[title].get(s.dates())
             if k and part:
-                _apply(ws, part, col, colour, _when(group))
+                _apply(ws, part, col, colour, _when(group), only_changed)
                 bare += len(part.bare)
             if head is not None:
                 head.value = f"{base} – {DS.parts_words(group)}"

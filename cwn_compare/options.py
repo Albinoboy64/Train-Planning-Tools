@@ -87,6 +87,7 @@ class Options:
     updated: str = ""
     output_type: str = "full"        # full (highlighted and noted) | highlight (highlighted only) | acwn
     colour: str = "FFFF00"           # highlight colour for this round
+    only_changed: bool = False       # CWN comparison: changed words bold in a darker shade, no fill (4.37.31)
     highlight_tabs: bool = True
     keep_links: bool = False         # headcode hyperlinks between tabs (slow to open in Excel)
     make_report: bool = True
