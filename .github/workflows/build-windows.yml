@@ -127,7 +127,7 @@ jobs:
         run: |
           python packaging/pins.py select --without pyinstaller,pyinstaller-hooks-contrib,altgraph,pefile,pywin32-ctypes \
             > "$RUNNER_TEMP/req.txt"
-          python -m pip install pip==26.3
+          python -m pip install pip==26.3.1
           pip install --require-hashes --no-deps -r "$RUNNER_TEMP/req.txt"
       - name: Type-check
         run: mypy
@@ -157,7 +157,7 @@ jobs:
       - name: Install the pinned packages
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python -m pip install pip==26.3
+          python -m pip install pip==26.3.1
           pip install --require-hashes --no-deps -r packaging/build-requirements.txt
           pip check
           python -c "import sys, PySide6; print('Python', sys.version); print('Qt for Python', PySide6.__version__)"
@@ -254,7 +254,7 @@ jobs:
       - name: Install the pinned packages (hash-checked)
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python -m pip install pip==26.3
+          python -m pip install pip==26.3.1
           pip install --require-hashes --no-deps -r packaging/build-requirements.txt
       - name: The tests that read the prose files, and the build's own rules
         run: >-
@@ -307,7 +307,7 @@ jobs:
           PYINSTALLER_COMPILE_BOOTLOADER: "1"
         run: |
           $PSNativeCommandUseErrorActionPreference = $true     # stop at the first command that fails
-          python -m pip install pip==26.3
+          python -m pip install pip==26.3.1
           pip install --require-hashes --no-deps --no-binary pyinstaller -r packaging/build-requirements.txt
           pip check
 
@@ -641,7 +641,7 @@ jobs:
             env -u FETCH_TOKEN -u GITHUB_OUTPUT bash -c '
               set -e
               if [[ -z "$1" ]]; then
-                python -m pip install pip==26.3
+                python -m pip install pip==26.3.1
                 pip install --require-hashes --no-deps -r packaging/build-requirements.txt
                 pip check
               fi

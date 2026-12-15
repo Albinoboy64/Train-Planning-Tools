@@ -17,7 +17,7 @@ if not defined PY (
 REM a clean environment each time, so nothing left from an earlier build changes this one
 %PY% -m venv --clear .venv || goto :failed
 call .venv\Scripts\activate.bat
-python -m pip install pip==26.3 || goto :failed
+python -m pip install pip==26.3.1 || goto :failed
 pip install --require-hashes --no-deps -r packaging\build-requirements.txt || goto :failed
 pip check || goto :failed
 ruff check . || goto :failed

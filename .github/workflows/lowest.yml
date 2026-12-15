@@ -35,7 +35,7 @@ jobs:
       - name: Install the oldest versions requirements.txt allows, and the pinned test tools
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python -m pip install pip==26.3
+          python -m pip install pip==26.3.1
           (Get-Content requirements.txt) -replace '>=', '==' | Set-Content "$env:RUNNER_TEMP\lowest.txt"
           Get-Content "$env:RUNNER_TEMP\lowest.txt"
           pip install -r "$env:RUNNER_TEMP\lowest.txt"     # lowest: the minimums themselves, not hash-pinned
