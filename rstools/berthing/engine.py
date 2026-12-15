@@ -252,6 +252,17 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
     ends = nextday.load_ends()
     keeps: List[Tuple[str, Optional[list]]] = [(s.label(), _keep_for(s, spans)) for s in spans] or [("", whole)]
     parts = [(label, nextday.from_xmls(xmls, next_day, keep, ends)) for label, keep in keeps]
+    titles: Optional[List[str]] = None
+    if spans:
+        # (4.37.25, the owner's choice: the main part's sheet first, with every part whose list is the same; parts
+        # whose lists are alike share a sheet, which names all their dates)
+        listed = {s: repr(nextday.list_rows(w, _names(xmls))) for s, (_l, w) in zip(spans, parts)}
+        first = DS.main(spans)
+        groups = DS.grouped(first, spans, lambda s: None if listed[s] == listed[first] else listed[s])
+        at = [spans.index(g[0]) for g in groups]
+        keeps = [(DS.parts_words(g), keeps[i][1]) for g, i in zip(groups, at)]
+        parts = [(label, parts[i][1]) for (label, _k), i in zip(keeps, at)]
+        titles = [min(g, key=lambda s: s.start).label() for g in groups]     # (each sheet by its first dates)
     from . import activities
     missing = activities.for_parts(xmls, [(label, keep, w) for (label, keep), (_l, w) in zip(keeps, parts)])
     checker = broken = None
@@ -275,7 +286,7 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
         about.append(["Berthing rules from", ", ".join(["The built-in berthing chart"] +
                                                        [os.path.basename(p) for p in rule_files])])
     _save(lambda: nextday.write_list(parts, _names(xmls), path, about, missing,
-                                     checker.placed if checker is not None else None, broken), path)
+                                     checker.placed if checker is not None else None, broken, titles), path)
     total = sum(w.counts()["links"] for _l, w in parts)
     differ = sum(w.counts()["differ"] for _l, w in parts)
     check = sum(w.counts()["flagged"] for _l, w in parts)
@@ -820,22 +831,18 @@ def _split_sheets(main_layout: Layout, main_span, others: list, colours: Optiona
         def fills(span) -> frozenset:
             return frozenset([colours[span.dates()]]) if marked and colours and span.dates() in colours else \
                 frozenset()
-        base_like: list = []
-        groups: Dict[tuple, list] = {}                   # (signature -> [(span, its sheet)], in date order)
-        for span, lay in sorted(others, key=lambda o: o[0].start):
-            if i >= len(lay.sheets):
-                continue
-            sig = _sheet_sig(lay.sheets[i], fills(span))
-            if sig == _sheet_sig(sheet, fills(span)):
-                base_like.append(span)
-            else:
-                groups.setdefault(sig, []).append((span, lay.sheets[i]))
-        if not groups:
+        own = {o[0]: o[1].sheets[i] for o in others if i < len(o[1].sheets)}
+
+        def key(span, own=own, sheet=sheet):
+            sig = _sheet_sig(own[span], fills(span))
+            return None if sig == _sheet_sig(sheet, fills(span)) else sig
+        groups = DS.grouped(main_span, own, key)
+        if len(groups) == 1:
             sheets.append(sheet)
             continue
         split += 1
         base = sheet.name
-        tabs = [([main_span] + base_like, sheet)] + [([sp for sp, _p in g], g[0][1]) for g in groups.values()]
+        tabs = [(g, sheet if g[0] == main_span else own[g[0]]) for g in groups]
         for spans, part in tabs:
             first = spans[0]
             part = copy.deepcopy(part)
@@ -856,9 +863,8 @@ def runs_words(spans) -> str:
     """A split tab's first line: the parts it shows in date order, each by its name or dates (a named part's
     dates after it), and the week the first given (the tab's own part) is shown for: 'Runs Summer (16/05/27 to
     15/09/27) and 07/10/27 to 11/12/27, week of Fri 21/05/27 to Sat 29/05/27'."""
-    said = [s.label() + (f" ({s.dates()})" if s.name else "") for s in sorted(spans, key=lambda s: s.start)]
-    joined = said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1]
-    return f"Runs {joined}, {week_words(spans[0])}"
+    from rstools import datesplit as DS
+    return f"Runs {DS.parts_words(spans)}, {week_words(spans[0])}"
 
 
 def _ltp(xmls):

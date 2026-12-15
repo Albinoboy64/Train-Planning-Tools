@@ -367,6 +367,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.25** - Date splits: base timetable first, matching periods merged; quicker map overlays
+* **Berthing chart, Split tabs by date**: each location that a date split changes now has its base tab first, under the location's own name, listing every period that shows it as the base timetable does, such as a return to the base timetable after the summer. Each other part that shows it differently has a tab after it; parts that show it alike share one tab, which lists all their dates. A part whose diagrams differ only in their dates still makes no tab, and a location no part changes keeps its one tab. The run's note lists the base timetable first.
+* **The same for every date-split output.** *Split CWN by date*: the CWN's own tab is the base tab. It keeps its name (links to it still work) and its title lists every part that runs it as the base timetable does. Parts that change a tab in the same way share one copy, whose title lists all their dates. With *Save each date split as its own file*, there is one copy for the base timetable and one for each other way the parts run it. *Next-day diagram numbers*: the base timetable's sheet comes first, named by its first dates and listing every part whose list is the same. Parts whose lists are alike share a sheet. *Stats Pack, Mileage by Date Split*: the main part's row comes first. A return to the main part's timetable is added to its row, with both ranges named, and parts whose diagrams run alike share a row.
+* The track map's line speed, gradient, electrified line and curve overlays show sooner the first time: their pieces are now worked out when the app is built, not each time. Line speeds take about 1 second, was 6; electrified lines 0.4 seconds, was 3.
+* The network view's map data is stored with Zstandard instead of gzip: 1.4 MB smaller, which pays for most of those overlays (the download is 0.5 MB larger in all).
+* The app's own code now loads each part only when it is first used (Python 3.15's lazy imports), so the window opens a little sooner.
+* Updated: pip 26.3.1, the audit tools' packages and GitHub's CodeQL check. Python 3.15.3 and the app's own packages were already the newest.
+
 **4.37.24** - Quicker builds: the app's checks run side by side
 * Each release builds about a minute sooner. After the app is built, every subcommand and main mode is run once with the real app to check it saves what it should. Those 79 runs now go several at a time (four on GitHub's runner), each waiting only for the runs whose files it reads: 15 seconds here with four at once, was 45 one at a time (99 seconds on the runner).
 * The release build and `build_windows.bat` now run one shared list of these checks (`packaging/smoke.py`), where each kept its own copy before.
@@ -419,12 +427,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Likely cause**: *What changes* names the biggest change first (a summer's trains taken out before its retimings); two causes are shorter: *Notes and coupling only* and *Longer running times (engineering works?)*.
 * A temporary change is now found on the weekdays both parts have, so a Monday to Friday part no longer counts the Saturday diagrams it lacks as changed.
 * Checked against 4.37.11 on every real XML, CWN and TRENT print: every difference is one of the date-split changes made since.
-
-**4.37.15** - Split a CWN by date: diagram letters matched, the same main part as everywhere else
-* **Diagram letters**: a diagram number the CWN writes with a letter (*102A*) is now matched to the XML's diagram 102 when the XML has no 102A, and the letter stays on the number shown in each part. On a real Monday to Friday CWN, about a quarter of the unit rows were left unmatched (the same on every tab) before this.
-* **One main part**: the CWN's own tab is now the main part as every other date-split output takes it (the timetable that runs on the most days), not the part most of the CWN's rows ran in, which could be a different one.
-* The run's likely causes are shown as a note, not a warning.
-* *Check the date splits*: in *Patterns*, a part without a weekday (a Monday to Friday stagger) leaves that weekday's cells blank instead of showing *–* (not running); a staggered change says *Takes it into its period*.
 
 ## Command line (optional)
 

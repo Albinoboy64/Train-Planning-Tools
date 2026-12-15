@@ -1242,6 +1242,34 @@ def test_mileage_by_date_split_compares_each_part_with_the_main_one():
         assert next(x for x in picked if x.key == "BI1") is later and any("date split" in n for n in notes)
 
 
+
+def test_a_return_to_the_main_timetable_shares_the_main_part_s_row():
+    """4.37.25, the owner's choice: BI1's Monday diagram changes for February only, then goes back. Mileage by
+    Date Split has the main part's row first, naming both its ranges and adding up their miles, and a row for
+    February."""
+    import copy
+
+    import openpyxl
+
+    from rstools.statspack import period as pm
+    from rstools.statspack.engine import period_mileage
+    with tempfile.TemporaryDirectory() as d:
+        plan = setup_plan(d)
+        ltp = next(x for x in plan.trent.diagrams if x.key == "BI1" and x.days_code == "MO")
+        feb, after = copy.deepcopy(ltp), copy.deepcopy(ltp)
+        ltp.end, feb.start, feb.end, after.start = "31/01/2027", "01/02/2027", "28/02/2027", "01/03/2027"
+        feb.rows = [ltp.rows[0], ltp.rows[-1]]
+        plan.trent.diagrams += [feb, after]
+        parts = pm.date_splits(plan.trent)
+        assert [p.dates() for p in parts] == ["13/12/26 to 31/01/27", "01/02/27 to 28/02/27", "01/03/27 to 15/05/27"]
+        whole, _warnings, _s = period_mileage(plan, opts(d, [0]), "timetable", "test")
+        ws = openpyxl.load_workbook(whole[0])["Mileage by Date Split"]
+        rows = [r for r in ws.iter_rows(min_row=4, values_only=True) if r[0] and "/" in str(r[0])]
+        assert [r[0] for r in rows] == ["13/12/26 to 31/01/27 and 01/03/27 to 15/05/27 (main part)",
+                                        "01/02/27 to 28/02/27"]
+        main, feb_row = rows
+        assert main[3] == 50 + 76 and feb_row[3] == 28 and main[8] == 0 and feb_row[8] < 0
+
 DEPOT_GROUPS = {
     "Lovers Walk": ("LOVRSWS",),
     "Selhurst": ("SLHRSTD", "SLHRSTF", "SLHDGUL", "SLHDSRX", "SLHDTRB", "SLHDYRD"),

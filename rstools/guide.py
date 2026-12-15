@@ -152,18 +152,22 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' for berthing charts) is the CWN\'s own. For every other part, each location tab where something'
              ' changes gets a copy beside it: a unit whose diagram does not run then shows the diagram that works the'
              ' same place in the same train in that part (highlighted in the Highlight colour), and a train no'
-             ' diagram works then is left off. The CWN\'s own tab and each copy are named with their dates (BAL'
-             ' 16.05-15.09, BAL 16.09-06.10), or with the name you give the part under Name the date splits..., and'
-             ' the title on each says when it runs. Tabs that are the same in every part are left as they are. A row'
+             ' diagram works then is left off. The CWN\'s own tab is the base tab: it keeps its name and comes first,'
+             ' and its title lists every part that runs it as the base timetable does (a return to it after the'
+             ' summer, say). Each copy is named with its dates (BAL 16.09-06.10), or with the name you give the part'
+             ' under Name the date splits..., and its title says when it runs; parts that change a tab alike share'
+             ' one copy, whose title lists all their dates. Tabs that are the same in every part are left as they'
+             ' are. A row'
              ' the XML has nothing for (a day it does not cover, or a train it does not have) is the same on every'
              ' tab, and the run says how many; use an XML covering every day of the CWN. Where diagrams on different'
              ' days share a number, each row is matched to the one running on the CWN\'s days (from its wording,'
-             ' file name or day codes). Links between tabs follow a'
-             ' renamed tab. Short weeks and small splits are left out unless Show short weeks and small splits is'
+             ' file name or day codes). Short weeks and small splits are left out unless Show short weeks and small'
+             ' splits is'
              ' ticked, and two timetable periods that overlap are flagged, as for berthing charts. The run notes each'
              ' part\'s likely cause and area on the CWN\'s own weekdays (see Berthing charts in this guide): a'
              ' Saturday CWN hears only of Saturdays\' changes. Save each date split as its own file saves a copy of'
-             ' the CWN for each part instead, each changed tab as that part runs it. Command line: cwn-split CWN.xlsx'
+             ' the CWN for the base timetable and one for each other way the parts run it instead. Command line:'
+             ' cwn-split CWN.xlsx'
              ' --xml PLAN.xml [STP.xml] [--colour NAME] [--out FOLDER] [--name NAME] [--short-weeks] [--each-split].'),
         ]),
         ('Putting day variants in order', [
@@ -512,8 +516,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " diagram it arrives on, the next-day diagram, the train it leaves on, Attune's own number and"
              ' whether they agree, and a Check column saying what does not work. Red rows do not work at the'
              " berth, amber ones differ from Attune's notes. Next-day workings from chooses how: The berths works"
-             " each one out, Attune's next-working notes checks Attune's own. With Split tabs by date, each part"
-             ' of a date split has a sheet of its own. A Road ends sheet shows the ends used for each road. An'
+             " each one out, Attune's next-working notes checks Attune's own. With Split tabs by date, the base"
+             ' timetable\'s sheet comes first, listing every part whose list is the same (a return to it after the'
+             ' summer, say), then a sheet for each other part; parts whose lists are alike share one. A Road ends'
+             ' sheet shows the ends used for each road. An'
              ' export without every day of the week cannot work out next-day workings into or across the missing'
              ' days, and the run says so. An Activities sheet lists every missing STABLD, CET, wash, attach and'
              ' detach, by the rules above, each row in its kind\'s colour. A Berthing rules sheet lists every unit'
@@ -728,9 +734,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " with its first and last dates and days; the first and last periods are cut to the timetable's"
              ' dates.'),
             ('• Mileage by Date Split (when the period takes in two or more date splits: parts of the timetable where'
-             ' its LTP diagrams change): Mileage by Date added up for each part, with its miles a week, so parts of'
+             ' its LTP diagrams change): Mileage by Date added up for each part, the main part first, with its'
+             ' miles a week, so parts of'
              ' different lengths compare, and how each differs from the main part (the longest), in unit miles a week'
-             ' and as a percentage, with each part\'s likely cause (see Berthing charts in this guide). Use it to'
+             ' and as a percentage, with each part\'s likely cause (see Berthing charts in this guide). Parts whose'
+             ' diagrams'
+             ' run alike share a row: a return to the main part\'s timetable is added to its row. Use it to'
              ' see whether a scheme, a leaf-fall timetable say, saves or costs miles. The run says the same in a'
              ' line.'),
             ('• Mileage by Formation, Mileage by Unit, Mileage by Vehicle, Formation / Unit / Vehicle Mileage by'

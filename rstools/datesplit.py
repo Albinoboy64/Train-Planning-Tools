@@ -405,6 +405,31 @@ def carried(found: Sequence[Span], kept: Dict[str, str]) -> Dict[str, str]:
     return {d: v for d, (_k, v) in carry(found, kept).items()}
 
 
+def grouped(main_part: Span, others: Iterable[Span], key: Callable[[Span], Optional[Hashable]]) -> List[List[Span]]:
+    """The parts as an output shows them (4.37.25, the owner's choice): first the main part with every part that
+    shows the same (`key` gives None: a return to the base timetable after the summer, say, or a part whose
+    diagrams differ only in their dates), then each other way of showing it (by `key`), its parts in date order,
+    the groups in the order of their first part. The base group is always first, even alone."""
+    base: List[Span] = [main_part]
+    groups: Dict[Hashable, List[Span]] = {}
+    for s in sorted(others, key=lambda o: o.start):
+        if s == main_part:
+            continue
+        k = key(s)
+        if k is None:
+            base.append(s)
+        else:
+            groups.setdefault(k, []).append(s)
+    return [base] + list(groups.values())
+
+
+def parts_words(found: Sequence[Span]) -> str:
+    """Parts in date order, each by its name or dates (a named part's dates after it), as words: 'Summer
+    (16/05/27 to 15/09/27) and 07/10/27 to 11/12/27'."""
+    said = [s.label() + (f" ({s.dates()})" if s.name else "") for s in sorted(found, key=lambda s: s.start)]
+    return said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1]
+
+
 def tab_name(base: str, span: Span, taken: Iterable[str] = ()) -> str:
     """A tab name for `base`'s copy for `span`: 'BTN 19.05-15.09', cut to Excel's 31 characters and made unique
     among `taken` (case ignored, as Excel does). A long name is cut, never the part's dates or name."""

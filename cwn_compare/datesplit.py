@@ -205,28 +205,6 @@ def _instead(found: List[tuple], span: DS.Span, legs) -> Optional[str]:
 _TAB_REF = re.compile(r"'((?:[^']|'')+)'!|(?<![\w.'\]])([\w.]+)!")
 
 
-def _retitle(links_to: Dict[str, str], wb) -> None:
-    """Links inside the workbook to a renamed tab follow it."""
-    if not links_to:
-        return
-
-    def swap(m: re.Match) -> str:
-        old = m.group(1).replace("''", "'") if m.group(1) is not None else m.group(2)
-        if old not in links_to:
-            return m.group(0)
-        return "'" + links_to[old].replace("'", "''") + "'!"
-    pat = _TAB_REF
-    for ws in wb.worksheets:
-        for c in list(ws._cells.values()):         # (only the cells there are: iter_rows makes every one)
-            link = c.hyperlink
-            if link is not None and link.location:
-                link.location = pat.sub(swap, link.location)
-            elif link is not None and (link.target or "").startswith("#"):
-                link.target = pat.sub(swap, link.target)
-            if isinstance(c.value, str) and c.value.startswith("=") and "!" in c.value:
-                c.value = pat.sub(swap, c.value)
-
-
 def _title_cell(ws):
     for row in ws.iter_rows(min_row=1, max_row=1):
         for c in row:
@@ -396,41 +374,35 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
         return dict(_each_part(path, wb, model, p, spans, main, changed, out_dir, name, colour, log, progress,
                                warnings), notes=notes)
     taken = list(wb.sheetnames)
-    renamed: Dict[str, str] = {}
     bare = 0
     for n, title in enumerate(changed):
         progress(0.65 + 0.25 * n / len(changed), f"Splitting {title}...")
         ws = wb[title]
         col = model.sheets[next(k for k, sm in model.sheets.items() if sm.title == title)].cols["diag"]
-        new = DS.tab_name(title, main, [t for t in taken if t != title])
-        taken.append(new)
-        renamed[title] = new
         head = _title_cell(ws)
         base = str(head.value) if head is not None else title
         at = wb.sheetnames.index(title)
+        on_tab = p.tabs[title]
+        groups = DS.grouped(main, spans, lambda s: _plan_key(on_tab.get(s.dates())))  # noqa: B023
         placed = 0
-        for s in spans:
-            part = p.tabs[title].get(s.dates())
-            if s.dates() == main.dates() or not part:
-                continue
+        for group in groups[1:]:
+            part = p.tabs[title][group[0].dates()]
             placed += 1
             copy = _copy_sheet(wb, ws)
-            copy.title = DS.tab_name(title, s, taken)
+            copy.title = DS.tab_name(title, group[0], taken)
             taken.append(copy.title)
             copy.sheet_properties.tabColor = ws.sheet_properties.tabColor
-            _apply(copy, part, col, colour, s.label() if s.name else f"from {s.dates()}")
+            _apply(copy, part, col, colour, _when(group))
             c = _title_cell(copy)
             if c is not None:
-                c.value = f"{base} – {s.label()}" + (f" ({s.dates()})" if s.name else "")
+                c.value = f"{base} – {DS.parts_words(group)}"
             wb.move_sheet(copy, at + placed - (len(wb.sheetnames) - 1))
             bare += len(part.bare)
-            log(f"{title}: {s.label()} tab added ({plural(len(part.diag), 'diagram')} changed, "
+            log(f"{title}: {DS.parts_words(group)} tab added ({plural(len(part.diag), 'diagram')} changed, "
                 f"{plural(len(part.drop), 'train')} not run"
                 + (f", {plural(len(part.bare), 'unit')} with no diagram" if part.bare else "") + ")")
         if head is not None:
-            head.value = f"{base} – {main.label()}" + (f" ({main.dates()})" if main.name else "")
-        ws.title = new
-    _retitle(renamed, wb)
+            head.value = f"{base} – {DS.parts_words(groups[0])}"
     if bare:
         warnings.append(f"{plural(bare, 'unit')} on the other parts' tabs {agree(bare, 'has', 'have')} no diagram in "
                         "the XML, though the train runs then: the diagram cell is highlighted with a note. Check the "
@@ -444,8 +416,24 @@ def split_cwn(path: str, xml_paths: Sequence[str], out_dir: str = "", name: str 
     progress(1.0, "Done")
     return {"path": out, "paths": [out], "spans": spans, "warnings": warnings, "notes": notes,
             "summary": f"Date splits: {', '.join(s.label() for s in spans)}. {plural(len(changed), 'tab')} "
-                       f"{agree(len(changed), 'differs', 'differ')} between them, so each has a tab for each part "
-                       "beside it, changed diagrams highlighted."}
+                       f"{agree(len(changed), 'differs', 'differ')} between them, so each keeps its base tab, with "
+                       "the parts that run it the same, and has a tab beside it for each other way the parts run it, "
+                       "changed diagrams highlighted."}
+
+
+def _plan_key(part: Optional[TabPlan]):
+    """How a part changes a tab, to group parts that change it alike; None when it does not change it."""
+    if not part:
+        return None
+    return (tuple(sorted(part.diag.items())), tuple(part.drop), tuple(part.bare))
+
+
+def _when(group: Sequence[DS.Span]) -> str:
+    """A part (or parts) in a note: 'Autumn', 'from 16/09/27 to 11/12/27', or 'in A and B' for several."""
+    if len(group) > 1:
+        return f"in {DS.parts_words(group)}"
+    s = group[0]
+    return s.label() if s.name else f"from {s.dates()}"
 
 
 def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, colour, log, progress,
@@ -459,8 +447,11 @@ def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, co
     stem = output_stem(name) or default_stem(path)
     outs: List[str] = []
     bare = 0
-    for k, s in enumerate(spans):
-        progress(0.65 + 0.3 * k / len(spans), f"Saving the {s.label()} copy...")
+    groups = DS.grouped(main, spans, lambda s: (tuple(_plan_key(p.tabs[t].get(s.dates())) for t in changed)
+                                                if any(p.tabs[t].get(s.dates()) for t in changed) else None))
+    for k, group in enumerate(groups):
+        s = group[0]
+        progress(0.65 + 0.3 * k / len(groups), f"Saving the {s.label()} copy...")
         try:
             book = wb if k == 0 else load_any(path)
         except LoadError as exc:
@@ -471,11 +462,11 @@ def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, co
             head = _title_cell(ws)
             base = str(head.value) if head is not None else title
             part = p.tabs[title].get(s.dates())
-            if s.dates() != main.dates() and part:
-                _apply(ws, part, col, colour, s.label() if s.name else f"from {s.dates()}")
+            if k and part:
+                _apply(ws, part, col, colour, _when(group))
                 bare += len(part.bare)
             if head is not None:
-                head.value = f"{base} – {s.label()}" + (f" ({s.dates()})" if s.name else "")
+                head.value = f"{base} – {DS.parts_words(group)}"
         out = os.path.join(folder, unique_stem(folder, f"{stem} – {s.name or s.tab()}", (".xlsx",)) + ".xlsx")
         save_output(lambda b=book, o=out: save_workbook(b, o, trim="data"), out, SplitError)
         log(f"Saved: {out}")
@@ -487,7 +478,8 @@ def _each_part(path, wb, model, p: Plan, spans, main, changed, out_dir, name, co
     progress(1.0, "Done")
     return {"path": outs[0], "paths": outs, "spans": spans, "warnings": warnings,
             "summary": f"Date splits: {', '.join(s.label() for s in spans)}. "
-                       f"{plural(len(outs), 'copy', 'copies')} of the CWN saved, one for each part, "
+                       f"{plural(len(outs), 'copy', 'copies')} of the CWN saved, one for the base timetable "
+                       "and one for each other way the parts run, "
                        f"{plural(len(changed), 'tab')} as that part runs "
                        f"{agree(len(changed), 'it', 'them')}, changed diagrams highlighted."}
 

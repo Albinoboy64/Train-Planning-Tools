@@ -344,6 +344,19 @@ def test_parts_that_show_a_location_alike_share_one_tab(plan):
     assert tabs["Hove Yard"].startswith("Runs 16/05/27 to 10/06/27, 02/07/27 to 12/08/27 and 03/09/27 to 11/12/27")
 
 
+def test_the_next_day_list_has_the_base_timetable_first_with_its_return(plan):
+    """4.37.25, as on the berthing chart: the next-day list's first sheet is the base timetable's, named by its
+    first dates and listing every part whose list is the same (its return after the summer, too)."""
+    (plan / "b.xml").write_text(returning_plan([("2027-07-16", "2027-08-31")]))
+    r = engine.next_day_list([str(plan / "b.xml")], out_dir=str(plan), split_dates=True, check_rules=False)
+    wb = openpyxl.load_workbook(r.chart)
+    assert wb.sheetnames[:3] == ["Summary", "16-05-27 to 15-07-27", "16-07-27 to 31-08-27"]
+    assert wb["16-05-27 to 15-07-27"]["A1"].value == ("Next-day diagram numbers – 16/05/27 to 15/07/27 and "
+                                                       "01/09/27 to 11/12/27")
+    said = [str(row[0]) for row in wb["Summary"].iter_rows(values_only=True)]
+    assert "16/05/27 to 15/07/27 and 01/09/27 to 11/12/27: next-day workings found" in said
+
+
 def test_each_part_is_shown_for_a_whole_week_inside_it(plan):
     """The week runs from a Friday night to the next Saturday morning, both inside the part; a part too short for
     one says so. The split tabs name the week."""
@@ -422,14 +435,15 @@ def test_a_cwn_is_split_by_date(plan):
     r = split_cwn(str(plan / "cwn.xlsx"), [str(plan / "split.xml")], str(plan), colour="92D050",
                   names={"16/09/27 to 11/12/27": "Autumn"})
     wb = openpyxl.load_workbook(r["path"])
-    assert wb.sheetnames == ["Cover", "HOVEY36 16.05-15.09", "HOVEY36 Autumn"]
-    own, autumn = wb["HOVEY36 16.05-15.09"], wb["HOVEY36 Autumn"]
+    assert wb.sheetnames == ["Cover", "HOVEY36", "HOVEY36 Autumn"]          # (the base tab keeps its name)
+    own, autumn = wb["HOVEY36"], wb["HOVEY36 Autumn"]
     assert own["I3"].value == "3" and autumn["I3"].value == "5"
     assert autumn["I3"].fill.fgColor.rgb == "FF92D050"
     assert autumn["I4"].value == "77"                                       # not in the XML: the same
     assert autumn["A1"].value == "Hove Yard (HOVEY36) – Autumn (16/09/27 to 11/12/27)"
     link = wb["Cover"]["A1"].hyperlink
-    assert (link.location or link.target).lstrip("#") == "'HOVEY36 16.05-15.09'!A1"     # links follow the tab
+    assert (link.location or link.target).lstrip("#") == "'HOVEY36'!A1"    # links still find the base tab
+    assert own["A1"].value == "Hove Yard (HOVEY36) – 16/05/27 to 15/09/27"
     assert r["warnings"] and "could not be matched" in r["warnings"][0]
     assert r["notes"][0].startswith("The main part is 16/05/27 to 15/09/27. Likely causes")
 
@@ -441,7 +455,7 @@ def test_a_cwn_diagram_with_a_letter_is_the_xmls_diagram(plan):
     write_cwn(str(plan / "cwn.xlsx"), "3A")
     r = split_cwn(str(plan / "cwn.xlsx"), [str(plan / "split.xml")], str(plan))
     wb = openpyxl.load_workbook(r["path"])
-    assert wb["HOVEY36 16.05-15.09"]["I3"].value == "3A" and wb["HOVEY36 16.09-11.12"]["I3"].value == "5A"
+    assert wb["HOVEY36"]["I3"].value == "3A" and wb["HOVEY36 16.09-11.12"]["I3"].value == "5A"
     assert "1 unit row could not" in r["warnings"][0]                       # 5Z99 only
 
 
@@ -501,7 +515,7 @@ def test_split_tabs_keep_frozen_headings_print_titles_filter_validations_and_for
     wb.save(plan / "cwn.xlsx")
     r = split_cwn(str(plan / "cwn.xlsx"), [str(plan / "ends.xml")], str(plan), name="kept")
     wb = openpyxl.load_workbook(r["path"])
-    own, autumn = wb["HOVEY36 16.05-15.09"], wb["HOVEY36 16.09-11.12"]
+    own, autumn = wb["HOVEY36"], wb["HOVEY36 16.09-11.12"]
     assert autumn["A3"].value == "5Z99"                                 # 5A02 left off: 5Z99 moved up a row
     for tab, last, rows in ((own, 4, "3:4"), (autumn, 3, "3")):
         assert tab.freeze_panes == "A3" and tab.print_title_rows == "$2:$2" and tab.oddHeader.center.text == "Hove Yard"
@@ -512,23 +526,46 @@ def test_split_tabs_keep_frozen_headings_print_titles_filter_validations_and_for
     assert not autumn.sheet_view.tabSelected
 
 
-def test_split_links_follow_only_their_own_tab_names():
-    """A link or formula to BTN follows it, one to XBTN does not, and a name with an apostrophe (written doubled
-    in a link) is found and written back doubled."""
-    from cwn_compare.datesplit import _retitle
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "Cover"
-    for t in ("BTN", "XBTN", "St John's"):
-        wb.create_sheet(t)
-    ws["A1"].hyperlink = "#XBTN!A5"
-    ws["A2"].hyperlink = "#BTN!A5"
-    ws["A3"].hyperlink = "#'St John''s'!A5"
-    ws["A4"] = "=XBTN!A5+BTN!B2+'St John''s'!C3"
-    _retitle({"BTN": "BTN 14.12-20.12", "St John's": "St John's 14.12"}, wb)
-    got = [(ws[c].hyperlink.location or ws[c].hyperlink.target) for c in ("A1", "A2", "A3")]
-    assert [g.lstrip("#") for g in got] == ["XBTN!A5", "'BTN 14.12-20.12'!A5", "'St John''s 14.12'!A5"]
-    assert ws["A4"].value == "=XBTN!A5+'BTN 14.12-20.12'!B2+'St John''s 14.12'!C3"
+def test_a_cwn_split_has_its_base_tab_first_and_parts_alike_share_a_tab(plan, monkeypatch):
+    """The owner's choice (4.37.25), as on the berthing chart: the base tab keeps the tab's own name and lists
+    every part that runs it as the base timetable does (a return to it after a change, too); parts that change it
+    alike share one tab, which lists all their dates; so do their separate files."""
+    from cwn_compare import datesplit as CS
+    d = datetime.date
+    a, b, c, e, f = (DS.Span(d(2027, 5, 16), d(2027, 6, 10)), DS.Span(d(2027, 6, 11), d(2027, 7, 1)),
+                     DS.Span(d(2027, 7, 2), d(2027, 8, 12)), DS.Span(d(2027, 8, 13), d(2027, 9, 2)),
+                     DS.Span(d(2027, 9, 3), d(2027, 12, 11)))
+    tabs = {"HOVEY36": {b.dates(): CS.TabPlan(diag={3: "5"}), c.dates(): CS.TabPlan(),
+                        e.dates(): CS.TabPlan(diag={3: "5"}), f.dates(): CS.TabPlan(diag={3: "7"})}}
+    monkeypatch.setattr(CS, "plan", lambda *_a, **_k: CS.Plan([a, b, c, e, f], c, tabs))
+    (plan / "split.xml").write_text(split_plan())
+    write_cwn(str(plan / "cwn.xlsx"))
+    r = CS.split_cwn(str(plan / "cwn.xlsx"), [str(plan / "split.xml")], str(plan), name="alike")
+    wb = openpyxl.load_workbook(r["path"])
+    assert wb.sheetnames == ["Cover", "HOVEY36", "HOVEY36 11.06-01.07", "HOVEY36 03.09-11.12"]
+    assert wb["HOVEY36"]["A1"].value.endswith(" – 16/05/27 to 10/06/27 and 02/07/27 to 12/08/27")
+    assert wb["HOVEY36"]["I3"].value == "3"
+    shared = wb["HOVEY36 11.06-01.07"]
+    assert shared["A1"].value.endswith(" – 11/06/27 to 01/07/27 and 13/08/27 to 02/09/27")
+    assert shared["I3"].value == "5" and wb["HOVEY36 03.09-11.12"]["I3"].value == "7"
+    r = CS.split_cwn(str(plan / "cwn.xlsx"), [str(plan / "split.xml")], str(plan), name="each", separate=True)
+    assert len(r["paths"]) == 3
+    heads = [openpyxl.load_workbook(x)["HOVEY36"]["A1"].value for x in r["paths"]]
+    assert heads[0].endswith("16/05/27 to 10/06/27 and 02/07/27 to 12/08/27")
+    assert heads[1].endswith("11/06/27 to 01/07/27 and 13/08/27 to 02/09/27")
+    assert heads[2].endswith("03/09/27 to 11/12/27")
+
+
+def test_parts_are_grouped_base_first():
+    """rstools.datesplit.grouped: the main part and those shown as it first, then each other way, in date order."""
+    d = datetime.date
+    p = [DS.Span(d(2027, 1, 1 + 3 * i), d(2027, 1, 3 + 3 * i)) for i in range(5)]
+    way = {p[0]: "x", p[1]: None, p[3]: "x", p[4]: "y"}
+    assert DS.grouped(p[2], p, way.get) == [[p[2], p[1]], [p[0], p[3]], [p[4]]]
+    assert DS.grouped(p[2], [], way.get) == [[p[2]]]
+    named = DS.Span(d(2027, 1, 7), d(2027, 1, 9), "Summer")
+    assert DS.parts_words([p[4], named, p[0]]) == ("01/01/27 to 03/01/27, Summer (07/01/27 to 09/01/27) and "
+                                                   "13/01/27 to 15/01/27")
 
 
 def test_a_train_with_no_diagram_in_a_part_is_marked_or_left_off(plan):

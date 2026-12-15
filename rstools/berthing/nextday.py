@@ -788,11 +788,13 @@ def list_rows(worked: Worked, names: Dict[str, str]) -> Tuple[List[list], Dict[i
 
 def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path: str, about: List[list],
                missing: Sequence[Tuple[str, list]] = (), placed: Optional[Sequence] = None,
-               broken: Optional[Sequence[Tuple[str, list]]] = None) -> None:
+               broken: Optional[Sequence[Tuple[str, list]]] = None,
+               titles: Optional[Sequence[str]] = None) -> None:
     """The next-day diagram numbers as a workbook: a summary, a sheet for each part of the timetable (one when there
     are no date splits), the ends of every road as used and, given `missing` (rstools.berthing.activities.for_parts),
     the activities the diagrams could or should have and do not. Given `placed` and `broken`
-    (rstools.berthing.rules), the units that break a berthing rule and every rule read."""
+    (rstools.berthing.rules), the units that break a berthing rule and every rule read. `titles`: each part's
+    sheet name, where its label (the parts it lists) is longer."""
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
     wb = new_workbook()
     summary = list(about)
@@ -815,9 +817,10 @@ def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path:
         summary.append([f"{label}: berthing rules broken", ", ".join(f"{rules.RULE_NAMES[k]} {n}"
                                                                       for k, n in counts.items() if n) or "None"])
     add_sheet(wb, "Summary", ["Item", "Detail"], summary, [44, 90])
-    for label, worked in parts:
+    for n, (label, worked) in enumerate(parts):
         rows, fills = list_rows(worked, names)
-        add_sheet(wb, label or "Next-day workings", LIST_HEADERS, rows, LIST_WIDTHS, fills=fills,
+        title = (titles[n] if titles else label) or "Next-day workings"
+        add_sheet(wb, title, LIST_HEADERS, rows, LIST_WIDTHS, fills=fills,
                   heading=f"Next-day diagram numbers{' – ' + label if label else ''}",
                   note="Worked out from where each unit berths: its platform or road, the order units came in and "
                        "the end each road is left by. Red: it does not work at the berth (see Check). Amber: "

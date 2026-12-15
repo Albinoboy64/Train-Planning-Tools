@@ -673,9 +673,10 @@ def period_mileage(plan: LoadedPlan, opts: PackOptions, kind: str, version: str,
     from rstools.datesplit import load_names
     splits = pm.date_splits(plan.trent)
     causes = pm.split_causes(plan.trent, splits)
+    key = pm.split_key(plan.trent, splits)
     path = pm.write(totals, by_date, per, opts.fmt, lambda s, ext: unique_path(folder, s, ext), stem, info,
-                    splits, load_names(), causes)
-    split = pm.by_date_split(by_date, splits, causes=causes)
+                    splits, load_names(), causes, key)
+    split = pm.by_date_split(by_date, splits, causes=causes, key=key)
     if split is not None:
         warnings = warnings + [pm.split_summary(split)]
     total = by_date.rows[-1].cells
