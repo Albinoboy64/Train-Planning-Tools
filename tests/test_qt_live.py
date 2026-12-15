@@ -223,7 +223,10 @@ def test_audit_the_route_drops_a_lookup_for_a_train_no_longer_picked_and_the_pop
     notes = SimpleNamespace(label="Notes", key="notes", versions=(None, None), names=(), status="", group="", notes=[])
     pane.show_item(train)
     pane.show_item(notes)                               # before the first lookup has even started
-    qtbot.wait(600)
+    qtbot.waitUntil(lambda: "is not a train" in pane.status.text(), timeout=10000)
+    from tpt_qt import workers
+    workers.wait()                                      # the first lookup ends, and must not show its route
+    qtbot.wait(50)                                      # (fixed wait: its late result reaches the pane, if sent)
     assert pane.route is None and "is not a train" in pane.status.text()
     tab.toggle_window()
     win = tab.window_out

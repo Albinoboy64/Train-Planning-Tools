@@ -236,14 +236,14 @@ def test_the_map_flies_to_a_box_and_lands_on_it(page, qtbot, world):
 def test_train_overlay_nodes_are_kept_from_frame_to_frame(page, qtbot, world):
     _shown(page, qtbot, world)
     page.toggle_play()
-    qtbot.wait(600)
+    qtbot.wait(600)  # (fixed wait: frames played while time passes are the test)
     page.toggle_play()
     made = page.map.overlay.nodes_made
     assert made > 0
     for t in range(9 * 3600, 9 * 3600 + 600, 30):                   # ten minutes of the day, frame by frame
         page.set_time(t)
         page.quick.update()
-        qtbot.wait(20)
+        qtbot.wait(20)                                          # (fixed wait: one frame each step)
     assert page.map.overlay.nodes_made - made <= 4                  # a new colour or text size now and then only
 
 
@@ -354,12 +354,12 @@ def test_a_picture_under_the_map_replaced_is_freed_with_its_texture(page, qtbot,
     assert not shiboken6.isValid(first[0])
     for _ in range(2):
         page.quick.hide()
-        qtbot.wait(50)
+        qtbot.wait(50)  # (fixed wait: the hidden map's scene graph lets go of its nodes)
         page.quick.show()
         picture("yellow")
     layer.set_image(None, QRectF())
     page.quick.update()
-    qtbot.wait(50)
+    qtbot.wait(50)                                              # (fixed wait: the scene graph drops the picture)
 
 
 def test_a_map_in_its_own_window_moves_back_to_the_main_window(page, qtbot, world):
@@ -391,7 +391,7 @@ def test_maps_an_older_version_read_are_offered_to_be_read_again(page, qtbot, wo
     from tpt_qt import workers
     qtbot.wait(400)                       # (the page's own check, 200 ms after it opens, done first: not counted)
     workers.wait()
-    qtbot.wait(50)
+    qtbot.wait(50)                                              # (fixed wait: the helpers' results reach the page)
     asked, read = [], []
     monkeypatch.setattr(pdfmap, "outdated_maps", lambda: [("map", str(world / "map.pdf")), ("gone", "")])
     monkeypatch.setattr(engine, "can_refresh", lambda: [("map", str(world / "map.pdf"))])
@@ -1794,7 +1794,7 @@ def test_a_big_day_s_network_is_made_in_a_helper_thread(page, qtbot, world, monk
     monkeypatch.setattr(N, "MADE_HERE", 0)
     net.set_routes(routes[:2], page.colours())                # C: big, held
     first.set()                                               # A done first: not shown
-    qtbot.wait(300)
+    qtbot.wait(300)  # (fixed wait: A's late result must not show, so no condition to wait for)
     assert len(net.net.routes) == 1
     last.set()
     qtbot.waitUntil(lambda: len(net.net.routes) == 2, timeout=10000)
@@ -2243,7 +2243,7 @@ def test_audit4_closing_a_map_window_mid_job_stops_it_and_frees_the_other_maps(p
             if stop():
                 saw_stop.append(1)
                 break
-            time.sleep(0.01)
+            time.sleep(0.01)                                    # (the fake helper's own work, off the window's thread)
         return [], []
     try:
         win.page._maps_work("untrimmed", "Reading the trimmed track maps again...", job)
@@ -2487,7 +2487,7 @@ def test_overhaul_flood_warnings_stop_when_taken_off(page, qtbot, monkeypatch):
             if stop():
                 stopped.set()
                 break
-            time.sleep(0.02)
+            time.sleep(0.02)                                    # (the fake helper's own work, off the window's thread)
         return [], {}
     monkeypatch.setattr(floods, "fetch", fetch)
     page.show_floods()

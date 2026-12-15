@@ -369,3 +369,20 @@ def test_lazy_imports_are_only_the_app_s_own_and_never_qt():
     with open(os.path.join(ROOT, "TrainPlanningTools.py"), encoding="utf-8") as fh:
         head = fh.read().split("def ", 1)[0]
     assert head.index("lazyload.switch_on()") < head.index("from rstools.naming import plural")
+
+
+# ------------------------------------------------------------------ stage 1 of the plan to 5.0: steadier window tests
+def test_a_window_test_waits_for_its_condition_or_says_why_not():
+    """A fixed wait in a window test (qtbot.wait(N), QTest.qWait, time.sleep) passes on a fast PC and fails on
+    GitHub's slower runner: wait for the condition itself (qtbot.waitUntil, waitSignal, workers.wait). Where there is
+    none to wait for (a check that nothing happens, a fake helper's own work), the line says why in a comment."""
+    pattern = re.compile(r"qtbot\.wait\(\s*\d|QTest\.qWait\(|time\.sleep\(")
+    bare = []
+    for name in sorted(os.listdir(os.path.join(ROOT, "tests"))):
+        if not (name.startswith("test_qt_") and name.endswith(".py")):
+            continue
+        for n, line in enumerate(_read(os.path.join("tests", name)).splitlines(), 1):
+            if pattern.search(line) and "#" not in line:
+                bare.append(f"{name}:{n}")
+    assert len([n for n in os.listdir(os.path.join(ROOT, "tests")) if n.startswith("test_qt_")]) >= 5
+    assert bare == []

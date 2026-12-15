@@ -49,7 +49,7 @@ def test_every_tool_and_every_task_opens(window, qtbot):
     laid out and nothing raised."""
     for key, name, _ready in shell.TOOLS:
         window.show_tool(key)
-        qtbot.wait(10)
+        qtbot.wait(10)  # (fixed wait: lets the queued events run; nothing to wait for)
         page = window.current_page()
         assert page is not None and window.current_tool() == key, name
         box = getattr(page, "task_box", None)
@@ -61,7 +61,7 @@ def test_every_tool_and_every_task_opens(window, qtbot):
                 continue                                       # a group's heading
             box.setCurrentIndex(i)
             box.activated.emit(i)
-            qtbot.wait(5)
+            qtbot.wait(5)  # (fixed wait: lets the queued events run; nothing to wait for)
             assert page.mode() == mode, (name, mode)
 
 
@@ -76,7 +76,7 @@ def test_every_menu_action_and_shortcut_runs(window, qtbot):
             continue
         done.add((action, str(data)))
         window.do(action, data)
-        qtbot.wait(5)
+        qtbot.wait(5)  # (fixed wait: lets the queued events run; nothing to wait for)
         for w in QApplication.topLevelWidgets():
             if isinstance(w, QDialog) and w.isVisible():
                 w.close()
@@ -90,7 +90,7 @@ def test_each_tools_run_button_says_what_is_missing_and_leaves_nothing_running(w
         page = window.current_page()
         if hasattr(page, "run"):
             page.run()
-            qtbot.wait(20)
+            qtbot.wait(20)  # (fixed wait: a run that must not start has no signal to wait for)
             assert not getattr(page, "running", False), name
 
 
@@ -99,10 +99,10 @@ def test_the_theme_and_text_size_change_everywhere_and_back(window, qtbot):
         window.page(key)
     for mode in ("dark", "contrast", "light", "system"):
         window.set_theme(mode)
-        qtbot.wait(5)
+        qtbot.wait(5)  # (fixed wait: lets the queued events run; nothing to wait for)
     for size in ("xlarge", "small", "normal"):
         window.set_text_size(size)
-        qtbot.wait(5)
+        qtbot.wait(5)  # (fixed wait: lets the queued events run; nothing to wait for)
     assert window.opts.theme == "system" and window.opts.text_size == "normal"
 
 
@@ -112,13 +112,13 @@ def test_every_settings_page_and_small_window_opens_and_closes(window, qtbot):
     win = open_settings(window, "General")
     for page in PAGES:
         win.show_page(page)
-        qtbot.wait(5)
+        qtbot.wait(5)  # (fixed wait: lets the queued events run; nothing to wait for)
     win.close()
     for opener in (dialogs.about, dialogs.shortcuts, dialogs.licences, dialogs.guide_window):
         dlg = opener(window)
         qtbot.waitExposed(dlg)
         dlg.close()
-    qtbot.wait(20)
+    qtbot.wait(20)                                              # (fixed wait: the closed windows' last events run)
     left = [w for w in QApplication.topLevelWidgets() if isinstance(w, QDialog) and w.isVisible()]
     assert left == []
 

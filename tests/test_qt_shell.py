@@ -186,7 +186,7 @@ def test_saved_settings_save_rename_load_and_delete(window, monkeypatch, qtbot, 
     qtbot.waitUntil(lambda: page.runs == 1, timeout=3000)
     window.opts.saved["0:Round 2"]["state"]["original"] = str(tmp_path / "gone.xlsx")
     window.do("saved_run", "0:Round 2")
-    qtbot.wait(500)
+    qtbot.wait(500)  # (fixed wait: nothing must run, so no condition to wait for)
     assert page.runs == 1                                        # a file is gone: loaded, not run
     window.do("saved_delete", "0:Round 2")
     assert window.opts.saved == {}
@@ -1296,7 +1296,7 @@ def test_overhaul_a_data_updates_check_can_be_stopped(window, qtbot, monkeypatch
         began.set()
         end = time.monotonic() + 10
         while not stop() and time.monotonic() < end:
-            time.sleep(0.02)
+            time.sleep(0.02)                                    # (the fake helper's own work, off the window's thread)
         return [], []
     win = _data_window_with(window, monkeypatch, check)
     win.check_button.click()
