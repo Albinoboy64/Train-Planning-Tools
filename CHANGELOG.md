@@ -131,6 +131,14 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.37.13** - Date splits: small splits taken in, short weeks hidden everywhere, and STP versions make no splits
+* **Small splits**: a part of two weeks or less in which 1 diagram in 20 or fewer changes (a few diagrams retimed for a fortnight, say) is now taken into the part beside it, which shows its own diagrams over those dates; a blip between two parts that run the same leaves one part. The new May 27 export now shows 4 parts for SNGX, not 8. Tick *Show short weeks and small splits* (was *Show short weeks*) to see every part.
+* **Main part**: the main part is now the timetable that runs on the most days, counting every part nearly the same as it, so a timetable broken by a summer is still the main one.
+* **Weekdays**: parts are compared only on the weekdays both have, so a week of six days no longer counts the seventh day's diagrams as changed (246 diagrams on the new May 27 export, really 23).
+* **Overlaps**: a change that goes back to an earlier part's diagrams (the end of a summer timetable) is no longer flagged as a second timetable period.
+* *Name the date splits...* and *Save each date split as its own file* now list only the parts a run shows.
+* Only LTP diagrams make date splits. An STP export attached (a week's STP, say) used to give each day it changed a part of its own; its versions now replace the LTP ones on their own dates as before, without extra parts. The diagrams chosen for each day are unchanged.
+
 **4.37.12** - Date splits: short weeks left out, overlaps flagged, a file for each part, a check report and mileage by date split
 * **Short weeks**: a part of a week or less is now left out, and the chart, next-day list or CWN split shows only the longer parts, the main one being where most of the diagrams run. At the start or end of the export it is a crossover week (the change to the next timetable); in the middle, a short week. The run says which were left out, and *Name the date splits...* marks them. Tick *Show short weeks* to keep them. Command line: `--short-weeks`.
 * **Overlaps and temporary changes**: where one change of diagrams is still running when another change of other diagrams starts (two leaf-fall timetables on different routes, say), the run flags it with each change's date and service groups; so it does for a change that goes back as it was. May 27's plan has one overlap: 75 diagrams from 16/09/27 and 3 more (1F, 1U, 2U) from 07/10/27.

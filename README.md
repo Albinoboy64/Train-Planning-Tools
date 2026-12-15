@@ -367,6 +367,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.37.23** - Python 3.15, a quicker first zoom-in, and new errors counted in the Help menu
+* The app is now built on Python 3.15.3 (was 3.14.11). Every check and test passes on it, and its own work runs faster: sorting the track map's details takes 18% less time. Start-up and the download's size are unchanged.
+* The first zoom-in on the network view is quicker: the few shipped details that are not near a track (354 of about 93,000) are listed when the data is built, so the map no longer checks every detail against every track of Great Britain the first time (0.4 s in place of 1.6 s).
+* **Help > Error log** says how many entries are new since you last opened it, as *Error log (2 new)...*.
+* An Attune XML read that stops early now closes the file at once.
+
 **4.37.22** - Error log by kind, quicker releases, and the track map stops its work when closed
 * **Help > Error log** lists each kind of error once, the latest first, with how many times it happened, when and in which version. Choose one to see what it means (a fault in the app, perhaps mended since, or a network, account or file problem, with what to do) and its latest entry in the log. The list follows the privacy ticks.
 * Closing the track map now stops the network view's background work (the background map's shapes and the trains' booked tracks) where it is, rather than letting it run for up to 11 seconds after the window has gone.
@@ -421,14 +427,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **Staggered changes**: a change that starts on different weekdays (leaf fall from Monday 4 October for weekdays but Saturday 9 October for Saturdays) is now taken into its period, not left out as a short week. The new May 27 export now shows main 16/05–16/07, summer 17/07–27/08, 28/08–02/10 and leaf fall 03/10–11/12 with no gaps.
 * **Fewer false flags**: a change of notes only, the end of a summer (going back to the earlier diagrams) and diagrams that simply end are no longer flagged as two timetable periods overlapping. The old May 27 export's flag was one of these: its 75 and 78 diagrams have no later version in the export.
 * The *Diagrams* sheet no longer marks diagrams as changed in a week that lacks their weekday.
-
-**4.37.13** - Date splits: small splits taken in, short weeks hidden everywhere, and STP versions make no splits
-* **Small splits**: a part of two weeks or less in which 1 diagram in 20 or fewer changes (a few diagrams retimed for a fortnight, say) is now taken into the part beside it, which shows its own diagrams over those dates; a blip between two parts that run the same leaves one part. The new May 27 export now shows 4 parts for SNGX, not 8. Tick *Show short weeks and small splits* (was *Show short weeks*) to see every part.
-* **Main part**: the main part is now the timetable that runs on the most days, counting every part nearly the same as it, so a timetable broken by a summer is still the main one.
-* **Weekdays**: parts are compared only on the weekdays both have, so a week of six days no longer counts the seventh day's diagrams as changed (246 diagrams on the new May 27 export, really 23).
-* **Overlaps**: a change that goes back to an earlier part's diagrams (the end of a summer timetable) is no longer flagged as a second timetable period.
-* *Name the date splits...* and *Save each date split as its own file* now list only the parts a run shows.
-* Only LTP diagrams make date splits. An STP export attached (a week's STP, say) used to give each day it changed a part of its own; its versions now replace the LTP ones on their own dates as before, without extra parts. The diagrams chosen for each day are unchanged.
 
 ## Command line (optional)
 
