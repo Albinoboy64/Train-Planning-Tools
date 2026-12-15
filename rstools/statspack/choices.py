@@ -84,7 +84,8 @@ UNIT_REPORT_CHOICES = tuple((k, UNIT_REPORTS[k]) for k in ("washes", "cets", "fu
 ALLOWANCES_TIP = ("Attach, detach and change-ends times in the Attune XML's unit diagrams shorter than the crew "
                   "diagram compendium's allowances. Read a compendium first (Settings > Crew rules).")
 COMPARE_CHOICES = (("summary", "Summary of key figures"), ("changed_tabs_only", "Changed tabs only"),
-                   ("changed_rows_only", "Changed rows only"))
+                   ("changed_rows_only", "Changed rows only"),
+                   ("only_changed", "Highlight only what changed (Excel)"))     # (4.37.31)
 FORMATS = (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))
 SEAT_KINDS = ("Service group", "Corridor", "Station to station")
 SEAT_KIND_LABELS = {"Service group": "Service group", "Corridor": "Corridor",

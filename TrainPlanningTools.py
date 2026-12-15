@@ -411,6 +411,8 @@ def statspack_cli(argv):
     ap.add_argument("--no-summary", action="store_true", help="comparisons: leave out the summary of key figures")
     ap.add_argument("--changed-tabs-only", action="store_true", help="comparisons: only tabs with differences")
     ap.add_argument("--changed-rows-only", action="store_true", help="comparisons: only rows that changed")
+    ap.add_argument("--only-changed", action="store_true",
+                    help="comparisons in Excel: changed figures in bold in a darker shade, in place of a filled cell")
     ap.add_argument("--flag-miles", type=float, default=None,
                     help="comparisons: flag mileage increases over this many miles (0 = off, default 10)")
     ap.add_argument("--format", choices=["xlsx", "pdf", "docx"], default="xlsx",
@@ -483,6 +485,7 @@ def statspack_cli(argv):
                                           ("--corridor-direction", a.corridor_direction != "both"),
                                           ("--no-summary", a.no_summary), ("--changed-tabs-only", a.changed_tabs_only),
                                           ("--changed-rows-only", a.changed_rows_only),
+                                          ("--only-changed", a.only_changed),
                                           ("--flag-miles", a.flag_miles is not None)) if value]
         if clash:
             ap.error(f"{', '.join(clash)} cannot be used with --timetable-summary")
@@ -513,7 +516,7 @@ def statspack_cli(argv):
         ap.error("--month, --rail-period, --period-from and --period-to are used with --mileage-period")
     from rstools.statspack.compare import CompareOptions
     cmp = CompareOptions(summary=not a.no_summary, changed_tabs_only=a.changed_tabs_only,
-                         changed_rows_only=a.changed_rows_only,
+                         changed_rows_only=a.changed_rows_only, only_changed=a.only_changed,
                          flag_miles=(10.0 if a.flag_miles is None else a.flag_miles) or None)
     if a.unit_period and not a.unit_reports:
         ap.error("--unit-period is used with --unit-reports")
@@ -642,7 +645,8 @@ def _statspack_combinations(ap, a, capacity: bool):
             ap.error("--old-pack / --new-pack compare two stats packs: leave out the capacity and unit report flags")
     comparing = bool(a.old_pack or a.new_pack or a.old_xml or a.old_trent)
     used = [f for f, v in (("--no-summary", a.no_summary), ("--changed-tabs-only", a.changed_tabs_only),
-                           ("--changed-rows-only", a.changed_rows_only), ("--flag-miles", a.flag_miles is not None))
+                           ("--changed-rows-only", a.changed_rows_only), ("--only-changed", a.only_changed),
+                           ("--flag-miles", a.flag_miles is not None))
             if v]
     if used and not comparing:
         ap.error(f"{', '.join(used)} used with a comparison (--old-xml / --old-trent or --old-pack / --new-pack)")

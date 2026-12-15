@@ -206,6 +206,7 @@ class CompareOptions:
     changed_tabs_only: bool = False    # leave out tabs with no differences
     changed_rows_only: bool = False    # on each tab, only rows that changed (plus totals)
     flag_miles: Optional[float] = 10.0  # flag mileage increases over this many miles (None = off)
+    only_changed: bool = False         # Excel: a changed cell's text bold in a darker shade, no fill (4.37.31)
 
 
 def _total_row(t: Optional[Table], label: str = "Total") -> Optional[Row]:
@@ -369,6 +370,9 @@ def write_comparison(sink, entries, title: str, opts: CompareOptions, summary=No
             continue
         if opts.changed_rows_only and marks:
             t, marks, extra = _only_changed(t, marks, extra)
+        if opts.only_changed and marks:
+            from .xlsxw import WORDS
+            marks = {k: WORDS + v for k, v in marks.items()}
         sink.table(sheet, title_text, t, marks, extra)
     return len(diffs)
 

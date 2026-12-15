@@ -71,7 +71,7 @@ class DocSink:
         data = [[_show(v, unknown[ci]) for ci, v in enumerate(r.cells)] for r in rows]
         fills = {}
         for (ri, ci), mark in (marks or {}).items():
-            fills[(ri, ci)] = HIGHLIGHT.get(mark, "FFFFFFFF")[2:]
+            fills[(ri, ci)] = HIGHLIGHT.get(mark.removeprefix("words:"), "FFFFFFFF")[2:]    # (PDF, Word: filled)
         n = len(table.rows)
         self.sections.append(Section(title, headers_of(table)[:width] + [""] * (width - len(headers_of(table))),
                                      data, fills, {i for i, r in enumerate(rows) if r.kind == "total"},

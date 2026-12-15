@@ -59,6 +59,8 @@ XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 _BAD_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 MAX_CELL_TEXT = 32767                     # longest text Excel allows in one cell
+BLACK = "FF000000"
+WORDS = "words:"    # a mark's prefix for Highlight only what changed: its text bold in a darker shade, no fill
 HIGHLIGHT = {"changed": "FFFFD966", "added": "FFC6EFCE", "removed": "FFFFC7CE",
              "flagged": "FFFF7C7C"}     # mileage increase over the comparison threshold
 
@@ -94,7 +96,7 @@ class Styles:
     """Deduplicated cell formats built from layout style descriptions."""
 
     def __init__(self):
-        self.fonts: List[tuple] = [(11.0, False, False)]
+        self.fonts: List[tuple] = [(11.0, False, False, BLACK)]
         self.fills: List[Optional[str]] = [None, "gray125"]
         self.borders: List[tuple] = [()]
         self.xfs: List[tuple] = [(0, 0, 0, 0, None, None, False)]
@@ -118,18 +120,22 @@ class Styles:
             lst.append(item)
         return lst.index(item)
 
-    def xf(self, st: Optional[dict], fill: Optional[str] = None, strike: bool = False) -> int:
+    def xf(self, st: Optional[dict], fill: Optional[str] = None, strike: bool = False,
+           ink: Optional[str] = None) -> int:
+        """A cell style: `st` with a highlight `fill`, struck through, or (`ink`, 'AARRGGBB') its text bold in
+        that colour."""
         # style dicts come from the (long-lived) layout, so cache by identity
-        ck = (id(st), fill, strike)
+        ck = (id(st), fill, strike, ink)
         hit = self._cache.get(ck)
         if hit is not None and hit[0] is st:
             return hit[1]
-        i = self._make_xf(st if st is not None else _DEFAULT_STYLE, fill, strike)
+        i = self._make_xf(st if st is not None else _DEFAULT_STYLE, fill, strike, ink)
         self._cache[ck] = (st, i)
         return i
 
-    def _make_xf(self, st: dict, fill: Optional[str], strike: bool) -> int:
-        font = self._idx(self.fonts, (float(st.get("sz", 11)), bool(st.get("b")), strike))
+    def _make_xf(self, st: dict, fill: Optional[str], strike: bool, ink: Optional[str] = None) -> int:
+        font = self._idx(self.fonts, (float(st.get("sz", 11)), bool(st.get("b")) or bool(ink), strike,
+                                      ink or BLACK))
         fl = fill or st.get("fill")
         fill_i = self._idx(self.fills, fl) if fl else 0
         border = tuple(sorted((st.get("border") or {}).items()))
@@ -142,7 +148,7 @@ class Styles:
 
     def xml(self) -> str:
         fonts = "".join(f'<font>{"<b/>" if b else ""}{"<strike/>" if s else ""}<sz val="{sz:g}"/>'
-                        f'<color rgb="FF000000"/><name val="Calibri"/></font>' for sz, b, s in self.fonts)
+                        f'<color rgb="{c}"/><name val="Calibri"/></font>' for sz, b, s, c in self.fonts)
         fills = []
         for f in self.fills:
             if f is None:
@@ -452,7 +458,12 @@ def render_table(wb: Workbook, sheet_name: str, title: str, table: Table,
             if v is None and unknown_ok[ci]:
                 v = UNKNOWN
             mark = (marks.get((ri, ci)) or row_mark) if marks else None
-            if mark:
+            if mark and mark.startswith(WORDS):         # (4.37.31)
+                from rstools.richmark import shade
+                plain = mark[len(WORDS):]
+                s_ = st.xf(col_style[kind][ci], strike=plain == "removed",
+                           ink="FF" + shade(HIGHLIGHT.get(plain, "FFFFD966")[-6:]))
+            elif mark:
                 s_ = st.xf(col_style[kind][ci], fill=HIGHLIGHT.get(mark), strike=mark == "removed")
             else:
                 s_ = xfs[ci]

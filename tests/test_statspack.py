@@ -320,6 +320,25 @@ def test_comparison_options():
         assert [r.cells[0] for r in unit.rows] == ["377/4", "Total"]                  # unchanged 700/0 row hidden
 
 
+def test_a_comparison_can_mark_only_what_changed():
+    """Highlight only what changed (4.37.31): a changed figure bold in a darker shade, with no fill."""
+    import openpyxl
+    from rstools.statspack.compare import CompareOptions
+    from rstools.statspack.xlsxw import HIGHLIGHT
+    from rstools.richmark import shade
+    with tempfile.TemporaryDirectory() as d:
+        old, new = setup_plan(d, "old"), setup_plan(d, "new", extra_miles=5.0)
+        for words in (False, True):
+            o = opts(d, [0], output_name=f"words{words}", compare=CompareOptions(only_changed=words))
+            ws = openpyxl.load_workbook(compare_plans(old, new, o, "test")[0][0])["Mileage by Unit"]
+            fills = {c.fill.fgColor.rgb for r in ws.iter_rows() for c in r if c.fill.fill_type == "solid"}
+            inks = {c.font.color.rgb for r in ws.iter_rows() for c in r if c.font.b and c.font.color is not None}
+            if words:
+                assert HIGHLIGHT["changed"] not in fills and "FF" + shade(HIGHLIGHT["changed"][-6:]) in inks
+            else:
+                assert HIGHLIGHT["changed"] in fills
+
+
 def test_mileage_flags_and_names(monkeypatch):
     from rstools import naming
     monkeypatch.setattr(naming, "today", lambda: "01-02-2027")             # no midnight between two reads
