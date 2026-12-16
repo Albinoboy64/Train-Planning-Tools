@@ -131,6 +131,13 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.37.29** - Merge check: weekday diagrams, trains and crew turns that could be one version
+* **Stats Pack** has a new task, *Check unit diagrams and trains for possible merges* (Reports, *Unit diagrams*). Given a whole-week Attune XML, it finds the weekday versions (MO, TO, WO, ThO, FO) that could be held as one: diagrams that are identical, that would be once their trains are merged, that differ only in unit numbers, or only in the next-day number where the next-day diagrams match; trains that differ only in their days; and crew turns from the crew prints that differ only in their days. Saturday and Sunday are never merged into weekdays, LTP is compared with LTP and STP with STP, and each version only within its own dates.
+* It also suggests a renumbering of each weekday's diagrams (within each depot and unit type, using only that day's own numbers) that lets more diagrams merge, and lists the steps in the order to make them in Attune.
+* *Day groups* chooses neighbouring days only (SX, MTWO...) or any days (MWFO...). Choose the XML after the merges too, and the check confirms every train and diagram still runs the same on every date.
+* The same check is in Side by side, and on the command line as `merge-check`.
+* **Settings > Crew rules > Read crew prints...** now also keeps a list of each crew turn version with a fingerprint of its work, for the merge check. It stays on this PC.
+
 **4.37.28** - Date splits report: one Parts tab, two causes, an operator choice and tabs to add
 * **Check the date splits** report: the Parts and Changes tabs are now one Parts tab, a row per part with its dates, days and kind once, then what it changes *Against the main part* and *Against the part before* side by side.
 * A staggered change (a few diagrams moving a week or so before the rest) is now shown in the part it belongs to, in the report, the chart, the next-day list and the CWN split. Tick *Show staggered changes as their own part* (command line: `--show-staggers`) to see it as a part of its own, as before.

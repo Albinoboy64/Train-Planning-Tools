@@ -594,6 +594,12 @@ RUNS: Tuple[Run, ...] = (
         'with no options the console exe did not show them: $out',
         fails=True,
     ),
+    Run(
+        ['exchange', 'list'],
+        [],
+        'exchange list did not refuse while the file exchange is not set up: $out',
+        fails=True,
+    ),
 )
 
 

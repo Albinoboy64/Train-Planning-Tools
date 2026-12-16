@@ -379,6 +379,15 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.40.0** - Connected copies: a file exchange between home and work, shared Live learning, two years of real running and daily backups
+* **File exchange with your other PC** (Settings > Accounts and keys, off until set up): send files between your home and work copies through a private GitHub repository of your own, each encrypted on the PC that sends it (AES-256 with a passphrase only your two PCs know; the name hidden too). *Recent outputs > Send to my other PC...*, *Send to my other PC* on a tool's Open menu and in Help > Check this PC...; the app looks every minute while open, saves arrivals in *From my other PC* beside your outputs with a Windows notification, and asks before deleting them from GitHub. Until you confirm your employer allows work files, only check reports and error logs can be sent. Command line: `exchange send / get / list`.
+* **Share what Live learns** (off until ticked): once a day, Live's learned signalling (no trains, messages or files of yours) goes to a public repository of yours, and the weekly signalling update adds it for every copy, checking each line and leaving out anything its own listening heard otherwise; the weekly file now keeps dated copies of the last eight weeks.
+* **Running record:** once a day has ended, its GTR trains' real times and cancellations (with TRUST's reason code) are kept for two years in a compact record beside HSP's answers; Settings shows its size, and Delays for chosen services reads it for days Live no longer keeps.
+* **Backups** (Settings > General): once a day, your settings and lists, Live's learned signalling and the running record are copied to a folder you choose, the last 7 kept, never with passwords or keys. *Restore from a backup...* brings back all or chosen parts, on this PC or your other one.
+* A daily GitHub check of Live's feeds (TD, TRUST and the weekly speed restrictions) opens an issue when something changes.
+* Help > Check this PC...'s report says *under 0.1 s* for very quick times, and its error log summary leaves out Python's error names.
+* Every other output is the same as in 4.39.0.
+
 **4.39.0** - Help > Check this PC..., sample files built in, and quicker releases
 * **Help > Check this PC...** (and `check-pc` on the command line) checks the app on a PC nobody else can watch, such as a work PC: the sample files built into the app go through every tool and each output is compared with its expected result; the workbooks and Word files made are opened in Excel and Word (noting repair prompts, and how long the berthing chart with every option on takes to open); start-up, a save and the map's speed are timed; the network addresses Live, updates and the delay check use are tried; and the error log is summed up by kind. One dated report, with no user name, PC name, file name or file contents, is saved where outputs go, to send home by email or OneDrive. Your own files can be added (an Attune XML, its VPT and TRENT print, two CWNs): the report then gives only pass or fail, counts, times and a fingerprint of each output, and `check-pc --compare` lists the outputs whose fingerprints differ between two reports.
 * Every tool's outputs are the same as in 4.38.0.
@@ -405,13 +414,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * HSP's answers are kept on this PC, so a later check asks HSP only for the weeks it has not asked before.
 * The same check is in Side by side, and on the command line as `delays`.
 * Checked on the real files: Live records for 7 to 13 December against the May 26 and Dec 26 XMLs (three service groups) give 303 and 67 trains; no other task's output changes. HSP is checked with made-up answers only.
-
-**4.37.29** - Merge check: weekday diagrams, trains and crew turns that could be one version
-* **Stats Pack** has a new task, *Check unit diagrams and trains for possible merges* (Reports, *Unit diagrams*). Given a whole-week Attune XML, it finds the weekday versions (MO, TO, WO, ThO, FO) that could be held as one: diagrams that are identical, that would be once their trains are merged, that differ only in unit numbers, or only in the next-day number where the next-day diagrams match; trains that differ only in their days; and crew turns from the crew prints that differ only in their days. Saturday and Sunday are never merged into weekdays, LTP is compared with LTP and STP with STP, and each version only within its own dates.
-* It also suggests a renumbering of each weekday's diagrams (within each depot and unit type, using only that day's own numbers) that lets more diagrams merge, and lists the steps in the order to make them in Attune.
-* *Day groups* chooses neighbouring days only (SX, MTWO...) or any days (MWFO...). Choose the XML after the merges too, and the check confirms every train and diagram still runs the same on every date.
-* The same check is in Side by side, and on the command line as `merge-check`.
-* **Settings > Crew rules > Read crew prints...** now also keeps a list of each crew turn version with a fingerprint of its work, for the merge check. It stays on this PC.
 
 
 ## Command line (optional)
