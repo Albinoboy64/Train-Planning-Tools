@@ -271,10 +271,18 @@ def collect(folder: str, mask) -> Dict[str, Any]:
     return files
 
 
+def lo_format(path: str) -> str:
+    """What LibreOffice converts an output to, to show it opened: CSV for a workbook, PDF for a Word file."""
+    return "csv" if path.lower().endswith((".xlsx", ".xlsm")) else "pdf"
+
+
 def libreoffice_check(paths: List[str], work: str) -> Tuple[List[str], List[str]]:
     """(the workbooks and Word files LibreOffice cannot open, those it took more than OPEN_LIMIT seconds over).
-    Each is converted headless: none made means it could not be opened. A conversion still going at the limit is
-    ended with its whole process tree (the launcher's worker would otherwise keep the profile locked)."""
+    Each is converted headless: none made means it could not be opened. A workbook is converted to CSV and a Word
+    file to PDF: LibreOffice's text export loops on the app's Word files, writing gigabytes until it is stopped
+    (found in 4.41.0; the owner chose PDF, 16 Dec 2026). A conversion still going at the limit is ended with its
+    whole process tree (the launcher's worker would otherwise keep the profile locked). Each conversion's folder,
+    with anything a stopped one left, is removed as soon as it is checked."""
     if not paths or not os.path.exists(SOFFICE):
         return [], []
     profile = os.path.join(work, "lo-profile")
@@ -285,7 +293,7 @@ def libreoffice_check(paths: List[str], work: str) -> Tuple[List[str], List[str]
     for i, path in enumerate(paths):
         target = os.path.join(conv, str(i))
         os.makedirs(target, exist_ok=True)
-        fmt = "csv" if path.lower().endswith((".xlsx", ".xlsm")) else "txt"
+        fmt = lo_format(path)
         proc = subprocess.Popen([SOFFICE, f"-env:UserInstallation=file:///{profile.replace(os.sep, '/')}",
                                  "--headless", "--convert-to", fmt, "--outdir", target, path],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -295,9 +303,10 @@ def libreoffice_check(paths: List[str], work: str) -> Tuple[List[str], List[str]
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
             proc.wait()
             slow.append(path)
-            continue
-        if not os.listdir(target):
-            failed.append(path)
+        else:
+            if not os.listdir(target):
+                failed.append(path)
+        shutil.rmtree(target, ignore_errors=True)
     return failed, slow
 
 

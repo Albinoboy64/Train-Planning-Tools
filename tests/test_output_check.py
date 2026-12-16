@@ -106,3 +106,36 @@ def test_the_comparison_lists_each_cell_file_exit_code_and_open_failure(oc):
     assert d["(LibreOffice)"] == {"cannot open now": ["chart/out.xlsx"]}
     lines = oc.report(d)
     assert lines[0].startswith("chart: 2 differences; exit code 0 -> 1; files added: notes.xlsx")
+
+
+def test_libreoffice_opens_word_files_through_pdf_and_leaves_no_conversions(oc, tmp_path, monkeypatch):
+    """A Word file is converted to PDF (LibreOffice's text export loops on the app's Word files) and a workbook to
+    CSV; a conversion stopped at the limit is reported slow; nothing converted is left behind."""
+    import subprocess
+    soffice = tmp_path / "soffice.exe"
+    soffice.write_text("")
+    monkeypatch.setattr(oc, "SOFFICE", str(soffice))
+    asked = []
+
+    class Proc:
+        def __init__(self, args, **_kw):
+            asked.append(args[args.index("--convert-to") + 1])
+            self.out, self.path, self.pid = args[args.index("--outdir") + 1], args[-1], 1
+
+        def wait(self, timeout=None):
+            if self.path.endswith("slow.docx") and timeout is not None:
+                with open(os.path.join(self.out, "lu1.tmp"), "w") as fh:     # (what a runaway export leaves)
+                    fh.write("x")
+                raise subprocess.TimeoutExpired("soffice", timeout)
+            if not self.path.endswith("bad.docx"):
+                name = os.path.splitext(os.path.basename(self.path))[0]
+                with open(os.path.join(self.out, name + "." + asked[-1]), "w") as fh:
+                    fh.write("x")
+
+    monkeypatch.setattr(subprocess, "Popen", Proc)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: None)
+    paths = [str(tmp_path / n) for n in ("a.docx", "b.xlsx", "bad.docx", "slow.docx")]
+    failed, slow = oc.libreoffice_check(paths, str(tmp_path))
+    assert asked == ["pdf", "csv", "pdf", "pdf"]
+    assert failed == [paths[2]] and slow == [paths[3]]
+    assert os.listdir(tmp_path / "lo-out") == []
