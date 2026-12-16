@@ -932,7 +932,7 @@ def _about(old: _Side, new: _Side, old_paths, new_paths, days, items, groups, sm
     else:
         out.append("No train changes between the two timetables' main parts.")
     out.append(f"{plural(len(groups), 'group')} of changes below, largest first; "
-               f"{plural(len({(i.headcode, i.days) for i in smaller}), 'smaller change')} (one train each) after "
+               f"{plural(len({(i.headcode, i.days) for i in smaller}), 'smaller change')} (a row a train) after "
                "them.")
     for side, label in ((old, "old"), (new, "new")):
         if len(side.parts) > 1:
@@ -994,8 +994,8 @@ def doc_sections(s: Summary):
                            key_cols=1))
     out.append(Section("Smaller changes", heads, train_rows(s.smaller, s.names, s.crew) or
                        [["None identified"] + [""] * (len(heads) - 1)],
-                       note="One train each: a retime, a section's running time or a platform, whose unit's next "
-                            "working stays the same."))
+                       note="A retime or platform change on one train, or a section's running time changed on one or "
+                            "two, that does not squeeze its unit's turnround. One row a train."))
     out.append(Section("Figures before and after", ["Day", "What", "Old timetable", "New timetable"],
                        s.figures or [["None identified", "", "", ""]],
                        note="From the unit diagrams of each timetable's main part."))
