@@ -35,10 +35,11 @@ CWN_EXTS = (".xlsx", ".xlsm", ".xls", ".xlsb", ".xltx", ".xltm")
 XML_FILTER = dialog_filter("xml")
 CHART_FILTER = dialog_filter("workbook")
 VPT_FILTER = dialog_filter("vpt")
-OTHER_FILTER = dialog_filter("xml", "vpt", "cif", name="Other operators' files")
+BOOK_FILTER = dialog_filter("xml", "vpt", name="Attune XML or VPT")
+OTHER_FILTER = dialog_filter("xml", "vpt", "cif", "f3", name="Other operators' files")
 MERGE_FILTER = dialog_filter("xml", "vpt", "cif", "f3", name="Other operators' files")
 MERGE_EXTS = (".xml", ".vpt", ".cif", ".mca", ".txt", ".pdf", ".docx", ".docm")
-BOX_EXTS = {"xml": (".xml",), "xlsx": (".xlsx", ".xlsm"), "vpt": (".vpt",), "other": stock_drop.XML_LIKE}
+BOX_EXTS = {"xml": (".xml",), "xlsx": (".xlsx", ".xlsm"), "vpt": (".vpt",), "other": stock_drop.OTHERS}
 KIND_FILTER = {"xml": XML_FILTER, "xlsx": CHART_FILTER, "vpt": VPT_FILTER}
 DROP_NOTE_MS = 10000                           # a drop's note leaves the status line after 10 s
 LABELS_MOST = 170                              # px: the label column (a longer label wraps), so both columns fit
@@ -1083,7 +1084,7 @@ class StockTab(RunPage, QWidget):
         from PySide6.QtWidgets import QFileDialog
         start = os.path.dirname(self.util.text())
         if self.mode() == "station":
-            return QFileDialog.getOpenFileName(parent, "Choose the Attune XML", start, XML_FILTER)[0]
+            return QFileDialog.getOpenFileName(parent, "Choose the Attune XML (or a VPT)", start, BOOK_FILTER)[0]
         return QFileDialog.getOpenFileName(parent, "Choose the multi-day CWN", start, CWN_FILTER)[0]
 
     # ================================================================================================ days
@@ -1265,7 +1266,7 @@ class StockTab(RunPage, QWidget):
         self.tokens["book"] += 1
         token = self.tokens["book"]
         self._xml_note = ""
-        if self.mode() != "station" or not path.lower().endswith(".xml") or not seems_file(path):
+        if self.mode() != "station" or not path.lower().endswith((".xml", ".vpt")) or not seems_file(path):
             self._book_stations = []
             self.station.clear()
             self._xml_note = (stock_state.NOT_BOOK_XML if self.mode() == "station" and seems_file(path)
@@ -1294,7 +1295,7 @@ class StockTab(RunPage, QWidget):
         self.book["station"].setText(typed)
         if timetable and not self.book["timetable"].text().strip():
             self.book["timetable"].setText(timetable)
-        self._xml_note = stock_state.book_note(stations, days)
+        self._xml_note = stock_state.book_note(stations, days, self.util.text().strip().lower().endswith(".vpt"))
         self._show_book_note()
         if start:
             self.window_.rules_reminder(start)             # (a new timetable: are its rules loaded?)

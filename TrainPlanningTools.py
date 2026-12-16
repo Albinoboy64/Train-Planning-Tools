@@ -968,8 +968,9 @@ def berthing_cli(argv):
     ap.add_argument("--add", nargs="+", default=[], metavar="LOCATION",
                     help="with --xml: locations to add a sheet for (names or TIPLOCs from the XML)")
     ap.add_argument("--others", nargs="+", default=[], metavar="FILE",
-                    help="with --xml or --chart: other operators' files (Attune XML, VPT or Network Rail CIF); "
-                         "their units are added in grey, matched by place where the file has no next-day workings")
+                    help="with --xml or --chart: other operators' files (Attune XML, VPT, Network Rail CIF or "
+                         "Attune F3 print); their units are added in grey, matched by place where the file has no "
+                         "next-day workings")
     ap.add_argument("--no-notes", action="store_true",
                     help="leave the location notes off the chart (by default they are shown, with any changed for "
                          "the XML's timetable in the app's Settings > Berthing notes)")
@@ -1716,8 +1717,9 @@ def workings_berthing_cli(argv):
     ap.add_argument("--xml", nargs="+", default=[], help="optional Attune XMLs: they give the siding road each "
                                                          "unit stands on")
     ap.add_argument("--others", nargs="+", default=[], metavar="FILE",
-                    help="other operators' files (Attune XML, VPT or Network Rail CIF): their units berthed at the "
-                         "platforms are added to the arrangements (the workings' own rows are not changed)")
+                    help="other operators' files (Attune XML, VPT, Network Rail CIF or Attune F3 print): their "
+                         "units berthed at the platforms are added to the arrangements (the workings' own rows are "
+                         "not changed)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     ap.add_argument("--cell-notes", nargs="+", default=[], choices=["units", "trains"], metavar="KIND",
@@ -1841,7 +1843,7 @@ def other_trains_cli(argv):
                                              "The existing rows are not changed.")
     ap.add_argument("--file", required=True, help="the CWN or platform workings (.xlsx)")
     ap.add_argument("--others", nargs="+", required=True, metavar="FILE",
-                    help="other operators' files: Attune XML, VPT or Network Rail CIF")
+                    help="other operators' files: Attune XML, VPT, Network Rail CIF or Attune F3 print")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))

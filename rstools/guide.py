@@ -298,7 +298,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ('Station working book (TRACS-RS layout)', [
             ('Choose Create a station working book from an Attune XML (TRACS-RS layout) then the Attune XML (in'
              ' the Input box, or drop it there; an Attune XML with the unit diagrams is preferred, a VPT export'
-             ' also works but gives no stock), the station, and optionally:'),
+             ' also works but gives no stock or inward workings, and the book then has every train in it, whichever'
+             ' operator is chosen), the station, and optionally:'),
             '• Platforms, e.g. 10-15 for the London Bridge low level book, or 1, 2, 4A.',
             ('• Operator: TLGN (Thameslink and Great Northern), SNGX (Southern and Gatwick Express) or All GTR.'
              " It decides which of GTR's trains the book has and its page header, file name and sheet names (e.g."
@@ -392,15 +393,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' overnight in the XML, except depots (as the depot list and depot names say), with a berth for each'
              ' platform or siding road the XML uses there, only TLGN units on it (the TLGN types in the fleet'
              ' data), and a TLGN cover listing its own unit types.'),
-            ('• Other operators (optional): their Attune XML, VPT or Network Rail CIF files (use Browse... to add'
-             ' several). Their units are put on the chart in grey wherever they berth at a location the chart'
-             " has. An Attune XML with unit diagrams and next-day workings is followed like the chart's own XML"
-             ' (with its unit types). Any other file is matched by place: a train ending at a location forms the'
-             ' next train starting there (from the same platform or road where both say), and a pair that runs'
-             ' into another day is a stay; with no unit type known, the headcodes are shown in its place (1X50'
-             " 2300 ... 1X51 0600). A round of changes uses the same files on both sides, so only the chart's own"
-             " trains are compared. Include other operators' trains turns them off without emptying the box,"
-             " which is the app's one list of other operators' files. Command line: --others FILE ...."),
+            ('• Other operators (optional): their Attune XML, VPT, Network Rail CIF or Attune F3 print files (use '
+             'Browse... to add several). Their units are put on the chart in grey wherever they berth at a location '
+             "the chart has. An Attune XML with unit diagrams and next-day workings is followed like the chart's own "
+             'XML (with its unit types). Any other file is matched by place: a train ending at a location forms the '
+             'next train starting there (from the same platform or road where both say), and a pair that runs into '
+             'another day is a stay; with no unit type known, the headcodes are shown in its place (1X50 2300 ... 1X51'
+             " 0600). A round of changes uses the same files on both sides, so only the chart's own trains are "
+             "compared. Include other operators' trains turns them off without emptying the box, which is the app's "
+             "one list of other operators' files. Command line: --others FILE ...."),
             ('• Locations on this chart...: untick a sheet to leave it off the chart, or press Find berthing'
              ' locations in the XML to list every place units berth overnight, with how many stays, and tick one'
              ' to add it (a TLGN chart lists them all ticked, depots unticked). A location can also be typed by'
@@ -734,9 +735,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• If a tab already has a hand-made section, it is replaced and every line that differs is in the'
              ' log (DIFFERENT: Monday Platform 14: was ..., now ...), so the hand-made lines can be checked.'),
             ('• Other operators (optional): their units berthed at the platforms are in the arrangements too,'
-             ' with the operator code in place of the unit type (SE for 05 40 TO). Give their Attune XML, VPT or'
-             " CIF; their trains are added to a copy of the workings in memory (as Add other operators' trains"
-             " would add them) and the arrangements made from that, so the workings' own rows are not changed. A"
+             ' with the operator code in place of the unit type (SE for 05 40 TO). Give their Attune XML, VPT,'
+             " CIF or F3 print; their trains are added to a copy of the workings in memory (as Add other operators'"
+             " trains would add them) and the arrangements made from that, so the workings' own rows are not changed. A"
              " platform the station's layout does not have (e.g. Southeastern's at Victoria) is added at the end."
              " Include other operators' trains turns them off without emptying the box, which is the app's one"
              " list of other operators' files."),
@@ -782,8 +783,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ]),
         ("Adding other operators' trains", [
             ("Choose Add other operators' trains to a CWN or platform workings under Task. It saves a copy (..."
-             " (other operators added).xlsx) with other operators' trains added from their Attune XML, VPT or"
-             ' Network Rail CIF files (Other operators: use Browse... to add several, or drop them on the box; it is'
+             " (other operators added).xlsx) with other operators' trains added from their Attune XML, VPT,"
+             ' Network Rail CIF or Attune F3 print files (Other operators: use Browse... to add several, or drop'
+             ' them on the box; it is'
              " the app's one list of other operators' files)."
              ' The existing rows keep their text and formatting; the new rows go in among them in time order, in'
              ' grey italics:'),

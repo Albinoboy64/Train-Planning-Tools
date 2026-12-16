@@ -33,6 +33,10 @@ def route(paths: Sequence[str], mode: str, section: Optional[str] = None, on_box
     if section == "berth" or (section is None and mode in BERTH_MODES
                               and all(p.lower().endswith(BERTH_TYPES) for p in paths)):
         return Drop("berth", [p for p in paths if os.path.isfile(p)])
+    if on_util and mode == "station":             # the book's own plan: an Attune XML, or a VPT (no stock column)
+        own = [p for p in paths if os.path.isfile(p) and p.lower().endswith((".xml", ".vpt"))]
+        if own:
+            return Drop("station", own[:1])
     vpts = [p for p in paths if os.path.isfile(p) and (p.lower().endswith(".vpt") or (
         mode == "station" and p.lower().endswith((".pdf", ".docx", ".docm"))))]
     if vpts:                                      # VPTs (and F3 prints): other operators' trains for the book
@@ -63,15 +67,16 @@ def route(paths: Sequence[str], mode: str, section: Optional[str] = None, on_box
 
 XML_LIKE = (".xml", ".vpt", ".cif", ".mca", ".txt")      # Attune XMLs and other operators' files (berthing boxes)
 CHARTS = (".xlsx", ".xlsm")                               # berthing charts and platform workings
+OTHERS = XML_LIKE + (".pdf", ".docx", ".docm")            # other operators' files, their F3 prints included
 
 
 def berth_files(paths: Sequence[str]):
     """(XMLs and other operators' files, charts) among files dropped on the berthing boxes."""
-    return [p for p in paths if p.lower().endswith(XML_LIKE)], [p for p in paths if p.lower().endswith(CHARTS)]
+    return [p for p in paths if p.lower().endswith(OTHERS)], [p for p in paths if p.lower().endswith(CHARTS)]
 
 
-BERTH_NOTHING = ("Drop Attune XMLs (.xml), other operators' VPT or CIF files, berthing charts or platform workings "
-                 "(.xlsx).")
+BERTH_NOTHING = ("Drop Attune XMLs (.xml), other operators' VPT, CIF or F3 print files, berthing charts or platform "
+                 "workings (.xlsx).")
 
 
 def berth_mode_for(mode: str, xmls: Sequence[str], charts: Sequence[str]) -> str:
@@ -94,7 +99,7 @@ def first_and_second(files: Sequence[str], cumulative: bool):
     return tuple(sorted(files, key=_mtime))
 
 
-BOX_TYPES = {"xml": (".xml",), "xlsx": CHARTS, "other": XML_LIKE}     # what each kind of berthing box takes
+BOX_TYPES = {"xml": (".xml",), "xlsx": CHARTS, "other": OTHERS}     # what each kind of berthing box takes
 
 
 def left_out(n: int) -> str:

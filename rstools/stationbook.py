@@ -806,20 +806,22 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
     # the station as the book names it (Origin / Destination columns): the sheet name without '(TLGN)'
     shown = re.sub(r"\s*\([^)]*\)\s*$", "", label).strip() or station.strip()
     builder = Builder(plan, tips, shown, plats, cars=cars)
-    groups = train_groups(plan) if group in ("TLGN", "SNGX") else {}
+    own_vpt = xml.lower().endswith(".vpt")      # a VPT has no unit diagrams: no depots to choose trains by
+    by_depot = group in ("TLGN", "SNGX") and not own_vpt
+    groups = train_groups(plan) if by_depot else {}
     shown_ops = None if other_operators is None else {o.strip() for o in other_operators}
 
     def keep(t: Train) -> bool:
         if t.operator:
             return shown_ops is None or t.operator in shown_ops
-        return group in ("", "GTR") or group in groups.get(t.id, ())
+        return not by_depot or group in groups.get(t.id, ())
 
     builder.keep = keep
     here = [t for vs in plan.trains.values() for t in vs                # the book's own trains leaving the station
             if not t.operator and any(c.loc in tips and c.stops for c in t.calls[:-1])]
-    unknown = sorted({t.id for t in here if t.id not in groups}) if group in ("TLGN", "SNGX") else []
+    unknown = sorted({t.id for t in here if t.id not in groups}) if by_depot else []
     # the other GTR operator's trains there (an SNGX XML read for a TLGN book, say): said, not left out silently
-    other = {"TLGN": "SNGX", "SNGX": "TLGN"}.get(group, "")
+    other = {"TLGN": "SNGX", "SNGX": "TLGN"}.get(group, "") if by_depot else ""
     theirs = sorted({t.id for t in here if groups.get(t.id) == {other}}) if other else []
     sheets, warnings, total = [], list(read_notes), 0
     builder.note_kinds = tuple(k for k in cell_notes if k in ("units", "trains"))
@@ -846,7 +848,12 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
                         f"{agree(len(unknown), 'it is', 'they are')} left out of the {group} book (e.g. "
                         + ", ".join(unknown[:5])
                         + f"). Choose All GTR to include {agree(len(unknown), 'it', 'them')}.")
-    if missing_days:
+    if own_vpt:
+        warnings.append(f"{os.path.basename(xml)} is a VPT, which has no unit diagrams: the stock and inward "
+                        "workings are blank, working times are shown where there are no public times"
+                        + (f", and every train is in the book, not only {group}'s" if group in ("TLGN", "SNGX")
+                           else "") + ". An Attune XML gives the stock as well.")
+    elif missing_days:
         warnings.append("The XML has no unit diagrams for " + ", ".join(DAY_NAMES[d] for d in sorted(missing_days))
                         + ", so the stock and inward workings are missing on those days. Export the XML with the "
                           "unit diagrams for every day.")
@@ -859,7 +866,8 @@ def make_book(xml: str, station: str, out_dir: str = "", out_name: str = "", ope
         warnings.append(f"No {group + ' ' if theirs else ''}train departs {station}"
                         + (f" from {_plat_label(plats)}" if plats else "") + " in this XML.")
     else:
-        warnings += empty_sheet_notes(day_groups, [rows for _, rows in sheets], plan.diagram_days,
+        warnings += empty_sheet_notes(day_groups, [rows for _, rows in sheets],
+                                      range(7) if own_vpt else plan.diagram_days,       # (a VPT: said above)
                                       f"{group + ' ' if theirs else ''}train departs {station.strip()}"
                                       + (f" from {_plat_label(plats)}" if plats else ""))
     header = (f"{operator.strip() + ' ' if operator.strip() else ''}{timetable + ' ' if timetable else ''}"
@@ -916,6 +924,11 @@ def xml_summary(xml: str) -> Tuple[List[str], str, List[int], str]:
     from rstools.statspack.attune import from_records, parse_attune_xml
     from rstools.statspack.engine import cached
     from rstools.statspack.seats import network_stations
+    if xml.lower().endswith(".vpt"):                # a VPT: its trains' places, no unit diagrams
+        plan = plan_of(xml)
+        called = {c.loc for vs in plan.trains.values() for t in vs for c in t.calls}
+        stations = sorted({plan.locations.get(tip) or tip for tip in called})
+        return stations, timetable_name(plan), [], plan.start
     key, stamp = filecache.key_of(parse_attune_xml, xml)
     records: list = []
     plan = plan_of(xml, records)

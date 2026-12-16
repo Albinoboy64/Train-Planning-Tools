@@ -26,7 +26,7 @@ class OthersError(Exception):
 
 
 def load(paths: Sequence[str], log=lambda _m: None, read=None) -> list:
-    """The plans (stationbook.Plan) of other operators' files: Attune XML, VPT or CIF. Raises OthersError
+    """The plans (stationbook.Plan) of other operators' files: Attune XML, VPT, CIF or F3 print. Raises OthersError
     with a plain message for a file that cannot be read. read: how to read one file (stationbook.plan_of)."""
     from rstools.stationbook import StationBookError, plan_of
     read = read or plan_of
@@ -42,8 +42,9 @@ def load(paths: Sequence[str], log=lambda _m: None, read=None) -> list:
         except (StationBookError, ValueError) as exc:
             name = os.path.basename(p)
             raise OthersError(str(exc) if name in str(exc) else f"{name}: {exc}")    # (the file named once)
-        except Exception as exc:                    # a VPT or CIF that cannot be read
-            raise OthersError(f"{os.path.basename(p)} could not be read as an Attune XML, VPT or CIF ({exc}).")
+        except Exception as exc:                    # a VPT, CIF or F3 print that cannot be read
+            raise OthersError(f"{os.path.basename(p)} could not be read as an Attune XML, VPT, CIF or F3 print "
+                              f"({exc}).")
     return plans
 
 

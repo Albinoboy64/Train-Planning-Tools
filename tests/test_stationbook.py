@@ -268,6 +268,32 @@ def test_other_operator_vpt_merged(tmp_path, monkeypatch):
     assert any("VPT" in w for w in warnings)
 
 
+def test_a_book_made_from_a_vpt(tmp_path, monkeypatch):
+    """Stage 10: the window takes a VPT as the book's own plan, as the command line does: its stations are the
+    places its trains call at, and a TLGN book keeps every train (a VPT has no depots to choose them by)."""
+    import openpyxl
+    from cwn_compare import stock_checks, stock_drop
+    from cwn_compare.options import Options
+    from test_timetable import write_vpt
+    d = str(tmp_path)
+    monkeypatch.setenv("LOCALAPPDATA", d)
+    vpt = os.path.join(d, "own.vpt")
+    write_vpt(vpt, [dict(id="1A01XX", start="20270516", end="20271211", bits=2,
+                         points=[dict(tip="BRGHTN", dep=8 * 3600, plat="2"), dict(tip="HOVE", arr=8 * 3600 + 1200)])])
+    stations, timetable, days, _start = SB.xml_summary(vpt)
+    assert (stations, timetable, days) == (["Brighton", "Hove"], "May27", [])
+    path, warnings, summary = SB.make_book(vpt, "Brighton", d, day_types=["MO"], book_operator="TLGN")
+    assert summary == "1 departure row on 1 sheet for Brighton."
+    assert any(str(r[1].value).startswith("1A01XX") for r in openpyxl.load_workbook(path).active.iter_rows(min_row=2))
+    assert warnings == ["own.vpt is a VPT, which has no unit diagrams: the stock and inward workings are blank, "
+                        "working times are shown where there are no public times, and every train is in the book, "
+                        "not only TLGN's. An Attune XML gives the stock as well."]
+    assert stock_drop.route([vpt], "station", on_box=True, on_util=True).action == "station"
+    assert stock_drop.route([vpt], "station").action == "book_merge"          # (dropped elsewhere: another operator)
+    problem, entries = stock_checks.station_book(Options(original=vpt, book_station="Brighton", book_days=["SX"]))
+    assert problem == "" and entries == []
+
+
 def _depots_xml(path):
     """write_xml with diagrams 1-2 at an SNGX depot (SL), 3 at a TLGN depot (HE); 4 stays at another depot."""
     write_xml(path)

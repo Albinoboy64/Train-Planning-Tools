@@ -600,7 +600,8 @@ def add_station(stations: str, station: str, platforms: str) -> str:
     return "; ".join(current)
 
 
-NOT_BOOK_XML = "This is not an XML file. Choose the Attune XML (.xml) the book is made from."
+NOT_BOOK_XML = ("This is not an XML or VPT file. Choose the Attune XML (.xml) the book is made from, or a VPT "
+                "(.vpt: no stock column).")
 
 
 def book_xml_problem(error: str) -> str:
@@ -611,11 +612,14 @@ def book_xml_problem(error: str) -> str:
     return f"The XML could not be read: {error} Check it is an Attune XML, then choose it again."
 
 
-def book_note(stations: Sequence[str], days: Sequence[int]) -> str:
+def book_note(stations: Sequence[str], days: Sequence[int], vpt: bool = False) -> str:
     """What the XML read for a station book holds: its stations, and the days it has no unit diagrams for."""
     from rstools.days import DAY_NAMES
     from rstools.naming import plural
     missing = [DAY_NAMES[d] for d in range(7) if d not in days]
+    if vpt:
+        return (f"{plural(len(stations), 'station')} in the VPT. A VPT has no unit diagrams, so the book has no "
+                "stock or inward workings: choose the Attune XML for those.")
     return f"{plural(len(stations), 'station')} in the XML. " + (
         "It has unit diagrams for every day." if not missing else
         "It has no unit diagrams for " + ", ".join(missing) + ", so stock and inward workings will be "

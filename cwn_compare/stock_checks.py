@@ -103,8 +103,8 @@ def berthing(o: Options, files: Sequence[str]) -> str:
 def station_book(o: Options) -> Tuple[str, List[Tuple[str, str]]]:
     """(message, the stations to make books for as (station, platforms)): the XML, a station, platforms that
     read (before the XML is read, as on the command line) and a sheet ticked."""
-    if not o.original.lower().endswith(".xml") or not os.path.isfile(o.original):
-        return _at("util", "Choose the Attune XML (.xml)."), []
+    if not o.original.lower().endswith((".xml", ".vpt")) or not os.path.isfile(o.original):
+        return _at("util", "Choose the Attune XML (.xml), or a VPT (.vpt)."), []
     from rstools.stationbook import StationBookError, parse_platforms, parse_station_list
     entries = parse_station_list(o.book_list)
     if o.book_station and (o.book_station, o.book_platforms) not in entries and entries:

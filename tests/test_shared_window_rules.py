@@ -50,7 +50,8 @@ def test_the_other_tasks_checks(tmp_path):
     assert stock_checks.station_book(book) == ("", [])
     book.book_list = "Beta [1-2]"
     assert stock_checks.station_book(book)[1] == [("Beta", "1-2"), ("Alpha", "")]
-    assert stock_checks.station_book(Options(mode="station", original="a.vpt"))[0] == "Choose the Attune XML (.xml)."
+    assert stock_checks.station_book(Options(mode="station", original="a.csv"))[0] == (
+        "Choose the Attune XML (.xml), or a VPT (.vpt).")
     assert stock_checks.merge_files(Options(book_merge=' "a.vpt" ; b.xml ;')) == ["a.vpt", "b.xml"]
     # K11: names keep their capitals inside a sentence ('Choose the cWN' once)
     assert stock_checks.berthing(Options(mode="add_others"), ["", ""]) == "Choose the CWN or platform workings."
@@ -147,8 +148,9 @@ def test_days_and_pairs():
 
 
 def test_drops_on_the_berthing_boxes():
-    xmls, charts = stock_drop.berth_files(["a.XML", "b.vpt", "c.xlsx", "d.pdf"])
-    assert (xmls, charts) == (["a.XML", "b.vpt"], ["c.xlsx"])
+    xmls, charts = stock_drop.berth_files(["a.XML", "b.vpt", "c.xlsx", "d.pdf", "e.txt.bak"])
+    assert (xmls, charts) == (["a.XML", "b.vpt", "d.pdf"], ["c.xlsx"])       # (d.pdf: another operator's F3 print)
+    assert stock_drop.BOX_TYPES["other"][-3:] == (".pdf", ".docx", ".docm")
     assert stock_drop.berth_mode_for("compare", ["a.xml", "b.xml"], ["c.xlsx"]) == "berth_round"
     assert stock_drop.berth_mode_for("compare", ["a.xml"], []) == "berth_make"
     assert stock_drop.berth_mode_for("compare", [], ["c.xlsx"]) == "berth_compare"
