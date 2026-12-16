@@ -20,6 +20,9 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
                            [--old-tprs ... --new-tprs ...] [--old-s4 ... --new-s4 ...] [--loadings LOADS.xlsx ...]
                            [--reasons-from EARLIER_SUMMARY.docx] [--no-real-running] [--operators SNGX,TLGN]
                            (the changes between two timetables, grouped, as a Word document)
+    TrainPlanningTools-cli change-check --summary SUMMARY.docx --old OLD.xml --new NEW.xml
+                           --before FIRST:LAST --after FIRST:LAST [--days SX] [--source both|hsp|live]
+                           (whether the changes a change summary gives reasons for worked, as a Word document)
     TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --layout CHART.xlsx [--issue "Proof 1"]
     TrainPlanningTools-cli berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"]
     TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Orange]
@@ -1263,6 +1266,76 @@ def change_summary_cli(argv):
     print("Saved:", res.path)
 
 
+def _date_span(ap, text: str, flag: str):
+    """FIRST:LAST (2026-11-02:2026-11-27 or 02/11/2026:27/11/2026) as two dates, else the parser's error."""
+    from rstools.statspack.period import PeriodError, parse_date
+    parts = text.split(":")
+    if len(parts) != 2:
+        ap.error(f"{flag}: give the first and last dates as FIRST:LAST, e.g. 2026-11-02:2026-11-27")
+    try:
+        return parse_date(parts[0], "first date"), parse_date(parts[1], "last date")
+    except PeriodError as exc:
+        ap.error(f"{flag}: {exc}")
+
+
+def change_check_cli(argv):
+    ap = _parser(prog="TrainPlanningTools change-check",
+                 description="Check whether the changes a change summary gives reasons for worked: for each Reason "
+                             "line filled in, the changed trains against similar unchanged trains before and after "
+                             "the change, from HSP (with the key saved in Settings > Accounts and keys) and Live "
+                             "records on this PC. Saved as a Word document")
+    ap.add_argument("--summary", required=True, help="the change summary (.docx) with its Reason lines filled in")
+    ap.add_argument("--old", nargs="+", required=True, help="the old timetable's Attune XML (and its STP XMLs)")
+    ap.add_argument("--new", nargs="+", required=True, help="the new timetable's Attune XML (and its STP XMLs)")
+    ap.add_argument("--before", required=True, metavar="FIRST:LAST",
+                    help="days of the old timetable, e.g. 2026-09-07:2026-11-27 (8 to 12 weeks is best)")
+    ap.add_argument("--after", required=True, metavar="FIRST:LAST",
+                    help="days of the new timetable, e.g. 2027-01-04:2027-03-26 (at least 4 weeks of each kind of day)")
+    ap.add_argument("--days", default="", metavar="CODE",
+                    help="the days of the week as a days-run code, e.g. SX, SO, SuO (default: every day)")
+    ap.add_argument("--source", choices=["both", "hsp", "live"], default="both",
+                    help="HSP, Live records on this PC, or both (default both)")
+    ap.add_argument("--records", default="", help="a folder of Live records (default: this PC's)")
+    ap.add_argument("--old-loadings", nargs="+", default=[], help="GTR's loading workbooks from the old timetable")
+    ap.add_argument("--new-loadings", nargs="+", default=[], help="GTR's loading workbooks from the new timetable")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .docx")
+    a = _local_out(ap, ap.parse_args(argv))
+    from rstools import changecheck
+    from rstools.days import days_of_code
+    weekdays = tuple(sorted(days_of_code(a.days))) if a.days else tuple(range(7))
+    if not weekdays:
+        ap.error("--days: give a days-run code, e.g. SX, SO or SuO")
+    periods = changecheck.Periods(_date_span(ap, a.before, "--before"), _date_span(ap, a.after, "--after"),
+                                  weekdays)
+    problem = changecheck.check_periods(periods)
+    if problem:
+        ap.error(problem)
+    for paths, ext, what in (([a.summary], ".docx", "change summary"), (a.old + a.new, ".xml", "Attune XML"),
+                             (a.old_loadings + a.new_loadings, ".xlsx", "loading workbook")):
+        for path in paths:
+            if not path.lower().endswith(ext):
+                ap.error(f"{os.path.basename(path)} is not a{'n' if what[0] in 'AEIOU' else ''} {what} ({ext})")
+            if not os.path.isfile(path):
+                ap.error(f"this file could not be found: {path}")
+    if a.records and not os.path.isdir(a.records):
+        ap.error(f"--records: this folder could not be found: {a.records}")
+    key = ""
+    if a.source != "live":
+        from rstools.livefeed import account
+        key = account.hsp_key()
+        if not key:
+            _fail(changecheck.CheckError("Add your Rail Data Marketplace key for HSP in Settings > Accounts and "
+                                         "keys (in the window), or use --source live."))
+    try:
+        res = changecheck.run(a.summary, a.old, a.new, periods, a.out, a.name, a.source, key, a.records or None,
+                              (a.old_loadings, a.new_loadings), log=print)
+    except changecheck.CheckError as exc:
+        _fail(exc)
+    print(res.summary)
+    print("Saved:", res.path)
+
+
 def check_pc_cli(argv):
     ap = _parser(prog="TrainPlanningTools check-pc",
                  description="Check this PC (as Help > Check this PC... does): the sample files built into the app "
@@ -1802,7 +1875,8 @@ def selftest_cli(argv):
         sys.exit(1)
 
 
-COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "change-summary", "statspack",
+COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "change-summary", "change-check",
+            "statspack",
             "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
             "delays", "live-learn", "crew-rules", "check-pc", "exchange", "selftest")
@@ -1826,7 +1900,7 @@ def main(argv):
     first = argv[0].lower() if argv else ""
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
                "cwn-split": cwn_split_cli, "date-splits": date_splits_cli, "merge-check": merge_check_cli,
-               "change-summary": change_summary_cli,
+               "change-summary": change_summary_cli, "change-check": change_check_cli,
                "timetable": timetable_cli, "section4": section4_cli, "berthing": berthing_cli,
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
                "associations": associations_cli, "changes-sheet": changes_sheet_cli,

@@ -626,3 +626,53 @@ def test_the_change_summary_gives_the_same_document_as_its_engine(tab, qtbot, tm
     tab.set_mode("timetables")
     tab.set_state(state)
     assert tab.mode() == choices.CHANGES and tab.cs_boxes["new"].text() == new and not tab.cs_real.isChecked()
+
+
+def test_the_change_check_gives_the_same_document_as_its_engine(tab, qtbot, monkeypatch, tmp_path):
+    """Check whether timetable changes worked through the Qt tab and straight through rstools.changecheck.run, from
+    a filled-in summary of the made-up XMLs (tests/test_changecheck.py) and Live records only: the same document.
+    Dates the wrong way round are refused before anything is read; a summary and XMLs dropped on the page go to
+    their boxes, the first XML to the old timetable."""
+    import datetime as dt
+    from PySide6.QtCore import QDate
+    import test_changecheck as tcc
+    from rstools import changecheck
+    from rstools.livefeed import account
+    monkeypatch.setattr(account, "hsp_key", lambda *a: "")
+    filled, old, new = tcc.filled_summary(str(tmp_path / "in"))
+    qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
+    os.makedirs(qt_out)
+    os.makedirs(direct_out)
+    tab.set_mode(choices.CHECK)
+    assert tab.cc_card.isVisibleTo(tab) and not tab.cmp_card.isVisibleTo(tab)
+    assert tab.run_bar.run.text() == "Check changes"
+    tab._take_found([filled, old], None)
+    tab._take_found([new], None)
+    assert tab.cc_boxes["summary"].text() == filled and tab.cc_boxes["old"].text() == old
+    assert tab.cc_boxes["new"].text() == new
+    dates = {"cc_b1": "07/09/2026", "cc_b2": "30/10/2026", "cc_a1": "02/11/2026", "cc_a2": "11/12/2026"}
+    for key, text in {**dates, "cc_a1": "01/09/2026"}.items():
+        tab.cc_dates[key].setDate(QDate.fromString(text, "dd/MM/yyyy"))
+    tab.cc_source.set_chosen(["live"])
+    tab.run()
+    assert "The after range must start after the before range ends." in _said(tab) and not tab.running
+    tab.cc_dates["cc_a1"].setDate(QDate.fromString(dates["cc_a1"], "dd/MM/yyyy"))
+    tab.cc_source.set_chosen(["both"])
+    tab.run()
+    assert "Add your Rail Data Marketplace key" in _said(tab) and not tab.running
+    tab.cc_source.set_chosen(["live"])
+    tab.out_dir.set_text(qt_out)
+    _run(tab, qtbot)
+    assert "1 reason checked (not enough data yet 1)." in tab.action_bar.result.text.text()
+    periods = changecheck.Periods((dt.date(2026, 9, 7), dt.date(2026, 10, 30)),
+                                  (dt.date(2026, 11, 2), dt.date(2026, 12, 11)))
+    changecheck.run(filled, [old], [new], periods, direct_out, source="live")
+    name = "Did the changes work – filled.docx"
+    assert sorted(os.listdir(qt_out)) == sorted(os.listdir(direct_out)) == [name]
+    assert _doc_text(os.path.join(qt_out, name)) == _doc_text(os.path.join(direct_out, name))
+    state = tab.get_state()
+    tab.set_mode("timetables")
+    tab.set_state(state)
+    assert tab.mode() == choices.CHECK and tab.cc_boxes["new"].text() == new
+    assert tab.cc_dates["cc_b1"].date().toString("dd/MM/yyyy") == "07/09/2026"
+    assert tab.cc_source.value() == "live"

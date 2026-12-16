@@ -214,7 +214,7 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
         extra["seats"] = seats or {}
     if mode in STATS_MODES and pack is not None:
         extra["pack"] = pack
-    if mode in ("running", "delays"):
+    if mode in QUERY_MODES:
         extra["running"] = dict(running or {})
     if mode == "berth_next":
         extra["next_day"] = next_day if next_day in ("attune", "berths") else "attune"
@@ -225,10 +225,21 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
     return extra
 
 
+QUERY_MODES = ("running", "delays", "changecheck")     # no files: Timing Tools' own choices and the HSP key
+
+
 def running_query(state: Dict[str, Any], key: str, mode: str = "running") -> Tuple[Optional[Dict[str, Any]], str]:
     """(the running check's or the delay check's query, '') from Timing Tools' choices (its state) and the HSP key,
     else (None, what to fix): the same checks and words as Timing Tools' own run (rstools.timetable.choices)."""
     from rstools.timetable import choices as timing
+    if mode == "changecheck":
+        problem = timing.check_check(state, bool(key))
+        if problem:
+            return None, problem
+        files = timing.check_inputs(state)
+        return {"summary": files["summary"][0], "old": files["old"], "new": files["new"],
+                "periods": timing.check_periods(state), "source": state.get("cc_source") or "both", "key": key,
+                "loadings": (files["old_load"], files["new_load"])}, ""
     if mode == "delays":
         problem = timing.check_delays(state, bool(key))
         return (None, problem) if problem else ({"query": timing.delays_query(state), "key": key}, "")
@@ -406,6 +417,9 @@ def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[
     if mode == "delays":
         return ("Uses Timing Tools' XML, trains, dates, days, source and options for Check delays for chosen "
                 "services, and the HSP key in Settings > Accounts and keys.", "timing")
+    if mode == "changecheck":
+        return ("Uses Timing Tools' change summary, timetables, dates, days and source for Check whether timetable "
+                "changes worked, and the HSP key in Settings > Accounts and keys.", "timing")
     if mode == "berth_next":
         how = ("worked out from the berths" if next_day == "berths"
                else "from Attune's notes, checked against the berths")

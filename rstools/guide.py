@@ -1577,6 +1577,40 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' "KS May26.pdf" --new-tprs "KS Dec26.pdf" --reasons-from "Change summary May26.docx" --out'
              ' "C:\\Planning"'),
         ]),
+        ('Check whether timetable changes worked', [
+            ('• What it does: takes a change summary whose Reason lines are filled in and, for each reason, says'
+             ' whether the change did what it was for, from how the trains really ran before and after it. Task:'
+             ' Timetable changes > Check whether timetable changes worked.'),
+            ('• Inputs: the change summary (Word), the two timetables it compared (their Attune XMLs), a stretch of'
+             ' dates before the change (8 to 12 weeks is best) and one after it, the days of the week, and where'
+             ' the runs come from: HSP (needs the key in Settings > Accounts and keys), the Live records on this'
+             ' PC, or both. For a crowding reason, GTR\'s loading files of each period.'),
+            ('• Reasons it understands: to improve punctuality at a place (e.g. "to improve punctuality at Haywards'
+             ' Heath") or at destination, to cut journey time (between two places, or end to end), to recover'
+             ' lateness (reliability) and to cut crowding. A reason in other words is listed under Reasons not'
+             ' understood, with the forms that work. Each block says what the reason was understood as.'),
+            ('• How it judges: the changed trains are compared with similar unchanged trains (the same way through'
+             ' the same place at nearby times), before and after the change, so the season, the weather and'
+             ' disruption on the route cancel out. Trains just ahead of or behind a changed one are kept out of the'
+             ' comparison and shown apart as knock-on. Bank holidays and 24 December to 2 January are left out,'
+             ' and so are days of major disruption (judged on the comparison trains); a line gives the result with'
+             ' every day kept. For a reliability reason every day is kept.'),
+            ('• Verdicts: Improved, Worse, No clear change or Not enough data yet, each with its likely range (90%).'
+             ' Improved or Worse needs the change to be at least half a minute (a minute for journey time) and'
+             ' clear of the day-to-day swing. At least 4 weeks of each kind of day after the change are needed;'
+             ' the report says how many more days would settle it. Where far fewer runs were recorded on one side'
+             ' than the other, there is no verdict.'),
+            ('• Beside each verdict: Time to 3 at the place; the trains\' journey time and arrival time as run, so'
+             ' added time in the plan shows (a train judged against a slacker plan looks better without running'
+             ' any better); the first two weeks after the change, which can differ while it settles in; and a'
+             ' warning when the changed trains were at their worst just before the change. A verdict says what'
+             ' happened after the change, not that the change caused it.'),
+            ('• Side by side has the same verdicts as a list (Check whether timetable changes worked, under Timing'
+             ' Tools in its Task list). Command line:'),
+            (' TrainPlanningTools-cli change-check --summary "Change summary May26 to Dec26.docx" --old'
+             ' "May 26 SNGX.xml" --new "Dec 26 SNGX.xml" --before 2026-09-07:2026-11-27 --after'
+             ' 2027-01-04:2027-03-26 --out "C:\\Planning"'),
+        ]),
         ('Check running against the plan', [
             ('• What it shows: how the trains between two stations really ran on past days against their booked'
              ' times, and where on the way they gained or lost time. That shows where the running times or dwells'
@@ -2009,6 +2043,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' Attune XMLs. Evidence and Reason lines are in the Word document from Timing Tools\' task.'),
             ('• A group whose unit\'s next working changes is an issue (red); trains added are green and removed'
              ' trains grey, as elsewhere.'),
+        ]),
+        ('Did the changes work', [
+            ('Check whether timetable changes worked (under Timing Tools in the Task list) lists each reason\'s'
+             ' verdict for each kind of day: improved green, worse red, not enough data yet amber, no clear change'
+             ' plain. It uses Timing Tools\' change summary, timetables, dates, days and source, and the HSP key.'
+             ' Each item\'s notes are the report\'s words for it, and its rows the trains used.'),
         ]),
         ('The changes sheet', [
             ('Create a changes sheet from an Attune changes report (under Timing Tools in the Task list) shows'
@@ -2639,6 +2679,8 @@ TASK_SECTIONS = {
     ("Timing Tools", "tovr"): "Create a changes sheet from an Attune changes report",
     ("Timing Tools", "changesum"): "Summarise the changes between two timetables",
     ("Side by side", "changesum"): "Changes between two timetables",
+    ("Timing Tools", "changecheck"): "Check whether timetable changes worked",
+    ("Side by side", "changecheck"): "Did the changes work",
     ("Side by side", "berth_next"): "Next-day diagram numbers",
     ("Side by side", "date_check"): "Date splits",
     ("Side by side", "berthing"): "Berthing charts and the Section 4 check",

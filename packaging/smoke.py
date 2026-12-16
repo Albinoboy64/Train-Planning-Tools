@@ -106,6 +106,7 @@ FIXTURES: Tuple[str, ...] = (
     "import sys; sys.path.insert(0,'tests'); import test_daymerge as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_delay_check as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_changesummary as t; t.write_pair('smoke/cs')",
+    "import sys; sys.path.insert(0,'tests'); import test_changecheck as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_sclass_solve as t; t.make_smoke('smoke')",
     (
         "import sys; sys.path.insert(0,'tests'); import test_consists as c, test_loadings as l; "
@@ -606,6 +607,14 @@ RUNS: Tuple[Run, ...] = (
          '--out', 'smoke', '--name', 'change_summary'],
         ['smoke\\change_summary.docx'],
         'exe did not summarise the changes between two timetables',
+    ),
+    Run(
+        ['change-check', '--summary', 'smoke\\cc\\filled.docx', '--old', 'smoke\\cc\\in\\old.xml', '--new',
+         'smoke\\cc\\in\\new.xml', '--before', '2026-09-07:2026-11-27', '--after', '2027-01-04:2027-03-26',
+         '--days', 'SX', '--source', 'live', '--records', 'smoke\\cc\\records', '--out', 'smoke', '--name',
+         'change_check'],
+        ['smoke\\change_check.docx'],
+        'exe did not check whether the changes worked',
     ),
 )
 

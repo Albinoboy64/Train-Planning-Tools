@@ -224,6 +224,10 @@ In the app: *Help > User guide > Timing Tools > Create a changes sheet from an A
 
 In the app: *Help > User guide > Timing Tools > Summarise the changes between two timetables*.
 
+### Check whether timetable changes worked
+
+In the app: *Help > User guide > Timing Tools > Check whether timetable changes worked*.
+
 ### Check running against the plan
 
 In the app: *Help > User guide > Timing Tools > Check running against the plan*.
@@ -275,6 +279,10 @@ In the app: *Help > User guide > Side by side > Date splits*.
 ### Changes between two timetables
 
 In the app: *Help > User guide > Side by side > Changes between two timetables*.
+
+### Did the changes work
+
+In the app: *Help > User guide > Side by side > Did the changes work*.
 
 ### The changes sheet
 
@@ -506,6 +514,8 @@ TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:20
                [--compare FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]   (delays for chosen trains (headcodes, service groups or corridors) on past days: On Time, Time to 3 and 15, PPM and CaSL, minutes lost by section and delay reasons, from HSP and Live records; HSP needs the key in Settings > Accounts and keys; --records reads Live records from another folder)
 TrainPlanningTools-cli change-summary --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] [--old-tprs TPR.pdf ... --new-tprs TPR.pdf ...]
                [--old-s4 S4.pdf ... --new-s4 S4.pdf ...] [--loadings LOADINGS.xlsx ...] [--reasons-from SUMMARY.docx ...] [--no-real-running] [--operators SNGX,TLGN] [--out FOLDER] [--name NAME]   (a Word document summarising the changes between two timetables, grouped and followed through to the unit diagrams, with evidence from both issues of the TPRs and Section 4, the Live records on this PC and GTR's loadings, and a Reason line per group; --reasons-from suggests reasons from earlier summaries)
+TrainPlanningTools-cli change-check --summary SUMMARY.docx --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] --before FIRST:LAST --after FIRST:LAST
+               [--days SX] [--source both|hsp|live] [--records FOLDER] [--old-loadings LOADINGS.xlsx ... --new-loadings LOADINGS.xlsx ...] [--out FOLDER] [--name NAME]   (whether the changes a change summary gives reasons for worked: each reason's verdict, improved, worse, no clear change or not enough data yet, against similar unchanged trains before and after the change, from HSP and Live records; HSP needs the key in Settings > Accounts and keys)
 TrainPlanningTools-cli crew-rules COMPENDIUM.docx [TAXI_TIMES.docx WALKING_TIMES.docx ...]   (read crew diagram compendiums into the crew rules lists on this PC; with no files, list what is kept)
 TrainPlanningTools-cli crew-rules --prints PRINT.docx [PRINT.docx ...] [--xml PLAN.xml]   (work out the relief points list from TRENT crew prints, linked to the XML's places)
 TrainPlanningTools-cli live-learn --hours HOURS [--no-record]     (Live's signalling: listen with the saved account, learning and recording)

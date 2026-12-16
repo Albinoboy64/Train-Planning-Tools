@@ -77,6 +77,7 @@ class TimingTab(RunPage, QWidget):
             "rndone": self._rn_done,
             "dldone": self._rn_done,
             "csdone": self._rn_done,
+            "ccdone": self._rn_done,
             "stopped": self._stopped,
             "error": self._failed}, self)
         self._build()
@@ -109,6 +110,7 @@ class TimingTab(RunPage, QWidget):
         self._build_running(left)
         self._build_delays(left)
         self._build_changes(left)
+        self._build_check(left)
         self._build_output(left)
         left.addStretch(1)
         self.page_scroll.right.addStretch(1)
@@ -116,7 +118,8 @@ class TimingTab(RunPage, QWidget):
         self._fit_column()
         enter_runs(self.run, *self.cmp_boxes.values(), *self.s4_boxes.values(), *self.as_boxes.values(),
                    *self.tv_boxes.values(), self.tv_other, *self.rn_boxes.values(),
-                   self.dl_xml, self.dl_trains, *self.cs_boxes.values(), self.out.folder, self.out.name)
+                   self.dl_xml, self.dl_trains, *self.cs_boxes.values(), *self.cc_boxes.values(), self.out.folder,
+                   self.out.name)
 
     def _fit_column(self) -> None:
         """The column's widest, from the text size (looked at again when it changes)."""
@@ -128,7 +131,8 @@ class TimingTab(RunPage, QWidget):
         kind = event.type()
         if kind == QEvent.Type.FontChange:
             self._fit_column()
-        elif kind == QEvent.Type.ActivationChange and self._mode in (choices.RUNNING, choices.DELAYS) \
+        elif kind == QEvent.Type.ActivationChange and self._mode in (choices.RUNNING, choices.DELAYS,
+                                                                     choices.CHECK) \
                 and not self._quiet:
             self.show_hsp_key()                          # (back from Settings > Accounts and keys: a key added?)
 
@@ -447,6 +451,51 @@ class TimingTab(RunPage, QWidget):
         form.add_full(self.cs_real, under_label=True)
         left.addWidget(self.cs_card)
 
+    def _build_check(self, left: QVBoxLayout) -> None:
+        """Check whether timetable changes worked: the change summary with its reasons, the two timetables, the
+        dates before and after the change, the days, where the runs come from and, for crowding, the loadings."""
+        self.cc_card = _card("Input")
+        form = self._cc_form = Form(self.cc_card, self.labels)
+        self.cc_boxes: Dict[str, FileBox] = {}
+        for key, text, exts, ft in choices.CC_BOXES:
+            if key == "summary":
+                box = self._file_box(text, f"cc_{key}", partial(self._choose_assoc, text=text, types=ft),
+                                     partial(tuple, exts), target=f"cc_{key}")
+            else:
+                box = self._file_box(text, f"cc_{key}", partial(self._choose_many, text=text, types=ft),
+                                     partial(tuple, exts), multi=True, target=f"cc_{key}")
+            if key.endswith("_load"):
+                box.setToolTip(choices.CC_LOAD_TIP)
+            form.add_row(text, box, key=key)
+            self.cc_boxes[key] = box
+        self.cc_dates = {k: self._date_box(n, choices.CC_DATES_TIP) for k, n in (
+            ("cc_b1", "First date before the change"), ("cc_b2", "Last date before the change"),
+            ("cc_a1", "First date after the change"), ("cc_a2", "Last date after the change"))}
+        for key, label, a, b in (("cc_before", "Before the change", "cc_b1", "cc_b2"),
+                                 ("cc_after", "After the change", "cc_a1", "cc_a2")):
+            form.add_row(label, _pair(self.cc_dates[a], self.cc_dates[b]), key=key, tip=choices.CC_DATES_TIP)
+            form.label(key).setBuddy(self.cc_dates[a])
+        self.cc_days = Pills(choices.DL_DAYS, label="Days")
+        form.add_row("Days", self.cc_days, key="cc_days")
+        self.cc_source = Pills(choices.DL_SOURCES, exclusive=True, label="Source")
+        self.cc_source.setToolTip(choices.DL_SOURCE_TIP)
+        form.add_row("Source", self.cc_source, key="cc_source")
+        self.cc_hsp_state = _small("")
+        self.cc_hsp_state.setAccessibleName("HSP key")
+        self.cc_hsp_link = settings_link("Add key...", "Accounts and keys", self.window_)
+        key_row = QWidget()
+        lay = QHBoxLayout(key_row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.cc_hsp_state)
+        lay.addWidget(self.cc_hsp_link)
+        lay.addStretch(1)
+        form.add_row("HSP key", key_row, key="cc_hsp")
+        form.label("cc_hsp").setBuddy(self.cc_hsp_link)
+        self.cc_source.toggled.connect(lambda: self._cc_form.set_row_visible(
+            "cc_hsp", self.cc_source.value() != "live"))
+        form.add_note(choices.CC_NOTE)
+        left.addWidget(self.cc_card)
+
     def _build_output(self, left: QVBoxLayout) -> None:
         # the folder is an override: left blank, a run saves to the one in Settings > General (opts.output_root,
         # else Downloads), which the box's placeholder names
@@ -544,7 +593,8 @@ class TimingTab(RunPage, QWidget):
         'dl_xml'... as the state names them (rstools.live.crosslinks uses the same keys)."""
         return {**self.cmp_boxes, **{f"s4_{k}": b for k, b in self.s4_boxes.items()},
                 **{f"as_{k}": b for k, b in self.as_boxes.items()}, **{f"tv_{k}": b for k, b in self.tv_boxes.items()},
-                "dl_xml": self.dl_xml, **{f"cs_{k}": b for k, b in self.cs_boxes.items()}}
+                "dl_xml": self.dl_xml, **{f"cs_{k}": b for k, b in self.cs_boxes.items()},
+                **{f"cc_{k}": b for k, b in self.cc_boxes.items()}}
 
     def box_texts(self) -> Dict[str, str]:
         """The file boxes by key (_file_boxes), for Side by side's button after a run."""
@@ -580,7 +630,10 @@ class TimingTab(RunPage, QWidget):
                 "dl_ops": ",".join(self.dl_ops.chosen()),
                 "dl_daily": self.dl_daily.isChecked(), "dl_sections": self.dl_sections.isChecked(),
                 "dl_compare": self.dl_compare.isChecked(),
-                **{f"cs_{k}": b.text() for k, b in self.cs_boxes.items()}, "cs_real": self.cs_real.isChecked()}
+                **{f"cs_{k}": b.text() for k, b in self.cs_boxes.items()}, "cs_real": self.cs_real.isChecked(),
+                **{f"cc_{k}": b.text() for k, b in self.cc_boxes.items()},
+                **{k: d.date().toString(DATE_FORMAT) for k, d in self.cc_dates.items()},
+                "cc_days": "".join(self.cc_days.chosen()), "cc_source": self.cc_source.value() or "both"}
 
     def _apply(self, st: Dict[str, Any]) -> None:
         quiet, self._quiet = self._quiet, True
@@ -630,6 +683,13 @@ class TimingTab(RunPage, QWidget):
             for k, b in self.cs_boxes.items():
                 b.set_text(st.get(f"cs_{k}", ""))
             self.cs_real.setChecked(st.get("cs_real", True) is not False)
+            for k, b in self.cc_boxes.items():
+                b.set_text(st.get(f"cc_{k}", ""))
+            for k, d in self.cc_dates.items():
+                d.setDate(self._date_from(st.get(k, "")))
+            self.cc_days.set_chosen(list(st.get("cc_days") or "01234"))
+            self.cc_source.set_chosen([st.get("cc_source") or "both"])
+            self._cc_form.set_row_visible("cc_hsp", (st.get("cc_source") or "both") != "live")
         finally:
             self._quiet = quiet
 
@@ -734,6 +794,7 @@ class TimingTab(RunPage, QWidget):
         self.rn_card.setVisible(look.section == "running")
         self.dl_card.setVisible(look.section == "delays")
         self.cs_card.setVisible(look.section == "changesum")
+        self.cc_card.setVisible(look.section == "changecheck")
         self.out.form.set_row_visible("formats", look.formats)
         if self._mode not in choices.SPECIAL:
             self._last_cmp = self._mode
@@ -754,7 +815,7 @@ class TimingTab(RunPage, QWidget):
         if look.section == "running":
             self.show_hsp_key()
             self._ask_stations()
-        elif look.section == "delays":
+        elif look.section in ("delays", "changecheck"):
             self.show_hsp_key()
         self._update_name_hint()
 
@@ -771,7 +832,8 @@ class TimingTab(RunPage, QWidget):
         except (OSError, ValueError):
             has = False
         text, link = choices.hsp_key_text(has)
-        for state, button in ((self.hsp_state, self.hsp_link), (self.dl_hsp_state, self.dl_hsp_link)):
+        for state, button in ((self.hsp_state, self.hsp_link), (self.dl_hsp_state, self.dl_hsp_link),
+                              (self.cc_hsp_state, self.cc_hsp_link)):
             state.setText(text)
             set_warn(state, not has)
             button.setText(link)
@@ -833,6 +895,13 @@ class TimingTab(RunPage, QWidget):
                 self.say_problem(placed.warning)
             for k, text in placed.files.items():
                 self.cs_boxes[k].set_text(text)
+        elif route == "changecheck":
+            placed = choices.place_checks(found, {k: b.text() for k, b in self.cc_boxes.items()},
+                                          key[3:] if key and key.startswith("cc_") else "")
+            if placed.warning:
+                self.say_problem(placed.warning)
+            for k, text in placed.files.items():
+                self.cc_boxes[k].set_text(text)
         elif route == "assoc":
             self._place_associations(found)
         elif route == "s4":
@@ -918,6 +987,10 @@ class TimingTab(RunPage, QWidget):
         elif mode == choices.CHANGES:
             cs = choices.changes_inputs(state)
             problem = choices.check_changes(cs)
+        elif mode == choices.CHECK:
+            from rstools.livefeed import account
+            key = account.hsp_key() if state["cc_source"] != "live" else ""
+            problem = choices.check_check(state, bool(key))
         else:
             problem = choices.check_compare(mode, state["a"], state["b"])
         if problem:
@@ -997,6 +1070,25 @@ class TimingTab(RunPage, QWidget):
                            "; ".join(w.removeprefix("Warning: ") for w in res.warnings)))
                 except SummaryError as exc:
                     q.put(("error", str(exc)))
+                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                    q.put(("error", choices.readable_error(exc)))
+        elif mode == choices.CHECK:
+            cc, periods, source = choices.check_inputs(state), choices.check_periods(state), state["cc_source"]
+            for k in ("summary", "old", "new"):
+                self.window_.add_recent(f"cc_{k}", *cc[k][:1])
+
+            def work() -> None:
+                from rstools.changecheck import CheckError, run as run_check
+                from rstools.livefeed.delays import DelayError
+                from rstools.livefeed.hsp import HspError
+                try:
+                    res = run_check(cc["summary"][0], cc["old"], cc["new"], periods, out_dir, name, source, key,
+                                    loadings=(cc["old_load"], cc["new_load"]),
+                                    log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                    progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
+                    q.put(("ccdone", res.path, res.summary, ""))
+                except (CheckError, DelayError, HspError) as exc:
+                    q.put(("stopped",) if q.stopping else ("error", str(exc)))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.TOVR:

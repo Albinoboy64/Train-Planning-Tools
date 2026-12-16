@@ -127,6 +127,8 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["date-splits", "a.xml"],
     ["merge-check", "a.xml"],
     ["change-summary", "--old", "a.xml", "--new", "b.xml"],
+    ["change-check", "--summary", "s.docx", "--old", "a.xml", "--new", "b.xml", "--before", "2026-09-07:2026-11-27",
+     "--after", "2027-01-04:2027-03-26"],
     ["statspack", "--xml", "a.xml", "--trent", "t.docx"],
     ["timetable", "--gtr", "a.xlsx", "--nr", "b.xlsx"],
     ["section4", "--xml", "a.xml"],
@@ -151,7 +153,7 @@ def test_every_command_with_files_takes_out():
     folder's lists; exchange get takes --out after its action, tested in tests/test_exchange.py)."""
     saving = set(T.COMMANDS) - {"selftest", "crew-rules", "exchange"}
     assert saving <= {"stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "change-summary",
-                      "statspack",
+                      "change-check", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "delays", "tovr", "check-pc",
                                               "changes-sheet"}
@@ -218,7 +220,7 @@ ENGINES = ("openpyxl", "cwn_compare.engine", "rstools.statspack.engine", "rstool
                                   ["workings-berthing", "--help"], ["other-trains", "--help"], ["section4", "--help"],
                                   ["associations", "--help"], ["live-learn", "--help"], ["tovr", "--help"],
                                   ["changes-sheet", "--help"], ["merge-check", "--help"],
-                                  ["change-summary", "--help"],
+                                  ["change-summary", "--help"], ["change-check", "--help"],
                                   ["--original", "a.xlsx"]])
 def test_help_loads_no_engine(argv):
     code = ("import sys, io, contextlib, TrainPlanningTools as T\n"
@@ -433,6 +435,37 @@ def test_the_merge_check_command(monkeypatch, tmp_path):
     assert seen["args"][3:6] == ("any", ["SNGX"], str(tmp_path / "b.xml"))
     code, _out, err = _run(["merge-check", str(tmp_path / "a.xml"), "--operators", "GWR"])
     assert code == 2 and "--operators takes SNGX, TLGN, Other" in err
+
+
+def test_the_change_check_command(monkeypatch, tmp_path):
+    """change-check runs the check (changecheck.run) with the summary, both timetables, the two date ranges, the
+    days and source; dates the wrong way round or a file of the wrong kind are refused before anything is read."""
+    import datetime as dt
+    for n in ("s.docx", "o.xml", "n.xml", "l1.xlsx", "l2.xlsx"):
+        (tmp_path / n).write_text("x")
+    f = {n: str(tmp_path / n) for n in ("s.docx", "o.xml", "n.xml", "l1.xlsx", "l2.xlsx")}
+    seen = {}
+
+    def run(*a, **k):
+        seen.update(args=a, kw=k)
+        from rstools.changecheck import Done
+        return Done("c.docx", None, "1 reason checked (improved 1).")
+    monkeypatch.setattr("rstools.changecheck.run", run)
+    base = ["change-check", "--summary", f["s.docx"], "--old", f["o.xml"], "--new", f["n.xml"]]
+    code, out, _err = _run(base + ["--before", "2026-09-07:2026-11-27", "--after", "04/01/2027:26/03/2027",
+                                   "--days", "SO", "--source", "live", "--old-loadings", f["l1.xlsx"],
+                                   "--new-loadings", f["l2.xlsx"], "--out", str(tmp_path)])
+    assert code is None and "1 reason checked (improved 1)." in out and "Saved: c.docx" in out
+    a = seen["args"]
+    assert a[0] == f["s.docx"] and a[1] == [f["o.xml"]] and a[2] == [f["n.xml"]] and a[6] == "live"
+    assert a[3].before == (dt.date(2026, 9, 7), dt.date(2026, 11, 27)) and a[3].weekdays == (5,)
+    assert a[3].after == (dt.date(2027, 1, 4), dt.date(2027, 3, 26)) and a[9] == ([f["l1.xlsx"]], [f["l2.xlsx"]])
+    code, _out, err = _run(base + ["--before", "2027-01-04:2027-03-26", "--after", "2026-09-07:2026-11-27",
+                                   "--source", "live"])
+    assert code == 2 and "The after range must start after the before range ends." in err
+    code, _out, err = _run(["change-check", "--summary", f["o.xml"], "--old", f["o.xml"], "--new", f["n.xml"],
+                            "--before", "2026-09-07:2026-11-27", "--after", "2027-01-04:2027-03-26"])
+    assert code == 2 and "is not a change summary (.docx)" in err
 
 
 def test_the_change_summary_command(monkeypatch, tmp_path):

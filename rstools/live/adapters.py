@@ -39,7 +39,8 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("tprs", "Compare two sets of Timetable Planning Rules"),
                       ("associations", "Check associations and RSIDs against the tracker"),
                       ("changes", "Create a changes sheet from an Attune changes report"),
-                      ("changesum", "Summarise the changes between two timetables")]),
+                      ("changesum", "Summarise the changes between two timetables"),
+                      ("changecheck", "Check whether timetable changes worked")]),
 ]
 Log = Callable[[str], None]
 
@@ -61,6 +62,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
         return running_check(running or {}, log, stop)
     if mode == "delays":
         return delay_check(running or {}, log, stop)
+    if mode == "changecheck":
+        return change_check(running or {}, log, stop)
     if mode == "berth_next":
         return next_day_numbers(files["xa"][0], (files.get("xb") or [""])[0], log, next_day)
     if mode == "date_check":
@@ -244,6 +247,43 @@ def change_summary(old: Sequence[str], new: Sequence[str], log: Log) -> LiveResu
     return LiveResult(f"Changes: {', '.join(os.path.basename(p) for p in old)} to "
                       f"{', '.join(os.path.basename(p) for p in new)}",
                       ["Train", "Days", "From", "To", "Departs", "What changed", "Detail"], items, list(s.notes))
+
+
+def change_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, read=None) -> LiveResult:
+    """Check whether timetable changes worked: one item a reason and day type, its verdict as the list's colour
+    (improved green, worse red, no clear change plain, not enough data yet amber) and the report's words as its
+    notes, with the trains used as its rows. `query`: Timing Tools' change check choices (choices.running_query)."""
+    from rstools import changecheck as CC
+    try:
+        rep = CC.run_check(query["summary"], query["old"], query["new"], query["periods"], query["source"],
+                           str(query.get("key", "")), loadings=query.get("loadings", ((), ())), log=log,
+                           stop=stop, read=read)
+    except CC.CheckError as exc:
+        raise LiveError(str(exc)) from None
+    state_of = {CC.IMPROVED: ADDED, CC.WORSE: ISSUE, CC.NO_CLEAR: SAME, CC.NOT_ENOUGH: CHANGED,
+                CC.NO_VERDICT: CHANGED}
+    items: List[LiveItem] = []
+    for j in rep.judged:
+        if j.aim is None:                         # (a judged reason always has one)
+            continue
+        for r in j.results:
+            ch = j.chosen.get(r.day_type)
+            rows = [] if ch is None else [LiveRow([what, k.label(rep.names)], SAME) for what, keys in (
+                ("Changed", ch.changed_new), ("Comparison", ch.comparison), ("Just ahead or behind", ch.spill))
+                for k in keys]
+            notes = [f"Reason: {j.reason}", f"Understood as: {j.understood}."] + CC.result_lines(r, rep.names, j.aim)
+            items.append(LiveItem(f"{j.ref}|{r.day_type}", CC.DAY_WORDS[r.day_type], j.heading,
+                                  state_of[r.headline.verdict], CC.VERDICT_WORDS[r.headline.verdict], rows, notes,
+                                  len(items)))
+        if j.aim.kind == CC.CROWDING:
+            items.append(LiveItem(f"{j.ref}|crowding", "Crowding", j.heading, SAME, "Loads before and after",
+                                  [], [f"Reason: {j.reason}"] + j.crowding, len(items)))
+    for heading, reason in rep.unread:
+        items.append(LiveItem(f"unread|{heading}", "Not understood", heading, CHANGED, "Reason not understood", [],
+                              [f"Reason: {reason}", "Write it in one of these forms: " + "; ".join(CC.FORMS) + "."],
+                              len(items)))
+    return LiveResult(f"Change check: {os.path.basename(rep.summary)}", ["Used as", "Train"], items,
+                      list(rep.notes))
 
 
 def next_day_numbers(xml: str, stp: str, log: Log, how: str = "attune") -> LiveResult:

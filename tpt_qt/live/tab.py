@@ -908,7 +908,7 @@ class LiveTab(QWidget):
         self._share_others()                             # (typed in the box and not yet in the shared list)
         files, problem = choices.files_for_run(mode, self._boxes())
         running = None
-        if not problem and mode in ("running", "delays"):     # (Timing Tools' choices and the HSP key)
+        if not problem and mode in choices.QUERY_MODES:      # (Timing Tools' choices and the HSP key)
             running, problem = self._running_query(mode)
         if problem:
             if kind == choices.COMPARED:                # said on the page, the cursor put in the box at fault

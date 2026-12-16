@@ -243,23 +243,40 @@ def test_padding_shows_beside_the_verdict():
     assert abs(r.padding["arrival after"] - r.padding["arrival before"]) < 0.3
 
 
-def test_a_finished_summary_is_checked_end_to_end(tmp_path):
-    """A change summary made from two real XMLs, its Reason line filled in as a planner would in Word, then checked
-    on made-up runs where the retimed 1A trains lose 2 minutes less into Haywards Heath after the change."""
+def filled_summary(folder, reasons=("To improve punctuality at Haywards Heath",)):
+    """A change summary made from two real XMLs (test_changesummary.write_pair, with 4 unchanged trains), its
+    Reason lines filled in as a planner would in Word: (summary, old XML, new XML)."""
     import re
     import zipfile
     import test_changesummary as tc
     from rstools import changesummary as CS
-    old, new = tc.write_pair(str(tmp_path / "in"), others=4)
-    made = CS.run([old], [new], str(tmp_path), real=False, reasons_file=str(tmp_path / "none.json"))
-    filled = str(tmp_path / "filled.docx")
-    with zipfile.ZipFile(made.path) as z, zipfile.ZipFile(filled, "w") as out:
+    old, new = tc.write_pair(os.path.join(folder, "in"), others=4)
+    made = CS.run([old], [new], folder, real=False, reasons_file=os.path.join(folder, "none.json"))
+    filled = os.path.join(folder, "filled.docx")
+    with zipfile.ZipFile(made.path) as z, zipfile.ZipFile(filled, "w", zipfile.ZIP_DEFLATED) as out:
         for item in z.infolist():
             data = z.read(item.filename)
             if item.filename == "word/document.xml":
-                data = re.sub(r"Reason: </w:t>", "Reason: To improve punctuality at Haywards Heath</w:t>",
-                              data.decode(), count=1).encode()
+                text = data.decode()
+                for reason in reasons:
+                    text = re.sub(r"Reason: </w:t>", f"Reason: {reason}</w:t>", text, count=1)
+                data = text.encode()
             out.writestr(item, data)
+    os.remove(made.path)
+    return filled, old, new
+
+
+def make_smoke(folder):
+    """The smoke list's change-check run: a filled-in summary and its XMLs in folder/cc, and an empty Live records
+    folder (so the run reads nothing and is the same on every PC)."""
+    filled_summary(os.path.join(folder, "cc"), ("To improve punctuality at Haywards Heath", "Driver request"))
+    os.makedirs(os.path.join(folder, "cc", "records"), exist_ok=True)
+
+
+def test_a_finished_summary_is_checked_end_to_end(tmp_path):
+    """A change summary made from two real XMLs, its Reason line filled in as a planner would in Word, then checked
+    on made-up runs where the retimed 1A trains lose 2 minutes less into Haywards Heath after the change."""
+    filled, old, new = filled_summary(str(tmp_path))
 
     def gain(head, d):
         return (1.0 if after_change(d) else 3.0) if head in ("1A01", "1A03") else 1.5
@@ -279,21 +296,7 @@ def test_a_finished_summary_is_checked_end_to_end(tmp_path):
 def test_the_word_report_says_the_verdict_and_what_it_rests_on(tmp_path):
     import re
     import zipfile
-    import test_changesummary as tc
-    from rstools import changesummary as CS
-    old, new = tc.write_pair(str(tmp_path / "in"), others=4)
-    made = CS.run([old], [new], str(tmp_path), real=False, reasons_file=str(tmp_path / "none.json"))
-    filled = str(tmp_path / "filled.docx")
-    with zipfile.ZipFile(made.path) as z, zipfile.ZipFile(filled, "w") as out:
-        for item in z.infolist():
-            data = z.read(item.filename)
-            if item.filename == "word/document.xml":
-                text = data.decode()
-                text = re.sub(r"Reason: </w:t>", "Reason: To improve punctuality at Haywards Heath</w:t>", text,
-                              count=1)
-                text = re.sub(r"Reason: </w:t>", "Reason: Driver request</w:t>", text, count=1)
-                data = text.encode()
-            out.writestr(item, data)
+    filled, old, new = filled_summary(str(tmp_path), ("To improve punctuality at Haywards Heath", "Driver request"))
 
     def gain(head, d):
         return (1.0 if after_change(d) else 3.0) if head in ("1A01", "1A03") else 1.5
@@ -307,3 +310,36 @@ def test_the_word_report_says_the_verdict_and_what_it_rests_on(tmp_path):
                   "Days: 60 days before and 59 after; 1 left out (bank holidays and Christmas)",
                   "Reasons not understood", "Driver request", "1A11 09:00 Brighton", "Runs recorded: 100% before"):
         assert words in doc, words
+
+
+def test_side_by_side_lists_each_reasons_verdict(tmp_path):
+    from rstools.live import adapters
+    from rstools.live.model import ADDED, CHANGED
+    filled, old, new = filled_summary(str(tmp_path), ("To improve punctuality at Haywards Heath", "Driver request"))
+
+    def gain(head, d):
+        return (1.0 if after_change(d) else 3.0) if head in ("1A01", "1A03") else 1.5
+    query = {"summary": filled, "old": [old], "new": [new], "periods": PERIODS, "source": "hsp", "key": ""}
+    res = adapters.change_check(query, lambda m: None, read=made_up_runs(gain))
+    first, unread = res.items
+    assert (first.group, first.label, first.state, first.status) == (
+        "Weekdays", "1A retimed 2 min later from Haywards Heath", ADDED, "Improved")
+    assert first.notes[2] == "Weekdays: Improved." and [r.cells[0] for r in first.rows] == [
+        "Changed", "Changed", "Comparison", "Comparison"]
+    assert (unread.group, unread.state, unread.notes[0]) == ("Not understood", CHANGED, "Reason: Driver request")
+
+
+def test_timing_tools_places_and_checks_the_change_checks_files(tmp_path):
+    from rstools.timetable import choices as tt
+    filled, old, new = filled_summary(str(tmp_path))
+    placed = tt.place_checks([filled, old, str(tmp_path / "l.xlsx")], {})
+    assert placed.files == {"summary": filled, "old": old, "old_load": str(tmp_path / "l.xlsx")}
+    assert tt.place_checks([new], {"old": old}).files == {"new": new}
+    assert tt.place_checks([old], {}, "summary").warning == tt.CC_DROP
+    state = {**tt.defaults(), "cc_summary": filled, "cc_old": old, "cc_new": new, "cc_b1": "07/09/2026",
+             "cc_b2": "27/11/2026", "cc_a1": "04/01/2027", "cc_a2": "26/03/2027", "cc_source": "live"}
+    assert tt.check_check(state, False) == ""
+    assert "Rail Data Marketplace key" in tt.check_check({**state, "cc_source": "both"}, False)
+    assert tt.check_check({**state, "cc_new": old}, False).startswith("The same XML is in both timetables")
+    assert tt.check_check({**state, "cc_b1": "31/02/2026"}, False)
+    assert tt.from_settings(tt.settings_of(state))["cc_b1"] == "07/09/2026"

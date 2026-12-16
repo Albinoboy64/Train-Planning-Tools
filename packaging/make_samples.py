@@ -41,7 +41,7 @@ def _out(path: str) -> str:
 
 # runs added to the smoke list after the berthing chart with every option was numbered (4.39.0): numbered after it,
 # so every earlier sample keeps its number and two PCs' reports from different versions still compare
-AFTER_BIG_CHART = ("change-summary",)
+AFTER_BIG_CHART = ("change-summary", "change-check")
 
 
 def sample_runs() -> List[Dict[str, Any]]:

@@ -314,6 +314,11 @@ class RunFigures:
     arrival_clock: Optional[float] = None    # actual arrival at the journey's end, minutes from midnight
     t15_ok: Optional[bool] = None            # within 15 minutes at destination
 
+    def value(self, measure: str) -> Optional[float]:
+        """One measure's figure by its name (DECIDING, MEDIAN_MEASURES)."""
+        return {"gained": self.gained, "at_place": self.at_place, "destination": self.destination,
+                "journey": self.journey, "recovered": self.recovered, "arrival_clock": self.arrival_clock}[measure]
+
 
 def _late(p) -> Optional[int]:
     return p.late
@@ -367,7 +372,7 @@ def daily(runs: Sequence[Tuple[_dt.date, RunFigures]], measure: str) -> Dict[_dt
     value left out."""
     by_day: Dict[_dt.date, List[float]] = defaultdict(list)
     for d, f in runs:
-        v = getattr(f, measure)
+        v = f.value(measure)
         if v is not None:
             by_day[d].append(float(v))
     pick = statistics.median if measure in MEDIAN_MEASURES else statistics.fmean
@@ -547,12 +552,12 @@ def _figures_of(days: Sequence[Any], services: set, aim: Aim) -> List[Tuple[_dt.
 
 
 def _median(runs: Sequence[Tuple[_dt.date, RunFigures]], measure: str) -> Optional[float]:
-    vals = [getattr(f, measure) for _d, f in runs if getattr(f, measure) is not None]
+    vals = [v for _d, f in runs for v in [f.value(measure)] if v is not None]
     return round(statistics.median(vals), 1) if vals else None
 
 
 def _mean(runs: Sequence[Tuple[_dt.date, RunFigures]], measure: str) -> Optional[float]:
-    vals = [getattr(f, measure) for _d, f in runs if getattr(f, measure) is not None]
+    vals = [v for _d, f in runs for v in [f.value(measure)] if v is not None]
     return round(statistics.fmean(vals), 2) if vals else None
 
 
@@ -677,18 +682,23 @@ def reader(source: str, key: str, records: Optional[str], log, stop, opener=None
     """The runs of versions on dates from Live's records, HSP or both (as the delay check reads them)."""
     from rstools.livefeed import delays as DL
 
+    from rstools.livefeed.hsp import HspError
+
     def read(versions: Sequence[Any], dates: Sequence[_dt.date]) -> List[Any]:
         days: List[Any] = []
         if not versions or not dates:
             return days
-        if source in ("both", "live"):
-            got, _unmatched = DL.live_days(list(versions), list(dates), records, stop)
-            days += got
-        if source in ("both", "hsp") and key:
-            got, notes = DL.hsp_days(key, list(versions), list(dates), progress, log, stop, opener)
-            days += got
-            for n in notes:
-                log("Note: " + n)
+        try:
+            if source in ("both", "live"):
+                got, _unmatched = DL.live_days(list(versions), list(dates), records, stop)
+                days += got
+            if source in ("both", "hsp") and key:
+                got, notes = DL.hsp_days(key, list(versions), list(dates), progress, log, stop, opener)
+                days += got
+                for n in notes:
+                    log("Note: " + n)
+        except (HspError, DL.DelayError) as exc:
+            raise CheckError(str(exc)) from None
         return days
     return read
 
@@ -871,11 +881,17 @@ def result_lines(r: Result, name: Callable[[str], str], aim: Aim) -> List[str]:
         lines.append(change_sentence(aim, e.value, e.low, e.high, name))
     if e.why:
         lines.append(e.why[0].upper() + e.why[1:] + ".")
-    if r.t3:
+    if r.t3 and any(v is not None for v in r.t3.values()):
         t = r.t3
         lines.append(f"Time to 3 at {name(aim.places[0])}: changed trains {_pc(t['changed before'])} before and "
                      f"{_pc(t['changed after'])} after; comparison trains {_pc(t['comparison before'])} and "
                      f"{_pc(t['comparison after'])}.")
+        cb, ca, pb, pa = (t[k] for k in ("changed before", "changed after", "comparison before", "comparison after"))
+        if cb is not None and ca is not None and pb is not None and pa is not None:
+            moved = (ca - cb) - (pa - pb)
+            if abs(moved) >= T3_SMALLEST:
+                lines.append(f"Against the comparison trains, the changed trains' Time to 3 "
+                             f"{'rose' if moved > 0 else 'fell'} by {abs(moved):.0f} points.")
     left = f"{e.days_before} days before and {e.days_after} after"
     extra = []
     if r.left_out:
@@ -957,7 +973,7 @@ def doc_sections(rep: Report):
             paras += j.crowding
         if j.others:
             paras.append("Also changed at the same places in this timetable change: " + "; ".join(j.others) + ".")
-        out.append(Section(j.heading, ["Days", "Trains", "Train"], rows or [["None identified", "", ""]],
+        out.append(Section(j.heading, ["Days", "Used as", "Train"], rows or [["None identified", "", ""]],
                            paras=paras))
     if rep.unread:
         out.append(Section("Reasons not understood", ["Group", "Reason"], [list(x) for x in rep.unread],
