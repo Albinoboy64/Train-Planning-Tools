@@ -1437,7 +1437,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• A train clashes when it calls at or passes both ends of a section at a time inside a window, on a'
              " day and in a period the possession applies to (only periods the XML's dates cover). Places are"
              " matched to the XML by name (Network Rail's and Attune's spellings, e.g. Victoria Eastern / London"
-             ' Victoria); sections whose places are not in the XML are listed under Places Not Checked.'),
+             ' Victoria); sections whose places are not in the XML are listed under Places Not Checked, by line'
+             ' of route (a place on two lines of route is listed under each).'),
             ('• Remarks are checked for each train. The REMARKS column can except some trains or limit the'
              ' possession, so it is applied to each clash:'),
             ('• excepted train types (e.g. Except ECS, Not applicable to passenger trains, Freight only), from'

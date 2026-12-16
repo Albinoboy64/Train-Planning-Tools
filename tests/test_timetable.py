@@ -625,6 +625,15 @@ def test_section4_one_place_section_on_a_line_the_timetable_does_not_reach(tmp_p
     assert {c.possession.number for c in res.clashes} == {"400.1", "400.2"}
     assert "may be another station of the same name" in res.not_found["Reedham Station Area"][0]
     assert res.not_found["Brundall Jn"] == ["1470.3 Brundall Jn and Reedham (exc)"]
+    # stage 10: Places Not Checked by line of route, a place under each line of route it is on
+    other = pos("EA1500 ELY TO NORWICH", "Brundall Jn and Acle", "1500.1", ("Brundall Jn", "Acle"))
+    res = S4.check(plan, S4.Statement(norfolk + surrey + [other]))
+    rows = res.not_found_rows()
+    assert [r[:3] for r in rows] == [["EA1470 NORWICH THORPE JN TO LOWESTOFT", "Brundall Jn", 1],
+                                     ["EA1470 NORWICH THORPE JN TO LOWESTOFT", "Reedham Station Area", 1],
+                                     ["EA1500 ELY TO NORWICH", "Acle", 1],
+                                     ["EA1500 ELY TO NORWICH", "Brundall Jn", 1]]
+    assert rows[-1][3] == "1500.1 Brundall Jn and Acle"
 
 
 def test_section4_remarks_parsed():

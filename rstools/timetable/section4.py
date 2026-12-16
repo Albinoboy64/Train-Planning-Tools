@@ -626,6 +626,20 @@ class CheckResult:
     other_trains: int = 0                    # trains of other operators checked
     placed: List[Tuple[Possession, List[Tuple[str, ...]]]] = field(default_factory=list)   # each possession checked,
     #                                                                   its ends' TIPLOCs (for the map)
+    routes: Dict[str, List[str]] = field(default_factory=dict)  # place not found -> each note's line of route
+
+    def not_found_rows(self) -> List[list]:
+        """Places Not Checked by line of route: [line of route, place, sections, e.g.], a place on two lines of
+        route once under each with the sections there (planners look a line of route up as a whole)."""
+        grouped: Dict[Tuple[str, str], List[str]] = {}
+        for place, notes in self.not_found.items():
+            lines = self.routes.get(place, [])
+            for i, note in enumerate(notes):
+                grouped.setdefault((lines[i] if i < len(lines) else "", place), []).append(note)
+        return [[route, place, len(v), "; ".join(v[:6]) + (" ..." if len(v) > 6 else "")]
+                for (route, place), v in sorted(grouped.items(), key=lambda kv: (kv[0][0] == "",
+                                                                                kv[0][0].casefold(),
+                                                                                kv[0][1].casefold()))]
 
 
 def maint_trains(plan) -> Set[str]:
@@ -753,6 +767,7 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
     clashes: List[Clash] = []
     found: List[Tuple[int, Any, int]] = []
     not_found: Dict[str, List[str]] = {}
+    routes: Dict[str, List[str]] = {}
     checked = 0
     placed: List[Tuple[Possession, List[Tuple[str, ...]]]] = []
     # lines of route the timetable reaches: a section between two places both in the XML. A section of one place
@@ -770,10 +785,12 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
                     "may be another station of the same name)")
             if note not in not_found.setdefault(p.ends[0], []):
                 not_found[p.ends[0]].append(note)
+                routes.setdefault(p.ends[0], []).append(p.route)
             continue
         if missing:
             for e in missing:
                 not_found.setdefault(e, []).append(f"{p.number} {p.section}")
+                routes.setdefault(e, []).append(p.route)
             continue
         checked += 1
         placed.append((p, [tuple(sorted(e)) for e in ends]))
@@ -841,7 +858,7 @@ def check(plan, statement: Statement, lines=None, others=()) -> CheckResult:
                         "MAINT diagram) – see 'Trains Not Checked'.")
     other_trains = len({(c.operator, c.train) for c in kept if c.operator})
     return CheckResult(kept, not_found, checked, trains, used, warnings, exempt, sorted(skipped.items()), settled,
-                       other_trains, placed)
+                       other_trains, placed, routes)
 
 
 def _vpt_lines(t, by_id, ends, minute: int, day: int) -> Optional[List[str]]:
@@ -998,9 +1015,8 @@ def build_workbook(result: CheckResult, statement: Statement, xml: str):
               [12, 80])
     sec_rows = [[k, v] for k, v in sorted(by_section.items(), key=lambda kv: (-kv[1], kv[0]))]
     add_sheet(wb, "By Section", ["Section", "Clashes"], sec_rows, [60, 10], center=[2])
-    nf = [[k, len(v), "; ".join(v[:6]) + (" ..." if len(v) > 6 else "")] for k, v in
-          sorted(result.not_found.items())]
-    add_sheet(wb, "Places Not Checked", ["Place in Section 4", "Sections", "e.g."], nf, [36, 10, 90], center=[2])
+    add_sheet(wb, "Places Not Checked", ["Line of route", "Place in Section 4", "Sections", "e.g."],
+              result.not_found_rows(), [40, 36, 10, 90], center=[3])
     audit = [["Timetable (Attune XML)", os.path.basename(xml)]]
     audit += [["Section 4", os.path.basename(f)] for f in statement.files]
     audit += [["Periods checked", "; ".join(f"{p.name} ({p.start:%d/%m/%Y} to {p.end:%d/%m/%Y})"
