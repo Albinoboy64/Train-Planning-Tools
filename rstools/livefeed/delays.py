@@ -1091,6 +1091,15 @@ def write(path: str, q: Query, found: Found, second: Optional[Found] = None) -> 
                 or h.startswith(("Average", "Median", "90th", "Planned (", "Difference", "HSP min", "Live min"))}
         add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in sec.rows], cols, formats=fmts,
                   heading=sec.title, note=sec.note)
+    from rstools import summarysheet
+    from rstools.naming import plural
+    runs = measured(found.days)
+    summarysheet.add(wb, "What was checked", [notes[0][0], notes[1][0],
+                                             f"Found: {plural(len(found.planned), 'train')}"
+                                             + (f" and {plural(len(runs), 'run')} recorded." if runs else
+                                                ", with no run recorded.")]
+                     + ([f"Also compared with {q.compare[0]:%d/%m/%Y} to {q.compare[1]:%d/%m/%Y}."]
+                        if second is not None and q.compare else []))
     save(wb, path, secs[0][1].title, [s for _t, s, _w in secs])
     return path
 

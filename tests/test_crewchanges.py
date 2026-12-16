@@ -87,7 +87,7 @@ def test_the_workbook_is_written_by_depot_first(tmp_path, monkeypatch):
     done = CC.run(["old.xml"], ["new.xml"], str(tmp_path))
     assert os.path.basename(done.path) == "Crew changes – old to new.xlsx"
     wb = openpyxl.load_workbook(done.path)
-    assert wb.sheetnames == ["By Depot", "Crew Turns", "Crew Rules", "Route Knowledge", "Unit Types", "What Splits",
+    assert wb.sheetnames == ["Summary", "By Depot", "Crew Turns", "Crew Rules", "Route Knowledge", "Unit Types", "What Splits",
                              "Unit Starts and Finishes"]
     assert "worked by 2 depots" in done.summary and "1 train on a new unit type" in done.summary
     again = CC.run(["old.xml"], ["new.xml"], str(tmp_path))

@@ -68,7 +68,7 @@ def test_the_workbook_by_turn_depot_and_hour(record, tmp_path, monkeypatch):
     assert os.path.basename(done.path) == "Crew cancellations – 14-12-2026 to 15-12-2026.xlsx"
     assert done.summary == "3 crew cancellations, 2 before the train ran; 3 turns traced."
     wb = openpyxl.load_workbook(done.path)
-    assert wb.sheetnames == ["By Turn", "By Depot", "By Day and Hour", "Every Cancellation", "Notes"]
+    assert wb.sheetnames == ["Summary", "By Turn", "By Depot", "By Day and Hour", "Every Cancellation", "Notes"]
     by_depot = [[c.value for c in r] for r in wb["By Depot"].iter_rows() if r[0].value in ("BTN", "VIC")]
     assert by_depot == [["BTN", 2, 2, 1, None, 1, None, 2], ["VIC", 1, 1, None, 1, None, None, None]]
 

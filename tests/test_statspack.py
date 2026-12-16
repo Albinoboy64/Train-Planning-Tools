@@ -1019,12 +1019,14 @@ def test_wash_and_cet_tabs_period_inferred_reasons_and_the_three_day_rule():
         path = unit_reports(plan, opts(d, [0, 1, 2, 3, 4]), ["washes", "cets"], "week")[0][0]
         import openpyxl
         names = openpyxl.load_workbook(path).sheetnames
+        assert names[0] == "Summary"                                    # (what was read, in front)
+        names = names[1:]
         assert names == sorted(n for n in names if n != "Notes") + ["Notes"], names
         assert "Washes by Unit" in names and "CETs by Unit" in names and "Inferred Links" in names
         notes = [c.value for row in openpyxl.load_workbook(path)["Notes"].iter_rows() for c in row if c.value]
         assert any("more than 3 days without a wash" in str(n) for n in notes), notes
         path = unit_reports(plan, opts(d, [0, 1, 2, 3, 4]), ["washes"], "timetable")[0][0]
-        assert openpyxl.load_workbook(path).sheetnames == ["Washes by Fleet", "Notes"]
+        assert openpyxl.load_workbook(path).sheetnames == ["Summary", "Washes by Fleet", "Notes"]
 
 
 # --------------------------------------------------------------------------- #

@@ -155,11 +155,6 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
     sheet("Unit Starts and Finishes", ["Diagram", "Operator", "Days", "What changes"], ends, [10, 10, 14, 100],
           "Unit starts and finishes",
           "Diagrams whose first departure (prep), last arrival (dispose) or stabling place changes.")
-    folder = output_folder(out_dir)
-    stem = unique_stem(folder, name or default_name(old_paths[0], new_paths[0]), (".xlsx",))
-    path = os.path.join(folder, stem + ".xlsx")
-    save(wb, path, "By Depot")
-    progress(1.0, "Done")
     trains = {r[1] for r in turns}
     text = (f"{plural(len(trains), 'changed train')} worked by {plural(len(depots), 'depot')}"
             if trains else "No train the crew prints' turns work changes")
@@ -167,4 +162,18 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
              plural(len(routes), "train") + " sent somewhere new" if routes else "",
              plural(len(classes), "train") + " on a new unit type" if classes else ""]
     text += ("; " + ", ".join(f for f in found if f) if any(found) else "") + "."
+    from rstools import summarysheet
+    summarysheet.add(wb, "What was compared", [
+        f"Old timetable: {', '.join(os.path.basename(p) for p in old_paths)} (its main part, {old.main.dates()}).",
+        f"New timetable: {', '.join(os.path.basename(p) for p in new_paths)} (its main part, {new.main.dates()}).",
+        "Operators: " + (", ".join(operators) + "." if operators else "all."),
+        ("Crew turns: from the crew prints given for this run: "
+         + ", ".join(os.path.basename(p) for p in prints) + "." if prints else
+         "Crew turns: from the crew prints read under Settings > Crew rules."),
+        "Found: " + text] + [w.removeprefix("Warning: ") for w in warnings])
+    folder = output_folder(out_dir)
+    stem = unique_stem(folder, name or default_name(old_paths[0], new_paths[0]), (".xlsx",))
+    path = os.path.join(folder, stem + ".xlsx")
+    save(wb, path, "By Depot")
+    progress(1.0, "Done")
     return Done(path, text, warnings)

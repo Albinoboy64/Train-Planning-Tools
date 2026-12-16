@@ -351,6 +351,9 @@ FILLS = {"new": "FFC6EFCE", "changed": "FFFFEB9C", "removed": "FFF2F2F2", "rsid"
 NEW_COLOUR = "FFC00000"         # a note new in this timetable: bold dark red
 
 
+SUMMARY, SUMMARY_HEAD = "Summary", "What was checked"      # the front tab (Q-020), said again on each run
+
+
 def write(base_path: str, rows: List[OutRow], extra_tabs: List[Tuple[str, List[str], List[List[str]]]],
           out: str) -> None:
     """The next tracker: the base workbook with its day tabs and the Removed tab written again from `rows` (in
@@ -363,8 +366,10 @@ def write(base_path: str, rows: List[OutRow], extra_tabs: List[Tuple[str, List[s
     bold = Font(bold=True)
     titles = {t[:31].lower() for t, _h, _b in extra_tabs}
     for ws in list(wb.worksheets):
-        if ws.title.strip().lower() in titles:
-            wb.remove(ws)                         # a base written by the tool: its lists are replaced
+        if ws.title.strip().lower() in titles and (ws.title.strip().lower() != SUMMARY.lower()
+                                                   or ws.cell(1, 1).value == SUMMARY_HEAD):
+            wb.remove(ws)                         # a base written by the tool: its lists are replaced (a Summary
+            #                                       tab only when the tool wrote it, not the planner's own)
     days: Dict[str, Any] = {}
     removed = None
     for ws in list(wb.worksheets):

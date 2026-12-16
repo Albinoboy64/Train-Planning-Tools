@@ -335,17 +335,26 @@ class Workbook:
     def new_sheet(self) -> SheetWriter:
         return SheetWriter(self.sst, self.styles)
 
-    def add(self, name: str, writer: SheetWriter, cols, merges):
+    def add(self, name: str, writer: SheetWriter, cols, merges, first: bool = False):
+        """Add a tab, last (`first`: in front of the others)."""
         from rstools.fsutil import sheet_title
         name = sheet_title(name, [n for n, _x in self.sheets])
         body = writer.xml(cols, merges)
+        if first:
+            self.print_rows = {i + 1: v for i, v in self.print_rows.items()}
+            self.print_cols = {i + 1: v for i, v in self.print_cols.items()}
+            self.sheets.insert(0, ("", ""))
+            at = 0
+        else:
+            at = len(self.sheets)
+            self.sheets.append(("", ""))
         if writer.freeze_row:
-            self.print_rows[len(self.sheets)] = (1, writer.freeze_row)
+            self.print_rows[at] = (1, writer.freeze_row)
         elif writer.title_row:
-            self.print_rows[len(self.sheets)] = (writer.title_row, writer.title_row)
+            self.print_rows[at] = (writer.title_row, writer.title_row)
         if writer.wide:
-            self.print_cols[len(self.sheets)] = writer.key_cols
-        self.sheets.append((name, body))
+            self.print_cols[at] = writer.key_cols
+        self.sheets[at] = (name, body)
 
     def save(self, path: str):
         """Write the workbook (parts compressed on all cores; replaced only once complete)."""
@@ -572,6 +581,20 @@ def _render_glossary(wb: Workbook, sw: SheetWriter, spec: dict, table: Table):
 
 WRAP_AT = 60            # a report column with a value longer than this is wrapped, not stretched
 WRAP_WIDTH = 70.0
+
+
+def render_summary(wb: Workbook, heading: str, lines: Sequence[str]) -> None:
+    """The Summary tab in front of the others (Q-020, 16 Dec 2026): `heading` ('What was compared') over a line
+    each for the files, the choices and the headline counts, in the stats pack's look."""
+    spec = LAYOUT["Service Miles"]
+    st = wb.styles
+    sw = wb.new_sheet()
+    body = st.xf(spec["body"]["2"])                    # (wraps)
+    sw.row([(1, heading, st.xf(spec["title"][0][2]))])
+    for line in lines:
+        if line:
+            sw.row([(1, line, body)])
+    wb.add("Summary", sw, [(1, 1, float(WRAP_WIDTH))], [], first=True)
 
 
 def render_report(wb: Workbook, name: str, title: str, headers: Sequence[str], rows: Sequence[Sequence],

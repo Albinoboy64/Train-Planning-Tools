@@ -184,8 +184,9 @@ def test_the_workbook_has_the_changes_sheet_layout(report, tmp_path):
     res = tovr.run(report, "", str(tmp_path), "TOVR 1")
     assert res.path == str(tmp_path / "TOVR 1.xlsx")
     wb = openpyxl.load_workbook(res.path)
-    assert wb.sheetnames == ["SX", "Sat", "Sun"]
-    for ws in wb.worksheets:
+    assert wb.sheetnames == ["Summary", "SX", "Sat", "Sun"]
+    assert wb["Summary"]["A2"].value == "Changes report: Attune changes.pdf." and wb.active.title == "Summary"
+    for ws in wb.worksheets[1:]:
         assert [c.value for c in ws[1]] == list(tovr.HEADINGS)
         assert ws.freeze_panes == "A2" and ws["A1"].font.bold and ws["A1"].font.name == "Calibri"
         assert ws.column_dimensions["F"].width == pytest.approx(93.3)

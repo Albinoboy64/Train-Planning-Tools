@@ -15,7 +15,8 @@ from .compare import Diff, headers_of, write_differences
 from .labels import DASH
 from .model import round_half_up
 from .stats import Clock, Dur, Table
-from .xlsxw import HIGHLIGHT, UNKNOWN, Workbook, _is_measure, fmt_clock, fmt_dur, render_report, render_table
+from .xlsxw import (HIGHLIGHT, UNKNOWN, Workbook, _is_measure, fmt_clock, fmt_dur, render_report, render_summary,
+                    render_table)
 
 def sink_for(fmt: str):
     return XlsxSink() if fmt in ("", "xlsx", None) else DocSink(fmt)
@@ -35,6 +36,10 @@ class XlsxSink:
 
     def report(self, rep):
         render_report(self.wb, rep.name, rep.title, rep.headers, rep.rows, rep.kinds, rep.note)
+
+    def summary(self, heading: str, lines: Sequence[str]):
+        """The Summary tab, put in front of the tabs written so far."""
+        render_summary(self.wb, heading, lines)
 
     def save(self, path: str, title: str = ""):
         self.wb.save(path)
@@ -97,6 +102,9 @@ class DocSink:
         rows = [[_show(v, False) for v in r] for r in rep.rows] or [["None identified"] + [""] * (len(rep.headers) - 1)]
         self.sections.append(Section(rep.title, list(rep.headers), rows,
                                      bold_rows={i for i, k in enumerate(rep.kinds) if k == "total"}, note=rep.note))
+
+    def summary(self, heading: str, lines: Sequence[str]):
+        """(The Summary tab is the workbook's alone: a PDF or Word copy starts with its tables, as before.)"""
 
     def save(self, path: str, title: str = ""):
         write_document(path, title or APP_NAME, self.sections)

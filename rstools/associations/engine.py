@@ -76,8 +76,6 @@ def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: L
     folder = output_folder(out_dir)
     stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(xml)))
     out = os.path.join(folder, stem + ".xlsx")
-    progress(0.85, "Saving the tracker...")
-    save_output(lambda: tracker.write(base, rows, tabs, out), out, AssociationsError)
     counts = {k: sum(c.kind == k for c in changes) for k in ("New", "Removed", "Changed", "Renumbered", "Back",
                                                               "Timing")}
     found = naming.nonzero([(counts["New"], "new"), (counts["Removed"], "removed"), (counts["Changed"], "changed"),
@@ -94,6 +92,12 @@ def run(base: str, xml: str, vpt: str, out_dir: str = "", name: str = "", log: L
         listed = sum(1 for _t, h, body in tabs if h and h[-1] == tracker.NEW_HEAD for line in body if line[-1])
         summary += (f" New since the base: notes on {plural(fresh, 'tracker row')} and {plural(listed, 'list row')}"
                     " (in bold red).")
+    about = [f"Base tracker: {os.path.basename(base)}.",
+             f"Timetable: {os.path.basename(xml)} ({timetable}) and its VPT {os.path.basename(vpt)}.",
+             "Found: " + summary]
+    progress(0.85, "Saving the tracker...")
+    save_output(lambda: tracker.write(base, rows, [(tracker.SUMMARY, [tracker.SUMMARY_HEAD], [[a] for a in about])]
+                                      + tabs, out), out, AssociationsError)
     log(f"Saved: {out}")
     return Result(out, summary, changes, ents, rsid, dwells, got.cross_check, trk.issues)
 

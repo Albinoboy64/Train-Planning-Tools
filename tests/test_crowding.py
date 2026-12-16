@@ -193,7 +193,7 @@ def test_the_word_report_and_workbook_are_written(data):
                   "The Department for Transport", "Rules confirmed: 2 of 2 unit formations and 3 of 3 platform"):
         assert words in doc, words
     wb = openpyxl.load_workbook(done.workbook)
-    assert wb.sheetnames == ["All Trains", "Suspected Reasons", "Fixes", "DfT Crowding", "Unit Formations",
+    assert wb.sheetnames == ["Summary", "All Trains", "Suspected Reasons", "Fixes", "DfT Crowding", "Unit Formations",
                              "Platform Lengths", "Notes"]
     again = RP.run(_query(data), str(data / "out"), where=where)
     assert os.path.basename(again.path) == "Crowding and performance – plan (2).docx"

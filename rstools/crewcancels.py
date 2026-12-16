@@ -218,6 +218,17 @@ def run(dates: Tuple[_dt.date, _dt.date], out_dir: str, name: str = "", weekdays
     if not work:
         notes.append("No crew prints have been read (Settings > Crew rules), so no turns are given.")
     add_sheet(wb, "Notes", ["Note"], [[n] for n in notes], [120], heading="Notes")
+    from rstools import summarysheet
+    from rstools.splitcause import weekdays_text
+    summarysheet.add(wb, "What was checked", [
+        f"Dates: {dates[0]:%d/%m/%Y} to {dates[1]:%d/%m/%Y}.",
+        f"Days: {weekdays_text(sorted(weekdays))}.",
+        "Cancellations: TRUST's, from the running record kept on this PC while Live was on.",
+        ("Crew turns: from the crew prints read under Settings > Crew rules." if work else
+         "Crew turns: none, as no crew prints have been read (Settings > Crew rules)."),
+        (f"Found: {plural(len(found), 'train')} cancelled for a crew reason"
+         + (f", worked by {plural(len(depots), 'depot')}." if (depots := {d for f in found for d in f.depots})
+            else ".") if found else "Found: no train cancelled for a crew reason.")])
     folder = output_folder(out_dir)
     stem = unique_stem(folder, name or default_name(dates), (".xlsx",))
     path = os.path.join(folder, stem + ".xlsx")

@@ -562,6 +562,8 @@ def write_workbook(path: str, rep: Report) -> str:
         cols = widths + [12] * (len(sec.headers) - len(widths))
         add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in _rows(sec.rows, len(sec.headers))],
                   cols, heading=sec.title, note=sec.note)
+    from rstools import summarysheet
+    summarysheet.add(wb, "What was checked", what_was_checked(rep))
     save(wb, path, sheets[0][1].title, [s for _t, s, _w in sheets])
     return path
 

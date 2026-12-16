@@ -753,7 +753,8 @@ def _cells(r: Row, operator: bool = False) -> List:
         clean_cell(r.other) if r.other else None] + ([clean_cell(r.operator) or None] if operator else [])
 
 
-def write(rows: Sequence[Row], path: str, operator: bool = False) -> None:
+def write(rows: Sequence[Row], path: str, operator: bool = False, about: Sequence[str] = ()) -> None:
+    """The changes sheet; `about`: the lines of its Summary sheet (none: no Summary sheet)."""
     import openpyxl
     from openpyxl.styles import Alignment, Font
     from openpyxl.utils import get_column_letter
@@ -778,6 +779,9 @@ def write(rows: Sequence[Row], path: str, operator: bool = False) -> None:
                 cell.font = bold if cell.row == 1 else plain
                 cell.alignment = wrap
                 cell.number_format = "@"
+    if about:
+        from rstools import summarysheet
+        summarysheet.add(wb, "What was read", about)
     save_workbook(wb, path)
 
 
@@ -1479,9 +1483,18 @@ def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log 
             summary += (f" {plural(len(a.removable), 'train')} {'is' if len(a.removable) == 1 else 'are'} back as "
                         "NR already have them: their rows can come off (see the details).")
     else:
-        save_output(lambda: write(rows, out, operator_column), out, TovrError)
         summary = (f"{plural(len(rows), 'row')} on the changes sheet ("
                    + ", ".join(f"{n} {t}" for t, n in tabs.items() if n) + ")" + (f": {kinds}" if kinds else "") + ".")
+        about = [f"Changes report: {os.path.basename(report)}."]
+        about += [f"{what}: {', '.join(os.path.basename(p) for p in paths)}." for what, paths in (
+            ("The plan's VPT", [vpt] if vpt else []), ("The plan's Attune XML", [xml] if xml else []),
+            ("The previous plan", list(previous)), ("Trains meant to change", [trains] if trains else [])) if paths]
+        if got_rows.left_out:                     # (operators are told apart by the XML alone)
+            about += [f"Operators: {', '.join(operators)} only ({plural(got_rows.left_out, 'row')} of other "
+                      "operators left out)."]
+        about += [f"Tag in every row's Other information: {other}." if other else ""]
+        about += ["Found: " + summary] + list(checked)
+        save_output(lambda: write(rows, out, operator_column, about), out, TovrError)
     log(f"Saved: {out}")
     if got_rows.left_out:
         summary += f" {plural(got_rows.left_out, 'row')} of other operators left out."

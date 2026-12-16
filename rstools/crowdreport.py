@@ -225,6 +225,8 @@ def write_workbook(path: str, rep: Report) -> str:
         add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in _rows(sec.rows, len(sec.headers))],
                   cols,
                   heading=sec.title, note=sec.note)
+    from rstools import summarysheet
+    summarysheet.add(wb, "What was checked", doc_sections(rep)[0].paras)
     save(wb, path, secs[0][1].title, [s for _t, s, _w in secs])
     return path
 

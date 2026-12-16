@@ -251,7 +251,7 @@ def test_a_timetable_that_matches_the_tracker_flags_only_the_split_dwell(tmp_pat
     assert e.a.portion == "1B02XX" and need == 300
     from openpyxl import load_workbook
     wb = load_workbook(r.path)
-    assert wb.sheetnames[:5] == ["Changes", "RSID issues", "Short dwells", "Cross-check", "Tracker issues"]
+    assert wb.sheetnames[:6] == ["Summary", "Changes", "RSID issues", "Short dwells", "Cross-check", "Tracker issues"]
     ws = wb["SX"]
     assert ws.cell(1, 16).value == "Check (this run)"
     assert "Short dwell: 1B02 needs a 5 min dwell at JUN (TPS gives 1)" in [ws.cell(r_, 16).value
@@ -378,7 +378,7 @@ def test_rows_greyed_on_a_hand_made_tracker_go_to_the_removed_tab(tmp_path):
     r = engine.run(base, x, v, str(tmp_path / "out"))
     assert r.changes == []
     wb = load_workbook(r.path)
-    assert wb.sheetnames[5:] == ["SX", "SO", "Sun", "Removed", "SN RSID Plan"]
+    assert wb.sheetnames[6:] == ["SX", "SO", "Sun", "Removed", "SN RSID Plan"]
     assert "1C01" not in _column(r.path, "SX", 7)
     assert _column(r.path, "Removed", 7) == ["1C01", "1D01"]
     assert _column(r.path, "Removed", 16)[1] == "Greyed out on the base tracker (tracker)"
@@ -428,7 +428,7 @@ def test_notes_new_since_the_base_are_marked(tmp_path):
     assert wb["Short dwells"].cell(1, 9).value is None              # no 'New since the base' column
     same = engine.run(first.path, x, v, str(tmp_path / "out"))
     wb = load_workbook(same.path, rich_text=True)
-    assert wb.sheetnames[:5] == ["Changes", "RSID issues", "Short dwells", "Cross-check", "Tracker issues"]
+    assert wb.sheetnames[:6] == ["Summary", "Changes", "RSID issues", "Short dwells", "Cross-check", "Tracker issues"]
     assert wb["Short dwells"].auto_filter.ref == "A1:I2"
     assert wb["Short dwells"].cell(1, 9).value == tracker.NEW_HEAD and wb["Short dwells"].cell(2, 9).value is None
     assert not any(isinstance(c, CellRichText) for c in _column(same.path, "SX", 16))

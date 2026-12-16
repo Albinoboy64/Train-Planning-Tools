@@ -25,7 +25,8 @@ def _sheet(wb, title, cols, frozen="A3"):
 def test_wide_and_narrow_sheets_without_a_set_up_print_readably(tmp_path):
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
-    wide, narrow, own = _sheet(wb, "Wide", 12), _sheet(wb, "Narrow", 4), _sheet(wb, "Own", 12)
+    _sheet(wb, "Wide", 12), _sheet(wb, "Narrow", 4)
+    own = _sheet(wb, "Own", 12)
     own.page_setup.orientation = "portrait"                 # a planner's own choice
     own.sheet_view.showGridLines = True
     path = str(tmp_path / "out.xlsx")
@@ -64,3 +65,29 @@ def test_the_stats_pack_differences_repeat_their_heading_row(tmp_path):
     with zipfile.ZipFile(path) as z:
         book = z.read("xl/workbook.xml").decode()
     assert "_xlnm.Print_Titles" in book and "!$5:$5" in book
+
+
+def test_a_summary_sheet_goes_first_and_is_the_one_open(tmp_path):
+    from rstools import summarysheet
+    wb = openpyxl.Workbook()
+    wb.active.title = "Results"
+    wb.active.sheet_view.tabSelected = True
+    summarysheet.add(wb, "What was checked", ["Timetable: plan.xml.", "", "Found: 2 trains."])
+    path = str(tmp_path / "s.xlsx")
+    save_workbook(wb, path)
+    back = openpyxl.load_workbook(path)
+    assert back.sheetnames == ["Summary", "Results"] and back.active.title == "Summary"
+    assert [r[0] for r in back["Summary"].iter_rows(values_only=True)] == [
+        "What was checked", "Timetable: plan.xml.", "Found: 2 trains."]
+    assert not back["Results"].sheet_view.tabSelected
+
+
+def test_the_stats_pack_writer_puts_its_summary_in_front(tmp_path):
+    from rstools.statspack.output import XlsxSink
+    from rstools.statspack.stats import Row, Table
+    sink = XlsxSink()
+    sink.table("Glossary", "Glossary", Table("Glossary", [Row(["today", "inputs"])]))
+    sink.wb.print_rows[0] = (1, 2)
+    sink.summary("What was read", ["Days: Mon."])
+    assert [n for n, _x in sink.wb.sheets] == ["Summary", "Glossary"]
+    assert 0 not in sink.wb.print_rows and sink.wb.print_rows[1] == (1, 2)    # the Glossary's moved with it

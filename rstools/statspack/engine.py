@@ -285,6 +285,12 @@ def write_pack(per_day: List[Tuple[int, List[Table]]], opts: PackOptions, plan: 
         sink = sink_for(opts.fmt)
         for sheet, title, name, key in tabs:
             sink.table(sheet, title, tables[key][name])
+        diagrams = [(DAY_NAMES[d], sum(r.kind != "total" for r in tables[d]["Diagram Summary"].rows))
+                    for d in days if d in tables and "Diagram Summary" in tables[d]
+                    and any(k == d or k == "week" for *_x, k in tabs)]
+        sink.summary("What was read", _about(plan, opts) + [
+            f"Output: {OUTPUTS.get(opts.output, opts.output)}." if len(days) > 1 else "",
+            ("Diagrams: " + ", ".join(f"{day} {n:,}" for day, n in diagrams) + ".") if diagrams else ""])
         p = unique_path(folder, stem, sink.ext)
         save_sink(sink, p, stem)
         paths.append(p)
@@ -497,10 +503,33 @@ def _plan_label(plan: LoadedPlan) -> str:
     return os.path.basename(plan.trent.path) + (f" + {os.path.basename(plan.attune.path)}" if plan.attune.path else "")
 
 
-def _save_reports(reports, opts: PackOptions, stem: str) -> str:
+def _about(plan: LoadedPlan, opts: PackOptions) -> List[str]:
+    """The Summary tab's lines for the plan read and the choices made."""
+    from rstools.splitcause import weekdays_text
+    lines = [f"TRENT print: {os.path.basename(plan.trent.path)}" + (f" ({timetable(plan.trent)})."
+                                                                    if timetable(plan.trent) else "."),
+             (f"Attune XML: {os.path.basename(plan.attune.path)}" + (
+                 f" ({plan.attune.start[:10]} to {plan.attune.end[:10]})." if plan.attune.start else ".")
+              if plan.attune.path else "Attune XML: none."),
+             f"Days: {weekdays_text(sorted(opts.days))}.",
+             "Operators: " + (", ".join(sorted(opts.operators)) + "." if opts.operators else "all."),
+             "Fleets: " + (", ".join(sorted(opts.fleets)) + "." if opts.fleets is not None else "all.")]
+    return lines
+
+
+def _body_rows(rep) -> int:
+    """A report's rows, its totals left out."""
+    return sum(1 for i in range(len(rep.rows)) if not (i < len(rep.kinds) and rep.kinds[i] == "total"))
+
+
+def _save_reports(reports, opts: PackOptions, stem: str, about: Sequence[str] = ()) -> str:
     sink = sink_for(opts.fmt)
     for rep in reports:
         sink.report(rep)
+    if about:
+        sink.summary("What was read", list(about) + [
+            "Reports: " + "; ".join(f"{r.name} ({plural(_body_rows(r), 'row')})" if _body_rows(r) else
+                                    f"{r.name} (none)" for r in reports if r.name != "Notes") + "."])
     folder = output_folder(opts.output_dir)
     path = unique_path(folder, _safe(stem), sink.ext)
     save_sink(sink, path, stem)
@@ -533,7 +562,14 @@ def unit_reports(plan: LoadedPlan, opts: PackOptions, which: Sequence[str], week
     else:
         default = f"Unit report for {tt or naming.today()}"
     stem = opts.output_name.strip() or naming.clip(default + (f" {DAYS[days[0]]}" if len(days) == 1 else ""))
-    return [_save_reports(reports, opts, stem)], warnings
+    about: List[str] = []
+    if old is None:                                   # (a comparison opens with its own Comparison Summary)
+        about = _about(plan, opts) + [
+            "Period: " + {True: "the week, each unit followed through the ticked days",
+                          False: "each ticked day separately"}.get(week, "the ticked days together") + "."]
+        if book is not None:
+            about.append(f"PTAC archive: {plural(len(consists), 'day')}.")
+    return [_save_reports(reports, opts, stem, about)], warnings
 
 
 # --------------------------------------------------------------------------- #

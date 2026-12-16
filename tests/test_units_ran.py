@@ -101,7 +101,7 @@ def test_unit_report_adds_the_diagrams_run_tabs(monkeypatch):
             unit_reports(p, opts(d, [0]), ["ran"], "week")
         paths, _w = unit_reports(p, opts(d, [0]), ["ran"], "week", consists=[archive])
         wb = openpyxl.load_workbook(paths[0])
-        assert wb.sheetnames == ["Diagrams Run", "Diagrams Run Summary", "Unit Swaps", "Notes"]
+        assert wb.sheetnames == ["Summary", "Diagrams Run", "Diagrams Run Summary", "Unit Swaps", "Notes"]
         sheet = [[c.value for c in r] for r in wb["Diagrams Run"].iter_rows()]
         head = next(r for r in sheet if r and r[0] == "Date")
         got = [dict(zip(head, r)) for r in sheet[sheet.index(head) + 1:] if r[0]]

@@ -151,7 +151,7 @@ def test_the_check_with_live_records_saves_each_tab(tmp_path):
     second = D.read_days(q, DAY, DAY, plan=base(), records=str(tmp_path))
     out = D.write(str(tmp_path / "d.xlsx"), q, found, second)
     wb = openpyxl.load_workbook(out)
-    assert wb.sheetnames == ["By Train", "By Service Group", "Minutes Lost by Section", "Delay Reasons",
+    assert wb.sheetnames == ["Summary", "By Train", "By Service Group", "Minutes Lost by Section", "Delay Reasons",
                              "Late Day After Day", "Section Running", "Two Date Ranges", "Notes"]
     groups = [r for r in wb["By Service Group"].iter_rows(min_row=3, values_only=True) if r[0]]
     assert [r[0] for r in groups] == ["1F", "2H"]
