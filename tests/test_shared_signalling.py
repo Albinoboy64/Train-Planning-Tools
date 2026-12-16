@@ -178,6 +178,26 @@ def test_the_weekly_job_listens_to_the_train_describer_and_writes_only_what_was_
     assert len(got.tables) >= len(shared.read(shared.BUILT_IN).tables)
 
 
+def test_the_weekly_job_adds_the_owners_shared_learning_checked_line_by_line(tmp_path, monkeypatch):
+    from rstools.livefeed import learn
+    job = _job()
+    monkeypatch.setenv("NR_FEED_USERNAME", "me@example.com")
+    monkeypatch.setenv("NR_FEED_PASSWORD", "right")
+    monkeypatch.setattr(learn, "for_everyone", lambda *a, **k: shared.Shared())     # (nothing heard this week)
+    folder = tmp_path / "contributions"
+    folder.mkdir()
+    home = _sample("2026-12-10", fits=50, berth="0177")
+    shared.save(home, str(folder / "learned-home.json.gz"))
+    with gzip.open(folder / "learned-work.json.gz", "wb") as fh:                  # (a bad line is left out)
+        fh.write(json.dumps({"version": shared.FILE_VERSION, "made": "2026-12-10",
+                             "meanings": {"ZZ:07:0": ["signal", "", 9, -1, 0, 7]}}).encode())
+    (folder / "notes.txt").write_text("not ours")
+    out = tmp_path / "signalling.json.gz"
+    assert job.main(["--out", str(out), "--contributions", str(folder)]) == 0
+    got = shared.read(str(out))
+    assert got.sections[("ZZ", 2, 0)][0][0] == "0177" and ("ZZ", 7, 0) not in got.meanings
+
+
 def test_the_berth_steps_are_shared_and_sent_to_lives_helper_only_when_more_are_heard(tmp_path):
     from rstools.livefeed import placing
     got = _sample()

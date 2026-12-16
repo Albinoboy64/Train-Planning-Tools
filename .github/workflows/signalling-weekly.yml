@@ -44,6 +44,16 @@ jobs:
         run: |
           gh release download signalling-weekly --repo "$REPO" --pattern signalling.json.gz \
             --dir "$RUNNER_TEMP/previous" || echo "No file from last week."
+      - name: Fetch the owner's shared learning
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEARN_REPO: ${{ vars.LEARN_REPO }}
+        run: |
+          # The owner's PCs' files (Settings > Share what Live learns), from the public repository named in the
+          # LEARN_REPO variable; each is checked line by line when it is read.
+          if [ -z "$LEARN_REPO" ]; then echo "No LEARN_REPO variable: no shared learning."; exit 0; fi
+          gh release download learned --repo "$LEARN_REPO" --pattern 'learned-*.json.gz' \
+            --dir "$RUNNER_TEMP/contributions" || echo "No shared learning yet."
       - name: Listen and learn
         env:
           NR_FEED_USERNAME: ${{ secrets.NR_FEED_USERNAME }}
@@ -59,7 +69,7 @@ jobs:
             PREVIOUS="$RUNNER_TEMP/previous/signalling.json.gz"
           fi
           python packaging/signalling_weekly.py --out "$RUNNER_TEMP/signalling.json.gz" --hours "$HOURS" \
-            --previous "$PREVIOUS"
+            --previous "$PREVIOUS" --contributions "$RUNNER_TEMP/contributions"
       - name: Publish it on the signalling-weekly release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -75,3 +85,11 @@ jobs:
               --notes "What the train describer's signalling means and where the signalling tables' track sections are, learned each week for Live (contains Network Rail data, used under its data feeds licence, and signalling tables from the Open Rail Data wiki, CC BY-SA 4.0). Not a release of the app."
           fi
           gh release upload signalling-weekly "$RUNNER_TEMP/signalling.json.gz" --repo "$REPO" --clobber
+          # A dated copy of each week's file, the last eight kept, so a bad week can be undone by uploading an
+          # older one as signalling.json.gz.
+          DATED="$RUNNER_TEMP/signalling-$(date -u +%Y-%m-%d).json.gz"
+          cp "$RUNNER_TEMP/signalling.json.gz" "$DATED"
+          gh release upload signalling-weekly "$DATED" --repo "$REPO" --clobber
+          gh release view signalling-weekly --repo "$REPO" --json assets --jq '.assets[].name' \
+            | grep -E '^signalling-[0-9]{4}-[0-9]{2}-[0-9]{2}\.json\.gz$' | sort -r | tail -n +9 \
+            | while read -r OLD; do gh release delete-asset signalling-weekly "$OLD" --repo "$REPO" --yes; done

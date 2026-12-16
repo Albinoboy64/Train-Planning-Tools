@@ -425,6 +425,7 @@ class AccountsPage(QWidget):
         ).setMaximumWidth(NOTE_MOST)
         body.addWidget(keys)
         body.addWidget(self._exchange_card(labels))
+        body.addWidget(self._sharing_card(labels))
         body.addStretch(1)
         self.status = _note("")
         self.status.setAccessibleName("Accounts and keys status")
@@ -435,10 +436,11 @@ class AccountsPage(QWidget):
         self._test: Optional[object] = None             # rstools.livefeed.stomp.Client while a test runs
         self.dirty = False                              # (the account or a key typed and not saved yet)
         for box in (self.email, self.password, self.hsp_key, *(b for pair in self.kb_boxes.values() for b in pair),
-                    self.ex_repo, self.ex_key, self.ex_pass):
+                    self.ex_repo, self.ex_key, self.ex_pass, self.learn_repo, self.learn_key):
             box.textEdited.connect(self._typed)
         self.ex_side.currentIndexChanged.connect(lambda _i: self._typed())
         self.ex_work.toggled.connect(lambda _on: self._typed())
+        self.learn_on.toggled.connect(lambda _on: self._typed())
         self._show_tables()
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"state": self._tested}, self)
@@ -489,6 +491,35 @@ class AccountsPage(QWidget):
         ).setMaximumWidth(NOTE_MOST)
         return box
 
+    def _sharing_card(self, labels) -> QWidget:
+        """Share what Live learns (rstools/livefeed/sharing.py), off until ticked."""
+        from PySide6.QtWidgets import QCheckBox
+
+        from rstools import exchange
+        setup = exchange.load()
+        box = card("Share what Live learns")
+        form = Form(box, labels)
+        self.learn_on = QCheckBox("Share what Live learns, once a day")
+        self.learn_on.setChecked(setup.share_learning)
+        form.add_full(self.learn_on, under_label=True)
+        self.learn_repo = QLineEdit(setup.learn_repo)
+        self.learn_repo.setAccessibleName("Public repository for Live's learning")
+        self.learn_repo.setPlaceholderText("owner/name of your public data repository")
+        form.add_row("Repository", self.learn_repo, optional=True)
+        self.learn_key = QLineEdit()
+        self.learn_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.learn_key.setAccessibleName("GitHub key for sharing Live's learning")
+        self.learn_key.setPlaceholderText(SAVED_PLACEHOLDER if setup.learn_token else "Leave blank to use the file "
+                                          "exchange's key")
+        form.add_row("GitHub key", self.learn_key, optional=True)
+        form.add_note(
+            "Once a day while the app is open, what Live has learned on this PC of the train describer's signalling "
+            "(what each signalling bit means, where track sections are, and the signalling tables you added) goes "
+            "to a public repository of yours, and the weekly signalling update adds it for every copy of the app. "
+            "No train, message or file of yours is sent."
+        ).setMaximumWidth(NOTE_MOST)
+        return box
+
     def save_exchange(self) -> str:
         """The exchange's settings kept ('' when fine, else what is wrong); the watcher started again."""
         from rstools import exchange
@@ -498,6 +529,14 @@ class AccountsPage(QWidget):
             setup.repo = exchange.check_repo(repo) if repo else ""
         except exchange.ExchangeError as exc:
             return str(exc)
+        learn = self.learn_repo.text().strip()
+        try:
+            setup.learn_repo = exchange.check_repo(learn) if learn else ""
+        except exchange.ExchangeError as exc:
+            return str(exc)
+        setup.share_learning = self.learn_on.isChecked()
+        if self.learn_key.text().strip():
+            setup.learn_token = self.learn_key.text().strip()
         setup.side = {1: "home", 2: "work"}.get(self.ex_side.currentIndex(), "")
         setup.work_files = self.ex_work.isChecked()
         if self.ex_key.text().strip():
@@ -505,7 +544,8 @@ class AccountsPage(QWidget):
         if self.ex_pass.text():
             setup.passphrase = self.ex_pass.text()
         exchange.save(setup)
-        for field, filled in ((self.ex_key, setup.token), (self.ex_pass, setup.passphrase)):
+        for field, filled in ((self.ex_key, setup.token), (self.ex_pass, setup.passphrase),
+                              (self.learn_key, setup.learn_token)):
             field.clear()
             if filled:
                 field.setPlaceholderText(SAVED_PLACEHOLDER)

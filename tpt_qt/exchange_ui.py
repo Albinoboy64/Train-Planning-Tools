@@ -5,6 +5,7 @@ helper thread too, from Recent outputs > Send to my other PC..., the Open menu a
 from __future__ import annotations
 
 import os
+import time
 from typing import Any, List, Optional, Sequence
 
 from PySide6.QtCore import QObject, QTimer
@@ -32,7 +33,9 @@ class ExchangeWatch(QObject):
 
     def start(self) -> None:
         from rstools import exchange
-        if exchange.load().ready():
+        from rstools.livefeed import sharing
+        setup = exchange.load()
+        if setup.ready() or not sharing.problem(setup):
             self.timer.start()
             QTimer.singleShot(0, self.check)
         else:
@@ -51,8 +54,10 @@ class ExchangeWatch(QObject):
         if self.busy:
             return
         from rstools import exchange
+        from rstools.livefeed import sharing
         setup = exchange.load()
-        if not setup.ready():
+        share = sharing.due(setup)
+        if not setup.ready() and not share:
             if not quiet:
                 self._say(f"Set up the file exchange first: {', '.join(setup.missing())} still needed.")
             return
@@ -60,9 +65,18 @@ class ExchangeWatch(QObject):
         self.busy = True
 
         def work() -> None:
+            if share:                            # (once a day: Share what Live learns)
+                try:
+                    sharing.share(setup)
+                except (exchange.ExchangeError, OSError) as exc:
+                    from rstools import errorlog
+                    errorlog.note_once("Sharing what Live learns", RuntimeError(str(exc)))
+                    setup.shared_on = time.strftime("%Y-%m-%d")      # (tried again tomorrow, not every minute)
             try:
-                found = exchange.waiting(setup)
-                got = exchange.fetch(setup, folder) if found else []
+                got = []
+                if setup.ready():
+                    found = exchange.waiting(setup)
+                    got = exchange.fetch(setup, folder) if found else []
                 exchange.save(setup)
             except (exchange.ExchangeError, OSError) as exc:
                 self.q.put(("arrived", [], str(exc), quiet))

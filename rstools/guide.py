@@ -1709,6 +1709,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' Home or Work, paste the token and type the same passphrase on both, then Save. A long passphrase of a'
              ' few unrelated words is best; if it is lost, files already sent cannot be opened. (4) Send a check'
              ' report to try it. When the token expires, make a new one the same way and paste it in.'),
+            ('• Share what Live learns (Settings > Accounts and keys, off until you tick it): once a day while the'
+             ' app is open, what Live has learned on this PC of the signalling (what each signalling bit means, where'
+             ' track sections are, and the signalling tables you added) goes to a public GitHub repository of yours,'
+             ' one file for each PC, and the weekly signalling update adds it for every copy of the app, checking'
+             ' each line first. No train, message or file of yours is sent. It uses the file exchange\'s key unless'
+             ' you give one of its own; the key needs Contents read and write on that repository.'),
             ('• Settings lists (Fleet data, Depots, Stabling locations, Corridors, Berthing locations, Track map'
              ' names): the search box above each table shows only the rows with that text in any column, with a'
              ' count. Click a column heading to sort what is shown (the file keeps its own order). Add row clears'

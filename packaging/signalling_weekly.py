@@ -25,11 +25,29 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+def contributions(folder: str, say=print):
+    """The shared learning in `folder` (*.json.gz), each file read as Live reads the weekly one: a line that is not
+    as it should be is left out, and a file too large or unreadable gives nothing."""
+    from rstools.livefeed import shared
+    out = shared.Shared()
+    if not folder or not os.path.isdir(folder):
+        return out
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith(".json.gz"):
+            continue
+        got = shared.read(os.path.join(folder, name))
+        say(f"{name}: {len(got.meanings)} learned bits, {len(got.sections)} track sections")
+        out = shared.merged(out, got)
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", required=True, help="the gzipped JSON file to write")
     ap.add_argument("--hours", type=float, default=4.0, help="how long to listen")
     ap.add_argument("--previous", default="", help="last week's file, built on (optional)")
+    ap.add_argument("--contributions", default="", help="a folder of the owner's PCs' shared learning (the "
+                    "learned release's files, rstools/livefeed/sharing.py), each checked line by line and added")
     ap.add_argument("--host", default="", help=argparse.SUPPRESS)          # (the tests' fake feed)
     ap.add_argument("--port", type=int, default=0, help=argparse.SUPPRESS)
     ap.add_argument("--tick", type=float, default=60.0, help=argparse.SUPPRESS)
@@ -45,13 +63,14 @@ def main(argv=None) -> int:
     with tempfile.TemporaryDirectory(prefix="td-") as folder:
         got = learn.for_everyone(login, passcode, time.time() + args.hours * 3600, folder, host=args.host,
                                  port=args.port, tick=args.tick, say=say)
-    if not got.meanings and not got.sections:
+    given = contributions(args.contributions, say)
+    if not got.meanings and not got.sections and not given:
         say("nothing learned")
         return 0
     base = shared.read(shared.BUILT_IN)
     if args.previous:
         base = shared.merged(base, shared.read(args.previous))
-    written = shared.merged(base, got)
+    written = shared.merged(shared.merged(base, given), got)
     shared.save(written, args.out)
     say(f"{len(written.meanings)} learned bits, {len(written.sections)} track sections placed and "
         f"{len(written.tables)} table lines written")

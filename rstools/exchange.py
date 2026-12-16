@@ -63,6 +63,10 @@ class Setup:
     passphrase: str = ""              # the exchange passphrase (kept protected)
     seen_etag: str = ""               # the inbox's last answer, so an unchanged one costs nothing
     fetched: List[int] = field(default_factory=list)     # files already fetched, kept until deleted from GitHub
+    share_learning: bool = False      # Share what Live learns (stage 3 item 2: rstools/livefeed/sharing.py)
+    learn_repo: str = ""              # 'owner/name' of the public repository Live's learning is shared through
+    learn_token: str = ""             # its key, when not the exchange's own (kept protected)
+    shared_on: str = ""               # the day Live's learning was last shared (YYYY-MM-DD)
 
     def ready(self) -> bool:
         return bool(self.repo and self.side in SIDES and self.token and self.passphrase)
@@ -105,7 +109,9 @@ def load(where: str = "") -> Setup:
     return Setup(repo=str(data.get("repo", "")), side=side if side in SIDES else "",
                  work_files=bool(data.get("work_files", False)), token=secret("token"),
                  passphrase=secret("passphrase"), seen_etag=str(data.get("seen_etag", "")),
-                 fetched=[int(x) for x in data.get("fetched", []) if isinstance(x, int)][-1000:])
+                 fetched=[int(x) for x in data.get("fetched", []) if isinstance(x, int)][-1000:],
+                 share_learning=bool(data.get("share_learning", False)), learn_repo=str(data.get("learn_repo", "")),
+                 learn_token=secret("learn_token"), shared_on=str(data.get("shared_on", ""))[:10])
 
 
 def save(setup: Setup, where: str = "") -> None:
@@ -113,8 +119,10 @@ def save(setup: Setup, where: str = "") -> None:
     from rstools import updater
     from rstools.fsutil import write_json
     data: Dict[str, Any] = {"repo": setup.repo.strip(), "side": setup.side, "work_files": setup.work_files,
-                            "seen_etag": setup.seen_etag, "fetched": setup.fetched[-1000:]}
-    for key in ("token", "passphrase"):
+                            "seen_etag": setup.seen_etag, "fetched": setup.fetched[-1000:],
+                            "share_learning": setup.share_learning, "learn_repo": setup.learn_repo.strip(),
+                            "shared_on": setup.shared_on}
+    for key in ("token", "passphrase", "learn_token"):
         value = getattr(setup, key)
         if value:
             kept = updater.protect(value)
@@ -248,7 +256,8 @@ class Client:
             raw = resp.read(5_000_000)
         return json.loads(raw.decode("utf-8")) if raw.strip() else None
 
-    def inbox(self, tag: str) -> Inbox:
+    def inbox(self, tag: str, about: str = "Encrypted files between Train Planning Tools copies. Each one is deleted "
+              "once the other PC has it.") -> Inbox:
         """The inbox release (made, with the repository's newest commit, the first time; the repository needs one
         commit, which GitHub makes when it is created with a README)."""
         base = f"{self.api}/repos/{self.repo}/releases"
@@ -259,8 +268,7 @@ class Client:
                 raise
             try:
                 got = self._json("POST", base, "making the inbox", {
-                    "tag_name": tag, "name": tag, "body": "Encrypted files between Train Planning Tools copies. "
-                    "Each one is deleted once the other PC has it.", "draft": False, "prerelease": True},
+                    "tag_name": tag, "name": tag, "body": about, "draft": False, "prerelease": True},
                     ok=(200, 201))
             except ExchangeError as exc2:
                 raise ExchangeError(f"{exc2} (Making the inbox needs a repository with at least one commit: create "
@@ -284,13 +292,16 @@ class Client:
             new_etag = resp.headers.get("ETag", "") or ""
         return [self._asset(a) for a in json.loads(raw.decode("utf-8"))], new_etag
 
-    def upload(self, inbox_id: int, src: str, progress: Callable[[float], None] = lambda f: None) -> Asset:
+    def upload(self, inbox_id: int, src: str, progress: Callable[[float], None] = lambda f: None,
+               name: str = "") -> Asset:
+        """`src` attached to the release, under `name` or a random name (another random one if GitHub has it)."""
         import urllib.parse
         size = os.path.getsize(src)
         if size >= MOST_BYTES:
             raise ExchangeError("The file is too large for the exchange (GitHub takes files under 2 GB).")
+        given = name
         for _attempt in range(3):
-            name = secrets.token_hex(12) + SUFFIX
+            name = given or secrets.token_hex(12) + SUFFIX
             url = f"{self.uploads}/repos/{self.repo}/releases/{inbox_id}/assets?name={urllib.parse.quote(name)}"
             try:
                 with open(src, "rb") as fh:               # (sent as it is read, not held in memory)
@@ -299,6 +310,8 @@ class Client:
                     with self._open(req, "sending the file", ok=(200, 201)) as resp:
                         got = json.loads(resp.read(5_000_000).decode("utf-8"))
             except _Duplicate:
+                if given:
+                    raise ExchangeError(f"GitHub already has a file named {given}.") from None
                 continue
             progress(1.0)
             return self._asset(got)

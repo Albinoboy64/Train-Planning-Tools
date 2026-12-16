@@ -236,10 +236,9 @@ def fetch_weekly(url: str = WEEKLY_URL, where: str = "", now: Optional[float] = 
 
 
 # ------------------------------------------------------------------------------------------- the maintenance command
-def add_folder(folder: str, out: str = BUILT_IN) -> Tuple[Shared, Shared]:
-    """A Live data folder's learned signalling, placed sections and tables added to the built-in file: (what the
-    folder gave, the file as written). Where the folder has counted no track sections yet, they are counted from its
-    recordings, as Live does when it starts."""
+def from_folder(folder: str) -> Shared:
+    """A Live data folder's learned signalling, placed sections and tables. Where the folder has counted no track
+    sections yet, they are counted from its recordings, as Live does when it starts (the recordings only read)."""
     from rstools.livefeed import learn, sclass
     learner = sclass.load(os.path.join(folder, "signalling-learned.json"))
     table = sclass.load_tables(os.path.join(folder, "signalling-tables"))
@@ -247,7 +246,13 @@ def add_folder(folder: str, out: str = BUILT_IN) -> Tuple[Shared, Shared]:
     if counted is not None:
         learner.occupied, learner.inside = counted.occupied, counted.inside
         learner.area_occupied, learner.area_inside = counted.area_occupied, counted.area_inside
-    given = from_learned(learner, table)
+    return from_learned(learner, table)
+
+
+def add_folder(folder: str, out: str = BUILT_IN) -> Tuple[Shared, Shared]:
+    """A Live data folder's learned signalling added to the built-in file: (what the folder gave, the file as
+    written)."""
+    given = from_folder(folder)
     written = merged(read(out), given)
     save(written, out)
     return given, written
