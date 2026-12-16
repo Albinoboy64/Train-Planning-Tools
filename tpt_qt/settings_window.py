@@ -22,7 +22,7 @@ from rstools.naming import plural
 from rstools.run_texts import SETTINGS_PAGES
 from tpt_qt import APP_TITLE, theme, workers
 from tpt_qt.widgets import (ACCOUNTS_PAGE, Form, JobControls, LabelColumn, Pills, card, fit_table,
-                            note, search_box)
+                            note, search_box, typing_in)
 
 START_PIN = ("right-click TrainPlanningTools.exe in its folder and choose Pin to Start, or Show more options > "
              "Send to > Desktop (create shortcut)")
@@ -199,7 +199,7 @@ class GeneralPage(QWidget):
         self.backup_folder.set_text(self.window_.opts.backup_folder)
         self.backup_folder.edit.setPlaceholderText("No backups")
         self.backup_folder.edit.editingFinished.connect(self._apply_backup)
-        self.backup_folder.changed.connect(lambda _t: None if self.backup_folder.edit.hasFocus()
+        self.backup_folder.changed.connect(lambda _t: None if typing_in(self.backup_folder.edit)
                                            else self._apply_backup())
         form.add_row("Back up daily to", self.backup_folder, key="backup_folder")
         form.add_note("Once a day while the app is open, your settings and lists, the signalling Live trains has "
@@ -257,7 +257,7 @@ class GeneralPage(QWidget):
     def _root_typed(self, text: str) -> None:
         """A folder chosen with Browse..., or the box emptied with its clear icon, applies at once; typing applies
         when the box is left (or Enter)."""
-        if not self.output_root.edit.hasFocus() or not text.strip():
+        if not typing_in(self.output_root.edit) or not text.strip():
             self._apply_root()
 
     def _apply_root(self) -> bool:

@@ -31,7 +31,7 @@ from tpt_qt import theme
 from tpt_qt.widgets import (ACCOUNTS_PAGE, ActionBar, DayPicker, FileBox, Form, LabelColumn, RunBar, StatusLine,
                             TaskBox, alive, card, enter_runs, finish_title, form_label_text, open_actions,
                             open_settings_at, page_header, search_box, seems_file, set_enabled)
-from tpt_qt.widgets import note as _small, remote, share_other_files
+from tpt_qt.widgets import note as _small, remote, share_other_files, typing_in
 
 ABOUT = "Browse any comparison train by train, mark what you have checked, and see a train's planned route."
 
@@ -833,7 +833,7 @@ class LiveTab(QWidget):
     def _others_edited(self, key: str) -> None:
         """Files added, dropped, chosen or cleared go in the shared list at once; typed ones when the typing ends
         (_share_others), not at each key."""
-        if not self._following and not self.boxes[key].edit.hasFocus():
+        if not self._following and not typing_in(self.boxes[key].edit):
             self._share_others(key)
 
     def _shared_changed(self, key: str) -> None:

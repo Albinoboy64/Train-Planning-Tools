@@ -513,7 +513,8 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   after the window opens (`MainWindow.start_prebuild`), so on a busy PC one `processEvents()` built them and a
   start-up test failed only in a full run (4.37.26). Stop the timer, or wait for the condition itself.
 - **A window test checks focus with `window().focusWidget()`, never `hasFocus()`:** `hasFocus` is true only while
-  the window is active, and on the runner another window can be (main's 4.37.27 build failed on it).
+  the window is active, and on the runner another window can be (main's 4.37.27 build failed on it). The window's
+  own code asks `widgets.typing_in(edit)` for the same reason (4.52.0: a typed path was shared before Enter).
 - **GitHub's runner keeps the repository on D: and its temp folder on C:**: `os.path.relpath` across drives raises
   ValueError, so a path shown relative to the repository needs a fallback (`prepush.shown_path`, 4.37.26).
 - **One full suite or build at a time across the PC:** a TPT run beside the Sims 2 build at 13:31 on 15 Dec had no

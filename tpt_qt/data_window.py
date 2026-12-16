@@ -158,7 +158,8 @@ class DataWindow(QDialog):
     def _own_typed(self, key: str, text: str) -> None:
         """A file chosen with Browse..., or the box emptied with its clear icon, applies at once; a path typed
         applies when the box is left (or Enter)."""
-        if not self.own[key].edit.hasFocus() or not text.strip():
+        from tpt_qt.widgets import typing_in
+        if not typing_in(self.own[key].edit) or not text.strip():
             self.choose_own(key)
 
     def choose_own(self, key: str) -> bool:

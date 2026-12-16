@@ -31,6 +31,12 @@ def alive(widget) -> bool:
     return widget is not None and isValid(widget)
 
 
+def typing_in(edit) -> bool:
+    """The planner is typing in this box: it has its window's focus. Not hasFocus(), which is true only while the
+    window is active, so text typed then left while another window was in front was taken as finished."""
+    return edit.window().focusWidget() is edit
+
+
 def keep(paths: Sequence[str]) -> None:
     """Files brought in are copied into Imported files in the background (rstools.imported)."""
     try:

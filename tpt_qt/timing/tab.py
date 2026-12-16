@@ -25,7 +25,7 @@ from rstools.naming import file_label
 from rstools.timetable import choices
 from tpt_qt import APP_TITLE, workers
 from tpt_qt.runpage import RunPage
-from tpt_qt.widgets import ActionBar, OpenButton, card as _card, note as _small, page_header
+from tpt_qt.widgets import ActionBar, OpenButton, card as _card, note as _small, page_header, typing_in
 from tpt_qt.widgets import FileBox, Form, LabelColumn, LogView, OutputCard, Pills, RunBar, TaskBox, TwoColumns
 from tpt_qt.widgets import (StatusLine, alive, enter_runs, finish_title, folder_ready, open_actions, remote,
                             settings_link, share_other_files, start_folder)
@@ -888,7 +888,7 @@ class TimingTab(RunPage, QWidget):
     def _others_edited(self, _text: str = "") -> None:
         """Files added, dropped, chosen or cleared in the Other operators box go in the shared list at once; typed
         ones when the typing ends (_share_others), not at each key."""
-        if self._following or self.s4_boxes["others"].edit.hasFocus():
+        if self._following or typing_in(self.s4_boxes["others"].edit):
             return
         self._share_others()
 
