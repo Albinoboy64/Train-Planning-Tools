@@ -419,6 +419,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.52.0** - Timetable sets and checking everything at once (stage 11, first part)
+* **Timetable sets** (`timetable-set`): a period's files chosen once (Attune XMLs, VPT, TRENT and crew prints, compendiums, CWNs, loadings, Section 4, the associations tracker), with its date split parts worked out once and again only when an XML changes. The window's page for them waits on your view of the mock-up.
+* **Check everything** (`timetable-set check`): every check a set's files allow (date splits, merge check, Section 4, associations, and against the earlier set, the change summary and crew changes), into a new folder with one checklist saying what each found. A check that fails is noted and the rest still run.
+* **Change history:** each change summary keeps its train changes on this PC, and *Did the changes work?* adds its verdicts. A later summary that adds a train back, removes it again or retimes it back says so in Details, with what the earlier check found.
+
 **4.51.0** - A summary sheet and better printing
 * **What was compared:** reports that had no summary now open on a *Summary* sheet: the files read and their dates, the choices that change the result, and what was found. This covers the changes sheet, the associations tracker, the Stats Pack (before its *Glossary*) and the unit reports, the delay, crowding and robustness checks, crew changes and crew cancellations. Reports that already open with a summary keep theirs, and the station working book has none.
 * **Printing:** a sheet wider than an A4 page now prints landscape, one page wide, with its heading rows on every page; a narrower one repeats its heading rows. Excel still decides where pages break, and nothing changes on screen. A sheet with its own page set-up keeps it, so a planner's CWN copied into an output and the platform workings print as before. The Stats Pack comparison's *Differences* tab repeats its table heading.
@@ -445,11 +450,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Platform workings** are combined the same way, each day's tab with the same day's. **Create a CWN from an Attune XML** (4.47.0's `cwn-build`) is now a Stock Tools task too.
 * **From the XML** (`--xml`): with only the first week's CWN from TRENT, each date-split part of the Attune XML is built for one week and compared with the first week built the same way, and what changes is laid onto TRENT's own rows.
 * **Every change** (`--all-changes`): a train that changes only where the CWN does not show (its other calls, lines, allowances, activities...) has its headcode marked and a note, from each period's VPT or the XML's parts.
-
-**4.47.0** - Create a CWN from the XML
-* **A new command, `cwn-build`,** makes a CWN from the Attune XML for one week of the timetable, in TRENT's layout: a tab for each location with every train that starts, calls or passes there, its units (coupled units in brackets, each portion's end in square brackets where the train divides), PM, its inward working and S, C or P. Units whose diagram ends there get a Berth row with their next working, and days alike share one row with its DAYS code.
-* **With the VPT** (`--vpt`), its activities show where a train reverses, attaches or detaches, as TRENT marks them. **With an earlier CWN** (`--learn-from`), its place names, tabs and route lines are used: a train takes the *(via ...)* lines of a train on the same route.
-* Against May 27's SX CWN, on the trains both have: start, call or pass, platform, inward ID and route lines agree on over 99% of rows, times and destinations on 97%. Most of the rest are changes made to the plan since. The AM column, berth positions, joined portions in FROM and activity notes are not made yet.
 
 ## Command line (optional)
 
@@ -554,7 +554,7 @@ TrainPlanningTools-cli live-learn --work-out [--recordings FOLDER] [--areas TB,X
 TrainPlanningTools-cli selftest ATTUNE_PRINT.pdf     (checks a built exe: PDF reader, built-in rules and layout, drag and drop, the window with every tool)
 TrainPlanningTools-cli check-pc [--samples-only] [--no-office] [--xml PLAN.xml] [--vpt PLAN.vpt] [--trent VL29.docx] [--cwn A.xlsx B.xlsx] [--out FOLDER]   (Help > Check this PC...: the built-in sample files through every tool against their expected results, the outputs opened in Excel and Word, start-up, save and network checked, in a report with no names or paths; --samples-only checks the samples alone, exit code 1 if any differ)
 TrainPlanningTools-cli check-pc --compare FIRST.txt SECOND.txt     (the outputs whose fingerprints differ between two reports; exit code 1 if any do)
-TrainPlanningTools-cli timetable-set save NAME [--xml ...] [--vpt ...] [--trent ...] [--crew-prints ...] [--cwn ...] [--section4 ...] [--earlier SET] ...     (a period's files chosen once, its date split parts worked out once; --help lists every kind)
+TrainPlanningTools-cli timetable-set save NAME [--xml ...] [--vpt ...] [--trent ...] [--crew-prints ...] [--cwn ...] [--section4 ...] [--earlier SET] [--rename NEW] ...     (a period's files chosen once, its date split parts worked out once; --help lists every kind)
 TrainPlanningTools-cli timetable-set list | show NAME | remove NAME | check NAME [--out FOLDER]     (check: every check the set's files allow, into a new folder with one checklist)
 TrainPlanningTools-cli exchange send FILE [FILE ...]     (the file exchange set up in Settings > Accounts and keys: files encrypted on this PC and sent to your other PC through your private GitHub repository)
 TrainPlanningTools-cli exchange get [--delete] [--out FOLDER]     (the files your other PC sent, decrypted under their own names into From my other PC beside the outputs; --delete removes them from GitHub once fetched)
