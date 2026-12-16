@@ -84,6 +84,10 @@ def read_plan(path: str):
         return _read_records(path, head.ljust(80), fh)
 
 
+# Network Rail's CIF record types (the CIF user specification): those read, and those with nothing the app needs
+RECORDS = frozenset("HD TI TA TD AA BS BX LO LI CR LT ZZ".split())
+
+
 def _read_records(path: str, head: str, lines):
     from rstools.stationbook import Call, Plan, Train, _unroll_calls
     name = os.path.basename(path)
@@ -95,6 +99,7 @@ def _read_records(path: str, head: str, lines):
     raw: List[list] = []
     ops: Dict[str, int] = defaultdict(int)
     collapsed = 0                                      # schedules dropped for another of the same train and days
+    new: Dict[str, None] = {}
 
     def finish():
         nonlocal cur, collapsed
@@ -156,7 +161,11 @@ def _read_records(path: str, head: str, lines):
                                 line[33:36].strip(), True, pub_arr is not None or pub_dep is not None])
         elif rec == "ZZ":
             finish()
+        if rec not in RECORDS:
+            new[rec] = None
     finish()
+    from rstools import formats
+    formats.unread(path, "record types", new)
     trains: Dict[str, List] = defaultdict(list)
     for _rank, t in best.values():
         if t.calls and t.id:

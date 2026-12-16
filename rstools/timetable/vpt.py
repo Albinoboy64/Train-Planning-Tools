@@ -114,6 +114,7 @@ def _records(path: str):
             if not first.startswith("00," + HEADER):
                 raise PrintError(f"'{name}' is not an Attune Voyager plan train export (.vpt).")
             top = first.rstrip("\r\n").split(",")
+            new: Dict[str, None] = {}
             for line in fh:
                 rec = line.rstrip("\r\n").split(",")
                 kind = rec[0]
@@ -121,9 +122,21 @@ def _records(path: str):
                     heads.append(rec)
                 elif kind == "04" and len(rec) > 26:
                     legs[rec[1]].append(rec)
+                if kind not in FIELDS:
+                    new[kind] = None
+                elif not SHORTEST.get(kind, 0) <= len(rec) <= FIELDS[kind]:     # new fields, or too few to read
+                    new[f"{kind} ({len(rec)} fields)"] = None
     except OSError as exc:
         raise PrintError(f"'{name}' could not be read ({exc}).")
+    from rstools import formats
+    formats.unread(path, "records of a kind or length", new)
     return top, heads, legs
+
+
+# the records of Attune's VPT export and their fields (2026 and 2027 exports), and the fewest a record needs to be
+# read: a record of another kind, with more fields, or too short to read is noted as not read
+FIELDS = {"00": 8, "01": 86, "03": 16, "04": 33}
+SHORTEST = {"01": 48, "04": 27}
 
 
 def read_vpt(path: str) -> List[PrintTrain]:

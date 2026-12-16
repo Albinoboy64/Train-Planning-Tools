@@ -11,6 +11,19 @@ from typing import Dict, Iterator, List, Optional, Tuple
 from rstools.clock import xml_secs
 
 
+# what Attune's diagram exchange XML holds (the May and December 2026 and May 2027 exports): a part or attribute
+# outside these is noted as not read (rstools.formats), as Attune may have added or renamed it
+KNOWN: Dict[str, frozenset] = {tag: frozenset(attrs.split()) for tag, attrs in {
+    "diagramExchange": "creationdate enddate plantype startdate user version",
+    "locationList": "", "location": "longDesc shortDesc tiploc",
+    "trainList": "", "train": "bus daysRun id planType provisional trainKey validFrom validUntil",
+    "leg": "arr arrPlat arrPub arrStopType dep depPlat depPub depStopType dest origin",
+    "unitDiagramList": "", "unitDiagram": "daysrun enddate id startdate type", "res": "group id", "details": "",
+    "diagMovement": "legno", "diagStatic": "legno loc time", "journey": "arr dep dest origin",
+    "activity": "id trainKey trainid", "text": "", "coupled": "position", "depot": "id", "diagram": "id",
+}.items()}
+
+
 def walk(path: str) -> Iterator[Tuple[str, str, ET.Element]]:
     """(event, tag without namespace, element) for every start and end of the XML, after the size and
     DOCTYPE checks of rstools.safexml. Raises ET.ParseError or OSError as iterparse does. The share of the file
@@ -20,9 +33,19 @@ def walk(path: str) -> Iterator[Tuple[str, str, ET.Element]]:
     try:
         with progress.reading() as counted:
             events = ET.iterparse(counted(safexml.check_file(long_path(path))), events=("start", "end"))
+            new: Dict[str, None] = {}
             try:
                 for event, el in events:
-                    yield event, el.tag.rsplit("}", 1)[-1], el
+                    tag = el.tag.rsplit("}", 1)[-1]
+                    if event == "start":
+                        known = KNOWN.get(tag)
+                        if known is None:
+                            new[f"<{tag}>"] = None
+                        elif el.attrib and not known.issuperset(el.attrib):
+                            new.update((f"{tag} {a}", None) for a in el.attrib if a not in known)
+                    yield event, tag, el
+                from rstools import formats
+                formats.unread(path, "parts", new)          # (read to the end: a reader that stops early says none)
             finally:                          # (a reader that stops early closes the file now: Python 3.15 warns
                 close = getattr(events, "close", None)   # of an iterparse left open, 3.14 closed it unseen)
                 if close is not None:

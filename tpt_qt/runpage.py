@@ -8,7 +8,7 @@ from typing import Any, Optional
 
 from PySide6.QtCore import Qt
 
-from rstools import run_texts
+from rstools import formats, run_texts
 from tpt_qt.widgets import set_enabled
 
 RUN_GOING = "A run is in progress."
@@ -36,6 +36,7 @@ class RunPage:
         self.run_bar.stop.setEnabled(True)
         self.run_bar.bar.setValue(0)
         self.log.clear()
+        formats.take()                  # (notes left by a run of another page or a file read for a box)
         self.q.reset()
         self._started = time.monotonic()
         self.status.setText(status or "Working...")
@@ -67,6 +68,8 @@ class RunPage:
         self.run_bar.stop.setEnabled(False)
         if how == "done":
             self.run_bar.bar.setValue(1000)
+        for note in formats.take():     # what the run's files had that the app does not read
+            self.log_line(note)
         self.window_.host.running(False)
         self.window_.host.clear(keep_failed=how == "failed")
         self.status.setText({"done": run_texts.took(time.monotonic() - self._started), "stopped": run_texts.STOPPED,

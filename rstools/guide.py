@@ -1910,6 +1910,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' Settings > Crew rules and are read there (the prints ask for the Attune XML to link them to), and a'
              ' Section 4 PDF dropped on a tool without a box for one moves to Timing Tools. Each is known by what'
              ' is in it, not its name.'),
+            ('• Changes in a file\'s layout: when an Attune XML or VPT, a Network Rail CIF, a TRENT crew print, a'
+             ' compendium or GTR\'s loadings has something this version does not read (a new part or record, a'
+             ' renamed column, a section laid out another way), the end of the run\'s Details (or the command'
+             ' line) has a Note: naming it. The rest of the file is read as usual; check the output by hand where'
+             ' the new parts matter.'),
             ('• Messages in Details and on the command line start with Warning: (something to check; the run'
              ' carried on), Error: (the run, or that part of it, could not be done) or Note: (for information).'
              ' Warnings are shown in amber and errors in red.'),

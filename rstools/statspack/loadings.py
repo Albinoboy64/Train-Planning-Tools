@@ -261,6 +261,10 @@ def read_file(path: str, book: Optional[Loadings] = None, cancel: Callable[[], N
             if any(k not in ix for k in NEEDED):
                 continue
             found = True
+            from rstools import formats
+            formats.missing(path, "columns", [k for k in (SEATS, STANDING, FIRST) if k not in ix],
+                            "the capacities are left out")
+            formats.missing(path, "column", [NAME] if NAME not in ix else [], "the stations are named by code")
             i_code, i_crs, i_date, i_load, i_time, i_form = (ix[k] for k in (HEADCODE, CRS, DATE, LOAD, TIME,
                                                                                FORMATION))
             i_caps = [ix[k] for k in (SEATS, STANDING, FIRST) if k in ix]

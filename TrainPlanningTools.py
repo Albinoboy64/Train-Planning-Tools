@@ -2255,6 +2255,10 @@ def main(argv):
         runners[first](argv[1:]) if first in runners else cli(argv)
     except Exception as exc:          # an error no command expected: saved to error.log, Error: line, exit code 1
         _fail(exc)
+    finally:                          # what the files had that the app does not read (rstools.formats)
+        from rstools import formats
+        for note in formats.take():
+            print(note)
 
 
 def _open_window():

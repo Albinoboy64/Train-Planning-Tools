@@ -264,7 +264,20 @@ def read(path: str) -> Dict[str, List[Dict[str, str]]]:
     if not out:
         raise CompendiumError("it has none of a crew diagram compendium's headings (Full Berth Locations, Walking "
                               "Times...). Check it is a compendium saved as Word.")
+    from rstools import formats       # a heading found with nothing under it read: its layout may have changed
+    formats.unread(path, "sections whose tables or lists", [
+        s.heading for key, words in HEADINGS for s in [_find(secs, *words)]
+        if s is not None and (s.paras or s.tables) and key not in out])
     return out
+
+
+# each list read under a heading, and the heading's words (read() finds them the same way)
+HEADINGS = (("full_berth", ("full berth",)), ("depot_prep", ("prepped by depot",)),
+            ("by_association", ("signed by association",)), ("running_lines", ("berthing of trains",)),
+            ("restricted_waiting", ("restricted waiting",)), ("prep", ("prep, disposal",)),
+            ("attach_detach", ("attach and detach",)), ("sign_on", ("sign on/off allowances",)),
+            ("walking", ("walking times",)), ("route_codes", ("code order",)),
+            ("route_upkeep", ("signed collectively",)))
 
 
 def folder(where: Optional[str] = None) -> str:

@@ -36,7 +36,9 @@ def get(key: Optional[tuple], stamp: Optional[tuple]):
         if hit is None or hit[0] != stamp:
             return None
         _STORE.move_to_end(key)
-        return hit[1]
+    from rstools import formats
+    formats.again(key[-1])                       # (what the reading found that the app does not read)
+    return hit[1]
 
 
 def _weight(stamp: Optional[tuple]) -> int:
