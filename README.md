@@ -419,6 +419,15 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.50.0** - Inputs and outputs
+* **Files go where they belong:** dropped anywhere, a TRENT crew print or a crew diagram compendium opens *Settings > Crew rules* and is read there, and a Section 4 PDF dropped on a page with no box for one moves to Timing Tools. Each is known by what is in it, not its name.
+* **Checks before a run:** the station working book checks its stations are in the XML before it starts, not part-way through.
+* **One list of file types** behind every *Browse...* window, so each kind of file is offered the same way in every box.
+* **The station working book takes a VPT** in the window, as it already did on the command line. A VPT has no unit diagrams, so the book has no stock or inward workings and keeps every train, whichever operator is chosen; the run says so. Other operators' Attune F3 prints (PDF or Word) can be added for berthing charts and platform workings.
+* **Two timetable periods:** comparing train prints or VPTs of different periods (December against May) no longer shows every train with its *From* and *Until* dates changed; the report says the dates were left out.
+* **Changes the Section 4 output:** *Places Not Checked* has a *Line of route* column and is sorted by it; a place on two lines of route is listed under each.
+* **New in a file's layout:** when an Attune XML or VPT, a Network Rail CIF, a TRENT crew print, a compendium or GTR's loadings has something this version does not read, the run's Details (and the command line) end with a *Note:* naming it. Today's files give none.
+
 **4.49.0** - Reports for crew diagrammers
 * **Risky crew changeovers:** *Check how robust the plan is* (`robustness --check crew`) has a fifth check: each place where a crew leaves one train and joins another (from the crew prints read under *Settings > Crew rules*), measured against real running like a turnaround, worst first: how often the incoming train was too late for the walk, the knock-on minutes, the gap needed nine days in ten, and whether it follows a tight unit turnaround.
 * **Changes for crew:** *Summarise the changes between two timetables* can also save a workbook for the crew diagrammers (`crew-changes`): by depot, the turns each changed train touches, connections and breaks cut, sign-on and sign-off moved, trains sent where a depot's turns do not go, and unit types its turns do not use.
@@ -442,13 +451,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Each date split now has a colour of its own** on the berthing chart. The first ones were turquoise, lavender and pink, the same as *Blocked*, *Over capacity* and *Stabled*, so a split's changes and those marks could not be told apart. A split still on one of the old colours that a mark uses is moved to a colour of its own; one you chose yourself is kept.
 * **The colour key** no longer counts a broken berthing rule as a change: a base tab with rule marks no longer says *Changed in* a date split.
 * A run warns when a date split's colour, chosen under *Name the date splits...*, is also a rule's or a missing activity's.
-
-**4.46.0** - The order of coupled units as they leave a berth
-* **Unit order** (new sheet in the next-day list): every train that leaves a berth with two or more units, with Attune's order (front first), the order the units stand in on the road and *Same*, *Reversed* or *Other* (red) or *Not confirmed* (grey). The week is played out on each road, so units that stand for several nights keep their order, and each date split has its own rows.
-* **Nothing is guessed:** an order counts only where the road's ends are set by you in *Road ends...* or given alike by two sources with none saying otherwise: the berthing chart's LE / CE notes, Network Rail's TPS track model, buffer stops in Network Rail's network model, and the ends the trains use. A stay the XML gives no platform or road for takes the chart's road where it has only one there.
-* **Roads to confirm** lists every road that would settle an order, with each source's answer and a map link. Set it once in *Road ends...*; it is kept for every run.
-* **Formations to check** lists trains whose diagrams give their units in different orders, and units kept coupled through a turnround whose order does not swap exactly when the train reverses.
-* Checked on the real timetables (departures of two or more units: same, reversed, other, not confirmed): May 2027 60, 9, 2, 489; Week 37 49, 5, 3, 525; December 2026 76, 3, 0, 493; May 2026 62, 7, 1, 500. Most not confirmed are stays the XML gives no road for at places with several roads.
 
 
 ## Command line (optional)
