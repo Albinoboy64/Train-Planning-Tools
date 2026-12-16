@@ -1,0 +1,94 @@
+"""Timetable changes for crew (rstools/crewchanges.py, splitcrew.TwoParts): the date splits report's crew checks run
+between two whole timetables, on the change summary's made-up timetables (tests/test_changesummary.py) and made-up
+crew prints.
+
+Turn BTN 101 works 1A01 from Brighton to Three Bridges and then 1A05 from Three Bridges, with 14 minutes between;
+turn TBD 201 works 1A09. In the new timetable 1A01 and 1A05 run 2 minutes later from Three Bridges (so
+BTN 101 signs off later), and 1A09 is given class
+387 units, which depot TBD's turns use on no train in the old one."""
+import os
+import sys
+
+import openpyxl
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from rstools import crewchanges as CC  # noqa: E402
+from rstools.berthing import splitcrew as SC  # noqa: E402
+import test_changesummary as T  # noqa: E402
+
+WORK = [
+    {"Print": "p DVR", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "1A01", "Joins": "BTN",
+     "Joins TIPLOC": "BTN", "Joins at": "06:00", "Leaves": "TBD", "Leaves TIPLOC": "TBD", "Leaves at": "06:25"},
+    {"Print": "p DVR", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "1A05", "Joins": "TBD",
+     "Joins TIPLOC": "TBD", "Joins at": "08:25", "Leaves": "VIC", "Leaves TIPLOC": "VIC", "Leaves at": "09:05"},
+    {"Print": "p DVR", "Depot": "TBD", "Turn": "201", "Days": "SX", "Train": "1A09", "Joins": "BTN",
+     "Joins TIPLOC": "BTN", "Joins at": "10:00", "Leaves": "VIC", "Leaves TIPLOC": "VIC", "Leaves at": "11:05"},
+]
+
+
+def two(new_fleet=""):
+    old, new = T.timetables()
+    if new_fleet:
+        for d in new.diagrams:
+            if d.key in ("BI6", "BI7"):
+                d.fleet = new_fleet
+    return SC.TwoParts([old], T.SPAN, [new], T.SPAN, T.name)
+
+
+def test_two_timetables_with_the_same_dates_are_still_two_sides():
+    p = two()
+    assert p.spans[0] is p.main and p.spans[1] is p.new and p.new != p.main
+    assert p.label(p.new) == "New timetable"
+    hcs = {r.headcode for r in p.rows(p.new)}
+    assert {"1A01", "1A03", "1A05", "2H20", "2H22"} <= hcs
+    assert p.rows(p.main) == []
+
+
+def test_the_turns_rules_and_unit_types_of_a_changed_timetable():
+    crew = SC.Crew({"TBD"}, list(WORK))
+    p = two("387/2")
+    turns = SC.turn_rows(p, crew)
+    assert {(r[1], r[5]) for r in turns} >= {("1A01", "BTN"), ("1A05", "BTN")}
+    rules = SC.rule_rows(p, crew)
+    assert rules == [["New timetable", "BTN 101 SX (DVR)", "1A05", "Mon–Fri", "signs off 2 min later"]]
+    classes = SC.class_rows(p, crew)
+    assert [r[1:] for r in classes] == [["1A09", "Mon–Fri", "387/2", "377/4", "TBD"]]
+    splits = SC.splits_rows(p, crew)
+    assert splits[0][0] == "New timetable" and splits[0][1] >= 1          # 1A01 retimed at Three Bridges
+
+
+def test_the_depot_tab_counts_each_tab_s_rows():
+    rows = CC.depot_rows([["New", "1A01", "SX", "Retimed", "BTN 101 SX (DVR), BTN 102 SX (DVR)", "BTN"]],
+                         [["New", "BTN 101 SX (DVR)", "1A01", "SX", "connection cut"]],
+                         [["New", "1A03", "SX", "Lewes", "TBD"]],
+                         [["New", "1A09", "SX", "387/2", "377/4", "TBD"]])
+    assert rows == [["BTN", 2, 1, 1, None, None], ["TBD", None, None, None, 1, 1]]
+
+
+def test_the_workbook_needs_the_crew_prints(tmp_path, monkeypatch):
+    monkeypatch.setattr(SC, "load_crew", lambda where=None: SC.Crew())
+    with pytest.raises(CC.CrewChangesError, match="Read crew prints"):
+        CC.run(["old.xml"], ["new.xml"], str(tmp_path))
+
+
+def test_the_workbook_is_written_by_depot_first(tmp_path, monkeypatch):
+    from rstools import changesummary as CS
+    old, new = T.timetables()
+    for d in new.diagrams:
+        if d.key in ("BI6", "BI7"):
+            d.fleet = "387/2"
+    sides = {"old.xml": CS._Side([old], T.SPAN, [T.SPAN]), "new.xml": CS._Side([new], T.SPAN, [T.SPAN])}
+    monkeypatch.setattr(CS, "_side", lambda paths, ops, log: sides[paths[0]])
+    monkeypatch.setattr(SC, "load_crew", lambda where=None: SC.Crew({"TBD"}, list(WORK)))
+    monkeypatch.setattr("rstools.splitcause.names_for", lambda xmls: T.name)
+    done = CC.run(["old.xml"], ["new.xml"], str(tmp_path))
+    assert os.path.basename(done.path) == "Crew changes – old to new.xlsx"
+    wb = openpyxl.load_workbook(done.path)
+    assert wb.sheetnames == ["By Depot", "Crew Turns", "Crew Rules", "Route Knowledge", "Unit Types", "What Splits",
+                             "Unit Starts and Finishes"]
+    assert "worked by 2 depots" in done.summary and "1 train on a new unit type" in done.summary
+    again = CC.run(["old.xml"], ["new.xml"], str(tmp_path))
+    assert again.path != done.path                                      # never over the first

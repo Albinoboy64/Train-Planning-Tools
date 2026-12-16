@@ -455,6 +455,9 @@ class TimingTab(RunPage, QWidget):
         self.cs_real.setToolTip(choices.CS_REAL_TIP)
         self.cs_real.setChecked(True)
         form.add_full(self.cs_real, under_label=True)
+        self.cs_crew = QCheckBox(choices.CS_CREW_TEXT)
+        self.cs_crew.setToolTip(choices.CS_CREW_TIP)
+        form.add_full(self.cs_crew, under_label=True)
         left.addWidget(self.cs_card)
 
     def _build_check(self, left: QVBoxLayout) -> None:
@@ -734,6 +737,7 @@ class TimingTab(RunPage, QWidget):
                 "dl_daily": self.dl_daily.isChecked(), "dl_sections": self.dl_sections.isChecked(),
                 "dl_compare": self.dl_compare.isChecked(),
                 **{f"cs_{k}": b.text() for k, b in self.cs_boxes.items()}, "cs_real": self.cs_real.isChecked(),
+                "cs_crew": self.cs_crew.isChecked(),
                 **{f"cc_{k}": b.text() for k, b in self.cc_boxes.items()},
                 **{k: d.date().toString(DATE_FORMAT) for k, d in self.cc_dates.items()},
                 "cc_days": "".join(self.cc_days.chosen()), "cc_source": self.cc_source.value() or "both",
@@ -793,6 +797,7 @@ class TimingTab(RunPage, QWidget):
             for k, b in self.cs_boxes.items():
                 b.set_text(st.get(f"cs_{k}", ""))
             self.cs_real.setChecked(st.get("cs_real", True) is not False)
+            self.cs_crew.setChecked(st.get("cs_crew") is True)
             for k, b in self.cc_boxes.items():
                 b.set_text(st.get(f"cc_{k}", ""))
             for k, d in self.cc_dates.items():
@@ -1208,7 +1213,7 @@ class TimingTab(RunPage, QWidget):
         elif mode == choices.CHANGES:
             for k in ("old", "new"):
                 self.window_.add_recent(f"cs_{k}", *cs[k][:1])
-            real = bool(state["cs_real"])
+            real, for_crew = bool(state["cs_real"]), bool(state.get("cs_crew"))
 
             def work() -> None:
                 from rstools.changesummary import SummaryError, run as run_summary
@@ -1217,8 +1222,16 @@ class TimingTab(RunPage, QWidget):
                                       (cs["old_s4"], cs["new_s4"]), cs["loadings"], cs["reasons"], real,
                                       log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
                                       progress=lambda f, m: q.put(("prog", f, m)))
-                    q.put(("csdone", res.path, res.summary,
-                           "; ".join(w.removeprefix("Warning: ") for w in res.warnings)))
+                    said, warns = res.summary, [w.removeprefix("Warning: ") for w in res.warnings]
+                    if for_crew:
+                        from rstools.crewchanges import CrewChangesError, run as run_crew
+                        try:
+                            got = run_crew(cs["old"], cs["new"], out_dir, log=lambda m: q.put(
+                                ("log", m, "warn" if m.startswith("Warning:") else None)))
+                            said += f" Crew: {got.summary}"
+                        except CrewChangesError as exc:
+                            warns.append(f"The changes for crew were not saved: {exc}")
+                    q.put(("csdone", res.path, said, "; ".join(warns)))
                 except SummaryError as exc:
                     q.put(("error", str(exc)))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)

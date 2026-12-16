@@ -210,6 +210,50 @@ def test_the_replay_carries_a_new_plan_s_trains_and_crew(data):
     assert sorted(r.from_crew for r in b03) == [0, 60, 60, 60, 60]
 
 
+def _crew_prints(data, join="1B01", at="08:05"):
+    """A crew print: turn BTN 101 brings 1A01 into Victoria at 08:00 and works `join` out at `at`."""
+    from rstools.crew import compendium
+    compendium.save({"crew_work": [
+        {"Print": "p", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "1A01", "Leaves": "08:00",
+         "Leaves TIPLOC": "VICTRIC", "Source": "Crew prints"},
+        {"Print": "p", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": join, "Joins": at,
+         "Joins TIPLOC": "VICTRIC", "Source": "Crew prints"}]}, str(data / "data" / "crew_rules"))
+
+
+def test_a_crew_changeover_is_measured_like_a_turnaround(data):
+    """1A01's crew has 2 minutes at Victoria to take out 1B01: 1A01 is 3 minutes late four days in five."""
+    write_plan(str(data), back_1b01=482)
+    _crew_prints(data, "1B01", "08:02")
+    rep = _run(data, "crew")
+    assert rep.crew_rows == 2 and len(rep.links) == 1
+    x = rep.links[0]
+    assert (x.inbound.headcode, x.outbound.headcode, x.units, x.gap, x.least) == ("1A01", "1B01", ("BTN 101",),
+                                                                                    120, 0)
+    assert len(x.samples) == 5 and x.fails == 4 and x.knock_total == 4 * 60
+    assert x.needed == 180                               # nine days in ten: 3 minutes late, no walk
+    assert x.after == ""                                 # 1A01 follows no unit turnaround
+
+
+def test_a_crew_check_needs_the_crew_prints(data):
+    with pytest.raises(R.RobustError, match="Read crew prints"):
+        _run(data, "crew")
+
+
+def test_a_changeover_after_a_tight_turnaround_is_marked():
+    class T:
+        def __init__(self, key):
+            self.key, self.headcode = key, key
+    a, b, c = T("1A01"), T("1B01"), T("2C01")
+    unit = R.Link("", "VICTRIC", a, b, 480, 482, "Turnaround", ("1",), (), {0}, 240, "Assumed",
+                  [(DAYS[n], 0, 120, None) for n in range(5)])
+    crew = R.Link("", "BRGHTN", b, c, 540, 545, "Changeover", ("BTN 101",), (), {0}, 0, "Same place")
+    R.mark_after_tight([crew], [unit])
+    assert crew.after == "VICTRIC"
+    crew.after = ""
+    R.mark_after_tight([crew], [])
+    assert crew.after == ""
+
+
 def test_major_disruption_days_are_counted_not_measured():
     day = dt.date(2026, 12, 14)
     svc = D.Service("1A01", "A", "B", 0, 0)
@@ -241,6 +285,7 @@ def test_each_check_writes_a_word_report_and_a_workbook(data, check):
 
     from rstools import robustreport as RR
     write_plan(str(data), "new.xml", back_1b01=492, back_1b03=492)
+    _crew_prints(data)
     q = _query(data, check, new_xmls=(str(data / "new.xml"),))
     done = RR.run(q, str(data), where=str(data / "data"))
     assert done.path == str(data / f"{R.CHECK_TITLES[check]} – plan.docx")
@@ -256,6 +301,7 @@ def test_side_by_side_lists_each_checks_rows(data, check):
     from rstools.live import adapters
     from rstools.live.specs import UNPAIRED_MODES
     assert "robustness" in UNPAIRED_MODES
+    _crew_prints(data)
     res = adapters.robustness({"query": _query(data, check)}, lambda m: None)
     assert res.title.startswith(R.CHECK_TITLES[check])
     if check == "turnarounds":

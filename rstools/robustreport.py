@@ -9,7 +9,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.naming import plural
 from rstools.robust import (CAP, CHECK_TITLES, DISRUPTED_LATE, DISRUPTED_SHARE, FAIL, LEAST_DAYS, NINE_IN_TEN,
-                            SOURCE_WORDS, WORST, Compared, Connection, Link, Query, Report, clock, mins,
+                            SOURCE_WORDS, TIGHT_OFTEN, WORST, Compared, Connection, Link, Query, Report, clock, mins,
                             ranked_connections, ranked_links, run_check)
 
 TOP = 15
@@ -77,6 +77,19 @@ def how_to_read(check: str) -> List[str]:
             f"{nine}th percentile of the first train's arrival lateness, plus the minimum turnaround. Short by is "
             "how much more time than booked that needs.",
             f"Turnarounds with fewer than {plural(LEAST_DAYS, 'day')} recorded are in the workbook but not ranked.",
+            ordinary]
+    if check == "crew":
+        return [
+            "A changeover here is a crew leaving one train and joining another, from the crew prints read under "
+            "Settings > Crew rules > Read crew prints...: a relief, a change of train or travelling as a passenger. "
+            "The least time is the walk between the two (the walking times list), none at the same place.",
+            "A day counts as too late when the train left really arrived so late that, with the walk, the crew could "
+            "reach the next train a minute or more after its booked departure. The knock-on is how far after that "
+            "departure; how late the next train really left is shown beside it, as a late start can have other "
+            "causes too.",
+            f"Needed nine days in ten is the {nine}th percentile of the arriving train's lateness, plus the walk. "
+            "After a tight turnaround names the place where the arriving train's unit turns round too late on "
+            f"{round(100 * TIGHT_OFTEN)}% of days or more (the turnarounds check), so the two risks add up.",
             ordinary]
     if check == "connections":
         return [
@@ -200,6 +213,49 @@ def turnaround_sections(rep: Report):
         secs.append(Section("The new timetable's turnarounds", COMPARE_HEAD,
                             _rows([compare_row(c, rep.names) for c in listed], len(COMPARE_HEAD)),
                             note=f"Turnarounds in the new timetable: {_status_counts(rep)}. Listed: those that "
+                                 f"would have been too late on {round(100 * OFTEN)}% of the days measured or more, "
+                                 "and those no longer in it that were."))
+    return secs
+
+
+# ------------------------------------------------------------------------------------------------------ crew
+CREW_HEAD = ["Days", "Place", "Turns", "Leaves train", "Booked arrival", "Joins train", "Booked departure",
+             "Booked gap (min)", "Walk (min)", "Days recorded", "Days too late", "Too late (%)",
+             "Knock-on in all (min)", "Knock-on on a late day (min)", "Left late on average (min)",
+             "Needed nine days in ten (min)", "Short by (min)", "After a tight turnaround at"]
+
+
+def crew_row(x: Link, name: Callable[[str], str]) -> list:
+    row = link_row(x, name)
+    turns = ", ".join(x.units)
+    # link_row: Part, Days, Place, Units, Arrives, Booked arrival, Leaves, Booked departure, Kind, Booked gap,
+    # Minimum, Minimum from, then the measures
+    return [row[1], row[2], turns, row[4], row[5], row[6], row[7], row[9], row[10]] + row[12:] + \
+        [name(x.after) if x.after else ""]
+
+
+def crew_sections(rep: Report):
+    from rstools.docexport import Section
+    ranked = ranked_links(rep.links)
+    worst = [x for x in ranked if x.fails][:WORST]
+    secs = [Section("The crew changeovers most often too late", CREW_HEAD,
+                    _rows([crew_row(x, rep.names) for x in worst], len(CREW_HEAD)),
+                    note=f"{plural(len(worst), 'changeover')} of the {len(ranked):,} with "
+                         f"{plural(LEAST_DAYS, 'day')} or more recorded, the most often too late first.")]
+    short = sorted((x for x in ranked if (x.needed or 0) > x.gap), key=lambda x: -((x.needed or 0) - x.gap))[:TOP]
+    secs.append(Section("The changeovers furthest short of nine days in ten", CREW_HEAD,
+                        _rows([crew_row(x, rep.names) for x in short], len(CREW_HEAD))))
+    after = [x for x in ranked if x.after and x.fails][:TOP]
+    if after:
+        secs.append(Section("Changeovers after a tight unit turnaround", CREW_HEAD,
+                            _rows([crew_row(x, rep.names) for x in after], len(CREW_HEAD)),
+                            note="The arriving train's unit turns round too late often, so a late crew and a late "
+                                 "unit come together here."))
+    if rep.query.new_xmls:
+        listed = _compare_listed(rep)[:WORST * 2]
+        secs.append(Section("The new timetable's changeovers", COMPARE_HEAD,
+                            _rows([compare_row(c, rep.names) for c in listed], len(COMPARE_HEAD)),
+                            note=f"Changeovers in the new timetable: {_status_counts(rep)}. Listed: those that "
                                  f"would have been too late on {round(100 * OFTEN)}% of the days measured or more, "
                                  "and those no longer in it that were."))
     return secs
@@ -429,7 +485,7 @@ def replay_sections(rep: Report):
 
 
 SECTIONS = {"turnarounds": turnaround_sections, "connections": connection_sections, "platforms": platform_sections,
-            "replay": replay_sections}
+            "replay": replay_sections, "crew": crew_sections}
 
 
 def doc_sections(rep: Report):
@@ -452,6 +508,11 @@ def workbook_sheets(rep: Report):
                                                [link_row(x, name) for x in ranked_links(rep.links)]
                                                + [link_row(x, name) for x in rep.links if len(x.samples) < LEAST_DAYS]),
                     [18, 10, 20, 12, 8, 8, 8, 8, 10]))
+    elif check == "crew":
+        out.append(("All Changeovers", Section("Every crew changeover, the most often too late first", CREW_HEAD,
+                                               [crew_row(x, name) for x in ranked_links(rep.links)]
+                                               + [crew_row(x, name) for x in rep.links if len(x.samples) < LEAST_DAYS]),
+                    [10, 20, 18, 8, 8, 8, 8]))
     elif check == "connections":
         ranked = ranked_connections(rep.connections)
         out.append(("All Connections", Section("Every booked connection, measured ones first", CONN_HEAD,
@@ -478,8 +539,8 @@ def workbook_sheets(rep: Report):
             out.append((f"{short} – Routes", Section("Every route", ROUTE_HEAD,
                                                     sorted(route_rows(results, name).values(),
                                                            key=lambda r: -(r[4] or 0))), [24, 24]))
-    if rep.query.new_xmls and check in ("turnarounds", "connections"):
-        head = COMPARE_HEAD if check == "turnarounds" else CONN_COMPARE_HEAD
+    if rep.query.new_xmls and check in ("turnarounds", "connections", "crew"):
+        head = CONN_COMPARE_HEAD if check == "connections" else COMPARE_HEAD
         out.append(("New Timetable", Section("The new timetable against the one that ran", head,
                                              [compare_row(c, name) for c in rep.compared]), [10, 18, 20]))
     if rep.query.new_xmls and check == "platforms":
@@ -513,6 +574,11 @@ def summary(rep: Report) -> str:
         late = sum(1 for x in ranked if x.fails)
         return (f"{len(rep.links):,} turnarounds; {len(ranked):,} measured{days}, {late:,} too late at least once."
                 + (f" New timetable: {_status_counts(rep)}." if rep.compared else ""))
+    if check == "crew":
+        ranked = ranked_links(rep.links)
+        late = sum(1 for x in ranked if x.fails)
+        return (f"{len(rep.links):,} crew changeovers; {len(ranked):,} measured{days}, {late:,} too late at least "
+                "once." + (f" New timetable: {_status_counts(rep)}." if rep.compared else ""))
     if check == "connections":
         conns = ranked_connections(rep.connections)
         missed = sum(1 for c in conns if c.share("missed"))

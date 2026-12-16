@@ -111,6 +111,61 @@ class Parts:
             self._rows[span.dates()] = TC.part_rows(self.xmls, self.main, span, self.name, runs_of=self.runs)
         return self._rows[span.dates()]
 
+    def versions(self, span) -> dict:
+        """A part's diagrams (engine.versions)."""
+        from rstools.berthing import engine
+        return engine.versions(span, self.xmls)
+
+    def label(self, span) -> str:
+        return span.label()
+
+
+class _SideSpan:
+    """One timetable's main part in TwoParts: the span itself, its XMLs and label, equal only to itself (two proofs
+    of one timetable have equal spans)."""
+
+    def __init__(self, span, xmls, label: str):
+        self.span, self.xmls, self.text = span, xmls, label
+
+    def __getattr__(self, attr):
+        return getattr(self.span, attr)
+
+    def label(self) -> str:
+        return self.text
+
+
+class TwoParts(Parts):
+    """Two whole timetables (stage 9 of the plan to 5.0): the old one's main part as the main part and the new
+    one's as the only other, each read from its own XMLs, so the crew tabs' checks run between them."""
+
+    def __init__(self, old_xmls, old_main, new_xmls, new_main, name: Name,
+                 labels: Tuple[str, str] = ("Old timetable", "New timetable")):
+        old, new = _SideSpan(old_main, old_xmls, labels[0]), _SideSpan(new_main, new_xmls, labels[1])
+        super().__init__(old_xmls, [old, new], old, name)
+        self.new = new
+        self._by_side: Dict[Tuple[int, int], List[TC.Run]] = {}
+        self._new_rows: Optional[List[TC.Row]] = None
+
+    def runs(self, span, wd: int) -> List[TC.Run]:
+        key = (id(span), wd)
+        if key not in self._by_side:
+            self._by_side[key] = TC.runs(span.xmls, span.span, wd)
+        return self._by_side[key]
+
+    def rows(self, span) -> List[TC.Row]:
+        if span is self.main:
+            return []
+        if self._new_rows is None:
+            self._new_rows = TC.part_rows(None, self.main, span, self.name, runs_of=self.runs)
+        return self._new_rows
+
+    def versions(self, span) -> dict:
+        from rstools.berthing import engine
+        return engine.versions(span.span, span.xmls)
+
+    def label(self, span) -> str:
+        return span.label()
+
 
 def _wd_text(days: Sequence[int]) -> str:
     from rstools.splitcause import weekdays_text
@@ -143,7 +198,6 @@ def splits_rows(p: Parts, crew: Crew) -> List[list]:
     """What splits a crew diagram: for each part other than the main one, the trains retimed at relief points
     (and how many), formation and unit type changes, and the diagrams whose next-day working or activities
     change."""
-    from rstools.berthing import engine
     out = []
     for s in p.spans:
         if s == p.main:
@@ -161,7 +215,7 @@ def splits_rows(p: Parts, crew: Crew) -> List[list]:
                 if any(loc in tb and ta[loc] != tb[loc] for loc in ta):
                     at_relief[b.headcode].add(wd)
         counts = TC.counts(p.rows(s))
-        base, here = engine.versions(p.main, p.xmls), engine.versions(s, p.xmls)
+        base, here = p.versions(p.main), p.versions(s)
         notes, acts = set(), set()
         for wd in p.days(p.main, s):
             for k in set(base) & set(here):
@@ -172,7 +226,7 @@ def splits_rows(p: Parts, crew: Crew) -> List[list]:
                         notes.add(k)
                     if sorted(_stops(d) for d in da) != sorted(_stops(d) for d in db):
                         acts.add(k)
-        out.append([s.label(), len(at_relief) if crew.reliefs else None, counts.get(TC.FORMATION, 0),
+        out.append([p.label(s), len(at_relief) if crew.reliefs else None, counts.get(TC.FORMATION, 0),
                     counts.get(TC.UNIT_TYPE, 0), len(notes), len(acts),
                     ", ".join(sorted(at_relief)[:12]) + (f" and {len(at_relief) - 12} more" if len(at_relief) > 12
                                                          else "")])
@@ -187,7 +241,7 @@ def ends_rows(p: Parts) -> List[list]:
     for s in p.spans:
         if s == p.main:
             continue
-        base, here = engine.versions(p.main, p.xmls), engine.versions(s, p.xmls)
+        base, here = p.versions(p.main), p.versions(s)
         seen: Dict[Tuple[str, str], List[int]] = {}
         for wd in p.days(p.main, s):
             for k in sorted(set(base) & set(here)):
@@ -207,7 +261,7 @@ def ends_rows(p: Parts) -> List[list]:
                                 f"(was {p.name(da.static_loc) or 'nowhere given'})")
                 if bits:
                     seen.setdefault((k, "; ".join(bits)), []).append(wd)
-        out += [[s.label(), k, engine.key_operator(k), _wd_text(days), what[0].upper() + what[1:]]
+        out += [[p.label(s), k, engine.key_operator(k), _wd_text(days), what[0].upper() + what[1:]]
                 for (k, what), days in sorted(seen.items())]
     return out
 
@@ -224,7 +278,7 @@ def turn_rows(p: Parts, crew: Crew) -> List[list]:
             was = r.change.was if r.change is not None else None
             got = turns_of(crew, r.headcode, r.days, was)
             if got:
-                out.append([s.label(), r.headcode, _wd_text(r.days), r.what,
+                out.append([p.label(s), r.headcode, _wd_text(r.days), r.what,
                             ", ".join(sorted({_turn(w) for w in got})),
                             ", ".join(sorted({str(w.get("Depot", "")) for w in got}))])
     return out
@@ -291,7 +345,7 @@ def rule_rows(p: Parts, crew: Crew) -> List[list]:
                     said.append(f"signs off {leave // 60} min later")
                 if said:
                     days = sorted(set(r.days) & _days(w.get("Days", "")))
-                    out.append([s.label(), _turn(w), r.headcode, _wd_text(days), "; ".join(said)])
+                    out.append([p.label(s), _turn(w), r.headcode, _wd_text(days), "; ".join(said)])
     return out
 
 
@@ -320,7 +374,37 @@ def route_rows(p: Parts, crew: Crew) -> List[list]:
             depots = sorted({str(w.get("Depot", "")) for w in turns_of(crew, r.headcode, r.days, c.was)})
             unsure = [d for d in depots if any(loc not in known[d] for loc in new)]
             if new and unsure:
-                out.append([s.label(), r.headcode, _wd_text(r.days), ", ".join(p.name(x) for x in new[:6]),
+                out.append([p.label(s), r.headcode, _wd_text(r.days), ", ".join(p.name(x) for x in new[:6]),
+                            ", ".join(unsure)])
+    return out
+
+
+def class_rows(p: Parts, crew: Crew) -> List[list]:
+    """Unit classes: each train whose unit type changes, with the depots whose turns work it and that work no
+    train of the new type in the main part, so may not know it."""
+    if not crew.read:
+        return []
+    by_hc: Dict[str, Set[str]] = defaultdict(set)
+    for w in crew.work:
+        by_hc[str(w.get("Train", "")).upper()[:4]].add(str(w.get("Depot", "")))
+    known: Dict[str, Set[str]] = defaultdict(set)                  # depot -> unit types its trains use
+    for wd in range(7):
+        for run in p.runs(p.main, wd):
+            for depot in by_hc.get(run.headcode[:4].upper(), ()):
+                known[depot] |= set(run.fleets)
+    out = []
+    for s in p.spans:
+        if s == p.main:
+            continue
+        for r in sorted(p.rows(s), key=lambda r: (r.headcode, r.dep)):
+            c = r.change
+            if c is None or c.was is None or TC.UNIT_TYPE not in r.what.split(", "):
+                continue
+            new = [f for f in c.run.fleets if f not in c.was.fleets]
+            depots = sorted({str(w.get("Depot", "")) for w in turns_of(crew, r.headcode, r.days, c.was)})
+            unsure = [d for d in depots if any(f not in known[d] for f in new)]
+            if new and unsure:
+                out.append([p.label(s), r.headcode, _wd_text(r.days), ", ".join(new), ", ".join(c.was.fleets),
                             ", ".join(unsure)])
     return out
 

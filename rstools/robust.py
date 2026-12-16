@@ -24,6 +24,12 @@ able to compare the plan that ran with a new one.
   quarter of runs went). Its accuracy first: the plan that ran, replayed with its own days, against how it really ran.
   The app cannot see the real first cause or who was responsible, so the words are *estimated first-cause delay*.
 
+- Risky crew changeovers (stage 9): each relief, change of train and travel as a passenger in the crew prints
+  (the crew_work list: a crew leaves one train and joins another), measured as a turnaround is: how often the train
+  the crew leaves arrives too late for the crew to reach the next one (its arrival plus the walk between platforms,
+  from the walking times list, after the next train's booked departure), the knock-on and the margin needed nine
+  days in ten. A changeover whose incoming train itself follows a tight unit turnaround is marked.
+
 Margins are measured on ordinary days: on a major-disruption day (DISRUPTED_SHARE of the runs recorded arriving
 DISRUPTED_LATE or later) Control swaps units and cancels trains, which makes turnarounds look safer than they are;
 those days are counted, not measured."""
@@ -42,9 +48,10 @@ from rstools.naming import plural
 Log = Callable[[str], None]
 Progress = Callable[[float, str], None]
 
-CHECKS = ("turnarounds", "connections", "platforms", "replay")
+CHECKS = ("turnarounds", "connections", "platforms", "replay", "crew")
 CHECK_TITLES = {"turnarounds": "Tight unit turnarounds", "connections": "Connections at interchanges",
-                "platforms": "Platform use against the plan", "replay": "Replay of last period's delays"}
+                "platforms": "Platform use against the plan", "replay": "Replay of last period's delays",
+                "crew": "Risky crew changeovers"}
 SOURCES = ("live", "hsp", "both")
 SOURCE_WORDS = {"live": "Live records", "hsp": "HSP", "both": "HSP and Live records"}
 
@@ -53,6 +60,7 @@ ONWARD = 60                 # least seconds between two trains a unit works with
 FAIL = 60                   # seconds short by which a turnaround or connection counts as failed
 NINE_IN_TEN = 0.9
 LEAST_DAYS = 3              # days recorded a turnaround or connection needs to be ranked
+TIGHT_OFTEN = 0.1           # a turnaround too late this share of days or more is tight (crew changeovers after it)
 DISRUPTED_LATE = 15 * 60
 DISRUPTED_SHARE = 0.15
 DISRUPTED_LEAST = 20        # runs with an arrival recorded a day needs before it can count as disrupted
@@ -108,7 +116,7 @@ def check_query(q: Query) -> str:
     if not q.xmls:
         return "Choose the Attune XML of the plan that ran."
     if q.check not in CHECKS:
-        return "Choose a check: turnarounds, connections, platforms or replay."
+        return "Choose a check: turnarounds, connections, platforms, replay or crew."
     if not q.weekdays:
         return "Choose at least one day."
     if q.source not in SOURCES:
@@ -361,6 +369,7 @@ class Link:
     least_from: str             # 'TPR', 'Assumed', 'Compendium'
     samples: List[Tuple[_dt.date, int, int, Optional[int]]] = field(default_factory=list)  # (date, in late, knock-on,
     #                                                                                        outbound left late)
+    after: str = ""             # a crew changeover: where its incoming train follows a tight unit turnaround
 
     @property
     def gap(self) -> int:
@@ -1005,6 +1014,41 @@ def crew_links(parts: Sequence[Any], where: Optional[str] = None) -> Tuple[List[
     return out, len(rows)
 
 
+def changeover_links(crews: Sequence[CrewLink]) -> List[Link]:
+    """The crew's changeovers as links to measure like turnarounds: the train left (inbound) and the train joined
+    (outbound) at the place, the walk between them as the least time, one row a pair (its turns joined)."""
+    out: Dict[Tuple[str, str, str], Link] = {}
+    for c in crews:
+        if c.join < c.leave:                    # (the next day's train, or not a changeover)
+            continue
+        k = (c.a.key, c.b.key, place(c.leave_loc))
+        link = out.get(k)
+        if link is not None:
+            link.weekdays |= c.weekdays
+            if c.turn not in link.units:
+                link.units += (c.turn,)
+            continue
+        same = c.a.key == c.b.key
+        kind = "Same train" if same else "Changeover"
+        out[k] = Link("", c.leave_loc, c.a, c.b, c.leave, c.join, kind, (c.turn,), (), set(c.weekdays), c.least,
+                      "Walking times" if c.least else "Same place")
+    return sorted((x for x in out.values() if x.kind != "Same train"),
+                  key=lambda x: (x.arr, x.inbound.headcode, x.outbound.headcode))
+
+
+def mark_after_tight(crews: Sequence[Link], units: Sequence[Link]) -> None:
+    """Mark each changeover whose incoming train follows a unit turnaround too late on TIGHT_OFTEN of its days or more
+    (`after`: where)."""
+    tight: Dict[str, Link] = {}
+    for u in units:
+        if u.samples and len(u.samples) >= LEAST_DAYS and (u.fail_share or 0) >= TIGHT_OFTEN:
+            tight.setdefault(u.outbound.key, u)
+    for c in crews:
+        hit = tight.get(c.inbound.key)
+        if hit is not None:
+            c.after = hit.loc
+
+
 def _refs(day) -> List[Tuple[str, int, int]]:
     """A run's recorded points as (place, actual, booked: working, else public) in order."""
     out = []
@@ -1294,8 +1338,19 @@ def run_check(q: Query, key: str = "", log: Log = lambda m: None, progress: Prog
     conns = booked_connections(parts, stations) if stations else []
     hsp_trains: Optional[List[Any]] = None
     notes: List[str] = []
+    crew_found: List[Link] = []
+    if q.check == "crew":
+        crews, crew_rows = crew_links(parts, where)
+        if not crew_rows:
+            raise RobustError("No crew prints have been read: read them under Settings > Crew rules > Read crew "
+                              "prints... first.")
+        crew_found = changeover_links(crews)
     if q.source in ("hsp", "both"):
-        if q.check == "turnarounds":
+        if q.check == "crew":
+            tight = sorted(crew_found, key=lambda x: (x.gap - x.least, x.arr))[:HSP_MOST]
+            pairs = [(x.inbound, x.outbound) for x in tight]
+            what = "crew changeover"
+        elif q.check == "turnarounds":
             tight = sorted(links, key=lambda x: (x.gap - x.least, x.arr))[:HSP_MOST]
             pairs = [(x.inbound, x.outbound) for x in tight]
             what = "turnaround"
@@ -1322,6 +1377,13 @@ def run_check(q: Query, key: str = "", log: Log = lambda m: None, progress: Prog
         if new_parts:
             rep.compared = compare_links(links, new_links, matched, runs)
         rep.notes += turn_notes(margins, links + new_links, name)
+    elif q.check == "crew":
+        measure_links(crew_found, runs)
+        mark_after_tight(crew_found, links)
+        rep.links, rep.crew_rows, rep.crews = crew_found, crew_rows, len(crew_found)
+        if new_parts:
+            new_crews, _n = crew_links(new_parts, where)
+            rep.compared = compare_links(crew_found, changeover_links(new_crews), matched, runs)
     elif q.check == "connections":
         rep.connections = conns
         measure_connections(conns, runs)

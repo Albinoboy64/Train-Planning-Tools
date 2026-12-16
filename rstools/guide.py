@@ -1647,6 +1647,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' summaries next time and the reasons are suggested wherever the same change turns up again (they are'
              ' kept on this PC, so they are suggested on later runs too). Crew turns are shown beside each train'
              ' once crew prints have been read under Settings > Crew rules.'),
+            ('• Changes for crew: tick Also save the changes for crew, by depot (Excel) for a workbook to pass to'
+             ' the crew diagrammers. By Depot counts, for each depot, what the other tabs list: Crew Turns (the'
+             ' turns that work each changed train), Crew Rules (connections or breaks a retime cuts, a train left'
+             ' where it no longer calls, sign-on or sign-off moved), Route Knowledge (trains sent through places the'
+             ' depot\'s turns do not go), Unit Types (a unit type its turns do not use), What Splits and Unit Starts'
+             ' and Finishes. These are the date splits report\'s crew checks, run between the two timetables. The'
+             ' turns are the crew prints read under Settings > Crew rules, so read the old timetable\'s prints'
+             ' first; on the command line, --prints reads them for one run:'),
+            (' TrainPlanningTools-cli crew-changes --old "May 26 SNGX.xml" --new "Dec 26 SNGX.xml" --prints'
+             ' "BTN drivers.docx" --out "C:\\Planning"'),
             ('• Side by side has a read-only list of the same groups (Summarise the changes between two'
              ' timetables, under Timing Tools in its Task list). Command line:'),
             (' TrainPlanningTools-cli change-summary --old "May 26 SNGX.xml" --new "Dec 26 SNGX.xml" --old-tprs'
@@ -1730,7 +1740,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
         ]),
         ('Check how robust the plan is', [
             ('• What it does: finds where the plan is fragile, from how it really ran. Task: Timetable changes >'
-             ' Check how robust the plan is. Choose one of four checks; each saves a Word report and a workbook.'),
+             ' Check how robust the plan is. Choose one of five checks; each saves a Word report and a workbook.'),
             ('• Tight turnarounds: each unit\'s arrival and its next working from the unit diagrams, how often'
              ' the arrival came too late to leave on time, the minutes it passed on, and the margin that would have'
              ' worked nine days in ten. With the TPRs given, each station\'s minimum turnaround is used; without'
@@ -1748,6 +1758,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' and, with the crew prints read in Settings > Crew rules, the crew reliefs. Each incident counts up'
              ' to 30 minutes, and days with widespread disruption are counted but left out. The report first'
              ' shows how close the replay of the plan that ran comes to what really happened.'),
+            ('• Crew changeovers (needs the crew prints read in Settings > Crew rules > Read crew prints...): each'
+             ' place a crew leaves one train and joins another (a relief, a change of train, or travel as a'
+             ' passenger), how often the train left arrived too late for the crew to reach the next one, with the'
+             ' walk between them from the walking times list, the minutes passed on and the margin that would'
+             ' have worked nine days in ten. A changeover whose arriving train follows a unit turnaround that is'
+             ' often too late is marked, as the two risks add up. Give a new timetable and its prints to see its'
+             ' changeovers tighter or looser.'),
             ('• Comparing a new plan: give the new timetable\'s XML and each check also shows how the same running'
              ' would treat it: turnarounds and connections looser or tighter, and the delays replayed through its'
              ' own diagrams.'),

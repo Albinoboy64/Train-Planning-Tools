@@ -120,6 +120,9 @@ CS_NOTE = ("Each timetable is its Attune XML, with its STP XMLs if it has them; 
 CS_REASONS_NOTE = ("Change summaries you made before, with their Reason lines filled in: a reason is suggested "
                    "when the same change turns up again (and kept on this PC for later summaries).")
 CS_REAL_TEXT = "Real running in the old timetable, from the Live records on this PC"
+CS_CREW_TEXT = "Also save the changes for crew, by depot (Excel)"
+CS_CREW_TIP = ("A workbook of the turns each changed train touches, connections and breaks cut, and trains sent where "
+               "a depot's turns do not go, from the crew prints read under Settings > Crew rules.")
 CS_REAL_TIP = ("How the changed trains ran over the old timetable's last eight weeks, from the train movements Live "
                "kept. Nothing is asked of HSP.")
 CS_DROP = ("Drop the two timetables' Attune XMLs (.xml): the first goes in Old timetable and the next in New "
@@ -162,14 +165,15 @@ RB_BOXES = (("xml", "Attune XML of the timetable that ran (and its STP XMLs):", 
             ("tprs", "Timetable Planning Rules (optional):", (".pdf",), _PDF_TYPES))
 RB_OPTIONAL = ("new", "tprs")
 RB_CHECKS = (("turnarounds", "Tight turnarounds"), ("connections", "Connections"), ("platforms", "Platform use"),
-             ("replay", "Replay delays"))
+             ("replay", "Replay delays"), ("crew", "Crew changeovers"))
 RB_DATES = ("rb_d1", "rb_d2")                        # real running: first and last date (blank: the check's default)
 RB_SOURCES = (("live", "Live records"), ("hsp", "HSP"), ("both", "HSP and Live records"))
 RB_NOTE = ("Finds where the plan is fragile from how it really ran: tight unit turnarounds, connections at "
-           "interchanges, platform use, or last period's delays replayed through the unit diagrams and crew reliefs. "
-           "Give a new timetable to see how it would cope. Saved as a Word report with a workbook.")
-RB_CHECK_TIP = ("Tight turnarounds and Connections take HSP too; Platform use and Replay delays need Live records "
-                "(HSP has no platforms and is asked one train at a time).")
+           "interchanges, platform use, last period's delays replayed through the unit diagrams and crew reliefs, "
+           "or the crew changeovers most often missed. Give a new timetable to see how it would cope. Saved as a "
+           "Word report with a workbook.")
+RB_CHECK_TIP = ("Tight turnarounds, Connections and Crew changeovers take HSP too; Platform use and Replay delays "
+                "need Live records (HSP has no platforms and is asked one train at a time).")
 RB_DATES_TIP = ("The dates to take real running from. Leave both blank for the last 28 days, or for Replay delays "
                 "the last complete rail period.")
 RB_SOURCE_TIP = ("Where the real running comes from: Live records are the train movements kept on this PC while Live "
@@ -737,7 +741,7 @@ def defaults() -> Dict[str, Any]:
             "last_dir": "", "passenger_only": False, "highlight_pdfs": False, **{k: "" for k in RUN_KEYS},
             "rn_days": "WEEKDAY", "dl_xml": "", **{k: "" for k in DL_KEYS}, **{k: False for k in DL_FLAGS},
             "dl_days": "01234", "dl_source": "both", "dl_ops": "", **{f"cs_{k}": "" for k, *_r in CS_BOXES},
-            "cs_real": True, **{f"cc_{k}": "" for k, *_r in CC_BOXES}, **{k: "" for k in CC_DATES},
+            "cs_real": True, "cs_crew": False, **{f"cc_{k}": "" for k, *_r in CC_BOXES}, **{k: "" for k in CC_DATES},
             "cc_days": "01234", "cc_source": "both", **{f"cr_{k}": "" for k, *_r in CR_BOXES},
             **{k: "" for k in CR_DATES}, "cr_days": "01234", "cr_source": "live",
             **{f"rb_{k}": "" for k, *_r in RB_BOXES}, **{k: "" for k in RB_DATES}, "rb_days": "01234",
@@ -790,8 +794,9 @@ def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
         out["dl_source"] = s["dl_source"]
     if isinstance(s.get("dl_ops"), str):
         out["dl_ops"] = ",".join(delay_operators(s["dl_ops"]))
-    if isinstance(s.get("cs_real"), bool):
-        out["cs_real"] = s["cs_real"]
+    for key in ("cs_real", "cs_crew"):
+        if isinstance(s.get(key), bool):
+            out[key] = s[key]
     for key in CC_DATES:
         if isinstance(s.get(key), str):
             out[key] = s[key]
@@ -848,6 +853,7 @@ def settings_of(state: Dict[str, Any]) -> Dict[str, Any]:
             "highlight_pdfs": state["highlight_pdfs"], "tv_merge": state["tv_merge"], "tv_ops": state["tv_ops"],
             "tv_opcol": state["tv_opcol"], **{k: state[k].strip() for k in RUN_KEYS},
             "rn_days": state["rn_days"], **_delay_settings(state), "cs_real": bool(state.get("cs_real", True)),
+            "cs_crew": bool(state.get("cs_crew", False)),
             **_check_settings(state)}
 
 
@@ -859,6 +865,7 @@ def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
             "tv_merge": state["tv_merge"], "tv_other": state["tv_other"], "tv_ops": state["tv_ops"],
             "tv_opcol": state["tv_opcol"], **{k: state[k] for k in RUN_KEYS},
             "rn_days": state["rn_days"], **_delay_settings(state), "cs_real": bool(state.get("cs_real", True)),
+            "cs_crew": bool(state.get("cs_crew", False)),
             **_check_settings(state)}
 
 

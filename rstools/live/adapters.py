@@ -342,7 +342,14 @@ def robustness(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, 
 
     def figures(head: Sequence[str], row: list, skip: int) -> str:
         return "; ".join(f"{h}: {v}" for h, v in zip(head[skip:], row[skip:]) if v != "")
-    if check == "turnarounds":
+    if check == "crew":
+        for x in RB.ranked_links(rep.links):
+            row = RP.crew_row(x, name)
+            items.append(LiveItem(f"{x.inbound.key}|{x.outbound.key}|{x.loc}", ", ".join(x.units),
+                                  f"{name(x.loc)}: {x.inbound.headcode} {RB.clock(x.arr)} to {x.outbound.headcode} "
+                                  f"{RB.clock(x.dep)}", state_of(x.fail_share),
+                                  f"Too late {row[11]:g}%", [], [figures(RP.CREW_HEAD, row, 7)], len(items)))
+    elif check == "turnarounds":
         for x in RB.ranked_links(rep.links):
             row = RP.link_row(x, name)
             items.append(LiveItem(f"{x.part}|{x.inbound.key}|{x.outbound.key}", x.part,

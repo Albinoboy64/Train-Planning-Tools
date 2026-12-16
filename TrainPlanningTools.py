@@ -26,6 +26,9 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
                            [--old-tprs ... --new-tprs ...] [--old-s4 ... --new-s4 ...] [--loadings LOADS.xlsx ...]
                            [--reasons-from EARLIER_SUMMARY.docx] [--no-real-running] [--operators SNGX,TLGN]
                            (the changes between two timetables, grouped, as a Word document)
+    TrainPlanningTools-cli crew-changes --old OLD.xml [OLD_STP.xml] --new NEW.xml [NEW_STP.xml]
+                           [--prints PRINT.docx ...] [--operators SNGX,TLGN]
+                           (the changes between two timetables from the crew side, by depot)
     TrainPlanningTools-cli change-check --summary SUMMARY.docx --old OLD.xml --new NEW.xml
                            --before FIRST:LAST --after FIRST:LAST [--days SX] [--source both|hsp|live]
                            (whether the changes a change summary gives reasons for worked, as a Word document)
@@ -1412,8 +1415,9 @@ def robustness_cli(argv):
     from rstools import robust
     ap = _parser(prog="TrainPlanningTools robustness",
                  description="Check how robust a plan is, from real running: tight unit turnarounds, connections at "
-                             "interchanges, platform use against the plan, or last period's delays replayed through "
-                             "the unit diagrams and crew reliefs; each can compare the plan that ran with a new one. "
+                             "interchanges, platform use against the plan, last period's delays replayed through "
+                             "the unit diagrams and crew reliefs, or risky crew changeovers; each can compare the "
+                             "plan that ran with a new one. "
                              "Saved as a Word report and a workbook")
     ap.add_argument("--check", choices=list(robust.CHECKS), required=True, help="which check to run")
     ap.add_argument("--xml", nargs="+", required=True, help="the Attune XML of the plan that ran (and its STP XMLs)")
@@ -1851,6 +1855,37 @@ def other_trains_cli(argv):
     print("Saved:", res.chart)
 
 
+def crew_changes_cli(argv):
+    ap = _parser(prog="TrainPlanningTools crew-changes",
+                 description="Save a workbook of the changes between two timetables from the crew side, by depot: the "
+                             "turns each changed train touches, connections and breaks a retime cuts, sign-on and "
+                             "sign-off moved, trains sent where a depot's turns do not go or given a unit type they "
+                             "do not use. The turns are the crew prints read under Settings > Crew rules, or --prints")
+    ap.add_argument("--old", nargs="+", required=True, help="the old timetable's Attune XML (and its STP XMLs)")
+    ap.add_argument("--new", nargs="+", required=True, help="the new timetable's Attune XML (and its STP XMLs)")
+    ap.add_argument("--prints", nargs="+", default=[], help="TRENT crew diagram prints (Word) of the old timetable, "
+                                                            "read for this run only")
+    ap.add_argument("--operators", default="", help="only these operators' diagrams, e.g. SNGX,TLGN (SNGX, TLGN, "
+                    "Other; default: all)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    ops = _operators(ap, a.operators)
+    for paths, ext, what in ((a.old + a.new, ".xml", "an Attune XML"), (a.prints, ".docx", "a crew print")):
+        for path in paths:
+            if not path.lower().endswith(ext):
+                ap.error(f"{os.path.basename(path)} is not {what} ({ext})")
+            if not os.path.isfile(path):
+                ap.error(f"this file could not be found: {path}")
+    from rstools import crewchanges
+    try:
+        res = crewchanges.run(a.old, a.new, a.out, a.name, ops, log=print, prints=a.prints)
+    except crewchanges.CrewChangesError as exc:
+        _fail(exc)
+    print(res.summary)
+    print(f"Saved {res.path}")
+
+
 def crew_rules_cli(argv):
     ap = _parser(prog="TrainPlanningTools crew-rules",
                  description="Read crew diagram compendiums (Word) into the crew rules lists kept in the data folder "
@@ -2106,7 +2141,7 @@ COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "
             "crowding", "robustness", "statspack",
             "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
-            "delays", "live-learn", "crew-rules", "check-pc", "exchange", "selftest")
+            "delays", "live-learn", "crew-rules", "crew-changes", "check-pc", "exchange", "selftest")
 
 
 def main(argv):
@@ -2137,7 +2172,8 @@ def main(argv):
                "tovr": changes_sheet_cli,                             # (its name before 4.37.7)
                "day-merge": day_merge_cli,                            # (retired: it says so)
                "running": running_cli, "delays": delays_cli, "live-learn": live_learn_cli,
-               "crew-rules": crew_rules_cli, "check-pc": check_pc_cli, "exchange": exchange_cli,
+               "crew-rules": crew_rules_cli, "crew-changes": crew_changes_cli, "check-pc": check_pc_cli,
+               "exchange": exchange_cli,
                "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):
         sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}' (commands: {', '.join(COMMANDS)}; "

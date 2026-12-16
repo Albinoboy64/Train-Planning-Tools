@@ -118,7 +118,7 @@ FIXTURES: Tuple[str, ...] = (
     ),
     (
         "import sys; sys.path.insert(0,'tests'); import test_crew_prints as t; "
-        "t.compendium_docx('smoke/crew.docx', t.BOOK)"
+        "t.compendium_docx('smoke/crew.docx', t.BOOK); t.docx('smoke/crew-print.docx', t.SNGX)"
     ),
 )
 
@@ -649,6 +649,12 @@ RUNS: Tuple[Run, ...] = (
          '--records', 'smoke\\robust\\records', '--out', 'smoke', '--name', 'robust_replay'],
         ['smoke\\robust_replay.docx', 'smoke\\robust_replay.xlsx'],
         'exe did not replay the delays',
+    ),
+    Run(
+        ['crew-changes', '--old', 'smoke\\robust\\plan.xml', '--new', 'smoke\\robust\\new.xml', '--prints',
+         'smoke\\crew-print.docx', '--out', 'smoke', '--name', 'crew_changes'],
+        ['smoke\\crew_changes.xlsx'],
+        'exe did not compare two timetables from the crew side',
     ),
 )
 

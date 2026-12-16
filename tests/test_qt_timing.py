@@ -626,6 +626,17 @@ def test_the_change_summary_gives_the_same_document_as_its_engine(tab, qtbot, tm
     tab.set_mode("timetables")
     tab.set_state(state)
     assert tab.mode() == choices.CHANGES and tab.cs_boxes["new"].text() == new and not tab.cs_real.isChecked()
+    tab.cs_crew.setChecked(True)                         # the changes for crew too: no crew prints read here
+    state = tab.get_state()
+    tab.set_mode("timetables")
+    tab.set_state(state)
+    assert tab.cs_crew.isChecked()
+    crew_out = tmp_path / "crew"
+    crew_out.mkdir()
+    tab.out_dir.set_text(str(crew_out))
+    _run(tab, qtbot)
+    assert os.listdir(crew_out) == [name]
+    assert "The changes for crew were not saved: No crew prints have been read" in _said(tab)
 
 
 def test_the_change_check_gives_the_same_document_as_its_engine(tab, qtbot, monkeypatch, tmp_path):
