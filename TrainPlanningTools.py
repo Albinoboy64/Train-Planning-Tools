@@ -13,7 +13,8 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow]   (a tab for each date split)
     TrainPlanningTools-cli cwn-build PLAN.xml [--vpt PLAN.vpt] [--learn-from EARLIER_CWN.xlsx] [--days SX|SO|SU]
                            [--week YYYY-MM-DD] [--title "SX May 27"] [--name NAME] [--out DIR]  (a CWN from the XML)
-    TrainPlanningTools-cli cwn-periods BASE_CWN.xlsx LATER_CWN.xlsx [...] [--layout merged|separate] [--changes-only]
+    TrainPlanningTools-cli cwn-periods BASE_CWN.xlsx [LATER_CWN.xlsx ... | --xml PLAN.xml [--vpt PLAN.vpt]]
+                           [--all-changes [--vpts BASE.vpt LATER.vpt ...]] [--layout merged|separate] [--changes-only]
                            [--whole-row] [--no-highlight] [--short-notes] [--no-diagrams] [--in-order]
                            [--names "SX May 27" ...] [--name NAME] [--out DIR]   (CWNs of timetable periods together)
     TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--show-staggers] [--operators SNGX,TLGN]
@@ -1648,7 +1649,16 @@ def cwn_periods_cli(argv):
                  description="Combine the CWNs of timetable periods: the first period's CWN with each later one's "
                              "changes, added trains and trains that no longer run, compared day by day")
     ap.add_argument("base", help="the first period's CWN (its cover gives the period's name and dates)")
-    ap.add_argument("later", nargs="+", help="the CWN of each later period, in date order")
+    ap.add_argument("later", nargs="*", help="the CWN of each later period, in date order")
+    ap.add_argument("--xml", default="", help="the Attune XML: its date-split parts after the first CWN's week are "
+                                             "built from it and laid onto that CWN (in place of later CWNs)")
+    ap.add_argument("--vpt", default="", help="with --xml: the timetable's VPT, for reversals, attaching and "
+                                             "detaching in the weeks built from the XML")
+    ap.add_argument("--all-changes", action="store_true",
+                    help="also mark trains that change only where the CWN does not show (from the XML's parts, or "
+                         "each period's VPT given with --vpts)")
+    ap.add_argument("--vpts", nargs="+", default=[], metavar="VPT",
+                    help="with --all-changes and later CWNs: each period's VPT, the first period's first")
     ap.add_argument("--layout", default="merged", choices=("merged", "separate"),
                     help="merged: each period's version under the first one's on one tab (default); separate: a "
                          "tab for each period beside each location tab")
@@ -1667,7 +1677,13 @@ def cwn_periods_cli(argv):
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))
-    for path in [a.base, *a.later]:
+    if not a.later and not a.xml:
+        ap.error("give the later periods' CWNs or --xml")
+    if a.later and a.xml:
+        ap.error("give either the later periods' CWNs or --xml, not both")
+    if a.all_changes and not a.xml and len(a.vpts) != 1 + len(a.later):
+        ap.error("--all-changes with later CWNs needs --vpts with a VPT for each period, the first period's first")
+    for path in [a.base, *a.later, *([a.xml] if a.xml else []), *([a.vpt] if a.vpt else []), *a.vpts]:
         if not os.path.isfile(path):
             ap.error(f"this file could not be found: {path}")
     if a.changes_only and a.layout != "separate":
@@ -1675,7 +1691,8 @@ def cwn_periods_cli(argv):
     from cwn_compare.periods import PeriodsError, combine
     try:
         res = combine(a.base, a.later, a.names, a.layout, a.changes_only, not a.no_highlight, a.whole_row,
-                      not a.no_diagrams, not a.short_notes, a.in_order, out_dir=a.out, name=a.name, log=print)
+                      not a.no_diagrams, not a.short_notes, a.in_order, out_dir=a.out, name=a.name, log=print,
+                      xml_path=a.xml, vpt_path=a.vpt, vpts=a.vpts, all_changes=a.all_changes)
     except PeriodsError as exc:
         _fail(exc)
     print(res["summary"])

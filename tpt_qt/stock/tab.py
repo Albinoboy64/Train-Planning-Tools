@@ -33,12 +33,14 @@ CWN_FILTER = "CWN (*.xlsx *.xlsm *.xls *.xlsb *.xltx *.xltm);;All files (*.*)"
 CWN_EXTS = (".xlsx", ".xlsm", ".xls", ".xlsb", ".xltx", ".xltm")
 XML_FILTER = "Attune diagram XML (*.xml);;All files (*.*)"
 CHART_FILTER = "Excel workbook (*.xlsx *.xlsm);;All files (*.*)"
+VPT_FILTER = "Attune VPT export (*.vpt);;All files (*.*)"
 OTHER_FILTER = "Attune XML, VPT or CIF (*.xml *.vpt *.cif *.mca *.txt);;All files (*.*)"
 MERGE_FILTER = ("Other operators' files (*.xml *.vpt *.cif *.mca *.pdf *.docx *.docm);;Attune XML (*.xml);;"
                 "Attune VPT export (*.vpt);;Network Rail CIF (*.cif *.mca);;Attune F3 print (*.pdf *.docx *.docm);;"
                 "All files (*.*)")
 MERGE_EXTS = (".xml", ".vpt", ".cif", ".mca", ".txt", ".pdf", ".docx", ".docm")
-BOX_EXTS = {"xml": (".xml",), "xlsx": (".xlsx", ".xlsm"), "other": stock_drop.XML_LIKE}
+BOX_EXTS = {"xml": (".xml",), "xlsx": (".xlsx", ".xlsm"), "vpt": (".vpt",), "other": stock_drop.XML_LIKE}
+KIND_FILTER = {"xml": XML_FILTER, "xlsx": CHART_FILTER, "vpt": VPT_FILTER}
 DROP_NOTE_MS = 10000                           # a drop's note leaves the status line after 10 s
 LABELS_MOST = 170                              # px: the label column (a longer label wraps), so both columns fit
 ONE_COLUMN = 760                               # px: a task with nothing for the right-hand column, at most this wide
@@ -253,11 +255,11 @@ class StockTab(RunPage, QWidget):
             boxes, row_widgets = [], []
             for label, kind in rows:
                 words = label.rstrip(":").replace(" (optional)", "")
-                multi = kind == "other" or words.endswith("XMLs")          # (a round takes several of each)
+                plural_words = words.split(",")[0]                             # ('VPTs, first period's first')
+                multi = kind == "other" or plural_words.endswith(("XMLs", "CWNs", "VPTs"))   # (several of each)
                 choose = (open_many("Choose other operators' files", OTHER_FILTER) if kind == "other" else
-                          open_many("Choose the " + first_lower(words), XML_FILTER) if multi else
-                          open_files("Choose the " + first_lower(words),
-                                     XML_FILTER if kind == "xml" else CHART_FILTER))
+                          open_many("Choose the " + first_lower(plural_words), KIND_FILTER[kind]) if multi else
+                          open_files("Choose the " + first_lower(words), KIND_FILTER[kind]))
                 recent = self._recent(f"berth_{kind}", BOX_EXTS[kind],
                                       "cwn" if kind == "xlsx" and "CWN" in words else None)
                 box = self._file_box(label, recent, choose, multi=multi)
@@ -449,6 +451,7 @@ class StockTab(RunPage, QWidget):
                                  "berths. None chosen: all of them.")
         self.next_ops_lbl = _small("Operators")
         self.extra_row = form.add_full(_row(self.calendar, self.next_ops_lbl, self.next_ops))
+        self._build_cwn_tools(form)
         self.split_staggers = QCheckBox("Show staggered changes as their own part")
         self.split_staggers.setToolTip("A change that starts on different weekdays is shown as part of the part it "
                                        "belongs to, as in a chart. Tick to show it as a part of its own.")
@@ -689,6 +692,7 @@ class StockTab(RunPage, QWidget):
         self.split_tabs.set_chosen(f.split_tabs)
         self.calendar.setChecked(f.berth_calendar)
         self.next_ops.set_chosen(f.next_operators)
+        self._set_cwn_tools(f.cwn_tools)
         self._marks_changed()
         for key in ("station", "platforms", "timetable", "services", "label"):
             self.book[key].setText(f.book[key])
@@ -749,6 +753,7 @@ class StockTab(RunPage, QWidget):
             split_tabs=[k for k in stock_state.SPLIT_TABS if k in self.split_tabs.chosen()],
             berth_calendar=self.calendar.isChecked(),
             next_operators=[k for k in stock_state.SPLIT_OPERATORS if k in self.next_ops.chosen()],
+            cwn_tools=self._cwn_tools(),
             output_type=next((k for k, b in self.out_types.items() if b.isChecked()), "full"),
             colour=self.colour.value, highlight_tabs=self.tabs.isChecked(), make_report=self.report.isChecked(),
             only_changed=self.cwn_only_changed.isChecked(),
@@ -947,6 +952,9 @@ class StockTab(RunPage, QWidget):
         for w in (self.next_ops_lbl, self.next_ops):
             w.setVisible(mode in BERTH_MODES and card.next_ops)
         self.extra_row.setVisible(mode in BERTH_MODES and (card.calendar or card.next_ops))
+        self.build_row.setVisible(mode in BERTH_MODES and card.cwn_build)
+        for w in self.period_rows:
+            w.setVisible(mode in BERTH_MODES and card.periods)
         self.acts_row.setVisible(mode in BERTH_MODES and card.marks)
         self.rules_row.setVisible(mode in BERTH_MODES and card.rules)
         self.mark_rules.setVisible(mode in BERTH_MODES and card.marks)
@@ -955,6 +963,70 @@ class StockTab(RunPage, QWidget):
                                                         self.berth_add.get(op, [])))
         self.labels.refit()
         self._boxes_changed()
+
+    def _build_cwn_tools(self, form) -> None:
+        """The choices of Create a CWN from an Attune XML (its days) and Combine the CWNs of timetable periods."""
+        self.build_days = Pills([(k, k) for k in ("SX", "SO", "SU")], exclusive=True, label="Days")
+        self.build_days.setToolTip("The days the CWN is for: Monday to Friday (SX), Saturday (SO) or Sunday (SU).")
+        self.build_row = form.add_full(_row(_small("Days"), self.build_days))
+        self.period_layout = QComboBox()
+        self.period_layout.setAccessibleName("Layout")
+        for key, shown in (("merged", "Merged: each period's version under the first one's"),
+                           ("separate", "Separate: a tab for each period beside each tab")):
+            self.period_layout.addItem(shown, key)
+        self.period_layout.currentIndexChanged.connect(lambda _i: self._periods_changed())
+        self.period_only = QCheckBox("Only the trains a period changes")
+        self.period_only.setToolTip("Separate layout: a period's tab lists only the trains it changes or adds.")
+        self.period_mark = QCheckBox("Highlight changes")
+        self.period_mark.setToolTip("Highlight what each period changes in its colour. Untick for the notes alone.")
+        self.period_mark.toggled.connect(lambda _on: self._periods_changed())
+        self.period_whole = QCheckBox("Highlight the whole row")
+        self.period_whole.setToolTip("Highlight a changed train's whole rows, not only the cells that changed.")
+        self.period_short = QCheckBox("Short notes")
+        self.period_short.setToolTip("Say what changed in a few words (Retimed), not in full (Time 07.05 (was "
+                                     "07.00)).")
+        self.period_diagrams = QCheckBox("Count unit diagram changes")
+        self.period_diagrams.setToolTip("Untick so a change to unit diagram numbers alone is not a change.")
+        self.period_order = QCheckBox("Put day variants in order first")
+        self.period_order.setToolTip("Put each CWN's day variants in order and merge the alike ones before comparing, "
+                                     "as Put each train's day variants in order does.")
+        self.period_all = QCheckBox("Mark changes the CWN does not show")
+        self.period_all.setToolTip("Also mark trains that change only where the CWN does not show (other calls, "
+                                   "lines, allowances...), from each period's VPT or the Attune XML's date splits.")
+        self.period_names = QLineEdit()
+        self.period_names.setAccessibleName("Period names")
+        self.period_names.setPlaceholderText("Each cover's name")
+        self.period_names.setToolTip("Other names for the periods, first period first, with ; between them. Leave "
+                                     "one blank to keep its cover's name (or its dates, from the XML).")
+        self.period_rows = [form.add_full(_row(_small("Layout"), self.period_layout, self.period_only)),
+                            form.add_full(_row(self.period_mark, self.period_whole, self.period_short)),
+                            form.add_full(_row(self.period_diagrams, self.period_order, self.period_all)),
+                            form.add_full(_row(_small("Period names"), self.period_names))]
+
+    def _periods_changed(self) -> None:
+        set_enabled(self.period_only, self.period_layout.currentData() == "separate", "Choose the separate layout "
+                    "first.")
+        set_enabled(self.period_whole, self.period_mark.isChecked(), "Tick Highlight changes first.")
+
+    def _set_cwn_tools(self, saved) -> None:
+        t = stock_state.cwn_tools(saved)
+        self.build_days.set_chosen([str(t["days"])])
+        self.period_layout.setCurrentIndex(max(0, self.period_layout.findData(t["layout"])))
+        for tick, key in ((self.period_only, "only"), (self.period_mark, "mark"), (self.period_whole, "whole"),
+                          (self.period_short, "short"), (self.period_diagrams, "diagrams"),
+                          (self.period_order, "order"), (self.period_all, "all")):
+            tick.setChecked(bool(t[key]))
+        self.period_names.setText(str(t["names"]))
+        self._periods_changed()
+
+    def _cwn_tools(self) -> dict:
+        days = self.build_days.chosen()
+        return stock_state.cwn_tools({
+            "days": days[0] if days else "SX", "layout": self.period_layout.currentData() or "merged",
+            "only": self.period_only.isChecked(), "whole": self.period_whole.isChecked(),
+            "mark": self.period_mark.isChecked(), "short": self.period_short.isChecked(),
+            "diagrams": self.period_diagrams.isChecked(), "order": self.period_order.isChecked(),
+            "all": self.period_all.isChecked(), "names": self.period_names.text()})
 
     def _merge_options(self) -> None:
         """What a merge takes into account, greyed (and saying why) while Merge is unticked."""
@@ -1296,7 +1368,8 @@ class StockTab(RunPage, QWidget):
     def _xml_rows(self) -> Tuple[int, ...]:
         """The task's Attune XML boxes (the updated ones when adding a round)."""
         mode = self.mode()
-        return (2,) if mode == "berth_round" else (1, 2) if mode == "cwn_split" else (0, 1)
+        return ((2,) if mode in ("berth_round", "cwn_periods") else (1, 2) if mode == "cwn_split"
+                else (0,) if mode == "cwn_build" else (0, 1))
 
     def _timetable_xmls(self) -> List[str]:
         """The task's Attune XMLs as chosen (the updated ones when adding a round)."""

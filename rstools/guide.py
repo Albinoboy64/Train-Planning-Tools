@@ -177,7 +177,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' [--calendar] [--only-changed].'),
         ]),
         ('Creating a CWN from the XML', [
-            ('A CWN can be made from the Attune XML without TRENT, for one week of the timetable: a tab for each'
+            ('Choose Create a CWN from an Attune XML. A CWN can be made from the Attune XML without TRENT, for one'
+             ' week of the timetable (the first week of the XML; on the command line, any week): a tab for each'
              ' location, with every train that starts, calls or passes there in time order, its units (coupled units'
              ' in brackets, front first, and the end of each portion in square brackets where the train divides), PM'
              ' (where each unit berths at the end of its diagram), its inward working, and LOC: S where it starts or'
@@ -196,8 +197,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' [--week YYYY-MM-DD] [--title NAME] [--out FOLDER] [--name NAME].'),
         ]),
         ('Combining CWNs by timetable period', [
-            ('TRENT makes a CWN for one week of each timetable period. Choose the first period\'s CWN and the CWN of'
-             ' each later period, in date order, to see them together. Each period\'s name and dates are read from'
+            ('TRENT makes a CWN for one week of each timetable period. Choose Combine the CWNs of timetable periods,'
+             ' then the first period\'s CWN (or platform workings) and the CWN of each later period, in date order,'
+             ' to see them together. Each period\'s name and dates are read from'
              ' its cover (rows 3 and 4), and can be given other names. Trains are matched on each location tab by'
              ' headcode (a Berth row by its inward working) and compared day by day, so a train whose day versions'
              ' are grouped differently in two periods is not a change; only what it does on a day is. A headcode'
@@ -212,11 +214,20 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Changed cells are highlighted in each period\'s colour, or the whole rows, or not at all. Notes are'
              ' in full (Time 07.05 (was 07.00)) or short (Retimed). A change to unit diagram numbers alone can be'
              ' left out. Each CWN\'s day variants can be put in order and the alike ones merged first.'),
-            ('• A tab only a later period has is left out, with a warning. Not made yet: checking every part of a'
-             ' train with the VPT (changes the CWN does not show), and these choices in the window.'),
-            ('Command line: cwn-periods BASE_CWN.xlsx LATER_CWN.xlsx [...] [--layout merged|separate]'
-             ' [--changes-only] [--whole-row] [--no-highlight] [--short-notes] [--no-diagrams] [--in-order]'
-             ' [--names NAME ...] [--out FOLDER] [--name NAME].'),
+            ('• From the XML: with only the first week\'s CWN made in TRENT, choose the Attune XML in place of the'
+             ' later CWNs. Each date-split part after that week is built from the XML for one week (as Creating a'
+             ' CWN from the XML makes it, with names and route lines learned from this CWN) and compared with the'
+             ' first week built the same way, so only what the XML changes shows; the changes are laid onto the'
+             ' CWN\'s own rows. Give the VPT too for reversals, attaching and detaching.'),
+            ('• Every change: a train that changes only where the CWN does not show (other calls, lines, allowances,'
+             ' activities, timing load...) has its headcode highlighted and a note saying what changed, from each'
+             ' period\'s VPT (one for each CWN, the first period\'s first) or the XML\'s parts.'),
+            ('• Platform workings are combined in the same way, each day\'s tab with the same day\'s.'),
+            ('• A tab only a later period has is left out, with a warning.'),
+            ('Command line: cwn-periods BASE_CWN.xlsx [LATER_CWN.xlsx ... | --xml PLAN.xml [--vpt PLAN.vpt]]'
+             ' [--all-changes [--vpts BASE.vpt LATER.vpt ...]] [--layout merged|separate] [--changes-only]'
+             ' [--whole-row] [--no-highlight] [--short-notes] [--no-diagrams] [--in-order] [--names NAME ...]'
+             ' [--out FOLDER] [--name NAME].'),
         ]),
         ('Putting day variants in order', [
             ('A multi-day CWN often lists the day variants of the same train (for example 1A23 MO, 1A23 TWThO and'
@@ -2800,6 +2811,8 @@ TASK_SECTIONS = {
     ("Stock Tools", "work_berth"): "Platform workings",
     ("Stock Tools", "add_others"): "Adding other operators' trains",
     ("Stock Tools", "cwn_split"): "Splitting a CWN by date",
+    ("Stock Tools", "cwn_build"): "Creating a CWN from the XML",
+    ("Stock Tools", "cwn_periods"): "Combining CWNs by timetable period",
     ("Stock Tools", "reorder"): "Putting day variants in order",
     ("Stock Tools", "berth_make"): "Berthing charts",
     ("Stock Tools", "berth_next"): "Berthing charts",

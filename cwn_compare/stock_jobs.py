@@ -88,7 +88,9 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
     from rstools.berthing.xmlread import BerthingError
 
     from .datesplit import SplitError
+    from .fromxml import BuildError
     from .other_trains import OtherTrainsError
+    from .periods import PeriodsError
     from .workings_berthing import WorkingsError
     log, prog = _log(q), _prog(q)
     try:
@@ -138,6 +140,25 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                             operators=o.next_operators, cell_notes=o.berth_cell_notes)
             res = (engine.each_part(xml, listed, "", log, o.berth_short_weeks) if o.berth_split_files
                    else listed())
+        elif mode == "cwn_build":
+            from .fromxml import create_cwn
+            t = o.cwn_tools
+            done = create_cwn(files[0], files[1], files[2], str(t.get("days", "SX")), "", o.output_dir,
+                              o.output_name, log=log, progress=prog)
+            res = engine.Result(done["path"], "", done["summary"], done["warnings"])
+        elif mode == "cwn_periods":
+            from .periods import combine
+            t = o.cwn_tools
+            later, vpts = _split(files[1]), _split(files[3])
+            names = [n.strip() for n in str(t.get("names", "")).split(";")]
+            many = bool(later)
+            done = combine(files[0], later, names, str(t.get("layout", "merged")), bool(t.get("only")),
+                           bool(t.get("mark", True)), bool(t.get("whole")), bool(t.get("diagrams", True)),
+                           not t.get("short"), bool(t.get("order")), out_dir=o.output_dir, name=o.output_name,
+                           log=log, progress=prog, xml_path="" if many else files[2],
+                           vpt_path=vpts[0] if vpts and not many else "", vpts=vpts if many else (),
+                           all_changes=bool(t.get("all")))
+            res = engine.Result(done["path"], "", done["summary"], done["warnings"])
         elif mode == "date_check":
             from rstools.berthing import splitcheck
             from rstools.datesplit import load_names
@@ -161,7 +182,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                         counts=o.berth_counts, progress=prog, summary=o.berth_summary,
                                         only_changed=o.berth_only_changed, colour_key=o.berth_colour_key)
         q.put(("berth_done", res))
-    except (BerthingError, WorkingsError, OtherTrainsError, SplitError) as exc:
+    except (BerthingError, WorkingsError, OtherTrainsError, SplitError, BuildError, PeriodsError) as exc:
         q.put(("error", str(exc)))
     except Exception as exc:
         q.put(("error", errorlog.describe(exc)))

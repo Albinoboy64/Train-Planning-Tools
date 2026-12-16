@@ -11,7 +11,7 @@ STOCK_KEYS = ("mode", "variant_order", "merge_variants", "merge_diagrams", "merg
               "berth_act_colours", "berth_mark_splits", "berth_split_all", "berth_short_weeks", "berth_split_files",
               "berth_mark_rules", "berth_cell_notes", "berth_only_changed", "berth_colour_key", "split_staggers",
               "split_operators",
-              "split_tabs", "berth_calendar", "next_operators",
+              "split_tabs", "berth_calendar", "next_operators", "cwn_tools",
               "berth_rule_files",
               "use_others",
               "berth_operator", "berth_leave_out",
@@ -63,6 +63,19 @@ BERTH_MODES = {
                   "Split CWN by date", "Saves a copy of a CWN where each location tab that changes part way through "
                   "the timetable (a date split in the Attune XML's diagrams) has a tab for each part beside it, "
                   "named with its dates or the name you give it, with the changed diagrams highlighted."),
+    "cwn_build": ("Create a CWN from an Attune XML",
+                  [("Attune XML:", "xml"), ("VPT (optional):", "vpt"), ("Earlier CWN from TRENT (optional):", "xlsx")],
+                  "Create CWN", "Makes a CWN for one week of the timetable from the Attune XML, in TRENT's layout: "
+                  "a tab for each location with every train that starts, calls or passes there, its units, inward "
+                  "working and berths. The VPT shows reversals, attaching and detaching; an earlier CWN gives place "
+                  "names, tabs and route lines."),
+    "cwn_periods": ("Combine the CWNs of timetable periods",
+                    [("First period's CWN or workings:", "xlsx"), ("Later periods' CWNs (optional):", "xlsx"),
+                     ("Attune XML for its date splits (optional):", "xml"),
+                     ("VPTs, first period's first (optional):", "vpt")],
+                    "Combine periods", "Lays the first period's CWN (or platform workings) out with each later "
+                    "period's: the trains a period changes, adds or no longer runs, compared day by day. Choose the "
+                    "later periods' CWNs, or the Attune XML to lay its date splits onto the first week's CWN."),
     "date_check": ("Check the date splits",
                    [("Attune XML (LTP):", "xml"), ("STP XML (optional):", "xml")],
                    "Check date splits", "Lists the parts of the timetable where the diagrams change: the main part, "
@@ -89,6 +102,8 @@ STOCK_GROUPS = [
                                     ("work_berth", BERTH_MODES["work_berth"][0]),
                                     ("add_others", BERTH_MODES["add_others"][0]),
                                     ("cwn_split", BERTH_MODES["cwn_split"][0]),
+                                    ("cwn_periods", BERTH_MODES["cwn_periods"][0]),
+                                    ("cwn_build", BERTH_MODES["cwn_build"][0]),
                                     ("reorder", "Put each train's day variants in order (one CWN)")]),
     ("Berthing charts", [(mode, BERTH_MODES[mode][0]) for mode in ("berth_make", "berth_next", "date_check",
                                                                      "berth_blank", "berth_round", "berth_compare")]),

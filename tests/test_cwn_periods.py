@@ -165,3 +165,100 @@ def test_the_smoke_files(tmp_path):
     r = P.combine(str(tmp_path / "periods-may.xlsx"), [str(tmp_path / "periods-sep.xlsx")], out_dir=str(tmp_path),
                   name="periods")
     assert "1 train change" in r["summary"]
+
+
+# --------------------------------------------------------------------------- #
+# Every part of a train, from each period's VPT
+# --------------------------------------------------------------------------- #
+def _vpt(path, line="FL", dep=21600):
+    """1A01 Brighton 06:00 – Victoria, its line out of Brighton `line` (which a CWN does not show)."""
+    h = [""] * 86
+    h[0], h[1], h[2], h[3], h[6], h[12], h[13] = "01", "1A01    ", "20270517", "L", "7", "20271210", "62"
+    leg = [""] * 33
+    leg[0], leg[1], leg[2], leg[3], leg[4] = "04", "7", "1", "BRGHTN", "VICTRIC"
+    leg[9], leg[11], leg[21], leg[26] = str(dep + 3600), str(dep), line, "S"
+    with open(path, "w", encoding="latin-1", newline="") as fh:
+        fh.write("\r\n".join(["00,VoyagerPlanTrainExport,2,20261126152819,AA,20270517,20271210,", ",".join(h),
+                              ",".join(leg)]) + "\r\n")
+    return str(path)
+
+
+def test_a_change_the_cwn_does_not_show_is_marked_on_the_headcode(pair):
+    may, sep, out = pair
+    vpts = [_vpt(out / "may.vpt", "FL"), _vpt(out / "sep.vpt", "SL")]
+    r = P.combine(may, [sep], vpts=vpts, all_changes=True, out_dir=str(out), name="all")
+    assert "1 train changed only where the CWN does not show" in r["summary"]
+    rows, ws = _rows(r["path"], "BTN")
+    row = next(n for n, values in enumerate(rows, start=3) if values[0] == "1A01")
+    assert ws.cell(row, 1).fill.fgColor.rgb.endswith("00B0F0")
+    assert not ws.cell(row, 3).fill.fgColor.rgb.endswith("00B0F0")
+    assert ws.cell(row, 16).value == "SX September 27 (every day): Changed where the CWN does not show: Other details"
+    with pytest.raises(P.PeriodsError, match="a VPT for each period"):
+        P.combine(may, [sep], vpts=vpts[:1], all_changes=True, out_dir=str(out))
+
+
+def test_full_changes_says_what_changed():
+    from rstools.trainchange import Run, Stop
+    a = Run("1A01", (Stop("BRGHTN", None, 100), Stop("VICTRIC", 200, None)))
+    b = Run("1A01", (Stop("BRGHTN", None, 160), Stop("VICTRIC", 260, None)))
+    got = P.full_changes({0: [(a, ())], 1: [(a, ())]}, {0: [(b, ())], 1: [(a, ("x",))]}, {0, 1})
+    assert sorted((sorted(d), s) for d, _f, s in got["1A01"]) == [([0], "Retimed"), ([1], "Other details")]
+
+
+# --------------------------------------------------------------------------- #
+# The XML's date-split parts laid onto the CWN of the first week
+# --------------------------------------------------------------------------- #
+def _dated_plan(path):
+    """1A02 Brighton – Worthing (diagram 1) at 05:20 until 27 February, then at 05:30 (diagram 2)."""
+    from test_berthing import diagram, train, xml
+    days = "NNYYYYYNN"
+    early = train("1A02BS", "2", [("BRGHTN", "05:20:00", "WRTHING", "05:40:00", "2", "3")], days)
+    late = train("1A02BS", "3", [("BRGHTN", "05:30:00", "WRTHING", "05:50:00", "2", "3")], days)
+    early = early.replace('<train ', '<train validFrom="2026-12-13" validUntil="2027-02-27" ')
+    late = late.replace('<train ', '<train validFrom="2027-02-28" validUntil="2027-05-15" ')
+    d1 = diagram(1, "387/3", [("BRGHTN", "05:20:00", "WRTHING", "05:40:00", "1A02BS", "2", [])], "Stabld", days)
+    d2 = diagram(2, "387/3", [("BRGHTN", "05:30:00", "WRTHING", "05:50:00", "1A02BS", "3", [])], "Stabld", days)
+    d1 = d1.replace('<unitDiagram ', '<unitDiagram startdate="2026-12-13" enddate="2027-02-27" ')
+    d2 = d2.replace('<unitDiagram ', '<unitDiagram startdate="2027-02-28" enddate="2027-05-15" ')
+    path.write_text(xml([early, late], [d1, d2]))
+    return str(path)
+
+
+def test_the_xml_parts_are_laid_onto_the_first_weeks_cwn(tmp_path, monkeypatch):
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    plan = _dated_plan(tmp_path / "plan.xml")
+    cwn = X.create_cwn(plan, "", "", "SX", "2026-12-14", str(tmp_path), name="first", title="SX Test")["path"]
+    r = P.combine(cwn, [], xml_path=plan, all_changes=True, out_dir=str(tmp_path), name="parts")
+    assert "28/02/27 to 15/05/27: 1 train change" in r["summary"]
+    assert "does not show" not in r["summary"]          # the retiming shows on the sheet
+    rows, ws = _rows(r["path"], "BTN")
+    got = [(row[0], row[1], row[2]) for row in rows if row[0]]
+    assert got == [("1A02BS", None, "05.20"), ("1A02BS", None, "05.30")]
+    assert rows[0][15] == "28/02/27 to 15/05/27 (every day): Time 05.30 (was 05.20); Diagram 2 (was 1)"
+    with pytest.raises(P.PeriodsError, match="not both"):
+        P.combine(cwn, [cwn], xml_path=plan, out_dir=str(tmp_path))
+
+
+def test_platform_workings_are_combined_day_tab_by_day_tab(tmp_path):
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import workings_fixture as W
+
+    def edit(tab, rows):
+        if tab != "MO":
+            return None
+        for row in rows:
+            if row.get("id") == "1L04":
+                row["time"] = "05.52"
+    a, b = str(tmp_path / "a.xlsx"), str(tmp_path / "b.xlsx")
+    W.make(a, "london bridge")
+    W.make(b, "london bridge", edit)
+    r = P.combine(a, [b], names=["Before", "After"], out_dir=str(tmp_path), name="workings")
+    assert "After: 1 train change" in r["summary"]
+    wb = load_workbook(r["path"])
+    ws = wb["MO "] if "MO " in wb.sheetnames else wb["MO"]
+    notes = [row[-1].value for row in ws.iter_rows() if row[-1].value and "was 05.50" in str(row[-1].value)]
+    assert notes == ["After (MO): Time 05.52 (was 05.50)"] * 2       # on Before's row and on After's under it

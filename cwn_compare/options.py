@@ -89,6 +89,7 @@ class Options:
     split_tabs: List[str] = field(default_factory=list)  # date splits report: tabs added (splitcheck.TABS)
     berth_calendar: bool = False     # berthing chart and split CWN: a Calendar tab of the date splits (4.37.31)
     next_operators: List[str] = field(default_factory=list)  # next-day list: only these operators ([]: all; 4.37.31)
+    cwn_tools: Dict[str, object] = field(default_factory=dict)  # CWN from the XML and by period (stock_state.CWN_TOOLS)
     berth_timetable: str = ""        # blank berthing chart with no XML: the timetable on the cover, e.g. 'May 2027'
     use_others: bool = True          # include the other operators' files given (berthing charts, workings)
     berth_operator: str = "SNGX"     # berthing chart: SNGX (built-in layout) or TLGN (laid out from the XML)

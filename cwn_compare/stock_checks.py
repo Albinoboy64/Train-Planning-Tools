@@ -87,6 +87,16 @@ def berthing(o: Options, files: Sequence[str]) -> str:
         for one in (p.strip() for p in path.split(";") if p.strip()):
             if not os.path.isfile(one):
                 return _at(f"berth:{i}", f"This file could not be found:\n{one}")
+    if o.mode == "cwn_periods":
+        later = [p for p in files[1].split(";") if p.strip()]
+        if not later and not files[2]:
+            return _at("berth:1", "Choose the later periods' CWNs, or the Attune XML for its date splits.")
+        if later and files[2]:
+            return _at("berth:2", "Choose either the later periods' CWNs or the Attune XML, not both.")
+        vpts = [p for p in files[3].split(";") if p.strip()]
+        if later and o.cwn_tools.get("all") and len(vpts) != 1 + len(later):
+            return _at("berth:3", "To mark changes the CWN does not show, choose a VPT for each period, the first "
+                                  "period's first.")
     return ""
 
 

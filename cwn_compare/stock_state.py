@@ -55,6 +55,7 @@ class Fields:
     split_tabs: List[str] = field(default_factory=list)
     berth_calendar: bool = False
     next_operators: List[str] = field(default_factory=list)
+    cwn_tools: Dict[str, object] = field(default_factory=dict)
     berth_mark_rules: bool = False
     berth_rule_files: List[str] = field(default_factory=list)
     output_type: str = "full"
@@ -114,6 +115,7 @@ def collect(f: Fields, current: Options) -> Options:
     o.split_tabs = [k for k in SPLIT_TABS if k in f.split_tabs]
     o.berth_calendar = bool(f.berth_calendar)
     o.next_operators = [k for k in SPLIT_OPERATORS if k in f.next_operators]
+    o.cwn_tools = cwn_tools(f.cwn_tools)
     util = o.mode in ("reorder", "station")
     o.original = _clean(f.util if util else f.original)
     o.updated = "" if util else _clean(f.updated)
@@ -289,7 +291,8 @@ TASK_NAMES = {"compare": "CWN comparison", "batch": "Folder comparison", "cumula
               "berth_blank": "Blank berthing chart",
               "berth_round": "Berthing chart changes", "berth_compare": "Berthing chart comparison",
               "cwn_split": "CWN split by date", "work_berth": "Berthing arrangements",
-              "add_others": "Other operators' trains", "date_check": "Date splits check"}
+              "add_others": "Other operators' trains", "date_check": "Date splits check",
+              "cwn_build": "CWN from the XML", "cwn_periods": "CWNs by period"}
 
 
 def task_name(mode: str) -> str:
@@ -301,6 +304,8 @@ def berth_status(mode: str) -> str:
     return ("Working on the platform workings..." if mode == "work_berth"
             else "Working out the next-day diagram numbers..." if mode == "berth_next"
             else "Splitting the CWN by date..." if mode == "cwn_split"
+            else "Making the CWN from the XML..." if mode == "cwn_build"
+            else "Combining the periods..." if mode == "cwn_periods"
             else "Checking the date splits..." if mode == "date_check"
             else "Adding other operators' trains..." if mode == "add_others" else "Working on the berthing chart...")
 
@@ -348,6 +353,12 @@ def default_output_name(f: Fields) -> str:
         if mode == "cwn_split":
             from .datesplit import default_stem as split_stem
             return split_stem(files[0])
+        if mode == "cwn_build":
+            from .fromxml import default_stem as build_stem
+            return build_stem(files[0], str(cwn_tools(f.cwn_tools)["days"])) if files[0] else \
+                "[timetable] – SX CWN"
+        if mode == "cwn_periods":
+            return "[first period] – with [later periods]"
         if mode == "date_check":
             from rstools.berthing.splitcheck import default_name as check_name
             return check_name("[timetable]")
@@ -514,6 +525,8 @@ class BerthCard:
     calendar: bool = False       # Add a calendar of the date splits (4.37.31)
     next_ops: bool = False       # the next-day list's Operators (4.37.31)
     colour_key: bool = False     # Add a colour key to each sheet (4.45.1)
+    cwn_build: bool = False      # the CWN from the XML's days (4.48.0)
+    periods: bool = False        # the CWNs by period's layout and choices (4.48.0)
 
 
 SPLIT_OPERATORS = ("SNGX", "TLGN", "Other")         # the date splits report's operator choice (model.operator_of)
@@ -528,7 +541,7 @@ def berth_card(mode: str, operator: str) -> BerthCard:
     if mode in LAYOUT_ROW and operator != "SNGX":
         rows.remove(LAYOUT_ROW[mode])
     chart = mode in ("berth_make", "berth_round", "berth_blank")
-    files_only = ("work_berth", "add_others", "cwn_split", "date_check")
+    files_only = ("work_berth", "add_others", "cwn_split", "date_check", "cwn_build", "cwn_periods")
     return BerthCard(tuple(rows), chart, mode not in files_only,
                      mode not in files_only + ("berth_blank",), mode == "berth_blank",
                      mode in ("berth_make", "berth_round", "work_berth"), mode in ("berth_make", "berth_blank"), chart,
@@ -539,7 +552,27 @@ def berth_card(mode: str, operator: str) -> BerthCard:
                      mode in ("berth_make", "berth_round", "berth_next", "work_berth"),
                      mode in ("berth_make", "berth_round", "berth_compare", "cwn_split"),
                      mode == "date_check", calendar=mode in ("berth_make", "cwn_split"), next_ops=mode == "berth_next",
-                     colour_key=mode in ("berth_make", "berth_round", "berth_compare"))
+                     colour_key=mode in ("berth_make", "berth_round", "berth_compare"),
+                     cwn_build=mode == "cwn_build", periods=mode == "cwn_periods")
+
+
+# the CWN tools' choices (4.48.0), kept in one setting: key -> default
+CWN_TOOLS = {"days": "SX", "layout": "merged", "only": False, "whole": False, "mark": True, "short": False,
+             "diagrams": True, "order": False, "all": False, "names": ""}
+
+
+def cwn_tools(saved) -> Dict[str, object]:
+    """The CWN tools' choices from a setting: each key of CWN_TOOLS, of its type, else its default."""
+    got = saved if isinstance(saved, dict) else {}
+    out: Dict[str, object] = {}
+    for k, default in CWN_TOOLS.items():
+        v = got.get(k, default)
+        out[k] = v if type(v) is type(default) else default
+    if out["days"] not in ("SX", "SO", "SU"):
+        out["days"] = "SX"
+    if out["layout"] not in ("merged", "separate"):
+        out["layout"] = "merged"
+    return out
 
 
 def places_text(leave_out: Sequence[str], add: Sequence[str]) -> str:
@@ -662,6 +695,7 @@ def fields_from(o: Options) -> Fields:
                   split_tabs=[k for k in SPLIT_TABS if k in (o.split_tabs or [])],
                   berth_calendar=bool(o.berth_calendar),
                   next_operators=[k for k in SPLIT_OPERATORS if k in (o.next_operators or [])],
+                  cwn_tools=cwn_tools(o.cwn_tools),
                   output_type=o.output_type if o.output_type in ("full", "highlight", "acwn") else "full",
                   colour=o.colour, highlight_tabs=o.highlight_tabs, make_report=o.make_report,
                   only_changed=bool(o.only_changed),
