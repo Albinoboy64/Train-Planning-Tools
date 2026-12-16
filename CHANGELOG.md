@@ -131,6 +131,14 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.45.1** - The berthing chart shows the plan as Attune has it
+* **Units are paired as Attune's notes pair them,** whatever *Next-day workings from* is set to. With *The berths*, the units are also worked out from the berths, and the Notes list each one that would pair differently; the chart itself no longer changes. A chart made to check the plan now shows the plan, even where it does not work.
+* **Each end on its own road:** a unit that Attune has leaving from another road than the one it berthed on is shown arriving on its road and leaving from the other, both filled light orange and listed in the Notes.
+* **Departures no unit is linked into** (no diagram's next-working note leads to them, such as a maintenance move out of the sidings) are shown on the road they leave from, with *Berth* for any days the unit stands there first, filled light orange and listed in the Notes under *Departures no unit is linked into*. Maintenance moves of this kind were left off before.
+* **Hover notes** (*Notes on each cell*): *Show unit numbers* now also names the diagram the unit works next (*Next day BI20*), or both diagrams where the berths and Attune's notes give different ones. The trains line marks its times *in* and *out* (*1A23 Brighton in 22:28 → 2B05 London Victoria out 05:42*), and a light orange cell's note says why it is filled.
+* **Add a colour key to each sheet** (new option for a new chart, a round or a comparison; `--colour-key`): beside each sheet's grid, a key to the colours used on that sheet only, from unit types' text colours to each round's changes.
+* **Checked against the XML:** on the May 2027 XML, every one of the 966 overnight arrivals and 966 departures at a chart's locations is on its own road, day and time, with either *Next-day workings from* choice.
+
 **4.45.0** - Check how robust the plan is
 * **A new Timing Tools task** (*Timetable changes > Check how robust the plan is*) and the `robustness` command: give the Attune XML of the plan that ran, choose a check and where real running comes from, and it saves a Word report and a workbook. Give a new plan's XML too and each check shows how the same running would treat it.
 * **Tight turnarounds:** each unit's arrival and next working, how often it came in too late to leave on time, the minutes it passed on, and the margin that would have worked nine days in ten. The TPRs give each station's minimum turnaround, else 4 minutes.

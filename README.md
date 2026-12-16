@@ -419,6 +419,13 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.49.0** - Reports for crew diagrammers
+* **Risky crew changeovers:** *Check how robust the plan is* (`robustness --check crew`) has a fifth check: each place where a crew leaves one train and joins another (from the crew prints read under *Settings > Crew rules*), measured against real running like a turnaround, worst first: how often the incoming train was too late for the walk, the knock-on minutes, the gap needed nine days in ten, and whether it follows a tight unit turnaround.
+* **Changes for crew:** *Summarise the changes between two timetables* can also save a workbook for the crew diagrammers (`crew-changes`): by depot, the turns each changed train touches, connections and breaks cut, sign-on and sign-off moved, trains sent where a depot's turns do not go, and unit types its turns do not use.
+* **Relief points and walking** (`crew-reliefs`): where units stand at the relief points long enough for a crew change, by station and hour, with the walk between platforms and to signing on (the compendium's walking times, the sign-on allowance, or an estimate from the map, and which it is).
+* **Crew cancellations** (`crew-cancellations`): trains cancelled for a crew reason in the running record kept while Live was on, traced to the crew prints' turns and depots, by turn, depot, day and hour, and whether each was cancelled before it ran.
+* **Compendiums:** a compendium only in PDF (the GN/TL drivers' compendium) gives its walking times; the route codes file (D006-B) gives the route codes and what keeps each up, and the Route Knowledge tab counts a place as known to a depot when a route code its turns sign names it.
+
 **4.48.0** - Combine the CWNs of timetable periods
 * **A new task, *Combine the CWNs of timetable periods*** (Stock Tools; on the command line `cwn-periods`), lays out the CWN of the first timetable period with each later period's: the trains a period changes, adds or no longer runs, compared day by day, so day versions grouped differently are not a change. Each period's name and dates come from its cover.
 * **Merged** puts a period's version of a changed train under the first one's, with its days, and an added train at its time; **separate** adds a tab for each period beside each location tab, with its whole working or only its changes. Changes are highlighted in each period's colour (the cells, the whole rows or none), and a note says what changed, in full or in a few words. A change to unit diagram numbers alone can be left out.
@@ -442,14 +449,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Roads to confirm** lists every road that would settle an order, with each source's answer and a map link. Set it once in *Road ends...*; it is kept for every run.
 * **Formations to check** lists trains whose diagrams give their units in different orders, and units kept coupled through a turnround whose order does not swap exactly when the train reverses.
 * Checked on the real timetables (departures of two or more units: same, reversed, other, not confirmed): May 2027 60, 9, 2, 489; Week 37 49, 5, 3, 525; December 2026 76, 3, 0, 493; May 2026 62, 7, 1, 500. Most not confirmed are stays the XML gives no road for at places with several roads.
-
-**4.45.1** - The berthing chart shows the plan as Attune has it
-* **Units are paired as Attune's notes pair them,** whatever *Next-day workings from* is set to. With *The berths*, the units are also worked out from the berths, and the Notes list each one that would pair differently; the chart itself no longer changes. A chart made to check the plan now shows the plan, even where it does not work.
-* **Each end on its own road:** a unit that Attune has leaving from another road than the one it berthed on is shown arriving on its road and leaving from the other, both filled light orange and listed in the Notes.
-* **Departures no unit is linked into** (no diagram's next-working note leads to them, such as a maintenance move out of the sidings) are shown on the road they leave from, with *Berth* for any days the unit stands there first, filled light orange and listed in the Notes under *Departures no unit is linked into*. Maintenance moves of this kind were left off before.
-* **Hover notes** (*Notes on each cell*): *Show unit numbers* now also names the diagram the unit works next (*Next day BI20*), or both diagrams where the berths and Attune's notes give different ones. The trains line marks its times *in* and *out* (*1A23 Brighton in 22:28 → 2B05 London Victoria out 05:42*), and a light orange cell's note says why it is filled.
-* **Add a colour key to each sheet** (new option for a new chart, a round or a comparison; `--colour-key`): beside each sheet's grid, a key to the colours used on that sheet only, from unit types' text colours to each round's changes.
-* **Checked against the XML:** on the May 2027 XML, every one of the 966 overnight arrivals and 966 departures at a chart's locations is on its own road, day and time, with either *Next-day workings from* choice.
 
 
 ## Command line (optional)
