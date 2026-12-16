@@ -1583,7 +1583,8 @@ def timetable_set_cli(argv):
         if a.action == "list":
             for t in sets:
                 n = sum(len(t.files(k)) for k, _l in ttset.FILES)
-                print(f"{t.name}: {plural(n, 'file') if n else 'no files'}" + (f", compared with {t.earlier}" if t.earlier else "")
+                held = plural(n, "file") if n else "no files"
+                print(f"{t.name}: {held}" + (f", compared with {t.earlier}" if t.earlier else "")
                       + (f"; {ttset.parts_text(parts[t.name])}" if t.name in parts else ""))
             if not sets:
                 print("No timetable sets yet: make one with timetable-set save NAME --xml ...")
