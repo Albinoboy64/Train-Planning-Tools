@@ -58,7 +58,8 @@ def user_errors() -> Tuple[type, ...]:
     return (RunError, LoadError, TimetableError, TimetableRunError, PrintError, TrainListError, StatsPackError,
             PackReadError, TrentFormatError, Section4Error, TPRError, BerthingError, StationBookError, LiveError,
             HspError, ReorderError, OtherTrainsError, OthersError, UpdateError, CifError, BatchError, AssociationsError,
-            TrackerError, SignallingError, SplitError, BuildError, WorkingsError, FloodError, KbError, WeatherError, UsageError,
+            TrackerError, SignallingError, SplitError, BuildError, WorkingsError, FloodError, KbError, WeatherError,
+            UsageError,
             DelayFileError, TrackMapError, RouteError, TPRCheckError, InstallError,
             MergeError, DelayError, ExchangeError, SummaryError, CheckError, CrowdingError, RobustError)
 
