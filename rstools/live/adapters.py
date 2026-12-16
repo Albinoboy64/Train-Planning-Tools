@@ -41,7 +41,8 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("changes", "Create a changes sheet from an Attune changes report"),
                       ("changesum", "Summarise the changes between two timetables"),
                       ("changecheck", "Check whether timetable changes worked"),
-                      ("crowding", "Check crowding and performance")]),
+                      ("crowding", "Check crowding and performance"),
+                      ("robustness", "Check how robust the plan is")]),
 ]
 Log = Callable[[str], None]
 
@@ -67,6 +68,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
         return change_check(running or {}, log, stop)
     if mode == "crowding":
         return crowding(running or {}, log, stop)
+    if mode == "robustness":
+        return robustness(running or {}, log, stop)
     if mode == "berth_next":
         return next_day_numbers(files["xa"][0], (files.get("xb") or [""])[0], log, next_day)
     if mode == "date_check":
@@ -318,6 +321,61 @@ def crowding(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, op
                               ["; ".join(figures)] + c.evidence + fixes.get(id(c), []), len(items)))
     return LiveResult(f"Crowding and performance: {', '.join(os.path.basename(x) for x in rep.query.xmls)}", [],
                       items, list(rep.notes))
+
+
+def robustness(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None) -> LiveResult:
+    """Check how robust the plan is (rstools.robust): one item a row of the check's main table, the worst first;
+    an issue (red) where it fails half its days or more (a turnaround too late, a connection missed, a replayed train
+    5 minutes late on average) and changed (amber) from a fifth (3 minutes for the replay). `query`: Timing Tools'
+    choices (choices.running_query)."""
+    from rstools import robust as RB, robustreport as RP
+    try:
+        rep = RB.run_check(query["query"], str(query.get("key", "")), log, stop=stop, opener=opener)
+    except RB.RobustError as exc:
+        raise LiveError(str(exc)) from None
+    name = rep.names
+    check = rep.query.check
+    items: List[LiveItem] = []
+
+    def state_of(share: Optional[float], amber: float = 0.2, red: float = 0.5) -> str:
+        return ISSUE if (share or 0) >= red else CHANGED if (share or 0) >= amber else SAME
+
+    def figures(head: Sequence[str], row: list, skip: int) -> str:
+        return "; ".join(f"{h}: {v}" for h, v in zip(head[skip:], row[skip:]) if v != "")
+    if check == "turnarounds":
+        for x in RB.ranked_links(rep.links):
+            row = RP.link_row(x, name)
+            items.append(LiveItem(f"{x.part}|{x.inbound.key}|{x.outbound.key}", x.part,
+                                  f"{name(x.loc)}: {x.inbound.headcode} {RB.clock(x.arr)} to {x.outbound.headcode} "
+                                  f"{RB.clock(x.dep)}", state_of(x.fail_share),
+                                  f"Too late {row[14]:g}%", [], [figures(RP.LINK_HEAD, row, 8)], len(items)))
+    elif check == "connections":
+        for c in RB.ranked_connections(rep.connections):
+            row = RP.conn_row(c, name)
+            items.append(LiveItem(f"{c.part}|{c.a.key}|{c.b.key}|{c.station.crs}", c.part,
+                                  f"{c.station.name}: {c.a.headcode} {RB.clock(c.arr)} to {c.b.headcode} "
+                                  f"{RB.clock(c.dep)} ({name(c.b.dest)})", state_of(c.share("missed")),
+                                  f"Missed {row[15]:g}%", [], [figures(RP.CONN_HEAD, row, 9)], len(items)))
+    elif check == "platforms":
+        for r in rep.platforms:
+            if not r.held and not r.overstays:
+                continue
+            row = RP.platform_row(rep, r)
+            items.append(LiveItem(f"{r.crs}|{r.hour}", row[0], f"{row[0]} {row[1]}",
+                                  ISSUE if r.held_minutes >= 10 else CHANGED if r.held else SAME,
+                                  f"Held {row[6]:g} min", [], [figures(RP.PLATFORM_HEAD, row, 2)], len(items)))
+    else:
+        results = rep.new or rep.own
+        for row in RP.train_rows([r for r in results if r.runs], name):
+            late = row[7] if isinstance(row[7], float) else 0.0
+            items.append(LiveItem(f"{row[1]}|{row[0]}|{row[3]}", row[1], f"{row[0]} {row[3]} {row[4]} to {row[5]}",
+                                  ISSUE if late >= 5 else CHANGED if late >= 3 else SAME,
+                                  f"{late:g} min late", [], [figures(RP.TRAIN_HEAD, row, 6)], len(items)))
+    notes = list(rep.notes)
+    if check == "replay":
+        notes = RP.accuracy_paras(rep) + notes
+    return LiveResult(f"{RB.CHECK_TITLES[check]}: {', '.join(os.path.basename(x) for x in rep.query.xmls)}", [],
+                      items, notes)
 
 
 def next_day_numbers(xml: str, stp: str, log: Log, how: str = "attune") -> LiveResult:

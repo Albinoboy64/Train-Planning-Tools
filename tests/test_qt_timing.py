@@ -744,3 +744,58 @@ def test_the_crowding_check_gives_the_same_report_as_its_engine(tab, qtbot, monk
     tab.set_state(state)
     assert tab.mode() == choices.CROWDING and tab.cr_boxes["loads"].text() == loads
     assert tab.cr_source.value() == "none" and not tab._cr_form.label("cr_hsp").isVisibleTo(tab)
+
+
+def test_the_robustness_check_gives_the_same_report_as_its_engine(tab, qtbot, monkeypatch, tmp_path):
+    """Check how robust the plan is through the Qt tab and straight through rstools.robustreport.run, from the
+    made-up plan and Live records of tests/test_robust.py: the page's choices make the same Query and the same Word
+    report and workbook. The replay with HSP is refused before anything is read; the plan, a new plan and TPRs
+    dropped on the page go to their boxes; the check chosen comes back with the page's state."""
+    import test_robust as trb
+    from rstools import robust, robustreport
+    from rstools.livefeed import account
+    for var in ("TPT_DATA_DIR", "APPDATA", "LOCALAPPDATA"):
+        monkeypatch.setenv(var, str(tmp_path / var.lower()))
+    monkeypatch.setattr(account, "hsp_key", lambda *a: "")
+    trb.make_smoke(str(tmp_path / "in"))
+    here = tmp_path / "in" / "robust"
+    xml, new, records = str(here / "plan.xml"), str(here / "new.xml"), str(here / "records")
+    qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
+    os.makedirs(qt_out)
+    os.makedirs(direct_out)
+    tab.set_mode(choices.ROBUST)
+    assert tab.rb_card.isVisibleTo(tab) and not tab.cr_card.isVisibleTo(tab) and not tab.cmp_card.isVisibleTo(tab)
+    assert tab.run_bar.run.text() == "Check robustness"
+    assert tab.rb_source.value() == "live" and tab.rb_check.value() == "turnarounds"
+    assert not tab._rb_form.label("rb_hsp").isVisibleTo(tab)
+    tab._take_found([xml, new], None)
+    assert tab.rb_boxes["xml"].text() == xml and tab.rb_boxes["new"].text() == new
+    tab.rb_check.buttons["replay"].click()
+    tab.rb_source.buttons["hsp"].click()
+    assert tab._rb_form.label("rb_hsp").isVisibleTo(tab)
+    tab.run()
+    assert "choose Live records" in _said(tab) and not tab.running
+    tab.rb_source.buttons["live"].click()
+    tab.rb_check.buttons["turnarounds"].click()
+    tab.rb_dates["rb_d1"].setText("14/12/2026")
+    tab.rb_dates["rb_d2"].setText("18/12/2026")
+    query = choices.robust_query(tab.get_state())
+    assert query.check == "turnarounds" and query.xmls == (xml,) and query.new_xmls == (new,)
+    # (the window reads this PC's Live records; both runs are pointed at the made-up ones)
+    monkeypatch.setattr(choices, "robust_query", lambda st, _q=query: robust.Query(
+        _q.xmls, _q.check, _q.new_xmls, _q.weekdays, _q.source, _q.dates, records=records))
+    tab.out_dir.set_text(qt_out)
+    _run(tab, qtbot)
+    done = robustreport.run(robust.Query(query.xmls, query.check, query.new_xmls, query.weekdays, query.source,
+                                         query.dates, records=records), direct_out)
+    assert done.summary in tab.action_bar.result.text.text()
+    names = ["Tight unit turnarounds – plan.docx", "Tight unit turnarounds – plan.xlsx"]
+    assert sorted(os.listdir(qt_out)) == sorted(os.listdir(direct_out)) == names
+    assert [os.path.basename(p) for p in tab.outputs] == names
+    assert _doc_text(os.path.join(qt_out, names[0])) == _doc_text(done.path)
+    assert _book_values(os.path.join(qt_out, names[1])) == _book_values(done.workbook)
+    state = tab.get_state()
+    tab.set_mode("timetables")
+    tab.set_state(state)
+    assert tab.mode() == choices.ROBUST and tab.rb_boxes["new"].text() == new
+    assert tab.rb_check.value() == "turnarounds" and tab.rb_dates["rb_d1"].text() == "14/12/2026"

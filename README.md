@@ -232,6 +232,10 @@ In the app: *Help > User guide > Timing Tools > Check whether timetable changes 
 
 In the app: *Help > User guide > Timing Tools > Check crowding and performance*.
 
+### Check how robust the plan is
+
+In the app: *Help > User guide > Timing Tools > Check how robust the plan is*.
+
 ### Check running against the plan
 
 In the app: *Help > User guide > Timing Tools > Check running against the plan*.
@@ -291,6 +295,10 @@ In the app: *Help > User guide > Side by side > Did the changes work*.
 ### The worst trains
 
 In the app: *Help > User guide > Side by side > The worst trains*.
+
+### Where the plan is fragile
+
+In the app: *Help > User guide > Side by side > Where the plan is fragile*.
 
 ### The changes sheet
 
@@ -403,6 +411,16 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.45.0** - Check how robust the plan is
+* **A new Timing Tools task** (*Timetable changes > Check how robust the plan is*) and the `robustness` command: give the Attune XML of the plan that ran, choose a check and where real running comes from, and it saves a Word report and a workbook. Give a new plan's XML too and each check shows how the same running would treat it.
+* **Tight turnarounds:** each unit's arrival and next working, how often it came in too late to leave on time, the minutes it passed on, and the margin that would have worked nine days in ten. The TPRs give each station's minimum turnaround, else 4 minutes.
+* **Connections:** at the stations in the data folder's `robustness_rules` interchanges list (drafted with GTR's main interchanges, 5 minutes to change and 30 minutes' longest wait, for you to change), how often each booked connection was missed and how long people waited instead.
+* **Platform use** (Live records): trains that stayed longer than booked, the trains held outside while a platform was taken, and pairs booked into one platform close together.
+* **Replay delays** (Live records): last rail period's estimated first-cause delays carried through the unit diagrams and, with the crew prints read in Settings, the crew reliefs; each incident counts up to 30 minutes and days of widespread disruption are counted, not replayed. The report first shows how close the replay comes to what really happened.
+* **Side by side** lists the chosen check's rows, the worst first. The guide has a section for each.
+* **Train describer recordings** are kept for 8 weeks (about 2.7 GB), not 14 days.
+* Checked on the May and December 2026 timetables with six days of Live records: 8,371 unit links, and the replay of the plan that ran within 3 minutes of what happened for 81% of trains.
+
 **4.44.0** - The network view on Network Rail's 2025 track model
 * **Tracks from the 2025 track model:** every track now keeps its ELR, track ID, direction, owner and mileage. Track owned mostly by others (a port, a depot owner) is drawn faint. One command rebuilds the tracks, mileages, points and mileposts from the track model's shapefiles (`python -m rstools.network.trackmodel`), says what changed and moves the reviewed tracks across.
 * **One dot a signal:** Network Rail's numbered signals (TPS) first, OpenStreetMap's only where TPS has none, each red or green where Live trains knows its aspect. Signals on a track of the other direction were moved to their own.
@@ -433,14 +451,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Beside each verdict:** Time to 3 at the place, the trains' journey and arrival times as run (so time added to the plan shows), knock-on to the trains just ahead and behind, the first two weeks after the change, the runs recorded, and a warning when the changed trains were at their worst just before the change. Reasons it cannot read are listed with the wordings that work; crowding reasons show the loads before and after from GTR's loading files.
 * **Side by side** lists the same verdicts. The guide has a section for each.
 * Release checks: the output check opens Word files through PDF in LibreOffice (its text export looped and filled the disk) and cleans up after each file. Every other output is the same as in 4.41.0.
-
-**4.41.0** - Summarise the changes between two timetables
-* **A new Timing Tools task** (*Timetable changes > Summarise the changes between two timetables*) and the `change-summary` command: give the old and new timetables' Attune XMLs and it writes a Word document that groups the changes by what they share, largest first: the same retime from the same place across a service group, a section's running time, calls added or dropped, a station's platforms, trains added or removed in a time band, renumbering and routes, formations and unit types.
-* **Followed through to the unit diagrams:** how many diagrams work each group's trains and how many changed, and the units whose next working changes or whose turnround gets tight. A one-train pathing tweak is listed under *Smaller changes* unless it squeezes its unit. Figures before and after give the trains, unit diagrams and most units out at once on a Monday, Saturday and Sunday.
-* **Evidence,** each optional and always labelled: both issues of the TPRs and of Section 4, real running in the old timetable from the Live records on this PC, and GTR's loading files. A group with none says so.
-* **Reason lines:** each group has one to fill in. Give a finished summary next time (*Earlier change summaries*, `--reasons-from`) and its reasons are suggested wherever the same change turns up again.
-* **Side by side** has a read-only list of the same groups. The guide has a section for each.
-* Checked on two real timetables, May and December 2026: 552 groups, crowding evidence on 275 of them, and the document opens in LibreOffice (230 pages).
 
 ## Command line (optional)
 
@@ -528,6 +538,8 @@ TrainPlanningTools-cli change-summary --old OLD.xml [OLD_STP.xml ...] --new NEW.
                [--old-s4 S4.pdf ... --new-s4 S4.pdf ...] [--loadings LOADINGS.xlsx ...] [--reasons-from SUMMARY.docx ...] [--no-real-running] [--operators SNGX,TLGN] [--out FOLDER] [--name NAME]   (a Word document summarising the changes between two timetables, grouped and followed through to the unit diagrams, with evidence from both issues of the TPRs and Section 4, the Live records on this PC and GTR's loadings, and a Reason line per group; --reasons-from suggests reasons from earlier summaries)
 TrainPlanningTools-cli change-check --summary SUMMARY.docx --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] --before FIRST:LAST --after FIRST:LAST
                [--days SX] [--source both|hsp|live] [--records FOLDER] [--old-loadings LOADINGS.xlsx ... --new-loadings LOADINGS.xlsx ...] [--out FOLDER] [--name NAME]   (whether the changes a change summary gives reasons for worked: each reason's verdict, improved, worse, no clear change or not enough data yet, against similar unchanged trains before and after the change, from HSP and Live records; HSP needs the key in Settings > Accounts and keys)
+TrainPlanningTools-cli robustness --check turnarounds|connections|platforms|replay --xml PLAN.xml [PLAN_STP.xml ...] [--new NEW.xml ...] [--days SX]
+               [--source live|hsp|both] [--running FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--tpr TPR.pdf ...] [--out FOLDER] [--name NAME]   (where the plan is fragile, from real running: tight unit turnarounds, connections at the stations in the data folder's robustness_rules interchanges list, platform use against the plan, or last rail period's first-cause delays replayed through the unit diagrams and crew reliefs; --new also shows how a new plan would cope; --tpr gives each station's minimum turnaround, else 4 minutes; platforms and replay take Live records only, and HSP is asked about the 100 tightest turnarounds or connections; the running is the last 28 days, or for the replay the last complete rail period, unless --running gives others; a Word report and a workbook)
 TrainPlanningTools-cli crowding --xml PLAN.xml [PLAN_STP.xml ...] --loadings LOADINGS.xlsx [LOADINGS.xlsx ...] [--days SX] [--source live|hsp|both|none]
                [--running FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--tpr TPR.pdf ...] [--out FOLDER] [--name NAME]   (the worst trains for crowding, delays and runs with no arrival recorded, the reasons the evidence suggests and fixes checked against the plan and the rules confirmed in the data folder's crowding_rules lists; --tpr gives the fixes each place's headway and minimum turn-round from the TPRs, else 3 and 4 minutes, and the report lists the places that used them; a Word report and a workbook; HSP needs the key in Settings > Accounts and keys)
 TrainPlanningTools-cli crew-rules COMPENDIUM.docx [TAXI_TIMES.docx WALKING_TIMES.docx ...]   (read crew diagram compendiums into the crew rules lists on this PC; with no files, list what is kept)

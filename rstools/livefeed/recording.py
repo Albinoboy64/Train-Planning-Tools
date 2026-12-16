@@ -16,7 +16,7 @@ from typing import Dict, Iterable, Iterator, List, Optional, Tuple
 
 from rstools import limits
 
-RECORD_DAYS = 14                    # days of recordings kept
+RECORD_DAYS = 56                    # days of recordings kept (8 weeks, about 2.7 GB: the owner's choice, stage 8)
 PREFIX, TAIL = "td-", ".txt.gz"
 C_KINDS = ("CA", "CB", "CC")
 S_KINDS = ("SF", "SG", "SH")

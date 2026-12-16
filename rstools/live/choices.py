@@ -225,7 +225,8 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
     return extra
 
 
-QUERY_MODES = ("running", "delays", "changecheck", "crowding")     # no files: Timing Tools' own choices and the HSP key
+QUERY_MODES = ("running", "delays", "changecheck", "crowding", "robustness")    # no files: Timing Tools' own choices
+#                                                                                 and the HSP key
 
 
 def running_query(state: Dict[str, Any], key: str, mode: str = "running") -> Tuple[Optional[Dict[str, Any]], str]:
@@ -235,6 +236,9 @@ def running_query(state: Dict[str, Any], key: str, mode: str = "running") -> Tup
     if mode == "crowding":
         problem = timing.check_crowding(state, bool(key))
         return (None, problem) if problem else ({"query": timing.crowding_query(state), "key": key}, "")
+    if mode == "robustness":
+        problem = timing.check_robust(state, bool(key))
+        return (None, problem) if problem else ({"query": timing.robust_query(state), "key": key}, "")
     if mode == "changecheck":
         problem = timing.check_check(state, bool(key))
         if problem:
@@ -423,6 +427,9 @@ def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[
     if mode == "crowding":
         return ("Uses Timing Tools' XML, loading files, days, running source and dates for Check crowding and "
                 "performance, and the HSP key in Settings > Accounts and keys.", "timing")
+    if mode == "robustness":
+        return ("Uses Timing Tools' timetables, check, days, running source and dates for Check how robust the plan "
+                "is, and the HSP key in Settings > Accounts and keys.", "timing")
     if mode == "changecheck":
         return ("Uses Timing Tools' change summary, timetables, dates, days and source for Check whether timetable "
                 "changes worked, and the HSP key in Settings > Accounts and keys.", "timing")

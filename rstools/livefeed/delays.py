@@ -252,6 +252,8 @@ class Point:
     working: Optional[int]
     actual: Optional[int]
     late: Optional[int]
+    left: Optional[int] = None          # the actual departure where both an arrival and a departure were recorded
+    plat: str = ""                      # the platform TRUST reported (Live records only)
 
 
 @dataclass
@@ -376,7 +378,11 @@ def _live_day(v: Version, d: _dt.date, reports) -> Day:
         actual = m.actual - base
         ref = booked if booked is not None else work
         late = actual - ref if ref is not None else None
-        points.append(Point(c.loc, stop, booked, work, actual, late))
+        point = Point(c.loc, stop, booked, work, actual, late, plat=(m.platform or "").strip())
+        if is_arr and dep is not None:
+            point.left = dep.actual - base
+            point.plat = point.plat or (dep.platform or "").strip()
+        points.append(point)
         if c.loc == v.service.dest and is_arr and stop:
             arrived = late
     return Day(v.service, d, LIVE, in_order(points), arrived)
@@ -607,7 +613,10 @@ def _hsp_day(v: Version, d: _dt.date, run, crs_of: Dict[str, str]) -> Day:
         if booked is None:
             continue
         late = actual - booked if actual is not None else None
-        points.append(Point(c.crs, True, booked, None, actual, late))
+        point = Point(c.crs, True, booked, None, actual, late)
+        if is_arr and c.atd:
+            point.left = _over(base, _secs(c.atd))
+        points.append(point)
         if c.crs == dest and is_arr:
             arrived = late
             break

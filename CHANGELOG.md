@@ -131,6 +131,14 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.41.0** - Summarise the changes between two timetables
+* **A new Timing Tools task** (*Timetable changes > Summarise the changes between two timetables*) and the `change-summary` command: give the old and new timetables' Attune XMLs and it writes a Word document that groups the changes by what they share, largest first: the same retime from the same place across a service group, a section's running time, calls added or dropped, a station's platforms, trains added or removed in a time band, renumbering and routes, formations and unit types.
+* **Followed through to the unit diagrams:** how many diagrams work each group's trains and how many changed, and the units whose next working changes or whose turnround gets tight. A one-train pathing tweak is listed under *Smaller changes* unless it squeezes its unit. Figures before and after give the trains, unit diagrams and most units out at once on a Monday, Saturday and Sunday.
+* **Evidence,** each optional and always labelled: both issues of the TPRs and of Section 4, real running in the old timetable from the Live records on this PC, and GTR's loading files. A group with none says so.
+* **Reason lines:** each group has one to fill in. Give a finished summary next time (*Earlier change summaries*, `--reasons-from`) and its reasons are suggested wherever the same change turns up again.
+* **Side by side** has a read-only list of the same groups. The guide has a section for each.
+* Checked on two real timetables, May and December 2026: 552 groups, crowding evidence on 275 of them, and the document opens in LibreOffice (230 pages).
+
 **4.40.1** - Help > Check this PC... measures the same map on every PC
 * **Map speed:** the check now always measures the network view over London and the South East at one zoom, whatever the track map showed, waits until it has finished loading, and puts your map back afterwards. The report line says which map it measured, so a home and a work report compare (a local track map at home and the whole network at work did not).
 * A part of the map check with almost nothing to draw (playing with no plan open) is left out of the line rather than shown as 0 frames a second.

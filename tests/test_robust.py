@@ -1,0 +1,293 @@
+"""The robustness checks (rstools.robust, rstools.robustreport) on a made-up plan and made-up Live records.
+
+The plan, Mondays to Fridays from 13/12/2026:
+- 1A01 Brighton 07:00, Haywards Heath 07:15/07:16, London Victoria 08:00 (platform 15) on diagram BI1, which turns
+  back as 1B01 at 08:05: 5 minutes for a 4-minute turnaround.
+- 1A03 Brighton 07:08, Haywards Heath 07:23/07:24, Clapham Junction 08:00/08:01, Victoria 08:06 (platform 15) on
+  BI2, back as 1B03 at 09:30.
+- 2D10 Haywards Heath 07:20 to Lewes 07:40: a 5-minute connection from 1A01 (the minimum connection time drafted).
+
+The records, Monday 14 to Friday 18 December: 1A01 reaches Haywards Heath 3 minutes late on Monday and Tuesday
+(the connection missed) and Victoria 3 minutes late Monday to Thursday, so 1B01 leaves 2 minutes late; 1A03, due in
+behind it, loses 3 minutes from Clapham Junction and arrives just after 1B01 leaves (held outside)."""
+import datetime as dt
+import json
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from rstools import robust as R  # noqa: E402
+from rstools.livefeed import delays as D  # noqa: E402
+from rstools.livefeed.model import Movement  # noqa: E402
+import test_berthing as B  # noqa: E402
+
+WEEKDAYS = "NNYYYYYNN"
+DAYS = [dt.date(2026, 12, 14) + dt.timedelta(n) for n in range(5)]
+
+
+def _t(mins):
+    return f"{mins // 60:02d}:{mins % 60:02d}:00"
+
+
+def write_plan(folder, name="plan.xml", back_1b01=485, back_1b03=570):
+    """The plan; `back_1b01` / `back_1b03`: when 1B01 and 1B03 leave Victoria (minutes after midnight)."""
+    os.makedirs(folder, exist_ok=True)
+    trains = [
+        B.train("1A01BS", "1", [("BRGHTN", _t(420), "HYWRDSH", _t(435), "4", "1"),
+                                ("HYWRDSH", _t(436), "VICTRIC", _t(480), "1", "15")], WEEKDAYS),
+        B.train("1B01BS", "2", [("VICTRIC", _t(back_1b01), "BRGHTN", _t(back_1b01 + 60), "15", "4")], WEEKDAYS),
+        B.train("1A03BS", "3", [("BRGHTN", _t(428), "HYWRDSH", _t(443), "4", "1"),
+                                ("HYWRDSH", _t(444), "CLPHMJN", _t(480), "1", "13"),
+                                ("CLPHMJN", _t(481), "VICTRIC", _t(486), "13", "15")], WEEKDAYS),
+        B.train("1B03BS", "4", [("VICTRIC", _t(back_1b03), "BRGHTN", _t(back_1b03 + 60), "15", "4")], WEEKDAYS),
+        B.train("2D10BS", "5", [("HYWRDSH", _t(440), "LEWES", _t(460), "2", "1")], WEEKDAYS)]
+    diagrams = [
+        B.diagram(1, "377/4", [("BRGHTN", _t(420), "VICTRIC", _t(480), "1A01BS", "1", []),
+                               ("VICTRIC", _t(back_1b01), "BRGHTN", _t(back_1b01 + 60), "1B01BS", "2", [])],
+                  "Stabld", days=WEEKDAYS),
+        B.diagram(2, "377/4", [("BRGHTN", _t(428), "VICTRIC", _t(486), "1A03BS", "3", []),
+                               ("VICTRIC", _t(back_1b03), "BRGHTN", _t(back_1b03 + 60), "1B03BS", "4", [])],
+                  "Stabld", days=WEEKDAYS),
+        B.diagram(3, "377/4", [("HYWRDSH", _t(440), "LEWES", _t(460), "2D10BS", "5", [])], "Stabld",
+                  days=WEEKDAYS)]
+    path = os.path.join(folder, name)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(B.xml(trains, diagrams))
+    return path
+
+
+def _keep(folder, day, rows):
+    """Live records for a day: (train ID, headcode, TIPLOC, event, planned minutes, seconds late)."""
+    b = D.midnight(day)
+    with open(os.path.join(folder, f"trust-{day.isoformat()}.jsonl"), "w", encoding="utf-8") as fh:
+        for tid, head, tip, event, planned, late in rows:
+            m = Movement(tid, head, tip, "1", event, b + planned * 60 + late, b + planned * 60, round(late / 60))
+            fh.write(json.dumps(vars(m)) + "\n")
+
+
+def write_records(folder):
+    os.makedirs(folder, exist_ok=True)
+    for n, day in enumerate(DAYS):
+        hhe = 180 if n < 2 else 0
+        vic = 180 if n < 4 else 0
+        out = 120 if n < 4 else 0
+        held = 180 if n < 4 else 0
+        tag = f"{n}"
+        _keep(folder, day, [
+            (f"871A01MB0{tag}", "1A01", "BRGHTN", "departure", 420, 0),
+            (f"871A01MB0{tag}", "1A01", "HYWRDSH", "arrival", 435, hhe),
+            (f"871A01MB0{tag}", "1A01", "HYWRDSH", "departure", 436, hhe),
+            (f"871A01MB0{tag}", "1A01", "VICTRIC", "arrival", 480, vic),
+            (f"871B01MB0{tag}", "1B01", "VICTRIC", "departure", 485, out),
+            (f"871B01MB0{tag}", "1B01", "BRGHTN", "arrival", 545, out),
+            (f"871A03MB0{tag}", "1A03", "BRGHTN", "departure", 428, 0),
+            (f"871A03MB0{tag}", "1A03", "HYWRDSH", "arrival", 443, 0),
+            (f"871A03MB0{tag}", "1A03", "HYWRDSH", "departure", 444, 0),
+            (f"871A03MB0{tag}", "1A03", "CLPHMJN", "arrival", 480, 0),
+            (f"871A03MB0{tag}", "1A03", "CLPHMJN", "departure", 481, 0),
+            (f"871A03MB0{tag}", "1A03", "VICTRIC", "arrival", 486, held),
+            (f"872D10MB0{tag}", "2D10", "HYWRDSH", "departure", 440, 0),
+            (f"872D10MB0{tag}", "2D10", "LEWES", "arrival", 460, 0)])
+
+
+def make_smoke(folder):
+    """The smoke list's robustness runs: the made-up plan, a new plan and Live records in folder/robust."""
+    here = os.path.join(folder, "robust")
+    write_plan(here)
+    write_plan(here, "new.xml", back_1b01=492, back_1b03=492)
+    write_records(os.path.join(here, "records"))
+
+
+@pytest.fixture
+def data(tmp_path, monkeypatch):
+    monkeypatch.setenv("TPT_DATA_DIR", str(tmp_path / "data"))
+    write_plan(str(tmp_path))
+    write_records(str(tmp_path / "records"))
+    return tmp_path
+
+
+def _query(tmp, check, **kw):
+    kw.setdefault("dates", (DAYS[0], DAYS[-1]))
+    return R.Query((str(tmp / "plan.xml"),), check, weekdays=(0, 1, 2, 3, 4), records=str(tmp / "records"), **kw)
+
+
+def _run(tmp, check, **kw):
+    return R.run_check(_query(tmp, check, **kw), where=str(tmp / "data"))
+
+
+def test_a_tight_turnaround_is_too_late_four_days_in_five(data):
+    rep = _run(data, "turnarounds")
+    x = next(x for x in rep.links if x.inbound.headcode == "1A01")
+    assert (x.kind, x.outbound.headcode, x.gap, x.least, x.least_from) == ("Turnaround", "1B01", 300, 240, "Assumed")
+    assert len(x.samples) == 5 and x.fails == 4 and x.fail_share == 0.8
+    assert x.knock_total == 4 * 120                      # 3 min late + 4 min turnaround = 2 min after 08:05
+    assert [s[3] for s in x.samples] == [120, 120, 120, 120, 0]     # how late 1B01 really left
+    assert x.needed == 180 + 240                         # nine days in ten: 3 minutes late, plus the turnaround
+    assert R.ranked_links(rep.links)[0] is x
+    roomy = next(x for x in rep.links if x.inbound.headcode == "1A03")
+    assert roomy.fails == 0
+
+
+def test_a_new_plan_s_turnarounds_are_estimated_from_the_old_running(data):
+    write_plan(str(data), "new.xml", back_1b01=492, back_1b03=492)
+    rep = _run(data, "turnarounds", new_xmls=(str(data / "new.xml"),))
+    got = {(c.what.inbound.headcode, c.status): c for c in rep.compared}
+    looser = got[("1A01", "Looser")]
+    assert (looser.old_fail, looser.new_fail, looser.new_gap) == (0.8, 0.0, 720)
+    tighter = got[("1A03", "Tighter")]                   # 1A03's unit now leaves at 08:12: 6 minutes, not 84
+    assert tighter.new_fail == 0.8                       # 08:06 + 3 late + 4 turnaround = 08:13, a minute late
+
+
+def test_a_connection_missed_twice_in_five_days(data):
+    rep = _run(data, "connections")
+    assert [s.crs for s in rep.stations][:3] == ["CLJ", "ECR", "GTW"]
+    assert os.path.exists(data / "data" / "robustness_rules" / "interchanges.csv")
+    c = next(c for c in rep.connections if (c.a.headcode, c.b.headcode) == ("1A01", "2D10"))
+    assert (c.station.crs, c.gap, c.station.mct) == ("HHE", 300, 300)
+    assert c.serves == ("LWS",)                         # (by CRS, else TIPLOC)
+    assert [c.outcome(s) for s in c.samples] == ["missed", "missed", "probably", "probably", "probably"]
+    assert c.share("missed") == 0.4
+    assert c.next_gap is None and c.extra_wait == 0.4 * R.NEXT_MOST / 60    # no later train to Lewes
+    assert c.needed == 180 + 300
+    assert R.ranked_connections(rep.connections)[0] is c
+
+
+def test_the_interchange_list_is_the_owner_s_to_change(data):
+    folder = data / "data" / "robustness_rules"
+    folder.mkdir(parents=True)
+    (folder / "interchanges.csv").write_text(
+        "Station,CRS,Minimum connection (minutes),Longest wait (minutes),Source,Confirmed\n"
+        "Haywards Heath,HHE,2,30,Owner,Yes\n", encoding="utf-8")
+    rep = _run(data, "connections")
+    assert [(s.crs, s.mct, s.confirmed) for s in rep.stations] == [("HHE", 120, True)]
+    c = rep.connections[0]
+    assert [c.outcome(s) for s in c.samples] == ["probably", "probably", "made", "made", "made"]
+
+
+def test_a_train_held_outside_a_platform_is_found(data):
+    rep = _run(data, "platforms")
+    assert len(rep.held) == 4
+    h = rep.held[0]
+    assert (h.first.train.headcode, h.first.out.headcode, h.then.train.headcode) == ("1A01", "1B01", "1A03")
+    assert (h.then.crs, h.then.plat, h.then.lost, h.minutes) == ("VIC", "15", 180, 1.0)
+    row = next(r for r in rep.platforms if r.crs == "VIC")
+    assert (row.hour, row.held, row.held_minutes, row.platforms) == (8, 4, 4.0, {"15": 4.0})
+
+
+def test_a_new_plan_s_tight_platform_is_listed(data):
+    write_plan(str(data), "new.xml", back_1b01=487)
+    rep = _run(data, "platforms", new_xmls=(str(data / "new.xml"),))
+    assert rep.risks == []                               # 1A01's unit has no usual overstay at Victoria
+
+
+def test_the_replay_is_checked_against_real_running_first(data):
+    rep = _run(data, "replay", dates=(DAYS[0], DAYS[-1]))
+    assert rep.fit is not None and rep.fit.pairs > 0
+    one = next(r for res in rep.own for r in res.runs if r.train.headcode == "1B01" and r.date == DAYS[0])
+    assert one.from_unit == 120                          # 1A01's 3 minutes, less the minute to spare
+    passed = {k[1:]: v for res in rep.own for k, v in res.passed.items()}
+    assert passed[("1A01", "1B01")] == 8.0               # 2 minutes on each of four days
+
+
+def test_the_replay_carries_a_new_plan_s_trains_and_crew(data):
+    from rstools.crew import compendium
+    compendium.save({"crew_work": [
+        {"Print": "p", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "1A01", "Leaves": "08:00",
+         "Leaves TIPLOC": "VICTRIC", "Source": "Crew prints"},
+        {"Print": "p", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "1B03", "Joins": "08:02",
+         "Joins TIPLOC": "VICTRIC", "Source": "Crew prints"}]}, str(data / "data" / "crew_rules"))
+    write_plan(str(data), "new.xml", back_1b01=492, back_1b03=482)
+    rep = _run(data, "replay", new_xmls=(str(data / "new.xml"),))
+    assert rep.crews == 0 and rep.crew_rows == 2         # the crew's 1B03 at 08:02 is the new plan's only
+    assert sum(len(r.runs) for r in rep.new) == 5 * 5
+    crew = {k: v for res in rep.new for k, v in res.crew_passed.items()}
+    assert crew == {"BTN 101: 1A01 to 1B03": 4.0}        # 1A01 in at 08:03 four days, its crew due out at 08:02
+    b03 = [r for res in rep.new for r in res.runs if r.train.headcode == "1B03"]
+    assert sorted(r.from_crew for r in b03) == [0, 60, 60, 60, 60]
+
+
+def test_major_disruption_days_are_counted_not_measured():
+    day = dt.date(2026, 12, 14)
+    svc = D.Service("1A01", "A", "B", 0, 0)
+    late = [D.Day(svc, day, D.LIVE, [], 1200)] * 3 + [D.Day(svc, day, D.LIVE, [], 0)] * 17
+    assert R.disrupted_days(late) == {day}
+    assert R.disrupted_days(late[2:]) == set()          # 1 of 18: ordinary
+    assert R.disrupted_days(late[:10]) == set()         # too few runs to judge
+
+
+def test_bad_queries_are_refused_in_plain_words():
+    q = R.Query(("a.xml",), "replay", source="hsp")
+    assert "every train" in R.check_query(q)
+    assert "no platforms" in R.check_query(R.Query(("a.xml",), "platforms", source="both"))
+    assert "Choose a check" in R.check_query(R.Query(("a.xml",), "other"))
+    assert R.check_query(R.Query((), "turnarounds")).startswith("Choose the Attune XML")
+
+
+def test_the_replay_s_default_dates_are_the_last_rail_period():
+    from rstools import raildate
+    d1, d2 = R.default_dates("replay", dt.date(2026, 12, 16))
+    assert raildate.rail_date(d1).period == raildate.rail_date(dt.date(2026, 12, 16)).period - 1
+    assert (d2 - d1).days == 27
+    assert R.default_dates("turnarounds", dt.date(2026, 12, 16)) == (dt.date(2026, 11, 18), dt.date(2026, 12, 15))
+
+
+@pytest.mark.parametrize("check", R.CHECKS)
+def test_each_check_writes_a_word_report_and_a_workbook(data, check):
+    import openpyxl
+
+    from rstools import robustreport as RR
+    write_plan(str(data), "new.xml", back_1b01=492, back_1b03=492)
+    q = _query(data, check, new_xmls=(str(data / "new.xml"),))
+    done = RR.run(q, str(data), where=str(data / "data"))
+    assert done.path == str(data / f"{R.CHECK_TITLES[check]} – plan.docx")
+    assert os.path.exists(done.workbook) and done.summary
+    wb = openpyxl.load_workbook(done.workbook)
+    assert wb.sheetnames[-1] == "Notes"
+
+
+@pytest.mark.parametrize("check", R.CHECKS)
+def test_side_by_side_lists_each_checks_rows(data, check):
+    """Side by side's robustness task runs the same check as the report and lists its main table's rows, the
+    worst first: the turnaround too late four days in five red, the connection missed two days in five amber."""
+    from rstools.live import adapters
+    from rstools.live.specs import UNPAIRED_MODES
+    assert "robustness" in UNPAIRED_MODES
+    res = adapters.robustness({"query": _query(data, check)}, lambda m: None)
+    assert res.title.startswith(R.CHECK_TITLES[check])
+    if check == "turnarounds":
+        assert res.items and res.items[0].state == "issue" and res.items[0].status == "Too late 80%"
+    elif check == "connections":
+        assert any(i.state == "changed" and i.status == "Missed 40%" for i in res.items)
+    elif check == "replay":
+        assert res.items and res.warnings
+
+
+def test_timing_tools_choices_make_the_query_and_place_dropped_files(tmp_path):
+    """The task's own choices: the query the page's state gives, files dropped on the page sent to their boxes,
+    and what stops a run."""
+    import datetime as dt
+    from rstools.timetable import choices as C
+    plan, new, tpr = (str(tmp_path / n) for n in ("plan.xml", "new.xml", "tpr.pdf"))
+    for p in (plan, new, tpr):
+        open(p, "w").close()
+    placed = C.place_robust([plan, new, tpr])
+    assert placed.files == {"xml": plan, "new": new, "tprs": tpr}
+    assert C.place_robust([new], have_xml=True).files == {"new": new}
+    assert C.place_robust([tpr], "xml").warning == C.RB_DROP
+    state = {**C.defaults(), "mode": C.ROBUST, "rb_xml": plan, "rb_new": new, "rb_check": "replay",
+             "rb_d1": "14/12/2026", "rb_d2": "18/12/2026", "rb_days": "01"}
+    q = C.robust_query(state)
+    assert q.xmls == (plan,) and q.new_xmls == (new,) and q.check == "replay" and q.weekdays == (0, 1)
+    assert q.dates == (dt.date(2026, 12, 14), dt.date(2026, 12, 18)) and q.source == "live"
+    assert C.check_robust(state) == ""
+    assert "choose Live records" in C.check_robust({**state, "rb_source": "hsp"}, True)
+    assert "Rail Data Marketplace key" in C.check_robust({**state, "rb_check": "turnarounds", "rb_source": "hsp"},
+                                                          False)
+    assert C.check_robust({**state, "rb_xml": ""}).startswith("Choose the")
+    assert "wrong way round" in C.check_robust({**state, "rb_d1": "19/12/2026"})
+    assert C.name_hint(C.ROBUST, "", "", "", "", state) == "Replay of last period's delays – plan"
+    assert C.from_settings({"timing": state}) is not None

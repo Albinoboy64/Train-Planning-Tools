@@ -1398,6 +1398,73 @@ def crowding_cli(argv):
     print("Saved:", res.workbook)
 
 
+def robustness_cli(argv):
+    from rstools import robust
+    ap = _parser(prog="TrainPlanningTools robustness",
+                 description="Check how robust a plan is, from real running: tight unit turnarounds, connections at "
+                             "interchanges, platform use against the plan, or last period's delays replayed through "
+                             "the unit diagrams and crew reliefs; each can compare the plan that ran with a new one. "
+                             "Saved as a Word report and a workbook")
+    ap.add_argument("--check", choices=list(robust.CHECKS), required=True, help="which check to run")
+    ap.add_argument("--xml", nargs="+", required=True, help="the Attune XML of the plan that ran (and its STP XMLs)")
+    ap.add_argument("--new", nargs="+", default=[], metavar="NEW.xml",
+                    help="a new plan's Attune XML (and its STP XMLs) to compare with it")
+    ap.add_argument("--days", default="SX", metavar="CODE",
+                    help="the days of the week as a days-run code, e.g. SX, SO, SuO (default SX)")
+    ap.add_argument("--source", choices=list(robust.SOURCES), default="live",
+                    help="real running from Live records on this PC, HSP (asked about the tightest turnarounds or "
+                         "connections only) or both (default live; platforms and replay: live only)")
+    ap.add_argument("--running", default="", metavar="FIRST:LAST",
+                    help="days of real running, e.g. 2026-10-18:2026-11-14 (default: the replay's last rail period; "
+                         "the other checks' last 28 days)")
+    ap.add_argument("--records", default="", help="a folder of Live records (default: this PC's)")
+    ap.add_argument("--operators", default="", help="only these operators' trains, e.g. SNGX,TLGN (or Other)")
+    ap.add_argument("--tpr", nargs="+", default=[], metavar="TPR.pdf",
+                    help="the routes' Timetable Planning Rules: minimum turnarounds (default 4 minutes)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .docx")
+    a = _local_out(ap, ap.parse_args(argv))
+    from rstools import robustreport
+    from rstools.days import days_of_code
+    weekdays = tuple(sorted(days_of_code(a.days)))
+    if not weekdays:
+        ap.error("--days: give a days-run code, e.g. SX, SO or SuO")
+    dates = _date_span(ap, a.running, "--running") if a.running else None
+    if dates and dates[0] > dates[1]:
+        ap.error("--running: the dates are the wrong way round: put the earlier date first")
+    for paths, ext, what in ((a.xml + a.new, ".xml", "Attune XML"), (a.tpr, ".pdf", "Timetable Planning Rules PDF")):
+        for path in paths:
+            if not path.lower().endswith(ext):
+                ap.error(f"{os.path.basename(path)} is not a{'n' if what[0] in 'AEIOU' else ''} {what} ({ext})")
+            if not os.path.isfile(path):
+                ap.error(f"this file could not be found: {path}")
+    if a.records and not os.path.isdir(a.records):
+        ap.error(f"--records: this folder could not be found: {a.records}")
+    operators = tuple(o.strip() for o in a.operators.split(",") if o.strip())
+    bad = [o for o in operators if o not in ("SNGX", "TLGN", "Other")]
+    if bad:
+        ap.error(f"--operators: {', '.join(bad)} is not SNGX, TLGN or Other")
+    q = robust.Query(tuple(a.xml), a.check, tuple(a.new), weekdays, a.source, dates, operators, a.records or None,
+                     tuple(a.tpr))
+    problem = robust.check_query(q)
+    if problem:
+        ap.error(problem)
+    key = ""
+    if a.source in ("hsp", "both"):
+        from rstools.livefeed import account
+        key = account.hsp_key()
+        if not key:
+            _fail(robust.RobustError("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys "
+                                     "(in the window), or use --source live."))
+    try:
+        res = robustreport.run(q, a.out, a.name, key, log=print)
+    except robust.RobustError as exc:
+        _fail(exc)
+    print(res.summary)
+    print("Saved:", res.path)
+    print("Saved:", res.workbook)
+
+
 def check_pc_cli(argv):
     ap = _parser(prog="TrainPlanningTools check-pc",
                  description="Check this PC (as Help > Check this PC... does): the sample files built into the app "
@@ -1938,7 +2005,7 @@ def selftest_cli(argv):
 
 
 COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "change-summary", "change-check",
-            "crowding", "statspack",
+            "crowding", "robustness", "statspack",
             "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
             "delays", "live-learn", "crew-rules", "check-pc", "exchange", "selftest")
@@ -1963,7 +2030,8 @@ def main(argv):
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
                "cwn-split": cwn_split_cli, "date-splits": date_splits_cli, "merge-check": merge_check_cli,
                "change-summary": change_summary_cli, "change-check": change_check_cli,
-               "crowding": crowding_cli, "timetable": timetable_cli, "section4": section4_cli,
+               "crowding": crowding_cli, "robustness": robustness_cli, "timetable": timetable_cli,
+               "section4": section4_cli,
                "berthing": berthing_cli,
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
                "associations": associations_cli, "changes-sheet": changes_sheet_cli,

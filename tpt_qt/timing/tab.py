@@ -79,6 +79,7 @@ class TimingTab(RunPage, QWidget):
             "csdone": self._rn_done,
             "ccdone": self._rn_done,
             "crdone": self._cr_done,
+            "rbdone": self._cr_done,
             "stopped": self._stopped,
             "error": self._failed}, self)
         self._build()
@@ -113,6 +114,7 @@ class TimingTab(RunPage, QWidget):
         self._build_changes(left)
         self._build_check(left)
         self._build_crowding(left)
+        self._build_robust(left)
         self._build_output(left)
         left.addStretch(1)
         self.page_scroll.right.addStretch(1)
@@ -121,7 +123,8 @@ class TimingTab(RunPage, QWidget):
         enter_runs(self.run, *self.cmp_boxes.values(), *self.s4_boxes.values(), *self.as_boxes.values(),
                    *self.tv_boxes.values(), self.tv_other, *self.rn_boxes.values(),
                    self.dl_xml, self.dl_trains, *self.cs_boxes.values(), *self.cc_boxes.values(),
-                   *self.cr_boxes.values(), *self.cr_dates.values(), self.out.folder, self.out.name)
+                   *self.cr_boxes.values(), *self.cr_dates.values(), *self.rb_boxes.values(),
+                   *self.rb_dates.values(), self.out.folder, self.out.name)
 
     def _fit_column(self) -> None:
         """The column's widest, from the text size (looked at again when it changes)."""
@@ -134,7 +137,8 @@ class TimingTab(RunPage, QWidget):
         if kind == QEvent.Type.FontChange:
             self._fit_column()
         elif kind == QEvent.Type.ActivationChange and self._mode in (choices.RUNNING, choices.DELAYS,
-                                                                     choices.CHECK, choices.CROWDING) \
+                                                                     choices.CHECK, choices.CROWDING,
+                                                                     choices.ROBUST) \
                 and not self._quiet:
             self.show_hsp_key()                          # (back from Settings > Accounts and keys: a key added?)
 
@@ -544,6 +548,56 @@ class TimingTab(RunPage, QWidget):
         form.add_note(choices.CR_NOTE)
         left.addWidget(self.cr_card)
 
+    def _build_robust(self, left: QVBoxLayout) -> None:
+        """Check how robust the plan is: the Attune XML of the timetable that ran, a new one to compare, the TPRs,
+        which check, the days, where real running comes from (the HSP key row for HSP) and its dates."""
+        self.rb_card = _card("Input")
+        form = self._rb_form = Form(self.rb_card, self.labels)
+        self.rb_boxes: Dict[str, FileBox] = {}
+        for key, text, exts, ft in choices.RB_BOXES:
+            box = self._file_box(text, f"rb_{key}", partial(self._choose_many, text=text, types=ft),
+                                 partial(tuple, exts), multi=True, target=f"rb_{key}")
+            form.add_row(text, box, key=key, optional=key in choices.RB_OPTIONAL)
+            if key == "tprs":
+                box.setToolTip(choices.RB_TPR_TIP)
+            self.rb_boxes[key] = box
+        self.rb_check = Pills(choices.RB_CHECKS, exclusive=True, label="Check")
+        self.rb_check.setToolTip(choices.RB_CHECK_TIP)
+        form.add_row("Check", self.rb_check, key="rb_check")
+        self.rb_check.toggled.connect(self._update_name_hint)
+        self.rb_days = Pills(choices.DL_DAYS, label="Days")
+        form.add_row("Days", self.rb_days, key="rb_days")
+        self.rb_source = Pills(choices.RB_SOURCES, exclusive=True, label="Real running")
+        self.rb_source.setToolTip(choices.RB_SOURCE_TIP)
+        form.add_row("Real running", self.rb_source, key="rb_source")
+        self.rb_hsp_state = _small("")
+        self.rb_hsp_state.setAccessibleName("HSP key")
+        self.rb_hsp_link = settings_link("Add key...", "Accounts and keys", self.window_)
+        key_row = QWidget()
+        lay = QHBoxLayout(key_row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.rb_hsp_state)
+        lay.addWidget(self.rb_hsp_link)
+        lay.addStretch(1)
+        form.add_row("HSP key", key_row, key="rb_hsp")
+        form.label("rb_hsp").setBuddy(self.rb_hsp_link)
+        self.rb_source.toggled.connect(lambda: self._rb_form.set_row_visible(
+            "rb_hsp", self.rb_source.value() in ("hsp", "both")))
+        wide = self.fontMetrics().horizontalAdvance("00/00/0000") + 24
+        self.rb_dates: Dict[str, QLineEdit] = {}
+        for key, name in (("rb_d1", "First running date"), ("rb_d2", "Last running date")):
+            d = QLineEdit()
+            d.setAccessibleName(name)
+            d.setPlaceholderText("dd/mm/yyyy")
+            d.setToolTip(choices.RB_DATES_TIP)
+            d.setFixedWidth(wide)
+            self.rb_dates[key] = d
+        form.add_row("Running dates", _pair(self.rb_dates["rb_d1"], self.rb_dates["rb_d2"]), optional=True,
+                     key="rb_dates", tip=choices.RB_DATES_TIP)
+        form.label("rb_dates").setBuddy(self.rb_dates["rb_d1"])
+        form.add_note(choices.RB_NOTE)
+        left.addWidget(self.rb_card)
+
     def _build_output(self, left: QVBoxLayout) -> None:
         # the folder is an override: left blank, a run saves to the one in Settings > General (opts.output_root,
         # else Downloads), which the box's placeholder names
@@ -642,7 +696,8 @@ class TimingTab(RunPage, QWidget):
         return {**self.cmp_boxes, **{f"s4_{k}": b for k, b in self.s4_boxes.items()},
                 **{f"as_{k}": b for k, b in self.as_boxes.items()}, **{f"tv_{k}": b for k, b in self.tv_boxes.items()},
                 "dl_xml": self.dl_xml, **{f"cs_{k}": b for k, b in self.cs_boxes.items()},
-                **{f"cc_{k}": b for k, b in self.cc_boxes.items()}, **{f"cr_{k}": b for k, b in self.cr_boxes.items()}}
+                **{f"cc_{k}": b for k, b in self.cc_boxes.items()}, **{f"cr_{k}": b for k, b in self.cr_boxes.items()},
+                **{f"rb_{k}": b for k, b in self.rb_boxes.items()}}
 
     def box_texts(self) -> Dict[str, str]:
         """The file boxes by key (_file_boxes), for Side by side's button after a run."""
@@ -684,7 +739,11 @@ class TimingTab(RunPage, QWidget):
                 "cc_days": "".join(self.cc_days.chosen()), "cc_source": self.cc_source.value() or "both",
                 **{f"cr_{k}": b.text() for k, b in self.cr_boxes.items()},
                 **{k: d.text() for k, d in self.cr_dates.items()},
-                "cr_days": "".join(self.cr_days.chosen()), "cr_source": self.cr_source.value() or "live"}
+                "cr_days": "".join(self.cr_days.chosen()), "cr_source": self.cr_source.value() or "live",
+                **{f"rb_{k}": b.text() for k, b in self.rb_boxes.items()},
+                **{k: d.text() for k, d in self.rb_dates.items()},
+                "rb_days": "".join(self.rb_days.chosen()), "rb_source": self.rb_source.value() or "live",
+                "rb_check": self.rb_check.value() or "turnarounds"}
 
     def _apply(self, st: Dict[str, Any]) -> None:
         quiet, self._quiet = self._quiet, True
@@ -748,6 +807,14 @@ class TimingTab(RunPage, QWidget):
             self.cr_days.set_chosen(list(st.get("cr_days") or "01234"))
             self.cr_source.set_chosen([st.get("cr_source") or "live"])
             self._cr_form.set_row_visible("cr_hsp", (st.get("cr_source") or "live") in ("hsp", "both"))
+            for k, b in self.rb_boxes.items():
+                b.set_text(st.get(f"rb_{k}", ""))
+            for k, line in self.rb_dates.items():
+                line.setText(st.get(k, ""))
+            self.rb_days.set_chosen(list(st.get("rb_days") or "01234"))
+            self.rb_source.set_chosen([st.get("rb_source") or "live"])
+            self.rb_check.set_chosen([st.get("rb_check") or "turnarounds"])
+            self._rb_form.set_row_visible("rb_hsp", (st.get("rb_source") or "live") in ("hsp", "both"))
         finally:
             self._quiet = quiet
 
@@ -854,6 +921,7 @@ class TimingTab(RunPage, QWidget):
         self.cs_card.setVisible(look.section == "changesum")
         self.cc_card.setVisible(look.section == "changecheck")
         self.cr_card.setVisible(look.section == "crowding")
+        self.rb_card.setVisible(look.section == "robustness")
         self.out.form.set_row_visible("formats", look.formats)
         if self._mode not in choices.SPECIAL:
             self._last_cmp = self._mode
@@ -874,7 +942,7 @@ class TimingTab(RunPage, QWidget):
         if look.section == "running":
             self.show_hsp_key()
             self._ask_stations()
-        elif look.section in ("delays", "changecheck", "crowding"):
+        elif look.section in ("delays", "changecheck", "crowding", "robustness"):
             self.show_hsp_key()
         self._update_name_hint()
 
@@ -892,7 +960,8 @@ class TimingTab(RunPage, QWidget):
             has = False
         text, link = choices.hsp_key_text(has)
         for state, button in ((self.hsp_state, self.hsp_link), (self.dl_hsp_state, self.dl_hsp_link),
-                              (self.cc_hsp_state, self.cc_hsp_link), (self.cr_hsp_state, self.cr_hsp_link)):
+                              (self.cc_hsp_state, self.cc_hsp_link), (self.cr_hsp_state, self.cr_hsp_link),
+                              (self.rb_hsp_state, self.rb_hsp_link)):
             state.setText(text)
             set_warn(state, not has)
             button.setText(link)
@@ -968,6 +1037,14 @@ class TimingTab(RunPage, QWidget):
             for k, text in placed.files.items():           # (added to the box's own: several periods, in turn)
                 box = self.cr_boxes[k]
                 box.set_text(choices.join(box.text(), split_paths(text)))
+        elif route == "robustness":
+            placed = choices.place_robust(found, key[3:] if key and key.startswith("rb_") else "",
+                                          bool(self.rb_boxes["xml"].text().strip()))
+            if placed.warning:
+                self.say_problem(placed.warning)
+            for k, text in placed.files.items():
+                box = self.rb_boxes[k]
+                box.set_text(choices.join(box.text(), split_paths(text)) if k == "tprs" else text)
         elif route == "assoc":
             self._place_associations(found)
         elif route == "s4":
@@ -1061,6 +1138,10 @@ class TimingTab(RunPage, QWidget):
             from rstools.livefeed import account
             key = account.hsp_key() if state["cr_source"] in ("hsp", "both") else ""
             problem = choices.check_crowding(state, bool(key))
+        elif mode == choices.ROBUST:
+            from rstools.livefeed import account
+            key = account.hsp_key() if state["rb_source"] in ("hsp", "both") else ""
+            problem = choices.check_robust(state, bool(key))
         else:
             problem = choices.check_compare(mode, state["a"], state["b"])
         if problem:
@@ -1177,6 +1258,26 @@ class TimingTab(RunPage, QWidget):
                                        progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
                     q.put(("crdone", res.path, res.workbook, res.summary))
                 except (CrowdingError, DelayError, HspError) as exc:
+                    q.put(("stopped",) if q.stopping else ("error", str(exc)))
+                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                    q.put(("error", choices.readable_error(exc)))
+        elif mode == choices.ROBUST:
+            robust_q = choices.robust_query(state)
+            for k, paths in (("xml", robust_q.xmls), ("new", robust_q.new_xmls)):
+                if paths:
+                    self.window_.add_recent(f"rb_{k}", *paths[:1])
+
+            def work() -> None:
+                from rstools.livefeed.delays import DelayError
+                from rstools.livefeed.hsp import HspError
+                from rstools.robust import RobustError
+                from rstools.robustreport import run as run_robust
+                try:
+                    res = run_robust(robust_q, out_dir, name, key,
+                                     log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                     progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
+                    q.put(("rbdone", res.path, res.workbook, res.summary))
+                except (RobustError, DelayError, HspError) as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
@@ -1427,7 +1528,7 @@ class TimingTab(RunPage, QWidget):
         self._finished([path], summary, warning)
 
     def _cr_done(self, path: str, workbook: str, summary: str) -> None:
-        """The crowding check's Word report (opened by Open) and its workbook of every train."""
+        """The crowding or robustness check's Word report (opened by Open) and its workbook."""
         self._finish("done")
         self.log_line(summary, "ok")
         for saved in (path, workbook):

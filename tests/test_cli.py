@@ -130,6 +130,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["change-check", "--summary", "s.docx", "--old", "a.xml", "--new", "b.xml", "--before", "2026-09-07:2026-11-27",
      "--after", "2027-01-04:2027-03-26"],
     ["crowding", "--xml", "a.xml", "--loadings", "l.xlsx"],
+    ["robustness", "--check", "turnarounds", "--xml", "a.xml"],
     ["statspack", "--xml", "a.xml", "--trent", "t.docx"],
     ["timetable", "--gtr", "a.xlsx", "--nr", "b.xlsx"],
     ["section4", "--xml", "a.xml"],
@@ -154,7 +155,7 @@ def test_every_command_with_files_takes_out():
     folder's lists; exchange get takes --out after its action, tested in tests/test_exchange.py)."""
     saving = set(T.COMMANDS) - {"selftest", "crew-rules", "exchange"}
     assert saving <= {"stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "change-summary",
-                      "change-check", "crowding", "statspack",
+                      "change-check", "crowding", "robustness", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "delays", "tovr", "check-pc",
                                               "changes-sheet"}
@@ -222,7 +223,7 @@ ENGINES = ("openpyxl", "cwn_compare.engine", "rstools.statspack.engine", "rstool
                                   ["associations", "--help"], ["live-learn", "--help"], ["tovr", "--help"],
                                   ["changes-sheet", "--help"], ["merge-check", "--help"],
                                   ["change-summary", "--help"], ["change-check", "--help"],
-                                  ["crowding", "--help"],
+                                  ["crowding", "--help"], ["robustness", "--help"],
                                   ["--original", "a.xlsx"]])
 def test_help_loads_no_engine(argv):
     code = ("import sys, io, contextlib, TrainPlanningTools as T\n"
@@ -496,6 +497,36 @@ def test_the_crowding_command(monkeypatch, tmp_path):
     code, _out, err = _run(base + ["--operators", "GWR"])
     assert code == 2 and "GWR is not SNGX, TLGN or Other" in err
     code, _out, err = _run(["crowding", "--xml", f["l1.xlsx"], "--loadings", f["l1.xlsx"]])
+    assert code == 2 and "is not an Attune XML (.xml)" in err
+
+
+def test_the_robustness_command(monkeypatch, tmp_path):
+    """robustness runs the check (robustreport.run) with the plan, a new plan, the days, the source, the dates and
+    the TPRs; the replay with HSP, dates the wrong way round or a file of the wrong kind are refused before anything
+    is read."""
+    import datetime as dt
+    for n in ("p.xml", "n.xml", "t.pdf"):
+        (tmp_path / n).write_text("x")
+    f = {n: str(tmp_path / n) for n in ("p.xml", "n.xml", "t.pdf")}
+    seen = {}
+
+    def run(*a, **k):
+        seen.update(args=a, kw=k)
+        from rstools.robustreport import Done
+        return Done("r.docx", "r.xlsx", None, "3 turnarounds checked.")
+    monkeypatch.setattr("rstools.robustreport.run", run)
+    base = ["robustness", "--check", "turnarounds", "--xml", f["p.xml"]]
+    code, out, _err = _run(base + ["--new", f["n.xml"], "--tpr", f["t.pdf"], "--days", "SO", "--running",
+                                   "2026-10-18:2026-11-14", "--records", str(tmp_path), "--out", str(tmp_path)])
+    assert code is None and "3 turnarounds checked." in out and "Saved: r.docx" in out and "Saved: r.xlsx" in out
+    q = seen["args"][0]
+    assert q.xmls == (f["p.xml"],) and q.new_xmls == (f["n.xml"],) and q.tprs == (f["t.pdf"],)
+    assert q.weekdays == (5,) and q.source == "live" and q.dates == (dt.date(2026, 10, 18), dt.date(2026, 11, 14))
+    code, _out, err = _run(["robustness", "--check", "replay", "--xml", f["p.xml"], "--source", "hsp"])
+    assert code == 2 and "choose Live records" in err
+    code, _out, err = _run(base + ["--running", "2026-11-14:2026-10-18"])
+    assert code == 2 and "wrong way round" in err
+    code, _out, err = _run(["robustness", "--check", "platforms", "--xml", f["t.pdf"]])
     assert code == 2 and "is not an Attune XML (.xml)" in err
 
 

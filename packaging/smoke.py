@@ -108,6 +108,7 @@ FIXTURES: Tuple[str, ...] = (
     "import sys; sys.path.insert(0,'tests'); import test_changesummary as t; t.write_pair('smoke/cs')",
     "import sys; sys.path.insert(0,'tests'); import test_changecheck as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_crowding as t; t.make_smoke('smoke')",
+    "import sys; sys.path.insert(0,'tests'); import test_robust as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_sclass_solve as t; t.make_smoke('smoke')",
     (
         "import sys; sys.path.insert(0,'tests'); import test_consists as c, test_loadings as l; "
@@ -622,6 +623,19 @@ RUNS: Tuple[Run, ...] = (
          '--out', 'smoke', '--name', 'crowding'],
         ['smoke\\crowding.docx', 'smoke\\crowding.xlsx'],
         'exe did not check crowding and performance',
+    ),
+    Run(
+        ['robustness', '--check', 'turnarounds', '--xml', 'smoke\\robust\\plan.xml', '--new', 'smoke\\robust\\new.xml',
+         '--running', '2026-12-14:2026-12-18', '--records', 'smoke\\robust\\records', '--out', 'smoke', '--name',
+         'robust_turns'],
+        ['smoke\\robust_turns.docx', 'smoke\\robust_turns.xlsx'],
+        'exe did not check tight turnarounds',
+    ),
+    Run(
+        ['robustness', '--check', 'replay', '--xml', 'smoke\\robust\\plan.xml', '--running', '2026-12-14:2026-12-18',
+         '--records', 'smoke\\robust\\records', '--out', 'smoke', '--name', 'robust_replay'],
+        ['smoke\\robust_replay.docx', 'smoke\\robust_replay.xlsx'],
+        'exe did not replay the delays',
     ),
 )
 

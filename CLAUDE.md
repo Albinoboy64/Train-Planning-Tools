@@ -198,6 +198,9 @@
   - Real running of chosen trains against an Attune XML (HSP and Live's TRUST records matched to its trains, the
     measures On Time, T3, T15, PPM and CaSL, minutes lost by section): `rstools/livefeed/delays.py` (4.37.30), the
     engine later stages build on. HSP's answers are kept in the settings folder's `hsp-cache`.
+  - Where a plan is fragile (unit turnarounds, connections, platform use, delays replayed through unit diagrams and
+    crew reliefs, each comparing a new plan): `rstools/robust.py` with its report `rstools/robustreport.py` (4.45.0,
+    stage 8), built on that engine and the crowding check's plan reader (`crowding.read_plan`).
   - Highlight only what changed (a changed cell's changed words bold in a darker shade of its colour, no fill):
     `rstools/richmark.py` (4.37.31), used by the CWN comparison and the split CWN; the berthing chart's marks
     are built with its `rich`, and the Stats Pack's `xlsxw.WORDS` marks use the same shade (`layout.text_shade`).
@@ -519,6 +522,9 @@ lesson here when a fault teaches one (with its version), and keep each to a line
 - **A file a script writes for GitHub must be tracked:** `.gitignore` blocks every `.json`, so
   `packaging/test_times.json` was never committed and the runners split the tests blind from 4.37.22 to 4.38.0
   (142 s against 207 s). Whitelist such a file with `!` and check `git ls-files` (stage 2).
+- **A script's output folder must exist:** `fsutil.output_folder` falls back to Downloads for a folder that does not,
+  so a trial run on real files wrote its reports into the owner's Downloads (stage 8; moved out at once). Make the
+  folder first, or pass the scratch folder.
 - **`build_windows.bat` matches en-dash file names with `?` wildcards** (cmd's code page); the workflow uses the real
   dashes.
 

@@ -261,6 +261,7 @@ class Unit:
     key: str
     cls: str
     moves: List[Any]            # rstools.berthing.xmlread.Move, by departure
+    source: int = 0             # the XML it came from (its moves' trains are that XML's)
 
 
 @dataclass
@@ -305,7 +306,7 @@ def read_plan(xml_paths: Sequence[str], weekdays: Sequence[int], operators: Sequ
                 for wd in weekdays:
                     if wd not in d.days or wd not in shown.weekdays():
                         continue
-                    units[wd].setdefault(dkey, Unit(dkey, d.fleet, sorted(d.moves, key=lambda m: m.dep)))
+                    units[wd].setdefault(dkey, Unit(dkey, d.fleet, sorted(d.moves, key=lambda m: m.dep), d.source))
                     for m in d.moves:
                         tkey = f"{d.source}:{m.key}"
                         tv = got.xmls[d.source].trains.get(m.key)

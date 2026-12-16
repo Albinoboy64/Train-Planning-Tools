@@ -1652,6 +1652,38 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             (' TrainPlanningTools-cli crowding --xml "May 26 SNGX.xml" --loadings "2026-27 P08 GTR Passenger'
              ' Loading.xlsx" --days SX --out "C:\\Planning"'),
         ]),
+        ('Check how robust the plan is', [
+            ('• What it does: finds where the plan is fragile, from how it really ran. Task: Timetable changes >'
+             ' Check how robust the plan is. Choose one of four checks; each saves a Word report and a workbook.'),
+            ('• Tight turnarounds: each unit\'s arrival and its next working from the unit diagrams, how often'
+             ' the arrival came too late to leave on time, the minutes it passed on, and the margin that would have'
+             ' worked nine days in ten. With the TPRs given, each station\'s minimum turnaround is used; without'
+             ' them, 4 minutes.'),
+            ('• Connections: at the stations in the interchanges list, each booked arrival and the next departure'
+             ' to each place it serves, how often the connection was missed and how long people waited instead.'
+             ' The first run makes the list in the data folder\'s robustness_rules folder, drafted with GTR\'s'
+             ' main interchanges, each with a 5-minute minimum connection and a 30-minute longest wait: change it'
+             ' to suit.'),
+            ('• Platform use (Live records only): each station and hour\'s trains that stayed in a platform longer'
+             ' than booked, the trains held outside while it was taken, and the pairs of trains booked into the'
+             ' same platform close together.'),
+            ('• Replay delays (Live records only): last rail period\'s first-cause delays (the minutes each train'
+             ' lost that its unit or crew did not pass on to it, an estimate) carried through the unit diagrams'
+             ' and, with the crew prints read in Settings > Crew rules, the crew reliefs. Each incident counts up'
+             ' to 30 minutes, and days with widespread disruption are counted but left out. The report first'
+             ' shows how close the replay of the plan that ran comes to what really happened.'),
+            ('• Comparing a new plan: give the new timetable\'s XML and each check also shows how the same running'
+             ' would treat it: turnarounds and connections looser or tighter, and the delays replayed through its'
+             ' own diagrams.'),
+            ('• Running: Live records are the train movements kept on this PC while Live was on; HSP (needs the'
+             ' key in Settings > Accounts and keys) is asked about the 100 tightest turnarounds or connections'
+             ' only. The dates are the last 28 days unless you give others; for Replay delays, the last complete'
+             ' rail period. A turnaround or connection needs 3 days of running to be ranked.'),
+            ('• Side by side lists the main table\'s rows, the worst first (Check how robust the plan is, under'
+             ' Timing Tools in its Task list). Command line:'),
+            (' TrainPlanningTools-cli robustness --check turnarounds --xml "May 26 SNGX.xml" --new "Dec 26 SNGX.xml"'
+             ' --out "C:\\Planning"'),
+        ]),
         ('Check running against the plan', [
             ('• What it shows: how the trains between two stations really ran on past days against their booked'
              ' times, and where on the way they gained or lost time. That shows where the running times or dwells'
@@ -2095,6 +2127,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Check crowding and performance (under Timing Tools in the Task list) lists the worst trains, the'
              ' worst first: crowded trains red, those 75% full or more amber. It uses Timing Tools\' XML, loading'
              ' files, days and running source. Each item\'s notes are its figures, suspected reasons and fixes.'),
+        ]),
+        ('Where the plan is fragile', [
+            ('Check how robust the plan is (under Timing Tools in the Task list) lists the rows of the chosen'
+             ' check, the worst first: those failing half their days or more red, a fifth or more amber (for'
+             ' Replay delays, 5 and 3 minutes late on average). It uses Timing Tools\' timetables, check, days,'
+             ' running source and dates. Each item\'s notes are its figures.'),
         ]),
         ('The changes sheet', [
             ('Create a changes sheet from an Attune changes report (under Timing Tools in the Task list) shows'
@@ -2672,14 +2710,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' result while it is on (once every six hours at most; nothing of yours is sent). Only meanings are'
              ' shared, never the messages heard. What this PC learns, and the tables you add, always win over'
              ' what is shared.'),
-            ("• Working the signals out faster: while Live trains is on, the train describer's messages are"
-             ' recorded on this PC (one file a day, kept for 14 days). TrainPlanningTools-cli live-learn --hours'
-             ' 48 listens without the window, for as long as you like, learning and recording as it goes. Then'
-             ' live-learn --work-out tries every answer for every bit over the recordings and keeps those that'
-             ' stand clear and hold through the whole recording. Live trains uses them from then on, and their'
-             ' card says they were worked out from the recordings. It saves a CSV report of every answer, and'
-             ' where signalling tables are added it says how many agree with them: a guide to how far to trust'
-             ' the answers in other areas.'),
+            ("• Working the signals out faster: while Live trains is on, the train describer's messages are recorded "
+             'on this PC (one file a day, kept for 8 weeks, about 2.7 GB). TrainPlanningTools-cli live-learn --hours '
+             '48 listens without the window, for as long as you like, learning and recording as it goes. Then live-'
+             'learn --work-out tries every answer for every bit over the recordings and keeps those that stand clear '
+             'and hold through the whole recording. Live trains uses them from then on, and their card says they were '
+             'worked out from the recordings. It saves a CSV report of every answer, and where signalling tables are '
+             'added it says how many agree with them: a guide to how far to trust the answers in other areas.'),
         ]),
     ]),
 ]
@@ -2737,6 +2774,8 @@ TASK_SECTIONS = {
     ("Side by side", "changecheck"): "Did the changes work",
     ("Timing Tools", "crowding"): "Check crowding and performance",
     ("Side by side", "crowding"): "The worst trains",
+    ("Timing Tools", "robustness"): "Check how robust the plan is",
+    ("Side by side", "robustness"): "Where the plan is fragile",
     ("Side by side", "berth_next"): "Next-day diagram numbers",
     ("Side by side", "date_check"): "Date splits",
     ("Side by side", "berthing"): "Berthing charts and the Section 4 check",
