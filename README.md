@@ -426,6 +426,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.53.0** - Timetables page, the Timetable line and one menu for any train (stage 11, second part)
+* **Timetables page** (first in the side list, Ctrl+T): make a timetable set, choose its files once, pick the earlier timetable, see its date split parts with their likely cause, name and colour them, and run *Check everything for this timetable*. The page keeps each set's last check.
+* **Timetable line** under every tool page's title: choose a set once and every page fills its empty boxes from it; *Fill from the set again* replaces what is there.
+* **One menu for any train**, in Side by side's list and on the track map's network: show it on the map or live, its unit diagram, its crew turns, compare it with the earlier timetable, or open the delay check for it. Greyed items say why.
+* **Change history** sentence now also in the change summary's Word report, under the train's group; a retime is matched at the place it changed.
+
 **4.52.0** - Timetable sets and checking everything at once (stage 11, first part)
 * **Timetable sets** (`timetable-set`): a period's files chosen once (Attune XMLs, VPT, TRENT and crew prints, compendiums, CWNs, loadings, Section 4, the associations tracker), with its date split parts worked out once and again only when an XML changes. The window's page for them waits on your view of the mock-up.
 * **Check everything** (`timetable-set check`): every check a set's files allow (date splits, merge check, Section 4, associations, and against the earlier set, the change summary and crew changes), into a new folder with one checklist saying what each found. A check that fails is noted and the rest still run.
@@ -450,13 +456,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Relief points and walking** (`crew-reliefs`): where units stand at the relief points long enough for a crew change, by station and hour, with the walk between platforms and to signing on (the compendium's walking times, the sign-on allowance, or an estimate from the map, and which it is).
 * **Crew cancellations** (`crew-cancellations`): trains cancelled for a crew reason in the running record kept while Live was on, traced to the crew prints' turns and depots, by turn, depot, day and hour, and whether each was cancelled before it ran.
 * **Compendiums:** a compendium only in PDF (the GN/TL drivers' compendium) gives its walking times; the route codes file (D006-B) gives the route codes and what keeps each up, and the Route Knowledge tab counts a place as known to a depot when a route code its turns sign names it.
-
-**4.48.0** - Combine the CWNs of timetable periods
-* **A new task, *Combine the CWNs of timetable periods*** (Stock Tools; on the command line `cwn-periods`), lays out the CWN of the first timetable period with each later period's: the trains a period changes, adds or no longer runs, compared day by day, so day versions grouped differently are not a change. Each period's name and dates come from its cover.
-* **Merged** puts a period's version of a changed train under the first one's, with its days, and an added train at its time; **separate** adds a tab for each period beside each location tab, with its whole working or only its changes. Changes are highlighted in each period's colour (the cells, the whole rows or none), and a note says what changed, in full or in a few words. A change to unit diagram numbers alone can be left out.
-* **Platform workings** are combined the same way, each day's tab with the same day's. **Create a CWN from an Attune XML** (4.47.0's `cwn-build`) is now a Stock Tools task too.
-* **From the XML** (`--xml`): with only the first week's CWN from TRENT, each date-split part of the Attune XML is built for one week and compared with the first week built the same way, and what changes is laid onto TRENT's own rows.
-* **Every change** (`--all-changes`): a train that changes only where the CWN does not show (its other calls, lines, allowances, activities...) has its headcode marked and a note, from each period's VPT or the XML's parts.
 
 ## Command line (optional)
 

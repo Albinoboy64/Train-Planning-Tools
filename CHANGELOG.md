@@ -131,6 +131,13 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.48.0** - Combine the CWNs of timetable periods
+* **A new task, *Combine the CWNs of timetable periods*** (Stock Tools; on the command line `cwn-periods`), lays out the CWN of the first timetable period with each later period's: the trains a period changes, adds or no longer runs, compared day by day, so day versions grouped differently are not a change. Each period's name and dates come from its cover.
+* **Merged** puts a period's version of a changed train under the first one's, with its days, and an added train at its time; **separate** adds a tab for each period beside each location tab, with its whole working or only its changes. Changes are highlighted in each period's colour (the cells, the whole rows or none), and a note says what changed, in full or in a few words. A change to unit diagram numbers alone can be left out.
+* **Platform workings** are combined the same way, each day's tab with the same day's. **Create a CWN from an Attune XML** (4.47.0's `cwn-build`) is now a Stock Tools task too.
+* **From the XML** (`--xml`): with only the first week's CWN from TRENT, each date-split part of the Attune XML is built for one week and compared with the first week built the same way, and what changes is laid onto TRENT's own rows.
+* **Every change** (`--all-changes`): a train that changes only where the CWN does not show (its other calls, lines, allowances, activities...) has its headcode marked and a note, from each period's VPT or the XML's parts.
+
 **4.47.0** - Create a CWN from the XML
 * **A new command, `cwn-build`,** makes a CWN from the Attune XML for one week of the timetable, in TRENT's layout: a tab for each location with every train that starts, calls or passes there, its units (coupled units in brackets, each portion's end in square brackets where the train divides), PM, its inward working and S, C or P. Units whose diagram ends there get a Berth row with their next working, and days alike share one row with its DAYS code.
 * **With the VPT** (`--vpt`), its activities show where a train reverses, attaches or detaches, as TRENT marks them. **With an earlier CWN** (`--learn-from`), its place names, tabs and route lines are used: a train takes the *(via ...)* lines of a train on the same route.
