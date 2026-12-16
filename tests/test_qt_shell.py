@@ -211,6 +211,41 @@ def test_files_dropped_on_the_window_go_to_the_page_and_keep_the_focus(window, t
     assert QApplication.focusWidget() is box
 
 
+def test_crew_files_and_a_section4_pdf_dropped_anywhere_go_to_their_homes(window, qtbot, monkeypatch, tmp_path):
+    """rstools.filekind: crew prints and compendiums to Settings > Crew rules (the prints ask for the XML), a
+    Section 4 PDF from Stock Tools to Timing Tools; the rest to the page shown."""
+    pytest.importorskip("reportlab")
+    import test_crew_prints as made
+    import test_timetable as tt
+    from rstools.crew import compendium
+    from tpt_qt.settings_window import CrewRulesPage
+    monkeypatch.setattr(compendium, "folder", lambda w=None: w or str(tmp_path / "crew_rules"))
+    asked, read = [], []
+    monkeypatch.setattr(CrewRulesPage, "work_out", lambda self, prints, xmls: read.append((list(prints), xmls)))
+    monkeypatch.setattr("tpt_qt.settings_window.QFileDialog.getOpenFileName",
+                        lambda *a, **k: asked.append(a[1]) or ("", ""))
+    got, timing = [], []
+    stock, other = _Page(), _Page()
+    stock.take_files = lambda paths, target: got.append(list(paths))
+    other.take_files = lambda paths, target: timing.append(list(paths))
+    window.made["stock"], window.made["timing"] = stock, other
+    window.show_tool("stock")
+    cwn = tmp_path / "a.xlsx"
+    cwn.write_text("x")
+    s4 = str(tmp_path / "s4.pdf")
+    tt.write_s4_pdf(s4, [])
+    crew = made.docx(tmp_path / "drivers.docx", made.TLGN)
+    book = made.compendium_docx(tmp_path / "book.docx", made.BOOK)
+    window.take_dropped([str(cwn), crew, s4, book])
+    win = window.settings_win
+    page = win.pages["Crew rules"]
+    assert win.current_page() == "Crew rules" and page.status.text().startswith("Read 10 lists")
+    assert read == [([crew], [])] and asked and "Attune XML" in asked[0]
+    assert got == [[str(cwn)]] and timing == [[s4]] and window.current_tool() == "timing"
+    assert window.statusBar().currentMessage() == "Moved to Timing Tools, which checks Section 4 PDFs."
+    win.close()
+
+
 def test_the_taskbar_stop_button_reaches_the_window(window, monkeypatch, qtbot):
     """The window's messages go to winshell through nativeEvent (no subclassing): the preview's Stop button stops
     the current run, once Windows' message handling is over (never from inside it)."""

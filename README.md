@@ -62,7 +62,7 @@ Every output (comparison CWNs, change reports, tidied CWNs, station books, berth
 
 ### Dragging and dropping files
 
-Files can be dropped on any tool. Dropped on a file box (or its label or *Browse...* button), a file **replaces** what is in a box that takes one file; a box that takes several files **adds** them (a TRENT VL29 print box is the exception: its prints are one set, so the files dropped replace them). Dropped anywhere else, each file goes to an empty box that takes it; when every such box is full it **replaces** the file in the box it belongs in (e.g. a second CWN replaces the *Updated CWN*). Two files for a pair of boxes go in date order, the older first.
+Files can be dropped on any tool. Dropped on a file box (or its label or *Browse...* button), a file **replaces** what is in a box that takes one file; a box that takes several files **adds** them (a TRENT VL29 print box is the exception: its prints are one set, so the files dropped replace them). Dropped anywhere else, each file goes to an empty box that takes it; when every such box is full it **replaces** the file in the box it belongs in (e.g. a second CWN replaces the *Updated CWN*). Two files for a pair of boxes go in date order, the older first. Wherever they are dropped, TRENT crew prints and crew compendiums go to *Settings > Crew rules* and are read there, and a Section 4 PDF dropped on a tool without a Section 4 box goes to Timing Tools (each known by its content, not its name).
 
 ## Using the app
 

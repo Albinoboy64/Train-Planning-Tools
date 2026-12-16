@@ -1646,6 +1646,10 @@ class CrewRulesPage(QWidget):
                                                   "Word (*.docx);;All files (*.*)")
         if not prints:
             return
+        self.take_prints(prints)
+
+    def take_prints(self, prints: Sequence[str]) -> None:
+        """Crew prints chosen or dropped: the Attune XML to link them to is asked for, then they are read."""
         xml, _f = QFileDialog.getOpenFileName(self, "The Attune XML to link them to (Cancel: no TIPLOCs)", "",
                                               "Attune XML (*.xml);;All files (*.*)")
         self.work_out(prints, [xml] if xml else [])

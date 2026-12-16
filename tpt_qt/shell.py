@@ -789,10 +789,33 @@ class MainWindow(QMainWindow):
         """Files dropped anywhere on the window go to the page shown (its take_files); the keyboard focus stays
         where it was (Qt moves no focus while dragging)."""
         paths = [os.path.normpath(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()]
-        page = self.current_page()
-        if paths and page is not None and hasattr(page, "take_files"):
-            page.take_files(paths, None)
+        if paths:
+            self.take_dropped(paths)
             event.acceptProposedAction()
+
+    def take_dropped(self, paths: Sequence[str]) -> None:
+        """Each file to its home (rstools.filekind, from its content): crew prints and compendiums to Settings >
+        Crew rules, a Section 4 PDF to Timing Tools from a page without a box for one, the rest to the page shown."""
+        from rstools import filekind
+        tool = self.current_tool()
+        found = filekind.sort(paths, tool)
+        if found.crew_prints or found.compendiums:
+            from tpt_qt.settings_window import CrewRulesPage, open_settings
+            crew = open_settings(self, "Crew rules").pages.get("Crew rules")
+            if isinstance(crew, CrewRulesPage):
+                if found.compendiums:
+                    crew.read_files(found.compendiums)
+                if found.crew_prints:
+                    crew.take_prints(found.crew_prints)
+        if found.timing:
+            self.show_tool("timing")
+            page = self.current_page()
+            if page is not None and hasattr(page, "take_files"):
+                page.take_files(found.timing, None)
+            self.statusBar().showMessage("Moved to Timing Tools, which checks Section 4 PDFs.")
+        page = self.current_page() if not found.timing else self.made.get(tool)
+        if found.page and page is not None and hasattr(page, "take_files"):
+            page.take_files(found.page, None)
 
     # ------------------------------------------------------------------------------------------------ the window
     def _restore_place(self) -> None:
