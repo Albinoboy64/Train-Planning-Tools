@@ -271,6 +271,8 @@ def make_smoke(folder):
     folder (so the run reads nothing and is the same on every PC)."""
     filled_summary(os.path.join(folder, "cc"), ("To improve punctuality at Haywards Heath", "Driver request"))
     os.makedirs(os.path.join(folder, "cc", "records"), exist_ok=True)
+    with open(os.path.join(folder, "cc", "records", "none kept.txt"), "w", encoding="utf-8") as fh:
+        fh.write("No Live records: the check reads nothing here.\n")      # (so the sample files keep the folder)
 
 
 def test_a_finished_summary_is_checked_end_to_end(tmp_path):
