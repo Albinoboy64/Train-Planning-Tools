@@ -1670,6 +1670,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' summaries next time and the reasons are suggested wherever the same change turns up again (they are'
              ' kept on this PC, so they are suggested on later runs too). Crew turns are shown beside each train'
              ' once crew prints have been read under Settings > Crew rules.'),
+            ('• Change history: each summary keeps its train changes on this PC, and Did the changes work? adds its'
+             ' verdicts to them. When a later summary undoes one of those changes (a train added back, removed'
+             ' again or retimed back within a minute), Details has a Note: naming the earlier summary and what the'
+             ' change check found.'),
             ('• Changes for crew: tick Also save the changes for crew, by depot (Excel) for a workbook to pass to'
              ' the crew diagrammers. By Depot counts, for each depot, what the other tabs list: Crew Turns (the'
              ' turns that work each changed train), Crew Rules (connections or breaks a retime cuts, a train left'

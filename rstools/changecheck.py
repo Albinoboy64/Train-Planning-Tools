@@ -643,6 +643,7 @@ class Judged:
     chosen: Dict[str, Chosen] = field(default_factory=dict)
     results: List[Result] = field(default_factory=list)
     crowding: List[str] = field(default_factory=list)          # loads before and after, for a crowding aim
+    trains: List[str] = field(default_factory=list)            # the group's headcodes (the change history)
     others: List[str] = field(default_factory=list)            # the summary's other groups at the same places
 
 
@@ -764,7 +765,7 @@ def run_check(summary_path: str, old_paths: Sequence[str], new_paths: Sequence[s
         if aim is None:
             report.unread.append((g.heading, reason))
             continue
-        j = Judged(ref, g.heading, reason, aim, aim.text(name, n))
+        j = Judged(ref, g.heading, reason, aim, aim.text(name, n), trains=sorted({i.headcode for i in g.items}))
         here = set(aim.places) | set(CS._places(g.kind, g.key))
         j.others = [o.heading for o in s.groups if o.ref != ref and here & set(CS._places(o.kind, o.key))][:6]
         report.judged.append(j)
@@ -1017,4 +1018,23 @@ def run(summary_path: str, old_paths: Sequence[str], new_paths: Sequence[str], p
     said = ", ".join(f"{VERDICT_WORDS[v].lower()} {n}" for v, n in sorted(counts.items(), key=lambda x: x[0]))
     summary = (f"{_count(len(rep.judged), 'reason')} checked" + (f" ({said})" if said else "")
                + (f"; {_count(len(rep.unread), 'reason')} not understood" if rep.unread else "") + ".")
+    keep_verdicts(rep, old_paths, new_paths, log)
     return Done(path, rep, summary)
+
+
+def keep_verdicts(rep: "Report", old_paths: Sequence[str], new_paths: Sequence[str], log=lambda m: None) -> None:
+    """The verdicts put on the change history's summary of the same two timetables (rstools.changehistory), so a
+    later summary that undoes one of these changes can say what was found."""
+    from rstools import changehistory as H
+    found: Dict[str, str] = {}
+    for j in rep.judged:
+        words = "; ".join(f"{DAY_WORDS.get(r.day_type, r.day_type).lower()} "
+                          f"{VERDICT_WORDS[r.headline.verdict].lower()}" for r in j.results)
+        for train in j.trains:
+            if words:
+                found[train] = words
+    if not found:
+        return
+    entries = H.load()
+    if H.add_verdicts(entries, old_paths, new_paths, found) and not H.save(entries):
+        log("Warning: the verdicts could not be kept in the change history.")

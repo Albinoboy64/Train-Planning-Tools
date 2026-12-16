@@ -1020,6 +1020,18 @@ class Result:
     warnings: List[str] = field(default_factory=list)
 
 
+def keep_history(s: Summary, log: Log = lambda m: None) -> None:
+    """The summary's train changes kept in the change history (rstools.changehistory), and each one that undoes a
+    change of an earlier summary said in the log."""
+    from rstools import changehistory as H
+    trains = H.kept_of([i for g in s.groups for i in g.items] + list(s.smaller))
+    entries = H.load()
+    for r in H.reversals(entries, s.old, s.new, trains):
+        log("Note: " + r.text())
+    if not H.save(H.record(entries, s.old, s.new, trains)):
+        log("Warning: the changes could not be kept in the change history.")
+
+
 def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: str = "",
         operators: Sequence[str] = (), tprs=((), ()), section4=((), ()), loadings: Sequence[str] = (),
         reasons_from: Sequence[str] = (), real: bool = True, log: Log = lambda m: None,
@@ -1035,6 +1047,7 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
     s = summarise(old_paths, new_paths, operators, tprs, section4, loadings, reasons_from, real, note, progress,
                   reasons_file=reasons_file)
     path = write(s, out_dir, name)
+    keep_history(s, log)
     progress(1.0, "Done")
     n_trains = len({(i.headcode, i.days) for g in s.groups for i in g.items} | {(i.headcode, i.days)
                                                                                 for i in s.smaller})
