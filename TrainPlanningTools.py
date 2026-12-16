@@ -61,6 +61,9 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli check-pc [--samples-only] [--no-office] [--xml PLAN.xml] [--vpt PLAN.vpt]
                            [--trent VL29.docx] [--cwn A.xlsx B.xlsx] [--out DIR]   (Help > Check this PC...)
     TrainPlanningTools-cli check-pc --compare WORK_REPORT.txt HOME_REPORT.txt
+    TrainPlanningTools-cli exchange send FILE [FILE ...]      (to your other PC, through the file exchange)
+    TrainPlanningTools-cli exchange get [--delete] [--out DIR]  (files from your other PC)
+    TrainPlanningTools-cli exchange list
 The README's "Command line" section lists every option.
 """
 import argparse
@@ -1265,6 +1268,50 @@ def check_pc_cli(argv):
     print("Saved:", path)
 
 
+def exchange_cli(argv):
+    ap = _parser(prog="TrainPlanningTools exchange",
+                 description="The file exchange with your other PC (set it up in Settings > Accounts and keys): files "
+                             "are encrypted on this PC and go through your private GitHub repository")
+    sub = ap.add_subparsers(dest="action", required=True)
+    send = sub.add_parser("send", help="send files to your other PC")
+    send.add_argument("files", nargs="+", help="the files to send")
+    get = sub.add_parser("get", help="fetch the files your other PC sent, decrypted under their own names")
+    get.add_argument("--delete", action="store_true", help="delete them from GitHub once fetched")
+    get.add_argument("--out", default="", help="folder to save them in (default: From my other PC beside the "
+                                               "outputs)")
+    sub.add_parser("list", help="what is waiting for this PC, and what this PC sent that is not fetched yet")
+    a = ap.parse_args(argv)
+    from rstools import exchange
+    setup = exchange.load()
+    if not setup.ready():
+        ap.error("set up the file exchange first in Settings > Accounts and keys: "
+                 f"{', '.join(setup.missing())} still needed")
+    try:
+        if a.action == "send":
+            for path in a.files:
+                if not os.path.isfile(path):
+                    ap.error(f"this file could not be found: {path}")
+            sent = exchange.send(a.files, setup, say=print)
+            print(f"Sent {plural(sent, 'file')} to your {setup.other()} PC.")
+        elif a.action == "get":
+            if a.out:
+                a = _local_out(get, a)
+            folder = a.out or exchange.received_folder()
+            got = exchange.fetch(setup, folder, delete=a.delete, say=print)
+            for r in got:
+                print("Saved:", r.path)
+            print(f"{plural(len(got), 'file')} fetched" + (" and deleted from GitHub." if a.delete and got else "."))
+        else:
+            waiting = exchange.waiting(setup) or []
+            old = exchange.stale(setup, days=0)
+            print(f"Waiting for this PC: {plural(len(waiting), 'file')}.")
+            print(f"Sent from this PC, not fetched yet: {plural(len(old), 'file')}"
+                  + (f" (the oldest {max(x.age_days() for x in old):.0f} days)." if old else "."))
+        exchange.save(setup)
+    except exchange.ExchangeError as exc:
+        _fail(exc)
+
+
 def cwn_split_cli(argv):
     from cwn_compare.options import PRESET_COLOURS
 
@@ -1709,7 +1756,7 @@ def selftest_cli(argv):
 
 COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "statspack", "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
-            "delays", "live-learn", "crew-rules", "check-pc", "selftest")
+            "delays", "live-learn", "crew-rules", "check-pc", "exchange", "selftest")
 
 
 def main(argv):
@@ -1736,7 +1783,8 @@ def main(argv):
                "tovr": changes_sheet_cli,                             # (its name before 4.37.7)
                "day-merge": day_merge_cli,                            # (retired: it says so)
                "running": running_cli, "delays": delays_cli, "live-learn": live_learn_cli,
-               "crew-rules": crew_rules_cli, "check-pc": check_pc_cli, "selftest": selftest_cli}
+               "crew-rules": crew_rules_cli, "check-pc": check_pc_cli, "exchange": exchange_cli,
+               "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):
         sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}' (commands: {', '.join(COMMANDS)}; "
                          "or compare CWNs with --original and --updated; run with --help for the options)\n")

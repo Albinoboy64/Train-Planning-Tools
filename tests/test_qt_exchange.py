@@ -1,0 +1,75 @@
+"""The file exchange in the window (tpt_qt/exchange_ui.py, Settings > Accounts and keys): set up and kept, files
+that arrive announced and offered for deleting, sending refused with a reason until it is set up or allowed. The
+exchange itself is rstools.exchange's (tests/test_exchange.py), stood in for here."""
+from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+from PySide6.QtWidgets import QMessageBox  # noqa: E402
+
+from cwn_compare.options import Options  # noqa: E402
+from rstools import exchange  # noqa: E402
+from tpt_qt import app as qt_app, shell, workers  # noqa: E402
+
+
+@pytest.fixture
+def window(qtbot, monkeypatch):
+    qt_app.make_app()
+    monkeypatch.setattr("tpt_qt.winhost.open_path", lambda p: "")
+    w = shell.MainWindow(Options(), save_settings=False)
+    qtbot.addWidget(w)
+    return w
+
+
+def test_settings_keep_the_exchange_and_start_it(window, qtbot, monkeypatch):
+    from tpt_qt.settings_window import AccountsPage
+    started = []
+    monkeypatch.setattr(window.exchange_watch, "start", lambda: started.append(True))
+    page = AccountsPage(window)
+    page.ex_repo.setText("https://github.com/someone/tpt-exchange")
+    page.ex_side.setCurrentIndex(2)
+    page.ex_key.setText("the-key")
+    page.ex_pass.setText("correct horse")
+    assert page.save_exchange() == ""
+    kept = exchange.load()
+    assert (kept.repo, kept.side, kept.token, kept.passphrase, kept.work_files) == (
+        "someone/tpt-exchange", "work", "the-key", "correct horse", False)
+    assert started and page.ex_key.text() == "" and page.ex_pass.text() == ""
+    page.ex_repo.setText("not a repository")
+    assert "owner/name" in page.save_exchange()
+    for name in ("ex_repo", "ex_side", "ex_key", "ex_pass", "ex_work"):
+        assert getattr(page, name).accessibleName() or getattr(page, name).text()
+    page.deleteLater()
+
+
+def test_sending_says_why_it_cannot_go(window, monkeypatch, tmp_path):
+    said = []
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a: said.append(a[2])))
+    plan = tmp_path / "plan.xml"
+    plan.write_text("<x/>")
+    assert window.exchange_watch.send([str(plan)]) is False
+    assert "Set up the file exchange first" in said[-1]
+    exchange.save(exchange.Setup(repo="someone/x", side="home", token="k", passphrase="p"))
+    assert window.exchange_watch.send([str(plan)]) is False
+    assert "Only check reports and error logs" in said[-1]
+
+
+def test_files_that_arrive_are_announced_and_offered_for_deleting(window, qtbot, monkeypatch, tmp_path):
+    exchange.save(exchange.Setup(repo="someone/x", side="work", token="k", passphrase="p"))
+    got = tmp_path / "From my other PC" / "plan.xml"
+    got.parent.mkdir()
+    got.write_text("x")
+    monkeypatch.setattr(exchange, "waiting", lambda setup: [exchange.Asset(1, "a.tptx", 10, "")])
+    monkeypatch.setattr(exchange, "fetch", lambda setup, folder: [exchange.Received(str(got),
+                                                                                    exchange.Asset(1, "a", 10, ""))])
+    notes = []
+    monkeypatch.setattr(window.host, "notify", lambda title, text, ok=True: notes.append(text) or True)
+    window.exchange_watch.check()
+    qtbot.waitUntil(lambda: window.exchange_watch.box is not None, timeout=5000)
+    assert notes == ["1 file arrived from your other PC, in From my other PC."]
+    box = window.exchange_watch.box
+    assert "Delete it from GitHub now?" in box.text()
+    box.close()
+    workers.wait()

@@ -1,0 +1,186 @@
+"""The file exchange in the window (rstools/exchange.py): while the app is open and the exchange is set up, the inbox
+is looked at every minute on a helper thread; files that arrived are decrypted into *From my other PC*, a Windows
+notification says so, and a small window offers to open the folder and to delete them from GitHub. Sending runs on a
+helper thread too, from Recent outputs > Send to my other PC..., the Open menu and the PC check."""
+from __future__ import annotations
+
+import os
+from typing import Any, List, Optional, Sequence
+
+from PySide6.QtCore import QObject, QTimer
+from PySide6.QtWidgets import QMessageBox, QWidget
+
+from tpt_qt import APP_TITLE, workers
+
+
+class ExchangeWatch(QObject):
+    """The shell's one watcher. start() (again after Settings changes) looks now and then every minute; a check
+    already under way is never doubled."""
+
+    def __init__(self, shell: Any) -> None:
+        super().__init__(shell)
+        from rstools import exchange
+        self.shell = shell
+        self.timer = QTimer(self)
+        self.timer.setInterval(exchange.POLL_SECONDS * 1000)
+        self.timer.timeout.connect(self.check)
+        self.q = workers.SignalQueue()
+        self.dispatcher = workers.Dispatcher(self.q, {"arrived": self._arrived, "sent": self._sent,
+                                                      "deleted": self._deleted, "said": self._say}, self)
+        self.busy = False
+        self.box: Optional[QMessageBox] = None
+
+    def start(self) -> None:
+        from rstools import exchange
+        if exchange.load().ready():
+            self.timer.start()
+            QTimer.singleShot(0, self.check)
+        else:
+            self.timer.stop()
+
+    def stop(self) -> None:
+        self.timer.stop()
+
+    def _say(self, text: str) -> None:
+        status = getattr(self.shell, "show_status", None)
+        if status is not None:
+            status(text)
+
+    def check(self, quiet: bool = True) -> None:
+        """Look in the inbox (on a helper thread); anything there is fetched and decrypted."""
+        if self.busy:
+            return
+        from rstools import exchange
+        setup = exchange.load()
+        if not setup.ready():
+            if not quiet:
+                self._say(f"Set up the file exchange first: {', '.join(setup.missing())} still needed.")
+            return
+        folder = exchange.received_folder(self.shell.opts.save_folder())
+        self.busy = True
+
+        def work() -> None:
+            try:
+                found = exchange.waiting(setup)
+                got = exchange.fetch(setup, folder) if found else []
+                exchange.save(setup)
+            except (exchange.ExchangeError, OSError) as exc:
+                self.q.put(("arrived", [], str(exc), quiet))
+            else:
+                self.q.put(("arrived", [r.path for r in got], "", quiet))
+        workers.start(work, "tpt-exchange-check")
+
+    def _arrived(self, paths: List[str], problem: str, quiet: bool) -> None:
+        self.busy = False
+        if problem:
+            from rstools import errorlog
+            errorlog.note_once("The file exchange", RuntimeError(problem))
+            if not quiet:
+                self._say(problem)
+            return
+        if not paths:
+            if not quiet:
+                self._say("Nothing new from your other PC.")
+            return
+        from rstools import exchange
+        from rstools.naming import plural
+        folder = os.path.dirname(paths[0])
+        words = f"{plural(len(paths), 'file')} arrived from your other PC, in {exchange.FOLDER}."
+        host = getattr(self.shell, "host", None)
+        if host is not None:
+            host.notify("Files from your other PC", words)
+        self._say(words)
+        self.ask_delete(len(paths), folder)
+
+    def ask_delete(self, count: int, folder: str) -> None:
+        """A small window (not blocking the app): open the folder, delete the files from GitHub, or keep them there
+        for now (they are not fetched again; the next arrival asks again)."""
+        from rstools.naming import plural
+        if self.box is not None:
+            self.box.close()
+        box = QMessageBox(QMessageBox.Icon.Information, APP_TITLE,
+                          f"{plural(count, 'file')} from your other PC {'is' if count == 1 else 'are'} saved in:\n"
+                          f"{folder}\n\nDelete {'it' if count == 1 else 'them'} from GitHub now? Only encrypted "
+                          "copies are kept there.", parent=self.shell)
+        delete = box.addButton("Delete from GitHub", QMessageBox.ButtonRole.AcceptRole)
+        opener = box.addButton("Open folder", QMessageBox.ButtonRole.ActionRole)
+        box.addButton("Keep for now", QMessageBox.ButtonRole.RejectRole)
+        box.setModal(False)
+
+        def done(_result: int) -> None:
+            clicked = box.clickedButton()
+            if clicked is opener:
+                from tpt_qt.winhost import open_path
+                open_path(folder)
+            elif clicked is delete:
+                self.delete_fetched()
+            self.box = None
+        box.finished.connect(done)
+        self.box = box
+        box.show()
+
+    def delete_fetched(self) -> None:
+        from rstools import exchange
+
+        def work() -> None:
+            setup = exchange.load()
+            try:
+                client = exchange.Client(setup.repo, setup.token)
+                box = client.inbox(exchange.INBOX[setup.side])
+                got, _e = client.assets(box.id)
+                gone = exchange.remove([a for a in got or [] if a.id in setup.fetched], setup, client)
+                exchange.save(setup)
+            except (exchange.ExchangeError, OSError) as exc:
+                self.q.put(("deleted", 0, str(exc)))
+            else:
+                self.q.put(("deleted", gone, ""))
+        workers.start(work, "tpt-exchange-delete")
+
+    def _deleted(self, count: int, problem: str) -> None:
+        from rstools.naming import plural
+        self._say(problem or f"{plural(count, 'file')} deleted from GitHub.")
+
+    # ------------------------------------------------------------------------------------------------- sending
+    def send(self, paths: Sequence[str], parent: Optional[QWidget] = None) -> bool:
+        """Send files (on a helper thread); False, with the reason shown, when they cannot go."""
+        from rstools import exchange
+        setup = exchange.load()
+        paths = [p for p in paths if p and os.path.isfile(p)]
+        problem = ""
+        if not setup.ready():
+            problem = ("Set up the file exchange first in Settings > Accounts and keys: "
+                       f"{', '.join(setup.missing())} still needed.")
+        elif not paths:
+            problem = "There is no file to send."
+        elif not all(exchange.may_send(p, setup) for p in paths):
+            problem = ("Only check reports and error logs can be sent until you confirm, in Settings > Accounts and "
+                       "keys, that your employer allows work files on the exchange.")
+        if problem:
+            QMessageBox.information(parent or self.shell, APP_TITLE, problem)
+            return False
+        self._say("Sending to your other PC...")
+
+        def work() -> None:
+            try:
+                sent = exchange.send(list(paths), setup, say=lambda t: self.q.put(("said", t)))
+            except (exchange.ExchangeError, OSError) as exc:
+                self.q.put(("sent", 0, str(exc)))
+            else:
+                self.q.put(("sent", sent, ""))
+        workers.start(work, "tpt-exchange-send")
+        return True
+
+    def _sent(self, count: int, problem: str) -> None:
+        from rstools.naming import plural
+        self._say(problem or f"Sent {plural(count, 'file')} to your other PC.")
+
+
+def choose_and_send(shell: Any) -> None:
+    """Recent outputs > Send to my other PC...: files chosen, from the output folder."""
+    from PySide6.QtWidgets import QFileDialog
+
+    from rstools.fsutil import output_folder
+    paths, _f = QFileDialog.getOpenFileNames(shell, "Send to my other PC", output_folder(shell.opts.save_folder()))
+    watch = getattr(shell, "exchange_watch", None)
+    if paths and watch is not None:
+        watch.send(paths)

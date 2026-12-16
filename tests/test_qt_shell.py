@@ -81,8 +81,8 @@ def test_recent_outputs_menu(tmp_path):
     items = menus.outputs_menu([str(there), str(tmp_path / "gone.xlsx")])
     assert items[0].enabled and items[0].action == "open_output" and items[0].data == str(there)
     assert not items[1].enabled and items[1].label.endswith("(moved or deleted)")
-    assert _labels(items)[-2:] == ["Open the newest output's folder", "Clear list"]
-    assert _labels(menus.outputs_menu([])) == ["No outputs yet"]
+    assert _labels(items)[-3:] == ["Open the newest output's folder", "Clear list", "Send to my other PC..."]
+    assert _labels(menus.outputs_menu([])) == ["No outputs yet", "Send to my other PC..."]
 
 
 # ------------------------------------------------------------------------------------------------- the window

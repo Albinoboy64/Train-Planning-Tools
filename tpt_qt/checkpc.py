@@ -78,8 +78,13 @@ class CheckPCDialog(QDialog):
         self.stop_button.setEnabled(False)
         self.open_button = QPushButton("Open report")
         self.open_button.setEnabled(False)
+        self.send_button = QPushButton("Send to my other PC")
+        self.send_button.setEnabled(False)
+        self.send_button.setToolTip("Send the report home (or to work) through the file exchange set up in Settings > "
+                                    "Accounts and keys.")
+        self.send_button.setVisible(getattr(shell, "exchange_watch", None) is not None)
         close = QPushButton("Close")
-        for b in (self.run_button, self.stop_button, self.open_button):
+        for b in (self.run_button, self.stop_button, self.open_button, self.send_button):
             bar.addWidget(b)
         bar.addStretch(1)
         bar.addWidget(close)
@@ -87,6 +92,7 @@ class CheckPCDialog(QDialog):
         self.run_button.clicked.connect(self.start)
         self.stop_button.clicked.connect(self.stop)
         self.open_button.clicked.connect(self.open_report)
+        self.send_button.clicked.connect(self.send_report)
         close.clicked.connect(self.close)
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"say": self.state.setText, "done": self.checked}, self)
@@ -193,11 +199,16 @@ class CheckPCDialog(QDialog):
         else:
             self.state.setText(f"Done. The report is saved as {self.saved}")
             self.open_button.setEnabled(True)
+            self.send_button.setEnabled(True)
         self._finish_buttons()
 
     def _finish_buttons(self) -> None:
         self.run_button.setEnabled(True)
         self.stop_button.setEnabled(False)
+
+    def send_report(self) -> None:
+        if self.saved:
+            self.shell.exchange_watch.send([self.saved], self)
 
     def open_report(self) -> None:
         if self.saved:

@@ -117,6 +117,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(APP_TITLE)
         self.setObjectName("main")
         self.host = Host(lambda: int(self.winId()), self.stop_all_runs, self.running)
+        from tpt_qt.exchange_ui import ExchangeWatch
+        self.exchange_watch = ExchangeWatch(self)     # (the file exchange: looks while the app is open)
         self._status_paths: List[str] = []
         self.pending_update: Optional[str] = None      # a downloaded update, put in place once the window closes
         self.made: Dict[str, QWidget] = {}
@@ -428,6 +430,14 @@ class MainWindow(QMainWindow):
         if hasattr(page, "speed_check"):
             page.speed_check()
 
+    def send_to_other_pc(self) -> None:
+        """Recent outputs > Send to my other PC... (the file exchange, tpt_qt/exchange_ui.py)."""
+        from tpt_qt.exchange_ui import choose_and_send
+        choose_and_send(self)
+
+    def show_status(self, text: str) -> None:
+        self.statusBar().showMessage(text)
+
     def check_pc(self) -> None:
         """Help > Check this PC... (tpt_qt/checkpc.py)."""
         from tpt_qt import checkpc
@@ -451,6 +461,7 @@ class MainWindow(QMainWindow):
             "licences": lambda: dialogs.licences(self),
             "map_speed": self.check_map_speed,
             "check_pc": self.check_pc,
+            "exchange_send": self.send_to_other_pc,
             "about": lambda: dialogs.about(self),
             "open_output": lambda: self.open_outputs([str(data)], force=True, remember=False),
             "open_folder": lambda: self.open_outputs([str(data)], force=True, remember=False),
@@ -806,6 +817,7 @@ class MainWindow(QMainWindow):
         if self.save_settings and not getattr(self, "_prebuilding", False):   # (the app, not the tests' windows)
             self._prebuilding = True
             self.start_prebuild()
+            self.exchange_watch.start()
 
     def start_prebuild(self, after: int = PREBUILD_AFTER) -> None:
         """Build the other tool pages in the background, one at a time: the first `after` ms from now, the next
@@ -883,6 +895,7 @@ class MainWindow(QMainWindow):
             return
         self._close_map_windows()
         self._stop_prebuild()
+        self.exchange_watch.stop()
         for page in self.made.values():
             if getattr(page, "running", False) and hasattr(page, "stop_run"):
                 page.stop_run()

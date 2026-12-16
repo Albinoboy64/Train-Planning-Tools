@@ -83,14 +83,15 @@ def outputs_menu(recent: Sequence[str], exists: Callable[[str], bool] = os.path.
     """Recent outputs, newest first: one moved or deleted is greyed; then the newest's folder and Clear list."""
     from rstools.recent_outputs import entries
     rows = entries(recent, exists)
+    send = Item("Send to my other PC...", "exchange_send")          # (the file exchange: rstools/exchange.py)
     if not rows:
-        return [Item("No outputs yet", enabled=False)]
+        return [Item("No outputs yet", enabled=False), sep(), send]
     items = [Item(label if there else f"{label} (moved or deleted)", "open_output", path, enabled=there)
              for label, path, there in rows]
     newest = rows[0][1]
     items += [sep(), Item("Open the newest output's folder", "open_folder", os.path.dirname(newest),
                           enabled=os.path.isdir(os.path.dirname(newest))),
-              Item("Clear list", "clear_outputs")]
+              Item("Clear list", "clear_outputs"), sep(), send]
     return items
 
 

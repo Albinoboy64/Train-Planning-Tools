@@ -921,6 +921,10 @@ class OpenButton(QToolButton):
         if self.has_report or self.report:
             rows.append(("Open report", bool(self.report), lambda: self._open([self.report])))
         rows.append(("Open folder", bool(self.folder), lambda: self._open([self.folder])))
+        watch = getattr(self.window_, "exchange_watch", None)
+        if watch is not None:          # (the file exchange: rstools/exchange.py; it says when it is not set up)
+            rows.append(("Send to my other PC", bool(self.outputs),
+                         lambda: watch.send(self.outputs + ([self.report] if self.report else []))))
         return rows
 
     def fill(self) -> None:

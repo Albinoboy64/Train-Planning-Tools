@@ -424,6 +424,7 @@ class AccountsPage(QWidget):
             "Consumer key from the product's pages. The keys are kept the same way as the HSP key."
         ).setMaximumWidth(NOTE_MOST)
         body.addWidget(keys)
+        body.addWidget(self._exchange_card(labels))
         body.addStretch(1)
         self.status = _note("")
         self.status.setAccessibleName("Accounts and keys status")
@@ -433,11 +434,93 @@ class AccountsPage(QWidget):
         foot.addWidget(save, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom)
         self._test: Optional[object] = None             # rstools.livefeed.stomp.Client while a test runs
         self.dirty = False                              # (the account or a key typed and not saved yet)
-        for box in (self.email, self.password, self.hsp_key, *(b for pair in self.kb_boxes.values() for b in pair)):
+        for box in (self.email, self.password, self.hsp_key, *(b for pair in self.kb_boxes.values() for b in pair),
+                    self.ex_repo, self.ex_key, self.ex_pass):
             box.textEdited.connect(self._typed)
+        self.ex_side.currentIndexChanged.connect(lambda _i: self._typed())
+        self.ex_work.toggled.connect(lambda _on: self._typed())
         self._show_tables()
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"state": self._tested}, self)
+
+    def _exchange_card(self, labels) -> QWidget:
+        """The file exchange with the planner's other PC (rstools/exchange.py), kept with Save."""
+        from PySide6.QtWidgets import QCheckBox, QComboBox
+
+        from rstools import exchange
+        setup = exchange.load()
+        box = card("File exchange with your other PC")
+        form = Form(box, labels)
+        self.ex_repo = QLineEdit(setup.repo)
+        self.ex_repo.setAccessibleName("Exchange repository")
+        self.ex_repo.setPlaceholderText("owner/name of your private repository")
+        form.add_row("Repository", self.ex_repo, optional=True)
+        self.ex_side = QComboBox()
+        self.ex_side.addItems(["Not chosen", "Home", "Work"])
+        self.ex_side.setCurrentIndex({"home": 1, "work": 2}.get(setup.side, 0))
+        self.ex_side.setAccessibleName("This PC is")
+        form.add_row("This PC is", self.ex_side, optional=True)
+        self.ex_key = QLineEdit()
+        self.ex_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.ex_key.setAccessibleName("GitHub key for the file exchange")
+        self.ex_key.setPlaceholderText(SAVED_PLACEHOLDER if setup.token else "Fine-grained key, limited to the "
+                                       "exchange repository")
+        form.add_row("GitHub key", self.ex_key, optional=True)
+        self.ex_pass = QLineEdit()
+        self.ex_pass.setEchoMode(QLineEdit.EchoMode.Password)
+        self.ex_pass.setAccessibleName("Exchange passphrase")
+        self.ex_pass.setPlaceholderText(SAVED_PLACEHOLDER if setup.passphrase else "The same on both PCs")
+        form.add_row("Passphrase", self.ex_pass, optional=True)
+        self.ex_work = QCheckBox("My employer's rules allow work files on the exchange")
+        self.ex_work.setChecked(setup.work_files)
+        self.ex_work.setToolTip("Until this is ticked, only check reports and error logs can be sent.")
+        form.add_full(self.ex_work, under_label=True)
+        check = QPushButton("Check now")
+        check.setToolTip("Look for files from your other PC now (the app also looks every minute while it is open).")
+        check.clicked.connect(self.check_exchange)
+        form.add_full(check, under_label=True)
+        form.add_note(
+            "Sends files between your home and work copies of the app through a private GitHub repository of your "
+            "own: Recent outputs > Send to my other PC..., or Send on a tool's Open menu. Each file is encrypted on "
+            "this PC with the passphrase, which only your two PCs know, so GitHub holds only scrambled copies, and "
+            "each is deleted from GitHub once your other PC has it and you confirm. Files arrive in From my other PC "
+            "beside your outputs. The key and passphrase are kept protected for your Windows login; the key is only "
+            "sent to GitHub and the passphrase never leaves this PC. The user guide gives the steps to set it up."
+        ).setMaximumWidth(NOTE_MOST)
+        return box
+
+    def save_exchange(self) -> str:
+        """The exchange's settings kept ('' when fine, else what is wrong); the watcher started again."""
+        from rstools import exchange
+        setup = exchange.load()
+        repo = self.ex_repo.text().strip()
+        try:
+            setup.repo = exchange.check_repo(repo) if repo else ""
+        except exchange.ExchangeError as exc:
+            return str(exc)
+        setup.side = {1: "home", 2: "work"}.get(self.ex_side.currentIndex(), "")
+        setup.work_files = self.ex_work.isChecked()
+        if self.ex_key.text().strip():
+            setup.token = self.ex_key.text().strip()
+        if self.ex_pass.text():
+            setup.passphrase = self.ex_pass.text()
+        exchange.save(setup)
+        for field, filled in ((self.ex_key, setup.token), (self.ex_pass, setup.passphrase)):
+            field.clear()
+            if filled:
+                field.setPlaceholderText(SAVED_PLACEHOLDER)
+        watch = getattr(self.window_, "exchange_watch", None)
+        if watch is not None:
+            watch.start()
+        return ""
+
+    def check_exchange(self) -> None:
+        if self.dirty and not self.save():
+            return
+        watch = getattr(self.window_, "exchange_watch", None)
+        if watch is not None:
+            watch.check(quiet=False)
+            self.status.setText("Looking for files from your other PC: the window's status line says what was found.")
 
     def _show_tables(self) -> None:
         from rstools.livefeed import sclass
@@ -518,6 +601,10 @@ class AccountsPage(QWidget):
                 account.save_hsp_key(key)
             for product, (url_box, key_box) in self.kb_boxes.items():
                 account.save_kb(product, url_box.text(), key_box.text())
+            wrong = self.save_exchange()
+            if wrong:
+                self.status.setText(wrong)
+                return False
         except OSError as exc:
             from rstools import errorlog
             errorlog.note_once("Saving the Network Rail open data account", exc)
