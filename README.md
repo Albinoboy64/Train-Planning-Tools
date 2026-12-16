@@ -379,6 +379,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.40.1** - Help > Check this PC... measures the same map on every PC
+* **Map speed:** the check now always measures the network view over London and the South East at one zoom, whatever the track map showed, waits until it has finished loading, and puts your map back afterwards. The report line says which map it measured, so a home and a work report compare (a local track map at home and the whole network at work did not).
+* A part of the map check with almost nothing to draw (playing with no plan open) is left out of the line rather than shown as 0 frames a second.
+* GitHub's refusals to the file exchange or to *Share what Live learns* name the repository they mean (sharing's once said *the exchange repository*), and the report's error log summary no longer counts them as faults in the app.
+* Every output is the same as in 4.40.0.
+
 **4.40.0** - Connected copies: a file exchange between home and work, shared Live learning, two years of real running and daily backups
 * **File exchange with your other PC** (Settings > Accounts and keys, off until set up): send files between your home and work copies through a private GitHub repository of your own, each encrypted on the PC that sends it (AES-256 with a passphrase only your two PCs know; the name hidden too). *Recent outputs > Send to my other PC...*, *Send to my other PC* on a tool's Open menu and in Help > Check this PC...; the app looks every minute while open, saves arrivals in *From my other PC* beside your outputs with a Windows notification, and asks before deleting them from GitHub. Until you confirm your employer allows work files, only check reports and error logs can be sent. Command line: `exchange send / get / list`.
 * **Share what Live learns** (off until ticked): once a day, the signalling Live trains has learned (no trains, messages or files of yours) goes to a public repository of yours, and the weekly signalling update adds it for every copy, checking each line and leaving out anything its own listening heard otherwise; the weekly file now keeps dated copies of the last eight weeks.
@@ -406,14 +412,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Hover notes** on the next-day list, the platform workings' berthing lines and the station book (*Notes on each train*) (`--cell-notes`).
 * **Add a calendar of the date splits**: a Calendar tab on the berthing chart and a split CWN (`--calendar`).
 * Checked against 4.37.30 on the real files: with the choices off every cell is the same; with them on, only the intended marks, notes, rows and tabs differ.
-
-**4.37.30** - Delays for chosen services: how chosen trains really ran, from HSP and Live records
-* **Timing Tools** has a new task, *Check delays for chosen services* (Timetable checks). Choose the Attune XML of the timetable that ran, the trains (headcodes such as 1F23, service groups such as 1F or 2H, or corridors from Settings > Corridors), the dates and days of the week, and where the running comes from: HSP (needs the key in Settings > Accounts and keys), Live records kept on this PC, or both.
-* The workbook gives each train and each service group On Time, Time to 3, Time to 15, PPM and CaSL, the average and most minutes late, and the days with no arrival recorded (left out of PPM and CaSL), with minutes lost by section and the delay reasons. Where both sources hold a run, HSP's is used and the two are compared on a tab of their own.
-* Options, each off until ticked: *Late day after day* (trains late at the same place on most days), *Section running against the plan*, and *Compare with a second range of dates* (a train retimed between the two ranges is paired, with what changed in its timetable).
-* HSP's answers are kept on this PC, so a later check asks HSP only for the weeks it has not asked before.
-* The same check is in Side by side, and on the command line as `delays`.
-* Checked on the real files: Live records for 7 to 13 December against the May 26 and Dec 26 XMLs (three service groups) give 303 and 67 trains; no other task's output changes. HSP is checked with made-up answers only.
 
 
 ## Command line (optional)

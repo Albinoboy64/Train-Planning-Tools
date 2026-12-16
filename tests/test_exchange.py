@@ -249,3 +249,13 @@ def test_files_left_unfetched_for_two_weeks_are_listed(github, tmp_path):
     old = X.stale(home, github.client(), days=14)
     assert len(old) == 1
     assert X.remove(old, home, github.client()) == 1 and github.releases["to-work"]["assets"] == []
+
+
+def test_githubs_refusals_name_the_repository_and_are_not_faults_in_the_app():
+    from rstools import errorlog, exchange
+    shared = exchange._plain_http(403, "sharing", "the learned signalling repository")
+    assert "the learned signalling repository" in shared and "exchange" not in shared
+    assert "the exchange repository" in exchange._plain_http(404, "sending")
+    for line in (f"ExchangeError: {shared}", f"RuntimeError: {exchange._plain_http(404, 'sending')}"):
+        assert errorlog._advice(line, "4.40.0", "4.40.0")[1] is False
+    assert errorlog._advice("KeyError: 'x'", "4.40.0", "4.40.0")[1] is True

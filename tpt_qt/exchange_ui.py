@@ -80,7 +80,7 @@ class ExchangeWatch(QObject):
                     sharing.share(setup)
                 except (exchange.ExchangeError, OSError) as exc:
                     from rstools import errorlog
-                    errorlog.note_once("Sharing what Live learns", RuntimeError(str(exc)))
+                    errorlog.note_once("Sharing what Live learns", exc)
                     setup.shared_on = time.strftime("%Y-%m-%d")      # (tried again tomorrow, not every minute)
             try:
                 got = []
@@ -98,7 +98,8 @@ class ExchangeWatch(QObject):
         self.busy = False
         if problem:
             from rstools import errorlog
-            errorlog.note_once("The file exchange", RuntimeError(problem))
+            from rstools.exchange import ExchangeError
+            errorlog.note_once("The file exchange", ExchangeError(problem))
             if not quiet:
                 self._say(problem)
             return

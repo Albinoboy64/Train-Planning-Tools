@@ -131,6 +131,14 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.37.30** - Delays for chosen services: how chosen trains really ran, from HSP and Live records
+* **Timing Tools** has a new task, *Check delays for chosen services* (Timetable checks). Choose the Attune XML of the timetable that ran, the trains (headcodes such as 1F23, service groups such as 1F or 2H, or corridors from Settings > Corridors), the dates and days of the week, and where the running comes from: HSP (needs the key in Settings > Accounts and keys), Live records kept on this PC, or both.
+* The workbook gives each train and each service group On Time, Time to 3, Time to 15, PPM and CaSL, the average and most minutes late, and the days with no arrival recorded (left out of PPM and CaSL), with minutes lost by section and the delay reasons. Where both sources hold a run, HSP's is used and the two are compared on a tab of their own.
+* Options, each off until ticked: *Late day after day* (trains late at the same place on most days), *Section running against the plan*, and *Compare with a second range of dates* (a train retimed between the two ranges is paired, with what changed in its timetable).
+* HSP's answers are kept on this PC, so a later check asks HSP only for the weeks it has not asked before.
+* The same check is in Side by side, and on the command line as `delays`.
+* Checked on the real files: Live records for 7 to 13 December against the May 26 and Dec 26 XMLs (three service groups) give 303 and 67 trains; no other task's output changes. HSP is checked with made-up answers only.
+
 **4.37.29** - Merge check: weekday diagrams, trains and crew turns that could be one version
 * **Stats Pack** has a new task, *Check unit diagrams and trains for possible merges* (Reports, *Unit diagrams*). Given a whole-week Attune XML, it finds the weekday versions (MO, TO, WO, ThO, FO) that could be held as one: diagrams that are identical, that would be once their trains are merged, that differ only in unit numbers, or only in the next-day number where the next-day diagrams match; trains that differ only in their days; and crew turns from the crew prints that differ only in their days. Saturday and Sunday are never merged into weekdays, LTP is compared with LTP and STP with STP, and each version only within its own dates.
 * It also suggests a renumbering of each weekday's diagrams (within each depot and unit type, using only that day's own numbers) that lets more diagrams merge, and lists the steps in the order to make them in Attune.

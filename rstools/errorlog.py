@@ -295,6 +295,13 @@ def _advice(what: str, last_version: str, version: str) -> Tuple[str, bool]:
             or low.startswith(("socket.", "http.client"))):
         return ("A download did not get through (no connection, or the site was busy or had moved the file). It "
                 "usually passes on its own; the app carried on without it.", False)
+    if low.startswith("exchangeerror") or (low.startswith("runtimeerror: github") and any(
+            w in low for w in ("refused", "could not find", "did not accept"))):
+        return ("GitHub turned the file exchange or Share what Live learns down, or could not be reached: check the "
+                "repository and key in Settings > Accounts and keys. The app carried on without it.", False)
+    if low.startswith("warning: today's backup was not made"):
+        return ("A daily backup was not made: check the folder in Settings > General > Backups. The app tries again "
+                "later.", False)
     if low.startswith(("permissionerror", "filenotfounderror", "fileexistserror")) or "no space left" in low:
         return ("A file could not be opened or saved: open in another program, a folder that cannot be written "
                 "to, or a full disk. Close the file or choose another folder, then try again.", False)

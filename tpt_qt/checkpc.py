@@ -4,7 +4,7 @@ does), then the report is saved to the output folder and shown."""
 from __future__ import annotations
 
 import threading
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton,
@@ -16,7 +16,9 @@ from tpt_qt.widgets import FileBox, card, note, open_files
 FILTERS = {"xml": "Attune XML (*.xml);;All files (*.*)", "vpt": "Attune VPT export (*.vpt);;All files (*.*)",
            "trent": "TRENT print (*.docx);;All files (*.*)", "cwn_a": "CWN (*.xlsx *.xlsm *.xls);;All files (*.*)",
            "cwn_b": "CWN (*.xlsx *.xlsm *.xls);;All files (*.*)"}
-MAP_WAIT_MS = 4000                 # the network's first drawing before its speed is measured
+MAP_WAIT_MS = 2000                 # the network's first drawing before it is asked whether it has finished loading
+MAP_STEP_MS = 250                  # how often it is asked
+MAP_MOST_WAIT_MS = 60000           # measured anyway after this long
 
 
 class CheckPCDialog(QDialog):
@@ -56,7 +58,7 @@ class CheckPCDialog(QDialog):
         self.office.setChecked(True)
         self.office.setToolTip("Excel and Word open each output by themselves, out of sight, and close it again. "
                                "Your own open workbooks are left alone.")
-        self.map_tick = QCheckBox("Measure the map's speed (the track map plays, moves and zooms for 15 seconds)")
+        self.map_tick = QCheckBox("Measure the map's speed (the network view plays, moves and zooms for 15 seconds)")
         self.map_tick.setChecked(True)
         for tick in (self.office, self.map_tick):
             lay.addWidget(tick)
@@ -157,11 +159,47 @@ class CheckPCDialog(QDialog):
             self.outcome.map_text = "not measured (no track map)"
             self.save()
             return
-        self.state.setText("Measuring the map's speed: leave the mouse still for about 20 seconds...")
+        self.state.setText("Measuring the map's speed on the network view: leave the mouse still for about "
+                           "half a minute...")
         self.shell.show_tool("trackmap")
-        if not page.network_shown() and getattr(page, "view", None) is None:
-            page.show_network(True)
-        QTimer.singleShot(MAP_WAIT_MS, lambda: self._speed_start(page))
+        shown = page.network_shown()
+        page.show_network(True)
+        net = page.network
+        if net is None:
+            self.outcome.map_text = "not measured (the network could not be shown)"
+            self.save()
+            return
+        self._map_before: Tuple[bool, Optional[Tuple[float, float, float]]] = (
+            shown, (net.map.scale_, net.map.dx, net.map.dy))
+        self._map_waited = 0
+        self._place_map(net)
+        QTimer.singleShot(MAP_WAIT_MS, lambda: self._when_drawn(page))
+
+    def _place_map(self, net: Any) -> None:
+        """The same place and zoom on every PC (rstools.checkpc.check.MAP_PLACE)."""
+        from rstools.checkpc.check import MAP_PLACE
+        _title, x, y, scale = MAP_PLACE
+        s = min(max(scale, net.map.MIN_SCALE), net.map.MAX_SCALE)
+        net.map.set_view(s, net.map.width() / 2 - x * s, net.map.height() / 2 - y * s)
+
+    def _when_drawn(self, page: Any) -> None:
+        """Measured only once the network has finished loading and drawing there (the first showing reads the
+        railway, its details and the background map: measured during that, a fast PC looked slow), at most
+        MAP_MOST_WAIT_MS after it was shown."""
+        from tpt_qt.widgets import alive
+        if not alive(self) or self.halt.is_set():
+            self._speed_start(page)
+            return
+        net = page.network
+        busy = net is not None and (net.busy() or getattr(net, "_bg_making", False)
+                                    or not net.map.lines.settled() or net.map.animating())
+        self._map_waited += MAP_STEP_MS
+        if busy and self._map_waited < MAP_MOST_WAIT_MS:
+            QTimer.singleShot(MAP_STEP_MS, lambda: self._when_drawn(page))
+            return
+        if net is not None:
+            self._place_map(net)                 # (set again with everything there, then a moment to draw it)
+        QTimer.singleShot(MAP_STEP_MS * 4, lambda: self._speed_start(page))
 
     def _speed_start(self, page: Any) -> None:
         from tpt_qt.trackmap import speedcheck
@@ -175,9 +213,21 @@ class CheckPCDialog(QDialog):
         self._speed = speedcheck.SpeedCheck(page, self._speed_done)
         self._speed.start()
 
+    def _put_map_back(self, page: Any) -> None:
+        """The map as it was before the check: the network's own view, and the track diagram if it was shown."""
+        shown, view = getattr(self, "_map_before", (True, None))
+        net = getattr(page, "network", None)
+        if net is not None and view is not None:
+            net.map.set_view(*view)
+        if not shown and hasattr(page, "show_network"):
+            page.show_network(False)
+
     def _speed_done(self, phases: List[Any], graphics: Dict[str, str]) -> None:
         from tpt_qt.widgets import alive
         self._speed = None
+        page = self.shell.page("trackmap") if hasattr(self.shell, "page") else None
+        if page is not None:
+            self._put_map_back(page)
         if not alive(self):
             return
         self.outcome.map_text = map_words(phases, graphics)
@@ -218,11 +268,13 @@ class CheckPCDialog(QDialog):
 
 def map_words(phases: List[Any], graphics: Dict[str, str]) -> str:
     """The map's speed in a line: frames a second while playing, dragged and zoomed, and how it is drawn."""
-    parts = [f"{p.name.lower()} {p.fps():.0f} frames a second" for p in phases if p.frames]   # (nothing playing
-    #                                                    draws no frames: no plan is open, so that part says nothing)
+    from rstools.checkpc.check import MAP_PLACE
+    parts = [f"{p.name.lower()} {p.fps():.0f} frames a second" for p in phases if p.fps() >= 0.5]   # (playing with
+    #                                     no trains to move draws almost nothing: that part then says nothing)
     how = graphics.get("Drawn by", "")
     screen = graphics.get("Screen", "")
-    return "; ".join(parts) + (f" (drawn by {how}" + (f", {screen}" if screen else "") + ")" if how else "")
+    about = [MAP_PLACE[0]] + ([f"drawn by {how}" + (f", {screen}" if screen else "")] if how else [])
+    return "; ".join(parts) + f" ({', '.join(about)})"
 
 
 def check_pc(parent: QWidget, output_dir: str = "") -> Optional[QDialog]:

@@ -69,5 +69,40 @@ def test_the_maps_speed_in_a_line():
     phases = [Phase("Playing", 5.0, frames=[16.0] * 300), Phase("Dragged", 5.0, frames=[16.0] * 250),
               Phase("Zoomed", 5.0)]
     text = checkpc.map_words(phases, {"Drawn by": "Direct3D 11", "Screen": "1920 x 1080 pixels"})
-    assert text == ("playing 60 frames a second; dragged 50 frames a second (drawn by Direct3D 11, 1920 x 1080 "
-                    "pixels)")
+    assert text == ("playing 60 frames a second; dragged 50 frames a second (the network view over London and the "
+                    "South East, drawn by Direct3D 11, 1920 x 1080 pixels)")
+    quiet = [Phase("Playing", 5.0, frames=[900.0]), Phase("Zoomed", 5.0, frames=[16.0] * 100)]
+    assert checkpc.map_words(quiet, {}) == ("zoomed 20 frames a second (the network view over London and the South "
+                                            "East)")
+
+
+def test_the_map_is_measured_on_the_network_at_one_place_and_put_back(window, qtbot, monkeypatch, tmp_path):
+    """Every PC measures the same map (the network view at check.MAP_PLACE), whatever the track map showed, and the
+    track diagram page comes back afterwards (16 Dec 2026: a local map at home and the network at work did not
+    compare)."""
+    from tpt_qt.trackmap import speedcheck
+    monkeypatch.setattr(speedcheck, "SECONDS", 0.3)
+    monkeypatch.setattr(checkpc, "MAP_WAIT_MS", 50)
+    places = []
+
+    class Spy(speedcheck.SpeedCheck):
+        def start(self) -> None:
+            places.append((self.map.scale_, round(self.map.dx), round(self.map.dy)))
+            super().start()
+    monkeypatch.setattr(speedcheck, "SpeedCheck", Spy)
+    monkeypatch.setattr(check, "run", lambda opts, say, stop: check.Outcome(when="16/12/2026 09:00",
+                                                                             version="4.40.1"))
+    page = window.page("trackmap")
+    assert not page.network_shown()
+    win = checkpc.check_pc(window, str(tmp_path))
+    win.map_tick.setChecked(True)
+    win.run_button.click()
+    qtbot.waitUntil(lambda: win.outcome is not None and bool(win.outcome.map_text), timeout=120000)
+    net = page.network
+    _title, x, y, scale = check.MAP_PLACE
+    assert places and places[0][0] == scale
+    assert places[0][1:] == (round(net.map.width() / 2 - x * scale), round(net.map.height() / 2 - y * scale))
+    assert "the network view over London and the South East" in win.outcome.map_text
+    assert not page.network_shown()                  # (the page it showed before, back)
+    win.close()
+    workers.wait()

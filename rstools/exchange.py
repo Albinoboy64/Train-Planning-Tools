@@ -178,14 +178,14 @@ class Inbox:
     assets: List[Asset] = field(default_factory=list)
 
 
-def _plain_http(code: int, what: str) -> str:
+def _plain_http(code: int, what: str, repo: str = "the exchange repository") -> str:
     if code == 401:
         return "GitHub did not accept the key: check it in Settings > Accounts and keys (it may have expired)."
     if code == 403:
-        return ("GitHub refused: the key may not have Contents read and write on the exchange repository, or GitHub "
-                "is asking the app to wait.")
+        return (f"GitHub refused: the key may not have Contents read and write on {repo}, or GitHub is asking the "
+                "app to wait.")
     if code == 404:
-        return ("GitHub could not find the exchange repository: check its name, and that the key covers it.")
+        return f"GitHub could not find {repo}: check its name, and that the key covers it."
     return f"GitHub answered with error {code} while {what}. Try again later."
 
 
@@ -193,8 +193,10 @@ class Client:
     """The few GitHub calls the exchange makes, with the owner's key. `api`/`uploads` are changed only by tests (a
     local fake GitHub)."""
 
-    def __init__(self, repo: str, token: str, api: str = API, uploads: str = UPLOADS) -> None:
+    def __init__(self, repo: str, token: str, api: str = API, uploads: str = UPLOADS,
+                 called: str = "the exchange repository") -> None:
         self.repo, self.token, self.api, self.uploads = repo, token, api.rstrip("/"), uploads.rstrip("/")
+        self.called = called           # what the messages call the repository
         self.paused_until = 0.0        # GitHub asked the app to wait (a 403 or 429 with its limit used)
 
     # (requests: the key goes only to the API and upload addresses; a download's signed link gets no key)
@@ -230,7 +232,7 @@ class Client:
                                     f"{time.strftime('%H:%M', time.localtime(self.paused_until))}.") from None
             if exc.code == 422 and "already_exists" in body:
                 raise _Duplicate() from None
-            raise ExchangeError(_plain_http(exc.code, what)) from None
+            raise ExchangeError(_plain_http(exc.code, what, self.called)) from None
         except (urllib.error.URLError, OSError) as exc:
             reason = getattr(exc, "reason", exc)
             raise ExchangeError(f"GitHub could not be reached while {what} ({_reason(reason)}). Check this PC is "
@@ -334,7 +336,7 @@ class Client:
         except urllib.error.HTTPError as exc:
             if exc.code not in (301, 302, 303, 307, 308):
                 exc.close()
-                raise ExchangeError(_plain_http(exc.code, "fetching a file")) from None
+                raise ExchangeError(_plain_http(exc.code, "fetching a file", self.called)) from None
             location = exc.headers.get("Location") or ""
             exc.close()
             if not location.lower().startswith(("https://", self.api.lower())):

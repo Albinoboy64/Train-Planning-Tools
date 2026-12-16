@@ -56,7 +56,8 @@ def share(setup: exchange.Setup, folder: str = "", client: Optional[exchange.Cli
     if not got:
         say("Live has learned nothing to share yet.")
         return 0
-    client = client or exchange.Client(exchange.check_repo(setup.learn_repo), setup.learn_token or setup.token)
+    client = client or exchange.Client(exchange.check_repo(setup.learn_repo), setup.learn_token or setup.token,
+                                       called="the learned signalling repository")
     box = client.inbox(TAG, ABOUT)
     name = file_name(setup)
     there, _etag = client.assets(box.id)

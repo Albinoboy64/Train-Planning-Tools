@@ -234,6 +234,11 @@ def _count(n: int, word: str) -> str:
     return naming.plural(n, word)
 
 
+# The map's speed is measured on the network view at one place and zoom, so every PC's figure is of the same map
+# (16 Dec 2026: a home PC measured a local track map and a work PC the network, which do not compare):
+MAP_PLACE = ("the network view over London and the South East", 5300.0, 8150.0, 0.75)   # (centre in 100 m, zoom)
+
+
 def _secs(seconds: float) -> str:
     """A time in the report: '2.5 s', and 'under 0.1 s' for one too quick to show (the owner's choice, 16 Dec)."""
     return "under 0.1 s" if seconds < 0.05 else f"{seconds:.1f} s"
