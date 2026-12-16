@@ -32,10 +32,13 @@ import os
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from rstools import trainchange as TC
 from rstools.naming import agree, plural
+
+if TYPE_CHECKING:
+    from rstools.changehistory import Reversal
 
 Log = Callable[[str], None]
 Progress = Callable[[float, str], None]
@@ -120,6 +123,7 @@ class Summary:
     names: Name
     crew: object = None                  # rstools.berthing.splitcrew.Crew (None: no crew prints read)
     notes: List[str] = field(default_factory=list)
+    undoes: List["Reversal"] = field(default_factory=list)   # earlier summaries' changes this one undoes
 
 
 # ----------------------------------------------------------------------------------------------- reading
@@ -988,12 +992,13 @@ def doc_sections(s: Summary):
         paras = [g.text]
         paras += ["What it leads to: " + line for line in g.knock_on]
         paras += ["Evidence: " + line for line in (g.evidence or [NO_EVIDENCE])]
+        paras += _undone(s, g.items)
         paras.append(f"{REASON_LABEL} {g.reason} (suggested: the reason this change was given before)" if g.reason
                      else f"{REASON_LABEL} ")
         out.append(Section(g.heading, heads, train_rows(g.items, s.names, s.crew), paras=paras, bookmark=g.ref,
                            key_cols=1))
     out.append(Section("Smaller changes", heads, train_rows(s.smaller, s.names, s.crew) or
-                       [["None identified"] + [""] * (len(heads) - 1)],
+                       [["None identified"] + [""] * (len(heads) - 1)], paras=_undone(s, s.smaller),
                        note="A retime or platform change on one train, or a section's running time changed on one or "
                             "two, that does not squeeze its unit's turnround. One row a train."))
     out.append(Section("Figures before and after", ["Day", "What", "Old timetable", "New timetable"],
@@ -1020,15 +1025,27 @@ class Result:
     warnings: List[str] = field(default_factory=list)
 
 
-def keep_history(s: Summary, log: Log = lambda m: None) -> None:
-    """The summary's train changes kept in the change history (rstools.changehistory), and each one that undoes a
-    change of an earlier summary said in the log."""
+def _undone(s: Summary, items: Sequence[Item]) -> List[str]:
+    """The sentences for these trains' changes that undo an earlier summary's (one a train and its days)."""
+    mine = {(i.headcode, tuple(i.days)) for i in items}
+    return [r.text() for r in s.undoes if (r.train, tuple(r.days)) in mine]
+
+
+def find_undone(s: Summary, log: Log = lambda m: None) -> None:
+    """The summary's train changes that undo a change kept in the change history (rstools.changehistory): put on
+    the summary for its Word document, and said in the log."""
     from rstools import changehistory as H
     trains = H.kept_of([i for g in s.groups for i in g.items] + list(s.smaller))
-    entries = H.load()
-    for r in H.reversals(entries, s.old, s.new, trains):
+    s.undoes = list(H.reversals(H.load(), s.old, s.new, trains, s.names))
+    for r in s.undoes:
         log("Note: " + r.text())
-    if not H.save(H.record(entries, s.old, s.new, trains)):
+
+
+def keep_history(s: Summary, log: Log = lambda m: None) -> None:
+    """The summary's train changes kept in the change history, for later summaries."""
+    from rstools import changehistory as H
+    trains = H.kept_of([i for g in s.groups for i in g.items] + list(s.smaller))
+    if not H.save(H.record(H.load(), s.old, s.new, trains)):
         log("Warning: the changes could not be kept in the change history.")
 
 
@@ -1046,6 +1063,7 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
         log(m)
     s = summarise(old_paths, new_paths, operators, tprs, section4, loadings, reasons_from, real, note, progress,
                   reasons_file=reasons_file)
+    find_undone(s, log)
     path = write(s, out_dir, name)
     keep_history(s, log)
     progress(1.0, "Done")

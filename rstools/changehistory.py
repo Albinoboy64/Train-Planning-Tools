@@ -23,8 +23,10 @@ class Kept:
     train: str
     days: Tuple[int, ...]
     kinds: Tuple[str, ...]
-    was: Optional[int]                      # first departure before (seconds), None when added
+    was: Optional[int]                      # its time before (seconds) at `at`, None when added
     now: Optional[int]                      # ... and after, None when removed
+    at: str = ""                            # where: a retime's first call whose time changed (TIPLOC), else its
+    #                                         first call
 
 
 @dataclass
@@ -75,7 +77,8 @@ def load(where: str = "") -> List[Entry]:
     for e in data.get("summaries", []) if isinstance(data, dict) else []:
         try:
             trains = [Kept(str(t[0]), tuple(int(d) for d in t[1]), tuple(str(k) for k in t[2]),
-                           None if t[3] is None else int(t[3]), None if t[4] is None else int(t[4]))
+                           None if t[3] is None else int(t[3]), None if t[4] is None else int(t[4]),
+                           str(t[5]) if len(t) > 5 else "")
                       for t in e["trains"]]
             out.append(Entry(tuple(e["old"]), tuple(e["new"]), str(e["made"]), trains,
                              {str(k): str(v) for k, v in (e.get("verdicts") or {}).items()}))
@@ -88,7 +91,7 @@ def save(entries: Sequence[Entry], where: str = "") -> bool:
     from rstools.fsutil import write_json
     return write_json(where or path(), {"version": 1, "summaries": [
         {"old": list(e.old), "new": list(e.new), "made": e.made, "verdicts": dict(sorted(e.verdicts.items())),
-         "trains": [[t.train, list(t.days), list(t.kinds), t.was, t.now] for t in e.trains]}
+         "trains": [[t.train, list(t.days), list(t.kinds), t.was, t.now, t.at] for t in e.trains]}
         for e in list(entries)[-MOST:]]})
 
 
@@ -98,13 +101,31 @@ def kept_of(items) -> List[Kept]:
     for i in items:
         c = i.change
         kinds = tuple(k for k, _d in c.kinds)
-        out.append(Kept(i.headcode, tuple(i.days), kinds, None if ADDED in kinds or c.was is None else c.was.dep,
-                        None if REMOVED in kinds else c.run.dep))
+        if RETIMED in kinds and c.was is not None:
+            at, was, now = _moved(c.was, c.run)
+        else:
+            at = c.run.origin
+            was = None if ADDED in kinds or c.was is None else c.was.dep
+            now = None if REMOVED in kinds else c.run.dep
+        out.append(Kept(i.headcode, tuple(i.days), kinds, was, now, at))
     return out
 
 
+def _moved(was, run) -> Tuple[str, Optional[int], Optional[int]]:
+    """A retimed train's first call (of the calls both runs make, in order) whose time changed: where, and its
+    time before and after (the departure, else the arrival)."""
+    def when(c):
+        return c.dep if c.dep is not None else c.arr
+    later = {c.loc: c for c in run.calls}
+    for c in was.calls:
+        d = later.get(c.loc)
+        if d is not None and (c.arr, c.dep) != (d.arr, d.dep):
+            return c.loc, when(c), when(d)
+    return run.origin, was.dep, run.dep
+
+
 def reversals(entries: Sequence[Entry], old_paths: Sequence[str], new_paths: Sequence[str],
-              trains: Sequence[Kept]) -> List[Reversal]:
+              trains: Sequence[Kept], name=lambda tiploc: tiploc) -> List[Reversal]:
     """The trains of a summary (old to new) that undo a change kept from an earlier summary (any but this pair):
     a train added back that one removed, removed again that one added, or retimed back to within a minute of the
     time that one moved it from. The latest such earlier change of each train is given."""
@@ -123,10 +144,11 @@ def reversals(entries: Sequence[Entry], old_paths: Sequence[str], new_paths: Seq
                     got = "added back"
                 elif REMOVED in t.kinds and ADDED in k.kinds:
                     got = "removed again"
-                elif (RETIMED in t.kinds and RETIMED in k.kinds and None not in (t.now, k.was, t.was, k.now)
+                elif (RETIMED in t.kinds and RETIMED in k.kinds and t.at == k.at and t.was != t.now
+                      and None not in (t.now, k.was, t.was, k.now)
                       and abs((t.now or 0) - (k.was or 0)) <= SAME_TIME and abs((t.was or 0) - (k.now or 0))
                       <= SAME_TIME):
-                    got = f"retimed back to {hhmm((t.now or 0) // 60, ':')}"
+                    got = f"retimed back to {hhmm((t.now or 0) // 60, ':')} at {name(t.at)}"
                 if got:
                     break
             if got:
