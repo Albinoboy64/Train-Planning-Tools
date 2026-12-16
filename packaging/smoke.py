@@ -656,6 +656,17 @@ RUNS: Tuple[Run, ...] = (
         ['smoke\\crew_changes.xlsx'],
         'exe did not compare two timetables from the crew side',
     ),
+    Run(
+        ['crew-reliefs', '--xml', 'smoke\\robust\\plan.xml', '--out', 'smoke', '--name', 'crew_reliefs'],
+        [],
+        'exe did not refuse the relief points report with no relief points read',
+        fails=True,
+    ),
+    Run(
+        ['crew-cancellations', '--dates', '2026-12-14:2026-12-18', '--out', 'smoke', '--name', 'crew_cancels'],
+        ['smoke\\crew_cancels.xlsx'],
+        'exe did not list the crew cancellations',
+    ),
 )
 
 

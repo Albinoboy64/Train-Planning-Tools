@@ -1,0 +1,81 @@
+"""Crew cancellations by turn (rstools/crewcancels.py) and the running record's cancellations
+(runrecord.cancellations), on a made-up record:
+
+- Monday 14/12/2026: 2C11 (booked 06:00 from Brighton) cancelled at its origin for a driver (TG); 1A01 (07:00) cut
+  short on its way for a conductor (TH); 2C13 cancelled for a fault (MA), not a crew reason.
+- Tuesday 15/12/2026, not yet added to the record: 2C11 cancelled on call for rostering (TI), its start not known.
+
+Turn BTN 101 works 2C11 at 06:00 on weekdays and BTN 205 another 2C11 at 18:00; VIC 300 works 1A01."""
+import calendar
+import datetime as dt
+import os
+import sys
+import time
+
+import openpyxl
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rstools import crewcancels as CC  # noqa: E402
+from rstools.livefeed import runrecord  # noqa: E402
+from rstools.livefeed.model import Cancel  # noqa: E402
+
+MON, TUE = dt.date(2026, 12, 14), dt.date(2026, 12, 15)
+WORK = [{"Print": "SNGX DVR", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "2C11", "Joins at": "06:00"},
+        {"Print": "SNGX DVR", "Depot": "BTN", "Turn": "205", "Days": "SX", "Train": "2C11", "Joins at": "18:00"},
+        {"Print": "SNGX OBS", "Depot": "VIC", "Turn": "300", "Days": "SX", "Train": "1A01", "Joins at": "07:00"}]
+
+
+@pytest.fixture
+def record(tmp_path):
+    where = str(tmp_path / "record")
+    runrecord._write_month(os.path.join(where, "running-2026-12.json.gz"), {"version": 1, "days": {"2026-12-14": {
+        "872C11MZ14": ["2C11", [], ["AT ORIGIN", "TG", "BRGHTN"]],
+        "871A01MZ14": ["1A01", [["BRGHTN", "d", 25200, 25260, 1], ["HYWRDSH", "a", 26100, 26400, 5]],
+                       ["EN ROUTE", "TH", "HYWRDSH"]],
+        "872C13MZ14": ["2C13", [], ["AT ORIGIN", "MA", "BRGHTN"]],
+        "871A03MZ14": ["1A03", [["BRGHTN", "d", 25680, 25680, 0]], None]}}})
+    base = calendar.timegm(time.strptime("2026-12-15", "%Y-%m-%d"))
+    runrecord.add_cancels([Cancel("872C11MZ15", "2C11", "88", "BRGHTN", base + 3600, "ON CALL", "TI")], where)
+    return where
+
+
+def test_the_record_gives_its_cancellations_and_those_waiting(record):
+    got = runrecord.cancellations(["2026-12-14", "2026-12-15"], record)
+    assert [(g[0], g[2], g[3], g[4], g[6]) for g in got] == [
+        ("2026-12-14", "1A01", "EN ROUTE", "TH", 25200), ("2026-12-14", "2C11", "AT ORIGIN", "TG", None),
+        ("2026-12-14", "2C13", "AT ORIGIN", "MA", None), ("2026-12-15", "2C11", "ON CALL", "TI", None)]
+
+
+def test_crew_cancellations_are_traced_to_their_turns(record):
+    found = CC.read((MON, TUE), range(7), WORK, record)
+    assert [(f.headcode, f.code) for f in found] == [("1A01", "TH"), ("2C11", "TG"), ("2C11", "TI")]
+    a01 = found[0]
+    assert (a01.turns, a01.depots, a01.matched) == (["VIC 300 SX (OBS)"], ["VIC"], "Headcode, day and time")
+    c11 = found[1]                                          # (no booked start: both 2C11 turns)
+    assert c11.turns == ["BTN 101 SX (DVR)", "BTN 205 SX (DVR)"] and c11.matched.startswith("Headcode and day only")
+    found[1].start = 6 * 3600                               # with its start, only the 06:00 turn
+    CC.trace(found[1], WORK)
+    assert found[1].turns == ["BTN 101 SX (DVR)"]
+
+
+def test_the_workbook_by_turn_depot_and_hour(record, tmp_path, monkeypatch):
+    from rstools.crew import compendium
+    monkeypatch.setenv("TPT_DATA_DIR", str(tmp_path / "data"))
+    compendium.save({"crew_work": WORK}, str(tmp_path / "data" / "crew_rules"))
+    done = CC.run((MON, TUE), str(tmp_path), record=record)
+    assert os.path.basename(done.path) == "Crew cancellations – 14-12-2026 to 15-12-2026.xlsx"
+    assert done.summary == "3 crew cancellations, 2 before the train ran; 3 turns traced."
+    wb = openpyxl.load_workbook(done.path)
+    assert wb.sheetnames == ["By Turn", "By Depot", "By Day and Hour", "Every Cancellation", "Notes"]
+    by_depot = [[c.value for c in r] for r in wb["By Depot"].iter_rows() if r[0].value in ("BTN", "VIC")]
+    assert by_depot == [["BTN", 2, 2, 1, None, 1, None, 2], ["VIC", 1, 1, None, 1, None, None, None]]
+
+
+def test_bad_dates_and_no_record(tmp_path, monkeypatch):
+    monkeypatch.setenv("TPT_DATA_DIR", str(tmp_path / "data"))
+    with pytest.raises(CC.CrewCancelsError, match="wrong way round"):
+        CC.run((TUE, MON), str(tmp_path))
+    done = CC.run((MON, TUE), str(tmp_path), record=str(tmp_path / "none"))
+    assert done.summary == "No train was cancelled for a crew reason in the record on those dates."

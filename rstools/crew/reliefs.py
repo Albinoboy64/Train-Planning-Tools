@@ -213,7 +213,8 @@ def read_prints(prints: Sequence[str], xmls: Sequence[str] = (), log=lambda m: N
     turn_rows = [{"Print": f"{kind_of[id(v)]} {v.grade}".strip(), "Depot": v.depot, "Turn": v.turn, "Plan": v.plan,
                   "Days": v.days, "From": f"{v.start:%d/%m/%y}" if v.start else "",
                   "To": f"{v.end:%d/%m/%y}" if v.end else "", "Signs on": _hhmm(v.on), "Signs off": _hhmm(v.off),
-                  "Trains": " ".join(t for t, *_r in worked(v)), "Fingerprint": turn_print(v), "Source": src}
+                  "Trains": " ".join(t for t, *_r in worked(v)), "Fingerprint": turn_print(v),
+                  "Routes": " ".join(dict.fromkeys(v.routes)), "Source": src}
                  for v in versions]
     from rstools.naming import plural
     said = f"{plural(len(rows), 'relief point')} from {plural(turns, 'turn')}"

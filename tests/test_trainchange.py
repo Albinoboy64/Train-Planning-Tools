@@ -135,6 +135,13 @@ def test_the_crew_tabs_find_the_turns_rules_and_routes_a_part_touches():
                       "connection at HHeath cut to 0 min (was 5)"]]
     routes = SCR.route_rows(p, crew)
     assert routes == [["16/09/27 to 11/12/27", "1C01", "Every day", "Gatwick Airport", "BHD"]]
+    signed = SCR.Crew({"HHE"}, work, {"BHD": {"BTN101"}}, {"BTN101": "Brighton to Gatwick Airport via Haywards Heath",
+                                                           "BTN102": "Gatwick Airport Sidings"})
+    assert SCR.route_rows(p, signed) == []                     # (a route code BHD signs names Gatwick Airport)
+    signed.signs["BHD"] = {"BTN102"}
+    assert SCR.route_rows(p, signed) == []                     # (as whole words: Gatwick Airport Sidings names it)
+    signed.routes["BTN102"] = "Gatwick Airports"
+    assert SCR.route_rows(p, signed) == routes
     assert SCR.route_rows(p, SCR.Crew()) == [] and SCR.turn_rows(p, SCR.Crew()) == []
 
 

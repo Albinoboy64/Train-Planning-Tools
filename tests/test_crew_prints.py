@@ -245,6 +245,26 @@ def test_a_compendium_gives_each_rule_list(tmp_path):
     assert all(r["Source"] == "book.docx" for rs in got.values() for r in rs)
 
 
+def test_a_route_codes_compendium_gives_the_codes_and_what_keeps_them_up(tmp_path):
+    from rstools.crew import compendium as C
+    got = C.read(compendium_docx(tmp_path / "routes.docx", [
+        ("h", "Code Order"), ("t", [["Code", "Description"], ["ABC101", "Townville to Otherton"],
+                                    ["ABC102", "Otherton  to Bigcity"], ["Note", "not a code"]]),
+        ("h", "Alphabetical Order"), ("t", [["Code", "Description"], ["ABC102", "Otherton to Bigcity"]]),
+        ("h", "Routes Signed Collectively"), ("p", "These are signed as one:"),
+        ("t", [["Code with no or limited instances:", "Can be maintained using:"],
+               ["ABC1011", "Townville sidings", "ABC101", "Townville to Otherton"],
+               ["ABC1012", "Townville depot", ""],                       # (the right cell merged down)
+               ["ABC2011", "Bigcity shunt signal", "Any one of these codes keeps up the others"],
+               ["ABC2012", "Bigcity bay", ""]])]))
+    assert [(r["Code"], r["Route"]) for r in got["route_codes"]] == [("ABC101", "Townville to Otherton"),
+                                                                     ("ABC102", "Otherton to Bigcity")]
+    assert [(r["Code"], r["Kept up with"], r["Kept up with route"]) for r in got["route_upkeep"]] == [
+        ("ABC1011", "ABC101", "Townville to Otherton"), ("ABC1012", "ABC101", "Townville to Otherton"),
+        ("ABC2011", "", "Any one of these codes keeps up the others"),
+        ("ABC2012", "", "Any one of these codes keeps up the others")]
+
+
 def test_compendium_lists_are_kept_in_the_data_folder_and_read_again(tmp_path):
     from rstools.crew import compendium as C
     where = str(tmp_path / "crew_rules")
@@ -356,6 +376,7 @@ def test_relief_points_are_kept_as_a_list_with_the_planners_own_rows(tmp_path):
     rows, work, turns, said = reliefs.read_prints([docx(tmp_path / "tlgn.docx", TLGN)], [xml])
     assert [(t["Print"], t["Depot"], t["Turn"], len(t["Fingerprint"])) for t in turns] == [("TLGN DVR", "ABD", "1",
                                                                                             16)]
+    assert turns[0]["Routes"] == "TL001 TL002"                  # (the route codes the turn signs)
     assert said.startswith("3 relief points from 1 turn;") and "linked to the XML's places" in said
     assert [(r["Place"], r["Joins"], r["Leaves"], r["Depots"]) for r in rows] == [
         ("Dale", "1", "2", "ABD"), ("Bigcity", "1", "1", "ABD"), ("Dale DS", "2", "0", "ABD")]

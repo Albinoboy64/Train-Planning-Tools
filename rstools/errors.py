@@ -45,6 +45,8 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.changesummary import SummaryError
     from rstools.changecheck import CheckError
     from rstools.crewchanges import CrewChangesError
+    from rstools.crewcancels import CrewCancelsError
+    from rstools.crewstands import CrewStandsError
     from rstools.crowding import CrowdingError
     from rstools.robust import RobustError
     from rstools.statspack.trent import TrentFormatError
@@ -65,7 +67,7 @@ def user_errors() -> Tuple[type, ...]:
             UsageError,
             DelayFileError, TrackMapError, RouteError, TPRCheckError, InstallError,
             MergeError, DelayError, ExchangeError, SummaryError, CheckError, CrowdingError, RobustError,
-            CrewChangesError)
+            CrewChangesError, CrewStandsError, CrewCancelsError)
 
 
 def own_words() -> Tuple[type, ...]:

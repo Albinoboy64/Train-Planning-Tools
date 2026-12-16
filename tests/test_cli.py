@@ -128,6 +128,8 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["merge-check", "a.xml"],
     ["change-summary", "--old", "a.xml", "--new", "b.xml"],
     ["crew-changes", "--old", "a.xml", "--new", "b.xml"],
+    ["crew-reliefs", "--xml", "a.xml"],
+    ["crew-cancellations", "--dates", "2026-12-01:2026-12-14"],
     ["change-check", "--summary", "s.docx", "--old", "a.xml", "--new", "b.xml", "--before", "2026-09-07:2026-11-27",
      "--after", "2027-01-04:2027-03-26"],
     ["crowding", "--xml", "a.xml", "--loadings", "l.xlsx"],
@@ -156,7 +158,7 @@ def test_every_command_with_files_takes_out():
     folder's lists; exchange get takes --out after its action, tested in tests/test_exchange.py)."""
     saving = set(T.COMMANDS) - {"selftest", "crew-rules", "exchange"}
     assert saving <= {"stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "date-splits", "merge-check",
-                      "change-summary", "crew-changes",
+                      "change-summary", "crew-changes", "crew-reliefs", "crew-cancellations",
                       "change-check", "crowding", "robustness", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "delays", "tovr", "check-pc",

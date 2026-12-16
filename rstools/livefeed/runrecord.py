@@ -193,6 +193,33 @@ def movements(days: Iterable[str], where: str = "",
     return out
 
 
+def cancellations(days: Iterable[str], where: str = "") -> List[Tuple[str, str, str, str, str, str, Optional[int]]]:
+    """The cancellations kept for the days given: (day, TRUST train ID, headcode, how, reason code, TIPLOC, its
+    first planned time in seconds from the day's midnight or None), from the record, and for a day not yet added
+    to it, from the cancellations waiting for it."""
+    where = where or folder()
+    by_month: Dict[str, List[str]] = {}
+    for day in days:
+        by_month.setdefault(day[:7], []).append(day)
+    out: List[Tuple[str, str, str, str, str, str, Optional[int]]] = []
+    for month, wanted_days in sorted(by_month.items()):
+        data = _read_month(os.path.join(where, f"{PREFIX}{month}.json.gz"))
+        for day in sorted(wanted_days):
+            held = data["days"].get(day)
+            if held is None:
+                for train_id, c in sorted(_cancels_of(where, day).items()):
+                    out.append((day, train_id, c.headcode, c.how, c.reason, c.tiploc, None))
+                continue
+            for train_id, row in sorted(held.items()):
+                if not row[2]:
+                    continue
+                planned = [p[2] for p in row[1] if p[2] is not None]
+                how, reason, tiploc = (list(row[2]) + ["", "", ""])[:3]
+                out.append((day, train_id, str(row[0]), str(how), str(reason), str(tiploc),
+                            min(planned) if planned else None))
+    return out
+
+
 def size(where: str = "") -> Tuple[int, str]:
     """(bytes on disk, the first month held as YYYY-MM or '') of the record, from the files' names and sizes."""
     where = where or folder()

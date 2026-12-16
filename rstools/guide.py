@@ -750,6 +750,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' association, running lines trains may berth on, platforms where units may be left for up to two'
              ' hours, restricted waiting, relief on buffer stops, prep, dispose and change-ends allowances,'
              ' attach and detach allowances, sign on and off allowances, walking times and taxi times.'),
+            ('• The route codes file (D006-B) gives the route codes and their routes, and which code\'s booked work'
+             ' keeps up a code with few or no turns. With the crew prints\' route codes signed, the date splits'
+             ' report\'s and the changes for crew\'s Route Knowledge tab counts a place as known to a depot when a'
+             ' code its turns sign names it, as well as when its turns work a train through it.'),
+            ('• A compendium only in PDF (as the GN/TL drivers\' compendium is): its walking times tables (Location,'
+             ' From, To, Mins) are read from the pages, each walk named with its location. Only the walking times'
+             ' come from a PDF; save the compendium as Word for the other lists.'),
             ('• Each list is read from the heading that names it in the compendium (Full Berth Locations, Walking'
              ' Times...). Read the next issue the same way: the lists it gives replace the ones kept, and a list'
              ' it does not give is left as it was. Open list in Excel to check or edit one; your edits are kept'
@@ -762,6 +769,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' of print (SNGX or TLGN) replaces only what was read from that kind before.'),
             ('• Used by the berthing rules check (Berthing charts), the Stats Pack\'s attach, detach and'
              ' change-ends check (Unit reports) and the date splits report\'s crew tabs.'),
+            ('• Relief points and walking (command line): where units stand at the relief points long enough for a'
+             ' crew change (a unit turning round, going on as another train, or a train waiting), by station and'
+             ' hour, each with the walk between platforms and to the signing-on point: the compendium\'s walking'
+             ' times, the sign-on allowance, or else an estimate from the map, and which it is:'),
+            (' TrainPlanningTools-cli crew-reliefs --xml "Dec 26 SNGX.xml" --days SX --least 5'),
+            ('• Crew cancellations (command line): trains TRUST cancelled for a crew reason (driver, conductor,'
+             ' rostering or diagram) in the running record kept while Live was on, traced to the crew turns and'
+             ' depots of the crew prints, by turn, depot, day and hour, and whether each was cancelled before the'
+             ' train ran:'),
+            (' TrainPlanningTools-cli crew-cancellations --dates 2026-12-01:2026-12-14 --days SX'),
             ]),
         ("Adding other operators' trains", [
             ("Choose Add other operators' trains to a CWN or platform workings under Task. It saves a copy (..."

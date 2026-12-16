@@ -29,6 +29,10 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli crew-changes --old OLD.xml [OLD_STP.xml] --new NEW.xml [NEW_STP.xml]
                            [--prints PRINT.docx ...] [--operators SNGX,TLGN]
                            (the changes between two timetables from the crew side, by depot)
+    TrainPlanningTools-cli crew-reliefs --xml PLAN.xml [STP.xml] [--days SX] [--least 5] [--operators SNGX,TLGN]
+                           (where units stand long enough for a crew change, with the walks)
+    TrainPlanningTools-cli crew-cancellations --dates FIRST:LAST [--days SX]
+                           (trains cancelled for a crew reason, by turn and depot)
     TrainPlanningTools-cli change-check --summary SUMMARY.docx --old OLD.xml --new NEW.xml
                            --before FIRST:LAST --after FIRST:LAST [--days SX] [--source both|hsp|live]
                            (whether the changes a change summary gives reasons for worked, as a Word document)
@@ -1886,13 +1890,74 @@ def crew_changes_cli(argv):
     print(f"Saved {res.path}")
 
 
+def crew_reliefs_cli(argv):
+    from rstools import crewstands
+    ap = _parser(prog="TrainPlanningTools crew-reliefs",
+                 description="Save a workbook of where units stand long enough for a crew change at the relief "
+                             "points the crew prints give (read under Settings > Crew rules), by station and hour, "
+                             "with the walk between the platforms and to the signing-on point (the compendium's "
+                             "walking times, else estimated from the map)")
+    ap.add_argument("--xml", nargs="+", required=True, help="the timetable's Attune XML (and its STP XMLs)")
+    ap.add_argument("--days", default="SX", help="days-run code (default SX: Mondays to Fridays)")
+    ap.add_argument("--least", type=int, default=crewstands.LEAST // 60,
+                    help=f"the least stand counted, in minutes (default {crewstands.LEAST // 60})")
+    ap.add_argument("--operators", default="", help="only these operators' diagrams, e.g. SNGX,TLGN")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    from rstools.days import days_of_code
+    weekdays = tuple(sorted(days_of_code(a.days)))
+    if not weekdays:
+        ap.error("--days: give a days-run code, e.g. SX, SO or SuO")
+    if not 1 <= a.least <= 240:
+        ap.error("--least: give minutes from 1 to 240")
+    for path in a.xml:
+        if not path.lower().endswith(".xml"):
+            ap.error(f"{os.path.basename(path)} is not an Attune XML (.xml)")
+        if not os.path.isfile(path):
+            ap.error(f"this file could not be found: {path}")
+    try:
+        res = crewstands.run(a.xml, a.out, a.name, weekdays, _operators(ap, a.operators), a.least * 60, log=print)
+    except crewstands.CrewStandsError as exc:
+        _fail(exc)
+    print(res.summary)
+    print(f"Saved {res.path}")
+
+
+def crew_cancellations_cli(argv):
+    ap = _parser(prog="TrainPlanningTools crew-cancellations",
+                 description="Save a workbook of GTR's trains TRUST cancelled for a crew reason (driver, conductor, "
+                             "rostering, diagram), from the running record kept while Live was on, traced to the "
+                             "turns and depots of the crew prints read under Settings > Crew rules, by turn, depot, "
+                             "day and hour")
+    ap.add_argument("--dates", required=True, help="first and last date, YYYY-MM-DD:YYYY-MM-DD")
+    ap.add_argument("--days", default="", help="days-run code, e.g. SX (default: every day)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    from rstools import crewcancels
+    from rstools.days import days_of_code
+    dates = _date_span(ap, a.dates, "--dates")
+    if dates[0] > dates[1]:
+        ap.error("--dates: the dates are the wrong way round: put the earlier date first")
+    weekdays = tuple(sorted(days_of_code(a.days))) if a.days else tuple(range(7))
+    if not weekdays:
+        ap.error("--days: give a days-run code, e.g. SX, SO or SuO")
+    try:
+        res = crewcancels.run(dates, a.out, a.name, weekdays, log=print)
+    except crewcancels.CrewCancelsError as exc:
+        _fail(exc)
+    print(res.summary)
+    print(f"Saved {res.path}")
+
+
 def crew_rules_cli(argv):
     ap = _parser(prog="TrainPlanningTools crew-rules",
                  description="Read crew diagram compendiums (Word) into the crew rules lists kept in the data folder "
                              "on this PC (as Settings > Crew rules does), work out the relief points from crew "
                              "prints, or list what is kept")
     ap.add_argument("compendiums", nargs="*", help="the compendium's Word files (the compendium, its taxi times, the "
-                                                   "walking times)")
+                                                   "walking times); a compendium only in PDF gives its walking times")
     ap.add_argument("--prints", nargs="+", default=[], help="TRENT crew diagram prints saved as Word: work out the "
                                                             "relief points from them")
     ap.add_argument("--xml", nargs="+", default=[], help="with --prints: the Attune XMLs whose places the relief "
@@ -2141,7 +2206,8 @@ COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "
             "crowding", "robustness", "statspack",
             "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
-            "delays", "live-learn", "crew-rules", "crew-changes", "check-pc", "exchange", "selftest")
+            "delays", "live-learn", "crew-rules", "crew-changes", "crew-reliefs", "crew-cancellations", "check-pc",
+            "exchange", "selftest")
 
 
 def main(argv):
@@ -2172,7 +2238,8 @@ def main(argv):
                "tovr": changes_sheet_cli,                             # (its name before 4.37.7)
                "day-merge": day_merge_cli,                            # (retired: it says so)
                "running": running_cli, "delays": delays_cli, "live-learn": live_learn_cli,
-               "crew-rules": crew_rules_cli, "crew-changes": crew_changes_cli, "check-pc": check_pc_cli,
+               "crew-rules": crew_rules_cli, "crew-changes": crew_changes_cli, "crew-reliefs": crew_reliefs_cli,
+               "crew-cancellations": crew_cancellations_cli, "check-pc": check_pc_cli,
                "exchange": exchange_cli,
                "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):

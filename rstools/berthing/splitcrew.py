@@ -31,6 +31,8 @@ class Crew:
     """The crew prints' data the tabs use (rstools.crew.compendium's lists)."""
     reliefs: Set[str] = field(default_factory=set)              # relief points' TIPLOCs
     work: List[dict] = field(default_factory=list)              # crew_work rows
+    signs: Dict[str, Set[str]] = field(default_factory=dict)    # depot -> route codes its turns sign (SNGX prints)
+    routes: Dict[str, str] = field(default_factory=dict)        # route code -> its route (D006-B)
 
     @property
     def read(self) -> bool:
@@ -40,8 +42,18 @@ class Crew:
 def load_crew(where=None) -> Crew:
     from rstools.crew import compendium
     lists = compendium.load(where)
+    signs: Dict[str, Set[str]] = defaultdict(set)
+    for r in lists["crew_turns"]:
+        signs[str(r.get("Depot", ""))] |= set(str(r.get("Routes", "")).split())
     return Crew({str(r.get("TIPLOC", "")).strip() for r in lists["relief_points"] if str(r.get("TIPLOC", "")).strip()},
-                list(lists["crew_work"]))
+                list(lists["crew_work"]), {d: c for d, c in signs.items() if c},
+                {str(r.get("Code", "")).strip(): str(r.get("Route", "")) for r in lists["route_codes"]})
+
+
+def _named(route: str, place: str) -> bool:
+    """Whether a route code's route names a place, as whole words ('Brighton to Hove' names Hove, not Hov)."""
+    import re
+    return bool(place) and re.search(rf"\b{re.escape(place)}\b", route, re.I) is not None
 
 
 def _secs(text: str) -> Optional[int]:
@@ -351,7 +363,8 @@ def rule_rows(p: Parts, crew: Crew) -> List[list]:
 
 def route_rows(p: Parts, crew: Crew) -> List[list]:
     """Route knowledge: each train that runs somewhere new in a part, with the depots whose turns work it and
-    that work no other train (in the main part) through the new places."""
+    that work no other train (in the main part) through the new places, and sign no route code (D006-B) whose
+    route names them."""
     if not crew.read:
         return []
     known: Dict[str, Set[str]] = defaultdict(set)                  # depot -> TIPLOCs its trains pass
@@ -372,11 +385,16 @@ def route_rows(p: Parts, crew: Crew) -> List[list]:
                 continue
             new = [loc for loc in dict.fromkeys(x.loc for x in c.run.calls) if loc not in {x.loc for x in c.was.calls}]
             depots = sorted({str(w.get("Depot", "")) for w in turns_of(crew, r.headcode, r.days, c.was)})
-            unsure = [d for d in depots if any(loc not in known[d] for loc in new)]
+            unsure = [d for d in depots if any(loc not in known[d] and not _signs_place(crew, d, p.name(loc))
+                                               for loc in new)]
             if new and unsure:
                 out.append([p.label(s), r.headcode, _wd_text(r.days), ", ".join(p.name(x) for x in new[:6]),
                             ", ".join(unsure)])
     return out
+
+
+def _signs_place(crew: Crew, depot: str, place: str) -> bool:
+    return any(_named(crew.routes.get(code, ""), place) for code in crew.signs.get(depot, ()))
 
 
 def class_rows(p: Parts, crew: Crew) -> List[list]:

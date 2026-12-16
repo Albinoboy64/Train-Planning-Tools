@@ -1716,8 +1716,8 @@ class CrewRulesPage(QWidget):
         self._open(path)
 
     def read(self) -> None:
-        files, _f = QFileDialog.getOpenFileNames(self, "Crew diagram compendiums (Word)", "",
-                                                 "Word (*.docx);;All files (*.*)")
+        files, _f = QFileDialog.getOpenFileNames(self, "Crew diagram compendiums (Word, or PDF for walking times)",
+                                                 "", "Word or PDF (*.docx *.pdf);;All files (*.*)")
         if files:
             self.read_files(files)
 

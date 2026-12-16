@@ -45,11 +45,17 @@ LISTS: Dict[str, Tuple[Tuple[str, ...], str]] = {
                    "Joins at", "Joins TIPLOC", "Leaves", "Leaves at", "Leaves TIPLOC", "Source"),
                   "Each turn's trains worked, from the crew prints (for the date splits report's crew tabs)"),
     "crew_turns": (("Print", "Depot", "Turn", "Plan", "Days", "From", "To", "Signs on", "Signs off", "Trains",
-                    "Fingerprint", "Source"),
+                    "Fingerprint", "Routes", "Source"),
                    "Each turn version from the crew prints, with a fingerprint of its work (for the merge check)"),
     "taxi": (("From", "To", "Day minutes", "Night minutes", "Source"), "Taxi times in minutes (day 06:00-21:59, "
              "night 22:00-05:59)"),
+    "route_codes": (("Code", "Route", "Source"), "Route knowledge codes and the routes they cover"),
+    "route_upkeep": (("Code", "Route", "Kept up with", "Kept up with route", "Source"), "Route codes with few or no "
+                     "booked turns, and the code whose booked work keeps them up (blank: any one of the codes "
+                     "listed together keeps up the others)"),
 }
+
+_ROUTE_CODE = re.compile(r"^[A-Z]{2,4}\d{2,5}[A-Z]?$")
 
 
 class CompendiumError(Exception):
@@ -143,9 +149,20 @@ def _num(text: str) -> str:
 
 
 def read(path: str) -> Dict[str, List[Dict[str, str]]]:
-    """Every list a compendium gives (a list it does not give is left out), each row with its Source."""
-    secs = sections(path)
+    """Every list a compendium gives (a list it does not give is left out), each row with its Source. A compendium
+    given only as PDF gives its walking times (rstools.crew.pdfbook)."""
     src = os.path.basename(path)
+    if path.lower().endswith(".pdf"):
+        from .pdfbook import PdfBookError, walks as pdf_walks
+        try:
+            rows = pdf_walks(path)
+        except PdfBookError as exc:
+            raise CompendiumError(str(exc)) from None
+        if not rows:
+            raise CompendiumError("it has no walking times table (Location, From, To, Mins) the app can read. From "
+                                  "a PDF only the walking times are read: save the compendium as Word for the rest.")
+        return {"walking": [{**r, "Source": src} for r in rows]}
+    secs = sections(path)
     out: Dict[str, List[Dict[str, str]]] = {}
 
     def put(name: str, row: Dict[str, str]) -> None:
@@ -222,6 +239,22 @@ def read(path: str) -> Dict[str, List[Dict[str, str]]]:
             ends = [x.strip() if not area or x.strip().lower().startswith(area.lower()) else f"{area} {x.strip()}"
                     for x in r[:2]]
             put("walking", {"From": ends[0], "To": ends[1], "Minutes": _num(r[2])})
+    s = _find(secs, "code order")
+    for r in (s.tables[0] if s is not None and s.tables else [])[1:]:
+        if len(r) >= 2 and _ROUTE_CODE.match(r[0].strip()) and r[1].strip():
+            put("route_codes", {"Code": r[0].strip(), "Route": " ".join(r[1].split())})
+    s = _find(secs, "signed collectively")
+    by = ("", "")              # (the code that keeps the rows below up, its route); the cell is merged down
+    for r in (s.tables[0] if s is not None and s.tables else [])[1:]:
+        if len(r) < 3 or not _ROUTE_CODE.match(r[0].strip()):
+            continue
+        right = r[2].strip()
+        if _ROUTE_CODE.match(right):
+            by = (right, " ".join(r[3].split()) if len(r) > 3 else "")
+        elif right:
+            by = ("", " ".join(right.split()))        # (a note in place of a code: any one of these codes)
+        put("route_upkeep", {"Code": r[0].strip(), "Route": " ".join(r[1].split()), "Kept up with": by[0],
+                             "Kept up with route": by[1]})
     taxis = _table(secs, "from")
     if taxis and len(taxis[0]) >= 4 and taxis[0][1].strip().lower() == "to":
         for r in taxis[1:]:
