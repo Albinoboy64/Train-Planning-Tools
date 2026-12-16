@@ -454,14 +454,17 @@ class LiveFeed(QObject):
         rows: List = live.take_movements()
         signalling = live.signalling if live.signalling is not None and live.signalling.dirty else None
         heard = live.take_recording()
-        if not rows and signalling is None and not heard:
+        cancels = live.take_cancels()
+        if not rows and signalling is None and not heard and not cancels:
             return
 
         def work() -> None:
-            from rstools.livefeed import account, model
+            from rstools.livefeed import account, model, runrecord
             try:
                 if rows:
                     model.keep(rows, days=account.keep_days())
+                runrecord.add_cancels(cancels)
+                runrecord.add_ended_days()        # (the two-year record: a day once it has ended)
             except OSError as exc:
                 from rstools import errorlog
                 errorlog.note_once("Live trains' times could not be kept", exc)

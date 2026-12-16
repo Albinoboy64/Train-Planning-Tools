@@ -279,8 +279,14 @@ def live_days(versions: Sequence[Version], dates: Sequence[_dt.date], folder: Op
     heads = {v.service.headcode for v in versions}
     first, last = midnight(min(dates)), midnight(max(dates)) + 86400 + 6 * 3600
     wanted = {d.isoformat() for d in dates}
-    moves = kept(folder, since=first, stop=stop,
-                 wanted=lambda m: m.headcode in heads and m.planned is not None and m.planned < last)
+    def chosen(m) -> bool:
+        return m.headcode in heads and m.planned is not None and m.planned < last
+    moves = kept(folder, since=first, stop=stop, wanted=chosen)
+    from . import model, runrecord
+    live_days_kept = {model._kept_day(os.path.basename(p)) for p in model._kept_files(folder, first)}
+    gone = sorted({(d + _dt.timedelta(k)).isoformat() for d in dates for k in (0, 1)} - live_days_kept)
+    if gone and folder is None:                    # (days Live no longer keeps: from the two-year record)
+        moves += runrecord.movements(gone, wanted=lambda m: chosen(m) and m.actual >= first)
     by_id: Dict[str, list] = defaultdict(list)
     for m in moves:
         by_id[m.train_id].append(m)

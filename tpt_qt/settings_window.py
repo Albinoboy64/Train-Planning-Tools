@@ -359,6 +359,12 @@ class AccountsPage(QWidget):
         self.days.setKeyboardTracking(False)             # (a number typed applies when Enter or Tab ends it)
         self.days.valueChanged.connect(lambda _v: self.keep_days())
         form.add_row("Keep real times for", self.days, key="days")
+        from rstools.livefeed import runrecord
+        self.record = QLabel(runrecord.in_words())
+        self.record.setWordWrap(True)
+        self.record.setAccessibleName("Two-year running record")
+        self.record.setMaximumWidth(NOTE_MOST)
+        form.add_row("Running record", self.record, optional=True)
         self.tables = QLabel("")
         self.tables.setAccessibleName("Signalling tables added")
         add_tables = QPushButton("Add tables...")

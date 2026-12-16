@@ -73,3 +73,22 @@ def test_files_that_arrive_are_announced_and_offered_for_deleting(window, qtbot,
     assert "Delete it from GitHub now?" in box.text()
     box.close()
     workers.wait()
+
+
+def test_the_open_menu_offers_sending_once_the_exchange_is_set_up(window, tmp_path, monkeypatch):
+    from tpt_qt.widgets import OpenButton
+    button = OpenButton(window)
+    out = tmp_path / "report.txt"
+    out.write_text("x")
+    button.set_files([str(out)])
+    assert "Send to my other PC" not in [w for w, _u, _d in button.entries()]
+    exchange.save(exchange.Setup(repo="someone/x", side="home", token="k", passphrase="p"))
+    window.exchange_watch.start = lambda: None
+    window.exchange_watch._ready_at = -1e9
+    sent = []
+    monkeypatch.setattr(window.exchange_watch, "send", lambda paths, parent=None: sent.append(paths))
+    rows = {w: (u, d) for w, u, d in button.entries()}
+    assert rows["Send to my other PC"][0]
+    rows["Send to my other PC"][1]()
+    assert sent == [[str(out)]]
+    button.deleteLater()

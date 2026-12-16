@@ -22,6 +22,7 @@ def user_errors() -> Tuple[type, ...]:
     from cwn_compare.workings_berthing import WorkingsError
     from rstools.associations.find import AssociationsError
     from rstools.associations.tracker import TrackerError
+    from rstools.exchange import ExchangeError
     from rstools.install import InstallError
     from rstools.livefeed.hsp import HspError
     from rstools.livefeed.solve import SignallingError
@@ -54,7 +55,7 @@ def user_errors() -> Tuple[type, ...]:
             HspError, ReorderError, OtherTrainsError, OthersError, UpdateError, CifError, BatchError, AssociationsError,
             TrackerError, SignallingError, SplitError, WorkingsError, FloodError, KbError, WeatherError, UsageError,
             DelayFileError, TrackMapError, RouteError, TPRCheckError, InstallError,
-            MergeError, DelayError)
+            MergeError, DelayError, ExchangeError)
 
 
 def own_words() -> Tuple[type, ...]:

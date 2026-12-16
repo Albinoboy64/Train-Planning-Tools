@@ -111,7 +111,7 @@ def test_the_error_log_is_saved_in_the_default_folder(window, monkeypatch, tmp_p
 
 
 # ------------------------------------------------------------------------------------------------ Settings
-def test_accounts_and_keys_has_three_cards_and_links_open_it(window):
+def test_accounts_and_keys_has_its_cards_and_links_open_it(window):
     from tpt_qt import settings_window
     assert "Accounts and keys" in settings_window.PAGES and "Live data" not in settings_window.PAGES
     win = settings_window.open_settings(window, "General")
@@ -119,7 +119,8 @@ def test_accounts_and_keys_has_three_cards_and_links_open_it(window):
     assert win.current_page() == "Accounts and keys"
     page = win.pages["Accounts and keys"]
     titles = [g.title() for g in page.findChildren(QGroupBox)]
-    assert titles == ["Network Rail open data account", "HSP key", "Knowledgebase keys"]
+    assert titles == ["Network Rail open data account", "HSP key", "Knowledgebase keys",
+                      "File exchange with your other PC", "Share what Live learns"]
     assert not [b for b in page.findChildren(QPushButton) if b.text() == "Browse..."]     # (no reference files)
     link = widgets.settings_link("Add key...", "Accounts and keys")
     assert link.settings_page == "Accounts and keys" and link.toolTip() == "Open Settings > Accounts and keys."

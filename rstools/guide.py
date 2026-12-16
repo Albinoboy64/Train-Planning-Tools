@@ -1715,6 +1715,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' one file for each PC, and the weekly signalling update adds it for every copy of the app, checking'
              ' each line first. No train, message or file of yours is sent. It uses the file exchange\'s key unless'
              ' you give one of its own; the key needs Contents read and write on that repository.'),
+            ('• Running record (Settings > Accounts and keys): Live trains keeps each day\'s train movements for the'
+             ' days you choose (90 to begin with). Once a day has ended, its GTR trains\' real times and'
+             ' cancellations, with the reason code TRUST gives, are also added to a compact record kept for two'
+             ' years, in the folder that holds HSP\'s answers; Settings shows its size. Delays for chosen services'
+             ' reads it for days Live no longer keeps.'),
             ('• Settings lists (Fleet data, Depots, Stabling locations, Corridors, Berthing locations, Track map'
              ' names): the search box above each table shows only the rows with that text in any column, with a'
              ' count. Click a column heading to sort what is shown (the file keeps its own order). Add row clears'

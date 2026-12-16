@@ -30,8 +30,10 @@ class ExchangeWatch(QObject):
                                                       "deleted": self._deleted, "said": self._say}, self)
         self.busy = False
         self.box: Optional[QMessageBox] = None
+        self._ready, self._ready_at = False, -1e9
 
     def start(self) -> None:
+        self._ready_at = -1e9                        # (Settings may have changed it)
         from rstools import exchange
         from rstools.livefeed import sharing
         setup = exchange.load()
@@ -40,6 +42,14 @@ class ExchangeWatch(QObject):
             QTimer.singleShot(0, self.check)
         else:
             self.timer.stop()
+
+    def ready(self) -> bool:
+        """The exchange is set up (read from its file at most every few seconds: the Open menu asks often)."""
+        now = time.monotonic()
+        if now - self._ready_at > 5:
+            from rstools import exchange
+            self._ready, self._ready_at = exchange.load().ready(), now
+        return self._ready
 
     def stop(self) -> None:
         self.timer.stop()

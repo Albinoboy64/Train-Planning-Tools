@@ -77,6 +77,19 @@ class Movement:
     planned: Optional[int]
     late: Optional[int]
     platform: str = ""
+    toc: str = ""                   # TRUST's operator code (GTR's is 88: rstools/livefeed/runrecord.py)
+
+
+@dataclass
+class Cancel:
+    """A TRUST cancellation (0002), kept for the running record (rstools/livefeed/runrecord.py)."""
+    train_id: str
+    headcode: str
+    toc: str
+    tiploc: str
+    when: int                       # seconds since 1970 (UTC)
+    how: str                        # TRUST's canx_type: ON CALL, AT ORIGIN, EN ROUTE, OUT OF PLAN
+    reason: str                     # TRUST's canx_reason_code
 
 
 SUMMER_FAST = ("gbtt_timestamp", "planned_timestamp", "actual_timestamp", "canx_timestamp", "dep_timestamp",
@@ -273,6 +286,7 @@ class LiveState:
         self._made = 0                                     # keys given (each train its own)
         self.berths: Dict[Tuple[str, str], str] = {}       # (area, berth) -> headcode in it
         self.movements: List[Movement] = []                # TRUST reports not yet kept to disk
+        self.cancels: List[Cancel] = []                    # TRUST cancellations not yet kept to disk
         self.uids: Dict[str, str] = {}                     # TRUST train ID -> timetable UID (activations)
         self.actuals: Dict[str, List[Movement]] = {}       # TRUST train ID -> its reports today (its panel)
         self.messages = 0
@@ -603,6 +617,10 @@ class LiveState:
                 return
             how = str(body.get("canx_type", "")).strip().upper()
             tip = self.ref.tiploc(str(body.get("loc_stanox", "")).strip())
+            if len(self.cancels) < MOST_HELD:
+                self.cancels.append(Cancel(train_id, t.headcode, str(body.get("toc_id", "")).strip(), tip,
+                                           int(when or time.time()), how,
+                                           str(body.get("canx_reason_code", "")).strip()[:4]))
             if how == "EN ROUTE" and tip:                       # (it runs as far as there)
                 t.cut_at = tip
             elif how == "OUT OF PLAN":                          # (off its route, where it is: it ends there)
@@ -651,7 +669,8 @@ class LiveState:
             else:
                 t.next_tiploc, t.next_secs = "", 0.0
         planned = _ms(body.get("planned_timestamp"))
-        move = Movement(train_id, headcode, tip, stanox, event, actual, planned, late, plat)
+        move = Movement(train_id, headcode, tip, stanox, event, actual, planned, late, plat,
+                        str(body.get("toc_id", "")).strip()[:4])
         if str(body.get("correction_ind", "")).lower() == "true":      # (puts right an earlier report)
             same = (stanox, event, planned)
             self.movements = [m for m in self.movements
@@ -750,6 +769,12 @@ class LiveState:
             if self.recording is None:
                 return []
             out, self.recording = self.recording, []
+        return out
+
+    def take_cancels(self) -> List[Cancel]:
+        """The TRUST cancellations heard since last time."""
+        with self._lock:
+            out, self.cancels = self.cancels, []
         return out
 
     def take_movements(self) -> List[Movement]:
