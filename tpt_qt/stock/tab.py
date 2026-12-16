@@ -22,6 +22,7 @@ from cwn_compare.options import Options
 from cwn_compare.stock_specs import (BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, DAY_MODES, REPORT_FORMATS, STOCK_GROUPS)
 from rstools import run_texts
 from tpt_qt import APP_TITLE, theme, workers
+from rstools.filetypes import dialog_filter
 from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import alive, card as _card, first_lower, note as _small, plain_label
 from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, DayPicker, FileBox, Form, LabelColumn, LogView,
@@ -29,15 +30,13 @@ from tpt_qt.widgets import (ActionBar, CheckGrid, ColourPicker, DayPicker, FileB
                             finish_title, keep, open_actions, open_files, open_many, page_header, seems_file,
                             set_enabled, settings_link, share_other_files, subheading)
 
-CWN_FILTER = "CWN (*.xlsx *.xlsm *.xls *.xlsb *.xltx *.xltm);;All files (*.*)"
+CWN_FILTER = dialog_filter("cwn")                # (rstools.filetypes: one name and set of extensions per kind)
 CWN_EXTS = (".xlsx", ".xlsm", ".xls", ".xlsb", ".xltx", ".xltm")
-XML_FILTER = "Attune diagram XML (*.xml);;All files (*.*)"
-CHART_FILTER = "Excel workbook (*.xlsx *.xlsm);;All files (*.*)"
-VPT_FILTER = "Attune VPT export (*.vpt);;All files (*.*)"
-OTHER_FILTER = "Attune XML, VPT or CIF (*.xml *.vpt *.cif *.mca *.txt);;All files (*.*)"
-MERGE_FILTER = ("Other operators' files (*.xml *.vpt *.cif *.mca *.pdf *.docx *.docm);;Attune XML (*.xml);;"
-                "Attune VPT export (*.vpt);;Network Rail CIF (*.cif *.mca);;Attune F3 print (*.pdf *.docx *.docm);;"
-                "All files (*.*)")
+XML_FILTER = dialog_filter("xml")
+CHART_FILTER = dialog_filter("workbook")
+VPT_FILTER = dialog_filter("vpt")
+OTHER_FILTER = dialog_filter("xml", "vpt", "cif", name="Other operators' files")
+MERGE_FILTER = dialog_filter("xml", "vpt", "cif", "f3", name="Other operators' files")
 MERGE_EXTS = (".xml", ".vpt", ".cif", ".mca", ".txt", ".pdf", ".docx", ".docm")
 BOX_EXTS = {"xml": (".xml",), "xlsx": (".xlsx", ".xlsm"), "vpt": (".vpt",), "other": stock_drop.XML_LIKE}
 KIND_FILTER = {"xml": XML_FILTER, "xlsx": CHART_FILTER, "vpt": VPT_FILTER}

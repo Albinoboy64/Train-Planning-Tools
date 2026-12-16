@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QComboBox, QCompleter, QFileDialog, QFrame, QGrou
                                QSplitter, QTableWidget, QTabWidget, QTextBrowser, QToolTip,
                                QVBoxLayout, QWidget)
 
+from rstools.filetypes import dialog_filter
 from rstools.days import DAY_NAMES
 from rstools.palette import rgb
 from rstools.run_texts import settings_page_in
@@ -312,12 +313,12 @@ class MapPage(QWidget):
             return lambda: list(recent(kind, (ext,))) if callable(recent) else []
         # the plan's files: file boxes as on every page (recent files of their type, Browse..., the clear button)
         self.xml_box = FileBox("Attune XML", recent_of("trackmap_xml", ".xml"),
-                               open_files("Choose the Attune XML", "Attune diagram XML (*.xml);;All files (*.*)"))
+                               open_files("Choose the Attune XML", dialog_filter("xml")))
         self.xml = self.xml_box.edit                     # (its text box: read and set as before)
         self.xml.textChanged.connect(self._xml_changed)
         self.xml_box.dropped.connect(self.take_files)    # (a VPT or PDFs dropped on it go where they belong)
         self.vpt_box = FileBox("VPT of the same plan", recent_of("trackmap_vpt", ".vpt"),
-                               open_files("Choose the VPT of the same plan", "VPT (*.vpt);;All files (*.*)"))
+                               open_files("Choose the VPT of the same plan", dialog_filter("vpt")))
         self.vpt = self.vpt_box.edit
         self.vpt.setText(self._vpt)
         self.vpt_box.setToolTip("Keeps moving trains on their booked running lines (fast, slow...). A VPT beside "
@@ -2006,8 +2007,7 @@ class MapPage(QWidget):
 
     def _add_plans(self) -> None:
         paths, _f = QFileDialog.getOpenFileNames(self, "More Attune XMLs to show on the network (the rest of GTR)",
-                                                 os.path.dirname(self.xml.text()),
-                                                 "Attune XML (*.xml);;All files (*.*)")
+                                                 os.path.dirname(self.xml.text()), dialog_filter("xml"))
         have = list(self.window_.opts.network_plans)
         main = os.path.normcase(os.path.abspath(self.xml.text().strip())) if self.xml.text().strip() else ""
         for p in paths:
@@ -3924,8 +3924,8 @@ class MapPage(QWidget):
 
     def _add_others(self) -> None:
         paths, _f = QFileDialog.getOpenFileNames(self, "Choose other operators' files", "",
-                                                 "Attune XML, VPT, CIF or F3 print (*.xml *.vpt *.cif *.mca *.txt "
-                                                 "*.pdf *.docx *.docm);;All files (*.*)")
+                                                 dialog_filter("xml", "vpt", "cif", "f3",
+                                                               name="Other operators' files"))
         from rstools.trackmap.otherops import DRAWN
         wrong = [os.path.basename(p) for p in paths if not p.lower().endswith(DRAWN)]
         paths = [p for p in paths if p.lower().endswith(DRAWN)]
@@ -4293,7 +4293,7 @@ class MapPage(QWidget):
 
     def _ask_usage(self) -> None:
         path, _f = QFileDialog.getOpenFileName(self, "Choose the Office of Rail and Road's station usage table", "",
-                                               "Station usage (*.ods *.xlsx *.csv);;All files (*.*)")
+                                               dialog_filter("station_usage"))
         if path:
             self.add_usage(os.path.normpath(path))
 
@@ -4332,7 +4332,7 @@ class MapPage(QWidget):
     # ------------------------------------------------------------------------------------------- delays
     def _ask_delays(self) -> None:
         paths, _f = QFileDialog.getOpenFileNames(self, "Choose Network Rail's delay files", "",
-                                                 "Delay files (*.csv *.zip);;All files (*.*)")
+                                                 dialog_filter("delay_files"))
         if paths:
             self.show_delays([os.path.normpath(p) for p in paths])
 
@@ -4556,7 +4556,7 @@ class MapPage(QWidget):
                       "on the network > Show engineering works from a saved file...")
             return
         path, _f = QFileDialog.getOpenFileName(self, "Choose National Rail's incidents XML", "",
-                                               "XML (*.xml);;All files (*.*)")
+                                               dialog_filter("incidents"))
         if path:
             self.show_works(os.path.normpath(path))
 
@@ -4641,7 +4641,7 @@ class MapPage(QWidget):
             self.tell("Choose the Attune XML first: its trains are checked against the rules.")
             return
         paths, _f = QFileDialog.getOpenFileNames(self, "Choose the route Timetable Planning Rules PDFs", "",
-                                                 "PDF (*.pdf);;All files (*.*)")
+                                                 dialog_filter("tpr"))
         if paths:
             self.check_tpr(xml, [os.path.normpath(p) for p in paths])
 
@@ -4684,7 +4684,7 @@ class MapPage(QWidget):
 
     def _add_appendix(self) -> None:
         paths, _f = QFileDialog.getOpenFileNames(self, "Choose Network Rail Sectional Appendix PDFs", "",
-                                                 "PDF (*.pdf);;All files (*.*)")
+                                                 dialog_filter("appendix"))
         if paths:
             self.add_appendix([os.path.normpath(p) for p in paths])
 
@@ -4711,7 +4711,7 @@ class MapPage(QWidget):
 
     def _add_pdfs(self) -> None:
         paths, _f = QFileDialog.getOpenFileNames(self, "Choose track diagram or Timetable Planning Rules PDFs", "",
-                                                 "PDF (*.pdf);;All files (*.*)")
+                                                 dialog_filter("pdf"))
         if paths:
             self._import([os.path.normpath(p) for p in paths])
 

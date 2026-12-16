@@ -38,10 +38,6 @@ COLUMN_EMS = 64                     # the page's one column: at most this many t
 DATE_FORMAT = "dd/MM/yyyy"          # (rstools.statspack.period.parse_date reads it)
 
 
-def _filters(types) -> str:
-    return ";;".join(f"{name} ({patterns})" for name, patterns in types)
-
-
 def _pair(first: QWidget, second: QWidget) -> QWidget:
     """'[first] to [second]', with no gap between them."""
     row = QWidget()
@@ -638,9 +634,9 @@ class TimingTab(RunPage, QWidget):
         start = start_folder(parent, self._last_dir)
         got: Any
         if choices.MULTI.get(cmp, (False, False))[side]:
-            got = QFileDialog.getOpenFileNames(parent, title, start, _filters(choices.FILETYPES[exts]))[0]
+            got = QFileDialog.getOpenFileNames(parent, title, start, choices.FILETYPES[exts])[0]
         else:
-            got = QFileDialog.getOpenFileName(parent, title, start, _filters(choices.FILETYPES[exts]))[0]
+            got = QFileDialog.getOpenFileName(parent, title, start, choices.FILETYPES[exts])[0]
         first = got[0] if isinstance(got, list) and got else got if isinstance(got, str) else ""
         if first:
             self._last_dir = os.path.dirname(first)
@@ -648,36 +644,32 @@ class TimingTab(RunPage, QWidget):
 
     def _choose_assoc(self, parent: QWidget, text: str, types) -> str:
         got = QFileDialog.getOpenFileName(parent, "Choose the " + file_label(text),
-                                          start_folder(parent, self._last_dir), _filters(types))[0]
+                                          start_folder(parent, self._last_dir), types)[0]
         if got:
             self._last_dir = os.path.dirname(got)
         return got
 
     def _choose_many(self, parent: QWidget, text: str, types) -> List[str]:
         got = QFileDialog.getOpenFileNames(parent, "Choose the " + file_label(text),
-                                           start_folder(parent, self._last_dir), _filters(types))[0]
+                                           start_folder(parent, self._last_dir), types)[0]
         if got:
             self._last_dir = os.path.dirname(got[0])
         return list(got)
 
     def _choose_s4(self, parent: QWidget, key: str):
-        from rstools.dropping import filetypes
+        from rstools.filetypes import dialog_filter
         start = start_folder(parent, self._last_dir)
         if key == "xml":
-            got: Any = QFileDialog.getOpenFileName(parent, "Choose the Attune XML", start,
-                                                   "Attune diagram XML (*.xml);;All files (*.*)")[0]
+            got: Any = QFileDialog.getOpenFileName(parent, "Choose the Attune XML", start, dialog_filter("xml"))[0]
         elif key == "others":
             got = QFileDialog.getOpenFileNames(parent, "Choose other operators' files", start,
-                                               _filters(filetypes(("Attune VPT export", ".vpt"),
-                                                                  ("Attune XML", ".xml"),
-                                                                  ("Attune F3 print", ".pdf", ".docx", ".docm"),
-                                                                  ("CIF", ".cif", ".mca"))))[0]
+                                               dialog_filter("vpt", "xml", "f3", "cif",
+                                                             name="Other operators' files"))[0]
         elif key == "vpt":
-            got = QFileDialog.getOpenFileName(parent, "Choose the GTR VPT", start,
-                                              _filters(filetypes(("Attune VPT export", ".vpt"))))[0]
+            got = QFileDialog.getOpenFileName(parent, "Choose the GTR VPT", start, dialog_filter("vpt"))[0]
         else:
             got = QFileDialog.getOpenFileNames(parent, "Choose the Section 4 PDFs", start,
-                                               "PDF (*.pdf);;All files (*.*)")[0]
+                                               dialog_filter("section4"))[0]
         first = got[0] if isinstance(got, list) and got else got if isinstance(got, str) else ""
         if first:
             self._last_dir = os.path.dirname(first)

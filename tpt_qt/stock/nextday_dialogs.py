@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from PySide6.QtWidgets import (QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QTableWidget, QTableWidgetItem)
 
+from rstools.filetypes import dialog_filter
 from rstools.berthing.nextday import CLOSED, RoadEnd
 from rstools.datesplit import Span
 from tpt_qt import APP_TITLE
@@ -257,7 +258,7 @@ class BerthingRulesDialog(QDialog):
     def _add(self) -> None:
         from PySide6.QtWidgets import QFileDialog
         paths, _f = QFileDialog.getOpenFileNames(self, "TPRs and rule books", "",
-                                                 "TPRs and rule books (*.pdf *.docx);;All files (*.*)")
+                                                 dialog_filter("rules"))
         self.add_paths(paths)
 
     def _remove(self) -> None:

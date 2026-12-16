@@ -14,6 +14,7 @@ from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QMenu, QPushButton, QSlider,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from rstools.filetypes import dialog_filter
 from rstools.live import routeview
 from tpt_qt import workers
 
@@ -176,7 +177,7 @@ class RoutePane(QWidget):
         opts = self.tab.window_.opts
         path, _f = QFileDialog.getOpenFileName(self, "Choose the Attune XML to read train routes from",
                                                os.path.dirname(getattr(opts, "live_route_xml", "") or ""),
-                                               "Attune XML (*.xml);;All files (*.*)")
+                                               dialog_filter("xml"))
         if path:
             opts.live_route_xml = os.path.normpath(path)
             self.tab.window_.save_app_settings()

@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFrame, QGridL
                                QLabel, QMainWindow, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSplitter,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from rstools.filetypes import dialog_filter
 from rstools.live import choices, listing, watch
 from rstools.live.adapters import MODE_GROUPS
 from rstools.live.model import ADDED, CHANGED, ISSUE, REMOVED, SAME, marked, view
@@ -1613,7 +1614,7 @@ class LiveTab(QWidget):
             for i, which in enumerate(("original", "updated")):
                 path, _f = QFileDialog.getOpenFileName(self, f"Choose the {which} Attune XML to compare",
                                                        os.path.dirname(pair[i] or pair[0] or ""),
-                                                       "Attune diagram XML (*.xml);;All files (*.*)")
+                                                       dialog_filter("xml"))
                 if not path:
                     return None
                 pair[i] = os.path.normpath(path)

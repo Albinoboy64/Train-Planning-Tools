@@ -17,6 +17,7 @@ from rstools.naming import file_label
 
 from .labels import OUTPUTS, UNIT_REPORTS
 from .model import MAINT, OPERATOR_DEPOTS, OPERATORS, OTHER
+from rstools.filetypes import KINDS
 
 # the name each task's output gets when the name box is left blank, before its files are chosen, with [the parts
 # the files fill in]
@@ -31,12 +32,6 @@ EXT = {"xml": (".xml",), "trent": (".docx",), "pack": (".xlsx", ".xlsm"),    # (
        "loadings": (".xlsx", ".xlsm"), "consists": (".log.gz", ".log", ".gz"), "vpt": (".vpt",)}
 EXTRAS = ("loadings", "consists")        # the optional files of the capacity report (PTAC: the unit reports too)
 EXTRA_LABELS = {"loadings": "GTR loadings", "consists": "PTAC archive"}
-FILETYPES = {"xml": [("Attune XML", "*.xml"), ("All files", "*.*")],
-             "trent": [("TRENT VL29 print (Word)", "*.docx"), ("All files", "*.*")],
-             "pack": [("Stats pack (Excel)", "*.xlsx *.xlsm"), ("All files", "*.*")],
-             "loadings": [("GTR passenger loading data (Excel)", "*.xlsx *.xlsm"), ("All files", "*.*")],
-             "consists": [("PTAC archive (a day's messages)", "*.log.gz *.log *.gz"), ("All files", "*.*")],
-             "vpt": [("Attune VPT", "*.vpt"), ("All files", "*.*")]}
 MODES = {"create": ("Create a stats pack", "Create stats pack"),
          "plans": ("Compare two plans (XML and TRENT print each)", "Compare plans"),
          "packs": ("Compare two stats pack files", "Compare stats packs"),
@@ -336,7 +331,7 @@ def drop_plan(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Optio
         found = [p for p in paths if p.lower().endswith(EXT[key])]
         if found:
             return DropPlan(mode=mode, files={key: _added(boxes.get(key, ""), found)})
-        return DropPlan(warning=f"Drop {FILETYPES[key][0][0]} files ({', '.join(EXT[key])}) on this box.", mode=mode)
+        return DropPlan(warning=f"Drop {KINDS[key][0]} files ({', '.join(EXT[key])}) on this box.", mode=mode)
     if key and paths and all(p.lower().endswith(EXT[kind_of(key)]) for p in paths):
         if len(paths) == 1 or kind_of(key) == "trent":
             return DropPlan(mode=mode, files={key: " ; ".join(paths)})

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
                                QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea,
                                QStackedWidget, QTableView, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from rstools.filetypes import dialog_filter
 from rstools.naming import plural
 from rstools.run_texts import SETTINGS_PAGES
 from tpt_qt import APP_TITLE, theme, workers
@@ -637,7 +638,7 @@ class AccountsPage(QWidget):
         from rstools.naming import plain_file_name
         if paths is None:
             paths, _f = QFileDialog.getOpenFileNames(self, "Add signalling tables", "",
-                                                     "Signalling tables (*.html *.htm *.txt *.csv);;All files (*)")
+                                                     dialog_filter("signalling"))
         said: List[str] = []
         added: set = set()
         added_bits = 0
@@ -1227,7 +1228,7 @@ class BerthingPage(QWidget):
 
     def make(self) -> None:
         paths, _f = QFileDialog.getOpenFileNames(self, f"Attune XML for the {self._shown} locations", "",
-                                                 "Attune XML (*.xml);;All files (*.*)")
+                                                 dialog_filter("xml"))
         if not paths:
             return
         op, chosen = self._shown, list(paths)
@@ -1517,7 +1518,7 @@ class RulesPage(QWidget):
 
     def add(self) -> None:
         pdfs, _f = QFileDialog.getOpenFileNames(self, "Section 4 PDFs, one for each route", "",
-                                                "PDF (*.pdf);;All files (*.*)")
+                                                dialog_filter("section4"))
         if not pdfs:
             return
         name, ok = QInputDialog.getText(self, "Rule set name", "Name for this rule set (e.g. EAS 2028 v1):",
@@ -1643,7 +1644,7 @@ class CrewRulesPage(QWidget):
 
     def points(self) -> None:
         prints, _f = QFileDialog.getOpenFileNames(self, "TRENT crew diagram prints (Word)", "",
-                                                  "Word (*.docx);;All files (*.*)")
+                                                  dialog_filter("crew_print"))
         if not prints:
             return
         self.take_prints(prints)
@@ -1651,7 +1652,7 @@ class CrewRulesPage(QWidget):
     def take_prints(self, prints: Sequence[str]) -> None:
         """Crew prints chosen or dropped: the Attune XML to link them to is asked for, then they are read."""
         xml, _f = QFileDialog.getOpenFileName(self, "The Attune XML to link them to (Cancel: no TIPLOCs)", "",
-                                              "Attune XML (*.xml);;All files (*.*)")
+                                              dialog_filter("xml"))
         self.work_out(prints, [xml] if xml else [])
 
     def work_out(self, prints: Sequence[str], xmls: Sequence[str]) -> None:
@@ -1721,7 +1722,7 @@ class CrewRulesPage(QWidget):
 
     def read(self) -> None:
         files, _f = QFileDialog.getOpenFileNames(self, "Crew diagram compendiums (Word, or PDF for walking times)",
-                                                 "", "Word or PDF (*.docx *.pdf);;All files (*.*)")
+                                                 "", dialog_filter("compendium"))
         if files:
             self.read_files(files)
 

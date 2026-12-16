@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rstools.fsutil import split_paths
 from rstools.naming import agree, file_label, nonzero, plural
+from rstools.filetypes import dialog_filter
 
 MODE_TEXT = {
     "timetables": ("Check the GTR timetable against Network Rail", "Check timetable"),
@@ -34,14 +35,9 @@ SIDES = {
 }
 XL, PR, LI = (".xlsx", ".xlsm"), (".pdf", ".docx", ".docm"), (".xlsx", ".xlsm", ".csv")
 PV = PR + (".vpt",)                                    # two sets of train prints: or Attune VPT exports
-FILETYPES = {PV: [("Train prints and VPT exports", "*.pdf *.docx *.docm *.vpt"), ("PDF", "*.pdf"),
-                  ("Word", "*.docx *.docm"), ("Attune VPT export", "*.vpt"), ("All files", "*.*")],
-             XL: [("Excel workbook", "*.xlsx *.xlsm"), ("All files", "*.*")],
-             PR: [("Train prints", "*.pdf *.docx *.docm"), ("PDF", "*.pdf"), ("Word", "*.docx *.docm"),
-                  ("All files", "*.*")],
-             LI: [("Excel workbook or CSV", "*.xlsx *.xlsm *.csv"), ("All files", "*.*")],
-             (".pdf",): [("PDF", "*.pdf"), ("All files", "*.*")],
-             (".xml",): [("Attune XML", "*.xml"), ("All files", "*.*")]}
+FILETYPES = {PV: dialog_filter("prints", "vpt", name="Train prints and VPT exports"),     # (rstools.filetypes)
+             XL: dialog_filter("workbook"), PR: dialog_filter("prints"), LI: dialog_filter("train_list"),
+             (".pdf",): dialog_filter("pdf"), (".xml",): dialog_filter("xml")}
 EXTS = {"timetables": (XL, XL), "print_tt": (PR, XL), "list_tt": (LI, XL), "prints": (PV, PV),
         "lists": (LI, LI), "s4docs": ((".pdf",), (".pdf",)), "tprs": ((".pdf",), (".pdf",)),
         "tprcheck": ((".xml",), (".pdf",))}
@@ -85,34 +81,28 @@ RUN_TOCS_TIP = ("Darwin's two-letter operator codes, e.g. GX (Gatwick Express), 
                 "Leave it blank for every operator.")
 S4_BOXES = (("xml", "Attune XML:", False), ("pdf", "Section 4 PDFs:", True),          # (key, label, takes several)
             ("vpt", "GTR VPT (optional):", False), ("others", "Other operators (optional):", True))
-ASSOC_BOXES = (("base", "Associations tracker (base):", (".xlsx", ".xlsm"),
-                [("Excel workbook", "*.xlsx *.xlsm"), ("All files", "*.*")]),
-               ("xml", "Attune XML:", (".xml",), [("Attune XML", "*.xml"), ("All files", "*.*")]),
-               ("vpt", "Attune VPT:", (".vpt",), [("Attune VPT export", "*.vpt"), ("All files", "*.*")]))
-TOVR_BOXES = (("report", "Attune changes report:", (".pdf",), [("PDF", "*.pdf"), ("All files", "*.*")]),
-              ("vpt", "VPT of the same plan (optional):", (".vpt",),
-               [("Attune VPT export", "*.vpt"), ("All files", "*.*")]),
-              ("xml", "Attune XML of the same plan (optional):", (".xml",),
-               [("Attune XML", "*.xml"), ("All files", "*.*")]),
+# each box: (key, label, the extensions it takes, its file dialog's filter from rstools.filetypes)
+ASSOC_BOXES = (("base", "Associations tracker (base):", (".xlsx", ".xlsm"), dialog_filter("workbook")),
+               ("xml", "Attune XML:", (".xml",), dialog_filter("xml")),
+               ("vpt", "Attune VPT:", (".vpt",), dialog_filter("vpt")))
+TOVR_BOXES = (("report", "Attune changes report:", (".pdf",), dialog_filter("pdf")),
+              ("vpt", "VPT of the same plan (optional):", (".vpt",), dialog_filter("vpt")),
+              ("xml", "Attune XML of the same plan (optional):", (".xml",), dialog_filter("xml")),
               ("trains", "Trains to check (optional):", (".xlsx", ".xlsm", ".csv", ".txt", ".vpt"),
-               [("Train list", "*.xlsx *.xlsm *.csv *.txt *.vpt"), ("All files", "*.*")]),
+               dialog_filter("train_check")),
               ("previous", "Previous plan (optional):", (".xml", ".vpt", ".pdf", ".docx", ".docm", ".cif", ".mca"),
-               [("Plan", "*.xml *.vpt *.pdf *.docx *.docm *.cif *.mca"), ("Attune XML", "*.xml"),
-                ("Attune VPT export", "*.vpt"), ("Attune train prints", "*.pdf *.docx *.docm"),
-                ("Network Rail CIF", "*.cif *.mca"), ("All files", "*.*")]),
-              ("tracker", "Add to tracker (optional):", (".xlsx",), [("Excel workbook", "*.xlsx"),
-                                                                     ("All files", "*.*")]))
-_XML_TYPES = [("Attune XML", "*.xml"), ("All files", "*.*")]
-_PDF_TYPES = [("PDF", "*.pdf"), ("All files", "*.*")]
+               dialog_filter("xml", "vpt", "prints", "cif", name="Plan")),
+              ("tracker", "Add to tracker (optional):", (".xlsx",), dialog_filter("workbook")))
+_XML_TYPES = dialog_filter("xml")
+_PDF_TYPES = dialog_filter("pdf")
 CS_BOXES = (("old", "Old timetable (Attune XMLs):", (".xml",), _XML_TYPES),
             ("new", "New timetable (Attune XMLs):", (".xml",), _XML_TYPES),
             ("old_tprs", "Old TPRs (optional):", (".pdf",), _PDF_TYPES),
             ("new_tprs", "New TPRs (optional):", (".pdf",), _PDF_TYPES),
             ("old_s4", "Old Section 4 (optional):", (".pdf",), _PDF_TYPES),
             ("new_s4", "New Section 4 (optional):", (".pdf",), _PDF_TYPES),
-            ("loadings", "GTR loadings (optional):", (".xlsx",), [("Excel workbook", "*.xlsx"), ("All files", "*.*")]),
-            ("reasons", "Earlier change summaries (optional):", (".docx",),
-             [("Word document", "*.docx"), ("All files", "*.*")]))
+            ("loadings", "GTR loadings (optional):", (".xlsx",), dialog_filter("loadings")),
+            ("reasons", "Earlier change summaries (optional):", (".docx",), dialog_filter("word")))
 CS_PAIRS = (("old_tprs", "new_tprs", "TPRs"), ("old_s4", "new_s4", "Section 4 documents"))
 CS_NOTE = ("Each timetable is its Attune XML, with its STP XMLs if it has them; the main parts are compared. Saved as "
            "a Word document: the changes grouped by what they share, largest first, each followed through to the "
@@ -127,9 +117,8 @@ CS_REAL_TIP = ("How the changed trains ran over the old timetable's last eight w
                "kept. Nothing is asked of HSP.")
 CS_DROP = ("Drop the two timetables' Attune XMLs (.xml): the first goes in Old timetable and the next in New "
            "timetable. Drop TPR and Section 4 PDFs on their own boxes.")
-_XLSX_TYPES = [("Excel workbook", "*.xlsx"), ("All files", "*.*")]
-CC_BOXES = (("summary", "Change summary (Word, reasons filled in):", (".docx",),
-             [("Word document", "*.docx"), ("All files", "*.*")]),
+_XLSX_TYPES = dialog_filter("loadings")
+CC_BOXES = (("summary", "Change summary (Word, reasons filled in):", (".docx",), dialog_filter("word")),
             ("old", "Old timetable (Attune XMLs):", (".xml",), _XML_TYPES),
             ("new", "New timetable (Attune XMLs):", (".xml",), _XML_TYPES),
             ("old_load", "GTR loadings before (optional):", (".xlsx",), _XLSX_TYPES),

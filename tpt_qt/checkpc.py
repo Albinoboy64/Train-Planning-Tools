@@ -10,12 +10,12 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton,
                                QVBoxLayout, QWidget)
 
+from rstools.filetypes import dialog_filter
 from tpt_qt import APP_TITLE, theme, workers
 from tpt_qt.widgets import FileBox, card, note, open_files
 
-FILTERS = {"xml": "Attune XML (*.xml);;All files (*.*)", "vpt": "Attune VPT export (*.vpt);;All files (*.*)",
-           "trent": "TRENT print (*.docx);;All files (*.*)", "cwn_a": "CWN (*.xlsx *.xlsm *.xls);;All files (*.*)",
-           "cwn_b": "CWN (*.xlsx *.xlsm *.xls);;All files (*.*)"}
+FILTERS = {"xml": dialog_filter("xml"), "vpt": dialog_filter("vpt"), "trent": dialog_filter("trent"),
+           "cwn_a": dialog_filter("cwn"), "cwn_b": dialog_filter("cwn")}               # (rstools.filetypes)
 MAP_WAIT_MS = 2000                 # the network's first drawing before it is asked whether it has finished loading
 MAP_STEP_MS = 250                  # how often it is asked
 MAP_MOST_WAIT_MS = 60000           # measured anyway after this long

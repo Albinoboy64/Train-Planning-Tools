@@ -25,10 +25,10 @@ from tpt_qt.widgets import DayPicker, FileBox, Form, LabelColumn, LogView, Outpu
 from tpt_qt.widgets import TaskBox, TwoColumns, enter_runs, finish_title, first_lower, folder_ready, form_label_text
 from tpt_qt.widgets import QWIDGETSIZE_MAX, open_actions, open_files, open_many, plain_label, remote, set_enabled
 from tpt_qt.widgets import set_warn, settings_link, subheading
+from rstools.filetypes import dialog_filter
 
 TITLE = f"{APP_TITLE} - Stats Pack"
-FILTERS = {kind: ";;".join(f"{name} ({patterns})" for name, patterns in types)
-           for kind, types in choices.FILETYPES.items()}
+FILTERS = {kind: dialog_filter(kind) for kind in choices.EXT}          # (rstools.filetypes)
 ABOUT = ("Create stats packs, mileage, unit and capacity reports and timetable summaries from Attune XMLs and TRENT "
          "VL29 prints.")
 ONE_COLUMN = 760                                      # px: the cards' width when the right column is empty
