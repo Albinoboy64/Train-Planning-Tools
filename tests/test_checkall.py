@@ -1,0 +1,72 @@
+"""Check everything for a timetable set (stage 11): every check its files allow, and one checklist."""
+import datetime as dt
+import os
+import sys
+
+import openpyxl
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rstools import checkall as C  # noqa: E402
+from rstools.ttset import SetError, TimetableSet  # noqa: E402
+
+
+def test_each_check_runs_only_when_the_set_has_its_files(monkeypatch):
+    monkeypatch.setattr(C, "_crew_read", lambda: False)
+    bare = TimetableSet("May 27")
+    assert [r is None for _n, _w, r in C.steps(bare, None)] == [True] * 6
+    full = TimetableSet("May 27", xmls=["a.xml"], vpts=["a.vpt"], section4=["s4.pdf"], trackers=["t.xlsx"],
+                        crew_prints=["c.docx"])
+    earlier = TimetableSet("Dec 26", xmls=["d.xml"])
+    assert [n for n, _w, r in C.steps(full, earlier) if r is not None] == [
+        "Date splits", "Merge check", "Section 4 check", "Associations", "Change summary", "Crew changes"]
+    assert [n for n, _w, r in C.steps(full, None) if r is None] == ["Change summary", "Crew changes"]
+    two = TimetableSet("May 27", xmls=["a.xml", "b.xml"], vpts=["a.vpt"], trackers=["t.xlsx"])
+    assert dict((n, r) for n, _w, r in C.steps(two, None))["Associations"] is None     # (which XML is the VPT's?)
+
+
+def test_a_failed_check_is_noted_and_the_others_still_run(tmp_path, monkeypatch):
+    def fine(s, e, folder, log):
+        path = os.path.join(folder, "Date splits – a.xlsx")
+        open(path, "w").close()
+        return path, "The XML has no date splits."
+
+    def told(s, e, folder, log):
+        raise SetError("The XML could not be read.")
+
+    def broken(s, e, folder, log):
+        raise KeyError("x")
+    monkeypatch.setattr(C, "steps", lambda s, e: [("Date splits", "", fine), ("Merge check", "", told),
+                                                  ("Section 4 check", "the Section 4 PDFs", None),
+                                                  ("Associations", "", broken)])
+    monkeypatch.setattr("rstools.errorlog.write", lambda tb: "error.log")
+    tset = TimetableSet("May 27 Proof 1", xmls=["a.xml"])
+    got = C.run(tset, None, str(tmp_path), today=dt.date(2026, 12, 16))
+    assert os.path.basename(got.folder) == "May 27 Proof 1 – checks 16-12-2026"
+    assert [(o.check, o.state) for o in got.outcomes] == [
+        ("Date splits", C.DONE), ("Merge check", C.FAILED), ("Section 4 check", C.NOT_RUN), ("Associations", C.FAILED)]
+    assert got.outcomes[1].found == "The XML could not be read."
+    assert got.outcomes[2].found == "Needs the Section 4 PDFs."
+    assert got.outcomes[3].found.startswith("Unexpected error")
+    assert got.summary() == "1 check done, 2 failed, 1 not run for want of files."
+    wb = openpyxl.load_workbook(got.checklist)
+    assert wb.sheetnames == ["Summary", "Checklist"]
+    rows = [r for r in wb["Checklist"].iter_rows(values_only=True) if r[0] in {o.check for o in got.outcomes}]
+    assert rows[0][:4] == ("Date splits", "Done", "The XML has no date splits.", "Date splits – a.xlsx")
+    summary = [r[0] for r in wb["Summary"].iter_rows(values_only=True)]
+    assert summary[1:] == ["Timetable set: May 27 Proof 1.", "Attune XML: a.xml.",
+                           "Found: 1 check done, 2 failed, 1 not run for want of files."]
+    again = C.run(tset, None, str(tmp_path), today=dt.date(2026, 12, 16))
+    assert os.path.basename(again.folder) == "May 27 Proof 1 – checks 16-12-2026 (2)"      # (never over the first)
+
+
+def test_stop_ends_the_run_before_the_next_check(tmp_path, monkeypatch):
+    ran = []
+
+    def one(s, e, folder, log):
+        ran.append(1)
+        return "", "Done."
+    monkeypatch.setattr(C, "steps", lambda s, e: [("Date splits", "", one), ("Merge check", "", one)])
+    got = C.run(TimetableSet("May 27", xmls=["a.xml"]), None, str(tmp_path), stop=lambda: bool(ran))
+    assert ran == [1] and [o.state for o in got.outcomes] == [C.DONE, C.NOT_RUN]
+    assert got.outcomes[1].found == "Stopped before it ran."

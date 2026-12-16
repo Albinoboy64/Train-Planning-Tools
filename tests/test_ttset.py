@@ -1,0 +1,145 @@
+"""Timetable sets (stage 11): a period's files chosen once and its date split parts worked out once."""
+import datetime as dt
+import os
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rstools import ttset as T  # noqa: E402
+
+
+def _leaf_fall_xml(monkeypatch, folder):
+    """A made-up XML whose diagrams change on Monday 4 October 2027 (the date splits report's own test)."""
+    from rstools.berthing import splitcheck
+    from rstools.berthing.xmlread import Move, UnitDiagram
+    reads = []
+
+    def d(key, days, dep, start, end):
+        return UnitDiagram(key, "377/4", set(days), "L", 0, [Move(f"1A{key[2:]}", "k", "BRGHTN", "VICTRIC", dep,
+                                                                    dep + 3600, [])], [], start=start, end=end)
+    diagrams = []
+    for k in range(12):
+        diagrams += [d(f"BI{k}", range(5), 36000, "2027-05-16", "2027-10-03"),
+                     d(f"BI{k}", range(5), 36300, "2027-10-04", "2027-12-11")]
+    x = SimpleNamespace(path="x.xml", start="2027-05-16", end="2027-12-11", diagrams=diagrams, trains={},
+                        locations={})
+
+    def read(p, n=0):
+        reads.append(p)
+        return x
+    monkeypatch.setattr(splitcheck, "read_xml", read)
+    path = folder / "May 27.xml"
+    path.write_text("<x/>")
+    return str(path), reads
+
+
+def test_sets_are_kept_renamed_and_removed(tmp_path):
+    store = str(tmp_path / "sets.json")
+    sets = T.put([], T.TimetableSet("Dec 26", xmls=["dec.xml"]))
+    sets = T.put(sets, T.TimetableSet("  May 27   Proof 1 ", xmls=["may.xml"], cwns=["sx.xlsx"], earlier="Dec 26"))
+    assert [s.name for s in sets] == ["Dec 26", "May 27 Proof 1"]
+    with pytest.raises(T.SetError, match="already a timetable set called Dec 26"):
+        T.put(sets, T.TimetableSet("dec 26"))
+    with pytest.raises(T.SetError, match="cannot be compared with itself"):
+        T.put(sets, T.TimetableSet("Sep 27", earlier="sep 27"))
+    with pytest.raises(T.SetError, match="Give the timetable set a name"):
+        T.put(sets, T.TimetableSet("   "))
+    sets = T.put(sets, T.TimetableSet("December 26", xmls=["dec.xml"]), was="Dec 26")
+    assert T.find(sets, "may 27 proof 1").earlier == "December 26"          # (follows the rename)
+    assert T.save(sets, {}, store)
+    back, parts = T.load(store)
+    assert [(s.name, s.xmls, s.cwns, s.earlier) for s in back] == [
+        ("December 26", ["dec.xml"], [], ""), ("May 27 Proof 1", ["may.xml"], ["sx.xlsx"], "December 26")]
+    assert parts == {}
+    left = T.remove(back, "December 26")
+    assert [(s.name, s.earlier) for s in left] == [("May 27 Proof 1", "")]
+    with pytest.raises(T.SetError, match="no timetable set called Sep 27. Choose one of: May 27 Proof 1"):
+        T.find(left, "Sep 27")
+
+
+def test_a_damaged_store_gives_no_sets(tmp_path):
+    bad = tmp_path / "sets.json"
+    bad.write_text("{not json", encoding="utf-8")
+    assert T.load(str(bad)) == ([], {})
+    bad.write_text('{"sets": [{"name": ""}, {"name": "May 27", "xmls": ["a.xml", 3]}, "x"]}', encoding="utf-8")
+    sets, _parts = T.load(str(bad))
+    assert [(s.name, s.xmls) for s in sets] == [("May 27", ["a.xml"])]
+    assert T.load(str(tmp_path / "none.json")) == ([], {})
+
+
+def test_the_parts_are_worked_out_once_until_the_xml_changes(tmp_path, monkeypatch):
+    xml, reads = _leaf_fall_xml(monkeypatch, tmp_path)
+    tset = T.TimetableSet("May 27", xmls=[xml])
+    parts = T.parts_for(tset)
+    assert [s.dates() for s in parts.spans()] == ["16/05/27 to 03/10/27", "04/10/27 to 11/12/27"]
+    assert T.parts_text(parts) == "2 parts: 16/05/27 to 03/10/27, 04/10/27 to 11/12/27"
+    assert T.parts_text(parts, {"04/10/27 to 11/12/27": "Leaf fall"}) == "2 parts: 16/05/27 to 03/10/27, Leaf fall"
+    store = str(tmp_path / "sets.json")
+    T.save([tset], {"May 27": parts}, store)
+    _sets, kept = T.load(store)
+    assert kept["May 27"] == parts
+    n = len(reads)
+    assert T.parts_for(tset, kept["May 27"]) is kept["May 27"] and len(reads) == n      # not read again
+    os.utime(xml, ns=(1, 1))                                                              # the XML changed
+    again = T.parts_for(tset, kept["May 27"])
+    assert len(reads) > n and again.spans() == parts.spans()
+    with pytest.raises(T.SetError, match="has no Attune XML"):
+        T.parts_for(T.TimetableSet("Empty"))
+
+
+def test_a_page_is_filled_only_where_its_boxes_are_empty():
+    tset = T.TimetableSet("May 27", xmls=["a.xml", "b.xml"], vpts=["p.vpt"])
+    wants = {"xml": "xmls", "vpt": "vpts", "cwn": "cwns"}
+    assert T.fill({"xml": "", "vpt": "mine.vpt", "cwn": ""}, tset, wants) == {
+        "xml": "a.xml; b.xml", "vpt": "mine.vpt", "cwn": ""}
+    assert T.fill({"xml": "", "vpt": "mine.vpt"}, tset, wants, again=True)["vpt"] == "p.vpt"
+    assert tset.missing() == ["a.xml", "b.xml", "p.vpt"]
+    assert [k for k, _l in T.FILES] == [f for f in T.TimetableSet.__dataclass_fields__ if f not in ("name", "earlier")]
+
+
+def test_dates_are_kept_exactly():
+    span = T._span({"start": "2027-05-16", "end": "2027-10-03", "name": "", "kind": "small", "days": 3,
+                    "core": ["2027-05-16", "2027-09-30"]})
+    assert span.core is not None and span.core.end == dt.date(2027, 9, 30) and span.kind == "small"
+    assert T._dict(span)["core"] == ["2027-05-16", "2027-09-30"]
+
+
+def test_the_command_makes_shows_checks_and_removes_a_set(tmp_path, monkeypatch):
+    import contextlib
+    import io
+
+    import TrainPlanningTools as App
+    monkeypatch.setattr(T, "store_path", lambda: str(tmp_path / "sets.json"))
+    xml, _reads = _leaf_fall_xml(monkeypatch, tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+
+    def run(*argv):
+        text, code = io.StringIO(), None
+        with contextlib.redirect_stdout(text), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                App.main(["timetable-set", *argv])
+            except SystemExit as exc:
+                code = exc.code
+        return code, text.getvalue()
+    assert run("list")[1].startswith("No timetable sets yet")
+    code, said = run("save", "May 27", "--xml", xml)
+    assert code is None and "Made the timetable set May 27." in said
+    assert "Date split parts: 2 parts: 16/05/27 to 03/10/27, 04/10/27 to 11/12/27." in said
+    assert run("save", "Sep 27", "--vpt", str(tmp_path / "none.vpt"))[0] == 2              # (not found)
+    code, said = run("save", "Dec 26", "--earlier", "Sep 27")
+    assert code == 1 and "There is no timetable set called Sep 27" in said
+    run("save", "Dec 26")
+    code, said = run("save", "May 27", "--earlier", "dec 26")
+    assert "Saved the timetable set May 27." in said
+    assert run("list")[1].splitlines() == ["May 27: 1 file, compared with Dec 26; 2 parts: 16/05/27 to 03/10/27, "
+                                           "04/10/27 to 11/12/27", "Dec 26: no files"]
+    assert f"Attune XML: {xml}" in run("show", "May 27")[1]
+    monkeypatch.setattr("rstools.checkall.steps", lambda s, e: [("Merge check", "an Attune XML", None)])
+    code, said = run("check", "May 27", "--out", str(out))
+    assert "Merge check: not run. Needs an Attune XML." in said and "Checklist.xlsx" in said
+    assert "Removed the timetable set Dec 26" in run("remove", "Dec 26")[1]
+    assert run("list")[1].startswith("May 27: 1 file;")

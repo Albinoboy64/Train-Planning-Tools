@@ -1537,6 +1537,105 @@ def check_pc_cli(argv):
     print("Saved:", path)
 
 
+TT_SET_OPTIONS = (("xmls", "--xml"), ("stp_xmls", "--stp-xml"), ("vpts", "--vpt"), ("trent", "--trent"),
+                  ("crew_prints", "--crew-prints"), ("compendiums", "--compendiums"), ("cwns", "--cwn"),
+                  ("loadings", "--loadings"), ("section4", "--section4"), ("trackers", "--tracker"))
+
+
+def timetable_set_cli(argv):
+    ap = _parser(prog="TrainPlanningTools timetable-set",
+                 description="Timetable sets: a period's files chosen once, and its date split parts worked out "
+                             "once (kept in the data folder's timetable_sets.json)")
+    sub = ap.add_subparsers(dest="action", required=True)
+    sub.add_parser("list", help="the sets, with their date split parts")
+    save = sub.add_parser("save", help="make a set, or change the files of one (the files given replace that kind's)")
+    save.add_argument("name", help="the set's name, e.g. 'May 27 Proof 1'")
+    from rstools import ttset
+    labels = dict(ttset.FILES)
+    for key, flag in TT_SET_OPTIONS:
+        save.add_argument(flag, nargs="+", default=None, help=labels[key])
+    save.add_argument("--earlier", default=None, help="the set it is compared with ('' for none)")
+    save.add_argument("--rename", default="", help="a new name for the set")
+    show = sub.add_parser("show", help="a set's files and date split parts")
+    show.add_argument("name")
+    gone = sub.add_parser("remove", help="forget a set (its files are left as they are)")
+    gone.add_argument("name")
+    every = sub.add_parser("check", help="check everything for the set: every check its files allow, and a "
+                                         "checklist, in a new folder")
+    every.add_argument("name")
+    every.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    a = ap.parse_args(argv)
+    if a.action == "check" and a.out:
+        a = _local_out(every, a)
+    sets, parts = ttset.load()
+
+    def say_parts(tset) -> None:
+        if not tset.xmls and not tset.stp_xmls:
+            print("Date split parts: none (no Attune XML).")
+            return
+        got = ttset.parts_for(tset, parts.get(tset.name))
+        parts[tset.name] = got
+        from rstools.datesplit import load_names
+        text = ttset.parts_text(got, load_names())
+        print(("Date split parts: " if text[0].isdigit() else "") + text[0].upper() + text[1:] + ".")
+
+    try:
+        if a.action == "list":
+            for t in sets:
+                n = sum(len(t.files(k)) for k, _l in ttset.FILES)
+                print(f"{t.name}: {plural(n, 'file') if n else 'no files'}" + (f", compared with {t.earlier}" if t.earlier else "")
+                      + (f"; {ttset.parts_text(parts[t.name])}" if t.name in parts else ""))
+            if not sets:
+                print("No timetable sets yet: make one with timetable-set save NAME --xml ...")
+            return
+        if a.action == "check":
+            from rstools import checkall
+            tset = ttset.find(sets, a.name)
+            done = checkall.run(tset, ttset.find(sets, tset.earlier) if tset.earlier else None, a.out, log=print)
+            for o in done.outcomes:
+                print(f"{o.check}: {o.state.lower()}. {o.found}")
+            print(done.summary())
+            print("Saved:", done.checklist)
+            return
+        if a.action == "remove":
+            sets = ttset.remove(sets, a.name)
+            print(f"Removed the timetable set {a.name}: its files are left as they are.")
+        elif a.action == "save":
+            try:
+                old = ttset.find(sets, a.name)
+            except ttset.SetError:
+                old = None
+            new = ttset.TimetableSet(a.rename or a.name)
+            for key, flag in TT_SET_OPTIONS:
+                given = getattr(a, flag.lstrip("-").replace("-", "_"))
+                files = [os.path.abspath(p) for p in given] if given is not None else (
+                    old.files(key) if old else [])
+                for p in files:
+                    if given is not None and not os.path.isfile(p):
+                        ap.error(f"this file could not be found: {p}")
+                setattr(new, key, files)
+            new.earlier = a.earlier if a.earlier is not None else (old.earlier if old else "")
+            if new.earlier:
+                new.earlier = ttset.find(sets, new.earlier).name
+            sets = ttset.put(sets, new, was=old.name if old else "")
+            if old is not None and old.name != new.name:
+                parts.pop(old.name, None)
+            print(("Saved" if old else "Made") + f" the timetable set {new.name}.")
+            say_parts(new)
+        else:
+            tset = ttset.find(sets, a.name)
+            for key, label in ttset.FILES:
+                for p in tset.files(key):
+                    print(f"{label}: {p}" + ("" if os.path.isfile(p) else " (not found)"))
+            if tset.earlier:
+                print(f"Compared with: {tset.earlier}")
+            say_parts(tset)
+        if not ttset.save(sets, parts):
+            raise OSError(f"The timetable sets could not be saved in {ttset.store_path()}.")
+    except ttset.SetError as exc:
+        _fail(exc)
+
+
 def exchange_cli(argv):
     ap = _parser(prog="TrainPlanningTools exchange",
                  description="The file exchange with your other PC (set it up in Settings > Accounts and keys): files "
@@ -2209,7 +2308,7 @@ COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "
             "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
             "delays", "live-learn", "crew-rules", "crew-changes", "crew-reliefs", "crew-cancellations", "check-pc",
-            "exchange", "selftest")
+            "timetable-set", "exchange", "selftest")
 
 
 def main(argv):
@@ -2242,7 +2341,7 @@ def main(argv):
                "running": running_cli, "delays": delays_cli, "live-learn": live_learn_cli,
                "crew-rules": crew_rules_cli, "crew-changes": crew_changes_cli, "crew-reliefs": crew_reliefs_cli,
                "crew-cancellations": crew_cancellations_cli, "check-pc": check_pc_cli,
-               "exchange": exchange_cli,
+               "exchange": exchange_cli, "timetable-set": timetable_set_cli,
                "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):
         sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}' (commands: {', '.join(COMMANDS)}; "

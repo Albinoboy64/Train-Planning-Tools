@@ -38,11 +38,14 @@ class Run:
     fails: bool = False             # it must refuse (exit code not 0) and save nothing
     count: Optional[Tuple[str, str, str, int]] = None   # (folder, pattern, pattern left out, how many files)
     needs: List[int] = field(default_factory=list)      # earlier runs it waits for (worked out by order_runs)
+    after: List[str] = field(default_factory=list)      # files it reads that are not in its arguments (a data
+    #                                                     folder file an earlier run saves)
 
 
 # the smoke tests' inputs, made with the test modules' helpers (run in this order, in the repository folder)
 FIXTURES: Tuple[str, ...] = (
-    "import os; os.makedirs('smoke/books', exist_ok=True)",          # (several station books at once go here)
+    "import os; os.makedirs('smoke/books', exist_ok=True); os.makedirs('smoke/ttcheck', exist_ok=True)",  # (several
+    #                                    station books at once go in books; a timetable set's checks in ttcheck)
     (
         "import sys; sys.path.insert(0,'tests'); import test_compare as t, os; d=os.path.abspath('smoke'); "
         "os.makedirs(d, exist_ok=True); t.make(os.path.join(d,'a.xlsx'), t.BTN_ORIG, t.VIC_ORIG); b,v=t._upd_rows(); "
@@ -612,6 +615,19 @@ RUNS: Tuple[Run, ...] = (
         fails=True,
     ),
     Run(
+        ['timetable-set', 'save', 'Smoke set', '--xml', 'smoke\\robust\\new.xml', '--crew-prints',
+         'smoke\\crew-print.docx'],
+        ['dist\\TrainPlanningTools\\TrainPlanningTools-data\\timetable_sets.json'],
+        'make a timetable set and work out its date split parts',
+    ),
+    Run(
+        ['timetable-set', 'check', 'Smoke set', '--out', 'smoke\\ttcheck'],
+        [],
+        'check everything for a timetable set',
+        count=('smoke\\ttcheck', 'Smoke set – checks *', '', 1),
+        after=['dist\\TrainPlanningTools\\TrainPlanningTools-data\\timetable_sets.json'],
+    ),
+    Run(
         ['exchange', 'list'],
         [],
         'exchange list did not refuse while the file exchange is not set up: $out',
@@ -683,13 +699,13 @@ def order_runs(runs: Sequence[Run]) -> List[Run]:
     for k, run in enumerate(runs):
         args = [_key(a) for a in run.args]
         needs = {0} if k else set()
-        needs |= {made[a] for a in args if a in made}
+        needs |= {made[a] for a in args + [_key(p) for p in run.after] if a in made}
         if "--name" in run.args and "--out" in run.args:
             spot = (_key(run.args[run.args.index("--out") + 1]), run.args[run.args.index("--name") + 1])
             if spot in named:
                 needs.add(named[spot])
             named[spot] = k
-        out.append(Run(run.args, run.outs, run.what, run.fails, run.count, sorted(needs)))
+        out.append(Run(run.args, run.outs, run.what, run.fails, run.count, sorted(needs), run.after))
         for path in run.outs:
             made[_key(path)] = k
         if run.count:
@@ -878,8 +894,8 @@ def from_source(workers: int) -> int:
 
     def here(path: str) -> str:
         return own + path[len(beside_exe):] if path.startswith(beside_exe) else path
-    runs = [Run(r.args, [here(o) for o in r.outs], r.what, r.fails, r.count) for r in RUNS
-            if r.args[:1] != ["selftest"]]
+    runs = [Run(r.args, [here(o) for o in r.outs], r.what, r.fails, r.count, after=[here(o) for o in r.after])
+            for r in RUNS if r.args[:1] != ["selftest"]]
     failed = run_all([sys.executable, os.path.join(ROOT, "TrainPlanningTools.py")], workers, runs)
     failed += check_samples([sys.executable, os.path.join(ROOT, "TrainPlanningTools.py")])
     print(f"Smoke tests from source: {len(runs)} runs and the sample files in {time.monotonic() - start:.0f} s "

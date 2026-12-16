@@ -1,0 +1,232 @@
+"""Timetable sets (stage 11 of the plan to 5.0): a period's files chosen once (Attune XMLs, VPT, TRENT prints, crew
+prints, compendiums, CWNs, loadings, Section 4, the associations tracker) and its date split parts worked out once,
+so every tool shows the same parts. A set remembers where its files are; nothing is copied. The sets are kept in the
+data folder's timetable_sets.json, with each set's parts and the file details they were worked out from (path,
+time and size): the parts are worked out again only when an XML changes. Names and colours of the parts are the
+planner's, kept with every other tool's (rstools.datesplit.load_names / load_colours)."""
+from __future__ import annotations
+
+import datetime as _dt
+import os
+from dataclasses import asdict, dataclass, field
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
+
+VERSION = 1
+NAME_MOST = 60                              # characters in a set's name
+
+# the set's files: (key, label)
+FILES: Tuple[Tuple[str, str], ...] = (
+    ("xmls", "Attune XML"),
+    ("stp_xmls", "STP XML"),
+    ("vpts", "VPT"),
+    ("trent", "TRENT unit prints"),
+    ("crew_prints", "Crew prints"),
+    ("compendiums", "Compendiums"),
+    ("cwns", "CWNs"),
+    ("loadings", "Loadings"),
+    ("section4", "Section 4"),
+    ("trackers", "Associations tracker"),
+)
+
+
+class SetError(Exception):
+    """A set that cannot be made, named or found, in plain words."""
+
+
+@dataclass
+class TimetableSet:
+    name: str
+    xmls: List[str] = field(default_factory=list)
+    stp_xmls: List[str] = field(default_factory=list)
+    vpts: List[str] = field(default_factory=list)
+    trent: List[str] = field(default_factory=list)
+    crew_prints: List[str] = field(default_factory=list)
+    compendiums: List[str] = field(default_factory=list)
+    cwns: List[str] = field(default_factory=list)
+    loadings: List[str] = field(default_factory=list)
+    section4: List[str] = field(default_factory=list)
+    trackers: List[str] = field(default_factory=list)
+    earlier: str = ""                       # the set it is compared with (a name), '' for none
+
+    def files(self, key: str) -> List[str]:
+        return list(getattr(self, key))
+
+    def missing(self) -> List[str]:
+        """The set's files no longer where it remembers them."""
+        return [p for key, _l in FILES for p in self.files(key) if not os.path.isfile(p)]
+
+
+@dataclass
+class Parts:
+    """A set's date split parts as the date splits report finds them (rstools.berthing.splitcheck.survey):
+    `report` the report's parts (and Side by side's), `shown` the parts a run shows, `hidden` those a run leaves
+    out or takes in, each with its kind."""
+    report: List[dict]
+    shown: List[dict]
+    hidden: List[dict]
+    stamp: List[list]                       # [[path, modified time, size]] of the XMLs read
+
+    def spans(self, which: str = "report"):
+        return [_span(d) for d in getattr(self, which)]
+
+
+def store_path() -> str:
+    from rstools.branding import settings_dir
+    return os.path.join(settings_dir(), "timetable_sets.json")
+
+
+def _clean_name(name: str) -> str:
+    name = " ".join((name or "").split())[:NAME_MOST]
+    if not name:
+        raise SetError("Give the timetable set a name, e.g. May 27 Proof 1.")
+    return name
+
+
+def _set_of(raw: dict) -> Optional[TimetableSet]:
+    try:
+        name = _clean_name(str(raw.get("name", "")))
+    except SetError:
+        return None
+    lists = {key: [str(p) for p in raw.get(key, []) if isinstance(p, str) and p.strip()]
+             for key, _l in FILES if isinstance(raw.get(key, []), list)}
+    return TimetableSet(name, earlier=str(raw.get("earlier", "") or ""), **lists)
+
+
+def load(path: str = "") -> Tuple[List[TimetableSet], Dict[str, Parts]]:
+    """(the sets, oldest first; their parts by set name). Nothing when the file is missing or cannot be read."""
+    from rstools.fsutil import read_json
+    path = path or store_path()
+    if not os.path.isfile(path):
+        return [], {}
+    try:
+        data = read_json(path, "SETTINGS_MAX_BYTES", "Timetable sets file")
+    except (OSError, ValueError):
+        return [], {}
+    if not isinstance(data, dict):
+        return [], {}
+    sets = [s for s in (_set_of(r) for r in data.get("sets", []) if isinstance(r, dict)) if s is not None]
+    parts: Dict[str, Parts] = {}
+    for name, p in (data.get("parts") or {}).items():
+        if isinstance(p, dict) and all(isinstance(p.get(k), list) for k in ("report", "shown", "hidden", "stamp")):
+            parts[str(name)] = Parts(p["report"], p["shown"], p["hidden"], p["stamp"])
+    return sets, parts
+
+
+def save(sets: Sequence[TimetableSet], parts: Dict[str, Parts], path: str = "") -> bool:
+    from rstools.fsutil import write_json
+    names = {s.name for s in sets}
+    return write_json(path or store_path(), {
+        "version": VERSION,
+        "sets": [asdict(s) for s in sets],
+        "parts": {n: asdict(p) for n, p in sorted(parts.items()) if n in names}})
+
+
+def find(sets: Sequence[TimetableSet], name: str) -> TimetableSet:
+    for s in sets:
+        if s.name.casefold() == (name or "").strip().casefold():
+            return s
+    raise SetError(f"There is no timetable set called {name}. Choose one of: "
+                   + (", ".join(s.name for s in sets) or "none yet") + ".")
+
+
+def put(sets: List[TimetableSet], new: TimetableSet, was: str = "") -> List[TimetableSet]:
+    """The sets with `new` added, or put in place of `was` (renamed or changed). Names are unique, case aside."""
+    new.name = _clean_name(new.name)
+    if new.earlier.casefold() == new.name.casefold():
+        raise SetError("A timetable set cannot be compared with itself: choose another earlier timetable.")
+    out, placed = [], False
+    for s in sets:
+        if was and s.name.casefold() == was.casefold():
+            out.append(new)
+            placed = True
+        elif s.name.casefold() == new.name.casefold():
+            raise SetError(f"There is already a timetable set called {s.name}: give this one another name.")
+        else:
+            out.append(s)
+    if not placed:
+        out.append(new)
+    if was and was != new.name:                  # sets compared with the renamed one follow it
+        for s in out:
+            if s.earlier.casefold() == was.casefold():
+                s.earlier = new.name
+    return out
+
+
+def remove(sets: Sequence[TimetableSet], name: str) -> List[TimetableSet]:
+    """The sets without `name`; sets compared with it are compared with none."""
+    gone = find(sets, name)
+    out = [s for s in sets if s is not gone]
+    for s in out:
+        if s.earlier.casefold() == gone.name.casefold():
+            s.earlier = ""
+    return out
+
+
+# ------------------------------------------------------------------------------------------------- the parts
+def _stamp(paths: Sequence[str]) -> List[list]:
+    out = []
+    for p in paths:
+        try:
+            st = os.stat(p)
+            out.append([os.path.abspath(p), int(st.st_mtime_ns), st.st_size])
+        except OSError:
+            out.append([os.path.abspath(p), 0, -1])
+    return out
+
+
+def _dict(span) -> dict:
+    core = span.core
+    return {"start": span.start.isoformat(), "end": span.end.isoformat(), "name": span.name, "kind": span.kind,
+            "days": span.days, "core": [core.start.isoformat(), core.end.isoformat()] if core is not None else None}
+
+
+def _span(d: dict):
+    from rstools.datesplit import Span
+    core = d.get("core")
+    return Span(_dt.date.fromisoformat(d["start"]), _dt.date.fromisoformat(d["end"]), str(d.get("name", "")),
+                Span(_dt.date.fromisoformat(core[0]), _dt.date.fromisoformat(core[1])) if core else None,
+                int(d.get("days", 0) or 0), str(d.get("kind", "")))
+
+
+def parts_for(tset: TimetableSet, kept: Optional[Parts] = None, log: Callable[[str], None] = lambda m: None,
+              progress: Callable[[float, str], None] = lambda f, m: None) -> Parts:
+    """The set's date split parts: `kept` when its XMLs are unchanged since they were worked out, else worked out
+    again from the XMLs as the date splits report does (splitcheck.survey). Names are left off: they are the
+    planner's, put on when shown (datesplit.name_all with load_names). SetError when the set has no XML."""
+    xmls = tset.xmls + tset.stp_xmls
+    if not xmls:
+        raise SetError(f"The timetable set {tset.name} has no Attune XML, so it has no date split parts.")
+    stamp = _stamp(xmls)
+    if kept is not None and kept.stamp == stamp:
+        return kept
+    from rstools.berthing import engine
+    from rstools.berthing.splitcheck import survey
+    try:
+        found = survey(xmls, {}, log, progress)
+    except engine.BerthingError as exc:
+        raise SetError(str(exc)) from None
+    return Parts([_dict(s) for s in found.spans], [_dict(s) for s in found.shown], [_dict(s) for s in found.hidden],
+                 stamp)
+
+
+def parts_text(parts: Parts, names: Optional[Dict[str, str]] = None) -> str:
+    """'3 parts: Main, Summer, 29/08/27 to 30/08/27' (a part without a name by its dates); 'no date splits'."""
+    from rstools.datesplit import name_all
+    from rstools.naming import plural
+    shown = name_all(parts.spans(), names or {})
+    if len(shown) <= 1:
+        return "no date splits"
+    return f"{plural(len(shown), 'part')}: " + ", ".join(s.label() for s in shown)
+
+
+# --------------------------------------------------------------------------------------- filling a tool's boxes
+def fill(boxes: Dict[str, str], tset: TimetableSet, wants: Dict[str, str], again: bool = False) -> Dict[str, str]:
+    """A page's boxes filled from the set: `wants` maps a box to the set's file key it takes (e.g. {'xml':
+    'xmls'}). Only empty boxes are filled, unless `again` (Fill from the set again), and a box the set has no file
+    for is left as it is. Several files go in one box as the app writes them ('a.xml; b.xml')."""
+    out = dict(boxes)
+    for box, key in wants.items():
+        got = tset.files(key)
+        if got and (again or not (out.get(box) or "").strip()):
+            out[box] = "; ".join(got)
+    return out
