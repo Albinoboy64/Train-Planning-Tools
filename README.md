@@ -379,6 +379,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.38.0** - Safeguards: saved checks of every output, the map and Live, and one merge check
+* **Stats Pack's merge check** takes the VPT of the same plan too (optional; `merge-check --vpt`), comparing the trains in full (lines, allowances, timing load and the rest), and has a new *Nearly the same* tab: weekday versions of a train or diagram that differ in one thing only. Timing Tools' older *Check which day-only trains and diagrams could be merged* is retired, with its Side by side task and `day-merge`; weekend versions are not merged. A VPT dropped on the Stats Pack goes to the merge check.
+* Every other output is the same as in 4.37.31: checked on the real test files, every tool with its newer choices off and on, cell by cell, and every workbook and Word file opened in LibreOffice.
+* For later changes: saved checks of every output (`packaging/output_check.py`), of Live's train and signal placing on two recorded days (`live_check.py`), fixed pictures of the network map (`map_pictures.py`), and the track map against the real books, each compared with its accepted result.
+* Steadier tests: window tests wait for what they need, the test order's seed is shown, the coverage floor is 88%, `run_tests.py --repeat 20 --busy` runs a new test 20 times on a loaded PC, and `prepush.py` runs the command line's smoke list from source (`--quick` and a pre-push hook too). GitHub's runner is pinned to Windows Server 2025; each release's summary gives the tests, coverage and zip size, and the published zip is downloaded, checked and started after release.
+
 **4.37.31** - Operators, highlights on only what changed, hover notes and the calendar in more tools
 * Each new choice is off until chosen; with all of them off, every output is as in 4.37.30.
 * **Operators** on the next-day list and the delay check (`--operators`).
