@@ -58,6 +58,9 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli live-learn --hours HOURS [--no-record]       (learn Live trains' signalling data)
     TrainPlanningTools-cli live-learn --work-out [--areas TB,XA] [--no-keep]
     TrainPlanningTools-cli selftest ATTUNE_PRINT.pdf     (checks a built exe)
+    TrainPlanningTools-cli check-pc [--samples-only] [--no-office] [--xml PLAN.xml] [--vpt PLAN.vpt]
+                           [--trent VL29.docx] [--cwn A.xlsx B.xlsx] [--out DIR]   (Help > Check this PC...)
+    TrainPlanningTools-cli check-pc --compare WORK_REPORT.txt HOME_REPORT.txt
 The README's "Command line" section lists every option.
 """
 import argparse
@@ -1209,6 +1212,59 @@ def merge_check_cli(argv):
     print("Saved:", path)
 
 
+def check_pc_cli(argv):
+    ap = _parser(prog="TrainPlanningTools check-pc",
+                 description="Check this PC (as Help > Check this PC... does): the sample files built into the app "
+                             "run through every tool and compared with their expected results, the outputs opened "
+                             "in Excel and Word, the start-up and a save timed, the network tried and the error log "
+                             "summed up, in one dated report with no names or paths")
+    ap.add_argument("--samples-only", action="store_true",
+                    help="only the sample files, compared with their expected results (exit code 1 if any differ; "
+                         "the release build runs this)")
+    ap.add_argument("--no-office", action="store_true", help="leave out opening the outputs in Excel and Word")
+    ap.add_argument("--xml", default="", help="your own Attune XML of a whole week (optional)")
+    ap.add_argument("--vpt", default="", help="the same plan's VPT (optional)")
+    ap.add_argument("--trent", default="", help="the same plan's TRENT VehicleLayout29 print (optional)")
+    ap.add_argument("--cwn", nargs=2, default=[], metavar=("A", "B"), help="two of your CWNs to compare (optional)")
+    ap.add_argument("--compare", nargs=2, default=[], metavar=("FIRST", "SECOND"),
+                    help="two reports: the outputs whose fingerprints differ (the same files run at work and at "
+                         "home)")
+    ap.add_argument("--out", default="", help="folder for the report (default: Downloads)")
+    a = _local_out(ap, ap.parse_args(argv))
+    from rstools.checkpc import check
+    if a.compare:
+        texts = []
+        for path in a.compare:
+            if not os.path.isfile(path):
+                ap.error(f"this file could not be found: {path}")
+            with open(path, encoding="utf-8") as fh:
+                texts.append(fh.read())
+        found = check.compare(*texts)
+        if not check.fingerprints(texts[0]) or not check.fingerprints(texts[1]):
+            ap.error("a report holds no fingerprints: give two PC check reports")
+        print("\n".join(found) if found else "Every output has the same fingerprint in both reports.")
+        sys.exit(1 if found else 0)
+    real = {"xml": a.xml, "vpt": a.vpt, "trent": a.trent, "cwn_a": a.cwn[0] if a.cwn else "",
+            "cwn_b": a.cwn[1] if a.cwn else ""}
+    for path in [p for p in real.values() if p]:
+        if not os.path.isfile(path):
+            ap.error(f"this file could not be found: {path}")
+    if a.samples_only and any(real.values()):
+        ap.error("--samples-only runs the sample files alone: leave out your own files")
+    only = a.samples_only
+    opts = check.Options(samples=True, office=not (a.no_office or only), start=not only, network=not only,
+                         real={k: v for k, v in real.items() if v}, output_folder=a.out)
+    outcome = check.run(opts, say=print)
+    text = check.report_text(outcome)
+    if only:
+        print(text.split("\nSpeed\n")[0])
+        bad = [v for v in outcome.samples if v["state"] != "same"]
+        sys.exit(1 if bad else 0)
+    path = check.save_report(text, a.out)
+    print(text)
+    print("Saved:", path)
+
+
 def cwn_split_cli(argv):
     from cwn_compare.options import PRESET_COLOURS
 
@@ -1653,7 +1709,7 @@ def selftest_cli(argv):
 
 COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "statspack", "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
-            "delays", "live-learn", "crew-rules", "selftest")
+            "delays", "live-learn", "crew-rules", "check-pc", "selftest")
 
 
 def main(argv):
@@ -1680,7 +1736,7 @@ def main(argv):
                "tovr": changes_sheet_cli,                             # (its name before 4.37.7)
                "day-merge": day_merge_cli,                            # (retired: it says so)
                "running": running_cli, "delays": delays_cli, "live-learn": live_learn_cli,
-               "crew-rules": crew_rules_cli, "selftest": selftest_cli}
+               "crew-rules": crew_rules_cli, "check-pc": check_pc_cli, "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):
         sys.stderr.write(f"TrainPlanningTools: unknown command '{argv[0]}' (commands: {', '.join(COMMANDS)}; "
                          "or compare CWNs with --original and --updated; run with --help for the options)\n")

@@ -1,0 +1,225 @@
+"""Help > Check this PC... (stage 2 of the plan to 5.0): the window for rstools.checkpc. The check itself runs on a
+helper thread; the map's speed is measured here at the end (on the track map's network, as Help > Check map speed
+does), then the report is saved to the output folder and shown."""
+from __future__ import annotations
+
+import threading
+from typing import Any, Dict, List, Optional
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton,
+                               QVBoxLayout, QWidget)
+
+from tpt_qt import APP_TITLE, theme, workers
+from tpt_qt.widgets import FileBox, card, note, open_files
+
+FILTERS = {"xml": "Attune XML (*.xml);;All files (*.*)", "vpt": "Attune VPT export (*.vpt);;All files (*.*)",
+           "trent": "TRENT print (*.docx);;All files (*.*)", "cwn_a": "CWN (*.xlsx *.xlsm *.xls);;All files (*.*)",
+           "cwn_b": "CWN (*.xlsx *.xlsm *.xls);;All files (*.*)"}
+MAP_WAIT_MS = 4000                 # the network's first drawing before its speed is measured
+
+
+class CheckPCDialog(QDialog):
+    def __init__(self, shell: Any, output_dir: str = "") -> None:
+        super().__init__(shell)
+        from rstools.checkpc.check import ROLES
+        from tpt_qt.dialogs import heading, mono
+        self.shell, self.output_dir = shell, output_dir
+        self.setWindowTitle(f"{APP_TITLE} - Check this PC")
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD)
+        lay.setSpacing(theme.GAP)
+        lay.addWidget(heading("Check this PC"))
+        lay.addWidget(note(
+            "Runs the sample files built into the app through every tool and compares each output with its expected "
+            "result, opens the outputs in Excel and Word, times the app's start, a save and the map, tries the "
+            "network addresses the app uses and sums up the error log. It takes a few minutes. The report is saved "
+            "to your output folder; it holds no user name, PC name, file name or file contents, so it can be sent "
+            "home by email or OneDrive."))
+        own = card("Your own files (optional)")
+        grid = QGridLayout()
+        self.boxes: Dict[str, FileBox] = {}
+        for row, (key, label) in enumerate(ROLES.items()):
+            box = FileBox(label, lambda: [], open_files(f"Choose the {label[0].lower() + label[1:]}", FILTERS[key]))
+            grid.addWidget(QLabel(label + ":"), row, 0)
+            grid.addWidget(box, row, 1)
+            self.boxes[key] = box
+        inner = QVBoxLayout()
+        inner.addWidget(note("Run on your own files as well, the report gives only pass or fail, counts, times and "
+                             "a fingerprint of each output, to set against the same files run at home "
+                             "(check-pc --compare)."))
+        inner.addLayout(grid)
+        own.setLayout(inner)
+        lay.addWidget(own)
+        self.office = QCheckBox("Open the outputs in Excel and Word")
+        self.office.setChecked(True)
+        self.office.setToolTip("Excel and Word open each output by themselves, out of sight, and close it again. "
+                               "Your own open workbooks are left alone.")
+        self.map_tick = QCheckBox("Measure the map's speed (the track map plays, moves and zooms for 15 seconds)")
+        self.map_tick.setChecked(True)
+        for tick in (self.office, self.map_tick):
+            lay.addWidget(tick)
+        self.state = QLabel("")
+        self.state.setWordWrap(True)
+        self.state.setAccessibleName("Progress")
+        lay.addWidget(self.state)
+        self.box = QPlainTextEdit()
+        self.box.setReadOnly(True)
+        self.box.setFont(mono())
+        self.box.setAccessibleName("PC check report")
+        self.box.setMinimumSize(760, 280)
+        lay.addWidget(self.box, 1)
+        bar = QHBoxLayout()
+        self.run_button = QPushButton("Check this PC")
+        self.run_button.setProperty("role", "primary")
+        self.run_button.setDefault(True)
+        self.stop_button = QPushButton("Stop")
+        self.stop_button.setEnabled(False)
+        self.open_button = QPushButton("Open report")
+        self.open_button.setEnabled(False)
+        close = QPushButton("Close")
+        for b in (self.run_button, self.stop_button, self.open_button):
+            bar.addWidget(b)
+        bar.addStretch(1)
+        bar.addWidget(close)
+        lay.addLayout(bar)
+        self.run_button.clicked.connect(self.start)
+        self.stop_button.clicked.connect(self.stop)
+        self.open_button.clicked.connect(self.open_report)
+        close.clicked.connect(self.close)
+        self.q = workers.SignalQueue()
+        self.dispatcher = workers.Dispatcher(self.q, {"say": self.state.setText, "done": self.checked}, self)
+        self.halt = threading.Event()
+        self.outcome: Any = None
+        self.saved = ""
+        self._speed: Any = None
+        self.finished.connect(self.halt.set)       # (a check still going stops between two steps)
+
+    def chosen(self) -> Dict[str, str]:
+        return {k: b.edit.text().strip().strip('"') for k, b in self.boxes.items() if b.edit.text().strip()}
+
+    def start(self) -> None:
+        import os
+
+        from rstools.checkpc import check
+        missing = [p for p in self.chosen().values() if not os.path.isfile(p)]
+        if missing:
+            self.state.setText("A file chosen could not be found. Check the boxes and try again.")
+            return
+        opts = check.Options(office=self.office.isChecked(), real=self.chosen(), output_folder=self.output_dir)
+        self.halt.clear()
+        self.run_button.setEnabled(False)
+        self.stop_button.setEnabled(True)
+        self.open_button.setEnabled(False)
+        self.box.clear()
+        self.state.setText("Starting the check...")
+
+        def work() -> None:
+            try:
+                outcome = check.run(opts, say=lambda text: self.q.put(("say", text)), stop=self.halt)
+            except Exception as exc:          # noqa: BLE001 - shown, and written to the error log
+                self.q.put(("done", None, workers.problem(exc)))
+            else:
+                self.q.put(("done", outcome, ""))
+        workers.start(work, "tpt-check-pc")
+
+    def stop(self) -> None:
+        self.halt.set()
+        self.stop_button.setEnabled(False)
+        self.state.setText("Stopping after the step under way...")
+        if self._speed is not None:
+            self._speed.stop()
+
+    def checked(self, outcome: Any, problem: str) -> None:
+        if outcome is None:
+            self._finish_buttons()
+            self.state.setText(problem)
+            return
+        self.outcome = outcome
+        if self.map_tick.isChecked() and not outcome.stopped:
+            self.measure_map()
+        else:
+            self.save()
+
+    # ------------------------------------------------------------------------------------------- the map's speed
+    def measure_map(self) -> None:
+        """The track map's network shown, given a few seconds to draw, then played, moved and zoomed
+        (tpt_qt/trackmap/speedcheck.py)."""
+        page = self.shell.page("trackmap") if hasattr(self.shell, "page") else None
+        if page is None or not hasattr(page, "show_network"):
+            self.outcome.map_text = "not measured (no track map)"
+            self.save()
+            return
+        self.state.setText("Measuring the map's speed: leave the mouse still for about 20 seconds...")
+        self.shell.show_tool("trackmap")
+        if not page.network_shown() and getattr(page, "view", None) is None:
+            page.show_network(True)
+        QTimer.singleShot(MAP_WAIT_MS, lambda: self._speed_start(page))
+
+    def _speed_start(self, page: Any) -> None:
+        from tpt_qt.trackmap import speedcheck
+        from tpt_qt.widgets import alive
+        if not alive(self):
+            return
+        if self.halt.is_set():
+            self.outcome.map_text = "not measured (stopped)"
+            self.save()
+            return
+        self._speed = speedcheck.SpeedCheck(page, self._speed_done)
+        self._speed.start()
+
+    def _speed_done(self, phases: List[Any], graphics: Dict[str, str]) -> None:
+        from tpt_qt.widgets import alive
+        self._speed = None
+        if not alive(self):
+            return
+        self.outcome.map_text = map_words(phases, graphics)
+        self.raise_()
+        self.activateWindow()
+        self.save()
+
+    # ----------------------------------------------------------------------------------------------- the report
+    def save(self) -> None:
+        from rstools.checkpc import check
+        text = check.report_text(self.outcome)
+        self.box.setPlainText(text)
+        try:
+            self.saved = check.save_report(text, self.output_dir)
+        except OSError as exc:
+            from rstools import errorlog
+            self.state.setText(errorlog.file_problem(exc) or "The report could not be saved. Copy it from here "
+                                                             "instead.")
+        else:
+            self.state.setText(f"Done. The report is saved as {self.saved}")
+            self.open_button.setEnabled(True)
+        self._finish_buttons()
+
+    def _finish_buttons(self) -> None:
+        self.run_button.setEnabled(True)
+        self.stop_button.setEnabled(False)
+
+    def open_report(self) -> None:
+        if self.saved:
+            from tpt_qt.winhost import open_path
+            open_path(self.saved)
+
+
+def map_words(phases: List[Any], graphics: Dict[str, str]) -> str:
+    """The map's speed in a line: frames a second while playing, dragged and zoomed, and how it is drawn."""
+    parts = [f"{p.name.lower()} {p.fps():.0f} frames a second" for p in phases if p.frames]   # (nothing playing
+    #                                                    draws no frames: no plan is open, so that part says nothing)
+    how = graphics.get("Drawn by", "")
+    screen = graphics.get("Screen", "")
+    return "; ".join(parts) + (f" (drawn by {how}" + (f", {screen}" if screen else "") + ")" if how else "")
+
+
+def check_pc(parent: QWidget, output_dir: str = "") -> Optional[QDialog]:
+    """Help > Check this PC...: one window only (an open one is brought to the front)."""
+    from tpt_qt.dialogs import _one
+    if (open_ := _one(parent, "check_pc_win")) is not None:
+        return open_
+    win = CheckPCDialog(parent, output_dir)
+    parent.check_pc_win = win                     # type: ignore[attr-defined]
+    win.show()
+    return win

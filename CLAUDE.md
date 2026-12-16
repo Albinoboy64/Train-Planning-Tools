@@ -56,8 +56,30 @@
 - **The workflow's tests run on two runners side by side** (4.37.22): `run_tests.py --shard K/2` gives each half
   the test files by time (`packaging/test_times.json`, seconds per file); the `coverage` job combines both halves'
   data and checks the floor. A new test file without a time counts as the median. Refresh the times when the suite
-  changes a lot: run `python packaging/run_tests.py -q tests --durations=0 --durations-min=0` and sum each file's
-  times into the JSON.
+  changes a lot (stage 2 of the plan to 5.0): each shard saves its files' times (`TPT_TEST_TIMES`), the coverage
+  job's summary shows each shard's share, and `gh run download RUN -p coverage-data-*` then `python
+  packaging/run_tests.py --save-times A.json B.json` writes `test_times.json` (locally, set `TPT_TEST_TIMES=out.json`
+  for a full run). Each run's summary also lists the slowest tests. Coverage 7.18 on Python 3.15 already uses
+  sys.monitoring (sysmon) by default: nothing to switch on. `main`'s build reuses the branch's checked exe when the
+  branch run passed every job (the reuse job's filter counts the `test (K)` shards; 4.38.0's main build was a
+  needless 8-minute rebuild because it looked for a job named `test`).
+- **Only the tests a change touches** (stage 2): `python packaging/run_tests.py --changed` runs the test files that
+  import a changed module, directly or through the app's import-time imports, or name the changed file
+  (`packaging/changed_tests.py`); a change to conftest, the requirements, `pyproject.toml` or `run_tests.py` runs
+  everything, and prose runs nothing. `prepush.py` uses the same pick when the heavy run lock is taken.
+- **Flaky window tests** (stage 2): `.github/workflows/flaky-weekly.yml` runs the window tests five times in random
+  order every Wednesday and opens a *Flaky test* issue for any test that fails only sometimes
+  (`packaging/flaky_hunt.py run N OUT` / `report OUT`, which also runs locally).
+- **The sample files and Help > Check this PC...** (stage 2): `rstools/checkpc/samples.json.zst` holds made-up
+  inputs and runs (the smoke list less what needs `dist\` or must fail, plus the berthing chart with every option
+  on) and `expected.json.zst` each output's fingerprint (`rstools.outputread.fingerprint`: the content read as
+  `output_check.py` reads it, today, the version and the work folder masked, a PDF's text with its line breaks and
+  spaces taken out). After any change to what a tool writes, run `python packaging/make_samples.py` (about 15 s;
+  `--new-inputs` remakes the inputs from `smoke.FIXTURES`) and commit both files: `smoke.py` runs `check-pc
+  --samples-only` with the built exe and fails on any difference. `check-pc` / Help > Check this PC... also opens
+  the outputs in Excel and Word (`rstools/checkpc/excel.py`, Windows PowerShell automation, attended only), times
+  start-up, a save and the map, tries the network addresses and sums up the error log, in a report with no names
+  or paths. `TPT_DATA_DIR` gives one run its own data folder.
 - **Finding what is slow**: Python 3.15's sampling profiler needs no change to the code: `python -m profiling.sampling
   run --pstats --sort tottime -l 20 SCRIPT.py` (or `--flamegraph -o out.html`; `attach PID` for a running app).
   It showed in 4.37.25 that the line-speed fit has no single hot spot (so its result is shipped,

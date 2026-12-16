@@ -23,6 +23,7 @@ _.displayAlignment  # attribute: tpt_qt/widgets.py
 _.dwSize  # attribute: rstools/console.py, rstools/install.py
 _.LimitFlags  # attribute: packaging/cli_launcher.py
 _.error_log_win  # attribute: tpt_qt/dialogs.py
+_.check_pc_win  # attribute: tpt_qt/checkpc.py (the one window, as error_log_win)
 _.external_attr  # attribute: packaging/make_portable.py
 _.fitToHeight  # attribute: rstools/berthing/summary.py, rstools/berthing/writer.py, rstools/timetable/xlstyle.py
 _.fitToPage  # attribute: rstools/berthing/summary.py, rstools/berthing/writer.py

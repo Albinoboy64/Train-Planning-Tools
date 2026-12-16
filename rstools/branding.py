@@ -74,8 +74,17 @@ def _appdata_dir() -> str:
     return path
 
 
+DATA_DIR_ENV = "TPT_DATA_DIR"                 # a data folder of its own for a run (the PC check's sample runs)
+
+
 def settings_dir() -> str:
-    """The app's data folder: beside the exe when it can be written to, else %LOCALAPPDATA% (see above)."""
+    """The app's data folder: beside the exe when it can be written to, else %LOCALAPPDATA% (see above); a run
+    given TPT_DATA_DIR uses that folder instead (Help > Check this PC... runs the sample files that way, so they
+    never touch the planner's own settings)."""
+    own = os.environ.get(DATA_DIR_ENV, "")
+    if own:
+        os.makedirs(own, exist_ok=True)
+        return own
     portable = _portable_dir()
     if not portable:
         return _appdata_dir()

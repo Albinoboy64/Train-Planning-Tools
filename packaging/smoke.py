@@ -17,6 +17,7 @@ from __future__ import annotations
 import fnmatch
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -740,6 +741,26 @@ def check_console(cli: str) -> List[str]:
     return [f"TrainPlanningTools-cli.exe: {line}" for line in failed]
 
 
+def check_samples(cli) -> List[str]:
+    """`check-pc --samples-only` with the built exe: the sample files built into the app run through every tool and
+    compared with their expected results (rstools/checkpc), the same set Help > Check this PC... runs on a work PC.
+    Its data folder is a temporary one, never the owner's."""
+    import tempfile
+    data = tempfile.mkdtemp(prefix="tpt-smoke-samples-")
+    try:
+        env = dict(os.environ, APPDATA=data, LOCALAPPDATA=data, TPT_DATA_DIR=data)
+        command = [cli] if isinstance(cli, str) else list(cli)
+        done = subprocess.run([*command, "check-pc", "--samples-only"], cwd=data, env=env, stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=TIMEOUT, check=False)
+        text = (done.stdout + done.stderr).decode(sys.getfilesystemencoding() or "utf-8", errors="replace")
+        if done.returncode != 0:
+            return [f"check-pc --samples-only gave exit code {done.returncode} (after a change to what a tool "
+                    f"writes, run packaging/make_samples.py): {text[-3000:]}"]
+        return []
+    finally:
+        shutil.rmtree(data, ignore_errors=True)
+
+
 def main(argv: Sequence[str]) -> int:
     args = list(argv)
     workers = min(os.cpu_count() or 1, 8)
@@ -760,7 +781,7 @@ def main(argv: Sequence[str]) -> int:
     sys.path.insert(0, ROOT)
     make_inputs()
     made = time.monotonic()
-    failed = run_all([exe], workers) + check_console(cli)
+    failed = run_all([exe], workers) + check_console(cli) + check_samples(cli)
     end = time.monotonic()
     print(f"Smoke tests: {len(FIXTURES)} inputs made in {made - start:.0f} s; {len(RUNS)} runs of the exe and the "
           f"console exe's checks in {end - made:.0f} s ({workers} at once).")
@@ -787,7 +808,9 @@ def from_source(workers: int) -> int:
     runs = [Run(r.args, [here(o) for o in r.outs], r.what, r.fails, r.count) for r in RUNS
             if r.args[:1] != ["selftest"]]
     failed = run_all([sys.executable, os.path.join(ROOT, "TrainPlanningTools.py")], workers, runs)
-    print(f"Smoke tests from source: {len(runs)} runs in {time.monotonic() - start:.0f} s ({workers} at once).")
+    failed += check_samples([sys.executable, os.path.join(ROOT, "TrainPlanningTools.py")])
+    print(f"Smoke tests from source: {len(runs)} runs and the sample files in {time.monotonic() - start:.0f} s "
+          f"({workers} at once).")
     for line in failed:
         print(f"Error: {line}")
     import shutil

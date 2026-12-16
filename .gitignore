@@ -57,6 +57,8 @@ dist/
 !rstools/network/fitted.json.zst
 !rstools/berthing/default_layout.json.gz
 !rstools/statspack/layout.json
+!rstools/checkpc/samples.json.zst
+!rstools/checkpc/expected.json.zst
 !rstools/timetable/section4_builtin.info.json
 !rstools/timetable/section4_builtin.json.gz
 !rstools/statspack/crs.json.gz

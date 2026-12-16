@@ -74,7 +74,7 @@ def memory_mb(pid: int) -> Dict[str, float]:
         ctypes.windll.psapi.GetProcessMemoryInfo(W.HANDLE(h), ctypes.byref(c), c.cb)
     finally:
         ctypes.windll.kernel32.CloseHandle(W.HANDLE(h))
-    mb = 1024 * 1024
+    mb = 1_000_000                       # (MB of 1,000,000 bytes, as the project says sizes)
     return {"working set": c.WorkingSetSize / mb, "peak working set": c.PeakWorkingSetSize / mb,
             "private": c.PrivateUsage / mb}
 
@@ -239,7 +239,7 @@ def map_frames(frames: int) -> Dict[str, Dict[str, object]]:
 
 
 def size(zip_path: str) -> Dict[str, Dict[str, float]]:
-    return {"zip": {"MB": os.path.getsize(zip_path) / 1024 / 1024}}
+    return {"zip": {"MB": os.path.getsize(zip_path) / 1e6}}
 
 
 # ---------------------------------------------------------------------------------------------- report

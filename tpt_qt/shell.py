@@ -428,6 +428,11 @@ class MainWindow(QMainWindow):
         if hasattr(page, "speed_check"):
             page.speed_check()
 
+    def check_pc(self) -> None:
+        """Help > Check this PC... (tpt_qt/checkpc.py)."""
+        from tpt_qt import checkpc
+        checkpc.check_pc(self, self.opts.save_folder())
+
     def do(self, action: str, data=None) -> None:
         """What a menu item or shortcut does (tpt_qt.menus names them)."""
         from tpt_qt import dialogs
@@ -445,6 +450,7 @@ class MainWindow(QMainWindow):
             "error_log": self.open_error_log,
             "licences": lambda: dialogs.licences(self),
             "map_speed": self.check_map_speed,
+            "check_pc": self.check_pc,
             "about": lambda: dialogs.about(self),
             "open_output": lambda: self.open_outputs([str(data)], force=True, remember=False),
             "open_folder": lambda: self.open_outputs([str(data)], force=True, remember=False),
