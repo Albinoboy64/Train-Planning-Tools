@@ -135,6 +135,7 @@ class Options:
     notify_done: bool = True         # flash the taskbar and show a notice when a run ends in the background
     saved: Dict[str, dict] = field(default_factory=dict)     # saved comparisons: name -> {tab, state}
     github_token: str = ""           # read-only token for a private repository (DPAPI-protected)
+    backup_folder: str = ""          # daily backups go here (Settings > General; blank: none; rstools/backup.py)
     recent: Dict[str, List[str]] = field(default_factory=dict)   # file box -> recent files
     recent_full_path: bool = False   # recent-file lists show the full path (else the file name only)
     recent_outputs: List[str] = field(default_factory=list)    # outputs saved lately, newest first

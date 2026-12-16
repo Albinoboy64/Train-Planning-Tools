@@ -119,6 +119,8 @@ class MainWindow(QMainWindow):
         self.host = Host(lambda: int(self.winId()), self.stop_all_runs, self.running)
         from tpt_qt.exchange_ui import ExchangeWatch
         self.exchange_watch = ExchangeWatch(self)     # (the file exchange: looks while the app is open)
+        from tpt_qt.backup_ui import BackupWatch
+        self.backup_watch = BackupWatch(self)         # (daily backups, once a folder is chosen)
         self._status_paths: List[str] = []
         self.pending_update: Optional[str] = None      # a downloaded update, put in place once the window closes
         self.made: Dict[str, QWidget] = {}
@@ -818,6 +820,7 @@ class MainWindow(QMainWindow):
             self._prebuilding = True
             self.start_prebuild()
             self.exchange_watch.start()
+            self.backup_watch.start()
 
     def start_prebuild(self, after: int = PREBUILD_AFTER) -> None:
         """Build the other tool pages in the background, one at a time: the first `after` ms from now, the next
@@ -896,6 +899,7 @@ class MainWindow(QMainWindow):
         self._close_map_windows()
         self._stop_prebuild()
         self.exchange_watch.stop()
+        self.backup_watch.stop()
         for page in self.made.values():
             if getattr(page, "running", False) and hasattr(page, "stop_run"):
                 page.stop_run()

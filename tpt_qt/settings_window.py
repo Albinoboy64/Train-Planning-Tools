@@ -182,11 +182,67 @@ class GeneralPage(QWidget):
         files_lay.addWidget(clear, 0, Qt.AlignmentFlag.AlignLeft)
         files_lay.addWidget(_note("Empties the files, folders, names, stations and locations filled in from earlier "
                                   "runs. Colours, options and saved settings are kept."))
+        body.addWidget(self._backups_card(labels))
         start, start_lay = _vcard("Opening the app")
         start_lay.addWidget(_note("To open the app from the Start menu or the desktop, " + START_PIN + "."))
         for c in (runs, files, start):
             body.addWidget(c)
         body.addStretch(1)
+
+    def _backups_card(self, labels) -> QWidget:
+        """Daily backups (rstools/backup.py): a folder, off while it is blank; Restore from a backup..."""
+        from tpt_qt.widgets import FileBox, open_folder
+        box = card("Backups")
+        form = Form(box, labels)
+        self.backup_folder = FileBox("Back up daily to", lambda: [], open_folder("Choose the folder for backups"))
+        self.backup_folder.set_text(self.window_.opts.backup_folder)
+        self.backup_folder.edit.setPlaceholderText("No backups")
+        self.backup_folder.edit.editingFinished.connect(self._apply_backup)
+        self.backup_folder.changed.connect(lambda _t: None if self.backup_folder.edit.hasFocus()
+                                           else self._apply_backup())
+        form.add_row("Back up daily to", self.backup_folder, key="backup_folder")
+        form.add_note("Once a day while the app is open, your settings and lists, Live's learned signalling and the "
+                      "running record are copied to this folder (for example one in OneDrive), and the last "
+                      "7 copies kept. Passwords and keys are never copied.").setMaximumWidth(NOTE_MOST)
+        self.backup_note = form.add_note()
+        self.backup_note.setAccessibleName("Backup status")
+        restore = QPushButton("Restore from a backup...")
+        restore.setToolTip("Bring back all or chosen parts of a backup, from this PC or your other one.")
+        restore.clicked.connect(self.restore_backup)
+        form.add_full(restore, under_label=True)
+        self._show_last_backup()
+        return box
+
+    def _show_last_backup(self) -> None:
+        from rstools import backup
+        got = backup.backups(self.window_.opts.backup_folder)
+        self.backup_note.setText(f"Last backup: {got[0][0]}." if got else "")
+
+    def _apply_backup(self) -> bool:
+        from tpt_qt.widgets import set_warn
+        folder = self.backup_folder.text()
+        if folder == (self.window_.opts.backup_folder or "").strip():
+            return True
+        if folder and not os.path.isdir(folder):
+            set_warn(self.backup_note, True)
+            self.backup_note.setText("That folder is not there. Choose a folder that exists, or leave the box empty "
+                                     "for no backups.")
+            return False
+        set_warn(self.backup_note, False)
+        if not self.window_.set_option("backup_folder", folder):
+            set_warn(self.backup_note, True)
+            self.backup_note.setText("The folder could not be kept: the settings folder cannot be written. "
+                                     + FOLDER_NEXT)
+            return False
+        watch = getattr(self.window_, "backup_watch", None)
+        if watch is not None:
+            watch.start()
+        self._show_last_backup()
+        return True
+
+    def restore_backup(self) -> None:
+        from tpt_qt.backup_ui import restore_dialog
+        restore_dialog(self.window_, self)
 
     def _recent_folders(self) -> List[str]:
         """Folders outputs went to lately (Recent outputs' folders), for the box's list."""

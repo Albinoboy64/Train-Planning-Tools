@@ -1,0 +1,224 @@
+"""Daily backups of what the app has learned and been told (Settings > General > Backups): once a day while the app
+is open, one zip in a folder the planner picks (for example in OneDrive), the last KEEP kept:
+
+- the settings (settings.json and the other choices and lists in the data folder, the changes sheet's review
+  notes, the berthing chart's notes and sets, the track maps' names and fixes, the rules);
+- Live's learned signalling and the signalling tables added;
+- the two-year running record (rstools/livefeed/runrecord.py) and what waits to join it;
+- Side by side's saved progress.
+
+Never copied: passwords, keys, tokens and passphrases (every value kept protected for the Windows login, and every
+field named as one, is taken out of the copy), the file exchange's own set-up (it belongs to one PC), Live's raw
+train movements and recordings (large, and kept only for days), files fetched again on their own (HSP's answers,
+timetables, CORPUS, the weekly files), copies of input files, and the error log.
+
+*Restore from a backup...* brings back all or chosen parts, on this PC or the other one; what it replaces is kept
+beside it as NAME.before-restore first; the app is then closed and opened again, so it reads what was restored."""
+from __future__ import annotations
+
+import fnmatch
+import json
+import os
+import re
+import time
+import zipfile
+from dataclasses import dataclass
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
+
+KEEP = 7                            # backups kept in the folder
+STEM = "Train Planning Tools backup"
+NAME = re.compile(r"^Train Planning Tools backup (\d{4}-\d{2}-\d{2})\.zip$")
+MOST_BYTES = 500_000_000            # a backup larger than this (unpacked) is not made, or restored
+SECRET_FIELD = re.compile(r"(password|passphrase|token|(^|_)key)$", re.I)
+PARTS: Dict[str, Tuple[str, ...]] = {   # the parts, as Restore offers them, and the paths each holds (globs)
+    "Settings and lists": ("*.json", "*.csv", "*.json.gz", "rules/*", "trackmaps/*", "live_progress/*"),
+    "Live's learned signalling": ("livefeed/signalling-learned.json", "livefeed/signalling-tables/*"),
+    "Running record": ("hsp-cache/running-*.json.gz", "hsp-cache/cancelled-*.jsonl"),
+}
+LEFT_OUT = ("exchange.json", "installed.txt", "*.old", "*.before-restore", "*.tmp*")
+
+
+class BackupError(Exception):
+    pass
+
+
+def _part_of(rel: str) -> str:
+    """The part a path in the data folder belongs to ('' when it is not backed up)."""
+    name = rel.rsplit("/", 1)[-1]
+    if any(fnmatch.fnmatch(name, p) for p in LEFT_OUT):
+        return ""
+    for part, globs in PARTS.items():
+        for g in globs:
+            if fnmatch.fnmatch(rel, g) and ("/" in g or "/" not in rel):
+                return part
+    return ""
+
+
+def files(data_dir: str) -> List[Tuple[str, str]]:
+    """(path in the backup, file on this PC) of everything backed up from the data folder."""
+    out: List[Tuple[str, str]] = []
+    for root, dirs, names in os.walk(data_dir):
+        dirs.sort()
+        for name in sorted(names):
+            full = os.path.join(root, name)
+            rel = os.path.relpath(full, data_dir).replace(os.sep, "/")
+            if _part_of(rel):
+                out.append((rel, full))
+    return out
+
+
+def without_secrets(data):
+    """A JSON value with every protected value, and every password, passphrase, token or key field, taken out."""
+    if isinstance(data, dict):
+        return {k: without_secrets(v) for k, v in data.items()
+                if not (isinstance(v, str) and v.startswith("dpapi:")) and not SECRET_FIELD.search(str(k))}
+    if isinstance(data, list):
+        return [without_secrets(v) for v in data]
+    return data
+
+
+def _bytes_of(rel: str, full: str) -> bytes:
+    with open(full, "rb") as fh:
+        raw = fh.read(MOST_BYTES + 1)
+    if rel.endswith(".json"):
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return raw
+        return json.dumps(without_secrets(data), indent=1, ensure_ascii=False).encode("utf-8")
+    return raw
+
+
+def backups(folder: str) -> List[Tuple[str, str]]:
+    """(day, path) of the backups in `folder`, newest first."""
+    if not folder or not os.path.isdir(folder):
+        return []
+    got = [(m.group(1), os.path.join(folder, n)) for n in os.listdir(folder) if (m := NAME.match(n))]
+    return sorted(got, reverse=True)
+
+
+def due(folder: str, today: str = "") -> bool:
+    today = today or time.strftime("%Y-%m-%d")
+    return bool(folder) and not any(day == today for day, _p in backups(folder))
+
+
+def make(folder: str, data_dir: str = "", today: str = "") -> str:
+    """Today's backup made in `folder` (and those past the last KEEP removed): its path. Raises BackupError in
+    plain words."""
+    from rstools.branding import settings_dir
+    from rstools.fsutil import atomic_path, is_network_path
+    data_dir = data_dir or settings_dir()
+    today = today or time.strftime("%Y-%m-%d")
+    if not folder:
+        raise BackupError("Choose a folder for the backups in Settings > General.")
+    if not os.path.isdir(folder):
+        raise BackupError(f"The backup folder {folder} could not be found: choose it again in Settings > General.")
+    if is_network_path(folder):
+        raise BackupError("Backups are not kept on a network drive: choose a folder on this PC (a OneDrive folder "
+                          "is fine).")
+    target = os.path.join(folder, f"{STEM} {today}.zip")
+    total = 0
+    try:
+        with atomic_path(target) as tmp:
+            with zipfile.ZipFile(tmp, "x", zipfile.ZIP_DEFLATED) as zf:
+                for rel, full in files(data_dir):
+                    data = _bytes_of(rel, full)
+                    total += len(data)
+                    if total > MOST_BYTES:
+                        raise BackupError(f"The backup would be larger than {MOST_BYTES // 1_000_000} MB, so it was "
+                                          "not made.")
+                    info = zipfile.ZipInfo(rel, time.localtime(os.path.getmtime(full))[:6])
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    zf.writestr(info, data)
+    except OSError as exc:
+        raise BackupError(f"The backup could not be saved in {folder} ({exc.strerror or exc}).") from None
+    for _day, old in backups(folder)[KEEP:]:
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+    return target
+
+
+# ------------------------------------------------------------------------------------------------- restoring
+@dataclass
+class Contents:
+    path: str
+    day: str
+    parts: Dict[str, List[str]]          # part -> paths in the backup
+
+
+def read(path: str) -> Contents:
+    """What a backup holds, by part. Raises BackupError when it is not one of ours or is damaged."""
+    from rstools.fsutil import check_zip
+    m = NAME.match(os.path.basename(path))
+    try:
+        with zipfile.ZipFile(path) as zf:
+            check_zip(zf, most_bytes=MOST_BYTES, what="backup")
+            names = [i.filename for i in zf.infolist() if not i.is_dir()]
+    except (OSError, zipfile.BadZipFile, ValueError) as exc:
+        raise BackupError(f"This file is not a backup that can be read ({exc}).") from None
+    parts: Dict[str, List[str]] = {}
+    for name in names:
+        part = _part_of(name) if _safe(name) else ""
+        if part:
+            parts.setdefault(part, []).append(name)
+    if not parts:
+        raise BackupError("This file holds nothing a backup of Train Planning Tools holds.")
+    return Contents(path, m.group(1) if m else "", parts)
+
+
+def _safe(name: str) -> bool:
+    """A path inside the data folder: no drive, no root, no '..'."""
+    return not (name.startswith(("/", "\\")) or ":" in name or ".." in name.replace("\\", "/").split("/"))
+
+
+def restore(got: Contents, parts: Sequence[str], data_dir: str = "",
+            say: Callable[[str], None] = lambda t: None) -> int:
+    """The chosen parts written back into the data folder (each file it replaces kept beside it as
+    NAME.before-restore); how many files. Secrets stay as they are on this PC: a JSON file's protected values and
+    secret fields are kept from this PC's own copy."""
+    from rstools.branding import settings_dir
+    from rstools.fsutil import atomic_path
+    data_dir = data_dir or settings_dir()
+    count = 0
+    with zipfile.ZipFile(got.path) as zf:
+        for part in parts:
+            for name in got.parts.get(part, []):
+                data = zf.read(name)
+                dest = os.path.join(data_dir, *name.split("/"))
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                if os.path.isfile(dest):
+                    data = _keep_secrets(name, data, dest)
+                    keep = dest + ".before-restore"
+                    if os.path.exists(keep):
+                        os.remove(keep)
+                    os.replace(dest, keep)
+                with atomic_path(dest) as tmp, open(tmp, "xb") as fh:
+                    fh.write(data)
+                count += 1
+        say(f"Restored {count} files.")
+    return count
+
+
+def _keep_secrets(name: str, data: bytes, dest: str) -> bytes:
+    """A restored JSON file with this PC's own protected values and secret fields put back in."""
+    if not name.endswith(".json"):
+        return data
+    try:
+        new = json.loads(data.decode("utf-8"))
+        with open(dest, encoding="utf-8") as fh:
+            old = json.load(fh)
+    except (OSError, ValueError, UnicodeDecodeError):
+        return data
+    if not (isinstance(new, dict) and isinstance(old, dict)):
+        return data
+    for k, v in old.items():
+        if (isinstance(v, str) and v.startswith("dpapi:")) or SECRET_FIELD.search(str(k)):
+            new[k] = v
+    return json.dumps(new, indent=1, ensure_ascii=False).encode("utf-8")
+
+
+def latest(folder: str) -> Optional[str]:
+    got = backups(folder)
+    return got[0][1] if got else None
