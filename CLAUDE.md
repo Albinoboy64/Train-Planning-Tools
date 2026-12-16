@@ -375,6 +375,15 @@ them in new text; the README's version history has the detail.
   `rstools/network/datadates.py` only if its date is not the extract's (Help > About reads that from the tracks).
   Check the result with the real plans before shipping it. The older `python -m rstools.network.tracks|mileage|infra
   network-model.gpkg` builders still read the 2023 GeoPackage.
+- The map data watcher (stage 7): `.github/workflows/data-watch-weekly.yml` runs `python packaging/data_watch.py
+  check --write --issues` every Monday: NaPTAN's stations fetched and, when changed, offered as a pull request (made
+  with GitHub's own token, so it builds nothing: push it on a `claude/` branch to release it); one *Map data to
+  refresh* issue lists the data sets older than `datadates.REFRESH_AFTER` (the track model, TPS and BPLAN need the
+  owner's Rail Data Marketplace sign-in). Run it locally with `--naptan FILE.csv` to skip the download.
+- Each line's Up (`rstools/network/updown.py`, stage 7): learned from TPS's signals when TPS is refitted (kept in
+  `tps.json.zst` as `up`); a signal on a track of the other direction is moved to the nearest of its own, and Live
+  puts a train between timing points on a track of its way first. Lines whose signals do not agree clearly are left
+  as they come.
 - Rebuild the network view's OpenStreetMap layer (writes `rstools/network/osm.json.zst`: signals, level crossings,
   electrified lines, platforms, tunnels and bridges, from Geofabrik's England, Scotland and Wales extracts (no
   Great Britain file since 2026; about 2.2 GB together, read side by side), read by the module's own PBF reader;

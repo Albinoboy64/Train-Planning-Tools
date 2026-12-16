@@ -754,7 +754,8 @@ def grid_of(net: Network, place: Point) -> Point:
 TRACKS_FROM = 3.0                   # pixels per 100 m: every track of the railway drawn, faint, from this zoom ...
 POINTS_FROM = 8.0                   # ... its points, crossings and buffer stops from this one ...
 POSTS_FROM = 14.0                   # ... and its quarter-mile posts with their mileage from this one ...
-EVERY_POST_FROM = 60.0              # ... each one's mileage written from this one, only whole miles' before (stage 7)
+EVERY_POST_FROM = 60.0              # ... each one's mileage written from this one, only whole miles' before (stage 7),
+SIGNAL_NAMES_FROM = 60.0            # ... and the signals' numbers (one dot a signal from POINTS_FROM)
 
 
 def post_written(miles: float, scale: float) -> bool:

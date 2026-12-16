@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.40.1** - Help > Check this PC... measures the same map on every PC
+* **Map speed:** the check now always measures the network view over London and the South East at one zoom, whatever the track map showed, waits until it has finished loading, and puts your map back afterwards. The report line says which map it measured, so a home and a work report compare (a local track map at home and the whole network at work did not).
+* A part of the map check with almost nothing to draw (playing with no plan open) is left out of the line rather than shown as 0 frames a second.
+* GitHub's refusals to the file exchange or to *Share what Live learns* name the repository they mean (sharing's once said *the exchange repository*), and the report's error log summary no longer counts them as faults in the app.
+* Every output is the same as in 4.40.0.
+
 **4.40.0** - Connected copies: a file exchange between home and work, shared Live learning, two years of real running and daily backups
 * **File exchange with your other PC** (Settings > Accounts and keys, off until set up): send files between your home and work copies through a private GitHub repository of your own, each encrypted on the PC that sends it (AES-256 with a passphrase only your two PCs know; the name hidden too). *Recent outputs > Send to my other PC...*, *Send to my other PC* on a tool's Open menu and in Help > Check this PC...; the app looks every minute while open, saves arrivals in *From my other PC* beside your outputs with a Windows notification, and asks before deleting them from GitHub. Until you confirm your employer allows work files, only check reports and error logs can be sent. Command line: `exchange send / get / list`.
 * **Share what Live learns** (off until ticked): once a day, the signalling Live trains has learned (no trains, messages or files of yours) goes to a public repository of yours, and the weekly signalling update adds it for every copy, checking each line and leaving out anything its own listening heard otherwise; the weekly file now keeps dated copies of the last eight weeks.

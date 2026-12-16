@@ -403,6 +403,15 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.44.0** - The network view on Network Rail's 2025 track model
+* **Tracks from the 2025 track model:** every track now keeps its ELR, track ID, direction, owner and mileage. Track owned mostly by others (a port, a depot owner) is drawn faint. One command rebuilds the tracks, mileages, points and mileposts from the track model's shapefiles (`python -m rstools.network.trackmodel`), says what changed and moves the reviewed tracks across.
+* **One dot a signal:** Network Rail's numbered signals (TPS) first, OpenStreetMap's only where TPS has none, each red or green where Live trains knows its aspect. Signals on a track of the other direction were moved to their own.
+* **Live trains keep to their own way:** between timing points a train is put on a track of the direction it runs first, where the line's Up is known.
+* **Fewer labels:** only whole mileposts are written until well zoomed in.
+* **How new the map data is:** Help > About lists each kind of map data and its date. Station places are refreshed from NaPTAN (16 December 2026), OpenStreetMap's details are tidied onto the new tracks and TPS is matched to them again.
+* **A weekly data watcher** offers NaPTAN's changes as a pull request and opens one issue when other map data is due for a refresh.
+* Every output is the same as in 4.43.0.
+
 **4.43.0** - Check crowding and performance
 * **A new Timing Tools task** (*Timetable changes > Check crowding and performance*) and the `crowding` command: give the Attune XML, GTR's loading files for one or more periods, the days and where real running comes from (the Live records on this PC, HSP, both or none), and it saves a Word report and a workbook of every train.
 * **The worst trains:** each train is ranked on crowding (capacity used at its busiest point, days full, minutes with people standing), on delays (minutes late at the destination, minutes lost on the way) and on runs with no arrival recorded, and on all three together. Each count is matched to the part of the timetable its date falls in. The Department for Transport's crowding measure is given by city and peak where it applies.
@@ -432,12 +441,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Reason lines:** each group has one to fill in. Give a finished summary next time (*Earlier change summaries*, `--reasons-from`) and its reasons are suggested wherever the same change turns up again.
 * **Side by side** has a read-only list of the same groups. The guide has a section for each.
 * Checked on two real timetables, May and December 2026: 552 groups, crowding evidence on 275 of them, and the document opens in LibreOffice (230 pages).
-
-**4.40.1** - Help > Check this PC... measures the same map on every PC
-* **Map speed:** the check now always measures the network view over London and the South East at one zoom, whatever the track map showed, waits until it has finished loading, and puts your map back afterwards. The report line says which map it measured, so a home and a work report compare (a local track map at home and the whole network at work did not).
-* A part of the map check with almost nothing to draw (playing with no plan open) is left out of the line rather than shown as 0 frames a second.
-* GitHub's refusals to the file exchange or to *Share what Live learns* name the repository they mean (sharing's once said *the exchange repository*), and the report's error log summary no longer counts them as faults in the app.
-* Every output is the same as in 4.40.0.
 
 ## Command line (optional)
 

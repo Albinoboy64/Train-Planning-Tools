@@ -2425,9 +2425,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' chosen (the railway alone, or the real trains with Live trains on). Zoomed in it draws every track,'
              ' platform, signal and crossing; zoomed out the same tracks, with tracks side by side drawn as one'
              " line. Stations are at their real places (the Department for Transport's NaPTAN data) and the lines"
-             " follow the real railway (Network Rail's own track data, the tracks the trains follow), each drawn"
-             ' as wide as it is busy. Lines out of use and heritage lines joined to the railway are drawn faint;'
-             ' lines lifted, now tram lines or in France are left out.'),
+             " follow the real railway (Network Rail's track model, the tracks the trains follow), each drawn"
+             ' as wide as it is busy. Lines out of use, heritage lines joined to the railway and track owned'
+             ' mostly by others (a port, a depot owner) are drawn faint; lines lifted, now tram lines or in France'
+             ' are left out. Help > About says how new each kind of map data is.'),
             ("• Under it is a background map (Ordnance Survey's: coast, towns, lakes, rivers, motorways, main"
              " roads and place names) in the theme's colours. Untick Show > Background map (coast, towns, rivers,"
              ' roads, place names) to take it away; it is off in high contrast.'),
@@ -2448,8 +2449,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' network, Export... or Back to the track diagram (and Take off the Side by side marks while places'
              ' from Side by side are marked; the status line then counts them, Side by side: ...).'),
             ('• Show > Every track, points and mileposts when zoomed in draws every track faint under the lines'
-             ' the trains use, and closer in the points, buffer stops, quarter-mile posts, signals, level'
-             " crossings, platforms, tunnels and bridges. Untick Show > The plan's lines (wide where busy) to"
+             ' the trains use, and closer in the points, buffer stops, quarter-mile posts (each mileage written'
+             ' once well zoomed in, whole miles before), signals, level crossings, platforms, tunnels and bridges.'
+             " Each signal is one dot, on the track of the way it faces: Network Rail's numbered signals (TPS),"
+             " OpenStreetMap's where TPS has none, red or green where Live trains knows its aspect."
+             " Untick Show > The plan's lines (wide where busy) to"
              ' draw every track plainly at any zoom. Show > Colour the lines by trains in their busiest hour'
              " colours them by the plan's trains."),
             ('• Line speeds and gradients: Show > Line speeds colours every running line by its line speed from'

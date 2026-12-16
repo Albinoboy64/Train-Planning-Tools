@@ -985,10 +985,12 @@ class NetworkView(QWidget):
             if self.signs:                               # one dot a signal: TPS's, else OpenStreetMap's, in Live's
                 from rstools.livefeed.onmap import SIGNAL_COLOURS     # colour where Live knows it (model)
                 tps_signals = self._layer("signals")     # (read in a helper thread the first time)
-                numbered = [((q.x0, q.y0), q.name if k >= model.POSTS_FROM else "")
+                named = k >= model.SIGNAL_NAMES_FROM     # (numbers only well zoomed in: fewer labels)
+                numbered = [((q.x0, q.y0), q.name if named else "")
                             for q in (tps_signals.in_box((x0, y0, x1, y1)) if tps_signals is not None else ())]
                 learned = [m for m in self.signalling if m.kind != "track"]
-                found, taken = model.signal_dots(numbered, got.signals, learned)
+                found, taken = model.signal_dots(numbered, [(p, ref if named else "") for p, ref in got.signals],
+                                                 learned)
                 self._signals_merged = {id(learned[i]) for i in taken}
                 squares = self.speed_overlay == "spacing"   # (TPS's squares are drawn by the overlay then)
                 for n, (p, ref, mark) in enumerate(found):
