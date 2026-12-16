@@ -203,18 +203,6 @@ def merged(td: Iterable[Item], trust: Iterable[Item]) -> Iterator[Item]:
 
 
 # --------------------------------------------------------------------------- the replay
-def sample_times(first: float, last: float, every: int) -> List[int]:
-    """The sample times (seconds since 1970, on the minute boundaries of `every` minutes) after `first` up to
-    `last`."""
-    step = every * 60
-    t = (int(first) // step + 1) * step
-    out = []
-    while t <= last:
-        out.append(t)
-        t += step
-    return out
-
-
 def stamp(t: float) -> str:
     return time.strftime("%Y-%m-%d %H:%MZ", time.gmtime(t))
 

@@ -70,7 +70,7 @@ FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")]
                            ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 prints:")],
          "summary": [("xml_a", "Attune XML:")],
          "summaries": [("xml_a", "Original Attune XML:"), ("xml_b", "Updated Attune XML:")],
-         "merges": [("xml_a", "Attune XML (the whole week):"), ("vpt_a", "VPT of the same plan (optional):"),
+         "merges": [("xml_a", "Attune XML (the whole week):"), ("vpt_a", "The plan's VPT (optional):"),
                     ("xml_b", "Attune XML after the merges (optional):")]}
 BOXES = ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b", "vpt_a")
 # the tasks that compare a report of two plans, and the report each one makes for both (before 4.37 a tick on the

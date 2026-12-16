@@ -384,7 +384,7 @@ def test_the_merge_check_takes_the_vpt_and_lists_the_near_misses(tab, qtbot, tmp
     chosen = stats.pack_state
     monkeypatch.setattr(stats, "pack_state", lambda: {**chosen(), "operators": ["SNGX", "TLGN", "Other"]})
     tab.set_mode("sp_merges")                               # (every operator: the made-up depot is no TOC's)
-    assert tab.labels["tb"].text() == "VPT of the same plan (optional):"
+    assert tab.labels["tb"].text() == "The plan's VPT (optional):"
     tab.fill_boxes({"xa": xml, "tb": vpt})
     tab.run()
     qtbot.waitUntil(lambda: not tab.running, timeout=60000)

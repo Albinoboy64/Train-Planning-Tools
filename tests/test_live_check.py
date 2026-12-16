@@ -103,10 +103,6 @@ def test_a_kept_trust_report_is_read_as_the_feed_would_give_it(lc):
     assert lc.trust_item({"train_id": "1A", "actual": 1}) is None
 
 
-def test_sample_times_fall_on_the_boundaries_after_the_start(lc):
-    assert lc.sample_times(1767607200 + 30, 1767607200 + 3600, 15) == [1767607200 + 900 * k for k in (1, 2, 3, 4)]
-
-
 def _made_up_inputs(tmp_path):
     """A made-up SMART and CORPUS (berths of an area no describer uses, at a real station's TIPLOC) and a short
     recording written by Live's own recording code, with one kept TRUST report."""

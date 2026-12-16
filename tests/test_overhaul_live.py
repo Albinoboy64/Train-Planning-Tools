@@ -192,7 +192,7 @@ def test_result_titles_use_a_colon():
 
     from rstools.live import adapters
     src = inspect.getsource(adapters)
-    for start in ("Section 4 check", "Associations and RSIDs", "Trains and diagrams that could merge"):
+    for start in ("Section 4 check", "Associations and RSIDs", "Merge check"):
         assert f'{start}: {{' in src or f"{start}: " in src, start
         assert f"{start} - " not in src, start
 

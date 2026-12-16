@@ -1746,9 +1746,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' what changed since that comparison), next-day diagram numbers from an Attune XML, two berthing'
              ' charts, and a round of changes to a berthing chart (as Add changes to chart highlights them).'
              ' Stats Pack: two plans, two stats pack files, the unit reports or the capacity report of two plans,'
-             ' and two timetable summaries. Timing Tools: the GTR timetable against Network Rail, a timetable'
-             ' against train prints or an Attune train list, running against the plan, two sets of train prints'
-             ' or VPT exports, two Attune train lists, the Section 4 check (watching the XML as you correct it),'
+             ' two timetable summaries and the merge check. Timing Tools: the GTR timetable against Network Rail, a'
+             ' timetable against train prints or an Attune train list, running against the plan, two sets of train'
+             ' prints or VPT exports, two Attune train lists, the Section 4 check (watching the XML as you correct it),'
              ' the TPR check, two sets of Section 4 documents or TPRs, the associations check and the changes'
              ' sheet.'),
             ('• Choose the task and its files (or drag them onto the tool), then press its run button or F5. The'
