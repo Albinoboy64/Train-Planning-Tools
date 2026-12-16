@@ -426,6 +426,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.55.0** - The Show menu and the berthing chart's choices tidied (stage 12, second part)
+* **Track map, Show menu:** the Network section is grouped: *Railway details when zoomed in* with *Signals, points and crossings* under it, *Trains' tails* moved there, then *Colour the lines by*, *Line details, one at a time* and *From the plan*.
+* **Berthing chart:** its tick boxes sit under four headings, *The chart*, *Date splits*, *Highlights* and *Notes on each unit's cell*, with the same words; a task shows only the headings over its own ticks.
+
 **4.54.0** - Track names, platform numbers, sample files and the window's parked gaps (stage 12, first part)
 * **Track map:** zoomed in, hover over a track for its name (*Up main*, *Down slow*...), ELR and track ID, the mileage there and any third party's share; further in, platform numbers are written on the platforms.
 * **Live trains:** the speed restrictions line names the route groups held and says when a group's are over a week old.
@@ -446,15 +450,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 **4.51.0** - A summary sheet and better printing
 * **What was compared:** reports that had no summary now open on a *Summary* sheet: the files read and their dates, the choices that change the result, and what was found. This covers the changes sheet, the associations tracker, the Stats Pack (before its *Glossary*) and the unit reports, the delay, crowding and robustness checks, crew changes and crew cancellations. Reports that already open with a summary keep theirs, and the station working book has none.
 * **Printing:** a sheet wider than an A4 page now prints landscape, one page wide, with its heading rows on every page; a narrower one repeats its heading rows. Excel still decides where pages break, and nothing changes on screen. A sheet with its own page set-up keeps it, so a planner's CWN copied into an output and the platform workings print as before. The Stats Pack comparison's *Differences* tab repeats its table heading.
-
-**4.50.0** - Inputs and outputs
-* **Files go where they belong:** dropped anywhere, a TRENT crew print or a crew diagram compendium opens *Settings > Crew rules* and is read there, and a Section 4 PDF dropped on a page with no box for one moves to Timing Tools. Each is known by what is in it, not its name.
-* **Checks before a run:** the station working book checks its stations are in the XML before it starts, not part-way through.
-* **One list of file types** behind every *Browse...* window, so each kind of file is offered the same way in every box.
-* **The station working book takes a VPT** in the window, as it already did on the command line. A VPT has no unit diagrams, so the book has no stock or inward workings and keeps every train, whichever operator is chosen; the run says so. Other operators' Attune F3 prints (PDF or Word) can be added for berthing charts and platform workings.
-* **Two timetable periods:** comparing train prints or VPTs of different periods (December against May) no longer shows every train with its *From* and *Until* dates changed; the report says the dates were left out.
-* **Changes the Section 4 output:** *Places Not Checked* has a *Line of route* column and is sorted by it; a place on two lines of route is listed under each.
-* **New in a file's layout:** when an Attune XML or VPT, a Network Rail CIF, a TRENT crew print, a compendium or GTR's loadings has something this version does not read, the run's Details (and the command line) end with a *Note:* naming it. Today's files give none.
 
 ## Command line (optional)
 
