@@ -183,6 +183,42 @@ class Restrictions:
         return taken
 
 
+STALE_AFTER = 7 * 86400            # seconds: a route group's batch older than a week is said to be old
+
+
+def coverage_note(received: Dict[str, float], at: Optional[float] = None) -> str:
+    """Live's note on the restrictions held (stage 12 of the plan to 5.0): which route groups they cover, as a
+    planner cannot tell from the map that a route group is missing, and which batches are over a week old (or of
+    a date not known, kept by an older version). '' with none held."""
+    if not received:
+        return ""
+    from rstools.naming import plural
+    now = time.time() if at is None else at
+    names = sorted(received)
+    said = (f"Note: speed restrictions are held for {names[0]} only" if len(names) == 1 else
+            f"Note: speed restrictions are held for {plural(len(names), 'route group')} ({_listed(names)})")
+    said += "; other route groups' are not shown."
+    old = [n for n in names if received[n] and now - received[n] > STALE_AFTER]
+    unknown = [n for n in names if not received[n]]
+    if old:
+        when = min(received[n] for n in old)
+        said += (f" Those for {_listed(old)} are over a week old (received "
+                 f"{time.strftime('%d %b', time.localtime(when)).lstrip('0')}).")
+    if unknown:
+        said += f" Those for {_listed(unknown)} have no date (kept by an older version)."
+    return said
+
+
+def _listed(names: Sequence[str]) -> str:
+    """Names in words: 'A and B', 'A, B and C', or with semicolons where a name has 'and' in it."""
+    names = list(names)
+    if len(names) == 1:
+        return names[0]
+    if any(" and " in n for n in names):
+        return "; ".join(names)
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
 WEEKLY_URL = "https://github.com/Albinoboy64/Train-Planning-Tools/releases/download/tsr-weekly/tsr.json"
 WEEKLY_EVERY = 6 * 3600             # seconds: the weekly file is looked for again after this
 

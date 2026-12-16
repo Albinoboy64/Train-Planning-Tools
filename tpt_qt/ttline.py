@@ -14,6 +14,9 @@ from rstools import ttfill, ttset
 NONE = "None"
 TIP = ("The timetable set whose files fill this page's empty boxes. Make sets on the Timetables page (Ctrl+T).")
 AGAIN_TIP = "Put the set's files in every box this task takes from it, replacing what is there."
+SAMPLE_TIP = ("Put made-up sample files in this task's boxes, to see what it does before choosing your own. They are "
+              "kept in the data folder's Sample files folder.")
+NO_SAMPLES = "This task has no sample files yet: choose your own."
 
 
 class SetBox(QComboBox):
@@ -59,9 +62,14 @@ class TimetableLine(QWidget):
         self.again.setProperty("role", "quiet")
         self.again.setToolTip(AGAIN_TIP)
         self.again.clicked.connect(lambda: self.apply(again=True))
+        self.samples = QPushButton("Try it with sample files")
+        self.samples.setProperty("role", "quiet")
+        self.samples.setToolTip(SAMPLE_TIP)
+        self.samples.clicked.connect(self.try_samples)
         for w in (label, self.box, self.parts, self.again):
             lay.addWidget(w)
         lay.addStretch(1)
+        lay.addWidget(self.samples)
         self.refresh()
         changed = getattr(window, "option_changed", None)
         if changed is not None:
@@ -100,6 +108,27 @@ class TimetableLine(QWidget):
         if key == "timetable_set":
             self.refresh()
             self.apply()
+
+    # ------------------------------------------------------------------------------------------------ samples
+    def try_samples(self) -> bool:
+        """The sample files put in every box of the task shown, replacing what is there (False, with a note by the
+        button, for a task with none)."""
+        from rstools import samplefill
+        mode = self.mode()
+        if not samplefill.has(self.tool, mode):
+            from PySide6.QtWidgets import QToolTip
+            QToolTip.showText(self.samples.mapToGlobal(self.samples.rect().bottomLeft()), NO_SAMPLES, self.samples)
+            return False
+        try:
+            where = samplefill.unpacked()
+        except OSError as exc:
+            from rstools import errorlog
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(self.window(), "Sample files", "The sample files could not be unpacked: "
+                                f"{errorlog.describe(exc)}")
+            return False
+        self.fill(samplefill.files_for(self.tool, mode, where))
+        return True
 
     # ------------------------------------------------------------------------------------------------ filling
     def apply(self, again: bool = False) -> None:

@@ -755,6 +755,7 @@ TRACKS_FROM = 3.0                   # pixels per 100 m: every track of the railw
 POINTS_FROM = 8.0                   # ... its points, crossings and buffer stops from this one ...
 POSTS_FROM = 14.0                   # ... and its quarter-mile posts with their mileage from this one ...
 EVERY_POST_FROM = 60.0              # ... each one's mileage written from this one, only whole miles' before (stage 7),
+PLATFORM_NAMES_FROM = 25.0          # ... platform numbers from this one (just past Zoom in here) ...
 SIGNAL_NAMES_FROM = 60.0            # ... and the signals' numbers (one dot a signal from POINTS_FROM)
 
 
@@ -1429,3 +1430,54 @@ def colour_of(route, default: str, others: Optional[Dict[str, str]] = None) -> s
     if op:
         return (others or {}).get(route_key(route), "#8A8A8A")
     return colour(route_operator(route.fleets, route.units, route.headcode), default)
+
+
+# ------------------------------------------------------------------------------------------- a track's name
+def track_card(graph: dict, north: float, here: Point, reach: float) -> List[Tuple[str, str]]:
+    """A hover card's rows (text, kind) for the track nearest a point of the map (network units), within reach:
+    its name from Network Rail's track ID (*Up main*), its ELR and track ID, the mileage there and a third
+    party's share. Empty when no track with a track model row is that near."""
+    if not graph or not graph.get("edges") or not graph.get("info"):
+        return []
+    rail = _railway(graph, north)
+    got = rail.locate(here, reach)
+    if got is None or rail.info is None:
+        return []
+    k, along, _at, _d = got
+    tag = rail.info[k]
+    if not tag:
+        return []
+    elr, tid, third, m0, m1 = tag
+    from .mileage import miles_chains
+    words = track_list.track_words(tid)
+    if words.startswith("Both ways "):
+        words = words[len("Both ways "):] + ", both ways"
+    rows = [((words[:1].upper() + words[1:]) if words else "Track", "title")]
+    rows.append((f"{elr}, track {tid}" if tid and tid != "9999" else elr, ""))
+    total = rail.runs[k][-1] or 1.0
+    miles = m0 + (m1 - m0) * along / total
+    if miles >= 0:
+        rows.append((f"Mileage: {miles_chains(miles)}", ""))
+    if third:
+        rows.append((f"Owned by a third party ({third}%)" if third < 100 else "Owned by a third party", ""))
+    rows.append(("From Network Rail's track model", ""))
+    return rows
+
+
+def platform_label(pts: Sequence[Point], ref: str) -> Optional[Tuple[Point, str]]:
+    """Where a platform's number is written (the middle of its outline, by length) and the number as written:
+    OpenStreetMap's ref, an island's two numbers joined with a slash (1;2 is 1/2). None without a number."""
+    text = "/".join(p.strip() for p in (ref or "").replace(",", ";").split(";") if p.strip())
+    if not text or not pts or len(text) > 8:
+        return None
+    run = [0.0]
+    for p, q in zip(pts, pts[1:]):
+        run.append(run[-1] + math.dist(p, q))
+    half = run[-1] / 2
+    for i in range(1, len(pts)):
+        if run[i] >= half:
+            step = run[i] - run[i - 1]
+            t = (half - run[i - 1]) / step if step else 0.0
+            return ((pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t),
+                    text)
+    return pts[0], text

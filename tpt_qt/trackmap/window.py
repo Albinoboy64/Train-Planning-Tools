@@ -2335,8 +2335,9 @@ class MapPage(QWidget):
                                 "this PC.")
             return
         text = f"Speed restrictions: {plural(len(net.restrictions), 'restriction')} in force on the map"
+        note = tsr.coverage_note(dict(feed.tsr.received))
         self.status.setText(text + (f" ({lost} could not be placed)." if lost else ".") +
-                            " Hover one for its speed, dates and reason.")
+                            " Hover one for its speed, dates and reason." + (f" {note}" if note else ""))
 
     def _live_punctuality(self) -> None:
         net, feed = self.network, self.feed

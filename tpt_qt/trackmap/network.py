@@ -982,6 +982,13 @@ class NetworkView(QWidget):
                     polys.append(([to(p) for p in pts], width, colour))
             signal = _rgb(style.SIGNAL_MARK)
             crowd: list = []                             # (signals' numbers and mileposts: written where clear)
+            if k >= model.PLATFORM_NAMES_FROM:           # platform numbers, in the platforms' colour
+                plat = _mix(_rgb(style.PLATFORM_NET), ink, 0.5)
+                for pts, ref in got.platforms:
+                    label = model.platform_label(pts, ref)
+                    if label is not None:
+                        x, y = to(label[0])
+                        crowd.append((x, y, label[1], 9, plat, False, x, y))
             if self.signs:                               # one dot a signal: TPS's, else OpenStreetMap's, in Live's
                 from rstools.livefeed.onmap import SIGNAL_COLOURS     # colour where Live knows it (model)
                 tps_signals = self._layer("signals")     # (read in a helper thread the first time)
@@ -1604,8 +1611,19 @@ class NetworkView(QWidget):
         if piece is not None:                            # (a track or signal, while an overlay is shown)
             from rstools.network.overlays import card as overlay_card
             self.card.show_at(("speed", id(piece)), overlay_card(self.speed_overlay, piece), x, y, self.colours)
+            return
+        rows = self.track_rows(self.map.to_page(x, y)) if what is None else []
+        if rows:                                         # (a track's name, while every track is drawn)
+            self.card.show_at(("track", rows[1][0], rows[2][0] if len(rows) > 2 else ""), rows, x, y, self.colours)
         else:
             self.card.hide_card()
+
+    def track_rows(self, here: Tuple[float, float]) -> List[Tuple[str, str]]:
+        """The hover card's rows for the track under a point of the map, zoomed in far enough to draw every track."""
+        if self._track_mode != "tracks":
+            return []
+        from rstools.network import tracks as track_list
+        return model.track_card(track_list.load(), self.net.north, here, self._reach(5))
 
     def _read_extras(self) -> None:
         """The station usage and National Rail's station details kept on this PC, read once."""
