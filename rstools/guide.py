@@ -1611,6 +1611,41 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' "May 26 SNGX.xml" --new "Dec 26 SNGX.xml" --before 2026-09-07:2026-11-27 --after'
              ' 2027-01-04:2027-03-26 --out "C:\\Planning"'),
         ]),
+        ('Check crowding and performance', [
+            ('• What it does: finds the worst trains for crowding, delays and runs with no arrival recorded, says'
+             ' what the evidence suggests for each, and proposes fixes checked against the plan. Task: Timetable'
+             ' changes > Check crowding and performance. It saves a Word report and a workbook of every train.'),
+            ('• Inputs: the Attune XML, GTR\'s passenger loading files for one or more periods, the days of the'
+             ' week, and where real running comes from: the Live records on this PC, HSP (needs the key in Settings'
+             ' > Accounts and keys; asked about the 100 most crowded trains only), both, or none. The running dates'
+             ' are the loadings\' dates unless you give others.'),
+            ('• Matching: each count is matched to the part of the timetable its date falls in, so summer trains'
+             ' are not judged on term-time loads; a part the counts do not reach is judged on running only. When'
+             ' the counts are from outside the timetable\'s dates altogether, trains are matched by headcode, day'
+             ' and time, as the capacity report matches them.'),
+            ('• The measures: capacity used at the busiest point (seats and standing, from Settings > Fleet), days'
+             ' full, minutes with people standing, lateness at the destination, minutes lost on the way, and runs'
+             ' with no arrival recorded. Each train is ranked on each and together. The Department for'
+             ' Transport\'s crowding measure (passengers over capacity at the critical load point, standard class,'
+             ' morning and evening peaks into and out of London, Brighton and Cambridge) is shown by city and'
+             ' peak.'),
+            ('• Suspected reasons (evidence, not proof): fewer units than planned (GTR\'s counts), the train before'
+             ' cancelled or late, a long gap in front, busy stations neighbouring trains skip, loads grown since'
+             ' the period before (with two or more loading files), and long stops at crowded stations.'),
+            ('• Fixes: lengthen with a unit standing at the origin that is back for its next work; swap units with'
+             ' a lightly loaded train on the same route; stop a lightly loaded neighbour at a busy station; retime'
+             ' into a long gap. Each is checked against the unit diagrams, the platform lengths and the attach'
+             ' allowances in the compendium lists, names the crew turns it touches (from the crew prints read in'
+             ' Settings) and lists what was not checked.'),
+            ('• Rules you confirm first: the first run makes two lists in the data folder\'s crowding_rules folder,'
+             ' unit_formations (every formation the plan runs) and platform_lengths (from the TPRs added for the'
+             ' track map). Put Yes under Confirmed for each row that is right, and add or correct rows. A fix'
+             ' waiting on a row you have not confirmed is listed apart, with the reason.'),
+            ('• Side by side lists the worst trains (Check crowding and performance, under Timing Tools in its'
+             ' Task list). Command line:'),
+            (' TrainPlanningTools-cli crowding --xml "May 26 SNGX.xml" --loadings "2026-27 P08 GTR Passenger'
+             ' Loading.xlsx" --days SX --out "C:\\Planning"'),
+        ]),
         ('Check running against the plan', [
             ('• What it shows: how the trains between two stations really ran on past days against their booked'
              ' times, and where on the way they gained or lost time. That shows where the running times or dwells'
@@ -2050,6 +2085,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' plain. It uses Timing Tools\' change summary, timetables, dates, days and source, and the HSP key.'
              ' Each item\'s notes are the report\'s words for it, and its rows the trains used.'),
         ]),
+        ('The worst trains', [
+            ('Check crowding and performance (under Timing Tools in the Task list) lists the worst trains, the'
+             ' worst first: crowded trains red, those 75% full or more amber. It uses Timing Tools\' XML, loading'
+             ' files, days and running source. Each item\'s notes are its figures, suspected reasons and fixes.'),
+        ]),
         ('The changes sheet', [
             ('Create a changes sheet from an Attune changes report (under Timing Tools in the Task list) shows'
              ' the rows the changes sheet will have, one item each, under Amended, Additional, Cancelled, Day'
@@ -2426,6 +2466,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' standing room each way in each hour between the times you choose, saved to Excel, PDF or Word where'
              " outputs go (seats from each train's units and Settings > Fleet data). Show > Colour the"
              ' lines by seats through the day colours the network by them.'),
+            ('• Crowding: Show > Colour the plan\'s trains by how full they are colours each train by the last'
+             ' Check crowding and performance (under Timing Tools): red 90% full or more, orange 75%, yellow 50%,'
+             ' green under that, grey where it was not counted. Only each train\'s share of its capacity is kept on'
+             ' this PC for it, never the counts.'),
             ('• Possessions: Show > Section 4 possessions draws the possessions of the rule set in use (Settings'
              ' > Rules): amber while one is in force at the time shown, red while a train runs through it. With'
              " Live trains on, or no Attune XML chosen, it draws today's possessions, amber while in force now."
@@ -2681,6 +2725,8 @@ TASK_SECTIONS = {
     ("Side by side", "changesum"): "Changes between two timetables",
     ("Timing Tools", "changecheck"): "Check whether timetable changes worked",
     ("Side by side", "changecheck"): "Did the changes work",
+    ("Timing Tools", "crowding"): "Check crowding and performance",
+    ("Side by side", "crowding"): "The worst trains",
     ("Side by side", "berth_next"): "Next-day diagram numbers",
     ("Side by side", "date_check"): "Date splits",
     ("Side by side", "berthing"): "Berthing charts and the Section 4 check",

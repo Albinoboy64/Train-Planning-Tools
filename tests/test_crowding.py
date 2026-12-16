@@ -69,6 +69,12 @@ def write_counts(folder, full=380, light=260, form_1a01="377/4", form_1a03="377/
     return L.write_book(os.path.join(folder, "loads.xlsx"), rows)
 
 
+def make_smoke(folder):
+    """The smoke list's crowding run: the made-up plan and counts in folder/crowd."""
+    write_plan(os.path.join(folder, "crowd"))
+    write_counts(os.path.join(folder, "crowd"))
+
+
 @pytest.fixture
 def data(tmp_path, monkeypatch):
     monkeypatch.setenv("TPT_DATA_DIR", str(tmp_path / "data"))
@@ -179,7 +185,8 @@ def test_the_word_report_and_workbook_are_written(data):
     done = RP.run(_query(data), str(data / "out"), where=where)
     assert os.path.basename(done.path) == "Crowding and performance – plan.docx"
     assert os.path.basename(done.workbook) == "Crowding and performance – plan.xlsx"
-    assert done.summary == "4 trains checked, 1 90% full or more (median 66%); 2 fixes proposed."
+    assert done.summary == ("4 trains checked; 1 is 90% full or more at the busiest point (median 66%); 2 fixes "
+                            "proposed.")
     with zipfile.ZipFile(done.path) as z:
         doc = re.sub(r"<[^>]+>", " ", z.read("word/document.xml").decode())
     for words in ("The worst trains", "Suspected reasons", "Proposed fixes", "Attach unit BI9 (377/4) to 1A01",
@@ -190,3 +197,23 @@ def test_the_word_report_and_workbook_are_written(data):
                              "Platform Lengths", "Notes"]
     again = RP.run(_query(data), str(data / "out"), where=where)
     assert os.path.basename(again.path) == "Crowding and performance – plan (2).docx"
+
+
+def test_side_by_side_lists_the_worst_trains(data):
+    from rstools.live import adapters
+    from rstools.live.model import ISSUE
+    q = _query(data)
+    res = adapters.crowding({"query": q}, lambda m: None)
+    first = res.items[0]
+    assert (first.label, first.state) == ("1A01 07:00 Brighton to London Victoria (C)", ISSUE)
+    assert first.notes[0].startswith("Capacity used (%): 97.9; Days full: 0; Standing (min): 44.0")
+
+
+def test_the_network_view_colours_trains_by_the_last_check(data):
+    where = str(data / "data")
+    CR.run_check(_query(data), where=where)
+    table = CR.expected_loads(where)
+    assert table == {"1A01|420": 97.9, "1A03|450": 33.5}
+    assert CR.load_colour("1A01BS", 420 * 60, table) == "#D83A3A"
+    assert CR.load_colour("1A03", 451 * 60, table) == "#5DAA45"          # a minute off: the same train
+    assert CR.load_colour("1B01", 540 * 60, table) is None

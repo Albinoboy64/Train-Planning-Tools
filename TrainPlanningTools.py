@@ -1336,6 +1336,64 @@ def change_check_cli(argv):
     print("Saved:", res.path)
 
 
+def crowding_cli(argv):
+    ap = _parser(prog="TrainPlanningTools crowding",
+                 description="Check crowding and performance: the worst trains for crowding (GTR's passenger "
+                             "loadings), delays and runs with no arrival recorded (Live records, HSP or both), the "
+                             "reasons the evidence suggests, and fixes checked against the plan and the rules you "
+                             "confirmed. Saved as a Word report and a workbook of the full list")
+    ap.add_argument("--xml", nargs="+", required=True, help="the Attune XML (and its STP XMLs)")
+    ap.add_argument("--loadings", nargs="+", required=True,
+                    help="GTR's passenger loading workbooks, one for each period")
+    ap.add_argument("--days", default="SX", metavar="CODE",
+                    help="the days of the week as a days-run code, e.g. SX, SO, SuO (default SX)")
+    ap.add_argument("--source", choices=["live", "hsp", "both", "none"], default="live",
+                    help="real running from Live records on this PC, HSP, both, or none (default live)")
+    ap.add_argument("--running", default="", metavar="FIRST:LAST",
+                    help="days of real running, e.g. 2026-10-18:2026-11-14 (default: the loadings' days)")
+    ap.add_argument("--records", default="", help="a folder of Live records (default: this PC's)")
+    ap.add_argument("--operators", default="", help="only these operators' trains, e.g. SNGX,TLGN (or Other)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .docx")
+    a = _local_out(ap, ap.parse_args(argv))
+    from rstools import crowding, crowdreport
+    from rstools.days import days_of_code
+    weekdays = tuple(sorted(days_of_code(a.days)))
+    if not weekdays:
+        ap.error("--days: give a days-run code, e.g. SX, SO or SuO")
+    dates = _date_span(ap, a.running, "--running") if a.running else None
+    if dates and dates[0] > dates[1]:
+        ap.error("--running: the dates are the wrong way round: put the earlier date first")
+    for paths, ext, what in ((a.xml, ".xml", "Attune XML"), (a.loadings, ".xlsx", "loading workbook")):
+        for path in paths:
+            if not path.lower().endswith(ext):
+                ap.error(f"{os.path.basename(path)} is not a{'n' if what[0] in 'AEIOU' else ''} {what} ({ext})")
+            if not os.path.isfile(path):
+                ap.error(f"this file could not be found: {path}")
+    if a.records and not os.path.isdir(a.records):
+        ap.error(f"--records: this folder could not be found: {a.records}")
+    operators = tuple(o.strip() for o in a.operators.split(",") if o.strip())
+    bad = [o for o in operators if o not in ("SNGX", "TLGN", "Other")]
+    if bad:
+        ap.error(f"--operators: {', '.join(bad)} is not SNGX, TLGN or Other")
+    key = ""
+    if a.source in ("hsp", "both"):
+        from rstools.livefeed import account
+        key = account.hsp_key()
+        if not key:
+            _fail(crowding.CrowdingError("Add your Rail Data Marketplace key for HSP in Settings > Accounts and "
+                                         "keys (in the window), or use --source live."))
+    q = crowding.Query(tuple(a.xml), tuple(a.loadings), weekdays, a.source, dates, operators,
+                       a.records or None)
+    try:
+        res = crowdreport.run(q, a.out, a.name, key, log=print)
+    except crowding.CrowdingError as exc:
+        _fail(exc)
+    print(res.summary)
+    print("Saved:", res.path)
+    print("Saved:", res.workbook)
+
+
 def check_pc_cli(argv):
     ap = _parser(prog="TrainPlanningTools check-pc",
                  description="Check this PC (as Help > Check this PC... does): the sample files built into the app "
@@ -1876,7 +1934,7 @@ def selftest_cli(argv):
 
 
 COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "change-summary", "change-check",
-            "statspack",
+            "crowding", "statspack",
             "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
             "delays", "live-learn", "crew-rules", "check-pc", "exchange", "selftest")
@@ -1901,7 +1959,8 @@ def main(argv):
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
                "cwn-split": cwn_split_cli, "date-splits": date_splits_cli, "merge-check": merge_check_cli,
                "change-summary": change_summary_cli, "change-check": change_check_cli,
-               "timetable": timetable_cli, "section4": section4_cli, "berthing": berthing_cli,
+               "crowding": crowding_cli, "timetable": timetable_cli, "section4": section4_cli,
+               "berthing": berthing_cli,
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
                "associations": associations_cli, "changes-sheet": changes_sheet_cli,
                "tovr": changes_sheet_cli,                             # (its name before 4.37.7)

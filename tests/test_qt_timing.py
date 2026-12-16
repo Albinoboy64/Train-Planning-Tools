@@ -676,3 +676,71 @@ def test_the_change_check_gives_the_same_document_as_its_engine(tab, qtbot, monk
     assert tab.mode() == choices.CHECK and tab.cc_boxes["new"].text() == new
     assert tab.cc_dates["cc_b1"].date().toString("dd/MM/yyyy") == "07/09/2026"
     assert tab.cc_source.value() == "live"
+
+
+def _book_values(path):
+    """A workbook's cells, sheet by sheet (a Created line left out)."""
+    import openpyxl
+    wb = openpyxl.load_workbook(path)
+    return {ws.title: [[v for v in row if not (isinstance(v, str) and v.startswith("Created "))]
+                       for row in ws.iter_rows(values_only=True)] for ws in wb.worksheets}
+
+
+def test_the_crowding_check_gives_the_same_report_as_its_engine(tab, qtbot, monkeypatch, tmp_path):
+    """Check crowding and performance through the Qt tab and straight through rstools.crowdreport.run, from the
+    made-up plan and counts of tests/test_crowding.py with no real running: the page's choices make the same Query,
+    and the same Word report and workbook. Running dates the wrong way round, or one that cannot be read, are
+    refused before anything is read; an XML and a loading file dropped on the page go to their boxes."""
+    import datetime as dt
+    import test_crowding as tcr
+    from rstools import crowding, crowdreport
+    from rstools.livefeed import account
+    for var in ("TPT_DATA_DIR", "APPDATA", "LOCALAPPDATA"):
+        monkeypatch.setenv(var, str(tmp_path / var.lower()))
+    monkeypatch.setattr(account, "hsp_key", lambda *a: "")
+    tcr._confirm(None)                                   # (the rules confirmed: neither run drafts them)
+    xml, loads = tcr.write_plan(str(tmp_path / "in")), tcr.write_counts(str(tmp_path / "in"))
+    qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
+    os.makedirs(qt_out)
+    os.makedirs(direct_out)
+    tab.set_mode(choices.CROWDING)
+    assert tab.cr_card.isVisibleTo(tab) and not tab.cc_card.isVisibleTo(tab) and not tab.cmp_card.isVisibleTo(tab)
+    assert tab.run_bar.run.text() == "Check crowding"
+    assert tab.cr_source.value() == "live" and tab.cr_days.chosen() == list("01234")
+    assert not tab._cr_form.label("cr_hsp").isVisibleTo(tab)
+    tab.cr_source.buttons["hsp"].click()
+    assert tab._cr_form.label("cr_hsp").isVisibleTo(tab)
+    tab._take_found([xml, loads], None)
+    assert tab.cr_boxes["xml"].text() == xml and tab.cr_boxes["loads"].text() == loads
+    tab.run()
+    assert "Add your Rail Data Marketplace key" in _said(tab) and not tab.running
+    tab.cr_source.buttons["none"].click()
+    assert not tab._cr_form.label("cr_hsp").isVisibleTo(tab)
+    for first, last, words in (("17/12/2026", "14/12/2026", "wrong way round"), ("14/13/2026", "", "not a date"),
+                               ("", "17/12/2026", "Type the first running date")):
+        tab.cr_dates["cr_d1"].setText(first)
+        tab.cr_dates["cr_d2"].setText(last)
+        tab.run()
+        assert words in _said(tab) and not tab.running, words
+    tab.cr_dates["cr_d1"].setText("14/12/2026")
+    tab.cr_dates["cr_d2"].setText("17/12/2026")
+    assert choices.crowding_query(tab.get_state()).dates == (dt.date(2026, 12, 14), dt.date(2026, 12, 17))
+    tab.cr_dates["cr_d1"].clear()
+    tab.cr_dates["cr_d2"].clear()
+    query = crowding.Query((xml,), (loads,), source="none")
+    assert choices.crowding_query(tab.get_state()) == query
+    assert choices.name_hint(choices.CROWDING, "", "", "", "", tab.get_state()) == "Crowding and performance – plan"
+    tab.out_dir.set_text(qt_out)
+    _run(tab, qtbot)
+    done = crowdreport.run(query, direct_out)
+    assert done.summary in tab.action_bar.result.text.text()
+    names = ["Crowding and performance – plan.docx", "Crowding and performance – plan.xlsx"]
+    assert sorted(os.listdir(qt_out)) == sorted(os.listdir(direct_out)) == names
+    assert [os.path.basename(p) for p in tab.outputs] == names
+    assert _doc_text(os.path.join(qt_out, names[0])) == _doc_text(done.path)
+    assert _book_values(os.path.join(qt_out, names[1])) == _book_values(done.workbook)
+    state = tab.get_state()
+    tab.set_mode("timetables")
+    tab.set_state(state)
+    assert tab.mode() == choices.CROWDING and tab.cr_boxes["loads"].text() == loads
+    assert tab.cr_source.value() == "none" and not tab._cr_form.label("cr_hsp").isVisibleTo(tab)

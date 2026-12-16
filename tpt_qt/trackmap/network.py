@@ -167,6 +167,7 @@ class NetworkView(QWidget):
         self.tails = True                                # moving trains' tails, where each has just been (Show)
         self.show_headcodes = True                       # trains' headcodes written (Show)
         self.operator_colours = True                     # the plan's trains in their operators' colours (Show)
+        self.crowding = False                            # ...or by how full they are (the last crowding check)
         self.big_trains = False                          # Show > Larger trains
         self.show_moving = True                          # trains between stations, not only standing ones (Show)
         self.hidden_ops: frozenset = frozenset()         # operators whose trains are hidden (the map's key)
@@ -531,8 +532,19 @@ class NetworkView(QWidget):
     def _colour_trains(self) -> None:
         default = style.UNIT[0]
         dark = QColor(self.colours.get("background", "#FFFFFF")).lightnessF() < 0.5
-        self._train_colours = [_rgb(_seen_on(model.colour_of(r, default, self.op_colours)
-                                             if self.operator_colours else default, dark)) for r in self.net.routes]
+        loads = None
+        if self.crowding:
+            from rstools.crowding import expected_loads, load_colour
+            loads = expected_loads()
+
+        def colour(r) -> str:
+            if loads is not None:
+                got = load_colour(r.train, r.points[0].time() if r.points else 0, loads)
+                if got is not None:
+                    return got
+                return "#9AA5B8"                         # (not counted)
+            return model.colour_of(r, default, self.op_colours) if self.operator_colours else default
+        self._train_colours = [_rgb(_seen_on(colour(r), dark)) for r in self.net.routes]
 
     def _static(self) -> None:
         """The railway's lines along their real way, each as wide as it is busy, over a casing of the map's own

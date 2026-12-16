@@ -3097,7 +3097,8 @@ class MapPage(QWidget):
                 if other != key and self.show_ticks[other].isChecked():
                     self.show_ticks[other].setChecked(False)
         if key in style.OVERLAYS + ("netdetail", "signs", "tph", "seats", "planlines", "liveoperators", "background",
-                                    "liveplan", "tails", "headcodes", "operators", "moving", "overview", "bigtrains"):
+                                    "liveplan", "tails", "headcodes", "operators", "moving", "overview", "bigtrains",
+                                    "crowding"):
             self._network_flags()
         if key in ("livesignals", "livetrack"):
             self._network_signalling()
@@ -3278,12 +3279,12 @@ class MapPage(QWidget):
         plan = self.show_ticks["planlines"].isChecked()
         wanted = (self.show_ticks["liveplan"].isChecked(), self.show_ticks["tails"].isChecked(),
                   self.show_ticks["headcodes"].isChecked(), self.show_ticks["operators"].isChecked(),
-                  self.show_ticks["moving"].isChecked(), self._big())
+                  self.show_ticks["moving"].isChecked(), self._big(), self.show_ticks["crowding"].isChecked())
         if (net.live_show_plan, net.tails, net.show_headcodes, net.operator_colours, net.show_moving,
-                net.big_trains) != wanted:
-            recolour = net.operator_colours != wanted[3]
+                net.big_trains, net.crowding) != wanted:
+            recolour = (net.operator_colours, net.crowding) != (wanted[3], wanted[6])
             (net.live_show_plan, net.tails, net.show_headcodes, net.operator_colours, net.show_moving,
-             net.big_trains) = wanted
+             net.big_trains, net.crowding) = wanted
             if recolour:
                 net._colour_trains()
             net._draw()

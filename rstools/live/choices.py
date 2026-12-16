@@ -225,13 +225,16 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
     return extra
 
 
-QUERY_MODES = ("running", "delays", "changecheck")     # no files: Timing Tools' own choices and the HSP key
+QUERY_MODES = ("running", "delays", "changecheck", "crowding")     # no files: Timing Tools' own choices and the HSP key
 
 
 def running_query(state: Dict[str, Any], key: str, mode: str = "running") -> Tuple[Optional[Dict[str, Any]], str]:
     """(the running check's or the delay check's query, '') from Timing Tools' choices (its state) and the HSP key,
     else (None, what to fix): the same checks and words as Timing Tools' own run (rstools.timetable.choices)."""
     from rstools.timetable import choices as timing
+    if mode == "crowding":
+        problem = timing.check_crowding(state, bool(key))
+        return (None, problem) if problem else ({"query": timing.crowding_query(state), "key": key}, "")
     if mode == "changecheck":
         problem = timing.check_check(state, bool(key))
         if problem:
@@ -417,6 +420,9 @@ def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[
     if mode == "delays":
         return ("Uses Timing Tools' XML, trains, dates, days, source and options for Check delays for chosen "
                 "services, and the HSP key in Settings > Accounts and keys.", "timing")
+    if mode == "crowding":
+        return ("Uses Timing Tools' XML, loading files, days, running source and dates for Check crowding and "
+                "performance, and the HSP key in Settings > Accounts and keys.", "timing")
     if mode == "changecheck":
         return ("Uses Timing Tools' change summary, timetables, dates, days and source for Check whether timetable "
                 "changes worked, and the HSP key in Settings > Accounts and keys.", "timing")

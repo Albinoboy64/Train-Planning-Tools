@@ -39,6 +39,7 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("tph", "Network: colour the lines by trains in their busiest hour", False),
         ("possessions", "Network: Section 4 possessions", False),
         ("seats", "Network: colour the lines by seats through the day", False),
+        ("crowding", "Network: colour the plan's trains by how full they are (the last crowding check)", False),
         ("speedps", "Network: line speeds", False),
         ("speedmu", "Network: line speeds for EMUs", False),
         ("speedeps", "Network: line speeds for tilting trains (EPS)", False),
@@ -60,7 +61,8 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
 SHOW_SECTIONS = (("Every map", ("headcodes", "diagrams", "types", "times", "length", "operators", "moving", "otherops",
                                 "tails", "bigtrains", "overview")),
                  ("Track diagram pages", ("alltext", "signs", "original")),
-                 ("Network", ("netdetail", "planlines", "background", "nationallines", "tph", "seats", "speedps",
+                 ("Network", ("netdetail", "planlines", "background", "nationallines", "tph", "seats", "crowding",
+                              "speedps",
                               "speedmu", "speedeps", "gradients", "electric", "signalling", "spacing", "curves",
                               "possessions", "stabling")),
                  ("Live trains", ("livesmooth", "liveplan", "liveoperators", "livesignals", "livetrack", "livetsr")))

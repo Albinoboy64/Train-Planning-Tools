@@ -107,6 +107,7 @@ FIXTURES: Tuple[str, ...] = (
     "import sys; sys.path.insert(0,'tests'); import test_delay_check as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_changesummary as t; t.write_pair('smoke/cs')",
     "import sys; sys.path.insert(0,'tests'); import test_changecheck as t; t.make_smoke('smoke')",
+    "import sys; sys.path.insert(0,'tests'); import test_crowding as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_sclass_solve as t; t.make_smoke('smoke')",
     (
         "import sys; sys.path.insert(0,'tests'); import test_consists as c, test_loadings as l; "
@@ -615,6 +616,12 @@ RUNS: Tuple[Run, ...] = (
          'change_check'],
         ['smoke\\change_check.docx'],
         'exe did not check whether the changes worked',
+    ),
+    Run(
+        ['crowding', '--xml', 'smoke\\crowd\\plan.xml', '--loadings', 'smoke\\crowd\\loads.xlsx', '--source', 'none',
+         '--out', 'smoke', '--name', 'crowding'],
+        ['smoke\\crowding.docx', 'smoke\\crowding.xlsx'],
+        'exe did not check crowding and performance',
     ),
 )
 

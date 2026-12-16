@@ -55,7 +55,8 @@ TOVR = "tovr"                   # a changes sheet (once TOVR) from Attune's chan
 DELAYS = "delays"               # delays for chosen services, from HSP and Live (rstools.livefeed.delays)
 CHANGES = "changesum"           # the changes between two timetables, grouped (rstools.changesummary)
 CHECK = "changecheck"           # whether the changes a change summary gives reasons for worked (rstools.changecheck)
-SPECIAL = (S4, ASSOC, RUNNING, TOVR, DELAYS, CHANGES, CHECK)  # tasks with their own boxes
+CROWDING = "crowding"           # the worst trains for crowding and performance, and fixes (rstools.crowding)
+SPECIAL = (S4, ASSOC, RUNNING, TOVR, DELAYS, CHANGES, CHECK, CROWDING)  # tasks with their own boxes
 RUN_KEYS = ("rn_from", "rn_to", "rn_t1", "rn_t2", "rn_d1", "rn_d2", "rn_tocs")      # its typed boxes
 DL_KEYS = ("dl_trains", "dl_d1", "dl_d2", "dl_c1", "dl_c2")         # the delay check's typed boxes and dates
 DL_FLAGS = ("dl_daily", "dl_sections", "dl_compare")                   # ...its tick boxes (off by default)
@@ -139,6 +140,18 @@ CC_DATES_TIP = ("Before: a stretch of the old timetable (8 to 12 weeks is best).
 CC_LOAD_TIP = "Loading counts for each period: a crowding reason shows the loads before and after (no verdict)."
 CC_DROP = ("Drop the change summary (.docx) with its reasons filled in and the two timetables' Attune XMLs (.xml): "
            "the first XML goes in Old timetable and the next in New timetable.")
+CR_BOXES = (("xml", "Attune XML (and its STP XMLs):", (".xml",), _XML_TYPES),
+            ("loads", "GTR's passenger loading files (one or more periods):", (".xlsx",), _XLSX_TYPES))
+CR_DATES = ("cr_d1", "cr_d2")                        # real running: first and last date (blank: the loadings' own)
+CR_SOURCES = (("live", "Live records"), ("hsp", "HSP"), ("both", "HSP and Live records"), ("none", "None"))
+CR_NOTE = ("Finds the trains most often full, late or with no arrival recorded, suggests why from the counts and "
+           "the running, and checks fixes against the plan. Saved as a Word report with a workbook of every train.")
+CR_DATES_TIP = "The dates to take real running from. Leave both blank to use the dates the loading files cover."
+CR_SOURCE_TIP = ("Where the real running comes from: HSP (Historical Service Performance) needs your Rail Data "
+                 "Marketplace key; Live records are the train movements kept on this PC while Live was on. None "
+                 "checks crowding only.")
+CR_DROP = ("Drop the Attune XML (.xml) and GTR's passenger loading files (.xlsx): XMLs go in the XML box and "
+           "loading files in the loadings box.")
 TOVR_OPTIONAL = ("vpt", "xml", "trains", "previous", "tracker")
 TOVR_MULTI = ("previous",)                           # boxes that take several files
 TOVR_PREVIOUS_NOTE = ("The plan Network Rail already have (its Attune XML or VPT, train prints or NR's CIF; one or "
@@ -189,7 +202,8 @@ TASK_GROUPS = [          # the Task list: each group in the order the work goes
     ("Associations", [(ASSOC, "Check associations and RSIDs against the tracker")]),
     ("Timetable changes", [(TOVR, "Create a changes sheet from an Attune changes report"),
                            (CHANGES, "Summarise the changes between two timetables"),
-                           (CHECK, "Check whether timetable changes worked")]),
+                           (CHECK, "Check whether timetable changes worked"),
+                           (CROWDING, "Check crowding and performance")]),
 ]
 FORMATS = (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))
 PAX_TEXT = "Passenger times only (leave out passing and working-only times)"
@@ -213,10 +227,11 @@ MODES_ALL = tuple(MODE_TEXT) + SPECIAL
 # a run's result and notification: '<task name> finished' (widgets.finish_title), except these short ones
 DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finished", RUNNING: "Running check finished",
                TOVR: "Changes sheet created", DELAYS: "Delay check finished", CHANGES: "Change summary created",
-               CHECK: "Change check finished"}
+               CHECK: "Change check finished", CROWDING: "Crowding check finished"}
 FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed", RUNNING: "Running check failed",
                  TOVR: "Changes sheet not created", DELAYS: "Delay check failed",
-                 CHANGES: "Change summary not created", CHECK: "Change check failed"}
+                 CHANGES: "Change summary not created", CHECK: "Change check failed",
+                 CROWDING: "Crowding check failed"}
 SETTINGS_PAGES = ("Accounts and keys", "Rules")         # the Settings pages Timing Tools' messages name
 
 
@@ -249,13 +264,14 @@ def layout(mode: str, last_cmp: str) -> Look:
     cmp = mode if mode in MODE_TEXT else last_cmp
     multi = MULTI.get(cmp, (False, False))
     section = {S4: "s4", ASSOC: "assoc", RUNNING: "running", TOVR: "tovr", DELAYS: "delays",
-               CHANGES: "changesum", CHECK: "changecheck"}.get(mode, "compare")
+               CHANGES: "changesum", CHECK: "changecheck", CROWDING: "crowding"}.get(mode, "compare")
     run_text = {S4: "Check Section 4", ASSOC: "Check associations", RUNNING: "Check running",
                 TOVR: "Create changes sheet", DELAYS: "Check delays",
-                CHANGES: "Summarise changes", CHECK: "Check changes"}.get(mode, MODE_TEXT[cmp][1])
+                CHANGES: "Summarise changes", CHECK: "Check changes",
+                CROWDING: "Check crowding"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
                 cmp not in ("print_tt", "list_tt", "tprcheck"), mode not in (ASSOC, RUNNING, TOVR, DELAYS, CHANGES,
-                                                                                          CHECK),
+                                                                                          CHECK, CROWDING),
                 run_text)
 
 
@@ -302,6 +318,10 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
         from rstools.changecheck import default_name as cc_name
         summary = split_paths(str((running or {}).get("cc_summary", "") or ""))[:1]
         return cc_name(summary[0] if summary else "[change summary]")
+    if mode == CROWDING:
+        from rstools.crowdreport import default_name as cr_name
+        xmls = split_paths(str((running or {}).get("cr_xml", "") or ""))[:1]
+        return cr_name(xmls or ["[timetable]"])
     if mode == TOVR:
         from .tovr import default_stem as tovr_stem
         report = (running or {}).get("tv_report", "").strip().strip('"')
@@ -422,6 +442,8 @@ def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
         return "changesum"
     if mode == CHECK and paths and not on_s4:
         return "changecheck"
+    if mode == CROWDING and paths and not on_s4:
+        return "crowding"
     if mode == "tprcheck" and paths and all(p.lower().endswith((".xml", ".pdf")) for p in paths) and not on_s4:
         return "files"                                 # (its own boxes: the XML and the route TPRs)
     if mode == ASSOC or (xmls and any(p.lower().endswith(ASSOC_BOXES[0][2]) for p in paths)):
@@ -516,6 +538,19 @@ def place_checks(paths: Sequence[str], boxes: Dict[str, str], box: str = "") -> 
     if loads:
         out["old_load" if not boxes.get("old_load", "").strip() else "new_load"] = SEP.join(loads)
     return Placed(mode=CHECK, files=out) if out else Placed(warning=CC_DROP)
+
+
+def place_crowding(paths: Sequence[str], box: str = "") -> Placed:
+    """Files dropped for the crowding check: on a box, there (when it takes that type); on the page, XMLs to the XML
+    box and loading files to the loadings box."""
+    out: Dict[str, str] = {}
+    for key, _text, exts, _ft in CR_BOXES:
+        if box and box != key:
+            continue
+        fits = [p for p in paths if p.lower().endswith(exts)]
+        if fits:
+            out[key] = SEP.join(dict.fromkeys(fits))
+    return Placed(mode=CROWDING, files=out) if out else Placed(warning=CR_DROP)
 
 
 def place_tovr(paths: Sequence[str], box: str = "") -> Placed:
@@ -644,12 +679,14 @@ def defaults() -> Dict[str, Any]:
             "rn_days": "WEEKDAY", "dl_xml": "", **{k: "" for k in DL_KEYS}, **{k: False for k in DL_FLAGS},
             "dl_days": "01234", "dl_source": "both", "dl_ops": "", **{f"cs_{k}": "" for k, *_r in CS_BOXES},
             "cs_real": True, **{f"cc_{k}": "" for k, *_r in CC_BOXES}, **{k: "" for k in CC_DATES},
-            "cc_days": "01234", "cc_source": "both"}
+            "cc_days": "01234", "cc_source": "both", **{f"cr_{k}": "" for k, *_r in CR_BOXES},
+            **{k: "" for k in CR_DATES}, "cr_days": "01234", "cr_source": "live"}
 
 
 FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as_xml", "as_vpt", "tv_report",
              "tv_vpt", "tv_xml", "tv_trains", "tv_previous", "tv_tracker", "dl_xml") + tuple(
-    f"cs_{k}" for k, *_r in CS_BOXES) + tuple(f"cc_{k}" for k, *_r in CC_BOXES)
+    f"cs_{k}" for k, *_r in CS_BOXES) + tuple(f"cc_{k}" for k, *_r in CC_BOXES) + tuple(
+    f"cr_{k}" for k, *_r in CR_BOXES)
 
 
 def from_settings(s: Any) -> Dict[str, Any]:
@@ -702,6 +739,14 @@ def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
         out["cc_days"] = "".join(sorted(set(days)))
     if s.get("cc_source") in dict(DL_SOURCES):
         out["cc_source"] = s["cc_source"]
+    for key in CR_DATES:
+        if isinstance(s.get(key), str):
+            out[key] = s[key]
+    days = s.get("cr_days")
+    if isinstance(days, str) and days and set(days) <= set(dict(DL_DAYS)):
+        out["cr_days"] = "".join(sorted(set(days)))
+    if s.get("cr_source") in dict(CR_SOURCES):
+        out["cr_source"] = s["cr_source"]
 
 
 def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
@@ -754,7 +799,9 @@ def _delay_settings(state: Dict[str, Any]) -> Dict[str, Any]:
 
 def _check_settings(state: Dict[str, Any]) -> Dict[str, Any]:
     return {**{k: str(state.get(k, "") or "").strip() for k in CC_DATES},
-            "cc_days": state.get("cc_days", "01234"), "cc_source": state.get("cc_source", "both")}
+            "cc_days": state.get("cc_days", "01234"), "cc_source": state.get("cc_source", "both"),
+            **{k: str(state.get(k, "") or "").strip() for k in CR_DATES},
+            "cr_days": state.get("cr_days", "01234"), "cr_source": state.get("cr_source", "live")}
 
 
 def delay_operators(text: Any) -> List[str]:
@@ -781,6 +828,8 @@ def files_in_state(s: Dict[str, Any]) -> List[str]:
         return [p for key, *_r in CS_BOXES for p in split_paths(s.get(f"cs_{key}", ""))]
     if s.get("mode") == CHECK:
         return [p for key, *_r in CC_BOXES for p in split_paths(s.get(f"cc_{key}", ""))]
+    if s.get("mode") == CROWDING:
+        return [p for key, *_r in CR_BOXES for p in split_paths(s.get(f"cr_{key}", ""))]
     return split_paths(s.get("a", "")) + split_paths(s.get("b", ""))
 
 
@@ -1055,6 +1104,55 @@ def check_check(state: Dict[str, Any], has_key: bool) -> str:
         return ("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys, or choose Live records "
                 "only.")
     return dates_problem(periods)
+
+
+def crowding_inputs(state: Dict[str, Any]) -> Dict[str, List[str]]:
+    """The crowding check's files, by box."""
+    return {key: unique(split_paths(str(state.get(f"cr_{key}", "") or ""))) for key, *_r in CR_BOXES}
+
+
+def crowding_query(state: Dict[str, Any]):
+    """The crowding check's question (rstools.crowding.Query) from Timing Tools' state: the XMLs, the loading files,
+    the days, where real running comes from and its dates (both blank: the loadings' own). ValueError in plain words
+    when a date cannot be read, only one is given or they are the wrong way round."""
+    from rstools.crowding import SOURCES, Query
+    from rstools.statspack.period import PeriodError, parse_date
+    files = crowding_inputs(state)
+    first, last = (str(state.get(k, "") or "").strip() for k in CR_DATES)
+    dates = None
+    if first or last:
+        try:
+            dates = (parse_date(first, "first running date"), parse_date(last, "last running date"))
+        except PeriodError as exc:
+            raise ValueError(str(exc)) from None
+        if dates[0] > dates[1]:
+            raise ValueError("The running dates are the wrong way round: put the earlier date first.")
+    days = tuple(sorted(int(d) for d in set(str(state.get("cr_days") or "")) if d in dict(DL_DAYS)))
+    source = str(state.get("cr_source") or "live")
+    return Query(tuple(files["xml"]), tuple(files["loads"]), days, source if source in SOURCES else "live", dates)
+
+
+def check_crowding(state: Dict[str, Any], has_key: bool = True) -> str:
+    """What stops the crowding check ('' when it can run)."""
+    from rstools.crowding import check_query
+    files = crowding_inputs(state)
+    for key, text, exts, _ft in CR_BOXES:
+        what = file_label(text)
+        if not files.get(key):
+            return f"Choose the {what}."
+        for p in files[key]:
+            if not os.path.isfile(p):
+                return f"This file could not be found:\n{p}"
+            if not p.lower().endswith(exts):
+                return f"The {what} should be {' / '.join(exts)} files:\n{p}"
+    try:
+        q = crowding_query(state)
+    except ValueError as exc:
+        return str(exc)
+    if q.source in ("hsp", "both") and not has_key:
+        return ("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys, or choose Live records "
+                "only.")
+    return check_query(q)
 
 
 def tovr_inputs(state: Dict[str, Any]) -> Dict[str, str]:

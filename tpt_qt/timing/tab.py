@@ -78,6 +78,7 @@ class TimingTab(RunPage, QWidget):
             "dldone": self._rn_done,
             "csdone": self._rn_done,
             "ccdone": self._rn_done,
+            "crdone": self._cr_done,
             "stopped": self._stopped,
             "error": self._failed}, self)
         self._build()
@@ -111,6 +112,7 @@ class TimingTab(RunPage, QWidget):
         self._build_delays(left)
         self._build_changes(left)
         self._build_check(left)
+        self._build_crowding(left)
         self._build_output(left)
         left.addStretch(1)
         self.page_scroll.right.addStretch(1)
@@ -118,8 +120,8 @@ class TimingTab(RunPage, QWidget):
         self._fit_column()
         enter_runs(self.run, *self.cmp_boxes.values(), *self.s4_boxes.values(), *self.as_boxes.values(),
                    *self.tv_boxes.values(), self.tv_other, *self.rn_boxes.values(),
-                   self.dl_xml, self.dl_trains, *self.cs_boxes.values(), *self.cc_boxes.values(), self.out.folder,
-                   self.out.name)
+                   self.dl_xml, self.dl_trains, *self.cs_boxes.values(), *self.cc_boxes.values(),
+                   *self.cr_boxes.values(), *self.cr_dates.values(), self.out.folder, self.out.name)
 
     def _fit_column(self) -> None:
         """The column's widest, from the text size (looked at again when it changes)."""
@@ -132,7 +134,7 @@ class TimingTab(RunPage, QWidget):
         if kind == QEvent.Type.FontChange:
             self._fit_column()
         elif kind == QEvent.Type.ActivationChange and self._mode in (choices.RUNNING, choices.DELAYS,
-                                                                     choices.CHECK) \
+                                                                     choices.CHECK, choices.CROWDING) \
                 and not self._quiet:
             self.show_hsp_key()                          # (back from Settings > Accounts and keys: a key added?)
 
@@ -496,6 +498,50 @@ class TimingTab(RunPage, QWidget):
         form.add_note(choices.CC_NOTE)
         left.addWidget(self.cc_card)
 
+    def _build_crowding(self, left: QVBoxLayout) -> None:
+        """Check crowding and performance: the Attune XMLs, GTR's loading files, the days, where real running comes
+        from (the HSP key row for HSP) and its dates, blank for the loadings' own."""
+        self.cr_card = _card("Input")
+        form = self._cr_form = Form(self.cr_card, self.labels)
+        self.cr_boxes: Dict[str, FileBox] = {}
+        for key, text, exts, ft in choices.CR_BOXES:
+            box = self._file_box(text, f"cr_{key}", partial(self._choose_many, text=text, types=ft),
+                                 partial(tuple, exts), multi=True, target=f"cr_{key}")
+            form.add_row(text, box, key=key)
+            self.cr_boxes[key] = box
+        self.cr_days = Pills(choices.DL_DAYS, label="Days")
+        form.add_row("Days", self.cr_days, key="cr_days")
+        self.cr_source = Pills(choices.CR_SOURCES, exclusive=True, label="Real running")
+        self.cr_source.setToolTip(choices.CR_SOURCE_TIP)
+        form.add_row("Real running", self.cr_source, key="cr_source")
+        self.cr_hsp_state = _small("")
+        self.cr_hsp_state.setAccessibleName("HSP key")
+        self.cr_hsp_link = settings_link("Add key...", "Accounts and keys", self.window_)
+        key_row = QWidget()
+        lay = QHBoxLayout(key_row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.cr_hsp_state)
+        lay.addWidget(self.cr_hsp_link)
+        lay.addStretch(1)
+        form.add_row("HSP key", key_row, key="cr_hsp")
+        form.label("cr_hsp").setBuddy(self.cr_hsp_link)
+        self.cr_source.toggled.connect(lambda: self._cr_form.set_row_visible(
+            "cr_hsp", self.cr_source.value() in ("hsp", "both")))
+        wide = self.fontMetrics().horizontalAdvance("00/00/0000") + 24
+        self.cr_dates: Dict[str, QLineEdit] = {}
+        for key, name in (("cr_d1", "First running date"), ("cr_d2", "Last running date")):
+            d = QLineEdit()
+            d.setAccessibleName(name)
+            d.setPlaceholderText("dd/mm/yyyy")
+            d.setToolTip(choices.CR_DATES_TIP)
+            d.setFixedWidth(wide)
+            self.cr_dates[key] = d
+        form.add_row("Running dates", _pair(self.cr_dates["cr_d1"], self.cr_dates["cr_d2"]), optional=True,
+                     key="cr_dates", tip=choices.CR_DATES_TIP)
+        form.label("cr_dates").setBuddy(self.cr_dates["cr_d1"])
+        form.add_note(choices.CR_NOTE)
+        left.addWidget(self.cr_card)
+
     def _build_output(self, left: QVBoxLayout) -> None:
         # the folder is an override: left blank, a run saves to the one in Settings > General (opts.output_root,
         # else Downloads), which the box's placeholder names
@@ -594,7 +640,7 @@ class TimingTab(RunPage, QWidget):
         return {**self.cmp_boxes, **{f"s4_{k}": b for k, b in self.s4_boxes.items()},
                 **{f"as_{k}": b for k, b in self.as_boxes.items()}, **{f"tv_{k}": b for k, b in self.tv_boxes.items()},
                 "dl_xml": self.dl_xml, **{f"cs_{k}": b for k, b in self.cs_boxes.items()},
-                **{f"cc_{k}": b for k, b in self.cc_boxes.items()}}
+                **{f"cc_{k}": b for k, b in self.cc_boxes.items()}, **{f"cr_{k}": b for k, b in self.cr_boxes.items()}}
 
     def box_texts(self) -> Dict[str, str]:
         """The file boxes by key (_file_boxes), for Side by side's button after a run."""
@@ -633,7 +679,10 @@ class TimingTab(RunPage, QWidget):
                 **{f"cs_{k}": b.text() for k, b in self.cs_boxes.items()}, "cs_real": self.cs_real.isChecked(),
                 **{f"cc_{k}": b.text() for k, b in self.cc_boxes.items()},
                 **{k: d.date().toString(DATE_FORMAT) for k, d in self.cc_dates.items()},
-                "cc_days": "".join(self.cc_days.chosen()), "cc_source": self.cc_source.value() or "both"}
+                "cc_days": "".join(self.cc_days.chosen()), "cc_source": self.cc_source.value() or "both",
+                **{f"cr_{k}": b.text() for k, b in self.cr_boxes.items()},
+                **{k: d.text() for k, d in self.cr_dates.items()},
+                "cr_days": "".join(self.cr_days.chosen()), "cr_source": self.cr_source.value() or "live"}
 
     def _apply(self, st: Dict[str, Any]) -> None:
         quiet, self._quiet = self._quiet, True
@@ -690,6 +739,13 @@ class TimingTab(RunPage, QWidget):
             self.cc_days.set_chosen(list(st.get("cc_days") or "01234"))
             self.cc_source.set_chosen([st.get("cc_source") or "both"])
             self._cc_form.set_row_visible("cc_hsp", (st.get("cc_source") or "both") != "live")
+            for k, b in self.cr_boxes.items():
+                b.set_text(st.get(f"cr_{k}", ""))
+            for k, line in self.cr_dates.items():
+                line.setText(st.get(k, ""))
+            self.cr_days.set_chosen(list(st.get("cr_days") or "01234"))
+            self.cr_source.set_chosen([st.get("cr_source") or "live"])
+            self._cr_form.set_row_visible("cr_hsp", (st.get("cr_source") or "live") in ("hsp", "both"))
         finally:
             self._quiet = quiet
 
@@ -795,6 +851,7 @@ class TimingTab(RunPage, QWidget):
         self.dl_card.setVisible(look.section == "delays")
         self.cs_card.setVisible(look.section == "changesum")
         self.cc_card.setVisible(look.section == "changecheck")
+        self.cr_card.setVisible(look.section == "crowding")
         self.out.form.set_row_visible("formats", look.formats)
         if self._mode not in choices.SPECIAL:
             self._last_cmp = self._mode
@@ -815,7 +872,7 @@ class TimingTab(RunPage, QWidget):
         if look.section == "running":
             self.show_hsp_key()
             self._ask_stations()
-        elif look.section in ("delays", "changecheck"):
+        elif look.section in ("delays", "changecheck", "crowding"):
             self.show_hsp_key()
         self._update_name_hint()
 
@@ -833,7 +890,7 @@ class TimingTab(RunPage, QWidget):
             has = False
         text, link = choices.hsp_key_text(has)
         for state, button in ((self.hsp_state, self.hsp_link), (self.dl_hsp_state, self.dl_hsp_link),
-                              (self.cc_hsp_state, self.cc_hsp_link)):
+                              (self.cc_hsp_state, self.cc_hsp_link), (self.cr_hsp_state, self.cr_hsp_link)):
             state.setText(text)
             set_warn(state, not has)
             button.setText(link)
@@ -902,6 +959,13 @@ class TimingTab(RunPage, QWidget):
                 self.say_problem(placed.warning)
             for k, text in placed.files.items():
                 self.cc_boxes[k].set_text(text)
+        elif route == "crowding":
+            placed = choices.place_crowding(found, key[3:] if key and key.startswith("cr_") else "")
+            if placed.warning:
+                self.say_problem(placed.warning)
+            for k, text in placed.files.items():           # (added to the box's own: several periods, in turn)
+                box = self.cr_boxes[k]
+                box.set_text(choices.join(box.text(), split_paths(text)))
         elif route == "assoc":
             self._place_associations(found)
         elif route == "s4":
@@ -991,6 +1055,10 @@ class TimingTab(RunPage, QWidget):
             from rstools.livefeed import account
             key = account.hsp_key() if state["cc_source"] != "live" else ""
             problem = choices.check_check(state, bool(key))
+        elif mode == choices.CROWDING:
+            from rstools.livefeed import account
+            key = account.hsp_key() if state["cr_source"] in ("hsp", "both") else ""
+            problem = choices.check_crowding(state, bool(key))
         else:
             problem = choices.check_compare(mode, state["a"], state["b"])
         if problem:
@@ -1088,6 +1156,25 @@ class TimingTab(RunPage, QWidget):
                                     progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
                     q.put(("ccdone", res.path, res.summary, ""))
                 except (CheckError, DelayError, HspError) as exc:
+                    q.put(("stopped",) if q.stopping else ("error", str(exc)))
+                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                    q.put(("error", choices.readable_error(exc)))
+        elif mode == choices.CROWDING:
+            crowd = choices.crowding_query(state)
+            for k, paths in (("xml", crowd.xmls), ("loads", crowd.loadings)):
+                self.window_.add_recent(f"cr_{k}", *paths[:1])
+
+            def work() -> None:
+                from rstools.crowding import CrowdingError
+                from rstools.crowdreport import run as run_crowding
+                from rstools.livefeed.delays import DelayError
+                from rstools.livefeed.hsp import HspError
+                try:
+                    res = run_crowding(crowd, out_dir, name, key,
+                                       log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                       progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
+                    q.put(("crdone", res.path, res.workbook, res.summary))
+                except (CrowdingError, DelayError, HspError) as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
@@ -1336,6 +1423,14 @@ class TimingTab(RunPage, QWidget):
             self.log_line("Warning: " + warning, "warn")
         self.log_line("Saved: " + path)
         self._finished([path], summary, warning)
+
+    def _cr_done(self, path: str, workbook: str, summary: str) -> None:
+        """The crowding check's Word report (opened by Open) and its workbook of every train."""
+        self._finish("done")
+        self.log_line(summary, "ok")
+        for saved in (path, workbook):
+            self.log_line("Saved: " + saved)
+        self._finished([path, workbook], summary)
 
     def _stopped(self, saved: Sequence[str] = ()) -> None:
         self._finish("stopped")

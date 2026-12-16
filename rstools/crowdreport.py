@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from rstools.crowding import (CROWDED, MEASURE_NAMES, SOURCE_WORDS, WORST, Checked, Fix, Query, Report,
-                              formation_key, run_check, _time)
+                              formation_key, clock, run_check)
 from rstools.naming import plural
 
 TITLE = "Crowding and performance check"
@@ -33,7 +33,7 @@ def _days(c: Checked) -> str:
 
 def _train_cells(c: Checked, name: Callable[[str], str]) -> list:
     t = c.train
-    return [t.headcode, t.part, _days(c), _time(t.dep), name(t.origin), name(t.dest)]
+    return [t.headcode, t.part, _days(c), clock(t.dep), name(t.origin), name(t.dest)]
 
 
 TRAIN_HEAD = ["Train", "Part", "Days", "Departs", "From", "To"]
@@ -46,7 +46,7 @@ ALL_HEAD = TRAIN_HEAD + ["Formation", "Seats", "Capacity (seats + standing)", "D
                          "Crowding rank (%)", "Delays rank (%)", "No arrival rank (%)", "Score"]
 
 
-def _worst_row(c: Checked, name) -> list:
+def worst_row(c: Checked, name) -> list:
     f = c.fig
     return _train_cells(c, name) + [_num(f.used), f.days_full if f.days_counted else "", _num(f.standing_minutes),
                                     _num(f.average_late), f.no_arrival if f.days_recorded else "", _num(c.score)]
@@ -136,6 +136,11 @@ def how_to_read() -> List[str]:
     ]
 
 
+def _rows(rows: List[list], width: int) -> List[list]:
+    """The rows, else one saying None identified."""
+    return rows or [["None identified"] + [""] * (width - 1)]
+
+
 def doc_sections(rep: Report):
     from rstools.docexport import Section
     from rstools.splitcause import weekdays_text
@@ -159,27 +164,29 @@ def doc_sections(rep: Report):
     if any(rep.drafted):
         checked.append(f"Added to the lists for you to confirm: {plural(rep.drafted[0], 'unit formation')} and "
                        f"{plural(rep.drafted[1], 'platform length')}.")
-    worst = rep.found[:WORST]
+    worst = [c for c in rep.found if c.score is not None][:WORST]
     secs = [Section("What was checked", [], [], paras=checked),
             Section("How to read this report", [], [], paras=how_to_read()),
-            Section("The worst trains", WORST_HEAD, [_worst_row(c, name) for c in worst],
+            Section("The worst trains", WORST_HEAD, _rows([worst_row(c, name) for c in worst], len(WORST_HEAD)),
                     note=f"The {plural(len(worst), 'train')} with the highest scores, the worst first.")]
     for title, key in (("Most crowded", lambda c: c.fig.used), ("Most delayed", lambda c: c.fig.average_late),
                        ("Most runs with no arrival recorded",
                         lambda c: (c.fig.no_arrival / c.fig.days_recorded) if c.fig.days_recorded else None)):
         have = sorted((c for c in rep.found if key(c) is not None and (key(c) or 0) > 0),
                       key=lambda c: (-(key(c) or 0), c.train.dep))[:TOP]
-        secs.append(Section(title, WORST_HEAD, [_worst_row(c, name) for c in have]))
-    secs.append(Section("The Department for Transport's crowding measure", DFT_HEAD, dft_rows(rep),
+        secs.append(Section(title, WORST_HEAD, _rows([worst_row(c, name) for c in have], len(WORST_HEAD))))
+    secs.append(Section("The Department for Transport's crowding measure", DFT_HEAD,
+                        _rows(dft_rows(rep), len(DFT_HEAD)),
                         note="Passengers over capacity: standard class at the critical load point, above the standard "
                              "seats and (within 20 minutes of it) the standing room."))
     reasons = [[c.train.headcode, c.train.part, "\n".join(c.evidence)] for c in worst if c.evidence]
-    secs.append(Section("Suspected reasons", ["Train", "Part", "Evidence"], reasons))
+    secs.append(Section("Suspected reasons", ["Train", "Part", "Evidence"], _rows(reasons, 3)))
     proposed = [f for f in rep.fixes if f.proposed]
     held = [f for f in rep.fixes if not f.proposed]
-    secs.append(Section("Proposed fixes", FIX_HEAD, [_fix_row(f) for f in proposed],
+    secs.append(Section("Proposed fixes", FIX_HEAD, _rows([_fix_row(f) for f in proposed], len(FIX_HEAD)),
                         note=f"For the trains {CROWDED:.0f}% full or more, ranked by people relieved."))
-    secs.append(Section("Fixes waiting on a rule or a check", HELD_HEAD, [_held_row(f) for f in held]))
+    secs.append(Section("Fixes waiting on a rule or a check", HELD_HEAD,
+                        _rows([_held_row(f) for f in held], len(HELD_HEAD))))
     if rep.notes:
         secs.append(Section("Notes", [], [], paras=list(rep.notes)))
     return secs
@@ -215,7 +222,8 @@ def write_workbook(path: str, rep: Report) -> str:
     wb = new_workbook()
     for title, sec, widths in secs:
         cols = widths + [12] * (len(sec.headers) - len(widths))
-        add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in sec.rows], cols,
+        add_sheet(wb, title, sec.headers, [[clean_cell(c) for c in r] for r in _rows(sec.rows, len(sec.headers))],
+                  cols,
                   heading=sec.title, note=sec.note)
     save(wb, path, secs[0][1].title, [s for _t, s, _w in secs])
     return path
@@ -245,7 +253,8 @@ def run(q: Query, out_dir: str, name: str = "", key: str = "", log=lambda m: Non
     crowded = sum(1 for c in rep.found if (c.fig.used or 0) >= CROWDED)
     proposed = sum(1 for f in rep.fixes if f.proposed)
     used = [c.fig.used for c in rep.found if c.fig.used is not None]
-    summary = (f"{plural(len(rep.found), 'train')} checked, {crowded} {CROWDED:.0f}% full or more"
+    summary = (f"{plural(len(rep.found), 'train')} checked; {crowded} {'is' if crowded == 1 else 'are'} "
+               f"{CROWDED:.0f}% full or more at the busiest point"
                + (f" (median {statistics.median(used):.0f}%)" if used else "")
                + f"; {plural(proposed, 'fix', 'fixes')} proposed"
                + (f", {len(rep.fixes) - proposed} waiting on a rule or a check" if len(rep.fixes) > proposed else "")

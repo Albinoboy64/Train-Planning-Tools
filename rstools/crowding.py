@@ -38,7 +38,6 @@ AM_PEAK, PM_PEAK = (7 * 3600, 10 * 3600), (16 * 3600, 19 * 3600)
 STANDING_LIMIT = 20 * 60        # DfT: standing allowed only within 20 minutes of the critical point
 CROWDED = 90.0                  # % of capacity at the busiest point from which a train is crowded
 LIGHT = 60.0                    # % at or under which a train is lightly loaded (it can give up room)
-NEIGHBOUR = 30 * 60             # trains this close at a station are its neighbours
 SWAP_WINDOW = 90 * 60
 GAP_LONG = 1.5                  # a gap in front this many times the usual one is long...
 GAP_LEAST = 10 * 60             # ...and at least this long
@@ -155,6 +154,54 @@ def draft_rules(formations: Iterable[Sequence[str]], platforms: Dict[Tuple[str, 
             csvfile.write(path, cols, rows + more)
         added.append(len(more))
     return added[0], added[1]
+
+
+# ------------------------------------------------------------------------------------------------------ on the map
+EXPECTED_FILE = "expected_loads.json.gz"
+LOAD_BANDS = ((CROWDED, "#D83A3A"), (75.0, "#E0902F"), (50.0, "#D9B526"), (0.0, "#5DAA45"))
+
+
+def save_expected(found: Sequence["Checked"], where: Optional[str] = None) -> int:
+    """Each counted train's capacity used (a percentage, no counts), by headcode and departure minute, for the
+    network view (Show > Network: colour the plan's trains by how full they are). The last check's replace the
+    ones before. How many were kept."""
+    import gzip
+    import json
+    from rstools.fsutil import atomic_path
+    table: Dict[str, float] = {}
+    for c in found:
+        if c.fig.used is not None:
+            k = f"{c.train.headcode}|{(c.train.dep // 60) % 1440}"
+            table[k] = max(table.get(k, 0.0), c.fig.used)
+    path = os.path.join(rules_folder(where), EXPECTED_FILE)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with atomic_path(path) as tmp:
+        with gzip.open(tmp, "wt", encoding="utf-8") as fh:
+            json.dump({"version": 1, "used": dict(sorted(table.items()))}, fh)
+    return len(table)
+
+
+def expected_loads(where: Optional[str] = None) -> Dict[str, float]:
+    """The last check's capacity used by train ({} when there is none, or it cannot be read)."""
+    import gzip
+    import json
+    try:
+        with gzip.open(os.path.join(rules_folder(where), EXPECTED_FILE), "rt", encoding="utf-8") as fh:
+            got = json.load(fh)
+        return {str(k): float(v) for k, v in (got.get("used") or {}).items()}
+    except (OSError, ValueError, AttributeError, TypeError, EOFError):
+        return {}
+
+
+def load_colour(headcode: str, dep: int, table: Dict[str, float]) -> Optional[str]:
+    """A train's colour by how full it is expected to be (LOAD_BANDS), or None when it was not counted. Its
+    departure may be a minute off the check's."""
+    minute = (dep // 60) % 1440
+    for m in (minute, (minute - 1) % 1440, (minute + 1) % 1440):
+        used = table.get(f"{headcode[:4].upper()}|{m}")
+        if used is not None:
+            return next(colour for least, colour in LOAD_BANDS if used >= least)
+    return None
 
 
 # ------------------------------------------------------------------------------------------------------ the plan
@@ -546,7 +593,7 @@ def rank(found: List[Checked]) -> None:
 
 
 # ------------------------------------------------------------------------------------------------------ evidence
-def _time(secs: Optional[int]) -> str:
+def clock(secs: Optional[int]) -> str:
     if secs is None:
         return ""
     m = (secs // 60) % 1440
@@ -559,10 +606,6 @@ def _at(t: Train, loc: str) -> Optional[int]:
         if s.loc == loc:
             return s.dep if s.dep is not None else s.arr
     return None
-
-
-def _next_stop(t: Train, i: int) -> str:
-    return next((s.loc for s in t.stops[i + 1:] if s.stops), "")
 
 
 def _calls_at(t: Train, loc: str) -> Optional[int]:
@@ -641,7 +684,7 @@ def evidence(c: Checked, everyone: Sequence[Checked], name: Callable[[str], str]
             bits.append(f"was {b.average_late:.0f} minutes late on average at its destination")
         if bits:
             out.append(f"The train before it at {where} ({before.train.headcode}, "
-                       f"{_time(_at(before.train, t.stops[i].loc))}) {' and '.join(bits)}.")
+                       f"{clock(_at(before.train, t.stops[i].loc))}) {' and '.join(bits)}.")
     if before is not None:
         here, there = _at(t, t.stops[i].loc), _at(before.train, t.stops[i].loc)
         usual = _usual_gap(c, everyone, i)
@@ -832,9 +875,9 @@ def lengthen(c: Checked, part: Part, plan: Plan) -> Optional[Fix]:
                 problems.append(bad)
             checked, plat = _platform_lines(plan, t, c.cap.metres + added.metres)
             problems += plat
-            checked.insert(0, f"unit {u.key} ({u.cls}) stands at {plan.name(t.origin)} from {_time(a.arr)} to "
-                              f"{_time(b.dep)} and is back before its next work at {_time(b.dep)} (the train's "
-                              f"units are back at {_time(back)})")
+            checked.insert(0, f"unit {u.key} ({u.cls}) stands at {plan.name(t.origin)} from {clock(a.arr)} to "
+                              f"{clock(b.dep)} and is back before its next work at {clock(b.dep)} (the train's "
+                              f"units are back at {clock(back)})")
             rules = []
             if allowance is None:
                 rules.append(f"no attach allowance for class {u.cls} in the compendium lists")
@@ -897,8 +940,8 @@ def swap(c: Checked, everyone: Sequence[Checked], part: Part, plan: Plan) -> Opt
                     - _standing(o.fig.average_load, c.cap.seats) + _standing(o.fig.average_load, o.cap.seats))
         if relieved <= 0:
             continue
-        fix = Fix(SWAP, c, f"Swap units between {t.headcode} ({_time(t.dep)}, {formation_key(c.classes)}) and "
-                           f"{ot.headcode} ({_time(ot.dep)}, {formation_key(o.classes)})", round(relieved, 1),
+        fix = Fix(SWAP, c, f"Swap units between {t.headcode} ({clock(t.dep)}, {formation_key(c.classes)}) and "
+                           f"{ot.headcode} ({clock(ot.dep)}, {formation_key(o.classes)})", round(relieved, 1),
                   checked, problems, (t.headcode, ot.headcode), _crew(plan, [t.headcode, ot.headcode]))
         if best is None or (fix.proposed, fix.relieved) > (best.proposed, best.relieved):
             best = fix
@@ -942,11 +985,11 @@ def add_stop(c: Checked, everyone: Sequence[Checked], plan: Plan) -> Optional[Fi
                 problems.append("no platform length for " + "; ".join(unknown))
             if unconfirmed:
                 problems.append("platform length not confirmed at " + "; ".join(unconfirmed))
-            checked = [f"{o.train.headcode} passes {plan.name(s.loc)} at {_time(_at(o.train, s.loc))}, "
+            checked = [f"{o.train.headcode} passes {plan.name(s.loc)} at {clock(_at(o.train, s.loc))}, "
                        f"{o.fig.used:.0f}% full on average"]
             if not problems:
                 checked.append(f"the platform at {plan.name(s.loc)} takes {o.cap.metres:.0f} m")
-            fix = Fix(STOPS, c, f"Stop {o.train.headcode} ({_time(o.train.dep)}) at {plan.name(s.loc)}",
+            fix = Fix(STOPS, c, f"Stop {o.train.headcode} ({clock(o.train.dep)}) at {plan.name(s.loc)}",
                       round(relieved, 1), checked, problems, (o.train.headcode,), _crew(plan, [o.train.headcode]))
             if best is None or (fix.proposed, fix.relieved) > (best.proposed, best.relieved):
                 best = fix
@@ -1003,8 +1046,8 @@ def retime(c: Checked, everyone: Sequence[Checked], part: Part, plan: Plan) -> O
     relieved = round(min(standing / 4, max(before.cap.seats - (before.fig.average_load or before.cap.seats), 0)), 1)
     if relieved <= 0:
         return None
-    return Fix(RETIME, c, f"Retime {t.headcode} {shift // 60} minutes earlier ({_time(t.dep)} to "
-                          f"{_time(t.dep - shift)})", relieved, checked, problems, (t.headcode,),
+    return Fix(RETIME, c, f"Retime {t.headcode} {shift // 60} minutes earlier ({clock(t.dep)} to "
+                          f"{clock(t.dep - shift)})", relieved, checked, problems, (t.headcode,),
                _crew(plan, [t.headcode]))
 
 
@@ -1202,6 +1245,10 @@ def run_check(q: Query, key: str = "", log: Log = lambda m: None, progress: Prog
         c.evidence = evidence(c, [o for o in found if o.train.part == c.train.part], name)
     attach, turns = _compendium(where)
     plan = Plan(rules, fleet, _lengths_from(rules), attach, turns, name)
+    try:
+        save_expected(found, where)
+    except OSError as exc:
+        log(f"Warning: the trains' loads could not be kept for the network view ({exc}).")
     progress(0.85, "Looking for fixes...")
     fixes = fixes_for(found, parts, plan)
     running = f"{d1:%d/%m/%Y} to {d2:%d/%m/%Y}" if q.source != "none" else ""

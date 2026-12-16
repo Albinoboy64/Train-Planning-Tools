@@ -129,6 +129,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["change-summary", "--old", "a.xml", "--new", "b.xml"],
     ["change-check", "--summary", "s.docx", "--old", "a.xml", "--new", "b.xml", "--before", "2026-09-07:2026-11-27",
      "--after", "2027-01-04:2027-03-26"],
+    ["crowding", "--xml", "a.xml", "--loadings", "l.xlsx"],
     ["statspack", "--xml", "a.xml", "--trent", "t.docx"],
     ["timetable", "--gtr", "a.xlsx", "--nr", "b.xlsx"],
     ["section4", "--xml", "a.xml"],
@@ -153,7 +154,7 @@ def test_every_command_with_files_takes_out():
     folder's lists; exchange get takes --out after its action, tested in tests/test_exchange.py)."""
     saving = set(T.COMMANDS) - {"selftest", "crew-rules", "exchange"}
     assert saving <= {"stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "change-summary",
-                      "change-check", "statspack",
+                      "change-check", "crowding", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "delays", "tovr", "check-pc",
                                               "changes-sheet"}
@@ -221,6 +222,7 @@ ENGINES = ("openpyxl", "cwn_compare.engine", "rstools.statspack.engine", "rstool
                                   ["associations", "--help"], ["live-learn", "--help"], ["tovr", "--help"],
                                   ["changes-sheet", "--help"], ["merge-check", "--help"],
                                   ["change-summary", "--help"], ["change-check", "--help"],
+                                  ["crowding", "--help"],
                                   ["--original", "a.xlsx"]])
 def test_help_loads_no_engine(argv):
     code = ("import sys, io, contextlib, TrainPlanningTools as T\n"
@@ -466,6 +468,35 @@ def test_the_change_check_command(monkeypatch, tmp_path):
     code, _out, err = _run(["change-check", "--summary", f["o.xml"], "--old", f["o.xml"], "--new", f["n.xml"],
                             "--before", "2026-09-07:2026-11-27", "--after", "2027-01-04:2027-03-26"])
     assert code == 2 and "is not a change summary (.docx)" in err
+
+
+def test_the_crowding_command(monkeypatch, tmp_path):
+    """crowding runs the check (crowdreport.run) with the XML, the loadings, the days, the running source and dates;
+    dates the wrong way round, an unknown operator or a file of the wrong kind are refused before anything is
+    read."""
+    import datetime as dt
+    for n in ("p.xml", "l1.xlsx", "l2.xlsx"):
+        (tmp_path / n).write_text("x")
+    f = {n: str(tmp_path / n) for n in ("p.xml", "l1.xlsx", "l2.xlsx")}
+    seen = {}
+
+    def run(*a, **k):
+        seen.update(args=a, kw=k)
+        from rstools.crowdreport import Done
+        return Done("c.docx", "c.xlsx", None, "2 trains checked.")
+    monkeypatch.setattr("rstools.crowdreport.run", run)
+    base = ["crowding", "--xml", f["p.xml"], "--loadings", f["l1.xlsx"], f["l2.xlsx"]]
+    code, out, _err = _run(base + ["--days", "SO", "--source", "none", "--running", "2026-10-18:2026-11-14",
+                                   "--operators", "SNGX", "--out", str(tmp_path)])
+    assert code is None and "2 trains checked." in out and "Saved: c.docx" in out and "Saved: c.xlsx" in out
+    q = seen["args"][0]
+    assert q.xmls == (f["p.xml"],) and q.loadings == (f["l1.xlsx"], f["l2.xlsx"]) and q.weekdays == (5,)
+    assert q.source == "none" and q.dates == (dt.date(2026, 10, 18), dt.date(2026, 11, 14))
+    assert q.operators == ("SNGX",)
+    code, _out, err = _run(base + ["--operators", "GWR"])
+    assert code == 2 and "GWR is not SNGX, TLGN or Other" in err
+    code, _out, err = _run(["crowding", "--xml", f["l1.xlsx"], "--loadings", f["l1.xlsx"]])
+    assert code == 2 and "is not an Attune XML (.xml)" in err
 
 
 def test_the_change_summary_command(monkeypatch, tmp_path):

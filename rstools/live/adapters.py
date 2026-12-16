@@ -40,7 +40,8 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("associations", "Check associations and RSIDs against the tracker"),
                       ("changes", "Create a changes sheet from an Attune changes report"),
                       ("changesum", "Summarise the changes between two timetables"),
-                      ("changecheck", "Check whether timetable changes worked")]),
+                      ("changecheck", "Check whether timetable changes worked"),
+                      ("crowding", "Check crowding and performance")]),
 ]
 Log = Callable[[str], None]
 
@@ -64,6 +65,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
         return delay_check(running or {}, log, stop)
     if mode == "changecheck":
         return change_check(running or {}, log, stop)
+    if mode == "crowding":
+        return crowding(running or {}, log, stop)
     if mode == "berth_next":
         return next_day_numbers(files["xa"][0], (files.get("xb") or [""])[0], log, next_day)
     if mode == "date_check":
@@ -284,6 +287,37 @@ def change_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False
                               len(items)))
     return LiveResult(f"Change check: {os.path.basename(rep.summary)}", ["Used as", "Train"], items,
                       list(rep.notes))
+
+
+def crowding(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None) -> LiveResult:
+    """Check crowding and performance: one item a train, the worst first (rstools.crowding's score), crowded trains
+    an issue (red) and those 75% full or more changed (amber); its figures, suspected reasons and fixes as its notes.
+    `query`: Timing Tools' choices (choices.running_query)."""
+    from rstools import crowding as CR, crowdreport as RP
+    try:
+        rep = CR.run_check(query["query"], str(query.get("key", "")), log, stop=stop, opener=opener)
+    except CR.CrowdingError as exc:
+        raise LiveError(str(exc)) from None
+    fixes: Dict[int, List[str]] = {}
+    for fx in rep.fixes:
+        fixes.setdefault(id(fx.train), []).append(
+            f"{'Proposed' if fx.proposed else 'Waiting'}: {fx.what} (about {round(fx.relieved)} fewer standing)"
+            + ("" if fx.proposed else f"; {'; '.join(fx.problems)}"))
+    items: List[LiveItem] = []
+    for c in rep.found:
+        if c.score is None:
+            continue
+        f = c.fig
+        state = ISSUE if (f.used or 0) >= CR.CROWDED else CHANGED if (f.used or 0) >= 75 else SAME
+        cells = RP.worst_row(c, rep.names)
+        figures = [f"{h}: {v}" for h, v in zip(RP.WORST_HEAD[6:], cells[6:]) if v != ""]
+        items.append(LiveItem(c.train.key + "|" + c.train.part, c.train.part,
+                              f"{c.train.headcode} {CR.clock(c.train.dep)} {rep.names(c.train.origin)} to "
+                              f"{rep.names(c.train.dest)}",
+                              state, f"Score {c.score:g}", [],
+                              ["; ".join(figures)] + c.evidence + fixes.get(id(c), []), len(items)))
+    return LiveResult(f"Crowding and performance: {', '.join(os.path.basename(x) for x in rep.query.xmls)}", [],
+                      items, list(rep.notes))
 
 
 def next_day_numbers(xml: str, stp: str, log: Log, how: str = "attune") -> LiveResult:

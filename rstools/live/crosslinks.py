@@ -50,6 +50,7 @@ LINKS: Tuple[Link, ...] = (
     Link("running", "timing", "running", ()),        # (no files: Side by side uses Timing Tools' own choices)
     Link("delays", "timing", "delays", ()),          # (the same)
     Link("changecheck", "timing", "changecheck", ()),    # (the same)
+    Link("crowding", "timing", "crowding", ()),          # (the same)
     Link("changesum", "timing", "changesum", (("xa", "cs_old"), ("xb", "cs_new"))),
     Link("prints", "timing", "prints", _TWO),
     Link("lists", "timing", "lists", _TWO),
