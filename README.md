@@ -395,6 +395,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.42.1** - HSP answers again for times that end on the hour
+* **Check running against the plan and Delays for chosen services:** a time range was asked of HSP in pieces of an hour, and one ending on the hour (07:00 to 08:00) left a last piece of one minute, which HSP refuses. The check then stopped with *HSP did not answer (error 400). It is sometimes busy*. The last minute now goes with the piece before, and an error 400 says HSP refused the question.
+* HSP's records on the Rail Data Marketplace start on 1 June 2026: an earlier date finds no trains.
+* Every output is the same as in 4.42.0.
+
 **4.42.0** - Did the changes work?
 * **A new Timing Tools task** (*Timetable changes > Check whether timetable changes worked*) and the `change-check` command: give a change summary with its Reason lines filled in, the two timetables, dates before and after the change and where the runs come from (HSP, the Live records on this PC, or both), and it writes a Word document with a verdict for each reason on each kind of day: *Improved*, *Worse*, *No clear change* or *Not enough data yet*, with its likely range.
 * **How it judges:** the changed trains against similar unchanged trains (the same way through the same place at nearby times) before and after the change, so the season, the weather and disruption on the route cancel out. Bank holidays and Christmas are left out, and days of major disruption are left out of the headline with a line giving the result with every day kept. At least 4 weeks of each kind of day after the change are needed, and the report says how many more days would settle it.
@@ -424,11 +429,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * A daily GitHub check of the feeds Live trains uses (TD, TRUST and the weekly speed restrictions) opens an issue when something changes.
 * Help > Check this PC...'s report says *under 0.1 s* for very quick times, and its error log summary leaves out Python's error names.
 * Every other output is the same as in 4.39.0.
-
-**4.39.0** - Help > Check this PC..., sample files built in, and quicker releases
-* **Help > Check this PC...** (and `check-pc` on the command line) checks the app on a PC nobody else can watch, such as a work PC: the sample files built into the app go through every tool and each output is compared with its expected result; the workbooks and Word files made are opened in Excel and Word (noting repair prompts, and how long the berthing chart with every option on takes to open); start-up, a save and the map's speed are timed; the network addresses Live, updates and the delay check use are tried; and the error log is summed up by kind. One dated report, with no user name, PC name, file name or file contents, is saved where outputs go, to send home by email or OneDrive. Your own files can be added (an Attune XML, its VPT and TRENT print, two CWNs): the report then gives only pass or fail, counts, times and a fingerprint of each output, and `check-pc --compare` lists the outputs whose fingerprints differ between two reports.
-* Every tool's outputs are the same as in 4.38.0.
-* Quicker releases: `main` reuses the branch's checked build again (4.38.0 rebuilt it for 8 minutes), the two test runners now get even shares (the tests' times were never committed), and the build checks the sample files with the built exe. `run_tests.py --changed` runs only the tests a change touches, and a weekly job hunts for window tests that fail only sometimes.
 
 
 ## Command line (optional)
