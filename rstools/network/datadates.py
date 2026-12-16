@@ -26,7 +26,7 @@ _MONTHS = ("January", "February", "March", "April", "May", "June", "July", "Augu
 
 def _day(yyyymmdd: str) -> str:
     """'20250210' -> '10 February 2025' ('' when it is not such a date)."""
-    if len(yyyymmdd) != 8 or not yyyymmdd.isdigit() or not 1 <= int(yyyymmdd[4:6]) <= 12:
+    if len(yyyymmdd) != 8 or not yyyymmdd.isdecimal() or not 1 <= int(yyyymmdd[4:6]) <= 12:
         return ""
     return f"{int(yyyymmdd[6:])} {_MONTHS[int(yyyymmdd[4:6]) - 1]} {yyyymmdd[:4]}"
 
