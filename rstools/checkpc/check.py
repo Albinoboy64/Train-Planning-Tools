@@ -234,6 +234,11 @@ def _count(n: int, word: str) -> str:
     return naming.plural(n, word)
 
 
+def _secs(seconds: float) -> str:
+    """A time in the report: '2.5 s', and 'under 0.1 s' for one too quick to show (the owner's choice, 16 Dec)."""
+    return "under 0.1 s" if seconds < 0.05 else f"{seconds:.1f} s"
+
+
 def report_text(res: Outcome) -> str:
     lines = [TITLE, "", f"Made: {res.when}", f"App version: {res.version}"]
     lines += [f"{k}: {v}" for k, v in res.facts]
@@ -272,13 +277,13 @@ def report_text(res: Outcome) -> str:
                     lines.append(f"- {n}: {r.state}" + (f" ({r.detail})" if r.detail else ""))
             slow = sorted(((r.seconds, n) for n, r in res.opened if r.state == "opened"), reverse=True)[:3]
             if slow:
-                lines.append("Slowest to open: " + "; ".join(f"{n} {s:.1f} s" for s, n in slow))
+                lines.append("Slowest to open: " + "; ".join(f"{n} {_secs(s)}" for s, n in slow))
         if res.big_chart is not None:
             r = res.big_chart
-            lines.append("Berthing chart with every option on: " + (f"opened in {r.seconds:.1f} s" if r.state ==
+            lines.append("Berthing chart with every option on: " + (f"opened in {_secs(r.seconds)}" if r.state ==
                                                                     "opened" else f"{r.state} {r.detail}".strip()))
     lines += ["", "Speed"]
-    lines.append("Start to window: " + (f"{res.start_seconds:.1f} s" if res.start_seconds is not None
+    lines.append("Start to window: " + (_secs(res.start_seconds) if res.start_seconds is not None
                                         else "not measured"))
     lines.append("Saving to the output folder: " + (f"{res.save_seconds * 1000:.0f} ms" if res.save_seconds is not None
                                                      else "not measured (the folder could not be written)"))
@@ -287,7 +292,7 @@ def report_text(res: Outcome) -> str:
     if res.reach:
         lines += ["", "Network"]
         for r in res.reach:
-            lines.append(f"- {r.what}: " + (f"reached ({r.seconds:.1f} s)" if r.ok else f"not reached: {r.detail}"))
+            lines.append(f"- {r.what}: " + (f"reached ({_secs(r.seconds)})" if r.ok else f"not reached: {r.detail}"))
     lines += ["", "Error log"]
     if not res.errors:
         lines.append("Empty.")

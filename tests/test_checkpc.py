@@ -84,7 +84,8 @@ def _outcome() -> check.Outcome:
     res.real = [{"name": "merge check", "code": 0, "seconds": 12.0, "files": ["C:\\Users\\someone\\x.xlsx"],
                  "prints": {"merge check/xlsx 1": "00112233445566ff"}, "megabytes": 0.4}]
     res.start_seconds, res.save_seconds = 2.5, 0.012
-    res.reach = [probe.Reach("Updates (GitHub)", True, 0.3, ""), probe.Reach("Live's feeds", False, 15, "timed out")]
+    res.reach = [probe.Reach("Updates (GitHub)", True, 0.3, ""), probe.Reach("Live's feeds", False, 15, "timed out"),
+                 probe.Reach("Quick", True, 0.01, "")]
     res.errors = [("A file could not be read: <file>", 2, "4.38.0", False)]
     res.map_text = "playing 60 frames a second"
     return res
@@ -97,6 +98,7 @@ def test_the_report_holds_no_names_or_paths_and_compares_by_fingerprint():
     assert "- 02 statspack b: different: b.xlsx" in text
     assert "Berthing chart with every option on: opened in 4.5 s" in text
     assert "1 prompt" in text and "merge check: passed, 1 output, 0.4 MB" in text
+    assert "- Quick: reached (under 0.1 s)" in text and "Updates (GitHub): reached (0.3 s)" in text
     assert "not reached: timed out" in text and "Saving to the output folder: 12 ms" in text
     prints = check.fingerprints(text)
     assert prints["sample 01 cwn a/a.xlsx"] == "0123456789abcdef"
@@ -145,6 +147,7 @@ def test_the_error_log_is_summed_up_without_paths(monkeypatch, tmp_path):
     monkeypatch.setattr(errorlog, "read", lambda: raw)
     kinds = probe.error_kinds()
     assert kinds and all("someone" not in w and "secret" not in w for w, *_ in kinds)
+    assert kinds[0][0].startswith("[Errno 13] Permission denied"), kinds      # no 'PermissionError: ' (16 Dec)
 
 
 def test_pc_facts_name_neither_the_user_nor_the_pc():
