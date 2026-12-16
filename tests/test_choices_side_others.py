@@ -144,7 +144,7 @@ def test_side_by_side_and_timing_tools_share_the_list_both_ways(win, qtbot, monk
     assert win.opts.other_files == [a, b, c] and _shown(theirs) == [a, b, c]
     box = live.boxes["tb"]
     box.edit.setFocus()
-    qtbot.waitUntil(box.edit.hasFocus, timeout=5000)
+    qtbot.waitUntil(lambda: box.edit.window().focusWidget() is box.edit, timeout=5000)
     box.edit.setText(a)                                             # typed: not at each key...
     assert win.opts.other_files == [a, b, c]
     box.edit.editingFinished.emit()                                 # ...but when the typing ends

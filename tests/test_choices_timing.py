@@ -242,7 +242,7 @@ def test_typing_in_the_other_operators_box_is_shared_when_the_typing_ends(tab, q
     window, box = tab.window_, tab.s4_boxes["others"]
     tab.set_mode(choices.S4)
     box.edit.setFocus()
-    qtbot.waitUntil(box.edit.hasFocus, timeout=5000)
+    qtbot.waitUntil(lambda: box.edit.window().focusWidget() is box.edit, timeout=5000)
     box.edit.setText(str(tmp_path / "typed.vpt"))
     assert window.opts.other_files == [str(tmp_path / "shared.vpt")]       # (not at each key)
     box.edit.editingFinished.emit()
