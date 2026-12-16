@@ -471,7 +471,7 @@ def test_main_reuses_only_a_green_branch_build_of_the_same_commit(tmp_path):
     def reuse(**env):
         base = {"PATH_FIRST": str(stubs), "GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main",
                 "GITHUB_SHA": "abc", "GITHUB_RUN_ID": "9", "GITHUB_REPOSITORY": "o/r", "GH_TOKEN": "t",
-                "RUNS": "41", "BUILT": "5", "FILES": "1"}     # the build and its four checks passed
+                "RUNS": "41", "BUILT": "true", "FILES": "1"}  # the build and every check passed
         proc, out = _run_step(tmp_path, script, str(tmp_path), dict(base, **env))
         assert proc.returncode == 0, proc.stdout + proc.stderr
         return out.get("run", "")
@@ -480,8 +480,15 @@ def test_main_reuses_only_a_green_branch_build_of_the_same_commit(tmp_path):
     assert reuse(GITHUB_REF="refs/heads/claude/x") == ""         # a branch's own run: in full
     assert reuse(GITHUB_EVENT_NAME="workflow_dispatch") == ""
     assert reuse(RUNS="") == ""                                  # a merge commit no branch built
-    assert reuse(BUILT="0") == ""                                # its build failed or was cancelled
-    assert reuse(BUILT="4") == ""                                # built, but a check failed (audit finding F)
+    assert reuse(BUILT="false") == ""                            # a build or check failed (audit finding F)
+    assert reuse(BUILT="") == ""                                 # GitHub's API did not answer
+    # the jobs it needs: every test shard by its matrix name (stage 2: it looked for one job called "test", so after
+    # the split into two shards it never matched and main built everything again), the coverage floor, and nothing
+    # failed or cancelled
+    filt = _step("reuse", "Find a green branch build")
+    for need in ('startswith("test (")', '.name == "coverage"', '.name == "audit"', ') == 5',
+                 '.conclusion == "failure" or .conclusion == "cancelled"'):
+        assert need in filt, need
     assert reuse(FILES="0") == ""                                # its files have expired
     job = _jobs(_read(".github", "workflows", "build-windows.yml"))
     assert "    needs: reuse\n    if: needs.reuse.outputs.run == ''\n" in job["lint"]
@@ -529,7 +536,7 @@ def test_ci_scope_decides_prose_only_and_the_oldest_versions_run():
     for tests in ("test_release.py", "test_audit.py", "test_hygiene.py", "test_supply_chain.py"):   # finding C
         assert f"tests/{tests}" in prose, tests
     assert "--no-renames" in _read("packaging", "ci_scope.py")                                      # finding B
-    assert '"$built" == "5"' in jobs["reuse"]                                                       # finding F
+    assert '"$built" == "true"' in jobs["reuse"]                                                    # finding F
     assert ci_scope.decide(None) == (False, True)               # not known: everything
     assert ci_scope.decide([]) == (False, True)
     assert ci_scope.decide(["CLAUDE.md"]) == (True, False)
@@ -974,3 +981,30 @@ def test_each_files_time_and_the_slowest_tests_come_from_the_reports():
              "warnings": [R(message="not a test")]}
     assert conftest.file_times(stats) == {"tests/test_a.py": 3.8, "tests/test_b.py": 4.0}
     assert conftest.slowest(stats, 2) == [(4.0, "tests/test_b.py::three"), (2.0, "tests/test_a.py::one")]
+
+
+def test_the_flaky_hunt_tells_flaky_from_broken(tmp_path):
+    """packaging/flaky_hunt.py (stage 2): a test that failed in some rounds but not all is flaky, one that failed in
+    every round is broken, a skip is not a failure."""
+    sys.path.insert(0, os.path.join(ROOT, "packaging"))
+    import flaky_hunt as fh
+
+    def round_file(n, failing):
+        cases = "".join(f'<testcase classname="tests.test_qt_x" name="{t}">'
+                        + ('<failure message="x"/>' if t in failing else "")
+                        + ('<skipped/>' if t == "skips" else "") + "</testcase>"
+                        for t in ("steady", "wobbly", "broken", "skips"))
+        (tmp_path / f"round-{n}.xml").write_text(f"<testsuites><testsuite>{cases}</testsuite></testsuites>",
+                                                 encoding="utf-8")
+    round_file(1, {"broken"})
+    round_file(2, {"broken", "wobbly"})
+    round_file(3, {"broken"})
+    flaky, broken, rounds = fh.report(str(tmp_path))
+    assert rounds == 3
+    assert flaky == [("tests.test_qt_x::wobbly", 1, 3)] and broken == ["tests.test_qt_x::broken"]
+    text = fh.words(flaky, broken, rounds)
+    assert "failed in 1 of 3 rounds" in text and "every round" in text
+    assert fh.words([], [], 5).endswith("Every test passed in every round.\n")
+    assert all(f.startswith("tests/test_qt_") for f in fh.window_tests()) and len(fh.window_tests()) >= 10
+    flow = _read(".github", "workflows", "flaky-weekly.yml")
+    assert "flaky_hunt.py run 5" in flow and "issues: write" in flow and "--issues" in flow
