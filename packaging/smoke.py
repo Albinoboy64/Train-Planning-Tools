@@ -104,6 +104,7 @@ FIXTURES: Tuple[str, ...] = (
     "import sys; sys.path.insert(0,'tests'); import test_associations as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_tovr as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_daymerge as t; t.make_smoke('smoke')",
+    "import sys; sys.path.insert(0,'tests'); import test_cwn_build as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_delay_check as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_changesummary as t; t.write_pair('smoke/cs')",
     "import sys; sys.path.insert(0,'tests'); import test_changecheck as t; t.make_smoke('smoke')",
@@ -121,6 +122,12 @@ FIXTURES: Tuple[str, ...] = (
 )
 
 RUNS: Tuple[Run, ...] = (
+    Run(
+        ['cwn-build', 'smoke\\cwnbuild.xml', '--vpt', 'smoke\\cwnbuild.vpt', '--week', '2026-12-14', '--out', 'smoke',
+         '--name', 'cwnbuild'],
+        ['smoke\\cwnbuild.xlsx'],
+        'exe did not produce a CWN made from the XML',
+    ),
     Run(
         ['--original', 'smoke\\a.xlsx', '--updated', 'smoke\\b.xlsx', '--out', 'smoke', '--name', 'smoke'],
         ['smoke\\smoke.xlsx'],

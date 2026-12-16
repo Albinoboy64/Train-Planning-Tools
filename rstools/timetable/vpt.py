@@ -17,9 +17,10 @@ readers make, so they are compared, paired and shown by the same code.
 from __future__ import annotations
 
 import os
+import re
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from .prints import Call, PrintError, PrintTrain
 
@@ -276,6 +277,22 @@ def headers(path: str) -> Dict[str, List[Header]]:
                                         _iso(h[12])), h[3].strip() or "L", h[35].strip(), h[44].strip(),
                                         h[8].strip(), h[19].strip(), _num(h[20], "time"), h[9].strip(),
                                         h[21].strip(), _num(h[22], "time")))
+    return dict(out)
+
+
+def activities(path: str) -> Dict[str, List[Tuple[frozenset, Dict[str, frozenset]]]]:
+    """Each train's activities at its locations, by train id: (days, {TIPLOC: activity codes}) for each version.
+    Codes as the VPT writes them, split into their parts ('RM', '-D', '-U', 'OP', 'TRM'...)."""
+    _top, heads, legs = _records(path)
+    out: Dict[str, List[Tuple[frozenset, Dict[str, frozenset]]]] = defaultdict(list)
+    for h in heads:
+        at: Dict[str, set] = defaultdict(set)
+        for r in legs.get(h[6], []):
+            code = r[20].strip()
+            if code:
+                at[r[3].strip()].update(re.sub(r"(?<=\S)(?=-)", " ", code).split())    # 'TRM-D': TRM, -D
+        out[h[1].strip()].append((days_from_bits(_num(h[13], "days field")),
+                                  {k: frozenset(v) for k, v in at.items()}))
     return dict(out)
 
 

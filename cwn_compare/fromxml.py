@@ -1,0 +1,611 @@
+"""Create a CWN from the Attune XML (stage 8b of the plan to 5.0): a tab for each location with every train that
+starts, calls or passes there, its units, where they came from and where they berth, in TRENT's layout.
+
+What each column holds (as TRENT's CWN, read against SNGX's May 27 books):
+- ID, DAYS, TIME (hh.mm for a passenger train, hh+mm empty, hh/mm passing), PL, DESTINATION (and its route lines,
+  '(via ...)' and '(Reverses at ...)'), UNIT and DIAG (coupled units in brackets, one row each, front first), PM (where
+  the unit berths at the end of its diagram), the inward working (its time from, FROM, its arrival time and ID) and
+  LOC (S where the train starts or its stock changes: units attached or detached, or a reversal; C calling; P
+  passing). A starting train's inward is the working its first unit came on ('Berth' when its diagram starts
+  there); a train calling or passing shows its own start.
+- Days: each train is worked out for every day of the CWN's week; days alike make one row with its DAYS code.
+- The VPT (optional) gives each stop's activities: a reversal, attach or detach makes the train start (S) there.
+- An earlier CWN (optional) gives TRENT's own names for places, its tabs and their order, and the route lines it
+  wrote for each route: a train's '(via ...)' lines are taken from a train with the same route, and only
+  otherwise worked out from its reversals.
+Nothing else is guessed: the AM column is left empty (how TRENT sets it is still to be confirmed)."""
+from __future__ import annotations
+
+import datetime
+import os
+import re
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
+
+from rstools.days import code_within
+from rstools.naming import plural
+
+Log = Callable[[str], None]
+WEEKDAYS = frozenset(range(5))
+BASES = {"SX": WEEKDAYS, "SO": frozenset({5}), "SU": frozenset({6})}
+STOCK_CHANGES = ("-U", "-D")              # VPT activities: attach, detach
+_NEXT = re.compile(r"^([A-Z]{1,4}\d+[A-Z]?)\s+(\d{1,2}[.+]\d{2}[A-Za-z]*)")
+
+
+class BuildError(Exception):
+    """A CWN that cannot be made (shown as it is)."""
+
+
+# --------------------------------------------------------------------------- #
+# What the rows hold
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True)
+class Unit:
+    fleet: str
+    diag: str
+    pm: str = ""
+    am: str = ""
+    ends: str = ""              # where this unit's portion ends, when the train divides on the way ('' otherwise)
+
+
+@dataclass(frozen=True)
+class Content:
+    """One train's rows at one place on one day (days alike share it)."""
+    id: str
+    loc: str                    # 'S', 'C' or 'P'
+    time: str
+    plat: str
+    dest: str
+    units: Tuple[Unit, ...]
+    dep: str = ""               # the inward working: its time from, from where, arrival and ID
+    frm: str = ""
+    fp: str = ""                # FP / MP / RP: the portion of the inward the units came in
+    inwards: str = ""
+    in_id: str = ""
+    lines: Tuple[str, ...] = ()     # route lines under the destination
+    berth: bool = False         # a berth row: units staying here at the end of their diagram
+
+
+@dataclass
+class Block:
+    content: Content
+    days: Set[int]
+    order: Tuple = ()
+
+    def code(self, base: FrozenSet[int]) -> str:
+        return code_within(self.days, set(base), sx_style=base == WEEKDAYS)
+
+
+@dataclass
+class Tab:
+    code: str                   # the tab's name: CRS, depot code or TIPLOC
+    title: str                  # 'Brighton (BTN)'
+    tiplocs: FrozenSet[str]
+    blocks: List[Block] = field(default_factory=list)
+
+
+# --------------------------------------------------------------------------- #
+# Small helpers
+# --------------------------------------------------------------------------- #
+def is_empty_class(headcode: str) -> bool:
+    from .model import is_ecs
+    return is_ecs(headcode)
+
+
+def hm(secs: Optional[int], sep: str) -> str:
+    """A CWN time: hh.mm, hh+mm or hh/mm; '+1' after it past midnight."""
+    if secs is None:
+        return ""
+    secs = int(secs)
+    extra = "+1" if secs >= 86400 else ""
+    secs %= 86400
+    return f"{secs // 3600:02d}{sep}{secs % 3600 // 60:02d}{extra}"
+
+
+def diag_number(key: str) -> str:
+    """'BI19' -> '19': the CWN shows a unit diagram without its depot letters."""
+    m = re.match(r"^[A-Za-z]+(\d.*)$", key)
+    return m.group(1) if m else key
+
+
+def _runs(start: str, end: str, date: str) -> bool:
+    return (not start or start <= date) and (not end or date <= end)
+
+
+def first_monday(start: str) -> datetime.date:
+    d = datetime.date.fromisoformat(start)
+    return d + datetime.timedelta(days=(7 - d.weekday()) % 7)
+
+
+# --------------------------------------------------------------------------- #
+# What an earlier CWN teaches
+# --------------------------------------------------------------------------- #
+@dataclass
+class Learned:
+    names: Dict[str, str] = field(default_factory=dict)             # TIPLOC -> TRENT's name
+    codes: Dict[str, str] = field(default_factory=dict)             # TIPLOC -> its tab code
+    tabs: List[Tuple[str, str, FrozenSet[str]]] = field(default_factory=list)    # (code, title, TIPLOCs)
+    dest_lines: Dict[Tuple[str, ...], Tuple[str, ...]] = field(default_factory=dict)   # route ahead -> lines
+    from_via: Dict[Tuple[str, ...], str] = field(default_factory=dict)                 # route behind -> '(via X)'
+    cover: List[str] = field(default_factory=list)
+
+
+def _crs() -> Dict[str, List[str]]:
+    from rstools.statspack.loadings import crs_table
+    try:
+        return crs_table()
+    except (OSError, ValueError):
+        return {}
+
+
+def _clean(v) -> str:
+    return re.sub(r"\s+", " ", str(v or "")).strip()
+
+
+def learn(model, xml, titles: Optional[Dict[str, str]] = None, crs: Optional[Dict[str, List[str]]] = None
+          ) -> Learned:
+    """Names, tabs and route lines from an earlier CWN (`model`, cwn_compare.model.CWNModel; `titles` its tabs'
+    titles by key, 'Brighton (BTN)') read against the XML (`xml`, a BerthXML), its trains matched by headcode."""
+    titles = titles or {}
+    crs = _crs() if crs is None else crs
+    out = Learned()
+    by_id: Dict[str, list] = defaultdict(list)
+    for t in xml.trains.values():
+        by_id[t.id].append(t)
+    votes: Dict[str, Counter] = defaultdict(Counter)
+    dest: Dict[Tuple[str, ...], Counter] = defaultdict(Counter)
+    via: Dict[Tuple[str, ...], Counter] = defaultdict(Counter)
+    tab_tips: Dict[str, Set[str]] = {}
+    for key, sm in model.sheets.items():
+        tips = set(crs.get(key, [])) or {key}
+        tab_tips[key] = tips
+        for b in sm.blocks:
+            if b.is_berth:
+                continue
+            versions = by_id.get(b.base_id.upper(), [])
+            if not versions:
+                continue
+            t = versions[0]
+            d = re.sub(r"\[.*?\]", "", _clean(b.raw.get("dest"))).strip()
+            if d:
+                votes[t.calls[-1].loc][d] += 1
+            frm = _clean(b.raw.get("from"))
+            if _clean(b.raw.get("loc")).upper() != "S":
+                f = re.sub(r"\(via .*?\)", "", frm).strip()
+                if f:
+                    votes[t.calls[0].loc][f] += 1
+            at = [i for i, c in enumerate(t.calls[:-1]) if c.loc in tips]
+            if not at:
+                continue
+            i = at[0]
+            lines = tuple(n for _r, _k, n in b.notes if n.startswith("(via ") or n.startswith("(Reverses at "))
+            dest[tuple(c.loc for c in t.calls[i:])][lines] += 1
+            if _clean(b.raw.get("loc")).upper() != "S":
+                v = re.findall(r"\(via [^)]*\)", frm)
+                via[tuple(c.loc for c in t.calls[:i + 1])][" ".join(v)] += 1
+    out.names = {k: v.most_common(1)[0][0] for k, v in votes.items()}
+    out.dest_lines = {k: v.most_common(1)[0][0] for k, v in dest.items()}
+    out.from_via = {k: v.most_common(1)[0][0] for k, v in via.items()}
+    by_name: Dict[str, Set[str]] = defaultdict(set)
+    for tip, name in out.names.items():
+        by_name[name.casefold()].add(tip)
+    for key in model.sheets:
+        title = _clean(titles.get(key)) or key
+        tips = tab_tips[key]
+        if tips == {key}:                  # a depot named by its own code ('XBI'): its TIPLOC by name
+            name = re.sub(r"\s*\([^)]*\)\s*$", "", title).casefold()
+            tips = by_name.get(name, set()) or tips
+        out.tabs.append((key, title, frozenset(tips)))
+        for tp in tips:
+            out.codes.setdefault(tp, key)
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# Building
+# --------------------------------------------------------------------------- #
+class _Plan:
+    """The XML (and VPT) worked out day by day for the CWN's week."""
+
+    def __init__(self, xml, acts: Optional[dict], monday: datetime.date, learned: Learned,
+                 crs: Dict[str, List[str]]):
+        self.xml, self.acts, self.learned = xml, acts or {}, learned
+        self.dates = {d: (monday + datetime.timedelta(days=d)).isoformat() for d in range(7)}
+        self.by_id: Dict[str, list] = defaultdict(list)
+        for t in xml.trains.values():
+            self.by_id[t.id].append(t)
+        self.on: Dict[str, list] = defaultdict(list)          # train key -> [(diagram, move index)]
+        for dg in xml.diagrams:
+            for i, mv in enumerate(dg.moves):
+                self.on[mv.key].append((dg, i))
+        self.tip_crs: Dict[str, str] = {}
+        for code, tips in crs.items():
+            for tp in tips:
+                self.tip_crs.setdefault(tp, code)
+
+    # -- names and codes --
+    def name(self, tip: str) -> str:
+        return self.learned.names.get(tip) or self.xml.locations.get(tip) or tip
+
+    def code(self, tip: str) -> str:
+        return self.learned.codes.get(tip) or self.tip_crs.get(tip) or tip
+
+    # -- day by day --
+    def version(self, headcode: str, day: int):
+        date = self.dates[day]
+        for t in self.by_id.get(headcode, ()):
+            if day in t.days and _runs(t.start, t.end, date):
+                return t
+        return None
+
+    def diagram_runs(self, dg, day: int) -> bool:
+        return day in dg.days and _runs(dg.start, dg.end, self.dates[day])
+
+    def units_leaving(self, t, i: int, day: int) -> list:
+        """The diagrams on train `t` as it leaves call `i`, front first: [(diagram, move index)]."""
+        locs = [c.loc for c in t.calls]
+        found = []
+        for dg, k in self.on.get(t.key, ()):
+            if not self.diagram_runs(dg, day):
+                continue
+            mv = dg.moves[k]
+            if mv.origin not in locs or mv.dest not in locs:
+                continue
+            a = locs.index(mv.origin)
+            b = len(locs) - 1 - locs[::-1].index(mv.dest)
+            if a <= i < b:
+                found.append((dg, k))
+        if len(found) > 1:
+            order = found[0][0].moves[found[0][1]].coupled
+            found.sort(key=lambda f: order.index(f[0].key) if f[0].key in order else len(order))
+        return found
+
+    def activities(self, t, loc: str, day: int) -> Optional[FrozenSet[str]]:
+        for days, at in self.acts.get(t.id, ()):
+            if day in days:
+                return at.get(loc, frozenset())
+        return None
+
+    def reverses(self, t, i: int, day: int) -> bool:
+        a = self.activities(t, t.calls[i].loc, day) or frozenset()
+        return any("RM" in x for x in a)
+
+    # -- one train at one place --
+    def content(self, t, i: int, day: int) -> Content:
+        c = t.calls[i]
+        ecs = is_empty_class(t.id)
+        units = self.units_leaving(t, i, day)
+        if i == 0:
+            loc = "S"
+        else:
+            came = {dg.key for dg, _ in self.units_leaving(t, i - 1, day)}
+            acts = self.activities(t, c.loc, day) or frozenset()
+            changed = came != {dg.key for dg, _ in units}
+            loc = "S" if changed or self.reverses(t, i, day) or acts & set(STOCK_CHANGES) else ("C" if c.stops else "P")
+        sep = "/" if loc == "P" else ("+" if ecs else ".")
+        when = c.dep if c.dep is not None else c.arr
+        last = [_off_train(dg, k) for dg, k in units]
+        ends = [self.name(x) for x in last]
+        divides = any(x != t.calls[-1].loc for x in last)
+        shown = tuple(Unit(dg.fleet, diag_number(dg.key), self.code(dg.moves[-1].dest), ends=e if divides else "")
+                      for (dg, _k), e in zip(units, ends))
+        ahead = tuple(x.loc for x in t.calls[i:])
+        lines = self.learned.dest_lines.get(ahead)
+        if lines is None:
+            lines = tuple(f"(via {self.name(x.loc)})" for j, x in enumerate(t.calls[i + 1:-1], i + 1)
+                          if self.reverses(t, j, day))
+        base = dict(id=t.id, loc=loc, time=hm(when, sep), plat=c.plat or "", dest=self.name(t.calls[-1].loc),
+                    units=shown, lines=lines)
+        joined_here = bool(units) and units[0][0].moves[units[0][1]].origin == c.loc
+        if loc == "S" and units and not joined_here and i > 0:
+            o = t.calls[0]                  # its front unit came on this train: the train's own start
+            base.update(frm=self.name(o.loc), dep=hm(o.dep, "+" if ecs else "."), in_id=t.id,
+                        inwards=hm(c.arr if c.arr is not None else c.dep, "+" if ecs else "."))
+        elif loc == "S":
+            if units:
+                dg, k = units[0]
+                if k == 0:
+                    base.update(frm="Berth")
+                else:
+                    p = dg.moves[k - 1]
+                    s = "+" if is_empty_class(p.train) else "."
+                    fp = ""
+                    if len(p.coupled) > 1 and len(units) < len(p.coupled):
+                        pos = p.coupled.index(dg.key) if dg.key in p.coupled else -1
+                        fp = "FP" if pos == 0 else "RP" if pos == len(p.coupled) - 1 else "MP" if pos > 0 else ""
+                    base.update(frm=self.name(p.origin), dep=hm(p.dep, s), inwards=hm(p.arr, s), in_id=p.train, fp=fp)
+        else:
+            o = t.calls[0]
+            behind = tuple(x.loc for x in t.calls[:i + 1])
+            via = self.learned.from_via.get(behind)
+            if via is None:
+                via = " ".join(f"(via {self.code(x.loc)})" for j, x in enumerate(t.calls[1:i], 1)
+                               if self.reverses(t, j, day))
+            frm = self.name(o.loc) + (f" {via}" if via else "")
+            base.update(frm=frm, dep=hm(o.dep, "+" if ecs else "."), in_id=t.id,
+                        inwards=hm(c.arr if c.arr is not None else c.dep, sep))
+        return Content(**base)
+
+    def berth(self, dg, day: int) -> Content:
+        """The berth row of a unit whose diagram ends at the place."""
+        last = dg.moves[-1]
+        t = self.version(last.train, day)
+        plat = ""
+        if t is not None:
+            ends = [c for c in t.calls if c.loc == last.dest]
+            plat = ends[-1].plat if ends else ""
+        nxt = next((m for m in (_NEXT.match(n) for n in dg.notes) if m), None)
+        dest = f"Berth {nxt.group(1)} {nxt.group(2)}" if nxt else "Berth"
+        s = "+" if is_empty_class(last.train) else "."
+        return Content(id="", loc="S", time="", plat=plat or "", dest=dest,
+                       units=(Unit(dg.fleet, diag_number(dg.key)),), frm=self.name(last.origin),
+                       dep=hm(last.dep, s), inwards=hm(last.arr, s), in_id=last.train, berth=True)
+
+
+def _off_train(dg, k: int) -> str:
+    """Where the unit leaves the train of its move `k` (Attune may give one train in several moves)."""
+    while k + 1 < len(dg.moves) and dg.moves[k + 1].key == dg.moves[k].key:
+        k += 1
+    return dg.moves[k].dest
+
+
+def _order_key(c: Content) -> Tuple:
+    t = c.time if c.time else c.inwards
+    m = re.match(r"(\d{2})\D(\d{2})(\+1)?", t or "")
+    mins = (int(m.group(1)) * 60 + int(m.group(2)) + (1440 if m.group(3) else 0)) if m else 99999
+    return (1 if c.berth else 0, mins, c.id or c.in_id)
+
+
+def build(xml, acts: Optional[dict], learned: Learned, monday: datetime.date, base: FrozenSet[int],
+          crs: Optional[Dict[str, List[str]]] = None, tabs: Optional[Sequence[Tuple[str, str, FrozenSet[str]]]] = None
+          ) -> List[Tab]:
+    """Every tab's blocks: each train starting, calling or passing there, and each unit berthing there at the end
+    of its diagram, worked out for every day of `base` and merged where the days are alike."""
+    crs = _crs() if crs is None else crs
+    plan = _Plan(xml, acts, monday, learned, crs)
+    chosen = list(tabs or learned.tabs or default_tabs(xml, plan))
+    where: Dict[str, int] = {}
+    for n, (_code, _title, tips) in enumerate(chosen):
+        for tp in tips:
+            where.setdefault(tp, n)
+    found: List[Dict[Tuple, Dict[Content, Set[int]]]] = [defaultdict(dict) for _ in chosen]
+    for day in sorted(base):
+        date = plan.dates[day]
+        for t in xml.trains.values():
+            if day not in t.days or not _runs(t.start, t.end, date):
+                continue
+            seen: Set[int] = set()
+            for i, c in enumerate(t.calls[:-1]):
+                at = where.get(c.loc)
+                if at is None or at in seen:
+                    continue
+                seen.add(at)
+                content = plan.content(t, i, day)
+                found[at][("T", t.id)].setdefault(content, set()).add(day)
+        for dg in xml.diagrams:
+            if not plan.diagram_runs(dg, day) or not dg.moves:
+                continue
+            end = where.get(dg.moves[-1].dest)
+            if end is None:
+                continue
+            content = plan.berth(dg, day)
+            found[end][("B", dg.key)].setdefault(content, set()).add(day)
+    out = []
+    for (code, title, tips), groups in zip(chosen, found):
+        tab = Tab(code, title, frozenset(tips))
+        for _k, variants in groups.items():
+            ordered = sorted(variants.items(), key=lambda kv: min(kv[1]))
+            first = _order_key(ordered[0][0])
+            for j, (content, days) in enumerate(ordered):
+                tab.blocks.append(Block(content, days, first + (j,)))
+        tab.blocks.sort(key=lambda b: b.order)
+        out.append(tab)
+    return out
+
+
+def default_tabs(xml, plan: _Plan) -> List[Tuple[str, str, FrozenSet[str]]]:
+    """Without an earlier CWN: a tab for every place a train starts or ends, by its tab code, in code order."""
+    tips: Dict[str, Set[str]] = defaultdict(set)
+    for t in xml.trains.values():
+        for c in (t.calls[0], t.calls[-1]):
+            tips[plan.code(c.loc)].add(c.loc)
+    return [(code, f"{plan.name(sorted(ts)[0])} ({code})", frozenset(ts)) for code, ts in sorted(tips.items())]
+
+
+# --------------------------------------------------------------------------- #
+# Writing
+# --------------------------------------------------------------------------- #
+HEAD = ("ID", "DAYS", "TIME", "PL", "DESTINATION", "UNIT", "AM", "PM", "DIAG", "", "FROM", "", "INWARDS", "ID",
+        "LOC")
+WIDTHS = (9, 6.1, 10, 5, 39, 9, 13, 13, 9, 10, 39, 4, 10, 9, 3)
+BAND = "F5F5F5"
+KEY = (("(377", "120)", "Units/diagrams shown in brackets indicate coupled units"), ("(377", "121)", ""),
+       ("[Eastbourne]", "", "Portion of train detaches en route and terminates at this location"),
+       ("", "", "Through trains with no stock alterations are shown in italics"),
+       ("AM", "", "Location where unit berths after the end of the morning peak"),
+       ("PM", "", "Location where unit berths after the end of the day"))
+FONT = "Courier New"
+
+
+def rows_of(block: Block, base: FrozenSet[int]) -> List[List[str]]:
+    """The sheet rows of one block: its main row, a row for each further coupled unit, then its route lines."""
+    c = block.content
+    us = c.units or (Unit("", ""),)
+    many = len(us) > 1
+    out = []
+    for n, u in enumerate(us):
+        fleet = f"({u.fleet}" if many else u.fleet
+        diag = f"{u.diag})" if many else u.diag
+        portion = f"[{u.ends}]" if u.ends else ""
+        if n == 0:
+            dest = f"{c.dest} {portion}" if portion and u.ends != c.dest else c.dest
+            out.append([c.id, block.code(base), c.time, c.plat, dest, fleet, u.am, u.pm, diag, c.dep, c.frm,
+                        c.fp, c.inwards, c.in_id, c.loc])
+        else:
+            out.append(["", "", "", "", portion, fleet, u.am, u.pm, diag, "", "", "", "", "", c.loc])
+    for line in c.lines:
+        out.append(["", "", "", "", line, "", "", "", "", "", "", "", "", "", c.loc])
+    return out
+
+
+def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path: str) -> None:
+    from openpyxl import Workbook
+    from openpyxl.cell import WriteOnlyCell
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
+    from rstools.fsutil import clean_cell
+    wb = Workbook(write_only=True)
+    big = Font(name=FONT, size=42, bold=True)
+    head = Font(name=FONT, size=12, bold=True)
+    plain = Font(name=FONT, size=12)
+    through = Font(name=FONT, size=12, italic=True)
+    band = PatternFill("solid", fgColor="FF" + BAND)
+    hair = Border(bottom=Side(style="hair"))
+    left, right, centre = Alignment(horizontal="left"), Alignment(horizontal="right"), Alignment(horizontal="center")
+
+    ws = wb.create_sheet("Cover")
+    ws.column_dimensions["A"].width = 110
+    small = Font(name=FONT, size=10)
+    for line in cover:
+        cell = WriteOnlyCell(ws, clean_cell(line))
+        cell.font, cell.alignment = big, centre
+        ws.append([cell])
+    ws.append([])
+    for row in KEY:
+        cells = []
+        for v in row:
+            cell = WriteOnlyCell(ws, v or None)
+            cell.font = small
+            cells.append(cell)
+        ws.append(cells)
+    ws.append([])
+    for tab in tabs:
+        ws.append([WriteOnlyCell(ws, clean_cell(f"{tab.code} {tab.title}"))])
+    for tab in tabs:
+        ws = wb.create_sheet(tab.code[:31])
+        for n, w in enumerate(WIDTHS, 1):
+            ws.column_dimensions[chr(64 + n)].width = w
+        ws.freeze_panes = "A3"
+        ws.print_title_rows = "1:2"
+        cell = WriteOnlyCell(ws, clean_cell(tab.title))
+        cell.font = head
+        ws.append([cell])
+        cells = []
+        for h in HEAD:
+            cell = WriteOnlyCell(ws, h or None)
+            cell.font, cell.alignment = head, left
+            cells.append(cell)
+        ws.append(cells)
+        for n, block in enumerate(tab.blocks):
+            fill = band if n % 2 == 0 else None
+            font = through if block.content.loc in ("C", "P") else plain
+            for values in rows_of(block, base):
+                cells = []
+                for col, v in enumerate(values, 1):
+                    cell = WriteOnlyCell(ws, clean_cell(v) if v else None)
+                    cell.font, cell.border = font, hair
+                    cell.alignment = right if col == 6 else left
+                    if fill is not None:
+                        cell.fill = fill
+                    cells.append(cell)
+                ws.append(cells)
+    wb.save(path)
+
+
+# --------------------------------------------------------------------------- #
+# The tool
+# --------------------------------------------------------------------------- #
+def span_of(start: str, end: str, base: FrozenSet[int]) -> Tuple[datetime.date, datetime.date]:
+    """The first and last date in start..end that falls on one of `base`'s days (the CWN's dates on its cover)."""
+    a, b = datetime.date.fromisoformat(start), datetime.date.fromisoformat(end)
+    while a.weekday() not in base and a < b:
+        a += datetime.timedelta(days=1)
+    while b.weekday() not in base and b > a:
+        b -= datetime.timedelta(days=1)
+    return a, b
+
+
+def default_stem(xml_path: str, days: str) -> str:
+    stem = os.path.splitext(os.path.basename(xml_path))[0]
+    return f"{stem} – {days} CWN"
+
+
+def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: str = "SX", week: str = "",
+               out_dir: str = "", name: str = "", title: str = "", operator: str = "", log: Log = lambda m: None,
+               progress: Callable[[float, str], None] = lambda f, m: None) -> dict:
+    """A CWN for `days` ('SX', 'SO' or 'SU') of the week starting `week` (a Monday, 'yyyy-mm-dd'; default the
+    first of the XML), from the Attune XML at `xml_path`; `vpt_path` the timetable's VPT for its activities;
+    `learn_from` an earlier CWN for TRENT's names, tabs and route lines. Returns {'path', 'summary', 'warnings'}."""
+    from rstools.berthing.xmlread import BerthingError, read_xml
+    from rstools.fsutil import output_folder, save_output, unique_stem
+    from rstools.naming import output_stem
+    days = days.upper()
+    if days not in BASES:
+        raise BuildError("Choose the days the CWN is for: SX, SO or SU.")
+    for p in (xml_path, vpt_path, learn_from):
+        if p and not os.path.isfile(p):
+            raise BuildError(f"This file could not be found:\n{p}")
+    progress(0.05, "Reading the timetable...")
+    log(f"Reading {os.path.basename(xml_path)}")
+    try:
+        xml = read_xml(xml_path)
+    except BerthingError as exc:
+        raise BuildError(str(exc)) from exc
+    try:
+        monday = datetime.date.fromisoformat(week) if week else first_monday(xml.start)
+    except ValueError:
+        raise BuildError(f"'{week}' is not a date (yyyy-mm-dd).") from None
+    if monday.weekday() != 0:
+        raise BuildError(f"The week must start on a Monday: {monday:%d/%m/%Y} is a {monday:%A}.")
+    acts = None
+    warnings: List[str] = []
+    if vpt_path:
+        from rstools.timetable import vpt
+        from rstools.timetable.prints import PrintError
+        log(f"Reading {os.path.basename(vpt_path)}")
+        try:
+            acts = vpt.activities(vpt_path)
+        except PrintError as exc:
+            raise BuildError(str(exc)) from exc
+    else:
+        warnings.append("No VPT was given, so reversals, attaching and detaching are not known: a train is marked S "
+                        "only where it starts or its units change.")
+    crs = _crs()
+    learned = Learned()
+    if learn_from:
+        from .loader import LoadError, load_any
+        from .model import parse_workbook
+        progress(0.15, "Reading the earlier CWN...")
+        log(f"Reading {os.path.basename(learn_from)}")
+        try:
+            wb = load_any(learn_from)
+        except LoadError as exc:
+            raise BuildError(str(exc)) from exc
+        model = parse_workbook(wb)
+        titles = {k: str(wb[sm.title].cell(1, 1).value or "") for k, sm in model.sheets.items()}
+        if not operator and model.other_sheets:
+            operator = _clean(wb[model.other_sheets[0]].cell(1, 1).value)
+        if not model.sheets:
+            raise BuildError("No CWN location tabs (with an ID / TIME heading row) were found in the earlier CWN.")
+        learned = learn(model, xml, titles, crs)
+        log(f"Learned {plural(len(learned.names), 'place name')} and {plural(len(learned.tabs), 'tab')}")
+    progress(0.3, "Working out the trains...")
+    tabs = build(xml, acts, learned, monday, BASES[days], crs)
+    tabs = [t for t in tabs if t.blocks]
+    folder = output_folder(out_dir)
+    stem = output_stem(name) or default_stem(xml_path, days)
+    out = os.path.join(folder, unique_stem(folder, stem, (".xlsx",)) + ".xlsx")
+    first, last = span_of(xml.start, xml.end, BASES[days])
+    plan_name = os.path.splitext(os.path.basename(xml_path))[0]
+    cover = [operator or "", "Carriage Working Notice", title or f"{days} {plan_name}",
+             f"{first:%d/%m/%y} To {last:%d/%m/%y}", f"Made from the Attune XML{' and VPT' if vpt_path else ''}, "
+             f"week of {monday:%d/%m/%Y}"]
+    progress(0.8, "Saving...")
+    save_output(lambda: write(tabs, BASES[days], cover, out), out, BuildError)
+    log(f"Saved: {out}")
+    progress(1.0, "Done")
+    rows = sum(len(t.blocks) for t in tabs)
+    return {"path": out, "warnings": warnings,
+            "summary": f"{plural(len(tabs), 'tab')} and {plural(rows, 'train row')} made from the XML."}
+

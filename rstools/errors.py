@@ -15,6 +15,7 @@ def user_errors() -> Tuple[type, ...]:
     """Every error class whose message is written for the user."""
     from cwn_compare.batch import BatchError
     from cwn_compare.datesplit import SplitError
+    from cwn_compare.fromxml import BuildError
     from cwn_compare.engine import RunError
     from cwn_compare.loader import LoadError
     from cwn_compare.other_trains import OtherTrainsError
@@ -57,7 +58,7 @@ def user_errors() -> Tuple[type, ...]:
     return (RunError, LoadError, TimetableError, TimetableRunError, PrintError, TrainListError, StatsPackError,
             PackReadError, TrentFormatError, Section4Error, TPRError, BerthingError, StationBookError, LiveError,
             HspError, ReorderError, OtherTrainsError, OthersError, UpdateError, CifError, BatchError, AssociationsError,
-            TrackerError, SignallingError, SplitError, WorkingsError, FloodError, KbError, WeatherError, UsageError,
+            TrackerError, SignallingError, SplitError, BuildError, WorkingsError, FloodError, KbError, WeatherError, UsageError,
             DelayFileError, TrackMapError, RouteError, TPRCheckError, InstallError,
             MergeError, DelayError, ExchangeError, SummaryError, CheckError, CrowdingError, RobustError)
 

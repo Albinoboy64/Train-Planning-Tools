@@ -92,6 +92,10 @@ In the app: *Help > User guide > Stock Tools > Checking only some days of the we
 
 In the app: *Help > User guide > Stock Tools > Splitting a CWN by date*.
 
+### Creating a CWN from the XML
+
+In the app: *Help > User guide > Stock Tools > Creating a CWN from the XML*.
+
 ### Putting day variants in order
 
 In the app: *Help > User guide > Stock Tools > Putting day variants in order*.
@@ -411,6 +415,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.47.0** - Create a CWN from the XML
+* **A new command, `cwn-build`,** makes a CWN from the Attune XML for one week of the timetable, in TRENT's layout: a tab for each location with every train that starts, calls or passes there, its units (coupled units in brackets, each portion's end in square brackets where the train divides), PM, its inward working and S, C or P. Units whose diagram ends there get a Berth row with their next working, and days alike share one row with its DAYS code.
+* **With the VPT** (`--vpt`), its activities show where a train reverses, attaches or detaches, as TRENT marks them. **With an earlier CWN** (`--learn-from`), its place names, tabs and route lines are used: a train takes the *(via ...)* lines of a train on the same route.
+* Against May 27's SX CWN, on the trains both have: start, call or pass, platform, inward ID and route lines agree on over 99% of rows, times and destinations on 97%. Most of the rest are changes made to the plan since. The AM column, berth positions, joined portions in FROM and activity notes are not made yet.
+
 **4.46.1** - Date-split highlights no longer share a colour with rule and activity marks
 * **Each date split now has a colour of its own** on the berthing chart. The first ones were turquoise, lavender and pink, the same as *Blocked*, *Over capacity* and *Stabled*, so a split's changes and those marks could not be told apart. A split still on one of the old colours that a mark uses is moved to a colour of its own; one you chose yourself is kept.
 * **The colour key** no longer counts a broken berthing rule as a change: a base tab with rule marks no longer says *Changed in* a date split.
@@ -441,15 +450,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Train describer recordings** are kept for 8 weeks (about 2.7 GB), not 14 days.
 * Checked on the May and December 2026 timetables with six days of Live records: 8,371 unit links, and the replay of the plan that ran within 3 minutes of what happened for 81% of trains.
 
-**4.44.0** - The network view on Network Rail's 2025 track model
-* **Tracks from the 2025 track model:** every track now keeps its ELR, track ID, direction, owner and mileage. Track owned mostly by others (a port, a depot owner) is drawn faint. One command rebuilds the tracks, mileages, points and mileposts from the track model's shapefiles (`python -m rstools.network.trackmodel`), says what changed and moves the reviewed tracks across.
-* **One dot a signal:** Network Rail's numbered signals (TPS) first, OpenStreetMap's only where TPS has none, each red or green where Live trains knows its aspect. Signals on a track of the other direction were moved to their own.
-* **Live trains keep to their own way:** between timing points a train is put on a track of the direction it runs first, where the line's Up is known.
-* **Fewer labels:** only whole mileposts are written until well zoomed in.
-* **How new the map data is:** Help > About lists each kind of map data and its date. Station places are refreshed from NaPTAN (16 December 2026), OpenStreetMap's details are tidied onto the new tracks and TPS is matched to them again.
-* **A weekly data watcher** offers NaPTAN's changes as a pull request and opens one issue when other map data is due for a refresh.
-* Every output is the same as in 4.43.0.
-
 ## Command line (optional)
 
 ```
@@ -460,6 +460,7 @@ TrainPlanningTools-cli --previous EARLIER_COMPARISON.xlsx --updated NEWEST.xlsx 
 TrainPlanningTools-cli --original OLD.xlsx --updated NEW.xlsx --days MO,FO        (Monday and Friday trains only)
 TrainPlanningTools-cli --original-folder OLD_CWNS --updated NEW_CWNS [--out FOLDER]   (batch: every pair of CWNs in two folders)
 TrainPlanningTools-cli reorder CWN.xlsx [--by-time] [--merge [--merge-diagrams] [--merge-berths [--merge-berth-diagrams]]] [--name NAME] [--out FOLDER]    (day variants in order)
+TrainPlanningTools-cli cwn-build PLAN.xml [--vpt PLAN.vpt] [--learn-from EARLIER_CWN.xlsx] [--days SX|SO|SU] [--week YYYY-MM-DD] [--title NAME] [--name NAME] [--out FOLDER]   (a CWN made from the XML for one week, in TRENT's layout; the VPT gives reversals, attaching and detaching; an earlier CWN gives names, tabs and route lines)
 TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow|RRGGBB] [--name NAME] [--out FOLDER] [--short-weeks] [--each-split] [--calendar] [--only-changed]   (a tab for each date split, or a copy for each with --each-split; names kept in the app are used; short weeks and small splits left out unless --short-weeks; --calendar adds a Calendar tab of the parts; --only-changed marks only the changed words)
 TrainPlanningTools-cli merge-check PLAN.xml [--vpt PLAN.vpt] [--after AFTER.xml] [--any-days] [--operators SNGX,TLGN,Other] [--name NAME] [--out FOLDER]   (weekday versions of unit diagrams, trains and crew turns that could be one version, a suggested renumbering and the steps for Attune, and the versions one thing apart; --vpt compares the trains in full from the same plan's VPT; --after checks the XML after the merges runs the same on every date)
 TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--show-staggers] [--operators SNGX,TLGN,Other] [--tabs trains,crew,stations,stock,calendar,groups] [--name NAME] [--out FOLDER]   (a report of the date splits and what to check; staggered changes are shown in the part they belong to unless --show-staggers; --tabs adds tabs, none by default)

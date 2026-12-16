@@ -11,6 +11,8 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
                                        [--merge OTHER_OPERATOR.xml|.vpt|.cif|F3.pdf ...] [--other-operators XC,SE]
     TrainPlanningTools-cli reorder CWN.xlsx [--by-time] [--merge ...] [--name NAME] [--out DIR]  (day variants in order)
     TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow]   (a tab for each date split)
+    TrainPlanningTools-cli cwn-build PLAN.xml [--vpt PLAN.vpt] [--learn-from EARLIER_CWN.xlsx] [--days SX|SO|SU]
+                           [--week YYYY-MM-DD] [--title "SX May 27"] [--name NAME] [--out DIR]  (a CWN from the XML)
     TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--show-staggers] [--operators SNGX,TLGN]
                            [--tabs trains,crew,...] [--name NAME] [--out DIR]  (date splits, what to check)
     TrainPlanningTools-cli merge-check PLAN.xml [--vpt PLAN.vpt] [--after AFTER.xml] [--any-days]
@@ -1608,6 +1610,36 @@ def cwn_split_cli(argv):
         print("Note:", n)
 
 
+def cwn_build_cli(argv):
+    ap = _parser(prog="TrainPlanningTools cwn-build",
+                 description="Create a CWN from the Attune XML: a tab for each location with every train that "
+                             "starts, calls or passes there, its units, inward working and berths, in TRENT's layout")
+    ap.add_argument("xml", help="the Attune XML (its unit diagrams give the units)")
+    ap.add_argument("--vpt", default="", help="the timetable's VPT: its activities show where a train reverses, "
+                                              "attaches or detaches")
+    ap.add_argument("--learn-from", default="", metavar="CWN",
+                    help="an earlier CWN made in TRENT: its place names, tabs and route lines are used")
+    ap.add_argument("--days", default="SX", choices=("SX", "SO", "SU", "sx", "so", "su"),
+                    help="the days the CWN is for (default SX)")
+    ap.add_argument("--week", default="", help="the Monday of the week to make it for, YYYY-MM-DD (default the "
+                                               "XML's first)")
+    ap.add_argument("--title", default="", help="the timetable's name on the cover, e.g. \"SX May 27 Proof 1\"")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    for path in (a.xml, a.vpt, a.learn_from):
+        if path and not os.path.isfile(path):
+            ap.error(f"this file could not be found: {path}")
+    from cwn_compare.fromxml import BuildError, create_cwn
+    try:
+        res = create_cwn(a.xml, a.vpt, a.learn_from, a.days, a.week, a.out, a.name, a.title, log=print)
+    except BuildError as exc:
+        _fail(exc)
+    print(res["summary"])
+    for w in res["warnings"]:
+        print("Warning:", w)
+
+
 def workings_berthing_cli(argv):
     ap = _parser(prog="TrainPlanningTools workings-berthing",
                                  description="Save a copy of platform workings (Victoria, London Bridge or "
@@ -2008,7 +2040,8 @@ def selftest_cli(argv):
         sys.exit(1)
 
 
-COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "change-summary", "change-check",
+COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "date-splits", "merge-check", "change-summary",
+            "change-check",
             "crowding", "robustness", "statspack",
             "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
@@ -2032,7 +2065,8 @@ def main(argv):
         attach(_NO_STDOUT, _NO_STDERR)   # what it prints shows in the Command Prompt that started it
     first = argv[0].lower() if argv else ""
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
-               "cwn-split": cwn_split_cli, "date-splits": date_splits_cli, "merge-check": merge_check_cli,
+               "cwn-split": cwn_split_cli, "cwn-build": cwn_build_cli, "date-splits": date_splits_cli,
+               "merge-check": merge_check_cli,
                "change-summary": change_summary_cli, "change-check": change_check_cli,
                "crowding": crowding_cli, "robustness": robustness_cli, "timetable": timetable_cli,
                "section4": section4_cli,

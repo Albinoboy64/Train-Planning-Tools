@@ -176,6 +176,25 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' --xml PLAN.xml [STP.xml] [--colour NAME] [--out FOLDER] [--name NAME] [--short-weeks] [--each-split]'
              ' [--calendar] [--only-changed].'),
         ]),
+        ('Creating a CWN from the XML', [
+            ('A CWN can be made from the Attune XML without TRENT, for one week of the timetable: a tab for each'
+             ' location, with every train that starts, calls or passes there in time order, its units (coupled units'
+             ' in brackets, front first, and the end of each portion in square brackets where the train divides), PM'
+             ' (where each unit berths at the end of its diagram), its inward working, and LOC: S where it starts or'
+             ' its stock changes, C calling, P passing. A starting train shows the working its front unit came on'
+             ' (Berth when its diagram starts there); a train calling or passing shows its own start. Each unit'
+             ' whose diagram ends there has a Berth row with its next working. Each train is worked out for every'
+             ' day of the week and days alike share one row, with its DAYS code.'),
+            ('• Give the timetable\'s VPT as well: its activities show where a train reverses, attaches or'
+             ' detaches, which TRENT marks S. Without it, S is only where a train starts or its units change.'),
+            ('• Give an earlier CWN made in TRENT to use its place names, its tabs and their order, and the route'
+             ' lines it wrote, (via ...) and (Reverses at ...): a train takes the lines of a train on the same route,'
+             ' and only otherwise its reversals. Without one, each place a train starts or ends gets a tab.'),
+            ('• Not made yet: the AM column, berth positions on a road ((2) after a next working), joined portions'
+             ' in FROM, and the activity notes (CET REQUIRED...).'),
+            ('Command line: cwn-build PLAN.xml [--vpt PLAN.vpt] [--learn-from EARLIER_CWN.xlsx] [--days SX|SO|SU]'
+             ' [--week YYYY-MM-DD] [--title NAME] [--out FOLDER] [--name NAME].'),
+        ]),
         ('Putting day variants in order', [
             ('A multi-day CWN often lists the day variants of the same train (for example 1A23 MO, 1A23 TWThO and'
              " 1A23 FO) in no particular order. Choose Put each train's day variants in order (one CWN), choose"

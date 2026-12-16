@@ -1,0 +1,170 @@
+"""A CWN made from the Attune XML (cwn_compare.fromxml; synthetic XML and VPT only)."""
+import datetime
+import os
+import sys
+
+import openpyxl
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from cwn_compare import fromxml as FX  # noqa: E402
+from rstools.berthing.xmlread import read_xml  # noqa: E402
+from test_berthing import WEEKDAYS, diagram, train, xml  # noqa: E402
+
+MON_TO_THU = "NNYYYYNNN"
+FRI = "NNNNNNYNN"
+MONDAY = datetime.date(2026, 12, 14)
+TABS = [("BTN", "Brighton (BTN)", frozenset({"BRGHTN"})), ("HOV", "Hove (HOV)", frozenset({"HOVE"}))]
+
+
+def plan_xml(tmp_path):
+    """5A01BS brings BI1 (front) and BI2 from Lovers Walk to Brighton P2; they leave as 1A02BS at 05:20 for
+    Worthing, BI2 (on Fridays BI3 in its place) coming off at Hove, where its diagram ends."""
+    trains = [train("5A01BS", "1", [("LOVRSWS", "05:00:00", "BRGHTN", "05:10:00", "", "2")], WEEKDAYS),
+              train("1A02BS", "2", [("BRGHTN", "05:20:00", "HOVE", "05:25:00", "2", "1"),
+                                    ("HOVE", "05:26:00", "WRTHING", "05:40:00", "1", "3")], WEEKDAYS)]
+    diagrams = [diagram(1, "387/3", [("LOVRSWS", "05:00:00", "BRGHTN", "05:10:00", "5A01BS", "1", [1, 2]),
+                                     ("BRGHTN", "05:20:00", "WRTHING", "05:40:00", "1A02BS", "2", [1, 2])],
+                        "Stabld", WEEKDAYS)]
+    for num, days in ((2, MON_TO_THU), (3, FRI)):
+        diagrams.append(diagram(num, "387/3",
+                                [("LOVRSWS", "05:00:00", "BRGHTN", "05:10:00", "5A01BS", "1", [1, num]),
+                                 ("BRGHTN", "05:20:00", "HOVE", "05:25:00", "1A02BS", "2", [1, num])],
+                                f"BI{num} 05+00 (R)", days))
+    path = tmp_path / "plan.xml"
+    path.write_text(xml(trains, diagrams, start="2026-12-13", end="2027-05-15"))
+    return str(path)
+
+
+def _vleg(path_id, order, frm, to, start, end, acts=""):
+    r = [""] * 33
+    r[0], r[1], r[2], r[3], r[4] = "04", path_id, str(order), frm, to
+    r[9], r[11], r[20], r[26] = str(end), str(start), acts, "S"
+    return ",".join(r)
+
+
+def write_vpt(path, acts_at_hove=""):
+    h = [""] * 86
+    h[0], h[1], h[2], h[3], h[6], h[12], h[13] = "01", "1A02BS  ", "20261214", "L", "7", "20270514", "62"
+    rows = [",".join(h), _vleg("7", 1, "BRGHTN", "HOVE", 19200, 19500), _vleg("7", 2, "HOVE", "WRTHING", 19560,
+                                                                                  20400, acts_at_hove)]
+    with open(path, "w", encoding="latin-1", newline="") as fh:
+        fh.write("\r\n".join(["00,VoyagerPlanTrainExport,2,20261126152819,AA,20261213,20270515,", *rows]) + "\r\n")
+    return str(path)
+
+
+def built(tmp_path, acts=None):
+    return {t.code: t for t in FX.build(read_xml(plan_xml(tmp_path)), acts, FX.Learned(), MONDAY, FX.WEEKDAYS,
+                                         crs={}, tabs=TABS)}
+
+
+def test_a_starting_train_shows_its_units_inward_and_day_versions(tmp_path):
+    tab = built(tmp_path)["BTN"]
+    trains = [b for b in tab.blocks if not b.content.berth]
+    assert [b.code(FX.WEEKDAYS) for b in trains] == ["FSX", "FO"]
+    c = trains[0].content
+    assert (c.id, c.loc, c.time, c.plat, c.dest) == ("1A02BS", "S", "05.20", "2", "WRTHING")
+    assert [(u.fleet, u.diag) for u in c.units] == [("387/3", "1"), ("387/3", "2")]
+    assert (c.dep, c.frm, c.inwards, c.in_id) == ("05+00", "LOVRSWS", "05+10", "5A01BS")
+    assert [u.diag for u in trains[1].content.units] == ["1", "3"]
+
+
+def test_a_dividing_train_shows_each_portions_end_in_brackets(tmp_path):
+    tab = built(tmp_path)["BTN"]
+    rows = FX.rows_of(tab.blocks[0], FX.WEEKDAYS)
+    assert rows[0][4] == "WRTHING" and rows[1][4] == "[Hove]" or rows[1][4] == "[HOVE]"
+    assert rows[0][5] == "(387/3" and rows[1][8] == "2)"
+
+
+def test_units_coming_off_make_the_train_start_there(tmp_path):
+    tab = built(tmp_path)["HOV"]
+    c = next(b.content for b in tab.blocks if not b.content.berth)
+    assert (c.loc, c.time, c.in_id) == ("S", "05.26", "1A02BS")
+    assert [u.diag for u in c.units] == ["1"]
+
+
+def test_a_diagram_ending_at_a_place_berths_there_with_its_next_working(tmp_path):
+    tab = built(tmp_path)["HOV"]
+    berths = sorted((b.content.dest, b.code(FX.WEEKDAYS)) for b in tab.blocks if b.content.berth)
+    assert berths == [("Berth BI2 05+00", "FSX"), ("Berth BI3 05+00", "FO")]
+    c = next(b.content for b in tab.blocks if b.content.berth)
+    assert (c.frm, c.dep, c.inwards, c.in_id, c.plat) == ("Brighton", "05.20", "05.25", "1A02BS", "1")
+
+
+@pytest.mark.parametrize("acts, loc", [("", "S"), ("RM", "S")])
+def test_the_vpt_activities_are_read(tmp_path, acts, loc):
+    from rstools.timetable import vpt
+    got = vpt.activities(write_vpt(tmp_path / "plan.vpt", acts))
+    days, at = got["1A02BS"][0]
+    assert days == frozenset(range(5))
+    assert at.get("HOVE", frozenset()) == (frozenset({"RM"}) if acts else frozenset())
+
+
+def test_a_reversal_in_the_vpt_makes_a_through_train_start(tmp_path):
+    """Without its units changing, 1A02BS calls at Hove (C); reversing there (VPT 'RM'), it starts (S)."""
+    from rstools.timetable import vpt
+    trains = [train("1A02BS", "2", [("BRGHTN", "05:20:00", "HOVE", "05:25:00", "2", "1"),
+                                    ("HOVE", "05:26:00", "WRTHING", "05:40:00", "1", "3")], WEEKDAYS)]
+    diagrams = [diagram(1, "387/3", [("BRGHTN", "05:20:00", "WRTHING", "05:40:00", "1A02BS", "2", [])],
+                        "Stabld", WEEKDAYS)]
+    (tmp_path / "p.xml").write_text(xml(trains, diagrams))
+    x = read_xml(str(tmp_path / "p.xml"))
+    for acts, loc in (("", "C"), ("RM", "S")):
+        found = vpt.activities(write_vpt(tmp_path / f"{acts or 'none'}.vpt", acts))
+        tab = {t.code: t for t in FX.build(x, found, FX.Learned(), MONDAY, FX.WEEKDAYS, crs={}, tabs=TABS)}["HOV"]
+        c = tab.blocks[0].content
+        assert c.loc == loc
+        if loc == "C":
+            assert (c.frm, c.dep, c.in_id) == ("Brighton", "05.20", "1A02BS")
+
+
+def test_learned_route_lines_are_used_for_the_same_route(tmp_path):
+    learned = FX.Learned(dest_lines={("BRGHTN", "HOVE", "WRTHING"): ("(via Hove)",)})
+    tab = {t.code: t for t in FX.build(read_xml(plan_xml(tmp_path)), None, learned, MONDAY, FX.WEEKDAYS, crs={},
+                                       tabs=TABS)}["BTN"]
+    assert tab.blocks[0].content.lines == ("(via Hove)",)
+    assert FX.rows_of(tab.blocks[0], FX.WEEKDAYS)[-1][4] == "(via Hove)"
+
+
+def test_times_are_written_as_trent_writes_them():
+    assert FX.hm(5 * 3600 + 20 * 60, ".") == "05.20"
+    assert FX.hm(86400 + 30 * 60, ".") == "00.30+1"
+    assert FX.hm(None, "+") == ""
+    assert FX.diag_number("BI19") == "19" and FX.diag_number("SU303") == "303"
+
+
+def test_the_whole_run_writes_a_cwn(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    out = tmp_path / "out"
+    out.mkdir()
+    res = FX.create_cwn(plan_xml(tmp_path), write_vpt(tmp_path / "plan.vpt"), "", "SX", "2026-12-14", str(out),
+                        title="SX Test")
+    wb = openpyxl.load_workbook(res["path"])
+    assert wb.sheetnames[0] == "Cover"
+    cover = [r[0] for r in wb["Cover"].iter_rows(max_col=1, values_only=True)]
+    assert "Carriage Working Notice" in cover and "SX Test" in cover and "14/12/26 To 14/05/27" in cover
+    ws = wb["BTN"]                                    # (its CRS code: the shipped station codes)
+    assert [c.value for c in ws[2]][:5] == ["ID", "DAYS", "TIME", "PL", "DESTINATION"]
+    assert ws["A3"].value == "1A02BS" and ws["A3"].font.name == "Courier New"
+    from cwn_compare.loader import load_any
+    from cwn_compare.model import parse_workbook
+    m = parse_workbook(load_any(res["path"]))        # the CWN tools read it as they read TRENT's
+    assert {b.base_id.upper() for b in m.sheets["BTN"].blocks if not b.is_berth} == {"1A02BS"}
+
+
+def test_bad_choices_are_refused(tmp_path):
+    with pytest.raises(FX.BuildError):
+        FX.create_cwn(plan_xml(tmp_path), days="XX")
+    with pytest.raises(FX.BuildError, match="Monday"):
+        FX.create_cwn(plan_xml(tmp_path), week="2026-12-15", out_dir=str(tmp_path))
+
+
+def make_smoke(folder):
+    """The exe smoke test's files: cwnbuild.xml and cwnbuild.vpt, for a CWN made from the XML."""
+    import pathlib
+    os.makedirs(folder, exist_ok=True)
+    src = plan_xml(pathlib.Path(folder))
+    os.replace(src, os.path.join(folder, "cwnbuild.xml"))
+    write_vpt(os.path.join(folder, "cwnbuild.vpt"))
