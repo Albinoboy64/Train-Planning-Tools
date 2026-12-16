@@ -154,7 +154,7 @@ def test_every_command_with_files_takes_out():
     """The list above covers every command that saves a file (selftest saves none; crew-rules saves only the data
     folder's lists; exchange get takes --out after its action, tested in tests/test_exchange.py)."""
     saving = set(T.COMMANDS) - {"selftest", "crew-rules", "exchange"}
-    assert saving <= {"stationbook", "reorder", "cwn-split", "cwn-build", "date-splits", "merge-check",
+    assert saving <= {"stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "date-splits", "merge-check",
                       "change-summary",
                       "change-check", "crowding", "robustness", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",

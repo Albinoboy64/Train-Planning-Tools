@@ -13,6 +13,9 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow]   (a tab for each date split)
     TrainPlanningTools-cli cwn-build PLAN.xml [--vpt PLAN.vpt] [--learn-from EARLIER_CWN.xlsx] [--days SX|SO|SU]
                            [--week YYYY-MM-DD] [--title "SX May 27"] [--name NAME] [--out DIR]  (a CWN from the XML)
+    TrainPlanningTools-cli cwn-periods BASE_CWN.xlsx LATER_CWN.xlsx [...] [--layout merged|separate] [--changes-only]
+                           [--whole-row] [--no-highlight] [--short-notes] [--no-diagrams] [--in-order]
+                           [--names "SX May 27" ...] [--name NAME] [--out DIR]   (CWNs of timetable periods together)
     TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--show-staggers] [--operators SNGX,TLGN]
                            [--tabs trains,crew,...] [--name NAME] [--out DIR]  (date splits, what to check)
     TrainPlanningTools-cli merge-check PLAN.xml [--vpt PLAN.vpt] [--after AFTER.xml] [--any-days]
@@ -1640,6 +1643,46 @@ def cwn_build_cli(argv):
         print("Warning:", w)
 
 
+def cwn_periods_cli(argv):
+    ap = _parser(prog="TrainPlanningTools cwn-periods",
+                 description="Combine the CWNs of timetable periods: the first period's CWN with each later one's "
+                             "changes, added trains and trains that no longer run, compared day by day")
+    ap.add_argument("base", help="the first period's CWN (its cover gives the period's name and dates)")
+    ap.add_argument("later", nargs="+", help="the CWN of each later period, in date order")
+    ap.add_argument("--layout", default="merged", choices=("merged", "separate"),
+                    help="merged: each period's version under the first one's on one tab (default); separate: a "
+                         "tab for each period beside each location tab")
+    ap.add_argument("--changes-only", action="store_true",
+                    help="separate layout: a period's tab lists only the trains it changes or adds")
+    ap.add_argument("--whole-row", action="store_true", help="highlight a changed train's whole rows, not only the "
+                                                            "cells that changed")
+    ap.add_argument("--no-highlight", action="store_true", help="no highlight colours, only the notes")
+    ap.add_argument("--short-notes", action="store_true", help="say what changed in a few words, not in full")
+    ap.add_argument("--no-diagrams", action="store_true",
+                    help="a change to unit diagram numbers alone is not a change")
+    ap.add_argument("--in-order", action="store_true",
+                    help="put each train's day variants in order and merge the alike ones first (as reorder)")
+    ap.add_argument("--names", nargs="+", default=[], metavar="NAME",
+                    help="the periods' names, first period first (default: each cover's)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    for path in [a.base, *a.later]:
+        if not os.path.isfile(path):
+            ap.error(f"this file could not be found: {path}")
+    if a.changes_only and a.layout != "separate":
+        ap.error("--changes-only needs --layout separate")
+    from cwn_compare.periods import PeriodsError, combine
+    try:
+        res = combine(a.base, a.later, a.names, a.layout, a.changes_only, not a.no_highlight, a.whole_row,
+                      not a.no_diagrams, not a.short_notes, a.in_order, out_dir=a.out, name=a.name, log=print)
+    except PeriodsError as exc:
+        _fail(exc)
+    print(res["summary"])
+    for w in res["warnings"]:
+        print("Warning:", w)
+
+
 def workings_berthing_cli(argv):
     ap = _parser(prog="TrainPlanningTools workings-berthing",
                                  description="Save a copy of platform workings (Victoria, London Bridge or "
@@ -2040,7 +2083,8 @@ def selftest_cli(argv):
         sys.exit(1)
 
 
-COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "date-splits", "merge-check", "change-summary",
+COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "date-splits",
+            "merge-check", "change-summary",
             "change-check",
             "crowding", "robustness", "statspack",
             "timetable", "section4",
@@ -2066,7 +2110,7 @@ def main(argv):
     first = argv[0].lower() if argv else ""
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
                "cwn-split": cwn_split_cli, "cwn-build": cwn_build_cli, "date-splits": date_splits_cli,
-               "merge-check": merge_check_cli,
+               "cwn-periods": cwn_periods_cli, "merge-check": merge_check_cli,
                "change-summary": change_summary_cli, "change-check": change_check_cli,
                "crowding": crowding_cli, "robustness": robustness_cli, "timetable": timetable_cli,
                "section4": section4_cli,

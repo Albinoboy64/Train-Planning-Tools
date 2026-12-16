@@ -195,6 +195,29 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Command line: cwn-build PLAN.xml [--vpt PLAN.vpt] [--learn-from EARLIER_CWN.xlsx] [--days SX|SO|SU]'
              ' [--week YYYY-MM-DD] [--title NAME] [--out FOLDER] [--name NAME].'),
         ]),
+        ('Combining CWNs by timetable period', [
+            ('TRENT makes a CWN for one week of each timetable period. Choose the first period\'s CWN and the CWN of'
+             ' each later period, in date order, to see them together. Each period\'s name and dates are read from'
+             ' its cover (rows 3 and 4), and can be given other names. Trains are matched on each location tab by'
+             ' headcode (a Berth row by its inward working) and compared day by day, so a train whose day versions'
+             ' are grouped differently in two periods is not a change; only what it does on a day is. A headcode'
+             ' on a tab more than once a day is paired with its closest match. Note lines in another order are not'
+             ' a change.'),
+            ('• Merged (the default): each location tab of the first period, with a later period\'s version of a'
+             ' train it changes under it (its DAYS code for the days it differs) and a train it adds put in at its'
+             ' time. A train a period no longer runs stays, noted Does not run. The note column says, for each'
+             ' period, the days and what changed.'),
+            ('• Separate: each location tab, then a tab for each later period that differs there, with its whole'
+             ' working or only the trains it changes or adds.'),
+            ('• Changed cells are highlighted in each period\'s colour, or the whole rows, or not at all. Notes are'
+             ' in full (Time 07.05 (was 07.00)) or short (Retimed). A change to unit diagram numbers alone can be'
+             ' left out. Each CWN\'s day variants can be put in order and the alike ones merged first.'),
+            ('• A tab only a later period has is left out, with a warning. Not made yet: checking every part of a'
+             ' train with the VPT (changes the CWN does not show), and these choices in the window.'),
+            ('Command line: cwn-periods BASE_CWN.xlsx LATER_CWN.xlsx [...] [--layout merged|separate]'
+             ' [--changes-only] [--whole-row] [--no-highlight] [--short-notes] [--no-diagrams] [--in-order]'
+             ' [--names NAME ...] [--out FOLDER] [--name NAME].'),
+        ]),
         ('Putting day variants in order', [
             ('A multi-day CWN often lists the day variants of the same train (for example 1A23 MO, 1A23 TWThO and'
              " 1A23 FO) in no particular order. Choose Put each train's day variants in order (one CWN), choose"

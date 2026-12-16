@@ -105,6 +105,7 @@ FIXTURES: Tuple[str, ...] = (
     "import sys; sys.path.insert(0,'tests'); import test_tovr as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_daymerge as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_cwn_build as t; t.make_smoke('smoke')",
+    "import sys; sys.path.insert(0,'tests'); import test_cwn_periods as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_delay_check as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_changesummary as t; t.write_pair('smoke/cs')",
     "import sys; sys.path.insert(0,'tests'); import test_changecheck as t; t.make_smoke('smoke')",
@@ -127,6 +128,11 @@ RUNS: Tuple[Run, ...] = (
          '--name', 'cwnbuild'],
         ['smoke\\cwnbuild.xlsx'],
         'exe did not produce a CWN made from the XML',
+    ),
+    Run(
+        ['cwn-periods', 'smoke\\periods-may.xlsx', 'smoke\\periods-sep.xlsx', '--out', 'smoke', '--name', 'periods'],
+        ['smoke\\periods.xlsx'],
+        'exe did not combine the CWNs of two timetable periods',
     ),
     Run(
         ['--original', 'smoke\\a.xlsx', '--updated', 'smoke\\b.xlsx', '--out', 'smoke', '--name', 'smoke'],

@@ -96,6 +96,10 @@ In the app: *Help > User guide > Stock Tools > Splitting a CWN by date*.
 
 In the app: *Help > User guide > Stock Tools > Creating a CWN from the XML*.
 
+### Combining CWNs by timetable period
+
+In the app: *Help > User guide > Stock Tools > Combining CWNs by timetable period*.
+
 ### Putting day variants in order
 
 In the app: *Help > User guide > Stock Tools > Putting day variants in order*.
@@ -415,6 +419,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.48.0** - Combine the CWNs of timetable periods
+* **A new command, `cwn-periods`,** lays out the CWN of the first timetable period with each later period's: the trains a period changes, adds or no longer runs, compared day by day, so day versions grouped differently are not a change. Each period's name and dates come from its cover.
+* **Merged** puts a period's version of a changed train under the first one's, with its days, and an added train at its time; **separate** adds a tab for each period beside each location tab, with its whole working or only its changes. Changes are highlighted in each period's colour (the cells, the whole rows or none), and a note says what changed, in full or in a few words. A change to unit diagram numbers alone can be left out.
+* Checking every part of a train with the VPT, and a window page, are still to come.
+
 **4.47.0** - Create a CWN from the XML
 * **A new command, `cwn-build`,** makes a CWN from the Attune XML for one week of the timetable, in TRENT's layout: a tab for each location with every train that starts, calls or passes there, its units (coupled units in brackets, each portion's end in square brackets where the train divides), PM, its inward working and S, C or P. Units whose diagram ends there get a Berth row with their next working, and days alike share one row with its DAYS code.
 * **With the VPT** (`--vpt`), its activities show where a train reverses, attaches or detaches, as TRENT marks them. **With an earlier CWN** (`--learn-from`), its place names, tabs and route lines are used: a train takes the *(via ...)* lines of a train on the same route.
@@ -440,15 +449,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Add a colour key to each sheet** (new option for a new chart, a round or a comparison; `--colour-key`): beside each sheet's grid, a key to the colours used on that sheet only, from unit types' text colours to each round's changes.
 * **Checked against the XML:** on the May 2027 XML, every one of the 966 overnight arrivals and 966 departures at a chart's locations is on its own road, day and time, with either *Next-day workings from* choice.
 
-**4.45.0** - Check how robust the plan is
-* **A new Timing Tools task** (*Timetable changes > Check how robust the plan is*) and the `robustness` command: give the Attune XML of the plan that ran, choose a check and where real running comes from, and it saves a Word report and a workbook. Give a new plan's XML too and each check shows how the same running would treat it.
-* **Tight turnarounds:** each unit's arrival and next working, how often it came in too late to leave on time, the minutes it passed on, and the margin that would have worked nine days in ten. The TPRs give each station's minimum turnaround, else 4 minutes.
-* **Connections:** at the stations in the data folder's `robustness_rules` interchanges list (drafted with GTR's main interchanges, 5 minutes to change and 30 minutes' longest wait, for you to change), how often each booked connection was missed and how long people waited instead.
-* **Platform use** (Live records): trains that stayed longer than booked, the trains held outside while a platform was taken, and pairs booked into one platform close together.
-* **Replay delays** (Live records): last rail period's estimated first-cause delays carried through the unit diagrams and, with the crew prints read in Settings, the crew reliefs; each incident counts up to 30 minutes and days of widespread disruption are counted, not replayed. The report first shows how close the replay comes to what really happened.
-* **Side by side** lists the chosen check's rows, the worst first. The guide has a section for each.
-* **Train describer recordings** are kept for 8 weeks (about 2.7 GB), not 14 days.
-* Checked on the May and December 2026 timetables with six days of Live records: 8,371 unit links, and the replay of the plan that ran within 3 minutes of what happened for 81% of trains.
 
 ## Command line (optional)
 
@@ -461,6 +461,7 @@ TrainPlanningTools-cli --original OLD.xlsx --updated NEW.xlsx --days MO,FO      
 TrainPlanningTools-cli --original-folder OLD_CWNS --updated NEW_CWNS [--out FOLDER]   (batch: every pair of CWNs in two folders)
 TrainPlanningTools-cli reorder CWN.xlsx [--by-time] [--merge [--merge-diagrams] [--merge-berths [--merge-berth-diagrams]]] [--name NAME] [--out FOLDER]    (day variants in order)
 TrainPlanningTools-cli cwn-build PLAN.xml [--vpt PLAN.vpt] [--learn-from EARLIER_CWN.xlsx] [--days SX|SO|SU] [--week YYYY-MM-DD] [--title NAME] [--name NAME] [--out FOLDER]   (a CWN made from the XML for one week, in TRENT's layout; the VPT gives reversals, attaching and detaching; an earlier CWN gives names, tabs and route lines)
+TrainPlanningTools-cli cwn-periods BASE_CWN.xlsx LATER_CWN.xlsx [...] [--layout merged|separate] [--changes-only] [--whole-row] [--no-highlight] [--short-notes] [--no-diagrams] [--in-order] [--names NAME ...] [--name NAME] [--out FOLDER]   (the CWNs of timetable periods together: each later period's changes, added trains and trains that no longer run, day by day)
 TrainPlanningTools-cli cwn-split CWN.xlsx --xml PLAN.xml [STP.xml] [--colour Yellow|RRGGBB] [--name NAME] [--out FOLDER] [--short-weeks] [--each-split] [--calendar] [--only-changed]   (a tab for each date split, or a copy for each with --each-split; names kept in the app are used; short weeks and small splits left out unless --short-weeks; --calendar adds a Calendar tab of the parts; --only-changed marks only the changed words)
 TrainPlanningTools-cli merge-check PLAN.xml [--vpt PLAN.vpt] [--after AFTER.xml] [--any-days] [--operators SNGX,TLGN,Other] [--name NAME] [--out FOLDER]   (weekday versions of unit diagrams, trains and crew turns that could be one version, a suggested renumbering and the steps for Attune, and the versions one thing apart; --vpt compares the trains in full from the same plan's VPT; --after checks the XML after the merges runs the same on every date)
 TrainPlanningTools-cli date-splits PLAN.xml [STP.xml] [--show-staggers] [--operators SNGX,TLGN,Other] [--tabs trains,crew,stations,stock,calendar,groups] [--name NAME] [--out FOLDER]   (a report of the date splits and what to check; staggered changes are shown in the part they belong to unless --show-staggers; --tabs adds tabs, none by default)

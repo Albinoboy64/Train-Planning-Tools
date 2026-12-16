@@ -131,6 +131,16 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.45.0** - Check how robust the plan is
+* **A new Timing Tools task** (*Timetable changes > Check how robust the plan is*) and the `robustness` command: give the Attune XML of the plan that ran, choose a check and where real running comes from, and it saves a Word report and a workbook. Give a new plan's XML too and each check shows how the same running would treat it.
+* **Tight turnarounds:** each unit's arrival and next working, how often it came in too late to leave on time, the minutes it passed on, and the margin that would have worked nine days in ten. The TPRs give each station's minimum turnaround, else 4 minutes.
+* **Connections:** at the stations in the data folder's `robustness_rules` interchanges list (drafted with GTR's main interchanges, 5 minutes to change and 30 minutes' longest wait, for you to change), how often each booked connection was missed and how long people waited instead.
+* **Platform use** (Live records): trains that stayed longer than booked, the trains held outside while a platform was taken, and pairs booked into one platform close together.
+* **Replay delays** (Live records): last rail period's estimated first-cause delays carried through the unit diagrams and, with the crew prints read in Settings, the crew reliefs; each incident counts up to 30 minutes and days of widespread disruption are counted, not replayed. The report first shows how close the replay comes to what really happened.
+* **Side by side** lists the chosen check's rows, the worst first. The guide has a section for each.
+* **Train describer recordings** are kept for 8 weeks (about 2.7 GB), not 14 days.
+* Checked on the May and December 2026 timetables with six days of Live records: 8,371 unit links, and the replay of the plan that ran within 3 minutes of what happened for 81% of trains.
+
 **4.44.0** - The network view on Network Rail's 2025 track model
 * **Tracks from the 2025 track model:** every track now keeps its ELR, track ID, direction, owner and mileage. Track owned mostly by others (a port, a depot owner) is drawn faint. One command rebuilds the tracks, mileages, points and mileposts from the track model's shapefiles (`python -m rstools.network.trackmodel`), says what changed and moves the reviewed tracks across.
 * **One dot a signal:** Network Rail's numbered signals (TPS) first, OpenStreetMap's only where TPS has none, each red or green where Live trains knows its aspect. Signals on a track of the other direction were moved to their own.
