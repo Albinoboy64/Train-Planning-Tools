@@ -135,7 +135,7 @@ def _mark_activities(xmls, keep, berthing, colours: dict, checker=None) -> List[
         goes = first.get(((s.depart.day, s.depart.unit), False)) if s.depart is not None else None
         s.marks = (colours[came.kind] if came else "", colours[goes.kind] if goes else "")
         rule = [m is not None and m.kind in R.RULE_NAMES for m in (came, goes)]
-        s.marks_change = (rule[0], rule[1])
+        s.marks_change = s.marks_rule = (rule[0], rule[1])
         shown += [m for m in (came, goes) if m is not None and m not in shown]
     return [f"{names.get(m.loc, m.loc)}{', ' + m.road if m.road else ''}, {m.days}: {m.key} "
             f"({' to '.join(t for t in (m.train_in, m.train_out) if t)}): {kind_names[m.kind]} – {m.why}"
@@ -1184,8 +1184,17 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     if main_span is not None and split_dates:
         spans = DS.name_all(spans, split_names or {})
         main_span = DS.main(spans)
+    clashes: List[str] = []
     if split_colours is not None:
-        split_colours = DS.colours_for(spans, split_colours) if main_span is not None and split_dates else {}
+        marked = list((activity_colours or {}).values()) + list((rule_colours or {}).values())
+        split_colours = (DS.colours_for(spans, split_colours, marked) if main_span is not None and split_dates
+                         else {})
+        from . import activities as A, rules as R
+        clashes = DS.colour_clashes(split_colours, {s.dates(): s.label() for s in spans},
+                                    {**{f"Missing activity: {A.KIND_NAMES[k]}": c
+                                        for k, c in (activity_colours or {}).items()},
+                                     **{f"Berthing rule broken: {R.RULE_NAMES[k]}": c
+                                        for k, c in (rule_colours or {}).items()}})
     read = _stays(xml_paths, log, next_day, _keep_for(main_span, spans) if main_span and split_dates else whole,
                   xmls)
     xmls, berthing = read
@@ -1212,6 +1221,9 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     acts = _mark_activities(xmls, main_keep, berthing, marks, checker) if marks else []
     _x, filled, warnings = _fill(layout, xml_paths, log, fleets, read, extra)
     warnings = picked + warnings
+    if clashes:
+        warnings.append("These date splits share a colour with another mark, so the chart cannot tell them apart: "
+                        + "; ".join(clashes) + ". Choose another colour under Name the date splits...")
     informs: List[str] = []                     # of the warnings, those that only inform (Result.notes)
     notes_only = list(berthing.notes)
     flagged = any(s.flag for s in berthing.stays) or bool(berthing.alone)

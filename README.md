@@ -411,6 +411,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.46.1** - Date-split highlights no longer share a colour with rule and activity marks
+* **Each date split now has a colour of its own** on the berthing chart. The first ones were turquoise, lavender and pink, the same as *Blocked*, *Over capacity* and *Stabled*, so a split's changes and those marks could not be told apart. A split still on one of the old colours that a mark uses is moved to a colour of its own; one you chose yourself is kept.
+* **The colour key** no longer counts a broken berthing rule as a change: a base tab with rule marks no longer says *Changed in* a date split.
+* A run warns when a date split's colour, chosen under *Name the date splits...*, is also a rule's or a missing activity's.
+
 **4.46.0** - The order of coupled units as they leave a berth
 * **Unit order** (new sheet in the next-day list): every train that leaves a berth with two or more units, with Attune's order (front first), the order the units stand in on the road and *Same*, *Reversed* or *Other* (red) or *Not confirmed* (grey). The week is played out on each road, so units that stand for several nights keep their order, and each date split has its own rows.
 * **Nothing is guessed:** an order counts only where the road's ends are set by you in *Road ends...* or given alike by two sources with none saying otherwise: the berthing chart's LE / CE notes, Network Rail's TPS track model, buffer stops in Network Rail's network model, and the ends the trains use. A stay the XML gives no platform or road for takes the chart's road where it has only one there.
@@ -444,16 +449,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **How new the map data is:** Help > About lists each kind of map data and its date. Station places are refreshed from NaPTAN (16 December 2026), OpenStreetMap's details are tidied onto the new tracks and TPS is matched to them again.
 * **A weekly data watcher** offers NaPTAN's changes as a pull request and opens one issue when other map data is due for a refresh.
 * Every output is the same as in 4.43.0.
-
-**4.43.0** - Check crowding and performance
-* **A new Timing Tools task** (*Timetable changes > Check crowding and performance*) and the `crowding` command: give the Attune XML, GTR's loading files for one or more periods, the days and where real running comes from (the Live records on this PC, HSP, both or none), and it saves a Word report and a workbook of every train.
-* **The worst trains:** each train is ranked on crowding (capacity used at its busiest point, days full, minutes with people standing), on delays (minutes late at the destination, minutes lost on the way) and on runs with no arrival recorded, and on all three together. Each count is matched to the part of the timetable its date falls in. The Department for Transport's crowding measure is given by city and peak where it applies.
-* **Suspected reasons, as evidence:** fewer units than planned, the train before cancelled or late, a long gap in front, busy stations neighbouring trains skip, loads grown and long stops at crowded stations.
-* **Fixes:** lengthen, swap units, add a stop or retime, each checked against the unit diagrams, platform lengths and the compendium's attach allowances, with the crew turns it touches and what was not checked. Fixes wait on the unit formations and platform lengths you confirm in the data folder's `crowding_rules` lists.
-* **Headways and turn-rounds from the TPRs:** give the routes' Timetable Planning Rules (optional) and a retimed train keeps each place's headway, and units each station's minimum turn-round for their class and length. Where the TPRs give none, 3 and 4 minutes are kept and the report's notes list those places and why.
-* **Also:** Side by side lists the worst trains; the network view can colour the plan's trains by how full they were in the last check (Show > Network: colour the plan's trains by how full they are; only each train's percentage is kept on this PC); a guide section, and the check in Help > Check this PC.
-* Checked on the May 2027 SNGX timetable with the 2026-27 P08 loadings and four routes' TPRs: 4,325 trains, 3,682 counted, about 70 seconds.
-* Every other output is the same as in 4.42.1.
 
 ## Command line (optional)
 

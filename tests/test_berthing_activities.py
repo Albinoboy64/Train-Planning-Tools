@@ -13,6 +13,9 @@ from rstools.berthing import activities as A, engine  # noqa: E402
 from rstools.berthing.xmlread import Move, UnitDiagram  # noqa: E402
 from test_nextday import chart_tabs, later_plan, plan  # noqa: E402,F401
 
+from rstools import datesplit as DS  # noqa: E402
+from rstools.berthing import layout as L, rules as R, writer  # noqa: E402
+
 
 def diag(key, moves, stops, days=(0,), start="", end=""):
     """A diagram: moves (origin, dep, dest, arr, headcode, units) in seconds, stops (moves before it, loc, ids)."""
@@ -124,8 +127,9 @@ def test_what_a_date_split_changes_is_filled_in_its_colour(plan):  # noqa: F811
     tabs = filled(plan, later_plan(arrive="22:45:00"), split_colours={})
     later = next(v for n, v in tabs.items() if n.endswith("16.09-11.12"))
     main = next(v for n, v in tabs.items() if not n.endswith("16.09-11.12"))     # (the base tab: its own name)
-    assert {v for v, f in later if f == "66FFFF"} == {"4 377 22+45"}        # only the changed arrival
-    assert not any(f == "66FFFF" for _v, f in main)
+    first = DS.COLOURS[0]                                                  # (the first part's own colour)
+    assert {v for v, f in later if f == first} == {"4 377 22+45"}          # only the changed arrival
+    assert not any(f == first for _v, f in main)
 
 
 @pytest.mark.parametrize("split_all", [False, True])
@@ -136,3 +140,68 @@ def test_changes_the_chart_does_not_show_split_and_fill_only_when_asked(plan, sp
         return
     later = next(v for n, v in tabs.items() if n.endswith("16.09-11.12"))
     assert {v for v, f in later if f == "FF7C80"} >= {"4 377 22+30"}       # BI1's new headcode, same look
+
+
+def test_date_split_colours_are_never_a_marks_colour(plan):  # noqa: F811
+    """4.46.1: the parts' colours were the rules' and activities' own (turquoise = Blocked, lavender = Over capacity,
+    pink = Stabled), so the colour key could not tell a change from a mark."""
+    from rstools.berthing import chart
+    marks = set(R.RULE_COLOURS.values()) | set(A.COLOURS.values()) | {chart.STP_FILL, chart.FLAG_FILL}
+    assert not marks & set(DS.COLOURS) and len(set(DS.COLOURS)) == len(DS.COLOURS)
+
+
+def test_a_split_colour_skips_one_the_marks_use(monkeypatch):
+    class Part:
+        def __init__(self, n):
+            self.n = n
+
+        def dates(self):
+            return f"part {self.n}"
+    found = [Part(0), Part(1), Part(2)]
+    monkeypatch.setattr(DS, "main", lambda spans: spans[0])
+    monkeypatch.setattr(DS, "carried", lambda spans, kept: kept)
+    assert DS.colours_for(found, {}, [DS.COLOURS[0]]) == {"part 1": DS.COLOURS[1], "part 2": DS.COLOURS[2]}
+    assert DS.colours_for(found, {"part 1": "ABCDEF"}, []) == {"part 1": "ABCDEF", "part 2": DS.COLOURS[0]}
+    # an old default the window saved as if chosen, that a mark uses, is changed; one no mark uses is kept
+    old = {"part 1": "CCC0DA", "part 2": "66FFFF"}
+    assert DS.colours_for(found, old, ["CCC0DA"]) == {"part 1": DS.COLOURS[0], "part 2": "66FFFF"}
+
+
+def test_a_broken_rule_is_not_a_change_in_the_colour_key():
+    """A rule mark becomes words with Highlight only what changed, as a change does, but the key names it as the
+    rule, never as a date split's or a round's change of the same colour."""
+    lav = R.RULE_COLOURS[R.OVER]
+    key = [("fill", lav, "Berthing rule broken: Over capacity"), ("change", lav, "Changed in Post Summer TT")]
+    ruled = L.Cell("BI1", fill=lav, changed=True, rule=True)
+    assert writer.key_lines([ruled], key) == [("fill", lav, "Berthing rule broken: Over capacity")]
+    shade = L.text_shade(lav).upper()
+    assert writer.key_lines([ruled], key, words=True) == [("text", shade, "Berthing rule broken: Over capacity")]
+    split = L.Cell("BI2", fill=lav, changed=True)
+    assert writer.key_lines([split], key) == [("fill", lav, "Berthing rule broken: Over capacity; Changed in Post "
+                                                            "Summer TT")]
+
+
+def test_with_marks_and_splits_on_the_base_tab_names_no_change(plan):  # noqa: F811
+    (plan / "later.xml").write_text(later_plan(arrive="22:45:00"))
+    r = engine.generate([str(plan / "later.xml")], out_dir=str(plan), split_dates=True, split_colours={},
+                        activity_colours=dict(A.COLOURS), rule_colours=dict(R.RULE_COLOURS), colour_key=True)
+    wb = openpyxl.load_workbook(r.chart)
+    tabs = [ws for ws in wb if ws.title.startswith("Hove Yard")]
+    base = next(ws for ws in tabs if not ws.title.endswith("16.09-11.12"))
+    later = next(ws for ws in tabs if ws.title.endswith("16.09-11.12"))
+    key_of = {ws.title: [c.value for c in ws["T"][1:] if c.value] for ws in tabs}
+    assert not any(str(v).startswith("Changed in") for v in key_of[base.title])
+    changed = [v for v in key_of[later.title] if str(v).startswith("Changed in")]
+    assert changed and not any("Berthing rule" in v or "Missing activity" in v for v in changed)
+    fills = {c.fill.fgColor.rgb[-6:] for row in later.iter_rows(max_col=18) for c in row
+             if c.value and c.fill.fill_type == "solid"}
+    assert DS.COLOURS[0] in fills
+
+
+def test_a_chosen_split_colour_a_mark_uses_is_warned_of(plan):  # noqa: F811
+    (plan / "later.xml").write_text(later_plan(arrive="22:45:00"))
+    r = engine.generate([str(plan / "later.xml")], out_dir=str(plan), split_dates=True,
+                        split_colours={"16/09/27 to 11/12/27": "ABCDEF"},           # (chosen, not an old default)
+                        activity_colours={**A.COLOURS, "stabled": "ABCDEF"})
+    said = [w for w in r.warnings if w.startswith("These date splits share a colour")]
+    assert said and "Missing activity: Stabled" in said[0] and "Name the date splits..." in said[0]

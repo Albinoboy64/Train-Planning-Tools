@@ -63,18 +63,19 @@ def key_lines(cells: Sequence[Cell], key: Sequence[Tuple[str, str, str]], words:
     changed: Set[str] = set()
     texts: Set[str] = set()
     shaded: Set[str] = set()
+    ruled: Set[str] = set()                             # broken-rule marks shown as their words
     for c in cells:
         fill, colour = (c.fill or "").upper()[-6:], (c.colour or "").upper()[-6:]    # (a chart read back: ARGB)
         if words and c.changed and fill and fill not in NOT_HIGHLIGHTS:
-            shaded.add(fill)                            # (only the changed words, in a darker shade, no fill)
+            (ruled if c.rule else shaded).add(fill)     # (only the changed words, in a darker shade, no fill)
         elif fill:
-            (changed if c.changed or c.vacated else fills).add(fill)
+            (changed if (c.changed and not c.rule) or c.vacated else fills).add(fill)
         if colour:
             texts.add(colour)
     out: Dict[Tuple[str, str], List[str]] = {}
     for kind, colour, meaning in key:
         colour = colour.upper()[-6:]
-        pools = {"fill": (("fill", fills | changed),), "text": (("text", texts),),
+        pools = {"fill": (("fill", fills | changed), ("words", ruled)), "text": (("text", texts),),
                  "change": (("fill", changed), ("words", shaded))}[kind]
         for got, shown in pools:
             if colour in shown and meaning not in out.setdefault((got, colour), []):

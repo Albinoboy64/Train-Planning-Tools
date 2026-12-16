@@ -48,6 +48,8 @@ class Cell:
     words: Optional[Tuple[int, ...]] = None     # its highlight covers only these words (by place; None: all of it)
     changed: bool = False       # its fill is a change highlight (a round's, a comparison's or a date split's), not a
     #                             mark of what the cell is (activities, rules, next-day checks): only it becomes words
+    rule: bool = False          # (4.46.1) its fill marks a broken berthing rule: it becomes words as a change does
+    #                             (changed is set too), but the colour key does not count it as a change
 
 
 def text_shade(fill: str) -> str:

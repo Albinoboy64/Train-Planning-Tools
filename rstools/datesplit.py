@@ -492,9 +492,13 @@ def merge_names(kept: Dict[str, str], typed: Dict[str, str], found: Sequence[Spa
 
 
 # ------------------------------------------------------------------------------------------- colours kept
-# each part's colour for its changes on a berthing chart, unless the planner chose one: the app's preset colours,
-# in turn (part 2 the first)
-COLOURS = ("66FFFF", "FF7C80", "CCC0DA", "92D050", "FFC000", "FF99CC", "9BC2E6", "FFFF00")
+# each part's colour for its changes on a berthing chart, unless the planner chose one, in turn (part 2 the first).
+# 4.46.1: none of them is a berthing rule's, a missing activity's or one of the chart's own fills (the first ones
+# were turquoise, lavender and pink, as Blocked, Over capacity and Stabled are, so the key could not tell them apart)
+COLOURS = ("00B0F0", "00CC99", "CC99FF", "FF6600", "FF3399", "7F7FFF", "C9A100", "D99594")
+# the colours handed out before 4.46.1: the Name the date splits... window saved them as if chosen, so one a mark
+# uses is taken for an old default and changed, not kept
+OLD_COLOURS = ("66FFFF", "FF7C80", "CCC0DA", "92D050", "FFC000", "FF99CC", "9BC2E6", "FFFF00")
 
 
 def colours_path() -> str:
@@ -526,15 +530,32 @@ def save_colours(colours: Dict[str, str], path: str = "") -> bool:
     return write_json(path or colours_path(), {k: v.upper() for k, v in sorted(colours.items()) if v})
 
 
-def colours_for(found: Sequence[Span], kept: Dict[str, str]) -> Dict[str, str]:
-    """Each part's colour (by its dates) but the main part's: the planner's, else the next of COLOURS."""
+def colours_for(found: Sequence[Span], kept: Dict[str, str], avoid: Sequence[str] = ()) -> Dict[str, str]:
+    """Each part's colour (by its dates) but the main part's: the planner's, else the next of COLOURS that `avoid`
+    (the colours the chart's rules and activities use) and the planner's own do not have."""
     main_span = main(found) if found else None
     have = carried(found, kept)             # (a colour kept for a part whose dates have moved goes with it)
+    marked = {c.upper()[-6:] for c in avoid if c}
+    have = {d: c for d, c in have.items() if not (c.upper() in OLD_COLOURS and c.upper() in marked)}
+    taken = marked | {c.upper() for c in have.values()}
+    free = [c for c in COLOURS if c not in taken] or list(COLOURS)
     out: Dict[str, str] = {}
     n = 0
     for s in found:
         if s == main_span:
             continue
-        out[s.dates()] = have.get(s.dates()) or COLOURS[n % len(COLOURS)]
-        n += 1
+        out[s.dates()] = have.get(s.dates()) or free[n % len(free)]
+        if not have.get(s.dates()):
+            n += 1
+    return out
+
+
+def colour_clashes(parts: Dict[str, str], labels: Dict[str, str], marks: Dict[str, str]) -> List[str]:
+    """Each date split whose colour is also a mark's: '<part label> and <mark>' (parts: dates -> colour; labels:
+    dates -> the part's label; marks: what a mark is -> its colour)."""
+    out = []
+    for dates, colour in sorted(parts.items()):
+        same = [what for what, c in marks.items() if c and c.upper()[-6:] == colour.upper()[-6:]]
+        if same:
+            out.append(f"{labels.get(dates, dates)} and {' and '.join(same)}")
     return out

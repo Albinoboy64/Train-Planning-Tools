@@ -55,6 +55,7 @@ class Stay:
     # (4.37.26) whether each mark is a broken rule or a date split's change (Highlight only what changed turns it
     # into marked words), not a missing activity (which stays a fill)
     marks_change: Tuple[bool, bool] = (False, False)
+    marks_rule: Tuple[bool, bool] = (False, False)  # (4.46.1) the mark is a broken rule's: words, but no change
     acts: Tuple[Tuple[str, Optional[int]], ...] = ()    # (4.37.26) activities where it stands: (id, seconds)
     # (4.45.1) which end the chart shows: '' both, 'in' the arrival only (it leaves from another road, shown there),
     # 'out' the departure only (from another road, or with no unit linked into it in Attune's notes)

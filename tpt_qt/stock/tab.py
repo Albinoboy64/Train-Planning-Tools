@@ -1374,8 +1374,10 @@ class StockTab(RunPage, QWidget):
         spans, details = found
         kept = datesplit.load_names()
         colours = datesplit.load_colours()
+        from rstools.berthing import activities, rules
+        marked = {**activities.COLOURS, **rules.RULE_COLOURS, **self.berth_act_colours}     # (never a mark's)
         dlg = DateSplitsDialog(self, spans, datesplit.carried(spans, kept), details,
-                               datesplit.colours_for(spans, colours))
+                               datesplit.colours_for(spans, colours, list(marked.values())))
         typed = dlg.result_ if dlg.exec() else None
         chosen = dlg.colours_
         dlg.deleteLater()

@@ -18,6 +18,15 @@ PRESET_COLOURS = {
     "Lavender": "CCC0DA",
     "Turquoise": "66FFFF",
     "Light red": "FF7C80",
+    # (4.46.1) the date splits' own colours, none of them a berthing rule's or a missing activity's
+    "Sky blue": "00B0F0",
+    "Sea green": "00CC99",
+    "Violet": "CC99FF",
+    "Dark orange": "FF6600",
+    "Hot pink": "FF3399",
+    "Periwinkle": "7F7FFF",
+    "Mustard": "C9A100",
+    "Dusty rose": "D99594",
 }
 
 

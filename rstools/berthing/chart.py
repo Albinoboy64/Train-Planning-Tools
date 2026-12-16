@@ -242,10 +242,11 @@ def split_ends(s: Stay) -> List[Stay]:
         return [s]
     flag = s.flag or (f"Berthed on {_road(s.loc, s.plat)}, but {d.train} leaves from {_road(d.loc, d.plat)}.")
     stays_in = dataclasses.replace(s, depart=None, noted=d, only="in", flag=flag, marks=(s.marks[0], ""),
-                                   marks_change=(s.marks_change[0], False))
+                                   marks_change=(s.marks_change[0], False), marks_rule=(s.marks_rule[0], False))
     before = (d.day - 1) % 7
     out = dataclasses.replace(s, loc=d.loc, plat=d.plat, first_night=before, nights=1, only="out", flag=flag,
-                              marks=("", s.marks[1]), marks_change=(False, s.marks_change[1]))
+                              marks=("", s.marks[1]), marks_change=(False, s.marks_change[1]),
+                              marks_rule=(False, s.marks_rule[1]))
     return [stays_in, out]
 
 
@@ -348,7 +349,8 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed], porti
                 tail = f" {clock(s.arrive.time, s.arrive.ecs)}{suffix}"
                 row[fin] = Cell(unit(s.arrive, coupled_in) + (tail if first_in else ""), colour, s.arrive.stp,
                                 s.marks[0] or (STP_FILL if s.arrive.stp else ""), pad="" if first_in else tail,
-                                changed=bool(s.marks[0]) and s.marks_change[0])
+                                changed=bool(s.marks[0]) and s.marks_change[0],
+                                rule=bool(s.marks[0]) and s.marks_rule[0])
             else:
                 row[fin] = Cell(unit(s.arrive, coupled_in) + (" Berth" if first_in else ""), colour,
                                 pad="" if first_in else " Berth")
@@ -358,7 +360,8 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed], porti
                 if d is not None and not (n == 4 and s.first_night != 4 and pair == 0):
                     text = unit(d, coupled_out) + (f" {_end_text(d)}{suffix}" if first_out else "")
                     row[sta] = Cell(text, colour, d.stp, s.marks[1] or (STP_FILL if d.stp else ""),
-                                    changed=bool(s.marks[1]) and s.marks_change[1])
+                                    changed=bool(s.marks[1]) and s.marks_change[1],
+                                    rule=bool(s.marks[1]) and s.marks_rule[1])
             else:
                 row[sta] = Cell(unit(s.arrive, coupled_in) + (" Berth" if first_in else ""), colour)
     for n in nights:

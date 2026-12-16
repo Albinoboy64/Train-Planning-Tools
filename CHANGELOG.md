@@ -131,6 +131,16 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.43.0** - Check crowding and performance
+* **A new Timing Tools task** (*Timetable changes > Check crowding and performance*) and the `crowding` command: give the Attune XML, GTR's loading files for one or more periods, the days and where real running comes from (the Live records on this PC, HSP, both or none), and it saves a Word report and a workbook of every train.
+* **The worst trains:** each train is ranked on crowding (capacity used at its busiest point, days full, minutes with people standing), on delays (minutes late at the destination, minutes lost on the way) and on runs with no arrival recorded, and on all three together. Each count is matched to the part of the timetable its date falls in. The Department for Transport's crowding measure is given by city and peak where it applies.
+* **Suspected reasons, as evidence:** fewer units than planned, the train before cancelled or late, a long gap in front, busy stations neighbouring trains skip, loads grown and long stops at crowded stations.
+* **Fixes:** lengthen, swap units, add a stop or retime, each checked against the unit diagrams, platform lengths and the compendium's attach allowances, with the crew turns it touches and what was not checked. Fixes wait on the unit formations and platform lengths you confirm in the data folder's `crowding_rules` lists.
+* **Headways and turn-rounds from the TPRs:** give the routes' Timetable Planning Rules (optional) and a retimed train keeps each place's headway, and units each station's minimum turn-round for their class and length. Where the TPRs give none, 3 and 4 minutes are kept and the report's notes list those places and why.
+* **Also:** Side by side lists the worst trains; the network view can colour the plan's trains by how full they were in the last check (Show > Network: colour the plan's trains by how full they are; only each train's percentage is kept on this PC); a guide section, and the check in Help > Check this PC.
+* Checked on the May 2027 SNGX timetable with the 2026-27 P08 loadings and four routes' TPRs: 4,325 trains, 3,682 counted, about 70 seconds.
+* Every other output is the same as in 4.42.1.
+
 **4.42.1** - HSP answers again for times that end on the hour
 * **Check running against the plan and Delays for chosen services:** a time range was asked of HSP in pieces of an hour, and one ending on the hour (07:00 to 08:00) left a last piece of one minute, which HSP refuses. The check then stopped with *HSP did not answer (error 400). It is sometimes busy*. The last minute now goes with the piece before, and an error 400 says HSP refused the question.
 * HSP's records on the Rail Data Marketplace start on 1 June 2026: an earlier date finds no trains.

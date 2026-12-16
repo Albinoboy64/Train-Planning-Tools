@@ -143,7 +143,8 @@ def test_the_date_splits_window(qtbot):
     tip = dlg.table.item(1, 5).toolTip()
     assert "no version in these dates" in tip and tip.startswith("A change that starts or ends on different weekdays")
     assert dlg.table.columnWidth(1) >= dlg.fontMetrics().horizontalAdvance("16/09/27 to 11/12/27")
-    assert list(dlg.pickers) == ["16/09/27 to 11/12/27"] and dlg.pickers["16/09/27 to 11/12/27"].value == "66FFFF"
+    assert list(dlg.pickers) == ["16/09/27 to 11/12/27"]
+    assert dlg.pickers["16/09/27 to 11/12/27"].value == "00B0F0"         # (4.46.1: never a mark's colour)
     dlg.pickers["16/09/27 to 11/12/27"].set("FF7C80")
     dlg.boxes[0].setText("Summer")
     dlg.boxes[1].setText("")
