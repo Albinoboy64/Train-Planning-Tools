@@ -416,6 +416,8 @@ class _Writer:
             for col, dim in src.column_dimensions.items():
                 if dim.width:
                     ws.column_dimensions[col].width = dim.width
+            from rstools.printfit import fit
+            fit(ws)                          # (before the first row: a write-only sheet writes its set-up then)
             for row in src.iter_rows(min_row=1, max_row=min(src.max_row, 200)):
                 cells = []
                 for c in row:
@@ -443,6 +445,8 @@ class _Writer:
         from openpyxl.utils import get_column_letter
         ws.column_dimensions[get_column_letter(note_col)].width = 60
         ws.freeze_panes = f"A{sm.header_row + 1}"
+        from rstools.printfit import fit
+        fit(ws)                              # (before the first row: a write-only sheet writes its set-up then)
         sample = src.cell(sm.header_row + 1, 1) if src is not None else None
         fname = (sample.font.name if sample is not None else None) or "Courier New"
         fsize = float((sample.font.sz if sample is not None else None) or 12)

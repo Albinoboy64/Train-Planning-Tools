@@ -140,7 +140,7 @@ def print_setup(ws, heading_rows: int = 1, gridlines: bool = False, key_cols: in
     from openpyxl.worksheet.properties import PageSetupProperties
     ws.page_setup.orientation = "landscape"
     across = sheet_width(ws)
-    ws.page_setup.paperSize = ws.PAPERSIZE_A4 if across <= A4_WIDE else ws.PAPERSIZE_A3
+    ws.page_setup.paperSize = "9" if across <= A4_WIDE else "8"            # A4, A3 (openpyxl's PAPERSIZE_A4, A3)
     if across <= A3_WIDE:
         ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
         ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
@@ -158,10 +158,8 @@ def print_setup(ws, heading_rows: int = 1, gridlines: bool = False, key_cols: in
 
 def sheet_width(ws) -> float:
     """The sheet's columns' widths in all, in characters (Excel's default for a column not set)."""
-    from openpyxl.utils import get_column_letter
-    dims = ws.column_dimensions
-    letters = (get_column_letter(c) for c in range(1, (ws.max_column or 1) + 1))
-    return sum(((dims[x].width or 8.43) if x in dims else 8.43) for x in letters)
+    from rstools.printfit import width
+    return width(ws)
 
 
 def save(wb, path: str, title: str, sections=None):

@@ -278,6 +278,8 @@ def save_workbook(wb, path: str, progress=None, trim: str = "visible"):
     if trim:
         for ws in wb.worksheets:
             trim_unused_formatting(ws, keep_visible=trim == "visible")
+    from rstools.printfit import fit_all
+    fit_all(wb)                          # a sheet its writer set no page set-up for still prints readably
     total = max(len(wb.worksheets), 1)
     done = [0]
 

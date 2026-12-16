@@ -320,6 +320,7 @@ def write_differences(wb: Workbook, diffs: Sequence[Diff], title: str, summary=N
             put([tab_name, n])
         sw.row([])
     put(["Tab", "Row", "Column", "Old", "New", "Change"], head)
+    sw.title_row = sw.r                 # (printed at the top of every page; Q-021)
     if not diffs:
         put(["None identified"])
     for d in diffs:

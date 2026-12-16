@@ -217,6 +217,7 @@ class SheetWriter:
         self.widths: Dict[int, int] = {}      # column -> characters shown, once measure() is on
         self._measure = False
         self.freeze_row = 0                   # rows above and including this one stay in view (0: none)
+        self.title_row = 0                    # a heading row printed on every page with none frozen (0: none)
         self.filter_ref = ""                  # 'A3:H40': an Excel filter on the heading row
         self.orientation = "landscape"        # printed across the page (the tabs are wide), fitted to its width
         self.key_cols = 1                     # columns printed again on each page of a tab too wide for one
@@ -328,7 +329,7 @@ class Workbook:
         self.sst = SharedStrings()
         self.styles = Styles()
         self.sheets: List[Tuple[str, str]] = []
-        self.print_rows: Dict[int, int] = {}      # sheet index -> heading rows repeated on every printed page
+        self.print_rows: Dict[int, Tuple[int, int]] = {}   # sheet index -> (first, last) rows on every printed page
         self.print_cols: Dict[int, int] = {}      # sheet index -> key columns repeated on every page across
 
     def new_sheet(self) -> SheetWriter:
@@ -339,7 +340,9 @@ class Workbook:
         name = sheet_title(name, [n for n, _x in self.sheets])
         body = writer.xml(cols, merges)
         if writer.freeze_row:
-            self.print_rows[len(self.sheets)] = writer.freeze_row
+            self.print_rows[len(self.sheets)] = (1, writer.freeze_row)
+        elif writer.title_row:
+            self.print_rows[len(self.sheets)] = (writer.title_row, writer.title_row)
         if writer.wide:
             self.print_cols[len(self.sheets)] = writer.key_cols
         self.sheets.append((name, body))
@@ -357,7 +360,7 @@ class Workbook:
         for i in sorted(set(self.print_rows) | set(self.print_cols)):
             sheet = escape(chr(39) + self.sheets[i][0].replace("'", "''") + chr(39))
             parts = [f"{sheet}!$A:${get_column_letter(self.print_cols[i])}"] if i in self.print_cols else []
-            parts += [f"{sheet}!$1:${self.print_rows[i]}"] if i in self.print_rows else []
+            parts += [f"{sheet}!${self.print_rows[i][0]}:${self.print_rows[i][1]}"] if i in self.print_rows else []
             names.append(f'<definedName name="_xlnm.Print_Titles" localSheetId="{i}">{",".join(parts)}</definedName>')
         return f"<definedNames>{''.join(names)}</definedNames>"
 

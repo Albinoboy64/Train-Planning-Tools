@@ -464,8 +464,10 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
     hair = Border(bottom=Side(style="hair"))
     left, right, centre = Alignment(horizontal="left"), Alignment(horizontal="right"), Alignment(horizontal="center")
 
+    from rstools.printfit import fit
     ws = wb.create_sheet("Cover")
     ws.column_dimensions["A"].width = 110
+    fit(ws)                                  # (before the first row: a write-only sheet writes its set-up then)
     small = Font(name=FONT, size=10)
     for line in cover:
         cell = WriteOnlyCell(ws, clean_cell(line))
@@ -487,6 +489,7 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
         for n, w in enumerate(WIDTHS, 1):
             ws.column_dimensions[chr(64 + n)].width = w
         ws.freeze_panes = "A3"
+        fit(ws)
         ws.print_title_rows = "1:2"
         cell = WriteOnlyCell(ws, clean_cell(tab.title))
         cell.font = head
