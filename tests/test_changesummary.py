@@ -217,3 +217,18 @@ def test_side_by_side_lists_the_same_groups(tmp_path):
     added = [i for i in res.items if i.state == ADDED]
     assert added and added[0].rows[0].cells[0].startswith("2H05")
     assert res.columns[:2] == ["Train", "Days"]
+
+
+def test_changes_of_different_sizes_share_a_group_by_their_direction():
+    """A retime or section change is grouped by where it is and which way it goes, its minutes given as a range;
+    trains added one to a time band are put together by service group and days."""
+    assert CS._range([60, 60]) == "1 min" and CS._range([60, -180, 120]) == "1 to 3 min"
+    one = SimpleNamespace(headcode="2H30")
+    two = SimpleNamespace(headcode="2H32")
+    three = SimpleNamespace(headcode="2H34")
+    found = {(CS.ADDED, "2H", "morning peak", (0,)): [one], (CS.ADDED, "2H", "late evening", (0,)): [two],
+             (CS.ADDED, "2H", "off-peak", (5,)): [three]}
+    out = CS.spread_out(found)
+    assert out[(CS.ADDED, "2H", CS.SPREAD, (0,))] == [one, two]
+    assert out[(CS.ADDED, "2H", "off-peak", (5,))] == [three]          # (alone on its days: as it was)
+    assert CS.SMALL_MOST[CS.SECTION] == 2 and CS.SMALL_MOST[CS.RETIME] == 1

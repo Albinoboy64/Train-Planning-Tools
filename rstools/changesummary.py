@@ -47,7 +47,10 @@ ADDED, REMOVED, RENUMBERED, ROUTE = "added", "removed", "renumbered", "route"
 FORMATION, UNIT_TYPE = "formation", "unit type"
 KIND_ORDER = (ADDED, REMOVED, RETIME, SECTION, STOPS_ADDED, STOPS_DROPPED, ROUTE, FORMATION, UNIT_TYPE, PLATFORMS,
               RENUMBERED)
-SMALL_KINDS = (RETIME, SECTION, PLATFORMS)         # one train alone: a smaller change unless it leads to more
+# a pathing tweak with this many trains or fewer is a smaller change, unless it leads to more (a unit's turnround
+# squeezed); two trains with a section's running time changed are as often chance as a pattern
+SMALL_MOST = {RETIME: 1, PLATFORMS: 1, SECTION: 2}
+SPREAD = "at different times"                     # trains added or removed one at a time, put together
 BANDS = ((0, 7 * 3600, "early morning"), (7 * 3600, 10 * 3600, "morning peak"), (10 * 3600, 16 * 3600, "off-peak"),
          (16 * 3600, 19 * 3600, "evening peak"), (19 * 3600, 30 * 3600, "late evening"))
 REASONS_FILE = "change_reasons.json"
@@ -90,6 +93,7 @@ class Group:
     evidence: List[str] = field(default_factory=list)
     reason: str = ""                     # suggested from an earlier summary (read_reasons)
     leads_on: bool = False               # a unit's next working changes with it
+    tight: bool = False                  # a unit's turnround after one of its trains is squeezed (knock_on)
     folded: List[Tuple[str, str, int, int]] = field(default_factory=list)   # sections that explain a retime
 
     @property
@@ -247,6 +251,43 @@ def _kinds(item: Item) -> Set[str]:
     return {k for k, _d in item.change.kinds}
 
 
+def section_secs(it: Item, x: str, y: str) -> int:
+    """How much longer (seconds; less than 0: shorter) a train's run from x to y now is (0: not changed)."""
+    if it.change.was is None:
+        return 0
+    return next((secs for a, b, secs in sections(it.change.was, it.change.run) if (a, b) == (x, y)), 0)
+
+
+def retime_secs(it: Item) -> int:
+    """How much later (seconds; less than 0: earlier) a train now runs from where its retime starts."""
+    start = shift_start(it.change.was, it.change.run) if it.change.was is not None else None
+    return start[1] if start else 0
+
+
+def spread_out(found: Dict[Tuple, List[Item]]) -> Dict[Tuple, List[Item]]:
+    """Trains added (or removed) one to a time band, put together by service group and days: one group 'at
+    different times' in place of one group a train (they stay apart where two or more share a band)."""
+    out: Dict[Tuple, List[Item]] = {}
+    alone: Dict[Tuple, List[Tuple[Tuple, List[Item]]]] = defaultdict(list)
+    for key, its in found.items():
+        if key[0] in (ADDED, REMOVED) and len({i.headcode for i in its}) == 1:
+            alone[(key[0], key[1], key[3])].append((key, its))
+        else:
+            out[key] = its
+    for (kind, code, days), keys in alone.items():
+        if len(keys) == 1:
+            out[keys[0][0]] = keys[0][1]
+        else:
+            out[(kind, code, SPREAD, days)] = [i for _k, its in keys for i in its]
+    return out
+
+
+def _range(secs: Sequence[int]) -> str:
+    """'2 min' when all are the same, else '1 to 3 min'."""
+    lo, hi = min(abs(x) for x in secs), max(abs(x) for x in secs)
+    return _mins(lo) if lo == hi else f"{_mins(lo).removesuffix(' min')} to {_mins(hi)}"
+
+
 def group_items(items: Sequence[Item]) -> Dict[Tuple, List[Item]]:
     """(kind, what the changes share) -> the trains, each train in every group it belongs to."""
     out: Dict[Tuple, List[Item]] = defaultdict(list)
@@ -266,9 +307,9 @@ def group_items(items: Sequence[Item]) -> Dict[Tuple, List[Item]]:
         if TC.RETIMED in kinds:
             start = shift_start(a, b)
             if start is not None:
-                out[(RETIME, it.group, start[0], start[1])].append(it)
+                out[(RETIME, it.group, start[0], 1 if start[1] > 0 else -1)].append(it)
         for x, y, change in sections(a, b):
-            out[(SECTION, x, y, change)].append(it)
+            out[(SECTION, x, y, 1 if change > 0 else -1)].append(it)
         if TC.STOPS in kinds:
             added, dropped = stop_changes(a, b)
             for loc in added:
@@ -312,26 +353,29 @@ def words(kind: str, key: Tuple, items: Sequence[Item], name: Name, descriptions
     if kind in (ADDED, REMOVED):
         _k, code, when, _d = key
         verb = "added" if kind == ADDED else "removed"
-        head = f"{_trains(n)} {verb} in the {when}: {code}" if when != "at times not given" else \
+        at = when if when == SPREAD else f"in the {when}"
+        head = f"{_trains(n)} {verb} {at}: {code}" if when != "at times not given" else \
             f"{_trains(n)} {verb}: {code}"
         ends = Counter(f"{name(i.change.run.origin)} to {name(i.change.run.dest)}" for i in items)
         text = (f"{_trains(n).capitalize()} of {_service(code, descriptions)} "
-                f"{'are' if n != 1 else 'is'} {verb} in the {when} ({on}): "
+                f"{'are' if n != 1 else 'is'} {verb} {at} ({on}): "
                 + "; ".join(f"{e} ({c})" if c > 1 else e for e, c in ends.most_common(4)) + ".")
         return head, text
     if kind == RETIME:
-        _k, code, loc, secs = key
-        later = "later" if secs > 0 else "earlier"
-        head = f"{code} retimed {_mins(secs)} {later} from {name(loc)}"
+        _k, code, loc, way = key
+        later = "later" if way > 0 else "earlier"
+        by = _range([retime_secs(i) for i in items])
+        head = f"{code} retimed {by} {later} from {name(loc)}"
         text = (f"{_trains(n).capitalize()} of {_service(code, descriptions)} {agree(n, 'runs', 'run')} "
-                f"{_mins(secs)} {later} from {name(loc)} ({on}).")
+                f"{by} {later} from {name(loc)} ({on}).")
         return head, text
     if kind == SECTION:
-        _k, x, y, secs = key
-        longer = "longer" if secs > 0 else "shorter"
-        head = f"{name(x)} to {name(y)}: {_mins(secs)} {longer}"
+        _k, x, y, way = key
+        longer = "longer" if way > 0 else "shorter"
+        by = _range([section_secs(i, x, y) for i in items])
+        head = f"{name(x)} to {name(y)}: {by} {longer}"
         groups = sorted({i.group for i in items})
-        text = (f"The running time from {name(x)} to {name(y)} is {_mins(secs)} {longer} for {_trains(n)} "
+        text = (f"The running time from {name(x)} to {name(y)} is {by} {longer} for {_trains(n)} "
                 f"({', '.join(groups)}; {on}).")
         return head, text
     if kind in (STOPS_ADDED, STOPS_DROPPED):
@@ -434,12 +478,16 @@ def _most_out(spans: Sequence[Tuple[int, int]]) -> Tuple[int, Optional[int]]:
     return most, at
 
 
-def knock_on(items: Sequence[Item], old: Dict[int, _Work], new: Dict[int, _Work]) -> Tuple[List[str], bool]:
+def knock_on(items: Sequence[Item], old: Dict[int, _Work], new: Dict[int, _Work]
+             ) -> Tuple[List[str], bool, bool]:
     """What a group's trains lead to in the unit diagrams: the diagrams working them, how many of those change,
-    and the units whose next working changes (lines for the document, and whether any next working changes)."""
+    and the units whose next working changes (lines for the document, whether any next working changes, and
+    whether a unit's turnround after one of the trains got shorter, under 5 minutes: what a one-train tweak leads
+    to itself, where a new next working is more often the diagrams planned afresh)."""
     diagrams: Set[str] = set()
     changed: Set[str] = set()
     nexts: List[str] = []
+    tight = False
     for it in items:
         for wd in it.days:
             n, o = new.get(wd), old.get(wd)
@@ -456,6 +504,7 @@ def knock_on(items: Sequence[Item], old: Dict[int, _Work], new: Dict[int, _Work]
                 elif now is not None and was is not None and now[1] < was[1] and now[1] < 5 * 60:
                     nexts.append(f"{key}: {it.headcode}'s unit now has {_mins(now[1])} before {now[0]} "
                                  f"(was {_mins(was[1])})")
+                    tight = True
     out = []
     if len(diagrams) == 1:
         out.append("Worked by 1 unit diagram in the new timetable, " + ("which changed." if changed else
@@ -475,7 +524,7 @@ def knock_on(items: Sequence[Item], old: Dict[int, _Work], new: Dict[int, _Work]
             if more > 0:
                 out.append(f"And {plural(more, 'more unit')} whose next working changes.")
             break
-    return out, bool(nexts)
+    return out, bool(nexts), tight
 
 
 # ----------------------------------------------------------------------------------------------- evidence
@@ -742,21 +791,23 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
     progress(0.5, "Following the changes through the diagrams...")
     work_old = {wd: work(old.xmls, old.main, wd) for wd in days}
     work_new = {wd: work(new.xmls, new.main, wd) for wd in days}
-    found = group_items(items)
+    found = spread_out(group_items(items))
     groups: List[Group] = []
     smaller_heads: Set[Tuple[str, Tuple[int, ...]]] = set()
     in_group: Set[int] = set()
     for key, its in found.items():
         kind = key[0]
         heading, text = words(kind, key, its, name, descriptions)
-        lines, leads = knock_on(its, work_old, work_new)
-        if kind in SMALL_KINDS and len({i.headcode for i in its}) == 1 and not leads:
-            for i in its:
-                smaller_heads.add((i.headcode, i.days))
-            continue
-        groups.append(Group(kind, key, heading, text, list(its), lines, leads_on=leads))
-        in_group.update(id(i) for i in its)
-    groups = _fold_stops(_fold_sections(groups), name)
+        lines, leads, tight = knock_on(its, work_old, work_new)
+        groups.append(Group(kind, key, heading, text, list(its), lines, leads_on=leads, tight=tight))
+    kept = []
+    for g in _fold_stops(_fold_sections(groups), name):
+        if len({i.headcode for i in g.items}) <= SMALL_MOST.get(g.kind, 0) and not g.tight:
+            smaller_heads.update((i.headcode, i.days) for i in g.items)
+        else:
+            kept.append(g)
+            in_group.update(id(i) for i in g.items)
+    groups = kept
     smaller = [i for i in items if id(i) not in in_group and (i.headcode, i.days) in smaller_heads]
     progress(0.65, "Looking for evidence...")
     tpr_changed = doc_changes("TPR", tprs[0], tprs[1], log)
@@ -808,12 +859,16 @@ def _fold_sections(groups: List[Group]) -> List[Group]:
     out = []
     for g in groups:
         if g.kind == SECTION:
-            _k, x, y, secs = g.key
-            heads = {i.headcode for i in g.items}
-            into = next((r for r in retimes if r.key[2] == y and r.key[3] == secs
-                         and heads <= {i.headcode for i in r.items}), None)
-            if into is not None:
-                into.folded.append((x, y, secs, len(heads)))
+            _k, x, y, _way = g.key
+            by_secs: Dict[int, Set[str]] = defaultdict(set)
+            for i in g.items:
+                by_secs[section_secs(i, x, y)].add(i.headcode)
+            intos = {secs: next((r for r in retimes if r.key[2] == y and heads <= {
+                i.headcode for i in r.items if retime_secs(i) == secs}), None) for secs, heads in by_secs.items()}
+            if all(r is not None for r in intos.values()):
+                for secs, r in intos.items():
+                    if r is not None:
+                        r.folded.append((x, y, secs, len(by_secs[secs])))
                 continue
         out.append(g)
     return out
@@ -826,16 +881,18 @@ def _fold_stops(groups: List[Group], name: Name) -> List[Group]:
     out = []
     for g in groups:
         if g.kind == RETIME:
-            _k, _code, loc, secs = g.key
+            _k, _code, loc, way = g.key
             heads = {i.headcode for i in g.items}
             into = next((st for st in stops if st.key[1] == loc and heads <= {i.headcode for i in st.items}), None)
             if into is not None:
-                later = "later" if secs > 0 else "earlier"
+                later = "later" if way > 0 else "earlier"
+                by = _range([retime_secs(i) for i in g.items])
                 who = "They are" if len(heads) == len({i.headcode for i in into.items}) else \
                     f"{plural(len(heads), 'of them is', 'of them are')}"
-                into.text += f" {who} {_mins(secs)} {later} from {name(loc)}."
+                into.text += f" {who} {by} {later} from {name(loc)}."
                 into.knock_on += [x for x in g.knock_on if x not in into.knock_on]
                 into.leads_on = into.leads_on or g.leads_on
+                into.tight = into.tight or g.tight
                 continue
         out.append(g)
     return out
