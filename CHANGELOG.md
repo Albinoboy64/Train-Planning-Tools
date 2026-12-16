@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.42.1** - HSP answers again for times that end on the hour
+* **Check running against the plan and Delays for chosen services:** a time range was asked of HSP in pieces of an hour, and one ending on the hour (07:00 to 08:00) left a last piece of one minute, which HSP refuses. The check then stopped with *HSP did not answer (error 400). It is sometimes busy*. The last minute now goes with the piece before, and an error 400 says HSP refused the question.
+* HSP's records on the Rail Data Marketplace start on 1 June 2026: an earlier date finds no trains.
+* Every output is the same as in 4.42.0.
+
 **4.42.0** - Did the changes work?
 * **A new Timing Tools task** (*Timetable changes > Check whether timetable changes worked*) and the `change-check` command: give a change summary with its Reason lines filled in, the two timetables, dates before and after the change and where the runs come from (HSP, the Live records on this PC, or both), and it writes a Word document with a verdict for each reason on each kind of day: *Improved*, *Worse*, *No clear change* or *Not enough data yet*, with its likely range.
 * **How it judges:** the changed trains against similar unchanged trains (the same way through the same place at nearby times) before and after the change, so the season, the weather and disruption on the route cancel out. Bank holidays and Christmas are left out, and days of major disruption are left out of the headline with a line giving the result with every day kept. At least 4 weeks of each kind of day after the change are needed, and the report says how many more days would settle it.

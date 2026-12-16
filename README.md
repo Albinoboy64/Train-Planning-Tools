@@ -411,6 +411,13 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.46.0** - The order of coupled units as they leave a berth
+* **Unit order** (new sheet in the next-day list): every train that leaves a berth with two or more units, with Attune's order (front first), the order the units stand in on the road and *Same*, *Reversed* or *Other* (red) or *Not confirmed* (grey). The week is played out on each road, so units that stand for several nights keep their order, and each date split has its own rows.
+* **Nothing is guessed:** an order counts only where the road's ends are set by you in *Road ends...* or given alike by two sources with none saying otherwise: the berthing chart's LE / CE notes, Network Rail's TPS track model, buffer stops in Network Rail's network model, and the ends the trains use. A stay the XML gives no platform or road for takes the chart's road where it has only one there.
+* **Roads to confirm** lists every road that would settle an order, with each source's answer and a map link. Set it once in *Road ends...*; it is kept for every run.
+* **Formations to check** lists trains whose diagrams give their units in different orders, and units kept coupled through a turnround whose order does not swap exactly when the train reverses.
+* Checked on the real timetables (departures of two or more units: same, reversed, other, not confirmed): May 2027 60, 9, 2, 489; Week 37 49, 5, 3, 525; December 2026 76, 3, 0, 493; May 2026 62, 7, 1, 500. Most not confirmed are stays the XML gives no road for at places with several roads.
+
 **4.45.1** - The berthing chart shows the plan as Attune has it
 * **Units are paired as Attune's notes pair them,** whatever *Next-day workings from* is set to. With *The berths*, the units are also worked out from the berths, and the Notes list each one that would pair differently; the chart itself no longer changes. A chart made to check the plan now shows the plan, even where it does not work.
 * **Each end on its own road:** a unit that Attune has leaving from another road than the one it berthed on is shown arriving on its road and leaving from the other, both filled light orange and listed in the Notes.
@@ -447,11 +454,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Also:** Side by side lists the worst trains; the network view can colour the plan's trains by how full they were in the last check (Show > Network: colour the plan's trains by how full they are; only each train's percentage is kept on this PC); a guide section, and the check in Help > Check this PC.
 * Checked on the May 2027 SNGX timetable with the 2026-27 P08 loadings and four routes' TPRs: 4,325 trains, 3,682 counted, about 70 seconds.
 * Every other output is the same as in 4.42.1.
-
-**4.42.1** - HSP answers again for times that end on the hour
-* **Check running against the plan and Delays for chosen services:** a time range was asked of HSP in pieces of an hour, and one ending on the hour (07:00 to 08:00) left a last piece of one minute, which HSP refuses. The check then stopped with *HSP did not answer (error 400). It is sometimes busy*. The last minute now goes with the piece before, and an error 400 says HSP refused the question.
-* HSP's records on the Rail Data Marketplace start on 1 June 2026: an earlier date finds no trains.
-* Every output is the same as in 4.42.0.
 
 ## Command line (optional)
 

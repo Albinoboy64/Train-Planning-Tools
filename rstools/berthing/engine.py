@@ -314,8 +314,15 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
             best = nextday.chosen(xmls, keep)[0]
             return lambda lk: writer.note_text(Cell("", about=nextday.link_about(lk, best)), mark)
         notes = [note_for(keep) for _label, keep in keeps]
+    from . import unitorder
+    progress(0.6, "Checking the order of coupled units...")
+    order = [(label, unitorder.check(xmls, keep, ends)) for label, keep in keeps]
+    if ops:
+        order = [(label, dataclasses.replace(got, departures=[d for d in got.departures if mine(d.attune[0])]))
+                 for label, got in order]
     _save(lambda: nextday.write_list(parts, _names(xmls), path, about, missing,
-                                     checker.placed if checker is not None else None, broken, titles, notes), path)
+                                     checker.placed if checker is not None else None, broken, titles, notes,
+                                     order), path)
     total = sum(w.counts()["links"] for _l, w in parts)
     differ = sum(w.counts()["differ"] for _l, w in parts)
     check = sum(w.counts()["flagged"] for _l, w in parts)
@@ -336,6 +343,11 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
         said = rules.summary(broken)
         if said:
             warnings.append(said)
+    wrong = sum(1 for _l, got in order for d in got.departures if d.status in (unitorder.REVERSED, unitorder.OTHER))
+    if wrong:
+        warnings.append(f"{plural(wrong, 'train')} {naming.agree(wrong, 'leaves', 'leave')} a berth with "
+                        f"{naming.agree(wrong, 'its', 'their')} units in another order from Attune's: see the Unit "
+                        "order sheet.")
     return Result(path, "", next_day_summary(total, differ, check), warnings, info)
 
 

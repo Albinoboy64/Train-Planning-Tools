@@ -567,6 +567,19 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' that breaks a berthing rule, as above (with the TPRs and rule books added under Berthing rules...),'
              ' and a Rules read sheet every rule found, where it came from and the platform or road it was matched'
              ' to, or why not. Side by side has the same task, unit by unit.'),
+            ('• Unit order: the next-day list also checks the order of the units in every train that leaves a'
+             " berth with two or more. Attune lists them front first; the list plays the week out on each road"
+             ' (the order units came in and the end the train leaves by, across several nights if they stand that'
+             " long) and compares the order they stand in with Attune's. The Unit order sheet shows each such"
+             " departure: Same, Reversed or Other (red) or Not confirmed (grey). An order is only shown as right"
+             ' or wrong when the road is confirmed: its ends set by you under Road ends..., or given alike by two'
+             " sources with none saying otherwise (the berthing chart's LE / CE notes, Network Rail's TPS track"
+             " model, buffer stops in Network Rail's network model, and the ends the trains use). A stay the XML"
+             " gives no platform or road for takes the chart's road where it has only one there; otherwise it is"
+             ' Not confirmed. Nothing is guessed. Roads to confirm lists every road that would settle an order,'
+             ' with what each source says and a map link: set it once in Road ends... and it is kept. Formations to'
+             " check lists trains whose diagrams give their units in different orders, and units kept coupled"
+             ' through a turnround whose order does not swap exactly when the train reverses.'),
             ('• Add a round of changes to a berthing chart: the chart, the original XML it was made from and the'
              ' updated XML (for an STP chart, the LTP and STP XMLs separated by ;). The chart is remade from the'
              ' updated XML, every cell that differs is filled in the chosen colour, earlier highlights are kept,'

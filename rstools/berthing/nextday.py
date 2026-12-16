@@ -26,12 +26,15 @@ import os
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import TYPE_CHECKING, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from rstools.days import days_of_code
 
 from .stays import _NOTE, Keep     # an Attune note naming the next-day diagram, read as unit stays read it
 from .xmlread import BerthXML, Move, TrainVersion, UnitDiagram
+
+if TYPE_CHECKING:
+    from . import unitorder
 
 LONDON = (530000.0, 180000.0)       # British National Grid: Charing Cross, near enough
 NEAR = 1500.0                       # metres: a neighbouring point nearer than this tells nothing of the side
@@ -270,6 +273,7 @@ class Link:
     train_out: str = ""
     attune: Optional[Key] = None    # Attune's next-day working, when its notes give one
     flags: List[str] = field(default_factory=list)
+    sure: bool = True               # (4.46.0) the end it came in at is known, so its place on the road is
 
     @property
     def nights(self) -> int:
@@ -562,13 +566,16 @@ def _label(day: int, key: str) -> str:
 
 def work_out(best: Dict[Key, UnitDiagram], trains: Dict[Tuple[int, str], TrainVersion],
              platform: Callable[[Optional[TrainVersion], str, bool], str], set_ends: Optional[Dict] = None,
-             mode: str = "berths", places: Optional[Places] = None, model=None) -> Worked:
+             mode: str = "berths", places: Optional[Places] = None, model=None,
+             ends: Optional[Dict[Tuple[str, str], Tuple[str, str]]] = None) -> Worked:
     """Play every location's week (three times over, so units berthed from the week before are there; the middle
     week is kept) and give each arriving unit's next-day working. `mode` 'berths' takes the units the road gives;
-    'attune' takes the ones Attune's notes name and flags where the road could not give them."""
+    'attune' takes the ones Attune's notes name and flags where the road could not give them. `ends`: each road's
+    closed end to play with (unitorder's confirmed ones), in place of guess_ends'."""
     places = places or Places()
     week = events(best, trains, places, platform)
-    ends = guess_ends(week, set_ends or {}, places, model)
+    if ends is None:
+        ends = guess_ends(week, set_ends or {}, places, model)
     attune = {k: attune_next(best, *k) for k, d in best.items() if d.moves}
     wanted_by: Dict[Key, Key] = {}
     named_twice: Dict[Key, List[Key]] = defaultdict(list)
@@ -602,7 +609,8 @@ def work_out(best: Dict[Key, UnitDiagram], trains: Dict[Tuple[int, str], TrainVe
                     if w == 1:
                         links[(1, (came.day, came.key))] = Link(came.day, came.key, came.fleet, loc, e.road,
                                                                 e.when - e.day * 86400, e.train,
-                                                                attune=attune.get((came.day, came.key)))
+                                                                attune=attune.get((came.day, came.key)),
+                                                                sure=came.sure)
                 continue
             end = yard.way(e.road, e.side)
             taken: List[Tuple[Optional[OnRoad], str]] = []
@@ -815,13 +823,14 @@ def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path:
                missing: Sequence[Tuple[str, list]] = (), placed: Optional[Sequence] = None,
                broken: Optional[Sequence[Tuple[str, list]]] = None,
                titles: Optional[Sequence[str]] = None,
-               notes: Optional[Sequence[Callable[[Link], str]]] = None) -> None:
+               notes: Optional[Sequence[Callable[[Link], str]]] = None,
+               order: Optional[Sequence[Tuple[str, "unitorder.Checked"]]] = None) -> None:
     """The next-day diagram numbers as a workbook: a summary, a sheet for each part of the timetable (one when there
     are no date splits), the ends of every road as used and, given `missing` (rstools.berthing.activities.for_parts),
     the activities the diagrams could or should have and do not. Given `placed` and `broken`
     (rstools.berthing.rules), the units that break a berthing rule and every rule read. `titles`: each part's
     sheet name, where its label (the parts it lists) is longer. `notes`: each part's hover note for a row
-    (list_notes; None: none)."""
+    (list_notes; None: none). `order`: each part's unit order check (unitorder.check; 4.46.0)."""
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
     wb = new_workbook()
     summary = list(about)
@@ -833,7 +842,9 @@ def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path:
         summary.append([f"{label}: different from Attune's notes" if label else "Different from Attune's notes",
                         c["differ"]])
         summary.append([f"{label}: to check" if label else "To check (red rows)", c["flagged"]])
-    from . import activities
+    from . import activities, unitorder
+    if order is not None:
+        summary += unitorder.summary(order)
     for label, found in missing:
         counts = {k: sum(1 for m in found if m.kind == k) for k in activities.KINDS}
         summary.append([f"{label}: activities missing", ", ".join(f"{activities.KIND_NAMES[k]} {n}"
@@ -865,6 +876,8 @@ def write_list(parts: Sequence[Tuple[str, Worked]], names: Dict[str, str], path:
                in sorted(ends.items(), key=lambda kv: (names.get(kv[0][0], kv[0][0]), kv[0][1])) if road],
               [26, 10, 16, 26, 30],
               note="Change a road's ends in the berthing chart's Road ends... window; they are kept for every run.")
+    if order is not None:
+        unitorder.write(wb, order, names, add_sheet)
     if missing:
         rows, fills = activities.rows(missing, names)
         add_sheet(wb, "Activities", activities.HEADERS, rows or [["None identified"] + [""] * 9], activities.WIDTHS,
