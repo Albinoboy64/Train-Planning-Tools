@@ -59,6 +59,9 @@ def _colour(c: Any) -> str:
 def xlsx_cells(path: str, mask) -> Dict[str, Any]:
     """Each sheet's cells: 'A1' -> [value, fill, bold, font colour, hover note], with the sheet order."""
     import openpyxl
+
+    from rstools.fsutil import check_office_file
+    check_office_file(path)                     # (the archive guards: an output can be a planner's own file's)
     wb = openpyxl.load_workbook(path, rich_text=True)
     sheets: Dict[str, Any] = {"(sheets)": [mask(n) for n in wb.sheetnames]}
     for ws in wb.worksheets:
@@ -108,7 +111,9 @@ def _rich_runs(ws, mask) -> Dict[str, Any]:
 def docx_lines(path: str, mask) -> Dict[str, Any]:
     """A Word file's paragraphs in order (table cells as 'a | b | c' rows), and its comments."""
     from rstools import safexml
+    from rstools.fsutil import check_office_file
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    check_office_file(path)
     with zipfile.ZipFile(path) as z:
         body = safexml.fromstring(z.read("word/document.xml")).find(f"{w}body")
     lines: List[str] = []

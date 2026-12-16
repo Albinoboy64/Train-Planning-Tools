@@ -379,6 +379,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.39.0** - Help > Check this PC..., sample files built in, and quicker releases
+* **Help > Check this PC...** (and `check-pc` on the command line) checks the app on a PC nobody else can watch, such as a work PC: the sample files built into the app go through every tool and each output is compared with its expected result; the workbooks and Word files made are opened in Excel and Word (noting repair prompts, and how long the berthing chart with every option on takes to open); start-up, a save and the map's speed are timed; the network addresses Live, updates and the delay check use are tried; and the error log is summed up by kind. One dated report, with no user name, PC name, file name or file contents, is saved where outputs go, to send home by email or OneDrive. Your own files can be added (an Attune XML, its VPT and TRENT print, two CWNs): the report then gives only pass or fail, counts, times and a fingerprint of each output, and `check-pc --compare` lists the outputs whose fingerprints differ between two reports.
+* Every tool's outputs are the same as in 4.38.0.
+* Quicker releases: `main` reuses the branch's checked build again (4.38.0 rebuilt it for 8 minutes), the two test runners now get even shares (the tests' times were never committed), and the build checks the sample files with the built exe. `run_tests.py --changed` runs only the tests a change touches, and a weekly job hunts for window tests that fail only sometimes.
+
 **4.38.0** - Safeguards: saved checks of every output, the map and Live, and one merge check
 * **Stats Pack's merge check** takes the VPT of the same plan too (optional; `merge-check --vpt`), comparing the trains in full (lines, allowances, timing load and the rest), and has a new *Nearly the same* tab: weekday versions of a train or diagram that differ in one thing only. Timing Tools' older *Check which day-only trains and diagrams could be merged* is retired, with its Side by side task and `day-merge`; weekend versions are not merged. A VPT dropped on the Stats Pack goes to the merge check.
 * Every other output is the same as in 4.37.31: checked on the real test files, every tool with its newer choices off and on, cell by cell, and every workbook and Word file opened in LibreOffice.
@@ -408,14 +413,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * The same check is in Side by side, and on the command line as `merge-check`.
 * **Settings > Crew rules > Read crew prints...** now also keeps a list of each crew turn version with a fingerprint of its work, for the merge check. It stays on this PC.
 
-**4.37.28** - Date splits report: one Parts tab, two causes, an operator choice and tabs to add
-* **Check the date splits** report: the Parts and Changes tabs are now one Parts tab, a row per part with its dates, days and kind once, then what it changes *Against the main part* and *Against the part before* side by side.
-* A staggered change (a few diagrams moving a week or so before the rest) is now shown in the part it belongs to, in the report, the chart, the next-day list and the CWN split. Tick *Show staggered changes as their own part* (command line: `--show-staggers`) to see it as a part of its own, as before.
-* Causes: a part is now named only *Summer timetable* (fewer or shorter trains between mid-July and mid-September) or *Leaf fall* (longer running times between mid-September and mid-December), else left blank; *Back to the main part* stays. This reaches the chart's notes, the next-day list, the CWN split's notes, Side by side and the Stats Pack's mileage by date split.
-* **Operators**: the report can cover one operator's diagrams only (SNGX, TLGN or Other; command line: `--operators`), and Side by side follows the same choice.
-* **Add tabs** (none until chosen; command line: `--tabs`): *Train changes* (each train added, removed, renumbered, retimed, rerouted, turned short, with other platforms, calls, formation or unit type); six *Crew* tabs (parts crews can share, what splits a crew diagram, unit starts and finishes, the crew turns each change touches, crew rules after the change, route knowledge); *Stations and platforms*, *Stock and stabling*, *Calendar* and *Service groups*.
-* **Settings > Crew rules**: *Work out relief points...* is now *Read crew prints...*, and also keeps each turn's trains worked (with its breaks) in the data folder for the crew tabs. Like the other crew lists, it stays on this PC.
-* Checked on the real files against 4.37.27: the chart notes change only in their cause words (4 of 6 XMLs), the Stats Pack's mileage by date split in its note and one cause now left blank; the next-day lists and CWN splits are the same cell for cell.
 
 ## Command line (optional)
 

@@ -504,6 +504,9 @@ lesson here when a fault teaches one (with its version), and keep each to a line
 - **One full suite or build at a time across the PC:** a TPT run beside the Sims 2 build at 13:31 on 15 Dec had no
   line in the coordination note, and the build ran four times slower and failed. The heavy run lock (4.37.27) now
   makes the runs take turns; never get round it.
+- **A file a script writes for GitHub must be tracked:** `.gitignore` blocks every `.json`, so
+  `packaging/test_times.json` was never committed and the runners split the tests blind from 4.37.22 to 4.38.0
+  (142 s against 207 s). Whitelist such a file with `!` and check `git ls-files` (stage 2).
 - **`build_windows.bat` matches en-dash file names with `?` wildcards** (cmd's code page); the workflow uses the real
   dashes.
 

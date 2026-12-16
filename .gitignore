@@ -59,6 +59,7 @@ dist/
 !rstools/statspack/layout.json
 !rstools/checkpc/samples.json.zst
 !rstools/checkpc/expected.json.zst
+!packaging/test_times.json
 !rstools/timetable/section4_builtin.info.json
 !rstools/timetable/section4_builtin.json.gz
 !rstools/statspack/crs.json.gz

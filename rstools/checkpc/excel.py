@@ -214,7 +214,7 @@ def run(script: str, extra_env: Dict[str, str], timeout: float) -> _Ran:
         if line is None:
             break
         ran.lines.append(line)
-        if line.startswith("PID ") and line[4:].strip().isdigit():
+        if line.startswith("PID ") and line[4:].strip().isdecimal():
             ran.pids.append(int(line[4:]))
     _finish(child, ran.timed_out)
     for pid in ran.pids:
@@ -382,8 +382,8 @@ def _result(kind: str, ran: _Ran, path: str, timeout: float) -> OpenResult:
         word, _, rest = line.partition(" ")
         if word == "OPENED":
             ms, _, sheets = rest.partition(" ")
-            return OpenResult(kind, "opened", round(int(ms) / 1000.0, 2) if ms.isdigit() else 0.0, "",
-                              int(sheets) if sheets.strip().isdigit() else 0)
+            return OpenResult(kind, "opened", round(int(ms) / 1000.0, 2) if ms.isdecimal() else 0.0, "",
+                              int(sheets) if sheets.strip().isdecimal() else 0)
         if word == "ERROR":
             return OpenResult(kind, "error", 0.0, mask(rest.strip(), path) or "no reason given")
         if word == "BLOCKED":
