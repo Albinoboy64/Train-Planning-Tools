@@ -40,6 +40,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Timetable – the line under a tool page\'s title picks a set. Choosing one fills the page\'s empty'
              ' boxes from it; a box you have filled is left alone. Fill from the set again puts the set\'s files'
              ' in every box, replacing what is there. The line also lists the set\'s date split parts.'),
+            ('Try it with sample files, at the end of the line, puts made-up sample files (the ones Help > Check'
+             ' this PC... uses) in the task\'s boxes, so you can see what a task does before choosing your own.'
+             ' They are kept in the data folder\'s Sample files folder. A task with no sample files says so.'),
         ]),
         ('The menu for any train', [
             ('Right-click a train in Side by side\'s list, or a train on the track map\'s network, for one menu:'
@@ -497,7 +500,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " the app's location list); an added location's berths come from the XML, else from the berth list"
              " (Settings > Berthing locations), else one berth with no road given. The cover's title and dates"
              ' come from the XML; with no XML, type the timetable under Timetable on cover (May 2027 gives May'
-             " 2027 Berthing Chart) and the built-in chart's own issue and dates are left off. Saved as Blank"
+             " 2027 Berthing Chart) and, if you like, the first and last dates under Dates on cover (17/05/2027"
+             " to 11/12/2027); the built-in chart's own issue and dates are left off. Saved as Blank"
              ' Berthing Chart <timetable> <issue>.xlsx (TLGN Blank Berthing Chart ... for TLGN). Command line:'
              ' berthing --blank [--operator SNGX|TLGN] [--xml PLAN.xml] [--layout CHART.xlsx] [--leave-out SHEET'
              ' ...] [--add LOCATION ...] [--issue "Proof 1"] [--timetable "May 2027"] [--from YYYY-MM-DD --to'
@@ -681,7 +685,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' updated XML (for an STP chart, the LTP and STP XMLs separated by ;). The chart is remade from the'
              ' updated XML, every cell that differs is filled in the chosen colour, earlier highlights are kept,'
              " and a change report lists each change. The cover's Updates highlighted in ... line follows the"
-             ' colour.'),
+             ' colour. Choosing the chart sets the Highlight colour to the first one the chart does not use yet'
+             ' (Light green on a chart with no round), which you can change; the command line does the same when'
+             ' --colour is left out.'),
             ('• Compare two berthing charts: every unit or time in the newer chart that differs from the older'
              ' one is highlighted, with a change report. Spacing slips ((4 387) 00 45), the old L marker and'
              ' 12700 / 12 700 are not differences.'),
@@ -2675,7 +2681,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " OpenStreetMap's where TPS has none, red or green where Live trains knows its aspect."
              " Untick Show > The plan's lines (wide where busy) to"
              ' draw every track plainly at any zoom. Show > Colour the lines by trains in their busiest hour'
-             " colours them by the plan's trains."),
+             " colours them by the plan's trains. Zoomed in, hover over a track for its name from Network Rail's"
+             ' track ID (Up main, Down slow...), its ELR and track ID, the mileage there and any share a third'
+             " party owns; further in, the platforms' numbers are written on them where there is room."),
             ('• Line speeds and gradients: Show > Line speeds colours every running line by its line speed from'
              " Network Rail's Train Planning System (TPS, built in), for most trains (Line speeds for EMUs and"
              ' Line speeds for tilting trains (EPS) for those); Show > Gradients colours them by gradient'
@@ -2831,7 +2839,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' the rails with their speed; hover one for its line, dates and reason (Show > Temporary speed'
              ' restrictions). Network Rail sends them once a week, on Friday at 06:00, to those connected then;'
              " the project's own job on GitHub listens every week and publishes what it hears, and Live trains"
-             ' fetches that file when it starts. The last ones are kept on this PC.'),
+             ' fetches that file when it starts. The last ones are kept on this PC. The status line names the'
+             " route groups held (Network Rail sends each its own batch), and says when a group's are over a week"
+             ' old, as restrictions elsewhere are not shown.'),
             ('• Punctuality today: with Live trains on, right-click the network and choose Punctuality today for'
              " Network Rail's live figures in the panel: the share of trains reaching their destination on time"
              " today (PPM) for the country and each operator, with GTR's service groups, the last hour's figure"

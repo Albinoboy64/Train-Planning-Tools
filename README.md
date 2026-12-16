@@ -426,6 +426,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.54.0** - Track names, platform numbers, sample files and the window's parked gaps (stage 12, first part)
+* **Track map:** zoomed in, hover over a track for its name (*Up main*, *Down slow*...), ELR and track ID, the mileage there and any third party's share; further in, platform numbers are written on the platforms.
+* **Live trains:** the speed restrictions line names the route groups held and says when a group's are over a week old.
+* **Try it with sample files** at the end of each page's Timetable line: made-up files in the task's boxes, to see what it does.
+* **Parked gaps:** *Dates on cover* for a blank berthing chart; a round takes the first colour the chart does not use (window and command line alike); Left, Right, Home and End on the option pills; the Stats Pack refuses a negative mileage flag and a time window with the same two times, as the command line does.
+
 **4.53.0** - Timetables page, the Timetable line and one menu for any train (stage 11, second part)
 * **Timetables page** (first in the side list, Ctrl+T): make a timetable set, choose its files once, pick the earlier timetable, see its date split parts with their likely cause, name and colour them, and run *Check everything for this timetable*. The page keeps each set's last check.
 * **Timetable line** under every tool page's title: choose a set once and every page fills its empty boxes from it; *Fill from the set again* replaces what is there.
@@ -449,13 +455,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Two timetable periods:** comparing train prints or VPTs of different periods (December against May) no longer shows every train with its *From* and *Until* dates changed; the report says the dates were left out.
 * **Changes the Section 4 output:** *Places Not Checked* has a *Line of route* column and is sorted by it; a place on two lines of route is listed under each.
 * **New in a file's layout:** when an Attune XML or VPT, a Network Rail CIF, a TRENT crew print, a compendium or GTR's loadings has something this version does not read, the run's Details (and the command line) end with a *Note:* naming it. Today's files give none.
-
-**4.49.0** - Reports for crew diagrammers
-* **Risky crew changeovers:** *Check how robust the plan is* (`robustness --check crew`) has a fifth check: each place where a crew leaves one train and joins another (from the crew prints read under *Settings > Crew rules*), measured against real running like a turnaround, worst first: how often the incoming train was too late for the walk, the knock-on minutes, the gap needed nine days in ten, and whether it follows a tight unit turnaround.
-* **Changes for crew:** *Summarise the changes between two timetables* can also save a workbook for the crew diagrammers (`crew-changes`): by depot, the turns each changed train touches, connections and breaks cut, sign-on and sign-off moved, trains sent where a depot's turns do not go, and unit types its turns do not use.
-* **Relief points and walking** (`crew-reliefs`): where units stand at the relief points long enough for a crew change, by station and hour, with the walk between platforms and to signing on (the compendium's walking times, the sign-on allowance, or an estimate from the map, and which it is).
-* **Crew cancellations** (`crew-cancellations`): trains cancelled for a crew reason in the running record kept while Live was on, traced to the crew prints' turns and depots, by turn, depot, day and hour, and whether each was cancelled before it ran.
-* **Compendiums:** a compendium only in PDF (the GN/TL drivers' compendium) gives its walking times; the route codes file (D006-B) gives the route codes and what keeps each up, and the Route Knowledge tab counts a place as known to a depot when a route code its turns sign names it.
 
 ## Command line (optional)
 
