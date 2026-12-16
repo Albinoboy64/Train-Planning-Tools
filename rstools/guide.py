@@ -2717,8 +2717,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " shows once zoomed in). Once Live trains has fetched Network Rail's timetable for the day, Show >"
              " Colour the lines by > Trains in their busiest hour, every operator (Network Rail's timetable)"
              " colours every route by all operators' trains, and any station's card says how many trains call"
-             " there today; its Details add Network Rail's timetable (calls and passes, operators, first and last, the busiest"
-             ' hour, platforms and the next departures).'),
+             " there today; its Details add Network Rail's timetable (calls and passes, operators, first and"
+             ' last, the busiest hour, platforms and the next departures).'),
             ('• Stabling and diagrams: Show > Units stabled overnight counts, at each place, the unit diagrams'
              ' whose last train of the day ends there (hover a count for the diagrams). Right-click a train for'
              " Show diagram ...'s day: every train that diagram works is drawn, the one it is on is picked as the"
