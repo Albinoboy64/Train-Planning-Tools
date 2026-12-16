@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QListWidget
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from rstools import run_texts, ttset
+from rstools.filetypes import dialog_filter
 from tpt_qt import workers
 from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import (ActionBar, FileBox, Form, LabelColumn, LogView, OpenButton, RunBar, StatusLine,
@@ -26,10 +27,9 @@ NOT_CHECKED = "Not checked yet."
 NO_SET = "Make a timetable set first: New timetable set..."
 PARTS_NOTE = ("Worked out once when the XML was added. Rename or recolour a part here and every tool uses the new "
               "name.")
-FILTERS = {"xmls": "Attune XML (*.xml)", "stp_xmls": "Attune XML (*.xml)", "vpts": "VPT (*.vpt *.xml *.csv)",
-           "trent": "Word (*.docx)", "crew_prints": "Word (*.docx)", "compendiums": "Word or PDF (*.docx *.pdf)",
-           "cwns": "Excel (*.xlsx *.xlsm)", "loadings": "Excel or CSV (*.xlsx *.csv)", "section4": "PDF (*.pdf)",
-           "trackers": "Excel (*.xlsx *.xlsm)"}
+FILTERS = {"xmls": ("xml",), "stp_xmls": ("xml",), "vpts": ("vpt",), "trent": ("trent",),
+           "crew_prints": ("crew_print",), "compendiums": ("compendium",), "cwns": ("cwn",),
+           "loadings": ("loadings", "train_list"), "section4": ("section4",), "trackers": ("workbook",)}
 OPTIONAL = {"stp_xmls", "loadings", "section4", "trackers", "compendiums"}
 
 
@@ -90,7 +90,8 @@ class TimetablesPage(RunPage, QWidget):
         form = Form(self.files_card, self.labels)
         self.boxes: Dict[str, FileBox] = {}
         for key, label in ttset.FILES:
-            box = FileBox(label, lambda: [], open_many(f"Choose the {label.lower()}", FILTERS[key]), multi=True)
+            box = FileBox(label, lambda: [], open_many(f"Choose the {label.lower()}", dialog_filter(*FILTERS[key])),
+                          multi=True)
             box.changed.connect(partial(self._edited, key))
             box.edit.editingFinished.connect(partial(self._edited, key, None, True))
             box.dropped.connect(partial(self._dropped, key))
