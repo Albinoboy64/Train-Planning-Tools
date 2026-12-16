@@ -131,6 +131,14 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.37.31** - Operators, highlights on only what changed, hover notes and the calendar in more tools
+* Each new choice is off until chosen; with all of them off, every output is as in 4.37.30.
+* **Operators** on the next-day list and the delay check (`--operators`).
+* **Highlight only what changed** on the CWN comparison, a CWN split by date and the Stats Pack comparison in Excel: changed words in bold in a darker shade, in place of a filled cell (`--only-changed`).
+* **Hover notes** on the next-day list, the platform workings' berthing lines and the station book (*Notes on each train*) (`--cell-notes`).
+* **Add a calendar of the date splits**: a Calendar tab on the berthing chart and a split CWN (`--calendar`).
+* Checked against 4.37.30 on the real files: with the choices off every cell is the same; with them on, only the intended marks, notes, rows and tabs differ.
+
 **4.37.30** - Delays for chosen services: how chosen trains really ran, from HSP and Live records
 * **Timing Tools** has a new task, *Check delays for chosen services* (Timetable checks). Choose the Attune XML of the timetable that ran, the trains (headcodes such as 1F23, service groups such as 1F or 2H, or corridors from Settings > Corridors), the dates and days of the week, and where the running comes from: HSP (needs the key in Settings > Accounts and keys), Live records kept on this PC, or both.
 * The workbook gives each train and each service group On Time, Time to 3, Time to 15, PPM and CaSL, the average and most minutes late, and the days with no arrival recorded (left out of PPM and CaSL), with minutes lost by section and the delay reasons. Where both sources hold a run, HSP's is used and the two are compared on a tab of their own.
