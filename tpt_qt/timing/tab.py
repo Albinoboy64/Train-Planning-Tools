@@ -508,6 +508,8 @@ class TimingTab(RunPage, QWidget):
             box = self._file_box(text, f"cr_{key}", partial(self._choose_many, text=text, types=ft),
                                  partial(tuple, exts), multi=True, target=f"cr_{key}")
             form.add_row(text, box, key=key)
+            if key == "tprs":
+                box.setToolTip(choices.CR_TPR_TIP)
             self.cr_boxes[key] = box
         self.cr_days = Pills(choices.DL_DAYS, label="Days")
         form.add_row("Days", self.cr_days, key="cr_days")

@@ -1,6 +1,7 @@
 """Platform and siding lengths from Network Rail's Timetable Planning Rules (TPR) PDFs, for the track map view: a
 platform's usable length in metres (section 5.4.2 'Platform Lengths') and how many cars a platform or siding can
-berth (the 'Berthing Facilities' tables of section 5.3), each under its station.
+berth (the 'Berthing Facilities' tables of section 5.3), each under its station; and the station's minimum
+turn-rounds (section 5.3's turn-round tables, each row's words and minutes), for the crowding check.
 
 A TPR is read once, in a helper process, and only these lengths are kept (in the data folder, beside the track
 maps): never the TPR itself. A unit's length in metres comes from the fleet data (Settings > Fleet), so a train is
@@ -24,6 +25,22 @@ _ROUTE_CODE = re.compile(r"^[A-Z]{2}\d{3}[A-Z]?\s*[-\u2013]\s*")    # 'SO250A - 
 _NAME_NUMBER_AFTER = {"no", "no.", "nos", "platform", "platforms", "plat", "p", "road", "roads", "siding", "sidings",
                       "shed", "bay", "line", "loop", "track", "berth"}
 _PLATFORM = re.compile(r"^(?:platforms?|plat)\.?\s*(\d{1,2}[A-Za-z]?|[A-Z])\b", re.I)
+_TURN_HEAD = re.compile(r"turn\s*-?\s*round|turnaround", re.I)
+_TURN_FIGURE = re.compile(r"(?<![\w/.\-])(\d{1,2})(½)?[*#$]*(?![\w/.\-])")
+_TURN_NOT_BEFORE = re.compile(r"(?:\bto|\bplatforms?|\bno less than|\bclass)\s*$", re.I)
+_TURN_NOT_AFTER = re.compile(r"^\s*(?:to\s+\d|cars?\b|-?\s*car\b|minutes? (?:for|if))", re.I)
+_TURN_TABLE_HEAD = {"margin", "value", "minutes", "minimum", "time"}
+
+
+def turn_minutes(text: str) -> Optional[float]:
+    """A turn-round row's minutes: its first figure that is not a platform, a class or a number of cars ('Class
+    700 10 Passenger to Passenger', 'Services formed of 9 to 12 Cars (passenger to passenger) 12**', '12'), or
+    None for a row with none ('From Middlesbrough, Yorkshire and')."""
+    for m in _TURN_FIGURE.finditer(text):
+        if _TURN_NOT_BEFORE.search(text[:m.start()]) or _TURN_NOT_AFTER.match(text[m.end():]):
+            continue
+        return float(m.group(1)) + (0.5 if m.group(2) else 0.0)
+    return None
 
 
 def _length_row(text: str, pending: str) -> Tuple[str, Optional[float]]:
@@ -70,6 +87,7 @@ class StationLengths:
     name: str                                                        # as the TPR writes it
     platforms: Dict[str, float] = field(default_factory=dict)        # platform -> usable metres (longest given)
     berths: Dict[str, int] = field(default_factory=dict)             # 'Wall Siding' / 'Platform 5' -> cars
+    turns: List[Tuple[str, float]] = field(default_factory=list)     # turn-round rows: (the row's words, minutes)
 
 
 # --------------------------------------------------------------------------- reading a TPR (in a helper process)
@@ -130,6 +148,7 @@ def parse_lines(lines: List[Tuple[int, float, bool, str]]) -> List[StationLength
     station = ""
     table = ""                                       # 'lengths' | 'berths' | ''
     pending = ""                                     # a platform number alone on its line
+    row = ""                                         # a turn-round row's words so far (a row may run over lines)
     for _pno, size, bold, text in lines:
         if size >= SECTION_SIZE:
             if re.match(r"^\d+(?:\.\d+)*\.?\s", text):
@@ -139,16 +158,21 @@ def parse_lines(lines: List[Tuple[int, float, bool, str]]) -> List[StationLength
                 station, table = "", ""
             continue
         if STATION_SIZE[0] <= size <= STATION_SIZE[1] and bold:
-            station, table, pending = _ROUTE_CODE.sub("", text), "", ""
+            station, table, pending, row = _ROUTE_CODE.sub("", text), "", "", ""
             continue
         if size > STATION_SIZE[1] or not station:
             continue
         low = text.casefold()
         if bold:
+            row = ""
             if low.startswith("platform direction"):
                 table = "lengths" if in_lengths else ""
             elif low.startswith("berthing facilities"):
                 table = "berths"
+            elif _TURN_HEAD.search(text) and "safety check" not in low and "ecs" not in low.split():
+                table = "turns"                      # 'Minimum Turnround – Passenger Stock' (not ECS checks)
+            elif table == "turns" and low.strip(" :") in _TURN_TABLE_HEAD:
+                pass                                 # the table's own header ('Margin', 'Value')
             elif not (table == "berths" and re.search(r"\bcars\b", low)):
                 table = ""                           # the station's next heading (a table's own header is kept)
             continue
@@ -161,17 +185,29 @@ def parse_lines(lines: List[Tuple[int, float, bool, str]]) -> List[StationLength
             pending = ""
             if plat and metres:
                 st.platforms[plat] = max(st.platforms.get(plat, 0.0), metres)
+        elif table == "turns":
+            if text.startswith(("*", "#", "$", "NETWORK RAIL")):
+                continue                             # a note under the table, or the page's foot
+            got = turn_minutes(text)
+            if got is None:
+                row = f"{row} {text}".strip()        # a row's words before its figure
+            elif got <= 60:
+                if re.match(r"^\d", text) and not row and st.turns:
+                    row = st.turns[-1][0]            # '10 (12-car)': more of the row above
+                st.turns.append((f"{row} {text}".strip() if not text.startswith(row) else text, got))
+                row = ""
         elif table == "berths" and not text.startswith(("*", "#")):
             name, cars = _berth_row(text)
             if name and cars and len(name) <= 40 and not re.search(
                     r"\b(?:minutes?|allowance|page|timetable|each|will|hold)\b", name, re.I):
                 st.berths[" ".join(name.split())] = cars
-    return [s for s in found.values() if s.platforms or s.berths]
+    return [s for s in found.values() if s.platforms or s.berths or s.turns]
 
 
 def read_tpr_lengths(pdf_path: str) -> List[dict]:
     """A TPR's lengths as plain data (runs in a helper process)."""
-    return [{"name": s.name, "platforms": s.platforms, "berths": s.berths} for s in parse_lines(_lines(pdf_path))]
+    return [{"name": s.name, "platforms": s.platforms, "berths": s.berths, "turns": s.turns}
+            for s in parse_lines(_lines(pdf_path))]
 
 
 # --------------------------------------------------------------------------- kept in the data folder
@@ -206,7 +242,8 @@ def import_tpr(pdf_path: str, log: Callable[[str], None] = lambda m: None) -> in
         old = data.get(norm_place(r["name"])) or {}
         data[norm_place(r["name"])] = {"name": r["name"],
                                        "platforms": {**(old.get("platforms") or {}), **r["platforms"]},
-                                       "berths": {**(old.get("berths") or {}), **r["berths"]}}
+                                       "berths": {**(old.get("berths") or {}), **r["berths"]},
+                                       "turns": r.get("turns") or old.get("turns") or []}
     os.makedirs(os.path.dirname(store_path()), exist_ok=True)
     with atomic_path(store_path()) as tmp, gzip.open(tmp, "xt", encoding="utf-8") as fh:
         json.dump(data, fh, separators=(",", ":"))
@@ -247,7 +284,8 @@ def stored() -> Dict[str, StationLengths]:
             try:
                 out[key] = StationLengths(str(v.get("name", key)),
                                           {str(p): float(m) for p, m in (v.get("platforms") or {}).items()},
-                                          {str(n): int(c) for n, c in (v.get("berths") or {}).items()})
+                                          {str(n): int(c) for n, c in (v.get("berths") or {}).items()},
+                                          [(str(w), float(m)) for w, m in (v.get("turns") or [])])
             except (TypeError, ValueError, AttributeError):
                 continue
         _CACHE["all"] = out

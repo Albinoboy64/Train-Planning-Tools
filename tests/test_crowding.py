@@ -217,3 +217,88 @@ def test_the_network_view_colours_trains_by_the_last_check(data):
     assert CR.load_colour("1A01BS", 420 * 60, table) == "#D83A3A"
     assert CR.load_colour("1A03", 451 * 60, table) == "#5DAA45"          # a minute off: the same train
     assert CR.load_colour("1B01", 540 * 60, table) is None
+
+
+# ------------------------------------------------------------------------------- headways and turn-rounds (TPRs)
+TPR_LINES = [                                       # (page, font size, bold, text) as the TPR reader gives them
+    (0, 12.0, True, "Brighton"),
+    (0, 10.0, True, "Minimum Turnround – Passenger Services"),
+    (0, 10.0, True, "Value"),
+    (0, 10.0, False, "Services formed of up to 8 cars from the Main Line (passenger to passenger) 10"),
+    (0, 10.0, False, "Services formed of 9 to 12 Cars (passenger to passenger) 12**"),
+    (0, 10.0, False, "** can be reduced to 10 minutes by agreement"),
+    (0, 12.0, True, "London Victoria (Central)"),
+    (0, 10.0, True, "Passenger Stock Turnround Allowances"),
+    (0, 10.0, True, "Margin"),
+    (0, 10.0, False, "From Scotland (LNER)"),
+    (0, 10.0, False, "40*"),
+    (0, 10.0, False, "Class 999 8 (8-car)"),
+    (0, 10.0, False, "10 (12-car)"),
+    (0, 10.0, True, "Dwell Times"),
+    (0, 10.0, False, "All services 1"),
+]
+
+
+def test_tpr_turn_round_rows_are_read_with_their_words():
+    from rstools.trackmap import lengths as TL
+    got = {s.name: s.turns for s in TL.parse_lines(TPR_LINES)}
+    assert got["Brighton"] == [
+        ("Services formed of up to 8 cars from the Main Line (passenger to passenger) 10", 10.0),
+        ("Services formed of 9 to 12 Cars (passenger to passenger) 12**", 12.0)]
+    assert got["London Victoria (Central)"] == [("From Scotland (LNER) 40*", 40.0), ("Class 999 8 (8-car)", 8.0),
+                                                ("Class 999 8 (8-car) 10 (12-car)", 10.0)]
+    assert TL.turn_minutes("Class 700 10 Passenger to Passenger. May be reduced to 8 minutes for 8") == 10.0
+    assert TL.turn_minutes("Platform 2 Down 6*") == 6.0
+    assert TL.turn_minutes("From Middlesbrough, Yorkshire and") is None
+
+
+def test_a_train_takes_the_turn_round_row_for_its_class_and_length():
+    rows = [("Services formed of up to 8 cars (passenger to passenger) 10", 10.0),
+            ("Services formed of 9 to 12 Cars (passenger to passenger) 12", 12.0),
+            ("From Scotland (LNER) 40*", 40.0), ("LNER passenger service forming ECS 15", 15.0)]
+    assert CR.turn_row_for(rows, ("377/4",), 4) == (10.0, "")
+    assert CR.turn_row_for(rows, ("377/4", "377/4"), 12) == (12.0, "")
+    assert CR.turn_row_for(rows, ("377/4",), 0) == (12.0, "")              # length not known: the longer
+    assert CR.turn_row_for([("Class 999 8 (8-car)", 8.0), ("All trains 9", 9.0)], ("999",), 8) == (8.0, "")
+    assert CR.turn_row_for([("From Hull (Hull Trains) 30", 30.0)], ("377/4",), 4) == (None, "other trains only")
+    assert CR.turn_row_for([], ("377/4",), 4) == (None, "none given")
+
+
+def test_the_fixes_keep_the_tprs_figures_and_say_where_they_could_not(data, monkeypatch):
+    from types import SimpleNamespace as NS
+    from rstools import isolate
+    from rstools.timetable import tpr, tprcheck
+    from rstools.trackmap import lengths as TL
+    where = str(data / "data")
+    _confirm(where)
+    pdf = data / "SX TPR.pdf"
+    pdf.write_bytes(b"%PDF made up")
+    lines = TPR_LINES[:6] + [(0, 12.0, True, "Haywards Heath")]
+    monkeypatch.setattr(isolate, "run", lambda fn, path, name="": [
+        {"name": s.name, "platforms": s.platforms, "berths": s.berths, "turns": s.turns}
+        for s in TL.parse_lines(lines)])
+    monkeypatch.setattr(tpr, "read_tpr", lambda paths, log=None: NS())
+    monkeypatch.setattr(tprcheck, "headways", lambda doc: ([tprcheck.Headway(
+        "SO100", "Brighton", "Haywards Heath", (2.0, 3.5), (2.0, 3.0))], []))
+    q = _query(data)
+    q.tprs = (str(pdf),)
+    rep = CR.run_check(q, where=where)
+    sw = next(f for f in rep.fixes if f.kind == CR.SWAP)
+    assert "(at least 4 to 10 minutes each way)" in sw.checked[0]           # Brighton 10 (TPR), Victoria 4 (assumed)
+    notes = [n for n in rep.notes if n.startswith(("Headways", "Minimum turn-rounds"))]
+    assert notes == ["Minimum turn-rounds: the TPRs' at Brighton (10 minutes).",          # (no retime: no headways)
+                     "Minimum turn-rounds: 4 minutes (assumed) at London Victoria (C), as the TPRs give no "
+                     "turn-round for the station."]
+    names = {"BTN": "Brighton", "HHE": "Haywards Heath", "VIC": "London Victoria (C)"}
+    placed = CR.tpr_margins((str(pdf),), names, names.get)
+    assert placed.headways == {"BTN": 3.5, "HHE": 3.5} and placed.headway_from_tpr
+    m = CR.Margins({"BTN": 3.5}, name=str, tprs=("x.pdf",), headway_from_tpr=True)
+    assert (m.headway("BTN"), m.headway("XYZ")) == (210, CR.HEADWAY)
+    assert m.notes()[1] == ("Headways: 3 minutes (assumed) at 1 place, as the TPRs given have no headway for a "
+                            "section it ends: XYZ.")
+    assert CR.Margins(name=str).notes() == []
+    none = CR.Margins(name=str)
+    none.turnround("BTN", ("377/4",), 4)
+    assert none.notes()[0].startswith("No Timetable Planning Rules were given, so the fixes kept a headway of 3")
+    assert CR.check_query(CR.Query(("a.xml",), ("b.xlsx",), tprs=("c.docx",))).startswith(
+        "The Timetable Planning Rules should be PDF files")

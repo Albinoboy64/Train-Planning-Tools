@@ -1618,7 +1618,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Inputs: the Attune XML, GTR\'s passenger loading files for one or more periods, the days of the'
              ' week, and where real running comes from: the Live records on this PC, HSP (needs the key in Settings'
              ' > Accounts and keys; asked about the 100 most crowded trains only), both, or none. The running dates'
-             ' are the loadings\' dates unless you give others.'),
+             ' are the loadings\' dates unless you give others. Optional: the routes\' Timetable Planning Rules'
+             ' (PDFs).'),
             ('• Matching: each count is matched to the part of the timetable its date falls in, so summer trains'
              ' are not judged on term-time loads; a part the counts do not reach is judged on running only. When'
              ' the counts are from outside the timetable\'s dates altogether, trains are matched by headcode, day'
@@ -1637,6 +1638,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' into a long gap. Each is checked against the unit diagrams, the platform lengths and the attach'
              ' allowances in the compendium lists, names the crew turns it touches (from the crew prints read in'
              ' Settings) and lists what was not checked.'),
+            ('• Headways and turn-rounds: with the TPRs given, a retimed train keeps each place\'s headway (section'
+             ' 5.2, the longest of the sections the place ends) and units keep each station\'s minimum turn-round'
+             ' (section 5.3: the row for the train\'s class, else the rows naming no class, leaving out other'
+             ' operators\', empty stock and shunting rows; the longest that fits its length). Where the TPRs give'
+             ' none, the fixes keep 3 minutes and 4 minutes, and the report\'s notes list those places and why.'),
             ('• Rules you confirm first: the first run makes two lists in the data folder\'s crowding_rules folder,'
              ' unit_formations (every formation the plan runs) and platform_lengths (from the TPRs added for the'
              ' track map). Put Yes under Confirmed for each row that is right, and add or correct rows. A fix'

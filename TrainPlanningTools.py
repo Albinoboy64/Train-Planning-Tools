@@ -1353,6 +1353,9 @@ def crowding_cli(argv):
                     help="days of real running, e.g. 2026-10-18:2026-11-14 (default: the loadings' days)")
     ap.add_argument("--records", default="", help="a folder of Live records (default: this PC's)")
     ap.add_argument("--operators", default="", help="only these operators' trains, e.g. SNGX,TLGN (or Other)")
+    ap.add_argument("--tpr", nargs="+", default=[], metavar="TPR.pdf",
+                    help="the routes' Timetable Planning Rules: headways, minimum turn-rounds and platform lengths "
+                         "for the fixes (default: 3 and 4 minutes, and the lengths in Settings > Track map)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .docx")
     a = _local_out(ap, ap.parse_args(argv))
@@ -1364,7 +1367,8 @@ def crowding_cli(argv):
     dates = _date_span(ap, a.running, "--running") if a.running else None
     if dates and dates[0] > dates[1]:
         ap.error("--running: the dates are the wrong way round: put the earlier date first")
-    for paths, ext, what in ((a.xml, ".xml", "Attune XML"), (a.loadings, ".xlsx", "loading workbook")):
+    for paths, ext, what in ((a.xml, ".xml", "Attune XML"), (a.loadings, ".xlsx", "loading workbook"),
+                             (a.tpr, ".pdf", "Timetable Planning Rules PDF")):
         for path in paths:
             if not path.lower().endswith(ext):
                 ap.error(f"{os.path.basename(path)} is not a{'n' if what[0] in 'AEIOU' else ''} {what} ({ext})")
@@ -1384,7 +1388,7 @@ def crowding_cli(argv):
             _fail(crowding.CrowdingError("Add your Rail Data Marketplace key for HSP in Settings > Accounts and "
                                          "keys (in the window), or use --source live."))
     q = crowding.Query(tuple(a.xml), tuple(a.loadings), weekdays, a.source, dates, operators,
-                       a.records or None)
+                       a.records or None, tuple(a.tpr))
     try:
         res = crowdreport.run(q, a.out, a.name, key, log=print)
     except crowding.CrowdingError as exc:

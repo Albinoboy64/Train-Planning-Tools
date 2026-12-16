@@ -141,7 +141,9 @@ CC_LOAD_TIP = "Loading counts for each period: a crowding reason shows the loads
 CC_DROP = ("Drop the change summary (.docx) with its reasons filled in and the two timetables' Attune XMLs (.xml): "
            "the first XML goes in Old timetable and the next in New timetable.")
 CR_BOXES = (("xml", "Attune XML (and its STP XMLs):", (".xml",), _XML_TYPES),
-            ("loads", "GTR's passenger loading files (one or more periods):", (".xlsx",), _XLSX_TYPES))
+            ("loads", "GTR's passenger loading files (one or more periods):", (".xlsx",), _XLSX_TYPES),
+            ("tprs", "Timetable Planning Rules (optional):", (".pdf",), _PDF_TYPES))
+CR_OPTIONAL = ("tprs",)
 CR_DATES = ("cr_d1", "cr_d2")                        # real running: first and last date (blank: the loadings' own)
 CR_SOURCES = (("live", "Live records"), ("hsp", "HSP"), ("both", "HSP and Live records"), ("none", "None"))
 CR_NOTE = ("Finds the trains most often full, late or with no arrival recorded, suggests why from the counts and "
@@ -150,8 +152,10 @@ CR_DATES_TIP = "The dates to take real running from. Leave both blank to use the
 CR_SOURCE_TIP = ("Where the real running comes from: HSP (Historical Service Performance) needs your Rail Data "
                  "Marketplace key; Live records are the train movements kept on this PC while Live was on. None "
                  "checks crowding only.")
-CR_DROP = ("Drop the Attune XML (.xml) and GTR's passenger loading files (.xlsx): XMLs go in the XML box and "
-           "loading files in the loadings box.")
+CR_DROP = ("Drop the Attune XML (.xml), GTR's passenger loading files (.xlsx) and, if you like, the routes' "
+           "Timetable Planning Rules (.pdf): each goes in its own box.")
+CR_TPR_TIP = ("The routes' TPRs give each place's headway and minimum turn-round, and the platform lengths, for the "
+              "fixes. Without them the fixes keep 3 and 4 minutes, and the report says where.")
 TOVR_OPTIONAL = ("vpt", "xml", "trains", "previous", "tracker")
 TOVR_MULTI = ("previous",)                           # boxes that take several files
 TOVR_PREVIOUS_NOTE = ("The plan Network Rail already have (its Attune XML or VPT, train prints or NR's CIF; one or "
@@ -1129,7 +1133,8 @@ def crowding_query(state: Dict[str, Any]):
             raise ValueError("The running dates are the wrong way round: put the earlier date first.")
     days = tuple(sorted(int(d) for d in set(str(state.get("cr_days") or "")) if d in dict(DL_DAYS)))
     source = str(state.get("cr_source") or "live")
-    return Query(tuple(files["xml"]), tuple(files["loads"]), days, source if source in SOURCES else "live", dates)
+    return Query(tuple(files["xml"]), tuple(files["loads"]), days, source if source in SOURCES else "live", dates,
+                 tprs=tuple(files["tprs"]))
 
 
 def check_crowding(state: Dict[str, Any], has_key: bool = True) -> str:
@@ -1138,7 +1143,7 @@ def check_crowding(state: Dict[str, Any], has_key: bool = True) -> str:
     files = crowding_inputs(state)
     for key, text, exts, _ft in CR_BOXES:
         what = file_label(text)
-        if not files.get(key):
+        if not files.get(key) and key not in CR_OPTIONAL:
             return f"Choose the {what}."
         for p in files[key]:
             if not os.path.isfile(p):

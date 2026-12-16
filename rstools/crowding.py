@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import os
+import re
 import statistics
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -43,8 +44,8 @@ GAP_LONG = 1.5                  # a gap in front this many times the usual one i
 GAP_LEAST = 10 * 60             # ...and at least this long
 GROWN = 10.0                    # points of capacity a load must grow by between periods
 STOP_LOST = 60                  # seconds lost on average at a crowded stop to count as a long stop
-HEADWAY = 3 * 60                # the headway a retimed train keeps from every other train (assumed, not TPR's)
-TURN_ROUND = 4 * 60             # the least time a unit needs between arriving and leaving again (assumed)
+HEADWAY = 3 * 60                # the headway a retimed train keeps, where no TPR given has one for the place
+TURN_ROUND = 4 * 60             # a unit's least time between arriving and leaving again, where no TPR row applies
 FIXES_FOR = 40                  # the most crowded trains fixes are looked for
 WORST = 25                      # trains in the report's own tables
 
@@ -765,6 +766,174 @@ class Fix:
         return NOT_CHECKED[self.kind]
 
 
+# ---------------------------------------------------------------------------------------- headways and turn-rounds
+_OTHER_TRAINS = re.compile(
+    r"\b(?:LNER|Hull Trains|Grand Central|Lumo|GWR|EMR|East Midlands|CrossCountry|Cross Country|Southeastern|"
+    r"Eurostar|Chiltern|c2c|Avanti|TransPennine|Northern|Greater Anglia|Elizabeth line|Freight|DMU|HST|ECS|"
+    r"shunt)\b", re.I)
+_OUR_TRAINS = re.compile(r"\b(?:GTR|Thameslink|Southern|Great Northern|Gatwick Express|9J)", re.I)
+
+
+def _row_classes(words: str) -> Set[str]:
+    """The unit classes a turn-round row names ('Class 378 or 710', '222/810', 'Class 80X' -> '80')."""
+    got = set(re.findall(r"(?<![\d.:])([1-9]\d{2})(?![\d:])", re.sub(r"\b\d{3,4}\s*[-–]\s*\d{3,4}\b", "", words)))
+    return got | set(re.findall(r"\b([1-9]\d)X\b", words))
+
+
+def _row_fits_cars(words: str, cars: int) -> bool:
+    if not cars:
+        return True
+    low = words.casefold()
+    m = re.search(r"up to (\d{1,2}) cars?", low)
+    if m and cars > int(m.group(1)):
+        return False
+    m = re.search(r"(\d{1,2}) to (\d{1,2}) cars?", low)
+    if m and not int(m.group(1)) <= cars <= int(m.group(2)):
+        return False
+    m = re.search(r"\((\d{1,2})[- ]cars?\)", low)
+    return not (m and cars != int(m.group(1)))
+
+
+def turn_row_for(rows: Sequence[Tuple[str, float]], classes: Sequence[str], cars: int
+                 ) -> Tuple[Optional[float], str]:
+    """A train's minimum turn-round at a station from its TPR rows: the rows for one of its classes, else those
+    naming no class; leaving out other operators', ECS, shunting and DMU rows and rows for other lengths; the
+    longest of those left. (minutes, '') or (None, why none applies)."""
+    ours = {c.split("/")[0][:3] for c in classes} | {c.split("/")[0][:2] for c in classes}
+    fit: List[Tuple[float, bool]] = []
+    for words, minutes in rows:
+        named = _row_classes(words)
+        if _OTHER_TRAINS.search(words) and not _OUR_TRAINS.search(words):
+            continue
+        if named and not named & ours:
+            continue
+        if not _row_fits_cars(words, cars):
+            continue
+        fit.append((minutes, bool(named)))
+    if not rows:
+        return None, "none given"
+    if not fit:
+        return None, "other trains only"
+    own = [m for m, named in fit if named]
+    return max(own or [m for m, _named in fit]), ""
+
+
+@dataclass
+class Margins:
+    """The headways and minimum turn-rounds the fixes keep: the TPRs' at each place where they give one, else
+    HEADWAY and TURN_ROUND; which places used which is kept for the report's notes."""
+    headways: Dict[str, float] = field(default_factory=dict)        # TIPLOC -> minutes (the longest of its sections)
+    stations: Dict[str, Any] = field(default_factory=dict)          # the TPRs' stations (trackmap.lengths)
+    name: Callable[[str], str] = str
+    tprs: Tuple[str, ...] = ()                                      # the TPRs given ('' when kept in Settings)
+    headway_from_tpr: bool = False                                  # section 5.2 was read
+    used_headway: Set[str] = field(default_factory=set)
+    assumed_headway: Set[str] = field(default_factory=set)
+    used_turn: Dict[str, float] = field(default_factory=dict)
+    assumed_turn: Dict[str, str] = field(default_factory=dict)      # TIPLOC -> why
+    _rows: Dict[str, Any] = field(default_factory=dict)
+
+    def headway(self, loc: str) -> int:
+        """Seconds a retimed train keeps from every other train at a place."""
+        got = self.headways.get(loc)
+        if got is None:
+            self.assumed_headway.add(loc)
+            return HEADWAY
+        self.used_headway.add(loc)
+        return int(round(got * 60))
+
+    def turnround(self, loc: str, classes: Sequence[str], cars: int) -> int:
+        """Seconds a unit needs at a place between arriving and leaving again."""
+        if loc not in self._rows:
+            from rstools.trackmap import lengths as TL
+            st = TL.station_of(self.name(loc), self.stations) if self.stations else None
+            self._rows[loc] = list(st.turns) if st is not None else []
+        minutes, why = turn_row_for(self._rows[loc], classes, cars)
+        if minutes is None:
+            self.assumed_turn.setdefault(loc, why)
+            return TURN_ROUND
+        self.used_turn[loc] = max(self.used_turn.get(loc, 0.0), minutes)
+        return int(round(minutes * 60))
+
+    def notes(self) -> List[str]:
+        """What the report says about the headways and turn-rounds the fixes kept."""
+        def places(tips, most: int = 10) -> str:
+            names = sorted({self.name(t) for t in tips})
+            return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "")
+        out: List[str] = []
+        if not self.used_headway and not self.assumed_headway and not self.used_turn and not self.assumed_turn:
+            return out
+        if not self.tprs and not self.stations:
+            return ["No Timetable Planning Rules were given, so the fixes kept a headway of "
+                    f"{HEADWAY // 60} minutes and a minimum turn-round of {TURN_ROUND // 60} minutes everywhere "
+                    "(assumed, not the TPRs' figures)."]
+        if self.used_headway:
+            out.append(f"Headways: the TPRs' at {plural(len(self.used_headway), 'place')} (the longest of the "
+                       "sections each place ends).")
+        if self.assumed_headway:
+            why = ("the TPRs given have no headway for a section it ends" if self.headway_from_tpr else
+                   "no TPRs were given for headways")
+            out.append(f"Headways: {HEADWAY // 60} minutes (assumed) at {plural(len(self.assumed_headway), 'place')}"
+                       f", as {why}: {places(self.assumed_headway)}.")
+        if self.used_turn:
+            out.append("Minimum turn-rounds: the TPRs' at " + ", ".join(
+                f"{self.name(t)} ({v:g} minutes)" for t, v in sorted(self.used_turn.items(),
+                                                                     key=lambda kv: self.name(kv[0]))) + ".")
+        for why, words in (("none given", "the TPRs give no turn-round for the station"),
+                           ("other trains only", "the TPRs' turn-rounds there are for other operators' trains, "
+                                                 "classes or lengths")):
+            tips = [t for t, w in self.assumed_turn.items() if w == why and t not in self.used_turn]
+            if tips:
+                out.append(f"Minimum turn-rounds: {TURN_ROUND // 60} minutes (assumed) at {places(tips)}, as "
+                           f"{words}.")
+        return out
+
+
+def tpr_margins(tprs: Sequence[str], tips: Iterable[str], name: Callable[[str], str],
+                log: Log = lambda m: None) -> Margins:
+    """The TPRs' headways (section 5.2.1, placed on the timetable's TIPLOCs) and stations (turn-rounds and
+    platform lengths) from the PDFs given; with none given, the stations kept in Settings > Track map."""
+    from rstools.trackmap import lengths as TL
+    if not tprs:
+        return Margins(stations=TL.stored(), name=name)
+    from rstools.isolate import run
+    from rstools.statspack.seats import Stations
+    from rstools.timetable.tpr import TPRError, read_tpr
+    from rstools.timetable.tprcheck import headways
+    stations: Dict[str, Any] = {}
+    for path in tprs:
+        try:
+            rows = run(TL.read_tpr_lengths, path, name=os.path.basename(path))
+        except Exception as exc:                  # noqa: BLE001 - PDFium's own errors: reported, the rest goes on
+            log(f"Warning: the turn-rounds and platform lengths in {os.path.basename(path)} could not be read "
+                f"({exc}).")
+            continue
+        for r in rows:
+            st = TL.StationLengths(r["name"], dict(r["platforms"]), dict(r["berths"]),
+                                   [(str(w), float(m)) for w, m in r.get("turns") or []])
+            old = stations.get(TL.norm_place(r["name"]))
+            if old is not None:
+                st.platforms = {**old.platforms, **st.platforms}
+                st.turns = old.turns + st.turns
+            stations[TL.norm_place(r["name"])] = st
+    found: Dict[str, float] = {}
+    try:
+        rules, _unread = headways(read_tpr(list(tprs), log))
+    except TPRError as exc:
+        log(f"Warning: the headways could not be read from the TPRs ({exc}).")
+        rules = []
+    places = Stations({t: name(t) for t in tips})
+    for h in rules:
+        figures = [x for pair in (h.down, h.up) if pair for x in pair if x]
+        if not figures:
+            continue
+        for t in places.find(h.a) | places.find(h.b):
+            found[t] = max(found.get(t, 0.0), max(figures))
+    log(f"TPRs: headways for {plural(len(found), 'place')}, turn-rounds for "
+        f"{plural(sum(1 for s in stations.values() if s.turns), 'station')}.")
+    return Margins(found, stations, name, tuple(tprs), bool(rules))
+
+
 @dataclass
 class Plan:
     """What the fixes check against: the rules, the fleet, TPR lengths, compendium lists and the crew turns."""
@@ -774,6 +943,7 @@ class Plan:
     attach: Dict[str, float]            # unit class -> attach allowance in minutes (compendium)
     turns: Dict[str, List[str]]         # headcode -> crew turns working it
     name: Callable[[str], str]
+    margins: Margins = field(default_factory=Margins)
 
 
 def platform_check(plan: Plan, t: Train, metres: float, calls: Optional[Iterable[int]] = None
@@ -916,13 +1086,17 @@ def swap(c: Checked, everyone: Sequence[Checked], part: Part, plan: Plan) -> Opt
         if not own or not theirs:
             continue
         problems, checked = [], []
-        for units, take, give in ((own, ot, t), (theirs, t, ot)):
+        turns = []
+        for units, take, give, cls in ((own, ot, t, c), (theirs, t, ot, o)):
+            at_start = plan.margins.turnround(take.origin, cls.classes, cls.cap.cars)
+            at_end = plan.margins.turnround(take.dest, cls.classes, cls.cap.cars)
+            turns += [at_start, at_end]
             for u in units:
                 before = [m for m in u.moves if m.dep < give.dep and m.dest == give.origin]
                 after = [m for m in u.moves if m.dep > give.dep and m.origin == give.dest]
-                if before and max(m.arr for m in before) + TURN_ROUND > take.dep:
+                if before and max(m.arr for m in before) + at_start > take.dep:
                     problems.append(f"unit {u.key} reaches {plan.name(take.origin)} too late for {take.headcode}")
-                if after and take.arr + TURN_ROUND > min(m.dep for m in after):
+                if after and take.arr + at_end > min(m.dep for m in after):
                     problems.append(f"unit {u.key} would be back too late for its next work")
         if _route(t) != _route(ot):
             problems.append("the two trains do not run the same way: route clearance needs checking")
@@ -933,7 +1107,7 @@ def swap(c: Checked, everyone: Sequence[Checked], part: Part, plan: Plan) -> Opt
         checked += plat_ok
         problems += plat
         checked.insert(0, f"both diagrams are at {plan.name(t.origin)} in time and back for their next work "
-                          f"(at least {TURN_ROUND // 60} minutes each way)" if not any("too late" in p
+                          f"(at least {_minutes_text(turns)} each way)" if not any("too late" in p
                                                                                          for p in problems)
                        else "the diagrams' times were compared")
         relieved = (_standing(fig.average_load, c.cap.seats) - _standing(fig.average_load, o.cap.seats)
@@ -996,10 +1170,17 @@ def add_stop(c: Checked, everyone: Sequence[Checked], plan: Plan) -> Optional[Fi
     return best
 
 
+def _minutes_text(secs: Sequence[int]) -> str:
+    """'4 minutes', or '6 to 12 minutes' for several."""
+    lo, hi = min(secs) / 60, max(secs) / 60
+    return f"{lo:g} minutes" if lo == hi else f"{lo:g} to {hi:g} minutes"
+
+
 def retime(c: Checked, everyone: Sequence[Checked], part: Part, plan: Plan) -> Optional[Fix]:
     """Where a long gap runs in front of the train at its busiest point, move it earlier into that gap (by a third
-    of it, at most 10 minutes), keeping 3 minutes from every other train at every place it passes and leaving its
-    units time to arrive and turn round. Taking (it is assumed) a quarter of the people standing to it."""
+    of it, at most 10 minutes), keeping the headway (the TPRs', else 3 minutes) from every other train at every
+    place it passes and leaving its units their minimum turn-round. Taking (it is assumed) a quarter of the people
+    standing to it."""
     t, fig = c.train, c.fig
     i = fig.busiest_stop
     if fig.average_load is None or i < 0 or i >= len(t.stops) - 1:
@@ -1019,6 +1200,7 @@ def retime(c: Checked, everyone: Sequence[Checked], part: Part, plan: Plan) -> O
         return None
     problems, checked = [], []
     clash = []
+    kept: List[int] = []
     for o in everyone:
         if o is c or o.train.part != t.part or not set(o.train.weekdays) & set(t.weekdays):
             continue
@@ -1028,21 +1210,27 @@ def retime(c: Checked, everyone: Sequence[Checked], part: Part, plan: Plan) -> O
                 continue
             new -= shift
             theirs = _at(o.train, s.loc)
-            if theirs is not None and abs((theirs - new + DAY // 2) % DAY - DAY // 2) < HEADWAY:
+            if theirs is None:
+                continue
+            gap_needed = plan.margins.headway(s.loc)
+            kept.append(gap_needed)
+            if abs((theirs - new + DAY // 2) % DAY - DAY // 2) < gap_needed:
                 clash.append(f"{o.train.headcode} at {plan.name(s.loc)}")
                 break
     if clash:
-        problems.append("within 3 minutes of " + "; ".join(clash[:5]) + (f" and {len(clash) - 5} more"
-                                                                          if len(clash) > 5 else ""))
+        problems.append("within the headway of " + "; ".join(clash[:5]) + (f" and {len(clash) - 5} more"
+                                                                            if len(clash) > 5 else ""))
     else:
-        checked.append(f"at least 3 minutes from every other train at every place it passes, {shift // 60} minutes "
-                       "earlier")
+        checked.append(f"at least the headway ({_minutes_text(kept or [HEADWAY])}) from every other train at every "
+                       f"place it passes, {shift // 60} minutes earlier")
+    turn = plan.margins.turnround(t.origin, c.classes, c.cap.cars)
     for u in _diagram_of(part, t, t.weekdays[0]):
         before_m = [m for m in u.moves if m.dep < t.dep and m.dest == t.origin]
-        if before_m and max(m.arr for m in before_m) + TURN_ROUND > t.dep - shift:
+        if before_m and max(m.arr for m in before_m) + turn > t.dep - shift:
             problems.append(f"unit {u.key} arrives at {plan.name(t.origin)} too late to leave earlier")
     if not any("too late" in p for p in problems):
-        checked.append(f"its units are at {plan.name(t.origin)} at least {TURN_ROUND // 60} minutes before")
+        checked.append(f"its units are at {plan.name(t.origin)} at least {_minutes_text([turn])} before (the "
+                       "minimum turn-round)")
     relieved = round(min(standing / 4, max(before.cap.seats - (before.fig.average_load or before.cap.seats), 0)), 1)
     if relieved <= 0:
         return None
@@ -1078,6 +1266,7 @@ class Query:
     dates: Optional[Tuple[_dt.date, _dt.date]] = None   # real running between; None: the loadings' dates
     operators: Tuple[str, ...] = ()
     records: Optional[str] = None           # Live records folder (None: the settings folder's)
+    tprs: Tuple[str, ...] = ()              # Timetable Planning Rules PDFs (headways, turn-rounds, platform lengths)
 
 
 SOURCES = ("live", "hsp", "both", "none")
@@ -1110,6 +1299,9 @@ def check_query(q: Query) -> str:
         return "Choose Live records, HSP, both or none for real running."
     if q.dates and q.dates[0] > q.dates[1]:
         return "The running dates are the wrong way round: put the earlier date first."
+    for p in q.tprs:
+        if not p.lower().endswith(".pdf"):
+            return f"The Timetable Planning Rules should be PDF files:\n{p}"
     return ""
 
 
@@ -1124,11 +1316,12 @@ def _lengths_from(rules: Rules) -> Callable[[str, str, str], Optional[Tuple[floa
     return look
 
 
-def _tpr_platforms(parts: Sequence[Part], name: Callable[[str], str]) -> Dict[Tuple[str, str], float]:
-    """The TPR lengths kept (Settings > Track map) for every platform the trains use, by CRS and platform."""
+def _tpr_platforms(parts: Sequence[Part], name: Callable[[str], str], table: Dict[str, Any]
+                   ) -> Dict[Tuple[str, str], float]:
+    """The TPRs' platform lengths (those given, else those kept in Settings > Track map) for every platform the
+    trains use, by CRS and platform."""
     import re
     from rstools.trackmap import lengths as TL
-    table = TL.stored()
     if not table:
         return {}
     out: Dict[Tuple[str, str], float] = {}
@@ -1237,20 +1430,22 @@ def run_check(q: Query, key: str = "", log: Log = lambda m: None, progress: Prog
     progress(0.75, "Ranking the trains...")
     rank(found)
     rules = load_rules(where, log)
+    margins = tpr_margins(q.tprs, {s.loc for p in parts for t in p.trains for s in t.stops}, name, log)
     drafted = draft_rules(sorted({c.classes for c in found if c.classes}),
-                          _tpr_platforms(parts, name), where)
+                          _tpr_platforms(parts, name, margins.stations), where)
     if any(drafted):
         rules = load_rules(where, log)
     for c in found[:WORST * 4]:
         c.evidence = evidence(c, [o for o in found if o.train.part == c.train.part], name)
     attach, turns = _compendium(where)
-    plan = Plan(rules, fleet, _lengths_from(rules), attach, turns, name)
+    plan = Plan(rules, fleet, _lengths_from(rules), attach, turns, name, margins)
     try:
         save_expected(found, where)
     except OSError as exc:
         log(f"Warning: the trains' loads could not be kept for the network view ({exc}).")
     progress(0.85, "Looking for fixes...")
     fixes = fixes_for(found, parts, plan)
+    notes += margins.notes()
     running = f"{d1:%d/%m/%Y} to {d2:%d/%m/%Y}" if q.source != "none" else ""
     return Report(q, parts, found, fixes, rules, name, f"{loads_span[0]:%d/%m/%Y} to {loads_span[1]:%d/%m/%Y}",
                   running, notes, drafted)

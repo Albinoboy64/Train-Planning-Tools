@@ -403,6 +403,16 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.43.0** - Check crowding and performance
+* **A new Timing Tools task** (*Timetable changes > Check crowding and performance*) and the `crowding` command: give the Attune XML, GTR's loading files for one or more periods, the days and where real running comes from (the Live records on this PC, HSP, both or none), and it saves a Word report and a workbook of every train.
+* **The worst trains:** each train is ranked on crowding (capacity used at its busiest point, days full, minutes with people standing), on delays (minutes late at the destination, minutes lost on the way) and on runs with no arrival recorded, and on all three together. Each count is matched to the part of the timetable its date falls in. The Department for Transport's crowding measure is given by city and peak where it applies.
+* **Suspected reasons, as evidence:** fewer units than planned, the train before cancelled or late, a long gap in front, busy stations neighbouring trains skip, loads grown and long stops at crowded stations.
+* **Fixes:** lengthen, swap units, add a stop or retime, each checked against the unit diagrams, platform lengths and the compendium's attach allowances, with the crew turns it touches and what was not checked. Fixes wait on the unit formations and platform lengths you confirm in the data folder's `crowding_rules` lists.
+* **Headways and turn-rounds from the TPRs:** give the routes' Timetable Planning Rules (optional) and a retimed train keeps each place's headway, and units each station's minimum turn-round for their class and length. Where the TPRs give none, 3 and 4 minutes are kept and the report's notes list those places and why.
+* **Also:** Side by side lists the worst trains; the network view can colour the plan's trains by how full they were in the last check (Show > Network: colour the plan's trains by how full they are; only each train's percentage is kept on this PC); a guide section, and the check in Help > Check this PC.
+* Checked on the May 2027 SNGX timetable with the 2026-27 P08 loadings and four routes' TPRs: 4,325 trains, 3,682 counted, about 70 seconds.
+* Every other output is the same as in 4.42.1.
+
 **4.42.1** - HSP answers again for times that end on the hour
 * **Check running against the plan and Delays for chosen services:** a time range was asked of HSP in pieces of an hour, and one ending on the hour (07:00 to 08:00) left a last piece of one minute, which HSP refuses. The check then stopped with *HSP did not answer (error 400). It is sometimes busy*. The last minute now goes with the piece before, and an error 400 says HSP refused the question.
 * HSP's records on the Rail Data Marketplace start on 1 June 2026: an earlier date finds no trains.
@@ -428,16 +438,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * A part of the map check with almost nothing to draw (playing with no plan open) is left out of the line rather than shown as 0 frames a second.
 * GitHub's refusals to the file exchange or to *Share what Live learns* name the repository they mean (sharing's once said *the exchange repository*), and the report's error log summary no longer counts them as faults in the app.
 * Every output is the same as in 4.40.0.
-
-**4.40.0** - Connected copies: a file exchange between home and work, shared Live learning, two years of real running and daily backups
-* **File exchange with your other PC** (Settings > Accounts and keys, off until set up): send files between your home and work copies through a private GitHub repository of your own, each encrypted on the PC that sends it (AES-256 with a passphrase only your two PCs know; the name hidden too). *Recent outputs > Send to my other PC...*, *Send to my other PC* on a tool's Open menu and in Help > Check this PC...; the app looks every minute while open, saves arrivals in *From my other PC* beside your outputs with a Windows notification, and asks before deleting them from GitHub. Until you confirm your employer allows work files, only check reports and error logs can be sent. Command line: `exchange send / get / list`.
-* **Share what Live learns** (off until ticked): once a day, the signalling Live trains has learned (no trains, messages or files of yours) goes to a public repository of yours, and the weekly signalling update adds it for every copy, checking each line and leaving out anything its own listening heard otherwise; the weekly file now keeps dated copies of the last eight weeks.
-* **Running record:** once a day has ended, its GTR trains' real times and cancellations (with TRUST's reason code) are kept for two years in a compact record beside HSP's answers; Settings shows its size, and Delays for chosen services reads it for days Live no longer keeps.
-* **Backups** (Settings > General): once a day, your settings and lists, the signalling Live trains has learned and the running record are copied to a folder you choose, the last 7 kept, never with passwords or keys. *Restore from a backup...* brings back all or chosen parts, on this PC or your other one.
-* A daily GitHub check of the feeds Live trains uses (TD, TRUST and the weekly speed restrictions) opens an issue when something changes.
-* Help > Check this PC...'s report says *under 0.1 s* for very quick times, and its error log summary leaves out Python's error names.
-* Every other output is the same as in 4.39.0.
-
 
 ## Command line (optional)
 
@@ -526,7 +526,7 @@ TrainPlanningTools-cli change-summary --old OLD.xml [OLD_STP.xml ...] --new NEW.
 TrainPlanningTools-cli change-check --summary SUMMARY.docx --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] --before FIRST:LAST --after FIRST:LAST
                [--days SX] [--source both|hsp|live] [--records FOLDER] [--old-loadings LOADINGS.xlsx ... --new-loadings LOADINGS.xlsx ...] [--out FOLDER] [--name NAME]   (whether the changes a change summary gives reasons for worked: each reason's verdict, improved, worse, no clear change or not enough data yet, against similar unchanged trains before and after the change, from HSP and Live records; HSP needs the key in Settings > Accounts and keys)
 TrainPlanningTools-cli crowding --xml PLAN.xml [PLAN_STP.xml ...] --loadings LOADINGS.xlsx [LOADINGS.xlsx ...] [--days SX] [--source live|hsp|both|none]
-               [--running FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]   (the worst trains for crowding, delays and runs with no arrival recorded, the reasons the evidence suggests and fixes checked against the plan and the rules confirmed in the data folder's crowding_rules lists; a Word report and a workbook; HSP needs the key in Settings > Accounts and keys)
+               [--running FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--tpr TPR.pdf ...] [--out FOLDER] [--name NAME]   (the worst trains for crowding, delays and runs with no arrival recorded, the reasons the evidence suggests and fixes checked against the plan and the rules confirmed in the data folder's crowding_rules lists; --tpr gives the fixes each place's headway and minimum turn-round from the TPRs, else 3 and 4 minutes, and the report lists the places that used them; a Word report and a workbook; HSP needs the key in Settings > Accounts and keys)
 TrainPlanningTools-cli crew-rules COMPENDIUM.docx [TAXI_TIMES.docx WALKING_TIMES.docx ...]   (read crew diagram compendiums into the crew rules lists on this PC; with no files, list what is kept)
 TrainPlanningTools-cli crew-rules --prints PRINT.docx [PRINT.docx ...] [--xml PLAN.xml]   (work out the relief points list from TRENT crew prints, linked to the XML's places)
 TrainPlanningTools-cli live-learn --hours HOURS [--no-record]     (Live's signalling: listen with the saved account, learning and recording)
