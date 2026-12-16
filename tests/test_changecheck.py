@@ -241,3 +241,36 @@ def test_padding_shows_beside_the_verdict():
     assert r.headline.verdict == CC.IMPROVED and 1.8 < r.headline.value < 2.2
     assert abs(r.padding["journey after"] - r.padding["journey before"]) < 0.3
     assert abs(r.padding["arrival after"] - r.padding["arrival before"]) < 0.3
+
+
+def test_a_finished_summary_is_checked_end_to_end(tmp_path):
+    """A change summary made from two real XMLs, its Reason line filled in as a planner would in Word, then checked
+    on made-up runs where the retimed 1A trains lose 2 minutes less into Haywards Heath after the change."""
+    import re
+    import zipfile
+    import test_changesummary as tc
+    from rstools import changesummary as CS
+    old, new = tc.write_pair(str(tmp_path / "in"), others=4)
+    made = CS.run([old], [new], str(tmp_path), real=False, reasons_file=str(tmp_path / "none.json"))
+    filled = str(tmp_path / "filled.docx")
+    with zipfile.ZipFile(made.path) as z, zipfile.ZipFile(filled, "w") as out:
+        for item in z.infolist():
+            data = z.read(item.filename)
+            if item.filename == "word/document.xml":
+                data = re.sub(r"Reason: </w:t>", "Reason: To improve punctuality at Haywards Heath</w:t>",
+                              data.decode(), count=1).encode()
+            out.writestr(item, data)
+
+    def gain(head, d):
+        return (1.0 if after_change(d) else 3.0) if head in ("1A01", "1A03") else 1.5
+    rep = CC.run_check(filled, [old], [new], PERIODS, source="hsp", read=made_up_runs(gain))
+    assert not rep.unread and not rep.missing and len(rep.judged) == 1
+    j = rep.judged[0]
+    assert j.heading == "1A retimed 2 min later from Haywards Heath"
+    assert j.understood == "aim: punctuality; place: Haywards Heath; trains: the 2 in this group"
+    chosen = j.chosen["weekdays"]
+    assert [k.headcode for k in chosen.changed_new] == ["1A01", "1A03"]
+    # 1A11 is within 90 minutes at Haywards Heath; too few, so the search widens to 3 hours (1A13), never 1A15 (4)
+    assert [k.headcode for k in chosen.comparison] == ["1A11", "1A13"] and "taken from either way" in chosen.notes[0]
+    r = j.results[0]
+    assert r.headline.verdict == CC.IMPROVED and 1.6 < r.headline.value < 2.4

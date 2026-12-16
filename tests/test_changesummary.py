@@ -167,9 +167,10 @@ def test_evidence_from_the_tprs_names_the_groups_places(monkeypatch):
     assert any("TPRs" in line for line in s.about)
 
 
-def write_pair(folder):
+def write_pair(folder, others=0):
     """Two real Attune XMLs (old.xml, new.xml) in `folder`: in the new one 1A01 and 1A03 leave Haywards Heath two
-    minutes later, and 2H05 is added. The smoke list's change-summary run uses them."""
+    minutes later, and 2H05 is added. The smoke list's change-summary run uses them. `others`: how many unchanged
+    trains (1A11, 1A13...) to add to both, an hour apart from 09:00 (the change check's comparison trains)."""
     import test_berthing as B
     os.makedirs(folder, exist_ok=True)
 
@@ -185,6 +186,11 @@ def write_pair(folder):
                                             "1", [])], "Stabld"),
                     B.diagram(2, "377/4", [("BRGHTN", legs(420, late)[0][1], "VICTRIC", legs(420, late)[1][3], "1A03",
                                             "2", [])], "Stabld")]
+        for k in range(others):
+            dep, head = 540 + 60 * k, f"1A{11 + 2 * k:02d}"
+            trains.append(B.train(head, str(10 + k), legs(dep)))
+            diagrams.append(B.diagram(10 + k, "377/4", [("BRGHTN", legs(dep)[0][1], "VICTRIC", legs(dep)[1][3], head,
+                                                        str(10 + k), [])], "Stabld"))
         if extra:
             trains.append(B.train("2H05", "3", legs(480)))
             diagrams.append(B.diagram(3, "377/4", [("BRGHTN", "08:00:00", "VICTRIC", "09:00:00", "2H05", "3", [])],

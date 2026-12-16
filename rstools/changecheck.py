@@ -32,6 +32,7 @@ trains*."""
 from __future__ import annotations
 
 import datetime as _dt
+import os
 import math
 import random
 import re
@@ -615,3 +616,197 @@ def judge(aim: Aim, day_type: str, weekdays: Sequence[int], periods: Periods, ol
         if changed_avg is not None and per_train and kind.lower_better:
             result.worst_tenth = changed_avg >= per_train[int(0.9 * (len(per_train) - 1))]
     return result
+
+
+# ------------------------------------------------------------------------------------------------------ the check
+class CheckError(Exception):
+    """A change check that cannot run (said in plain words)."""
+
+
+DAY_TYPES = (("weekdays", (0, 1, 2, 3, 4)), ("saturdays", (5,)), ("sundays", (6,)))
+
+
+@dataclass
+class Judged:
+    """One reason of the change summary: its group, what it was understood as, the trains chosen and the result
+    for each day type the group's trains run on."""
+    ref: str
+    heading: str
+    reason: str
+    aim: Optional[Aim]
+    understood: str
+    chosen: Dict[str, Chosen] = field(default_factory=dict)
+    results: List[Result] = field(default_factory=list)
+    crowding: List[str] = field(default_factory=list)          # loads before and after, for a crowding aim
+    others: List[str] = field(default_factory=list)            # the summary's other groups at the same places
+
+
+@dataclass
+class Report:
+    summary: str
+    old: List[str]
+    new: List[str]
+    periods: Periods
+    source: str
+    judged: List[Judged]
+    unread: List[Tuple[str, str]]                              # (heading, reason) of reasons not understood
+    missing: List[Tuple[str, str]]                             # (ref, reason) of groups not found again
+    names: Callable[[str], str]
+    notes: List[str] = field(default_factory=list)
+
+
+def check_periods(p: Periods) -> str:
+    """What stops a check of these dates ('' when it can run)."""
+    from rstools import limits
+    for (a, b), what in ((p.before, "before"), (p.after, "after")):
+        if b < a:
+            return f"The {what} range's last date is before its first."
+    if p.after[0] <= p.before[1]:
+        return "The after range must start after the before range ends."
+    if not p.weekdays:
+        return "Choose at least one day of the week."
+    most = limits.get("HSP_MAX_DAYS")
+    for a, b in (p.before, p.after):
+        if (b - a).days + 1 > most:
+            return f"Choose at most {most:,} days in a range."
+    return ""
+
+
+def reader(source: str, key: str, records: Optional[str], log, stop, opener=None, progress=lambda f, m: None
+           ) -> Reader:
+    """The runs of versions on dates from Live's records, HSP or both (as the delay check reads them)."""
+    from rstools.livefeed import delays as DL
+
+    def read(versions: Sequence[Any], dates: Sequence[_dt.date]) -> List[Any]:
+        days: List[Any] = []
+        if not versions or not dates:
+            return days
+        if source in ("both", "live"):
+            got, _unmatched = DL.live_days(list(versions), list(dates), records, stop)
+            days += got
+        if source in ("both", "hsp") and key:
+            got, notes = DL.hsp_days(key, list(versions), list(dates), progress, log, stop, opener)
+            days += got
+            for n in notes:
+                log("Note: " + n)
+        return days
+    return read
+
+
+def run_check(summary_path: str, old_paths: Sequence[str], new_paths: Sequence[str], periods: Periods,
+              source: str = "both", key: str = "", records: Optional[str] = None,
+              loadings: Tuple[Sequence[str], Sequence[str]] = ((), ()), log=lambda m: None,
+              progress=lambda f, m: None, stop: Callable[[], bool] = lambda: False, opener=None,
+              read: Optional[Reader] = None) -> Report:
+    """Check whether the changes a finished change summary gives reasons for worked (see the module's notes)."""
+    from rstools import changesummary as CS, stationbook, trainchange as TC
+    from rstools.livefeed import delays as DL
+    from rstools.splitcause import names_for
+    problem = check_periods(periods)
+    if problem:
+        raise CheckError(problem)
+    if source not in DL.SOURCES:
+        raise CheckError("Choose HSP, Live records or both.")
+    if source in ("both", "hsp") and not key and read is None:
+        raise CheckError("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys, or choose "
+                         "Live records only.")
+    try:
+        reasons = CS.read_reasons(summary_path)
+    except Exception as exc:                  # noqa: BLE001 - a file that is not a summary: said plainly
+        raise CheckError(f"{_base(summary_path)} could not be read as a change summary ({exc}).") from None
+    if not reasons:
+        raise CheckError(f"{_base(summary_path)} has no Reason lines filled in. Fill in the reasons in Word, save "
+                         "it, and choose it again.")
+    progress(0.05, "Reading the two timetables...")
+    try:
+        old, new = CS._side(old_paths, (), log), CS._side(new_paths, (), log)
+    except CS.SummaryError as exc:
+        raise CheckError(str(exc)) from None
+    name = names_for(list(old.xmls) + list(new.xmls))
+    progress(0.15, "Finding the summary's groups again...")
+    s = CS.summarise_sides(old, new, old_paths, new_paths, name, {}, real=False, reasons_file=_NOWHERE,
+                           crew_from=_NOWHERE)
+    groups = {g.ref: g for g in s.groups}
+    changing = sorted({i.headcode for g in s.groups for i in g.items})
+    plan_old, plan_new = stationbook.read_plan(old_paths[0]), stationbook.read_plan(new_paths[0])
+    places: Dict[str, str] = {}
+    tips = {c.loc for side in (old, new) for wd in sorted(side.main.shown().weekdays())[:1] + [5, 6]
+            for r in TC.runs(side.xmls, side.main, wd) for c in r.calls}
+    for plan in (plan_old, plan_new):
+        tips |= set(plan.locations)
+    for tip in sorted(tips):
+        for plan in (plan_old, plan_new):
+            for word in {str(name(tip)), str(plan.locations.get(tip) or "")}:
+                if word and word != tip:
+                    places.setdefault(word.lower(), tip)
+    read = read or reader(source, key, records, log, stop, opener, progress)
+    report = Report(summary_path, list(old_paths), list(new_paths), periods, source, [], [], [], name)
+    wanted = [(ref, reason) for ref, reason in reasons.items()]
+    for k, (ref, reason) in enumerate(wanted):
+        if stop():
+            break
+        g = groups.get(ref)
+        if g is None:
+            report.missing.append((ref, reason))
+            continue
+        aim = understand(reason, places)
+        n = len({i.headcode for i in g.items})
+        if aim is None:
+            report.unread.append((g.heading, reason))
+            continue
+        j = Judged(ref, g.heading, reason, aim, aim.text(name, n))
+        here = set(aim.places) | set(CS._places(g.kind, g.key))
+        j.others = [o.heading for o in s.groups if o.ref != ref and here & set(CS._places(o.kind, o.key))][:6]
+        report.judged.append(j)
+        progress(0.2 + 0.75 * k / max(1, len(wanted)), f"Judging: {g.heading}...")
+        if aim.kind == CROWDING:
+            j.crowding = _crowding(g.items, loadings, log)
+            continue
+        for day_type, wds in DAY_TYPES:
+            days = tuple(d for d in periods.weekdays if d in wds)
+            items = [i for i in g.items if set(i.days) & set(wds)]
+            if not days or not items:
+                continue
+            wd = WEEKDAY_OF_TYPE[day_type]
+            old_runs, new_runs = TC.runs(old.xmls, old.main, wd), TC.runs(new.xmls, new.main, wd)
+            place = aim.places[0] if aim.places else next(iter(CS._places(g.kind, g.key)), None)
+            chosen = choose_trains([(i.change.was, i.change.run) for i in items], old_runs, new_runs, place,
+                                   changing)
+            j.chosen[day_type] = chosen
+            result = judge(aim, day_type, days, periods,
+                           versions_of(plan_old, chosen.changed_old), versions_of(plan_new, chosen.changed_new),
+                           versions_of(plan_old, chosen.comparison), versions_of(plan_new, chosen.comparison),
+                           versions_of(plan_old, chosen.spill), versions_of(plan_new, chosen.spill), read)
+            result.notes += chosen.notes
+            j.results.append(result)
+    progress(0.97, "Writing the report...")
+    return report
+
+
+_NOWHERE = "\0none"              # a path no file can have: no saved reasons or crew prints are read
+
+
+def _base(path: str) -> str:
+    return os.path.basename(path)
+
+
+def _crowding(items: Sequence[Any], loadings: Tuple[Sequence[str], Sequence[str]], log) -> List[str]:
+    """The trains' loads from GTR's loading files of each period (no daily verdict: the counts cover a few days)."""
+    from rstools import changesummary as CS
+    import dataclasses
+    out: List[str] = []
+    for files, when, as_was in ((loadings[0], "Before", True), (loadings[1], "After", False)):
+        if not files:
+            out.append(f"{when}: no loading files given.")
+            continue
+        from rstools.statspack import loadings as LD
+        try:
+            book, tips = LD.read(list(files)), LD.tiploc_crs()
+        except Exception as exc:          # noqa: BLE001 - shown in the report
+            out.append(f"{when}: the loading files could not be read ({exc}).")
+            continue
+        its = items if as_was else [dataclasses.replace(i, change=dataclasses.replace(i.change, was=i.change.run))
+                                    for i in items]
+        lines = CS.crowding_evidence(book, its, tips)
+        out += [f"{when}: {line}" for line in lines] or [f"{when}: no counts for these trains."]
+    return out
