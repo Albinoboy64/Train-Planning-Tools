@@ -1306,3 +1306,15 @@ def test_berthing_picks_a_days_diagram_by_the_shared_rule(tmp_path):
     assert _choose([x])[(0, "BI1")] is shared and shared.moves[-1].train == "5H73BV"
     later = read_xml(str(p), 1)
     assert _choose([x, later])[(0, "BI1")].source == 1
+
+
+def test_a_round_takes_the_first_colour_the_chart_does_not_use(data):
+    """Stage 12 (a parked gap): one default for the window and the command line, Light green on a chart with no
+    round yet, then the next preset colour no cell uses."""
+    first = engine.generate([str(data / "plan.xml")], str(data / "chart.xlsx"), str(data))
+    assert engine.unused_colour(first.chart) == "92D050"
+    trains, diagrams = base_plan(arrive="02:10:00")
+    (data / "plan2.xml").write_text(xml(trains, diagrams))
+    second = engine.add_round(first.chart, [str(data / "plan.xml")], [str(data / "plan2.xml")],
+                              engine.unused_colour(first.chart), str(data), "", "Proof 2")
+    assert engine.unused_colour(second.chart) == "FFFF00"                 # (Light green taken: Yellow next)

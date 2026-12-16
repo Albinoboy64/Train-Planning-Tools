@@ -91,6 +91,7 @@ class Options:
     next_operators: List[str] = field(default_factory=list)  # next-day list: only these operators ([]: all; 4.37.31)
     cwn_tools: Dict[str, object] = field(default_factory=dict)  # CWN from the XML and by period (stock_state.CWN_TOOLS)
     berth_timetable: str = ""        # blank berthing chart with no XML: the timetable on the cover, e.g. 'May 2027'
+    berth_dates: str = ""            # ... and its dates, e.g. '17/05/2027 to 11/12/2027' (stock_state.cover_dates)
     use_others: bool = True          # include the other operators' files given (berthing charts, workings)
     berth_operator: str = "SNGX"     # berthing chart: SNGX (built-in layout) or TLGN (laid out from the XML)
     berth_leave_out: Dict[str, List[str]] = field(default_factory=dict)  # operator -> sheets left off the chart

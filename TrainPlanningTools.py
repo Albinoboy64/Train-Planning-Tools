@@ -1150,7 +1150,8 @@ def berthing_cli(argv):
             res = (engine.each_part(a.xml, run, "" if a.next_list else a.operator, print, a.short_weeks)
                    if a.each_split else run())
         elif a.chart:
-            res = engine.add_round(a.chart, a.original, a.updated, colour or "92D050", a.out, a.name, a.issue,
+            res = engine.add_round(a.chart, a.original, a.updated, colour or engine.unused_colour(a.chart), a.out,
+                                   a.name, a.issue,
                                    log=print, counts=a.counts, others=a.others, show_notes=not a.no_notes,
                                    summary=a.summary, next_day=a.next_day, cell_notes=a.cell_notes,
                                    only_changed=a.only_changed, colour_key=a.colour_key)

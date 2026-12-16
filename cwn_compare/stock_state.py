@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from .options import Options
 from .stock_specs import BERTH_MODES, BOOK_GROUPS, CELL_NOTES as CELL_NOTE_TICKS, DAY_MODES, REPORT_FORMATS, STOCK_KEYS
@@ -32,6 +32,7 @@ class Fields:
     berth_files: Dict[str, List[str]] = field(default_factory=dict)
     berth_issue: str = ""
     berth_timetable: str = ""
+    berth_dates: str = ""
     berth_counts: bool = False
     berth_summary: bool = False
     use_others: bool = True
@@ -96,6 +97,7 @@ def collect(f: Fields, current: Options) -> Options:
     o.merge_berths, o.merge_berth_diagrams = bool(f.merge_berths), bool(f.merge_berth_diagrams)
     o.berth_files = {m: [_clean(p) for p in f.berth_files.get(m, [])] for m in BERTH_MODES}
     o.berth_issue, o.berth_timetable = f.berth_issue.strip(), f.berth_timetable.strip()
+    o.berth_dates = f.berth_dates.strip()
     o.berth_counts, o.berth_summary = bool(f.berth_counts), bool(f.berth_summary)
     o.use_others, o.berth_operator = bool(f.use_others), f.berth_operator
     o.berth_leave_out = {k: list(v) for k, v in f.berth_leave_out.items()}
@@ -682,6 +684,7 @@ def fields_from(o: Options) -> Fields:
                   else "day", merge_variants=bool(o.merge_variants), merge_diagrams=bool(o.merge_diagrams),
                   merge_berths=bool(o.merge_berths), merge_berth_diagrams=bool(o.merge_berth_diagrams),
                   berth_files=berth_files, berth_issue=o.berth_issue, berth_timetable=o.berth_timetable,
+                  berth_dates=o.berth_dates,
                   berth_counts=bool(o.berth_counts), berth_summary=bool(o.berth_summary),
                   use_others=bool(o.use_others), berth_operator=o.berth_operator,
                   berth_leave_out={k: list(v) for k, v in o.berth_leave_out.items()},
@@ -760,3 +763,25 @@ def short_result(details: str, keep: int = RESULT_PARAGRAPHS) -> str:
     from rstools.naming import plural
     where = " under Details and on the chart's Notes sheet" if sheet else " under Details"
     return "\n\n".join(paras[:keep] + [f"({plural(len(paras) - keep, 'more note')}{where}.)"])
+
+
+def cover_dates(text: str) -> Tuple[str, str]:
+    """A blank berthing chart's dates on the cover, typed as '17/05/2027 to 11/12/2027' (or with a dash between),
+    as ISO dates for rstools.berthing.engine.blank: ('', '') when blank. Raises ValueError with words to show."""
+    import datetime as _dt
+    import re as _re
+    text = (text or "").strip()
+    if not text:
+        return "", ""
+    parts = [p.strip() for p in _re.split(r"\s+to\s+|\s*[–-]\s*(?=\d{1,2}/)", text) if p.strip()]
+    if len(parts) != 2:
+        raise ValueError("Type the dates on the cover as the first and last, e.g. 17/05/2027 to 11/12/2027.")
+    got = []
+    for part in parts:
+        try:
+            got.append(_dt.datetime.strptime(part, "%d/%m/%Y").date())
+        except ValueError:
+            raise ValueError(f"{part} is not a date: type it as dd/mm/yyyy, e.g. 17/05/2027.") from None
+    if got[1] < got[0]:
+        raise ValueError("The last date on the cover is before the first.")
+    return got[0].isoformat(), got[1].isoformat()

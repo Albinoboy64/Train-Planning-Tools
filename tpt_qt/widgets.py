@@ -321,9 +321,37 @@ class Pills(QWidget):
             # as narrow as its text when room is short (windows11 gives every button about 80 px, which made a row of
             # days the widest thing on the Stock page and pushed its second column off the default-size window)
             b.setMinimumWidth(b.fontMetrics().horizontalAdvance(text) + 24)
+            b.installEventFilter(self)
             self.buttons[key] = b
             lay.addWidget(b)
         lay.addStretch(1)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt's name
+        """Left and Right move to the pill beside, Home and End to the first and last (the pills that can be
+        chosen only); in a row of one choice the pill moved to is chosen, as radio buttons are."""
+        if event.type() == QEvent.Type.KeyPress and obj in self.buttons.values():
+            keys = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1, Qt.Key.Key_Home: "first", Qt.Key.Key_End: "last"}
+            step = keys.get(Qt.Key(event.key()))
+            if step is not None and not event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier:
+                self.move_focus(obj, step)
+                return True
+        return super().eventFilter(obj, event)
+
+    def move_focus(self, current, step) -> None:
+        live = [(k, b) for k, b in self.buttons.items() if b.isEnabled() and b.isVisible()]
+        if not live:
+            return
+        if step == "first":
+            k, b = live[0]
+        elif step == "last":
+            k, b = live[-1]
+        else:
+            at = next((i for i, (_k, x) in enumerate(live) if x is current), 0)
+            k, b = live[max(0, min(len(live) - 1, at + step))]
+        b.setFocus(Qt.FocusReason.TabFocusReason)
+        if self.exclusive and not b.isChecked():
+            b.setChecked(True)
+            self._clicked(k)
 
     def _clicked(self, key: str) -> None:
         if self.exclusive:

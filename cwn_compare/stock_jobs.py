@@ -166,8 +166,10 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                    o.split_staggers, o.split_operators, o.split_tabs)
         elif mode == "berth_blank":
             op = o.berth_operator
+            from cwn_compare.stock_state import cover_dates
+            start, end = cover_dates(o.berth_dates) if not files[0] else ("", "")
             res = engine.blank(op, files[1] if op == "SNGX" else "", [p for p in files[:1] if p],
-                               o.output_dir, o.output_name, o.berth_issue, o.berth_timetable,
+                               o.output_dir, o.output_name, o.berth_issue, o.berth_timetable, start, end,
                                leave_out=o.berth_leave_out.get(op, []), add=o.berth_add.get(op, []),
                                log=log, progress=prog, show_notes=o.berth_notes, summary=o.berth_summary)
         elif mode == "berth_round":
@@ -280,6 +282,16 @@ def cwn_days(paths: List[str], cache: dict, token: int, q) -> None:
     except Exception:
         found = {p: None for p in paths}
     q.put(("days", token, found))
+
+
+def round_colour(path: str, token: int, q) -> None:
+    """A berthing round's colour for the chart: 'roundcolour' (token, path, the first preset colour the chart does
+    not use yet: rstools.berthing.engine.unused_colour). Nothing when the chart cannot be read (the run says why)."""
+    try:
+        from rstools.berthing.engine import unused_colour
+        q.put(("roundcolour", token, path, unused_colour(path)))
+    except Exception:  # noqa: BLE001 - only a default colour
+        pass
 
 
 def previous_rounds(path: str, token: int, q) -> None:

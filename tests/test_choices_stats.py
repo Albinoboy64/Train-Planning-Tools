@@ -278,3 +278,19 @@ def test_drops_on_the_multi_file_boxes(page, tmp_path):
     page.boxes["trent_a"].set_text(prints[0])
     page.take_files(prints[1:], "trent_a")
     assert choices.split_paths(page.boxes["trent_a"].text()) == prints[1:]     # replaced
+
+
+def test_the_window_refuses_what_the_command_line_refuses():
+    """Stage 12 (a parked gap): a negative mileage increase to flag (--flag-miles) and a time window whose two
+    times are the same (--between) are refused in the window too."""
+    state = choices.defaults()
+    state.update(mode="plans", flag_on=True, flag_miles="-5")
+    assert choices.check(state, None, "after").startswith("The mileage increase to flag must be 0 or more")
+    state["flag_miles"] = "0"
+    assert choices.check(state, None, "after") == ""
+    state = choices.defaults()
+    seats = dict(state["seats"], kind="Station to station", journey=["Brighton", "Hove"], window=True)
+    state.update(mode="seats", seats=dict(seats, **{"from": "07:00", "to": "07:00"}))
+    assert choices.check(state, None, "after") == "The time window's two times are the same, so no train can be in it."
+    state["seats"] = dict(seats, **{"from": "07:00", "to": "10:00"})
+    assert choices.check(state, None, "after") == ""

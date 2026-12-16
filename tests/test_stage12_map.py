@@ -48,3 +48,19 @@ def test_the_restrictions_note_names_the_route_groups_and_old_batches():
     assert " Those for Wessex are over a week old (received " in said
     assert said.endswith(" Those for Western have no date (kept by an older version).")
     assert "(Anglia; Kent and Sussex)" in tsr.coverage_note({"Anglia": NOW, "Kent and Sussex": NOW}, NOW)
+
+
+def test_the_cover_dates_of_a_blank_chart():
+    from cwn_compare.stock_state import cover_dates
+    assert cover_dates("") == ("", "")
+    assert cover_dates("17/05/2027 to 11/12/2027") == ("2027-05-17", "2027-12-11")
+    assert cover_dates("17/05/2027 – 11/12/2027") == ("2027-05-17", "2027-12-11")
+    for bad, words in (("17/05/2027", "Type the dates on the cover as the first and last"),
+                       ("17/05/2027 to 31/02/2028", "31/02/2028 is not a date"),
+                       ("11/12/2027 to 17/05/2027", "The last date on the cover is before the first.")):
+        try:
+            cover_dates(bad)
+        except ValueError as exc:
+            assert str(exc).startswith(words), exc
+        else:
+            raise AssertionError(bad)

@@ -15,7 +15,7 @@ from .stock_specs import BERTH_MODES, LAYOUT_ROW
 class Problem(str):
     """A check's words (a str, so it reads and compares as one), and `box`: the box it is about, for the window to
     put the cursor in. Boxes: 'original', 'updated', 'util', 'berth:<n>' (the task's nth file box), 'days',
-    'categories', 'station', 'platforms', 'sheets' ('' for none)."""
+    'categories', 'station', 'platforms', 'sheets', 'cover_dates' ('' for none)."""
     box: str = ""
 
 
@@ -87,6 +87,12 @@ def berthing(o: Options, files: Sequence[str]) -> str:
         for one in (p.strip() for p in path.split(";") if p.strip()):
             if not os.path.isfile(one):
                 return _at(f"berth:{i}", f"This file could not be found:\n{one}")
+    if o.mode == "berth_blank" and not files[0] and o.berth_dates:
+        from cwn_compare.stock_state import cover_dates
+        try:
+            cover_dates(o.berth_dates)
+        except ValueError as exc:
+            return _at("cover_dates", str(exc))
     if o.mode == "cwn_periods":
         later = [p for p in files[1].split(";") if p.strip()]
         if not later and not files[2]:

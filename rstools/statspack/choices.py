@@ -804,10 +804,12 @@ def _check_options(state: Dict[str, Any]) -> str:
     mode = report_of(state["mode"])
     if mode in ("plans", "packs") and state["flag_on"]:
         try:
-            float(f"{state['flag_miles']}")
+            miles = float(f"{state['flag_miles']}")
         except ValueError:
             return ("Type the mileage increase to flag as a number of miles, e.g. 10, or untick 'Flag mileage "
                     "increases over'.")
+        if miles < 0:                    # (as the command line's --flag-miles)
+            return "The mileage increase to flag must be 0 or more, or untick 'Flag mileage increases over'."
     if mode == "units" and not any(state["unit_reports"].values()):
         return "Tick at least one unit report."
     if mode == "units" and state["unit_reports"].get("ran"):
@@ -832,9 +834,11 @@ def _check_options(state: Dict[str, Any]) -> str:
         if seat["window"]:
             from .seats import SeatsError, parse_time
             try:
-                parse_time(seat["from"]), parse_time(seat["to"])
+                start, end = parse_time(seat["from"]), parse_time(seat["to"])
             except SeatsError as exc:
                 return str(exc)
+            if start == end:             # (as the command line's --between)
+                return "The time window's two times are the same, so no train can be in it."
             if not seat["station"].strip() and seat["kind"] != "Station to station":
                 return "Choose the station for the time window."
         for path in seat["loadings"]:

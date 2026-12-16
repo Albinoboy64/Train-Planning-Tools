@@ -128,7 +128,8 @@ class StockTab(RunPage, QWidget):
         self.cwn_days: Dict[str, tuple] = {}
         self._pending_days: Optional[set] = None
         self._run_when_days_known = False
-        self.tokens = {"days": 0, "prev": 0, "pairs": 0, "book": 0, "ops": 0}
+        self.tokens = {"days": 0, "prev": 0, "pairs": 0, "book": 0, "ops": 0, "round": 0}
+        self._round_chart = ""                           # the chart a round's colour was last worked out for
         self.berth_leave_out: Dict[str, List[str]] = {}
         self.berth_add: Dict[str, List[str]] = {}
         self.book_hidden_ops: List[str] = []
@@ -139,6 +140,7 @@ class StockTab(RunPage, QWidget):
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {
             "prog": self._progress, "log": self.log_line, "days": self._days_read, "previnfo": self._prev_info_read,
+            "roundcolour": self._round_colour_read,
             "done": self._compare_done, "bookxml": self._book_xml_read, "pairs": self._pairs_found,
             "batch_pairs": self._batch_paired, "berth_layout": self._layout_read,
             "road_ends": self._road_ends_read, "date_splits": self._date_splits_read, "bookops": self._book_ops_listed,
@@ -409,6 +411,11 @@ class StockTab(RunPage, QWidget):
         self.timetable.setPlaceholderText("e.g. December 2026")
         self.tt_lbl = form.add_row("Timetable on cover", self.timetable, optional=True, key="timetable")
         self.timetable.textChanged.connect(lambda _t: self._boxes_changed())
+        self.cover_dates = QLineEdit()
+        self.cover_dates.setPlaceholderText("e.g. 17/05/2027 to 11/12/2027")
+        self.cover_dates.setToolTip("The first and last dates on the cover, for a chart made without an Attune XML "
+                                    "(an XML gives its own).")
+        self.dates_lbl = form.add_row("Dates on cover", self.cover_dates, optional=True, key="cover_dates")
         self.counts = QCheckBox("Show unit counts for each siding location")
         self.notes = QCheckBox("Show location notes on the chart")
         self.summary = QCheckBox("Add a front page with each location's counts")
@@ -670,6 +677,7 @@ class StockTab(RunPage, QWidget):
                 box.set_text(path)
         self.issue.setCurrentText(f.berth_issue)
         self.timetable.setText(f.berth_timetable)
+        self.cover_dates.setText(f.berth_dates)
         self.counts.setChecked(f.berth_counts)
         self.summary.setChecked(f.berth_summary)
         self.use_others.setChecked(f.use_others)
@@ -741,6 +749,7 @@ class StockTab(RunPage, QWidget):
             merge_berth_diagrams=self.merge_bdiag.isChecked(),
             berth_files={m: [b.text() for b in boxes] for m, boxes in self.berth_boxes.items()},
             berth_issue=self.issue.currentText(), berth_timetable=self.timetable.text(),
+            berth_dates=self.cover_dates.text(),
             berth_counts=self.counts.isChecked(), berth_summary=self.summary.isChecked(),
             use_others=self.use_others.isChecked(), berth_operator=self.operator.value() or "SNGX",
             berth_leave_out=self.berth_leave_out, berth_add=self.berth_add, berth_notes=self.notes.isChecked(),
@@ -803,7 +812,7 @@ class StockTab(RunPage, QWidget):
         for box in (self.orig, self.upd, self.util, self.out_dir, *[b for bs in self.berth_boxes.values()
                                                                     for b in bs]):
             box.set_text("")
-        for w in (self.out_name, self.timetable, *self.book.values()):
+        for w in (self.out_name, self.timetable, self.cover_dates, *self.book.values()):
             w.setText("")
         self.issue.setCurrentText("")
         self._set_list("list", "")
@@ -925,6 +934,24 @@ class StockTab(RunPage, QWidget):
         self._later("days", 500, self._read_days)
         if self.mode() == "batch":
             self._later("pairs", 400, self._show_pairs)
+        if self.mode() == "berth_round":
+            self._later("round", 500, self._read_round_colour)
+
+    def _read_round_colour(self) -> None:
+        """A newly chosen chart's first unused colour, as the round's highlight colour (the planner can change it;
+        the command line picks the same when --colour is left out)."""
+        boxes = self.berth_boxes.get("berth_round", [])
+        path = boxes[0].text().strip().strip('"') if boxes else ""
+        if not path or path == self._round_chart or not seems_file(path):
+            return
+        self._round_chart = path
+        self.tokens["round"] += 1
+        token = self.tokens["round"]
+        workers.start(lambda: stock_jobs.round_colour(path, token, self.q))
+
+    def _round_colour_read(self, token: int, path: str, colour: str) -> None:
+        if token == self.tokens["round"] and self.mode() == "berth_round":
+            self.colour.set(colour)
 
     def _operator_changed(self) -> None:
         mode, op = self.mode(), self.operator.value() or "SNGX"
@@ -934,7 +961,8 @@ class StockTab(RunPage, QWidget):
             for w in rows[2 * i:2 * i + 2]:
                 w.setVisible(i in card.rows)
         for key, ws in (("issue", (self.issue_lbl, self.issue)), ("edit_sets", (self.edit_sets,)),
-                        ("counts", (self.counts,)), ("timetable", (self.tt_lbl, self.timetable)),
+                        ("counts", (self.counts,)),
+                        ("timetable", (self.tt_lbl, self.timetable, self.dates_lbl, self.cover_dates)),
                         ("use_others", (self.use_others,)),
                         ("operator", (self.op_lbl, self.operator, self.places, self.places_lbl)),
                         ("notes", (self.notes, self.edit_notes)), ("summary", (self.summary,)),
@@ -1588,6 +1616,7 @@ class StockTab(RunPage, QWidget):
             self._show_cats(True)
         found = {"original": self.orig.edit, "updated": self.upd.edit, "util": self.util.edit,
                  "categories": self.cat_grid, "station": self.station, "platforms": self.book["platforms"],
+                 "cover_dates": self.cover_dates,
                  "output_dir": self.out_dir.edit}
         return found.get(key)
 

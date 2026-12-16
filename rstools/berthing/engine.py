@@ -1566,6 +1566,24 @@ def chart_key(operator: str = "SNGX", activity_colours: Optional[dict] = None,
     return out
 
 
+ROUND_FIRST = "92D050"               # a round's colour on a chart with none: Light green, as before (stage 12)
+
+
+def unused_colour(chart_path: str) -> str:
+    """The colour for a new round on a chart (stage 12 of the plan to 5.0, one default for the window and the
+    command line): the first of the preset highlight colours, Light green first, that no cell of the chart is
+    filled in yet (an earlier round's), and none the chart's own marks use (STP, a next-day working that does not
+    work). Light green when every one is used."""
+    from cwn_compare.options import PRESET_COLOURS
+    from .chart import FLAG_FILL
+    from .compare import cells
+    chart = read_chart(chart_path, load_locations())
+    used = {c.fill.upper()[-6:] for items in cells(chart).values() for _r, c in items if c.fill}
+    used |= {STP_FILL.upper()[-6:], FLAG_FILL.upper()[-6:]}
+    order = [ROUND_FIRST] + [v for v in PRESET_COLOURS.values() if v.upper() != ROUND_FIRST]
+    return next((v for v in order if v.upper() not in used), ROUND_FIRST)
+
+
 def _round_key(on: bool, operator: str, colour: str, issue: str) -> Optional[List[Tuple[str, str, str]]]:
     """A round's colour key (None when not asked for)."""
     if not on:
