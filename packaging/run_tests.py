@@ -7,6 +7,15 @@ their own, so the windows the tests open never show on the screen (or take the k
     python packaging/run_tests.py --serial ...          one process, as plain pytest
     python packaging/run_tests.py --shard 1/2 ...       'tests' narrowed to this runner's share of the test files
                                                         (the workflow's test job runs two shards side by side)
+    python packaging/run_tests.py --changed [...]       only the test files that cover what changed since this
+                                                        branch left origin/main (packaging/changed_tests.py: the
+                                                        files changed, those that import changed code, those that
+                                                        name a changed file); the whole suite when the test set-up
+                                                        or the pinned packages changed
+    python packaging/run_tests.py --save-times A.json B.json
+                                                        packaging/test_times.json made again from the per-file
+                                                        times GitHub's test shards save (the test-times-* files of
+                                                        a run), so --shard shares the files out evenly
     python packaging/run_tests.py --repeat 20 --busy tests/test_qt_x.py
                                                         a new or changed test run 20 times, each in a new random
                                                         order, with the PC kept busy (half its logical cores
@@ -244,9 +253,54 @@ def full_run(args: Sequence[str]) -> bool:
                    and os.path.exists(os.path.join(ROOT, a.split("::")[0])) for a in args)
 
 
+def save_times(paths: Sequence[str], out: str = TIMES) -> Dict[str, float]:
+    """test_times.json made from the per-file times of one or more runs (tests/conftest.py writes them where
+    TPT_TEST_TIMES says): a file in several takes the largest time; files no longer in tests/ are left out."""
+    import json
+    times: Dict[str, float] = {}
+    for p in paths:
+        with open(p, encoding="utf-8") as fh:
+            for name, secs in json.load(fh).items():
+                times[name] = max(times.get(name, 0.0), float(secs))
+    present = set(test_files())
+    times = {k: round(v, 1) for k, v in sorted(times.items()) if k in present}
+    with open(out, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("{\n" + ",\n".join(f"{json.dumps(k)}: {v}" for k, v in times.items()) + "\n}\n")
+    return times
+
+
+def changed_args(args: List[str]) -> Optional[List[str]]:
+    """--changed's test files in place of 'tests' (None: nothing to run)."""
+    import changed_tests
+    import prepush
+    files = prepush.changed_files()
+    picked = None if files is None else changed_tests.tests_for(files)
+    rest = [a for a in args if a != "tests"]
+    if picked is None:
+        print("Changed: the test set-up, the pinned packages or something unknown (or origin/main is not known): "
+              "the whole suite runs.", flush=True)
+        return rest + ["tests"]
+    if not picked:
+        print("Changed: nothing any test covers.", flush=True)
+        return None
+    print(f"Changed: {len(files or [])} files, covered by {len(picked)} test files.", flush=True)
+    return rest + picked
+
+
 def main(argv: Sequence[str]) -> int:
     from heavylock import HeavyRun
     args = list(argv)
+    if args[:1] == ["--save-times"]:
+        if len(args) < 2:
+            raise SystemExit("--save-times takes the per-file times files of a run (test-times-1.json ...)")
+        print(f"{TIMES}: {len(save_times(args[1:]))} test files' times.")
+        return 0
+    if "--changed" in args:
+        args.remove("--changed")
+        got = changed_args(args)
+        if got is None:
+            return 0
+        args = got
     visible = "--visible" in args
     serial = "--serial" in args
     busy = "--busy" in args

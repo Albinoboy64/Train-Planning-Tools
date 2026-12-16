@@ -92,6 +92,26 @@ def counts_text(stats, seconds: float) -> str:
     return ", ".join(f"{n:,} {k}" for n, k in counts if n) + f" in {seconds:.1f} s"
 
 
+def file_times(stats) -> dict:
+    """Seconds each test file took, set-up, call and tear-down summed over its tests, as packaging/test_times.json
+    keeps them (run_tests.py --shard shares the files out by these)."""
+    times: dict = {}
+    for reports in stats.values():
+        for rep in reports:
+            nodeid = getattr(rep, "nodeid", "")
+            if getattr(rep, "when", None) in ("setup", "call", "teardown") and nodeid.startswith("tests/"):
+                name = nodeid.split("::", 1)[0]
+                times[name] = times.get(name, 0.0) + float(getattr(rep, "duration", 0.0) or 0.0)
+    return {k: round(v, 1) for k, v in sorted(times.items())}
+
+
+def slowest(stats, count: int = 10) -> list:
+    """The `count` slowest tests' (seconds, test) by their call alone, slowest first."""
+    calls = [(float(getattr(rep, "duration", 0.0) or 0.0), rep.nodeid)
+             for reports in stats.values() for rep in reports if getattr(rep, "when", None) == "call"]
+    return sorted(calls, reverse=True)[:count]
+
+
 def pytest_terminal_summary(terminalreporter):
     """The run's test count and time and the random test order's seed (so a failure that depends on the order can
     be run again in the same order, `--randomly-seed=N`) in GitHub's run summary, and the speed figures tests
@@ -104,6 +124,13 @@ def pytest_terminal_summary(terminalreporter):
         took = time.monotonic() - _STARTED[0] if _STARTED else 0.0
         with open(summary, "a", encoding="utf-8") as fh:
             fh.write(f"Tests: {counts_text(terminalreporter.stats, took)}\n\n")
+            fh.write("Slowest tests: " + ", ".join(f"`{name}` {secs:.1f} s"
+                                                   for secs, name in slowest(terminalreporter.stats, 5)) + "\n\n")
+    times_out = os.environ.get("TPT_TEST_TIMES")       # (stage 2: each shard's times on GitHub's runner)
+    if times_out and not hasattr(terminalreporter.config, "workerinput"):
+        import json
+        with open(times_out, "w", encoding="utf-8") as fh:
+            json.dump(file_times(terminalreporter.stats), fh, indent=0)
     if seed:
         terminalreporter.write_line(f"Test order: --randomly-seed={seed} runs the tests in this order again.")
         if summary:

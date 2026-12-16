@@ -149,21 +149,15 @@ def plan(prose: bool, lowest: bool, py: str = sys.executable) -> List[Check]:
 
 
 def light_tests(files: Optional[Sequence[str]], py: str = sys.executable) -> Optional[Check]:
-    """In place of the full suite when the PC is busy: the test files changed, and tests/test_<name>.py for each
-    module changed (None when there are none)."""
-    picked = set()
-    for f in files or ():
-        f = f.replace("\\", "/")
-        name = os.path.splitext(os.path.basename(f))[0]
-        if f.startswith("tests/test_") and f.endswith(".py"):
-            picked.add(f)
-        elif f.endswith(".py") and os.path.exists(os.path.join(ROOT, "tests", f"test_{name}.py")):
-            picked.add(f"tests/test_{name}.py")
-    picked = {p for p in picked if os.path.exists(os.path.join(ROOT, p))}
-    if not picked:
+    """In place of the full suite when the PC is busy: the test files that cover the changed files
+    (changed_tests.tests_for: those changed, those importing changed code, those naming a changed file), or every
+    test file when the test set-up or the packages changed; None when no test covers the change."""
+    import changed_tests
+    picked = changed_tests.tests_for(files) if files is not None else None
+    if picked is not None and not picked:
         return None
     return Check("changed code's tests", [py, os.path.join("packaging", "run_tests.py"), "-n", "4", "-q",
-                                          *sorted(picked)])
+                                          *(picked if picked is not None else ["tests"])])
 
 
 def setup(py: str = sys.executable) -> int:

@@ -908,8 +908,42 @@ def test_only_a_full_run_takes_the_lock_and_a_busy_pc_runs_the_changed_codes_tes
     assert not run_tests.full_run(["tests/test_crew_prints.py::test_times_past_midnight_and_the_day_codes"])
     light = prepush.light_tests(["rstools/crew/compendium.py", "tests/test_crew_prints.py", "README.md",
                                  "rstools/statspack/consists.py"])
-    assert light is not None and light.argv[-2:] == ["tests/test_consists.py", "tests/test_crew_prints.py"]
+    assert light is not None and {"tests/test_consists.py", "tests/test_crew_prints.py"} <= set(light.argv)
+    assert "tests" not in light.argv and len([a for a in light.argv if a.startswith("tests/")]) < 100
     assert prepush.light_tests(["README.md"]) is None
+    assert prepush.light_tests(["tests/conftest.py"]).argv[-1] == "tests"      # (the set-up: every test)
+
+
+def test_changed_picks_the_tests_that_cover_a_change():
+    """run_tests.py --changed (stage 2): the test files changed, those importing the changed code (through the app's
+    imports made on import, and its direct importers inside functions), those naming a changed file."""
+    sys.path.insert(0, os.path.join(ROOT, "packaging"))
+    import changed_tests as ct
+    assert ct.module_of("rstools/statspack/merges.py") == "rstools.statspack.merges"
+    assert ct.module_of("rstools/statspack/__init__.py") == "rstools.statspack"
+    assert ct.module_of("packaging/output_check.py") == "output_check" and ct.module_of("README.md") is None
+    merges = ct.tests_for(["rstools/statspack/merges.py"])
+    assert {"tests/test_merges.py", "tests/test_daymerge.py", "tests/test_statspack.py"} <= set(merges)
+    assert len(merges) < len(ct._test_files()) // 2
+    assert "tests/test_output_check.py" in ct.tests_for(["packaging/output_check.py"])
+    assert ct.tests_for(["README.md", ".github/workflows/build-windows.yml"]) == []
+    for whole in ("tests/conftest.py", "pyproject.toml", "packaging/build-requirements.txt", "somewhere/else.bin"):
+        assert ct.tests_for([whole]) is None, whole
+    assert "tests/test_network.py" in ct.tests_for(["rstools/network/tracks.json.zst"])     # (data beside code)
+
+
+def test_shard_times_are_saved_from_the_runners_files(tmp_path):
+    sys.path.insert(0, os.path.join(ROOT, "packaging"))
+    import json
+
+    import run_tests
+    a, b, out = tmp_path / "a.json", tmp_path / "b.json", tmp_path / "times.json"
+    a.write_text(json.dumps({"tests/test_merges.py": 3.04, "tests/test_gone.py": 9.0}), encoding="utf-8")
+    b.write_text(json.dumps({"tests/test_merges.py": 1.0, "tests/test_cli.py": 12.0}), encoding="utf-8")
+    got = run_tests.save_times([str(a), str(b)], str(out))
+    assert got == {"tests/test_cli.py": 12.0, "tests/test_merges.py": 3.0}
+    assert json.loads(out.read_text(encoding="utf-8")) == got
+    assert run_tests.shard(1, 2, ["tests/test_cli.py", "tests/test_merges.py"], got) == ["tests/test_cli.py"]
 
 
 def test_the_pre_push_hook_runs_the_quick_checks_and_leaves_another_hook_alone(tmp_path, monkeypatch):
@@ -925,3 +959,18 @@ def test_the_pre_push_hook_runs_the_quick_checks_and_leaves_another_hook_alone(t
     (hooks / "pre-push").write_text("#!/bin/sh\necho mine\n", encoding="utf-8")
     assert prepush.install_hook() == 1
     assert (hooks / "pre-push").read_text(encoding="utf-8") == "#!/bin/sh\necho mine\n"
+
+
+def test_each_files_time_and_the_slowest_tests_come_from_the_reports():
+    """tests/conftest.py's per-file times (what each GitHub shard saves for test_times.json) and the slowest tests
+    in the run's summary, from the reports pytest -n's workers send back."""
+    from types import SimpleNamespace as R
+
+    import conftest
+    stats = {"passed": [R(nodeid="tests/test_a.py::one", when="setup", duration=0.5),
+                        R(nodeid="tests/test_a.py::one", when="call", duration=2.0),
+                        R(nodeid="tests/test_a.py::two", when="call", duration=1.25),
+                        R(nodeid="tests/test_b.py::three", when="call", duration=4.0)],
+             "warnings": [R(message="not a test")]}
+    assert conftest.file_times(stats) == {"tests/test_a.py": 3.8, "tests/test_b.py": 4.0}
+    assert conftest.slowest(stats, 2) == [(4.0, "tests/test_b.py::three"), (2.0, "tests/test_a.py::one")]

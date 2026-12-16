@@ -59,12 +59,20 @@ jobs:
             exit 0
           fi
           for id in $runs; do
-            # the exe built, and every check of that run passed (the build waits for none of them)
-            built=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
-              -q '[.jobs[] | select(.conclusion == "success" and (.name == "build" or .name == "lint" or .name == "typecheck" or .name == "test" or .name == "audit"))] | length') || built=""
+            # the exe built, and every check of that run passed (the build waits for none of them): build, lint,
+            # typecheck, audit and coverage (the floor), every test shard ("test (1)", "test (2)": until stage 2 this
+            # looked for one job called "test", so it never matched after the split and main built everything again),
+            # and nothing failed (the oldest-versions tests among them, when they ran)
+            built=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" -q '
+              [.jobs[]] as $j
+              | ([$j[] | select(.conclusion == "success" and (.name == "build" or .name == "lint" or .name == "typecheck"
+                                                              or .name == "audit" or .name == "coverage"))] | length) == 5
+                and ([$j[] | select(.name | startswith("test ("))] | length) >= 2
+                and ([$j[] | select((.name | startswith("test (")) and .conclusion != "success")] | length) == 0
+                and ([$j[] | select(.conclusion == "failure" or .conclusion == "cancelled")] | length) == 0') || built=""
             files=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" \
               -q '[.artifacts[] | select(.name == "TrainPlanningTools-portable" and .expired == false)] | length') || files=""
-            if [[ "$built" == "5" && "$files" == "1" ]]; then
+            if [[ "$built" == "true" && "$files" == "1" ]]; then
               echo "Run $id built and smoke-tested this commit ($GITHUB_SHA): its exe is released, nothing is rebuilt."
               echo "run=$id" >> "$GITHUB_OUTPUT"
               exit 0
@@ -164,11 +172,14 @@ jobs:
       - name: Run this shard's tests with coverage (the floor is checked on both shards together, in coverage)
         env:
           COVERAGE_FILE: coverage-${{ matrix.shard }}.data
+          TPT_TEST_TIMES: test-times-${{ matrix.shard }}.json      # each file's seconds on this runner
         run: python packaging/run_tests.py --visible --shard ${{ matrix.shard }}/2 -q tests --cov --cov-report= --cov-fail-under=0
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: coverage-data-${{ matrix.shard }}
-          path: coverage-${{ matrix.shard }}.data
+          path: |
+            coverage-${{ matrix.shard }}.data
+            test-times-${{ matrix.shard }}.json
           if-no-files-found: error
 
   coverage:
@@ -202,6 +213,18 @@ jobs:
           python -m coverage xml
           $total = python -m coverage report --format=total
           "Coverage of both test shards: $total% (the floor is fail_under in pyproject.toml)" >> $env:GITHUB_STEP_SUMMARY
+      - name: Each shard's share of the tests (packaging/test_times.json evens them out)
+        shell: python
+        run: |
+          import json, os
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              for k in (1, 2):
+                  with open(f"test-times-{k}.json", encoding="utf-8") as fh:
+                      times = json.load(fh)
+                  out.write(f"Shard {k}: {len(times)} test files, {sum(times.values()):.0f} s of tests\n\n")
+              out.write("To even the shards out: `gh run download RUN -p coverage-data-*`, then "
+                        "`python packaging/run_tests.py --save-times coverage-data-1/test-times-1.json "
+                        "coverage-data-2/test-times-2.json`.\n")
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
