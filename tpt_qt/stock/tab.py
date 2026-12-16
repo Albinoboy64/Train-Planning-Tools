@@ -419,8 +419,6 @@ class StockTab(RunPage, QWidget):
         self.counts = QCheckBox("Show unit counts for each siding location")
         self.notes = QCheckBox("Show location notes on the chart")
         self.summary = QCheckBox("Add a front page with each location's counts")
-        for tick in (self.counts, self.notes, self.summary):
-            form.add_full(tick)
         self.next_from = QComboBox()
         for key, words in NEXT_DAY_FROM:
             self.next_from.addItem(words, key)
@@ -451,8 +449,8 @@ class StockTab(RunPage, QWidget):
         self.split_files = QCheckBox("Save each date split as its own file")
         self.split_files.setToolTip("A file for each part of the date splits shown, in place of one file. Each shows "
                                     "the diagrams that run then.")
-        self.split_row = form.add_full(_row(self.split, self.name_splits))
-        self.parts_row = form.add_full(_row(self.short_weeks, self.split_files))
+        self.split_row = _row(self.split, self.name_splits)
+        self.parts_row = _row(self.short_weeks, self.split_files)
         self.calendar = QCheckBox("Add a calendar of the date splits")
         self.calendar.setToolTip("A Calendar tab with every date filled in its part's colour (on a chart, with Split "
                                  "tabs by date ticked).")
@@ -460,7 +458,7 @@ class StockTab(RunPage, QWidget):
         self.next_ops.setToolTip("The operators whose units the list covers, worked out with every unit at the "
                                  "berths. None chosen: all of them.")
         self.next_ops_lbl = _small("Operators")
-        self.extra_row = form.add_full(_row(self.calendar, self.next_ops_lbl, self.next_ops))
+        self.extra_row = _row(self.calendar, self.next_ops_lbl, self.next_ops)
         self._build_cwn_tools(form)
         self.split_staggers = QCheckBox("Show staggered changes as their own part")
         self.split_staggers.setToolTip("A change that starts on different weekdays is shown as part of the part it "
@@ -479,7 +477,7 @@ class StockTab(RunPage, QWidget):
         self.act_colours = QPushButton("Activity colours...")
         self.act_colours.setToolTip("Choose the colour for each kind of missing activity.")
         self.act_colours.clicked.connect(self._choose_activity_colours)
-        self.acts_row = form.add_full(_row(self.mark_acts, self.act_colours))
+        self.acts_row = _row(self.mark_acts, self.act_colours)
         self.mark_rules = QCheckBox("Highlight units that break a berthing rule")
         self.mark_rules.setToolTip("Fill each unit that attaches or detaches where it is not allowed, overfills or "
                                    "blocks a road, or is a 12-car Class 700 where one must not be planned, and list "
@@ -488,7 +486,7 @@ class StockTab(RunPage, QWidget):
         self.rules_btn.setToolTip("Add TPRs and rule books to check against, and choose the colour for each kind of "
                                   "broken rule.")
         self.rules_btn.clicked.connect(self._choose_berthing_rules)
-        self.rules_row = form.add_full(_row(self.mark_rules, self.rules_btn))
+        self.rules_row = _row(self.mark_rules, self.rules_btn)
         self.berth_rule_files: List[str] = []
         self.mark_splits = QCheckBox("Highlight what each date split changes")
         self.mark_splits.setToolTip("On each part's tabs, fill what differs from the main part in the part's colour "
@@ -497,7 +495,8 @@ class StockTab(RunPage, QWidget):
         self.split_all = QCheckBox("Include changes the chart does not show")
         self.split_all.setToolTip("Also split and fill for diagrams that changed in a part though the chart shows "
                                   "them the same, such as a new headcode.")
-        self.marks_row = form.add_full(_row(self.mark_splits, self.split_all))
+        self.marks_row = _row(self.mark_splits)
+        self.split_all_row = _row(self.split_all)
         self.berth_act_colours: Dict[str, str] = {}
         from cwn_compare.stock_specs import CELL_NOTES
         self.cell_notes = {key: QCheckBox(words) for key, words in CELL_NOTES}
@@ -506,20 +505,26 @@ class StockTab(RunPage, QWidget):
                                            "CET or WASH, and their times.")
         self.cell_notes["trains"].setToolTip("A note on each unit's cells with the train it comes in on and the "
                                              "train it leaves on, their places and times.")
-        self.cell_notes_lbl = _small("Notes on each cell")
-        self.cell_notes_row = form.add_full(_row(self.cell_notes_lbl, *self.cell_notes.values()))
+        self.cell_notes_row = _row(*self.cell_notes.values())
         self.only_changed = QCheckBox("Highlight only what changed")
         self.only_changed.setToolTip("Mark the changed words in bold in a darker shade of the highlight colour, in "
                                      "place of filling the whole cell.")
-        form.add_full(self.only_changed)
         self.colour_key = QCheckBox("Add a colour key to each sheet")
         self.colour_key.setToolTip("Beside each sheet's grid, a key to the colours used on that sheet, such as "
                                    "STP trains, units not as planned at the berth and each round's changes.")
-        form.add_full(self.colour_key)
         # the Settings pages these choices come from
         self.edit_sets = settings_link("Berthing locations...", "Berthing locations", self.window_)
         self.edit_notes = settings_link("Berthing notes...", "Berthing notes", self.window_)
-        self.links_row = form.add_full(_row(self.edit_sets, self.edit_notes))
+        self.links_row = _row(self.edit_sets, self.edit_notes)
+        # the ticks under four headings (Q-023, stage 12, as drawn), each heading shown while any of its rows is
+        from tpt_qt.widgets import GroupHeading
+        for title, rows in (("The chart", (self.counts, self.notes, self.links_row, self.summary, self.colour_key)),
+                            ("Date splits", (self.split_row, self.parts_row, self.extra_row, self.marks_row)),
+                            ("Highlights", (self.acts_row, self.rules_row, self.only_changed, self.split_all_row)),
+                            ("Notes on each unit's cell", (self.cell_notes_row,))):
+            form.add_full(GroupHeading(title, rows))
+            for row in rows:
+                form.add_full(row)
         lay.addWidget(self.chart_options)
 
     def _build_output(self) -> None:
@@ -990,6 +995,7 @@ class StockTab(RunPage, QWidget):
         self.rules_row.setVisible(mode in BERTH_MODES and card.rules)
         self.mark_rules.setVisible(mode in BERTH_MODES and card.marks)
         self.marks_row.setVisible(mode in BERTH_MODES and card.marks)
+        self.split_all_row.setVisible(mode in BERTH_MODES and card.marks)
         self.places_lbl.setText(stock_state.places_text(self.berth_leave_out.get(op, []),
                                                         self.berth_add.get(op, [])))
         self.labels.refit()

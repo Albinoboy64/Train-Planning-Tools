@@ -81,3 +81,37 @@ def test_a_blank_chart_takes_the_dates_on_its_cover(window):
     assert stock._fields().berth_dates == "17/05/2027 to 11/12/2027"
     stock.set_mode("compare")
     assert not stock.cover_dates.isVisibleTo(stock)
+
+
+def _headings(page):
+    from tpt_qt.widgets import GroupHeading
+    return [h.text() for h in page.chart_options.findChildren(GroupHeading) if not h.isHidden()]
+
+
+def test_the_berthing_ticks_sit_under_headings_shown_only_over_their_ticks(window):
+    """Q-023 as drawn: The chart, Date splits, Highlights and Notes on each unit's cell, a heading only over ticks
+    the task shows."""
+    stock = window.page("stock")
+    stock.set_mode("berth_make")
+    assert _headings(stock) == ["The chart", "Date splits", "Highlights", "Notes on each unit's cell"]
+    stock.set_mode("berth_round")
+    assert _headings(stock) == ["The chart", "Highlights", "Notes on each unit's cell"]
+    assert stock.split_row.isHidden() and stock.acts_row.isHidden() and not stock.only_changed.isHidden()
+    stock.set_mode("date_check")
+    assert _headings(stock) == ["Date splits"]                       # (over Name the date splits... alone)
+    stock.set_mode("compare")
+    assert _headings(stock) == []
+
+
+def test_the_show_menu_network_section_is_grouped_as_drawn(window):
+    from rstools.trackmap import style
+    page = window.page("trackmap")
+    texts = [a.text() for a in page.show_menu.actions() if not a.isSeparator()]
+    net = texts[texts.index("Network"):texts.index("Live trains")]
+    assert net[:6] == ["Network", "Railway details when zoomed in (every track, platforms and mileposts)",
+                       style.INDENT + "Signals, points and crossings", "The plan's lines (wide where busy)",
+                       "Background map (coast, towns, rivers, roads, place names)",
+                       "Trains' tails (where each has just been)"]
+    assert style.INDENT[:1] + "Colour the lines by" in net and style.INDENT[:1] + "From the plan" in net
+    assert "Signals, points and crossings" not in texts[texts.index("Track diagram pages"):texts.index("Network")]
+    assert set(page.show_ticks) == {k for k, _l, _on in style.SHOW}            # (every tick still there once)

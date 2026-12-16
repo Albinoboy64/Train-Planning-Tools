@@ -592,11 +592,15 @@ class MapPage(QWidget):
             heading = self.show_menu.addAction(section)
             heading.setEnabled(False)
             heading.setProperty("heading", True)
-            for key in section_keys:
+            for kind, key, indented in style.show_items(section_keys):
+                if kind == "heading":
+                    sub = self.show_menu.addAction(style.INDENT[:1] + key)
+                    sub.setEnabled(False)
+                    continue
                 if key not in labels:
                     continue
                 placed.add(key)
-                tick = QAction(style.show_label(labels[key]), self.show_menu)
+                tick = QAction((style.INDENT if indented else "") + style.show_label(labels[key]), self.show_menu)
                 tick.setCheckable(True)
                 tick.setChecked(flags[key])
                 tick.toggled.connect(lambda _on, k=key: self._shown_changed(k))

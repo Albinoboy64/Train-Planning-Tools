@@ -2674,13 +2674,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' here to..., Live trains here, Copy its name or Copy its TIPLOC; anywhere for Show the whole'
              ' network, Export... or Back to the track diagram (and Take off the Side by side marks while places'
              ' from Side by side are marked; the status line then counts them, Side by side: ...).'),
-            ('• Show > Every track, points and mileposts when zoomed in draws every track faint under the lines'
+            ('• Show > Railway details when zoomed in draws every track faint under the lines'
              ' the trains use, and closer in the points, buffer stops, quarter-mile posts (each mileage written'
              ' once well zoomed in, whole miles before), signals, level crossings, platforms, tunnels and bridges.'
              " Each signal is one dot, on the track of the way it faces: Network Rail's numbered signals (TPS),"
              " OpenStreetMap's where TPS has none, red or green where Live trains knows its aspect."
              " Untick Show > The plan's lines (wide where busy) to"
-             ' draw every track plainly at any zoom. Show > Colour the lines by trains in their busiest hour'
+             ' draw every track plainly at any zoom. Show > Colour the lines by > Trains in their busiest hour'
              " colours them by the plan's trains. Zoomed in, hover over a track for its name from Network Rail's"
              ' track ID (Up main, Down slow...), its ELR and track ID, the mileage there and any share a third'
              " party owns; further in, the platforms' numbers are written on them where there is room."),
@@ -2703,8 +2703,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' (Reports > Seats on a stretch... shows the network and says the same): the trains, seats and'
              ' standing room each way in each hour between the times you choose, saved to Excel, PDF or Word where'
              " outputs go (seats from each train's units and Settings > Fleet data). Show > Colour the"
-             ' lines by seats through the day colours the network by them.'),
-            ('• Crowding: Show > Colour the plan\'s trains by how full they are colours each train by the last'
+             ' lines by > Seats through the day colours the network by them.'),
+            ('• Crowding: Show > Colour the lines by > How full the plan\'s trains are colours each train by the last'
              ' Check crowding and performance (under Timing Tools): red 90% full or more, orange 75%, yellow 50%,'
              ' green under that, grey where it was not counted. Only each train\'s share of its capacity is kept on'
              ' this PC for it, never the counts.'),
@@ -2715,9 +2715,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' live possession feed.'),
             ('• Every route: the network has every station of Great Britain (one no train of the plan calls at'
              " shows once zoomed in). Once Live trains has fetched Network Rail's timetable for the day, Show >"
-             " Every route coloured by trains in its busiest hour (Network Rail's timetable) colours every route"
-             " by all operators' trains, and any station's card says how many trains call there today; its"
-             " Details add Network Rail's timetable (calls and passes, operators, first and last, the busiest"
+             " Colour the lines by > Trains in their busiest hour, every operator (Network Rail's timetable)"
+             " colours every route by all operators' trains, and any station's card says how many trains call"
+             " there today; its Details add Network Rail's timetable (calls and passes, operators, first and last, the busiest"
              ' hour, platforms and the next departures).'),
             ('• Stabling and diagrams: Show > Units stabled overnight counts, at each place, the unit diagrams'
              ' whose last train of the day ends there (hover a count for the diagrams). Right-click a train for'

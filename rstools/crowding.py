@@ -164,7 +164,7 @@ LOAD_BANDS = ((CROWDED, "#D83A3A"), (75.0, "#E0902F"), (50.0, "#D9B526"), (0.0, 
 
 def save_expected(found: Sequence["Checked"], where: Optional[str] = None) -> int:
     """Each counted train's capacity used (a percentage, no counts), by headcode and departure minute, for the
-    network view (Show > Network: colour the plan's trains by how full they are). The last check's replace the
+    network view (Show > Colour the lines by > How full the plan's trains are). The last check's replace the
     ones before. How many were kept."""
     import gzip
     import json

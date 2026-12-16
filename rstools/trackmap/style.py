@@ -33,13 +33,13 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("bigtrains", "Larger trains", False),
         ("otherops", "Other operators", True), ("overview", "Overview and zoom buttons", True),
         ("signs", "Signals, points and crossings", True), ("original", "The page as drawn, under the map", False),
-        ("netdetail", "Network: every track, points and mileposts when zoomed in", True),
+        ("netdetail", "Network: railway details when zoomed in (every track, platforms and mileposts)", True),
         ("planlines", "Network: the plan's lines (wide where busy)", True),
         ("background", "Network: background map (coast, towns, rivers, roads, place names)", True),
-        ("tph", "Network: colour the lines by trains in their busiest hour", False),
+        ("tph", "Network: trains in their busiest hour", False),
         ("possessions", "Network: Section 4 possessions", False),
-        ("seats", "Network: colour the lines by seats through the day", False),
-        ("crowding", "Network: colour the plan's trains by how full they are (the last crowding check)", False),
+        ("seats", "Network: seats through the day", False),
+        ("crowding", "Network: how full the plan's trains are (the last crowding check)", False),
         ("speedps", "Network: line speeds", False),
         ("speedmu", "Network: line speeds for EMUs", False),
         ("speedeps", "Network: line speeds for tilting trains (EPS)", False),
@@ -56,16 +56,31 @@ SHOW = (("headcodes", "Headcodes", True), ("diagrams", "Diagrams", True), ("type
         ("livesmooth", "Live trains: move smoothly between reports (estimated)", False),
         ("tails", "Network: trains' tails (where each has just been)", True),
         ("livetsr", "Live trains: temporary speed restrictions", True),
-        ("nationallines", "Network: every route coloured by trains in its busiest hour (Network Rail's timetable)",
+        ("nationallines", "Network: trains in their busiest hour, every operator (Network Rail's timetable)",
          False))
 SHOW_SECTIONS = (("Every map", ("headcodes", "diagrams", "types", "times", "length", "operators", "moving", "otherops",
-                                "tails", "bigtrains", "overview")),
-                 ("Track diagram pages", ("alltext", "signs", "original")),
-                 ("Network", ("netdetail", "planlines", "background", "nationallines", "tph", "seats", "crowding",
-                              "speedps",
-                              "speedmu", "speedeps", "gradients", "electric", "signalling", "spacing", "curves",
-                              "possessions", "stabling")),
+                                "bigtrains", "overview")),
+                 ("Track diagram pages", ("alltext", "original")),
+                 ("Network", ("netdetail", ">signs", "planlines", "background", "tails",
+                              "~Colour the lines by", ">tph", ">nationallines", ">seats", ">crowding",
+                              "~Line details, one at a time", ">speedps", ">speedmu", ">speedeps", ">gradients",
+                              ">electric", ">signalling", ">spacing", ">curves",
+                              "~From the plan", ">possessions", ">stabling")),
                  ("Live trains", ("livesmooth", "liveplan", "liveoperators", "livesignals", "livetrack", "livetsr")))
+"""The Show menu's sections (Q-023, stage 12, as drawn): in a section, '~Words' is a small heading and '>key' a
+tick set in under the one before it (Signals, points and crossings also acts on the track diagram pages)."""
+INDENT = "\u2003\u2003"               # (two em spaces: a menu has no indent of its own)
+
+
+def show_items(section_keys):
+    """A section's items as (kind, key or words, indented): kind 'heading' or 'tick'."""
+    out = []
+    for item in section_keys:
+        if item.startswith("~"):
+            out.append(("heading", item[1:], False))
+        else:
+            out.append(("tick", item.lstrip(">"), item.startswith(">")))
+    return out
 
 
 OVERLAYS = ("speedps", "speedmu", "speedeps", "gradients", "electric", "signalling", "spacing",
