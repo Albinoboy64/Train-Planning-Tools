@@ -450,6 +450,15 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   version and its work folder masked), and every workbook and Word file opened in LibreOffice. Its input names map
   to real files in `inputs.json` in its results folder (`%LOCALAPPDATA%\TrainPlanningTools-checks\outputs`), never
   in the repository. When every difference listed is one the change means, `accept`.
+- **Before Live's train or signal placing changes,** run `python packaging/live_check.py check` (stage 1 of the plan
+  to 5.0; about 18 minutes for the two recorded days, under the heavy run lock; `--day YYYY-MM-DD`, `--hours N`,
+  `--every MIN`, `--no-lock` for a short run; `show` for every difference). It plays the recorded TD messages and
+  kept TRUST reports in `Files for Claude testing\Live recordings 10-11 Dec 2026` (remembered after the first
+  `--data`) through `LiveState`, `sclass.Signalling` and `Placing`, in a process of its own with a temporary data
+  folder and a fixed hash seed, and lists every train (where last reported, and moved on between reports) and
+  learned signal that moved more than 5 m, changed berth, aspect or way of placing, appeared or vanished at each
+  15-minute sample. No timetable is played, so placing along plans is not covered. Results are in
+  `%LOCALAPPDATA%\TrainPlanningTools-checks\live`; when every difference is intended, `accept`.
 - **Never format empty cells in a workbook:** Excel counts every formatted blank cell and calls the file slow
   (`xlsxw.SheetWriter.row` skips them, 4.35.37). New writers do the same.
 - **Data worked out at build time** (`detail_off`, `fitted`) carries a fingerprint of its sources and a test that
