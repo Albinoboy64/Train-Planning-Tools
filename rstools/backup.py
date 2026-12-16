@@ -3,7 +3,7 @@ is open, one zip in a folder the planner picks (for example in OneDrive), the la
 
 - the settings (settings.json and the other choices and lists in the data folder, the changes sheet's review
   notes, the berthing chart's notes and sets, the track maps' names and fixes, the rules);
-- Live's learned signalling and the signalling tables added;
+- the signalling Live trains has learned, and the signalling tables added;
 - the two-year running record (rstools/livefeed/runrecord.py) and what waits to join it;
 - Side by side's saved progress.
 
@@ -32,7 +32,7 @@ MOST_BYTES = 500_000_000            # a backup larger than this (unpacked) is no
 SECRET_FIELD = re.compile(r"(password|passphrase|token|(^|_)key)$", re.I)
 PARTS: Dict[str, Tuple[str, ...]] = {   # the parts, as Restore offers them, and the paths each holds (globs)
     "Settings and lists": ("*.json", "*.csv", "*.json.gz", "rules/*", "trackmaps/*", "live_progress/*"),
-    "Live's learned signalling": ("livefeed/signalling-learned.json", "livefeed/signalling-tables/*"),
+    "Learned signalling": ("livefeed/signalling-learned.json", "livefeed/signalling-tables/*"),
     "Running record": ("hsp-cache/running-*.json.gz", "hsp-cache/cancelled-*.jsonl"),
 }
 LEFT_OUT = ("exchange.json", "installed.txt", "*.old", "*.before-restore", "*.tmp*")

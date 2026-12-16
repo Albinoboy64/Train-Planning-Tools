@@ -1722,13 +1722,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' reads it for days Live no longer keeps.'),
             ('• Backups (Settings > General): choose a folder (for example one in OneDrive) and, once a day while the'
              ' app is open, your settings and lists (the review notes, berthing notes and track map names among'
-             ' them), Live\'s learned signalling and the running record are copied there as one zip; the last 7 are'
-             ' kept. Passwords, keys and the file exchange\'s set-up are never copied, nor Live\'s raw train'
-             ' movements or copies of your input files. A backup that fails is noted in the error log and on the'
-             ' track map\'s status line while Live trains is on. Restore from a backup... brings back all or chosen'
-             ' parts, on this PC or your other one (which also moves your settings between home and work); each file'
-             ' it replaces is kept beside it, ending .before-restore, and the app then closes so it opens with what'
-             ' was restored.'),
+             ' them), the signalling Live trains has learned and the running record are copied there as one zip; the'
+             ' last 7 are kept. Passwords, keys and the file exchange\'s set-up are never copied, nor the raw train'
+             ' movements Live trains keeps, nor copies of your input files. A backup that fails is noted in the'
+             ' error log and on the track map\'s status line while Live trains is on. Restore from a backup...'
+             ' brings back all or chosen parts, on this PC or your other one (which also moves your settings between'
+             ' home and work); each file it replaces is kept beside it, ending .before-restore, and the app then'
+             ' closes so it opens with what was restored.'),
             ('• Settings lists (Fleet data, Depots, Stabling locations, Corridors, Berthing locations, Track map'
              ' names): the search box above each table shows only the rows with that text in any column, with a'
              ' count. Click a column heading to sort what is shown (the file keeps its own order). Add row clears'

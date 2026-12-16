@@ -74,7 +74,7 @@ def test_chosen_parts_come_back_and_this_pcs_secrets_stay(tmp_path):
     data, out = _data(tmp_path), tmp_path / "b"
     out.mkdir()
     got = backup.read(backup.make(str(out), str(data), today="2026-12-16"))
-    assert set(got.parts) == {"Settings and lists", "Live's learned signalling", "Running record"}
+    assert set(got.parts) == {"Settings and lists", "Learned signalling", "Running record"}
     other = tmp_path / "other"
     (other / "livefeed").mkdir(parents=True)
     (other / "settings.json").write_text(json.dumps({"theme": "light", "github_token": "dpapi:MINE"}),

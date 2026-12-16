@@ -32,9 +32,9 @@ def problem(setup: exchange.Setup) -> str:
     if not setup.share_learning:
         return "Share what Live learns is off."
     if not setup.learn_repo:
-        return "Give the public repository to share Live's learning through."
+        return "Give the public repository to share what Live learns through."
     if not (setup.learn_token or setup.token):
-        return "Give a GitHub key for sharing Live's learning (or set up the file exchange's)."
+        return "Give a GitHub key for sharing what Live learns (or set up the file exchange's)."
     return ""
 
 

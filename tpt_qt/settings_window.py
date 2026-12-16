@@ -201,9 +201,9 @@ class GeneralPage(QWidget):
         self.backup_folder.changed.connect(lambda _t: None if self.backup_folder.edit.hasFocus()
                                            else self._apply_backup())
         form.add_row("Back up daily to", self.backup_folder, key="backup_folder")
-        form.add_note("Once a day while the app is open, your settings and lists, Live's learned signalling and the "
-                      "running record are copied to this folder (for example one in OneDrive), and the last "
-                      "7 copies kept. Passwords and keys are never copied.").setMaximumWidth(NOTE_MOST)
+        form.add_note("Once a day while the app is open, your settings and lists, the signalling Live trains has "
+                      "learned and the running record are copied to this folder (for example one in OneDrive), and "
+                      "the last 7 copies kept. Passwords and keys are never copied.").setMaximumWidth(NOTE_MOST)
         self.backup_note = form.add_note()
         self.backup_note.setAccessibleName("Backup status")
         restore = QPushButton("Restore from a backup...")
@@ -565,12 +565,12 @@ class AccountsPage(QWidget):
         self.learn_on.setChecked(setup.share_learning)
         form.add_full(self.learn_on, under_label=True)
         self.learn_repo = QLineEdit(setup.learn_repo)
-        self.learn_repo.setAccessibleName("Public repository for Live's learning")
+        self.learn_repo.setAccessibleName("Public repository for what Live learns")
         self.learn_repo.setPlaceholderText("owner/name of your public data repository")
         form.add_row("Repository", self.learn_repo, optional=True)
         self.learn_key = QLineEdit()
         self.learn_key.setEchoMode(QLineEdit.EchoMode.Password)
-        self.learn_key.setAccessibleName("GitHub key for sharing Live's learning")
+        self.learn_key.setAccessibleName("GitHub key for sharing what Live learns")
         self.learn_key.setPlaceholderText(SAVED_PLACEHOLDER if setup.learn_token else "Leave blank to use the file "
                                           "exchange's key")
         form.add_row("GitHub key", self.learn_key, optional=True)
