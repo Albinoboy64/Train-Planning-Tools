@@ -140,6 +140,8 @@ def _post(key: str, call: str, body: dict, opener: Optional[Callable] = None,
                 raise _GiveUp("The Rail Data Marketplace refused the key (error "
                                f"{code}). Check the HSP key in Settings > Accounts and keys, and that you are "
                                "subscribed to HSP.") from None
+            if code == 400:
+                raise _GiveUp("HSP refused the question (error 400). Try other times or dates.") from None
             if code == 504:
                 raise _TooSlow("HSP took too long to answer (error 504). Ask for fewer days or a shorter time, "
                                "or try again later.") from None
@@ -220,7 +222,9 @@ Piece = Tuple[_dt.date, _dt.date, int, int]          # first and last date, firs
 
 
 def _cut(piece: Piece, days: int, minutes: int) -> List[Piece]:
-    """A piece cut into pieces of at most `days` days and `minutes` minutes, in order."""
+    """A piece cut into pieces of at most `days` days and `minutes` minutes, in order. HSP refuses a time range of
+    one minute (its first time must be before its last), so a single minute left at the end goes with the piece
+    before it (07:00 to 08:00 is asked as one piece, not 07:00-07:59 and 08:00-08:00)."""
     d1, d2, m1, m2 = piece
     out: List[Piece] = []
     a = d1
@@ -228,8 +232,11 @@ def _cut(piece: Piece, days: int, minutes: int) -> List[Piece]:
         b = min(d2, a + _dt.timedelta(days=days - 1))
         t = m1
         while t <= m2:
-            out.append((a, b, t, min(m2, t + minutes - 1)))
-            t += minutes
+            end = min(m2, t + minutes - 1)
+            if end == m2 - 1:                         # (only m2 itself would be left)
+                end = m2
+            out.append((a, b, t, end))
+            t = end + 1
         a = b + _dt.timedelta(days=1)
     return out
 

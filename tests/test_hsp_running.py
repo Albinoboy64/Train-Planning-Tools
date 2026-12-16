@@ -54,6 +54,9 @@ def fake(asked, fail=()):
             raise urllib.error.HTTPError(req.full_url, code, "no", {}, io.BytesIO(b""))
         body = json.loads(req.data)
         if req.full_url.endswith("serviceMetrics"):
+            if body["from_time"] >= body["to_time"]:          # (as HSP answers: from_time must be before to_time)
+                raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", {}, io.BytesIO(
+                    b'{"my_journey_errors":{"errors":["The from_time must be before the to_time"]}}'))
             return Answer(json.dumps(METRICS).encode())
         rid = body["rid"]
         locs = [dict(zip(("location", "gbtt_pta", "gbtt_ptd", "actual_ta", "actual_td", "late_canc_reason"), c))
@@ -133,6 +136,22 @@ def test_a_piece_hsp_times_out_on_is_split_and_the_smaller_size_kept():
                                                                      ("2026-11-03", "2026-11-03")]
     with pytest.raises(hsp.HspError, match="took too long"):
         hsp.services("k", "BTN", "VIC", "0700", "0714", D1, D1, "WEEKDAY", opener=slow([], lambda b: True))
+
+
+def test_no_piece_asks_hsp_for_a_single_minute():
+    """HSP refuses a time range of one minute (found on 16 Dec 2026: 07:00 to 08:00 was asked as 07:00-07:59 and
+    08:00-08:00, and every running check and delay check ending on the hour failed with error 400)."""
+    asked = []
+    hsp.services("k", "BTN", "VIC", "0700", "1000", D1, D1, "WEEKDAY", opener=fake(asked))
+    assert [(a[2]["from_time"], a[2]["to_time"]) for a in asked] == [("0700", "0759"), ("0800", "0859"),
+                                                                     ("0900", "1000")]
+    for m1 in range(0, 200, 7):
+        for m2 in range(m1 + 1, m1 + 200, 11):
+            pieces = hsp._cut((D1, D1, m1, m2), 1, 60)
+            assert all(b > a for _d1, _d2, a, b in pieces)
+            assert [m for _d1, _d2, a, b in pieces for m in range(a, b + 1)] == list(range(m1, m2 + 1))
+    with pytest.raises(hsp.HspError, match="refused the question"):
+        hsp.services("k", "BTN", "VIC", "0700", "0800", D1, D1, "WEEKDAY", opener=fake([], [400]))
 
 
 def test_the_report_counts_arrivals_time_lost_and_dwells():
