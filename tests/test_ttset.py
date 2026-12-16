@@ -97,7 +97,8 @@ def test_a_page_is_filled_only_where_its_boxes_are_empty():
         "xml": "a.xml; b.xml", "vpt": "mine.vpt", "cwn": ""}
     assert T.fill({"xml": "", "vpt": "mine.vpt"}, tset, wants, again=True)["vpt"] == "p.vpt"
     assert tset.missing() == ["a.xml", "b.xml", "p.vpt"]
-    assert [k for k, _l in T.FILES] == [f for f in T.TimetableSet.__dataclass_fields__ if f not in ("name", "earlier")]
+    others = ("name", "earlier", "checked", "checklist")
+    assert [k for k, _l in T.FILES] == [f for f in T.TimetableSet.__dataclass_fields__ if f not in others]
 
 
 def test_dates_are_kept_exactly():
@@ -141,5 +142,8 @@ def test_the_command_makes_shows_checks_and_removes_a_set(tmp_path, monkeypatch)
     monkeypatch.setattr("rstools.checkall.steps", lambda s, e: [("Merge check", "an Attune XML", None)])
     code, said = run("check", "May 27", "--out", str(out))
     assert "Merge check: not run. Needs an Attune XML." in said and "Checklist.xlsx" in said
+    kept = T.find(T.load()[0], "May 27")
+    assert kept.checked.endswith(": 1 check not run for want of files.")
+    assert kept.checklist.endswith("Checklist.xlsx") and not T.record_check("Nobody", "x", "y")
     assert "Removed the timetable set Dec 26" in run("remove", "Dec 26")[1]
     assert run("list")[1].startswith("May 27: 1 file;")

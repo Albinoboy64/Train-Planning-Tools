@@ -1,0 +1,373 @@
+"""The Timetables page (stage 11 of the plan to 5.0, Q-022 as drawn): a period's files chosen once as a timetable
+set, its date split parts worked out once (named and coloured here, as every tool then shows them), its last check,
+and Check everything for this timetable. The sets, parts and checks are rstools.ttset's and rstools.checkall's;
+this is only their window."""
+from __future__ import annotations
+
+import os
+from functools import partial
+from typing import Dict, List, Optional, cast
+
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QListWidget, QPushButton, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
+
+from rstools import run_texts, ttset
+from tpt_qt import workers
+from tpt_qt.runpage import RunPage
+from tpt_qt.widgets import (ActionBar, FileBox, Form, LabelColumn, LogView, OpenButton, RunBar, StatusLine,
+                            TwoColumns, card, fit_table, note, open_actions, open_many, page_header, set_enabled,
+                            typing_in)
+
+ABOUT = ("Choose a period's files once. Every tool fills its boxes from the set chosen at the top of its page; a box "
+         "you change applies to that run only.")
+RUN_TEXT = "Check everything for this timetable"
+NO_EARLIER = "None"
+NOT_CHECKED = "Not checked yet."
+NO_SET = "Make a timetable set first: New timetable set..."
+PARTS_NOTE = ("Worked out once when the XML was added. Rename or recolour a part here and every tool uses the new "
+              "name.")
+FILTERS = {"xmls": "Attune XML (*.xml)", "stp_xmls": "Attune XML (*.xml)", "vpts": "VPT (*.vpt *.xml *.csv)",
+           "trent": "Word (*.docx)", "crew_prints": "Word (*.docx)", "compendiums": "Word or PDF (*.docx *.pdf)",
+           "cwns": "Excel (*.xlsx *.xlsm)", "loadings": "Excel or CSV (*.xlsx *.csv)", "section4": "PDF (*.pdf)",
+           "trackers": "Excel (*.xlsx *.xlsm)"}
+OPTIONAL = {"stp_xmls", "loadings", "section4", "trackers", "compendiums"}
+
+
+def _lay(box) -> QVBoxLayout:
+    """A card's own column (widgets.card(..., 'v'))."""
+    return cast(QVBoxLayout, box.layout())
+
+
+def _paths(text: str) -> List[str]:
+    from rstools.fsutil import split_paths
+    return [p for p in split_paths(text) if p.strip()]
+
+
+class TimetablesPage(RunPage, QWidget):
+    def __init__(self, window) -> None:
+        super().__init__()
+        self.window_ = window
+        self.setAccessibleName("Timetables")
+        self.running = False
+        self._showing = False                  # the boxes being filled from a set (not the planner's change)
+        self.sets, self.parts = ttset.load()
+        self.q = workers.SignalQueue()
+        self.dispatcher = workers.Dispatcher(self.q, {
+            "parts": self._parts_in, "prog": self._progress, "log": self.log_line, "checked": self._checked,
+            "stopped": self._stopped, "error": self._failed}, self)
+        self._build()
+        self._fill_list()
+
+    # ------------------------------------------------------------------------------------------------ layout
+    def _build(self) -> None:
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(page_header("Timetables", ABOUT, None, self))
+        cols = TwoColumns(self)
+        outer.addWidget(cols, 1)
+        self.labels = LabelColumn()
+        sets = card("Timetable sets", "v")
+        self.list = QListWidget()
+        self.list.setAccessibleName("Timetable sets")
+        self.list.currentRowChanged.connect(lambda _r: self._show_set())
+        _lay(sets).addWidget(self.list)
+        row = QHBoxLayout()
+        self.new_button = QPushButton("New timetable set...")
+        self.new_button.clicked.connect(self.new_set)
+        self.rename_button = QPushButton("Rename...")
+        self.rename_button.clicked.connect(self.rename_set)
+        self.remove_button = QPushButton("Remove")
+        self.remove_button.setToolTip("Forget the set. Its files are left where they are.")
+        self.remove_button.clicked.connect(self.remove_set)
+        for b in (self.new_button, self.rename_button, self.remove_button):
+            row.addWidget(b)
+        row.addStretch(1)
+        _lay(sets).addLayout(row)
+        cols.left.addWidget(sets)
+        cols.left.addStretch(1)
+        self.files_card = card("Files")
+        form = Form(self.files_card, self.labels)
+        self.boxes: Dict[str, FileBox] = {}
+        for key, label in ttset.FILES:
+            box = FileBox(label, lambda: [], open_many(f"Choose the {label.lower()}", FILTERS[key]), multi=True)
+            box.changed.connect(partial(self._edited, key))
+            box.edit.editingFinished.connect(partial(self._edited, key, None, True))
+            box.dropped.connect(partial(self._dropped, key))
+            form.add_row(label + (" (optional)" if key in OPTIONAL else ""), box, key=key)
+            self.boxes[key] = box
+        self.earlier = QComboBox()
+        self.earlier.setAccessibleName("Earlier timetable")
+        self.earlier.setToolTip("The set this one is compared with: the change summary and crew changes in Check "
+                                "everything, and Compare with... on a train's menu.")
+        self.earlier.activated.connect(lambda _i: self._earlier_picked())
+        form.add_row("Earlier timetable", self.earlier, key="earlier")
+        cols.right.addWidget(self.files_card)
+        parts = card("Date split parts", "v")
+        self.parts_table = QTableWidget(0, 3)
+        self.parts_table.setHorizontalHeaderLabels(["Part", "Dates", "Likely cause"])
+        self.parts_table.setAccessibleName("Date split parts")
+        self.parts_table.verticalHeader().hide()
+        self.parts_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        _lay(parts).addWidget(self.parts_table)
+        self.parts_note = note(PARTS_NOTE)
+        _lay(parts).addWidget(self.parts_note)
+        self.name_parts = QPushButton("Name and colour the parts...")
+        self.name_parts.clicked.connect(self.name_and_colour)
+        _lay(parts).addWidget(self.name_parts)
+        cols.right.addWidget(parts)
+        last = card("Last check", "v")
+        self.last = note(NOT_CHECKED)
+        _lay(last).addWidget(self.last)
+        self.open_checklist = QPushButton("Open checklist")
+        self.open_checklist.clicked.connect(self._open_checklist)
+        _lay(last).addWidget(self.open_checklist)
+        cols.right.addWidget(last)
+        cols.right.addStretch(1)
+        self.run_bar = RunBar(RUN_TEXT)
+        self.run_bar.run.clicked.connect(self.run)
+        self.run_bar.stop.clicked.connect(self.stop_run)
+        self.status = StatusLine(run_texts.READY)
+        self.status.setAccessibleName("Status")
+        self.log = LogView(self.window_.colours())
+        self.open_button = OpenButton(self.window_)
+        self.action_bar = ActionBar(self.run_bar, self.status, self.log, [self.open_button], self)
+        self.task_box = self.list                       # (RunPage greys it while a run goes: one set at a time)
+        outer.addWidget(self.action_bar)
+
+    # ------------------------------------------------------------------------------------------------ the sets
+    def current(self) -> Optional[ttset.TimetableSet]:
+        row = self.list.currentRow()
+        return self.sets[row] if 0 <= row < len(self.sets) else None
+
+    def _fill_list(self, name: str = "") -> None:
+        self.list.blockSignals(True)
+        self.list.clear()
+        self.list.addItems([s.name for s in self.sets])
+        names = [s.name for s in self.sets]
+        self.list.setCurrentRow(names.index(name) if name in names else 0 if names else -1)
+        self.list.blockSignals(False)
+        self._show_set()
+
+    def _save(self) -> None:
+        if not ttset.save(self.sets, self.parts):
+            self.status.setText("The timetable sets could not be saved. Check the settings folder can be written "
+                                "to, then try again.")
+
+    def _ask_name(self, title: str, text: str = "") -> str:
+        name, ok = QInputDialog.getText(self, title, "Name (e.g. May 27 Proof 1):", text=text)
+        return name.strip() if ok else ""
+
+    def new_set(self) -> None:
+        name = self._ask_name("New timetable set")
+        if name:
+            self._put(ttset.TimetableSet(name))
+
+    def rename_set(self) -> None:
+        tset = self.current()
+        if tset is None:
+            return
+        name = self._ask_name("Rename the timetable set", tset.name)
+        if name and name != tset.name:
+            from dataclasses import replace
+            was = tset.name
+            if self._put(replace(tset, name=name), was) and was in self.parts:
+                self.parts[name] = self.parts.pop(was)
+                self._save()
+
+    def _put(self, new: ttset.TimetableSet, was: str = "") -> bool:
+        try:
+            self.sets = ttset.put(self.sets, new, was)
+        except ttset.SetError as exc:
+            self.status.setText(str(exc))
+            return False
+        self._save()
+        self._fill_list(new.name)
+        return True
+
+    def remove_set(self) -> None:
+        tset = self.current()
+        if tset is None:
+            return
+        self.sets = ttset.remove(self.sets, tset.name)
+        self.parts.pop(tset.name, None)
+        self._save()
+        self.status.setText(f"Removed the timetable set {tset.name}. Its files are left as they are.")
+        self._fill_list()
+
+    def _show_set(self) -> None:
+        tset = self.current()
+        have = tset is not None
+        for w in (self.files_card, self.rename_button, self.remove_button, self.name_parts):
+            set_enabled(w, have, "" if have else NO_SET)
+        set_enabled(self.run_bar.run, have and not self.running, "" if have else NO_SET)
+        self.files_card.setTitle(f"Files – {tset.name}" if tset is not None else "Files")
+        self._showing = True
+        for key, box in self.boxes.items():
+            box.set_text("; ".join(tset.files(key)) if tset is not None else "")
+        self.earlier.clear()
+        self.earlier.addItem(NO_EARLIER)
+        self.earlier.addItems([s.name for s in self.sets if tset is not None and s.name != tset.name])
+        self.earlier.setCurrentText(tset.earlier if tset is not None and tset.earlier else NO_EARLIER)
+        self._showing = False
+        self.last.setText(tset.checked if tset is not None and tset.checked else NOT_CHECKED)
+        set_enabled(self.open_checklist, bool(tset is not None and tset.checklist and os.path.isfile(tset.checklist)))
+        self._show_parts()
+        if tset is not None and (tset.xmls or tset.stp_xmls):
+            self._work_out_parts(tset)
+
+    def _edited(self, key: str, _text: Optional[str] = None, finished: bool = False) -> None:
+        """A box changed: kept at once when chosen, dropped or cleared; typed, when the typing ends."""
+        tset = self.current()
+        if tset is None or self._showing or (not finished and typing_in(self.boxes[key].edit)):
+            return
+        files = _paths(self.boxes[key].text())
+        if files == tset.files(key):
+            return
+        setattr(tset, key, files)
+        self._save()
+        if key in ("xmls", "stp_xmls"):
+            self._work_out_parts(tset)
+
+    def _dropped(self, key: str, paths: List[str]) -> None:
+        self.boxes[key].set_text("; ".join(paths))
+
+    def _earlier_picked(self) -> None:
+        tset = self.current()
+        if tset is None:
+            return
+        text = self.earlier.currentText()
+        tset.earlier = "" if text == NO_EARLIER else text
+        self._save()
+
+    # ------------------------------------------------------------------------------------------------ parts
+    def _work_out_parts(self, tset: ttset.TimetableSet) -> None:
+        """The parts, worked out on a helper thread unless kept for these XMLs."""
+        kept, name = self.parts.get(tset.name), tset.name
+        if ttset.up_to_date(tset, kept):
+            return
+        self.parts_note.setText("Working out the date split parts...")
+
+        def work() -> None:
+            try:
+                self.q.put(("parts", name, ttset.parts_for(tset, kept), ""))
+            except ttset.SetError as exc:
+                self.q.put(("parts", name, None, str(exc)))
+            except Exception as exc:          # noqa: BLE001 - said on the page, and in the error log
+                from rstools import errorlog
+                self.q.put(("parts", name, None, errorlog.describe(exc)))
+        workers.start(work)
+
+    def _parts_in(self, name: str, parts, error: str) -> None:
+        if parts is not None:
+            self.parts[name] = parts
+            self._save()
+        tset = self.current()
+        if tset is not None and tset.name == name:
+            self._show_parts(error)
+
+    def _show_parts(self, error: str = "") -> None:
+        from rstools import datesplit
+        tset = self.current()
+        parts = self.parts.get(tset.name) if tset is not None else None
+        spans = datesplit.name_all(parts.spans(), datesplit.load_names()) if parts is not None else []
+        self.parts_table.setRowCount(len(spans))
+        main = datesplit.main(spans) if spans else None
+        for row, span in enumerate(spans):
+            cause = (parts.causes.get(span.dates(), "") if parts is not None else "") or "–"
+            name = span.name or ("Main" if span == main else span.dates())
+            for col, text in enumerate((name, span.dates(), "–" if span == main else cause)):
+                self.parts_table.setItem(row, col, QTableWidgetItem(text))
+        fit_table(self.parts_table)
+        self.parts_note.setText(error or (PARTS_NOTE if len(spans) > 1 else
+                                          "No date splits." if spans else
+                                          "Add the Attune XML to work out the date split parts."))
+        set_enabled(self.name_parts, len(spans) > 1)
+
+    def name_and_colour(self) -> None:
+        """The parts named and coloured as Stock Tools' Name the date splits... does (the same lists)."""
+        from rstools import datesplit
+        from tpt_qt.stock.nextday_dialogs import DateSplitsDialog
+        tset = self.current()
+        parts = self.parts.get(tset.name) if tset is not None else None
+        if parts is None:
+            return
+        spans = parts.spans()
+        kept, colours = datesplit.load_names(), datesplit.load_colours()
+        dlg = DateSplitsDialog(self, spans, datesplit.carried(spans, kept), None,
+                               datesplit.colours_for(spans, colours))
+        typed = dlg.result_ if dlg.exec() else None
+        chosen = dlg.colours_
+        dlg.deleteLater()
+        if typed is None:
+            return
+        if not (datesplit.save_names(datesplit.merge_names(kept, typed, spans))
+                and datesplit.save_colours(datesplit.merge_names(colours, chosen or {}, spans))):
+            self.status.setText("The names and colours could not be saved. Check the settings folder can be written "
+                                "to, then try again.")
+        self._show_parts()
+
+    # ------------------------------------------------------------------------------------------------ the check
+    def run(self) -> None:
+        tset = self.current()
+        if self.running or tset is None:
+            return
+        earlier = None
+        if tset.earlier:
+            try:
+                earlier = ttset.find(self.sets, tset.earlier)
+            except ttset.SetError:
+                earlier = None
+        folder = self.window_.opts.save_folder()
+        self.action_bar.result.hide()
+        self.begin_run(f"Checking {tset.name}...")
+        q = self.q
+
+        def progress(fraction: float, message: str = "") -> None:
+            if not q.stopping:
+                q.put(("prog", fraction, message))
+
+        def work() -> None:
+            from rstools import checkall, errorlog
+            from rstools.errors import own_words
+            try:
+                done = checkall.run(tset, earlier, folder, log=lambda m: q.put(("log", m)), progress=progress,
+                                    stop=lambda: q.stopping)
+                q.put(("checked", tset.name, done))
+            except Exception as exc:          # noqa: BLE001 - said on the page (and in the error log if unexpected)
+                q.put(("error", str(exc) if isinstance(exc, own_words()) else errorlog.describe(exc)))
+        workers.start(work)
+
+    def _checked(self, name: str, done) -> None:
+        from rstools import checkall
+        self._finish("done")
+        summary = done.summary()
+        ttset.record_check(name, summary, done.checklist)
+        self.sets, self.parts = ttset.load()
+        self._fill_list(name)
+        for o in done.outcomes:
+            self.log_line(f"{o.check}: {o.state.lower()}. {o.found}", "warn" if o.state == checkall.FAILED else None)
+        self.log_line(summary, "ok")
+        self.log_line("Saved: " + done.checklist)
+        self.open_button.set_files([done.checklist])
+        self.window_.open_outputs([done.checklist])
+        self.window_.notify_done("Check everything finished", summary)
+        self.action_bar.result.say("Check everything finished", summary, actions=open_actions([done.checklist],
+                                                                                              self.window_))
+
+    def _stopped(self) -> None:
+        self._finish("stopped")
+
+    def _failed(self, text: str) -> None:
+        self._finish("failed")
+        self.log_line("Error: " + text, "error")
+        self.action_bar.result.fail("Check everything failed", text)
+
+    def _open_checklist(self) -> None:
+        tset = self.current()
+        if tset is not None and tset.checklist:
+            self.window_.open_outputs([tset.checklist], force=True, remember=False)
+
+    def close_page(self) -> None:
+        if self.running:
+            self.q.stop()

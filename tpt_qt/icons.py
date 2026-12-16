@@ -13,6 +13,7 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QIcon, 
 FONTS = ("Segoe Fluent Icons", "Segoe MDL2 Assets")
 # the code points shared by both fonts
 GLYPHS: Dict[str, str] = {
+    "timetables": chr(0xE787),  # Calendar
     "stock": chr(0xE7C0),       # Train (rolling stock)
     "stats": chr(0xE9F9),       # ReportDocument
     "timing": chr(0xE916),      # Stopwatch

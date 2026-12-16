@@ -94,6 +94,9 @@ class TimingTab(RunPage, QWidget):
         self.task_box = TaskBox(choices.TASK_GROUPS)
         self.task_box.activated.connect(lambda _i: self._task_picked())
         outer.addWidget(page_header("Timing Tools", ABOUT, self.task_box, self))
+        from tpt_qt.ttline import TimetableLine, padded
+        self.timetable_line = TimetableLine(self.window_, "timing", self.mode, self.box_texts, self.fill_boxes)
+        outer.addWidget(padded(self.timetable_line))
         self.page_scroll = TwoColumns(self)
         outer.addWidget(self.page_scroll, 1)
         # one column of cards, as wide as reads well: the input card, then the Output card under it as on the other

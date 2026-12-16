@@ -1,0 +1,147 @@
+"""Stage 11's window (Q-022 as drawn): the Timetables page, the Timetable line on each tool page and the menu for
+any train. Synthetic data only; skipped where PySide6 is not installed."""
+import os
+import sys
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox  # noqa: E402
+
+from cwn_compare.options import Options  # noqa: E402
+from rstools import trainmenu as M, ttset  # noqa: E402
+from tpt_qt import app as qt_app, menus, shell  # noqa: E402
+
+
+@pytest.fixture
+def window(qtbot, monkeypatch):
+    qt_app.make_app()
+    for name in ("information", "warning", "critical"):
+        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
+    w = shell.MainWindow(Options(), save_settings=False)
+    qtbot.addWidget(w)
+    w.show()
+    qtbot.waitExposed(w)
+    return w
+
+
+@pytest.fixture
+def xmls(tmp_path):
+    import test_changesummary as T
+    T.write_pair(str(tmp_path / "in"))
+    return str(tmp_path / "in" / "old.xml"), str(tmp_path / "in" / "new.xml")
+
+
+def _named(monkeypatch, *names):
+    left = list(names)
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **k: (left.pop(0), True)))
+
+
+def test_the_page_is_first_in_the_side_list_and_ctrl_t_opens_it(window):
+    assert shell.TOOLS[0][:2] == ("timetables", "Timetables")
+    assert ("Ctrl+T", "tool", "timetables", "Timetables") in menus.SHORTCUTS
+    assert ("Ctrl+1", "tool", "stock", "Stock Tools") in menus.SHORTCUTS          # (the old keys are kept)
+    assert window.buttons["timetables"].toolTip() == "Timetables (Ctrl+T)"
+    assert window.buttons["stock"].toolTip() == "Stock Tools (Ctrl+1)"
+    window.show_tool("timetables")
+    page = window.page("timetables")
+    assert page.isVisible() and not page.run_bar.run.isEnabled()      # (no set yet)
+    assert page.run_bar.run.text() == "Check everything for this timetable"
+
+
+def test_a_set_is_made_filled_compared_and_removed(window, qtbot, monkeypatch, xmls):
+    old, new = xmls
+    page = window.page("timetables")
+    _named(monkeypatch, "Dec 26", "May 27", "May 27 Proof 1")
+    page.new_set()
+    page.boxes["xmls"].set_text(old)
+    page.new_set()
+    assert page.current().name == "May 27" and page.files_card.title() == "Files – May 27"
+    page.boxes["xmls"].set_text(new)
+    qtbot.waitUntil(lambda: page.parts_table.rowCount() == 1, timeout=10000)
+    assert page.parts_note.text() == "No date splits." and not page.name_parts.isEnabled()
+    page.earlier.setCurrentText("Dec 26")
+    page._earlier_picked()
+    kept = ttset.find(ttset.load()[0], "May 27")
+    assert kept.xmls == [new] and kept.earlier == "Dec 26" and "May 27" in ttset.load()[1]
+    page.rename_set()
+    sets, parts = ttset.load()
+    assert [s.name for s in sets] == ["Dec 26", "May 27 Proof 1"] and "May 27 Proof 1" in parts
+    page.list.setCurrentRow(0)
+    page.remove_set()
+    assert [s.name for s in ttset.load()[0]] == ["May 27 Proof 1"]
+    assert ttset.load()[0][0].earlier == ""                       # (compared with a set that is gone: none)
+
+
+def test_check_everything_runs_and_keeps_its_result(window, qtbot, monkeypatch, xmls, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    window.opts.output_root = str(out)
+    monkeypatch.setattr("rstools.checkall.steps", lambda s, e: [("Merge check", "an Attune XML", None)])
+    monkeypatch.setattr(window, "open_outputs", lambda *a, **k: None)
+    page = window.page("timetables")
+    _named(monkeypatch, "May 27")
+    page.new_set()
+    page.run()
+    qtbot.waitUntil(lambda: not page.running, timeout=20000)
+    assert page.last.text().endswith(": 1 check not run for want of files.")
+    assert page.open_checklist.isEnabled() and page.current().checklist.endswith("Checklist.xlsx")
+    assert os.path.isfile(page.current().checklist)
+
+
+def test_the_timetable_line_fills_only_empty_boxes_until_filled_again(window, monkeypatch, xmls):
+    old, new = xmls
+    ttset.save([ttset.TimetableSet("Dec 26", xmls=[old]), ttset.TimetableSet("May 27", xmls=[new], earlier="Dec 26")],
+               {})
+    timing = window.page("timing")
+    timing.set_mode("changesum")
+    timing.cs_boxes["new"].set_text("mine.xml")
+    window.set_option("timetable_set", "May 27")
+    assert timing.cs_boxes["old"].text() == old and timing.cs_boxes["new"].text() == "mine.xml"
+    assert timing.dl_xml.text() == new
+    line = timing.timetable_line
+    assert line.box.currentText() == "May 27" and line.again.isEnabled()
+    line.apply(again=True)
+    assert timing.cs_boxes["new"].text() == new
+    stock = window.page("stock")
+    assert stock.timetable_line.box.currentText() == "May 27"          # (one choice for every page)
+    window.set_option("timetable_set", "")
+    assert not line.again.isEnabled() and line.box.currentText() == "None"
+
+
+def test_the_train_menu_greys_what_does_not_apply_and_says_why(window):
+    from tpt_qt.trainmenu import menu_for
+    menu = menu_for(window, M.Train("1F04"))
+    acts = [a for a in menu.actions() if not a.isSeparator()]
+    assert acts[0].text() == "1F04" and not acts[0].isEnabled()
+    assert [a.text() for a in acts[1:]] == [e.label for e in M.entries(M.Train("1F04"))]
+    assert [a.isEnabled() for a in acts[1:]] == [False] * 6 + [True]
+    assert acts[1].toolTip() == M.NO_XML and acts[2].toolTip() == M.LIVE_OFF
+    acts[-1].trigger()
+    assert QApplication.clipboard().text() == "1F04"
+
+
+def test_the_train_menu_takes_the_set_and_opens_the_delay_check_and_unit_diagram(window, qtbot, monkeypatch, xmls):
+    old, new = xmls
+    ttset.save([ttset.TimetableSet("Dec 26", xmls=[old]), ttset.TimetableSet("May 27", xmls=[new], earlier="Dec 26")],
+               {})
+    window.opts.timetable_set = "May 27"
+    from tpt_qt import trainmenu
+    t = trainmenu.train_for(window, "2h05", day=0)
+    assert (t.headcode, t.xml, t.earlier, t.earlier_xmls) == ("2H05", new, "Dec 26", [old])
+    menu = trainmenu.menu_for(window, t)
+    assert menu.actions()[0].text().startswith("2H05 – Brighton 08:00 to London Victoria")
+    trainmenu.run(window, t, M.RUNNING)
+    timing = window.page("timing")
+    assert window.pages.currentIndex() == window.page_of["timing"]
+    assert timing.mode() == "delays" and timing.dl_xml.text() == new and timing.dl_trains.text() == "2H05"
+    shown = []
+    monkeypatch.setattr(trainmenu.TableWindow, "open", lambda self: shown.append(self))
+    trainmenu.run(window, t, M.DIAGRAM)
+    qtbot.waitUntil(lambda: bool(shown), timeout=10000)
+    assert shown[0].table.rowCount() == 1 and shown[0].table.item(0, 0).text() == "2H05 (this train)"
+    for w in shown:
+        w.deleteLater()

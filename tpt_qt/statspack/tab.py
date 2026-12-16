@@ -115,6 +115,9 @@ class StatsTab(RunPage, QWidget):
         self.task_box = TaskBox(choices.TASK_GROUPS)
         self.task_box.activated.connect(lambda _i: self._task_picked())
         outer.addWidget(page_header("Stats Pack", ABOUT, self.task_box, self))
+        from tpt_qt.ttline import TimetableLine, padded
+        self.timetable_line = TimetableLine(self.window_, "stats", self.mode, self.box_texts, self.fill_boxes)
+        outer.addWidget(padded(self.timetable_line))
         self.page_scroll = TwoColumns(self)
         outer.addWidget(self.page_scroll, 1)
         self.labels = LabelColumn()                   # (one label column for every card's form)

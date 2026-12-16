@@ -1,0 +1,112 @@
+"""The line under each tool page's title (stage 11 of the plan to 5.0, Q-022 as drawn): *Timetable:* and the set
+chosen, its date split parts, and *Fill from the set again*. Choosing a set fills the page's empty boxes (a box the
+planner filled is left alone); Fill from the set again puts the set's files in every box the task takes from it.
+The choice is one for the whole window (opts.timetable_set): chosen on one page, every page follows. Which boxes
+take which files is rstools.ttfill's."""
+from __future__ import annotations
+
+from typing import Callable, Dict
+
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
+
+from rstools import ttfill, ttset
+
+NONE = "None"
+TIP = ("The timetable set whose files fill this page's empty boxes. Make sets on the Timetables page (Ctrl+T).")
+AGAIN_TIP = "Put the set's files in every box this task takes from it, replacing what is there."
+
+
+class SetBox(QComboBox):
+    """The sets, read again each time the list opens (another page, or the command line, may have changed them)."""
+
+    def __init__(self, refresh: Callable[[], None]) -> None:
+        super().__init__()
+        self._refresh = refresh
+
+    def showPopup(self) -> None:  # noqa: N802 - Qt's name
+        self._refresh()
+        super().showPopup()
+
+
+def padded(line: "TimetableLine") -> QWidget:
+    """The line in a row with the page's own margins (under widgets.page_header)."""
+    from tpt_qt import theme
+    row = QWidget()
+    lay = QHBoxLayout(row)
+    lay.setContentsMargins(theme.PAGE_PAD, 0, theme.PAGE_PAD, theme.GAP)
+    lay.addWidget(line)
+    return row
+
+
+class TimetableLine(QWidget):
+    def __init__(self, window, tool: str, mode: Callable[[], str], texts: Callable[[], Dict[str, str]],
+                 fill: Callable[[Dict[str, str]], None], parent=None) -> None:
+        super().__init__(parent)
+        self.window_, self.tool, self.mode, self.texts, self.fill = window, tool, mode, texts, fill
+        self.setObjectName("timetableLine")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        label = QLabel("Timetable:")
+        self.box = SetBox(self.refresh)
+        self.box.setAccessibleName("Timetable")
+        self.box.setToolTip(TIP)
+        self.box.setMinimumContentsLength(16)
+        label.setBuddy(self.box)
+        self.box.activated.connect(lambda _i: self._picked())
+        self.parts = QLabel("")
+        self.parts.setAccessibleName("Date split parts of the timetable set")
+        self.again = QPushButton("Fill from the set again")
+        self.again.setProperty("role", "quiet")
+        self.again.setToolTip(AGAIN_TIP)
+        self.again.clicked.connect(lambda: self.apply(again=True))
+        for w in (label, self.box, self.parts, self.again):
+            lay.addWidget(w)
+        lay.addStretch(1)
+        self.refresh()
+        changed = getattr(window, "option_changed", None)
+        if changed is not None:
+            changed.connect(self._option_changed)
+
+    # ------------------------------------------------------------------------------------------------ the sets
+    def chosen(self):
+        """(the set chosen, every set): (None, sets) when none is, or it is gone."""
+        sets, _parts = ttset.load()
+        name = getattr(self.window_.opts, "timetable_set", "")
+        try:
+            return (ttset.find(sets, name) if name else None), sets
+        except ttset.SetError:
+            return None, sets
+
+    def refresh(self) -> None:
+        sets, parts = ttset.load()
+        name = getattr(self.window_.opts, "timetable_set", "")
+        names = [s.name for s in sets]
+        self.box.blockSignals(True)
+        self.box.clear()
+        self.box.addItems([NONE] + names)
+        self.box.setCurrentText(name if name in names else NONE)
+        self.box.blockSignals(False)
+        have = name in names
+        self.again.setEnabled(have)
+        from rstools.datesplit import load_names
+        self.parts.setText(ttset.parts_text(parts[name], load_names()).capitalize() if have and name in parts
+                           else "")
+
+    def _picked(self) -> None:
+        text = self.box.currentText()
+        self.window_.set_option("timetable_set", "" if text == NONE else text)
+
+    def _option_changed(self, key: str) -> None:
+        if key == "timetable_set":
+            self.refresh()
+            self.apply()
+
+    # ------------------------------------------------------------------------------------------------ filling
+    def apply(self, again: bool = False) -> None:
+        """The set's files put in the task's boxes: the empty ones, or every one it fills with `again`."""
+        tset, sets = self.chosen()
+        if tset is None:
+            return
+        got = ttfill.fills(self.tool, self.mode(), self.texts(), tset, ttfill.earlier_of(tset, sets), again)
+        if got:
+            self.fill(got)

@@ -157,6 +157,7 @@ class Options:
     window_state: str = ""           # the window's last size, place and maximised state (Qt's saveGeometry, base64)
     last_tab: int = 0                # tool shown at start: 9 the track map, anything else Stock Tools (before 4.37)
     last_tool: str = ""              # the tool shown when the app last closed, shown again at start ('' = Stock)
+    timetable_set: str = ""          # the timetable set chosen on the tool pages' Timetable line ('' none)
     other_files: List[str] = field(default_factory=list)   # other operators' files (XML, VPT, prints), one set for
     #                                  every tool that takes them (berthing, station book, Section 4, track map...)
     categories: Dict[str, Dict[str, bool]] = field(default_factory=default_categories)

@@ -16,6 +16,7 @@ from tpt_qt import APP_TITLE, icons, menus, settings_file, theme
 
 # (key, name, ready): every tool is in the window (the third value stays for the saved-settings code that reads it)
 TOOLS: List[Tuple[str, str, bool]] = [
+    ("timetables", "Timetables", True),
     ("stock", "Stock Tools", True),
     ("stats", "Stats Pack", True),
     ("timing", "Timing Tools", True),
@@ -28,8 +29,8 @@ PREBUILD_GAP = 300                  # ... every this many ms (so none holds up w
 PREBUILD_QUIET = 700                # ... and never sooner than this after a key, click or scroll (a page takes 80 to
 #                                     150 ms to build: typed keys or a click would wait on it)
 NAV_ICON_GAP = 10                   # px between a navigation icon and its name
-GUIDE_CHAPTERS = {"stock": "Stock Tools", "stats": "Stats Pack", "timing": "Timing Tools", "live": "Side by side",
-                  "trackmap": "Track map"}
+GUIDE_CHAPTERS = {"timetables": "Timetables", "stock": "Stock Tools", "stats": "Stats Pack", "timing": "Timing Tools",
+                  "live": "Side by side", "trackmap": "Track map"}
 
 
 def tool_name(key: str) -> str:
@@ -193,8 +194,8 @@ class MainWindow(QMainWindow):
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
         self.buttons: Dict[str, QToolButton] = {}
-        for i, (key, name, _ready) in enumerate(TOOLS):
-            button = self._nav_button(nav, name, f"Ctrl+{i + 1}")
+        for key, name, _ready in TOOLS:
+            button = self._nav_button(nav, name, next(k for k, a, d, _w in menus.SHORTCUTS if a == "tool" and d == key))
             button.setCheckable(True)
             button.clicked.connect(lambda _c=False, k=key: self.show_tool(k))
             self.group.addButton(button)
@@ -255,6 +256,9 @@ class MainWindow(QMainWindow):
         if key == "live":
             from tpt_qt.live.tab import LiveTab
             return LiveTab(self)
+        if key == "timetables":
+            from tpt_qt.timetables import TimetablesPage
+            return TimetablesPage(self)
         from tpt_qt.trackmap.window import MapPage
         return MapPage(self)
 

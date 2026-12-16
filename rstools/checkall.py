@@ -36,8 +36,12 @@ class Checked:
         done = sum(o.state == DONE for o in self.outcomes)
         failed = sum(o.state == FAILED for o in self.outcomes)
         skipped = sum(o.state == NOT_RUN for o in self.outcomes)
-        return (f"{plural(done, 'check')} done" + (f", {failed:,} failed" if failed else "")
-                + (f", {skipped:,} not run for want of files" if skipped else "") + ".")
+        said = [(n, what) for n, what in ((done, "done"), (failed, "failed"), (skipped, "not run for want of files"))
+                if n]
+        if not said:
+            return "No checks."
+        words = [f"{plural(n, 'check') if not k else f'{n:,}'} {what}" for k, (n, what) in enumerate(said)]
+        return ", ".join(words) + "."
 
 
 Runner = Callable[[TimetableSet, Optional[TimetableSet], str, Log], Tuple[str, str]]

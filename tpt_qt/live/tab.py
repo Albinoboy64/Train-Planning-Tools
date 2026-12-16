@@ -180,6 +180,10 @@ class LiveTab(QWidget):
         self.task_box = TaskBox(MODE_GROUPS)
         self.task_box.activated.connect(lambda _i: self._task_picked())
         page.addWidget(page_header(NAME, ABOUT, self.task_box, self))
+        from tpt_qt.ttline import TimetableLine, padded
+        self.timetable_line = TimetableLine(self.window_, "live", self.mode,
+                                            lambda: {k: b.text() for k, b in self.boxes.items()}, self.fill_boxes)
+        page.addWidget(padded(self.timetable_line))
         # the body fills the page and scrolls down only in a window too short for it (as the other tools' pages):
         # a short window squeezed the Files card's rows into each other
         self.page_scroll = QScrollArea(self)
@@ -1559,6 +1563,13 @@ class LiveTab(QWidget):
             act = menu.addAction(entry.label)
             act.setEnabled(entry.enabled)
             act.triggered.connect(lambda _c=False, f=actions[entry.action]: f())
+        from rstools.trackmap.route import item_hint
+        code, days, _near = item_hint(it.label, it.key)
+        if code:                                  # the menu every page shares for a train (tpt_qt.trainmenu)
+            from tpt_qt.trainmenu import add_items, train_for
+            menu.addSeparator()
+            add_items(menu, self.window_, train_for(self.window_, code, self.route_pane.xml_path(),
+                                                    min(days) if days else None), skip=("map", "copy"))
         return menu
 
     def marks_to_map(self) -> None:

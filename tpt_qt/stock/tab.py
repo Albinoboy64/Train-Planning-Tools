@@ -160,6 +160,9 @@ class StockTab(RunPage, QWidget):
         self.task_box = TaskBox(STOCK_GROUPS)
         self.task_box.activated.connect(lambda _i: self._task_picked())
         outer.addWidget(page_header("Stock Tools", ABOUT, self.task_box, self))
+        from tpt_qt.ttline import TimetableLine, padded
+        self.timetable_line = TimetableLine(self.window_, "stock", self.mode, self.box_texts, self.fill_boxes)
+        outer.addWidget(padded(self.timetable_line))
         # two columns side by side when they fit, else one above the other (widgets.TwoColumns); every form on the
         # page shares one label column, so every box starts on one line whichever task is shown
         self.labels = _ShownLabels(self, LABELS_MOST)

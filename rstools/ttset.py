@@ -47,6 +47,8 @@ class TimetableSet:
     section4: List[str] = field(default_factory=list)
     trackers: List[str] = field(default_factory=list)
     earlier: str = ""                       # the set it is compared with (a name), '' for none
+    checked: str = ""                       # the last Check everything: 'dd/mm/yyyy HH:MM: what it found'
+    checklist: str = ""                     # ... and its checklist's path
 
     def files(self, key: str) -> List[str]:
         return list(getattr(self, key))
@@ -65,6 +67,7 @@ class Parts:
     shown: List[dict]
     hidden: List[dict]
     stamp: List[list]                       # [[path, modified time, size]] of the XMLs read
+    causes: Dict[str, str] = field(default_factory=dict)    # a part's dates -> its likely cause (splitcause)
 
     def spans(self, which: str = "report"):
         return [_span(d) for d in getattr(self, which)]
@@ -89,7 +92,8 @@ def _set_of(raw: dict) -> Optional[TimetableSet]:
         return None
     lists = {key: [str(p) for p in raw.get(key, []) if isinstance(p, str) and p.strip()]
              for key, _l in FILES if isinstance(raw.get(key, []), list)}
-    return TimetableSet(name, earlier=str(raw.get("earlier", "") or ""), **lists)
+    return TimetableSet(name, earlier=str(raw.get("earlier", "") or ""), checked=str(raw.get("checked", "") or ""),
+                        checklist=str(raw.get("checklist", "") or ""), **lists)
 
 
 def load(path: str = "") -> Tuple[List[TimetableSet], Dict[str, Parts]]:
@@ -108,7 +112,10 @@ def load(path: str = "") -> Tuple[List[TimetableSet], Dict[str, Parts]]:
     parts: Dict[str, Parts] = {}
     for name, p in (data.get("parts") or {}).items():
         if isinstance(p, dict) and all(isinstance(p.get(k), list) for k in ("report", "shown", "hidden", "stamp")):
-            parts[str(name)] = Parts(p["report"], p["shown"], p["hidden"], p["stamp"])
+            causes = p.get("causes")
+            causes = causes if isinstance(causes, dict) else {}
+            parts[str(name)] = Parts(p["report"], p["shown"], p["hidden"], p["stamp"],
+                                     {str(k): str(v) for k, v in causes.items()})
     return sets, parts
 
 
@@ -119,6 +126,20 @@ def save(sets: Sequence[TimetableSet], parts: Dict[str, Parts], path: str = "") 
         "version": VERSION,
         "sets": [asdict(s) for s in sets],
         "parts": {n: asdict(p) for n, p in sorted(parts.items()) if n in names}})
+
+
+def record_check(name: str, found: str, checklist: str, when=None, path: str = "") -> bool:
+    """The set's last Check everything kept ('dd/mm/yyyy HH:MM: what it found' and the checklist), in the file
+    as it is now (another window may have changed it meanwhile); False when the set is gone or it cannot be saved."""
+    import datetime as _dt
+    sets, parts = load(path)
+    try:
+        tset = find(sets, name)
+    except SetError:
+        return False
+    tset.checked = f"{when or _dt.datetime.now():%d/%m/%Y %H:%M}: {found}"
+    tset.checklist = checklist
+    return save(sets, parts, path)
 
 
 def find(sets: Sequence[TimetableSet], name: str) -> TimetableSet:
@@ -206,7 +227,30 @@ def parts_for(tset: TimetableSet, kept: Optional[Parts] = None, log: Callable[[s
     except engine.BerthingError as exc:
         raise SetError(str(exc)) from None
     return Parts([_dict(s) for s in found.spans], [_dict(s) for s in found.shown], [_dict(s) for s in found.hidden],
-                 stamp)
+                 stamp, _causes(xmls, found.spans, log))
+
+
+def _causes(xmls: Sequence[str], spans, log: Callable[[str], None]) -> Dict[str, str]:
+    """Each part's likely cause, against the main part (rstools.splitcause: a summer timetable or leaf fall), by
+    its dates; none for the main part or a part with no clear cause. Only a help: {} when it cannot be worked out."""
+    from rstools import splitcause as SC
+    try:
+        found = SC.details(SC.from_xml(list(xmls)), spans)
+    except Exception as exc:                # noqa: BLE001 - the parts stand without their causes
+        log(f"Note: the date split parts' likely causes could not be worked out ({exc}).")
+        return {}
+    out = {}
+    for span in spans:
+        c = found.get(span.dates())
+        why = SC.cause(c, span) if c is not None else ""
+        if why:
+            out[span.dates()] = why
+    return out
+
+
+def up_to_date(tset: TimetableSet, parts: Optional[Parts]) -> bool:
+    """The parts were worked out from the set's XMLs as they are now."""
+    return parts is not None and parts.stamp == _stamp(tset.xmls + tset.stp_xmls)
 
 
 def parts_text(parts: Parts, names: Optional[Dict[str, str]] = None) -> str:

@@ -68,6 +68,13 @@ Files can be dropped on any tool. Dropped on a file box (or its label or *Browse
 
 How to use each tool is in the app: **Help > User guide**, or press **F1** for the guide's section on the tool and task shown. Rest the mouse on any control for a short explanation of it. The headings below are the guide's chapters and sections.
 
+## Timetables
+
+In the app: *Help > User guide > Timetables*. Its sections:
+* *Help > User guide > Timetables > Check everything for this timetable*.
+* *Help > User guide > Timetables > The timetable line on each page*.
+* *Help > User guide > Timetables > The menu for any train*.
+
 ## Stock Tools
 
 In the app: *Help > User guide > Stock Tools*.

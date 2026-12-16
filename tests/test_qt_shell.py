@@ -95,6 +95,8 @@ def test_menus_and_shortcuts_are_on_the_window(window):
     window.do("tool", "trackmap")
     assert window.current_tool() == "trackmap"
     window.do("next_tool", 1)
+    assert window.current_tool() == "timetables"                # (first in the side list since stage 11)
+    window.do("next_tool", 1)
     assert window.current_tool() == "stock"
 
 

@@ -8,6 +8,49 @@ from typing import List, Optional, Tuple
 from rstools.naming import DASH
 
 GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
+    ('Timetables', [
+        ('Timetables', [
+            ('What it is for – a timetable set is one period\'s files, chosen once: the Attune XMLs, VPT, TRENT'
+             ' unit prints, crew prints, compendiums, CWNs, loadings, Section 4 PDFs and the associations tracker.'
+             ' Nothing is copied: the set only remembers where the files are. Ctrl+T opens the page.'),
+            ('Sets – New timetable set... names a set (e.g. May 27 Proof 1); Rename... and Remove change or forget'
+             ' it (Remove leaves its files as they are). Choose the files in each box with Browse..., or drop them'
+             ' on it. A box takes several files, separated by semicolons. Earlier timetable is the set this one is'
+             ' compared with.'),
+            ('Date split parts – worked out once when the XML is added, as the date splits report finds them, and'
+             ' again only when the XML changes. Likely cause says when a part looks like a summer timetable or leaf'
+             ' fall. Name and colour the parts... names and colours them as Stock Tools does: every tool then uses'
+             ' the same names and colours.'),
+            ('Last check – when Check everything last ran for the set and what it found; Open checklist opens its'
+             ' checklist.'),
+        ]),
+        ('Check everything for this timetable', [
+            ('What it does – runs every check the set\'s files allow, one after another, into a new folder named'
+             ' after the set and the date (e.g. May 27 Proof 1 – checks 16-12-2026): the date splits report, the'
+             ' merge check, the Section 4 check (with the Section 4 PDFs), associations (with one XML, its VPT and'
+             ' the tracker), and against the earlier timetable the change summary and crew changes. Each check'
+             ' saves its own report as it would on its own page.'),
+            ('Checklist – Checklist.xlsx has a line for each check: done, failed or not run, what it found, and'
+             ' its report. A check that fails, or has not got the files it needs, is listed with why, and the'
+             ' others still run. The crowding, robustness and change checks are not included: each needs dates'
+             ' or real running chosen for it, so they stay on their own pages.'),
+            ('Command line – timetable-set check NAME (see the README).'),
+        ]),
+        ('The timetable line on each page', [
+            ('Timetable – the line under a tool page\'s title picks a set. Choosing one fills the page\'s empty'
+             ' boxes from it; a box you have filled is left alone. Fill from the set again puts the set\'s files'
+             ' in every box, replacing what is there. The line also lists the set\'s date split parts.'),
+        ]),
+        ('The menu for any train', [
+            ('Right-click a train in Side by side\'s list, or a train on the track map\'s network, for one menu:'
+             ' Show on the track map, Show where it is now (Live), Open its unit diagram, Show its crew turns,'
+             ' Compare with the earlier timetable, Crowding and punctuality (the delay check, with the train'
+             ' filled in), and Copy headcode. An item that does not apply is greyed, and its tooltip says why'
+             ' (no XML, Live off, no crew prints, no earlier timetable). Both pages keep their own items above'
+             ' it. The train\'s files come from the page it was clicked on, else from the timetable set chosen on'
+             ' the Timetable line.'),
+        ]),
+    ]),
     ('Stock Tools', [
         ('Stock Tools', [
             ('Task – Choose the task from the Task list at the top. Its groups (CWNs and platform workings,'

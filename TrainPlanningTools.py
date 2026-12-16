@@ -1597,6 +1597,7 @@ def timetable_set_cli(argv):
                 print(f"{o.check}: {o.state.lower()}. {o.found}")
             print(done.summary())
             print("Saved:", done.checklist)
+            ttset.record_check(tset.name, done.summary(), done.checklist)
             return
         if a.action == "remove":
             sets = ttset.remove(sets, a.name)

@@ -301,6 +301,11 @@ class MapPage(QWidget):
         lay.setSpacing(theme.GAP)
         self.header = self._page_header()
         lay.addWidget(self.header)
+        from tpt_qt.ttline import TimetableLine
+        self.timetable_line = TimetableLine(self.window_, "trackmap", lambda: "", lambda: {"xml": self.xml.text()},
+                                            lambda files: self.xml.setText(files.get("xml", self.xml.text())))
+        self.timetable_line.setVisible(not self.in_window)
+        lay.addWidget(self.timetable_line)
         top = QGroupBox()
         top.setObjectName("mapControls")
         top.setAccessibleName("Plan and place")
@@ -1774,6 +1779,11 @@ class MapPage(QWidget):
     def _places(self) -> List[str]:
         return [self.place.itemText(i) for i in range(self.place.count())]
 
+    def find_live_train(self, headcode: str) -> bool:
+        """A real train by its headcode, shown where it is (the train menu's Show where it is now); False when
+        Live has no such train."""
+        return self._find_live(headcode)
+
     def _find_live(self, text: str) -> bool:
         """Find's words as a real train's headcode (Live): on the page shown when it is drawn there, else on the
         network with its journey; False when no real train has it."""
@@ -2615,6 +2625,11 @@ class MapPage(QWidget):
                         lambda _c=False, u=unit: self.show_unit_day(u))
             menu.addAction("Copy its train ID").triggered.connect(lambda _c=False: self._copy(r.train))
             menu.addSeparator()
+            if ours:                                   # the menu every page shares for a train (tpt_qt.trainmenu)
+                from tpt_qt.trainmenu import add_items, train_for
+                add_items(menu, self.window_, train_for(self.window_, r.headcode, self.xml.text().strip(),
+                                                        self.day.currentIndex()), skip=("map",))
+                menu.addSeparator()
         elif what is not None and what[0] == "place":
             tip = what[1]
             name = net.net.names.get(tip, tip)
