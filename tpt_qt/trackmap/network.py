@@ -78,7 +78,6 @@ def _to_segment(p, a, b) -> float:
     return math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t)
 
 
-SAME_SIGNAL = 0.3                # an OpenStreetMap signal this near (30 m) one of TPS's drawn is the same signal
 MADE_HERE = 300                 # a day of this many trains or fewer is made at once; more in a helper thread
 BG_FIRST = 15.0                 # seconds each train's booked tracks wait for the background map's shapes, at most
 BG_ASKED = 2.0                  # ... and for its painting to be asked for, when none is under way
@@ -189,6 +188,7 @@ class NetworkView(QWidget):
         self._nat_timer.setInterval(100)
         self._nat_timer.timeout.connect(self._warm_national)
         self.signalling: list = []                       # learned signals, occupied track (onmap.SignalMark): Live
+        self._signals_merged: set = set()                # ... those drawn as a signal's own dot (model.signal_dots)
         self.background_on = False                       # the background map under the network (Show)
         self._background: Any = None                     # its shapes (tpt_qt.trackmap.basemap.Background)
         self._theme: Dict[str, str] = {}                 # the theme's own colours (before the background's land)
@@ -960,6 +960,7 @@ class NetworkView(QWidget):
                 polys.append((way, 6.0, _mix(_rgb(style.PICKED), back, 0.35)))
         dots: list = list(extra_dots)
         words: list = list(tsr_words)
+        self._signals_merged = set()
         if self.detail and k >= model.POINTS_FROM and not model.detail_made(net):
             self._make_detail()                          # (sorted in a helper thread the first time: drawn then)
         elif self.detail and k >= model.POINTS_FROM:    # the railway's points, track ends and mileposts
@@ -981,14 +982,23 @@ class NetworkView(QWidget):
                     polys.append(([to(p) for p in pts], width, colour))
             signal = _rgb(style.SIGNAL_MARK)
             crowd: list = []                             # (signals' numbers and mileposts: written where clear)
-            tps_signals = self._layers.get(("signals", self.net.north)) if self.speed_overlay == "spacing" else None
-            for p, ref in got.signals if self.signs else ():
-                if tps_signals is not None and tps_signals.nearest(p[0], p[1], SAME_SIGNAL) is not None:
-                    continue                             # (TPS's own square is drawn there: not a second dot)
-                x, y = to(p)
-                dots.append((x, y, 2.6, signal, back))
-                if ref:
-                    crowd.append((x + 6, y - 6, ref, 8, signal, False, x, y))
+            if self.signs:                               # one dot a signal: TPS's, else OpenStreetMap's, in Live's
+                from rstools.livefeed.onmap import SIGNAL_COLOURS     # colour where Live knows it (model)
+                tps_signals = self._layer("signals")     # (read in a helper thread the first time)
+                numbered = [((q.x0, q.y0), q.name if k >= model.POSTS_FROM else "")
+                            for q in (tps_signals.in_box((x0, y0, x1, y1)) if tps_signals is not None else ())]
+                learned = [m for m in self.signalling if m.kind != "track"]
+                found, taken = model.signal_dots(numbered, got.signals, learned)
+                self._signals_merged = {id(learned[i]) for i in taken}
+                squares = self.speed_overlay == "spacing"   # (TPS's squares are drawn by the overlay then)
+                for n, (p, ref, mark) in enumerate(found):
+                    x, y = to(p)
+                    if mark is not None:
+                        dots.append((x, y, 3.5, _rgb(SIGNAL_COLOURS[mark.off]), back))
+                    elif not (squares and n < len(numbered)):
+                        dots.append((x, y, 2.6, signal, back))
+                    if ref:
+                        crowd.append((x + 6, y - 6, ref, 8, signal, False, x, y))
             crossing = _rgb(style.CROSSING_MARK)
             for p, _name in got.crossings if self.signs else ():
                 x, y = to(p)
@@ -998,7 +1008,8 @@ class NetworkView(QWidget):
             for p, elr, miles in got.posts:
                 x, y = to(p)
                 dots.append((x, y, 1.4, quiet, None))
-                crowd.append((x + 4, y - 7, f"{elr} {miles_chains(miles)}", 8, quiet, False, x, y))
+                if model.post_written(miles, k):         # (whole miles only until well zoomed in)
+                    crowd.append((x + 4, y - 7, f"{elr} {miles_chains(miles)}", 8, quiet, False, x, y))
             crowd.sort(key=lambda c: (c[4] != signal, c[7], c[6]))   # (signals first, then by place: the same
             keep = model.labels_apart([(c[0], c[1], c[2], c[3]) for c in crowd])    # ones kept wherever the view is)
             words.extend(crowd[n] for n in keep)
@@ -1075,7 +1086,10 @@ class NetworkView(QWidget):
             dots.append((picked[0], picked[1], size + PICKED_MORE, _rgb(style.PICKED), back, None, ring))
         if self.signalling and k >= model.POINTS_FROM:   # Live: learned signals, red or green, and occupied track
             from rstools.livefeed.onmap import SIGNAL_COLOURS, TRACK_COLOUR
+            merged = self._signals_merged if self.detail and self.signs else set()
             for m in self.signalling:
+                if id(m) in merged:                      # (drawn as the dot of the signal it is: above)
+                    continue
                 x, y = to((m.x, m.y))
                 if not seen(x, y):
                     continue

@@ -1,0 +1,62 @@
+name: Weekly map data watch
+
+# Stage 7 of the plan to 5.0: every week packaging/data_watch.py checks how new the network view's shipped data is.
+# NaPTAN's rail stations (open data, no account) are fetched and, when they changed, the new list is offered as a
+# pull request for the owner to look at (a pull request made with GitHub's own token starts no build: push it on a
+# claude/ branch to build and release it). The track model, TPS and BPLAN need the owner's Rail Data Marketplace
+# sign-in and OpenStreetMap an exclusive rebuild, so for those one issue lists the data sets due for a refresh.
+
+on:
+  schedule:
+    - cron: "41 4 * * 1"     # Mondays, UTC (off the hour, when GitHub is busiest)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: data-watch-weekly
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    timeout-minutes: 30
+    runs-on: windows-2025
+    permissions:
+      contents: write            # (a branch with the new station list)
+      pull-requests: write       # (offered as a pull request)
+      issues: write              # (one issue for the data sets due)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.15.3"
+          cache: pip
+          cache-dependency-path: packaging/build-requirements.txt
+      - name: Install the pinned packages
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install pip==26.3.1
+          pip install --require-hashes --no-deps -r packaging/build-requirements.txt
+          pip check
+      - name: How new the map data is (NaPTAN fetched and compared)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python packaging/data_watch.py check --write --issues
+      - name: The new station list offered as a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          git diff --quiet -- rstools/network/stations.json.zst
+          if ($LASTEXITCODE -eq 0) { Write-Output "No station changes."; exit 0 }
+          $branch = "data/naptan-$(Get-Date -Format yyyyMMdd)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c $branch
+          git add rstools/network/stations.json.zst rstools/network/datadates.py
+          git commit -m "Station places refreshed from NaPTAN (weekly data watch)"
+          git push origin $branch
+          gh pr create --head $branch --title "Station places refreshed from NaPTAN" --body "The weekly data watcher found NaPTAN's rail stations changed; its run summary lists what changed. Check the network view, then push this on a claude/ branch with a version bump to release it."

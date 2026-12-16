@@ -371,7 +371,7 @@ them in new text; the README's version history has the detail.
   `rstools/network/shapefile.py`). `--report` only says what would change (track km by direction, third-party track,
   ELRs, mileposts, points, ends). Each track keeps its ELR, track ID (first digit the direction: 1 Up, 2 Down, 3 both
   ways; 9999 none), the share a third party owns (drawn faint from `tracks.THIRD_PARTY_FAINT`, 50%) and its mileage
-  (`tracks.info_of`). It prints the commands to run after it, in order; change the track model's line in
+  (the graph's `info`, one row an edge). It prints the commands to run after it, in order; change the track model's line in
   `rstools/network/datadates.py` only if its date is not the extract's (Help > About reads that from the tracks).
   Check the result with the real plans before shipping it. The older `python -m rstools.network.tracks|mileage|infra
   network-model.gpkg` builders still read the 2023 GeoPackage.

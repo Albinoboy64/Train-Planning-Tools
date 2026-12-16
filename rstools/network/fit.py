@@ -420,7 +420,30 @@ def refit(model, rail, north: float, unit: float):
         way = (math.cos(math.radians(sg.heading)), -math.sin(math.radians(sg.heading)))
         frac, of = _across_of(rail, at, way, sg.frac, sg.of)
         signals.append(sg._replace(east=round(at[0] * unit), north=round(north - at[1] * unit), frac=frac, of=of))
-    return model._replace(chains=chains, signals=sorted(set(signals)))
+    return _own_direction(model._replace(chains=chains), signals, rail, north, unit)
+
+
+OWN_TRACK_REACH = 0.15              # network units (15 m): how far across a signal is moved to a track of its way
+
+
+def _own_direction(model, signals, rail, north: float, unit: float):
+    """Each line's Up learned from the signals (rstools.network.updown), and each signal on a track of the
+    other direction moved to the nearest one of its own (stage 7 of the plan to 5.0)."""
+    from rstools.network import updown
+
+    def where(sg) -> Tuple[Point, Point]:
+        return ((sg.east / unit, (north - sg.north) / unit),
+                (math.cos(math.radians(sg.heading)), -math.sin(math.radians(sg.heading))))
+    up = updown.learn(rail, [where(sg) for sg in signals]) if getattr(rail, "info", None) else {}
+    moved = []
+    for sg in signals:
+        p, way = where(sg)
+        q = updown.on_own_track(rail, up, p, way, OWN_TRACK_REACH) if up else p
+        if q != p:
+            frac, of = _across_of(rail, q, way, sg.frac, sg.of)
+            sg = sg._replace(east=round(q[0] * unit), north=round(north - q[1] * unit), frac=frac, of=of)
+        moved.append(sg)
+    return model._replace(signals=sorted(set(moved)), up=up)
 
 
 SIGNAL_SAMPLES = 8                  # places along its edge a signal is looked for at (the nearest its place by mileage)

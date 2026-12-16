@@ -405,7 +405,11 @@ class Placer:
             here = (m.east / model.UNIT, (self.north - m.north) / model.UNIT)
             if math.dist(pa, here) + math.dist(here, pb) > run * LEG_LONGER + 3.0:
                 continue                                            # (not on the way: placed on the wrong line)
-            for got in self._across(here, out[-1], pb, m.frac, m.of, MID_REACH):
+            lines = self._across(here, out[-1], pb, m.frac, m.of, MID_REACH)
+            if self.model.up:                                   # (a track of the way it runs first: updown)
+                from rstools.network import updown
+                lines = updown.order(rail, self.model.up, lines, (pb[0] - out[-1][0], pb[1] - out[-1][1]))
+            for got in lines:
                 if math.dist(got, pb) > math.dist(out[-1], pb) + BACK_SLACK:
                     break                                           # (behind the last: its mileage is out)
                 piece = self._piece(out[-1], got)

@@ -360,12 +360,6 @@ def _info(data: dict, count: int) -> Optional[List[Optional[Tag]]]:
         return None
 
 
-def info_of(graph: Graph, edge: int) -> Optional[Tag]:
-    """What the track model says of an edge (None for a graph built without it)."""
-    info = graph.get("info")
-    return info[edge] if info is not None and 0 <= edge < len(info) else None
-
-
 def _uncompact(data: dict) -> Tuple[object, object]:
     """The nodes and edges `write` stored compactly (None, None when they do not fit together)."""
     flat, ends, mids = data.get("nodes"), data.get("ends"), data.get("mids")

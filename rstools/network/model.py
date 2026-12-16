@@ -17,7 +17,7 @@ import statistics
 import threading
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import motion
 from . import paths as railway_paths
@@ -753,7 +753,14 @@ def grid_of(net: Network, place: Point) -> Point:
 
 TRACKS_FROM = 3.0                   # pixels per 100 m: every track of the railway drawn, faint, from this zoom ...
 POINTS_FROM = 8.0                   # ... its points, crossings and buffer stops from this one ...
-POSTS_FROM = 14.0                   # ... and its quarter-mile posts with their mileage from this one
+POSTS_FROM = 14.0                   # ... and its quarter-mile posts with their mileage from this one ...
+EVERY_POST_FROM = 60.0              # ... each one's mileage written from this one, only whole miles' before (stage 7)
+
+
+def post_written(miles: float, scale: float) -> bool:
+    """Whether a milepost's mileage is written at this zoom (pixels per 100 m): whole miles only until
+    EVERY_POST_FROM, where a quarter mile is about 240 pixels."""
+    return scale >= EVERY_POST_FROM or abs(miles - round(miles)) < 0.001
 _DETAIL_CELL = 20.0                 # network units (2 km): the details are found by cells of this size
 _DETAIL: Dict[int, tuple] = {}     # 0 -> ((graph, infra, osm, north) or ("shipped", north), cells): the last made
 
@@ -1055,6 +1062,44 @@ def _in_box(cells: Dict[Tuple[int, int], List[tuple]], box: Tuple[float, float, 
                 elif kind == "post" and k >= POSTS_FROM:
                     out.posts.append((item[1], item[2], item[3]))
     return out
+
+
+SAME_SIGNAL = 0.3                    # network units (30 m): two signals this near are one (TPS, OpenStreetMap, Live)
+
+
+def signal_dots(numbered: Sequence[Tuple[Point, str]], mapped: Sequence[Tuple[Point, str]],
+                learned: Sequence = ()) -> Tuple[List[Tuple[Point, str, Any]], Set[int]]:
+    """One dot for each signal (stage 7 of the plan to 5.0): TPS's numbered signals (`numbered`: place, plate),
+    then OpenStreetMap's (`mapped`: place, ref) only where TPS has none within SAME_SIGNAL, each with the Live
+    signal (`learned`, onmap.SignalMark with x and y) nearest it within SAME_SIGNAL to colour it, if any. ([(place,
+    words, its Live signal or None)], the positions in `learned` taken.) A Live signal near no dot is left to be
+    drawn on its own."""
+    grid: Dict[Tuple[int, int], List[int]] = {}
+    dots: List[Tuple[Point, str, Any]] = []
+
+    def near(p: Point) -> List[int]:
+        cx, cy = int(p[0] // SAME_SIGNAL), int(p[1] // SAME_SIGNAL)
+        return [n for i in (-1, 0, 1) for j in (-1, 0, 1) for n in grid.get((cx + i, cy + j), ())
+                if math.dist(dots[n][0], p) <= SAME_SIGNAL]
+
+    def put(p: Point, words: str) -> None:
+        grid.setdefault((int(p[0] // SAME_SIGNAL), int(p[1] // SAME_SIGNAL)), []).append(len(dots))
+        dots.append((p, words, None))
+    for p, plate in numbered:
+        put(p, plate)
+    numbered_count = len(dots)
+    for p, ref in mapped:
+        if not any(n < numbered_count for n in near(p)):
+            put(p, ref)
+    taken: Set[int] = set()
+    for i, mark in enumerate(learned):
+        p = (mark.x, mark.y)
+        free = [n for n in near(p) if dots[n][2] is None]
+        if free:
+            n = min(free, key=lambda n: math.dist(dots[n][0], p))
+            dots[n] = (dots[n][0], dots[n][1], mark)
+            taken.add(i)
+    return dots, taken
 
 
 def labels_apart(labels: Sequence[Tuple[float, float, str, float]], taken: Optional[list] = None,

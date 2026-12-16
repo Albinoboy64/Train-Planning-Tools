@@ -152,6 +152,7 @@ class Model(NamedTuple):
     chains: List[Chain]
     signals: List[Signal] = []
     speed_sets: List[SpeedSet] = []
+    up: Dict[str, bool] = {}                # each line's Up learned from the signals (rstools.network.updown)
 
 
 # ------------------------------------------------------------------------------------------- reading the extract
@@ -651,7 +652,7 @@ def write(model: Model, path: str = TPS_FILE) -> None:
     sets = [[g, [list(p) for p in other]] for g, other in model.speed_sets]
     with zfile.open_write(path) as fh:                 # (the same bytes from the same extract)
         fh.write(json.dumps({"source": ATTRIBUTION, "places": rows, "chains": chains, "signals": signals,
-                             "speedsets": sets, "packed": PACKED}, separators=(",", ":"),
+                             "speedsets": sets, "packed": PACKED, "up": model.up}, separators=(",", ":"),
                             sort_keys=True).encode("utf-8"))
 
 
@@ -777,7 +778,9 @@ def load_model(path: str = TPS_FILE) -> Model:
                 chains = [c for c in map(read_chain, data.get("chains") or []) if c is not None]
                 signals = [sg for sg in (_signal(r) for r in data.get("signals") or []) if sg is not None]
                 sets = [_speed_set(r) for r in data.get("speedsets") or []]
-                out = Model(tracks, chains, signals, sets)
+                up = data.get("up")
+                up = up if isinstance(up, dict) else {}
+                out = Model(tracks, chains, signals, sets, {str(k): bool(v) for k, v in up.items()})
         except (OSError, ValueError, EOFError, TypeError, AttributeError):    # (unreadable, or not the model's shape)
             out = Model({}, [])
         finally:

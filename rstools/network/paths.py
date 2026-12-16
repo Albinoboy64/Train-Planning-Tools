@@ -26,6 +26,9 @@ class Railway:
         self.edges: List[List[Point]] = []
         self.ends: List[Tuple[int, int]] = []
         self.runs: List[List[float]] = []                   # each edge's distance along it at each of its points
+        info = graph.get("info")                            # each edge's track model row (tracks.Tag), if given
+        self.info: Optional[list] = info if isinstance(info, list) and len(info) == len(graph.get("edges", [])) \
+            else None
         self.adj: Dict[int, List[Tuple[int, int, float]]] = {}   # node -> (edge, other node, length)
         for a, b, mid in graph.get("edges", []):
             pts = [self.nodes[a]] + [to_units(mid[i], mid[i + 1]) for i in range(0, len(mid), 2)] + [self.nodes[b]]

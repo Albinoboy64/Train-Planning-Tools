@@ -127,7 +127,7 @@ def test_the_tracks_keep_their_elr_track_id_owner_and_mileage(tmp_path):
     assert back["edges"] == graph["edges"] and back["model"] == "20250210"
     assert [(t[0], t[1], t[2]) for t in back["info"]] == [(t[0], t[1], t[2]) for t in graph["info"]]
     assert all(abs(a[3] - b[3]) < 1e-4 and abs(a[4] - b[4]) < 1e-4 for a, b in zip(back["info"], graph["info"]))
-    assert tracks.info_of(back, 0) == back["info"][0] and tracks.info_of({"edges": []}, 0) is None
+    assert "info" not in tracks.load(str(tmp_path / "missing.json.zst"))
     assert trackmodel.third_party(TP) == 100 and trackmodel.third_party("") == 0
     assert tracks.track_words("9999") == "" and tracks.track_words("3700") == "Both ways crossover"
 
@@ -183,3 +183,34 @@ def test_the_review_list_moves_onto_rebuilt_tracks():
     assert review.rematch(new, new, {"hidden": moved["hidden"], "faint": []}) == (
         {"hidden": moved["hidden"], "faint": []}, [])
     json.dumps(moved)
+
+
+def _two_track(up_falling=True):
+    """Two tracks 4 m apart running east, mileage rising eastwards: the north one Down, the south one Up (Up is
+    falling mileage, west), as a Railway in network units (y down)."""
+    from rstools.network import paths
+    graph = {"nodes": [[0, 10], [1000, 10], [0, 6], [1000, 6]],
+             "edges": [[0, 1, []], [2, 3, []]],
+             "info": [("ABC", "1100" if up_falling else "2100", 0, 10.0, 10.62),
+                      ("ABC", "2100" if up_falling else "1100", 0, 10.0, 10.62)]}
+    return paths.Railway(graph, lambda e, n: (e / 100.0, (100 - n) / 100.0))
+
+
+def test_each_lines_up_is_learned_from_its_signals_and_trains_and_signals_keep_to_their_way():
+    from rstools.network import updown
+    rail = _two_track()
+    west, east = (-1.0, 0.0), (1.0, 0.0)
+    south, north = (5.0, 0.9), (5.0, 0.94)                         # (on the Up track, on the Down track)
+    signals = [(south, west)] * 9 + [(north, east)] * 3 + [(north, west)]
+    assert updown.learn(rail, signals) == {"ABC": True}            # (12 of 13 agree)
+    assert updown.learn(rail, signals[:8]) == {}                   # (too few)
+    up = {"ABC": True}
+    assert updown.order(rail, up, [north, south], west) == [south, north]   # (going west is Up: the Up track)
+    assert updown.order(rail, up, [north, south], east) == [north, south]
+    assert updown.order(rail, {}, [north, south], west) == [north, south]  # (Up not known: as they come)
+    moved = updown.on_own_track(rail, up, north, west, 0.15)       # (an Up signal on the Down track: moved over)
+    assert abs(moved[0] - 5.0) < 1e-9 and abs(moved[1] - 0.9) < 1e-9
+    assert updown.on_own_track(rail, up, south, west, 0.15) == south
+    assert updown.on_own_track(rail, up, north, west, 0.01) == north   # (nothing of its way within reach)
+    flipped = _two_track(up_falling=False)                         # (a line whose Up is rising mileage)
+    assert updown.learn(flipped, [(north, east)] * 10) == {"ABC": False}   # (its Up track, the north one, run east)

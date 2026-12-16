@@ -1243,3 +1243,25 @@ def test_the_shipped_list_of_details_off_the_tracks_fits_the_shipped_data(monkey
     assert detailoff.off_rails() is None
     detailoff._KEPT.clear()
     model._DETAIL.clear()
+
+
+def test_each_signal_is_one_dot_tps_first_then_openstreetmap_coloured_by_live():
+    from types import SimpleNamespace
+    tps = [((10.0, 10.0), "T273"), ((20.0, 10.0), "T275")]
+    osm = [((10.1, 10.05), "273"), ((30.0, 10.0), "")]            # (the first is T273 again, 11 m off)
+    live = [SimpleNamespace(x=20.05, y=10.0, off=True), SimpleNamespace(x=50.0, y=50.0, off=False),
+            SimpleNamespace(x=30.1, y=10.0, off=False)]
+    dots, taken = model.signal_dots(tps, osm, live)
+    assert [(p, words) for p, words, _m in dots] == [((10.0, 10.0), "T273"), ((20.0, 10.0), "T275"),
+                                                     ((30.0, 10.0), "")]
+    assert [m is not None and m.off for _p, _w, m in dots] == [False, True, False] and dots[2][2] is live[2]
+    assert taken == {0, 2}                                         # (the Live signal far from any is drawn alone)
+    two = [SimpleNamespace(x=10.0, y=10.0, off=True), SimpleNamespace(x=10.01, y=10.0, off=False)]
+    dots, taken = model.signal_dots(tps[:1], [], two)              # (one dot takes one Live signal, the nearest)
+    assert dots[0][2] is two[0] and taken == {0}
+
+
+def test_only_whole_mileposts_are_written_until_well_zoomed_in():
+    assert model.post_written(12.0, model.POSTS_FROM) and model.post_written(11.9999, model.POSTS_FROM)
+    assert not model.post_written(12.25, model.POSTS_FROM) and not model.post_written(12.5, 59.0)
+    assert model.post_written(12.25, model.EVERY_POST_FROM)
