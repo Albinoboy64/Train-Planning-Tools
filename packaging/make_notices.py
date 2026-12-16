@@ -123,7 +123,7 @@ def main(argv: List[str]) -> int:
     except BaseException:
         os.remove(tmp)
         raise
-    print(f"notices: {out} ({len(text) // 1024} KB)")
+    print(f"notices: {out} ({len(text) // 1000} KB)")
     return 0
 
 

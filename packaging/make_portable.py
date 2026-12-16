@@ -53,7 +53,7 @@ def make(app: str, out: str):
                 while chunk := src.read(1024 * 1024):
                     dest.write(chunk)
     os.replace(tmp, out)
-    print(f"{out}: {os.path.getsize(out) / 1024 / 1024:.1f} MB")
+    print(f"{out}: {os.path.getsize(out) / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":
