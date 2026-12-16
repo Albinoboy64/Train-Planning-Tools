@@ -40,6 +40,8 @@ class Section:
     note: str = ""
     key_cols: int = 1               # columns repeated when a wide table is split
     strike_rows: set = field(default_factory=set)
+    paras: List[str] = field(default_factory=list)   # paragraphs after the note, before the table (Word only)
+    bookmark: str = ""              # a Word bookmark on the heading (the change summary's group references)
 
 
 def _cell(v) -> str:
@@ -155,11 +157,21 @@ def write_docx(path: str, title: str, sections: Sequence[Section]):
     doc.write(f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="{W}" '
               f'xmlns:r="{R}"><w:body>')
     doc.write(_para(title, "Title") + _para(f"Created {_dt.datetime.now():%d/%m/%Y %H:%M} by {APP_NAME}", "Note"))
+    seen_marks: List[str] = []
     for sec in sections:
-        for part in split_wide(sec):
-            doc.write(_para(part.title, "Heading1"))     # kept with its table (keepNext); sections flow on
+        for n, part in enumerate(split_wide(sec)):
+            head = _para(part.title, "Heading1")          # kept with its table (keepNext); sections flow on
+            if sec.bookmark and n == 0:
+                mark = f'<w:bookmarkStart w:id="{len(seen_marks)}" w:name="{escape(sec.bookmark)}"/>'
+                head = head.replace("<w:r>", mark + "<w:r>", 1).replace(
+                    "</w:p>", f'<w:bookmarkEnd w:id="{len(seen_marks)}"/></w:p>', 1)
+                seen_marks.append(sec.bookmark)
+            doc.write(head)
             if part.note:
                 doc.write(_para(part.note, "Note"))
+            if n == 0:
+                for text in sec.paras:
+                    doc.write(_para(text))
             if part.headers:
                 doc.write(_docx_table(part))
     doc.write('<w:sectPr><w:footerReference w:type="default" r:id="rId2"/>'

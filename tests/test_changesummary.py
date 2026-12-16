@@ -1,0 +1,166 @@
+"""The change summary (rstools/changesummary.py): two made-up timetables with planted changes, each found in the
+group it belongs to, followed through to the unit diagrams, with its evidence and its reason carried over."""
+import datetime as dt
+import os
+import sys
+import zipfile
+from types import SimpleNamespace
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rstools import changesummary as CS  # noqa: E402
+from rstools import datesplit as DS  # noqa: E402
+from rstools.berthing.xmlread import Move, TrainVersion, UnitDiagram  # noqa: E402
+from rstools.stationbook import Call  # noqa: E402
+
+NAMES = {"BTN": "Brighton", "HHE": "Haywards Heath", "TBD": "Three Bridges", "VIC": "London Victoria"}
+SPAN = DS.Span(dt.date(2027, 5, 16), dt.date(2027, 12, 11))
+DESC = {"1A": "London Victoria and Brighton (fast)", "2H": "Brighton stopping"}
+
+
+def name(t):
+    return NAMES.get(t, t)
+
+
+def calls(dep, hhe_stops=True, late=0, plat_vic="15", hhe_tbd=10):
+    """BTN -> HHE -> TBD -> VIC, departing `dep` minutes after midnight; `late` minutes added from Three Bridges."""
+    m = 60
+    t_hhe, t_tbd = dep + 15, dep + 15 + hhe_tbd + late
+    return [Call("BTN", None, None, dep * m, dep * m, "4", True, True),
+            Call("HHE", t_hhe * m if hhe_stops else None, None, (t_hhe + (1 if hhe_stops else 0)) * m, None, "1",
+                 hhe_stops, hhe_stops),
+            Call("TBD", t_tbd * m, None, (t_tbd + 1) * m, None, "2", True, True),
+            Call("VIC", (t_tbd + 40) * m, None, None, None, plat_vic, True, True)]
+
+
+def plan(trains, diagrams):
+    tv = {key: TrainVersion(hc, key, "L", set(range(7)), cs) for key, (hc, cs) in trains.items()}
+    ds = []
+    for dkey, moves, units in diagrams:
+        mv = [Move(tv[k].id, k, "BTN", "VIC", tv[k].calls[0].dep, tv[k].calls[-1].arr, coupled)
+              for k, coupled in moves]
+        ds.append(UnitDiagram(dkey, "377/4", set(range(5)), "L", 0, mv, start="2027-05-16", end="2027-12-11"))
+        for extra in units:
+            ds.append(UnitDiagram(extra, "377/4", set(range(5)), "L", 0,
+                                  [Move(tv[k].id, k, "BTN", "VIC", tv[k].calls[0].dep, tv[k].calls[-1].arr, c)
+                                   for k, c in moves], start="2027-05-16", end="2027-12-11"))
+    return SimpleNamespace(trains=tv, diagrams=ds, locations=NAMES)
+
+
+def timetables():
+    """Old and new: 1A01, 1A03 and 1A05 two minutes slower from Haywards Heath to Three Bridges; 2H10 and 2H12 now
+    call at Haywards Heath; 1A07 at another platform at Victoria (one train: a smaller change); 2H20 added at 08:00,
+    2H22 removed; 1A09 runs with two units; BI1's unit works 2H12 after 1A01 (was 2H10)."""
+    old_t = {"a1": ("1A01", calls(360)), "a3": ("1A03", calls(420)), "a5": ("1A05", calls(480)),
+             "h10": ("2H10", calls(380, hhe_stops=False)), "h12": ("2H12", calls(440, hhe_stops=False)),
+             "a7": ("1A07", calls(540)), "h22": ("2H22", calls(1000)), "a9": ("1A09", calls(600))}
+    new_t = {"a1": ("1A01", calls(360, late=2)), "a3": ("1A03", calls(420, late=2)), "a5": ("1A05", calls(480, late=2)),
+             "h10": ("2H10", calls(380)), "h12": ("2H12", calls(440)), "a7": ("1A07", calls(540, plat_vic="16")),
+             "h20": ("2H20", calls(480)), "a9": ("1A09", calls(600))}
+    old_d = [("BI1", [("a1", []), ("h10", [])], []), ("BI2", [("a3", []), ("h12", [])], []), ("BI3", [("a5", [])], []),
+             ("BI4", [("a7", [])], []), ("BI5", [("h22", [])], []), ("BI6", [("a9", [])], [])]
+    new_d = [("BI1", [("a1", []), ("h12", [])], []), ("BI2", [("a3", []), ("h10", [])], []),
+             ("BI3", [("a5", [])], []), ("BI4", [("a7", [])], []), ("BI5", [("h20", [])], []),
+             ("BI6", [("a9", ["BI6", "BI7"])], ["BI7"])]
+    return plan(old_t, old_d), plan(new_t, new_d)
+
+
+def summary(**kw):
+    old, new = timetables()
+    return CS.summarise_sides(CS._xml_side([old], SPAN), CS._xml_side([new], SPAN), ["old.xml"], ["new.xml"], name,
+                              DESC, real=False, crew_from="nowhere", reasons_file=kw.pop("reasons_file", "none.json"),
+                              **kw)
+
+
+def by_kind(s, kind):
+    return [g for g in s.groups if g.kind == kind]
+
+
+def test_each_planted_change_is_found_in_its_group():
+    s = summary()
+    retime = by_kind(s, CS.RETIME)
+    assert [g.heading for g in retime] == ["1A retimed 2 min later from Three Bridges"]
+    assert sorted(i.headcode for i in retime[0].items) == ["1A01", "1A03", "1A05"]
+    assert retime[0].text == ("3 trains of service group 1A, London Victoria and Brighton (fast), run 2 min later "
+                              "from Three Bridges (Mon–Fri).")
+    # the slower section is the retime's cause: folded into it, not listed again
+    assert not by_kind(s, CS.SECTION)
+    assert any("Haywards Heath to Three Bridges is 2 min longer for all of them" in e for e in retime[0].evidence)
+    stops = by_kind(s, CS.STOPS_ADDED)
+    assert [g.heading for g in stops] == ["Calls added at Haywards Heath"]
+    assert sorted(i.headcode for i in stops[0].items) == ["2H10", "2H12"]
+    # calling there makes them a minute later from there: said in the stop's group, not a group of its own
+    assert stops[0].text.endswith("They are 1 min later from Haywards Heath.")
+    assert [g.heading for g in by_kind(s, CS.ADDED)] == ["1 train added in the morning peak: 2H"]
+    assert [g.heading for g in by_kind(s, CS.REMOVED)] == ["1 train removed in the evening peak: 2H"]
+    assert [g.heading for g in by_kind(s, CS.FORMATION)] == ["1A formations lengthened"]
+    assert "2 units (was 1)" in by_kind(s, CS.FORMATION)[0].text
+    # a one-train platform change whose unit's next working stays the same: a smaller change
+    assert not by_kind(s, CS.PLATFORMS)
+    assert [i.headcode for i in s.smaller] == ["1A07"]
+    assert s.groups[0].weight >= s.groups[-1].weight                     # (largest first)
+
+
+def test_groups_are_followed_through_to_the_diagrams():
+    s = summary()
+    retime = by_kind(s, CS.RETIME)[0]
+    assert retime.leads_on
+    assert retime.knock_on == ["Worked by 3 unit diagrams in the new timetable, 2 of them changed.",
+                               "BI1: after 1A01 its unit now works 2H12 (was 2H10)."]
+    stops = by_kind(s, CS.STOPS_ADDED)[0]
+    assert stops.knock_on == ["Worked by 2 unit diagrams in the new timetable, 2 of them changed."]
+    assert by_kind(s, CS.ADDED)[0].knock_on == ["Worked by 1 unit diagram in the new timetable, which changed."]
+    assert ["Mon", "Unit diagrams", 6, 7] in s.figures and ["Mon", "Trains", 8, 8] in s.figures
+    assert ["Mon", "Most units out at once", "2 at 07:00", "4 at 08:00"] in s.figures
+    assert not any(r[0] in ("Sat", "Sun") for r in s.figures)          # (no trains on either side)
+
+
+def test_a_group_with_no_evidence_says_so_and_the_document_is_written(tmp_path):
+    s = summary()
+    path = CS.write(s, str(tmp_path), "summary")
+    assert os.path.basename(path) == "summary.docx"
+    with zipfile.ZipFile(path) as z:
+        doc = z.read("word/document.xml").decode()
+    assert CS.NO_EVIDENCE in doc
+    assert doc.count(CS.REF_PREFIX) == len(s.groups)           # (each group's heading carries its bookmark)
+    assert "Smaller changes" in doc and "1A07" in doc and "Figures before and after" in doc
+    assert "Crew turns are not shown" in doc
+
+
+def test_reasons_are_read_back_from_a_finished_summary_and_suggested_next_time(tmp_path):
+    s = summary()
+    path = CS.write(s, str(tmp_path), "first")
+    retime = by_kind(s, CS.RETIME)[0]
+    with zipfile.ZipFile(path) as z:
+        parts = {n: z.read(n) for n in z.namelist()}
+    doc = parts["word/document.xml"].decode()
+    head, tail = doc.split(retime.ref, 1)
+    tail = tail.replace(f"{CS.REASON_LABEL} <", f"{CS.REASON_LABEL} New 2 minute timing at Three Bridges <", 1)
+    parts["word/document.xml"] = (head + retime.ref + tail).encode()
+    edited = tmp_path / "edited.docx"
+    with zipfile.ZipFile(edited, "w") as z:
+        for n, data in parts.items():
+            z.writestr(n, data)
+    assert CS.read_reasons(str(edited)) == {retime.ref: "New 2 minute timing at Three Bridges"}
+    kept = str(tmp_path / "reasons.json")
+    again = summary(reasons_from=[str(edited)], reasons_file=kept)
+    assert by_kind(again, CS.RETIME)[0].reason == "New 2 minute timing at Three Bridges"
+    assert CS.load_reasons(kept) == {retime.ref: "New 2 minute timing at Three Bridges"}
+    later = summary(reasons_file=kept)                                   # (kept: no document needed next time)
+    assert by_kind(later, CS.RETIME)[0].reason == "New 2 minute timing at Three Bridges"
+    assert all(g.reason == "" for g in later.groups if g.kind != CS.RETIME)
+    path2 = CS.write(later, str(tmp_path), "second")
+    with zipfile.ZipFile(path2) as z:
+        assert "New 2 minute timing at Three Bridges (suggested" in z.read("word/document.xml").decode()
+
+
+def test_evidence_from_the_tprs_names_the_groups_places(monkeypatch):
+    from rstools.timetable.doccompare import CHANGED, DocItem
+    item = DocItem("SRT | Haywards Heath | Three Bridges", "Sectional running times", "Haywards Heath to Three Bridges",
+                   CHANGED, [("Class 377", "10", "12")], where="KS.pdf p12")
+    monkeypatch.setattr(CS, "doc_changes", lambda kind, old, new, log: [item] if kind == "TPR" and old else [])
+    s = summary(tprs=(["old.pdf"], ["new.pdf"]))
+    retime = by_kind(s, CS.RETIME)[0]
+    assert "TPRs: Haywards Heath to Three Bridges (changed, Class 377: 10 to 12), KS.pdf p12." in retime.evidence
+    assert all(not e.startswith("TPRs") for g in s.groups if g.kind == CS.ADDED for e in g.evidence)
+    assert any("TPRs" in line for line in s.about)
