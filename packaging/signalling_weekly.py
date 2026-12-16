@@ -41,6 +41,19 @@ def contributions(folder: str, say=print):
     return out
 
 
+def unchallenged(given, heard, say=print):
+    """The shared learning less every bit the week's own listening heard otherwise (another kind, berth or level):
+    what is heard on the day wins, however sure the shared file was."""
+    dropped = [k for k, m in given.meanings.items() if k in heard.meanings
+               and (m.kind, m.berth, m.level) != (heard.meanings[k].kind, heard.meanings[k].berth,
+                                                  heard.meanings[k].level)]
+    for k in dropped:
+        given.meanings.pop(k)
+    if dropped:
+        say(f"{len(dropped)} shared bits left out: this week's listening heard them otherwise")
+    return given
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", required=True, help="the gzipped JSON file to write")
@@ -63,7 +76,7 @@ def main(argv=None) -> int:
     with tempfile.TemporaryDirectory(prefix="td-") as folder:
         got = learn.for_everyone(login, passcode, time.time() + args.hours * 3600, folder, host=args.host,
                                  port=args.port, tick=args.tick, say=say)
-    given = contributions(args.contributions, say)
+    given = unchallenged(contributions(args.contributions, say), got, say)
     if not got.meanings and not got.sections and not given:
         say("nothing learned")
         return 0

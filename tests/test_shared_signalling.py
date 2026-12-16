@@ -196,6 +196,11 @@ def test_the_weekly_job_adds_the_owners_shared_learning_checked_line_by_line(tmp
     assert job.main(["--out", str(out), "--contributions", str(folder)]) == 0
     got = shared.read(str(out))
     assert got.sections[("ZZ", 2, 0)][0][0] == "0177" and ("ZZ", 7, 0) not in got.meanings
+    assert got.meanings[("ZZ", 1, 0)].berth == "0177"
+    heard = shared.Shared("2026-12-16", {("ZZ", 1, 0): sclass.Meaning("signal", "0105", 1, 2, 3, 0.6)})
+    monkeypatch.setattr(learn, "for_everyone", lambda *a, **k: heard)        # (heard otherwise, if less sure)
+    assert job.main(["--out", str(out), "--contributions", str(folder)]) == 0
+    assert shared.read(str(out)).meanings[("ZZ", 1, 0)].berth == "0105"
 
 
 def test_the_berth_steps_are_shared_and_sent_to_lives_helper_only_when_more_are_heard(tmp_path):

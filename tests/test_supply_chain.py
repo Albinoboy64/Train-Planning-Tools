@@ -98,9 +98,24 @@ def test_the_weekly_signalling_job_publishes_meanings_learned_never_a_release_of
         assert re.fullmatch(r"\s+NR_FEED_\w+: \$\{\{ secrets\.NR_FEED_\w+ \}\}", line), line
     assert "--prerelease --latest=false" in text and "gh release download signalling-weekly" in text
     uploads = re.findall(r"gh release upload (.*)", text)
-    assert uploads == ['signalling-weekly "$RUNNER_TEMP/signalling.json.gz" --repo "$REPO" --clobber']
+    assert uploads == ['signalling-weekly "$RUNNER_TEMP/signalling.json.gz" --repo "$REPO" --clobber',
+                       'signalling-weekly "$DATED" --repo "$REPO" --clobber']        # (the dated copy, for going back)
+    assert re.findall(r"gh release delete-asset (\S+)", text) == ["signalling-weekly"]
     assert "permissions:\n  contents: read" in text and "contents: write" in text
     assert "persist-credentials: false" in text and "td-recordings" not in text
+
+
+def test_the_daily_feed_health_job_keeps_only_what_kinds_were_seen():
+    """feed-health.yml takes the account only from the repository's secrets, keeps what it saw only on its own
+    pre-release (never marked latest), and may write that release and the issues, nothing more."""
+    text = _read(".github", "workflows", "feed-health.yml")
+    assert re.search(r'- cron: "\d+ \d+ \* \* \*"', text)
+    for line in (ln for ln in text.splitlines() if "secrets." in ln):
+        assert re.fullmatch(r"\s+NR_FEED_\w+: \$\{\{ secrets\.NR_FEED_\w+ \}\}", line), line
+    assert re.findall(r"gh release upload (.*)", text) == ['feed-health "$RUNNER_TEMP/seen/seen.json" --repo "$REPO" '
+                                                           '--clobber']
+    assert "--prerelease --latest=false" in text and "persist-credentials: false" in text
+    assert "permissions:\n  contents: read" in text and "issues: write" in text
 
 
 def test_windows_steps_stop_at_a_failing_command():

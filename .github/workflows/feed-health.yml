@@ -1,0 +1,81 @@
+name: Live feed health
+
+# Once a day, checks that Network Rail's train describer (TD) and train movements (TRUST) feeds still arrive and
+# read as Live reads them, and that the weekly speed restrictions file is there and current
+# (packaging/feed_health.py). What it saw (the kinds of message and their fields, never the messages) is kept on
+# the feed-health pre-release (never marked latest, so the updater never takes it) for the next day to compare
+# with. When something changed, it opens a "Live feed health" issue, or adds a comment to the one already open. The account is the repository's secrets NR_FEED_USERNAME and
+# NR_FEED_PASSWORD; with none set the job does nothing.
+
+on:
+  schedule:
+    - cron: "17 9 * * *"      # daily, 09:17 UTC (a busy hour on the railway, off the hour on GitHub)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: feed-health
+  cancel-in-progress: false
+
+jobs:
+  check:
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write          # (the feed-health release only)
+      issues: write            # (the Live feed health issue only)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.15.3"
+      - name: What the days before saw
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release download feed-health --repo "$REPO" --pattern seen.json --dir "$RUNNER_TEMP/seen" \
+            || echo "Nothing kept yet: today's check sets what later days compare with."
+      - name: Listen and compare
+        env:
+          NR_FEED_USERNAME: ${{ secrets.NR_FEED_USERNAME }}
+          NR_FEED_PASSWORD: ${{ secrets.NR_FEED_PASSWORD }}
+        run: |
+          if [ -z "$NR_FEED_USERNAME" ] || [ -z "$NR_FEED_PASSWORD" ]; then
+            echo "The NR_FEED_USERNAME and NR_FEED_PASSWORD secrets are not set: nothing to do."
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/seen"
+          python packaging/feed_health.py --previous "$RUNNER_TEMP/seen/seen.json" --out "$RUNNER_TEMP/seen.json" \
+            --report "$RUNNER_TEMP/report.md"
+          mv "$RUNNER_TEMP/seen.json" "$RUNNER_TEMP/seen/seen.json"
+      - name: Keep what was seen for tomorrow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ ! -f "$RUNNER_TEMP/seen/seen.json" ]; then exit 0; fi
+          if ! gh release view feed-health --repo "$REPO" > /dev/null 2>&1; then
+            gh release create feed-health --repo "$REPO" --prerelease --latest=false --target main \
+              --title "Live feed health" \
+              --notes "The kinds of message and fields Network Rail's TD and TRUST feeds sent, kept by the daily feed check to compare with (no messages). Not a release of the app."
+          fi
+          gh release upload feed-health "$RUNNER_TEMP/seen/seen.json" --repo "$REPO" --clobber
+      - name: Open or add to the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ ! -f "$RUNNER_TEMP/report.md" ]; then echo "All as before."; exit 0; fi
+          OPEN=$(gh issue list --repo "$REPO" --state open --search 'in:title "Live feed health"' \
+            --json number --jq '.[0].number')
+          if [ -n "$OPEN" ]; then
+            gh issue comment "$OPEN" --repo "$REPO" --body-file "$RUNNER_TEMP/report.md"
+          else
+            gh issue create --repo "$REPO" --title "Live feed health: something changed" \
+              --body-file "$RUNNER_TEMP/report.md"
+          fi
