@@ -131,6 +131,11 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.46.1** - Date-split highlights no longer share a colour with rule and activity marks
+* **Each date split now has a colour of its own** on the berthing chart. The first ones were turquoise, lavender and pink, the same as *Blocked*, *Over capacity* and *Stabled*, so a split's changes and those marks could not be told apart. A split still on one of the old colours that a mark uses is moved to a colour of its own; one you chose yourself is kept.
+* **The colour key** no longer counts a broken berthing rule as a change: a base tab with rule marks no longer says *Changed in* a date split.
+* A run warns when a date split's colour, chosen under *Name the date splits...*, is also a rule's or a missing activity's.
+
 **4.46.0** - The order of coupled units as they leave a berth
 * **Unit order** (new sheet in the next-day list): every train that leaves a berth with two or more units, with Attune's order (front first), the order the units stand in on the road and *Same*, *Reversed* or *Other* (red) or *Not confirmed* (grey). The week is played out on each road, so units that stand for several nights keep their order, and each date split has its own rows.
 * **Nothing is guessed:** an order counts only where the road's ends are set by you in *Road ends...* or given alike by two sources with none saying otherwise: the berthing chart's LE / CE notes, Network Rail's TPS track model, buffer stops in Network Rail's network model, and the ends the trains use. A stay the XML gives no platform or road for takes the chart's road where it has only one there.

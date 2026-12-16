@@ -91,3 +91,17 @@ def test_the_stats_pack_writer_puts_its_summary_in_front(tmp_path):
     sink.summary("What was read", ["Days: Mon."])
     assert [n for n, _x in sink.wb.sheets] == ["Summary", "Glossary"]
     assert 0 not in sink.wb.print_rows and sink.wb.print_rows[1] == (1, 2)    # the Glossary's moved with it
+
+
+def test_the_platform_workings_print_as_they_did(tmp_path):
+    """(The owner's choice: the platform workings are left alone.)"""
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    _sheet(wb, "Brighton", 12)
+    path = str(tmp_path / "w.xlsx")
+    save_workbook(wb, path, trim="data", fit=False)
+    back = openpyxl.load_workbook(path)["Brighton"]
+    assert back.page_setup.orientation is None and not back.print_title_rows
+    import inspect
+    from cwn_compare import workings_berthing
+    assert "fit=False" in inspect.getsource(workings_berthing)

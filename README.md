@@ -419,6 +419,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.51.0** - A summary sheet and better printing
+* **What was compared:** reports that had no summary now open on a *Summary* sheet: the files read and their dates, the choices that change the result, and what was found. This covers the changes sheet, the associations tracker, the Stats Pack (before its *Glossary*) and the unit reports, the delay, crowding and robustness checks, crew changes and crew cancellations. Reports that already open with a summary keep theirs, and the station working book has none.
+* **Printing:** a sheet wider than an A4 page now prints landscape, one page wide, with its heading rows on every page; a narrower one repeats its heading rows. Excel still decides where pages break, and nothing changes on screen. A sheet with its own page set-up keeps it, so a planner's CWN copied into an output and the platform workings print as before. The Stats Pack comparison's *Differences* tab repeats its table heading.
+
 **4.50.0** - Inputs and outputs
 * **Files go where they belong:** dropped anywhere, a TRENT crew print or a crew diagram compendium opens *Settings > Crew rules* and is read there, and a Section 4 PDF dropped on a page with no box for one moves to Timing Tools. Each is known by what is in it, not its name.
 * **Checks before a run:** the station working book checks its stations are in the XML before it starts, not part-way through.
@@ -446,12 +450,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **A new command, `cwn-build`,** makes a CWN from the Attune XML for one week of the timetable, in TRENT's layout: a tab for each location with every train that starts, calls or passes there, its units (coupled units in brackets, each portion's end in square brackets where the train divides), PM, its inward working and S, C or P. Units whose diagram ends there get a Berth row with their next working, and days alike share one row with its DAYS code.
 * **With the VPT** (`--vpt`), its activities show where a train reverses, attaches or detaches, as TRENT marks them. **With an earlier CWN** (`--learn-from`), its place names, tabs and route lines are used: a train takes the *(via ...)* lines of a train on the same route.
 * Against May 27's SX CWN, on the trains both have: start, call or pass, platform, inward ID and route lines agree on over 99% of rows, times and destinations on 97%. Most of the rest are changes made to the plan since. The AM column, berth positions, joined portions in FROM and activity notes are not made yet.
-
-**4.46.1** - Date-split highlights no longer share a colour with rule and activity marks
-* **Each date split now has a colour of its own** on the berthing chart. The first ones were turquoise, lavender and pink, the same as *Blocked*, *Over capacity* and *Stabled*, so a split's changes and those marks could not be told apart. A split still on one of the old colours that a mark uses is moved to a colour of its own; one you chose yourself is kept.
-* **The colour key** no longer counts a broken berthing rule as a change: a base tab with rule marks no longer says *Changed in* a date split.
-* A run warns when a date split's colour, chosen under *Name the date splits...*, is also a rule's or a missing activity's.
-
 
 ## Command line (optional)
 

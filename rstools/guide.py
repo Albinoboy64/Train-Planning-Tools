@@ -1887,6 +1887,16 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " the folder in Settings, and its hint names that folder. The track map's reports, exports, map"
              " speed check and seats, Side by side's Export... and Save progress..., and the error log's"
              ' Export... start there too.'),
+            ('• What was compared: a workbook that has no summary of its own opens on a Summary sheet saying what'
+             ' was read, its dates, the choices that change the result and what was found: the changes sheet, the'
+             ' associations tracker, the Stats Pack (before its Glossary) and the unit reports, the delay,'
+             ' crowding and robustness checks, crew changes and crew cancellations. The CWN, train print and'
+             ' berthing comparisons, the Section 4 check and the capacity report keep their own summary, and'
+             ' the station working book has none.'),
+            ('• Printing: a sheet wider than an A4 page prints landscape, one page wide, with its heading rows'
+             ' on every page; a narrower one repeats its heading rows. Where the pages break is left to Excel,'
+             " and nothing changes on screen. A sheet with its own page set-up keeps it: a planner's CWN, and"
+             ' the platform workings.'),
             ('• Output names: a name typed in an Output name box is used for one run. It is cleared after a run'
              ' that saved, so the next run is not saved under the same name by mistake; a run that fails keeps'
              ' it. Left blank, each tool gives its output a name from its files.'),

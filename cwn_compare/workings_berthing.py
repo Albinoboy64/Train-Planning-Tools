@@ -672,7 +672,7 @@ def add_berthing(path: str, xml_paths: Sequence[str] = (), out_dir: str = "", na
     stem = unique_stem(folder, stem)
     out = os.path.join(folder, stem + ".xlsx")
     from rstools.fsutil import save_output
-    save_output(lambda: save_workbook(wb, out, trim="data"), out, WorkingsError)
+    save_output(lambda: save_workbook(wb, out, trim="data", fit=False), out, WorkingsError)   # (printed as before)
     summary = (f"Berthing arrangements added to {plural(len(sections), 'day tab')} of the {lay.name} workings"
                + (f"; {plural(diffs, 'line')} {agree(diffs, 'differs', 'differ')} from the section that was there "
                   "(see the log)." if diffs else "."))

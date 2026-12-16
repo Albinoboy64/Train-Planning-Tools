@@ -258,7 +258,7 @@ def trim_unused_formatting(ws, keep_visible: bool = True):
             dim._style = StyleArray()
 
 
-def save_workbook(wb, path: str, progress=None, trim: str = "visible"):
+def save_workbook(wb, path: str, progress=None, trim: str = "visible", fit: bool = True):
     """Save an openpyxl workbook straight into the tidy form Excel opens without complaint.
     openpyxl writes it uncompressed in memory; it is then fixed up and compressed once, on all
     cores (instead of compressing, re-reading and compressing again).
@@ -267,7 +267,9 @@ def save_workbook(wb, path: str, progress=None, trim: str = "visible"):
     end of the sheet); '' trims nothing. progress(fraction) is called as each tab is written.
     Every formula-looking string is saved as text (fsutil.plain_text), apart from the app's own formulas
     marked in wb.tpt_formulas ({sheet title: cell coordinates}; berthing.summary): a workbook with those is
-    also left to recalculate as Excel opens it."""
+    also left to recalculate as Excel opens it.
+    fit: a sheet with no page set-up of its own prints readably (rstools.printfit); False keeps the input's
+    printing as it was (the platform workings, the owner's choice of 16 Dec 2026)."""
     import datetime
     from openpyxl.writer.excel import ExcelWriter
     from rstools.fsutil import plain_text
@@ -278,8 +280,9 @@ def save_workbook(wb, path: str, progress=None, trim: str = "visible"):
     if trim:
         for ws in wb.worksheets:
             trim_unused_formatting(ws, keep_visible=trim == "visible")
-    from rstools.printfit import fit_all
-    fit_all(wb)                          # a sheet its writer set no page set-up for still prints readably
+    if fit:
+        from rstools.printfit import fit_all
+        fit_all(wb)                      # a sheet its writer set no page set-up for still prints readably
     total = max(len(wb.worksheets), 1)
     done = [0]
 
