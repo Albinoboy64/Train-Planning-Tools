@@ -120,3 +120,124 @@ def test_a_runs_figures():
     runs = [(dt.date(2027, 1, 4), f), (dt.date(2027, 1, 4), CC.RunFigures(gained=0.0)), (dt.date(2027, 1, 5), j)]
     assert CC.daily(runs, "gained") == {dt.date(2027, 1, 4): 1.0}
     assert CC.t3_share([(None, f), (None, CC.RunFigures(at_place=1.0))]) == 50.0
+
+
+def run(head, *calls):
+    from rstools import trainchange as TC
+    return TC.Run(head, tuple(TC.Stop(loc, t, t) for loc, t in calls))
+
+
+def hm(h, m=0):
+    return h * 3600 + m * 60
+
+
+def test_comparison_trains_are_unchanged_the_same_way_and_not_knocked_on():
+    old_1a01 = run("1A01AB", ("BRGHTN", hm(6, 40)), ("HYWRDSH", hm(7)), ("VICTRIC", hm(7, 50)))
+    new_1a01 = run("1A01AB", ("BRGHTN", hm(6, 42)), ("HYWRDSH", hm(7, 2)), ("VICTRIC", hm(7, 52)))
+    same = [run("1A11AB", ("BRGHTN", hm(7, 40)), ("HYWRDSH", hm(8)), ("VICTRIC", hm(8, 50))),      # comparison
+            run("1A13AB", ("BRGHTN", hm(6, 44)), ("HYWRDSH", hm(7, 4)), ("VICTRIC", hm(7, 54))),     # knocked on
+            run("2H40AB", ("VICTRIC", hm(6, 50)), ("HYWRDSH", hm(7, 30)), ("BRGHTN", hm(8))),        # other way
+            run("1A21AB", ("BRGHTN", hm(10, 40)), ("HYWRDSH", hm(11)), ("VICTRIC", hm(11, 50))),     # too far off
+            run("1A15AB", ("BRGHTN", hm(7, 10)), ("HYWRDSH", hm(7, 30)), ("VICTRIC", hm(8, 20)))]    # in a group
+    got = CC.choose_trains([(old_1a01, new_1a01)], [old_1a01] + same, [new_1a01] + same, "HYWRDSH", ["1A15AB"])
+    # one train the same way is too few: the search widens to either way, and says so
+    assert [k.headcode for k in got.comparison] == ["2H40", "1A11"] and [k.headcode for k in got.spill] == ["1A13"]
+    assert got.changed_new == [CC.TrainKey("1A01", "BRGHTN", hm(6, 42))]
+    assert got.notes[0].startswith("Too few comparison trains the same way")
+    assert "Only 2 comparison trains" in got.notes[1]
+    one_way = CC.choose_trains([(old_1a01, new_1a01)], [old_1a01] + same, [new_1a01] + same, "HYWRDSH",
+                               ["1A15AB", "2H40AB"])
+    assert [k.headcode for k in one_way.comparison] == ["1A11"]
+
+
+def version(head, dep):
+    from rstools.livefeed import delays as DL
+    return DL.Version(DL.Service(head, "BRGHTN", "VICTRIC", dep, dep + 3000), ("",),
+                      SimpleNamespace(days=(0, 1, 2, 3, 4), valid_from="", valid_until="", plan="LTP"))
+
+
+def made_up_runs(gain_of, seed=3):
+    """A reader of made-up runs: each train starts 1 minute late at Brighton, gains gain_of(train, date) minutes into
+    Haywards Heath (its journey into it 20 minutes plus what it gains) and arrives at Victoria a minute later."""
+    from rstools.livefeed import delays as DL
+    rng = random.Random(seed)
+
+    def read(versions, dates):
+        out = []
+        for d in dates:
+            for v in versions:
+                g = gain_of(v.service.headcode, d) + rng.gauss(0, 0.5)
+                dep = v.service.dep
+                start, at = 60, 60 + g * 60
+                pts = [DL.Point("BRGHTN", True, dep, dep, dep + start, start),
+                       DL.Point("HYWRDSH", True, dep + 1200, dep + 1200, dep + 1200 + at, round(at)),
+                       DL.Point("VICTRIC", True, dep + 3000, dep + 3000, dep + 3000 + at + 60, round(at + 60))]
+                out.append(DL.Day(v.service, d, DL.HSP, pts, round(at + 60)))
+        return out
+    return read
+
+
+PERIODS = CC.Periods((dt.date(2026, 9, 7), dt.date(2026, 11, 27)), (dt.date(2027, 1, 4), dt.date(2027, 3, 26)))
+AIM = CC.Aim(CC.PLACE, ("HYWRDSH",))
+
+
+def judged(gain_of):
+    changed = [version("1A01", hm(6, 40)), version("1A03", hm(7, 10))]
+    comp = [version("1A11", hm(7, 40)), version("1A21", hm(8, 10)), version("1A31", hm(8, 40))]
+    spill = [version("1A05", hm(6, 44))]
+    return CC.judge(AIM, "weekdays", (0, 1, 2, 3, 4), PERIODS, changed, changed, comp, comp, spill, spill,
+                    made_up_runs(gain_of))
+
+
+def after_change(d):
+    return d >= PERIODS.after[0]
+
+
+def test_a_change_that_helps_its_trains_and_knocks_on_its_neighbour():
+    def gain(head, d):
+        if head in ("1A01", "1A03"):
+            return 1.0 if after_change(d) else 3.0                 # 2 minutes less lost after the change
+        if head == "1A05":
+            return 3.0 if after_change(d) else 1.0                 # its neighbour now loses them
+        return 1.5
+    r = judged(gain)
+    assert r.headline.verdict == CC.IMPROVED and 1.7 < r.headline.value < 2.3
+    assert r.spill["after"] > r.spill["before"] + 1.5              # (shown as knock-on, not hidden)
+    assert r.coverage == (100.0, 100.0) and r.t3["changed after"] >= r.t3["changed before"]
+    assert dt.date(2026, 12, 31) not in r.left_out                 # (not in either range)
+    assert r.disrupted == [] and r.every_day is None              # (a calm period: no day left out for disruption)
+    assert r.headline.days_before == 60 and r.headline.days_after == 59
+    assert r.left_out == {dt.date(2027, 3, 26): "Good Friday"}
+
+
+def test_winter_that_hits_every_train_is_no_clear_change():
+    def gain(head, d):
+        return (2.0 if after_change(d) else 1.0) + (0.5 if head in ("1A01", "1A03") else 0.0)
+    r = judged(gain)
+    assert r.headline.verdict == CC.NO_CLEAR
+
+
+def test_padding_shows_beside_the_verdict():
+    """Two minutes added to the plan into Haywards Heath: the trains run exactly as before, so they lose 2 minutes
+    less against the new plan (improved, as the measure is against the plan in force), and the padding check shows
+    their journey takes as long as before and they arrive no earlier."""
+    from rstools.livefeed import delays as DL
+    rng = random.Random(4)
+
+    def read(versions, dates):
+        out = []
+        for d in dates:
+            for v in versions:
+                dep, padded = v.service.dep, v.service.headcode in ("1A01", "1A03") and after_change(d)
+                booked = dep + 1200 + (120 if padded else 0)
+                actual = dep + 60 + 1200 + 180 + rng.gauss(0, 30)          # (3 minutes lost, as always)
+                pts = [DL.Point("BRGHTN", True, dep, dep, dep + 60, 60),
+                       DL.Point("HYWRDSH", True, booked, booked, actual, round(actual - booked))]
+                out.append(DL.Day(v.service, d, DL.HSP, pts, round(actual - booked)))
+        return out
+    changed = [version("1A01", hm(6, 40)), version("1A03", hm(7, 10))]
+    comp = [version("1A11", hm(7, 40)), version("1A21", hm(8, 10)), version("1A31", hm(8, 40))]
+    r = CC.judge(AIM, "weekdays", (0, 1, 2, 3, 4), PERIODS, changed, changed, comp, comp, [], [], read)
+    assert r.headline.verdict == CC.IMPROVED and 1.8 < r.headline.value < 2.2
+    assert abs(r.padding["journey after"] - r.padding["journey before"]) < 0.3
+    assert abs(r.padding["arrival after"] - r.padding["arrival before"]) < 0.3

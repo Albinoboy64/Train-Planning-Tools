@@ -36,9 +36,9 @@ import math
 import random
 import re
 import statistics
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 # ------------------------------------------------------------------------------------------------------ the aims
 PLACE, DESTINATION, JOURNEY, RESILIENCE, CROWDING = "place", "destination", "journey", "resilience", "crowding"
@@ -131,7 +131,8 @@ def _places_in(text: str, places: Dict[str, str]) -> List[str]:
 
 
 # ------------------------------------------------------------------------------------------------------ the days
-DISRUPTED = 0.05                 # the comparison trains' worst share of days (by Time to 15) left out of the headline
+DISRUPTED = 0.05                 # the comparison trains' worst share of days (by Time to 15) left out of the headline,
+DISRUPTED_BELOW = 10.0           # ...each at least this many points below a typical day (none in a calm period)
 COVERAGE_GAP = 5.0               # points: a bigger difference in runs recorded between the periods gives no verdict
 MIN_WEEKS = 4                    # weeks of a day type after the change before any verdict
 BEDDING_IN = 14                  # days after the change shown apart as settling in
@@ -197,11 +198,13 @@ def left_out(dates: Sequence[_dt.date]) -> Dict[_dt.date, str]:
 
 def disrupted(t15_by_day: Dict[_dt.date, float]) -> List[_dt.date]:
     """The days of major disruption: the comparison trains' worst DISRUPTED share of days by Time to 15 (at least
-    one day once there are 20; none before)."""
+    one once there are 20 days; none before), each DISRUPTED_BELOW points or more below the median day's."""
     if len(t15_by_day) < 20:
         return []
     n = max(1, int(len(t15_by_day) * DISRUPTED))
-    return sorted(sorted(t15_by_day, key=lambda d: (t15_by_day[d], d))[:n])
+    typical = statistics.median(t15_by_day.values())
+    worst = sorted(t15_by_day, key=lambda d: (t15_by_day[d], d))[:n]
+    return sorted(d for d in worst if t15_by_day[d] <= typical - DISRUPTED_BELOW)
 
 
 # ------------------------------------------------------------------------------------------------------ the verdict
@@ -383,3 +386,232 @@ class Periods:
     after: Tuple[_dt.date, _dt.date]
     weekdays: Tuple[int, ...] = (0, 1, 2, 3, 4)
     notes: List[str] = field(default_factory=list)
+
+
+# ------------------------------------------------------------------------------------------------------ the trains
+COMPARE_WINDOW = 90 * 60         # comparison trains are at the place within this of a changed train...
+WIDER_WINDOW = 180 * 60          # ...or this, when too few are found
+SPILL_WINDOW = 5 * 60            # a train this near a changed one at the place, in either plan, may be knocked on
+MIN_COMPARISON = 3               # fewer comparison trains than this: the search widens (and says so)
+MATCH = 90                       # seconds: an XML version's departure this near a run's is the same train
+WEEKDAY_OF_TYPE = {"weekdays": 2, "saturdays": 5, "sundays": 6}      # the weekday a day type's trains are read on
+
+
+@dataclass(frozen=True)
+class TrainKey:
+    """A train as both the train comparison and the delay check know it: headcode, origin and departure."""
+    headcode: str
+    origin: str
+    dep: Optional[int]
+
+    @classmethod
+    def of(cls, run) -> "TrainKey":
+        return cls(run.headcode[:4].upper(), run.origin, run.dep)
+
+    def label(self, name: Callable[[str], str]) -> str:
+        dep = "" if self.dep is None else f"{self.dep % 86400 // 3600:02d}:{self.dep % 3600 // 60:02d} "
+        return f"{self.headcode} {dep}{name(self.origin)}"
+
+
+def _time_at(run, loc: str) -> Optional[int]:
+    for c in run.calls:
+        if c.loc == loc:
+            return c.dep if c.dep is not None else c.arr
+    return None
+
+
+def _next_after(run, loc: str) -> Optional[str]:
+    locs = [c.loc for c in run.calls]
+    if loc not in locs:
+        return None
+    i = locs.index(loc)
+    return locs[i + 1] if i + 1 < len(locs) else None
+
+
+@dataclass
+class Chosen:
+    """The trains a reason is judged on: the changed trains (as they run in the old and the new timetable), the
+    comparison trains proposed (unchanged, the same way through the same place at nearby times) and the trains
+    near the changed ones that a change could knock on (kept out of the comparison, shown on their own)."""
+    place: Optional[str]
+    changed_old: List[TrainKey]
+    changed_new: List[TrainKey]
+    comparison: List[TrainKey]
+    spill: List[TrainKey]
+    notes: List[str] = field(default_factory=list)
+
+
+def choose_trains(changed: Sequence[Tuple[Optional[Any], Any]], old_runs: Sequence, new_runs: Sequence,
+                  place: Optional[str], changing: Sequence[str]) -> Chosen:
+    """The trains for one reason on one day type. `changed`: (old run or None, new run) of each changed train;
+    `old_runs` / `new_runs`: every train of each timetable on the day type's weekday (rstools.trainchange.Run);
+    `place`: the TIPLOC the trains are compared at (None: their origin); `changing`: the headcodes of every train in
+    any group of the change summary (never comparison trains)."""
+    olds = [o for o, _n in changed if o is not None]
+    news = [n for _o, n in changed]
+    out = Chosen(place, [TrainKey.of(o) for o in olds], [TrainKey.of(n) for n in news], [], [])
+    if place is None:
+        place = Counter(r.origin for r in olds + news).most_common(1)[0][0] if olds + news else None
+        out.place = place
+    if place is None:
+        return out
+    times = [t for r in olds + news for t in [_time_at(r, place)] if t is not None]
+    ways = {w for r in olds + news for w in [_next_after(r, place)] if w is not None}
+    new_by = {TrainKey.of(r): r for r in new_runs}
+    skip = {h[:4].upper() for h in changing} | {k.headcode for k in out.changed_new + out.changed_old}
+
+    def pick(window: int, any_way: bool) -> Tuple[List[TrainKey], List[TrainKey]]:
+        comp: List[TrainKey] = []
+        spill: List[TrainKey] = []
+        for r in old_runs:
+            key = TrainKey.of(r)
+            same = new_by.get(key)
+            if key.headcode in skip or same is None or tuple(c.loc for c in same.calls) != tuple(
+                    c.loc for c in r.calls):
+                continue
+            t, t2 = _time_at(r, place), _time_at(same, place)
+            if t is None or t2 is None or (not any_way and _next_after(r, place) not in ways):
+                continue
+            near = min((abs(t - x) for x in times), default=None)
+            near2 = min((abs(t2 - x) for x in times), default=None)
+            if near is None or near2 is None:
+                continue
+            if min(near, near2) <= SPILL_WINDOW:
+                spill.append(key)
+            elif near <= window:
+                comp.append(key)
+        return comp, spill
+
+    comp, spill = pick(COMPARE_WINDOW, False)
+    if len(comp) < MIN_COMPARISON:
+        wider, spill2 = pick(WIDER_WINDOW, True)
+        if len(wider) > len(comp):
+            out.notes.append(f"Too few comparison trains the same way within {COMPARE_WINDOW // 3600} hours and a "
+                             f"half; taken from either way within {WIDER_WINDOW // 3600} hours.")
+            comp, spill = wider, spill2
+    key_sort = (lambda k: (k.dep if k.dep is not None else -1, k.headcode))
+    out.comparison, out.spill = sorted(comp, key=key_sort), sorted(spill, key=key_sort)
+    if len(out.comparison) < MIN_COMPARISON:
+        out.notes.append(f"Only {len(out.comparison)} comparison train{'s' if len(out.comparison) != 1 else ''} "
+                         "found: add more to make the comparison fairer.")
+    return out
+
+
+def versions_of(plan, keys: Sequence[TrainKey]):
+    """The delay check's train versions (rstools.livefeed.delays.Version) of the trains, matched by headcode,
+    origin and departure (within MATCH seconds); trains the XML has no version of are left out."""
+    from rstools.livefeed import delays as DL
+    if not keys:
+        return []
+    picks = [DL.Pick(h, "headcode") for h in sorted({k.headcode for k in keys})]
+    out = []
+    for v in DL.choose(plan, picks):
+        s = v.service
+        for k in keys:
+            if s.headcode[:4].upper() == k.headcode and s.origin == k.origin and (
+                    k.dep is None or s.dep is None or abs((s.dep - k.dep + 43200) % 86400 - 43200) <= MATCH):
+                out.append(v)
+                break
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------ judging
+@dataclass
+class Result:
+    """One reason judged on one day type: the headline (days of major disruption left out, unless the aim is
+    reliability), the same with every day kept, and what is shown beside it."""
+    day_type: str
+    headline: Estimate
+    every_day: Optional[Estimate]
+    measure: str                                    # the deciding measure, in words
+    unit: str
+    t3: Dict[str, Optional[float]] = field(default_factory=dict)      # Time to 3 at the place: changed / comparison,
+    #                                                                   before / after ('changed before'...)
+    padding: Dict[str, Optional[float]] = field(default_factory=dict)  # the changed trains' median journey time and
+    #                                                                   arrival clock time, before and after
+    spill: Dict[str, Optional[float]] = field(default_factory=dict)   # the knocked-on trains' deciding figure
+    left_out: Dict[_dt.date, str] = field(default_factory=dict)       # days left out always, with why
+    disrupted: List[_dt.date] = field(default_factory=list)           # days of major disruption (headline only)
+    coverage: Tuple[float, float] = (0.0, 0.0)
+    settling: Optional[float] = None                # the first BEDDING_IN days' average gap less the rest's
+    worst_tenth: bool = False                       # the changed trains were in the corridor's worst tenth before
+    notes: List[str] = field(default_factory=list)
+
+
+Reader = Callable[[Sequence[Any], Sequence[_dt.date]], List[Any]]    # (versions, dates) -> delays.Day records
+
+
+def _figures_of(days: Sequence[Any], services: set, aim: Aim) -> List[Tuple[_dt.date, RunFigures]]:
+    return [(d.date, run_figures(d.points, d.arrived, aim)) for d in days if d.service in services]
+
+
+def _median(runs: Sequence[Tuple[_dt.date, RunFigures]], measure: str) -> Optional[float]:
+    vals = [getattr(f, measure) for _d, f in runs if getattr(f, measure) is not None]
+    return round(statistics.median(vals), 1) if vals else None
+
+
+def _mean(runs: Sequence[Tuple[_dt.date, RunFigures]], measure: str) -> Optional[float]:
+    vals = [getattr(f, measure) for _d, f in runs if getattr(f, measure) is not None]
+    return round(statistics.fmean(vals), 2) if vals else None
+
+
+def judge(aim: Aim, day_type: str, weekdays: Sequence[int], periods: Periods, old_versions: Sequence[Any],
+          new_versions: Sequence[Any], comparison_old: Sequence[Any], comparison_new: Sequence[Any],
+          spill_old: Sequence[Any], spill_new: Sequence[Any], read: Reader) -> Result:
+    """One reason on one day type. *_versions: the delay check's train versions (each timetable's own for the
+    changed trains, the knocked-on trains and the comparison trains); `read`: their recorded runs on dates."""
+    from rstools.livefeed import delays as DL
+    kind = AIMS[aim.kind]
+    measure = DECIDING.get(aim.kind, "destination")
+    words = kind.measure.format(
+        place="the place" if not aim.places else "{place}",
+        between="" if len(aim.places) < 2 else " between the places")
+    before = [d for d in DL.dates_in(periods.before[0], periods.before[1], weekdays)]
+    after = [d for d in DL.dates_in(periods.after[0], periods.after[1], weekdays)]
+    out_always = left_out(before + after)
+    before = [d for d in before if d not in out_always]
+    after = [d for d in after if d not in out_always]
+    old_all = list(old_versions) + list(comparison_old) + list(spill_old)
+    new_all = list(new_versions) + list(comparison_new) + list(spill_new)
+    days_b, days_a = DL.measured(read(old_all, before)), DL.measured(read(new_all, after))
+    svc = (lambda vs: {v.service for v in vs})
+    ch_b, ch_a = _figures_of(days_b, svc(old_versions), aim), _figures_of(days_a, svc(new_versions), aim)
+    cp_b, cp_a = _figures_of(days_b, svc(comparison_old), aim), _figures_of(days_a, svc(comparison_new), aim)
+    sp_b, sp_a = _figures_of(days_b, svc(spill_old), aim), _figures_of(days_a, svc(spill_new), aim)
+    planned_b = sum(len(DL.running_on(list(old_versions) + list(comparison_old), d)) for d in before)
+    planned_a = sum(len(DL.running_on(list(new_versions) + list(comparison_new), d)) for d in after)
+    coverage = (100.0 * (len(ch_b) + len(cp_b)) / planned_b if planned_b else 0.0,
+                100.0 * (len(ch_a) + len(cp_a)) / planned_a if planned_a else 0.0)
+    t15: Dict[_dt.date, List[bool]] = defaultdict(list)
+    for d, f in cp_b + cp_a:
+        if f.t15_ok is not None:
+            t15[d].append(f.t15_ok)
+    bad = [] if aim.kind == RESILIENCE else disrupted({d: 100.0 * sum(v) / len(v) for d, v in t15.items()})
+    min_days = MIN_WEEKS * (5 if day_type == "weekdays" else 1)
+
+    def est(drop: List[_dt.date]) -> Estimate:
+        keep = (lambda runs: [(d, f) for d, f in runs if d not in drop])
+        return estimate(daily(keep(ch_b), measure), daily(keep(cp_b), measure), daily(keep(ch_a), measure),
+                        daily(keep(cp_a), measure), kind.smallest, kind.lower_better, min_days, coverage)
+
+    headline = est(bad)
+    result = Result(day_type, headline, est([]) if bad else None, words, kind.unit,
+                    left_out={d: w for d, w in out_always.items()}, disrupted=bad,
+                    coverage=(round(coverage[0], 1), round(coverage[1], 1)))
+    if aim.kind == PLACE:
+        result.t3 = {"changed before": t3_share(ch_b), "changed after": t3_share(ch_a),
+                     "comparison before": t3_share(cp_b), "comparison after": t3_share(cp_a)}
+    result.padding = {"journey before": _median(ch_b, "journey"), "journey after": _median(ch_a, "journey"),
+                      "arrival before": _median(ch_b, "arrival_clock"), "arrival after": _median(ch_a, "arrival_clock")}
+    result.spill = {"before": _mean(sp_b, measure), "after": _mean(sp_a, measure)}
+    first = periods.after[0] + _dt.timedelta(days=BEDDING_IN)
+    gaps = _gaps(daily(ch_a, measure), daily(cp_a, measure))
+    early, late = [v for d, v in gaps.items() if d < first], [v for d, v in gaps.items() if d >= first]
+    if early and late:
+        result.settling = round(statistics.fmean(early) - statistics.fmean(late), 2)
+    if ch_b and cp_b:
+        changed_avg = _mean(ch_b, measure)
+        per_train = sorted(v for v in (daily(cp_b, measure) or {}).values())
+        if changed_avg is not None and per_train and kind.lower_better:
+            result.worst_tenth = changed_avg >= per_train[int(0.9 * (len(per_train) - 1))]
+    return result
