@@ -274,3 +274,36 @@ def test_a_finished_summary_is_checked_end_to_end(tmp_path):
     assert [k.headcode for k in chosen.comparison] == ["1A11", "1A13"] and "taken from either way" in chosen.notes[0]
     r = j.results[0]
     assert r.headline.verdict == CC.IMPROVED and 1.6 < r.headline.value < 2.4
+
+
+def test_the_word_report_says_the_verdict_and_what_it_rests_on(tmp_path):
+    import re
+    import zipfile
+    import test_changesummary as tc
+    from rstools import changesummary as CS
+    old, new = tc.write_pair(str(tmp_path / "in"), others=4)
+    made = CS.run([old], [new], str(tmp_path), real=False, reasons_file=str(tmp_path / "none.json"))
+    filled = str(tmp_path / "filled.docx")
+    with zipfile.ZipFile(made.path) as z, zipfile.ZipFile(filled, "w") as out:
+        for item in z.infolist():
+            data = z.read(item.filename)
+            if item.filename == "word/document.xml":
+                text = data.decode()
+                text = re.sub(r"Reason: </w:t>", "Reason: To improve punctuality at Haywards Heath</w:t>", text,
+                              count=1)
+                text = re.sub(r"Reason: </w:t>", "Reason: Driver request</w:t>", text, count=1)
+                data = text.encode()
+            out.writestr(item, data)
+
+    def gain(head, d):
+        return (1.0 if after_change(d) else 3.0) if head in ("1A01", "1A03") else 1.5
+    done = CC.run(filled, [old], [new], PERIODS, str(tmp_path / "out"), source="hsp", read=made_up_runs(gain))
+    assert os.path.basename(done.path) == "Did the changes work – filled.docx"
+    assert done.summary == "1 reason checked (improved 1); 1 reason not understood."
+    with zipfile.ZipFile(done.path) as z:
+        doc = re.sub(r"<[^>]+>", "", z.read("word/document.xml").decode())
+    for words in ("Weekdays: Improved.", "Understood as: aim: punctuality; place: Haywards Heath",
+                  "trains lost 2.1 min less on the way into Haywards Heath after the change (likely between 2",
+                  "Days: 60 days before and 59 after; 1 left out (bank holidays and Christmas)",
+                  "Reasons not understood", "Driver request", "1A11 09:00 Brighton", "Runs recorded: 100% before"):
+        assert words in doc, words

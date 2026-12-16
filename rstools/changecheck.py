@@ -487,8 +487,8 @@ def choose_trains(changed: Sequence[Tuple[Optional[Any], Any]], old_runs: Sequen
     if len(comp) < MIN_COMPARISON:
         wider, spill2 = pick(WIDER_WINDOW, True)
         if len(wider) > len(comp):
-            out.notes.append(f"Too few comparison trains the same way within {COMPARE_WINDOW // 3600} hours and a "
-                             f"half; taken from either way within {WIDER_WINDOW // 3600} hours.")
+            out.notes.append(f"Too few comparison trains the same way within {COMPARE_WINDOW // 60} minutes; "
+                             f"taken from either way within {WIDER_WINDOW // 3600} hours.")
             comp, spill = wider, spill2
     key_sort = (lambda k: (k.dep if k.dep is not None else -1, k.headcode))
     out.comparison, out.spill = sorted(comp, key=key_sort), sorted(spill, key=key_sort)
@@ -810,3 +810,195 @@ def _crowding(items: Sequence[Any], loadings: Tuple[Sequence[str], Sequence[str]
         lines = CS.crowding_evidence(book, its, tips)
         out += [f"{when}: {line}" for line in lines] or [f"{when}: no counts for these trains."]
     return out
+
+
+# ------------------------------------------------------------------------------------------------------ the report
+VERDICT_WORDS = {IMPROVED: "Improved", WORSE: "Worse", NO_CLEAR: "No clear change", NOT_ENOUGH: "Not enough data yet",
+                 NO_VERDICT: "No verdict"}
+DAY_WORDS = {"weekdays": "Weekdays", "saturdays": "Saturdays", "sundays": "Sundays"}
+SOURCE_WORDS = {"both": "HSP and Live records", "hsp": "HSP", "live": "Live records"}
+
+
+def _num(v: Optional[float], unit: str) -> str:
+    if v is None:
+        return "not recorded"
+    text = f"{abs(v):.1f}".rstrip("0").rstrip(".") if unit == "min" else f"{abs(v):.0f}"
+    return f"{text} min" if unit == "min" else f"{text}%"
+
+
+def _clock(mins: Optional[float]) -> str:
+    if mins is None:
+        return "not recorded"
+    m = int(round(mins)) % 1440
+    return f"{m // 60:02d}:{m % 60:02d}"
+
+
+def _dates(d: Tuple[_dt.date, _dt.date]) -> str:
+    return f"{d[0]:%d/%m/%Y} to {d[1]:%d/%m/%Y}"
+
+
+# what the changed trains did, against the comparison trains: (when better, when worse), in minutes
+CHANGE_WORDS = {
+    PLACE: ("lost {v} less on the way into {place}", "lost {v} more on the way into {place}"),
+    DESTINATION: ("arrived {v} less late at their destination", "arrived {v} later at their destination"),
+    JOURNEY: ("took {v} less{between}", "took {v} longer{between}"),
+    RESILIENCE: ("made up {v} more{between} when they started 3 or more minutes late",
+                 "made up {v} less{between} when they started 3 or more minutes late"),
+}
+
+
+def change_sentence(aim: Aim, value: float, low: float, high: float, name: Callable[[str], str]) -> str:
+    """'Against the comparison trains, the changed trains lost 2.1 min less on the way into Haywards Heath after
+    the change (likely between 1.8 and 2.4 min).' (low and high: signed, more is better)"""
+    places = [name(p) for p in aim.places]
+    fill = {"place": places[0] if places else "the place",
+            "between": f" between {places[0]} and {places[1]}" if len(places) > 1 else ""}
+    better, worse = CHANGE_WORDS[aim.kind]
+    said = (better if value >= 0 else worse).format(v=_num(value, "min"), **fill)
+    if (low >= 0) == (high >= 0):
+        a, b = sorted((abs(low), abs(high)))
+        likely = f"likely between {_num(a, 'min').removesuffix(' min')} and {_num(b, 'min')}"
+    else:
+        likely = f"likely anywhere from {_num(low, 'min')} worse to {_num(high, 'min')} better"
+    return f"Against the comparison trains, the changed trains {said} after the change ({likely})."
+
+
+def result_lines(r: Result, name: Callable[[str], str], aim: Aim) -> List[str]:
+    """One day type's result in words, the verdict first."""
+    e = r.headline
+    lines = [f"{DAY_WORDS[r.day_type]}: {VERDICT_WORDS[e.verdict]}."]
+    if e.value is not None and e.low is not None and e.high is not None:
+        lines.append(change_sentence(aim, e.value, e.low, e.high, name))
+    if e.why:
+        lines.append(e.why[0].upper() + e.why[1:] + ".")
+    if r.t3:
+        t = r.t3
+        lines.append(f"Time to 3 at {name(aim.places[0])}: changed trains {_pc(t['changed before'])} before and "
+                     f"{_pc(t['changed after'])} after; comparison trains {_pc(t['comparison before'])} and "
+                     f"{_pc(t['comparison after'])}.")
+    left = f"{e.days_before} days before and {e.days_after} after"
+    extra = []
+    if r.left_out:
+        extra.append(f"{len(r.left_out)} left out (bank holidays and Christmas)")
+    if r.disrupted:
+        extra.append(f"{len(r.disrupted)} of major disruption left out (" + ", ".join(
+            f"{d:%d/%m/%Y}" for d in r.disrupted[:6]) + (", ..." if len(r.disrupted) > 6 else "") + ")")
+    lines.append(f"Days: {left}" + (f"; {'; '.join(extra)}" if extra else "") + ".")
+    if r.every_day is not None and r.every_day.value is not None:
+        lines.append(f"With every day kept: {VERDICT_WORDS[r.every_day.verdict].lower()}, "
+                     f"{_signed(r.every_day.value, r.unit)} (likely between {_signed(r.every_day.low, r.unit)} and "
+                     f"{_signed(r.every_day.high, r.unit)}).")
+    p = r.padding
+    if p.get("journey before") is not None or p.get("journey after") is not None:
+        lines.append(f"As run: the changed trains' journey took {_num(p['journey before'], 'min')} before and "
+                     f"{_num(p['journey after'], 'min')} after (medians), and they arrived at "
+                     f"{_clock(p['arrival before'])} before and {_clock(p['arrival after'])} after.")
+    if r.spill.get("before") is not None or r.spill.get("after") is not None:
+        lines.append(f"Knock-on to the trains just ahead and behind: {_num(r.spill['before'], r.unit)} before and "
+                     f"{_num(r.spill['after'], r.unit)} after, on the same measure.")
+    if r.settling is not None and abs(r.settling) >= AIMS[aim.kind].smallest / 2:
+        lines.append(f"Settling in: in the first two weeks the gap to the comparison trains was "
+                     f"{_num(r.settling, r.unit)} {'larger' if r.settling > 0 else 'smaller'} than later.")
+    lines.append(f"Runs recorded: {r.coverage[0]:.0f}% before, {r.coverage[1]:.0f}% after.")
+    if r.worst_tenth:
+        lines.append("Before the change, the changed trains were as late as the comparison trains' worst tenth of "
+                     "days: part of any improvement may have come anyway.")
+    lines += r.notes
+    return lines
+
+
+def _signed(v: Optional[float], unit: str) -> str:
+    if v is None:
+        return "not known"
+    return ("-" if v < 0 else "") + _num(v, unit)
+
+
+def _pc(v: Optional[float]) -> str:
+    return "not recorded" if v is None else f"{v:.0f}%"
+
+
+def default_name(summary_path: str) -> str:
+    from rstools.fsutil import safe_stem
+    stem = os.path.splitext(os.path.basename(summary_path))[0] or "change summary"
+    return safe_stem(f"Did the changes work – {stem}")
+
+
+def doc_sections(rep: Report):
+    from rstools.docexport import Section
+    name = rep.names
+    p = rep.periods
+    from rstools.splitcause import weekdays_text
+    out = [Section("What was checked", [], [], paras=[
+        f"Change summary: {os.path.basename(rep.summary)}.",
+        f"Old timetable: {', '.join(os.path.basename(x) for x in rep.old)}; before the change: {_dates(p.before)}.",
+        f"New timetable: {', '.join(os.path.basename(x) for x in rep.new)}; after the change: {_dates(p.after)}.",
+        f"Days: {weekdays_text(p.weekdays)}. Runs from: {SOURCE_WORDS.get(rep.source, rep.source)}.",
+        f"{_count(len(rep.judged) + len(rep.unread) + len(rep.missing), 'reason')} read; "
+        f"{_count(len(rep.judged), 'checked', 'checked')}"
+        + (f", {_count(len(rep.unread), 'not understood', 'not understood')}" if rep.unread else "")
+        + (f", {_count(len(rep.missing), 'whose group is not found between these timetables', 'whose groups are not found between these timetables')}"  # noqa: E501
+           if rep.missing else "") + ".",
+        "Each verdict compares the changed trains with similar unchanged trains on the same days, so what affects "
+        "both (the season, the weather, disruption on the route) cancels out. It says what happened after the "
+        "change, not that the change caused it."] + rep.notes)]
+    for j in rep.judged:
+        paras = [f"Reason: {j.reason}", f"Understood as: {j.understood}."]
+        rows: List[list] = []
+        for r in j.results:
+            paras += result_lines(r, name, j.aim) if j.aim else []
+            ch = j.chosen.get(r.day_type)
+            if ch is not None:
+                for what, keys in (("Changed", ch.changed_new), ("Comparison", ch.comparison),
+                                   ("Just ahead or behind", ch.spill)):
+                    rows += [[DAY_WORDS[r.day_type], what, k.label(name)] for k in keys]
+        if j.aim is not None and j.aim.kind == CROWDING:
+            paras.append("Crowding is judged from GTR's loading counts, which cover a few days a period, so there "
+                         "is no verdict: the loads before and after are below.")
+            paras += j.crowding
+        if j.others:
+            paras.append("Also changed at the same places in this timetable change: " + "; ".join(j.others) + ".")
+        out.append(Section(j.heading, ["Days", "Trains", "Train"], rows or [["None identified", "", ""]],
+                           paras=paras))
+    if rep.unread:
+        out.append(Section("Reasons not understood", ["Group", "Reason"], [list(x) for x in rep.unread],
+                           note="Write a reason in one of these forms to have it checked: " + "; ".join(FORMS) + "."))
+    if rep.missing:
+        out.append(Section("Groups not found", ["Reason"], [[r] for _ref, r in rep.missing],
+                           note="These groups' changes are not between the two timetables given: choose the "
+                                "timetables the summary compared."))
+    return out
+
+
+def _count(n: int, one: str, many: str = "") -> str:
+    from rstools.naming import plural
+    return plural(n, one, many or one + "s")
+
+
+@dataclass
+class Done:
+    path: str
+    report: Report
+    summary: str
+
+
+def run(summary_path: str, old_paths: Sequence[str], new_paths: Sequence[str], periods: Periods, out_dir: str,
+        name: str = "", source: str = "both", key: str = "", records: Optional[str] = None,
+        loadings: Tuple[Sequence[str], Sequence[str]] = ((), ()), log=lambda m: None, progress=lambda f, m: None,
+        stop: Callable[[], bool] = lambda: False, opener=None, read: Optional[Reader] = None) -> Done:
+    """Check the changes and write the Word report (a new file, never over another)."""
+    from rstools.docexport import write_docx
+    from rstools.fsutil import output_folder, unique_stem
+    rep = run_check(summary_path, old_paths, new_paths, periods, source, key, records, loadings, log, progress,
+                    stop, opener, read)
+    folder = output_folder(out_dir)
+    stem = unique_stem(folder, name or default_name(summary_path), ".docx")
+    path = os.path.join(folder, stem + ".docx")
+    write_docx(path, "Did the changes work?", doc_sections(rep))
+    counts: Dict[str, int] = defaultdict(int)
+    for j in rep.judged:
+        for r in j.results:
+            counts[r.headline.verdict] += 1
+    said = ", ".join(f"{VERDICT_WORDS[v].lower()} {n}" for v, n in sorted(counts.items(), key=lambda x: x[0]))
+    summary = (f"{_count(len(rep.judged), 'reason')} checked" + (f" ({said})" if said else "")
+               + (f"; {_count(len(rep.unread), 'reason')} not understood" if rep.unread else "") + ".")
+    return Done(path, rep, summary)
