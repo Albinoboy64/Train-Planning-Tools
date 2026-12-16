@@ -1304,6 +1304,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' stops that only the VPT has. The XML is still used wherever unit diagrams are needed (stats packs,'
              ' unit reports, berthing charts, station books) and for the Section 4 check, which needs the'
              ' remarks, RAR and MAINT diagrams that are in the XML only.'),
+            ('• Two timetable periods (December against May, say): when the dates most trains run from and to'
+             " differ on both sides, every train's From and Until dates are left out of the comparison, as they"
+             ' would show every train as changed; the report says so. Within one period they are compared.'),
             ('• Choose one or more files for each side (hold Ctrl in the file window). Each train is found by its'
              ' heading line (headcode with a UID, or the word Train / Headcode); a heading repeated on the next'
              ' page continues the same train. Page numbers, print dates and repeated column headings are ignored.'),

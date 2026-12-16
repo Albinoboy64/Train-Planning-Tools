@@ -327,7 +327,7 @@ def _cmp_prints(first, second, p, lg, passenger_only=False):
                         "platforms, days, train ID and dates are compared.")
     p(0.5, "Comparing trains...")
     cmp = compare_prints(orig, upd, warnings, passenger_only)
-    for w in warnings:
+    for w in cmp.warnings:
         lg("Warning: " + w)
     return cmp
 

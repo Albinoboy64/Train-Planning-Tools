@@ -840,6 +840,7 @@ def prints(cmp, header: bool = True, timing: bool = True) -> LiveResult:
     from rstools.timetable.prints import SIDE_COLUMNS, compare_pair, kinds_text, side_by_side, train_details
 
     pax = getattr(cmp, "passenger_only", False)
+    dates = getattr(cmp, "dates", True)
 
     def shown(i: int, n: int, cells, state: str) -> str:
         """The row's state: a difference in a part that is not being checked is only greyed."""
@@ -855,11 +856,11 @@ def prints(cmp, header: bool = True, timing: bool = True) -> LiveResult:
     def live_rows(a, b):
         n = len(train_details(a, b))                    # the train-detail rows come first
         return [LiveRow(cells, shown(i, n, cells, state), "details" if i < n else "") for i, (cells, state) in
-                enumerate(side_by_side(a, b, pax))]
+                enumerate(side_by_side(a, b, pax, dates))]
     items: List[LiveItem] = []
     for a, b, how, _n in cmp.pairs:
         rows = live_rows(a, b)
-        changes = compare_pair(a, b, pax, header, timing)
+        changes = compare_pair(a, b, pax, header, timing, dates)
         items.append(LiveItem(f"pair|{a.label()}|{a.days}|{a.first_time}", a.source, f"{a.label()} {a.days}".strip(),
                               CHANGED if changes else SAME, kinds_text(changes),
                               rows, [f"{c.location}: {c.change} ({c.original} -> {c.updated})" for c in changes]

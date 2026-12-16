@@ -19,6 +19,7 @@ is compared location by location, so a removed call shows once rather than shift
 from __future__ import annotations
 
 import difflib
+from collections import Counter
 import logging
 import os
 import re
@@ -526,6 +527,27 @@ class PrintComparison:
     changes: List[PrintChange]
     warnings: List[str]
     passenger_only: bool = False        # passing and working-only times left out (see passenger_calls)
+    dates: bool = True                  # validity dates compared: False between two timetable periods
+
+
+VALIDITY = ("From", "Until")             # a train's validity dates, which every train changes between periods
+
+
+def _usual(trains: Sequence["PrintTrain"], key: str) -> str:
+    """The value of `key` most of the trains give ('' if none gives one)."""
+    found = Counter(t.info.get(key, "") for t in trains if t.info.get(key, ""))
+    return found.most_common(1)[0][0] if found else ""
+
+
+def other_period(original: Sequence["PrintTrain"], updated: Sequence["PrintTrain"]) -> str:
+    """'' when the two sets of trains are for the same timetable period; else the two periods as words, when the
+    dates most trains run from and to both differ (May 2027 against December 2026, say): every train's validity
+    dates then differ, which says nothing about the train."""
+    sides = [(_usual(ts, "From"), _usual(ts, "Until")) for ts in (original, updated)]
+    (fa, ua), (fb, ub) = sides
+    if not (fa and fb and ua and ub) or fa == fb or ua == ub:
+        return ""
+    return f"{fa} to {ua} against {fb} to {ub}"
 
 
 def has_public(*trains: Optional["PrintTrain"]) -> bool:
@@ -667,10 +689,11 @@ def kinds_text(changes: Iterable["PrintChange"]) -> str:
 
 
 def compare_pair(a: PrintTrain, b: PrintTrain, passenger_only: bool = False, header: bool = True,
-                  timing: bool = True) -> List[PrintChange]:
+                  timing: bool = True, dates: bool = True) -> List[PrintChange]:
     """The differences between two paired trains. `passenger_only`: passing times and calls with no public time
     are left out (one print may not show the intermediate timing points). `header` / `timing`: whether the train's
-    header details (days, IDs, class...) and the times are compared."""
+    header details (days, IDs, class...) and the times are compared; `dates`: whether the validity dates are (not
+    between two timetable periods, see other_period)."""
     out: List[PrintChange] = []
     calls_a, calls_b = _calls_for(a, b, passenger_only)
     skip, cross = _ignored(a, b), a.kind != b.kind
@@ -680,6 +703,8 @@ def compare_pair(a: PrintTrain, b: PrintTrain, passenger_only: bool = False, hea
         va, vb = a.info.get(key, ""), b.info.get(key, "")
         if cross and key not in CROSS_INFO:
             continue                                    # a VPT and a print name and format these differently
+        if not dates and key in VALIDITY:
+            continue
         if key == "Days Pattern":
             same = a.day_key == b.day_key
         else:
@@ -829,7 +854,7 @@ def _skipped(key, skip: frozenset) -> bool:
 
 
 def side_by_side(a: Optional[PrintTrain], b: Optional[PrintTrain],
-                 passenger_only: bool = False) -> List[Tuple[List[str], str]]:
+                 passenger_only: bool = False, dates: bool = True) -> List[Tuple[List[str], str]]:
     """A train from each set of prints laid out like the timetable comparison - one row per location
     and time, both prints' times side by side - with the print's own details (public times, platform,
     line, activity codes, dwell, allowances) and the train's details (days run, IDs, dates...) on top.
@@ -837,7 +862,8 @@ def side_by_side(a: Optional[PrintTrain], b: Optional[PrintTrain],
     rows: List[Tuple[List[str], str]] = []
     skip, cross = _ignored(a, b), a is not None and b is not None and a.kind != b.kind
     for name, va, vb in train_details(a, b):
-        same = va == vb or (name == "Days run" and a is not None and b is not None and a.day_key == b.day_key)
+        same = (va == vb or (name == "Days run" and a is not None and b is not None and a.day_key == b.day_key)
+                or (not dates and name in VALIDITY))
         state = "muted" if same or a is None or b is None else "changed"
         rows.append(([name, "", va, vb, "", "", "", "", "", "",
                       "" if state == "muted" else "Changed"], state))
@@ -889,14 +915,20 @@ def compare_prints(original: List[PrintTrain], updated: List[PrintTrain], warnin
         every = original + updated                      # a VPT on one side and prints on the other
         by_code = all(c.tiploc for t in every for c in t.calls)
         original, updated = _rekeyed(original, by_code), _rekeyed(updated, by_code)
+    periods = other_period(original, updated)
+    warnings = list(warnings)
+    if periods:
+        warnings.append(f"The two sides are for different timetable periods ({periods}), so the trains' From and "
+                        "Until dates are not compared.")
     pairs, added, removed = _pair(original, updated)
     pairs.sort(key=lambda p: (p[0].source, p[0].page, p[0].first_time, p[0].headcode))
     changes, counted = [], []
     for a, b, how in pairs:
-        found = compare_pair(a, b, passenger_only)
+        found = compare_pair(a, b, passenger_only, dates=not periods)
         changes.extend(found)
         counted.append((a, b, how, len(found)))
-    return PrintComparison(original, updated, counted, added, removed, changes, list(warnings), passenger_only)
+    return PrintComparison(original, updated, counted, added, removed, changes, warnings, passenger_only,
+                           not periods)
 
 
 def build_workbook(cmp: PrintComparison):
@@ -931,7 +963,7 @@ def build_workbook(cmp: PrintComparison):
     for a, b, title in blocks:
         fills[len(side)] = "info"
         side.append([title] + [""] * (len(SIDE_COLUMNS) - 1))
-        for cells, state in side_by_side(a, b, cmp.passenger_only):
+        for cells, state in side_by_side(a, b, cmp.passenger_only, cmp.dates):
             if state in shade:
                 fills[len(side)] = shade[state]
             side.append(cells)

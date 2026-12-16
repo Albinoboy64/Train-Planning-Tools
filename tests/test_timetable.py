@@ -1210,6 +1210,27 @@ def test_vpt_against_vpt():
         assert os.path.getsize(res.path) > 1000
 
 
+def test_validity_dates_are_left_out_between_two_timetable_periods():
+    """Stage 10: between two timetable periods every train's From and Until dates differ, which says nothing
+    about the train, so they are not compared (and the report says why); within one period they still are."""
+    from rstools.timetable.engine import compare_files
+    from rstools.timetable.prints import other_period, side_by_side
+    with tempfile.TemporaryDirectory() as d:
+        may, dec, late = (os.path.join(d, n) for n in ("may.vpt", "dec.vpt", "late.vpt"))
+        write_vpt(may, [vpt_1h05()])
+        write_vpt(dec, [dict(vpt_1h05(), start="20271212", end="20280520")])
+        write_vpt(late, [dict(vpt_1h05(), start="20270601")])                  # the same period, starting later
+        cmp = compare_files("prints", [may], [dec])
+        assert len(cmp.pairs) == 1 and not cmp.changes and not cmp.dates
+        assert any("different timetable periods" in w and "not compared" in w for w in cmp.warnings)
+        a, b = cmp.pairs[0][:2]
+        assert other_period([a], [b])
+        assert all(state != "changed" for _cells, state in side_by_side(a, b, dates=False))
+        assert any(state == "changed" for _cells, state in side_by_side(a, b))
+        same = compare_files("prints", [may], [late])
+        assert same.dates and {c.change for c in same.changes} == {"From changed"}
+
+
 def test_vpt_against_print_and_print_against_vpt():
     from rstools.timetable.engine import compare_files
     with tempfile.TemporaryDirectory() as d:
