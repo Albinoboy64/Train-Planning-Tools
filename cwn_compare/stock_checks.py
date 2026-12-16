@@ -121,6 +121,22 @@ def station_book(o: Options) -> Tuple[str, List[Tuple[str, str]]]:
     return "", entries
 
 
+def stations_known(o: Options, entries: Sequence[Tuple[str, str]], merge: Sequence[str]) -> str:
+    """Before a run: a station the XML (with the other operators' files) does not have, when it has been read."""
+    from rstools.stationbook import unknown_stations
+    try:
+        unknown = unknown_stations(o.original, [s for s, _p in entries] or [o.book_station], merge)
+    except Exception:                       # (the run itself says what is wrong with a file)
+        return ""
+    if not unknown:
+        return ""
+    if len(unknown) == 1:
+        return _at("station", f"'{unknown[0]}' is not a location in the XML. Check the name is spelt as the XML "
+                              "spells it, or choose the XML that covers that station.")
+    return _at("station", "These are not locations in the XML: " + ", ".join(unknown) + ". Check the names are "
+                          "spelt as the XML spells them, or take them off the list.")
+
+
 def merge_files(o: Options) -> List[str]:
     """Other operators' files to merge into a station book, as listed (';' between them)."""
     return [p.strip().strip('"') for p in o.book_merge.split(";") if p.strip()]

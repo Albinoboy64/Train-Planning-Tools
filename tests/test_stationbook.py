@@ -138,6 +138,26 @@ def test_several_station_books_in_one_run(tmp_path, monkeypatch):
     assert not results[2][1] and "not a location" in results[2][4]               # the rest are still made
 
 
+def test_unknown_stations_are_found_before_a_run(tmp_path, monkeypatch):
+    """Stage 10: the window checks the stations against the XML it has read, before a run; an XML not read yet
+    is not read for it (the run checks each station as before)."""
+    from cwn_compare import stock_checks
+    from cwn_compare.options import Options
+    d = str(tmp_path)
+    monkeypatch.setenv("LOCALAPPDATA", d)
+    x = os.path.join(d, "plan.xml")
+    write_xml(x)
+    assert SB.unknown_stations(x, ["Nowhere"]) == []                            # (not read yet: nothing said)
+    SB.plan_of(x)
+    assert SB.unknown_stations(x, ["Alpha", "Nowhere", " Nowhere", "Elsewhere"]) == ["Nowhere", "Elsewhere"]
+    o = Options(original=x, book_station="Nowhere")
+    problem = stock_checks.stations_known(o, [], [])
+    assert problem.startswith("'Nowhere' is not a location in the XML.") and stock_checks.box_of(problem) == "station"
+    problem = stock_checks.stations_known(o, [("Alpha", ""), ("Nowhere", ""), ("Elsewhere", "1")], [])
+    assert problem.startswith("These are not locations in the XML: Nowhere, Elsewhere.")
+    assert stock_checks.stations_known(Options(original=x, book_station="Alpha"), [], []) == ""
+
+
 def test_stp_unit_diagram_replaces_ltp(tmp_path):
     """An XML holding the LTP and STP versions of a unit diagram for the same day uses the STP one only (a unit
     is not counted twice)."""

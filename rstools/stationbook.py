@@ -926,6 +926,23 @@ def xml_summary(xml: str) -> Tuple[List[str], str, List[int], str]:
     return stations, timetable_name(plan), sorted(plan.diagram_days), plan.start
 
 
+def unknown_stations(xml: str, stations: Sequence[str], merge_xml: Sequence[str] = ()) -> List[str]:
+    """The stations that are not locations in the XML (with the other operators' files merged), checked before a
+    run from the plans already read (plan_of's store): a file not read yet is not read here (the window's
+    thread), and nothing is said about it ([]); the run then checks each station as before."""
+    from rstools import filecache
+    from rstools.statspack.seats import Stations
+    plans = []
+    for path in (xml, *merge_xml):
+        key, stamp = filecache.key_of(plan_of, path)
+        plan = filecache.get(key, stamp)
+        if plan is None:
+            return []
+        plans.append(plan)
+    found = Stations(merge_plans(plans[0], plans[1:]).locations if len(plans) > 1 else plans[0].locations)
+    return [s for s in dict.fromkeys(x.strip() for x in stations if x.strip()) if not found.find(s)]
+
+
 def plan_of(xml: str, records: Optional[list] = None) -> Plan:
     """read_plan, kept while the file is unchanged (several books from one XML read it once), in the app's
     shared store of files read (rstools.filecache). A file that fails to read is never kept. `records`: a list

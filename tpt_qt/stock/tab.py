@@ -1647,6 +1647,8 @@ class StockTab(RunPage, QWidget):
             if self._warn(problem) or not self._folder_ready(r.output_dir):
                 return
             merge = stock_checks.merge_files(o)
+            if self._warn(stock_checks.stations_known(o, entries, merge)):
+                return
             others = stock_state.shown_operators(self._book_ops, self.book_hidden_ops) if merge else None
             self.window_.add_recent("util", o.original)
             if merge:
