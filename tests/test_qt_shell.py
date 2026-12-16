@@ -247,6 +247,10 @@ def test_the_smaller_windows_open_once_each(window, qtbot):
         first = opener(window)
         qtbot.waitExposed(first)
         assert opener(window) is first and getattr(window, attr) is first
+        if attr == "about_win":                     # (how new the map data is, the track model's date its own)
+            from PySide6.QtWidgets import QLabel
+            texts = [w.text() for w in first.findChildren(QLabel)]
+            assert "Map data" in texts and any(t.startswith("extract of ") for t in texts)
         first.close()
     win = dialogs.guide_window(window, "Stock Tools")
     assert len(win.items()) > 10 and "Stock Tools" in win.page.toHtml()

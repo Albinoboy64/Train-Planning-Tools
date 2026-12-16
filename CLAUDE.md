@@ -360,18 +360,21 @@ them in new text; the README's version history has the detail.
 - Rebuild the built-in berthing chart layout (keeps sheets, berths, capacities, and notes, but removes train/unit data):
   `python -m rstools.berthing.layout CHART.xlsx`
 - Rebuild the network view's station places (writes `rstools/network/stations.json.zst`, from the Department for
-  Transport's NaPTAN rail stops, area 910; OGL v3, credited in the notices):
+  Transport's NaPTAN rail stops, area 910; OGL v3, credited in the notices; then change its date in
+  `rstools/network/datadates.py`, which Help > About shows, as for every other map data set):
   `python -m rstools.network.stations NAPTAN-910.csv`
-- Rebuild the network view's railway lines (writes `rstools/network/tracks.json.zst`, every running track of Great Britain
-  from Network Rail's Infrastructure Network Model, `network-model.gpkg` from github.com/openraildata/network-rail-gis;
-  OGL v3, credited in the notices). Check the result with the real plans before shipping it: every leg's speed along
-  the rails and the junctions' places should still be sensible.
-  `python -m rstools.network.tracks network-model.gpkg`
-- Rebuild the network view's route mileages (writes `rstools/network/mileage.json.zst`, each ELR's reference line with
-  its mileage, from the same `network-model.gpkg`; its miles.yards turned into miles and chains):
-  `python -m rstools.network.mileage network-model.gpkg`
-- Rebuild the network view's points, buffer stops and mileposts (writes `rstools/network/infra.json.zst` from the
-  same `network-model.gpkg`'s VectorNodes and Waymarks; OGL v3): `python -m rstools.network.infra network-model.gpkg`
+- Rebuild the network view's railway lines, route mileages, points, buffer stops and mileposts in one go (stage 7 of
+  the plan to 5.0; writes `tracks.json.zst`, `mileage.json.zst` and `infra.json.zst` in `rstools/network`, and moves
+  the review list's rows onto the new tracks, listing any it cannot place): `python -m rstools.network.trackmodel
+  FOLDER_OR_ZIP [--report]`, from Network Rail's track model shapefiles (NWR_TrackCentreLines, NWR_TrackNodes,
+  NWR_ELRs, NWR_Waymarks, in British National Grid; OGL v3, credited in the notices; read by the app's own reader,
+  `rstools/network/shapefile.py`). `--report` only says what would change (track km by direction, third-party track,
+  ELRs, mileposts, points, ends). Each track keeps its ELR, track ID (first digit the direction: 1 Up, 2 Down, 3 both
+  ways; 9999 none), the share a third party owns (drawn faint from `tracks.THIRD_PARTY_FAINT`, 50%) and its mileage
+  (`tracks.info_of`). It prints the commands to run after it, in order; change the track model's line in
+  `rstools/network/datadates.py` only if its date is not the extract's (Help > About reads that from the tracks).
+  Check the result with the real plans before shipping it. The older `python -m rstools.network.tracks|mileage|infra
+  network-model.gpkg` builders still read the 2023 GeoPackage.
 - Rebuild the network view's OpenStreetMap layer (writes `rstools/network/osm.json.zst`: signals, level crossings,
   electrified lines, platforms, tunnels and bridges, from Geofabrik's England, Scotland and Wales extracts (no
   Great Britain file since 2026; about 2.2 GB together, read side by side), read by the module's own PBF reader;

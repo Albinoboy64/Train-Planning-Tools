@@ -78,7 +78,9 @@ class _Ends:
 
 
 def marks(graph: dict, data: Optional[dict] = None) -> Tuple[Set[int], Set[int]]:
-    """The graph's edges (their numbers) that are hidden and drawn faint (made once for each graph)."""
+    """The graph's edges (their numbers) that are hidden and drawn faint (made once for each graph): as the list
+    says, and faint also where the track model has a third party owning tracks.THIRD_PARTY_FAINT% or more of a
+    track (indicative only, as Network Rail says)."""
     if data is None:
         kept = _MARKS.get(id(graph))
         if kept is not None and kept[0] is graph:
@@ -98,6 +100,10 @@ def marks(graph: dict, data: Optional[dict] = None) -> Tuple[Set[int], Set[int]]
                 hidden.add(k)
             elif faint_ends.has(row):
                 faint.add(k)
+    from rstools.network.tracks import THIRD_PARTY_FAINT
+    for k, tag in enumerate(graph.get("info") or ()):
+        if tag is not None and tag[2] >= THIRD_PARTY_FAINT and k not in hidden:
+            faint.add(k)
     if data is None:
         _MARKS.clear()
         _MARKS[id(graph)] = (graph, hidden, faint)
@@ -112,6 +118,8 @@ def shown(graph: dict) -> dict:
     hidden, _faint = marks(graph)
     out = graph if not hidden else dict(graph, edges=[e for k, e in enumerate(graph.get("edges") or [])
                                                       if k not in hidden])
+    if hidden and graph.get("info") is not None:        # (each edge's track model row kept with it)
+        out["info"] = [t for k, t in enumerate(graph["info"]) if k not in hidden]
     _SHOWN.clear()
     _SHOWN[id(graph)] = (graph, out)
     return out
@@ -126,3 +134,95 @@ def lost(graph: dict, data: Optional[dict] = None) -> int:
     edges = graph.get("edges") or []
     marked = _Ends([ends_of(nodes[edges[k][0]], nodes[edges[k][1]]) for k in hidden | faint])
     return sum(1 for r in d["hidden"] + d["faint"] if not marked.has(r))
+
+
+REMATCH_NEAR = 3.0      # metres: a new track this close to a listed old one, for REMATCH_SHARE of its length,
+REMATCH_SHARE = 0.9     # ... is the same track (a rebuilt piece may run a little past the old one's end)
+
+
+def _along_share(piece: Sequence[Tuple[float, float]], line: Sequence[Tuple[float, float]]) -> float:
+    """The share of a piece's length within REMATCH_NEAR metres of a line (measured every 5 m along it)."""
+    import math
+    from rstools.network.tracks import _apart
+    total = near = 0.0
+    for p, q in zip(piece, piece[1:]):
+        seg = math.dist(p, q)
+        steps = max(1, int(seg // 5))
+        for i in range(steps):
+            t = (i + 0.5) / steps
+            total += seg / steps
+            if _apart([(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)], line) <= REMATCH_NEAR:
+                near += seg / steps
+    return near / total if total else 0.0
+
+
+def _line(graph: dict, k: int) -> List[Tuple[float, float]]:
+    nodes = graph["nodes"]
+    a, b, mid = graph["edges"][k]
+    return [tuple(nodes[a]), *[(mid[i], mid[i + 1]) for i in range(0, len(mid), 2)], tuple(nodes[b])]
+
+
+def rematch(old: dict, new: dict, data: Optional[dict] = None) -> Tuple[dict, List[str]]:
+    """The list moved onto rebuilt tracks: each row that no longer matches a new track is replaced by the new tracks
+    lying along its old one (REMATCH_SHARE of their length within REMATCH_NEAR metres). (The new list, the rows
+    matched by nothing.)"""
+    import math
+    d = load() if data is None else data
+    onew = new.get("nodes") or []
+    new_rows = _Ends([ends_of(onew[e[0]], onew[e[1]]) for e in new.get("edges") or []])
+    cell = 500.0
+    grid: Dict[Tuple[int, int], Set[int]] = {}
+    for k in range(len(new.get("edges") or [])):
+        for x, y in _line(new, k):
+            grid.setdefault((int(x // cell), int(y // cell)), set()).add(k)
+    oldn = old.get("nodes") or []
+    by_ends: Dict[Tuple[float, ...], List[int]] = {}
+    for k, e in enumerate(old.get("edges") or []):
+        by_ends.setdefault(tuple(ends_of(oldn[e[0]], oldn[e[1]])), []).append(k)
+    old_index = _Ends(list(by_ends))
+    out: dict = {"hidden": [], "faint": []}
+    lost: List[str] = []
+    for key in ("hidden", "faint"):
+        for row in d.get(key, []):
+            if new_rows.has(row):
+                out[key].append(row)
+                continue
+            if not old_index.has(row):
+                lost.append(f"{key} {row}: not on the old tracks either")
+                continue
+            olds = [k for ends, ks in by_ends.items() for k in ks
+                    if all(abs(a - b) <= SAME_END for a, b in zip(ends, row))]
+            found: Set[int] = set()
+            for k in olds:
+                line = _line(old, k)
+                near = set()
+                for x, y in line:
+                    for i in (-1, 0, 1):
+                        for j in (-1, 0, 1):
+                            near |= grid.get((int(x // cell) + i, int(y // cell) + j), set())
+                for n in near:
+                    piece = _line(new, n)
+                    if sum(math.dist(p, q) for p, q in zip(piece, piece[1:])) > 1.0 and \
+                            _along_share(piece, line) >= REMATCH_SHARE:
+                        found.add(n)
+            if not found:
+                lost.append(f"{key} {row}: no new track lies along it")
+            for n in sorted(found):
+                e = new["edges"][n]
+                r = ends_of(onew[e[0]], onew[e[1]])
+                if r not in out[key]:
+                    out[key].append(r)
+    return out, lost
+
+
+if __name__ == "__main__":
+    import sys
+    from rstools.network import tracks
+    if len(sys.argv) != 3 or sys.argv[1] != "--rematch":
+        raise SystemExit("usage: python -m rstools.network.review --rematch OLD_tracks.json.zst")
+    moved, unmatched = rematch(tracks.load(sys.argv[2]), tracks.load())
+    write(moved)
+    print(f"{len(moved['hidden'])} hidden and {len(moved['faint'])} faint rows written; "
+          f"{len(unmatched)} matched no new track:")
+    for line in unmatched:
+        print("  " + line)

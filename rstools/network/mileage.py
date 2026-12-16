@@ -133,7 +133,6 @@ def from_gpkg(path: str) -> List[Line]:
     """Each ELR's reference line across tracks.BOX (its newest version) with the mileage at every point."""
     from rstools.network.grid import utm30_to_bng
     from rstools.network.gpkg import lines, open_gpkg, point
-    from rstools.network.tracks import BOX, _clip, _simplify
     db = open_gpkg(path)
     newest: Dict[str, Tuple[float, float, float, bytes]] = {}
     posts: Dict[str, List[Tuple[float, float, float]]] = {}
@@ -155,12 +154,20 @@ def from_gpkg(path: str) -> List[Line]:
                 posts.setdefault(str(elr).strip(), []).append((e, n, miles))
     finally:
         db.close()
+    return lines_from({elr: (a, b, [[utm30_to_bng(e, n) for e, n in raw] for raw in lines(blob)])
+                       for elr, (_v, a, b, blob) in newest.items()}, posts)
+
+
+def lines_from(refs: Dict[str, Tuple[float, float, List[List[Tuple[float, float]]]]],
+               posts: Dict[str, List[Tuple[float, float, float]]]) -> List[Line]:
+    """Each ELR's reference line ({ELR: (start, end as miles.yards, its parts in BNG metres)}) with the mileage at
+    every point, fitted to its mileposts ({ELR: [(e, n, miles)]})."""
+    from rstools.network.tracks import BOX, _clip, _simplify
     out: List[Line] = []
-    for elr, (_v, a, b, blob) in sorted(newest.items()):
+    for elr, (a, b, parts) in sorted(refs.items()):
         start, end = miles_of(a), miles_of(b)
         assert start is not None and end is not None
-        for raw in lines(blob):
-            full = [utm30_to_bng(e, n) for e, n in raw]
+        for full in parts:
             run = [0.0]
             for p, q in zip(full, full[1:]):
                 run.append(run[-1] + math.dist(p, q))
@@ -184,6 +191,7 @@ def write(lines: Sequence[Line], path: str = MILEAGE_FILE) -> None:
                        steps([m * MILE_STEP for _e, _n, m in pts])] for elr, pts in lines]}
     with zfile.open_write(path) as fh:
         fh.write(json.dumps(data, separators=(",", ":")).encode("utf-8"))
+    _CACHE.pop(path, None)
 
 
 def load(path: str = MILEAGE_FILE) -> List[Line]:

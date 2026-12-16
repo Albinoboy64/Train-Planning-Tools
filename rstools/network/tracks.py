@@ -9,7 +9,12 @@ The app ships the graph it needs (tracks.json.zst beside this file), made from N
     python -m rstools.network.tracks network-model.gpkg
 
 Every track link is kept (the release's link status does not match its rows, so it is not used), joined where
-they meet (within LINK_JOIN metres) and each simplified to within SIMPLIFY metres of Network Rail's line."""
+they meet (within LINK_JOIN metres) and each simplified to within SIMPLIFY metres of Network Rail's line.
+
+Built from Network Rail's track model shapefiles (python -m rstools.network.trackmodel FOLDER_OR_ZIP), each track
+also keeps what the model says of it (graph["info"], one row per edge): its ELR, its four-figure track ID (the first
+figure the direction, the second the kind of track; TRACK_KINDS), the share of it a third party owns, and its
+mileage at each end."""
 from __future__ import annotations
 
 import json
@@ -17,7 +22,7 @@ import math
 import os
 import sys
 from collections import defaultdict
-from typing import Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from rstools import limits, zfile
 from rstools.network.packing import PACKED, packed, steps, unsteps, whole
@@ -33,7 +38,12 @@ LINK_JOIN = 5.0                             # ... and a track link's end this ne
 SAME_TRACK = 2.0                            # metres: links between the same points never further apart are one track
 
 Point = Tuple[float, float]
-Graph = Dict[str, list]                     # {"nodes": [[e, n], ...], "edges": [[a, b, [e, n, e, n, ...]], ...]}
+Graph = Dict[str, Any]                     # {"nodes": [[e, n], ...], "edges": [[a, b, [e, n, e, n, ...]], ...]}
+Tag = Tuple[str, str, int, float, float]    # (ELR, track ID, third party %, miles at the start, at the end)
+DIRECTIONS = {"1": "Up", "2": "Down", "3": "Both ways"}
+THIRD_PARTY_FAINT = 50                       # a track a third party owns this share of (or more) is drawn faint
+TRACK_KINDS = {"1": "main", "2": "slow", "3": "goods", "4": "single", "5": "loop", "6": "terminal", "7": "crossover",
+               "8": "other", "9": "siding"}      # the spec's second figure; the last two are a number at the place
 _CACHE: Dict[str, Graph] = {}
 
 
@@ -111,7 +121,32 @@ def read_links(path: str) -> List[List[Point]]:
     return lines
 
 
-def pieces_of(lines: List[List[Point]], tol: float = SIMPLIFY) -> Graph:
+def track_words(track_id: str) -> str:
+    """'Up main', 'Down siding', 'Both ways crossover' ('' for none: 9999 or blank)."""
+    tid = (track_id or "").strip()
+    if len(tid) != 4 or tid == "9999" or tid[0] not in DIRECTIONS or tid[1] not in TRACK_KINDS:
+        return ""
+    return f"{DIRECTIONS[tid[0]]} {TRACK_KINDS[tid[1]]}"
+
+
+def _cumulative(line: Sequence[Point]) -> List[float]:
+    run = [0.0]
+    for p, q in zip(line, line[1:]):
+        run.append(run[-1] + math.dist(p, q))
+    return run
+
+
+def _part(tag: Optional[Tag], run: Sequence[float], i: int, j: int) -> Optional[Tag]:
+    """A tag for the stretch between points i and j of a line: the mileage in proportion to the length."""
+    if tag is None:
+        return None
+    total = run[-1] or 1.0
+    m0, m1 = tag[3], tag[4]
+    return (tag[0], tag[1], tag[2], m0 + (m1 - m0) * run[i] / total, m0 + (m1 - m0) * run[j] / total)
+
+
+def pieces_of(lines: List[List[Point]], tol: float = SIMPLIFY, tags: Optional[Sequence[Optional[Tag]]] = None
+              ) -> Graph:
     """Track links as the graph: joined at full detail first (a track meeting another partway along is joined at
     the very point), then cut at every junction and each piece simplified to within `tol` metres, so simplifying
     never moves a line off a junction. A piece between the same two points as one already kept, and nowhere more
@@ -124,9 +159,11 @@ def pieces_of(lines: List[List[Point]], tol: float = SIMPLIFY) -> Graph:
         for k, p in enumerate(line):
             uses[key(p)] += 2 if k in (0, len(line) - 1) else 1
     pieces: List[List[Point]] = []
+    piece_tags: List[Optional[Tag]] = []
     kept: Dict[tuple, List[List[Point]]] = defaultdict(list)        # (end, end) -> the pieces kept between them
-    for line in joined:
+    for li, line in enumerate(joined):
         start = 0
+        run_of = _cumulative(line) if tags is not None else []
         for k in range(1, len(line)):
             if k == len(line) - 1 or uses[key(line[k])] > 2:
                 run, start = line[start:k + 1], k
@@ -138,7 +175,9 @@ def pieces_of(lines: List[List[Point]], tol: float = SIMPLIFY) -> Graph:
                 simple = _simplify(run, tol)
                 if len(simple) > 1:
                     pieces.append(simple)
-    return _graph(pieces)
+                    if tags is not None:
+                        piece_tags.append(_part(tags[li], run_of, k - len(run) + 1, k))
+    return _graph(pieces, piece_tags if tags is not None else None)
 
 
 def _apart(line: Sequence[Point], other: Sequence[Point]) -> float:
@@ -207,9 +246,9 @@ def _joined(lines: List[List[Point]], join: float = JOIN) -> List[List[Point]]:
     return out
 
 
-def _graph(lines: List[List[Point]]) -> Graph:
+def _graph(lines: List[List[Point]], tags: Optional[Sequence[Optional[Tag]]] = None) -> Graph:
     """Lines as a graph: nodes where lines end or meet (shared points, to the metre), edges between them carrying
-    the points in between."""
+    the points in between (and, given each line's tag, each edge's in "info")."""
     key = lambda p: (round(p[0]), round(p[1]))                  # noqa: E731
     uses: Dict[Tuple[int, int], int] = defaultdict(int)
     for line in lines:
@@ -223,33 +262,52 @@ def _graph(lines: List[List[Point]]) -> Graph:
             nodes[p] = len(nodes)
         return nodes[p]
     edges = []
-    for line in lines:
+    info: List[Optional[Tag]] = []
+    for li, line in enumerate(lines):
         pts = [key(p) for p in line]
         pts = [p for k, p in enumerate(pts) if k == 0 or p != pts[k - 1]]
         if len(pts) < 2:
             continue
+        run = _cumulative(pts) if tags is not None else []
         start: int = 0
         mid: List[Tuple[int, int]] = []
         for k in range(1, len(pts)):
             if k == len(pts) - 1 or uses[pts[k]] > 2:
                 edges.append([node(pts[start]), node(pts[k]), [c for p in mid for c in p]])
+                if tags is not None:
+                    info.append(_part(tags[li], run, start, k))
                 start, mid = k, []
             else:
                 mid.append(pts[k])
     order = sorted(nodes, key=nodes.__getitem__)
-    return {"nodes": [list(p) for p in order], "edges": edges}
+    out: Graph = {"nodes": [list(p) for p in order], "edges": edges}
+    if tags is not None:
+        out["info"] = info
+    return out
 
 
 def write(graph: Graph, path: str = TRACKS_FILE) -> None:
     """The graph stored small ("compact": 1): the nodes as steps from the one before, each edge's two node numbers
     as steps from the number before (in "ends"), and its points as steps from its first node (in "mids")."""
     nodes, edges = graph["nodes"], graph["edges"]
-    data = {"source": ATTRIBUTION, "packed": PACKED, "compact": 1,
-            "nodes": steps([c for p in nodes for c in p], 2),
-            "ends": steps([n for a, b, _mid in edges for n in (a, b)]),
-            "mids": [steps([*nodes[a], *mid], 2)[2:] for a, _b, mid in edges]}
+    data: Dict[str, object] = {"source": ATTRIBUTION, "packed": PACKED, "compact": 1,
+                               "nodes": steps([c for p in nodes for c in p], 2),
+                               "ends": steps([n for a, b, _mid in edges for n in (a, b)]),
+                               "mids": [steps([*nodes[a], *mid], 2)[2:] for a, _b, mid in edges]}
+    info = graph.get("info")
+    if info is not None:                                # each track's ELR, ID and owner once, then a number per edge
+        kinds: Dict[Tuple[str, str, int], int] = {}
+        for t in info:
+            if t is not None:
+                kinds.setdefault((t[0], t[1], int(t[2])), len(kinds))
+        data["kinds"] = [list(k) for k in kinds]
+        data["kind"] = [kinds[(t[0], t[1], int(t[2]))] + 1 if t is not None else 0 for t in info]
+        data["miles"] = steps([round(m * 10000) if t is not None else 0
+                               for t in info for m in ((t[3], t[4]) if t is not None else (0.0, 0.0))])
+        data["model"] = graph.get("model", "")
     with zfile.open_write(path) as fh:                 # (the same bytes from the same release)
         fh.write(json.dumps(data, separators=(",", ":")).encode("utf-8"))
+    _CACHE.pop(path, None)
 
 
 def load(path: str = TRACKS_FILE) -> Graph:
@@ -275,10 +333,37 @@ def load(path: str = TRACKS_FILE) -> Graph:
                     edges = None
             if isinstance(nodes, list) and isinstance(edges, list) and _valid(nodes, edges):
                 out = {"nodes": nodes, "edges": edges}
+                info = _info(data, len(edges))
+                if info is not None:
+                    out["info"] = info
+                    out["model"] = str(data.get("model") or "")
     except (OSError, ValueError, EOFError):
         out = empty
     _CACHE[path] = out
     return out
+
+
+def _info(data: dict, count: int) -> Optional[List[Optional[Tag]]]:
+    """Each edge's tag as `write` stored it (None when the file has none, or they do not fit its edges)."""
+    kinds, kind, miles = data.get("kinds"), data.get("kind"), data.get("miles")
+    if not (isinstance(kinds, list) and isinstance(kind, list) and whole(kind) and whole(miles)
+            and isinstance(miles, list) and len(kind) == count):
+        return None
+    try:
+        rows = [(str(k[0]), str(k[1]), int(k[2])) for k in kinds]
+        ms = unsteps(miles)
+        if len(ms) != 2 * count:
+            return None
+        return [(*rows[k - 1], ms[2 * i] / 10000, ms[2 * i + 1] / 10000) if k else None
+                for i, k in enumerate(kind)]
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def info_of(graph: Graph, edge: int) -> Optional[Tag]:
+    """What the track model says of an edge (None for a graph built without it)."""
+    info = graph.get("info")
+    return info[edge] if info is not None and 0 <= edge < len(info) else None
 
 
 def _uncompact(data: dict) -> Tuple[object, object]:
@@ -316,7 +401,8 @@ def _valid(nodes: list, edges: list) -> bool:
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        raise SystemExit("usage: python -m rstools.network.tracks network-model.gpkg")
+        raise SystemExit("usage: python -m rstools.network.tracks network-model.gpkg (or, for the track model's "
+                         "shapefiles: python -m rstools.network.trackmodel FOLDER_OR_ZIP)")
     found = from_gpkg(sys.argv[1])
     write(found)
     points = len(found["nodes"]) + sum(len(e[2]) // 2 for e in found["edges"])

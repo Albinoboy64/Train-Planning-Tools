@@ -33,35 +33,44 @@ def from_gpkg(path: str, graph: Optional[dict] = None) -> dict:
     "posts": [[e, n, ELR, miles], ...]} inside BOX, rounded to the metre (miles to the yard). Given the tracks'
     graph, a milepost more than about POST_NEAR metres from every track (a closed line's) is left out."""
     from rstools.network.grid import utm30_to_bng
-    from rstools.network.mileage import post_miles
     from rstools.network.gpkg import open_gpkg, point
+    db = open_gpkg(path)
+    nodes: List[Tuple[float, float, int]] = []
+    marks: List[Tuple[float, float, str, Optional[str], float]] = []
+    try:
+        for links, blob in db.execute("SELECT CONNECTED_, geom FROM VectorNodes"):
+            xy = point(blob)
+            if xy is not None and links is not None:
+                nodes.append((*utm30_to_bng(*xy), int(links)))
+        for elr, system, value, blob in db.execute("SELECT ELR, M_SYSTEM, WAYMARK_VA, geom FROM Waymarks"):
+            xy = point(blob)
+            if xy is not None and elr and value is not None:
+                marks.append((*utm30_to_bng(*xy), str(elr), system, float(value)))
+    finally:
+        db.close()
+    return built(nodes, marks, graph)
+
+
+def built(nodes: Sequence[Tuple[float, float, int]], marks: Sequence[Tuple[float, float, str, Optional[str], float]],
+          graph: Optional[dict] = None) -> dict:
+    """The layer from the model's nodes ((e, n, links): 1 an end, 3 a set of points, 4 a diamond) and mileposts
+    ((e, n, ELR, M or K, value)) in BNG metres."""
+    from rstools.network.mileage import post_miles
     from rstools.network.tracks import BOX
 
     def inside(p: Tuple[float, float]) -> bool:
         return BOX[0] <= p[0] <= BOX[2] and BOX[1] <= p[1] <= BOX[3]
-    db = open_gpkg(path)
     points: List[list] = []
     ends: List[list] = []
     posts: List[list] = []
-    try:
-        for links, blob in db.execute("SELECT CONNECTED_, geom FROM VectorNodes"):
-            xy = point(blob)
-            if xy is None or links not in (1, 3, 4):
-                continue
-            e, n = utm30_to_bng(*xy)
-            if not inside((e, n)):
-                continue
-            (ends.append([round(e), round(n)]) if links == 1 else points.append([round(e), round(n), int(links)]))
-        for elr, system, value, blob in db.execute("SELECT ELR, M_SYSTEM, WAYMARK_VA, geom FROM Waymarks"):
-            xy = point(blob)
-            if xy is None or not elr or value is None:
-                continue
-            e, n = utm30_to_bng(*xy)
-            miles = post_miles(float(value), system)          # (a route measured in kilometres has km posts)
-            if inside((e, n)) and math.isfinite(miles):
-                posts.append([round(e), round(n), str(elr).strip(), round(miles, 4)])
-    finally:
-        db.close()
+    for e, n, links in nodes:
+        if links not in (1, 3, 4) or not inside((e, n)):
+            continue
+        (ends.append([round(e), round(n)]) if links == 1 else points.append([round(e), round(n), int(links)]))
+    for e, n, elr, system, value in marks:
+        miles = post_miles(float(value), system)              # (a route measured in kilometres has km posts)
+        if inside((e, n)) and math.isfinite(miles):
+            posts.append([round(e), round(n), str(elr).strip(), round(miles, 4)])
     if graph is not None:
         from rstools.network.osm import near_tracks
         near = near_tracks(graph, POST_NEAR)
@@ -72,6 +81,7 @@ def from_gpkg(path: str, graph: Optional[dict] = None) -> dict:
 def write(data: dict, path: str = INFRA_FILE) -> None:
     with zfile.open_write(path) as fh:
         fh.write(json.dumps({"source": ATTRIBUTION, **data}, separators=(",", ":")).encode("utf-8"))
+    _CACHE.pop(path, None)
 
 
 def load(path: str = INFRA_FILE) -> dict:

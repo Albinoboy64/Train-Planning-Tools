@@ -176,7 +176,7 @@ def table_a_page(parent: QWidget, title: str, pixels: bytes, width: int, height:
 
 
 def about(parent: QWidget) -> QDialog:
-    """The app's name and version, what it is for, and its project page; one window only."""
+    """The app's name and version, what it is for, its project page and how new its map data is; one window only."""
     if (open_ := _one(parent, "about_win")) is not None:
         return open_
     win, lay = _simple(parent, "about_win", f"About {APP_TITLE}")
@@ -209,6 +209,19 @@ def about(parent: QWidget) -> QDialog:
     link.setAccessibleName("Project page on GitHub")
     link.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
     lay.addWidget(link)
+    lay.addSpacing(theme.GAP)
+    lay.addWidget(heading("Map data"))
+    from rstools.network import datadates
+    grid = QGridLayout()
+    grid.setHorizontalSpacing(18)
+    grid.setVerticalSpacing(4)
+    for r, (what, source, when) in enumerate(datadates.rows()):
+        label = QLabel(f"{what} ({source})")
+        label.setWordWrap(True)
+        label.setMaximumWidth(360)
+        grid.addWidget(label, r, 0)
+        grid.addWidget(QLabel(when), r, 1, Qt.AlignmentFlag.AlignTop)
+    lay.addLayout(grid)
     _close_button(win, lay)
     win.show()
     return win
