@@ -6,6 +6,7 @@ brackets, with the time on the first row; on each berth the latest arrival is at
 from __future__ import annotations
 
 import copy
+import dataclasses
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Set, Tuple
@@ -13,6 +14,7 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 from .layout import NIGHTS, Block, Cell, CellAbout, DepotBlock, DepotSheet, GridSheet, Layout
 from .mapping import ANY, Berth, Locations
 from .stays import Berthing, End, Stay, Visit
+from rstools.days import DAY_NAMES
 from rstools.naming import agree, plural
 
 GX_387 = "FF0000"               # Gatwick Express 387/2: red text
@@ -136,13 +138,17 @@ def _formations(stays: Sequence[Stay]) -> List[List[Stay]]:
 
 
 def place(layout: Layout, berthing: Berthing, locations: Locations, units: Units,
-          warnings: List[str], fleets: Optional[Set[str]] = None) -> Layout:
+          warnings: List[str], fleets: Optional[Set[str]] = None, names: Optional[Dict[str, str]] = None) -> Layout:
     """A copy of the layout with every sheet filled from the stays (any units already on it are replaced).
-    `fleets`: only units of these types (a TLGN chart); None for every type."""
+    `fleets`: only units of these types (a TLGN chart); None for every type. The departures shown with no unit
+    linked into them are added to berthing.notes, each place named from `names` (TIPLOC -> name)."""
     out = copy.deepcopy(layout)
     by_loc: Dict[str, List[Stay]] = defaultdict(list)
     charted = [s for s in berthing.stays if s.fleet.upper() != "MAINT"      # maintenance moves are not berthed
                and (fleets is None or s.fleet in fleets or s.other)]
+    charted = [part for s in charted for part in split_ends(s)]
+    # every departure as planned, a maintenance move's too: one no unit is linked into is shown on its own
+    charted += [s for s in berthing.alone if fleets is None or s.fleet in fleets or s.fleet.upper() == "MAINT"]
     for s in charted:
         by_loc[s.loc].append(s)
     portions = _portions(berthing.stays)
@@ -193,7 +199,25 @@ def place(layout: Layout, berthing: Berthing, locations: Locations, units: Units
                             "the sheet. Add the berth to the "
                             "chart or to the berth list.")
     shown = [s for s in charted if s.loc in placed_locs]
-    open_ended = sum(1 for s in shown if s.depart is None)
+    open_ended = sum(1 for s in shown if s.depart is None and not s.only)
+    moved = sum(1 for s in shown if s.only == "in")
+    alone = sum(1 for s in shown if s.only == "out" and not s.arrive.train)
+    if moved:
+        warnings.append(f"{plural(moved, 'unit')} on the chart {agree(moved, 'leaves', 'leave')} from another road "
+                        f"than the one {agree(moved, 'it', 'they')} berthed on, as Attune's notes plan it: each "
+                        "arrival is shown on its own road and each departure on the road it leaves from, both filled "
+                        "light orange.")
+    if alone:
+        lines = sorted((f"{(names or {}).get(s.loc, s.loc)}{', ' + _road(s.loc, s.plat) if s.plat else ''}, "
+                        f"{DAY_NAMES[s.depart.day]}: {s.unit} ({s.fleet}) leaves at "
+                        f"{s.depart.time % 86400 // 3600:02d}:{s.depart.time % 3600 // 60:02d} "
+                        f"on {s.depart.train}, but no unit is linked into it: no diagram's next-day working in "
+                        "Attune's notes leads to it.")
+                       for s in shown if s.only == "out" and not s.arrive.train and s.depart is not None)
+        berthing.notes.extend(["Departures no unit is linked into:"] + list(dict.fromkeys(lines)))
+        warnings.append(f"{plural(alone, 'departure')} on the chart {agree(alone, 'has', 'have')} no unit linked "
+                        f"into {agree(alone, 'it', 'them')} in Attune's notes: each is shown on the road it leaves "
+                        "from, filled light orange and listed in the Notes.")
     if open_ended:
         warnings.append(f"{plural(open_ended, 'unit')} on the chart {agree(open_ended, 'ends', 'end')} a diagram "
                         "without a next-day working in the XML "
@@ -207,6 +231,26 @@ def place(layout: Layout, berthing: Berthing, locations: Locations, units: Units
         warnings.append("No car count in the fleet data for " + ", ".join(sorted(units.unknown)) + "; only the class "
                         "is shown. Add it in Settings > Fleet data.")
     return out
+
+
+def split_ends(s: Stay) -> List[Stay]:
+    """A stay as the chart shows it (4.45.1): as it is, or, where Attune's next-day working leaves from another
+    road or location than the unit berthed on, its arrival on its own road and its departure on the road it leaves
+    from, so each end is where the plan puts it."""
+    d = s.depart
+    if d is None or s.only or not d.loc or (d.loc == s.loc and (not d.plat or not s.plat or d.plat == s.plat)):
+        return [s]
+    flag = s.flag or (f"Berthed on {_road(s.loc, s.plat)}, but {d.train} leaves from {_road(d.loc, d.plat)}.")
+    stays_in = dataclasses.replace(s, depart=None, noted=d, only="in", flag=flag, marks=(s.marks[0], ""),
+                                   marks_change=(s.marks_change[0], False))
+    before = (d.day - 1) % 7
+    out = dataclasses.replace(s, loc=d.loc, plat=d.plat, first_night=before, nights=1, only="out", flag=flag,
+                              marks=("", s.marks[1]), marks_change=(False, s.marks_change[1]))
+    return [stays_in, out]
+
+
+def _road(loc: str, plat: str) -> str:
+    return f"{'platform' if plat.isdecimal() else 'road'} {plat}" if plat else loc
 
 
 Portions = Dict[Tuple[Tuple[int, str], int], List[Tuple[str, str]]]
@@ -229,13 +273,17 @@ def _portions(stays: Sequence[Stay]) -> Portions:
 
 def about(s: Stay, portions: Optional[Portions] = None) -> CellAbout:
     """What a stay's cells can show in their hover notes (4.37.26)."""
-    a, d = s.arrive, s.depart
+    a, d = s.arrive, s.depart or s.noted     # (the arrival half of a road change: its departure for the note)
     goes: Tuple[Tuple[str, str, int, str], ...] = ()
     if d is not None:
         ways = (portions or {}).get((d.group, d.day)) or [(d.unit, d.place)]
         goes = tuple((d.train, place, d.time, unit) for unit, place in ways)
-    return CellAbout(tuple(a.coupled) if len(a.coupled) > 1 else (s.unit,), s.acts, (a.train, a.place, a.time),
-                     goes)
+    came = (a.train, a.place, a.time) if a.train else None      # (a departure no unit is linked into: none)
+    nxt = ""
+    if d is not None and d.unit:
+        nxt = f"{d.unit} ({DAY_NAMES[d.day][:3]})" if s.berths_next else d.unit
+    return CellAbout(tuple(a.coupled) if len(a.coupled) > 1 else (s.unit,), s.acts, came, goes,
+                     next=nxt if a.train else "", berths=s.berths_next, issue=s.flag)   # (no unit came: no next)
 
 
 def _assign(sheet: GridSheet, blocks: List[int], stays: List[Stay], units: Units,
@@ -292,7 +340,11 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed], porti
     for n in nights:
         for pair in _pairs(n):
             fin, sta = 2 * pair, 2 * pair + 1
-            if n == s.first_night:
+            if s.only == "out" and n == s.first_night and not s.stood:
+                pass                            # (the departure only: its arrival is on another road, or none)
+            elif s.only == "out" and n == s.first_night:
+                row[fin] = Cell(unit(d, coupled_out) + " Berth", colour)     # (it stands there all that day first)
+            elif n == s.first_night:
                 tail = f" {clock(s.arrive.time, s.arrive.ecs)}{suffix}"
                 row[fin] = Cell(unit(s.arrive, coupled_in) + (tail if first_in else ""), colour, s.arrive.stp,
                                 s.marks[0] or (STP_FILL if s.arrive.stp else ""), pad="" if first_in else tail,

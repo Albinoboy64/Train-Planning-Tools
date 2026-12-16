@@ -997,6 +997,8 @@ def berthing_cli(argv):
     ap.add_argument("--only-changed", action="store_true",
                     help="with --chart, --compare or --mark-splits: mark only the words that changed, in bold in a "
                          "darker shade of the highlight colour, in place of filling the whole cell")
+    ap.add_argument("--colour-key", action="store_true",
+                    help="with --xml, --chart or --compare: a key beside each sheet to the colours used on it")
     ap.add_argument("--calendar", action="store_true",
                     help="with --xml and --split-dates: a Calendar tab after the cover, every date in its part's "
                          "colour")
@@ -1023,7 +1025,7 @@ def berthing_cli(argv):
                                           ("--short-weeks", a.short_weeks), ("--each-split", a.each_split),
                                           ("--next-day", a.next_day != "attune"), ("--cell-notes", a.cell_notes),
                                           ("--only-changed", a.only_changed), ("--calendar", a.calendar),
-                                          ("--operators", a.operators)] if value]
+                                          ("--colour-key", a.colour_key), ("--operators", a.operators)] if value]
         if a.xml:
             extra += [flag for flag, value in blank_only if value]
         if extra:
@@ -1081,7 +1083,8 @@ def berthing_cli(argv):
                                                 ("--mark-splits", a.mark_splits),
                                                 ("--mark-all-splits", a.mark_all_splits),
                                                 ("--mark-rules", a.mark_rules),
-                                                ("--only-changed", a.only_changed), ("--calendar", a.calendar)]
+                                                ("--only-changed", a.only_changed), ("--calendar", a.calendar),
+                                                ("--colour-key", a.colour_key)]
                        if value]
         if chart_flags:
             ap.error(f"{', '.join(chart_flags)} cannot be used with --next-list (it makes a list, not a chart)")
@@ -1126,7 +1129,7 @@ def berthing_cli(argv):
                              split_all=a.mark_all_splits, rule_files=a.rules,
                              rule_colours=_rule_colours() if a.mark_rules else None,
                              short_weeks=a.short_weeks, part=part, cell_notes=a.cell_notes,
-                             only_changed=a.only_changed, calendar=a.calendar)
+                             only_changed=a.only_changed, calendar=a.calendar, colour_key=a.colour_key)
     try:
         if a.xml:
             run = listed if a.next_list else chart
@@ -1136,10 +1139,11 @@ def berthing_cli(argv):
             res = engine.add_round(a.chart, a.original, a.updated, colour or "92D050", a.out, a.name, a.issue,
                                    log=print, counts=a.counts, others=a.others, show_notes=not a.no_notes,
                                    summary=a.summary, next_day=a.next_day, cell_notes=a.cell_notes,
-                                   only_changed=a.only_changed)
+                                   only_changed=a.only_changed, colour_key=a.colour_key)
         else:
             res = engine.compare_charts(a.compare[0], a.compare[1], colour or "FFFF00", a.out, a.name, log=print,
-                                        counts=a.counts, summary=a.summary, only_changed=a.only_changed)
+                                        counts=a.counts, summary=a.summary, only_changed=a.only_changed,
+                                        colour_key=a.colour_key)
     except BerthingError as exc:
         _fail(exc)
     print(res.summary)

@@ -82,25 +82,26 @@ NEXT_DAY = ("attune", "berths")         # where next-day workings come from: Att
 
 
 def _stays(paths: Sequence[str], log: Log, next_day: str = "", keep=None, xmls=None):
-    """The XML(s) and their stays. next_day: 'attune' (Attune's next-day notes, each checked against the berths),
-    'berths' (worked out from the berths: rstools.berthing.nextday) or '' (Attune's, unchecked). keep: only the
-    diagrams of one part of a date split. xmls: already read."""
+    """The XML(s) and their stays, always paired as Attune's next-day notes pair them, so the chart shows the plan
+    as it was made (the owner, 16 Dec 2026). next_day: 'attune' (each checked against the berths), 'berths' (also
+    worked out from the berths, rstools.berthing.nextday, where that differs listed in the Notes only) or ''
+    (unchecked). keep: only the diagrams of one part of a date split. xmls: already read."""
     if xmls is None:
         xmls = []
         for i, p in enumerate(paths):
             log(f"Reading {os.path.basename(p)}")
             xmls.append(read_xml(p, i))
-    worked, links = None, None
+    worked, by_berths = None, None
     if next_day in NEXT_DAY:
         from . import nextday
-        log("Working out the next-day workings from the berths" if next_day == "berths" else
-            "Checking Attune's next-day workings against the berths")
-        worked = nextday.from_xmls(xmls, next_day, keep)
+        log("Checking Attune's next-day workings against the berths")
+        worked = nextday.from_xmls(xmls, "attune", keep)
         if next_day == "berths":
-            links = worked.by_arrival()
-    berthing = build(xmls, mark_stp=len(xmls) > 1, links=links, keep=keep)
+            log("Working out the next-day workings from the berths")
+            by_berths = nextday.from_xmls(xmls, "berths", keep)
+    berthing = build(xmls, mark_stp=len(xmls) > 1, keep=keep)
     if worked is not None:
-        _mark_next(berthing, worked, _names(xmls))
+        _mark_next(berthing, worked, _names(xmls), by_berths)
         berthing.links = list(worked.links)
     return xmls, berthing
 
@@ -141,12 +142,14 @@ def _mark_activities(xmls, keep, berthing, colours: dict, checker=None) -> List[
             for m in sorted(shown, key=lambda m: (names.get(m.loc, m.loc), m.key, m.days))]
 
 
-def _mark_next(berthing, worked, names: dict) -> None:
-    """Each stay whose next-day working does not work at the berth is flagged (orange on the chart), with a line
-    for each in the Notes, and a summary in the warnings."""
+def _mark_next(berthing, worked, names: dict, by_berths=None) -> None:
+    """Each stay whose next-day working (Attune's) does not work at the berth is flagged (orange on the chart),
+    with a line for each in the Notes, and a summary in the warnings. by_berths: the workings worked out from the
+    berths, whose differences from Attune's notes are listed in the Notes (the chart shows Attune's)."""
     from rstools.days import DAY_NAMES
     from . import nextday
     by = {(lk.day, lk.key): lk for lk in worked.links}
+    worked_out = {(lk.day, lk.key): lk for lk in (by_berths.links if by_berths is not None else [])}
     flagged = differ = 0
     detail: List[str] = []
     for s in berthing.stays:
@@ -160,15 +163,16 @@ def _mark_next(berthing, worked, names: dict) -> None:
             s.flag = " ".join(wrong)
             flagged += 1
             detail.append(f"{head}: {s.flag}")
-        if worked.mode == "berths" and lk.agrees is False and lk.attune is not None:
+        wo = worked_out.get((s.first_night, s.unit))
+        if wo is not None and wo.agrees is False and wo.attune is not None:
             differ += 1
-            detail.append(f"{head}: worked out to {nextday._label(lk.next_day, lk.next_key)}; Attune's notes give "
-                          f"{nextday._label(*lk.attune)}.")
+            s.berths_next = nextday._label(wo.next_day, wo.next_key)
+            detail.append(f"{head}: worked out from the berths to {nextday._label(wo.next_day, wo.next_key)}; "
+                          f"Attune's notes give {nextday._label(*wo.attune)}, as the chart shows.")
     for f in worked.flags:
         detail.append(f)
-    c = worked.counts()
-    if worked.mode == "berths":
-        line = berths_note(c["agree"], differ)
+    if by_berths is not None:
+        line = berths_note(by_berths.counts()["agree"], differ)
     else:
         line = "Attune's next-day workings were checked against the berths."
     n = flagged + len(worked.flags)
@@ -340,8 +344,9 @@ def berths_note(agree: int, differ: int) -> str:
     agreeing with its count, as the run summary (next_day_summary)."""
     details = naming.nonzero([(agree, lambda n: naming.agree(n, "agrees", "agree") + " with Attune's notes"),
                               (differ, lambda n: naming.agree(n, "differs", "differ") + " from Attune's notes")])
-    return ("Next-day workings were worked out from the berths (each road's platform or siding, the order units came "
-            "in and which end each road is left by), not from Attune's notes" + (f": {details}." if details else "."))
+    return ("The chart shows Attune's next-day workings. They were also worked out from the berths (each road's "
+            "platform or siding, the order units came in and which end each road is left by)"
+            + (f": {details}." if details else "."))
 
 
 def next_day_summary(total: int, differ: int, check: int) -> str:
@@ -964,7 +969,8 @@ def _fill(layout: Layout, paths: Sequence[str], log: Log, fleets=None, read=None
     locations = load_locations()
     if locations.warning:
         warnings.append(locations.warning)
-    filled = place(layout, berthing, auto.with_auto_berths(locations, layout), Units(_table()), warnings, fleets)
+    filled = place(layout, berthing, auto.with_auto_berths(locations, layout), Units(_table()), warnings, fleets,
+                   _names(xmls))
     return xmls, filled, warnings
 
 
@@ -1106,7 +1112,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
              activity_colours: Optional[dict] = None, split_colours: Optional[dict] = None,
              split_all: bool = False, rule_files: Sequence[str] = (),
              rule_colours: Optional[dict] = None, short_weeks: bool = False, part: str = "",
-             cell_notes: Sequence[str] = (), only_changed: bool = False, calendar: bool = False) -> Result:
+             cell_notes: Sequence[str] = (), only_changed: bool = False, calendar: bool = False,
+             colour_key: bool = False) -> Result:
     """A new chart from an LTP XML (or an LTP and an STP XML: STP trains in bold on lavender), laid out like
     `layout_path` - or like the app's built-in layout when none is given. No change colours: the chart starts
     clean. `counts` adds the unit counts of each siding location.
@@ -1195,7 +1202,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     warnings = picked + warnings
     informs: List[str] = []                     # of the warnings, those that only inform (Result.notes)
     notes_only = list(berthing.notes)
-    flagged = any(s.flag for s in berthing.stays)
+    flagged = any(s.flag for s in berthing.stays) or bool(berthing.alone)
     if main_span is not None and split_dates:
         parts = []
         for other in spans:
@@ -1219,7 +1226,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
             parts.append((other, lay))
             warnings += [f"{other.label()}: {w}" for w in more if w not in warnings]
             notes_only += [f"{other.label()}: {n}" for n in read_p[1].notes if not n.endswith(":")]
-            flagged = flagged or any(s.flag for s in read_p[1].stays)
+            flagged = flagged or any(s.flag for s in read_p[1].stays) or bool(read_p[1].alone)
         left: List[str] = []
         filled, n_split = _split_sheets(filled, main_span, parts, split_colours, split_all, left)
         if left:
@@ -1277,7 +1284,13 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
         legend.append("Changes in each part of a date split, on its tabs: " + ", ".join(
             f"{s.label()} {colour_name(split_colours[s.dates()]).lower()}" for s in spans
             if s != main_span and split_colours.get(s.dates())) + " fill.")
-    mark = _marking(cell_notes, only_changed, xmls)
+    key = None
+    if colour_key:
+        parts = [(split_colours[s.dates()], f"Changed in {s.label()}") for s in spans
+                 if split_colours and split_dates and main_span is not None and s != main_span
+                 and split_colours.get(s.dates())]
+        key = chart_key(operator, activity_colours, rule_colours, parts)
+    mark = _marking(cell_notes, only_changed, xmls, key)
     cal = None
     if calendar and split_dates and main_span is not None and len(spans) > 1:
         from . import splitother
@@ -1407,11 +1420,12 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
               name: str = "", issue: str = "", log: Log = lambda m: None, counts: bool = False,
               progress: Callable[[float, str], None] = lambda f, m: None, others: Sequence[str] = (),
               show_notes: bool = True, summary: bool = False, next_day: str = "attune",
-              cell_notes: Sequence[str] = (), only_changed: bool = False) -> Result:
+              cell_notes: Sequence[str] = (), only_changed: bool = False, colour_key: bool = False) -> Result:
     """The chart remade from the updated XML(s), with every cell that differs from the original XML(s)
     filled in `colour`, each cell a unit has left filled too with a note (4.37.26), and the chart's earlier
     highlights kept where nothing changed. Plus a change report. `show_notes`, `next_day`, `cell_notes` and
-    `only_changed` as for generate."""
+    `only_changed` as for generate. colour_key: a colour key beside each sheet (this round's colour, and any earlier
+    round's as such)."""
     _check_paths([chart_path], "berthing chart to add the changes to")
     _check_paths(list(original), "original Attune XML")
     _check_paths(list(updated), "updated Attune XML")
@@ -1437,7 +1451,8 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
     _save(lambda: writer.write(after, path, cover, _legend(len(updated) > 1, operator, bool(others)),
                                _notes(list(updated), chart_path, warnings, others) + _vacated_notes(left), counts,
                                _front(summary, _timetable(xmls), xmls, operator),
-                               _marking(cell_notes, only_changed, xmls)), path)
+                               _marking(cell_notes, only_changed, xmls,
+                                        _round_key(colour_key, operator, colour, issue))), path)
     about = [("Chart", os.path.basename(path)), ("Original XML", ", ".join(map(os.path.basename, original))),
              ("Updated XML", ", ".join(map(os.path.basename, updated))), ("Highlight colour", shade),
              ("Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}")]
@@ -1450,10 +1465,10 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
 def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "", name: str = "",
                    log: Log = lambda m: None, counts: bool = False,
                    progress: Callable[[float, str], None] = lambda f, m: None, summary: bool = False,
-                   only_changed: bool = False) -> Result:
+                   only_changed: bool = False, colour_key: bool = False) -> Result:
     """The newer chart, tidied, with every cell that differs from the older one filled in `colour` (its own
     earlier highlights kept) and each cell a unit has left filled too with a note (4.37.26), and a change report.
-    only_changed: as for generate (charts carry no hover notes: those need the XML)."""
+    only_changed, colour_key: as for generate (charts carry no hover notes: those need the XML)."""
     _check_paths([old_path, new_path], "two berthing charts")
     from rstools.fsutil import same_file
     if same_file(old_path, new_path):
@@ -1474,7 +1489,12 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
     shade = colour_name(colour) or f"#{colour.upper()[-6:]}"
     progress(0.75, "Writing the chart...")
     _save(lambda: writer.write(new, path, lambda t: _updates_line(t, shade), (), (), counts,
-                               _front(summary, ""), _marking((), only_changed, ())), path)
+                               _front(summary, ""),
+                               _marking((), only_changed, (),
+                                        colour_key and chart_key(
+                                            _operator_of(new), changes=[(colour.upper()[-6:],
+                                                                         "Changed from the older chart")]) or None)),
+          path)
     about = [("Original chart", os.path.basename(old_path)), ("Updated chart", os.path.basename(new_path)),
              ("Highlight colour", shade), ("Made", f"{datetime.datetime.now():%d/%m/%Y %H:%M}")]
     progress(0.92, "Writing the change report...")
@@ -1483,14 +1503,51 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
                   if changes else "No differences between the charts, so nothing is highlighted.", [])
 
 
-def _marking(cell_notes: Sequence[str], only_changed: bool, xmls) -> Optional[writer.Marking]:
-    """The writer's Marking for the planner's choices (None when nothing is chosen: the chart as before)."""
+def _marking(cell_notes: Sequence[str], only_changed: bool, xmls,
+             key: Optional[List[Tuple[str, str, str]]] = None) -> Optional[writer.Marking]:
+    """The writer's Marking for the planner's choices (None when nothing is chosen: the chart as before). key: the
+    colour key's lines (colour_key), or None for no key."""
     bad = [k for k in cell_notes if k not in writer.NOTE_KINDS]
     if bad:
         raise BerthingError(f"'{bad[0]}' is not a note a cell can show: use " + ", ".join(writer.NOTE_KINDS) + ".")
-    if not cell_notes and not only_changed:
+    if not cell_notes and not only_changed and key is None:
         return None
-    return writer.Marking([k for k in writer.NOTE_KINDS if k in cell_notes], _names(xmls), only_changed)
+    return writer.Marking([k for k in writer.NOTE_KINDS if k in cell_notes], _names(xmls), only_changed, key)
+
+
+def chart_key(operator: str = "SNGX", activity_colours: Optional[dict] = None,
+               rule_colours: Optional[dict] = None, changes: Sequence[Tuple[str, str]] = ()
+               ) -> List[Tuple[str, str, str]]:
+    """Every colour a chart can show and what it means, for the colour key beside each sheet (4.45.1, the owner's
+    choice; a sheet lists only the colours its cells show). changes: (colour, what it marks) for each highlight
+    (a round's, a comparison's or a date split part's)."""
+    from .chart import FLAG_FILL, GX_387, OTHER_COLOUR, SN_387
+    out: List[Tuple[str, str, str]] = []
+    if operator.upper() == "SNGX":
+        out += [("text", GX_387, "387/2 Gatwick Express units"), ("text", SN_387, "387/3 Southern units")]
+    out += [("text", OTHER_COLOUR, "Other operators' units"),
+            ("fill", STP_FILL, "STP train (in bold)"),
+            ("fill", FLAG_FILL, "Not as planned at the berth: the next-day working does not work there, the unit "
+                                "leaves from another road, or no unit is linked into the departure (hover over the "
+                                "cell, or see the Notes)")]
+    for colour, what in changes:
+        if colour:
+            out.append(("change", colour, what))     # (a highlight: matched only on the cells it marks)
+    if activity_colours:
+        from . import activities as A
+        out += [("fill", c, f"Missing activity: {A.KIND_NAMES[k]}") for k, c in activity_colours.items() if c]
+    if rule_colours:
+        from . import rules as R
+        out += [("fill", c, f"Berthing rule broken: {R.RULE_NAMES[k]}") for k, c in rule_colours.items() if c]
+    return out
+
+
+def _round_key(on: bool, operator: str, colour: str, issue: str) -> Optional[List[Tuple[str, str, str]]]:
+    """A round's colour key (None when not asked for)."""
+    if not on:
+        return None
+    return chart_key(operator, changes=[(colour.upper()[-6:], f"Changed in {issue}" if issue else
+                                          "Changed in this round")])
 
 
 def _vacated_notes(lines: Sequence[str]) -> List[str]:

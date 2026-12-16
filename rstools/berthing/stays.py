@@ -33,6 +33,7 @@ class End:
     rp: bool = False            # leaves as the rear portion of a unit that moved in that day
     unit: str = ""              # the diagram (departure: the one the unit works next)
     place: str = ""             # (4.37.26) arrival: the train's origin; departure: where this unit's portion goes
+    loc: str = ""               # (4.45.1) departure: the TIPLOC it leaves from (Attune's plan; '' for an arrival)
 
 
 @dataclass
@@ -48,11 +49,17 @@ class Stay:
     other: str = ""             # another operator's unit: its operator code ('' for the chart's own)
     by_headcode: bool = False   # no unit type known: the headcodes are shown in its place
     flag: str = ""              # why its next-day working does not work at the berth ('' when it does)
+    berths_next: str = ""       # (4.45.1) the next working worked out from the berths, where it differs from Attune's
+    noted: Optional[End] = None  # (4.45.1) the arrival half of a road change: its departure, for the hover note only
     marks: Tuple[str, str] = ("", "")   # fills for an activity its arrival / departure diagram is missing
     # (4.37.26) whether each mark is a broken rule or a date split's change (Highlight only what changed turns it
     # into marked words), not a missing activity (which stays a fill)
     marks_change: Tuple[bool, bool] = (False, False)
     acts: Tuple[Tuple[str, Optional[int]], ...] = ()    # (4.37.26) activities where it stands: (id, seconds)
+    # (4.45.1) which end the chart shows: '' both, 'in' the arrival only (it leaves from another road, shown there),
+    # 'out' the departure only (from another road, or with no unit linked into it in Attune's notes)
+    only: str = ""
+    stood: int = 0              # (4.45.1) a departure only: the days it stands berthed first (no arrival linked)
 
 
 @dataclass
@@ -76,6 +83,9 @@ class Berthing:
     unlinked: int = 0                       # stays whose next working is not in the XML
     links: list = field(default_factory=list)   # the units' nights as rstools.berthing.nextday found them
     notes: List[str] = field(default_factory=list)      # lines for the chart's Notes only (each next-day flag)
+    # (4.45.1) departures no stay leads to (no diagram's next-day working in Attune's notes names them), each as a
+    # Stay with only='out', so the chart shows every departure as planned
+    alone: List[Stay] = field(default_factory=list)
 
 
 Keep = Union[Callable[[UnitDiagram], bool], Sequence[Callable[[UnitDiagram], bool]]]
@@ -104,14 +114,11 @@ def _next_day(day: int, code: str) -> int:
     return next((day + k) % 7 for k in range(1, 8) if (day + k) % 7 in allowed)
 
 
-def build(xmls: Sequence[BerthXML], mark_stp: bool = False,
-          links: Optional[Dict[Tuple[int, str], Tuple[int, str]]] = None,
-          keep: Optional[Keep] = None) -> Berthing:
-    """Every overnight stay in the XML(s). With several XMLs (an LTP and an STP export), each day's STP
-    diagrams replace the LTP ones; `mark_stp` flags the arrivals and departures that come from STP.
-    links: each unit's next-day working as worked out from the berths (rstools.berthing.nextday: (arrival weekday,
-    diagram) -> (next weekday, diagram)), used in place of Attune's notes. keep: only the diagrams of one part of a
-    date split."""
+def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep] = None) -> Berthing:
+    """Every overnight stay in the XML(s), each unit paired with its next-day working as Attune's notes give it
+    (the chart shows the plan as made; 4.45.1 dropped pairing worked out from the berths). With several XMLs (an
+    LTP and an STP export), each day's STP diagrams replace the LTP ones; `mark_stp` flags the arrivals and
+    departures that come from STP. keep: only the diagrams of one part of a date split."""
     best = _choose(xmls, keep)
     trains: Dict[Tuple[int, str], TrainVersion] = {(x.diagrams[0].source if x.diagrams else 0, k): t
                                                    for x in xmls for k, t in x.trains.items()}
@@ -145,19 +152,12 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False,
         nights, at, notes, depart, nxt = 0, day, d.notes, None, None
         stood = 0                               # nights through diagrams in which the unit only stands
         for _hop in range(7):
-            if links is not None:
-                target = links.get((day, key))
-                if target is None:
-                    break
-                nday, nights = target[0], (target[0] - day) % 7 or 7
-                nxt = best.get(target)
-            else:
-                m = next((m for m in (_NOTE.match(n) for n in notes) if m), None)
-                if m is None:
-                    break
-                nday = _next_day(at, m.group(5))
-                nights += (nday - at) % 7 or 7
-                nxt = best.get((nday, m.group(1) + m.group(2)))
+            m = next((m for m in (_NOTE.match(n) for n in notes) if m), None)
+            if m is None:
+                break
+            nday = _next_day(at, m.group(5))
+            nights += (nday - at) % 7 or 7
+            nxt = best.get((nday, m.group(1) + m.group(2)))
             if nxt is None:
                 break
             if nxt.moves:
@@ -169,9 +169,8 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False,
                 depart.rp = _moved_in_front(best, nday, nxt.key, fm)
                 depart.unit = nxt.key
                 depart.place = fm.dest
+                depart.loc = fm.origin
                 break
-            if links is not None:
-                break                           # (worked out from the berths: the departure is always a move)
             at, notes, stood = nday, nxt.notes, nights
             if nights >= 7:
                 break
@@ -191,6 +190,20 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False,
         else:
             claimed[target] = stay
         stays.append(stay)
+    alone = []
+    for (day, key), d in sorted(best.items()):
+        if not d.moves or (day, key) in claimed:
+            continue
+        fm = d.moves[0]
+        out = End(day, fm.dep, fm.train, platform(train_of(d, fm), fm.origin, False), is_empty_headcode(fm.train),
+                  is_stp(d), (d.source, fm.key), list(fm.coupled), unit=key, place=fm.dest, loc=fm.origin)
+        out.rp = _moved_in_front(best, day, key, fm)
+        stood = _standing_before(best, day, key)
+        night = (day - 1 - max(stood - 1, 0)) % 7
+        alone.append(Stay(key, d.fleet, fm.origin, out.plat, night, max(stood, 1),
+                          End(night, 0, "", out.plat, False, False, (d.source, ""), []), out, only="out",
+                          flag=f"Leaves on {fm.train}, but no unit is linked into it: no diagram's next-day "
+                               "working in Attune's notes leads to it.", stood=stood))
     warnings = []
     missing = [DAY_NAMES[i] for i in range(7) if i not in days]
     if missing:
@@ -203,7 +216,26 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False,
     if elsewhere:
         warnings.append(f"{plural(elsewhere, 'unit')} {agree(elsewhere, 'starts its', 'start their')} next diagram "
                         f"away from where {agree(elsewhere, 'it', 'they')} berthed (a move the diagrams do not show).")
-    return Berthing(stays, dict(finishes), dict(starts), days, warnings, unlinked)
+    return Berthing(stays, dict(finishes), dict(starts), days, warnings, unlinked, alone=alone)
+
+
+def _standing_before(best: Dict[Tuple[int, str], UnitDiagram], day: int, key: str) -> int:
+    """The days a departure no unit is linked into stands berthed first: the diagrams with no moves (the unit only
+    standing) whose notes lead to it, one a day before it."""
+    days = 0
+    for _hop in range(6):
+        prev = (day - 1 - days) % 7
+        found = None
+        for (d0, k0), d in best.items():
+            if d0 == prev and not d.moves:
+                m = next((m for m in (_NOTE.match(n) for n in d.notes) if m), None)
+                if m is not None and m.group(1) + m.group(2) == key:
+                    found = k0
+                    break
+        if found is None:
+            break
+        days, key = days + 1, found
+    return days
 
 
 def _origin(train: Optional[TrainVersion], move: Move) -> str:

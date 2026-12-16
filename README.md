@@ -411,6 +411,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.45.1** - The berthing chart shows the plan as Attune has it
+* **Units are paired as Attune's notes pair them,** whatever *Next-day workings from* is set to. With *The berths*, the units are also worked out from the berths, and the Notes list each one that would pair differently; the chart itself no longer changes. A chart made to check the plan now shows the plan, even where it does not work.
+* **Each end on its own road:** a unit that Attune has leaving from another road than the one it berthed on is shown arriving on its road and leaving from the other, both filled light orange and listed in the Notes.
+* **Departures no unit is linked into** (no diagram's next-working note leads to them, such as a maintenance move out of the sidings) are shown on the road they leave from, with *Berth* for any days the unit stands there first, filled light orange and listed in the Notes under *Departures no unit is linked into*. Maintenance moves of this kind were left off before.
+* **Hover notes** (*Notes on each cell*): *Show unit numbers* now also names the diagram the unit works next (*Next day BI20*), or both diagrams where the berths and Attune's notes give different ones. The trains line marks its times *in* and *out* (*1A23 Brighton in 22:28 → 2B05 London Victoria out 05:42*), and a light orange cell's note says why it is filled.
+* **Add a colour key to each sheet** (new option for a new chart, a round or a comparison; `--colour-key`): beside each sheet's grid, a key to the colours used on that sheet only, from unit types' text colours to each round's changes.
+* **Checked against the XML:** on the May 2027 XML, every one of the 966 overnight arrivals and 966 departures at a chart's locations is on its own road, day and time, with either *Next-day workings from* choice.
+
 **4.45.0** - Check how robust the plan is
 * **A new Timing Tools task** (*Timetable changes > Check how robust the plan is*) and the `robustness` command: give the Attune XML of the plan that ran, choose a check and where real running comes from, and it saves a Word report and a workbook. Give a new plan's XML too and each check shows how the same running would treat it.
 * **Tight turnarounds:** each unit's arrival and next working, how often it came in too late to leave on time, the minutes it passed on, and the margin that would have worked nine days in ten. The TPRs give each station's minimum turnaround, else 4 minutes.
@@ -444,13 +452,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Check running against the plan and Delays for chosen services:** a time range was asked of HSP in pieces of an hour, and one ending on the hour (07:00 to 08:00) left a last piece of one minute, which HSP refuses. The check then stopped with *HSP did not answer (error 400). It is sometimes busy*. The last minute now goes with the piece before, and an error 400 says HSP refused the question.
 * HSP's records on the Rail Data Marketplace start on 1 June 2026: an earlier date finds no trains.
 * Every output is the same as in 4.42.0.
-
-**4.42.0** - Did the changes work?
-* **A new Timing Tools task** (*Timetable changes > Check whether timetable changes worked*) and the `change-check` command: give a change summary with its Reason lines filled in, the two timetables, dates before and after the change and where the runs come from (HSP, the Live records on this PC, or both), and it writes a Word document with a verdict for each reason on each kind of day: *Improved*, *Worse*, *No clear change* or *Not enough data yet*, with its likely range.
-* **How it judges:** the changed trains against similar unchanged trains (the same way through the same place at nearby times) before and after the change, so the season, the weather and disruption on the route cancel out. Bank holidays and Christmas are left out, and days of major disruption are left out of the headline with a line giving the result with every day kept. At least 4 weeks of each kind of day after the change are needed, and the report says how many more days would settle it.
-* **Beside each verdict:** Time to 3 at the place, the trains' journey and arrival times as run (so time added to the plan shows), knock-on to the trains just ahead and behind, the first two weeks after the change, the runs recorded, and a warning when the changed trains were at their worst just before the change. Reasons it cannot read are listed with the wordings that work; crowding reasons show the loads before and after from GTR's loading files.
-* **Side by side** lists the same verdicts. The guide has a section for each.
-* Release checks: the output check opens Word files through PDF in LibreOffice (its text export looped and filled the disk) and cleans up after each file. Every other output is the same as in 4.41.0.
 
 ## Command line (optional)
 
@@ -515,15 +516,16 @@ TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [-
                [--next-day attune|berths] [--split-dates [--mark-splits [--mark-all-splits]]] [--mark-activities]   (next-day workings checked against, or worked out from, the berths; a tab per date split, its changes filled in its colour; units missing STABLD, CET, wash, attach or detach filled)
                [--mark-rules [--rules TPR.pdf RULEBOOK.docx ...]] [--short-weeks] [--each-split]   (units that break a berthing rule filled: the chart's own notes and capacities, and each TPR or rule book given)
                [--calendar]   (with --split-dates: a Calendar tab after the cover, every date in its part's colour)
-               [--cell-notes units acts trains] [--only-changed]   (a hover note on each unit's cells: its units, activities, trains in and out; with --mark-splits, only the changed words marked)
+               [--cell-notes units acts trains] [--only-changed]   (a hover note on each unit's cells: its units and next-day diagram, activities, trains in and out; with --mark-splits, only the changed words marked)
+               [--colour-key]   (a key beside each sheet to the colours used on it)
 TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --next-list [--next-day berths|attune] [--split-dates] [--short-weeks] [--each-split] [--rules FILE ...]   (the next-day diagram numbers list, with the berthing rules broken)
                [--operators SNGX,TLGN,Other] [--cell-notes units acts trains]   (only those operators' units; a hover note on each row)
 TrainPlanningTools-cli berthing --blank [--xml LTP.xml] [--chart-operator SNGX|TLGN] [--add LOCATION ...]
                [--timetable "May 2027"] [--from 2027-05-16 --to 2027-12-11]          (a blank chart to fill in)
 TrainPlanningTools-cli berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"|RRGGBB]
                [--issue "Proof 3"] [--counts] [--summary] [--next-day attune|berths]   (add a round of changes)
-               [--cell-notes units acts trains] [--only-changed]   (hover notes as above; only the changed words marked, bold in a darker shade, in place of filling the cell)
-TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Yellow|RRGGBB] [--summary] [--only-changed]  (compare two charts)
+               [--cell-notes units acts trains] [--only-changed] [--colour-key]   (hover notes as above; only the changed words marked, bold in a darker shade, in place of filling the cell; a colour key beside each sheet)
+TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Yellow|RRGGBB] [--summary] [--only-changed] [--colour-key]  (compare two charts)
                (--summary, with any of these or --blank: a front page with each location's counts, as Excel formulas)
 TrainPlanningTools-cli workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...] [--out FOLDER] [--name NAME] [--cell-notes units trains]   (berthing arrangements for platform workings; a hover note on each platform's line)
 TrainPlanningTools-cli other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...] [--out FOLDER] [--name NAME]   (add other operators' trains)

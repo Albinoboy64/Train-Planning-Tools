@@ -499,6 +499,10 @@ class StockTab(RunPage, QWidget):
         self.only_changed.setToolTip("Mark the changed words in bold in a darker shade of the highlight colour, in "
                                      "place of filling the whole cell.")
         form.add_full(self.only_changed)
+        self.colour_key = QCheckBox("Add a colour key to each sheet")
+        self.colour_key.setToolTip("Beside each sheet's grid, a key to the colours used on that sheet, such as "
+                                   "STP trains, units not as planned at the berth and each round's changes.")
+        form.add_full(self.colour_key)
         # the Settings pages these choices come from
         self.edit_sets = settings_link("Berthing locations...", "Berthing locations", self.window_)
         self.edit_notes = settings_link("Berthing notes...", "Berthing notes", self.window_)
@@ -679,6 +683,7 @@ class StockTab(RunPage, QWidget):
         for key, tick in self.cell_notes.items():
             tick.setChecked(key in f.berth_cell_notes)
         self.only_changed.setChecked(f.berth_only_changed)
+        self.colour_key.setChecked(f.berth_colour_key)
         self.split_staggers.setChecked(f.split_staggers)
         self.split_ops.set_chosen(f.split_operators)
         self.split_tabs.set_chosen(f.split_tabs)
@@ -738,7 +743,8 @@ class StockTab(RunPage, QWidget):
             berth_mark_splits=self.mark_splits.isChecked(), berth_split_all=self.split_all.isChecked(),
             berth_short_weeks=self.short_weeks.isChecked(), berth_split_files=self.split_files.isChecked(),
             berth_cell_notes=[k for k, tick in self.cell_notes.items() if tick.isChecked()],
-            berth_only_changed=self.only_changed.isChecked(), split_staggers=self.split_staggers.isChecked(),
+            berth_only_changed=self.only_changed.isChecked(), berth_colour_key=self.colour_key.isChecked(),
+            split_staggers=self.split_staggers.isChecked(),
             split_operators=[k for k in stock_state.SPLIT_OPERATORS if k in self.split_ops.chosen()],
             split_tabs=[k for k in stock_state.SPLIT_TABS if k in self.split_tabs.chosen()],
             berth_calendar=self.calendar.isChecked(),
@@ -936,6 +942,7 @@ class StockTab(RunPage, QWidget):
         self.split_tabs_row.setVisible(mode in BERTH_MODES and card.split_report)
         self.cell_notes_row.setVisible(mode in BERTH_MODES and card.cell_notes)
         self.only_changed.setVisible(mode in BERTH_MODES and card.only_changed)
+        self.colour_key.setVisible(mode in BERTH_MODES and card.colour_key)
         self.calendar.setVisible(mode in BERTH_MODES and card.calendar)
         for w in (self.next_ops_lbl, self.next_ops):
             w.setVisible(mode in BERTH_MODES and card.next_ops)

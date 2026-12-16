@@ -114,7 +114,8 @@ def filled(plan, text, **kw):  # noqa: F811
     wb = openpyxl.load_workbook(r.chart)
     out = {ws.title: {(str(c.value), c.fill.fgColor.rgb[-6:]) for row in ws.iter_rows() for c in row
                       if c.value and c.fill.fill_type == "solid"}
-           for ws in wb if any(str(c.value).startswith("Runs ") for row in ws.iter_rows(max_row=3) for c in row)}
+           for ws in wb if ws.title.startswith("Hove Yard")
+           and any(str(c.value).startswith("Runs ") for row in ws.iter_rows(max_row=3) for c in row)}
     wb.close()
     return out
 

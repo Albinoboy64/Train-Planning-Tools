@@ -66,21 +66,25 @@ def test_hover_notes_show_units_activities_and_trains(data):
     r = engine.generate([plan], str(data / "chart.xlsx"), str(data), cell_notes=["units", "acts", "trains"])
     ws = openpyxl.load_workbook(r.chart)["Brighton"]
     p1 = row_of(ws, "Plat 1")
-    assert ws.cell(p1, 3).comment.text == "BI1\nCET 22:40, WASH 22:40\n5H73BV HOVE 02:02 → 2S02BS HOVE 05:00"
+    assert ws.cell(p1, 3).comment.text == ("BI1\nNext day BI10\nCET 22:40, WASH 22:40\n"
+                                           "5H73BV HOVE in 02:02 → 2S02BS HOVE out 05:00\n"
+                                           "Not at the London end of platform 1 when 2S02BS leaves (2nd of 2).")
     assert ws.cell(p1, 4).comment.text == ws.cell(p1, 3).comment.text        # every cell of the stay
     hove = _notes(r.chart, "Hove Yard")
-    assert hove["C2"] == "BI2 + BI3\n5S39BR Brighton 23:35 → 5S40BR Brighton 05:23"    # coupled, front first
-    assert hove["C3"] == hove["C2"]
+    assert hove["C2"] == "BI2 + BI3\nNext day BI20\n5S39BR Brighton in 23:35 → 5S40BR Brighton out 05:23"
+    assert hove["C3"] == hove["C2"].replace("BI20", "BI30")          # coupled, front first; each unit's next day
 
 
 def test_each_kind_of_note_can_be_shown_alone(data):
     r = engine.generate([_plan(data / "cet.xml", cet=True)], str(data / "chart.xlsx"), str(data),
                         cell_notes=["units"])
-    assert set(_notes(r.chart, "Hove Yard").values()) == {"BI2 + BI3"}
+    assert set(_notes(r.chart, "Hove Yard").values()) == {"BI2 + BI3\nNext day BI20", "BI2 + BI3\nNext day BI30"}
     r = engine.generate([_plan(data / "cet.xml", cet=True)], str(data / "chart.xlsx"), str(data),
                         cell_notes=["acts"])
     brighton = _notes(r.chart, "Brighton")
-    assert set(brighton.values()) == {"CET 22:40, WASH 22:40"}                 # only BI1 has activities
+    assert any(v.split("\n")[0] == "CET 22:40, WASH 22:40" for v in brighton.values())
+    assert all("CET" in v or v.startswith("Leaves on ") for v in brighton.values())   # only BI1 has activities (an
+    #                                                    orange cell also says why it is filled)
     with pytest.raises(BerthingError, match="not a note a cell can show"):
         engine.generate([str(data / "plan.xml")], str(data / "chart.xlsx"), str(data), cell_notes=["colours"])
 
@@ -89,7 +93,7 @@ def test_a_divide_names_where_each_portion_goes(data):
     r = engine.generate([_plan(data / "div.xml", divide=True)], str(data / "chart.xlsx"), str(data),
                         cell_notes=["trains"])
     note = _notes(r.chart, "Hove Yard")["C2"]
-    assert note.startswith("5S39BR Brighton 23:35 → ")
+    assert note.startswith("5S39BR Brighton in 23:35 → 5S40BR out 05:23 to ")
     assert "Brighton (BI20)" in note and "Lewes (BI30)" in note
 
 
@@ -175,7 +179,8 @@ def test_the_command_line_takes_the_marks(data):
     import TrainPlanningTools as cli
     cli.main(["berthing", "--xml", str(data / "plan.xml"), "--layout", str(data / "chart.xlsx"), "--cell-notes",
               "units", "--out", str(data), "--name", "cli_notes"])
-    assert set(_notes(str(data / "cli_notes.xlsx"), "Hove Yard").values()) == {"BI2 + BI3"}
+    assert set(_notes(str(data / "cli_notes.xlsx"), "Hove Yard").values()) == {"BI2 + BI3\nNext day BI20",
+                                                                               "BI2 + BI3\nNext day BI30"}
     cli.main(["berthing", "--chart", str(data / "cli_notes.xlsx"), "--original", str(data / "plan.xml"),
               "--updated", _plan(data / "late.xml", "02:10:00"), "--only-changed", "--out", str(data), "--name",
               "cli_round"])
@@ -203,3 +208,65 @@ def test_a_vacated_cell_never_makes_a_box_taller():
     assert blk.units[1][2].text == "4 377 0100" and blk.units[1][2].vacated == "Vacated: was E"
     notes = [c.vacated for row in blk.units.values() for c in row if c is not None and c.vacated]
     assert sum(n.count("Vacated: was") for n in notes) == 5
+
+
+# ------------------------------------------------------------- the colour key (4.45.1, the owner's choice)
+def _key(path, sheet):
+    """The colour key beside a sheet's grid (column T): (text, fill, text colour) of each line under its title."""
+    ws = openpyxl.load_workbook(path)[sheet]
+    assert ws["T1"].value == "Colour key", [c.value for c in ws["T"]]
+    return [(c.value, c.fill.fgColor.rgb[-6:] if c.fill.fill_type else "",
+             c.font.color.rgb[-6:] if c.font.color is not None and isinstance(c.font.color.rgb, str) else "")
+            for c in ws["T"][1:] if c.value]
+
+
+def test_by_default_a_chart_has_no_colour_key(data):
+    r = engine.generate([str(data / "plan.xml")], str(data / "chart.xlsx"), str(data))
+    assert not any(ws["T1"].value for ws in openpyxl.load_workbook(r.chart))
+
+
+def test_the_colour_key_lists_only_the_colours_a_sheet_shows(data):
+    r = engine.generate([str(data / "plan.xml")], str(data / "chart.xlsx"), str(data), colour_key=True)
+    key = _key(r.chart, "Brighton")
+    meanings = [k[0] for k in key]
+    assert key[:2] == [("387/2 Gatwick Express units", "", "FF0000"), ("387/3 Southern units", "", "00B050")]
+    assert meanings[2].startswith("Not as planned at the berth") and key[2][1] == "FCE4D6"
+    assert not any("STP" in m or "Other operators" in m or "Changed" in m for m in meanings)   # none on the sheet
+    wb = openpyxl.load_workbook(r.chart)
+    shown = {c.fill.fgColor.rgb[-6:] for row in wb["Brighton"].iter_rows(max_col=18) for c in row
+             if c.value and c.fill.fill_type}
+    assert {k[1] for k in key if k[1]} <= shown
+
+
+def test_a_rounds_colour_key_names_the_round_and_earlier_ones(data):
+    first = engine.generate([str(data / "plan.xml")], str(data / "chart.xlsx"), str(data), colour_key=True)
+    second = engine.add_round(first.chart, [str(data / "plan.xml")], [_plan(data / "late.xml", "02:10:00")],
+                              GREEN, str(data), "second", "Proof 3", colour_key=True)
+    assert ("Changed in Proof 3", GREEN, "") in _key(second.chart, "Brighton")
+    third = engine.add_round(second.chart, [_plan(data / "late.xml", "02:10:00")],
+                             [_plan(data / "later.xml", "02:20:00")], "FFFF00", str(data), "third", "Proof 4",
+                             colour_key=True)
+    key = _key(third.chart, "Brighton")
+    assert ("Changed in Proof 4", "FFFF00", "") in key
+    same = engine.add_round(second.chart, [_plan(data / "late.xml", "02:10:00")],
+                            [_plan(data / "late.xml", "02:10:00")],
+                            "FFFF00", str(data), "same", "Proof 4", colour_key=True)
+    assert ("Changed in an earlier round", GREEN, "") in _key(same.chart, "Brighton")   # (Proof 3's, carried)
+    # the key is beside the grid, not on it: the chart reads back the same with it as without
+    plain = engine.add_round(second.chart, [_plan(data / "late.xml", "02:10:00")],
+                             [_plan(data / "later.xml", "02:20:00")], "FFFF00", str(data), "plain", "Proof 4")
+    a, b = openpyxl.load_workbook(third.chart)["Brighton"], openpyxl.load_workbook(plain.chart)["Brighton"]
+    assert [[c.value for c in row] for row in a.iter_rows(max_col=18)] == \
+           [[c.value for c in row] for row in b.iter_rows(max_col=18)]
+
+
+def test_a_comparisons_colour_key_names_its_highlight(data):
+    first = engine.generate([str(data / "plan.xml")], str(data / "chart.xlsx"), str(data), name="old")
+    later = engine.generate([_plan(data / "late.xml", "02:10:00")], str(data / "chart.xlsx"), str(data), name="new")
+    r = engine.compare_charts(first.chart, later.chart, GREEN, str(data), "cmp", colour_key=True)
+    assert ("Changed from the older chart", GREEN, "") in _key(r.chart, "Brighton")
+    words = engine.compare_charts(first.chart, later.chart, GREEN, str(data), "words", colour_key=True,
+                                  only_changed=True)          # (only the changed words: the key shows their shade)
+    assert ("Changed from the older chart", "", layout.text_shade(GREEN)) in _key(words.chart, "Brighton")
+    left = [k for k in _key(words.chart, "Brighton") if k[1] == GREEN]
+    assert all(k[0] == "Changed from the older chart – a cell a unit has left" for k in left)

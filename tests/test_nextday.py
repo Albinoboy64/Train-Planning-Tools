@@ -192,7 +192,8 @@ def test_a_chart_gets_a_tab_for_each_date_split_that_changes_it(plan):
     r = engine.generate([str(plan / "split.xml")], out_dir=str(plan),
                         split_dates=True, split_names={"16/09/27 to 11/12/27": "Autumn"})
     names = openpyxl.load_workbook(r.chart, read_only=True).sheetnames
-    split = [n for n in names if n.endswith("Autumn")]
+    split = [n for n in names if n.endswith("Autumn") and n.startswith("Hove Yard")]   # (Brighton too: its
+    #                                                                 departures no unit is linked into, 4.45.1)
     assert len(split) == 1 and names[names.index(split[0]) - 1] + " Autumn" == split[0]   # (after the base tab)
     assert any(w.startswith("Date splits:") for w in r.warnings)
     said = next(w for w in r.warnings if w.startswith("Date splits:"))
@@ -255,13 +256,13 @@ def later_plan(headcode="5A09", arrive="22:30:00", road="S3"):
 
 
 def chart_tabs(plan, text, **kw):
-    """The chart made from `text` with Split tabs by date: its date-split warning and, for each tab the split
-    made, every value on it."""
+    """The chart made from `text` with Split tabs by date: its date-split warning and, for each of Hove Yard's tabs
+    the split made, every value on it."""
     (plan / "later.xml").write_text(text)
     r = engine.generate([str(plan / "later.xml")], out_dir=str(plan), split_dates=True, **kw)
     wb = openpyxl.load_workbook(r.chart, read_only=True)
     tabs = {n: {str(v) for row in wb[n].iter_rows(values_only=True) for v in row if v is not None}
-            for n in wb.sheetnames
+            for n in wb.sheetnames if n.startswith("Hove Yard")
             if any(str(v).startswith("Runs ") for row in wb[n].iter_rows(max_row=3, values_only=True) for v in row)}
     wb.close()
     return next(w for w in r.warnings if w.startswith("Date splits:")), tabs
@@ -281,7 +282,7 @@ def test_a_visible_change_splits_the_tab_and_every_train_shows_on_each(plan, cha
     """A later arrival or another road gives the location a tab for each part, and BI7, which has no version in the
     later part, still shows on both (as the nearest part has it)."""
     said, tabs = chart_tabs(plan, later_plan(**change))
-    assert len(tabs) == 2 and "differs between them" in said, said
+    assert len(tabs) == 2 and "between them, so each has its base tab" in said, said   # (Brighton too: chart_tabs)
     for values in tabs.values():
         assert any("2100" in v for v in values), values
         assert any("05+00" in v for v in values) and any("06+00" in v for v in values)
@@ -310,12 +311,13 @@ def returning_plan(ranges):
 
 
 def runs_lines(plan, text):
-    """The chart made from `text` with Split tabs by date: each split tab's name and its 'Runs ...' line."""
+    """The chart made from `text` with Split tabs by date: each of Hove Yard's split tabs' name and its 'Runs ...'
+    line (Brighton's departures, which no unit is linked into, have tabs of their own)."""
     (plan / "back.xml").write_text(text)
     r = engine.generate([str(plan / "back.xml")], out_dir=str(plan), split_dates=True)
     wb = openpyxl.load_workbook(r.chart, read_only=True)
     out = {}
-    for n in wb.sheetnames:
+    for n in [n for n in wb.sheetnames if n.startswith("Hove Yard")]:
         got = [str(v) for row in wb[n].iter_rows(max_row=3, values_only=True) for v in row
                if str(v).startswith("Runs ")]
         if got:
@@ -645,8 +647,8 @@ def test_the_next_day_summary_leaves_out_zero_counts_and_agrees():
 def test_the_charts_notes_line_leaves_out_zero_counts_and_agrees():
     """Audit 4 (the owner's choice): the chart's Notes line on next-day workings worked out from the berths said
     '0 agree with Attune's notes and 1 differ.'; it now words its counts as the run summary does."""
-    head = ("Next-day workings were worked out from the berths (each road's platform or siding, the order units came "
-            "in and which end each road is left by), not from Attune's notes")
+    head = ("The chart shows Attune's next-day workings. They were also worked out from the berths (each road's "
+            "platform or siding, the order units came in and which end each road is left by)")
     assert engine.berths_note(5, 1) == head + ": 5 agree with Attune's notes, 1 differs from Attune's notes."
     assert engine.berths_note(0, 1) == head + ": 1 differs from Attune's notes."
     assert engine.berths_note(1, 0) == head + ": 1 agrees with Attune's notes."
@@ -1048,7 +1050,9 @@ def test_the_next_day_list_can_have_hover_notes(plan):
     at = next(i for i, row in enumerate(rows) if row[0] == "Mon" and row[6] == "BI1")
     note = ws.cell(head + 1 + at, 7).comment
     assert note is not None and note.text.split("\n")[0] == "BI1 + BI2"
-    assert note.text.split("\n")[1].startswith("5A01 Brighton 22:30 → 5A02")
+    # (the berths pair BI1 with BI4, Attune's notes with BI3: both are named, then the trains, in and out)
+    assert note.text.split("\n")[1] == "Next day BI3 (Tue) in Attune's notes, BI4 (Tue) from the berths"
+    assert note.text.split("\n")[2].startswith("5A01 Brighton in 22:30 → 5A02")
     plain = engine.next_day_list([str(plan / "plan.xml")], str(plan), next_day="berths", name="plain",
                                  check_rules=False)
     ws2, head2, _rows = _list_rows(plain.chart)
@@ -1069,3 +1073,65 @@ def test_a_split_cwn_can_mark_only_the_changed_words(plan):
     plain = openpyxl.load_workbook(split_cwn(str(plan / "cwn.xlsx"), [str(plan / "split.xml")], str(plan),
                                              colour="92D050", name="filled")["path"])
     assert plain[plain.sheetnames[2]]["I3"].fill.fgColor.rgb == "FF92D050"
+
+
+# ------------------------------------------------- the chart shows Attune's plan as it is (the owner, 16 Dec 2026)
+def test_the_chart_keeps_attunes_pairing_with_the_berths_choice(plan):
+    """With Next-day workings from The berths the chart still pairs units as Attune's notes do; where the berths
+    would pair them otherwise, the Notes say so."""
+    _x, attune = engine._stays([str(plan / "plan.xml")], lambda m: None, "attune")
+    _x, berths = engine._stays([str(plan / "plan.xml")], lambda m: None, "berths")
+    pairs = {s.unit: s.depart.unit for s in berths.stays if s.depart is not None}
+    assert pairs == {s.unit: s.depart.unit for s in attune.stays if s.depart is not None}
+    assert pairs["BI1"] == "BI3" and pairs["BI2"] == "BI4"
+    assert any("worked out from the berths to BI4 (Tue); Attune's notes give BI3 (Tue), as the chart shows." in n
+               for n in berths.notes)
+    assert berths.warnings[-1].startswith("The chart shows Attune's next-day workings.")
+
+
+def moved_plan():
+    """BI1 comes into Hove Yard road S3 at night; Attune's notes send it to BI3, which leaves from road S4. BI5
+    leaves road S5 in the morning with no unit linked into it, and BI7 leaves S6 after standing there all Monday
+    (BI6, a diagram with no moves)."""
+    trains = [train("5A01", "1", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "S3")]),
+              train("5A02", "2", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "S4", "")]),
+              train("5A05", "5", [("HOVEY36", "06:00:00", "BRGHTN", "06:30:00", "S5", "")]),
+              train("5A07", "7", [("HOVEY36", "07:00:00", "BRGHTN", "07:30:00", "S6", "")])]
+    diagrams = [diagram(1, "377/4", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [1])], "BI3 05+00"),
+                diagram(3, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [3])], "Stabld"),
+                diagram(5, "377/4", [("HOVEY36", "06:00:00", "BRGHTN", "06:30:00", "5A05", "5", [5])], "Stabld"),
+                diagram(6, "377/4", [], "BI7 07+00", days="NNYNNNNNN"),
+                diagram(7, "377/4", [("HOVEY36", "07:00:00", "BRGHTN", "07:30:00", "5A07", "7", [7])], "Stabld",
+                        days="NNNYNNNNN")]
+    return xml(trains, diagrams)
+
+
+def test_each_end_shows_where_attune_plans_it(plan):
+    """A unit that leaves from another road than it berthed on is shown arriving on its own road and leaving from
+    the other, both flagged; a departure no unit is linked into is shown on its own, after any days it stands."""
+    from rstools.berthing import chart
+    (plan / "moved.xml").write_text(moved_plan())
+    _x, b = engine._stays([str(plan / "moved.xml")], lambda m: None, "attune")
+    stay = next(s for s in b.stays if s.unit == "BI1" and s.first_night == 0)
+    assert stay.depart is not None and (stay.depart.loc, stay.depart.plat) == ("HOVEY36", "S4")
+    came, went = chart.split_ends(stay)
+    assert (came.only, came.plat, came.depart) == ("in", "S3", None)
+    assert (went.only, went.plat, went.first_night, went.nights) == ("out", "S4", 0, 1)
+    assert came.flag == went.flag == "Berthed on road S3, but 5A02 leaves from road S4."
+    alone = {(s.unit, s.depart.day): s for s in b.alone}
+    bi5 = alone[("BI5", 2)]
+    assert (bi5.only, bi5.plat, bi5.first_night, bi5.stood, bi5.depart.train) == ("out", "S5", 1, 0, "5A05")
+    assert bi5.flag.startswith("Leaves on 5A05, but no unit is linked into it")
+    bi7 = alone[("BI7", 1)]
+    assert (bi7.first_night, bi7.nights, bi7.stood) == (0, 1, 1)         # (stands Monday, leaves Tuesday)
+    assert ("BI3", 1) not in alone                                        # (BI1 forms it)
+    r = engine.generate([str(plan / "moved.xml")], out_dir=str(plan))
+    assert any("leave from another road than the one they berthed on" in w for w in r.warnings), r.warnings
+    assert any("have no unit linked into them in Attune's notes" in w for w in r.warnings), r.warnings
+    wb = openpyxl.load_workbook(r.chart, read_only=True)
+    texts = [str(v) for ws in wb for row in ws.iter_rows(values_only=True) for v in row if v]
+    wb.close()
+    assert "Departures no unit is linked into:" in texts
+    assert any(t.startswith("Hove Yard Sidings 3-6, road S5, Tuesday: BI5 (377/4) leaves at 06:00 on 5A05")
+               for t in texts), [t for t in texts if "BI5" in t]
+    assert any(t.endswith("Berth") for t in texts)                       # (BI7 stands Monday on S6)

@@ -405,19 +405,22 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' berthing --blank [--operator SNGX|TLGN] [--xml PLAN.xml] [--layout CHART.xlsx] [--leave-out SHEET'
              ' ...] [--add LOCATION ...] [--issue "Proof 1"] [--timetable "May 2027"] [--from YYYY-MM-DD --to'
              ' YYYY-MM-DD] (--timetable, --from and --to only without --xml).'),
-            ("• Next-day workings from: Attune's next-working notes (the default) or The berths. With Attune's"
-             " notes, each unit's next diagram is the one Attune names, and the app checks it can work: that the"
-             ' unit is on the platform or road the train leaves from, at the end it leaves by, in the right place'
-             ' in the formation and of the right type. With The berths, the app works each one out itself from'
-             " where the units stand, ignoring Attune's notes: the platform or siding road each unit berths on,"
-             ' the order units came in (front first, as Attune lists a coupled train) and which end of each road'
-             ' is closed. A train entering at one end puts its units at that end; a train leaving takes the units'
-             ' nearest the end it leaves by, front first. Where the order cannot be known (no platform in the'
-             " XML, or a road open at both ends with no way to tell which end a train used), Attune's pairing is"
-             ' kept. Either way, a unit whose next working does not work at the berth is filled light orange on'
-             " the chart and listed in the Notes sheet with why, and the run's message says how many. Where"
-             " Attune's notes give another diagram than the berths, the Notes list both. An earlier round's"
-             ' highlight goes over the orange.'),
+            ("• The chart shows the plan as Attune has it, even where it does not work: each unit's next diagram"
+             " is the one Attune's next-working notes name, and the app checks it can work: that the unit is on"
+             ' the platform or road the train leaves from, at the end it leaves by, in the right place in the'
+             ' formation and of the right type. A unit whose next working does not work at the berth is filled'
+             " light orange and listed in the Notes sheet with why, and the run's message says how many. A unit"
+             ' that Attune has leaving from another road than it berthed on is shown arriving on its own road'
+             ' and leaving from the other. A departure no unit is linked into (no diagram\'s next-working note'
+             ' leads to it, such as a maintenance move or a spare unit with no arrival) is shown on the road it'
+             ' leaves from, with Berth for any days it stands there first, and listed in the Notes. All of these'
+             " are filled light orange. An earlier round's highlight goes over the orange."),
+            ("• Next-day workings from: Attune's next-working notes (the default) or The berths. With The berths,"
+             ' the app also works each one out itself from where the units stand: the platform or siding road'
+             ' each unit berths on, the order units came in (front first, as Attune lists a coupled train) and'
+             ' which end of each road is closed. A train entering at one end puts its units at that end; a train'
+             ' leaving takes the units nearest the end it leaves by, front first. The chart still shows Attune\'s'
+             ' pairing; where the berths give another diagram, the Notes list both.'),
             ('• Road ends...: which end of each platform or siding road is closed, for working out next-day'
              " workings. Each road units berth on in the XML is listed with its guess: from the berthing chart's"
              " notes (LE: closed at the London end, CE: closed at the Country end), else Network Rail's track"
@@ -577,10 +580,17 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' and the train it came in on), and the chart\'s Notes list each one. With Highlight what each date'
              ' split changes, a part\'s tabs do the same in its colour.'),
             ('• Notes on each cell (options, for a new chart or a round): hover over a unit\'s cell in Excel to see'
-             ' its unit numbers (Show unit numbers: BI8 + BI12, coupled units front first), its activities where'
+             ' its unit numbers and the diagram it works next (Show unit numbers: BI8 + BI12, then Next day BI20;'
+             ' where the berths give another diagram than Attune\'s notes, both are named), its activities where'
              ' it stands (Show activities: CET 22:40, WASH; STABLD is left out) and the trains it comes in and'
-             ' leaves on (Show trains in and out: 1A23 Brighton 22:28 → 2B05 London Victoria 05:42; a train that'
-             ' divides names where each unit goes). Command line: --cell-notes units acts trains.'),
+             ' leaves on (Show trains in and out: 1A23 Brighton in 22:28 → 2B05 London Victoria out 05:42; a train'
+             ' that divides names where each unit goes). A cell filled light orange also says why. Command line:'
+             ' --cell-notes units acts trains.'),
+            ('• Add a colour key to each sheet (option, for a new chart, a round or a comparison): beside each'
+             ' sheet\'s grid, a key to the colours used on that sheet only: unit types\' text colours, STP trains,'
+             ' units not as planned at the berth, missing activities, rules broken, each date split part and each'
+             ' round\'s changes (a highlight carried from an earlier round is named as one). Command line:'
+             ' --colour-key.'),
             ('• Highlight only what changed (option, for a round, a comparison or a date split\'s marks): in'
              ' place of filling the whole cell, only the words that changed are marked, in bold in a darker shade'
              ' of the highlight colour (02+10 in 4 387 02+10). The marks are read back from the chart, so a later'

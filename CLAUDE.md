@@ -525,6 +525,9 @@ lesson here when a fault teaches one (with its version), and keep each to a line
 - **A script's output folder must exist:** `fsutil.output_folder` falls back to Downloads for a folder that does not,
   so a trial run on real files wrote its reports into the owner's Downloads (stage 8; moved out at once). Make the
   folder first, or pass the scratch folder.
+- **A chart made to check the plan shows the plan as made,** even where it does not work: working something out
+  for the planner (next-day workings from the berths) may only be listed beside it in the Notes, never drawn in
+  its place (4.45.1: the berths choice re-paired Bognor's units, so the chart no longer matched Attune).
 - **`build_windows.bat` matches en-dash file names with `?` wildcards** (cmd's code page); the workflow uses the real
   dashes.
 

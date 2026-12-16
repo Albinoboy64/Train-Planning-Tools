@@ -49,6 +49,7 @@ class Fields:
     berth_split_files: bool = False
     berth_cell_notes: List[str] = field(default_factory=list)
     berth_only_changed: bool = False
+    berth_colour_key: bool = False
     split_staggers: bool = False
     split_operators: List[str] = field(default_factory=list)
     split_tabs: List[str] = field(default_factory=list)
@@ -107,6 +108,7 @@ def collect(f: Fields, current: Options) -> Options:
     o.berth_mark_rules, o.berth_rule_files = bool(f.berth_mark_rules), list(f.berth_rule_files)
     o.berth_cell_notes = [k for k in CELL_NOTES if k in f.berth_cell_notes]
     o.berth_only_changed = bool(f.berth_only_changed)
+    o.berth_colour_key = bool(f.berth_colour_key)
     o.split_staggers = bool(f.split_staggers)
     o.split_operators = [k for k in SPLIT_OPERATORS if k in f.split_operators]
     o.split_tabs = [k for k in SPLIT_TABS if k in f.split_tabs]
@@ -511,6 +513,7 @@ class BerthCard:
     split_report: bool = False   # Show staggered changes as their own part, Operators (the date splits report)
     calendar: bool = False       # Add a calendar of the date splits (4.37.31)
     next_ops: bool = False       # the next-day list's Operators (4.37.31)
+    colour_key: bool = False     # Add a colour key to each sheet (4.45.1)
 
 
 SPLIT_OPERATORS = ("SNGX", "TLGN", "Other")         # the date splits report's operator choice (model.operator_of)
@@ -535,7 +538,8 @@ def berth_card(mode: str, operator: str) -> BerthCard:
                      mode in ("berth_make", "berth_next"), mode in ("berth_make", "berth_next", "cwn_split"),
                      mode in ("berth_make", "berth_round", "berth_next", "work_berth"),
                      mode in ("berth_make", "berth_round", "berth_compare", "cwn_split"),
-                     mode == "date_check", calendar=mode in ("berth_make", "cwn_split"), next_ops=mode == "berth_next")
+                     mode == "date_check", calendar=mode in ("berth_make", "cwn_split"), next_ops=mode == "berth_next",
+                     colour_key=mode in ("berth_make", "berth_round", "berth_compare"))
 
 
 def places_text(leave_out: Sequence[str], add: Sequence[str]) -> str:
@@ -652,7 +656,8 @@ def fields_from(o: Options) -> Fields:
                   berth_short_weeks=bool(o.berth_short_weeks), berth_split_files=bool(o.berth_split_files),
                   berth_rule_files=list(o.berth_rule_files),
                   berth_cell_notes=[k for k in CELL_NOTES if k in (o.berth_cell_notes or [])],
-                  berth_only_changed=bool(o.berth_only_changed), split_staggers=bool(o.split_staggers),
+                  berth_only_changed=bool(o.berth_only_changed),
+                  berth_colour_key=bool(o.berth_colour_key), split_staggers=bool(o.split_staggers),
                   split_operators=[k for k in SPLIT_OPERATORS if k in (o.split_operators or [])],
                   split_tabs=[k for k in SPLIT_TABS if k in (o.split_tabs or [])],
                   berth_calendar=bool(o.berth_calendar),

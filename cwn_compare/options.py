@@ -74,6 +74,7 @@ class Options:
     berth_split_files: bool = False  # date splits: each part saved as its own file (engine.each_part)
     berth_cell_notes: List[str] = field(default_factory=list)  # berthing chart: hover notes (writer.NOTE_KINDS)
     berth_only_changed: bool = False  # berthing chart: a highlight marks only the words that changed
+    berth_colour_key: bool = False   # berthing chart: a colour key beside each sheet (4.45.1)
     split_staggers: bool = False     # date splits report: a staggered change as a part of its own (4.37.28)
     split_operators: List[str] = field(default_factory=list)  # date splits report: only these operators ([]: all)
     split_tabs: List[str] = field(default_factory=list)  # date splits report: tabs added (splitcheck.TABS)

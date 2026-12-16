@@ -295,9 +295,6 @@ class Worked:
     ends: Dict[Tuple[str, str], Tuple[str, str]]        # (TIPLOC, road) -> (closed end, where that came from)
     mode: str = "berths"
 
-    def by_arrival(self) -> Dict[Key, Key]:
-        """(arrival weekday, diagram) -> (next weekday, diagram), for the berthing chart."""
-        return {(lk.day, lk.key): (lk.next_day, lk.next_key) for lk in self.links if lk.next_key}
 
     def counts(self) -> Dict[str, int]:
         out = {"links": sum(1 for lk in self.links if lk.next_key),
@@ -771,10 +768,13 @@ def link_about(lk: Link, best: Dict[Key, UnitDiagram]):
     last = came.moves[-1] if came is not None and came.moves else None
     first = goes.moves[0] if goes is not None and goes.moves else None
     units = tuple(last.coupled) if last is not None and len(last.coupled) > 1 else (lk.key,)
+    differs = lk.agrees is False and lk.attune is not None and lk.next_key
     return CellAbout(units, _acts_at(came, goes, lk.loc) if came is not None else (),
                      (lk.train_in, last.origin if last is not None else "", lk.arrived) if lk.train_in else None,
                      ((lk.train_out, first.dest if first is not None else "", lk.left, lk.next_key),)
-                     if lk.train_out else ())
+                     if lk.train_out else (),
+                     next=(_label(*lk.attune) if differs and lk.attune else lk.next_key),
+                     berths=_label(lk.next_day, lk.next_key) if differs else "", issue=" ".join(lk.faults))
 
 
 def list_notes(worked: Worked, names: Dict[str, str], note_of: Callable[[Link], str]) -> Dict[int, Tuple[int, str]]:

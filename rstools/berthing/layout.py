@@ -101,6 +101,9 @@ class CellAbout:
     came: Optional[Tuple[str, str, int]] = None        # the train in: (headcode, origin TIPLOC, arrival seconds)
     goes: Tuple[Tuple[str, str, int, str], ...] = ()   # the train out: (headcode, destination TIPLOC, departure
     #                                                    seconds, unit) a unit's portion each, front first
+    next: str = ""                          # (4.45.1) the diagram the unit works next, as Attune's notes give it
+    berths: str = ""                        # (4.45.1) the one worked out from the berths, where it differs
+    issue: str = ""                         # (4.45.1) why the cell is filled light orange
 
 
 @dataclass

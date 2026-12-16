@@ -6,7 +6,7 @@ from __future__ import annotations
 import datetime
 import functools
 import re
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 from dataclasses import dataclass, field
 
@@ -44,6 +44,72 @@ class Marking:
     notes: Sequence[str] = ()
     names: Dict[str, str] = field(default_factory=dict)
     words: bool = False
+    # (4.45.1, the owner's choice) a colour key beside each sheet's grid: (kind 'fill' or 'text', 'RRGGBB', what it
+    # means) for every colour the chart can use; a sheet lists only those its cells show. None: no key.
+    key: Optional[Sequence[Tuple[str, str, str]]] = None
+
+
+KEY_TITLE = "Colour key"
+EARLIER = "Changed in an earlier round"     # a highlight carried from the chart a round was added to
+
+
+def key_lines(cells: Sequence[Cell], key: Sequence[Tuple[str, str, str]], words: bool = False) -> List[Tuple[str,
+                                                                                                         str, str]]:
+    """The key's lines for a sheet: each colour its cells show, in the key's order, with what it means (meanings
+    that share a colour are joined). Key kinds: 'fill' (what a cell is), 'change' (a highlight this run made: only
+    the cells it marks) and 'text' (a text colour). Any other fill is a highlight the chart already had, from an
+    earlier round."""
+    fills: Set[str] = set()
+    changed: Set[str] = set()
+    texts: Set[str] = set()
+    shaded: Set[str] = set()
+    for c in cells:
+        fill, colour = (c.fill or "").upper()[-6:], (c.colour or "").upper()[-6:]    # (a chart read back: ARGB)
+        if words and c.changed and fill and fill not in NOT_HIGHLIGHTS:
+            shaded.add(fill)                            # (only the changed words, in a darker shade, no fill)
+        elif fill:
+            (changed if c.changed or c.vacated else fills).add(fill)
+        if colour:
+            texts.add(colour)
+    out: Dict[Tuple[str, str], List[str]] = {}
+    for kind, colour, meaning in key:
+        colour = colour.upper()[-6:]
+        pools = {"fill": (("fill", fills | changed),), "text": (("text", texts),),
+                 "change": (("fill", changed), ("words", shaded))}[kind]
+        for got, shown in pools:
+            if colour in shown and meaning not in out.setdefault((got, colour), []):
+                out[(got, colour)].append(meaning)
+    marks = {c.upper()[-6:] for kind, c, _m in key if kind == "fill"} | {f.upper() for f in NOT_HIGHLIGHTS}
+    made = {c.upper()[-6:] for kind, c, _m in key if kind == "change"}
+    for fill in sorted((fills | changed) - marks):
+        if fill in fills or fill not in made:           # a highlight this run did not make: already on the chart
+            out.setdefault(("fill", fill), []).append(EARLIER)
+    out = {k: m for k, m in out.items() if m}
+    # a fill only cells a unit has left show (with only the changed words marked, they keep their fill) says so
+    left = {(c.fill or "").upper()[-6:] for c in cells if c.vacated} - {
+        (c.fill or "").upper()[-6:] for c in cells if not c.vacated}
+    # ('words': a highlight shown as its changed words in bold, in the darker shade of its colour)
+    return [("text", text_shade(c).upper(), "; ".join(m)) if k == "words" else
+            (k, c, "; ".join(m) + (" – a cell a unit has left" if k == "fill" and c in left else ""))
+            for (k, c), m in out.items()]
+
+
+def _colour_key(ws, cells: Sequence[Cell], mark: Marking, column: int):
+    """The sheet's colour key in `column` from row 1: each line a cell in its colour (filled, or its text in it)."""
+    lines = key_lines(cells, mark.key or (), mark.words)
+    if not lines:
+        return
+    from openpyxl.styles import Alignment
+    from openpyxl.utils import get_column_letter
+    ws.column_dimensions[get_column_letter(column)].width = 62
+    ws.cell(1, column, KEY_TITLE).font = _font(11, True)
+    for r, (kind, colour, meaning) in enumerate(lines, start=2):
+        cell = ws.cell(r, column, _clean(meaning))
+        cell.font = _font(10, kind == "text", colour if kind == "text" else "")
+        if kind == "fill":
+            cell.fill = _fill(colour)
+        cell.alignment = Alignment(wrap_text=True, vertical="top")
+        cell.border = _border(left="thin", right="thin", top="thin", bottom="thin")
 
 
 def _hhmm(secs: Optional[int]) -> str:
@@ -53,29 +119,37 @@ def _hhmm(secs: Optional[int]) -> str:
 def note_text(cell: Cell, mark: Marking) -> str:
     """A cell's hover note: a line for each note ticked that it has something for, the vacated line last. The
     owner's short form (15 December): 'BI8 + BI12' / 'CET 22:40, WASH' / '1A23 Brighton 22:28 → 2B05 London
-    Victoria 05:42'."""
+    Victoria 05:42'. 4.45.1 (the owner, 16 December): the unit's next-day diagram ('Next day BI20', or both where
+    the berths and Attune's notes give different ones), the trains' times marked in and out, and why a light orange
+    cell is filled."""
     lines = []
     told = cell.about
     if told is not None:
         place = lambda t: mark.names.get(t, t)                                  # noqa: E731
         if "units" in mark.notes and told.units:
             lines.append(" + ".join(told.units))
+        if "units" in mark.notes and told.next:
+            lines.append(f"Next day {told.next} in Attune's notes, {told.berths} from the berths" if told.berths
+                         else f"Next day {told.next}")
         if "acts" in mark.notes and told.acts:
             lines.append(", ".join(f"{a} {_hhmm(t)}" if t is not None else a for a, t in told.acts))
         if "trains" in mark.notes and (told.came or told.goes):
             text = ""
             if told.came:
                 train, origin, secs = told.came
-                text = " ".join(t for t in (train, place(origin), _hhmm(secs)) if t)
+                text = " ".join(t for t in (train, place(origin), "in" if secs is not None else "", _hhmm(secs)) if t)
             if told.goes:
                 train, _p, secs, _u = told.goes[0]
                 places = [place(p) for _t, p, _s, _u in told.goes]
                 if len(set(places)) == 1:
-                    out = " ".join(t for t in (train, places[0], _hhmm(secs)) if t)
+                    out = " ".join(t for t in (train, places[0], "out", _hhmm(secs)) if t)
                 else:                       # a train that divides: where each unit's portion goes
-                    out = f"{train} {_hhmm(secs)} to " + ", ".join(f"{place(p)} ({u})" for _t, p, _s, u in told.goes)
+                    out = f"{train} out {_hhmm(secs)} to " + ", ".join(f"{place(p)} ({u})"
+                                                                       for _t, p, _s, u in told.goes)
                 text = f"{text} → {out}" if text else f"→ {out}"
             lines.append(text)
+        if mark.notes and told.issue:
+            lines.append(told.issue)
     if cell.vacated:
         lines.append(cell.vacated)
     return "\n".join(lines)
@@ -153,10 +227,15 @@ def write(layout: Layout, path: str, cover: Callable[[str], str] = lambda t: t,
         ws = wb.create_sheet(sheet_title(sheet.name, wb.sheetnames))
         if isinstance(sheet, DepotSheet):
             _depot(ws, sheet, mark)
+            shown = [c for blk in sheet.blocks for row in blk.cells for c in row if c is not None]
         else:
             rows = _grid(ws, sheet, widths, counts, mark)
             if not sheet.hidden and rows.berths:
                 located.append((ws, rows))
+            shown = [c for blk in sheet.blocks for row in blk.units.values() for c in row if c is not None]
+        if mark is not None and mark.key is not None:
+            # (column T on a location sheet: one clear of the day columns, before the summary's hidden helpers in U)
+            _colour_key(ws, shown, mark, 18 if isinstance(sheet, DepotSheet) else 20)
         if sheet.hidden:
             ws.sheet_state = "hidden"
         if sheet.tab:
@@ -638,5 +717,6 @@ LEGEND = ["Text colour: 387/2 Gatwick Express red, 387/3 Southern green.",
           "Berth: the unit stays berthed all that day."]
 STP_LEGEND = "STP trains are shown in bold on a lavender fill."
 OTHERS_LEGEND = "Other operators' units are shown in grey, by headcode where their unit type is not known."
-FLAG_LEGEND = ("A light orange fill marks a unit whose next-day working does not work at the berth (see Notes for "
-               "why).")
+FLAG_LEGEND = ("A light orange fill marks a unit whose next-day working does not work at the berth, one that leaves "
+               "from another road than it berthed on, or a departure no unit is linked into, shown as Attune plans "
+               "it (see Notes for why).")
