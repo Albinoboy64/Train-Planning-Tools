@@ -1546,6 +1546,37 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Side by side: the same rows, one item each, with the train call by call in the previous plan and'
              ' the plan now (see Side by side > The changes sheet).'),
         ]),
+        ('Summarise the changes between two timetables', [
+            ('• What it does: compares two timetables and writes a Word document that groups the changes by what'
+             ' they share, rather than train by train, ready to send round. Task: Timetable changes > Summarise'
+             ' the changes between two timetables.'),
+            ('• Inputs: each timetable\'s Attune XML (with its STP XMLs if it has them). Each is read as the date'
+             ' splits report reads it, and the two main parts are compared on the days of the week both have, as'
+             ' the unit diagrams work the trains.'),
+            ('• Groups: the same retime from the same place across a service group; a section\'s running time'
+             ' changed for several trains; calls added or dropped at a place; a station\'s platforms reshuffled;'
+             ' trains added or removed in a time band on the same days; trains renumbered, rerouted, turned short'
+             ' or running further; formations lengthened or shortened; unit types changed. The largest group comes'
+             ' first. A retime caused by a call added or dropped, or by a slower section, is said in that group'
+             ' rather than listed twice. A one-train retime or platform change is listed under Smaller changes,'
+             ' unless its unit\'s next working changes with it.'),
+            ('• What it leads to: each group is followed through to the unit diagrams: how many diagrams work its'
+             ' trains, how many of those change, and the units whose next working changes or whose turnround gets'
+             ' tight. Figures before and after gives the trains, unit diagrams and most units out at once on a'
+             ' Monday, Saturday and Sunday.'),
+            ('• Evidence, each optional: both issues of the TPRs and of Section 4 (their changes at the group\'s'
+             ' places), real running in the old timetable from the Live records on this PC (its last eight weeks; HSP'
+             ' is not asked), and GTR\'s loading files from the old timetable. A group with none says so.'),
+            ('• Reason: each group has a Reason line to fill in, in Word. Give the finished summary in Earlier change'
+             ' summaries next time and the reasons are suggested wherever the same change turns up again (they are'
+             ' kept on this PC, so they are suggested on later runs too). Crew turns are shown beside each train'
+             ' once crew prints have been read under Settings > Crew rules.'),
+            ('• Side by side has a read-only list of the same groups (Summarise the changes between two'
+             ' timetables, under Timing Tools in its Task list). Command line:'),
+            (' TrainPlanningTools-cli change-summary --old "May 26 SNGX.xml" --new "Dec 26 SNGX.xml" --old-tprs'
+             ' "KS May26.pdf" --new-tprs "KS Dec26.pdf" --reasons-from "Change summary May26.docx" --out'
+             ' "C:\\Planning"'),
+        ]),
         ('Check running against the plan', [
             ('• What it shows: how the trains between two stations really ran on past days against their booked'
              ' times, and where on the way they gained or lost time. That shows where the running times or dwells'
@@ -1970,6 +2001,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Diagrams: every diagram that changes, by operator, with what it does in each part (the same as the'
              ' main part, changed, or not running). Search for a diagram number to see it at once. With Refresh'
              ' when a file is saved ticked, the list follows a new export as soon as it is saved.'),
+        ]),
+        ('Changes between two timetables', [
+            ('Summarise the changes between two timetables (under Timing Tools in the Task list) shows the change'
+             ' summary\'s groups, read only: one item each, with its trains, what it leads to in the unit diagrams'
+             ' and its reason when an earlier summary gave one, then the smaller changes. Choose each timetable\'s'
+             ' Attune XMLs. Evidence and Reason lines are in the Word document from Timing Tools\' task.'),
+            ('• A group whose unit\'s next working changes is an issue (red); trains added are green and removed'
+             ' trains grey, as elsewhere.'),
         ]),
         ('The changes sheet', [
             ('Create a changes sheet from an Attune changes report (under Timing Tools in the Task list) shows'
@@ -2598,6 +2637,8 @@ TASK_SECTIONS = {
     ("Timing Tools", "running"): "Check running against the plan",
     ("Timing Tools", "delays"): "Check delays for chosen services",
     ("Timing Tools", "tovr"): "Create a changes sheet from an Attune changes report",
+    ("Timing Tools", "changesum"): "Summarise the changes between two timetables",
+    ("Side by side", "changesum"): "Changes between two timetables",
     ("Side by side", "berth_next"): "Next-day diagram numbers",
     ("Side by side", "date_check"): "Date splits",
     ("Side by side", "berthing"): "Berthing charts and the Section 4 check",

@@ -39,28 +39,41 @@ def _out(path: str) -> str:
     return path[len(SMOKE) + 1:].replace("\\", "/")
 
 
+# runs added to the smoke list after the berthing chart with every option was numbered (4.39.0): numbered after it,
+# so every earlier sample keeps its number and two PCs' reports from different versions still compare
+AFTER_BIG_CHART = ("change-summary",)
+
+
 def sample_runs() -> List[Dict[str, Any]]:
     import smoke
     runs: List[Dict[str, Any]] = []
+    later = []
     for r in smoke.RUNS:
+        if r.args[0] in AFTER_BIG_CHART:
+            later.append(r)
+            continue
         if r.fails or r.args[:1] == ["selftest"] or not r.outs:
             continue
         if not all(o.startswith(SMOKE + "\\") for o in r.outs):          # (saves into the data folder)
             continue
         if any(a.startswith(("dist\\", "dist/")) for a in r.args):
             continue
-        cmd = r.args[0] if not r.args[0].startswith("-") else "compare"
-        name = r.args[r.args.index("--name") + 1] if "--name" in r.args else os.path.basename(r.outs[0])
-        args = [a if k and r.args[k - 1] == "--name" else _swap(a) for k, a in enumerate(r.args)]
-        runs.append({"name": f"{len(runs) + 1:02d} {cmd} {name}", "args": args,
-                     "outs": [_out(o) for o in r.outs]})
+        runs.append(_sample(r, len(runs) + 1))
     # the berthing chart with every option on (not in the smoke list): Excel's open time is taken from it (the
     # owner's question A2 at checkpoint 0)
     from rstools.checkpc.check import BIG_CHART, BIG_CHART_ARGS
     runs.append({"name": f"{len(runs) + 1:02d} {BIG_CHART}",
                  "args": ["berthing", "--xml", "{s}\\split.xml", *BIG_CHART_ARGS, "--out", "{s}", "--name", "every"],
                  "outs": ["every.xlsx"]})
+    runs += [_sample(r, len(runs) + 1 + k) for k, r in enumerate(later)]
     return runs
+
+
+def _sample(r, number: int) -> Dict[str, Any]:
+    cmd = r.args[0] if not r.args[0].startswith("-") else "compare"
+    name = r.args[r.args.index("--name") + 1] if "--name" in r.args else os.path.basename(r.outs[0])
+    args = [a if k and r.args[k - 1] == "--name" else _swap(a) for k, a in enumerate(r.args)]
+    return {"name": f"{number:02d} {cmd} {name}", "args": args, "outs": [_out(o) for o in r.outs]}
 
 
 def main(argv: List[str]) -> int:

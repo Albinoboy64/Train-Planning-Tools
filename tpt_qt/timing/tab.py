@@ -76,6 +76,7 @@ class TimingTab(RunPage, QWidget):
             "s4done": self._s4_done, "asdone": self._as_done, "tvdone": self._tv_done, "tvread": self._tv_read,
             "rndone": self._rn_done,
             "dldone": self._rn_done,
+            "csdone": self._rn_done,
             "stopped": self._stopped,
             "error": self._failed}, self)
         self._build()
@@ -107,6 +108,7 @@ class TimingTab(RunPage, QWidget):
         self._build_tovr(left)
         self._build_running(left)
         self._build_delays(left)
+        self._build_changes(left)
         self._build_output(left)
         left.addStretch(1)
         self.page_scroll.right.addStretch(1)
@@ -114,7 +116,7 @@ class TimingTab(RunPage, QWidget):
         self._fit_column()
         enter_runs(self.run, *self.cmp_boxes.values(), *self.s4_boxes.values(), *self.as_boxes.values(),
                    *self.tv_boxes.values(), self.tv_other, *self.rn_boxes.values(),
-                   self.dl_xml, self.dl_trains, self.out.folder, self.out.name)
+                   self.dl_xml, self.dl_trains, *self.cs_boxes.values(), self.out.folder, self.out.name)
 
     def _fit_column(self) -> None:
         """The column's widest, from the text size (looked at again when it changes)."""
@@ -424,6 +426,27 @@ class TimingTab(RunPage, QWidget):
         form.add_note(choices.DL_NOTE)
         left.addWidget(self.dl_card)
 
+    def _build_changes(self, left: QVBoxLayout) -> None:
+        """Summarise the changes between two timetables: each timetable's XMLs, then the optional evidence (both
+        issues of the TPRs and of Section 4, loadings) and earlier summaries for their reasons."""
+        self.cs_card = _card("Input")
+        form = Form(self.cs_card, self.labels)
+        self.cs_boxes: Dict[str, FileBox] = {}
+        for key, text, exts, ft in choices.CS_BOXES:
+            box = self._file_box(text, f"cs_{key}", partial(self._choose_many, text=text, types=ft),
+                                 partial(tuple, exts), multi=True, target=f"cs_{key}")
+            form.add_row(text, box, key=key)
+            if key == "new":
+                form.add_note(choices.CS_NOTE)
+            elif key == "reasons":
+                form.add_note(choices.CS_REASONS_NOTE)
+            self.cs_boxes[key] = box
+        self.cs_real = QCheckBox(choices.CS_REAL_TEXT)
+        self.cs_real.setToolTip(choices.CS_REAL_TIP)
+        self.cs_real.setChecked(True)
+        form.add_full(self.cs_real, under_label=True)
+        left.addWidget(self.cs_card)
+
     def _build_output(self, left: QVBoxLayout) -> None:
         # the folder is an override: left blank, a run saves to the one in Settings > General (opts.output_root,
         # else Downloads), which the box's placeholder names
@@ -521,7 +544,7 @@ class TimingTab(RunPage, QWidget):
         'dl_xml'... as the state names them (rstools.live.crosslinks uses the same keys)."""
         return {**self.cmp_boxes, **{f"s4_{k}": b for k, b in self.s4_boxes.items()},
                 **{f"as_{k}": b for k, b in self.as_boxes.items()}, **{f"tv_{k}": b for k, b in self.tv_boxes.items()},
-                "dl_xml": self.dl_xml}
+                "dl_xml": self.dl_xml, **{f"cs_{k}": b for k, b in self.cs_boxes.items()}}
 
     def box_texts(self) -> Dict[str, str]:
         """The file boxes by key (_file_boxes), for Side by side's button after a run."""
@@ -556,7 +579,8 @@ class TimingTab(RunPage, QWidget):
                 "dl_days": "".join(self.dl_days.chosen()), "dl_source": self.dl_source.value() or "both",
                 "dl_ops": ",".join(self.dl_ops.chosen()),
                 "dl_daily": self.dl_daily.isChecked(), "dl_sections": self.dl_sections.isChecked(),
-                "dl_compare": self.dl_compare.isChecked()}
+                "dl_compare": self.dl_compare.isChecked(),
+                **{f"cs_{k}": b.text() for k, b in self.cs_boxes.items()}, "cs_real": self.cs_real.isChecked()}
 
     def _apply(self, st: Dict[str, Any]) -> None:
         quiet, self._quiet = self._quiet, True
@@ -603,6 +627,9 @@ class TimingTab(RunPage, QWidget):
             self.dl_compare.setChecked(bool(st.get("dl_compare")))
             self._dl_form.set_row_visible("dl_second", self.dl_compare.isChecked())
             self._dl_form.set_row_visible("dl_hsp", (st.get("dl_source") or "both") != "live")
+            for k, b in self.cs_boxes.items():
+                b.set_text(st.get(f"cs_{k}", ""))
+            self.cs_real.setChecked(st.get("cs_real", True) is not False)
         finally:
             self._quiet = quiet
 
@@ -706,6 +733,7 @@ class TimingTab(RunPage, QWidget):
         self.tv_review.setVisible(look.section == "tovr")
         self.rn_card.setVisible(look.section == "running")
         self.dl_card.setVisible(look.section == "delays")
+        self.cs_card.setVisible(look.section == "changesum")
         self.out.form.set_row_visible("formats", look.formats)
         if self._mode not in choices.SPECIAL:
             self._last_cmp = self._mode
@@ -798,6 +826,13 @@ class TimingTab(RunPage, QWidget):
             self._place_tovr(found, key[3:] if key and key.startswith("tv_") else "")
         elif route == "delays":
             self.dl_xml.set_text(found[0])
+        elif route == "changesum":
+            placed = choices.place_changes(found, {k: b.text() for k, b in self.cs_boxes.items()},
+                                           key[3:] if key and key.startswith("cs_") else "")
+            if placed.warning:
+                self.say_problem(placed.warning)
+            for k, text in placed.files.items():
+                self.cs_boxes[k].set_text(text)
         elif route == "assoc":
             self._place_associations(found)
         elif route == "s4":
@@ -880,6 +915,9 @@ class TimingTab(RunPage, QWidget):
             from rstools.livefeed import account
             key = account.hsp_key() if state["dl_source"] != "live" else ""
             problem = choices.check_delays(state, bool(key))
+        elif mode == choices.CHANGES:
+            cs = choices.changes_inputs(state)
+            problem = choices.check_changes(cs)
         else:
             problem = choices.check_compare(mode, state["a"], state["b"])
         if problem:
@@ -941,6 +979,24 @@ class TimingTab(RunPage, QWidget):
                     q.put(("dldone", res.path, res.summary, res.warning))
                 except DelayError as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
+                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                    q.put(("error", choices.readable_error(exc)))
+        elif mode == choices.CHANGES:
+            for k in ("old", "new"):
+                self.window_.add_recent(f"cs_{k}", *cs[k][:1])
+            real = bool(state["cs_real"])
+
+            def work() -> None:
+                from rstools.changesummary import SummaryError, run as run_summary
+                try:
+                    res = run_summary(cs["old"], cs["new"], out_dir, name, (), (cs["old_tprs"], cs["new_tprs"]),
+                                      (cs["old_s4"], cs["new_s4"]), cs["loadings"], cs["reasons"], real,
+                                      log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                      progress=lambda f, m: q.put(("prog", f, m)))
+                    q.put(("csdone", res.path, res.summary,
+                           "; ".join(w.removeprefix("Warning: ") for w in res.warnings)))
+                except SummaryError as exc:
+                    q.put(("error", str(exc)))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))
         elif mode == choices.TOVR:

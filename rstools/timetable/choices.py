@@ -53,7 +53,8 @@ ASSOC = "associations"          # the associations, RSID and split dwell check (
 RUNNING = "running"             # running against the plan, from HSP (rstools.livefeed.running)
 TOVR = "tovr"                   # a changes sheet (once TOVR) from Attune's changes report (rstools.timetable.tovr)
 DELAYS = "delays"               # delays for chosen services, from HSP and Live (rstools.livefeed.delays)
-SPECIAL = (S4, ASSOC, RUNNING, TOVR, DELAYS)  # tasks with their own boxes (not the two-file comparison)
+CHANGES = "changesum"           # the changes between two timetables, grouped (rstools.changesummary)
+SPECIAL = (S4, ASSOC, RUNNING, TOVR, DELAYS, CHANGES)  # tasks with their own boxes (not the two-file comparison)
 RUN_KEYS = ("rn_from", "rn_to", "rn_t1", "rn_t2", "rn_d1", "rn_d2", "rn_tocs")      # its typed boxes
 DL_KEYS = ("dl_trains", "dl_d1", "dl_d2", "dl_c1", "dl_c2")         # the delay check's typed boxes and dates
 DL_FLAGS = ("dl_daily", "dl_sections", "dl_compare")                   # ...its tick boxes (off by default)
@@ -98,6 +99,28 @@ TOVR_BOXES = (("report", "Attune changes report:", (".pdf",), [("PDF", "*.pdf"),
                 ("Network Rail CIF", "*.cif *.mca"), ("All files", "*.*")]),
               ("tracker", "Add to tracker (optional):", (".xlsx",), [("Excel workbook", "*.xlsx"),
                                                                      ("All files", "*.*")]))
+_XML_TYPES = [("Attune XML", "*.xml"), ("All files", "*.*")]
+_PDF_TYPES = [("PDF", "*.pdf"), ("All files", "*.*")]
+CS_BOXES = (("old", "Old timetable (Attune XMLs):", (".xml",), _XML_TYPES),
+            ("new", "New timetable (Attune XMLs):", (".xml",), _XML_TYPES),
+            ("old_tprs", "Old TPRs (optional):", (".pdf",), _PDF_TYPES),
+            ("new_tprs", "New TPRs (optional):", (".pdf",), _PDF_TYPES),
+            ("old_s4", "Old Section 4 (optional):", (".pdf",), _PDF_TYPES),
+            ("new_s4", "New Section 4 (optional):", (".pdf",), _PDF_TYPES),
+            ("loadings", "GTR loadings (optional):", (".xlsx",), [("Excel workbook", "*.xlsx"), ("All files", "*.*")]),
+            ("reasons", "Earlier change summaries (optional):", (".docx",),
+             [("Word document", "*.docx"), ("All files", "*.*")]))
+CS_PAIRS = (("old_tprs", "new_tprs", "TPRs"), ("old_s4", "new_s4", "Section 4 documents"))
+CS_NOTE = ("Each timetable is its Attune XML, with its STP XMLs if it has them; the main parts are compared. Saved as "
+           "a Word document: the changes grouped by what they share, largest first, each followed through to the "
+           "unit diagrams, with its evidence and a Reason line to fill in.")
+CS_REASONS_NOTE = ("Change summaries you made before, with their Reason lines filled in: a reason is suggested "
+                   "when the same change turns up again (and kept on this PC for later summaries).")
+CS_REAL_TEXT = "Real running in the old timetable, from the Live records on this PC"
+CS_REAL_TIP = ("How the changed trains ran over the old timetable's last eight weeks, from the train movements Live "
+               "kept. Nothing is asked of HSP.")
+CS_DROP = ("Drop the two timetables' Attune XMLs (.xml): the first goes in Old timetable and the next in New "
+           "timetable. Drop TPR and Section 4 PDFs on their own boxes.")
 TOVR_OPTIONAL = ("vpt", "xml", "trains", "previous", "tracker")
 TOVR_MULTI = ("previous",)                           # boxes that take several files
 TOVR_PREVIOUS_NOTE = ("The plan Network Rail already have (its Attune XML or VPT, train prints or NR's CIF; one or "
@@ -146,7 +169,8 @@ TASK_GROUPS = [          # the Task list: each group in the order the work goes
                                                        ("s4docs", MODE_TEXT["s4docs"][0]),
                                                        ("tprs", MODE_TEXT["tprs"][0])]),
     ("Associations", [(ASSOC, "Check associations and RSIDs against the tracker")]),
-    ("Timetable changes", [(TOVR, "Create a changes sheet from an Attune changes report")]),
+    ("Timetable changes", [(TOVR, "Create a changes sheet from an Attune changes report"),
+                           (CHANGES, "Summarise the changes between two timetables")]),
 ]
 FORMATS = (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))
 PAX_TEXT = "Passenger times only (leave out passing and working-only times)"
@@ -169,9 +193,10 @@ ONE_FILE = "That box takes one file, so the first was used."
 MODES_ALL = tuple(MODE_TEXT) + SPECIAL
 # a run's result and notification: '<task name> finished' (widgets.finish_title), except these short ones
 DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finished", RUNNING: "Running check finished",
-               TOVR: "Changes sheet created", DELAYS: "Delay check finished"}
+               TOVR: "Changes sheet created", DELAYS: "Delay check finished", CHANGES: "Change summary created"}
 FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed", RUNNING: "Running check failed",
-                 TOVR: "Changes sheet not created", DELAYS: "Delay check failed"}
+                 TOVR: "Changes sheet not created", DELAYS: "Delay check failed",
+                 CHANGES: "Change summary not created"}
 SETTINGS_PAGES = ("Accounts and keys", "Rules")         # the Settings pages Timing Tools' messages name
 
 
@@ -203,11 +228,13 @@ class Look:
 def layout(mode: str, last_cmp: str) -> Look:
     cmp = mode if mode in MODE_TEXT else last_cmp
     multi = MULTI.get(cmp, (False, False))
-    section = {S4: "s4", ASSOC: "assoc", RUNNING: "running", TOVR: "tovr", DELAYS: "delays"}.get(mode, "compare")
+    section = {S4: "s4", ASSOC: "assoc", RUNNING: "running", TOVR: "tovr", DELAYS: "delays",
+               CHANGES: "changesum"}.get(mode, "compare")
     run_text = {S4: "Check Section 4", ASSOC: "Check associations", RUNNING: "Check running",
-                TOVR: "Create changes sheet", DELAYS: "Check delays"}.get(mode, MODE_TEXT[cmp][1])
+                TOVR: "Create changes sheet", DELAYS: "Check delays",
+                CHANGES: "Summarise changes"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
-                cmp not in ("print_tt", "list_tt", "tprcheck"), mode not in (ASSOC, RUNNING, TOVR, DELAYS),
+                cmp not in ("print_tt", "list_tt", "tprcheck"), mode not in (ASSOC, RUNNING, TOVR, DELAYS, CHANGES),
                 run_text)
 
 
@@ -245,6 +272,11 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
     if mode == S4:
         xml = s4_xml.strip()
         return f"Section 4 check – {os.path.splitext(os.path.basename(xml))[0] if xml else '[XML name]'}"
+    if mode == CHANGES:
+        from rstools.changesummary import default_name as cs_name
+        st = running or {}
+        old, new = (split_paths(str(st.get(k, "") or ""))[:1] for k in ("cs_old", "cs_new"))
+        return cs_name(old[0] if old else "[old XML]", new[0] if new else "[new XML]")
     if mode == TOVR:
         from .tovr import default_stem as tovr_stem
         report = (running or {}).get("tv_report", "").strip().strip('"')
@@ -361,6 +393,8 @@ def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
         return "tovr"
     if mode == DELAYS and len(paths) == 1 and paths[0].lower().endswith(".xml") and not on_s4:
         return "delays"
+    if mode == CHANGES and paths and not on_s4:
+        return "changesum"
     if mode == "tprcheck" and paths and all(p.lower().endswith((".xml", ".pdf")) for p in paths) and not on_s4:
         return "files"                                 # (its own boxes: the XML and the route TPRs)
     if mode == ASSOC or (xmls and any(p.lower().endswith(ASSOC_BOXES[0][2]) for p in paths)):
@@ -414,6 +448,24 @@ def place_associations(paths: Sequence[str]) -> Placed:
         if found:
             out[key] = found[0]
     return Placed(mode=ASSOC, files=out) if out else Placed(warning=ASSOC_DROP)
+
+
+def place_changes(paths: Sequence[str], boxes: Dict[str, str], box: str = "") -> Placed:
+    """Files dropped for the change summary: on a box, there (when it takes that type); on the page, XMLs to the
+    old timetable while it is empty, else the new one, loading workbooks and earlier summaries to their boxes."""
+    exts_of = {key: exts for key, _text, exts, _ft in CS_BOXES}
+    if box in exts_of:
+        fits = [p for p in paths if p.lower().endswith(exts_of[box])]
+        return Placed(mode=CHANGES, files={box: SEP.join(dict.fromkeys(fits))}) if fits else Placed(warning=CS_DROP)
+    out: Dict[str, str] = {}
+    xmls = [p for p in paths if p.lower().endswith(".xml")]
+    if xmls:
+        out["old" if not boxes.get("old", "").strip() else "new"] = SEP.join(xmls)
+    for key in ("loadings", "reasons"):
+        fits = [p for p in paths if p.lower().endswith(exts_of[key])]
+        if fits:
+            out[key] = SEP.join(fits)
+    return Placed(mode=CHANGES, files=out) if out else Placed(warning=CS_DROP)
 
 
 def place_tovr(paths: Sequence[str], box: str = "") -> Placed:
@@ -540,11 +592,13 @@ def defaults() -> Dict[str, Any]:
             "output_dir": "", "output_name": "",
             "last_dir": "", "passenger_only": False, "highlight_pdfs": False, **{k: "" for k in RUN_KEYS},
             "rn_days": "WEEKDAY", "dl_xml": "", **{k: "" for k in DL_KEYS}, **{k: False for k in DL_FLAGS},
-            "dl_days": "01234", "dl_source": "both", "dl_ops": ""}
+            "dl_days": "01234", "dl_source": "both", "dl_ops": "", **{f"cs_{k}": "" for k, *_r in CS_BOXES},
+            "cs_real": True}
 
 
 FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as_xml", "as_vpt", "tv_report",
-             "tv_vpt", "tv_xml", "tv_trains", "tv_previous", "tv_tracker", "dl_xml")
+             "tv_vpt", "tv_xml", "tv_trains", "tv_previous", "tv_tracker", "dl_xml") + tuple(
+    f"cs_{k}" for k, *_r in CS_BOXES)
 
 
 def from_settings(s: Any) -> Dict[str, Any]:
@@ -587,6 +641,8 @@ def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
         out["dl_source"] = s["dl_source"]
     if isinstance(s.get("dl_ops"), str):
         out["dl_ops"] = ",".join(delay_operators(s["dl_ops"]))
+    if isinstance(s.get("cs_real"), bool):
+        out["cs_real"] = s["cs_real"]
 
 
 def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
@@ -616,7 +672,7 @@ def settings_of(state: Dict[str, Any]) -> Dict[str, Any]:
             "last_dir": state["last_dir"], "passenger_only": state["passenger_only"],
             "highlight_pdfs": state["highlight_pdfs"], "tv_merge": state["tv_merge"], "tv_ops": state["tv_ops"],
             "tv_opcol": state["tv_opcol"], **{k: state[k].strip() for k in RUN_KEYS},
-            "rn_days": state["rn_days"], **_delay_settings(state)}
+            "rn_days": state["rn_days"], **_delay_settings(state), "cs_real": bool(state.get("cs_real", True))}
 
 
 def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
@@ -626,7 +682,7 @@ def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
             "passenger_only": state["passenger_only"], "highlight_pdfs": state["highlight_pdfs"],
             "tv_merge": state["tv_merge"], "tv_other": state["tv_other"], "tv_ops": state["tv_ops"],
             "tv_opcol": state["tv_opcol"], **{k: state[k] for k in RUN_KEYS},
-            "rn_days": state["rn_days"], **_delay_settings(state)}
+            "rn_days": state["rn_days"], **_delay_settings(state), "cs_real": bool(state.get("cs_real", True))}
 
 
 def _delay_settings(state: Dict[str, Any]) -> Dict[str, Any]:
@@ -655,6 +711,8 @@ def files_in_state(s: Dict[str, Any]) -> List[str]:
         return []
     if s.get("mode") == DELAYS:
         return split_paths(s.get("dl_xml", ""))
+    if s.get("mode") == CHANGES:
+        return [p for key, *_r in CS_BOXES for p in split_paths(s.get(f"cs_{key}", ""))]
     return split_paths(s.get("a", "")) + split_paths(s.get("b", ""))
 
 
@@ -855,6 +913,30 @@ def check_tovr(files: Dict[str, str], operator_column: bool = False) -> str:
                 return f"The {what} should be a {' / '.join(exts)} file:\n{p}"
     if operator_column and not files.get("xml"):
         return "The Operator column needs the plan's Attune XML: choose it, or untick Add an Operator column."
+    return ""
+
+
+def changes_inputs(state: Dict[str, Any]) -> Dict[str, List[str]]:
+    """Each box's files (several to a box), in the order given."""
+    return {key: unique(split_paths(str(state.get(f"cs_{key}", "") or ""))) for key, *_r in CS_BOXES}
+
+
+def check_changes(files: Dict[str, List[str]]) -> str:
+    """What stops the change summary ('' when it can run)."""
+    for key, text, exts, _ft in CS_BOXES:
+        what = file_label(text)
+        if key in ("old", "new") and not files.get(key):
+            return f"Choose the {what}."
+        for p in files.get(key, []):
+            if not os.path.isfile(p):
+                return f"This file could not be found:\n{p}"
+            if not p.lower().endswith(exts):
+                return f"The {what} should be {' / '.join(exts)} files:\n{p}"
+    for old, new, what in CS_PAIRS:
+        if bool(files.get(old)) != bool(files.get(new)):
+            return f"Give the {what} of both timetables, or of neither."
+    if set(files["old"]) & set(files["new"]):
+        return "The same XML is in both timetables. Choose the old timetable's XML and the new one's."
     return ""
 
 

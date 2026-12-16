@@ -581,3 +581,48 @@ def test_the_delay_check_gives_the_same_file_as_its_engine(tab, qtbot, monkeypat
     tab.dl_ops.set_chosen([])
     tab.set_state(state)
     assert tab.dl_ops.chosen() == ["TLGN"] and choices.delays_query(tab._state()).operators == ("TLGN",)
+
+
+def _doc_text(path):
+    """A Word file's text, its Created line left out."""
+    import re
+    import zipfile
+    with zipfile.ZipFile(path) as z:
+        doc = z.read("word/document.xml").decode()
+    return [t for t in re.findall(r"<w:t[^>]*>(.*?)</w:t>", doc) if not t.startswith("Created ")]
+
+
+def test_the_change_summary_gives_the_same_document_as_its_engine(tab, qtbot, tmp_path):
+    """Summarise the changes between two timetables through the Qt tab and straight through
+    rstools.changesummary.run, from the made-up XMLs of tests/test_changesummary.py: the same document. One side's
+    TPRs alone is refused before anything is read; XMLs dropped on the page go to the old timetable, then the new."""
+    import test_changesummary as tc
+    from rstools import changesummary
+    old, new = tc.write_pair(str(tmp_path / "in"))
+    qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
+    os.makedirs(qt_out)
+    os.makedirs(direct_out)
+    tab.set_mode(choices.CHANGES)
+    assert tab.cs_card.isVisibleTo(tab) and not tab.cmp_card.isVisibleTo(tab)
+    assert tab.run_bar.run.text() == "Summarise changes"
+    tab._take_found([old], None)
+    tab._take_found([new], None)
+    assert tab.cs_boxes["old"].text() == old and tab.cs_boxes["new"].text() == new
+    pdf = tmp_path / "t.pdf"
+    pdf.write_text("x")
+    tab.cs_boxes["old_tprs"].set_text(str(pdf))
+    tab.run()
+    assert "Give the TPRs of both timetables, or of neither." in _said(tab) and not tab.running
+    tab.cs_boxes["old_tprs"].set_text("")
+    tab.cs_real.setChecked(False)
+    tab.out_dir.set_text(qt_out)
+    _run(tab, qtbot)
+    assert "2 groups of changes found (3 trains)" in tab.action_bar.result.text.text()
+    changesummary.run([old], [new], direct_out, real=False)
+    assert sorted(os.listdir(qt_out)) == sorted(os.listdir(direct_out)) == ["Change summary – old to new.docx"]
+    name = "Change summary – old to new.docx"
+    assert _doc_text(os.path.join(qt_out, name)) == _doc_text(os.path.join(direct_out, name))
+    state = tab.get_state()
+    tab.set_mode("timetables")
+    tab.set_state(state)
+    assert tab.mode() == choices.CHANGES and tab.cs_boxes["new"].text() == new and not tab.cs_real.isChecked()

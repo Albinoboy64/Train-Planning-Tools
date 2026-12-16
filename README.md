@@ -220,6 +220,10 @@ In the app: *Help > User guide > Timing Tools > Check associations and RSIDs aga
 
 In the app: *Help > User guide > Timing Tools > Create a changes sheet from an Attune changes report*.
 
+### Summarise the changes between two timetables
+
+In the app: *Help > User guide > Timing Tools > Summarise the changes between two timetables*.
+
 ### Check running against the plan
 
 In the app: *Help > User guide > Timing Tools > Check running against the plan*.
@@ -267,6 +271,10 @@ In the app: *Help > User guide > Side by side > Next-day diagram numbers*.
 ### Date splits
 
 In the app: *Help > User guide > Side by side > Date splits*.
+
+### Changes between two timetables
+
+In the app: *Help > User guide > Side by side > Changes between two timetables*.
 
 ### The changes sheet
 
@@ -496,6 +504,8 @@ TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 202
                [--operators GX,SN] [--out FOLDER] [--name NAME]   (running against the plan on past days, from HSP; needs the HSP key in Settings > Accounts and keys)
 TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 [--days SX] [--source both|hsp|live] [--late-daily] [--sections]
                [--compare FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]   (delays for chosen trains (headcodes, service groups or corridors) on past days: On Time, Time to 3 and 15, PPM and CaSL, minutes lost by section and delay reasons, from HSP and Live records; HSP needs the key in Settings > Accounts and keys; --records reads Live records from another folder)
+TrainPlanningTools-cli change-summary --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] [--old-tprs TPR.pdf ... --new-tprs TPR.pdf ...]
+               [--old-s4 S4.pdf ... --new-s4 S4.pdf ...] [--loadings LOADINGS.xlsx ...] [--reasons-from SUMMARY.docx ...] [--no-real-running] [--operators SNGX,TLGN] [--out FOLDER] [--name NAME]   (a Word document summarising the changes between two timetables, grouped and followed through to the unit diagrams, with evidence from both issues of the TPRs and Section 4, the Live records on this PC and GTR's loadings, and a Reason line per group; --reasons-from suggests reasons from earlier summaries)
 TrainPlanningTools-cli crew-rules COMPENDIUM.docx [TAXI_TIMES.docx WALKING_TIMES.docx ...]   (read crew diagram compendiums into the crew rules lists on this PC; with no files, list what is kept)
 TrainPlanningTools-cli crew-rules --prints PRINT.docx [PRINT.docx ...] [--xml PLAN.xml]   (work out the relief points list from TRENT crew prints, linked to the XML's places)
 TrainPlanningTools-cli live-learn --hours HOURS [--no-record]     (Live's signalling: listen with the saved account, learning and recording)

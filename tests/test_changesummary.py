@@ -67,7 +67,8 @@ def timetables():
 
 def summary(**kw):
     old, new = timetables()
-    return CS.summarise_sides(CS._xml_side([old], SPAN), CS._xml_side([new], SPAN), ["old.xml"], ["new.xml"], name,
+    return CS.summarise_sides(CS._Side([old], SPAN, [SPAN]), CS._Side([new], SPAN, [SPAN]), ["old.xml"], ["new.xml"],
+                              name,
                               DESC, real=False, crew_from="nowhere", reasons_file=kw.pop("reasons_file", "none.json"),
                               **kw)
 
@@ -164,3 +165,55 @@ def test_evidence_from_the_tprs_names_the_groups_places(monkeypatch):
     assert "TPRs: Haywards Heath to Three Bridges (changed, Class 377: 10 to 12), KS.pdf p12." in retime.evidence
     assert all(not e.startswith("TPRs") for g in s.groups if g.kind == CS.ADDED for e in g.evidence)
     assert any("TPRs" in line for line in s.about)
+
+
+def write_pair(folder):
+    """Two real Attune XMLs (old.xml, new.xml) in `folder`: in the new one 1A01 and 1A03 leave Haywards Heath two
+    minutes later, and 2H05 is added. The smoke list's change-summary run uses them."""
+    import test_berthing as B
+    os.makedirs(folder, exist_ok=True)
+
+    def legs(dep, late=0):
+        h, m = divmod(dep, 60)
+        t = lambda mins: f"{mins // 60:02d}:{mins % 60:02d}:00"   # noqa: E731
+        return [("BRGHTN", t(dep), "HYWRDSH", t(dep + 15), "4", "1"),
+                ("HYWRDSH", t(dep + 16 + late), "VICTRIC", t(dep + 60 + late), "1", "15")]
+
+    def side(late, extra):
+        trains = [B.train("1A01", "1", legs(360, late)), B.train("1A03", "2", legs(420, late))]
+        diagrams = [B.diagram(1, "377/4", [("BRGHTN", legs(360, late)[0][1], "VICTRIC", legs(360, late)[1][3], "1A01",
+                                            "1", [])], "Stabld"),
+                    B.diagram(2, "377/4", [("BRGHTN", legs(420, late)[0][1], "VICTRIC", legs(420, late)[1][3], "1A03",
+                                            "2", [])], "Stabld")]
+        if extra:
+            trains.append(B.train("2H05", "3", legs(480)))
+            diagrams.append(B.diagram(3, "377/4", [("BRGHTN", "08:00:00", "VICTRIC", "09:00:00", "2H05", "3", [])],
+                                      "Stabld"))
+        return B.xml(trains, diagrams)
+    for n, late, extra in (("old.xml", 0, False), ("new.xml", 2, True)):
+        with open(os.path.join(folder, n), "w", encoding="utf-8") as fh:
+            fh.write(side(late, extra))
+    return os.path.join(folder, "old.xml"), os.path.join(folder, "new.xml")
+
+
+def test_two_real_xmls_give_a_word_summary(tmp_path):
+    old, new = write_pair(str(tmp_path / "in"))
+    res = CS.run([old], [new], str(tmp_path), real=False, reasons_file=str(tmp_path / "none.json"))
+    assert os.path.basename(res.path) == "Change summary – old to new.docx"
+    with zipfile.ZipFile(res.path) as z:
+        doc = z.read("word/document.xml").decode()
+    assert "1A retimed 2 min later from Haywards Heath" in doc and "1 train added in the morning peak: 2H" in doc
+    assert res.summary.startswith("2 groups of changes found (3 trains)")
+
+
+def test_side_by_side_lists_the_same_groups(tmp_path):
+    """Side by side's read-only list: one item per group, with its trains, as the document has them."""
+    from rstools.live import adapters
+    from rstools.live.model import ADDED
+    old, new = write_pair(str(tmp_path))
+    res = adapters.compute("changesum", {"xa": [old], "xb": [new]})
+    s = CS.summarise([old], [new], real=False)
+    assert [i.label for i in res.items if i.group == "Groups"] == [g.heading for g in s.groups]
+    added = [i for i in res.items if i.state == ADDED]
+    assert added and added[0].rows[0].cells[0].startswith("2H05")
+    assert res.columns[:2] == ["Train", "Days"]

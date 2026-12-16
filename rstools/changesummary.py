@@ -137,10 +137,6 @@ def _side(paths: Sequence[str], operators: Sequence[str], log: Log) -> _Side:
     return _Side(got.xmls, got.main, got.spans)
 
 
-def _xml_side(xmls: list, span) -> _Side:
-    return _Side(xmls, span, [span])
-
-
 # ----------------------------------------------------------------------------------------------- comparing
 def _hhmm(secs: Optional[int]) -> str:
     if secs is None:
@@ -970,15 +966,17 @@ class Result:
 def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: str = "",
         operators: Sequence[str] = (), tprs=((), ()), section4=((), ()), loadings: Sequence[str] = (),
         reasons_from: Sequence[str] = (), real: bool = True, log: Log = lambda m: None,
-        progress: Progress = lambda f, m: None) -> Result:
-    """Make the change summary and save it as Word in `out_dir`."""
+        progress: Progress = lambda f, m: None, reasons_file: str = "") -> Result:
+    """Make the change summary and save it as Word in `out_dir` (`reasons_file`: the kept reasons, default the
+    data folder's)."""
     warnings: List[str] = []
 
     def note(m: str) -> None:
         if m.startswith("Warning:"):
             warnings.append(m)
         log(m)
-    s = summarise(old_paths, new_paths, operators, tprs, section4, loadings, reasons_from, real, note, progress)
+    s = summarise(old_paths, new_paths, operators, tprs, section4, loadings, reasons_from, real, note, progress,
+                  reasons_file=reasons_file)
     path = write(s, out_dir, name)
     progress(1.0, "Done")
     n_trains = len({(i.headcode, i.days) for g in s.groups for i in g.items} | {(i.headcode, i.days)

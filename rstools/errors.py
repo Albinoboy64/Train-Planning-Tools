@@ -40,6 +40,7 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.statspack.engine import StatsPackError
     from rstools.livefeed.delays import DelayError
     from rstools.statspack.merges import MergeError
+    from rstools.changesummary import SummaryError
     from rstools.statspack.trent import TrentFormatError
     from rstools.timetable.engine import TimetableRunError
     from rstools.timetable.parse import TimetableError
@@ -55,7 +56,7 @@ def user_errors() -> Tuple[type, ...]:
             HspError, ReorderError, OtherTrainsError, OthersError, UpdateError, CifError, BatchError, AssociationsError,
             TrackerError, SignallingError, SplitError, WorkingsError, FloodError, KbError, WeatherError, UsageError,
             DelayFileError, TrackMapError, RouteError, TPRCheckError, InstallError,
-            MergeError, DelayError, ExchangeError)
+            MergeError, DelayError, ExchangeError, SummaryError)
 
 
 def own_words() -> Tuple[type, ...]:

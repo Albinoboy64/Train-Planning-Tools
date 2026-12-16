@@ -126,6 +126,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["cwn-split", "a.xlsx", "--xml", "a.xml"],
     ["date-splits", "a.xml"],
     ["merge-check", "a.xml"],
+    ["change-summary", "--old", "a.xml", "--new", "b.xml"],
     ["statspack", "--xml", "a.xml", "--trent", "t.docx"],
     ["timetable", "--gtr", "a.xlsx", "--nr", "b.xlsx"],
     ["section4", "--xml", "a.xml"],
@@ -149,7 +150,8 @@ def test_every_command_with_files_takes_out():
     """The list above covers every command that saves a file (selftest saves none; crew-rules saves only the data
     folder's lists; exchange get takes --out after its action, tested in tests/test_exchange.py)."""
     saving = set(T.COMMANDS) - {"selftest", "crew-rules", "exchange"}
-    assert saving <= {"stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "statspack",
+    assert saving <= {"stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "change-summary",
+                      "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "delays", "tovr", "check-pc",
                                               "changes-sheet"}
@@ -216,6 +218,7 @@ ENGINES = ("openpyxl", "cwn_compare.engine", "rstools.statspack.engine", "rstool
                                   ["workings-berthing", "--help"], ["other-trains", "--help"], ["section4", "--help"],
                                   ["associations", "--help"], ["live-learn", "--help"], ["tovr", "--help"],
                                   ["changes-sheet", "--help"], ["merge-check", "--help"],
+                                  ["change-summary", "--help"],
                                   ["--original", "a.xlsx"]])
 def test_help_loads_no_engine(argv):
     code = ("import sys, io, contextlib, TrainPlanningTools as T\n"
@@ -430,6 +433,34 @@ def test_the_merge_check_command(monkeypatch, tmp_path):
     assert seen["args"][3:6] == ("any", ["SNGX"], str(tmp_path / "b.xml"))
     code, _out, err = _run(["merge-check", str(tmp_path / "a.xml"), "--operators", "GWR"])
     assert code == 2 and "--operators takes SNGX, TLGN, Other" in err
+
+
+def test_the_change_summary_command(monkeypatch, tmp_path):
+    """change-summary saves the summary (changesummary.run) with both timetables' XMLs, the TPRs and Section 4
+    of both, loadings and earlier summaries; one side's TPRs alone, or a file of the wrong kind, is refused before
+    anything is read."""
+    for n in ("o.xml", "o2.xml", "n.xml", "t1.pdf", "t2.pdf", "l.xlsx", "r.docx"):
+        (tmp_path / n).write_text("x")
+    seen = {}
+
+    def run(*a, **k):
+        seen.update(args=a, kw=k)
+        from rstools.changesummary import Result
+        return Result("s.docx", "4 groups of changes found (9 trains).", 4)
+    monkeypatch.setattr("rstools.changesummary.run", run)
+    f = {n: str(tmp_path / n) for n in ("o.xml", "o2.xml", "n.xml", "t1.pdf", "t2.pdf", "l.xlsx", "r.docx")}
+    code, out, _err = _run(["change-summary", "--old", f["o.xml"], f["o2.xml"], "--new", f["n.xml"], "--old-tprs",
+                            f["t1.pdf"], "--new-tprs", f["t2.pdf"], "--loadings", f["l.xlsx"], "--reasons-from",
+                            f["r.docx"], "--no-real-running", "--operators", "sngx", "--out", str(tmp_path)])
+    assert code is None and "4 groups of changes found" in out and "Saved: s.docx" in out
+    a = seen["args"]
+    assert a[0] == [f["o.xml"], f["o2.xml"]] and a[1] == [f["n.xml"]] and a[4] == ["SNGX"]
+    assert a[5] == ([f["t1.pdf"]], [f["t2.pdf"]]) and a[6] == ([], []) and a[7] == [f["l.xlsx"]]
+    assert a[8] == [f["r.docx"]] and a[9] is False
+    code, _out, err = _run(["change-summary", "--old", f["o.xml"], "--new", f["n.xml"], "--old-tprs", f["t1.pdf"]])
+    assert code == 2 and "give the TPRs of both timetables" in err
+    code, _out, err = _run(["change-summary", "--old", f["t1.pdf"], "--new", f["n.xml"]])
+    assert code == 2 and "is not an Attune XML (.xml)" in err
 
 
 def test_the_delays_command(monkeypatch, tmp_path):

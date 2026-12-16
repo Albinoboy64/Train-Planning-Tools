@@ -105,6 +105,7 @@ FIXTURES: Tuple[str, ...] = (
     "import sys; sys.path.insert(0,'tests'); import test_tovr as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_daymerge as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_delay_check as t; t.make_smoke('smoke')",
+    "import sys; sys.path.insert(0,'tests'); import test_changesummary as t; t.write_pair('smoke/cs')",
     "import sys; sys.path.insert(0,'tests'); import test_sclass_solve as t; t.make_smoke('smoke')",
     (
         "import sys; sys.path.insert(0,'tests'); import test_consists as c, test_loadings as l; "
@@ -599,6 +600,12 @@ RUNS: Tuple[Run, ...] = (
         [],
         'exchange list did not refuse while the file exchange is not set up: $out',
         fails=True,
+    ),
+    Run(
+        ['change-summary', '--old', 'smoke\\cs\\old.xml', '--new', 'smoke\\cs\\new.xml', '--no-real-running',
+         '--out', 'smoke', '--name', 'change_summary'],
+        ['smoke\\change_summary.docx'],
+        'exe did not summarise the changes between two timetables',
     ),
 )
 

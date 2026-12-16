@@ -16,6 +16,10 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli merge-check PLAN.xml [--vpt PLAN.vpt] [--after AFTER.xml] [--any-days]
                            [--operators SNGX,TLGN] [--name NAME] [--out DIR]
                            (weekday versions of diagrams, trains and turns that could merge)
+    TrainPlanningTools-cli change-summary --old OLD.xml [OLD_STP.xml] --new NEW.xml [NEW_STP.xml]
+                           [--old-tprs ... --new-tprs ...] [--old-s4 ... --new-s4 ...] [--loadings LOADS.xlsx ...]
+                           [--reasons-from EARLIER_SUMMARY.docx] [--no-real-running] [--operators SNGX,TLGN]
+                           (the changes between two timetables, grouped, as a Word document)
     TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --layout CHART.xlsx [--issue "Proof 1"]
     TrainPlanningTools-cli berthing --chart CHART.xlsx --original OLD.xml --updated NEW.xml [--colour "Light green"]
     TrainPlanningTools-cli berthing --compare OLD_CHART.xlsx NEW_CHART.xlsx [--colour Orange]
@@ -1215,6 +1219,50 @@ def merge_check_cli(argv):
     print("Saved:", path)
 
 
+def change_summary_cli(argv):
+    ap = _parser(prog="TrainPlanningTools change-summary",
+                 description="Save a Word document summarising the changes between two timetables: grouped by what "
+                             "they share (a retime across a service group, stops added or dropped, a section's "
+                             "running time, platforms, trains added or removed, formations), each followed through "
+                             "to the unit diagrams, with its evidence and a Reason line")
+    ap.add_argument("--old", nargs="+", required=True, help="the old timetable's Attune XML (and its STP XMLs)")
+    ap.add_argument("--new", nargs="+", required=True, help="the new timetable's Attune XML (and its STP XMLs)")
+    ap.add_argument("--old-tprs", nargs="+", default=[], help="the TPR PDFs in force with the old timetable")
+    ap.add_argument("--new-tprs", nargs="+", default=[], help="the TPR PDFs for the new timetable")
+    ap.add_argument("--old-s4", nargs="+", default=[], help="the Section 4 PDFs in force with the old timetable")
+    ap.add_argument("--new-s4", nargs="+", default=[], help="the Section 4 PDFs for the new timetable")
+    ap.add_argument("--loadings", nargs="+", default=[], help="GTR's passenger loading workbooks from the old "
+                    "timetable (evidence of crowding)")
+    ap.add_argument("--reasons-from", nargs="+", default=[], help="change summaries made earlier, with their Reason "
+                    "lines filled in: the reasons are suggested when the same change turns up again")
+    ap.add_argument("--no-real-running", action="store_true", help="leave out real running from Live's records")
+    ap.add_argument("--operators", default="", help="only these operators' diagrams, e.g. SNGX,TLGN (SNGX, TLGN, "
+                    "Other; default: all)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .docx")
+    a = _local_out(ap, ap.parse_args(argv))
+    ops = _operators(ap, a.operators)
+    checks = [(a.old + a.new, ".xml", "Attune XML"), (a.old_tprs + a.new_tprs + a.old_s4 + a.new_s4, ".pdf", "PDF"),
+              (a.loadings, ".xlsx", "loading workbook"), (a.reasons_from, ".docx", "change summary")]
+    for paths, ext, what in checks:
+        for path in paths:
+            if not path.lower().endswith(ext):
+                ap.error(f"{os.path.basename(path)} is not a{'n' if what[0] in 'AEIOU' else ''} {what} ({ext})")
+            if not os.path.isfile(path):
+                ap.error(f"this file could not be found: {path}")
+    for old, new, what in ((a.old_tprs, a.new_tprs, "TPRs"), (a.old_s4, a.new_s4, "Section 4 documents")):
+        if bool(old) != bool(new):
+            ap.error(f"give the {what} of both timetables (--old-... and --new-...), or neither")
+    from rstools import changesummary
+    try:
+        res = changesummary.run(a.old, a.new, a.out, a.name, ops, (a.old_tprs, a.new_tprs), (a.old_s4, a.new_s4),
+                                a.loadings, a.reasons_from, not a.no_real_running, log=print)
+    except changesummary.SummaryError as exc:
+        _fail(exc)
+    print(res.summary)
+    print("Saved:", res.path)
+
+
 def check_pc_cli(argv):
     ap = _parser(prog="TrainPlanningTools check-pc",
                  description="Check this PC (as Help > Check this PC... does): the sample files built into the app "
@@ -1754,7 +1802,8 @@ def selftest_cli(argv):
         sys.exit(1)
 
 
-COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "statspack", "timetable", "section4",
+COMMANDS = ("stationbook", "reorder", "cwn-split", "date-splits", "merge-check", "change-summary", "statspack",
+            "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
             "delays", "live-learn", "crew-rules", "check-pc", "exchange", "selftest")
 
@@ -1777,6 +1826,7 @@ def main(argv):
     first = argv[0].lower() if argv else ""
     runners = {"statspack": statspack_cli, "stationbook": stationbook_cli, "reorder": reorder_cli,
                "cwn-split": cwn_split_cli, "date-splits": date_splits_cli, "merge-check": merge_check_cli,
+               "change-summary": change_summary_cli,
                "timetable": timetable_cli, "section4": section4_cli, "berthing": berthing_cli,
                "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
                "associations": associations_cli, "changes-sheet": changes_sheet_cli,

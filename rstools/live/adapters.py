@@ -38,7 +38,8 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("s4docs", "Compare two sets of Section 4 documents"),
                       ("tprs", "Compare two sets of Timetable Planning Rules"),
                       ("associations", "Check associations and RSIDs against the tracker"),
-                      ("changes", "Create a changes sheet from an Attune changes report")]),
+                      ("changes", "Create a changes sheet from an Attune changes report"),
+                      ("changesum", "Summarise the changes between two timetables")]),
 ]
 Log = Callable[[str], None]
 
@@ -64,6 +65,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
         return next_day_numbers(files["xa"][0], (files.get("xb") or [""])[0], log, next_day)
     if mode == "date_check":
         return date_splits(files["xa"][0], (files.get("xb") or [""])[0], log, **(split or {}))
+    if mode == "changesum":
+        return change_summary(files["xa"], files["xb"], log)
     if mode in ("cwn", "cwn_round"):
         return cwn(files["a"][0], files["b"][0], days, log, passenger_only, loose, previous=mode == "cwn_round")
     if mode == "berth_round":
@@ -215,6 +218,32 @@ def delay_check(query: dict, log: Log, stop: Callable[[], bool] = lambda: False,
     title = f"Delays: {q.picks}, {q.d1:%d/%m/%Y} to {q.d2:%d/%m/%Y}"
     return LiveResult(title, ["Date", "Source", "Station stops", "On time", "Min late at destination", "Reasons",
                               "Note"], items, list(found.notes))
+
+
+def change_summary(old: Sequence[str], new: Sequence[str], log: Log) -> LiveResult:
+    """The change summary's groups, read only (rstools.changesummary: no evidence files, no real running): each
+    group with its trains, what it leads to in the unit diagrams and its reason when an earlier summary gave one;
+    then the smaller changes, one train each."""
+    from rstools import changesummary as CS
+    try:
+        s = CS.summarise(old, new, real=False, log=log)
+    except CS.SummaryError as exc:
+        raise LiveError(str(exc)) from None
+    items: List[LiveItem] = []
+    kinds = {CS.ADDED: ADDED, CS.REMOVED: REMOVED}
+    for g in s.groups:
+        rows = [LiveRow([str(c) for c in r[:7]], kinds.get(g.kind, CHANGED)) for r in CS.train_rows(g.items, s.names,
+                                                                                                     None)]
+        notes = [g.text] + list(g.knock_on) + ([f"{CS.REASON_LABEL} {g.reason}"] if g.reason else [])
+        items.append(LiveItem(g.ref, "Groups", g.heading, ISSUE if g.leads_on else kinds.get(g.kind, CHANGED),
+                              plural(len({i.headcode for i in g.items}), "train"), rows, notes, len(items)))
+    for r, it in zip(CS.train_rows(s.smaller, s.names, None), s.smaller):
+        items.append(LiveItem(f"small|{it.headcode}|{it.days}", "Smaller changes", f"{r[0]} {r[4]} {r[2]} to {r[3]}",
+                              CHANGED, r[5], [LiveRow([str(c) for c in r[:7]], CHANGED)], [r[6]] if r[6] else [],
+                              len(items)))
+    return LiveResult(f"Changes: {', '.join(os.path.basename(p) for p in old)} to "
+                      f"{', '.join(os.path.basename(p) for p in new)}",
+                      ["Train", "Days", "From", "To", "Departs", "What changed", "Detail"], items, list(s.notes))
 
 
 def next_day_numbers(xml: str, stp: str, log: Log, how: str = "attune") -> LiveResult:
