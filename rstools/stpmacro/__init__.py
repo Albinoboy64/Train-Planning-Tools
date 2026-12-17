@@ -2,8 +2,9 @@
 owner makes with the app and copies to the shared drive for STP planners, who do not have the app. It holds the
 trial (vba/Trial.bas: does Excel run its macros from the shared drive), the front sheet (vba/Front.bas) and the
 functions (vba/Platforms.bas: the platform workings check, as cwn_compare.workings_check). What the macros need
-from the app's lists (TPR platform lengths and re-occupation margins, the fleet's unit lengths) is written to a
-data file the workbook's SetUp copies into its hidden Data sheet (data_lines), so both follow the same rules.
+from the app's lists (TPR platform lengths and re-occupation margins, the fleet's unit lengths, the berth list)
+is written to a data file the workbook's SetUp copies into its hidden Data sheet (data_lines), so both follow the
+same rules.
 
 The macros are plain text modules in vba/, shipped with the app. They are put into a new workbook by the Excel on
 the PC the app runs on, through Windows PowerShell's automation (as Help > Check this PC opens files in Excel:
@@ -97,7 +98,36 @@ def data_lines() -> List[str]:
     for r in FleetTable.load().rows:
         if r.length:
             out.append(f"fleet\t{r.cls}\t{float(r.length):g}\t{r.cars or ''}")
+    from rstools.berthing import mapping, nextday
+    for sheet, rows in sorted(mapping.load().sheets.items()):     # the berth list, as the chart check reads it
+        for label, berth in sorted(rows.items()):
+            for code in sorted({nextday.road_of(c) for c in berth.codes}):
+                out.append(f"berth\t{berth.tiploc}\t{code}\t{sheet}\t{label}")
+    out += _facility_lines()
     return [line.encode("ascii", "replace").decode("ascii") for line in out]
+
+
+def _facility_lines() -> List[str]:
+    """What the missing activities check (vba/Missing.bas) needs to know where CET and washing can be done, as
+    rstools.berthing.rules.prepare finds it with no TPR or rule book chosen: the built-in chart's CET roads and
+    washers ('facility': kind, place, TIPLOC, codes, cars it reaches), its berths' names ('label': TIPLOC, code,
+    sheet, label, as rules.berth_ids), the word lists the place names are matched with ('word': rules.words,
+    at_place) and each unit type's cars ('cars', as berthing.chart.Units)."""
+    from rstools.berthing import rules as BR
+    from rstools.berthing import sets
+    from rstools.statspack.fleet import FleetTable
+    layout = sets.base_layout("SNGX")
+    out = [f"cars\t{r.cls}\t{r.cars}" for r in FleetTable.load().rows if r.cars]
+    out += [f"facility\t{r.what}\t{r.place}\t{r.tiploc}\t{';'.join(r.codes)}\t{r.cars}"
+            for r in BR.from_layout(layout) if r.what in BR.FACILITY_KINDS and r.tiploc]
+    for (sheet, label), (tip, codes) in sorted(BR.berth_ids(layout).items()):
+        out += [f"label\t{tip}\t{code}\t{sheet}\t{label}" for code in codes]
+    out += [f"word\tsame\t{k}\t{v}" for k, v in sorted(BR._SAME.items())]
+    out += [f"word\tnot\t{w}" for w in sorted(BR._NOT_WORDS)]
+    out += [f"word\tgeneric\t{w}" for w in sorted(BR._GENERIC)]
+    out += [f"word\tside\t{w}" for w in sorted(BR._SIDES | {"sidings"})]
+    out += [f"word\tcode\t{k}\t{v}" for k, v in sorted(BR._CODE_WORDS.items())]
+    return out
 
 
 def write_data(folder: str) -> str:

@@ -1,0 +1,2050 @@
+Attribute VB_Name = "Differences"
+Option Explicit
+
+' Train Planning Tools - the STP macro workbook, function 1: compare a CWN or platform workings with an earlier one
+' and mark the differences, as the app's Compare two CWNs or platform workings does with its default choices
+' (cwn_compare/compare.py, writer.py and report.py; packaging/macro_check_fn1.py checks the two agree). Trains are
+' matched by headcode and days within each location tab; the changes are marked on a new copy of the newer file
+' (filled in the highlight colour, previous values struck through above the new ones, change notes beside them,
+' cancelled trains put back struck through) and listed in a change report saved beside it. The planner's own
+' files are only read.
+'
+' Not carried across from the app: a later round added to an earlier comparison (the app keeps hidden data in its
+' copy for that), the ACWN and highlight-only outputs, changed words only, and chosen days.
+
+Private Const DC_CAT As Long = 0, DC_SHEET As Long = 1, DC_TITLE As Long = 2, DC_BKEY As Long = 3
+Private Const DC_TRAIN As Long = 4, DC_FIELD As Long = 5, DC_TARGET As Long = 6, DC_TKEY As Long = 7
+Private Const DC_OLD As Long = 8, DC_NEW As Long = 9, DC_DESC As Long = 10, DC_NOTE As Long = 11
+Private Const DC_KIND As Long = 12, DC_ROWS As Long = 13, DC_ANCHOR As Long = 14, DC_SORT As Long = 15
+Private Const DC_HIDE As Long = 16
+' DC_ROWS: Array(the original's tab title, Array of its row numbers) for rows taken out, or Empty
+
+Private dfChg As Variant               ' every change found, in the order the app lists them
+Private dfNChg As Long
+Private dfCx As Variant                ' the changes of the tab being compared
+Private dfNCx As Long
+Private dfSheet As String, dfTitle As String, dfOldTitle As String
+Private dfLooseOn As Boolean, dfSingleOld As Boolean, dfSingleNew As Boolean
+Private dfMarks As String                ' what was marked, for LastMarks
+Private dfChanges As String              ' what was found, for LastChanges
+Private dfShowOldOn As Boolean, dfTabsOn As Boolean   ' the choices, read once a comparison
+
+' ---------------------------------------------------------------------------------------------------------------
+' Entry points
+' ---------------------------------------------------------------------------------------------------------------
+
+Public Sub CompareFiles()
+    ' The front sheet's button: the CWN (row 7) against the CWN to compare with (row 8), and the platform workings
+    ' (row 5) against theirs (row 6), each pair that has both files.
+    Dim said As String, pairs As Variant, i As Long, newer As String, older As String
+    pairs = Array(Array(7, 8), Array(5, 6))
+    For i = 0 To 1
+        newer = FrontPath(CLng(pairs(i)(0)))
+        older = FrontPath(CLng(pairs(i)(1)))
+        If newer <> "" And older <> "" Then
+            If said <> "" Then said = said & vbLf & vbLf
+            said = said & CompareWith(newer, older, "")
+        End If
+    Next i
+    If said = "" Then
+        MsgBox "Choose a CWN and the CWN to compare it with, or platform workings and the workings to compare " & _
+               "them with, on the " & FRONT & " sheet first.", vbExclamation, "Compare two CWNs or platform workings"
+    Else
+        MsgBox said, vbInformation, "Compare two CWNs or platform workings"
+    End If
+End Sub
+
+Public Function CompareWith(newPath As String, oldPath As String, outPath As String) As String
+    ' Compare `newPath` (the newer file) with `oldPath` and save the marked copy as `outPath` (blank: beside the
+    ' newer file, never over a file) with its change report. Returns what was done, or what went wrong.
+    Dim wbOld As Workbook, wbNew As Workbook, mOld As Long, mNew As Long, saved As String, report As String
+    Dim coverO As Long, coverN As Long, tabs As Long, colour As String, hintO As String, hintN As String
+    Dim stepAt As String, work As String
+    On Error GoTo Failed
+    stepAt = "start"
+    DfMapReset
+    dfNChg = 0
+    dfChg = Empty
+    ReDim dfChg(0 To 0)
+    dfMarks = ""
+    dfChanges = ""
+    If newPath = "" Or oldPath = "" Then
+        CompareWith = "Choose both files."
+        Exit Function
+    End If
+    If Len(Dir$(newPath)) = 0 Then
+        CompareWith = "This file could not be found:" & vbLf & newPath
+        Exit Function
+    End If
+    If Len(Dir$(oldPath)) = 0 Then
+        CompareWith = "This file could not be found:" & vbLf & oldPath
+        Exit Function
+    End If
+    If LCase$(newPath) = LCase$(oldPath) Then
+        CompareWith = "The two files selected are the same file."
+        Exit Function
+    End If
+    saved = outPath
+    If saved = "" Then saved = DfOutStem(newPath) & ".xlsx"
+    If Len(Dir$(saved)) > 0 Then
+        CompareWith = "This file is there already, so nothing was saved:" & vbLf & saved
+        Exit Function
+    End If
+    report = Left$(saved, Len(saved) - 5) & " " & ChrW(8211) & " Change Report.xlsx"
+    Application.ScreenUpdating = False
+    stepAt = "reading the first file"
+    Set wbOld = Workbooks.Open(oldPath, False, True)
+    mOld = DfReadModel(wbOld, hintO)
+    stepAt = "reading the updated file"
+    ' The copy is marked, never the planner's file: the updated file is copied and the copy opened (LibreOffice
+    ' does not change a file opened read-only).
+    If LCase$(Right$(newPath, 5)) = ".xlsx" Then
+        work = saved
+    Else
+        work = Left$(saved, Len(saved) - 5) & " (working)" & Mid$(newPath, InStrRev(newPath, "."))
+    End If
+    FileCopy newPath, work
+    Set wbNew = Workbooks.Open(work, False, False)
+    mNew = DfReadModel(wbNew, hintN)
+    If DfCount(mOld) = 0 Or DfCount(mNew) = 0 Then
+        If DfCount(mOld) = 0 Then saved = "the first file" Else saved = "the updated file"
+        CompareWith = "No CWN or platform workings location tabs (with an ID / TIME heading row) were found in " & _
+                      saved & "."
+        wbNew.Close False
+        wbOld.Close False
+        Kill work
+        Application.ScreenUpdating = True
+        Exit Function
+    End If
+    stepAt = "comparing"
+    coverO = DfCoverage(mOld, hintO, oldPath)
+    coverN = DfCoverage(mNew, hintN, newPath)
+    dfShowOldOn = CBool(DfChoice("show_old", True))
+    dfTabsOn = CBool(DfChoice("highlight_tabs", True))
+    DfCompareModels mOld, mNew, CBool(DfChoice("ignore_spacing", True)), coverO, coverN
+    DfListChanges
+    colour = UCase$(Right$(CStr(DfChoice("colour", "FFFF00")), 6))
+    stepAt = "marking the copy"
+    tabs = DfMarkChanges(wbNew, wbOld, mNew, colour)
+    stepAt = "saving the copy"
+    Application.DisplayAlerts = False
+    If work = saved Then wbNew.Save Else wbNew.SaveAs saved, 51
+    Application.DisplayAlerts = True
+    wbNew.Close False
+    If work <> saved Then Kill work
+    wbOld.Close False
+    Set wbNew = Nothing
+    Set wbOld = Nothing
+    stepAt = "writing the change report"
+    If CBool(DfChoice("make_report", True)) Then
+        DfWriteReport report, newPath, oldPath, saved, colour
+    Else
+        report = ""
+    End If
+    Application.ScreenUpdating = True
+    CompareWith = Plural(dfNChg, "change") & " found on " & Plural(tabs, "tab") & "." & vbLf & "Saved: " & saved
+    If report <> "" Then CompareWith = CompareWith & vbLf & "Report: " & report
+    Exit Function
+Failed:
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    CompareWith = "The files could not be compared (" & stepAt & "): " & Err.Description
+    On Error Resume Next
+    If Not wbNew Is Nothing Then wbNew.Close False
+    If Not wbOld Is Nothing Then wbOld.Close False
+    If work <> "" Then Kill work                         ' (no half-marked copy left behind)
+End Function
+
+Public Function LastChanges() As String
+    ' The last comparison's changes, a line each: category, tab, block, train, field, target, target key, was, now,
+    ' details, note, kind, time, previous hidden (tab-separated), for packaging/macro_check_fn1.py.
+    LastChanges = dfChanges
+End Function
+
+Public Function LastMarks() As String
+    ' What the last comparison marked on its copy, a line each: kind, tab, row, column, text.
+    LastMarks = dfMarks
+End Function
+
+Private Sub DfListChanges()
+    Dim i As Long, c As Variant, out As String, t As String
+    For i = 1 To dfNChg
+        c = dfChg(i)
+        If c(DC_SORT) < 0 Then t = "" Else t = CStr(c(DC_SORT))
+        out = out & c(DC_CAT) & vbTab & c(DC_TITLE) & vbTab & c(DC_BKEY) & vbTab & c(DC_TRAIN) & vbTab & _
+              c(DC_FIELD) & vbTab & c(DC_TARGET) & vbTab & c(DC_TKEY) & vbTab & c(DC_OLD) & vbTab & c(DC_NEW) & _
+              vbTab & c(DC_DESC) & vbTab & c(DC_NOTE) & vbTab & c(DC_KIND) & vbTab & t & vbTab & _
+              IIf(c(DC_HIDE), "1", "0") & vbLf
+    Next i
+    dfChanges = out
+End Sub
+
+Private Function DfChoice(ByVal name As String, ByVal fallback As Variant) As Variant
+    ' One of the comparison's choices: the front sheet's (Data sheet row 'choice', 'compare', name), when it has
+    ' one, else the app's default.
+    Dim v As Variant
+    v = fallback
+    On Error Resume Next
+    v = DataValue("choice", "compare", name, 4, fallback)
+    On Error GoTo 0
+    If CStr(v) = "" Then v = fallback
+    If LCase$(CStr(v)) = "true" Then v = True
+    If LCase$(CStr(v)) = "false" Then v = False
+    DfChoice = v
+End Function
+
+Private Function DfShowOld(ByVal cat As String) As Boolean
+    ' Previous values shown, as the app's defaults: for every kind of change but new and cancelled trains.
+    If cat = "NEW" Or cat = "CANCELLED" Then Exit Function
+    DfShowOld = dfShowOldOn
+End Function
+
+Private Function DfOutStem(ByVal newPath As String) As String
+    ' '<newer file> (compared)' beside it, numbered when that or its report is there already.
+    Dim folder As String, stem As String, p As String, n As Long
+    folder = Left$(newPath, InStrRev(newPath, Application.PathSeparator))
+    stem = Mid$(newPath, Len(folder) + 1)
+    If InStrRev(stem, ".") > 0 Then stem = Left$(stem, InStrRev(stem, ".") - 1)
+    p = folder & stem & " (compared)"
+    n = 1
+    Do While Len(Dir$(p & ".xlsx")) > 0 Or Len(Dir$(p & " " & ChrW(8211) & " Change Report.xlsx")) > 0
+        n = n + 1
+        p = folder & stem & " (compared) (" & n & ")"
+    Loop
+    DfOutStem = p
+End Function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Comparing (compare.compare_models)
+' ---------------------------------------------------------------------------------------------------------------
+
+Private Function DfFieldLabel(ByVal f As String) As String
+    Select Case f
+        Case "id": DfFieldLabel = "Headcode"
+        Case "days": DfFieldLabel = "Days"
+        Case "time": DfFieldLabel = "Time"
+        Case "plat": DfFieldLabel = "Platform"
+        Case "dest": DfFieldLabel = "Destination"
+        Case "unit": DfFieldLabel = "Unit / stock"
+        Case "am": DfFieldLabel = "AM berth"
+        Case "pm": DfFieldLabel = "PM berth"
+        Case "diag": DfFieldLabel = "Diagram"
+        Case "dep": DfFieldLabel = "Inward departure time"
+        Case "from": DfFieldLabel = "From"
+        Case "fp": DfFieldLabel = "Portion (FP/RP)"
+        Case "inwards": DfFieldLabel = "Inward arrival time"
+        Case "in_id": DfFieldLabel = "Inward headcode"
+        Case "loc": DfFieldLabel = "Start/Call/Pass"
+        Case "cars": DfFieldLabel = "Number of cars"
+        Case "op": DfFieldLabel = "Operator"
+        Case "line": DfFieldLabel = "Line"
+        Case "in_line": DfFieldLabel = "Inward line"
+        Case "footer": DfFieldLabel = "Berthing arrangements"
+        Case "note": DfFieldLabel = "Note"
+        Case "portion": DfFieldLabel = "Portion destination"
+        Case "nw": DfFieldLabel = "Next-day working"
+        Case Else: DfFieldLabel = f
+    End Select
+End Function
+
+Private Function DfCategoryLabel(ByVal k As String) As String
+    Select Case k
+        Case "CANCELLED": DfCategoryLabel = "Cancelled train"
+        Case "NEW": DfCategoryLabel = "New train"
+        Case "TIME": DfCategoryLabel = "Time change"
+        Case "LOCATION": DfCategoryLabel = "Location change"
+        Case "PLATFORM": DfCategoryLabel = "Platform change"
+        Case "STOCK": DfCategoryLabel = "Stock / unit change"
+        Case "FORMATION": DfCategoryLabel = "Inbound / outbound working change"
+        Case "BERTHING": DfCategoryLabel = "Berthing / next-day working change"
+        Case "DAYS": DfCategoryLabel = "Days run change"
+        Case "NOTES": DfCategoryLabel = "Notes / routing change"
+        Case Else: DfCategoryLabel = k
+    End Select
+End Function
+
+Private Function DfShow(ByVal v As String) As String
+    If v = "" Then DfShow = "(blank)" Else DfShow = v
+End Function
+
+Private Function DfOrigin(ByVal frm As String) As String
+    If frm = "" Then
+        DfOrigin = "nothing"
+    ElseIf LCase$(Trim$(frm)) = "berth" Then
+        DfOrigin = "berth"
+    Else
+        DfOrigin = "berth (" & frm & ")"
+    End If
+End Function
+
+Private Function DfDiffers(ByVal fieldName As String, ByVal a As String, ByVal b As String) As Boolean
+    If a = b Then Exit Function
+    If dfLooseOn And InStr("|dest|from|portion|frm|", "|" & fieldName & "|") > 0 Then
+        If DfLoose(a) = DfLoose(b) Then Exit Function
+    End If
+    DfDiffers = True
+End Function
+
+Private Sub DfAdd(ByVal cat As String, blk As Variant, ByVal fld As String, ByVal target As String, _
+                  ByVal oldText As String, ByVal newText As String, ByVal desc As String, _
+                  Optional ByVal tkey As String = "", Optional ByVal noteText As String = "", _
+                  Optional ByVal kind As String = "modify", Optional rowsInfo As Variant, _
+                  Optional ByVal anchor As String = "")
+    ' (Built with Array() each time: LibreOffice shares one local array between calls.)
+    Dim rowsTaken As Variant
+    If Not IsMissing(rowsInfo) Then rowsTaken = rowsInfo
+    DfPush dfCx, dfNCx, Array(cat, dfSheet, dfTitle, blk(DB_KEY), DfLabel(blk), fld, target, tkey, oldText, _
+                              newText, desc, noteText, kind, rowsTaken, anchor, blk(DB_SORT), False)
+End Sub
+
+Private Sub DfAddFooter(ByVal label As String, ByVal train As String, ByVal oldText As String, _
+                        ByVal newText As String, ByVal desc As String)
+    DfPush dfCx, dfNCx, Array("BERTHING", dfSheet, dfTitle, "FOOTER|" & label, train, "footer", "footer", label, _
+                              oldText, newText, desc, "", "modify", Empty, "", 10000, False)
+End Sub
+
+Private Function DfRowsOf(blk As Variant, Optional ByVal onlyRow As Long = 0) As Variant
+    ' The original's rows a change takes out: the whole block, or one row of it.
+    Dim rows As Variant, out As Variant, i As Long
+    If onlyRow > 0 Then
+        DfRowsOf = Array(dfOldTitle, Array(onlyRow))
+        Exit Function
+    End If
+    rows = blk(DB_ROWS)
+    out = Empty
+    ReDim out(0 To blk(DB_NROWS) - 1)
+    For i = 1 To blk(DB_NROWS)
+        out(i - 1) = rows(i)
+    Next i
+    DfRowsOf = Array(dfOldTitle, out)
+End Function
+
+' ---- matching (compare.match_blocks) --------------------------------------------------------------------------
+
+Private Function DfSetOf(blk As Variant, ByVal what As String) As Long
+    ' The block's unit diagrams ('diag') or next-day working keys ('nw') as a set (a map).
+    Dim d As Long, i As Long, items As Variant
+    d = DfMapNew()
+    If what = "diag" Then
+        items = blk(DB_UNITS)
+        For i = 1 To blk(DB_NU)
+            DfPut d, DfStr(CLng(items(i)(DU_N)), "diag"), True
+        Next i
+    Else
+        items = blk(DB_NW)
+        For i = 1 To blk(DB_NNW)
+            DfPut d, CStr(items(i)(1)), True
+        Next i
+    End If
+    DfSetOf = d
+End Function
+
+Private Function DfSimilarity(o As Variant, n As Variant) As Long
+    Dim s As Long, f As Variant, a As Long, b As Long, k As Variant, ov As String, om As Long, nm As Long
+    om = o(DB_MAIN)
+    nm = n(DB_MAIN)
+    If LCase$(o(DB_VARIANT)) = LCase$(n(DB_VARIANT)) Then s = 6
+    For Each f In Array("time", "in_id", "dest", "from", "plat", "inwards")
+        ov = DfStr(om, CStr(f))
+        If ov <> "" Then
+            If DfHas(nm, CStr(f)) Then
+                If ov = DfStr(nm, CStr(f)) Then s = s + 2
+            End If
+        End If
+    Next f
+    For Each f In Array("diag", "nw")
+        a = DfSetOf(o, CStr(f))
+        b = DfSetOf(n, CStr(f))
+        For Each k In DfKeys(a)
+            If DfHas(b, CStr(k)) Then s = s + 1
+        Next k
+    Next f
+    DfSimilarity = s
+End Function
+
+Private Function DfBest(target As Variant, blocks As Variant, cands As Variant, ByVal nc As Long) As Long
+    ' The candidate (an index into `blocks`) most like `target`, then the nearest in order; the first of equals.
+    Dim i As Long, s As Long, d As Long, bs As Long, bd As Long, cand As Variant
+    For i = 1 To nc
+        cand = blocks(cands(i))
+        s = DfSimilarity(target, cand)
+        d = Abs(CLng(cand(DB_ORDER)) - CLng(target(DB_ORDER)))
+        If DfBest = 0 Or s > bs Or (s = bs And d < bd) Then
+            DfBest = cands(i)
+            bs = s
+            bd = d
+        End If
+    Next i
+End Function
+
+Private Function DfBaseKey(b As Variant) As String
+    If b(DB_BERTH) Then DfBaseKey = "1|" & b(DB_BASE) Else DfBaseKey = "0|" & b(DB_BASE)
+End Function
+
+Private Sub DfAppend(ByVal m As Long, ByVal k As String, v As Variant)
+    ' A map of lists: v added to k's list (1-based, element 0 unused).
+    Dim list As Variant
+    If DfHas(m, k) Then
+        list = DfGet(m, k)
+    Else
+        list = Empty
+        ReDim list(0 To 0)
+    End If
+    ReDim Preserve list(0 To UBound(list) + 1)
+    list(UBound(list)) = v
+    DfPut m, k, list
+End Sub
+
+Private Function DfVariantDays(b As Variant) As Long
+    DfVariantDays = DfDaysOfCode(CStr(b(DB_VARIANT)))
+End Function
+
+Private Sub DfMatch(ob As Variant, ByVal no As Long, nb As Variant, ByVal nn As Long, pairs As Variant, _
+                    np As Long, removed As Variant, nr As Long, added As Variant, na As Long)
+    ' pairs: Array(old index, new index, 'same' / 'split' / 'merged'); removed and added: indices.
+    Dim usedO As Long, usedN As Long, newByKey As Long, oldByBase As Long, newByBase As Long, absorbed As Long
+    Dim splitFrom As Long, i As Long, j As Long, k As Variant, ns As Variant, os As Variant, cands As Variant
+    Dim nc As Long, ol As Variant, nl As Variant, nol As Long, nnl As Long, oldDays As Long, newDays As Long
+    Dim oldCover As Long, newCover As Long, any1 As Boolean, oi As Long, oa As Variant, nae As Variant
+    Dim vd As Long, t As Variant, nt As Long
+    usedO = DfMapNew()
+    usedN = DfMapNew()
+    newByKey = DfMapNew()
+    oldByBase = DfMapNew()
+    newByBase = DfMapNew()
+    absorbed = DfMapNew()
+    pairs = Empty
+    ReDim pairs(0 To 0)
+    ReDim removed(0 To 0)
+    ReDim added(0 To 0)
+    np = 0
+    nr = 0
+    na = 0
+    For j = 1 To nn
+        If InStr(nb(j)(DB_KEY), "#") = 0 Then DfPut newByKey, CStr(nb(j)(DB_KEY)), j
+    Next j
+    ' (Python's {b.key: b} keeps the last of equal keys; keys without '#' are unique)
+    For i = 1 To no
+        If InStr(ob(i)(DB_KEY), "#") = 0 Then
+            If DfHas(newByKey, CStr(ob(i)(DB_KEY))) Then
+                j = DfNum(newByKey, CStr(ob(i)(DB_KEY)))
+                DfPush pairs, np, Array(i, j, "same")
+                DfPut usedO, CStr(ob(i)(DB_KEY)), True
+                DfPut usedN, CStr(nb(j)(DB_KEY)), True
+            End If
+        End If
+    Next i
+    For i = 1 To no
+        If ob(i)(DB_BASE) <> "" Then DfAppend oldByBase, DfBaseKey(ob(i)), i
+    Next i
+    For j = 1 To nn
+        If nb(j)(DB_BASE) <> "" Then DfAppend newByBase, DfBaseKey(nb(j)), j
+    Next j
+    ' the same headcode and the same days variant
+    For Each k In DfKeys(newByBase)
+        ns = DfGet(newByBase, CStr(k))
+        For j = 1 To UBound(ns)
+            nc = 0
+            cands = Empty
+            ReDim cands(0 To 0)
+            If DfHas(oldByBase, CStr(k)) Then
+                os = DfGet(oldByBase, CStr(k))
+                For i = 1 To UBound(os)
+                    If Not DfHas(usedO, CStr(ob(os(i))(DB_KEY))) Then
+                        If LCase$(ob(os(i))(DB_VARIANT)) = LCase$(nb(ns(j))(DB_VARIANT)) Then DfPush cands, nc, os(i)
+                    End If
+                Next i
+            End If
+            If Not DfHas(usedN, CStr(nb(ns(j))(DB_KEY))) And nc > 0 Then
+                oi = DfBest(nb(ns(j)), ob, cands, nc)
+                DfPush pairs, np, Array(oi, ns(j), "same")
+                DfPut usedO, CStr(ob(oi)(DB_KEY)), True
+                DfPut usedN, CStr(nb(ns(j))(DB_KEY)), True
+            End If
+        Next j
+    Next k
+    ' days changed, split or merged
+    For Each k In DfKeys(oldByBase)
+        If DfHas(newByBase, CStr(k)) Then
+            oa = DfGet(oldByBase, CStr(k))
+            nae = DfGet(newByBase, CStr(k))
+            nol = 0
+            nnl = 0
+            ol = Empty
+            ReDim ol(0 To 0)
+            nl = Empty
+            ReDim nl(0 To 0)
+            For i = 1 To UBound(oa)
+                If Not DfHas(usedO, CStr(ob(oa(i))(DB_KEY))) Then DfPush ol, nol, oa(i)
+            Next i
+            For j = 1 To UBound(nae)
+                If Not DfHas(usedN, CStr(nb(nae(j))(DB_KEY))) Then DfPush nl, nnl, nae(j)
+            Next j
+            If nol > 0 Or nnl > 0 Then
+                If UBound(oa) = UBound(nae) Then             ' a straight days change: compared one to one
+                    For j = 1 To nnl
+                        nc = 0
+                        cands = Empty
+                        ReDim cands(0 To 0)
+                        For i = 1 To nol
+                            If Not DfHas(usedO, CStr(ob(ol(i))(DB_KEY))) Then DfPush cands, nc, ol(i)
+                        Next i
+                        If nc > 0 Then
+                            oi = DfBest(nb(nl(j)), ob, cands, nc)
+                            DfPush pairs, np, Array(oi, nl(j), "same")
+                            DfPut usedO, CStr(ob(oi)(DB_KEY)), True
+                            DfPut usedN, CStr(nb(nl(j))(DB_KEY)), True
+                        End If
+                    Next j
+                Else
+                    oldDays = DfMapNew()
+                    newDays = DfMapNew()
+                    For i = 1 To UBound(oa)
+                        DfPut oldDays, LCase$(ob(oa(i))(DB_VARIANT)), True
+                    Next i
+                    For j = 1 To UBound(nae)
+                        DfPut newDays, LCase$(nb(nae(j))(DB_VARIANT)), True
+                    Next j
+                    any1 = False
+                    For j = 1 To nnl
+                        If Not DfHas(oldDays, LCase$(nb(nl(j))(DB_VARIANT))) Then any1 = True
+                    Next j
+                    For i = 1 To nol
+                        If Not DfHas(newDays, LCase$(ob(ol(i))(DB_VARIANT))) Then any1 = True
+                    Next i
+                    If any1 Then
+                        oldCover = 0
+                        newCover = 0
+                        For i = 1 To UBound(oa)
+                            oldCover = oldCover Or DfVariantDays(ob(oa(i)))
+                        Next i
+                        For j = 1 To UBound(nae)
+                            newCover = newCover Or DfVariantDays(nb(nae(j)))
+                        Next j
+                        nt = 0
+                        t = Empty
+                        ReDim t(0 To 0)
+                        For j = 1 To nnl
+                            vd = DfVariantDays(nb(nl(j)))
+                            If vd = 0 Or (vd And oldCover) <> 0 Then DfPush t, nt, nl(j)
+                        Next j
+                        nl = t
+                        nnl = nt
+                        nt = 0
+                        t = Empty
+                        ReDim t(0 To 0)
+                        For i = 1 To nol
+                            vd = DfVariantDays(ob(ol(i)))
+                            If vd = 0 Or (vd And newCover) <> 0 Then DfPush t, nt, ol(i)
+                        Next i
+                        ol = t
+                        nol = nt
+                        splitFrom = DfMapNew()
+                        For j = 1 To nnl                       ' a day split: each new part against its closest
+                            oi = DfBest(nb(nl(j)), ob, oa, UBound(oa))
+                            DfPush pairs, np, Array(oi, nl(j), "split")
+                            DfPut splitFrom, CStr(ob(oi)(DB_KEY)), True
+                            DfPut usedN, CStr(nb(nl(j))(DB_KEY)), True
+                        Next j
+                        For i = 1 To nol                       ' a day merge: the part against where it went
+                            DfPut absorbed, CStr(ob(ol(i))(DB_KEY)), True
+                            If Not DfHas(splitFrom, CStr(ob(ol(i))(DB_KEY))) Then
+                                DfPush pairs, np, Array(ol(i), DfBest(ob(ol(i)), nb, nae, UBound(nae)), "merged")
+                            End If
+                        Next i
+                    End If
+                End If
+            End If
+        End If
+    Next k
+    For i = 1 To no
+        If Not DfHas(usedO, CStr(ob(i)(DB_KEY))) And Not DfHas(absorbed, CStr(ob(i)(DB_KEY))) Then
+            DfPush removed, nr, i
+        End If
+    Next i
+    For j = 1 To nn
+        If Not DfHas(usedN, CStr(nb(j)(DB_KEY))) Then DfPush added, na, j
+    Next j
+End Sub
+
+' ---- one pair of trains (compare._compare_pair) ----------------------------------------------------------------
+
+Private Function DfLocCode(ByVal code As String, ByVal shown As String) As String
+    Select Case code
+        Case "s": DfLocCode = "Start/terminate"
+        Case "c": DfLocCode = "Call"
+        Case "p": DfLocCode = "Pass"
+        Case Else: DfLocCode = DfShow(shown)
+    End Select
+End Function
+
+Private Sub DfComparePair(o As Variant, n As Variant, ByVal mode As String)
+    Dim om As Long, nm As Long, orw As Long, nrw As Long, ignoreDays As Boolean, lbl As String
+    Dim simple As Variant, i As Long, f As String, cat As String, desc As String, inbound As Boolean
+    Dim was As String, now As String, extra As Variant, skip As Boolean
+    om = o(DB_MAIN)
+    nm = n(DB_MAIN)
+    orw = o(DB_RAW)
+    nrw = n(DB_RAW)
+    ignoreDays = (mode <> "same")
+    lbl = DfLabel(n)
+    If mode = "merged" Then
+        If o(DB_VARIANT) <> "" Then
+            lbl = lbl & " (former " & o(DB_VARIANT) & " variant)"
+        Else
+            lbl = lbl & " (former days variant)"
+        End If
+    End If
+    If n(DB_BERTH) Then cat = "BERTHING" Else cat = "LOCATION"
+    simple = Array("time", "TIME", "plat", "PLATFORM", "line", "PLATFORM", "days", "DAYS", "dest", cat, _
+                   "loc", "LOCATION")
+    For i = 0 To UBound(simple) Step 2
+        f = simple(i)
+        cat = simple(i + 1)
+        skip = True
+        If DfHas(nm, f) Then skip = Not DfDiffers(f, DfStr(om, f), DfStr(nm, f))
+        If f = "days" And ignoreDays Then skip = True
+        If Not skip And f = "days" Then
+            If (dfSingleOld And DfStr(om, f) = "") Or (dfSingleNew And DfStr(nm, f) = "") Then skip = True
+        End If
+        If Not skip And f = "dest" Then
+            If DfIsNextWorking(DfStr(orw, "dest")) And DfIsNextWorking(DfStr(nrw, "dest")) Then skip = True
+        End If
+        If Not skip Then
+            If f = "loc" Then
+                desc = lbl & ": changed from " & DfLocCode(DfStr(om, f), DfStr(orw, f)) & " to " & _
+                       DfLocCode(DfStr(nm, f), DfStr(nrw, f)) & " at " & dfTitle
+            Else
+                desc = lbl & ": " & DfFieldLabel(f) & " changed from " & DfShow(DfStr(orw, f)) & " to " & _
+                       DfShow(DfStr(nrw, f))
+            End If
+            DfAdd cat, n, f, "main", DfStr(orw, f), DfStr(nrw, f), desc
+        End If
+    Next i
+    If DfHas(nm, "in_id") Then inbound = DfDiffers("in_id", DfStr(om, "in_id"), DfStr(nm, "in_id"))
+    If inbound Then
+        was = DfStr(orw, "in_id")
+        If was = "" Then was = DfOrigin(DfStr(orw, "from"))
+        now = DfStr(nrw, "in_id")
+        If now = "" Then now = DfOrigin(DfStr(nrw, "from"))
+        DfAdd "FORMATION", n, "in_id", "main", DfStr(orw, "in_id"), DfStr(nrw, "in_id"), _
+              lbl & ": now formed from " & now & " (previously formed from " & was & ")", "", _
+              "Amended: previously formed from " & was
+    End If
+    extra = Array("dep", "TIME", "inwards", "TIME", "from", "LOCATION", "fp", "FORMATION", "in_line", "PLATFORM")
+    For i = 0 To UBound(extra) Step 2
+        f = extra(i)
+        If DfHas(nm, f) Then
+            If DfDiffers(f, DfStr(om, f), DfStr(nm, f)) Then
+                If inbound Then cat = "FORMATION" Else cat = extra(i + 1)
+                DfAdd cat, n, f, "main", DfStr(orw, f), DfStr(nrw, f), _
+                      lbl & ": " & DfFieldLabel(f) & " changed from " & DfShow(DfStr(orw, f)) & " to " & _
+                      DfShow(DfStr(nrw, f))
+            End If
+        End If
+    Next i
+    DfCompareUnits o, n, lbl
+    DfCompareNotes o, n, lbl
+    DfCompareNextWorkings o, n, lbl
+End Sub
+
+Private Function DfUnitKey(blk As Variant, u As Variant) As String
+    ' How a unit row is found again: its diagram, or (platform workings have none) its place in the block.
+    Dim units As Variant, i As Long
+    DfUnitKey = DfStr(CLng(u(DU_N)), "diag")
+    If DfUnitKey <> "" Then Exit Function
+    units = blk(DB_UNITS)
+    For i = 1 To blk(DB_NU)
+        If units(i)(DU_ROW) = u(DU_ROW) Then
+            DfUnitKey = "#" & (i - 1)
+            Exit Function
+        End If
+    Next i
+    DfUnitKey = "#0"
+End Function
+
+Private Function DfUnbracket(ByVal s As String) As String
+    ' Python's s.strip('()').
+    Do While Len(s) > 0
+        If InStr("()", Left$(s, 1)) = 0 Then Exit Do
+        s = Mid$(s, 2)
+    Loop
+    Do While Len(s) > 0
+        If InStr("()", Right$(s, 1)) = 0 Then Exit Do
+        s = Left$(s, Len(s) - 1)
+    Loop
+    DfUnbracket = s
+End Function
+
+Private Sub DfCompareUnits(o As Variant, n As Variant, ByVal lbl As String)
+    Dim ou As Variant, nu As Variant, usedO As Long, usedN As Long, i As Long, j As Long, pairs As Variant
+    Dim np As Long, lo As Variant, ln As Variant, nlo As Long, nln As Long, k As Long, p As Long
+    Dim v As Variant, u As Variant, tk As String, checks As Variant, f As String, attr As String, cat As String
+    Dim ov As String, nv As String, inChanged As Boolean, was As String, now As String, q As Long
+    Dim vn As Long, un As Long, vr As Long, ur As Long, cont As Boolean, what As String
+    ou = o(DB_UNITS)
+    nu = n(DB_UNITS)
+    usedO = DfMapNew()
+    usedN = DfMapNew()
+    pairs = Empty
+    ReDim pairs(0 To 0)
+    For j = 1 To n(DB_NU)
+        If DfStr(CLng(nu(j)(DU_N)), "diag") <> "" Then
+            For i = 1 To o(DB_NU)
+                If Not DfHas(usedO, CStr(i)) Then
+                    If DfStr(CLng(ou(i)(DU_N)), "diag") = DfStr(CLng(nu(j)(DU_N)), "diag") Then
+                        DfPush pairs, np, Array(i, j)
+                        DfPut usedO, CStr(i), True
+                        DfPut usedN, CStr(j), True
+                        Exit For
+                    End If
+                End If
+            Next i
+        End If
+    Next j
+    lo = Empty
+    ReDim lo(0 To 0)
+    ln = Empty
+    ReDim ln(0 To 0)
+    For i = 1 To o(DB_NU)
+        If Not DfHas(usedO, CStr(i)) Then DfPush lo, nlo, i
+    Next i
+    For j = 1 To n(DB_NU)
+        If Not DfHas(usedN, CStr(j)) Then DfPush ln, nln, j
+    Next j
+    k = nlo
+    If nln < k Then k = nln
+    For i = 1 To k
+        DfPush pairs, np, Array(lo(i), ln(i))
+    Next i
+    For p = 1 To np
+        v = ou(pairs(p)(0))
+        u = nu(pairs(p)(1))
+        vn = v(DU_N)
+        un = u(DU_N)
+        vr = v(DU_RAW)
+        ur = u(DU_RAW)
+        tk = DfUnitKey(n, u)
+        cont = (v(DU_ROW) <> o(DB_START) And u(DU_ROW) <> n(DB_START))
+        If n(DB_BERTH) Then cat = "BERTHING" Else cat = "LOCATION"
+        checks = Array("unit", "unit", "STOCK", "cars", "cars", "STOCK", "op", "op", "STOCK", _
+                       "am", "am", "BERTHING", "pm", "pm", "BERTHING", "dest", "portion", cat)
+        For q = 0 To UBound(checks) Step 3
+            f = checks(q)
+            attr = checks(q + 1)
+            If f <> "dest" Or cont Then
+                If DfHas(ur, f) Then
+                    If DfDiffers(attr, DfStr(vn, attr), DfStr(un, attr)) Then
+                        ov = DfStr(vr, f)
+                        nv = DfStr(ur, f)
+                        If attr = "portion" Then what = DfFieldLabel("portion") Else what = DfFieldLabel(f)
+                        DfAdd CStr(checks(q + 2)), n, f, "unit", ov, nv, lbl & ": " & what & " changed from " & _
+                              DfShow(ov) & " to " & DfShow(nv), tk
+                    End If
+                End If
+            End If
+        Next q
+        If cont Then                                    ' a second inbound working on a continuation row
+            inChanged = (DfStr(vn, "in_id") <> DfStr(un, "in_id"))
+            If inChanged Then
+                was = DfStr(vr, "in_id")
+                If was = "" Then was = "nothing"
+                now = DfStr(ur, "in_id")
+                If now = "" Then now = "nothing"
+                DfAdd "FORMATION", n, "in_id", "unit", DfStr(vr, "in_id"), DfStr(ur, "in_id"), _
+                      lbl & ": unit now comes from " & now & " (previously " & was & ")", tk, _
+                      "Amended: unit previously from " & was
+            End If
+            checks = Array("dep", "dep", "TIME", "inwards", "inwards", "TIME", "from", "frm", "LOCATION", _
+                           "fp", "fp", "FORMATION", "in_line", "in_line", "PLATFORM")
+            For q = 0 To UBound(checks) Step 3
+                f = checks(q)
+                attr = checks(q + 1)
+                If DfHas(ur, f) Then
+                    If DfDiffers(attr, DfStr(vn, attr), DfStr(un, attr)) Then
+                        ov = DfStr(vr, f)
+                        nv = DfStr(ur, f)
+                        If inChanged Then cat = "FORMATION" Else cat = checks(q + 2)
+                        DfAdd cat, n, f, "unit", ov, nv, lbl & ": " & DfFieldLabel(f) & " changed from " & _
+                              DfShow(ov) & " to " & DfShow(nv), tk
+                    End If
+                End If
+            Next q
+        End If
+    Next p
+    For j = k + 1 To nln
+        u = nu(ln(j))
+        DfAdd "STOCK", n, "unit", "unit", "", DfStr(CLng(u(DU_RAW)), "unit"), lbl & ": unit added " & ChrW(8211) & _
+              " " & DfUnbracket(DfStr(CLng(u(DU_RAW)), "unit")), DfUnitKey(n, u), "", "add_row"
+    Next j
+    For i = k + 1 To nlo
+        v = ou(lo(i))
+        DfAdd "STOCK", n, "unit", "block_end", DfStr(CLng(v(DU_RAW)), "unit"), "", lbl & ": unit removed " & _
+              ChrW(8211) & " " & DfUnbracket(DfStr(CLng(v(DU_RAW)), "unit")), "", "", "remove_row", _
+              DfRowsOf(o, CLng(v(DU_ROW)))
+    Next i
+End Sub
+
+Private Function DfNoteKey(ByVal t As String) As String
+    If dfLooseOn Then DfNoteKey = DfLoose(t) Else DfNoteKey = t
+End Function
+
+Private Sub DfCompareNotes(o As Variant, n As Variant, ByVal lbl As String)
+    Dim pool As Long, i As Long, items As Variant, t As String
+    pool = DfMapNew()
+    items = o(DB_NOTES)
+    For i = 1 To o(DB_NN)
+        DfAddTo pool, DfNoteKey(CStr(items(i)(1))), 1
+    Next i
+    items = n(DB_NOTES)
+    For i = 1 To n(DB_NN)
+        t = DfNoteKey(CStr(items(i)(1)))
+        If DfNum(pool, t) > 0 Then
+            DfAddTo pool, t, -1
+        Else
+            DfAdd "NOTES", n, "note", "note", "", CStr(items(i)(2)), lbl & ": note added " & ChrW(8211) & " " & _
+                  items(i)(2), CStr(items(i)(1)), "", "add_row"
+        End If
+    Next i
+    items = o(DB_NOTES)
+    For i = 1 To o(DB_NN)
+        t = DfNoteKey(CStr(items(i)(1)))
+        If DfNum(pool, t) > 0 Then
+            DfAddTo pool, t, -1
+            DfAdd "NOTES", n, "note", "block_end", CStr(items(i)(2)), "", lbl & ": note removed " & ChrW(8211) & _
+                  " " & items(i)(2), "", "", "remove_row", DfRowsOf(o, CLng(items(i)(0)))
+        End If
+    Next i
+End Sub
+
+Private Function DfRoad(ByVal key As String) As String
+    ' The berth road of a next-working key: 'bi149' from 'berth bi149 06+16mo'.
+    Dim p As Long, w As String
+    p = InStr(key, "berth")
+    If p > 0 Then key = Left$(key, p - 1) & Mid$(key, p + 5)
+    w = DfSquash(key)
+    If w = "" Then Exit Function
+    If InStr(w, " ") > 0 Then DfRoad = Left$(w, InStr(w, " ") - 1) Else DfRoad = w
+End Function
+
+Private Sub DfCompareNextWorkings(o As Variant, n As Variant, ByVal lbl As String)
+    ' Next-day working lines compared as a set on berth road and next time (compare._compare_next_workings).
+    Dim oldItems As Variant, newItems As Variant, pool As Long, i As Long, j As Long, k As Variant, list As Variant
+    Dim newOnly As Variant, nNew As Long, oldOnly As Variant, nOld As Long, paired() As Boolean, pass As Long
+    Dim t As Variant, left1 As Long, nLeft As Long, m As Long, hit As Boolean, pairedItem As Variant
+    oldItems = o(DB_NW)
+    newItems = n(DB_NW)
+    pool = DfMapNew()
+    For i = 1 To o(DB_NNW)
+        DfAppend pool, CStr(oldItems(i)(1)), oldItems(i)
+    Next i
+    newOnly = Empty
+    ReDim newOnly(0 To 0)
+    For i = 1 To n(DB_NNW)
+        k = CStr(newItems(i)(1))
+        hit = False
+        If DfHas(pool, CStr(k)) Then
+            list = DfGet(pool, CStr(k))
+            If UBound(list) >= 1 Then                     ' (Python's pop: the last one goes)
+                ReDim Preserve list(0 To UBound(list) - 1)
+                DfPut pool, CStr(k), list
+                hit = True
+            End If
+        End If
+        If Not hit Then DfPush newOnly, nNew, newItems(i)
+    Next i
+    oldOnly = Empty
+    ReDim oldOnly(0 To 0)
+    For Each k In DfKeys(pool)
+        list = DfGet(pool, CStr(k))
+        For j = 1 To UBound(list)
+            DfPush oldOnly, nOld, list(j)
+        Next j
+    Next k
+    For i = 2 To nOld                                     ' in row order (a stable sort)
+        t = oldOnly(i)
+        j = i - 1
+        Do While j >= 1
+            If oldOnly(j)(0) <= t(0) Then Exit Do
+            oldOnly(j + 1) = oldOnly(j)
+            j = j - 1
+        Loop
+        oldOnly(j + 1) = t
+    Next i
+    ReDim paired(0 To nNew)
+    pairedItem = Empty
+    ReDim pairedItem(0 To nNew)
+    For pass = 1 To 2
+        For i = 1 To nNew
+            If Not paired(i) Then
+                For j = 1 To nOld
+                    If pass = 1 Then
+                        hit = (DfRoad(CStr(oldOnly(j)(1))) = DfRoad(CStr(newOnly(i)(1))))
+                    Else
+                        hit = False
+                        If DfUnitPosition(CStr(oldOnly(j)(2))) <> "" Then
+                            hit = (DfUnitPosition(CStr(oldOnly(j)(2))) = DfUnitPosition(CStr(newOnly(i)(2))))
+                        End If
+                    End If
+                    If hit Then
+                        paired(i) = True
+                        pairedItem(i) = oldOnly(j)
+                        For m = j To nOld - 1
+                            oldOnly(m) = oldOnly(m + 1)
+                        Next m
+                        nOld = nOld - 1
+                        Exit For
+                    End If
+                Next j
+            End If
+        Next i
+    Next pass
+    For i = 1 To nNew
+        If Not paired(i) Then
+            nLeft = nLeft + 1
+            left1 = i
+        End If
+    Next i
+    If nLeft = 1 And nOld = 1 Then
+        If DfUnitPosition(CStr(newOnly(left1)(2))) = "" And DfUnitPosition(CStr(oldOnly(1)(2))) = "" Then
+            paired(left1) = True
+            pairedItem(left1) = oldOnly(1)
+            nOld = 0
+        End If
+    End If
+    For i = 1 To nNew
+        If paired(i) Then
+            DfAdd "BERTHING", n, "dest", "nw", CStr(pairedItem(i)(2)), CStr(newOnly(i)(2)), _
+                  lbl & ": next-day working changed from " & pairedItem(i)(2) & " to " & newOnly(i)(2), _
+                  CStr(newOnly(i)(1))
+        Else
+            DfAdd "BERTHING", n, "dest", "nw", "", CStr(newOnly(i)(2)), lbl & ": next-day working added " & _
+                  ChrW(8211) & " " & newOnly(i)(2), CStr(newOnly(i)(1)), "", "add_row"
+        End If
+    Next i
+    For j = 1 To nOld
+        DfAdd "BERTHING", n, "dest", "block_end", CStr(oldOnly(j)(2)), "", lbl & ": next-day working removed " & _
+              ChrW(8211) & " " & oldOnly(j)(2), "", "", "remove_row", DfRowsOf(o, CLng(oldOnly(j)(0)))
+    Next j
+End Sub
+
+Private Sub DfCompareForms(so As Variant, sn As Variant, ByVal pairMap As Long)
+    ' An inbound service now forms a different outbound service (compare._compare_forms).
+    Dim oldForms As Long, newForms As Long, oldLbl As Long, newIdx As Long, i As Long, j As Long, b As Variant
+    Dim ids As Variant, inb As Variant, okeys As Long, nkeys As Long, mapped As Long, k As Variant, m As Variant
+    Dim allIn As Boolean, also As Boolean, labels() As String, nl As Long, was As String, rest() As String
+    Dim nrest As Long, nb As Variant, blocks As Variant, verb As String, desc As String, noteText As String
+    Dim dispIn As String, list As Variant
+    oldForms = DfMapNew()
+    newForms = DfMapNew()
+    oldLbl = DfMapNew()
+    newIdx = DfMapNew()
+    blocks = so(DT_BLOCKS)
+    For i = 1 To so(DT_NB)
+        b = blocks(i)
+        DfPut oldLbl, CStr(b(DB_KEY)), DfLabel(b)
+        ids = b(DB_INIDS)
+        For j = 1 To b(DB_NIN)
+            If Not DfHas(oldForms, CStr(ids(j))) Then DfPut oldForms, CStr(ids(j)), DfMapNew()
+            DfPut DfNum(oldForms, CStr(ids(j))), CStr(b(DB_KEY)), True
+        Next j
+    Next i
+    blocks = sn(DT_BLOCKS)
+    For i = 1 To sn(DT_NB)
+        b = blocks(i)
+        DfPut newIdx, CStr(b(DB_KEY)), i
+        ids = b(DB_INIDS)
+        For j = 1 To b(DB_NIN)
+            If Not DfHas(newForms, CStr(ids(j))) Then DfPut newForms, CStr(ids(j)), DfMapNew()
+            DfPut DfNum(newForms, CStr(ids(j))), CStr(b(DB_KEY)), True
+        Next j
+    Next i
+    For Each inb In DfKeys(newForms)
+        If DfHas(oldForms, CStr(inb)) Then
+            okeys = DfNum(oldForms, CStr(inb))
+            nkeys = DfNum(newForms, CStr(inb))
+            mapped = DfMapNew()
+            For Each k In DfKeys(okeys)
+                If DfHas(pairMap, CStr(k)) Then
+                    list = DfGet(pairMap, CStr(k))
+                    For j = 1 To UBound(list)
+                        DfPut mapped, CStr(list(j)), True
+                    Next j
+                End If
+            Next k
+            allIn = True
+            also = False
+            nrest = 0
+            ReDim rest(0 To DfCount(nkeys))
+            For Each k In DfKeys(nkeys)
+                If DfHas(mapped, CStr(k)) Then
+                    also = True
+                Else
+                    allIn = False
+                    rest(nrest) = k
+                    nrest = nrest + 1
+                End If
+            Next k
+            If Not allIn Then
+                nl = 0
+                ReDim labels(0 To DfCount(okeys) - 1)
+                For Each k In DfKeys(okeys)
+                    labels(nl) = DfStr(oldLbl, CStr(k))
+                    nl = nl + 1
+                Next k
+                DfSortStrings labels
+                was = Join(labels, ", ")
+                ReDim Preserve rest(0 To nrest - 1)
+                DfSortStrings rest
+                dispIn = UCase$(CStr(inb))
+                For i = 0 To nrest - 1
+                    nb = blocks(DfNum(newIdx, rest(i)))
+                    If nb(DB_BERTH) Then verb = "berths" Else verb = "forms " & DfLabel(nb)
+                    If also Then
+                        desc = "Inbound " & dispIn & " now also " & verb & " (previously only formed " & was & ")"
+                        noteText = "Amended: inbound " & dispIn & " previously only formed " & was
+                    Else
+                        desc = "Inbound " & dispIn & " now " & verb & " (previously formed " & was & ")"
+                        noteText = "Amended: inbound " & dispIn & " previously formed " & was
+                    End If
+                    DfAdd "FORMATION", nb, "in_id", "inrow", was, dispIn, desc, CStr(inb), noteText
+                Next i
+            End If
+        End If
+    Next inb
+End Sub
+
+Private Sub DfCompareFooter(so As Variant, sn As Variant)
+    ' Platform workings: the berthing arrangements below the trains, line by line (compare._compare_footer).
+    Dim oldF As Long, newF As Long, f As Variant, i As Long, title As String, k As Variant, e As Variant
+    Dim was As Variant, desc As String, p As Long
+    oldF = DfMapNew()
+    newF = DfMapNew()
+    f = so(DT_FOOTER)
+    For i = 1 To so(DT_NF)
+        DfPut oldF, LCase$(f(i)(1)), f(i)
+    Next i
+    f = sn(DT_FOOTER)
+    For i = 1 To sn(DT_NF)
+        DfPut newF, LCase$(f(i)(1)), f(i)
+    Next i
+    title = dfTitle
+    For i = 1 To sn(DT_NF)
+        If InStr(LCase$(f(i)(1)), "berthing arrangements") > 0 Then
+            p = InStr(f(i)(1), " Berthing")
+            If p > 0 Then title = Left$(f(i)(1), p - 1) Else title = f(i)(1)
+            Exit For
+        End If
+    Next i
+    For Each k In DfKeys(newF)
+        If InStr(k, "berthing arrangements") = 0 Then
+            e = DfGet(newF, CStr(k))
+            If DfHas(oldF, CStr(k)) Then
+                was = DfGet(oldF, CStr(k))
+                If LCase$(DfSquash(CStr(was(4)))) <> LCase$(DfSquash(CStr(e(4)))) Then
+                    desc = title & " berthing " & ChrW(8211) & " " & e(1) & ": changed from " & DfShow(CStr(was(4))) & _
+                           " to " & DfShow(CStr(e(4)))
+                    DfAddFooter CStr(e(1)), title & " berthing: " & e(1), CStr(was(4)), CStr(e(4)), desc
+                End If
+            ElseIf e(4) <> "" Then
+                desc = title & " berthing " & ChrW(8211) & " " & e(1) & ": added " & ChrW(8211) & " " & e(4)
+                DfAddFooter CStr(e(1)), title & " berthing: " & e(1), "", CStr(e(4)), desc
+            End If
+        End If
+    Next k
+    For Each k In DfKeys(oldF)
+        was = DfGet(oldF, CStr(k))
+        If Not DfHas(newF, CStr(k)) And InStr(k, "berthing arrangements") = 0 And was(4) <> "" Then
+            DfAddFooter CStr(was(1)), title & " berthing: " & was(1), CStr(was(4)), "", _
+                        title & " berthing " & ChrW(8211) & " " & was(1) & ": no longer shown (was " & was(4) & ")"
+        End If
+    Next k
+End Sub
+
+Private Function DfAllIds(ByVal m As Long) As Long
+    ' Every headcode in a model, outbound and inbound (CWNModel.all_train_ids).
+    Dim d As Long, k As Variant, sh As Variant, i As Long, j As Long, blocks As Variant, ids As Variant
+    d = DfMapNew()
+    For Each k In DfKeys(m)
+        sh = DfGet(m, CStr(k))
+        blocks = sh(DT_BLOCKS)
+        For i = 1 To sh(DT_NB)
+            If blocks(i)(DB_BASE) <> "" Then DfPut d, CStr(blocks(i)(DB_BASE)), True
+            ids = blocks(i)(DB_INIDS)
+            For j = 1 To blocks(i)(DB_NIN)
+                DfPut d, CStr(ids(j)), True
+            Next j
+        Next i
+    Next k
+    DfAllIds = d
+End Function
+
+Private Function DfIdsAt(ByVal m As Long, ByVal sk As String) As Long
+    Dim d As Long, sh As Variant, i As Long, blocks As Variant
+    d = DfMapNew()
+    If DfHas(m, sk) Then
+        sh = DfGet(m, sk)
+        blocks = sh(DT_BLOCKS)
+        For i = 1 To sh(DT_NB)
+            If blocks(i)(DB_BASE) <> "" Then DfPut d, CStr(blocks(i)(DB_BASE)), True
+        Next i
+    End If
+    DfIdsAt = d
+End Function
+
+Private Function DfNoDayCodes(ByVal m As Long) As Boolean
+    Dim k As Variant, sh As Variant, i As Long, blocks As Variant
+    For Each k In DfKeys(m)
+        sh = DfGet(m, CStr(k))
+        blocks = sh(DT_BLOCKS)
+        For i = 1 To sh(DT_NB)
+            If DfStr(CLng(blocks(i)(DB_MAIN)), "days") <> "" Then Exit Function
+        Next i
+    Next k
+    DfNoDayCodes = True
+End Function
+
+Private Function DfDaysWithin(b As Variant, ByVal cover As Long) As Long
+    ' A day variant's days, an 'X' code read within the CWN's own days (compare._days_within).
+    Dim d As Long
+    d = DfVariantDays(b)
+    If d = 0 Then Exit Function
+    DfDaysWithin = DfCodeDays(CStr(b(DB_VARIANT)), cover)
+    If DfDaysWithin <= 0 Then DfDaysWithin = d
+End Function
+
+Private Function DfTabPairs(ByVal mOld As Long, ByVal mNew As Long) As Long
+    ' {new tab key: old tab key} for workings day tabs named with different dates (compare.workings_tab_pairs).
+    Dim spare As Long, out As Long, k As Variant, d As Long
+    spare = DfMapNew()
+    out = DfMapNew()
+    For Each k In DfKeys(mOld)
+        d = DfSheetDay(DfGet(mOld, CStr(k)))
+        If Not DfHas(mNew, CStr(k)) And d >= 0 Then
+            If Not DfHas(spare, CStr(d)) Then DfPut spare, CStr(d), CStr(k)
+        End If
+    Next k
+    For Each k In DfKeys(mNew)
+        d = DfSheetDay(DfGet(mNew, CStr(k)))
+        If Not DfHas(mOld, CStr(k)) And d >= 0 Then
+            If DfHas(spare, CStr(d)) Then
+                DfPut out, CStr(k), DfStr(spare, CStr(d))
+                DfDel spare, CStr(d)
+            End If
+        End If
+    Next k
+    DfTabPairs = out
+End Function
+
+Private Function DfTabOrder(ByVal title As String) As String
+    ' A sort key: workings day tabs Monday first, then other tabs by name (compare.tab_order).
+    Dim t As String, d As Long
+    t = UCase$(Trim$(title))
+    d = DfTabDay(t)
+    If d >= 0 Then DfTabOrder = "0" & d & t Else DfTabOrder = "10" & t
+End Function
+
+Private Function DfInfo(b As Variant) As String
+    Dim raw As Long, info As String
+    raw = b(DB_RAW)
+    info = DfStr(raw, "time")
+    If info = "" Then info = DfStr(raw, "inwards")
+    If DfStr(raw, "dest") <> "" Then
+        If info <> "" Then info = info & " "
+        info = info & DfStr(raw, "dest")
+    End If
+    DfInfo = info
+End Function
+
+Private Sub DfCompareModels(ByVal mOld As Long, ByVal mNew As Long, ByVal loose As Boolean, ByVal coverO As Long, _
+                            ByVal coverN As Long)
+    Dim oldIds As Long, newIds As Long, tabAlias As Long, inAlias As Long, keys() As String, nk As Long, k As Variant
+    Dim i As Long, sk As String, ok As String, so As Variant, sn As Variant, hasO As Boolean, hasN As Boolean
+    Dim ob As Variant, nb As Variant, no As Long, nn As Long, pairs As Variant, np As Long, removed As Variant
+    Dim nr As Long, added As Variant, na As Long, pairMap As Long, p As Long, start As Long, allDays As Boolean
+    Dim j As Long, o As Variant, n As Variant, anchor As String, cat As String, desc As String, c As Variant
+    Dim seen As Long, dk As String, lst As Variant
+    oldIds = DfAllIds(mOld)
+    newIds = DfAllIds(mNew)
+    dfSingleOld = DfNoDayCodes(mOld)
+    dfSingleNew = DfNoDayCodes(mNew)
+    dfLooseOn = loose
+    tabAlias = DfTabPairs(mOld, mNew)
+    inAlias = DfMapNew()
+    For Each k In DfKeys(tabAlias)
+        DfPut inAlias, DfStr(tabAlias, CStr(k)), True
+    Next k
+    ReDim keys(0 To DfCount(mOld) + DfCount(mNew))
+    For Each k In DfKeys(mNew)
+        keys(nk) = k
+        nk = nk + 1
+    Next k
+    For Each k In DfKeys(mOld)
+        If Not DfHas(mNew, CStr(k)) And Not DfHas(inAlias, CStr(k)) Then
+            keys(nk) = k
+            nk = nk + 1
+        End If
+    Next k
+    For i = 0 To nk - 1
+        sk = keys(i)
+        If DfHas(tabAlias, sk) Then ok = DfStr(tabAlias, sk) Else ok = sk
+        hasO = DfHas(mOld, ok)
+        hasN = DfHas(mNew, sk)
+        no = 0
+        nn = 0
+        ob = Array(0)
+        nb = Array(0)
+        dfOldTitle = ""
+        If hasO Then
+            so = DfGet(mOld, ok)
+            ob = so(DT_BLOCKS)
+            no = so(DT_NB)
+            dfOldTitle = so(DT_TITLE)
+            dfTitle = so(DT_TITLE)
+        End If
+        If hasN Then
+            sn = DfGet(mNew, sk)
+            nb = sn(DT_BLOCKS)
+            nn = sn(DT_NB)
+            dfTitle = sn(DT_TITLE)
+        End If
+        dfSheet = sk
+        dfNCx = 0
+        dfCx = Empty
+        ReDim dfCx(0 To 0)
+        DfMatch ob, no, nb, nn, pairs, np, removed, nr, added, na
+        pairMap = DfMapNew()
+        For p = 1 To np
+            DfAppend pairMap, CStr(ob(pairs(p)(0))(DB_KEY)), CStr(nb(pairs(p)(1))(DB_KEY))
+        Next p
+        For p = 1 To np
+            start = dfNCx
+            DfComparePair ob(pairs(p)(0)), nb(pairs(p)(1)), CStr(pairs(p)(2))
+            If dfNCx > start Then
+                allDays = True
+                For j = start + 1 To dfNCx
+                    If dfCx(j)(DC_CAT) <> "DAYS" Then allDays = False
+                Next j
+                If allDays Then
+                    For j = start + 1 To dfNCx
+                        c = dfCx(j)
+                        c(DC_HIDE) = True
+                        dfCx(j) = c
+                    Next j
+                End If
+            End If
+        Next p
+        For p = 1 To nr
+            o = ob(removed(p))
+            anchor = "__TOP__"
+            For j = o(DB_ORDER) To 1 Step -1             ' the train before it that is still there
+                If DfHas(pairMap, CStr(ob(j)(DB_KEY))) Then
+                    lst = DfGet(pairMap, CStr(ob(j)(DB_KEY)))
+                    anchor = lst(1)
+                    Exit For
+                End If
+            Next j
+            cat = ""
+            If o(DB_BASE) <> "" Then
+                If DfHas(DfIdsAt(mNew, sk), CStr(o(DB_BASE))) And DfVariantDays(o) <> 0 Then
+                    cat = "DAYS"
+                    desc = "No longer runs on " & DfDayNames(DfDaysWithin(o, coverO)) & " (" & DfInfo(o) & ")"
+                ElseIf Not DfHas(newIds, CStr(o(DB_BASE))) Then
+                    cat = "CANCELLED"
+                    desc = "Train cancelled (" & DfInfo(o) & ")"
+                End If
+            End If
+            If cat = "" Then
+                cat = "LOCATION"
+                desc = "No longer shown at " & dfTitle & " (" & DfInfo(o) & ")"
+            End If
+            If Not hasN Then desc = desc & " " & ChrW(8211) & " location tab removed from updated CWN"
+            DfAdd cat, o, "", "block", "present", "removed", desc, "", "", "remove_block", DfRowsOf(o), anchor
+        Next p
+        For p = 1 To na
+            n = nb(added(p))
+            cat = ""
+            If n(DB_BASE) <> "" Then
+                If DfHas(DfIdsAt(mOld, ok), CStr(n(DB_BASE))) And DfVariantDays(n) <> 0 Then
+                    cat = "DAYS"
+                    desc = "Now also runs on " & DfDayNames(DfDaysWithin(n, coverN)) & " (" & DfInfo(n) & ")"
+                ElseIf Not DfHas(oldIds, CStr(n(DB_BASE))) Then
+                    cat = "NEW"
+                    desc = "New train (" & DfInfo(n) & ")"
+                End If
+            End If
+            If cat = "" Then
+                cat = "LOCATION"
+                desc = "Now shown at " & dfTitle & " (" & DfInfo(n) & ")"
+            End If
+            DfAdd cat, n, "", "block", "", "added", desc, "", "", "add_block"
+        Next p
+        If hasO And hasN Then
+            DfCompareForms so, sn, pairMap
+            DfCompareFooter so, sn
+        End If
+        seen = DfMapNew()                                ' the same difference reported once (compare._dedupe)
+        For j = 1 To dfNCx
+            c = dfCx(j)
+            dk = c(DC_BKEY) & vbTab & c(DC_KIND) & vbTab & c(DC_CAT) & vbTab & c(DC_FIELD) & vbTab & _
+                 c(DC_TARGET) & vbTab & c(DC_TKEY) & vbTab & c(DC_OLD) & vbTab & c(DC_NEW)
+            If Not DfHas(seen, dk) Then
+                DfPut seen, dk, True
+                DfPush dfChg, dfNChg, c
+            End If
+        Next j
+    Next i
+    DfSortChanges
+End Sub
+
+Private Function DfSortKey(c As Variant) As String
+    Dim t As Long
+    t = c(DC_SORT)
+    If t < 0 Then t = 9999
+    DfSortKey = DfTabOrder(CStr(c(DC_TITLE))) & vbTab & Right$("00000" & t, 5)
+End Function
+
+Private Sub DfSortChanges()
+    ' By tab, then time (a stable sort), as the app lists them.
+    Dim i As Long, j As Long, t As Variant, kt As String
+    For i = 2 To dfNChg
+        t = dfChg(i)
+        kt = DfSortKey(t)
+        j = i - 1
+        Do While j >= 1
+            If StrComp(DfSortKey(dfChg(j)), kt, vbBinaryCompare) <= 0 Then Exit Do
+            dfChg(j + 1) = dfChg(j)
+            j = j - 1
+        Loop
+        dfChg(j + 1) = t
+    Next i
+End Sub
+
+' ---------------------------------------------------------------------------------------------------------------
+' Marking the copy (writer.apply_changes)
+' ---------------------------------------------------------------------------------------------------------------
+
+Private Sub DfMark(ByVal kind As String, ByVal tabName As String, ByVal r As Long, ByVal c As Long, _
+                   ByVal text As String)
+    dfMarks = dfMarks & kind & vbTab & tabName & vbTab & r & vbTab & c & vbTab & Replace(text, vbLf, "\n") & vbLf
+End Sub
+
+Private Function DfResolveRow(c As Variant, blk As Variant) As Long
+    ' The row of the block a change is on (writer.resolve_row); 0 when it is not found.
+    Dim units As Variant, i As Long, items As Variant, tk As String
+    tk = c(DC_TKEY)
+    Select Case c(DC_TARGET)
+        Case "unit"
+            units = blk(DB_UNITS)
+            If Left$(tk, 1) = "#" And Len(tk) > 1 And IsNumeric(Mid$(tk, 2)) Then
+                i = CLng(Mid$(tk, 2)) + 1
+                If i <= blk(DB_NU) Then DfResolveRow = units(i)(DU_ROW)
+                Exit Function
+            End If
+            For i = 1 To blk(DB_NU)
+                If DfStr(CLng(units(i)(DU_N)), "diag") = tk Then
+                    DfResolveRow = units(i)(DU_ROW)
+                    Exit Function
+                End If
+            Next i
+            If blk(DB_NU) = 1 Then DfResolveRow = units(1)(DU_ROW)
+        Case "note"
+            items = blk(DB_NOTES)
+            For i = 1 To blk(DB_NN)
+                If items(i)(1) = tk Then
+                    DfResolveRow = items(i)(0)
+                    Exit Function
+                End If
+            Next i
+        Case "nw"
+            items = blk(DB_NW)
+            For i = 1 To blk(DB_NNW)
+                If items(i)(1) = tk Then
+                    DfResolveRow = items(i)(0)
+                    Exit Function
+                End If
+            Next i
+        Case "inrow"
+            units = blk(DB_UNITS)
+            For i = 1 To blk(DB_NU)
+                If DfStr(CLng(units(i)(DU_N)), "in_id") = tk Then
+                    DfResolveRow = units(i)(DU_ROW)
+                    Exit Function
+                End If
+            Next i
+            DfResolveRow = blk(DB_START)
+        Case Else
+            DfResolveRow = blk(DB_START)
+    End Select
+End Function
+
+Private Function DfMarkChanges(wbNew As Workbook, wbOld As Workbook, ByVal mNew As Long, ByVal colour As String) _
+                               As Long
+    ' Every change marked on the copy; returns how many tabs have changes.
+    Dim k As Variant, sh As Variant, isWorkings As Boolean
+    For Each k In DfKeys(mNew)
+        sh = DfGet(mNew, CStr(k))
+        If DfMarkTab(wbNew.Worksheets(CStr(sh(DT_TITLE))), wbOld, sh, CStr(k), colour) Then
+            DfMarkChanges = DfMarkChanges + 1
+        End If
+        If DfSheetDay(sh) >= 0 Then isWorkings = True
+    Next k
+    If isWorkings Then DfCoverColour wbNew, mNew, colour
+End Function
+
+Private Function DfColourName(ByVal colour As String) As String
+    ' The app's highlight colours by name (options.PRESET_COLOURS); any other as its hex code.
+    Select Case UCase$(colour)
+        Case "FFFF00": DfColourName = "Yellow"
+        Case "92D050": DfColourName = "Light green"
+        Case "9BC2E6": DfColourName = "Light blue"
+        Case "FFC000": DfColourName = "Orange"
+        Case "FF99CC": DfColourName = "Pink"
+        Case "CCC0DA": DfColourName = "Lavender"
+        Case "66FFFF": DfColourName = "Turquoise"
+        Case "FF7C80": DfColourName = "Light red"
+        Case Else: DfColourName = "#" & UCase$(colour)
+    End Select
+End Function
+
+Private Function DfLastColOf(ws As Worksheet) As Long
+    DfLastColOf = ws.UsedRange.Column + ws.UsedRange.Columns.Count - 1
+    If DfLastColOf > 60 Then DfLastColOf = 60
+End Function
+
+Private Sub DfCoverColour(wb As Workbook, ByVal m As Long, ByVal colour As String)
+    ' Platform workings: the cover's 'UPDATES HIGHLIGHTED IN <colour>' line names this round's colour.
+    Dim ws As Worksheet, r As Long, c As Long, v As Variant, t As String, isTab As Boolean, k As Variant
+    For Each ws In wb.Worksheets
+        isTab = False
+        For Each k In DfKeys(m)
+            If DfGet(m, CStr(k))(DT_TITLE) = ws.Name Then isTab = True
+        Next k
+        If Not isTab Then
+            For r = 1 To 40
+                For c = 1 To DfLastColOf(ws)
+                    v = ws.Cells(r, c).Value
+                    If VarType(v) = vbString Then
+                        t = LCase$(LTrim$(v))
+                        If Left$(t, 22) = "updates highlighted in" Then
+                            t = "Updates highlighted in " & LCase$(DfColourName(colour))
+                            If UCase$(Trim$(v)) = Trim$(v) And LCase$(Trim$(v)) <> Trim$(v) Then t = UCase$(t)
+                            ws.Cells(r, c).Value = t
+                            DfMark "cover", ws.Name, r, c, t
+                        End If
+                    End If
+                Next c
+            Next r
+        End If
+    Next ws
+End Sub
+
+Private Sub DfAddOld(ByVal olds As Long, ByVal key As String, ByVal text As String)
+    Dim list As Variant
+    If DfHas(olds, key) Then
+        list = DfGet(olds, key)
+        ReDim Preserve list(0 To UBound(list) + 1)
+        list(UBound(list)) = text
+    Else
+        list = Array(text)
+    End If
+    DfPut olds, key, list
+End Sub
+
+Private Function DfAnchorRow(c As Variant, sh As Variant, ByVal blocks As Long) As Long
+    ' Where a taken-out train is put back: after the train before it that is still there (writer._anchor_row).
+    Dim i As Long, st As Long, all As Variant
+    If c(DC_ANCHOR) = "__TOP__" Then
+        DfAnchorRow = sh(DT_HEAD)
+        Exit Function
+    End If
+    all = sh(DT_BLOCKS)
+    If DfHas(blocks, CStr(c(DC_ANCHOR))) Then
+        DfAnchorRow = all(DfNum(blocks, CStr(c(DC_ANCHOR))))(DB_END)
+        Exit Function
+    End If
+    DfAnchorRow = sh(DT_HEAD)
+    For i = 1 To sh(DT_NB)
+        st = all(i)(DB_SORT)
+        If c(DC_SORT) < 0 Or (st >= 0 And st <= c(DC_SORT)) Then DfAnchorRow = all(i)(DB_END)
+    Next i
+End Function
+
+Private Function DfMarkTab(ws As Worksheet, wbOld As Workbook, sh As Variant, ByVal sk As String, _
+                           ByVal colour As String) As Boolean
+    ' One tab's changes (writer._apply_one, _write_cell_ops, _write_notes, _rebuild).
+    Dim cells As Long, olds As Long, curs As Long, seen As Long, rowFill As Long, notes As Long, inserts As Long
+    Dim blocks As Long, i As Long, c As Variant, blk As Variant, r As Long, col As Long, key As String
+    Dim showIt As Boolean, any1 As Boolean, cols As Long, f As Variant, after As Long, tmpl As Long, all As Variant
+    Dim oldText As String, k As Variant, mc As Long, n As String
+    cols = sh(DT_COLS)
+    mc = sh(DT_MAX)
+    all = sh(DT_BLOCKS)
+    blocks = DfMapNew()
+    For i = 1 To sh(DT_NB)
+        DfPut blocks, CStr(all(i)(DB_KEY)), i
+    Next i
+    cells = DfMapNew()                                  ' "r|c" -> fill colour
+    olds = DfMapNew()                                   ' "r|c" -> previous values shown (an array)
+    curs = DfMapNew()                                   ' "r|c" -> the value now
+    seen = DfMapNew()
+    rowFill = DfMapNew()                                ' row -> fill colour
+    inserts = DfMapNew()                                ' after row -> Array(old title, rows, template row)...
+    notes = DfMapNew()                                  ' row -> notes joined by '; '
+    For i = 1 To dfNChg
+        c = dfChg(i)
+        If c(DC_SHEET) = sk Then
+            showIt = DfShowOld(CStr(c(DC_CAT))) And Not c(DC_HIDE)
+            If c(DC_KIND) = "remove_block" Then
+                If (c(DC_CAT) = "CANCELLED" Or showIt) And Not IsEmpty(c(DC_ROWS)) Then
+                    after = DfAnchorRow(c, sh, blocks)
+                    tmpl = after
+                    If tmpl < sh(DT_HEAD) + 1 Then tmpl = sh(DT_HEAD) + 1
+                    DfAppend inserts, CStr(after), Array(c(DC_ROWS)(0), c(DC_ROWS)(1), tmpl)
+                    any1 = True
+                End If
+            ElseIf c(DC_TARGET) = "footer" Then
+                f = sh(DT_FOOTER)
+                For r = 1 To sh(DT_NF)
+                    If f(r)(1) = c(DC_TKEY) Then Exit For
+                Next r
+                If r <= sh(DT_NF) And c(DC_NEW) <> "" Then
+                    key = f(r)(0) & "|" & f(r)(3)
+                    DfPut cells, key, colour
+                    DfPut curs, key, c(DC_NEW)
+                    If showIt And c(DC_OLD) <> "" And c(DC_OLD) <> c(DC_NEW) Then DfAddOld olds, key, CStr(c(DC_OLD))
+                    any1 = True
+                End If
+            ElseIf DfHas(blocks, CStr(c(DC_BKEY))) Then
+                blk = all(DfNum(blocks, CStr(c(DC_BKEY))))
+                Select Case c(DC_KIND)
+                    Case "add_block"
+                        For r = blk(DB_START) To blk(DB_END)
+                            DfPut rowFill, CStr(r), colour
+                        Next r
+                        any1 = True
+                    Case "add_row"
+                        r = DfResolveRow(c, blk)
+                        If r > 0 Then
+                            DfPut rowFill, CStr(r), colour
+                            any1 = True
+                        End If
+                    Case "remove_row"
+                        If showIt And Not IsEmpty(c(DC_ROWS)) Then
+                            DfAppend inserts, CStr(blk(DB_END)), Array(c(DC_ROWS)(0), c(DC_ROWS)(1), blk(DB_START))
+                        Else
+                            DfPut cells, blk(DB_START) & "|" & DfNum(cols, "id"), colour
+                        End If
+                        any1 = True
+                    Case Else
+                        r = DfResolveRow(c, blk)
+                        col = 0
+                        If DfHas(cols, CStr(c(DC_FIELD))) Then col = DfNum(cols, CStr(c(DC_FIELD)))
+                        If r > 0 And col > 0 Then
+                            any1 = True
+                            key = r & "|" & col
+                            DfPut cells, key, colour
+                            If c(DC_TARGET) <> "inrow" Then
+                                DfPut curs, key, c(DC_NEW)
+                                oldText = c(DC_OLD)
+                                If oldText = "" Then oldText = "-"
+                                If showIt And c(DC_OLD) <> c(DC_NEW) And Not DfHas(seen, key & vbTab & oldText) Then
+                                    DfPut seen, key & vbTab & oldText, True
+                                    DfAddOld olds, key, oldText
+                                End If
+                            End If
+                            If showIt And c(DC_NOTE) <> "" Then
+                                n = DfStr(notes, CStr(r))
+                                If n = "" Then
+                                    DfPut notes, CStr(r), c(DC_NOTE)
+                                ElseIf InStr("; " & n & "; ", "; " & c(DC_NOTE) & "; ") = 0 Then
+                                    DfPut notes, CStr(r), n & "; " & c(DC_NOTE)
+                                End If
+                            End If
+                            If c(DC_TARGET) = "inrow" And Not blk(DB_BERTH) Then
+                                DfPut cells, blk(DB_START) & "|" & DfNum(cols, "id"), colour
+                            End If
+                        End If
+                End Select
+            End If
+        End If
+    Next i
+    If Not any1 Then Exit Function
+    DfMarkTab = True
+    DfWriteCells ws, cells, olds, curs
+    For Each k In DfKeys(rowFill)                       ' new trains and rows: their text filled
+        For col = 1 To mc
+            If DfText(ws.Cells(CLng(k), col).Value) <> "" Then
+                ws.Cells(CLng(k), col).Interior.Color = HexColour(DfStr(rowFill, CStr(k)))
+            End If
+        Next col
+    Next k
+    If DfCount(notes) > 0 Then DfWriteNotes ws, sh, notes, colour
+    DfPutBack ws, wbOld, sh, inserts, colour
+    If dfTabsOn Then
+        On Error Resume Next
+        ws.Tab.Color = HexColour(colour)
+        On Error GoTo 0
+        DfMark "tab", ws.Name, 0, 0, colour
+    End If
+    DfScanFills ws, sh, inserts, colour
+End Function
+
+Private Sub DfWriteCells(ws As Worksheet, ByVal cells As Long, ByVal olds As Long, ByVal curs As Long)
+    ' Each changed cell filled, its previous values struck through on the lines above the new one.
+    Dim k As Variant, p As Long, r As Long, c As Long, list As Variant, cur As String, text As String, i As Long
+    Dim struck As String, rng As Range, lines As Long
+    For Each k In DfKeys(cells)
+        p = InStr(k, "|")
+        r = CLng(Left$(k, p - 1))
+        c = CLng(Mid$(k, p + 1))
+        Set rng = ws.Cells(r, c)
+        rng.Interior.Color = HexColour(DfStr(cells, CStr(k)))
+        If DfHas(olds, CStr(k)) Then
+            list = DfGet(olds, CStr(k))
+            If DfHas(curs, CStr(k)) Then cur = DfStr(curs, CStr(k)) Else cur = DfText(rng.Value)
+            struck = ""
+            For i = 0 To UBound(list)
+                struck = struck & list(i)
+                If i < UBound(list) Or cur <> "" Then struck = struck & vbLf
+            Next i
+            text = struck & cur
+            lines = UBound(list) + 1
+            If cur <> "" Then lines = lines + 1
+            On Error Resume Next
+            rng.NumberFormat = "@"                       ' (the text as it is: never read as a number or formula)
+            rng.Value = text
+            rng.WrapText = True
+            rng.Characters(1, Len(struck)).Font.Strikethrough = True
+            If rng.RowHeight < 15 * lines Then rng.RowHeight = 15 * lines
+            On Error GoTo 0
+            DfMark "struck", ws.Name, r, c, struck & "||" & text
+        End If
+    Next k
+End Sub
+
+Private Sub DfWriteNotes(ws As Worksheet, sh As Variant, ByVal notes As Long, ByVal colour As String)
+    ' The change notes in a column just right of the CWN, beside the change they explain (writer._write_notes).
+    Dim col As Long, k As Variant
+    col = sh(DT_MAX) + 1
+    ws.Cells(sh(DT_HEAD), col).Value = "Change notes"
+    On Error Resume Next
+    ws.Cells(sh(DT_HEAD), col).Font.Bold = ws.Cells(sh(DT_HEAD), sh(DT_MAX)).Font.Bold
+    ws.Cells(sh(DT_HEAD), col).Interior.Color = ws.Cells(sh(DT_HEAD), sh(DT_MAX)).Interior.Color
+    On Error GoTo 0
+    DfMark "note", ws.Name, CLng(sh(DT_HEAD)), col, "Change notes"
+    For Each k In DfKeys(notes)
+        ws.Cells(CLng(k), col).NumberFormat = "@"
+        ws.Cells(CLng(k), col).Value = DfStr(notes, CStr(k))
+        ws.Cells(CLng(k), col).Interior.Color = HexColour(colour)
+        ws.Cells(CLng(k), col).Font.Italic = True
+        DfMark "note", ws.Name, CLng(k), col, DfStr(notes, CStr(k))
+    Next k
+End Sub
+
+Private Function DfShifted(ByVal inserts As Long, ByVal r As Long) As Long
+    ' Where an original row ends up once the taken-out rows are put back above it.
+    Dim k As Variant, list As Variant, i As Long
+    DfShifted = r
+    For Each k In DfKeys(inserts)
+        If CLng(k) < r Then
+            list = DfGet(inserts, CStr(k))
+            For i = 1 To UBound(list)
+                DfShifted = DfShifted + UBound(list(i)(1)) + 1
+            Next i
+        End If
+    Next k
+End Function
+
+Private Function DfMarkText(cl As Range) As String
+    ' A put-back cell's text as the check reads it: a time of day as HH.MM.
+    DfMarkText = DfText(cl.Value)
+End Function
+
+Private Sub DfPutBack(ws As Worksheet, wbOld As Workbook, sh As Variant, ByVal inserts As Long, _
+                      ByVal colour As String)
+    ' Cancelled trains and taken-out rows put back struck through, after the row each follows (writer._rebuild).
+    Dim afters() As Long, n As Long, k As Variant, i As Long, j As Long, t As Long, list As Variant, total As Long
+    Dim src As Worksheet, rows As Variant, q As Long, at As Long, c As Long, mc As Long, v As Variant, tmpl As Long
+    Dim oldMax As Long, finalAt As Long, oldSh As Variant, lines As Variant, parts As Variant, tabMarks As String
+    If DfCount(inserts) = 0 Then Exit Sub
+    ReDim afters(0 To DfCount(inserts) - 1)
+    For Each k In DfKeys(inserts)
+        afters(n) = CLng(k)
+        n = n + 1
+    Next k
+    For i = 1 To n - 1                                   ' bottom first, so the rows above keep their numbers
+        t = afters(i)
+        j = i - 1
+        Do While j >= 0
+            If afters(j) >= t Then Exit Do
+            afters(j + 1) = afters(j)
+            j = j - 1
+        Loop
+        afters(j + 1) = t
+    Next i
+    ' the marks already made on this tab move down with their rows
+    lines = Split(dfMarks, vbLf)
+    dfMarks = ""
+    For i = 0 To UBound(lines)
+        If lines(i) <> "" Then
+            parts = Split(lines(i), vbTab)
+            If parts(1) = ws.Name And (parts(0) = "struck" Or parts(0) = "note") Then
+                parts(2) = CStr(DfShifted(inserts, CLng(parts(2))))
+            End If
+            dfMarks = dfMarks & Join(parts, vbTab) & vbLf
+        End If
+    Next i
+    mc = DfLastColOf(ws)
+    If mc < sh(DT_MAX) + 1 Then mc = sh(DT_MAX) + 1
+    For i = 0 To n - 1
+        list = DfGet(inserts, CStr(afters(i)))
+        total = 0
+        For j = 1 To UBound(list)
+            total = total + UBound(list(j)(1)) + 1
+        Next j
+        ws.Rows((afters(i) + 1) & ":" & (afters(i) + total)).Insert
+        at = afters(i) + 1
+        finalAt = DfShifted(inserts, afters(i)) + 1
+        For j = 1 To UBound(list)
+            Set src = wbOld.Worksheets(CStr(list(j)(0)))
+            oldSh = DfReadSheet(src)
+            oldMax = mc
+            If IsArray(oldSh) Then oldMax = oldSh(DT_MAX)
+            tmpl = list(j)(2)
+            If tmpl > afters(i) Then tmpl = tmpl + total
+            rows = list(j)(1)
+            For q = 0 To UBound(rows)
+                On Error Resume Next
+                ws.Rows(tmpl).Copy
+                ws.Rows(at).PasteSpecial -4122               ' xlPasteFormats: the look of the row it sits among
+                Application.CutCopyMode = False
+                On Error GoTo 0
+                For c = 1 To mc
+                    v = Empty
+                    If c <= oldMax Then v = src.Cells(rows(q), c).Value
+                    If DfText(v) = "" Then
+                        ws.Cells(at, c).Value = Empty
+                        On Error Resume Next                 ' no fill on an empty cell
+                        ws.Cells(at, c).Interior.ColorIndex = -4142  ' (xlNone)
+                        If ws.Cells(at, c).Interior.Color = HexColour(colour) Then
+                            ws.Cells(at, c).ClearFormats     ' (LibreOffice ignores xlNone)
+                        End If
+                        On Error GoTo 0
+                    Else
+                        If VarType(v) = vbString Then
+                            ws.Cells(at, c).NumberFormat = "@"
+                        Else
+                            ws.Cells(at, c).NumberFormat = src.Cells(rows(q), c).NumberFormat
+                        End If
+                        ws.Cells(at, c).Value = v
+                        On Error Resume Next
+                        ws.Cells(at, c).Font.Strikethrough = True
+                        On Error GoTo 0
+                        ws.Cells(at, c).Interior.Color = HexColour(colour)
+                        tabMarks = tabMarks & "strike" & vbTab & ws.Name & vbTab & finalAt & vbTab & c & vbTab & _
+                                   Replace(DfMarkText(src.Cells(rows(q), c)), vbLf, "\n") & vbLf
+                    End If
+                Next c
+                ws.Rows(at).Hidden = False
+                at = at + 1
+                finalAt = finalAt + 1
+            Next q
+        Next j
+    Next i
+    dfMarks = dfMarks & tabMarks
+End Sub
+
+Private Sub DfScanFills(ws As Worksheet, sh As Variant, ByVal inserts As Long, ByVal colour As String)
+    ' The cells filled in the highlight colour, for LastMarks (as the check reads the app's copy).
+    Dim r As Long, c As Long, last As Long, want As Long
+    want = HexColour(colour)
+    last = LastRow(ws)
+    For r = sh(DT_HEAD) + 1 To last
+        For c = 1 To sh(DT_MAX) + 1
+            ' (by colour alone: LibreOffice gives every cell's pattern as none)
+            If ws.Cells(r, c).Interior.Color = want Then DfMark "fill", ws.Name, r, c, ""
+        Next c
+    Next r
+End Sub
+
+' ---------------------------------------------------------------------------------------------------------------
+' The change report (report.write_report)
+' ---------------------------------------------------------------------------------------------------------------
+
+Private Function DfWithoutTrain(c As Variant) As String
+    ' The details without the train at their start (report._without_train).
+    Dim d As String, p As Long, head As String, rest As String, train As String, full As String
+    d = c(DC_DESC)
+    full = c(DC_TRAIN)
+    train = full
+    If InStr(train, " (") > 0 Then train = Left$(train, InStr(train, " (") - 1)
+    p = InStr(d, ": ")
+    DfWithoutTrain = d
+    If p = 0 Then Exit Function
+    head = Left$(d, p - 1)
+    rest = Mid$(d, p + 2)
+    If head = full Or head = train Then
+        DfWithoutTrain = rest
+    ElseIf Left$(head, Len(full) + 1) = full & " " Then
+        DfWithoutTrain = Mid$(head, Len(full) + 2) & " " & rest
+    End If
+End Function
+
+Private Function DfDetails(c As Variant) As String
+    ' Only what the other columns do not already say (report._details).
+    Dim d As String, rest As String
+    d = c(DC_DESC)
+    If (Left$(d, 17) = "Train cancelled (" Or Left$(d, 11) = "New train (") And Right$(d, 1) = ")" Then
+        DfDetails = Mid$(d, InStr(d, "(") + 1, Len(d) - InStr(d, "(") - 1)
+        Exit Function
+    End If
+    rest = DfWithoutTrain(c)
+    If c(DC_KIND) = "modify" And c(DC_OLD) <> "" And c(DC_NEW) <> "" And _
+       rest = DfFieldLabel(CStr(c(DC_FIELD))) & " changed from " & c(DC_OLD) & " to " & c(DC_NEW) Then
+        DfDetails = ""
+    Else
+        DfDetails = rest
+    End If
+End Function
+
+Private Sub DfTable(ws As Worksheet, r As Long, heads As Variant, rows As Variant, ByVal n As Long)
+    ' A table with its heading row at row r; r is moved to the row after it.
+    Dim c As Long, i As Long, v As Variant
+    For c = 0 To UBound(heads)
+        ws.Cells(r, c + 1).Value = heads(c)
+        ws.Cells(r, c + 1).Font.Bold = True
+        ws.Cells(r, c + 1).Font.Color = RGB(255, 255, 255)
+        ws.Cells(r, c + 1).Interior.Color = HexColour("1F4E78")
+    Next c
+    For i = 1 To n
+        For c = 0 To UBound(rows(i))
+            v = rows(i)(c)
+            If VarType(v) = vbString Then
+                If v <> "" Then
+                    ws.Cells(r + i, c + 1).NumberFormat = "@"
+                    ws.Cells(r + i, c + 1).Value = v
+                End If
+            Else
+                ws.Cells(r + i, c + 1).Value = v
+            End If
+            ws.Cells(r + i, c + 1).WrapText = True
+            ws.Cells(r + i, c + 1).VerticalAlignment = -4160      ' xlTop
+        Next c
+    Next i
+    r = r + n + 1
+End Sub
+
+Private Sub DfSortByTab(keys As Variant)
+    Dim i As Long, j As Long, t As Variant
+    If Not IsArray(keys) Then Exit Sub
+    For i = LBound(keys) + 1 To UBound(keys)
+        t = keys(i)
+        j = i - 1
+        Do While j >= LBound(keys)
+            If StrComp(DfTabOrder(CStr(keys(j))), DfTabOrder(CStr(t)), vbBinaryCompare) <= 0 Then Exit Do
+            keys(j + 1) = keys(j)
+            j = j - 1
+        Loop
+        keys(j + 1) = t
+    Next i
+End Sub
+
+Private Function DfCats() As Variant
+    DfCats = Array("CANCELLED", "NEW", "TIME", "LOCATION", "PLATFORM", "STOCK", "FORMATION", "BERTHING", "DAYS", _
+                   "NOTES")
+End Function
+
+Private Function DfFileName(ByVal p As String) As String
+    DfFileName = Mid$(p, InStrRev(p, Application.PathSeparator) + 1)
+End Function
+
+Private Sub DfWriteReport(ByVal path As String, ByVal newPath As String, ByVal oldPath As String, _
+                          ByVal saved As String, ByVal colour As String)
+    Dim wb As Workbook, ws As Worksheet, r As Long, rows As Variant, n As Long, i As Long, c As Variant
+    Dim k As Variant, cnt As Long, byTab As Long, byTrain As Long, t As Variant, list As Variant, trains As Long
+    Dim parts As String, keys As Variant, j As Long, q As Variant, made As String, tabSeen As Long
+    Dim detailSeen As Long, det As String, cl As String, catSeen As String, tk As Variant, nc As Long
+    made = Right$("0" & Day(Now), 2) & "/" & Right$("0" & Month(Now), 2) & "/" & Year(Now) & " " & _
+           Clock(Hour(Now) * 60 + Minute(Now))
+    trains = DfMapNew()
+    byTab = DfMapNew()
+    For i = 1 To dfNChg
+        DfPut trains, CStr(dfChg(i)(DC_TRAIN)), True
+        DfAddTo byTab, Trim$(CStr(dfChg(i)(DC_TITLE))), 1
+    Next i
+    Set wb = Workbooks.Add
+    Application.DisplayAlerts = False
+    Do While wb.Worksheets.Count > 1
+        wb.Worksheets(wb.Worksheets.Count).Delete
+    Loop
+    Application.DisplayAlerts = True
+    Set ws = wb.Worksheets(1)
+    ws.Name = "Summary"
+    ws.Cells(1, 1).Value = "Carriage Working Notice " & ChrW(8211) & " Change Report"
+    ws.Cells(1, 1).Font.Bold = True
+    ws.Cells(1, 1).Font.Size = 16
+    q = Array(Array("Created", made), Array("Comparison type", "Compare two CWNs"), _
+              Array("Original CWN", oldPath), Array("Updated CWN", newPath), Array("Output CWN", saved), _
+              Array("Output format", "Full CWN (changes highlighted and noted)"), _
+              Array("Days checked", "All days in the CWNs"), Array("Total changes in this report", dfNChg), _
+              Array("Trains affected", DfCount(trains)), Array("Location tabs affected", DfCount(byTab)))
+    r = 3
+    For i = 0 To UBound(q)
+        ws.Cells(r, 1).Value = q(i)(0)
+        ws.Cells(r, 1).Font.Bold = True
+        ws.Cells(r, 2).NumberFormat = "@"
+        ws.Cells(r, 2).Value = q(i)(1)
+        r = r + 1
+    Next i
+    r = r + 1
+    ws.Cells(r, 1).Value = "Highlight colour key"
+    ws.Cells(r, 1).Font.Bold = True
+    r = r + 1
+    rows = Empty
+    ReDim rows(0 To 1)
+    rows(1) = Array("Round 1", "", DfFileName(oldPath) & " " & ChrW(8594) & " " & DfFileName(newPath), made)
+    DfTable ws, r, Array("Round", "Colour", "Comparison", "Run on"), rows, 1
+    ws.Cells(r - 1, 2).Interior.Color = HexColour(colour)
+    r = r + 1
+    ws.Cells(r, 1).Value = "Changes by category"
+    ws.Cells(r, 1).Font.Bold = True
+    r = r + 1
+    n = 0
+    rows = Empty
+    ReDim rows(0 To 10)
+    For Each k In DfCats()
+        cnt = 0
+        For i = 1 To dfNChg
+            If dfChg(i)(DC_CAT) = k Then cnt = cnt + 1
+        Next i
+        If cnt > 0 Then
+            n = n + 1
+            rows(n) = Array(DfCategoryLabel(CStr(k)), cnt)
+        End If
+    Next k
+    If n = 0 Then
+        n = 1
+        rows(1) = Array("No changes", 0)
+    End If
+    DfTable ws, r, Array("Category", "Changes"), rows, n
+    r = r + 1
+    ws.Cells(r, 1).Value = "Changes by location tab"
+    ws.Cells(r, 1).Font.Bold = True
+    r = r + 1
+    n = 0
+    rows = Empty
+    ReDim rows(0 To DfCount(byTab))
+    keys = DfKeys(byTab)
+    DfSortByTab keys
+    For Each t In keys
+        parts = ""
+        For Each k In DfCats()
+            j = 0
+            For i = 1 To dfNChg
+                If Trim$(dfChg(i)(DC_TITLE)) = t And dfChg(i)(DC_CAT) = k Then j = j + 1
+            Next i
+            If j > 0 Then
+                If parts <> "" Then parts = parts & ", "
+                parts = parts & DfCategoryLabel(CStr(k)) & " (" & j & ")"
+            End If
+        Next k
+        n = n + 1
+        rows(n) = Array(CStr(t), DfNum(byTab, CStr(t)), parts)
+    Next t
+    DfTable ws, r, Array("Tab", "Changes", "Breakdown"), rows, n
+    ws.Columns(1).ColumnWidth = 30
+    ws.Columns(2).ColumnWidth = 16
+    ws.Columns(3).ColumnWidth = 70
+    ' every change
+    Set ws = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
+    ws.Name = "All Changes"
+    rows = Empty
+    ReDim rows(0 To dfNChg)
+    For i = 1 To dfNChg
+        c = dfChg(i)
+        rows(i) = Array(Trim$(c(DC_TITLE)), c(DC_TRAIN), DfCategoryLabel(CStr(c(DC_CAT))), _
+                        IIf(c(DC_FIELD) <> "", DfFieldLabel(CStr(c(DC_FIELD))), "Whole train"), _
+                        IIf(c(DC_KIND) = "modify" Or c(DC_KIND) = "remove_row", c(DC_OLD), ""), _
+                        IIf(c(DC_KIND) = "modify" Or c(DC_KIND) = "add_row", c(DC_NEW), ""), DfDetails(c))
+    Next i
+    r = 1
+    DfTable ws, r, Array("Tab", "Train", "Category", "Field", "Was", "Now", "Details"), rows, dfNChg
+    ' by train
+    Set ws = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
+    ws.Name = "Changes by Train"
+    byTrain = DfMapNew()
+    For i = 1 To dfNChg
+        DfAppend byTrain, CStr(dfChg(i)(DC_TRAIN)), i
+    Next i
+    keys = DfKeys(byTrain)
+    DfSortStrings keys
+    n = 0
+    rows = Empty
+    ReDim rows(0 To DfCount(byTrain))
+    For Each t In keys
+        list = DfGet(byTrain, CStr(t))
+        catSeen = ""
+        det = ""
+        tabSeen = DfMapNew()
+        detailSeen = DfMapNew()
+        For Each k In DfCats()
+            For j = 1 To UBound(list)
+                If dfChg(list(j))(DC_CAT) = k Then
+                    If catSeen <> "" Then catSeen = catSeen & ", "
+                    catSeen = catSeen & DfCategoryLabel(CStr(k))
+                    Exit For
+                End If
+            Next j
+        Next k
+        For j = 1 To UBound(list)
+            DfPut tabSeen, Trim$(CStr(dfChg(list(j))(DC_TITLE))), True
+            cl = DfWithoutTrain(dfChg(list(j)))
+            If Not DfHas(detailSeen, cl) Then
+                DfPut detailSeen, cl, True
+                If det <> "" Then det = det & vbLf
+                det = det & cl
+            End If
+        Next j
+        tk = DfKeys(tabSeen)
+        DfSortByTab tk
+        n = n + 1
+        rows(n) = Array(CStr(t), catSeen, Join(tk, ", "), UBound(list), det)
+    Next t
+    r = 1
+    DfTable ws, r, Array("Train", "Change types", "Tabs", "Count", "Details"), rows, n
+    ' new and cancelled trains
+    Set ws = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
+    ws.Name = "New and Cancelled Trains"
+    nc = DfMapNew()
+    For i = 1 To dfNChg
+        c = dfChg(i)
+        If c(DC_CAT) = "NEW" Or c(DC_CAT) = "CANCELLED" Then DfAppend nc, c(DC_CAT) & vbTab & c(DC_TRAIN), i
+    Next i
+    n = 0
+    rows = Empty
+    ReDim rows(0 To DfCount(nc) + 1)
+    For Each t In DfKeys(nc)
+        list = DfGet(nc, CStr(t))
+        tabSeen = DfMapNew()
+        For j = 1 To UBound(list)
+            DfPut tabSeen, Trim$(CStr(dfChg(list(j))(DC_TITLE))), True
+        Next j
+        tk = DfKeys(tabSeen)
+        DfSortByTab tk
+        c = dfChg(list(1))
+        n = n + 1
+        rows(n) = Array(IIf(c(DC_CAT) = "NEW", "New", "Cancelled"), c(DC_TRAIN), Join(tk, ", "), DfDetails(c))
+    Next t
+    If n = 0 Then
+        n = 1
+        rows(1) = Array("None identified", "", "", "")
+    End If
+    r = 1
+    DfTable ws, r, Array("Status", "Train", "Tabs", "Time and destination"), rows, n
+    wb.Worksheets(1).Activate
+    Application.DisplayAlerts = False
+    wb.SaveAs path, 51
+    Application.DisplayAlerts = True
+    wb.Close False
+End Sub

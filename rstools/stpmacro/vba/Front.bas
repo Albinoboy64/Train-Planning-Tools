@@ -26,14 +26,30 @@ Public Sub SetUp(appVersion As String, Optional dataPath As String = "")
     Next i
     ws.Cells(12, 1).Value = "Run"
     ws.Cells(12, 1).Font.Bold = True
-    AddButton ws, "A13", 160, 20, "Check platform workings", "CheckPlatformWorkings", "RunPlatforms"
-    ws.Cells(13, 2).Value = "Clashes, trains too long for the platform and arrivals inside the re-occupation " & _
-                            "margin, in a new marked copy of your platform workings."
-    ws.Columns(1).ColumnWidth = 34
+    RunRow ws, 13, "Compare two CWNs or platform workings", "CompareFiles", "RunCompare", _
+           "What changed between two CWNs, or two sets of platform workings, marked in a new copy of the newer one."
+    RunRow ws, 14, "Add berthing to platform workings", "AddBerthingInfo", "RunBerthing", _
+           "The units berthed at each platform and siding, added to a new copy of your platform workings."
+    RunRow ws, 15, "Find missing activities", "FindMissing", "RunMissing", _
+           "STABLD, ATTACH, DETACH, CET and WASH the STP XML's diagrams could or should have."
+    RunRow ws, 16, "Check the berthing chart", "CheckChart", "RunChart", _
+           "Attune's next-day workings in the STP XML, checked against the berths on your LTP berthing chart."
+    RunRow ws, 17, "Check platform workings", "CheckPlatformWorkings", "RunPlatforms", _
+           "Clashes, trains too long for the platform and arrivals inside the re-occupation margin, in a new " & _
+           "marked copy of your platform workings."
+    ws.Columns(1).ColumnWidth = 40
     ws.Columns(2).ColumnWidth = 70
     ws.Columns(3).ColumnWidth = 12
     LoadData dataPath
     ws.Activate
+End Sub
+
+Private Sub RunRow(ws As Worksheet, r As Long, caption As String, action As String, buttonName As String, _
+                   what As String)
+    ' A Run button in column A and what it does in column B.
+    AddButton ws, "A" & r, 200, 20, caption, action, buttonName
+    ws.Cells(r, 2).Value = what
+    ws.Cells(r, 2).WrapText = True
 End Sub
 
 Public Sub ChooseFile()

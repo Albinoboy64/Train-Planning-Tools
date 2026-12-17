@@ -1,0 +1,2041 @@
+Attribute VB_Name = "Berthing"
+Option Explicit
+
+' Train Planning Tools - the STP macro workbook, function 2: berthing arrangements at the bottom of each day tab of
+' platform workings, as the app's Stock Tools task Add berthing to platform workings does it
+' (cwn_compare/workings_berthing.py; keep the two the same). Platforms: the units berthed there, added up by the
+' train they work next and checked against the next day's tab. Sidings: the units standing there at the end of the
+' day, carried through the week, each with the next train that takes it out; the road comes from an STP XML when
+' one is chosen, else the roads are filled in order. Saves a new copy; the planner's own file is never changed.
+
+' a block of rows (one train, or the units berthed by one train)
+Private Const B_BERTH As Long = 0, B_PLAT As Long = 1, B_TIME As Long = 2, B_DEST As Long = 3, B_ID As Long = 4
+Private Const B_OP As Long = 5, B_START As Long = 6, B_END As Long = 7, B_UNITS As Long = 8, B_NW As Long = 9
+' a unit row of a block
+Private Const U_ROW As Long = 0, U_UNIT As Long = 1, U_CARS As Long = 2, U_OP As Long = 3, U_FROM As Long = 4
+Private Const U_DEP As Long = 5, U_PORTION As Long = 6
+' a unit in a section line
+Private Const N_CARS As Long = 0, N_CLS As Long = 1, N_OP As Long = 2, N_TIME As Long = 3, N_DAY As Long = 4
+Private Const N_MIN As Long = 5, N_RP As Long = 6, N_SRC As Long = 7
+' a move into or out of a siding
+Private Const M_MIN As Long = 0, M_ARR As Long = 1, M_SID As Long = 2, M_CLS As Long = 3, M_OP As Long = 4
+Private Const M_CARS As Long = 5, M_TIME As Long = 6
+
+Private Const SEP As String = "|"
+Private Const TOO_MANY As String = "TOO MANY"
+
+' the station's layout (workings_berthing.LAYOUTS)
+Private stName As String, stPlats As Variant, stSidLoc As Variant, stSidTip As Variant, stSidRoads As Variant
+Private stLabelCol As Long, stTextCol As Long, stSidTextCol As Long, stMergeA As Long, stMergeB As Long
+Private stSidTextTo As Long, stGapBefore As Long, stGapBetween As Long, stSunday As String, stTlk As Boolean
+Private stJoiner As String
+
+' the day tabs (index = day, 0 Monday): what was read of each
+Private tabName(6) As String, tabBlocks(6) As Variant, tabFooter(6) As Variant, tabHead(6) As Long
+Private tabMaxCol(6) As Long, tabLastRow(6) As Long, tabFirstRow(6) As Long, haveTab(6) As Boolean
+Private tabOrder() As Long, nTabs As Long
+
+' the last run's lines to check and section lines, a line each (module Collections do not last from one call to
+' the next in LibreOffice)
+Private logText As String, logCount As Long, madeText As String
+Private roads As Long                  ' a map: road key -> road index (0: no XML)
+
+' Maps (key -> value, in the order the keys were first added), for these functions only. Excel's
+' Scripting.Dictionary is not used: LibreOffice, where packaging/macro_check_fn2.py runs these macros, cannot
+' store arrays in one or change one of its values. Each key is found through a table of chains by a hash of it.
+Private Const BUCKETS As Long = 4093
+Private gBucket() As Long, gChain() As Long, gMapOf() As Long
+Private gKey() As String, gVal() As Variant, gNext() As Long, gSlots As Long
+Private gHead() As Long, gTail() As Long, gCount() As Long, gMaps As Long
+
+Public Sub AddBerthingInfo()
+    ' The front sheet's button: the platform workings (row 5) and, for the siding roads, the STP XML (row 9).
+    Dim path As String, xmlPath As String, said As String
+    path = FrontPath(5)
+    xmlPath = FrontPath(9)
+    If path = "" Or Len(Dir$(path)) = 0 Then
+        MsgBox "Choose your platform workings on the " & FRONT & " sheet first.", vbExclamation, _
+               "Add berthing to platform workings"
+        Exit Sub
+    End If
+    If xmlPath <> "" And Len(Dir$(xmlPath)) = 0 Then
+        MsgBox "This file could not be found:" & vbLf & xmlPath, vbExclamation, "Add berthing to platform workings"
+        Exit Sub
+    End If
+    said = BerthingFor(path, xmlPath, "")
+    If logCount > 0 Then said = said & vbLf & vbLf & Checks()
+    MsgBox said, vbInformation, "Add berthing to platform workings"
+End Sub
+
+Private Function Checks() As String
+    ' The lines to check, as the app's log gives them (at most 25 in the message).
+    Dim i As Long, out As String, lines As Variant
+    lines = Split(logText, vbLf)
+    For i = 0 To logCount - 1
+        If i >= 25 Then
+            out = out & vbLf & "... and " & Plural(logCount - 25, "more line")
+            Exit For
+        End If
+        out = out & IIf(out = "", "", vbLf) & lines(i)
+    Next i
+    Checks = out
+End Function
+
+Public Function LastLog() As String
+    ' The last run's CHECK, Note and DIFFERENT lines, a line each (for packaging/macro_check_fn2.py).
+    LastLog = logText
+End Function
+
+Public Function LastSections() As String
+    ' The last run's section lines as written (tab, row, label column, label, text column, text; tab-separated).
+    LastSections = madeText
+End Function
+
+Private Sub MapsReset()
+    gSlots = 0
+    gMaps = 0
+    ReDim gBucket(0 To BUCKETS - 1)
+    ReDim gChain(0 To 255)
+    ReDim gMapOf(0 To 255)
+    ReDim gKey(0 To 255)
+    ReDim gVal(0 To 255)
+    ReDim gNext(0 To 255)
+    ReDim gHead(0 To 31)
+    ReDim gTail(0 To 31)
+    ReDim gCount(0 To 31)
+End Sub
+
+Private Function MapNew() As Long
+    gMaps = gMaps + 1
+    If gMaps > UBound(gHead) Then
+        ReDim Preserve gHead(0 To 2 * gMaps)
+        ReDim Preserve gTail(0 To 2 * gMaps)
+        ReDim Preserve gCount(0 To 2 * gMaps)
+    End If
+    gHead(gMaps) = 0
+    gTail(gMaps) = 0
+    gCount(gMaps) = 0
+    MapNew = gMaps
+End Function
+
+Private Function HashOf(m As Long, key As String) As Long
+    Dim i As Long, h As Long
+    h = m Mod BUCKETS
+    For i = 1 To Len(key)
+        h = (h * 31 + (AscW(Mid$(key, i, 1)) And 65535)) Mod BUCKETS
+    Next i
+    HashOf = h
+End Function
+
+Private Function MapSlot(m As Long, key As String) As Long
+    Dim n As Long
+    n = gBucket(HashOf(m, key))
+    Do While n > 0
+        If gMapOf(n) = m Then
+            If StrComp(gKey(n), key, vbBinaryCompare) = 0 Then
+                MapSlot = n
+                Exit Function
+            End If
+        End If
+        n = gChain(n)
+    Loop
+End Function
+
+Private Function MapHas(m As Long, key As String) As Boolean
+    MapHas = (MapSlot(m, key) > 0)
+End Function
+
+Private Function MapGet(m As Long, key As String, Optional fallback As Variant) As Variant
+    Dim n As Long
+    n = MapSlot(m, key)
+    If n > 0 Then MapGet = gVal(n) Else MapGet = fallback
+End Function
+
+Private Function MapNewSlot(m As Long, key As String) As Long
+    Dim h As Long
+    gSlots = gSlots + 1
+    If gSlots > UBound(gKey) Then
+        ReDim Preserve gKey(0 To 2 * gSlots)
+        ReDim Preserve gVal(0 To 2 * gSlots)
+        ReDim Preserve gNext(0 To 2 * gSlots)
+        ReDim Preserve gChain(0 To 2 * gSlots)
+        ReDim Preserve gMapOf(0 To 2 * gSlots)
+    End If
+    gKey(gSlots) = key
+    gNext(gSlots) = 0
+    gMapOf(gSlots) = m
+    h = HashOf(m, key)
+    gChain(gSlots) = gBucket(h)
+    gBucket(h) = gSlots
+    If gTail(m) > 0 Then gNext(gTail(m)) = gSlots Else gHead(m) = gSlots
+    gTail(m) = gSlots
+    gCount(m) = gCount(m) + 1
+    MapNewSlot = gSlots
+End Function
+
+Private Sub MapSet(m As Long, key As String, v As Variant)
+    Dim n As Long
+    n = MapSlot(m, key)
+    If n = 0 Then n = MapNewSlot(m, key)
+    gVal(n) = v
+End Sub
+
+Private Sub MapSum(m As Long, key As String, v As Long)
+    ' A number added to the key's value (0 to start with).
+    Dim n As Long
+    n = MapSlot(m, key)
+    If n = 0 Then
+        n = MapNewSlot(m, key)
+        gVal(n) = 0
+    End If
+    gVal(n) = gVal(n) + v
+End Sub
+
+Private Sub MapPush(m As Long, key As String, item As Variant)
+    ' An item added to the end of the key's list.
+    Dim n As Long, items As Variant
+    n = MapSlot(m, key)
+    If n = 0 Then
+        n = MapNewSlot(m, key)
+        items = Array()
+    Else
+        items = gVal(n)
+    End If
+    ReDim Preserve items(0 To UBound(items) + 1)
+    items(UBound(items)) = item
+    gVal(n) = items
+End Sub
+
+Private Function MapCount(m As Long) As Long
+    MapCount = gCount(m)
+End Function
+
+Private Function MapKeys(m As Long) As Variant
+    ' The keys, in the order they were added (an empty array for none).
+    Dim out() As Variant, n As Long, i As Long
+    If gCount(m) = 0 Then
+        MapKeys = Array()
+        Exit Function
+    End If
+    ReDim out(0 To gCount(m) - 1)
+    n = gHead(m)
+    Do While n > 0
+        out(i) = gKey(n)
+        i = i + 1
+        n = gNext(n)
+    Loop
+    MapKeys = out
+End Function
+
+Private Function MapItems(m As Long) As Variant
+    Dim out() As Variant, n As Long, i As Long
+    If gCount(m) = 0 Then
+        MapItems = Array()
+        Exit Function
+    End If
+    ReDim out(0 To gCount(m) - 1)
+    n = gHead(m)
+    Do While n > 0
+        out(i) = gVal(n)
+        i = i + 1
+        n = gNext(n)
+    Loop
+    MapItems = out
+End Function
+
+Private Sub Say(text As String)
+    logText = logText & text & vbLf
+    logCount = logCount + 1
+End Sub
+
+Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath As String) As String
+    ' Add each day tab's berthing arrangements to a copy of the platform workings and save it as `outPath` (blank:
+    ' beside them, '... (berthing added).xlsx'). Returns the summary, or what went wrong.
+    Dim wb As Workbook, ws As Worksheet, d As Long, i As Long, sections(6) As Variant, saved As String
+    Dim differ As Long, problem As String, seen As Long, first As Long
+    logText = ""
+    logCount = 0
+    madeText = ""
+    MapsReset
+    roads = 0
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Set wb = Workbooks.Open(workingsPath, False, True)
+    ReadTabs wb
+    If nTabs = 0 Then
+        wb.Close False
+        Application.ScreenUpdating = True
+        BerthingFor = "No platform workings day tabs (MO, TO, WO, ThO, FO, SO, SuO) were found in " & _
+                      ShownName(workingsPath) & "."
+        Exit Function
+    End If
+    first = tabOrder(0)
+    seen = MapNew()
+    For i = 0 To nTabs - 1
+        d = tabOrder(i)
+        SeenBerthPlats tabBlocks(d), seen
+    Next i
+    PickLayout CellText(wb.Worksheets(tabName(first)).Cells(1, 1).Value), tabFooter(first), seen
+    If xmlPath <> "" And UBound(stSidLoc) >= 0 Then
+        If Not RoadsFromXml(xmlPath, problem) Then
+            wb.Close False
+            Application.ScreenUpdating = True
+            BerthingFor = problem
+            Exit Function
+        End If
+    ElseIf xmlPath <> "" Then
+        Say "Note: " & stName & " has no sidings in its section, so the XML is not needed"
+    End If
+    BuildSections sections
+    For i = 0 To nTabs - 1
+        d = tabOrder(i)
+        differ = differ + WriteSection(wb.Worksheets(tabName(d)), d, sections(d))
+    Next i
+    saved = outPath
+    If saved = "" Then saved = NewPath(workingsPath, "berthing added")
+    Application.DisplayAlerts = False
+    wb.SaveAs saved, 51                              ' (a new file: the planner's own is opened read-only)
+    Application.DisplayAlerts = True
+    wb.Close False
+    Application.ScreenUpdating = True
+    BerthingFor = "Berthing arrangements added to " & Plural(nTabs, "day tab") & " of the " & stName & " workings"
+    If differ > 0 Then
+        BerthingFor = BerthingFor & "; " & Plural(differ, "line") & " " & IIf(differ = 1, "differs", "differ") & _
+                      " from the section that was there (see the log)."
+    Else
+        BerthingFor = BerthingFor & "."
+    End If
+    BerthingFor = BerthingFor & vbLf & "Saved: " & saved
+    Exit Function
+Failed:
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    BerthingFor = "The berthing arrangements could not be added: " & Err.Description
+    If Not wb Is Nothing Then wb.Close False
+End Function
+
+Private Function ShownName(path As String) As String
+    ShownName = Mid$(path, InStrRev(path, Application.PathSeparator) + 1)
+End Function
+
+' ------------------------------------------------------------------------------------------ reading the tabs
+Private Sub ReadTabs(wb As Workbook)
+    ' The workings' day tabs (the first tab of each day, in the book's order), each read into blocks of rows as the
+    ' app reads them (cwn_compare.model.parse_sheet / build_sheet), with the berthing section under them.
+    Dim ws As Worksheet, d As Long, lay As Layout
+    nTabs = 0
+    ReDim tabOrder(0 To 6)
+    For d = 0 To 6
+        haveTab(d) = False
+    Next d
+    For Each ws In wb.Worksheets
+        d = DayOfTab(ws.Name)
+        If d >= 0 Then
+            If Not haveTab(d) Then
+                If FindLayout(ws, lay) Then
+                    If lay.cCars > 0 Then
+                        haveTab(d) = True
+                        tabName(d) = ws.Name
+                        tabOrder(nTabs) = d
+                        nTabs = nTabs + 1
+                        ReadTab ws, lay, d
+                    End If
+                End If
+            End If
+        End If
+    Next ws
+End Sub
+
+Private Function Ecs(headcode As String) As Boolean
+    ' Empty stock and light engines (class 0, 3 and 5 headcodes): their times are written 'HH+MM'.
+    If Len(headcode) > 0 Then Ecs = (InStr("035", Left$(headcode, 1)) > 0)
+End Function
+
+Private Function TimeShown(v As Variant, emptyMove As Boolean) As String
+    ' A time cell as the workings write it (rstools.clock.cwn_text): HH.MM, or HH+MM for an empty move.
+    Dim t As String, s As String, i As Long, h As String, mins As Long, sepChar As String
+    If emptyMove Then s = "+" Else s = "."
+    If VarType(v) = vbDouble Or VarType(v) = vbDate Then
+        If CDbl(v) >= 0 And CDbl(v) < 1 Then
+            mins = CLng(Round(CDbl(v) * 1440)) Mod 1440
+            TimeShown = Clock(mins, s)
+            Exit Function
+        End If
+    End If
+    t = CellText(v)
+    If Len(t) = 4 And IsNumeric(t) And InStr(t, ".") = 0 And InStr(t, "+") = 0 And InStr(t, "-") = 0 Then
+        If CLng(Left$(t, 2)) < 24 And CLng(Right$(t, 2)) < 60 Then
+            TimeShown = Left$(t, 2) & s & Right$(t, 2)
+            Exit Function
+        End If
+    End If
+    i = 1
+    Do While i <= Len(t) And i <= 2 And IsDigitAt(t, i)
+        h = h & Mid$(t, i, 1)
+        i = i + 1
+    Loop
+    If Len(h) > 0 Then
+        Do While i <= Len(t) And Mid$(t, i, 1) = " "
+            i = i + 1
+        Loop
+        sepChar = Mid$(t, i, 1)
+        If sepChar <> "" And InStr(".+/:hH", sepChar) > 0 Then
+            i = i + 1
+            Do While i <= Len(t) And Mid$(t, i, 1) = " "
+                i = i + 1
+            Loop
+            If IsDigitAt(t, i) And IsDigitAt(t, i + 1) Then
+                If InStr(":hH", sepChar) > 0 Then sepChar = s
+                TimeShown = Right$("0" & h, 2) & sepChar & Mid$(t, i, 2) & Trim$(Mid$(t, i + 2))
+                Exit Function
+            End If
+        End If
+    End If
+    TimeShown = t
+End Function
+
+Private Function IsNextWorking(t As String) As Boolean
+    ' A next-day working line ('Berth BI104 05+59MO (1)', 'SU305 05+32MO (2)'): model.is_next_working.
+    Dim s As String, i As Long, n As Long
+    s = LCase$(t)
+    If Left$(s, 5) = "berth" Then
+        If Len(s) = 5 Then IsNextWorking = True: Exit Function
+        If Not IsWordChar(Mid$(s, 6, 1)) Then IsNextWorking = True: Exit Function
+    End If
+    i = 1
+    n = 0
+    Do While i <= Len(s) And Mid$(s, i, 1) >= "a" And Mid$(s, i, 1) <= "z"
+        i = i + 1
+        n = n + 1
+    Loop
+    If n < 1 Or n > 4 Then Exit Function
+    n = 0
+    Do While IsDigitAt(s, i)
+        i = i + 1
+        n = n + 1
+    Loop
+    If n < 1 Or n > 4 Then Exit Function
+    n = 0
+    Do While i <= Len(s) And IsSpace(Mid$(s, i, 1))
+        i = i + 1
+        n = n + 1
+    Loop
+    If n = 0 Then Exit Function
+    n = 0
+    Do While IsDigitAt(s, i)
+        i = i + 1
+        n = n + 1
+    Loop
+    If n < 1 Or n > 2 Then Exit Function
+    If i > Len(s) Then Exit Function
+    If InStr(".+:", Mid$(s, i, 1)) = 0 Then Exit Function
+    IsNextWorking = IsDigitAt(s, i + 1) And IsDigitAt(s, i + 2)
+End Function
+
+Private Function IsWordChar(c As String) As Boolean
+    IsWordChar = (c >= "a" And c <= "z") Or (c >= "A" And c <= "Z") Or (c >= "0" And c <= "9") Or c = "_"
+End Function
+
+Private Function IsSpace(c As String) As Boolean
+    IsSpace = (c = " " Or c = vbTab Or c = vbLf Or c = vbCr)
+End Function
+
+Private Function IsLetter(c As String) As Boolean
+    IsLetter = (c >= "a" And c <= "z") Or (c >= "A" And c <= "Z")
+End Function
+
+Private Sub ReadTab(ws As Worksheet, lay As Layout, d As Long)
+    ' One day tab's blocks and its berthing section (the 'Berthing Arrangements' lines below the trains).
+    Dim r As Long, last As Long, blocks() As Variant, nb As Long, cur As Variant, inFooter As Boolean
+    Dim outId As String, dest As String, isBerthRow As Boolean, foot() As Variant, nf As Long
+    Dim rowsOf() As Long, nr As Long
+    ReDim blocks(0 To 0)
+    ReDim foot(0 To 0)
+    ReDim rowsOf(0 To 0)
+    last = LastRow(ws)
+    tabHead(d) = lay.headRow
+    tabMaxCol(d) = lay.lastCol
+    For r = lay.headRow + 1 To last
+        If Not inFooter Then inFooter = IsFooterStart(ws, r, lay)
+        If inFooter Then
+            AddFooter ws, r, lay.lastCol, foot, nf
+        ElseIf RowHasData(ws, r, lay) Then
+            outId = Cell(ws, r, lay.cId)
+            dest = Cell(ws, r, lay.cDest)
+            isBerthRow = (outId = "" And LCase$(Left$(dest, 5)) = "berth")
+            If outId <> "" Or nr = 0 Then
+                If nr > 0 Then FinishBlock ws, lay, rowsOf, nr, blocks, nb
+                nr = 0
+            ElseIf isBerthRow And (Cell(ws, r, lay.cInId) <> "" Or Not IsBerthBlock(ws, lay, rowsOf(1))) Then
+                FinishBlock ws, lay, rowsOf, nr, blocks, nb
+                nr = 0
+            End If
+            nr = nr + 1
+            ReDim Preserve rowsOf(0 To nr)
+            rowsOf(nr) = r
+        End If
+    Next r
+    If nr > 0 Then FinishBlock ws, lay, rowsOf, nr, blocks, nb
+    tabBlocks(d) = Shrink(blocks, nb)
+    tabFooter(d) = Shrink(foot, nf)
+    If nb > 0 Then
+        tabFirstRow(d) = blocks(1)(B_START)
+        tabLastRow(d) = blocks(nb)(B_END)
+    Else
+        tabFirstRow(d) = lay.headRow + 1
+        tabLastRow(d) = lay.headRow
+    End If
+End Sub
+
+Private Function Shrink(items() As Variant, n As Long) As Variant
+    ' items(1..n) as a 0-based array (an empty array for none).
+    Dim out() As Variant, i As Long
+    If n = 0 Then
+        Shrink = Array()
+        Exit Function
+    End If
+    ReDim out(0 To n - 1)
+    For i = 1 To n
+        out(i - 1) = items(i)
+    Next i
+    Shrink = out
+End Function
+
+Private Function IsBerthBlock(ws As Worksheet, lay As Layout, firstRow As Long) As Boolean
+    IsBerthBlock = (Cell(ws, firstRow, lay.cId) = "")
+End Function
+
+Private Sub AddFooter(ws As Worksheet, r As Long, maxCol As Long, foot() As Variant, nf As Long)
+    ' One line of the berthing section already there: its label and text, with their columns (model._footer_entry).
+    Dim c As Long, t As String, labelText As String, lc As Long, tc As Long, rest As String
+    For c = 1 To maxCol
+        t = CellText(ws.Cells(r, c).Value)
+        If t <> "" Then
+            If lc = 0 Then
+                lc = c
+                labelText = t
+            Else
+                If tc = 0 Then tc = c
+                rest = rest & IIf(rest = "", "", " ") & t
+            End If
+        End If
+    Next c
+    If lc = 0 Then Exit Sub
+    If tc = 0 Then tc = lc + 1
+    nf = nf + 1
+    ReDim Preserve foot(0 To nf)
+    foot(nf) = Array(r, labelText, lc, tc, rest)
+End Sub
+
+Private Sub FinishBlock(ws As Worksheet, lay As Layout, rowsOf() As Long, nr As Long, blocks() As Variant, _
+                        nb As Long)
+    ' A block of rows as model._build_block makes it: its main row's details, its unit rows and its next-day
+    ' working lines.
+    Dim b As Variant, units() As Variant, nu As Long, nws() As Variant, nn As Long, i As Long, r As Long
+    Dim outEcs As Boolean, inEcs As Boolean, dest As String, destIsNw As Boolean, u As Variant
+    Dim inId As String, unitText As String, note As String, c As Variant
+    ReDim units(0 To 0)
+    ReDim nws(0 To 0)
+    b = Array(False, "", "", "", "", "", 0, 0, Empty, Empty)
+    r = rowsOf(1)
+    outEcs = Ecs(Cell(ws, r, lay.cId))
+    b(B_BERTH) = (Cell(ws, r, lay.cId) = "")
+    b(B_PLAT) = Cell(ws, r, lay.cPlat)
+    If lay.cTime > 0 Then b(B_TIME) = TimeShown(ws.Cells(r, lay.cTime).Value, outEcs) Else b(B_TIME) = ""
+    b(B_DEST) = Cell(ws, r, lay.cDest)
+    b(B_ID) = Cell(ws, r, lay.cId)
+    If b(B_ID) = "" Then b(B_ID) = Cell(ws, r, lay.cInId)
+    b(B_OP) = Cell(ws, r, lay.cOp)
+    b(B_START) = r
+    b(B_END) = rowsOf(nr)
+    If IsNextWorking(CStr(b(B_DEST))) Then
+        nn = nn + 1
+        ReDim Preserve nws(0 To nn)
+        nws(nn) = Array(r, b(B_DEST))
+    End If
+    For i = 1 To nr
+        r = rowsOf(i)
+        dest = Cell(ws, r, lay.cDest)
+        destIsNw = False
+        If i > 1 And IsNextWorking(dest) Then
+            nn = nn + 1
+            ReDim Preserve nws(0 To nn)
+            nws(nn) = Array(r, dest)
+            destIsNw = True
+        End If
+        unitText = Cell(ws, r, lay.cUnit)
+        If unitText <> "" Then
+            inId = Cell(ws, r, lay.cInId)
+            If inId <> "" Then inEcs = Ecs(inId) Else inEcs = outEcs
+            u = Array(r, unitText, Cell(ws, r, lay.cCars), Cell(ws, r, lay.cOp), Cell(ws, r, lay.cFrom), "", _
+                      (i > 1 And Not destIsNw And dest <> ""))   ' (a new array each time: LibreOffice shares one)
+            If lay.cDep > 0 Then u(U_DEP) = TimeShown(ws.Cells(r, lay.cDep).Value, inEcs)
+            nu = nu + 1
+            ReDim Preserve units(0 To nu)
+            units(nu) = u
+        ElseIf i > 1 And Not destIsNw Then
+            note = dest
+            If note = "" Then
+                For Each c In Array(lay.cId, lay.cTime, lay.cLine, lay.cPlat, lay.cDest, lay.cCars, lay.cUnit, _
+                                    lay.cOp, lay.cDep, lay.cFrom, lay.cPos, lay.cInLine, lay.cDue, lay.cInId)
+                    If c > 0 Then
+                        If Cell(ws, r, CLng(c)) <> "" Then note = note & IIf(note = "", "", " ") & Cell(ws, r, CLng(c))
+                    End If
+                Next c
+            End If
+            If IsNextWorking(note) Then
+                nn = nn + 1
+                ReDim Preserve nws(0 To nn)
+                nws(nn) = Array(r, note)
+            End If
+        End If
+    Next i
+    b(B_UNITS) = Shrink(units, nu)
+    b(B_NW) = Shrink(nws, nn)
+    nb = nb + 1
+    ReDim Preserve blocks(0 To nb)
+    blocks(nb) = b
+End Sub
+
+' ------------------------------------------------------------------------------------------ the station
+Private Sub SeenBerthPlats(blocks As Variant, seen As Long)
+    Dim i As Long, p As String
+    For i = 0 To UBound(blocks)
+        If blocks(i)(B_BERTH) Then
+            p = LeadingPlat(CStr(blocks(i)(B_PLAT)))
+            If p <> "" Then MapSet seen, p, True
+        End If
+    Next i
+End Sub
+
+Private Function LeadingPlat(t As String) As String
+    ' The platform number a platform cell starts with ('15F' -> '15'), after any spaces (workings_berthing._plat).
+    LeadingPlat = LeadingNumber(LTrim$(t))
+End Function
+
+Private Sub PickLayout(title As String, foot As Variant, seen As Long)
+    ' The station's own layout, from the name on the first day tab; else one made from its platforms.
+    Dim key As String, plats As Long, i As Long, t As String, p As String, k As Variant
+    key = LCase$(title)
+    key = Replace(key, "london victoria", "victoria")
+    Do While InStr(key, "  ") > 0
+        key = Replace(key, "  ", " ")
+    Loop
+    key = Trim$(key)
+    stSidLoc = Array()
+    stSidTip = Array()
+    stSidRoads = Array()
+    stLabelCol = 1: stTextCol = 3: stSidTextCol = 3: stMergeA = 0: stMergeB = 0: stSidTextTo = 0
+    stGapBefore = 1: stGapBetween = 0: stSunday = "SuO": stTlk = False: stJoiner = "  "
+    If Left$(key, 8) = "victoria" Then
+        stName = "Victoria"
+        stPlats = NumberRange(9, 19)
+        stSidLoc = Array("Victoria C.H.S.", "Battersea Pier C.H.S.")
+        stSidTip = Array("VICTCS", "BATRPHS")
+        stSidRoads = Array(Array(Array("NO 1 CARRIAGE SIDING", "S1"), Array("NO 2 CARRIAGE SIDING", "S2")), _
+                           Array(Array("BATTERSEA PIER NO 1 SIDING", "S1"), Array("BATTERSEA PIER NO 2 SIDING", "S2")))
+        stSidTextCol = 5: stMergeA = 1: stMergeB = 4: stSidTextTo = 10: stGapBetween = 1: stSunday = "SUN"
+    ElseIf Left$(key, 13) = "london bridge" Then
+        stName = "London Bridge"
+        stPlats = NumberRange(10, 15)
+        stTlk = True: stJoiner = " & "
+    ElseIf Left$(key, 8) = "brighton" Then
+        stName = "Brighton"
+        stPlats = NumberRange(1, 8)
+        stSidLoc = Array("Brighton Wall Siding")
+        stSidTip = Array("BRGHWS")
+        stSidRoads = Array(Array(Array("Wall Sdg Rec", "REC"), Array("Wall Sdg 2", "S2")))
+        stLabelCol = 2: stTextCol = 4: stSidTextCol = 4: stGapBefore = 2
+    Else
+        If title <> "" Then stName = title Else stName = "Station"
+        plats = MapNew()
+        For i = 0 To UBound(foot)
+            t = CStr(foot(i)(1))
+            If LCase$(Left$(t, 8)) = "platform" Then
+                p = LeadingNumber(LTrim$(Mid$(t, 9)))
+                If p <> "" And Len(Mid$(t, 9)) > Len(LTrim$(Mid$(t, 9))) Then MapSet plats, p, True
+            End If
+        Next i
+        If MapCount(plats) = 0 Then
+            For Each k In MapKeys(seen)
+                MapSet plats, CStr(k), True
+            Next k
+        End If
+        stPlats = SortedPlats(MapKeys(plats))
+    End If
+End Sub
+
+Private Function NumberRange(a As Long, b As Long) As Variant
+    Dim out() As Variant, i As Long
+    ReDim out(0 To b - a)
+    For i = a To b
+        out(i - a) = CStr(i)
+    Next i
+    NumberRange = out
+End Function
+
+Private Function PlatBefore(x As String, y As String) As Boolean
+    ' Platforms in order: numbers first, by value, then any other name (workings_berthing._plat_order).
+    Dim nx As Boolean, ny As Boolean
+    nx = (x <> "" And LeadingNumber(x) = x)
+    ny = (y <> "" And LeadingNumber(y) = y)
+    If nx <> ny Then
+        PlatBefore = nx
+    ElseIf nx Then
+        If CDbl(x) <> CDbl(y) Then PlatBefore = CDbl(x) < CDbl(y) Else PlatBefore = StrComp(x, y, vbBinaryCompare) < 0
+    Else
+        PlatBefore = StrComp(x, y, vbBinaryCompare) < 0
+    End If
+End Function
+
+Private Function SortedPlats(keys As Variant) As Variant
+    Dim out() As Variant, i As Long, j As Long, t As String, n As Long
+    n = 0
+    For i = LBound(keys) To UBound(keys)
+        n = n + 1
+    Next i
+    If n = 0 Then
+        SortedPlats = Array()
+        Exit Function
+    End If
+    ReDim out(0 To n - 1)
+    j = 0
+    For i = LBound(keys) To UBound(keys)
+        out(j) = CStr(keys(i))
+        j = j + 1
+    Next i
+    For i = 1 To n - 1
+        t = out(i)
+        j = i - 1
+        Do While j >= 0
+            If PlatBefore(t, CStr(out(j))) Then
+                out(j + 1) = out(j)
+                j = j - 1
+            Else
+                Exit Do
+            End If
+        Loop
+        out(j + 1) = t
+    Next i
+    SortedPlats = out
+End Function
+
+' ------------------------------------------------------------------------------------------ small readers
+Private Function ClassOf(t As String) As String
+    ' A unit class without brackets or spaces ('(377' -> '377').
+    ClassOf = Replace(Replace(Replace(t, "(", ""), ")", ""), " ", "")
+End Function
+
+Private Function HasCars(t As String) As Boolean
+    ' A car count is there once its brackets are taken off (model.norm_bracket).
+    Dim s As String
+    s = t
+    Do While Len(s) > 0 And InStr("()[] ", Left$(s, 1)) > 0
+        s = Mid$(s, 2)
+    Loop
+    Do While Len(s) > 0 And InStr("()[] ", Right$(s, 1)) > 0
+        s = Left$(s, Len(s) - 1)
+    Loop
+    HasCars = (s <> "")
+End Function
+
+Private Function CarsOf(t As String) As Long
+    CarsOf = FirstNumber(t)
+End Function
+
+Private Function OtherOperator(unitText As String, carsText As String) As Boolean
+    ' Another operator's unit added from its own file: the operator code as the stock and no car count.
+    Dim s As String, i As Long
+    s = Trim$(unitText)
+    If Len(s) < 2 Or Len(s) > 4 Or Trim$(carsText) <> "" Then Exit Function
+    For i = 1 To Len(s)
+        If Not IsLetter(Mid$(s, i, 1)) Then Exit Function
+    Next i
+    OtherOperator = True
+End Function
+
+Private Function CodeDay(code As String) As Long
+    Select Case UCase$(code)
+        Case "MO": CodeDay = 0
+        Case "TO": CodeDay = 1
+        Case "WO": CodeDay = 2
+        Case "THO": CodeDay = 3
+        Case "FO": CodeDay = 4
+        Case "SO": CodeDay = 5
+        Case "SUO", "SU", "SUN": CodeDay = 6
+        Case Else: CodeDay = -1
+    End Select
+End Function
+
+Private Function DayCode(d As Long) As String
+    DayCode = Array("MO", "TO", "WO", "ThO", "FO", "SO", "SuO")(d)
+End Function
+
+Private Function NextWorking(t As String, tm As String, nd As Long) As Boolean
+    ' The train a berthed unit works next ('Berth BI56 05.05TO' -> '05.05', Tuesday; workings_berthing._NEXT).
+    Dim s As String
+    s = Trim$(t)
+    If LCase$(Left$(s, 5)) = "berth" Then
+        Dim i As Long
+        i = 6
+        If i <= Len(s) And IsSpace(Mid$(s, i, 1)) Then
+            Do While i <= Len(s) And IsSpace(Mid$(s, i, 1))
+                i = i + 1
+            Loop
+            If NextFrom(s, i, tm, nd) Then NextWorking = True: Exit Function
+        End If
+    End If
+    NextWorking = NextFrom(s, 1, tm, nd)
+End Function
+
+Private Function NextFrom(s As String, start As Long, tm As String, nd As Long) As Boolean
+    Dim i As Long, n As Long, h As String, sepChar As String, code As String, ok As Boolean
+    i = start
+    n = 0
+    Do While i <= Len(s) And IsLetter(Mid$(s, i, 1))      ' a diagram: letters then figures ('BI56')
+        i = i + 1
+        n = n + 1
+    Loop
+    If n >= 1 And n <= 4 Then
+        n = 0
+        Do While IsDigitAt(s, i)
+            i = i + 1
+            n = n + 1
+        Loop
+        ok = (n >= 1 And n <= 4)
+    End If
+    If Not ok Then                                        ' or a headcode ('1T05')
+        i = start
+        If IsDigitAt(s, i) And IsLetter(Mid$(s, i + 1, 1)) And IsDigitAt(s, i + 2) And IsDigitAt(s, i + 3) Then
+            i = i + 4
+            ok = True
+        End If
+    End If
+    If Not ok Then Exit Function
+    n = 0
+    Do While i <= Len(s) And IsSpace(Mid$(s, i, 1))
+        i = i + 1
+        n = n + 1
+    Loop
+    If n = 0 Then Exit Function
+    Do While IsDigitAt(s, i) And Len(h) < 3
+        h = h & Mid$(s, i, 1)
+        i = i + 1
+    Loop
+    If Len(h) < 1 Or Len(h) > 2 Then Exit Function
+    sepChar = Mid$(s, i, 1)
+    If sepChar = "" Or InStr(".+:", sepChar) = 0 Then Exit Function
+    If Not (IsDigitAt(s, i + 1) And IsDigitAt(s, i + 2)) Then Exit Function
+    tm = Right$("0" & h, 2) & sepChar & Mid$(s, i + 1, 2)
+    i = i + 3
+    Do While i <= Len(s) And IsSpace(Mid$(s, i, 1))
+        i = i + 1
+    Loop
+    Do While i <= Len(s) And IsLetter(Mid$(s, i, 1)) And Len(code) < 4
+        code = code & Mid$(s, i, 1)
+        i = i + 1
+    Loop
+    nd = CodeDay(code)
+    NextFrom = (nd >= 0)
+End Function
+
+Private Function Tt(t As String) As String
+    ' A time as the section writes it: passenger times 'HH MM', empty moves 'HH+MM' (workings_berthing._tt).
+    Dim s As String, i As Long, h As String
+    s = Trim$(t)
+    i = 1
+    Do While IsDigitAt(s, i) And i <= 2
+        h = h & Mid$(s, i, 1)
+        i = i + 1
+    Loop
+    If Len(h) >= 1 And Mid$(s, i, 1) = "." And IsDigitAt(s, i + 1) And IsDigitAt(s, i + 2) Then
+        Tt = Right$("0" & h, 2) & " " & Mid$(s, i + 1, 2) & Mid$(s, i + 3)
+    Else
+        Tt = s
+    End If
+End Function
+
+Private Function MinutesOf(t As String) As Long
+    ' A time's minutes, a day on where the text says '+1' (workings_berthing._minutes).
+    Dim n As Long, s As String
+    n = TimeMinutes(t)
+    If n < 0 Then Exit Function
+    s = Mid$(Replace(t, " ", ""), 6)
+    If InStr(s, "+1") > 0 Then n = n + 1440
+    MinutesOf = n
+End Function
+
+Private Function Stamp(dayFrom As Long, nd As Long, mins As Long) As Long
+    Stamp = (((nd - dayFrom) Mod 7 + 7) Mod 7) * 2880 + mins
+End Function
+
+Private Function UnitOp(b As Variant, u As Variant) As String
+    If CStr(u(U_OP)) <> "" Then UnitOp = UCase$(u(U_OP)) Else UnitOp = UCase$(b(B_OP))
+End Function
+
+' ------------------------------------------------------------------------------------------ platforms
+Private Function NwOfRow(b As Variant, r As Long, found As Boolean) As String
+    ' The next-day working line on row r of a block ('' and found False when the row has none).
+    Dim i As Long
+    For i = UBound(b(B_NW)) To 0 Step -1
+        If b(B_NW)(i)(0) = r Then
+            NwOfRow = b(B_NW)(i)(1)
+            found = True
+            Exit Function
+        End If
+    Next i
+End Function
+
+Private Sub PlatformUnits(d As Long, got As Long)
+    ' {platform|class|operator|time|day: cars} berthed at the platforms on this tab (platform_units), and the
+    ' units that cannot be placed in the log.
+    Dim blocks As Variant, i As Long, j As Long, b As Variant, u As Variant, plat As String, tm As String
+    Dim nd As Long, only As Boolean, onlyTm As String, onlyNd As Long, found As Boolean, has As Boolean
+    Dim k As String, nwText As String, distinct As Long
+    blocks = tabBlocks(d)
+    For i = 0 To UBound(blocks)
+        b = blocks(i)
+        If b(B_BERTH) Then
+            plat = LeadingPlat(CStr(b(B_PLAT)))
+            distinct = MapNew()
+            For j = 0 To UBound(b(B_NW))
+                MapSet distinct, CStr(b(B_NW)(j)(0)), b(B_NW)(j)(1)
+            Next j
+            only = False
+            If MapCount(distinct) = 1 Then
+                only = NextWorking(CStr(MapItems(distinct)(0)), onlyTm, onlyNd)
+            End If
+            For j = 0 To UBound(b(B_UNITS))
+                u = b(B_UNITS)(j)
+                found = False
+                nwText = NwOfRow(b, CLng(u(U_ROW)), found)
+                If found Then
+                    has = NextWorking(nwText, tm, nd)
+                ElseIf MapCount(distinct) = 1 Then
+                    has = only
+                    tm = onlyTm
+                    nd = onlyNd
+                Else
+                    has = False
+                End If
+                If plat = "" Or Not has Or Not (HasCars(CStr(u(U_CARS))) Or _
+                                                 OtherOperator(CStr(u(U_UNIT)), CStr(u(U_CARS)))) Then
+                    Say "CHECK: " & Trim$(tabName(d)) & ": a berthed unit (" & b(B_DEST) & ") has no platform, " & _
+                        "cars or next working and is left out " & ChrW(8211) & " check it"
+                Else
+                    k = plat & SEP & ClassOf(CStr(u(U_UNIT))) & SEP & UnitOp(b, u) & SEP & tm & SEP & nd
+                    MapSum got, k, CarsOf(CStr(u(U_CARS)))
+                End If
+            Next j
+        End If
+    Next i
+End Sub
+
+Private Sub BerthDepartures(d As Long, deps As Long, withProblems As Boolean)
+    ' {platform|time: [(cars, class, operator, rear portion, train)]}: trains that leave a platform with a unit that
+    ' was berthed there (berth_departures).
+    Dim blocks As Variant, i As Long, j As Long, b As Variant, u As Variant, frm As String, dep As String
+    Dim berthed() As Boolean, anyBerthed As Boolean, rear As Boolean, plat As String, by As Long
+    Dim k As Variant, parts As Variant, firstFrom As String, nU As Long, kk As String, items As Variant
+    blocks = tabBlocks(d)
+    For i = 0 To UBound(blocks)
+        b = blocks(i)
+        If Not b(B_BERTH) Then
+            nU = UBound(b(B_UNITS)) + 1
+            If nU > 0 Then
+                ReDim berthed(0 To nU - 1)
+                anyBerthed = False
+                frm = ""
+                For j = 0 To nU - 1
+                    u = b(B_UNITS)(j)
+                    If Trim$(u(U_FROM)) <> "" Then frm = LCase$(CellText(u(U_FROM)))
+                    If j = 0 Then firstFrom = frm
+                    berthed(j) = (frm = "berth")
+                    If berthed(j) Then anyBerthed = True
+                Next j
+                If anyBerthed Then
+                    rear = (firstFrom <> "berth")
+                    plat = LeadingPlat(CStr(b(B_PLAT)))
+                    If plat = "" Then
+                        If withProblems Then
+                            Say "CHECK: " & Trim$(tabName(d)) & ": " & UCase$(b(B_ID)) & " leaves a berth with no " & _
+                                "platform number and is left out " & ChrW(8211) & " check it"
+                        End If
+                    Else
+                        by = MapNew()
+                        For j = 0 To nU - 1
+                            If berthed(j) Then
+                                u = b(B_UNITS)(j)
+                                kk = ClassOf(CStr(u(U_UNIT))) & SEP & UnitOp(b, u)
+                                MapSum by, kk, CarsOf(CStr(u(U_CARS)))
+                            End If
+                        Next j
+                        For Each k In MapKeys(by)
+                            parts = Split(CStr(k), SEP)
+                            MapPush deps, plat & SEP & b(B_TIME), Array(CLng(MapGet(by, CStr(k))), parts(0), _
+                                                                        parts(1), rear, UCase$(b(B_ID)))
+                        Next k
+                    End If
+                End If
+            End If
+        End If
+    Next i
+End Sub
+
+Private Function NewUnit(cars As Long, c As String, op As String, tm As String, nd As Long, mins As Long, _
+                        rp As Boolean, src As String) As Variant
+    NewUnit = Array(cars, c, op, tm, nd, mins, rp, src)
+End Function
+
+Private Sub BuildSections(sections() As Variant)
+    ' Each day tab's lines (label, text), in order (build_sections).
+    Dim byDay(6) As Long, departs(6) As Long, unitsAt(6) As Long, i As Long, d As Long, nd As Long
+    Dim k As Variant, parts As Variant, plat As String, c As String, op As String, tm As String, cars As Long
+    Dim u As Variant, found As Variant, there As Long, j As Long, rp As Boolean, f As Variant, hit As Boolean
+    Dim p As Variant, outRows() As Variant, nr As Long, sidingLines(6) As Variant, extra As Long
+    Dim have As Boolean, fl As Variant
+    For i = 0 To nTabs - 1
+        d = tabOrder(i)
+        byDay(d) = MapNew()
+        departs(d) = MapNew()
+        unitsAt(d) = MapNew()
+        PlatformUnits d, byDay(d)
+        BerthDepartures d, departs(d), True
+    Next i
+    For i = 0 To nTabs - 1                           ' platforms, checked against the next day's tab
+        d = tabOrder(i)
+        For Each k In MapKeys(byDay(d))
+            parts = Split(CStr(k), SEP)
+            plat = parts(0): c = parts(1): op = parts(2): tm = parts(3): nd = CLng(parts(4))
+            cars = MapGet(byDay(d), CStr(k))
+            u = NewUnit(cars, c, op, tm, nd, Stamp(d, nd, MinutesOf(tm)), False, "")
+            If Not haveTab(nd) Then
+                Say "CHECK: " & DayName(d) & " platform " & plat & ": " & cars & " " & c & " for " & Tt(tm) & " " & _
+                    DayCode(nd) & ", but the " & DayCode(nd) & " tab is not in these workings, so it could not be " & _
+                    "checked"
+            Else
+                there = 0
+                hit = False
+                rp = False
+                f = Empty
+                If MapHas(departs(nd), plat & SEP & tm) Then
+                    found = MapGet(departs(nd), plat & SEP & tm)
+                    For j = 0 To UBound(found)
+                        If found(j)(1) = c Then
+                            If Not hit Then f = found(j)
+                            hit = True
+                            there = there + found(j)(0)
+                            If found(j)(3) Then rp = True
+                        End If
+                    Next j
+                End If
+                If hit Then
+                    u(N_RP) = rp
+                    If there <> cars Then
+                        Say "CHECK: " & DayName(d) & " platform " & plat & ": " & cars & " " & c & " berthed for " & _
+                            Tt(tm) & " " & DayCode(nd) & ", but " & there & " leave on that train (" & f(4) & ")"
+                    End If
+                Else
+                    AnywhereElse d, nd, plat, tm, c, departs(nd)
+                End If
+            End If
+            MapPush unitsAt(d), plat, u
+        Next k
+    Next i
+    For i = 0 To nTabs - 1                           ' units berthed for more than a night: on the tab before only
+        nd = tabOrder(i)
+        d = (nd + 6) Mod 7
+        If haveTab(d) Then
+            For Each k In MapKeys(departs(nd))
+                parts = Split(CStr(k), SEP)
+                plat = parts(0): tm = parts(1)
+                fl = MapGet(departs(nd), CStr(k))
+                For j = 0 To UBound(fl)
+                    f = fl(j)
+                    have = False
+                    If MapHas(unitsAt(d), plat) Then
+                        For Each p In MapGet(unitsAt(d), plat)
+                            If p(N_TIME) = tm And p(N_DAY) = nd And p(N_CLS) = f(1) Then have = True
+                        Next p
+                    End If
+                    If Not have And f(0) <> 0 Then
+                        MapPush unitsAt(d), plat, NewUnit(CLng(f(0)), CStr(f(1)), CStr(f(2)), tm, nd, _
+                                                        Stamp(d, nd, MinutesOf(tm)), CBool(f(3)), "next day")
+                        Say "Note: " & DayName(d) & " platform " & plat & ": " & f(0) & " " & f(1) & " for " & _
+                            Tt(tm) & " " & DayCode(nd) & " added from the " & DayCode(nd) & " tab (" & f(4) & _
+                            " leaves a berth there)"
+                    End If
+                Next j
+            Next k
+        End If
+    Next i
+    SidingUnits sidingLines
+    For i = 0 To nTabs - 1
+        d = tabOrder(i)
+        nr = 0
+        ReDim outRows(0 To 0)
+        For j = 0 To UBound(stPlats)
+            nr = nr + 1
+            ReDim Preserve outRows(0 To nr)
+            If MapHas(unitsAt(d), CStr(stPlats(j))) Then
+                outRows(nr) = Array("Platform " & stPlats(j), JoinUnits(MapGet(unitsAt(d), CStr(stPlats(j)))))
+            Else
+                outRows(nr) = Array("Platform " & stPlats(j), "EMPTY")
+            End If
+        Next j
+        extra = MapNew()
+        For Each k In MapKeys(unitsAt(d))
+            hit = False
+            For j = 0 To UBound(stPlats)
+                If CStr(stPlats(j)) = CStr(k) Then hit = True
+            Next j
+            If Not hit Then MapSet extra, CStr(k), True
+        Next k
+        If MapCount(extra) > 0 Then
+            For Each p In SortedPlats(MapKeys(extra))
+                nr = nr + 1
+                ReDim Preserve outRows(0 To nr)
+                outRows(nr) = Array("Platform " & p, JoinUnits(MapGet(unitsAt(d), CStr(p))))
+                Say "Note: " & DayName(d) & " platform " & p & " is not in the " & stName & " layout; it is added at " & _
+                    "the end of the platforms"
+            Next p
+        End If
+        If Not IsEmpty(sidingLines(d)) Then
+            For j = 0 To UBound(sidingLines(d))
+                nr = nr + 1
+                ReDim Preserve outRows(0 To nr)
+                outRows(nr) = sidingLines(d)(j)
+            Next j
+        End If
+        sections(d) = Shrink(outRows, nr)
+    Next i
+End Sub
+
+Private Sub AnywhereElse(d As Long, nd As Long, plat As String, tm As String, c As String, deps As Long)
+    ' No train takes the unit from its platform: say whether it leaves from another one.
+    Dim k As Variant, parts As Variant, fl As Variant, j As Long
+    For Each k In MapKeys(deps)
+        parts = Split(CStr(k), SEP)
+        If parts(1) = tm Then
+            fl = MapGet(deps, CStr(k))
+            For j = 0 To UBound(fl)
+                If fl(j)(1) = c Then
+                    Say "CHECK: " & DayName(d) & " platform " & plat & ": the " & Tt(tm) & " " & DayCode(nd) & _
+                        " train (" & fl(j)(4) & ") leaves from platform " & parts(0) & ", not " & plat
+                    Exit Sub
+                End If
+            Next j
+        End If
+    Next k
+    Say "CHECK: " & DayName(d) & " platform " & plat & ": no train leaves a berth at " & Tt(tm) & " on " & DayCode(nd)
+End Sub
+
+Private Function UnitText(u As Variant) As String
+    Dim code As String, lbl As String
+    If u(N_DAY) = 6 Then code = stSunday Else code = DayCode(CLng(u(N_DAY)))
+    If stTlk And u(N_OP) = "TLK" Then lbl = u(N_CLS) & " TLK" Else lbl = u(N_CLS)
+    If u(N_CARS) <> 0 Then UnitText = u(N_CARS) & " "
+    UnitText = UnitText & lbl & " for " & IIf(u(N_RP), "RP ", "") & Tt(CStr(u(N_TIME))) & " " & code
+End Function
+
+Private Function JoinUnits(units As Variant) As String
+    ' A line's units: those for the same train added together, the latest first (workings_berthing._join).
+    Dim merged As Long, keyOrder As Variant, i As Long, j As Long, k As String, u As Variant, out() As Variant
+    Dim n As Long, t As Variant
+    If UBound(units) < 0 Then
+        JoinUnits = "EMPTY"
+        Exit Function
+    End If
+    merged = MapNew()
+    For i = 0 To UBound(units)
+        u = units(i)
+        k = u(N_CLS) & SEP & u(N_OP) & SEP & u(N_TIME) & SEP & u(N_DAY) & SEP & u(N_RP)
+        If MapHas(merged, k) Then
+            t = MapGet(merged, k)
+            t(N_CARS) = t(N_CARS) + u(N_CARS)
+            MapSet merged, k, t
+        Else
+            MapSet merged, k, u
+        End If
+    Next i
+    n = MapCount(merged)
+    ReDim out(0 To n - 1)
+    j = 0
+    For Each t In MapItems(merged)
+        out(j) = t
+        j = j + 1
+    Next t
+    For i = 1 To n - 1                               ' latest first; equal ones keep their order
+        t = out(i)
+        j = i - 1
+        Do While j >= 0
+            If LaterUnit(t, out(j)) Then
+                out(j + 1) = out(j)
+                j = j - 1
+            Else
+                Exit Do
+            End If
+        Loop
+        out(j + 1) = t
+    Next i
+    For i = 0 To n - 1
+        JoinUnits = JoinUnits & IIf(i = 0, "", stJoiner) & UnitText(out(i))
+    Next i
+End Function
+
+Private Function LaterUnit(x As Variant, y As Variant) As Boolean
+    ' x sorts before y in (minutes, class) order, latest first.
+    If x(N_MIN) <> y(N_MIN) Then
+        LaterUnit = x(N_MIN) > y(N_MIN)
+    Else
+        LaterUnit = StrComp(CStr(x(N_CLS)), CStr(y(N_CLS)), vbBinaryCompare) > 0
+    End If
+End Function
+
+' ------------------------------------------------------------------------------------------ sidings
+Private Function SidingIndex(t As String) As Long
+    Dim s As String, i As Long
+    s = LCase$(CellText(t))
+    SidingIndex = -1
+    For i = 0 To UBound(stSidLoc)
+        If LCase$(CellText(stSidLoc(i))) = s Then SidingIndex = i: Exit Function
+    Next i
+End Function
+
+Private Function SidingEvents(d As Long) As Variant
+    ' The moves into and out of the sidings on this tab, in time order (siding_events).
+    Dim blocks As Variant, i As Long, j As Long, b As Variant, u As Variant, si As Long, out() As Variant
+    Dim n As Long, frm As String, dep As String, t As Variant, x As Long
+    ReDim out(0 To 0)
+    blocks = tabBlocks(d)
+    For i = 0 To UBound(blocks)
+        b = blocks(i)
+        If Not b(B_BERTH) Then
+            si = SidingIndex(CStr(b(B_DEST)))
+            If si >= 0 Then
+                For j = 0 To UBound(b(B_UNITS))
+                    u = b(B_UNITS)(j)
+                    If Not u(U_PORTION) And HasCars(CStr(u(U_CARS))) Then
+                        n = n + 1
+                        ReDim Preserve out(0 To n)
+                        out(n) = Array(MinutesOf(CStr(b(B_TIME))), True, si, ClassOf(CStr(u(U_UNIT))), UnitOp(b, u), _
+                                       CarsOf(CStr(u(U_CARS))), b(B_TIME))
+                    End If
+                Next j
+            End If
+            frm = "": dep = ""
+            For j = 0 To UBound(b(B_UNITS))
+                u = b(B_UNITS)(j)
+                If Trim$(u(U_FROM)) <> "" Then
+                    frm = u(U_FROM)
+                    dep = u(U_DEP)
+                End If
+                si = SidingIndex(frm)
+                If si >= 0 And HasCars(CStr(u(U_CARS))) Then
+                    n = n + 1
+                    ReDim Preserve out(0 To n)
+                    out(n) = Array(MinutesOf(dep), False, si, ClassOf(CStr(u(U_UNIT))), UnitOp(b, u), _
+                                   CarsOf(CStr(u(U_CARS))), dep)
+                End If
+            Next j
+        End If
+    Next i
+    For i = 2 To n                                   ' by time, a departure before an arrival at the same time
+        t = out(i)
+        x = i - 1
+        Do While x >= 1
+            If MoveBefore(t, out(x)) Then
+                out(x + 1) = out(x)
+                x = x - 1
+            Else
+                Exit Do
+            End If
+        Loop
+        out(x + 1) = t
+    Next i
+    SidingEvents = Shrink(out, n)
+End Function
+
+Private Function MoveBefore(a As Variant, b As Variant) As Boolean
+    If a(M_MIN) <> b(M_MIN) Then
+        MoveBefore = a(M_MIN) < b(M_MIN)
+    Else
+        MoveBefore = (Not a(M_ARR)) And b(M_ARR)
+    End If
+End Function
+
+Private Sub SidingUnits(lines() As Variant)
+    ' Each day's siding lines: stock carried through the week, matched to the next trains out (_siding_units).
+    Dim events(6) As Variant, i As Long, d As Long, si As Long, classes As Long, e As Variant, j As Long
+    Dim keys As Variant, kx As Long, runTotal As Long, low As Long, flow(6) As Long, endStock(6) As Long
+    Dim parts As Variant, groups As Variant, got As Variant, k As Long
+    If UBound(stSidLoc) < 0 Then Exit Sub
+    For i = 0 To nTabs - 1
+        d = tabOrder(i)
+        events(d) = SidingEvents(d)
+    Next i
+    For si = 0 To UBound(stSidLoc)
+        classes = MapNew()
+        For d = 0 To 6
+            If haveTab(d) Then
+                For j = 0 To UBound(events(d))
+                    e = events(d)(j)
+                    If e(M_SID) = si Then MapSet classes, e(M_CLS) & SEP & e(M_OP), True
+                Next j
+            End If
+        Next d
+        For d = 0 To 6
+            endStock(d) = MapNew()
+        Next d
+        If MapCount(classes) > 0 Then
+            keys = SortedKeys(MapKeys(classes))
+            For kx = 0 To UBound(keys)
+                runTotal = 0
+                low = 0
+                For d = 0 To 6
+                    If haveTab(d) Then
+                        For j = 0 To UBound(events(d))
+                            e = events(d)(j)
+                            If e(M_SID) = si And e(M_CLS) & SEP & e(M_OP) = keys(kx) Then
+                                If e(M_ARR) Then runTotal = runTotal + e(M_CARS) Else runTotal = runTotal - e(M_CARS)
+                                If runTotal < low Then low = runTotal
+                            End If
+                        Next j
+                        flow(d) = runTotal
+                    End If
+                Next d
+                If runTotal <> 0 Then
+                    parts = Split(CStr(keys(kx)), SEP)
+                    Say "CHECK: " & stSidLoc(si) & ": " & parts(0) & " cars arriving and leaving over the week " & _
+                        "differ by " & runTotal & "; the siding lines may be wrong " & ChrW(8211) & " check them"
+                End If
+                For d = 0 To 6
+                    If haveTab(d) Then MapSet endStock(d), CStr(keys(kx)), flow(d) - low
+                Next d
+            Next kx
+        End If
+        For d = 0 To 6
+            If haveTab(d) Then
+                groups = NextOut(d, events, endStock(d), si)
+                got = AssignRoads(d, si, groups)
+                For k = 0 To UBound(got)
+                    If IsEmpty(lines(d)) Then lines(d) = Array()
+                    AddTo lines(d), got(k)
+                Next k
+            End If
+        Next d
+    Next si
+End Sub
+
+Private Sub AddTo(arr As Variant, item As Variant)
+    Dim t As Variant
+    t = arr
+    ReDim Preserve t(0 To UBound(t) + 1)
+    t(UBound(t)) = item
+    arr = t
+End Sub
+
+Private Function SortedKeys(keys As Variant) As Variant
+    ' Keys in binary order (class, then operator, as Python sorts the pairs).
+    Dim out() As Variant, i As Long, j As Long, t As Variant, n As Long
+    n = UBound(keys) - LBound(keys) + 1
+    ReDim out(0 To n - 1)
+    For i = 0 To n - 1
+        out(i) = keys(LBound(keys) + i)
+    Next i
+    For i = 1 To n - 1
+        t = out(i)
+        j = i - 1
+        Do While j >= 0
+            If PairBefore(CStr(t), CStr(out(j))) Then
+                out(j + 1) = out(j)
+                j = j - 1
+            Else
+                Exit Do
+            End If
+        Loop
+        out(j + 1) = t
+    Next i
+    SortedKeys = out
+End Function
+
+Private Function PairBefore(a As String, b As String) As Boolean
+    Dim pa As Variant, pb As Variant, c As Long
+    pa = Split(a, SEP)
+    pb = Split(b, SEP)
+    c = StrComp(CStr(pa(0)), CStr(pb(0)), vbBinaryCompare)
+    If c = 0 Then c = StrComp(CStr(pa(1)), CStr(pb(1)), vbBinaryCompare)
+    PairBefore = (c < 0)
+End Function
+
+Private Function NextOut(d As Long, events() As Variant, stock As Long, si As Long) As Variant
+    ' The units standing in the siding at the end of day d, each with the first train that takes it out (_next_out).
+    Dim groups() As Variant, ng As Long, k As Variant, cars As Long, qCars() As Long, qOld() As Boolean
+    Dim nq As Long, kk As Long, x As Long, j As Long, e As Variant, n As Long, take As Long, parts As Variant
+    Dim i As Long, anyOld As Boolean, leftCars As Long
+    ReDim groups(0 To 0)
+    For Each k In MapKeys(stock)
+        cars = MapGet(stock, CStr(k))
+        If cars > 0 Then
+            parts = Split(CStr(k), SEP)
+            nq = 1
+            ReDim qCars(1 To 1)
+            ReDim qOld(1 To 1)
+            qCars(1) = cars
+            qOld(1) = True
+            For kk = 1 To 7
+                x = (d + kk) Mod 7
+                If haveTab(x) Then
+                    For j = 0 To UBound(events(x))
+                        e = events(x)(j)
+                        If e(M_SID) = si And e(M_CLS) & SEP & e(M_OP) = CStr(k) Then
+                            If e(M_ARR) Then
+                                nq = nq + 1
+                                ReDim Preserve qCars(1 To nq)
+                                ReDim Preserve qOld(1 To nq)
+                                qCars(nq) = e(M_CARS)
+                                qOld(nq) = False
+                            Else
+                                n = e(M_CARS)
+                                Do While n > 0 And nq > 0
+                                    take = qCars(1)
+                                    If n < take Then take = n
+                                    If qOld(1) Then
+                                        ng = ng + 1
+                                        ReDim Preserve groups(0 To ng)
+                                        groups(ng) = NewUnit(take, CStr(parts(0)), CStr(parts(1)), CStr(e(M_TIME)), x, _
+                                                             Stamp(d, x, CLng(e(M_MIN))), False, "")
+                                    End If
+                                    qCars(1) = qCars(1) - take
+                                    n = n - take
+                                    If qCars(1) = 0 Then
+                                        For i = 1 To nq - 1
+                                            qCars(i) = qCars(i + 1)
+                                            qOld(i) = qOld(i + 1)
+                                        Next i
+                                        nq = nq - 1
+                                        If nq > 0 Then
+                                            ReDim Preserve qCars(1 To nq)
+                                            ReDim Preserve qOld(1 To nq)
+                                        End If
+                                    End If
+                                Loop
+                            End If
+                        End If
+                    Next j
+                End If
+                anyOld = False
+                For i = 1 To nq
+                    If qOld(i) Then anyOld = True
+                Next i
+                If Not anyOld Then Exit For
+            Next kk
+            anyOld = False
+            leftCars = 0
+            For i = 1 To nq
+                If qOld(i) Then
+                    anyOld = True
+                    leftCars = leftCars + qCars(i)
+                End If
+            Next i
+            If anyOld Then
+                ng = ng + 1
+                ReDim Preserve groups(0 To ng)
+                groups(ng) = NewUnit(leftCars, CStr(parts(0)), CStr(parts(1)), "", d, 0, False, "no train")
+            End If
+        End If
+    Next k
+    NextOut = Shrink(groups, ng)
+End Function
+
+Private Function AssignRoads(d As Long, si As Long, groups As Variant) As Variant
+    ' Each siding road's line: the units leaving on one train stand together; the road from the XML, else the
+    ' roads in order (_assign_roads).
+    Dim one As Long, i As Long, j As Long, u As Variant, k As String, t As Variant, ordered() As Variant
+    Dim n As Long, road As Long, byRoad() As Variant, out() As Variant, sroads As Variant, rk As String
+    sroads = stSidRoads(si)
+    one = MapNew()
+    For i = 0 To UBound(groups)
+        u = groups(i)
+        k = u(N_CLS) & SEP & u(N_OP) & SEP & u(N_TIME) & SEP & u(N_DAY) & SEP & u(N_SRC)
+        If MapHas(one, k) Then
+            t = MapGet(one, k)
+            t(N_CARS) = t(N_CARS) + u(N_CARS)
+            MapSet one, k, t
+        Else
+            MapSet one, k, u
+        End If
+    Next i
+    ReDim byRoad(0 To UBound(sroads))
+    For j = 0 To UBound(sroads)
+        byRoad(j) = Array()
+    Next j
+    n = MapCount(one)
+    If n > 0 Then
+        ReDim ordered(0 To n - 1)
+        j = 0
+        For Each t In MapItems(one)
+            ordered(j) = t
+            j = j + 1
+        Next t
+        For i = 1 To n - 1
+            t = ordered(i)
+            j = i - 1
+            Do While j >= 0
+                If GroupBefore(t, ordered(j)) Then
+                    ordered(j + 1) = ordered(j)
+                    j = j - 1
+                Else
+                    Exit Do
+                End If
+            Loop
+            ordered(j + 1) = t
+        Next i
+        For i = 0 To n - 1
+            u = ordered(i)
+            If u(N_SRC) = "no train" Then
+                Say "CHECK: " & DayName(d) & " " & stSidLoc(si) & ": " & u(N_CARS) & " " & u(N_CLS) & " stand there " & _
+                    "at the end of the day but no train takes them out within the week"
+            Else
+                road = -1
+                If roads > 0 Then
+                    If MapCount(roads) > 0 Then
+                        rk = d & SEP & u(N_DAY) & SEP & Split(CStr(u(N_CLS)), "/")(0) & SEP & (u(N_MIN) Mod 1440)
+                        If MapHas(roads, rk) Then road = MapGet(roads, rk)
+                    End If
+                End If
+                If road < 0 Then
+                    road = i
+                    If road > UBound(sroads) Then road = UBound(sroads)
+                    Say "CHECK: " & DayName(d) & " " & stSidLoc(si) & ": " & u(N_CARS) & " " & u(N_CLS) & " for " & _
+                        Tt(CStr(u(N_TIME))) & " " & DayCode(CLng(u(N_DAY))) & " is put on " & sroads(road)(0) & _
+                        " " & ChrW(8211) & " check the road" & IIf(roads = 0, "", " (the XML does not give it)")
+                End If
+                AddTo byRoad(road), u
+            End If
+        Next i
+    End If
+    ReDim out(0 To UBound(sroads))
+    For j = 0 To UBound(sroads)
+        out(j) = Array(sroads(j)(0), JoinUnits(byRoad(j)))
+    Next j
+    AssignRoads = out
+End Function
+
+Private Function GroupBefore(a As Variant, b As Variant) As Boolean
+    ' (minutes, class, operator, time, day, source) order.
+    Dim c As Long
+    If a(N_MIN) <> b(N_MIN) Then GroupBefore = a(N_MIN) < b(N_MIN): Exit Function
+    c = StrComp(CStr(a(N_CLS)), CStr(b(N_CLS)), vbBinaryCompare)
+    If c = 0 Then c = StrComp(CStr(a(N_OP)), CStr(b(N_OP)), vbBinaryCompare)
+    If c = 0 Then c = StrComp(CStr(a(N_TIME)), CStr(b(N_TIME)), vbBinaryCompare)
+    If c = 0 And a(N_DAY) <> b(N_DAY) Then GroupBefore = a(N_DAY) < b(N_DAY): Exit Function
+    If c = 0 Then c = StrComp(CStr(a(N_SRC)), CStr(b(N_SRC)), vbBinaryCompare)
+    GroupBefore = (c < 0)
+End Function
+
+' ------------------------------------------------------------------------------------------ the siding roads
+Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
+    ' {night|next day|class|minutes of the departure: road index}: which siding road each unit stands on, from the
+    ' XML's unit diagrams (roads_from_xml and rstools.berthing.stays.build): a diagram ending at a siding, followed
+    ' through its next-day working note to the diagram that takes the unit out.
+    Dim doc As Object, el As Object, trains As Long, diagrams As Collection, best As Long, shown As String
+    Dim d As Long, k As Variant, dg As Variant, keysSorted As Variant, i As Long, j As Long, si As Long
+    Dim loc As String, arrPlat As String, at As Long, nights As Long, notes As Variant, nday As Long, nxt As Variant
+    Dim depDay As Long, depSecs As Long, hasDepart As Boolean, claimed As Long, target As String
+    Dim code As String, hop As Long, g1 As String, g2 As String, ncode As String, road As Long, rk As String
+    Dim firstMove As Variant, lastMove As Variant, n As Long
+    shown = ShownName(xmlPath)
+    Set doc = XmlLoad(xmlPath, problem)
+    If doc Is Nothing Then Exit Function
+    If LocalName(doc.DocumentElement) <> "diagramExchange" Then
+        problem = "'" & shown & "' is not an Attune diagram XML."
+        Exit Function
+    End If
+    If doc.DocumentElement.Attributes.Length = 0 Then   ' (the app takes the plan's details from these)
+        problem = "'" & shown & "' is not an Attune diagram XML."
+        Exit Function
+    End If
+    trains = MapNew()
+    For Each el In ElementsNamed(doc.DocumentElement, "train")
+        ReadTrain el, trains
+    Next el
+    Set diagrams = New Collection
+    For Each el In ElementsNamed(doc.DocumentElement, "unitDiagram")
+        ReadDiagram el, diagrams
+    Next el
+    If diagrams.Count = 0 Then
+        problem = "'" & shown & "' has no unit diagrams, so it cannot show where units berth. Export the XML with " & _
+                  "its unit diagrams."
+        Exit Function
+    End If
+    If MapCount(trains) = 0 Then
+        problem = "'" & shown & "' has no trains, so the platforms units berth at cannot be found. Export the XML " & _
+                  "with its trains as well as its unit diagrams."
+        Exit Function
+    End If
+    best = MapNew()                                      ' day|diagram -> the version that runs (on_day)
+    For d = 0 To 6
+        For Each dg In diagrams
+            If Mid$(dg(1), d + 1, 1) = "1" Then
+                k = d & SEP & dg(0)
+                If Not MapHas(best, CStr(k)) Then
+                    MapSet best, CStr(k), dg
+                ElseIf Stronger(dg, MapGet(best, CStr(k))) Then
+                    MapSet best, CStr(k), dg
+                End If
+            End If
+        Next dg
+    Next d
+    keysSorted = StayOrder(best)
+    roads = MapNew()
+    claimed = MapNew()
+    For i = 0 To UBound(keysSorted)
+        dg = MapGet(best, CStr(keysSorted(i)))
+        d = CLng(Split(CStr(keysSorted(i)), SEP)(0))
+        If UBound(dg(5)) >= 0 Then
+            lastMove = dg(5)(UBound(dg(5)))
+            loc = lastMove(1)
+            arrPlat = PlatformAt(trains, CStr(lastMove(4)), loc, True)
+            nights = 0
+            at = d
+            notes = dg(6)
+            hasDepart = False
+            nxt = Empty
+            For hop = 1 To 7
+                If Not NoteMatch(notes, g1, g2, ncode) Then Exit For
+                nday = NextDayOf(at, ncode)
+                nights = nights + Gap(at, nday)
+                If Not MapHas(best, nday & SEP & g1 & g2) Then
+                    nxt = Empty
+                    Exit For
+                End If
+                nxt = MapGet(best, nday & SEP & g1 & g2)
+                If UBound(nxt(5)) >= 0 Then
+                    firstMove = nxt(5)(0)
+                    depDay = nday
+                    depSecs = firstMove(2)
+                    hasDepart = True
+                    Exit For
+                End If
+                at = nday
+                notes = nxt(6)
+                If nights >= 7 Then Exit For
+            Next hop
+            If hasDepart And Not IsEmpty(nxt) Then
+                target = depDay & SEP & nxt(0)
+                If MapHas(claimed, target) Then
+                    hasDepart = False            ' (two units cannot form the same diagram: the first keeps it)
+                Else
+                    MapSet claimed, target, True
+                End If
+            End If
+            If hasDepart Then
+                If nights < 1 Then nights = 1
+                If nights > 7 Then nights = 7
+                For si = 0 To UBound(stSidLoc)
+                    If loc = stSidTip(si) Then
+                        road = -1
+                        For j = 0 To UBound(stSidRoads(si))
+                            If Left$(UCase$(arrPlat), Len(stSidRoads(si)(j)(1))) = stSidRoads(si)(j)(1) Then
+                                road = j
+                                Exit For
+                            End If
+                        Next j
+                        If road >= 0 Then
+                            For n = 0 To nights - 1
+                                rk = ((d + n) Mod 7) & SEP & depDay & SEP & Split(CStr(dg(2)), "/")(0) & SEP & _
+                                     (((depSecs \ 60) Mod 1440 + 1440) Mod 1440)
+                                If Not MapHas(roads, rk) Then MapSet roads, rk, road
+                            Next n
+                        End If
+                    End If
+                Next si
+            End If
+        End If
+    Next i
+    RoadsFromXml = True
+End Function
+
+Private Function Gap(a As Long, b As Long) As Long
+    Gap = ((b - a) Mod 7 + 7) Mod 7
+    If Gap = 0 Then Gap = 7
+End Function
+
+Private Function Stronger(a As Variant, b As Variant) As Boolean
+    ' The STP or draft version over LTP; of the same plan, the one valid longest (statspack.model.on_day).
+    Dim ra As Long, rb As Long
+    ra = PlanRank(CStr(a(3)))
+    rb = PlanRank(CStr(b(3)))
+    If ra <> rb Then
+        Stronger = ra > rb
+    Else
+        Stronger = ValidDays(CStr(a(7)), CStr(a(8))) > ValidDays(CStr(b(7)), CStr(b(8)))
+    End If
+End Function
+
+Private Function StayOrder(best As Long) As Variant
+    ' The chosen diagrams by day, the arrival of their last move, then name (as stays.build walks them).
+    Dim keys() As Variant, n As Long, k As Variant, i As Long, j As Long, t As Variant
+    n = MapCount(best)
+    If n = 0 Then
+        StayOrder = Array()
+        Exit Function
+    End If
+    ReDim keys(0 To n - 1)
+    For Each k In MapKeys(best)
+        keys(i) = k
+        i = i + 1
+    Next k
+    For i = 1 To n - 1
+        t = keys(i)
+        j = i - 1
+        Do While j >= 0
+            If StayBefore(best, CStr(t), CStr(keys(j))) Then
+                keys(j + 1) = keys(j)
+                j = j - 1
+            Else
+                Exit Do
+            End If
+        Loop
+        keys(j + 1) = t
+    Next i
+    StayOrder = keys
+End Function
+
+Private Function StayBefore(best As Long, a As String, b As String) As Boolean
+    Dim pa As Variant, pb As Variant, xa As Long, xb As Long
+    pa = Split(a, SEP)
+    pb = Split(b, SEP)
+    If CLng(pa(0)) <> CLng(pb(0)) Then StayBefore = CLng(pa(0)) < CLng(pb(0)): Exit Function
+    xa = LastArrival(MapGet(best, a))
+    xb = LastArrival(MapGet(best, b))
+    If xa <> xb Then StayBefore = xa < xb: Exit Function
+    StayBefore = StrComp(CStr(pa(1)), CStr(pb(1)), vbBinaryCompare) < 0
+End Function
+
+Private Function LastArrival(dg As Variant) As Long
+    If UBound(dg(5)) >= 0 Then LastArrival = dg(5)(UBound(dg(5)))(3)
+End Function
+
+Private Function NoteMatch(notes As Variant, g1 As String, g2 As String, code As String) As Boolean
+    ' The first next-day working note ('BI8 05+03TO (R)'): its depot, number and day code (stays._NOTE).
+    Dim i As Long, s As String, p As Long, h As Long
+    For i = 0 To UBound(notes)
+        s = CStr(notes(i))
+        p = 1
+        Do While p <= Len(s) And IsSpace(Mid$(s, p, 1))
+            p = p + 1
+        Loop
+        g1 = ""
+        Do While p <= Len(s) And Mid$(s, p, 1) >= "A" And Mid$(s, p, 1) <= "Z" And Len(g1) < 4
+            g1 = g1 & Mid$(s, p, 1)
+            p = p + 1
+        Loop
+        If Len(g1) >= 1 Then
+            Do While p <= Len(s) And IsSpace(Mid$(s, p, 1))
+                p = p + 1
+            Loop
+            g2 = ""
+            Do While IsDigitAt(s, p)
+                g2 = g2 & Mid$(s, p, 1)
+                p = p + 1
+            Loop
+            If Len(g2) >= 1 Then
+                If p <= Len(s) And Mid$(s, p, 1) >= "A" And Mid$(s, p, 1) <= "Z" Then
+                    g2 = g2 & Mid$(s, p, 1)
+                    p = p + 1
+                End If
+                h = 0
+                Do While p <= Len(s) And IsSpace(Mid$(s, p, 1))
+                    p = p + 1
+                    h = h + 1
+                Loop
+                If h > 0 And NoteTime(s, p, code) Then
+                    NoteMatch = True
+                    Exit Function
+                End If
+            End If
+        End If
+    Next i
+End Function
+
+Private Function NoteTime(s As String, p As Long, code As String) As Boolean
+    ' '05+03TO': a time (1 or 2 figures, ':', '+' or '.', 2 figures) and the letters after it.
+    Dim h As Long
+    h = 0
+    Do While IsDigitAt(s, p)
+        p = p + 1
+        h = h + 1
+    Loop
+    If h < 1 Then Exit Function
+    If p > Len(s) Or InStr(":+.", Mid$(s, p, 1)) = 0 Then Exit Function
+    If Not (IsDigitAt(s, p + 1) And IsDigitAt(s, p + 2)) Then Exit Function
+    p = p + 3
+    Do While p <= Len(s) And IsSpace(Mid$(s, p, 1))
+        p = p + 1
+    Loop
+    code = ""
+    Do While p <= Len(s) And IsLetter(Mid$(s, p, 1))
+        code = code & Mid$(s, p, 1)
+        p = p + 1
+    Loop
+    NoteTime = True
+End Function
+
+Private Sub ReadTrain(el As Object, trains As Long)
+    ' A train's calls: (place, platform) for each leg's origin and the last leg's destination
+    ' (rstools.stationbook._calls). The later of two with one trainKey is kept.
+    Dim legs As Collection, leg As Object, lastLeg As Object, prevArr As String, calls() As Variant, n As Long, key As String, p As String
+    key = Attr(el, "trainKey")
+    If key = "" Then Exit Sub
+    Set legs = ElementsNamed(el, "leg")
+    If legs.Count = 0 Then Exit Sub
+    ReDim calls(0 To legs.Count)
+    prevArr = ""
+    For Each leg In legs
+        p = Attr(leg, "depPlat")
+        If p = "" Then p = prevArr
+        calls(n) = Array(Attr(leg, "origin"), p)
+        n = n + 1
+        prevArr = Attr(leg, "arrPlat")
+    Next leg
+    Set lastLeg = legs(legs.Count)
+    calls(n) = Array(Attr(lastLeg, "dest"), Attr(lastLeg, "arrPlat"))
+    MapSet trains, key, calls
+End Sub
+
+Private Function PlatformAt(trains As Long, key As String, loc As String, arriving As Boolean) As String
+    ' The platform or road a train uses at a place: its last call there arriving, its first leaving (platform).
+    Dim calls As Variant, i As Long
+    If Not MapHas(trains, key) Then Exit Function
+    calls = MapGet(trains, key)
+    If arriving Then
+        For i = UBound(calls) To 0 Step -1
+            If calls(i)(0) = loc Then PlatformAt = calls(i)(1): Exit Function
+        Next i
+    Else
+        For i = 0 To UBound(calls)
+            If calls(i)(0) = loc Then PlatformAt = calls(i)(1): Exit Function
+        Next i
+    End If
+End Function
+
+Private Sub ReadDiagram(el As Object, diagrams As Collection)
+    ' A unit diagram as the app reads it (attune_xml.UnitDiagramParser): (key, days, fleet, plan, depot, its timed
+    ' moves (train, destination, departure, arrival, trainKey; times continued past midnight), the notes of where
+    ' it stands, start, end). Kept when it has a name and days.
+    Dim depot As String, fleet As String, moves As Collection, notes As Collection, number As String
+    Dim key As String, days As String, mv As Variant, out() As Variant, i As Long, lastT As Long, have As Boolean
+    Dim offset As Long, o As Variant, nOut As Long, nt() As Variant
+    Set moves = New Collection
+    Set notes = New Collection
+    WalkDiagram el, 0, False, depot, fleet, moves, notes, Empty
+    number = Trim$(Attr(el, "id"))
+    key = DiagramKey(depot, number)
+    days = MaskDays(Attr(el, "daysrun"))
+    If key = "" Or days = "0000000" Then Exit Sub
+    ReDim out(0 To 0)
+    For Each mv In moves                             ' only moves with both times, continued past 24:00
+        If mv(2) >= 0 And mv(3) >= 0 Then
+            nOut = nOut + 1
+            ReDim Preserve out(0 To nOut)
+            o = Array(mv(0), mv(1), Roll(CLng(mv(2)), lastT, offset, have), 0, mv(4))
+            o(3) = Roll(CLng(mv(3)), lastT, offset, have)
+            out(nOut) = o
+        End If
+    Next mv
+    If notes.Count > 0 Then
+        ReDim nt(0 To notes.Count - 1)
+        For i = 1 To notes.Count
+            nt(i - 1) = notes(i)
+        Next i
+    Else
+        nt = Array()
+    End If
+    diagrams.Add Array(key, days, fleet, Attr(el, "type"), depot, Shrink(out, nOut), nt, _
+                       Trim$(Attr(el, "startdate")), Trim$(Attr(el, "enddate")))
+End Sub
+
+Private Function Roll(v As Long, lastT As Long, offset As Long, have As Boolean) As Long
+    ' A time continued past midnight: more than six hours before the one before it is the next day's
+    ' (rstools.clock.unroll, roll_on).
+    Roll = v + offset
+    If have Then
+        Do While Roll < lastT - 21600
+            Roll = Roll + 86400
+            offset = offset + 86400
+        Loop
+    End If
+    lastT = Roll
+    have = True
+End Function
+
+Private Sub WalkDiagram(node As Object, depth As Long, inStatic As Boolean, depot As String, fleet As String, _
+                        moves As Collection, notes As Collection, mv As Variant)
+    ' The diagram's elements in order: its own depot (not a coupled unit's), its first <res>, each <journey>'s
+    ' places, times and train, and the <text> of where it stands (<diagStatic>), not inside a <coupled> block.
+    Dim ch As Object, tag As String, cur As Variant, own As Boolean, t As String
+    For Each ch In node.childNodes
+        If ch.nodeType = 1 Then
+            tag = ch.nodeName
+            If InStr(tag, ":") > 0 Then tag = Mid$(tag, InStr(tag, ":") + 1)
+            own = (depth = 0)
+            Select Case tag
+                Case "journey"
+                    cur = Array("", Attr(ch, "dest"), XmlSecs(Attr(ch, "dep")), XmlSecs(Attr(ch, "arr")), "")
+                    WalkDiagram ch, depth, inStatic, depot, fleet, moves, notes, cur
+                    moves.Add cur
+                Case "coupled"
+                    WalkDiagram ch, depth + 1, inStatic, depot, fleet, moves, notes, mv
+                Case "diagStatic"
+                    WalkDiagram ch, depth, True, depot, fleet, moves, notes, mv
+                Case Else
+                    WalkDiagram ch, depth, inStatic, depot, fleet, moves, notes, mv
+                    Select Case tag
+                        Case "depot"
+                            If own And depot = "" Then depot = Trim$(Attr(ch, "id"))
+                        Case "res"
+                            If fleet = "" Then fleet = Trim$(Attr(ch, "id"))
+                        Case "activity"
+                            If Not IsEmpty(mv) Then
+                                If Attr(ch, "trainid") <> "" Then
+                                    mv(0) = Attr(ch, "trainid")
+                                    mv(4) = Attr(ch, "trainKey")
+                                End If
+                            End If
+                        Case "text"
+                            t = Trim$(ch.Text)
+                            If own And t <> "" And inStatic Then notes.Add t
+                    End Select
+            End Select
+        End If
+    Next ch
+End Sub
+
+' ------------------------------------------------------------------------------------------ writing
+Private Function IsRoad(label As String, si As Long, ri As Long) As Boolean
+    Dim i As Long, j As Long
+    For i = 0 To UBound(stSidRoads)
+        For j = 0 To UBound(stSidRoads(i))
+            If stSidRoads(i)(j)(0) = label Then
+                si = i
+                ri = j
+                IsRoad = True
+                Exit Function
+            End If
+        Next j
+    Next i
+End Function
+
+Private Function SectionRows(lines As Variant) As Long
+    Dim i As Long, seen As Boolean, si As Long, ri As Long, n As Long
+    n = 1
+    For i = 0 To UBound(lines)
+        n = n + 1
+        If IsRoad(CStr(lines(i)(0)), si, ri) Then
+            If seen And ri = 0 Then
+                n = n + stGapBetween
+            ElseIf Not seen Then
+                n = n + stGapBefore
+            End If
+            seen = True
+        End If
+    Next i
+    SectionRows = n
+End Function
+
+Private Function WriteSection(ws As Worksheet, d As Long, lines As Variant) As Long
+    ' Write one tab's section in place of the one it has (if any). Returns the number of lines that differ from the
+    ' old section (_write).
+    Dim foot As Variant, start As Long, finish As Long, wide As Long, need As Long, below As Long, r As Long
+    Dim c As Long, more As Long, sz As Double, i As Long, labelText As String, txt As String, si As Long, ri As Long
+    Dim isSiding As Boolean, seenSiding As Boolean, tc As Long, j As Long, was As String, hasOld As Boolean
+    Dim rowEnd As Long
+    foot = tabFooter(d)
+    If UBound(foot) >= 0 Then
+        start = foot(0)(0)
+        finish = foot(UBound(foot))(0)
+    Else
+        start = tabLastRow(d) + 4
+        finish = start - 1
+    End If
+    wide = tabMaxCol(d)
+    If wide < 12 Then wide = 12
+    If finish >= start Then
+        ws.Range(ws.Cells(start, 1), ws.Cells(finish, wide)).UnMerge
+        ws.Range(ws.Cells(start, 1), ws.Cells(finish, wide)).ClearContents
+    End If
+    need = SectionRows(lines)
+    rowEnd = LastRow(ws)
+    below = 0
+    For r = finish + 1 To rowEnd
+        For c = 1 To wide
+            If CellText(ws.Cells(r, c).Value) <> "" Then below = r: Exit For
+        Next c
+        If below > 0 Then Exit For
+    Next r
+    If below > 0 And start + need > below Then       ' never write over what follows the section
+        more = start + need - below + 1
+        ws.Rows(below & ":" & (below + more - 1)).Insert
+    End If
+    sz = ws.Cells(tabFirstRow(d), 1).Font.Size
+    If sz <= 0 Then sz = 11
+    r = start
+    With ws.Cells(r, stLabelCol)
+        .Value = DayName(d) & " Berthing Arrangements:-"
+        .Font.Name = "Arial"
+        .Font.Size = sz
+        .Font.Bold = True
+        .Font.Underline = 2                       ' (single)
+        .VerticalAlignment = -4160                ' (top)
+    End With
+    For i = 0 To UBound(lines)
+        r = r + 1
+        labelText = lines(i)(0)
+        txt = lines(i)(1)
+        isSiding = IsRoad(labelText, si, ri)
+        If isSiding Then
+            If Not seenSiding Then
+                r = r + stGapBefore
+            ElseIf ri = 0 Then
+                r = r + stGapBetween
+            End If
+            seenSiding = True
+            tc = stSidTextCol
+        Else
+            tc = stTextCol
+        End If
+        PutCell ws.Cells(r, stLabelCol), labelText, sz
+        PutCell ws.Cells(r, tc), txt, sz
+        If isSiding And stMergeA > 0 Then
+            ws.Range(ws.Cells(r, stMergeA), ws.Cells(r, stMergeB)).Merge
+            If stSidTextTo > 0 Then ws.Range(ws.Cells(r, tc), ws.Cells(r, stSidTextTo)).Merge
+        End If
+        madeText = madeText & Trim$(tabName(d)) & vbTab & r & vbTab & stLabelCol & vbTab & labelText & vbTab & tc & _
+                   vbTab & txt & vbLf
+        If UBound(foot) >= 0 Then
+            hasOld = False
+            For j = 0 To UBound(foot)
+                If LCase$(CStr(foot(j)(1))) = LCase$(labelText) Then
+                    was = foot(j)(4)
+                    hasOld = True
+                End If
+            Next j
+            If hasOld Then
+                If LCase$(CellText(was)) <> LCase$(CellText(txt)) Then
+                    WriteSection = WriteSection + 1
+                    Say "DIFFERENT: " & DayName(d) & " " & labelText & ": was '" & was & "', now '" & txt & "'"
+                End If
+            End If
+        End If
+    Next i
+End Function
+
+Private Sub PutCell(c As Range, v As String, sz As Double)
+    c.Value = v
+    c.Font.Name = "Arial"
+    c.Font.Size = sz
+    c.Font.Bold = True
+    c.VerticalAlignment = -4160
+End Sub

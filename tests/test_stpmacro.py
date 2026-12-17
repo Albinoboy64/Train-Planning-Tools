@@ -8,6 +8,10 @@ import pytest
 from rstools import stpmacro
 
 
+MODULES = ["Berthing.bas", "ChartIssues.bas", "Common.bas", "DiffRead.bas", "Differences.bas", "Front.bas",
+           "Missing.bas", "Platforms.bas", "Trial.bas", "XmlRead.bas"]
+
+
 def _excel(lines, save=True, **extra):
     """A stand-in for rstools.checkpc.excel.run: saves a file where it is told (when `save`) and says `lines`."""
     seen: dict = {}
@@ -23,7 +27,7 @@ def _excel(lines, save=True, **extra):
 
 def test_the_modules_ship_as_plain_ascii_with_their_names():
     found = stpmacro.modules()
-    assert [os.path.basename(m) for m in found] == ["Common.bas", "Front.bas", "Platforms.bas", "Trial.bas"]
+    assert [os.path.basename(m) for m in found] == MODULES
     every = b""
     for path in found:
         with open(path, "rb") as fh:
@@ -44,7 +48,7 @@ def test_it_saves_a_new_xlsm_and_never_over_one_already_there(tmp_path):
     assert os.path.basename(second) == "STP macro workbook (2).xlsm"
     assert sorted(os.listdir(tmp_path)) == ["STP macro workbook (2).xlsm", "STP macro workbook.xlsm"]
     modules = seen["env"]["TPT_MACRO_MODULES"].split("|")
-    assert [os.path.basename(m) for m in modules] == ["Common.bas", "Front.bas", "Platforms.bas", "Trial.bas"]
+    assert [os.path.basename(m) for m in modules] == MODULES
     assert not any(os.path.exists(m) for m in modules)           # (the CRLF copies are removed)
     assert seen["env"]["TPT_MACRO_VERSION"] and "SaveAs($out, 52)" in seen["script"]
     assert "$env:TPT_MACRO_DATA" in seen["script"] and not os.path.exists(seen["env"]["TPT_MACRO_DATA"])
@@ -73,7 +77,7 @@ def test_a_timed_out_excel_is_reported(tmp_path):
 def test_the_command_line_check_lists_the_modules(capsys):
     import TrainPlanningTools as tpt
     tpt.stp_macro_cli(["--check"])
-    assert capsys.readouterr().out.strip() == "Macro modules: Common.bas, Front.bas, Platforms.bas, Trial.bas"
+    assert capsys.readouterr().out.strip() == "Macro modules: " + ", ".join(MODULES)
 
 
 def test_audit5_an_excel_already_open_is_left_alone(tmp_path):
@@ -126,7 +130,7 @@ def test_stage14_the_data_sheet_carries_the_tpr_lengths_margins_and_fleet(tmp_pa
     finally:
         TL._CACHE.clear()
     assert lines[0] == "setting\tdefault_margin\t3"
-    vic = [x for x in lines if "\tVictoria\t" in x]
+    vic = [x for x in lines if x.startswith(("length\t", "margin\t")) and "\tVictoria\t" in x]
     assert vic == ["length\tVictoria\t12\t150", "margin\tVictoria\t3\t2.5", "margin\tVictoria\t4\t2.5",
                    "margin\tVictoria\t9\t4", "margin\tVictoria\t10\t4", "margin\tVictoria\t11\t4",
                    "margin\tVictoria\t12\t4"]
