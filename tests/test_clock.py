@@ -173,3 +173,9 @@ def test_a_cwn_time_held_as_h_mm_is_read_as_its_time(tmp_path):
     sheet = next(iter(parse_workbook(openpyxl.load_workbook(p)).sheets.values()))
     got = {b.base_id.upper(): (b.main["time"], b.sort_time) for b in sheet.blocks}
     assert got == {"1A01": ("00.30", 30), "1A02": ("23.50", 23 * 60 + 50)}
+
+
+def test_audit5_crew_list_times_run_on_past_29_hours():
+    """A turn that signs on late keeps its times running past 24:00 for as long as it lasts (30:07 is 06:07)."""
+    assert C.work_secs("05:12") == 18720 and C.work_secs("30:07") == 108420 and C.work_secs("31:10") == 112200
+    assert C.work_secs("") is None and C.work_secs("05:60") is None and C.work_secs("0512") is None

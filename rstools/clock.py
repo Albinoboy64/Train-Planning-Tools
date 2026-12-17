@@ -10,6 +10,7 @@ midnight (a half minute as 30 s) or HHMM text, and None for what is not a time:
   print_secs  Attune Single Train Report print '05p46½', '05.46', '05/41', '05a41' (00 to 23 h)
   plain_hhmm  a print time as HHMM: '05a52½' -> '0552½' (anything else as it is)
   plain_secs  '0552', '05a52½', '05:52', '0552H' (00 to 29 h: a print runs on past midnight)
+  work_secs   a time in the crew lists the app keeps, '05:12' or '31:10' (any hour: a turn's times run on)
   cell_hhmm   a timetable or train list cell (text with footnotes, a number, an Excel time) as HHMM['½']
   cwn_text    a CWN or platform workings time cell as the CWN writes it, 'HH.MM' / 'HH+MM' (text not a time as is)
   cwn_minutes a CWN time's text ('05.34', '05+34', '5/34', '05:34') as minutes after midnight (00 to 29 h)
@@ -87,6 +88,18 @@ def plain_secs(text) -> Optional[int]:
     if not m or int(m.group(1)) > 29 or int(m.group(2)) > 59:
         return None
     return secs_of(int(m.group(1)), int(m.group(2)), bool(m.group(3)))
+
+
+_WORK_TIME = re.compile(r"^(\d{1,3}):(\d\d)$")
+
+
+def work_secs(text) -> Optional[int]:
+    """A time in the crew lists (`crew_work`), '05:12' or '31:10': a turn's times run on past 24:00 for as long
+    as the turn does, so any hour is read; None for anything else."""
+    m = _WORK_TIME.match(str(text or "").strip())
+    if not m or int(m.group(2)) > 59:
+        return None
+    return secs_of(int(m.group(1)), int(m.group(2)))
 
 
 def cell_hhmm(value) -> Optional[str]:

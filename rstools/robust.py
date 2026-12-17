@@ -1002,7 +1002,7 @@ def crew_links(parts: Sequence[Any], where: Optional[str] = None) -> Tuple[List[
         except (ValueError, KeyError):
             wds = set()
         for r1, r2 in zip(rs, rs[1:]):
-            leave, join = CK.plain_secs(r1.get("Leaves", "")), CK.plain_secs(r2.get("Joins", ""))
+            leave, join = CK.work_secs(r1.get("Leaves at", "")), CK.work_secs(r2.get("Joins at", ""))
             t1, t2 = (r1.get("Leaves TIPLOC") or "").strip(), (r2.get("Joins TIPLOC") or "").strip()
             a = find(r1.get("Train", ""), t1, leave, wds, True)
             b = find(r2.get("Train", ""), t2, join, wds, False)

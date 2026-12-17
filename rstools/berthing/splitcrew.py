@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from rstools import trainchange as TC
-from rstools.clock import plain_secs
+from rstools.clock import work_secs
 from rstools.naming import plural
 
 Name = Callable[[str], str]
@@ -93,7 +93,7 @@ def turns_of(crew: Crew, headcode: str, days: Sequence[int], run: Optional[TC.Ru
     any of `days`, joined while it runs."""
     hc = headcode[:4].upper()
     return [r for r in crew.work if str(r.get("Train", "")).upper()[:4] == hc and _days(r.get("Days", "")) & set(days)
-            and _within(plain_secs(r.get("Joins at", "")), run)]
+            and _within(work_secs(r.get("Joins at", "")), run)]
 
 
 class Parts:
@@ -333,7 +333,7 @@ def rule_rows(p: Parts, crew: Crew) -> List[list]:
                     said.append(f"no longer calls at {w.get('Leaves')}, where the crew leaves it")
                 prev = turn[i - 1] if i else None
                 if join is not None and join < 0 and prev is not None:
-                    gap = (plain_secs(w.get("Joins at", "")) or 0) - (plain_secs(prev.get("Leaves at", "")) or 0)
+                    gap = (work_secs(w.get("Joins at", "")) or 0) - (work_secs(prev.get("Leaves at", "")) or 0)
                     need = int(str(w.get("Break before", "0 0")).split(" ")[-1] or 0) * 60 if w.get(
                         "Break before") else SHORT_CONNECTION
                     if gap + join < need <= gap or gap + join < 0:
@@ -341,7 +341,7 @@ def rule_rows(p: Parts, crew: Crew) -> List[list]:
                                     f"cut to {max(gap + join, 0) // 60} min (was {gap // 60})")
                 after = turn[i + 1] if i + 1 < len(turn) else None
                 if leave is not None and leave > 0 and after is not None:
-                    gap = (plain_secs(after.get("Joins at", "")) or 0) - (plain_secs(w.get("Leaves at", "")) or 0)
+                    gap = (work_secs(after.get("Joins at", "")) or 0) - (work_secs(w.get("Leaves at", "")) or 0)
                     need = int(str(after.get("Break before", "0 0")).split(" ")[-1] or 0) * 60 if after.get(
                         "Break before") else SHORT_CONNECTION
                     if gap - leave < need <= gap or gap - leave < 0:

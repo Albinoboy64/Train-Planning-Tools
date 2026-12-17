@@ -21,7 +21,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
-from rstools.clock import plain_secs
+from rstools.clock import work_secs
 from rstools.naming import plural
 
 Log = Callable[[str], None]
@@ -64,7 +64,7 @@ def trace(found: Found, work: Sequence[dict]) -> None:
     if found.start is not None:
         timed = []
         for r in rows:
-            at = plain_secs(r.get("Joins at", ""))
+            at = work_secs(r.get("Joins at", ""))
             if at is not None and -60 <= (at - found.start) % 86400 <= RUN_LONGEST:
                 timed.append(r)
         if timed or not rows:

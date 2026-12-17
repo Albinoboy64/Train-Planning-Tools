@@ -120,3 +120,18 @@ def test_audit5_a_cancellation_made_the_evening_before_is_on_the_trains_day(tmp_
         assert CC.read((MON, MON), range(7), work, where) == []
         found = CC.read((TUE, TUE), range(7), work, where)
         assert [(f.date, f.turns) for f in found] == [(TUE, ["BTN 101 TO (DVR)"])]
+
+
+def test_audit5_a_turn_s_times_past_30_00_still_match_on_the_clock(record):
+    """BTN 410 joins 2C11 at 30:00, which is 06:00 the next morning: it is matched by time like any other turn,
+    and a turn joining another 2C11 at 30:00 is not matched to the one at 18:00."""
+    work = WORK + [{"Print": "SNGX DVR", "Depot": "BTN", "Turn": "410", "Days": "SX", "Train": "2C11",
+                    "Joins at": "30:00"}]
+    found = CC.read((MON, MON), range(7), work, record)
+    c11 = next(f for f in found if f.headcode == "2C11")
+    c11.start = 6 * 3600
+    CC.trace(c11, work)
+    assert c11.turns == ["BTN 101 SX (DVR)", "BTN 410 SX (DVR)"]
+    c11.start = 18 * 3600
+    CC.trace(c11, work)
+    assert c11.turns == ["BTN 205 SX (DVR)"]

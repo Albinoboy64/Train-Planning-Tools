@@ -92,3 +92,15 @@ def test_the_workbook_is_written_by_depot_first(tmp_path, monkeypatch):
     assert "worked by 2 depots" in done.summary and "1 train on a new unit type" in done.summary
     again = CC.run(["old.xml"], ["new.xml"], str(tmp_path))
     assert again.path != done.path                                      # never over the first
+
+
+def test_audit5_a_turn_joining_past_30_00_is_listed_only_for_the_run_it_joins():
+    """A late turn's times run on past 24:00: 31:10 is 07:10. Read as unknown, it was listed against every 1A01
+    that day (40 cells in the date splits report on real files had a turn too many)."""
+    from rstools.trainchange import Run, Stop
+    crew = SC.Crew(work=[{"Print": "p DVR", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "1A01",
+                          "Joins at": "31:10"}])
+    morning = Run("1A01", (Stop("BTN", None, 7 * 3600 + 600), Stop("VIC", 8 * 3600, None)))
+    evening = Run("1A01", (Stop("BTN", None, 19 * 3600), Stop("VIC", 20 * 3600, None)))
+    assert len(SC.turns_of(crew, "1A01", [0], morning)) == 1
+    assert SC.turns_of(crew, "1A01", [0], evening) == []

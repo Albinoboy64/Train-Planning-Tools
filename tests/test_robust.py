@@ -196,10 +196,10 @@ def test_the_replay_is_checked_against_real_running_first(data):
 def test_the_replay_carries_a_new_plan_s_trains_and_crew(data):
     from rstools.crew import compendium
     compendium.save({"crew_work": [
-        {"Print": "p", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "1A01", "Leaves": "08:00",
-         "Leaves TIPLOC": "VICTRIC", "Source": "Crew prints"},
-        {"Print": "p", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "1B03", "Joins": "08:02",
-         "Joins TIPLOC": "VICTRIC", "Source": "Crew prints"}]}, str(data / "data" / "crew_rules"))
+        {"Print": "p", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "1A01", "Leaves": "Victoria",
+         "Leaves at": "08:00", "Leaves TIPLOC": "VICTRIC", "Source": "Crew prints"},
+        {"Print": "p", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "1B03", "Joins": "Victoria",
+         "Joins at": "08:02", "Joins TIPLOC": "VICTRIC", "Source": "Crew prints"}]}, str(data / "data" / "crew_rules"))
     write_plan(str(data), "new.xml", back_1b01=492, back_1b03=482)
     rep = _run(data, "replay", new_xmls=(str(data / "new.xml"),))
     assert rep.crews == 0 and rep.crew_rows == 2         # the crew's 1B03 at 08:02 is the new plan's only
@@ -214,10 +214,10 @@ def _crew_prints(data, join="1B01", at="08:05"):
     """A crew print: turn BTN 101 brings 1A01 into Victoria at 08:00 and works `join` out at `at`."""
     from rstools.crew import compendium
     compendium.save({"crew_work": [
-        {"Print": "p", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "1A01", "Leaves": "08:00",
-         "Leaves TIPLOC": "VICTRIC", "Source": "Crew prints"},
-        {"Print": "p", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": join, "Joins": at,
-         "Joins TIPLOC": "VICTRIC", "Source": "Crew prints"}]}, str(data / "data" / "crew_rules"))
+        {"Print": "p", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "1A01", "Leaves": "Victoria",
+         "Leaves at": "08:00", "Leaves TIPLOC": "VICTRIC", "Source": "Crew prints"},
+        {"Print": "p", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": join, "Joins": "Victoria",
+         "Joins at": at, "Joins TIPLOC": "VICTRIC", "Source": "Crew prints"}]}, str(data / "data" / "crew_rules"))
 
 
 def test_a_crew_changeover_is_measured_like_a_turnaround(data):
