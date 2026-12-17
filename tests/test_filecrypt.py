@@ -210,3 +210,14 @@ def test_a_failed_encryption_leaves_nothing(tmp_path):
     with pytest.raises(CryptError):
         encrypt_file(_write(tmp_path / "a.bin", b"x"), str(tmp_path / "out.tptx"), "", iterations=FAST)
     assert os.listdir(tmp_path) == ["a.bin"]
+
+
+def test_audit5_fuzz_a_stored_name_windows_refuses_is_a_crypt_error_and_leaves_nothing(tmp_path):
+    """Audit 5 fuzz, filecrypt: a stored name of 300 characters (OSError from Windows) is a CryptError, and nothing
+    is left in the folder."""
+    sealed = _sealed(tmp_path, b"made up", name="x" * 300 + ".txt")
+    out = tmp_path / "out"
+    out.mkdir()
+    with pytest.raises(CryptError, match="Its name cannot be used"):
+        decrypt_file(sealed, str(out), PASS)
+    assert os.listdir(out) == []

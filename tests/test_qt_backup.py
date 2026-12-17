@@ -116,3 +116,28 @@ def test_audit5_live_trains_does_not_write_over_restored_learning(monkeypatch):
     backup.learning_restored = True
     live_feed.LiveFeed._keep(feed)                                       # type: ignore[arg-type]
     assert len(started) == 1                                             # (nothing to keep over the restored file)
+
+
+def test_audit5_fuzz_a_damaged_running_record_does_not_stop_the_rest_being_kept(monkeypatch):
+    """Audit 5 fuzz: an error from the running record no longer ends Live's keep job before the learned signalling
+    and the train describer recording are kept; it is noted once."""
+    from types import SimpleNamespace
+
+    from rstools.livefeed import recording, runrecord
+    from tpt_qt.trackmap import live as live_feed
+    monkeypatch.setattr(backup, "learning_restored", False)
+    monkeypatch.setattr(workers, "start", lambda fn, name="": fn())
+    noted, kept, heard = [], [], []
+    monkeypatch.setattr(errorlog, "note_once", lambda where, exc: noted.append(where))
+
+    def damaged(*a, **k):
+        raise TypeError("a damaged month file")
+    monkeypatch.setattr(runrecord, "add_ended_days", damaged)
+    monkeypatch.setattr(runrecord, "add_cancels", lambda cancels: 0)
+    monkeypatch.setattr(recording, "append", heard.extend)
+    state = SimpleNamespace(signalling=SimpleNamespace(dirty=True, keep=lambda: kept.append(1)),
+                            take_movements=lambda: [], take_recording=lambda: ["a TD message"],
+                            take_cancels=lambda: [])
+    live_feed.LiveFeed._keep(SimpleNamespace(live=state))               # type: ignore[arg-type]
+    assert kept == [1] and heard == ["a TD message"]
+    assert noted == ["The two-year running record could not be added to"]

@@ -348,3 +348,65 @@ def test_audit5_exchange_get_keeps_what_it_fetched_and_warns_of_each_bad_file(mo
     out = capsys.readouterr().out
     assert exc.value.code == 1 and kept == [[1]]
     assert "1 file fetched" in out and "Warning: b.txt could not be opened" in out
+
+
+def test_audit5_fuzz_wrong_typed_fields_in_the_settings_give_their_defaults(tmp_path):
+    """Audit 5 fuzz, exchange.load: {"fetched": null} (TypeError) and JSON nested too deeply give the defaults."""
+    path = tmp_path / X.FILE
+    path.write_text('{"fetched": null, "repo": "a/b"}', encoding="utf-8")
+    got = X.load(str(tmp_path))
+    assert got.fetched == [] and got.repo == "a/b"
+    path.write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")
+    assert X.load(str(tmp_path)) == X.Setup()
+
+
+def test_audit5_fuzz_githubs_answer_with_a_number_too_large_is_refused_as_unreadable(github, monkeypatch):
+    """Audit 5 fuzz, exchange.Client: "id": 1e999 (OverflowError) or an answer nested too deeply (RecursionError)
+    is an answer that could not be read."""
+    class Page:
+        status = 200
+        headers: dict = {}
+        body = b""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, n=-1):
+            return self.body
+    client = github.client()
+    monkeypatch.setattr(client, "_open", lambda *a, **k: Page())
+    for body in (b'{"id": 5, "assets": [{"id": 1, "size": 1e999}]}', b'{"id": 1e999}', b"[" * 200_000 + b"]" * 200_000):
+        Page.body = body
+        with pytest.raises(X.ExchangeError, match="could not be read"):
+            client.inbox("to-work")
+    for body in (b'[{"id": 1e999}]', b"[" * 200_000 + b"]" * 200_000):
+        Page.body = body
+        with pytest.raises(X.ExchangeError, match="could not be read"):
+            client.assets(1)
+
+
+def test_audit5_fuzz_a_stored_name_windows_refuses_is_left_once_and_the_rest_arrive(github, tmp_path):
+    """Audit 5 fuzz, filecrypt through exchange.fetch: a file whose stored name Windows refuses (300 characters) is
+    left on GitHub as one that cannot be opened, said once, and the other files arrive."""
+    from rstools import filecrypt
+    client = github.client()
+    box = client.inbox("to-work")
+    for name in ("x" * 300 + ".txt", "b.txt"):
+        src, sealed = tmp_path / "src.txt", tmp_path / "sealed.tptx"
+        src.write_text(name[:5])
+        filecrypt.encrypt_file(str(src), str(sealed), "correct horse", name=name, iterations=1000)
+        client.upload(box.id, str(sealed))
+        sealed.unlink()
+    work, folder = _setup("work"), tmp_path / "in"
+    for check in range(2):
+        problems: list = []
+        got = X.fetch(work, str(folder), github.client(), problems=problems)
+        if check == 0:
+            assert [os.path.basename(r.path) for r in got] == ["b.txt"]
+            assert len(problems) == 1 and "Its name cannot be used for a file on this PC." in problems[0]
+        else:
+            assert got == [] and problems == []                         # (not tried again)
+    assert os.listdir(folder) == ["b.txt"]

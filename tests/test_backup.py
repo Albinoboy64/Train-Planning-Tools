@@ -173,3 +173,67 @@ def test_audit5_the_backup_size_limit_is_in_limits(tmp_path, monkeypatch):
     monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "BACKUP_MAX_BYTES": 50})
     with pytest.raises(backup.BackupError, match="larger than"):
         backup.make(str(out), str(data), today="2026-12-16")
+
+
+def _one_part_backup(tmp_path, body: bytes, patch=None):
+    """A backup holding settings.json, its zip bytes changed by `patch` (bytearray -> None) if given."""
+    path = tmp_path / "Train Planning Tools backup 2026-12-17.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("settings.json", body)
+    if patch is not None:
+        data = bytearray(path.read_bytes())
+        patch(data)
+        path.write_bytes(bytes(data))
+    return str(path)
+
+
+def _here(tmp_path):
+    here = tmp_path / "here"
+    here.mkdir()
+    (here / "settings.json").write_text('{"theme": "light"}', encoding="utf-8")
+    return here
+
+
+def test_audit5_fuzz_a_backup_zip_python_cannot_read_is_refused_plainly(tmp_path):
+    """Audit 5 fuzz, backup: a zip version above 6.3 (read) and an unknown compression method (restore) end as
+    BackupError in plain words, and the file in the data folder stays as it was."""
+    def version_99(data):
+        at = data.index(b"PK\x01\x02")
+        data[at + 6:at + 8] = (99).to_bytes(2, "little")
+    with pytest.raises(backup.BackupError) as got:
+        backup.read(_one_part_backup(tmp_path, b"{}", version_99))
+    assert str(got.value).startswith("This file is not a backup that can be read.")
+
+    def method_99(data):
+        data[8:10] = (99).to_bytes(2, "little")                   # (the part's own header ...
+        at = data.index(b"PK\x01\x02")
+        data[at + 10:at + 12] = (99).to_bytes(2, "little")        # ... and the directory's)
+    here = _here(tmp_path)
+    got_back = backup.read(_one_part_backup(tmp_path, b"{}", method_99))
+    with pytest.raises(backup.BackupError) as got:
+        backup.restore(got_back, ["Settings and lists"], str(here))
+    assert str(got.value).startswith("Part of the backup is damaged")
+    assert (here / "settings.json").read_text(encoding="utf-8") == '{"theme": "light"}'
+
+
+def test_audit5_fuzz_a_json_part_with_half_a_surrogate_pair_is_refused_plainly(tmp_path):
+    """Audit 5 fuzz, backup: a JSON part holding "\\ud800" (UnicodeEncodeError in _keep_secrets) is a BackupError,
+    and the file in the data folder stays as it was."""
+    here = _here(tmp_path)
+    got = backup.read(_one_part_backup(tmp_path, b'{"theme": "\\ud800"}'))
+    with pytest.raises(backup.BackupError) as err:
+        backup.restore(got, ["Settings and lists"], str(here))
+    assert str(err.value).startswith("Part of the backup is damaged")
+    assert (here / "settings.json").read_text(encoding="utf-8") == '{"theme": "light"}'
+    assert not (here / "settings.json.before-restore").exists()
+
+
+def test_audit5_fuzz_a_json_part_nested_too_deeply_is_restored_as_any_bad_json(tmp_path):
+    """Audit 5 fuzz, backup: a JSON part nested past Python's decoder (RecursionError) is put back as it is, as a
+    part that is not JSON is; the file it replaces is kept beside it."""
+    here = _here(tmp_path)
+    deep = b"[" * 200_000 + b"]" * 200_000
+    got = backup.read(_one_part_backup(tmp_path, deep))
+    assert backup.restore(got, ["Settings and lists"], str(here)) == 1
+    assert (here / "settings.json").read_bytes() == deep
+    assert (here / "settings.json.before-restore").read_text(encoding="utf-8") == '{"theme": "light"}'

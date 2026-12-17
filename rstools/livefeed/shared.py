@@ -162,15 +162,16 @@ def read(path: str) -> Shared:
     if not os.path.isfile(path):
         return Shared()
     from rstools import limits
-    from rstools.fsutil import read_most
+    import zlib
+    from rstools.fsutil import loads_json, read_most
     most = limits.get("LIVE_SIGNALLING_MAX_BYTES")
     try:
         with gzip.open(path, "rb") as fh:
             body = read_most(fh, most)
         if len(body) > most:
             return Shared()
-        return from_data(json.loads(body.decode("utf-8")))
-    except (OSError, ValueError, EOFError):
+        return from_data(loads_json(body.decode("utf-8")))
+    except (OSError, ValueError, EOFError, zlib.error):     # (audit 5: a damaged deflate block is a zlib.error)
         return Shared()
 
 
@@ -197,7 +198,7 @@ def fetch_weekly(url: str = WEEKLY_URL, where: str = "", now: Optional[float] = 
     import urllib.error
     import urllib.request              # (web code, loaded only when Live looks for the weekly file)
     from rstools import limits
-    from rstools.fsutil import atomic_path
+    from rstools.fsutil import atomic_path, loads_json
     where = where or kept_path()
     now = time.time() if now is None else now
     if os.path.isfile(where) and now - os.path.getmtime(where) < WEEKLY_EVERY:
@@ -225,7 +226,7 @@ def fetch_weekly(url: str = WEEKLY_URL, where: str = "", now: Optional[float] = 
         unpacked = unpack.decompress(body, most + 1)
         if len(unpacked) > most or unpack.unconsumed_tail or not unpack.eof:
             raise ValueError
-        if not from_data(json.loads(unpacked.decode("utf-8"))):
+        if not from_data(loads_json(unpacked.decode("utf-8"))):
             raise ValueError
     except (OSError, ValueError, EOFError, zlib.error):
         raise OSError("the shared signalling file could not be read") from None

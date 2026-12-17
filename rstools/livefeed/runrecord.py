@@ -20,6 +20,7 @@ import json
 import os
 import threading
 import time
+import zlib
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from rstools.livefeed.model import Cancel, Movement
@@ -50,15 +51,15 @@ def _month_path(where: str, day: str) -> str:
 
 def _read_month(path: str) -> dict:
     from rstools import limits
-    from rstools.fsutil import read_most
+    from rstools.fsutil import loads_json, read_most
     most = limits.get("RUN_RECORD_MAX_BYTES")      # (a file restored from a backup could unpack without end)
     try:
         with gzip.open(path, "rb") as fh:
             body = read_most(fh, most)
         if len(body) > most:
             return {"version": VERSION, "days": {}}
-        data = json.loads(body.decode("utf-8"))
-    except (OSError, ValueError, EOFError):
+        data = loads_json(body.decode("utf-8"))
+    except (OSError, ValueError, EOFError, zlib.error):     # (audit 5: a damaged deflate block is a zlib.error)
         return {"version": VERSION, "days": {}}
     if not isinstance(data, dict) or data.get("version") != VERSION or not isinstance(data.get("days"), dict):
         return {"version": VERSION, "days": {}}
@@ -146,15 +147,18 @@ def add_cancels(cancels: Iterable[Cancel], where: str = "") -> int:
 
 
 def _cancels_of(where: str, day: str) -> Dict[str, Cancel]:
+    from rstools.fsutil import loads_json
     out: Dict[str, Cancel] = {}
     path = os.path.join(where, f"{CANCELS}{day}.jsonl")
     if os.path.isfile(path):
         with open(path, encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 try:
-                    c = Cancel(**json.loads(line))
+                    c = Cancel(**loads_json(line))
                 except (ValueError, TypeError):
                     continue
+                if not (isinstance(c.train_id, str) and isinstance(c.headcode, str)):
+                    continue                                # (audit 5: a damaged line)
                 out[c.train_id] = c                     # (the last word on a train)
     return out
 
@@ -239,6 +243,24 @@ def _forget_old(where: str, now: float) -> None:
 
 
 # ------------------------------------------------------------------------------------------------- reading
+def _point_ok(p) -> bool:
+    """A point of the record as it is written: [TIPLOC, a|d|p, planned, actual, late], times whole numbers."""
+    return (isinstance(p, list) and len(p) == 5 and isinstance(p[0], str) and isinstance(p[1], str)
+            and type(p[3]) is int and all(v is None or type(v) is int for v in (p[2], p[4])))
+
+
+def _trains(day) -> Dict[str, Tuple[str, list, Optional[list]]]:
+    """A day of a month file: TRUST train ID -> (headcode, its points, its cancellation or None), any train,
+    point or cancellation of the wrong shape left out (audit 5: a damaged month file, or one put back by Restore)."""
+    out: Dict[str, Tuple[str, list, Optional[list]]] = {}
+    if isinstance(day, dict):
+        for train_id, row in day.items():
+            if isinstance(row, list) and len(row) == 3 and isinstance(row[1], list):
+                out[train_id] = (str(row[0]), [p for p in row[1] if _point_ok(p)],
+                                 row[2] if isinstance(row[2], list) else None)
+    return out
+
+
 def movements(days: Iterable[str], where: str = "",
               wanted: Callable[[Movement], bool] = lambda m: True) -> List[Movement]:
     """The record's reports for the days given, as Live's own kept reports read (for days Live no longer keeps)."""
@@ -251,8 +273,7 @@ def movements(days: Iterable[str], where: str = "",
         data = _read_month(os.path.join(where, f"{PREFIX}{month}.json.gz"))
         for day in sorted(wanted_days):
             base = _midnight(day)
-            for train_id, row in data["days"].get(day, {}).items():
-                headcode, points = str(row[0]), row[1]
+            for train_id, (headcode, points, _canx) in _trains(data["days"].get(day)).items():
                 for tiploc, ev, planned, actual, late in points:
                     m = Movement(train_id, headcode, tiploc, "", WORDS.get(ev, "pass"), base + actual,
                                  None if planned is None else base + planned, late, "", "88")
@@ -269,21 +290,20 @@ def cancellations(days: Iterable[str], where: str = "") -> List[Tuple[str, str, 
     where = where or folder()
     months: Dict[str, dict] = {}
 
-    def trains_on(day: str) -> dict:
+    def trains_on(day: str) -> Dict[str, Tuple[str, list, Optional[list]]]:
         if day[:7] not in months:
             months[day[:7]] = _read_month(os.path.join(where, f"{PREFIX}{day[:7]}.json.gz"))
-        got = months[day[:7]]["days"].get(day)
-        return got if isinstance(got, dict) else {}
+        return _trains(months[day[:7]]["days"].get(day))
     out: List[Tuple[str, str, str, str, str, str, Optional[int]]] = []
     for day in sorted(set(days)):
         held = trains_on(day)
         before = trains_on((_dt.date.fromisoformat(day) - _dt.timedelta(days=1)).isoformat())
-        canx = {train_id: (str(row[0]), list(row[2])) for train_id, row in held.items() if row[2]}
+        canx = {train_id: (row[0], list(row[2])) for train_id, row in held.items() if row[2]}
         for train_id, c in _cancels_of(where, day).items():
             canx[train_id] = (c.headcode, [c.how, c.reason, c.tiploc])
         for train_id, (headcode, said) in sorted(canx.items()):
-            planned = [p[2] for p in held.get(train_id, ["", []])[1] if p[2] is not None]
-            planned += [p[2] - 86400 for p in before.get(train_id, ["", []])[1] if p[2] is not None]
+            planned = [p[2] for p in held.get(train_id, ("", [], None))[1] if p[2] is not None]
+            planned += [p[2] - 86400 for p in before.get(train_id, ("", [], None))[1] if p[2] is not None]
             how, reason, tiploc = (said + ["", "", ""])[:3]
             out.append((day, train_id, headcode, str(how), str(reason), str(tiploc),
                         min(planned) if planned else None))

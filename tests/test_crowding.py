@@ -316,3 +316,22 @@ def test_audit5_the_last_checks_loads_are_read_under_a_size_limit(tmp_path, monk
     assert CR.expected_loads(str(tmp_path)) == {"1A01|420": 97.9}
     monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "SETTINGS_CSV_MAX_BYTES": 10})
     assert CR.expected_loads(str(tmp_path)) == {}
+
+
+def test_audit5_fuzz_a_damaged_loads_file_reads_as_none(tmp_path):
+    """Audit 5 fuzz, crowding: a corrupt deflate block (zlib.error) and JSON nested too deeply read as no loads."""
+    import gzip
+    os.makedirs(CR.rules_folder(str(tmp_path)))
+    path = os.path.join(CR.rules_folder(str(tmp_path)), CR.EXPECTED_FILE)
+    for body in (b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff\x07" + b"\x00" * 8,
+                 gzip.compress(b"[" * 200_000 + b"]" * 200_000, mtime=0)):
+        with open(path, "wb") as fh:
+            fh.write(body)
+        assert CR.expected_loads(str(tmp_path)) == {}
+
+
+def test_audit5_fuzz_a_share_below_nought_or_not_a_number_has_no_colour():
+    """Audit 5 fuzz, crowding: load_colour gives no colour (not StopIteration) for a share used below 0 or NaN."""
+    assert CR.load_colour("1A01", 360 * 60, {"1A01|360": -1.0}) is None
+    assert CR.load_colour("1A01", 360 * 60, {"1A01|360": float("nan")}) is None
+    assert CR.load_colour("1A01", 360 * 60, {"1A01|360": 0.0}) == "#5DAA45"

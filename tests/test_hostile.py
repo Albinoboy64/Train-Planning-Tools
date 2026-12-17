@@ -666,3 +666,38 @@ def test_a_section4_pdf_is_judged_from_its_first_page_without_reading_it_all(tmp
     monkeypatch.setattr(pypdf, "PdfReader", lambda src, *a, **k: (given.append(src), real(src, *a, **k))[1])
     assert sniff.is_section4(path)
     assert given and not isinstance(given[0], (str, bytes, os.PathLike))
+
+
+def test_audit5_fuzz_json_nested_too_deeply_is_a_damaged_file(tmp_path):
+    """Audit 5 fuzz, cross-cutting 1: JSON nested past Python's decoder (RecursionError) reads as bad JSON."""
+    from rstools import fsutil
+    deep = "[" * 200_000 + "]" * 200_000
+    path = tmp_path / "deep.json"
+    path.write_text(deep, encoding="utf-8")
+    with pytest.raises(ValueError):
+        fsutil.read_json(str(path))
+    with pytest.raises(ValueError):
+        fsutil.loads_json(deep)
+    assert fsutil.loads_json('{"a": [1]}') == {"a": [1]}
+
+
+def _zip_version_99(path):
+    """A real zip, then its "version needed to extract" set to 9.9 (Python reads up to 6.3)."""
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("word/document.xml", "<w:document/>")
+    data = bytearray(Path(path).read_bytes())
+    at = data.index(b"PK\x01\x02")
+    data[at + 6:at + 8] = (99).to_bytes(2, "little")
+    Path(path).write_bytes(bytes(data))
+
+
+def test_audit5_fuzz_a_zip_of_a_newer_version_is_refused_plainly(tmp_path):
+    """Audit 5 fuzz, cross-cutting 3: check_office_file refuses a zip Python cannot read (NotImplementedError)."""
+    from rstools import fsutil
+    path = tmp_path / "newer.docx"
+    _zip_version_99(path)
+    with pytest.raises(NotImplementedError):
+        zipfile.ZipFile(path)                                       # (the fault itself)
+    with pytest.raises(fsutil.UnsafeFileError) as got:
+        fsutil.check_office_file(str(path))
+    assert str(got.value).startswith("'newer.docx' is damaged or saved in a form that cannot be read")

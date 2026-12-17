@@ -18,6 +18,7 @@ one (empty, last) chunk. Files are read and written a chunk at a time, never who
 from __future__ import annotations
 
 import ctypes
+import errno
 import hashlib
 import os
 import secrets
@@ -316,6 +317,10 @@ def _move_unique(tmp: str, folder: str, name: str) -> str:
                 return final
             except FileExistsError:
                 pass
+            except OSError as exc:            # (audit 5: a name Windows refuses, such as one over 255 characters)
+                if exc.errno in (errno.EINVAL, errno.ENAMETOOLONG):
+                    raise CryptError("Its name cannot be used for a file on this PC.") from None
+                raise
         n += 1
 
 

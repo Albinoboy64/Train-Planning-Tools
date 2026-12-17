@@ -185,29 +185,29 @@ def save_expected(found: Sequence["Checked"], where: Optional[str] = None) -> in
 def expected_loads(where: Optional[str] = None) -> Dict[str, float]:
     """The last check's capacity used by train ({} when there is none, or it cannot be read)."""
     import gzip
-    import json
+    import zlib
     from rstools import limits
-    from rstools.fsutil import read_most
+    from rstools.fsutil import loads_json, read_most
     most = limits.get("SETTINGS_CSV_MAX_BYTES")     # a small file in the data folder (a backup can put one there)
     try:
         with gzip.open(os.path.join(rules_folder(where), EXPECTED_FILE), "rb") as fh:
             body = read_most(fh, most)
         if len(body) > most:
             return {}
-        got = json.loads(body.decode("utf-8"))
+        got = loads_json(body.decode("utf-8"))
         return {str(k): float(v) for k, v in (got.get("used") or {}).items()}
-    except (OSError, ValueError, AttributeError, TypeError, EOFError):
+    except (OSError, ValueError, AttributeError, TypeError, EOFError, zlib.error):     # (audit 5: zlib.error)
         return {}
 
 
 def load_colour(headcode: str, dep: int, table: Dict[str, float]) -> Optional[str]:
-    """A train's colour by how full it is expected to be (LOAD_BANDS), or None when it was not counted. Its
-    departure may be a minute off the check's."""
+    """A train's colour by how full it is expected to be (LOAD_BANDS), or None when it was not counted (or its share
+    is one no check writes, below 0 or not a number: audit 5). Its departure may be a minute off the check's."""
     minute = (dep // 60) % 1440
     for m in (minute, (minute - 1) % 1440, (minute + 1) % 1440):
         used = table.get(f"{headcode[:4].upper()}|{m}")
         if used is not None:
-            return next(colour for least, colour in LOAD_BANDS if used >= least)
+            return next((colour for least, colour in LOAD_BANDS if used >= least), None)
     return None
 
 

@@ -717,3 +717,15 @@ def test_the_merge_check_in_side_by_side_takes_the_vpt_and_lists_the_near_misses
     both = compute("sp_merges", files)
     assert [i.status for i in both.items if i.group == "Train merges"] == ["Could be one TWO version"]
     assert "1A01XX (train)" in {i.label for i in both.items if i.group == "Nearly the same"}
+
+
+def test_audit5_fuzz_a_progress_file_nested_too_deeply_is_refused_plainly(tmp_path):
+    """Audit 5 fuzz, live progress: JSON nested past Python's decoder (RecursionError) gives load's own ValueError."""
+    import pytest
+
+    from rstools.live import progress as P
+    path = tmp_path / "progress.json"
+    path.write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")
+    with pytest.raises(ValueError) as got:
+        P.load(str(path))
+    assert str(got.value) == "The progress file could not be read. Choose a progress file saved by Side by side."

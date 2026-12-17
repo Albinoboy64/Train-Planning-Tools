@@ -272,3 +272,28 @@ def test_a_weekly_file_cut_off_part_way_is_an_oserror(monkeypatch, tmp_path):
     except OSError as exc:
         assert "cut short" in str(exc)
     assert not os.path.exists(kept)
+
+
+def test_audit5_fuzz_a_damaged_shared_file_reads_as_empty_and_a_deep_download_is_refused(tmp_path, monkeypatch):
+    """Audit 5 fuzz, shared: a corrupt deflate block (zlib.error) and JSON nested too deeply read as an empty file;
+    a weekly download nested too deeply is refused as OSError, as other bad downloads are, and not kept."""
+    deep = gzip.compress(b"[" * 200_000 + b"]" * 200_000, mtime=0)
+    path = tmp_path / "signalling-shared.json.gz"
+    for body in (b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff\x07" + b"\x00" * 8, deep):
+        path.write_bytes(body)
+        assert not shared.read(str(path))
+
+    class Reply(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=0: Reply(deep))
+    kept = str(tmp_path / "kept.json.gz")
+    try:
+        shared.fetch_weekly(where=kept)
+        raise AssertionError("a file nested too deeply was kept")
+    except OSError as exc:
+        assert str(exc) == "the shared signalling file could not be read"
+    assert not os.path.exists(kept)

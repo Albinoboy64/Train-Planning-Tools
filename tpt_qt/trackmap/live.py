@@ -467,11 +467,15 @@ class LiveFeed(QObject):
             try:
                 if rows:
                     model.keep(rows, days=account.keep_days())
-                runrecord.add_cancels(cancels)
-                runrecord.add_ended_days()        # (the two-year record: a day once it has ended)
             except OSError as exc:
                 from rstools import errorlog
                 errorlog.note_once("Live trains' times could not be kept", exc)
+            try:                                  # (the two-year record: a day once it has ended)
+                runrecord.add_cancels(cancels)
+                runrecord.add_ended_days()
+            except Exception as exc:              # noqa: BLE001 - audit 5: a damaged record must not stop the
+                from rstools import errorlog      # signalling and the recording below from being kept
+                errorlog.note_once("The two-year running record could not be added to", exc)
             if signalling is not None:
                 signalling.keep()
             if heard:

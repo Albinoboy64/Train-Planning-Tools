@@ -176,7 +176,7 @@ def read(path: str) -> Contents:
         raise BackupError(str(exc)) from None
     except OSError as exc:
         raise BackupError(f"The backup could not be opened: {exc.strerror or 'it could not be read'}.") from None
-    except (zipfile.BadZipFile, ValueError):
+    except (zipfile.BadZipFile, ValueError, NotImplementedError):     # (audit 5: a zip of a newer kind)
         raise BackupError("This file is not a backup that can be read. Choose a file named "
                           f"{STEM} [date].zip.") from None
     parts: Dict[str, List[str]] = {}
@@ -210,7 +210,7 @@ def restore(got: Contents, parts: Sequence[str], data_dir: str = "",
             for name in got.parts.get(part, []):
                 try:
                     data = zf.read(name)
-                except (zipfile.BadZipFile, zlib.error, EOFError):
+                except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError):     # (audit 5: method 99)
                     raise BackupError("Part of the backup is damaged, so it could not all be restored. Choose an "
                                       "earlier backup.") from None
                 dest = os.path.join(data_dir, *name.split("/"))
@@ -232,11 +232,11 @@ def restore(got: Contents, parts: Sequence[str], data_dir: str = "",
 
 def _keep_secrets(name: str, data: bytes, dest: str) -> bytes:
     """A restored JSON file with this PC's own protected values and secret fields put back in."""
-    from rstools.fsutil import read_json
+    from rstools.fsutil import loads_json, read_json
     if not name.endswith(".json"):
         return data
     try:
-        new = json.loads(data.decode("utf-8"))
+        new = loads_json(data.decode("utf-8"))     # (nested too deeply: a ValueError, restored as it is)
         old = read_json(dest, "SETTINGS_MAX_BYTES")      # this PC's own file, under a limit
     except (OSError, ValueError, UnicodeDecodeError):
         return data
@@ -245,7 +245,11 @@ def _keep_secrets(name: str, data: bytes, dest: str) -> bytes:
     for k, v in old.items():
         if _secret(k, v):
             new[k] = v
-    return json.dumps(new, indent=1, ensure_ascii=False).encode("utf-8")
+    try:
+        return json.dumps(new, indent=1, ensure_ascii=False).encode("utf-8")
+    except (UnicodeEncodeError, RecursionError):     # (audit 5: text no real settings file holds, half a pair)
+        raise BackupError("Part of the backup is damaged, so it could not all be restored. Choose an earlier "
+                          "backup.") from None
 
 
 def latest(folder: str) -> Optional[str]:

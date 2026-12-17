@@ -304,3 +304,21 @@ def test_audit5_the_kept_reasons_are_read_under_a_size_limit(tmp_path, monkeypat
     assert CS.load_reasons(str(kept)) == {"a": "New timing at Three Bridges"}
     monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "SETTINGS_CSV_MAX_BYTES": 10})
     assert CS.load_reasons(str(kept)) == {}
+
+
+def test_audit5_fuzz_a_reasons_file_that_cannot_be_read_says_so_plainly(tmp_path):
+    """Audit 5 fuzz, changesummary: a reasons file nested too deeply reads as none; a Word file that is not one
+    (no document part) or that is damaged gives a plain message, not Python's own wording."""
+    import pytest
+    deep = tmp_path / "reasons.json"
+    deep.write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")
+    assert CS.load_reasons(str(deep)) == {}
+    empty = tmp_path / "empty.docx"
+    with zipfile.ZipFile(empty, "w") as z:
+        z.writestr("other.xml", "<x/>")
+    with pytest.raises(ValueError) as got:
+        CS.read_reasons(str(empty))
+    assert str(got.value) == "it is not a Word file, or it is damaged"
+    with pytest.raises(ValueError) as got:
+        CS.read_reasons(str(tmp_path / "gone.docx"))
+    assert str(got.value).startswith("it could not be opened: ") and "Errno" not in str(got.value)

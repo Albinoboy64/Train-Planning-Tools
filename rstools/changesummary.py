@@ -717,13 +717,23 @@ _TEXT = re.compile(r"<w:t\b[^>]*>(.*?)</w:t>", re.S)
 
 def read_reasons(path: str) -> Dict[str, str]:
     """The reasons filled in on a finished change summary (a Word file this task made, edited in Word): each
-    group's reference (its heading's bookmark) -> the text after 'Reason:' in its Reason paragraph."""
+    group's reference (its heading's bookmark) -> the text after 'Reason:' in its Reason paragraph. A file that
+    cannot be read raises UnsafeFileError (its own words) or ValueError in plain words (audit 5: its callers show
+    the message)."""
     import html
     import zipfile
+    import zlib
     from rstools import fsutil
-    fsutil.check_office_file(path)
-    with zipfile.ZipFile(path) as z:
-        raw = z.read("word/document.xml").decode("utf-8", "replace")
+    try:
+        fsutil.check_office_file(path)
+        with zipfile.ZipFile(path) as z:
+            raw = z.read("word/document.xml").decode("utf-8", "replace")
+    except fsutil.UnsafeFileError:
+        raise
+    except OSError as exc:
+        raise ValueError(f"it could not be opened: {exc.strerror or 'it could not be read'}") from None
+    except (zipfile.BadZipFile, KeyError, zlib.error, EOFError, NotImplementedError, RuntimeError):
+        raise ValueError("it is not a Word file, or it is damaged") from None
     out: Dict[str, str] = {}
     ref = ""
     for para in _PARA.findall(raw):

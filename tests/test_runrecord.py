@@ -117,3 +117,52 @@ def test_audit5_a_month_over_the_size_limit_is_not_unpacked(tmp_path, monkeypatc
     assert runrecord._read_month(path)["days"]
     monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "RUN_RECORD_MAX_BYTES": 100})
     assert runrecord._read_month(path) == {"version": runrecord.VERSION, "days": {}}
+
+
+BAD_GZ = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff\x07" + b"\x00" * 8     # a deflate block of the reserved type
+
+
+def _month(store, body: bytes) -> None:
+    import gzip
+    os.makedirs(store, exist_ok=True)
+    with open(os.path.join(store, "running-2026-12.json.gz"), "wb") as fh:
+        fh.write(body if body[:2] == b"\x1f\x8b" else gzip.compress(body, mtime=0))
+
+
+def test_audit5_fuzz_a_damaged_month_file_reads_as_empty(tmp_path):
+    """Audit 5 fuzz, runrecord: a corrupt deflate block (zlib.error) and JSON nested too deeply read as nothing."""
+    for k, body in enumerate((BAD_GZ, b'{"version":1,"days":' + b"[" * 200_000 + b"]" * 200_000 + b"}")):
+        store = str(tmp_path / f"hsp{k}")
+        _month(store, body)
+        assert runrecord.days_held(store) == set()
+        assert runrecord.movements([DAY], store) == []
+        assert runrecord.cancellations([DAY], store) == []
+
+
+def test_audit5_fuzz_wrong_typed_values_in_a_month_file_are_skipped(tmp_path):
+    """Audit 5 fuzz, runrecord: a day, train, point or cancellation of the wrong type is skipped, never raised."""
+    import json
+    store = str(tmp_path / "hsp")
+    good = ["1A23", [["BRGHTN", "d", 3600, 3660, 1], ["HYWRDSH", "a", 0, 0], [7, "a", 0, 0, 0],
+                     ["THBDGS", "a", "0", 0, 0], ["GTWK", ["a"], 0, 0, 0], ["ECROYDN", "a", None, 1e999, None]],
+            ["AT ORIGIN", "MA", "BRGHTN"]]
+    _month(store, json.dumps({"version": 1, "days": {
+        DAY: {"871A23MZ10": good, "T2": 5, "T3": ["2A12", 5, None], "T4": ["2A12", [], 5], "T5": ["2A12", [None]],
+              "T6": ["2A12", [[1, 2]], [1, 2, 3]]},
+        "2026-12-11": 5}}).encode())
+    got = runrecord.movements([DAY, "2026-12-11"], store)
+    assert [(m.tiploc, m.actual, m.planned, m.late) for m in got] == [("BRGHTN", BASE + 3660, BASE + 3600, 1)]
+    assert runrecord.cancellations([DAY, "2026-12-11"], store) == [
+        (DAY, "871A23MZ10", "1A23", "AT ORIGIN", "MA", "BRGHTN", 3600), (DAY, "T6", "2A12", "1", "2", "3", None)]
+
+
+def test_audit5_fuzz_a_damaged_waiting_cancellation_is_skipped(tmp_path):
+    """Audit 5 fuzz, runrecord: a cancelled-*.jsonl line whose train ID is not text (unhashable) is skipped."""
+    import json
+    store = str(tmp_path / "hsp")
+    os.makedirs(store)
+    line = {"train_id": {}, "headcode": "", "toc": "88", "tiploc": "", "when": 0, "how": "", "reason": ""}
+    with open(os.path.join(store, f"cancelled-{DAY}.jsonl"), "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(line) + "\n" + "[" * 200_000 + "]" * 200_000 + "\n")
+        fh.write(json.dumps(dict(line, train_id="872C11MZ10", headcode="2C11", how="ON CALL")) + "\n")
+    assert runrecord.cancellations([DAY], store) == [(DAY, "872C11MZ10", "2C11", "ON CALL", "", "", None)]

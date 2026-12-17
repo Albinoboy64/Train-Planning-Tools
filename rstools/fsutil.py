@@ -372,7 +372,16 @@ def read_json(path: str, limit: str = "SETTINGS_CSV_MAX_BYTES", what: str = "set
     from rstools import limits
     limits.check_size(path, limit, what)
     with open(path, encoding="utf-8") as fh:
-        return json.load(fh)
+        return loads_json(fh.read())
+
+
+def loads_json(text):
+    """json.loads, with JSON nested too deeply for Python's reader (RecursionError at about 23,000 levels, far under
+    any size limit) raised as ValueError, as any other damaged JSON is (audit 5)."""
+    try:
+        return json.loads(text)
+    except RecursionError:
+        raise ValueError("The file is nested too deeply to be read.") from None
 
 
 def plain_text(ws, keep=None):
@@ -472,6 +481,9 @@ def check_office_file(path: str):
         z = zipfile.ZipFile(path)
     except (OSError, zipfile.BadZipFile):
         return
+    except NotImplementedError:              # (audit 5: a zip "version needed" above what Python reads)
+        raise UnsafeFileError(f"'{os.path.basename(path)}' is damaged or saved in a form that cannot be read, so it "
+                              "was not opened. Save it again from Word or Excel and use that.") from None
     with z:
         try:
             check_parts(z)                   # UnsafeFileError goes to the caller

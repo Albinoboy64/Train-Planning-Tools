@@ -10,7 +10,6 @@ loaded from a file of the user's choosing, e.g. to hand a half-checked compariso
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import time
 from typing import Dict, Iterable, List, Optional, Set, Tuple
@@ -80,10 +79,11 @@ def load(path: str) -> dict:
     """A progress file read back and checked: {'mode', 'files', 'state', 'confirmed', 'changed', 'saved'}.
     Raises ValueError for a file that is not Side by side progress."""
     from rstools import limits
+    from rstools.fsutil import loads_json
     try:
         limits.check_size(path, "PROGRESS_MAX_BYTES", "progress file")
         with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
+            data = loads_json(fh.read())         # (audit 5: JSON nested too deeply is a ValueError too)
     except limits.TooLargeError as exc:            # (its own words: how big, and the limit)
         raise ValueError(str(exc))
     except OSError as exc:                       # (in plain words: no Python wording in a message)

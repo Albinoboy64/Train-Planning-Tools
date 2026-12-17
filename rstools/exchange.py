@@ -106,10 +106,11 @@ def load(where: str = "") -> Setup:
         kept = data.get(key, "")
         return updater.unprotect(kept) if isinstance(kept, str) and kept.startswith("dpapi:") else ""
     side = data.get("side", "")
+    fetched = data.get("fetched")                   # (audit 5: a field of the wrong type gives its default)
     return Setup(repo=str(data.get("repo", "")), side=side if side in SIDES else "",
                  work_files=bool(data.get("work_files", False)), token=secret("token"),
                  passphrase=secret("passphrase"), seen_etag=str(data.get("seen_etag", "")),
-                 fetched=[int(x) for x in data.get("fetched", []) if isinstance(x, int)][-1000:],
+                 fetched=[int(x) for x in (fetched if isinstance(fetched, list) else []) if isinstance(x, int)][-1000:],
                  share_learning=bool(data.get("share_learning", False)), learn_repo=str(data.get("learn_repo", "")),
                  learn_token=secret("learn_token"), shared_on=str(data.get("shared_on", ""))[:10])
 
@@ -263,12 +264,13 @@ class Client:
             self.paused_until = time.time() + 60
 
     def _json(self, method: str, url: str, what: str, body: Optional[dict] = None, ok: Tuple[int, ...] = (200,)):
+        from rstools.fsutil import loads_json
         data = json.dumps(body).encode("utf-8") if body is not None else None
         req = self._request(method, url, data, {"Content-Type": "application/json"} if data else None)
         with self._open(req, what, ok) as resp:
             raw = resp.read(5_000_000)
         try:
-            return json.loads(raw.decode("utf-8")) if raw.strip() else None
+            return loads_json(raw.decode("utf-8")) if raw.strip() else None
         except ValueError:                 # (a network's filter page in place of GitHub's answer; UnicodeError too)
             raise _unreadable(what) from None
 
@@ -291,7 +293,7 @@ class Client:
                                     "it with a README.)") from None
         try:
             return Inbox(int(got["id"]), tag, [self._asset(a) for a in got.get("assets", [])])
-        except (KeyError, TypeError, ValueError, AttributeError):
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError):     # (audit 5: "id": 1e999)
             raise _unreadable("looking for the inbox") from None
 
     @staticmethod
@@ -301,6 +303,7 @@ class Client:
 
     def assets(self, inbox_id: int, etag: str = "") -> Tuple[Optional[List[Asset]], str]:
         """The inbox's attachments, or None when they are as last seen (GitHub's 304, free of its limit)."""
+        from rstools.fsutil import loads_json
         req = self._request("GET", f"{self.api}/repos/{self.repo}/releases/{inbox_id}/assets?per_page=100",
                             headers={"If-None-Match": etag} if etag else None)
         resp = self._open(req, "looking in the inbox", ok=(200, 304))
@@ -310,14 +313,15 @@ class Client:
             raw = resp.read(5_000_000)
             new_etag = resp.headers.get("ETag", "") or ""
         try:
-            return [self._asset(a) for a in json.loads(raw.decode("utf-8"))], new_etag
-        except (KeyError, TypeError, ValueError, AttributeError):
+            return [self._asset(a) for a in loads_json(raw.decode("utf-8"))], new_etag
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
             raise _unreadable("looking in the inbox") from None
 
     def upload(self, inbox_id: int, src: str, progress: Callable[[float], None] = lambda f: None,
                name: str = "") -> Asset:
         """`src` attached to the release, under `name` or a random name (another random one if GitHub has it)."""
         import urllib.parse
+        from rstools.fsutil import loads_json
         size = os.path.getsize(src)
         if size >= MOST_BYTES:
             raise ExchangeError("The file is too large for the exchange (GitHub takes files under 2 GB).")
@@ -337,8 +341,8 @@ class Client:
                 continue
             progress(1.0)
             try:
-                return self._asset(json.loads(raw.decode("utf-8")))
-            except (KeyError, TypeError, ValueError, AttributeError):
+                return self._asset(loads_json(raw.decode("utf-8")))
+            except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
                 raise _unreadable("sending the file") from None
         raise ExchangeError("GitHub refused the file's name three times. Try again.")
 
