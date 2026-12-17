@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -102,3 +103,73 @@ def test_a_zip_that_is_not_a_backup_is_refused(tmp_path):
         zf.writestr("photo.png", "")
     with pytest.raises(backup.BackupError, match="holds nothing"):
         backup.read(str(other))
+
+
+def test_audit5_a_damaged_backup_is_refused_in_plain_words(tmp_path):
+    """RW-7, UI-9: a backup damaged inside is a BackupError on Restore, and a file that is no zip says so plainly."""
+    data, out = _data(tmp_path), tmp_path / "b"
+    out.mkdir()
+    path = backup.make(str(out), str(data), today="2026-12-16")
+    with zipfile.ZipFile(path) as zf:
+        info = zf.getinfo("settings.json")
+        start = info.header_offset + 30 + len(info.filename.encode()) + len(info.extra)
+    raw = bytearray(Path(path).read_bytes())
+    raw[start + 2] ^= 0xFF                                               # (one byte of its data changed)
+    Path(path).write_bytes(raw)
+    got = backup.read(path)                                              # (the directory is still whole)
+    other = tmp_path / "other"
+    other.mkdir()
+    with pytest.raises(backup.BackupError, match="damaged"):
+        backup.restore(got, ["Settings and lists"], str(other))
+    bad = tmp_path / "Train Planning Tools backup 2026-12-17.zip"
+    bad.write_bytes(b"not a zip")
+    with pytest.raises(backup.BackupError) as caught:
+        backup.read(str(bad))
+    assert "zip file" not in str(caught.value) and "Train Planning Tools backup [date].zip" in str(caught.value)
+
+
+def test_audit5_only_real_secrets_are_left_out(tmp_path):
+    """RW-8: settings ending in "key" are backed up; the account's, HSP's, Knowledgebase's and GitHub's are not."""
+    data, out = _data(tmp_path), tmp_path / "b"
+    out.mkdir()
+    (data / "settings.json").write_text(json.dumps({"berth_colour_key": True, "github_token": "plain",
+                                                    "output_root": "C:/Out"}), encoding="utf-8")
+    (data / "livefeed.json").write_text(json.dumps({"password": "plain", "hsp_key": "plain", "incidents_key": "plain",
+                                                    "incidents_url": "https://x", "keep_days": 9}),
+                                        encoding="utf-8")
+    (data / "data_updates.json").write_text(json.dumps({"changes": [{"key": "smart", "lines": ["a"]}]}),
+                                            encoding="utf-8")
+    path = backup.make(str(out), str(data), today="2026-12-16")
+    with zipfile.ZipFile(path) as zf:
+        settings = json.loads(zf.read("settings.json"))
+        feed = json.loads(zf.read("livefeed.json"))
+        updates = json.loads(zf.read("data_updates.json"))
+    assert settings == {"berth_colour_key": True, "output_root": "C:/Out"}
+    assert feed == {"incidents_url": "https://x", "keep_days": 9}
+    assert updates == {"changes": [{"key": "smart", "lines": ["a"]}]}
+
+
+def test_audit5_restoring_learned_signalling_is_marked(tmp_path, monkeypatch):
+    """LM-5: once Learned signalling is restored, Live trains is told not to keep its own over it."""
+    monkeypatch.setattr(backup, "learning_restored", False)
+    data, out = _data(tmp_path), tmp_path / "b"
+    out.mkdir()
+    got = backup.read(backup.make(str(out), str(data), today="2026-12-16"))
+    other = tmp_path / "other"
+    other.mkdir()
+    backup.restore(got, ["Settings and lists"], str(other))
+    assert backup.learning_restored is False
+    backup.restore(got, ["Learned signalling"], str(other))
+    assert backup.learning_restored is True
+
+
+
+def test_audit5_the_backup_size_limit_is_in_limits(tmp_path, monkeypatch):
+    """RW-11: the largest backup is BACKUP_MAX_BYTES in rstools/limits.py, so limits.json can change it."""
+    from rstools import limits
+    data = _data(tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "BACKUP_MAX_BYTES": 50})
+    with pytest.raises(backup.BackupError, match="larger than"):
+        backup.make(str(out), str(data), today="2026-12-16")

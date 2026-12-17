@@ -259,3 +259,92 @@ def test_githubs_refusals_name_the_repository_and_are_not_faults_in_the_app():
     for line in (f"ExchangeError: {shared}", f"RuntimeError: {exchange._plain_http(404, 'sending')}"):
         assert errorlog._advice(line, "4.40.0", "4.40.0")[1] is False
     assert errorlog._advice("KeyError: 'x'", "4.40.0", "4.40.0")[1] is True
+
+
+def test_audit5_a_file_that_cannot_be_opened_does_not_hold_up_the_others(github, tmp_path):
+    """LM-4, RW-6, UI-2: files around a bad one arrive once and are kept as fetched; the bad one is said once."""
+    for name, passphrase in (("a.txt", "correct horse"), ("b.txt", "another one"), ("c.txt", "correct horse")):
+        src = tmp_path / name
+        src.write_text(name)
+        home = _setup("home")
+        home.passphrase = passphrase
+        X.send([str(src)], home, github.client())
+    work, folder = _setup("work"), tmp_path / "in"
+    for _check in range(3):                                              # (the window looks every minute)
+        problems: list = []
+        got = X.fetch(work, str(folder), github.client(), problems=problems)
+        if _check == 0:
+            assert sorted(os.path.basename(r.path) for r in got) == ["a.txt", "c.txt"]
+            assert len(problems) == 1 and "could not be opened" in problems[0]
+        else:
+            assert got == [] and problems == []                         # (not fetched again, not said again)
+    assert sorted(os.listdir(folder)) == ["a.txt", "c.txt"] and len(work.fetched) == 2
+    assert len(github.releases["to-work"]["assets"]) == 3               # (the bad one is left on GitHub)
+
+
+def test_audit5_a_check_keeps_only_its_own_state(tmp_path):
+    """UI-3: a check saving what it fetched keeps a key and passphrase saved in Settings while it ran."""
+    X.save(_setup("work"), str(tmp_path))
+    check = X.load(str(tmp_path))                                        # (the check starts with these)
+    settings = X.load(str(tmp_path))
+    settings.passphrase, settings.work_files = "a new one", False
+    X.save(settings, str(tmp_path))                                      # (Settings saved meanwhile)
+    check.fetched, check.seen_etag, check.shared_on = [7], '"etag"', "2026-12-17"
+    X.save_state(check, str(tmp_path))
+    kept = X.load(str(tmp_path))
+    assert (kept.passphrase, kept.work_files, kept.fetched, kept.seen_etag, kept.shared_on) == (
+        "a new one", False, [7], '"etag"', "2026-12-17")
+
+
+def test_audit5_githubs_answer_that_cannot_be_read_is_said_plainly(github, tmp_path, monkeypatch):
+    """LM-7: an answer that is not GitHub's (a network's own page), or a file not encrypted, is an ExchangeError."""
+    from rstools import filecrypt
+
+    class Page:
+        status = 200
+        headers: dict = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, n=-1):
+            return b"<html>Blocked by your network</html>"
+    client = github.client()
+    monkeypatch.setattr(client, "_open", lambda *a, **k: Page())
+    with pytest.raises(X.ExchangeError, match="could not be read"):
+        client.inbox("to-work")
+    with pytest.raises(X.ExchangeError, match="could not be read"):
+        client.assets(1)
+    Page.read = lambda self, n=-1: b'[{"name": "no id"}]'               # type: ignore[method-assign]
+    with pytest.raises(X.ExchangeError, match="could not be read"):
+        client.assets(1)
+    src = tmp_path / "a.txt"
+    src.write_text("x")
+
+    def refuse(*a, **k):
+        raise filecrypt.CryptError("The file name is too long to send.")
+    monkeypatch.setattr(filecrypt, "encrypt_file", refuse)
+    with pytest.raises(X.ExchangeError, match="too long"):
+        X.send([str(src)], _setup("home"), github.client())
+
+
+def test_audit5_exchange_get_keeps_what_it_fetched_and_warns_of_each_bad_file(monkeypatch, tmp_path, capsys):
+    """LM-4 from the command line: exchange get saved nothing when one file failed, so every file came again."""
+    import TrainPlanningTools as T
+    monkeypatch.setattr(X, "load", lambda where="": _setup("work"))
+    kept = []
+    monkeypatch.setattr(X, "save_state", lambda setup, where="": kept.append(list(setup.fetched)))
+
+    def fetch(setup, folder, delete=False, say=print, problems=None):
+        setup.fetched.append(1)
+        problems.append("b.txt could not be opened: it was sent with another passphrase.")
+        return [X.Received(str(tmp_path / "a.txt"), None)]
+    monkeypatch.setattr(X, "fetch", fetch)
+    with pytest.raises(SystemExit) as exc:
+        T.main(["exchange", "get", "--out", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert exc.value.code == 1 and kept == [[1]]
+    assert "1 file fetched" in out and "Warning: b.txt could not be opened" in out

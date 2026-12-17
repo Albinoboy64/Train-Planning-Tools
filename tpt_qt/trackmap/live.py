@@ -453,6 +453,10 @@ class LiveFeed(QObject):
             return
         rows: List = live.take_movements()
         signalling = live.signalling if live.signalling is not None and live.signalling.dirty else None
+        import sys
+        restored = sys.modules.get("rstools.backup")
+        if restored is not None and restored.learning_restored:  # (a backup's learning restored: not written over)
+            signalling = None
         heard = live.take_recording()
         cancels = live.take_cancels()
         if not rows and signalling is None and not heard and not cancels:

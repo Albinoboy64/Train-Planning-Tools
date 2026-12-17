@@ -29,6 +29,7 @@ class ExchangeWatch(QObject):
         self.dispatcher = workers.Dispatcher(self.q, {"arrived": self._arrived, "sent": self._sent,
                                                       "deleted": self._deleted, "said": self._say}, self)
         self.busy = False
+        self._told: set = set()                     # files left in the inbox, said once a session
         self.box: Optional[QMessageBox] = None
         self._ready, self._ready_at = False, -1e9
 
@@ -75,37 +76,52 @@ class ExchangeWatch(QObject):
         self.busy = True
 
         def work() -> None:
-            if share:                            # (once a day: Share what Live learns)
-                try:
-                    sharing.share(setup)
-                except (exchange.ExchangeError, OSError) as exc:
-                    from rstools import errorlog
-                    errorlog.note_once("Sharing what Live learns", exc)
-                    setup.shared_on = time.strftime("%Y-%m-%d")      # (tried again tomorrow, not every minute)
+            got: List[Any] = []
+            problems: List[str] = []
+            problem = ""
             try:
-                got = []
-                if setup.ready():
-                    found = exchange.waiting(setup)
-                    got = exchange.fetch(setup, folder) if found else []
-                exchange.save(setup)
+                if share:                        # (once a day: Share what Live learns)
+                    try:
+                        sharing.share(setup)
+                    except (exchange.ExchangeError, OSError) as exc:
+                        from rstools import errorlog
+                        errorlog.note_once("Sharing what Live learns", exc)
+                        setup.shared_on = time.strftime("%Y-%m-%d")  # (tried again tomorrow, not every minute)
+                try:
+                    if setup.ready():
+                        found = exchange.waiting(setup)
+                        got = exchange.fetch(setup, folder, problems=problems) if found else []
+                finally:
+                    exchange.save_state(setup)   # (files that did arrive are not fetched again)
             except (exchange.ExchangeError, OSError) as exc:
-                self.q.put(("arrived", [], str(exc), quiet))
-            else:
-                self.q.put(("arrived", [r.path for r in got], "", quiet))
+                problem = str(exc)
+            except Exception as exc:             # noqa: BLE001 - else the check would never run again this session
+                from rstools import errorlog
+                errorlog.note_once("The file exchange", exc)
+                problem = "The file exchange stopped on an unexpected problem. The details are in the error log."
+            finally:
+                self.q.put(("arrived", [r.path for r in got], problem, quiet, " ".join(problems)))
         workers.start(work, "tpt-exchange-check")
 
-    def _arrived(self, paths: List[str], problem: str, quiet: bool) -> None:
+    def _arrived(self, paths: List[str], problem: str, quiet: bool, files_left: str = "") -> None:
+        """`problem`: the check failed (shown only when asked for); `files_left`: files in the inbox that could not
+        be fetched or opened (shown once a session, as the rest still arrive)."""
         self.busy = False
+        from rstools import errorlog
+        from rstools.exchange import ExchangeError
+        for text in (problem, files_left):
+            if text:
+                errorlog.note_once("The file exchange", ExchangeError(text))
         if problem:
-            from rstools import errorlog
-            from rstools.exchange import ExchangeError
-            errorlog.note_once("The file exchange", ExchangeError(problem))
             if not quiet:
                 self._say(problem)
             return
+        left = files_left if files_left and (not quiet or files_left not in self._told) else ""
+        if files_left:
+            self._told.add(files_left)
         if not paths:
-            if not quiet:
-                self._say("Nothing new from your other PC.")
+            if left or not quiet:
+                self._say(left or "Nothing new from your other PC.")
             return
         from rstools import exchange
         from rstools.naming import plural
@@ -114,7 +130,7 @@ class ExchangeWatch(QObject):
         host = getattr(self.shell, "host", None)
         if host is not None:
             host.notify("Files from your other PC", words)
-        self._say(words)
+        self._say(f"{words} {left}".strip())
         self.ask_delete(len(paths), folder)
 
     def ask_delete(self, count: int, folder: str) -> None:
@@ -154,9 +170,14 @@ class ExchangeWatch(QObject):
                 box = client.inbox(exchange.INBOX[setup.side])
                 got, _e = client.assets(box.id)
                 gone = exchange.remove([a for a in got or [] if a.id in setup.fetched], setup, client)
-                exchange.save(setup)
+                exchange.save_state(setup)
             except (exchange.ExchangeError, OSError) as exc:
                 self.q.put(("deleted", 0, str(exc)))
+            except Exception as exc:                 # noqa: BLE001 - said, not left unanswered
+                from rstools import errorlog
+                errorlog.note_once("The file exchange", exc)
+                self.q.put(("deleted", 0, "The files could not be deleted from GitHub because of an unexpected "
+                                          "problem. The details are in the error log."))
             else:
                 self.q.put(("deleted", gone, ""))
         workers.start(work, "tpt-exchange-delete")
@@ -190,6 +211,11 @@ class ExchangeWatch(QObject):
                 sent = exchange.send(list(paths), setup, say=lambda t: self.q.put(("said", t)))
             except (exchange.ExchangeError, OSError) as exc:
                 self.q.put(("sent", 0, str(exc)))
+            except Exception as exc:                 # noqa: BLE001 - else the status would say "Sending..." for good
+                from rstools import errorlog
+                errorlog.note_once("The file exchange", exc)
+                self.q.put(("sent", 0, "Nothing more was sent because of an unexpected problem. The details are in "
+                                       "the error log."))
             else:
                 self.q.put(("sent", sent, ""))
         workers.start(work, "tpt-exchange-send")

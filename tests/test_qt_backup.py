@@ -62,3 +62,57 @@ def test_restore_brings_back_the_parts_ticked(window, tmp_path, monkeypatch):
     window.save_settings = True
     assert backup_ui.restore_dialog(window) == 1
     assert done == [["Settings and lists"]] and window.save_settings is False
+
+
+def test_audit5_an_unexpected_error_does_not_stop_backups(window, qtbot, tmp_path, monkeypatch):
+    """UI-8: an error backup.make did not expect is said plainly, and the watcher can try again."""
+    monkeypatch.setattr(errorlog, "write", lambda text: "")
+    monkeypatch.setattr(errorlog, "note_once", lambda where, exc: None)
+
+    def make(folder):
+        raise ValueError("ZIP does not support timestamps before 1980")
+    monkeypatch.setattr(backup, "make", make)
+    window.opts.backup_folder = str(tmp_path)
+    watch = window.backup_watch
+    watch.check()
+    qtbot.waitUntil(lambda: not watch.busy, timeout=10000)
+    assert watch.problem == "An unexpected problem stopped it. The details are in the error log."
+    workers.wait()
+
+
+def test_audit5_restore_says_why_in_plain_words(window, tmp_path, monkeypatch):
+    """RW-7, UI-9: a damaged backup or a file that cannot be written is said plainly, with no Python wording."""
+    path = tmp_path / "Train Planning Tools backup 2026-12-16.zip"
+    path.write_bytes(b"")
+    got = backup.Contents(str(path), "2026-12-16", {"Settings and lists": ["settings.json"]})
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(path), "")))
+    monkeypatch.setattr(backup, "read", lambda p: got)
+    monkeypatch.setattr(backup_ui.RestoreDialog, "exec", lambda dialog: QDialog.DialogCode.Accepted)
+    said = []
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a: said.append(a[2])))
+    for problem in (PermissionError(13, "Permission denied", "C:\\data\\settings.json"),
+                    backup.BackupError("Part of the backup is damaged, so it could not all be restored.")):
+        def restore(g, parts, problem=problem):
+            raise problem
+        monkeypatch.setattr(backup, "restore", restore)
+        assert backup_ui.restore_dialog(window) == 0
+    assert said[0].startswith("The backup could not be restored: Permission denied.") and "[Errno" not in said[0]
+    assert said[1].startswith("Part of the backup is damaged") and said[1].endswith("ending .before-restore.")
+
+
+def test_audit5_live_trains_does_not_write_over_restored_learning(monkeypatch):
+    """LM-5: once Learned signalling is restored, Live trains no longer keeps its own learning over it."""
+    from types import SimpleNamespace
+
+    from tpt_qt.trackmap import live as live_feed
+    monkeypatch.setattr(backup, "learning_restored", False)
+    started = []
+    monkeypatch.setattr(workers, "start", lambda fn, name="": started.append(fn))
+    state = SimpleNamespace(signalling=SimpleNamespace(dirty=True), take_movements=lambda: [],
+                            take_recording=lambda: [], take_cancels=lambda: [])
+    feed = SimpleNamespace(live=state)
+    live_feed.LiveFeed._keep(feed)                                       # type: ignore[arg-type]
+    assert len(started) == 1                                             # (kept as usual)
+    backup.learning_restored = True
+    live_feed.LiveFeed._keep(feed)                                       # type: ignore[arg-type]
+    assert len(started) == 1                                             # (nothing to keep over the restored file)

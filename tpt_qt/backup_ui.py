@@ -52,6 +52,10 @@ class BackupWatch(QObject):
                 self.q.put(("done", backup.make(folder), ""))
             except backup.BackupError as exc:
                 self.q.put(("done", "", str(exc)))
+            except Exception as exc:                  # noqa: BLE001 - else no backup again this session (busy kept)
+                from rstools import errorlog
+                errorlog.note_once("Today's backup", exc)
+                self.q.put(("done", "", "An unexpected problem stopped it. The details are in the error log."))
         workers.start(work, "tpt-backup")
 
     def _done(self, path: str, problem: str) -> None:
@@ -132,9 +136,11 @@ def restore_dialog(shell: Any, parent: Optional[QWidget] = None) -> int:
     parts = dialog.chosen()
     try:
         count = backup.restore(got, parts)
-    except OSError as exc:
-        QMessageBox.warning(parent or shell, APP_TITLE, f"The backup could not be restored ({exc}). What was "
-                            "already put back is kept, and each file it replaced is beside it as .before-restore.")
+    except (backup.BackupError, OSError) as exc:
+        reason = (str(exc) if isinstance(exc, backup.BackupError)
+                  else f"The backup could not be restored: {exc.strerror or 'a file could not be written'}.")
+        QMessageBox.warning(parent or shell, APP_TITLE, f"{reason} What was already put back is kept, and each file "
+                            "it replaced is beside it, ending .before-restore.")
         return 0
     if "Settings and lists" in parts:
         shell.save_settings = False                       # (else closing would write today's settings over them)

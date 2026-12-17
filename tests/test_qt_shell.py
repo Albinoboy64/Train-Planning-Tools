@@ -981,6 +981,7 @@ def test_a_settings_folder_that_cannot_be_written_is_said_not_called_saved(windo
     assert "could not be saved" in page.status.text()
     win.show_page("Accounts and keys")
     live = win.pages["Accounts and keys"]
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a: QMessageBox.StandardButton.Yes))
     live.forget()
     assert "could not be forgotten" in live.status.text()
     window.save_settings = False
@@ -1008,7 +1009,7 @@ def test_the_new_timetable_rules_reminder_offers_settings_rules(window, monkeypa
     assert window.rules_reminder("2027-12-20") is None                 # once for each timetable
 
 
-def test_the_hsp_key_is_saved_hidden_and_forgotten_with_the_account(window, qtbot):
+def test_the_hsp_key_is_saved_hidden_and_forgotten_with_the_account(window, qtbot, monkeypatch):
     from rstools.livefeed import account
     from tpt_qt.settings_window import open_settings
     win = open_settings(window, "Accounts and keys")
@@ -1019,6 +1020,7 @@ def test_the_hsp_key_is_saved_hidden_and_forgotten_with_the_account(window, qtbo
     assert page.save() and account.hsp_key() == "made-up-key"
     assert page.hsp_key.text() == "" and page.hsp_key.placeholderText() == "Saved (type to change it)"
     assert page.save() and account.hsp_key() == "made-up-key"          # an empty box keeps the saved key
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a: QMessageBox.StandardButton.Yes))
     page.forget()
     assert account.hsp_key() == "" and "HSP key are forgotten" in page.status.text()
     win.close()

@@ -133,6 +133,17 @@ def save(setup: Setup, where: str = "") -> None:
         raise OSError("The file exchange settings could not be saved: check the settings folder can be written to.")
 
 
+def save_state(setup: Setup, where: str = "") -> None:
+    """Only what a check keeps (files fetched, the inbox's last answer, the day Live's learning was shared) saved,
+    over the settings as they are in the file now: Settings may have saved a new key or passphrase while the check
+    ran. OSError when it cannot be kept."""
+    now = load(where)
+    if (now.repo, now.side) == (setup.repo, setup.side):     # (another repository or side: its inbox is not ours)
+        now.fetched, now.seen_etag = list(setup.fetched), setup.seen_etag
+    now.shared_on = setup.shared_on
+    save(now, where)
+
+
 def check_repo(text: str) -> str:
     """'owner/name' from what was typed (a github.com address too); ExchangeError when it is not one."""
     text = text.strip().rstrip("/")
@@ -256,7 +267,10 @@ class Client:
         req = self._request(method, url, data, {"Content-Type": "application/json"} if data else None)
         with self._open(req, what, ok) as resp:
             raw = resp.read(5_000_000)
-        return json.loads(raw.decode("utf-8")) if raw.strip() else None
+        try:
+            return json.loads(raw.decode("utf-8")) if raw.strip() else None
+        except ValueError:                 # (a network's filter page in place of GitHub's answer; UnicodeError too)
+            raise _unreadable(what) from None
 
     def inbox(self, tag: str, about: str = "Encrypted files between Train Planning Tools copies. Each one is deleted "
               "once the other PC has it.") -> Inbox:
@@ -275,7 +289,10 @@ class Client:
             except ExchangeError as exc2:
                 raise ExchangeError(f"{exc2} (Making the inbox needs a repository with at least one commit: create "
                                     "it with a README.)") from None
-        return Inbox(int(got["id"]), tag, [self._asset(a) for a in got.get("assets", [])])
+        try:
+            return Inbox(int(got["id"]), tag, [self._asset(a) for a in got.get("assets", [])])
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise _unreadable("looking for the inbox") from None
 
     @staticmethod
     def _asset(a: dict) -> Asset:
@@ -292,7 +309,10 @@ class Client:
                 return None, etag
             raw = resp.read(5_000_000)
             new_etag = resp.headers.get("ETag", "") or ""
-        return [self._asset(a) for a in json.loads(raw.decode("utf-8"))], new_etag
+        try:
+            return [self._asset(a) for a in json.loads(raw.decode("utf-8"))], new_etag
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise _unreadable("looking in the inbox") from None
 
     def upload(self, inbox_id: int, src: str, progress: Callable[[float], None] = lambda f: None,
                name: str = "") -> Asset:
@@ -310,13 +330,16 @@ class Client:
                     req = self._request("POST", url, fh,  # type: ignore[arg-type]
                                         {"Content-Type": "application/octet-stream", "Content-Length": str(size)})
                     with self._open(req, "sending the file", ok=(200, 201)) as resp:
-                        got = json.loads(resp.read(5_000_000).decode("utf-8"))
+                        raw = resp.read(5_000_000)
             except _Duplicate:
                 if given:
                     raise ExchangeError(f"GitHub already has a file named {given}.") from None
                 continue
             progress(1.0)
-            return self._asset(got)
+            try:
+                return self._asset(json.loads(raw.decode("utf-8")))
+            except (KeyError, TypeError, ValueError, AttributeError):
+                raise _unreadable("sending the file") from None
         raise ExchangeError("GitHub refused the file's name three times. Try again.")
 
     def download(self, asset: Asset, dest: str) -> None:
@@ -372,6 +395,11 @@ class _Duplicate(Exception):
     pass
 
 
+def _unreadable(what: str) -> ExchangeError:
+    return ExchangeError(f"GitHub's answer could not be read while {what}. Try again later: a network that filters "
+                         "websites can cause this.")
+
+
 def _reason(reason: object) -> str:
     text = str(reason).lower()
     if "timed out" in text:
@@ -410,7 +438,10 @@ def send(paths: List[str], setup: Setup, client: Optional[Client] = None,
         os.close(fd)
         try:
             say(f"Encrypting {os.path.basename(p)}...")
-            filecrypt.encrypt_file(p, tmp, setup.passphrase, name=os.path.basename(p))
+            try:
+                filecrypt.encrypt_file(p, tmp, setup.passphrase, name=os.path.basename(p))
+            except filecrypt.CryptError as exc:
+                raise ExchangeError(f"{os.path.basename(p)} could not be encrypted: {exc}") from None
             say(f"Sending {os.path.basename(p)}...")
             client.upload(box.id, tmp)
             sent += 1
@@ -434,16 +465,23 @@ def waiting(setup: Setup, client: Optional[Client] = None) -> Optional[List[Asse
     return [a for a in got if a.state == "uploaded" and a.name.endswith(SUFFIX) and a.id not in setup.fetched]
 
 
+_UNUSABLE: set = set()                   # files in the inbox that cannot be opened: tried once a session
+
+
 def fetch(setup: Setup, folder: str, client: Optional[Client] = None, delete: bool = False,
-          say: Callable[[str], None] = lambda text: None) -> List[Received]:
+          say: Callable[[str], None] = lambda text: None, problems: Optional[List[str]] = None) -> List[Received]:
     """Every file in this PC's inbox, decrypted into `folder` under its own name; each one deleted from GitHub only
-    when `delete` (after the planner has confirmed) and only once it decrypted correctly."""
+    when `delete` (after the planner has confirmed) and only once it decrypted correctly. A file that fails is left
+    in the inbox and the rest still come: what went wrong is added to `problems`, or raised as an ExchangeError at
+    the end when no list is given. A file that cannot be opened is not tried again this session; one that could not
+    be fetched (the network) is tried again at the next check."""
     from rstools import filecrypt
     client = client or Client(setup.repo, setup.token)
     box = client.inbox(INBOX[setup.side])
     got, _etag = client.assets(box.id)
     os.makedirs(folder, exist_ok=True)
     out: List[Received] = []
+    failed: List[str] = []
     for asset in got or []:
         if asset.state != "uploaded" or not asset.name.endswith(SUFFIX):
             continue
@@ -452,18 +490,29 @@ def fetch(setup: Setup, folder: str, client: Optional[Client] = None, delete: bo
                 client.delete(asset)
                 setup.fetched.remove(asset.id)
             continue
+        if (setup.repo, asset.id, asset.name) in _UNUSABLE:
+            continue
         fd, tmp = tempfile.mkstemp(prefix="~tptx", suffix=SUFFIX)
         os.close(fd)
         os.remove(tmp)                           # (download writes it as a new file)
         try:
             say("Fetching a file from your other PC...")
-            client.download(asset, tmp)
+            try:
+                client.download(asset, tmp)
+            except ExchangeError as exc:
+                setup.seen_etag = ""             # (so the next check looks again, though the inbox is unchanged)
+                failed.append(str(exc))
+                continue
             if not filecrypt.is_encrypted(tmp):
-                raise ExchangeError("A file in the inbox was not sent by Train Planning Tools, so it was left there.")
+                _UNUSABLE.add((setup.repo, asset.id, asset.name))
+                failed.append("A file in the inbox was not sent by Train Planning Tools, so it was left there.")
+                continue
             try:
                 saved = filecrypt.decrypt_file(tmp, folder, setup.passphrase)
             except filecrypt.CryptError as exc:
-                raise ExchangeError(f"A file from your other PC could not be opened: {exc}") from None
+                _UNUSABLE.add((setup.repo, asset.id, asset.name))
+                failed.append(f"A file from your other PC was left on GitHub. {exc}")
+                continue
             out.append(Received(saved, asset))
             if delete:
                 client.delete(asset)
@@ -474,6 +523,11 @@ def fetch(setup: Setup, folder: str, client: Optional[Client] = None, delete: bo
                 os.remove(tmp)
             except OSError:
                 pass
+    failed = list(dict.fromkeys(failed))
+    if problems is not None:
+        problems.extend(failed)
+    elif failed:
+        raise ExchangeError(" ".join(failed))
     return out
 
 

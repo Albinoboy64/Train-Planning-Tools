@@ -62,7 +62,7 @@ def test_files_that_arrive_are_announced_and_offered_for_deleting(window, qtbot,
     got.parent.mkdir()
     got.write_text("x")
     monkeypatch.setattr(exchange, "waiting", lambda setup: [exchange.Asset(1, "a.tptx", 10, "")])
-    monkeypatch.setattr(exchange, "fetch", lambda setup, folder: [exchange.Received(str(got),
+    monkeypatch.setattr(exchange, "fetch", lambda setup, folder, problems=None: [exchange.Received(str(got),
                                                                                     exchange.Asset(1, "a", 10, ""))])
     notes = []
     monkeypatch.setattr(window.host, "notify", lambda title, text, ok=True: notes.append(text) or True)
@@ -92,3 +92,74 @@ def test_the_open_menu_offers_sending_once_the_exchange_is_set_up(window, tmp_pa
     rows["Send to my other PC"][1]()
     assert sent == [[str(out)]]
     button.deleteLater()
+
+
+def test_audit5_files_that_arrived_are_kept_though_another_fails(window, qtbot, monkeypatch, tmp_path):
+    """LM-4, RW-6, UI-2: a file that cannot be opened is said once, and those that arrived are kept as fetched."""
+    exchange.save(exchange.Setup(repo="someone/x", side="work", token="k", passphrase="p"))
+    got = tmp_path / "From my other PC" / "plan.xml"
+    got.parent.mkdir()
+    got.write_text("x")
+    monkeypatch.setattr(exchange, "waiting", lambda setup: [exchange.Asset(1, "a.tptx", 10, "")])
+
+    def fetch(setup, folder, problems=None):
+        if 1 in setup.fetched:
+            out = []
+        else:
+            setup.fetched.append(1)
+            out = [exchange.Received(str(got), exchange.Asset(1, "a", 10, ""))]
+        if problems is None:                                             # (as before the fix: raised part way)
+            raise exchange.ExchangeError("A file from your other PC was left on GitHub.")
+        problems.append("A file from your other PC was left on GitHub.")
+        return out
+    monkeypatch.setattr(exchange, "fetch", fetch)
+    said = []
+    monkeypatch.setattr(window.exchange_watch, "_say", said.append)
+    monkeypatch.setattr(window.exchange_watch, "ask_delete", lambda count, folder: None)
+    monkeypatch.setattr(window.host, "notify", lambda title, text, ok=True: True)
+    watch = window.exchange_watch
+    for _check in range(2):
+        watch.check()
+        qtbot.waitUntil(lambda: not watch.busy, timeout=5000)
+    assert exchange.load().fetched == [1]
+    assert said == ["1 file arrived from your other PC, in From my other PC. A file from your other PC was left on "
+                    "GitHub."]
+    workers.wait()
+
+
+def test_audit5_an_unexpected_error_does_not_stop_the_checks(window, qtbot, monkeypatch):
+    """LM-7: an error the exchange did not expect is said and logged, and the minute checks go on."""
+    from rstools import errorlog
+    exchange.save(exchange.Setup(repo="someone/x", side="work", token="k", passphrase="p"))
+
+    def waiting(setup):
+        raise ValueError("Expecting value: line 1 column 1 (char 0)")
+    monkeypatch.setattr(exchange, "waiting", waiting)
+    monkeypatch.setattr(errorlog, "note_once", lambda where, exc: None)
+    said = []
+    monkeypatch.setattr(window.exchange_watch, "_say", said.append)
+    watch = window.exchange_watch
+    watch.check(quiet=False)
+    qtbot.waitUntil(lambda: not watch.busy, timeout=5000)
+    assert said == ["The file exchange stopped on an unexpected problem. The details are in the error log."]
+    workers.wait()
+
+
+def test_audit5_forget_asks_first_and_forgets_the_exchange_keys_too(window, monkeypatch):
+    """UI-10: "Forget the account and keys" asks first, then forgets the file exchange's keys and passphrase too."""
+    from tpt_qt.settings_window import AccountsPage
+    exchange.save(exchange.Setup(repo="someone/x", side="work", token="k", passphrase="p", learn_token="l"))
+    monkeypatch.setattr(window.exchange_watch, "start", lambda: None)
+    asked = []
+    answer = [QMessageBox.StandardButton.No]
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a: asked.append(a[2]) or answer[0]))
+    page = AccountsPage(window)
+    page.forget()
+    assert asked and asked[0].startswith("Forget ") and asked[0].split("\n")[0].endswith("?")
+    assert exchange.load().token == "k"                                  # (No: nothing forgotten)
+    answer[0] = QMessageBox.StandardButton.Yes
+    page.forget()
+    kept = exchange.load()
+    assert (kept.repo, kept.side, kept.token, kept.passphrase, kept.learn_token) == ("someone/x", "work", "", "", "")
+    assert page.ex_key.placeholderText() != "Saved (type to change it)"
+    page.deleteLater()

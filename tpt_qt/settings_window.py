@@ -389,8 +389,9 @@ class AccountsPage(QWidget):
         self.test_button.setToolTip("Connect to Network Rail with this account for a moment and say what it answered.")
         self.test_button.clicked.connect(self.test)
         forget = QPushButton("Forget the account and keys")
-        forget.setToolTip("Remove the saved Network Rail open data account, HSP key and Knowledgebase keys from this "
-                          "PC. The days to keep and the signalling tables stay.")
+        forget.setToolTip("Remove the saved Network Rail open data account, HSP and Knowledgebase keys, and the file "
+                          "exchange's GitHub keys and passphrase from this PC. The days to keep and the signalling "
+                          "tables stay.")
         forget.clicked.connect(self.forget)
         row = QWidget()
         buttons = QHBoxLayout(row)
@@ -726,9 +727,20 @@ class AccountsPage(QWidget):
         return True
 
     def forget(self) -> None:
+        from rstools import exchange
         from rstools.livefeed import account
+        if QMessageBox.question(
+                self, TITLE, "Forget the Network Rail open data account, the HSP and Knowledgebase keys, and the file "
+                "exchange's GitHub keys and passphrase on this PC?\n\nLive trains, the delay check and the file "
+                "exchange need them typed again. The days to keep and the signalling tables stay.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
         try:
             account.forget()
+            setup = exchange.load()
+            setup.token = setup.passphrase = setup.learn_token = ""
+            exchange.save(setup)
         except OSError:
             self.status.setText("The account could not be forgotten. Check the settings folder can be written to, "
                                 "then try again.")
@@ -742,9 +754,18 @@ class AccountsPage(QWidget):
         for product, (_url_box, key_box) in self.kb_boxes.items():
             key_box.clear()
             key_box.setPlaceholderText(f"Consumer key from {_owner(PRODUCTS[product])} API access page")
+        for box, hint in ((self.ex_key, "Fine-grained key, limited to the exchange repository"),
+                          (self.ex_pass, "The same on both PCs"),
+                          (self.learn_key, "Leave blank to use the file exchange's key")):
+            box.clear()
+            box.setPlaceholderText(hint)
         self.dirty = False
-        self.status.setText("The Network Rail open data account, the Knowledgebase keys and the HSP key are "
-                            "forgotten. The days to keep and the signalling tables stay.")
+        watch = getattr(self.window_, "exchange_watch", None)
+        if watch is not None:
+            watch.start()                                   # (stops looking in the inbox: it has no key now)
+        self.status.setText("The Network Rail open data account, the file exchange's keys and passphrase, the "
+                            "Knowledgebase keys and the HSP key are forgotten. The days to keep and the signalling "
+                            "tables stay.")
 
     def test(self) -> None:
         """Connect with the account typed (or saved) for a moment, and say what the feed answered."""

@@ -1686,10 +1686,19 @@ def exchange_cli(argv):
             if a.out:
                 a = _local_out(get, a)
             folder = a.out or exchange.received_folder()
-            got = exchange.fetch(setup, folder, delete=a.delete, say=print)
+            problems: list = []                   # (a file that cannot be opened holds up none of the others)
+            try:
+                got = exchange.fetch(setup, folder, delete=a.delete, say=print, problems=problems)
+            finally:
+                exchange.save_state(setup)        # (what was fetched is kept, so it is not fetched again)
             for r in got:
                 print("Saved:", r.path)
             print(f"{plural(len(got), 'file')} fetched" + (" and deleted from GitHub." if a.delete and got else "."))
+            for text in problems:
+                print("Warning:", text)
+            if problems:
+                sys.exit(1)
+            return
         else:
             waiting = exchange.waiting(setup) or []
             old = exchange.stale(setup, days=0)
