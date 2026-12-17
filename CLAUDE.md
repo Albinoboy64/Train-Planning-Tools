@@ -218,6 +218,10 @@
     Tools' own day merge task was retired in stage 1 of the plan to 5.0 (the owner: no weekend merges; its VPT
     details and near misses moved into the merge check); `day-merge` on the command line says so. A crew turn
     version's work: `rstools.crew.reliefs.turn_print` (the `crew_turns` list).
+  - Crew turn versions compared (stage 13b, 4.57.0; the merge check's *Crew turn splits* tab and Side by side):
+    `rstools/crew/turnsplits.py`. The `crew_turns` list keeps each version's work as JSON (`Work`, `work_of`,
+    `version_of`); rows read before 4.57.0 have none and are counted, not compared. Line day codes, unit types and
+    unit diagram numbers are not crew work and notes are listed, not compared (the owner, Q-025); the link counts.
   - Day codes: `rstools/days.py`. Settings CSV lists: `rstools/csvfile.py`. Sheet titles, output names and path lists:
     `rstools/fsutil.py` and each engine's `default_name` / `default_stem`.
   - A day's unit diagrams: `rstools.statspack.model.on_day`. The STP or draft version wins over LTP, and the first of

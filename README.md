@@ -426,6 +426,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.57.0** - Crew turn splits (stage 13b)
+* **Merge check, Crew turn splits:** a new tab lists every crew turn printed as more than one version, split by days, dates or both. Each version's crew work is compared with the first version's, and the tab says whether the split changes the crew work at all and what differs, in words (sign on and off, trains, where and when they are joined and left, breaks, reliefs, route codes, hours, miles, link). Line day codes, unit types and unit diagram numbers do not count. Versions with the same crew work that could be one are given the days and dates the merged version would show, and each version lists the notes another version of the turn has that it lacks. Side by side's merge check shows the same.
+* **Crew prints:** the crew turns list now keeps each version's work, so read the crew prints again (Settings > Crew rules > *Read crew prints...*) to see the splits; the merge check says how many versions were read before this version and left out.
+
 **4.56.0** - Housekeeping (stage 13)
 * **Track map:** its window code is split into parts (live trains, the network's menus, playing the timetable, the data layers, making maps, saving and printing), with nothing changed on screen.
 * **Side by side** starts, stops and finishes its runs with the same code as the other tool pages.
@@ -448,10 +452,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **One menu for any train**, in Side by side's list and on the track map's network: show it on the map or live, its unit diagram, its crew turns, compare it with the earlier timetable, or open the delay check for it. Greyed items say why.
 * **Change history** sentence now also in the change summary's Word report, under the train's group; a retime is matched at the place it changed.
 
-**4.52.0** - Timetable sets and checking everything at once (stage 11, first part)
-* **Timetable sets** (`timetable-set`): a period's files chosen once (Attune XMLs, VPT, TRENT and crew prints, compendiums, CWNs, loadings, Section 4, the associations tracker), with its date split parts worked out once and again only when an XML changes. The window's page for them waits on your view of the mock-up.
-* **Check everything** (`timetable-set check`): every check a set's files allow (date splits, merge check, Section 4, associations, and against the earlier set, the change summary and crew changes), into a new folder with one checklist saying what each found. A check that fails is noted and the rest still run.
-* **Change history:** each change summary keeps its train changes on this PC, and *Did the changes work?* adds its verdicts. A later summary that adds a train back, removes it again or retimes it back says so in Details, with what the earlier check found.
 
 ## Command line (optional)
 

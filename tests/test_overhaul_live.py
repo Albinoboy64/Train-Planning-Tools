@@ -224,9 +224,7 @@ def test_a_narrow_or_short_window_cuts_nothing_and_draws_nothing_over_the_files(
                 assert tick.width() >= tick.sizeHint().width(), (size, tick.text())
         for b in (tab.prev_button, tab.confirm_button, tab.export_button, tab.map_button, tab.pop_button):
             assert b.width() >= b.minimumSizeHint().width(), (size, b.text())
-    w.resize(900, 820)
-    qtbot.wait(50)
-    assert tab._views_below                              # (the view buttons on a row of their own)
+    w.resize(900, 820)                                   # (the layout catches up in a few passes: on a busy PC
+    qtbot.waitUntil(lambda: tab._views_below, timeout=3000)          # more than 50 ms; the view buttons below)
     w.resize(1600, 900)
-    qtbot.wait(50)
-    assert not tab._views_below
+    qtbot.waitUntil(lambda: not tab._views_below, timeout=3000)

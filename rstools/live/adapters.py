@@ -990,6 +990,7 @@ def merge_check(xml: str, after: str, log: Log, pack: Optional[dict] = None, vpt
     VPT, whose trains are compared in full."""
     from rstools.berthing.xmlread import BerthingError, read_xml
     from rstools.days import DAY_NAMES
+    from rstools.crew import turnsplits as TS
     from rstools.statspack import merges as M
     from rstools.statspack.model import OPERATORS
     pack = pack or {}
@@ -1029,6 +1030,14 @@ def merge_check(xml: str, after: str, log: Log, pack: Optional[dict] = None, vpt
                 LiveRow(["A train merge too", "Yes" if c.trains_merge else "", ""], SAME)]
         items.append(LiveItem(f"C|{c.turn}|{sorted(c.merged)}", "Crew turn merges", c.turn, CHANGED,
                               f"Could be one {M.days_code(c.merged)} version", rows, [], len(items)))
+    for sp in (got.splits.turns if got.splits else []):
+        same = len({v.letter for v in sp.versions}) == 1
+        rows = [LiveRow([f"{v.v.days} {TS.dates_of(v)}".strip(), f"Crew work {v.letter}",
+                         v.merge or ("" if i == 0 else "; ".join(v.differs))], SAME if i == 0 else CHANGED)
+                for i, v in enumerate(sp.versions)]
+        rows += [LiveRow([f"Notes not on {v.v.days}", "; ".join(v.lacks), ""], ISSUE) for v in sp.versions if v.lacks]
+        items.append(LiveItem(f"S|{sp.turn}|{sp.plan}", "Crew turn splits", sp.turn, SAME if same else CHANGED,
+                              f"Split by {sp.by}: {sp.real.lower()}", rows, [], len(items)))
     for r in got.renumber:
         items.append(LiveItem(f"R|{r.day}|{r.old}", "Suggested numbering", f"{DAY_NAMES[r.day]} {r.old}", CHANGED,
                               f"Renumber to {r.new}", [LiveRow(["Number", r.old, r.new], CHANGED),

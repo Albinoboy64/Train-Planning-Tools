@@ -45,8 +45,8 @@ LISTS: Dict[str, Tuple[Tuple[str, ...], str]] = {
                    "Joins at", "Joins TIPLOC", "Leaves", "Leaves at", "Leaves TIPLOC", "Source"),
                   "Each turn's trains worked, from the crew prints (for the date splits report's crew tabs)"),
     "crew_turns": (("Print", "Depot", "Turn", "Plan", "Days", "From", "To", "Signs on", "Signs off", "Trains",
-                    "Fingerprint", "Routes", "Source"),
-                   "Each turn version from the crew prints, with a fingerprint of its work (for the merge check)"),
+                    "Fingerprint", "Routes", "Work", "Source"),
+                   "Each turn version from the crew prints, with its work (for the merge check)"),
     "taxi": (("From", "To", "Day minutes", "Night minutes", "Source"), "Taxi times in minutes (day 06:00-21:59, "
              "night 22:00-05:59)"),
     "route_codes": (("Code", "Route", "Source"), "Route knowledge codes and the routes they cover"),
