@@ -387,3 +387,43 @@ def test_relief_points_are_kept_as_a_list_with_the_planners_own_rows(tmp_path):
     kept = reliefs.keep("relief_points", rows, where)
     assert [r["Place"] for r in kept] == ["Dale", "Bigcity", "Dale DS", "Mine", "Kept"]
     assert next(r for r in C.load(where)["relief_points"] if r["Place"] == "Mine")["TIPLOC"] == "MINE"
+
+
+def _damaged_word_files(tmp_path):
+    """A Word file whose document.xml is cut short, and one whose zip asks for a newer zip version than Python reads."""
+    cut = tmp_path / "cut.docx"
+    with zipfile.ZipFile(cut, "w") as z:
+        z.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/'
+                   'package/2006/content-types"/>')
+        z.writestr("word/document.xml", f'<?xml version="1.0"?><w:document xmlns:w="{W}"><w:body><w:p><w:r>')
+    newer = tmp_path / "newer.docx"
+    docx(tmp_path / "ok.docx", ["Turn No"])
+    data = bytearray((tmp_path / "ok.docx").read_bytes())
+    at = data.find(b"PK\x01\x02")
+    while at >= 0:                                      # every central directory entry: version needed 9.9
+        data[at + 6:at + 8] = (99).to_bytes(2, "little")
+        at = data.find(b"PK\x01\x02", at + 4)
+    newer.write_bytes(bytes(data))
+    with pytest.raises(NotImplementedError):            # (what Python's zipfile itself does with it)
+        zipfile.ZipFile(newer)
+    return str(cut), str(newer)
+
+
+def test_audit5_fuzz_a_damaged_crew_print_is_refused_in_plain_words(tmp_path):
+    """Audit 5 fuzz, crew: a cut document.xml (ParseError) or a newer zip (NotImplementedError) gives PrintError."""
+    cut, newer = _damaged_word_files(tmp_path)
+    with pytest.raises(prints.PrintError, match="cut.docx is damaged or was not saved in full") as got:
+        prints.read_print(cut)
+    assert "line" not in str(got.value) and "token" not in str(got.value)        # not the parser's own words
+    with pytest.raises(prints.PrintError, match="newer.docx is packed in a way the app cannot open"):
+        prints.read_print(newer)
+
+
+def test_audit5_fuzz_a_damaged_compendium_is_refused_in_plain_words(tmp_path):
+    """Audit 5 fuzz, crew: Read compendium lists a damaged Word file in plain words, never an unexpected error."""
+    from rstools.crew import compendium as C
+    cut, newer = _damaged_word_files(tmp_path)
+    where = str(tmp_path / "crew_rules")
+    _kept, errors = C.add([cut, newer], where)
+    assert errors == ["cut.docx: its text is damaged or was not saved in full. Save it again in Word.",
+                      "newer.docx: it is packed in a way the app cannot open. Save it again in Word."]

@@ -156,3 +156,26 @@ def test_the_command_makes_shows_checks_and_removes_a_set(tmp_path, monkeypatch)
     assert seen == [["section4"]]
     assert "Removed the timetable set Dec 26" in run("remove", "Dec 26")[1]
     assert run("list")[1].startswith("May 27: 1 file;")
+
+
+def test_audit5_fuzz_a_damaged_sets_file_gives_no_sets_and_parts_that_read(tmp_path):
+    """Audit 5 fuzz, timetable sets: sets or parts of the wrong type, or a part without good dates, never raise."""
+    import json
+    store = tmp_path / "sets.json"
+    good = {"start": "2027-05-16", "end": "2027-10-03", "name": "", "kind": "", "days": 0, "core": None}
+
+    def kept(data):
+        store.write_text(json.dumps(data), encoding="utf-8")
+        return T.load(str(store))
+    assert kept({"sets": 5}) == ([], {})
+    assert kept({"sets": "May 27"}) == ([], {})
+    assert kept({"parts": 1.5, "sets": [{"name": "May 27"}]})[1] == {}
+    store.write_text("[" * 30000 + "]" * 30000, encoding="utf-8")
+    assert T.load(str(store)) == ([], {})
+    for bad in ({"end": "2027-10-03"}, {**good, "start": 20270516}, {**good, "days": "three"},
+                {**good, "days": float("inf")}, {**good, "core": ["2027-05-16"]}, {**good, "core": "x"}, 7):
+        sets, parts = kept({"sets": [{"name": "May 27"}], "parts": {
+            "May 27": {"report": [good, bad], "shown": [good], "hidden": [], "stamp": []},
+            "Dec 26": {"report": [good], "shown": [good], "hidden": [], "stamp": []}}})
+        assert [s.name for s in sets] == ["May 27"] and list(parts) == ["Dec 26"], bad
+        assert T.parts_text(parts["Dec 26"]) == "no date splits"

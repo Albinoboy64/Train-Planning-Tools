@@ -108,14 +108,17 @@ def load(path: str = "") -> Tuple[List[TimetableSet], Dict[str, Parts]]:
         return [], {}
     try:
         data = read_json(path, "SETTINGS_MAX_BYTES", "Timetable sets file")
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):       # (audit 5: JSON nested too deep)
         return [], {}
     if not isinstance(data, dict):
         return [], {}
-    sets = [s for s in (_set_of(r) for r in data.get("sets", []) if isinstance(r, dict)) if s is not None]
+    raw_sets, raw_parts = data.get("sets"), data.get("parts")     # audit 5: {"sets": 5}, {"parts": 1.5}
+    sets = [s for s in (_set_of(r) for r in (raw_sets if isinstance(raw_sets, list) else [])
+                        if isinstance(r, dict)) if s is not None]
     parts: Dict[str, Parts] = {}
-    for name, p in (data.get("parts") or {}).items():
-        if isinstance(p, dict) and all(isinstance(p.get(k), list) for k in ("report", "shown", "hidden", "stamp")):
+    for name, p in (raw_parts if isinstance(raw_parts, dict) else {}).items():
+        if isinstance(p, dict) and all(isinstance(p.get(k), list) for k in ("report", "shown", "hidden", "stamp")) \
+                and _spans_read(p):
             causes = p.get("causes")
             causes = causes if isinstance(causes, dict) else {}
             parts[str(name)] = Parts(p["report"], p["shown"], p["hidden"], p["stamp"],
@@ -203,6 +206,18 @@ def _dict(span) -> dict:
     core = span.core
     return {"start": span.start.isoformat(), "end": span.end.isoformat(), "name": span.name, "kind": span.kind,
             "days": span.days, "core": [core.start.isoformat(), core.end.isoformat()] if core is not None else None}
+
+
+def _spans_read(p: dict) -> bool:
+    """Audit 5: whether every part kept for a set reads as a span (a date missing or of the wrong type, damaged
+    days or core); a set whose parts do not is left without them, so they are worked out again when needed."""
+    try:
+        for k in ("report", "shown", "hidden"):
+            for d in p[k]:
+                _span(d)
+    except (KeyError, ValueError, TypeError, IndexError, OverflowError, AttributeError):
+        return False
+    return True
 
 
 def _span(d: dict):

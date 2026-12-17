@@ -117,3 +117,30 @@ def test_the_date_splits_reports_tab_takes_the_turns_in_its_dates():
     assert said.startswith("No crew prints read")
     _sheet, said = split_sheet(Crew(turns=[old]), "2026-12-13", "2027-05-15")
     assert said.startswith("Read the crew prints again")
+
+
+def test_audit5_fuzz_work_of_the_wrong_types_is_counted_not_compared():
+    """Audit 5 fuzz, turnsplits: Work JSON with values of the wrong type is a row without work, never a failure."""
+    import json
+    good = [row(version("SX")), row(version("SO", link="2"))]
+    wanted = TS.rows(TS.find(good))
+
+    def damaged(**change):
+        r = row(version("FO"))
+        w = json.loads(r["Work"])
+        for k, val in change.items():
+            if k == "time":
+                w["steps"][0][4] = val
+            else:
+                w[k] = val
+        r["Work"] = json.dumps(w)
+        return r
+    bad = [damaged(hours="8:00"), damaged(link=["1"]), damaged(notes=[5]), damaged(miles="120"),
+           damaged(on=5.5), damaged(routes="VIC01"), damaged(time=[float("inf"), 0]), damaged(time=["18000", 0]),
+           damaged(breaks=[["PNB", "07:00", None]]), damaged(reliefs=[["relieved", "BHD", 102, None]]),
+           {"Work": "[" * 30000 + "]" * 30000}]
+    for r in bad:
+        assert TS.version_of(r) is None, r["Work"][:80]
+    got = TS.find(good + bad)
+    assert got.without_work == len(bad)
+    assert TS.rows(got) == wanted                       # good rows give what they gave

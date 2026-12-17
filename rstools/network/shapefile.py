@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import struct
 import zipfile
+import zlib
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 Point = Tuple[float, float]
@@ -17,6 +18,11 @@ Shape = List[List[Point]]                   # a polyline's parts; a point is one
 
 class ShapefileError(Exception):
     pass
+
+
+# audit 5: what damaged input raises inside the readers, given as ShapefileError
+_DAMAGED = (struct.error, UnicodeDecodeError, IndexError, ValueError, zipfile.BadZipFile, zlib.error,
+            NotImplementedError, EOFError)
 
 
 def _most() -> int:
@@ -33,8 +39,15 @@ class Source:
         self.zip: Optional[zipfile.ZipFile] = None
         if os.path.isfile(path) and path.lower().endswith(".zip"):
             from rstools.fsutil import check_zip
-            self.zip = zipfile.ZipFile(path)
-            check_zip(self.zip, most_bytes=_most(), what="track model zip")
+            try:
+                self.zip = zipfile.ZipFile(path)
+                check_zip(self.zip, most_bytes=_most(), what="track model zip")
+            except (OSError, *_DAMAGED) as exc:     # audit 5: a refused zip is closed, not left locked
+                self.close()
+                from rstools.fsutil import UnsafeFileError
+                raise ShapefileError(str(exc) if isinstance(exc, UnsafeFileError) else
+                                     f"{os.path.basename(path)} could not be read as a track model zip ({exc}).") \
+                    from None
         elif not os.path.isdir(path):
             raise ShapefileError(f"This folder or zip could not be found: {path}")
 
@@ -49,7 +62,11 @@ class Source:
     def read(self, layer: str, ext: str) -> bytes:
         name = self._name(layer, ext)
         if self.zip:
-            return self.zip.read(name)
+            try:
+                return self.zip.read(name)
+            except _DAMAGED as exc:
+                raise ShapefileError(f"{name} could not be read from {os.path.basename(self.path)} ({exc}).") \
+                    from None
         full = os.path.join(self.path, name)
         if os.path.getsize(full) > _most():
             raise ShapefileError(f"{name} is larger than any track model layer.")
@@ -75,6 +92,8 @@ def _shapes(data: bytes) -> Iterator[Optional[Shape]]:
     pos = 100
     while pos + 8 <= len(data):
         _num, words = struct.unpack(">ii", data[pos:pos + 8])
+        if words < 0:                                           # audit 5: would read the same record for ever
+            raise ShapefileError("This shapefile (.shp) is damaged: a record has a length below nothing.")
         body = data[pos + 8:pos + 8 + 2 * words]
         pos += 8 + 2 * words
         kind = struct.unpack("<i", body[:4])[0] if len(body) >= 4 else 0
@@ -105,6 +124,9 @@ def _records(data: bytes, encoding: str) -> Iterator[Dict[str, Any]]:
         d = data[pos:pos + 32]
         fields.append((d[:11].split(b"\0")[0].decode("ascii"), chr(d[11]), d[16]))
         pos += 32
+    # audit 5: no more rows than the file holds (a count of 0xFFFFFFFF ran on for minutes); a last row cut short is
+    # still read, as before
+    count = min(count, -(-max(len(data) - head, 0) // size)) if size else 0
     for k in range(count):
         row = data[head + k * size:head + (k + 1) * size]
         if not row or row[:1] == b"*":                          # a deleted row
@@ -130,11 +152,19 @@ def layer(source: Source, name: str) -> Iterator[Tuple[Dict[str, Any], Optional[
     try:
         enc = source.read(name, ".cpg").decode("ascii", "replace").strip() or "utf-8"
         "".encode(enc)
-    except (ShapefileError, LookupError):
+    except (ShapefileError, LookupError, ValueError):        # (audit 5: ValueError for a NUL in the name)
         enc = "latin-1"
     shapes = _shapes(source.read(name, ".shp"))
-    for rec in _records(source.read(name, ".dbf"), enc):
-        yield rec, next(shapes, None)
+    records = _records(source.read(name, ".dbf"), enc)
+    while True:
+        try:
+            rec = next(records, None)
+            if rec is None:
+                return
+            shape = next(shapes, None)
+        except _DAMAGED as exc:                                 # audit 5: cut or oversized records and headers
+            raise ShapefileError(f"{name} is damaged and could not be read ({exc}).") from None
+        yield rec, shape
 
 
 def read_all(path: str, name: str) -> List[Tuple[Dict[str, Any], Optional[Shape]]]:

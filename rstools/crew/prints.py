@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 import os
 import re
+import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass, field
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple
@@ -162,6 +163,14 @@ def lines_of(path: str) -> Iterator[str]:
             root = safexml.fromstring(z.read("word/document.xml"), os.path.basename(path))
     except (zipfile.BadZipFile, KeyError) as exc:
         raise PrintError(f"{os.path.basename(path)} is not a Word file TRENT saved.") from exc
+    except NotImplementedError as exc:          # audit 5: a zip packed in a way Python cannot open
+        raise PrintError(f"{os.path.basename(path)} is packed in a way the app cannot open. Save it again in "
+                         "Word.") from exc
+    except safexml.UnsafeXMLError as exc:
+        raise PrintError(str(exc)) from exc
+    except (ET.ParseError, RecursionError) as exc:  # audit 5: document.xml not well formed (damaged, half saved)
+        raise PrintError(f"{os.path.basename(path)} is damaged or was not saved in full. Save it again from "
+                         "TRENT.") from exc
     for p in root.iter(W + "p"):
         parts = []
         for el in p.iter():

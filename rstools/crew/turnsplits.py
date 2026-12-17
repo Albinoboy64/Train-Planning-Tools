@@ -40,7 +40,11 @@ def work_of(v: Version) -> str:
 
 
 def _time(x) -> Optional[Time]:
-    return None if not x else Time(int(x[0]), bool(x[1]))
+    if not x:
+        return None
+    if not (isinstance(x, list) and len(x) == 2 and _int(x[0], blank=False)):     # audit 5: [1e999, 0], ['9', 0]
+        raise ValueError("not a time")
+    return Time(x[0], bool(x[1]))
 
 
 def version_of(row: dict) -> Optional[Version]:
@@ -50,13 +54,38 @@ def version_of(row: dict) -> Optional[Version]:
         w = json.loads(str(row.get("Work") or ""))
         steps = [Step(s[0], s[1], s[2], _time(s[3]), _time(s[4]), s[5], s[6], s[7], s[8], s[9],
                       tuple((int(o), str(t)) for o, t in s[10])) for s in w["steps"]]
-        return Version(str(row.get("Plan", "")), str(row.get("Depot", "")), str(row.get("Turn", "")), w["link"],
-                       w["grade"], str(row.get("Days", "")), _date(row.get("From")), _date(row.get("To")),
-                       w["on"], w["off"], w["hours"], w["miles"], steps,
-                       [Break(*b) for b in w["breaks"]], [Relief(*r) for r in w["reliefs"]], list(w["routes"]),
-                       list(w["notes"]))
-    except (ValueError, KeyError, TypeError, IndexError):
+        v = Version(str(row.get("Plan", "")), str(row.get("Depot", "")), str(row.get("Turn", "")), w["link"],
+                    w["grade"], str(row.get("Days", "")), _date(row.get("From")), _date(row.get("To")),
+                    w["on"], w["off"], w["hours"], w["miles"], steps,
+                    [Break(*b) for b in w["breaks"]], [Relief(*r) for r in w["reliefs"]], list(w["routes"]),
+                    list(w["notes"]))
+    except (ValueError, KeyError, TypeError, IndexError, OverflowError, RecursionError):
         return None
+    return v if _typed(v, w) else None
+
+
+def _int(x, blank: bool = True) -> bool:
+    return (x is None and blank) or (isinstance(x, int) and not isinstance(x, bool))
+
+
+def _strs(xs) -> bool:
+    return isinstance(xs, list) and all(isinstance(x, str) for x in xs)
+
+
+def _typed(v: Version, w: dict) -> bool:
+    """Audit 5: whether every value of a rebuilt version has the type `work_of` writes (a Work column edited by
+    hand or damaged gives text for a number, a list for text...; such a row is counted as one without work, never
+    compared). `w` is the Work JSON, checked for lists where the version's own copy would hide a text."""
+    return (all(isinstance(x, str) for x in (v.link, v.grade))
+            and all(_int(x) for x in (v.on, v.off, v.hours))
+            and (v.miles is None or isinstance(v.miles, (int, float)) and not isinstance(v.miles, bool))
+            and _strs(w["routes"]) and _strs(w["notes"])
+            and all(all(isinstance(x, str) for x in (s.place, s.act, s.unit, s.train, s.route, s.diagram, s.refs,
+                                                      s.days))
+                    for s in v.steps)
+            and all(isinstance(b.kind, str) and _int(b.start) and _int(b.end) for b in v.breaks)
+            and all(isinstance(r.kind, str) and isinstance(r.depot, str) and isinstance(r.turn, str) and _int(r.at)
+                    for r in v.reliefs))
 
 
 def _date(text) -> Optional[datetime.date]:

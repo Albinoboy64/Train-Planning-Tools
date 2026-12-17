@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
@@ -85,6 +86,12 @@ def sections(path: str) -> List[Section]:
             root = safexml.fromstring(z.read("word/document.xml"), os.path.basename(path))
     except (zipfile.BadZipFile, KeyError) as exc:
         raise CompendiumError("it is not a Word file.") from exc
+    except NotImplementedError as exc:          # audit 5: a zip packed in a way Python cannot open
+        raise CompendiumError("it is packed in a way the app cannot open. Save it again in Word.") from exc
+    except safexml.UnsafeXMLError as exc:
+        raise CompendiumError(str(exc)) from exc
+    except (ET.ParseError, RecursionError) as exc:  # audit 5: document.xml not well formed (damaged, half saved)
+        raise CompendiumError("its text is damaged or was not saved in full. Save it again in Word.") from exc
     body = root.find(W + "body")
     out = [Section("")]
     for el in (body if body is not None else ()):

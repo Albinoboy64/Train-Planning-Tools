@@ -224,3 +224,51 @@ def test_audit5_the_layer_size_limit_is_in_limits(tmp_path, monkeypatch):
     monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "TRACK_MODEL_PART_MAX_BYTES": 10})
     with pytest.raises(shapefile.ShapefileError, match="larger than"):
         shapefile.read_all(folder, "NWR_TrackCentreLines")
+
+
+def test_audit5_fuzz_a_damaged_shapefile_gives_the_readers_own_error(tmp_path, monkeypatch):
+    """Audit 5 fuzz, shapefile: damaged .shp, .dbf, .cpg or zip gives ShapefileError; a huge row count never hangs."""
+    import threading
+    folder = _model(tmp_path)
+    line = "NWR_TrackCentreLines"
+
+    def damaged(ext, change):
+        path = os.path.join(folder, line + ext)
+        with open(path, "rb") as fh:
+            good = fh.read()
+        with open(path, "wb") as fh:
+            fh.write(change(good))
+        try:
+            return shapefile.read_all(folder, line)
+        finally:
+            with open(path, "wb") as fh:
+                fh.write(good)
+
+    # a row count of 0xFFFFFFFF: only the rows the file holds (the guard is far over the 0.01 s it takes)
+    done = []
+    worker = threading.Thread(target=lambda: done.append(damaged(".dbf", lambda d: d[:4] + b"\xff" * 4 + d[8:])),
+                              daemon=True)
+    worker.start()
+    worker.join(120)
+    assert done and [r["TRACK_ID"] for r, _s in done[0]] == ["1100", "2100", "3901", ""]    # (and its end mark)
+    for ext, change in ((".shp", lambda d: d[:100 + 8 + 4 + 36] + struct.pack("<2i", 2 ** 31 - 1, 2) + d[100 + 52:]),
+                        (".shp", lambda d: d[:104] + struct.pack(">i", -4) + d[108:]),      # a length below 0
+                        (".shp", lambda d: d[:100] + struct.pack(">2i", 1, 6) + struct.pack("<i", 1) + bytes(8)),
+                        (".dbf", lambda d: d[:32] + "NAMÉ".encode("utf-8") + d[37:]),       # a name not ASCII
+                        (".dbf", lambda d: d[:40])):                                        # cut in its fields
+        with pytest.raises(shapefile.ShapefileError):
+            damaged(ext, change)
+    assert damaged(".cpg", lambda d: b"utf\0-8")[0][0]["TRACK_ID"] == "1100"           # read as latin-1
+    bad = tmp_path / "not a zip.zip"
+    bad.write_bytes(b"PK\x03\x04 not a zip")
+    with pytest.raises(shapefile.ShapefileError, match="could not be read as a track model zip"):
+        shapefile.Source(str(bad))
+    z = tmp_path / "model.zip"
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name in os.listdir(folder):
+            zf.write(os.path.join(folder, name), name)
+    monkeypatch.setattr(shapefile, "_most", lambda: 10)
+    with pytest.raises(shapefile.ShapefileError, match="unrealistic size") as refused:
+        shapefile.Source(str(z))
+    os.remove(z)                                        # closed when refused: Windows lets it go at once
+    assert refused.value
