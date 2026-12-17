@@ -290,3 +290,25 @@ def test_the_check_can_cover_some_operators_only(tmp_path):
     with pytest.raises(D.DelayError, match="None of the trains for 1F23 are worked by SNGX"):
         D.read_days(D.Query("x.xml", "1F23", DAY, DAY, source="live", operators=("SNGX",)), DAY, DAY,
                     plan=base(), records=str(tmp_path))
+
+
+@pytest.mark.parametrize("day, bst", [(dt.date(2026, 10, 25), False), (dt.date(2027, 3, 28), True),
+                                      (dt.date(2026, 10, 24), True), (dt.date(2026, 11, 2), False)])
+def test_audit5_live_runs_on_the_clock_change_sundays_are_matched(tmp_path, day, bst):
+    """Audit 5 (CAL-1): clock times were added to the day's midnight as if every day had 24 hours, so on the two
+    clock-change Sundays every time after 01:00 was an hour out and no Live run was matched."""
+    import calendar
+    calls = [call("BRGHTN", dep="0700", dep_pub="0700"),
+             call("GTWK", arr="0731", arr_pub="0731", dep="0732", dep_pub="0732"),
+             call("VICTRIC", arr="0803", arr_pub="0803")]
+    p = plan([train("1F23BS", calls, days=(0, 1, 2, 3, 4, 5, 6), start="2026-01-01", end="2027-12-31")])
+    versions = D.choose(p, D.parse_picks("1F23"))
+    with open(tmp_path / f"trust-{day.isoformat()}.jsonl", "w") as fh:
+        for tip, event, hhmm in [("BRGHTN", "departure", "0700"), ("GTWK", "arrival", "0731"),
+                                 ("VICTRIC", "arrival", "0803")]:
+            t = calendar.timegm((day.year, day.month, day.day, int(hhmm[:2]), int(hhmm[2:]), 0)) - (3600 if bst else 0)
+            fh.write(json.dumps(vars(Movement("871F23MB25", "1F23", tip, "1", event, t + 60, t, 1))) + "\n")
+    days, unmatched = D.live_days(versions, [day], str(tmp_path))
+    assert unmatched == 0 and [(pt.loc, pt.late) for pt in days[0].points] == [
+        ("BRGHTN", 60), ("GTWK", 60), ("VICTRIC", 60)]
+    assert D.clock(day, D.instant(day, 8 * 3600 + 180)) == 8 * 3600 + 180

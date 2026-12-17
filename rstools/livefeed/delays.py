@@ -206,23 +206,29 @@ def _iso(text: str) -> str:
 
 def running_on(versions: Sequence[Version], date: _dt.date) -> List[Version]:
     """The versions that run on a date: its weekday in their days and the date within their validity; where an
-    STP (or draft) version of a train runs, its LTP versions do not (rstools.statspack.model.plan_rank). Keyed by
-    the XML's train ID, not the headcode: one headcode can be two journeys (2A01, 2A01B), and an STP of one left
-    the other out (audit 5)."""
+    STP (or draft) version of a headcode runs, the LTP version nearest it in departure time does not
+    (rstools.statspack.model.plan_rank). Attune gives an STP its own train ID, so the ID cannot say which LTP it
+    replaces; a headcode can also be two journeys (07:00 and 19:00), and an STP of one took the other off too
+    (audit 5)."""
     from rstools.statspack.model import plan_rank
     iso = date.isoformat()
     on = [v for v in versions if date.weekday() in v.train.days
           and (not _iso(v.train.valid_from) or _iso(v.train.valid_from) <= iso)
           and (not _iso(v.train.valid_until) or iso <= _iso(v.train.valid_until))]
-    best: Dict[str, int] = {}
+    by_head: Dict[str, List[Version]] = defaultdict(list)
     for v in on:
-        key = _train_key(v)
-        best[key] = max(best.get(key, 0), plan_rank(v.train.plan))
-    return [v for v in on if plan_rank(v.train.plan) == best[_train_key(v)]]
-
-
-def _train_key(v: Version) -> str:
-    return str(getattr(v.train, "id", "") or v.service.headcode)
+        by_head[v.service.headcode].append(v)
+    dropped: Set[int] = set()
+    for vs in by_head.values():
+        ranked = sorted(vs, key=lambda v: -plan_rank(v.train.plan))
+        for i, high in enumerate(ranked):
+            if id(high) in dropped:
+                continue
+            lower = [v for v in ranked[i + 1:] if id(v) not in dropped
+                     and plan_rank(v.train.plan) < plan_rank(high.train.plan)]
+            if lower:
+                dropped.add(id(min(lower, key=lambda v: abs((v.service.dep or 0) - (high.service.dep or 0)))))
+    return [v for v in on if id(v) not in dropped]
 
 
 _PLACE: Dict[str, str] = {}
@@ -245,6 +251,22 @@ def midnight(date: _dt.date) -> int:
     from .model import summer_time
     utc = calendar.timegm((date.year, date.month, date.day, 0, 0, 0))
     return utc - 3600 if summer_time(utc - 3600) else utc
+
+
+def instant(date: _dt.date, secs: int) -> int:
+    """Seconds since 1970 of a clock time in Great Britain, `secs` after the date's midnight on the clock (past
+    24:00 for the next day). Not midnight plus secs: the clock-change Sundays are 23 and 25 hours long, and every
+    time after 01:00 on them was an hour out, so no Live run was matched (audit 5). An hour that happens twice
+    is its first (BST) one; one that is skipped is read as BST's."""
+    from .model import summer_time
+    wall = calendar.timegm((date.year, date.month, date.day, 0, 0, 0)) + secs
+    return wall - 3600 if summer_time(wall - 3600) else wall
+
+
+def clock(date: _dt.date, t: int) -> int:
+    """The moment t as seconds after the date's midnight on Great Britain's clock (instant's inverse)."""
+    from .model import summer_time
+    return t + (3600 if summer_time(t) else 0) - calendar.timegm((date.year, date.month, date.day, 0, 0, 0))
 
 
 # ------------------------------------------------------------------------------------------------------ real running
@@ -309,11 +331,10 @@ def live_days(versions: Sequence[Version], dates: Sequence[_dt.date], folder: Op
         head = reports[0].headcode
         best: Optional[Tuple[int, _dt.date, Version]] = None
         for d in _dates_near(reports, dates):
-            base = midnight(d)
             for v in on_date.get(d, []):
                 if v.service.headcode != head:
                     continue
-                n = _agree(v, reports, base)
+                n = _agree(v, reports, d)
                 if n and (best is None or n > best[0]):
                     best = (n, d, v)
         if best is None:
@@ -334,7 +355,7 @@ def _dates_near(reports, dates: Sequence[_dt.date]) -> List[_dt.date]:
     return [d for d in dates if d in near]
 
 
-def _agree(v: Version, reports, base: int) -> int:
+def _agree(v: Version, reports, date: _dt.date) -> int:
     """How many of the train's TRUST reports agree with the version's working times (0 when most do not)."""
     times = _working(v)
     n = bad = 0
@@ -342,7 +363,7 @@ def _agree(v: Version, reports, base: int) -> int:
         got = times.get(place(m.tiploc))
         if not got:
             continue
-        if any(abs(base + s - m.planned) <= MATCH_SECONDS for s in got):
+        if any(abs(instant(date, s) - m.planned) <= MATCH_SECONDS for s in got):
             n += 1
         else:
             bad += 1
@@ -361,7 +382,6 @@ def _working(v: Version) -> Dict[str, List[int]]:
 def _live_day(v: Version, d: _dt.date, reports) -> Day:
     """A run from Live records: each place TRUST reported, late against the public time at a station stop (the
     departure at the first, else the arrival) and against the working time elsewhere."""
-    base = midnight(d)
     at: Dict[Tuple[str, str], Any] = {}
     for m in reports:
         at[(place(m.tiploc), m.event)] = m
@@ -382,12 +402,12 @@ def _live_day(v: Version, d: _dt.date, reports) -> Day:
             work = c.dep if c.dep is not None else c.arr
         stop = station_stop(train, c) and (is_arr or c.loc == first)
         booked = (pub_arr(c) if is_arr else pub_dep(c)) if stop else None
-        actual = m.actual - base
+        actual = clock(d, m.actual)
         ref = booked if booked is not None else work
         late = actual - ref if ref is not None else None
         point = Point(c.loc, stop, booked, work, actual, late, plat=(m.platform or "").strip())
         if is_arr and dep is not None:
-            point.left = dep.actual - base
+            point.left = clock(d, dep.actual)
             point.plat = point.plat or (dep.platform or "").strip()
         points.append(point)
         if c.loc == v.service.dest and is_arr and stop:
