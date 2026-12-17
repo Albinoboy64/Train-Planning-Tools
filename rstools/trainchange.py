@@ -168,7 +168,10 @@ def compare(a: Run, b: Run, name: Name = lambda t: t) -> List[Tuple[str, str]]:
 
 
 def pairs(before: Sequence[Run], after: Sequence[Run]) -> Tuple[List[Tuple[Run, Run]], List[Run], List[Run]]:
-    """The runs of each headcode paired in order of departure; those left over are removed and added."""
+    """The runs of each headcode paired in order of departure; those left over are removed and added. Where one
+    side has more runs of a headcode than the other, runs with the same ends are paired first, nearest in time,
+    and only the rest in order (audit 5: with the morning 2A01 taken off, the morning was paired with the evening
+    one and reported rerouted, and the evening one removed)."""
     by_a: Dict[str, List[Run]] = defaultdict(list)
     by_b: Dict[str, List[Run]] = defaultdict(list)
     for r in before:
@@ -178,10 +181,35 @@ def pairs(before: Sequence[Run], after: Sequence[Run]) -> Tuple[List[Tuple[Run, 
     paired, gone, new = [], [], []
     for hc in sorted(set(by_a) | set(by_b)):
         xs, ys = by_a.get(hc, []), by_b.get(hc, [])
-        paired += list(zip(xs, ys))
+        if len(xs) != len(ys) and xs and ys:
+            matched = _same_ends(xs, ys)
+            xs = [x for x in xs if all(x is not m[0] for m in matched)]
+            ys = [y for y in ys if all(y is not m[1] for m in matched)]
+            got = matched + list(zip(xs, ys))
+            order = {id(x): i for i, x in enumerate(by_a[hc])}
+            paired += sorted(got, key=lambda ab: order[id(ab[0])])
+        else:
+            paired += list(zip(xs, ys))
         gone += xs[len(ys):]
         new += ys[len(xs):]
     return paired, gone, new
+
+
+def _same_ends(xs: Sequence[Run], ys: Sequence[Run]) -> List[Tuple[Run, Run]]:
+    """Runs of one headcode with the same origin and destination, paired nearest in departure time first."""
+    def gap(a: Run, b: Run) -> int:
+        return abs((a.dep or 0) - (b.dep or 0))
+    options = sorted(((gap(a, b), i, j) for i, a in enumerate(xs) for j, b in enumerate(ys)
+                      if (a.origin, a.dest) == (b.origin, b.dest)))
+    used_a: set = set()
+    used_b: set = set()
+    out = []
+    for _gap, i, j in options:
+        if i not in used_a and j not in used_b:
+            used_a.add(i)
+            used_b.add(j)
+            out.append((xs[i], ys[j]))
+    return out
 
 
 def changes(before: Sequence[Run], after: Sequence[Run], name: Name = lambda t: t) -> List[Change]:

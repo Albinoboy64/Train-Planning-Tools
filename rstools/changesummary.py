@@ -813,7 +813,11 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
             kept.append(g)
             in_group.update(id(i) for i in g.items)
     groups = kept
-    smaller = [i for i in items if id(i) not in in_group and (i.headcode, i.days) in smaller_heads]
+    grouped = {id(i) for its in found.values() for i in its}
+    # an item no group takes (a reroute between the same ends, now via another place) is a smaller change too:
+    # it was counted in the totals and named nowhere (audit 5)
+    smaller = [i for i in items if id(i) not in in_group
+               and ((i.headcode, i.days) in smaller_heads or id(i) not in grouped)]
     progress(0.65, "Looking for evidence...")
     tpr_changed = doc_changes("TPR", tprs[0], tprs[1], log)
     s4_changed = doc_changes("S4", section4[0], section4[1], log)

@@ -204,3 +204,15 @@ def test_the_station_stock_group_and_calendar_tabs():
     sept = next(r for r in ws.iter_rows(min_row=4) if r[0].value == dt.date(2027, 9, 13))
     assert sept[4].value == "16/09" and sept[4].fill.fgColor.rgb == "FFFF7C80"
     assert sept[3].value == "15/09" and sept[3].fill.fgColor.rgb == "FFE2EFDA"
+
+
+def test_audit5_one_journey_of_a_reused_headcode_taken_off_is_the_one_reported_removed():
+    """Audit 5 (EN-4): runs of a headcode were paired in order, so taking off the morning 2A01 paired the morning
+    with the evening run (reported rerouted) and called the evening one removed."""
+    from rstools import trainchange as TC
+    S = TC.Stop
+    am = TC.Run("2A01", (S("BTN", None, 7 * 3600), S("VIC", 8 * 3600, None)))
+    pm = TC.Run("2A01", (S("VIC", None, 19 * 3600), S("BTN", 20 * 3600, None)))
+    got = [(c.what(), c.run.dep) for c in TC.changes([am, pm], [pm])]
+    assert got == [("Removed", 7 * 3600)]
+    assert [(c.what(), c.run.dep) for c in TC.changes([pm], [am, pm])] == [("Added", 7 * 3600)]

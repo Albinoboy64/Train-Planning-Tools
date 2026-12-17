@@ -262,3 +262,19 @@ def test_audit5_a_train_just_after_midnight_stays_in_the_late_evening():
     from rstools import changesummary as CS
     assert CS.band(24 * 3600 + 1800) == "late evening" and CS.band(23 * 3600 + 1800) == "late evening"
     assert CS.band(5 * 3600 + 1800) == "early morning" and CS.band(30 * 3600 + 1800) == "early morning"
+
+
+def test_audit5_a_train_rerouted_between_the_same_ends_is_named_as_a_smaller_change():
+    """Audit 5 (EN-5): a reroute that keeps both ends (now via another place) was counted in the totals but went
+    into no group, so the summary never named it."""
+    m = 60
+
+    def route(via):
+        return [Call("BTN", None, None, 700 * m, 700 * m, "4", True, True),
+                Call(via, None, None, 720 * m, None, "", False, False),
+                Call("VIC", 760 * m, None, None, None, "15", True, True)]
+    old = plan({"r": ("1A11", route("TBD"))}, [("BI1", [("r", [])], [])])
+    new = plan({"r": ("1A11", route("ECR"))}, [("BI1", [("r", [])], [])])
+    s = CS.summarise_sides(CS._Side([old], SPAN, [SPAN]), CS._Side([new], SPAN, [SPAN]), ["old.xml"], ["new.xml"],
+                           name, DESC, real=False, crew_from="nowhere", reasons_file="none.json")
+    assert [i.headcode for i in s.smaller] == ["1A11"]
