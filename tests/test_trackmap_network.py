@@ -1040,7 +1040,6 @@ def test_the_shared_track_networks_are_made_once_across_threads_and_kept_for_the
     """Threads wanting the same page wait for the one making it (made once); a thread wanting another page already
     made is not held up meanwhile; only the last GRAPHS_KEPT pages used are kept."""
     import threading
-    import time
 
     from rstools.trackmap import running
     made = _counted_graphs(monkeypatch)
@@ -1060,9 +1059,11 @@ def test_the_shared_track_networks_are_made_once_across_threads_and_kept_for_the
     for t in threads:
         t.start()
     assert started.wait(5)
-    t0 = time.perf_counter()
-    assert running.graph_of(quick) is quick_graph                       # not held up by the one being made
-    assert time.perf_counter() - t0 < 1.0
+    quick_got: list = []                     # not held up by the one being made: it returns while that one still waits
+    other = threading.Thread(target=lambda: quick_got.append(running.graph_of(quick)))
+    other.start()
+    other.join(60)
+    assert quick_got == [quick_graph]
     release.set()
     for t in threads:
         t.join(5)

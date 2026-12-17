@@ -132,8 +132,9 @@ def test_a_hung_part_of_a_book_is_stopped_after_one_timeout_not_one_per_part(mon
             call(_sleep, 0)                              # both helpers started before the clock matters
             monkeypatch.setattr(isolate, "TIMEOUT", 2)
             started[0] = time.monotonic()
-            call.all(_sleep, [(0.0,)] * 8 + [(60,)])
-    assert time.monotonic() - started[0] < 10
+            call.all(_sleep, [(0.0,)] * 150 + [(600,)])
+    # one TIMEOUT, not one per part (150 parts: 5 minutes); the limit is 50 times this run's few seconds
+    assert time.monotonic() - started[0] < 120
     deadline = time.monotonic() + 10                     # (a killed process takes a moment to be reaped)
     while _helpers_alive() and time.monotonic() < deadline:
         time.sleep(0.1)
