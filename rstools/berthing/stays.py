@@ -9,6 +9,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple, Union, cast
 
+from rstools import coupling
 from rstools.days import DAY_NAMES, days_of_code
 from rstools.statspack.model import on_day
 from rstools.statspack.trent import is_empty_headcode
@@ -162,23 +163,8 @@ def _choose(xmls: Sequence[BerthXML], keep: Optional[Keep] = None,
     return one_date(best, pool)
 
 
-Ranges = Tuple[Tuple[str, str], ...]
-
-
-def _disjoint(a: Ranges, b: Ranges) -> bool:
-    """Whether two diagrams' dates never meet (a blank date is open, so it meets everything)."""
-    return all((x[1] and y[0] and x[1] < y[0]) or (y[1] and x[0] and y[1] < x[0]) for x in a for y in b)
-
-
-def day_ranges(pool: Sequence[UnitDiagram]) -> Dict[Tuple[int, str, str], Ranges]:
-    """The dates a diagram works a train on a weekday, (weekday, diagram, headcode) -> its versions' dates: a
-    diagram number can do one working on some dates and another on others (BI125 and BI214 swap 5B65BS)."""
-    got: Dict[Tuple[int, str, str], Set[Tuple[str, str]]] = defaultdict(set)
-    for d in pool:
-        for day in d.days:
-            for train in {m.train for m in d.moves}:
-                got[(day, d.key, train)].add((d.start[:10], d.end[:10]))
-    return {k: tuple(sorted(v)) for k, v in got.items()}
+Ranges = coupling.Ranges
+_disjoint, _span, day_ranges = coupling.disjoint, coupling.span, coupling.day_ranges
 
 
 def one_date(best: Dict[Tuple[int, str], UnitDiagram], pool: Sequence[UnitDiagram]
@@ -193,35 +179,11 @@ def one_date(best: Dict[Tuple[int, str], UnitDiagram], pool: Sequence[UnitDiagra
     out: Dict[Tuple[int, str], UnitDiagram] = {}
     for (day, key), d in best.items():
         moves = [m if len(m.coupled) < 2 else
-                 dataclasses.replace(m, coupled=_concurrent(m.coupled, day, key, m.train, ranges)) for m in d.moves]
+                 dataclasses.replace(m, coupled=coupling.together(m.coupled, day, key, m.train, ranges))
+                 for m in d.moves]
         changed = any(a.coupled != b.coupled for a, b in zip(moves, d.moves))
         out[(day, key)] = dataclasses.replace(d, moves=moves) if changed else d
     return out
-
-
-def _concurrent(coupled: Sequence[str], day: int, own: str, train: str,
-                ranges: Dict[Tuple[int, str, str], Ranges]) -> List[str]:
-    keys: List[str] = []
-    for k in coupled:
-        if k not in keys:
-            keys.append(k)
-    if len(keys) < 2:
-        return keys
-    mine = ranges.get((day, own, train), (("", ""),))
-    dates = {k: ranges.get((day, k, train), (("", ""),)) for k in keys}
-    # (the unit's own first, then by the dates each runs on, most first)
-    order = sorted(keys, key=lambda k: (k != own, -sum(_span(r) for r in dates[k]), keys.index(k)))
-    slots: List[List[str]] = []
-    for k in order:
-        if k != own and _disjoint(dates[k], mine):
-            continue                            # (never runs with this unit)
-        slot = next((sl for sl in slots if all(_disjoint(dates[k], dates[o]) for o in sl)), None)
-        if slot is None:
-            slots.append([k])
-        else:
-            slot.append(k)
-    lead = {sl[0] for sl in slots}
-    return [k for k in keys if k in lead]
 
 
 def join_stays(stays: Sequence["Stay"], ranges: Dict[Tuple[int, str, str], "Ranges"]) -> List["Stay"]:
@@ -260,13 +222,6 @@ def join_stays(stays: Sequence["Stay"], ranges: Dict[Tuple[int, str, str], "Rang
         out.append(dataclasses.replace(rep, versions=tuple((s.unit, dates(s)) for s in
                                                            sorted(g, key=lambda s: (min(dates(s)), s.unit)))))
     return out
-
-
-def _span(r: Tuple[str, str]) -> int:
-    try:
-        return (_dt.date.fromisoformat(r[1]) - _dt.date.fromisoformat(r[0])).days + 1
-    except ValueError:
-        return 10 ** 6                          # (open: the whole export)
 
 
 def _valid_on(d: UnitDiagram, date: _dt.date) -> bool:

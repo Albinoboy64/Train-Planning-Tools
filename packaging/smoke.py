@@ -623,6 +623,11 @@ RUNS: Tuple[Run, ...] = (
         count=('smoke\\books', '*.xlsx', '', 4),
     ),
     Run(
+        ['stp-macro', '--check'],
+        [],
+        'the STP macro workbook\'s modules are not inside the exe',
+    ),
+    Run(
         ['--original', 'smoke\\a.xlsx', '--updated', 'smoke\\b.xlsx', '--acwn', '--highlight-only', '--out', 'smoke',
          '--name', 'acwn_highlight'],
         [],

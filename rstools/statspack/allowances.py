@@ -63,7 +63,7 @@ def check(xml_path: str, days: Sequence[int], lists: Dict[str, List[Dict[str, st
           ) -> List[Short]:
     """Every attach, detach and change of ends in the XML's unit diagrams on `days` shorter than its allowance.
     `cars_of(fleet)`: a unit's cars; `wanted(diagram key, fleet)`: the diagrams to check."""
-    from rstools import attune_xml
+    from rstools import attune_xml, coupling
     from rstools.days import days_of_mask
     joins, ends = allowances(lists)
     if not joins and not ends:
@@ -80,6 +80,8 @@ def check(xml_path: str, days: Sequence[int], lists: Dict[str, List[Dict[str, st
             diagrams.append(cast(attune_xml.RawDiagram, rec))
     found: Dict[Tuple, Set[int]] = defaultdict(set)
     want = set(days)
+    # (17 Dec 2026) the units that really run together on a coupled train: Attune lists a date split's alternates
+    ranges = coupling.day_ranges(diagrams, days_of=lambda r: days_of_mask(r.days_mask))
     for raw in diagrams:
         on = sorted(set(days_of_mask(raw.days_mask)) & want)
         key = attune_xml.diagram_key(raw.depot, raw.number)
@@ -104,7 +106,8 @@ def check(xml_path: str, days: Sequence[int], lists: Dict[str, List[Dict[str, st
             if not checks and secs < REVERSAL_MAX:
                 came, goes = calls.get(a.key), calls.get(b.key)
                 if came and goes and came[1] and came[1] == goes[0] and traction in ends:
-                    cars = (cars_of(raw.fleet) or 0) * max(1, len(b.coupled))     # (coupled: itself included)
+                    units = max(len(coupling.together(b.coupled, d, key, b.train, ranges)) for d in on)
+                    cars = (cars_of(raw.fleet) or 0) * max(1, units)        # (coupled: itself included)
                     fits = [n for c, n in ends[traction] if c >= cars] or [ends[traction][-1][1]]
                     checks.append(("Change ends", fits[0], cars))
             for what, n, cars in checks:

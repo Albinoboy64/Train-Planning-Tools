@@ -449,6 +449,11 @@ class MainWindow(QMainWindow):
         from tpt_qt import checkpc
         checkpc.check_pc(self, self.opts.save_folder())
 
+    def make_stp_macro(self) -> None:
+        """Help > Make the STP macro workbook... (tpt_qt/stpmacro_ui.py)."""
+        from tpt_qt import stpmacro_ui
+        stpmacro_ui.make_macro(self, self.opts.save_folder())
+
     def do(self, action: str, data=None) -> None:
         """What a menu item or shortcut does (tpt_qt.menus names them)."""
         from tpt_qt import dialogs
@@ -466,7 +471,7 @@ class MainWindow(QMainWindow):
             "error_log": self.open_error_log,
             "licences": lambda: dialogs.licences(self),
             "map_speed": self.check_map_speed,
-            "check_pc": self.check_pc,
+            "check_pc": self.check_pc, "stp_macro": self.make_stp_macro,
             "exchange_send": self.send_to_other_pc,
             "about": lambda: dialogs.about(self),
             "open_output": lambda: self.open_outputs([str(data)], force=True, remember=False),

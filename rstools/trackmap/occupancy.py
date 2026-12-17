@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from rstools import coupling
 from rstools.clock import DAY_SECONDS as DAY
 
 END = 30 * 3600                     # the day shown runs to 06:00 the next morning (units stabled overnight)
@@ -71,6 +72,7 @@ def stands(xml, locs: Iterable[str], day: int) -> List[Stand]:
     """Every unit's stands at these locations (TIPLOCs) on `day` (0 = Monday), from the BerthXML `xml`."""
     want = set(locs)
     out: List[Stand] = []
+    ranges = coupling.day_ranges(xml.diagrams)      # (17 Dec 2026) whose coupled units really run together
     for d in xml.diagrams:
         if day not in d.days or (d.fleet or "").upper() == "MAINT":
             continue
@@ -79,7 +81,7 @@ def stands(xml, locs: Iterable[str], day: int) -> List[Stand]:
         for m in moves:
             train = xml.trains.get(m.key)
             calls = _calls_on_move(train, m)
-            form = tuple(m.coupled) or (d.key,)
+            form = tuple(coupling.together(m.coupled, day, d.key, m.train, ranges)) or (d.key,)
             if m.origin in want:
                 dep_plat = next((c.plat for c, _a, _d in calls if c.loc == m.origin), "")
                 same = here is not None and here[0] == m.origin

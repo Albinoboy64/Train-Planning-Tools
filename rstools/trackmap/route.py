@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Set, Tuple, cast
 
+from rstools import coupling
 from rstools.clock import DAY_SECONDS as DAY
 from rstools.clock import clock_half as clock   # ('05:34½': a train's own times; Side by side's route pane imports it)
 from rstools.days import DAY_LABELS, days_of_mask
@@ -190,8 +191,9 @@ class Plan:
     path: str
     locations: Dict[str, str]
     trains: Dict[str, List[Route]]      # headcode -> its versions (units not yet filled)
-    # trainKey -> (days, units, fleets, the unit diagram that worked it: its fleet is its own)
-    workings: Dict[str, List[Tuple[Set[int], List[str], List[str], str]]]
+    # trainKey -> (days, units, fleets, the unit diagram that worked it: its fleet is its own, and (17 Dec 2026)
+    # that diagram's dates, (first, last) as 'yyyy-mm-dd', '' open)
+    workings: Dict[str, List[Tuple[Set[int], List[str], List[str], str, Tuple[str, str]]]]
 
 
 def _mins(secs: int) -> str:
@@ -366,7 +368,7 @@ def read_plan(path: str) -> Plan:
     name = os.path.basename(path)
     locations: Dict[str, str] = {}
     raw: List[Tuple[str, str, str, Set[int], List[dict]]] = []
-    workings: Dict[str, List[Tuple[Set[int], List[str], List[str], str]]] = {}
+    workings: Dict[str, List[Tuple[Set[int], List[str], List[str], str, Tuple[str, str]]]] = {}
     units = AX.UnitDiagramParser()
     cur: Optional[dict] = None
     legs: List[dict] = []
@@ -379,7 +381,7 @@ def read_plan(path: str) -> Plan:
                 for m in got.moves:
                     if m.key and days:
                         workings.setdefault(m.key, []).append((days, list(m.coupled) or [got.key], [got.fleet],
-                                                               got.key))
+                                                               got.key, (got.start[:10], got.end[:10])))
                 continue
             if units.inside:
                 continue
@@ -431,10 +433,19 @@ def plan_of(path: str) -> Plan:
 def _with_units(plan: Plan, r: Route, day: Optional[int]) -> Route:
     work = [w for w in plan.workings.get(r.key, []) if day is None or day in w[0]]
     units = list(dict.fromkeys(u for w in work for u in w[1]))
+    if day is not None and len(units) > 1:
+        # (17 Dec 2026) only the units that run together on one date: diagrams of a date split that work the train
+        # on different dates (BI125, and BI214 in the summer) are one unit, the one with the most dates
+        ranges: Dict[Tuple[int, str, str], Set[Tuple[str, str]]] = {}
+        for w in work:
+            ranges.setdefault((day, w[3], r.key), set()).add(w[4])
+        dates = {k: tuple(sorted(v)) for k, v in ranges.items()}
+        own = max(work, key=lambda w: sum(coupling.span(x) for x in dates[(day, w[3], r.key)]))[3]
+        units = coupling.together(units, day, own, r.key, dates)
     fleets = list(dict.fromkeys(f for w in work for f in w[2] if f))
-    own = {w[3]: w[2][0] for w in work if w[2] and w[2][0]}         # each unit diagram's own fleet
+    fleet_of = {w[3]: w[2][0] for w in work if w[2] and w[2][0]}    # each unit diagram's own fleet
     return Route(r.train, r.key, r.plan, r.days, r.points, units, fleets, r.notes,
-                 unit_fleets=[own.get(u, "") for u in units])
+                 unit_fleets=[fleet_of.get(u, "") for u in units])
 
 
 def routes_for(path: str, headcode: str, day: Optional[int] = None, near: Optional[int] = None) -> List[Route]:

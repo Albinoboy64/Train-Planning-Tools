@@ -23,6 +23,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
+from rstools import coupling
 from rstools.days import code_within
 from rstools.naming import plural
 
@@ -216,6 +217,7 @@ class _Plan:
         for t in xml.trains.values():
             self.by_id[t.id].append(t)
         self.on: Dict[str, list] = defaultdict(list)          # train key -> [(diagram, move index)]
+        self.ranges = coupling.day_ranges(xml.diagrams)       # (17 Dec 2026) whose coupled units run together
         for dg in xml.diagrams:
             for i, mv in enumerate(dg.moves):
                 self.on[mv.key].append((dg, i))
@@ -311,9 +313,10 @@ class _Plan:
                     p = dg.moves[k - 1]
                     s = "+" if is_empty_class(p.train) else "."
                     fp = ""
-                    if len(p.coupled) > 1 and len(units) < len(p.coupled):
-                        pos = p.coupled.index(dg.key) if dg.key in p.coupled else -1
-                        fp = "FP" if pos == 0 else "RP" if pos == len(p.coupled) - 1 else "MP" if pos > 0 else ""
+                    inbound = coupling.together(p.coupled, day, dg.key, p.train, self.ranges, self.dates[day])
+                    if len(inbound) > 1 and len(units) < len(inbound):
+                        pos = inbound.index(dg.key) if dg.key in inbound else -1
+                        fp = "FP" if pos == 0 else "RP" if pos == len(inbound) - 1 else "MP" if pos > 0 else ""
                     base.update(frm=self.name(p.origin), dep=hm(p.dep, s), inwards=hm(p.arr, s), in_id=p.train, fp=fp)
         else:
             o = t.calls[0]

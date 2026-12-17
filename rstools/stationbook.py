@@ -25,6 +25,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple, cast
 
+from rstools import coupling
 from rstools.attune_xml import Record as AttuneRecord
 from rstools.clock import roll_on
 from rstools.fsutil import output_folder
@@ -103,6 +104,8 @@ class Diagram:
     days: Set[int]
     moves: List[Move] = field(default_factory=list)
     plan: str = ""              # 'L' / 'S': an XML can hold the LTP and STP versions of a diagram for a day
+    start: str = ""             # (17 Dec 2026) the dates it runs between, 'yyyy-mm-dd' ('' open), for
+    end: str = ""               # rstools.coupling: which coupled units really run together
 
 
 @dataclass
@@ -175,6 +178,7 @@ def plan_from_records(path: str, records: Iterable[AttuneRecord]) -> Plan:
         if kind == "diagram":
             raw = cast(AX.RawDiagram, item)
             diagrams.append(Diagram(raw.key, raw.fleet, days_of_mask(raw.days_mask), plan=raw.type,
+                                    start=raw.start, end=raw.end,
                                     moves=[Move(m.train, m.origin, m.dest, dep, arr, m.coupled)
                                            for m, dep, arr in AX.timed_moves(raw)]))
         elif kind == "train":
@@ -314,6 +318,7 @@ class Builder:
         self.names.update(names or {})
         self.cars = cars or {}
         self.by_key = {d.key: d for d in plan.diagrams}
+        self._ranges = coupling.day_ranges(plan.diagrams)
         self.warnings: List[str] = []
         self.keep: Optional[Callable[[Train], bool]] = None        # which trains the book has (None: all)
         self.note_kinds: Sequence[str] = ()          # hover notes: 'units' and/or 'trains' (4.37.31)
@@ -391,21 +396,21 @@ class Builder:
         dep = cast(int, c.dep)                  # build() only makes rows for calls with a departure
         origin, dest = t.calls[0], t.calls[-1]
         units = self._move_at(t.id, day, dep, t, i)
-        formation = self._formation(units)
+        formation = self._formation(units, day)
         inward = self._inward(t, i, day, units, formation)
         stock = "\n".join(f"({self.by_key[k].fleet if k in self.by_key else '?'})" for k in formation)
         b = t.id + (("\n" + stock) if stock else "") + (f"\n[{t.operator}]" if t.operator else "")
         f = show_dep(t, c) + (f"\n({c.plat})" if c.plat else "")
         g = self._calling(t, i, day, units, formation) if t.passenger else f"Empty to {self.name(dest.loc)}"
         cells = [inward, b, show_dep(t, origin), self.name(origin.loc), self.name(dest.loc), f, g]
-        return Row((self._day_time(dep, units), t.id), cells, self._note(units) if self.note_kinds else "")
+        return Row((self._day_time(dep, units), t.id), cells, self._note(units, day) if self.note_kinds else "")
 
-    def _note(self, units) -> str:
+    def _note(self, units, day: int) -> str:
         """The hover note on a train's cell (4.37.31): its unit diagrams and their units (units), and the train
         each works next after this one (trains): 'BI8 (377/4) + BI9 (377/4)' / 'BI8 next: 1A55 07:10 to Brighton'."""
         lines = []
         if "units" in self.note_kinds:
-            keys = self._formation(units)
+            keys = self._formation(units, day)
             if keys:
                 lines.append(" + ".join(f"{k} ({self.by_key[k].fleet})" if k in self.by_key and self.by_key[k].fleet
                                         else k for k in keys))
@@ -432,10 +437,14 @@ class Builder:
         # on at most one day)
         return roll_on(t, m.dep)
 
-    def _formation(self, units) -> List[str]:
+    def _coupled(self, d: Diagram, m: Move, day: int) -> List[str]:
+        """The units on move m of diagram d that really run together on `day` (rstools.coupling)."""
+        return coupling.together(m.coupled, day, d.key, m.train, self._ranges)
+
+    def _formation(self, units, day: int) -> List[str]:
         for d, i, _through in units:
             if d.moves[i].coupled:
-                return list(d.moves[i].coupled)
+                return self._coupled(d, d.moves[i], day)
         return [d.key for d, _i, _t in units]
 
     def _inward(self, t: Train, i: int, day: int, units, formation: List[str]) -> str:
@@ -465,7 +474,7 @@ class Builder:
                 berth = True
                 continue
             text = self._inward_text(tin, j)
-            portion = self._portion(prev, d, formation)
+            portion = self._portion(self._coupled(d, prev, day) or [d.key], d, formation)
             if portion:
                 text += "\n" + portion
             pos = position.get(d.key, 99)
@@ -483,9 +492,9 @@ class Builder:
         arr = show_arr(tin, call) if call.arr is not None else show_dep(tin, call)
         return f"{tin.id}    {show_dep(tin, tin.calls[0])}\n{self.name(tin.calls[0].loc)}\n{arr}"
 
-    def _portion(self, prev: Move, d: Diagram, formation: List[str]) -> str:
-        """'RP' / 'FP' when only the rear / front part of the inward train forms this train."""
-        inbound = prev.coupled or [d.key]
+    def _portion(self, inbound: List[str], d: Diagram, formation: List[str]) -> str:
+        """'RP' / 'FP' when only the rear / front part of the inward train (its units, front first) forms this
+        train."""
         taken = [k for k in inbound if k in formation]
         if not taken or len(taken) == len(inbound):
             return ""
