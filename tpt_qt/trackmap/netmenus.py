@@ -6,6 +6,7 @@ set on the class there, so `self` is the page."""
 from __future__ import annotations
 
 import os
+from urllib.parse import urlsplit
 from typing import TYPE_CHECKING, Callable, Optional
 
 from PySide6.QtWidgets import QMenu
@@ -26,7 +27,9 @@ def network_menu_for(self: MapPage, what) -> QMenu:
     menu = QMenu(self)
     if what is not None and what[0] == "stretch" and getattr(what[1], "link", ""):
         link = what[1].link                         # (a warning or works: its own page, then the network's menu)
-        site = "the Met Office website" if "metoffice.gov.uk" in link else "National Rail's website"
+        host = (urlsplit(link).hostname or "").lower()
+        site = ("the Met Office website" if host == "metoffice.gov.uk" or host.endswith(".metoffice.gov.uk")
+                else "National Rail's website")
         menu.addAction(f"Open on {site}").triggered.connect(lambda _c=False, u=link: self._open_link(u))
         menu.addSeparator()
     if what is not None and what[0] == "mark":     # (a mark is at a place: that place's menu)
