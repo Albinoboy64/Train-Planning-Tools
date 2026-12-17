@@ -905,9 +905,10 @@ def test_the_date_splits_check_lists_each_part_and_what_to_check(plan):
     wb = openpyxl.load_workbook(r.chart)
     assert wb.sheetnames == ["Summary", "Parts", "Train changes", "Patterns", "Diagrams", "Crew – shared parts",
                              "Crew – what splits", "Unit starts and finishes", "Crew turns", "Crew rules",
-                             "Route knowledge"]
+                             "Route knowledge", "Crew turn splits"]
     about = {row[0]: row[1] for row in wb["Summary"].iter_rows(values_only=True)}
     assert about["Crew prints"].startswith("No crew prints read")
+    assert about["Crew turn splits"].startswith("No crew prints read")
     trains = [row for row in wb["Train changes"].iter_rows(min_row=4, values_only=True) if row[1]][1:]
     assert trains and {row[0] for row in trains} == {"Autumn"} and {"Added", "Removed"} <= {row[6] for row in trains}
     ws = wb["Parts"]

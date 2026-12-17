@@ -242,12 +242,17 @@ def check(xml_paths: Sequence[str], out_dir: str = "", name: str = "", names: Op
     add_sheet(wb, "Diagrams", ["Diagram", "Operator", "Unit type"] + [s.name or s.dates() for s in spans],
               changed, [10, 10, 10] + [16] * len(spans), heading="The diagrams that change",
               note="What each diagram does in each part: the same as in the main part, changed, or not running.")
-    if "crew" in tabs and len(spans) > 1:
+    crew = splitcrew.load_crew() if "crew" in tabs else None
+    if crew is not None and len(spans) > 1:
         progress(0.85, "Working out the crew tabs...")
-        crew = splitcrew.load_crew()
         for title, heads, rows_, widths, heading, note in splitcrew.sheets(parts, crew):
             add_sheet(wb, title, heads, rows_, widths, heading=heading, note=note)
         wb["Summary"].append(["Crew prints", splitcrew.summary(crew)])
+    if crew is not None:
+        (title, heads, rows_, widths, heading, note), said = splitcrew.split_sheet(
+            crew, spans[0].start.isoformat(), spans[-1].end.isoformat())
+        add_sheet(wb, title, heads, rows_, widths, heading=heading, note=note)
+        wb["Summary"].append(["Crew turn splits", said])
     if len(spans) > 1 and set(tabs) & {"stations", "stock", "groups", "calendar"}:
         from rstools import datesplit as DS
 

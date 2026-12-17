@@ -611,6 +611,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' checked); and route knowledge (trains sent somewhere new, with the depots whose turns work them and'
              ' work no other train through those places). The last three need the crew prints read under'
              ' Settings > Crew rules > Read crew prints....'),
+            ('• Crew also adds Crew turn splits: every crew turn in the timetable\'s dates printed as more than one'
+             ' version, split by days, dates or both. Each version\'s crew work is compared with the first'
+             ' version\'s: the sign on and off, the trains worked with where and when they are joined and left,'
+             ' breaks, reliefs, route codes, hours, miles and notes. Line day codes, unit types and unit diagram'
+             ' numbers do not count. Versions with the same letter have the same crew work, and The split says'
+             ' whether the split changes the crew work at all. Could be one version gives the days and dates a'
+             ' merged version would show: weekday versions of the same weeks, or versions of the same days whose'
+             ' dates meet. Notes not on this version lists the notes another version of the turn has. It needs the'
+             ' crew prints read under Settings > Crew rules > Read crew prints... (since version 4.57.0).'),
             ('• More tabs to add: Stations and platforms (for each part and station, the trains whose call there is'
              ' added, removed or retimed, or whose platform changes, busiest first); Stock and stabling (diagram-days'
              ' by unit type, where diagrams stable overnight and their activities, against the main part, only what'
@@ -1261,15 +1270,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Crew turn merges: versions of a crew turn the same in everything but their days and dates, from'
              ' the crew prints read under Settings > Crew rules > Read crew prints... (none until they are read).'
              ' A turn that works a train with a train merge is marked.'),
-            ('• Crew turn splits: every crew turn printed as more than one version, split by days, dates or both.'
-             ' Each version\'s crew work is compared with the first version\'s: the sign on and off, the trains'
-             ' worked with where and when they are joined and left, breaks, reliefs, route codes, hours and miles.'
-             ' Line day codes, unit types and unit diagram numbers do not count. Versions with the same letter'
-             ' have the same crew work, and The split says whether the split changes the crew work at all. Could'
-             ' be one version gives the days and dates a merged version would show: weekday versions of the same'
-             ' weeks, or versions of the same days whose dates meet. Notes are not compared: Notes not on this'
-             ' version lists the notes another version of the turn has. Crew prints read before version 4.57.0'
-             ' are read again first.'),
             ('• Suggested numbering: a renumbering of each weekday\'s diagrams, within each depot and unit type and'
              ' using only that day\'s own numbers, that lets the most diagrams share a number across the week,'
              ' then changes the fewest. Saturday and Sunday keep their numbers.'),

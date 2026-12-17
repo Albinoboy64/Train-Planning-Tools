@@ -1,8 +1,6 @@
 """Crew turn splits (rstools.crew.turnsplits, stage 13b): made-up turn versions only."""
 import datetime
 
-import openpyxl
-
 from rstools.crew import turnsplits as TS
 from rstools.crew.prints import Break, Relief, Step, Time, Version
 
@@ -31,8 +29,8 @@ def test_a_version_is_kept_and_read_back_whole():
     assert TS.version_of({"Days": "FO"}) is None
 
 
-def test_line_day_codes_unit_types_and_notes_are_not_crew_work():
-    mtwth = version("MTWThO", unit="377")
+def test_line_day_codes_and_unit_types_are_not_crew_work():
+    mtwth = version("MTWThO", unit="377", notes=("Taxi booked",))
     fo = version("FO", unit="387", line_days="FO", notes=("Taxi booked",))
     got = TS.find([row(fo), row(mtwth)])
     (t,) = got.turns
@@ -42,8 +40,16 @@ def test_line_day_codes_unit_types_and_notes_are_not_crew_work():
     assert [x.letter for x in t.versions] == ["A", "A"]
     assert other.differs == ["The same crew work; line day codes and unit types differ"]
     assert first.merge == other.merge == "SX, 13/12/26 to 16/05/27"
-    assert (first.lacks, other.lacks) == (["Taxi booked"], [])
-    assert TS.counts(got) == {"turns": 1, "no change": 1, "could merge": 2, "lack a note": 1}
+    assert TS.counts(got) == {"turns": 1, "no change": 1, "could merge": 2, "lack a note": 0}
+
+
+def test_notes_are_crew_work():
+    """The owner, 17 Dec 2026: a note on one version but not another is a difference in the crew work."""
+    (t,) = TS.find([row(version("MTWThO", notes=("Taxi booked",))), row(version("FO"))]).turns
+    assert [x.letter for x in t.versions] == ["A", "B"]
+    assert t.real == "Each version's crew work differs"
+    assert t.versions[1].differs == ["Notes: not Taxi booked"]
+    assert t.versions[1].lacks == ["Taxi booked"] and not any(x.merge for x in t.versions)
 
 
 def test_what_differs_is_said_in_words():
@@ -86,27 +92,28 @@ def test_turns_with_one_version_ltp_and_stp_and_old_rows():
     assert got.turns == [] and got.without_work == 1
 
 
-def test_the_merge_check_has_a_crew_turn_splits_tab(tmp_path):
-    from rstools.statspack import merges as M
-    from tests.test_merges import week
-    xml = tmp_path / "week.xml"
-    xml.write_text(week(), encoding="utf-8")
-    rows = [row(version("MTWThO", "14/12/26", "14/05/27")), row(version("FO", "18/12/26", "14/05/27",
-                                                                         notes=("Taxi booked",)))]
+def test_the_date_splits_reports_tab_takes_the_turns_in_its_dates():
+    from rstools.berthing.splitcrew import Crew, split_sheet
+    rows = [row(version("MTWThO", "14/12/26", "14/05/27")), row(version("FO", "18/12/26", "14/05/27")),
+            row(version("SX", "17/05/27", "10/12/27", turn="300")),
+            row(version("FO", "21/05/27", "10/12/27", turn="300"))]
     old = dict(rows[0], Turn="200", Work="")
-    path, _said = M.run(str(xml), str(tmp_path), "check", turns=rows + [old])
-    wb = openpyxl.load_workbook(path)
-    got = [r for r in wb["Crew turn splits"].iter_rows(min_row=4, values_only=True) if r[0]]
+    (title, heads, got, _w, heading, note), said = split_sheet(Crew(turns=rows + [old]), "2026-12-13", "2027-05-15")
+    assert (title, heads[:4]) == ("Crew turn splits", ["Turn", "Plan", "Split by", "The split"])
     assert [r[:8] for r in got] == [
-        ("SNGX DVR BHD 101", "LTP", "days", "No change in the crew work", "MTWThO", "14/12/26 to 14/05/27", "A",
-         "First version"),
-        ("SNGX DVR BHD 101", "LTP", "days", "No change in the crew work", "FO", "18/12/26 to 14/05/27", "A",
-         "The same crew work")]
+        ["SNGX DVR BHD 101", "LTP", "days", "No change in the crew work", "MTWThO", "14/12/26 to 14/05/27", "A",
+         "First version"],
+        ["SNGX DVR BHD 101", "LTP", "days", "No change in the crew work", "FO", "18/12/26 to 14/05/27", "A",
+         "The same crew work"]]
     assert [r[8] for r in got] == ["SX, 14/12/26 to 14/05/27"] * 2
-    assert got[0][10] == "Taxi booked"
-    summary = {r[0]: r[1] for r in wb["Summary"].iter_rows(values_only=True) if r[0]}
-    assert summary["Crew turn splits"] == ("1 turn with more than one version; 1 split with no change in the crew "
-                                           "work; 2 versions that could be merged; 1 version lacking a note another "
-                                           "version has")
-    note = "".join(str(c) for r in wb["Crew turn splits"].iter_rows(max_row=3, values_only=True) for c in r if c)
+    assert said == ("1 turn with more than one version; 1 split with no change in the crew work; 2 versions that "
+                    "could be merged")
     assert "Left out: 1 version read before version 4.57.0" in note
+    _sheet, said = split_sheet(Crew(turns=rows), "2027-12-12", "2028-05-15")
+    assert said == "None: the crew prints read are for other dates"
+    _sheet, said = split_sheet(Crew(turns=rows[:1]), "2026-12-13", "2027-05-15")
+    assert said == "None: no crew turn has more than one version"
+    _sheet, said = split_sheet(Crew(), "2026-12-13", "2027-05-15")
+    assert said.startswith("No crew prints read")
+    _sheet, said = split_sheet(Crew(turns=[old]), "2026-12-13", "2027-05-15")
+    assert said.startswith("Read the crew prints again")

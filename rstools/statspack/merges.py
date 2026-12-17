@@ -17,8 +17,6 @@ What it finds:
 - Nearly the same: weekday versions of a train or diagram, on separate days, that differ in one thing only.
 - Crew turn merges: versions of a turn in the crew prints read under Settings > Crew rules that are the same
   in everything but their days and dates (work, times, breaks, unit types, reliefs and notes).
-- Crew turn splits: every turn printed as more than one version, whether the split changes the crew work, what
-  differs in words, the versions that could be one and the notes a version lacks (rstools.crew.turnsplits).
 - Suggested numbering: a renumbering of each day's diagrams, within each depot and unit type and using only that
   day's numbers, that lets the most diagrams share a number across the week, changing as few as it can.
 - Steps for Attune, in the order to do them; and, given the XML after the merges, a check that every train and
@@ -507,7 +505,6 @@ class Found:
     crew_read: bool = False
     weekend_mixed: int = 0
     near: List[Any] = field(default_factory=list)          # daymerge.Near: weekday versions one thing apart
-    splits: Any = None                                     # rstools.crew.turnsplits.Splits
 
 
 def _iso(text) -> str:
@@ -548,33 +545,8 @@ def find(x, how: str = "neighbours", operators: Sequence[str] = (), turns: Optio
     near = [n for n in near                            # (pairs a merge above already puts together left out)
             if together.get((n.kind, n.a.name, n.a.days), -1)
             != together.get((n.kind, n.b.name, n.b.days), -2)]
-    from rstools.crew import turnsplits
     return Found(diagrams, trains, turn_merges(turns, how, [t.headcode for t in trains]),
-                 changes, allowed, read, w.weekend_mixed, near, turnsplits.find(turns, how))
-
-
-def _splits_said(got: Found) -> str:
-    """The summary's line for the crew turn splits."""
-    from rstools.crew import turnsplits as TS
-    if not got.crew_read:
-        return "No crew prints read (Settings > Crew rules > Read crew prints...)"
-    if got.splits is None or (not got.splits.turns and got.splits.without_work):
-        return "Read the crew prints again (Settings > Crew rules > Read crew prints...) to see them"
-    c = TS.counts(got.splits)
-    return "; ".join([plural(c["turns"], "turn") + " with more than one version"] + [
-        f"{plural(n, word)} {rest}" for n, word, rest in (
-            (c["no change"], "split", "with no change in the crew work"),
-            (c["could merge"], "version", "that could be merged"),
-            (c["lack a note"], "version", "lacking a note another version has")) if n])
-
-
-def _splits_note(got: Found) -> str:
-    if not got.crew_read:
-        return " No crew prints have been read."
-    if got.splits is not None and got.splits.without_work:
-        return (f" Left out: {plural(got.splits.without_work, 'version')} read before version 4.57.0; read the "
-                "crew prints again to include them.")
-    return ""
+                 changes, allowed, read, w.weekend_mixed, near)
 
 
 def _crew_turns() -> List[dict]:
@@ -617,7 +589,6 @@ def run(xml: str, out_dir: str = "", name: str = "", how: str = "neighbours", op
              ["Train merges", str(len(got.trains))],
              ["Crew turn merges", str(len(got.turns)) if got.crew_read else
               "No crew prints read (Settings > Crew rules > Read crew prints...)"],
-             ["Crew turn splits", _splits_said(got)],
              ["Diagrams renumbered (suggested)", str(len(got.renumber))],
              ["Merges the renumbering allows", str(len(got.after_renumber))],
              ["Nearly the same", str(len(got.near))]]
@@ -662,15 +633,6 @@ def run(xml: str, out_dir: str = "", name: str = "", how: str = "neighbours", op
                    "everything but their days and dates: every line of work, time, break, unit type, relief and "
                    "note. A train merge too: a train it works has a train merge."
                    + ("" if got.crew_read else " No crew prints have been read."))
-    from rstools.crew import turnsplits as TS
-    add_sheet(wb, "Crew turn splits", TS.HEADINGS, TS.rows(got.splits) if got.splits else [], TS.WIDTHS,
-              heading="Crew turns printed as more than one version",
-              note="Each version's crew work compared with the turn's first version. The crew work is the sign on "
-                   "and off, every line of work, the breaks, reliefs, route codes, hours and miles; line day codes, "
-                   "unit types and unit diagram numbers do not count, and notes are listed, not compared. Versions "
-                   "with the same letter have the same crew work. Could be one version: weekday versions of the "
-                   "same weeks, or versions of the same days whose dates meet; Saturday and Sunday are never merged "
-                   "into weekdays." + _splits_note(got))
     add_sheet(wb, "Suggested numbering", ["Day", "Depot", "Unit type", "Number now", "Suggested number"],
               [[DAY_NAMES[r.day], r.depot, r.fleet, r.old, r.new] for r in got.renumber], [12, 8, 10, 14, 18],
               heading="A renumbering that allows more merges",

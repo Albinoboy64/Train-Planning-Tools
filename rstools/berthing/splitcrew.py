@@ -10,8 +10,10 @@
   sign-off moves.
 - Route knowledge: trains that run somewhere new, with the depots whose turns work them and that work no other
   train through those places.
+- Crew turn splits: each crew turn printed as more than one version, by days or dates, and what differs
+  (rstools.crew.turnsplits).
 
-The last three use the crew prints read under Settings > Crew rules (rstools.crew: the relief points and each
+The last four use the crew prints read under Settings > Crew rules (rstools.crew: the relief points and each
 turn's trains worked, kept in the data folder only); without them those tabs say so."""
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ class Crew:
     work: List[dict] = field(default_factory=list)              # crew_work rows
     signs: Dict[str, Set[str]] = field(default_factory=dict)    # depot -> route codes its turns sign (SNGX prints)
     routes: Dict[str, str] = field(default_factory=dict)        # route code -> its route (D006-B)
+    turns: List[dict] = field(default_factory=list)             # crew_turns rows (each turn version, its work)
 
     @property
     def read(self) -> bool:
@@ -47,7 +50,8 @@ def load_crew(where=None) -> Crew:
         signs[str(r.get("Depot", ""))] |= set(str(r.get("Routes", "")).split())
     return Crew({str(r.get("TIPLOC", "")).strip() for r in lists["relief_points"] if str(r.get("TIPLOC", "")).strip()},
                 list(lists["crew_work"]), {d: c for d, c in signs.items() if c},
-                {str(r.get("Code", "")).strip(): str(r.get("Route", "")) for r in lists["route_codes"]})
+                {str(r.get("Code", "")).strip(): str(r.get("Route", "")) for r in lists["route_codes"]},
+                list(lists["crew_turns"]))
 
 
 def _named(route: str, place: str) -> bool:
@@ -462,6 +466,40 @@ def sheets(p: Parts, crew: Crew) -> List[Tuple[str, list, list, list, str, str]]
          "Trains a part sends somewhere new, with the depots whose turns work them and that work no other train "
          "through those places in the main part, so may not sign the route." + need),
     ]
+
+
+def split_sheet(crew: Crew, start: str, end: str) -> Tuple[Tuple[str, list, list, list, str, str], str]:
+    """The Crew turn splits tab ((title, headings, rows, widths, heading, note)) for the crew turn versions whose
+    dates overlap the timetable's ('yyyy-mm-dd'), and its line for the Summary."""
+    from rstools.crew import turnsplits as TS
+    from rstools.statspack.merges import in_period
+    inside = [t for t in crew.turns if in_period(t, start, end)]
+    got = TS.find(inside)
+    if not crew.turns:
+        said = "No crew prints read (Settings > Crew rules > Read crew prints...)"
+    elif not inside:
+        said = "None: the crew prints read are for other dates"
+    elif not got.turns and got.without_work:
+        said = "Read the crew prints again (Settings > Crew rules > Read crew prints...) to see them"
+    elif not got.turns:
+        said = "None: no crew turn has more than one version"
+    else:
+        c = TS.counts(got)
+        said = "; ".join([plural(c["turns"], "turn") + " with more than one version"] + [
+            f"{plural(n, word)} {rest}" for n, word, rest in (
+                (c["no change"], "split", "with no change in the crew work"),
+                (c["could merge"], "version", "that could be merged"),
+                (c["lack a note"], "version", "lacking a note another version has")) if n])
+    left = (f" Left out: {plural(got.without_work, 'version')} read before version 4.57.0; read the crew prints "
+            "again to include them." if crew.turns and got.without_work else "")
+    note = ("Each version's crew work compared with the turn's first version: the sign on and off, every line of "
+            "work, the breaks, reliefs, route codes, hours, miles and notes. Line day codes, unit types and unit "
+            "diagram numbers do not count. Versions with the same letter have the same crew work. Could be one "
+            "version: weekday versions of the same weeks, or versions of the same days whose dates meet; Saturday "
+            "and Sunday are never merged into weekdays."
+            + (" Read the crew prints under Settings > Crew rules to fill this tab." if not crew.turns else left))
+    return (("Crew turn splits", TS.HEADINGS, TS.rows(got), TS.WIDTHS, "Crew turns printed as more than one version",
+             note), said)
 
 
 def summary(crew: Crew) -> str:

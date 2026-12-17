@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.53.0** - Timetables page, the Timetable line and one menu for any train (stage 11, second part)
+* **Timetables page** (first in the side list, Ctrl+T): make a timetable set, choose its files once, pick the earlier timetable, see its date split parts with their likely cause, name and colour them, and run *Check everything for this timetable*. The page keeps each set's last check.
+* **Timetable line** under every tool page's title: choose a set once and every page fills its empty boxes from it; *Fill from the set again* replaces what is there.
+* **One menu for any train**, in Side by side's list and on the track map's network: show it on the map or live, its unit diagram, its crew turns, compare it with the earlier timetable, or open the delay check for it. Greyed items say why.
+* **Change history** sentence now also in the change summary's Word report, under the train's group; a retime is matched at the place it changed.
+
 **4.52.0** - Timetable sets and checking everything at once (stage 11, first part)
 * **Timetable sets** (`timetable-set`): a period's files chosen once (Attune XMLs, VPT, TRENT and crew prints, compendiums, CWNs, loadings, Section 4, the associations tracker), with its date split parts worked out once and again only when an XML changes. The window's page for them waits on your view of the mock-up.
 * **Check everything** (`timetable-set check`): every check a set's files allow (date splits, merge check, Section 4, associations, and against the earlier set, the change summary and crew changes), into a new folder with one checklist saying what each found. A check that fails is noted and the rest still run.

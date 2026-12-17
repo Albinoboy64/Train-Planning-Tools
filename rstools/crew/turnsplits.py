@@ -1,12 +1,12 @@
-"""Crew turn splits (stage 13b of the plan to 5.0): for each crew turn printed as more than one version (split by
-days, by dates or both), whether the split is a real change in the crew work, what differs in words, which versions
-could be one (with the days and dates the merged version would show) and the notes one version has and another
-lacks.
+"""Crew turn splits (stage 13b of the plan to 5.0; the date splits report's Crew turn splits tab): for each crew
+turn printed as more than one version (split by days, by dates or both), whether the split is a real change in the
+crew work, what differs in words, which versions could be one (with the days and dates the merged version would
+show) and the notes one version has and another lacks.
 
 The crew work is everything a version's crew does: its sign on and off, every line of work (place, activity,
-times, train, route and the print's other columns), its breaks, reliefs, route codes signed, hours, miles, link and
-grade. Three things do not count (the owner, 17 Dec 2026): a line's own day code, the unit type and the unit
-diagram numbers. Notes do not count either: a note on one version but not another is listed beside it.
+times, train, route and the print's other columns), its breaks, reliefs, route codes signed, hours, miles, link,
+grade and notes. Three things do not count (the owner, 17 Dec 2026): a line's own day code, the unit type and the
+unit diagram numbers.
 
 Versions are kept in the crew turns list (`crew_turns`, Settings > Crew rules > Read crew prints...) with their work
 as `work_of` writes it (the `Work` column); a list read before 4.57.0 has no work and is read again to be used."""
@@ -67,11 +67,11 @@ def _date(text) -> Optional[datetime.date]:
 
 
 def crew_work(v: Version) -> tuple:
-    """What counts as the crew work: the version less its days, dates, line day codes, unit types, unit diagram
-    numbers and notes."""
+    """What counts as the crew work: the version less its days, dates, line day codes, unit types and unit diagram
+    numbers."""
     steps = tuple((s.place, s.act, s.arr, s.dep, s.train, s.route, s.refs, s.extra) for s in v.steps)
     return (v.grade, v.link, v.on, v.off, v.hours, v.miles, repr(steps), repr(v.breaks), repr(v.reliefs),
-            tuple(v.routes))
+            tuple(v.routes), tuple(v.notes))
 
 
 def not_counted(v: Version, other: Version) -> List[str]:
@@ -149,7 +149,7 @@ def differences(v: Version, ref: Version) -> List[str]:
     for what, mine_l, theirs_l in (("Breaks", [_break_text(b) for b in v.breaks], [_break_text(b) for b in ref.breaks]),
                                    ("Reliefs", [_relief_text(r) for r in v.reliefs],
                                     [_relief_text(r) for r in ref.reliefs]),
-                                   ("Route codes", v.routes, ref.routes)):
+                                   ("Route codes", v.routes, ref.routes), ("Notes", v.notes, ref.notes)):
         said = _gained_lost(what, mine_l, theirs_l)
         if said:
             out.append(said)
