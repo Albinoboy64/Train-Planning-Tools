@@ -93,9 +93,9 @@ def diag(key, fleet, moves, stops=(), day=0):
                        stops=list(stops))
 
 
-def link(key, fleet, road="S1", day=0, nxt="", next_day=1):
+def link(key, fleet, road="S1", day=0, nxt="", next_day=1, arrived=72000, left=21600):
     return SimpleNamespace(day=day, key=key, fleet=fleet, loc="TOWNSDG", road=road, next_day=next_day,
-                           next_key=nxt, train_in="5A01", train_out="5A02")
+                           next_key=nxt, train_in="5A01", train_out="5A02", arrived=arrived, left=left)
 
 
 def placed(*rules):
@@ -113,6 +113,21 @@ def test_more_cars_than_a_road_holds_is_over_capacity():
     assert "It holds 8 cars and has up to 12 on Monday night:" in found[0].why
     # on Tuesday night only BI3 (4 cars) is there
     assert not [m for m in found if "Tuesday" in m.why]
+
+
+def test_units_on_a_road_at_different_times_are_not_over_capacity():
+    """(17 Dec 2026, the owner: 'over capacity' where there is room) a unit that leaves before the next comes is
+    not counted with it, and one that leaves the same day is not counted all week."""
+    rules = placed((R.Rule("cars", "Townville", "No 1", 8), {("TOWNSDG", "S1")}, ()))
+    links = [link("BI1", "377/4", next_day=0, arrived=36000, left=50400),      # 10:00 to 14:00 on Monday
+             link("BI2", "377/4", next_day=0, arrived=54000, left=61200),      # 15:00 to 17:00
+             link("BI3", "377/4", arrived=72000, left=21600),                  # Monday night
+             link("BI4", "377/4", arrived=79200, left=18000)]
+    assert not R.check(rules, {}, links, lambda *a: "S1", CARS)
+    links.append(link("BI5", "377/4", arrived=80000, left=19000))               # 12 cars at once on Monday night
+    found = R.check(rules, {}, links, lambda *a: "S1", CARS)
+    assert sorted(m.key for m in found) == ["BI3", "BI4", "BI5"]
+    assert "has up to 12 on Monday night" in found[0].why
 
 
 def test_a_road_blocked_by_anothers_cars():
@@ -173,3 +188,47 @@ def test_the_chart_fills_units_that_break_a_rule(plan, tmp_path):  # noqa: F811
     wb.close()
     assert R.RULE_COLOURS[R.OVER] in fills and "Berthing rules broken:" in notes
     assert any("Over capacity – It holds 6 cars and has up to 8 on" in n for n in notes)
+
+
+# where CET and washing can be done (17 Dec 2026, the owner: only certain roads can do CET, only certain places can
+# wash, and some wash on the way into the sidings in a set time)
+
+FACILITY_BOOK = ["SEAVILLE", "Southern", "Rules:", "No 3 CET Road", "Shunt Moves:", "WASH ONLY:", "Up to 9 cars",
+                 "20 mins", "10-12 cars", "25 mins", "CET ONLY:", "Up to 4 cars", "18 mins", "Berthing Capacity:",
+                 "No 1 Sdg:", "12", "No 3 Sdg:", "12", "Platform 3:", "12", "RIVERTON", "Southern",
+                 "Berthing Capacity:", "No 4 Sdg (CET)", "8"]
+
+
+def test_a_rule_book_gives_cet_roads_and_shunt_times():
+    got = R.rules_from_lines(FACILITY_BOOK, "Book")
+    said = {(r.what, r.place, r.road, r.times) for r in got if r.what in R.FACILITY_KINDS}
+    assert (R.CET_ROAD, "SEAVILLE", "No 3 Sdg", ()) in said             # its capacities' own name for the road
+    assert (R.CET_ROAD, "RIVERTON", "No 4 Sdg", ()) in said
+    assert (R.WASH_AT, "SEAVILLE", "", ((1, 9, 1200, ""), (10, 12, 1500, ""))) in said
+    assert (R.CET_AT, "SEAVILLE", "", ((1, 4, 1080, ""),)) in said
+    assert ("cars", "RIVERTON", "No 4 Sdg") in {(r.what, r.place, r.road) for r in got}
+
+
+def test_a_tpr_table_gives_cet_roads_and_washers():
+    items = [("p", ["Townville"]),
+             ("t", ["Berthing Facilities", ["Location", "Cars", "Notes"],
+                    ["No 2 Siding", "8", "CET facility"],
+                    ["No 1 Siding", "8", "Units must have been CET'd before berthing"],
+                    ["Reception Road", "12", "Carriage Washing Facilities"]])]
+    said = {(r.what, r.road) for r in R.rules_from_tpr_items(items, ["Townville"], "TPR")}
+    assert (R.CET_ROAD, "No 2 Siding") in said and (R.WASH_AT, "Reception Road") in said
+    assert (R.CET_ROAD, "No 1 Siding") not in said
+
+
+def test_facilities_say_where_cet_and_washing_can_be_done():
+    rs = R.roads_of([("SEA", "1"), ("SEASDG", "S1"), ("SEASDG", "S3"), ("TOWNSDG", "S1")],
+                    {"SEA": "Seaville", "SEASDG": "Seaville Sidings", "TOWNSDG": "Townville Sidings"})
+    got = R.facilities(R.place_all(R.rules_from_lines(FACILITY_BOOK, "Book"), rs), rs)
+    assert got.can_cet("SEASDG", "S3") is True
+    assert got.can_cet("SEASDG", "S1") is False                       # another road at a place with a CET road
+    assert got.can_cet("TOWNSDG", "S1") is None                       # nothing said: left to the plan, as before
+    assert got.can_wash("SEASDG") is True and got.can_wash("TOWNSDG") is False
+    assert got.places["SEASDG"] == {"SEA", "SEASDG"}
+    assert R.needed(got.wash_times["SEASDG"], 8) == 1200 and R.needed(got.wash_times["SEASDG"], 12) == 1500
+    assert R.needed(got.wash_times["SEASDG"], 16) is None
+    assert R.needed(((1, 12, 720, "shed to shed"), (1, 12, 1200, "station to shed")), 8, "station to shed") == 1200

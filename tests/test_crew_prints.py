@@ -294,7 +294,7 @@ def test_compendium_rules_mark_units_on_the_berthing_chart():
 
     def link(key, fleet, road):
         return N(day=0, key=key, fleet=fleet, loc="TOWN", road=road, next_day=1, next_key="", train_in="5A01",
-                 train_out="5A02")
+                 train_out="5A02", arrived=72000, left=21600)
     links = [link("BI1", "377/4", "2"), link("BI2", "387/1", "2"), link("BI3", "377/4", "DSS"),
              link("BI4", "387/1", "D"), link("BI5", "377/4", "D")]
     found = R.check(placed, {}, links, lambda *a: "", lambda f: 4)

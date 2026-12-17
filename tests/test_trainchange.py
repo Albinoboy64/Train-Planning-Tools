@@ -204,3 +204,17 @@ def test_the_station_stock_group_and_calendar_tabs():
     sept = next(r for r in ws.iter_rows(min_row=4) if r[0].value == dt.date(2027, 9, 13))
     assert sept[4].value == "16/09" and sept[4].fill.fgColor.rgb == "FFFF7C80"
     assert sept[3].value == "15/09" and sept[3].fill.fgColor.rgb == "FFE2EFDA"
+
+
+def test_a_renumbered_train_is_not_calls_added_and_removed_on_the_stations_tab():
+    """(audit 5, EN-7) a train that only changed headcode is compared call by call, as the Train changes tab
+    names it Renumbered, not counted as added and removed at every stop."""
+    from types import SimpleNamespace as N
+
+    from rstools.berthing import splitother as SO
+    calls = (TC.Stop("BTN", None, 3600), TC.Stop("HHE", 4200, 4260), TC.Stop("VIC", 6000, None))
+    main, part = N(label=lambda: "Main"), N(label=lambda: "Autumn")
+    runs = {"Main": [TC.Run("1A01", calls)], "Autumn": [TC.Run("1A51", calls)]}
+    p = N(spans=[main, part], main=main, days=lambda a, b: [0], runs=lambda s, wd: runs[s.label()],
+          name=lambda loc: loc)
+    assert SO.station_rows(p) == []

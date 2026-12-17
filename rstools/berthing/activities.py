@@ -11,12 +11,21 @@ The rules are the owner's (14 Dec 2026):
 - CET and WASH across versions: the same stand in another version (the same diagram on other days or in another
   part of a date split, or the same train in another diagram) has it, and this one stands at the same place, on
   the same road, for at least as long.
+
+17 Dec 2026 (the owner): only certain roads can do CET and only certain places can wash, so where the rules read
+(rstools.berthing.rules.Facilities: the chart's notes, the TPRs, the rule book) name a place's CET roads, CET is
+looked for on those roads only, with the reach the chart gives ('Max 12 CET'), and WASH only at places with a
+carriage washer. Where a source gives the time a shunt into the sidings takes with a wash (the rule book's Shunt
+Moves), each such shunt is checked against it: one with the time and no WASH (Wash), one with WASH and not the
+time (Wash without the time), and one without the time where the time around it (the unit's own wait before it
+and after it, and the other trains through the same sidings) leaves room for the wash (Wash could fit).
 """
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 from rstools.days import DAY_NAMES, only_code
 
@@ -24,12 +33,18 @@ from .xmlread import Move, TrainVersion, UnitDiagram
 
 Key = Tuple[int, str]                                       # (weekday, diagram)
 STABLED, CET, WASH, ATTACH, DETACH = "stabled", "cet", "wash", "attach", "detach"
-KINDS = (STABLED, CET, WASH, ATTACH, DETACH)
-KIND_NAMES = {STABLED: "Stabled", CET: "CET", WASH: "Wash", ATTACH: "Attach", DETACH: "Detach"}
+WASH_SHORT, WASH_FIT = "wash_short", "wash_fit"
+KINDS = (STABLED, CET, WASH, ATTACH, DETACH, WASH_SHORT, WASH_FIT)
+KIND_NAMES = {STABLED: "Stabled", CET: "CET", WASH: "Wash", ATTACH: "Attach", DETACH: "Detach",
+              WASH_SHORT: "Wash without the time", WASH_FIT: "Wash could fit"}
+# what a kind's colour means in a chart's colour key (the two wash timings are not missing activities)
+KEY_NAMES = {**{k: f"Missing activity: {n}" for k, n in KIND_NAMES.items()},
+             WASH_SHORT: "Wash planned without the time it needs", WASH_FIT: "Time to add a wash"}
 CODES = {STABLED: {"STABLD"}, CET: {"CET"}, WASH: {"WASH"}, ATTACH: {"ATTACH", "ATTTT"},
          DETACH: {"DETACH", "DETTT"}}
 # the chart's fills for each kind, from the preset colours (the planner can choose others)
-COLOURS = {STABLED: "FF99CC", CET: "9BC2E6", WASH: "92D050", ATTACH: "FFFF00", DETACH: "FFC000"}
+COLOURS = {STABLED: "FF99CC", CET: "9BC2E6", WASH: "92D050", ATTACH: "FFFF00", DETACH: "FFC000",
+           WASH_SHORT: "FF00FF", WASH_FIT: "BFBFBF"}
 
 
 @dataclass(frozen=True)
@@ -68,11 +83,13 @@ def _day_words(days: Iterable[int]) -> str:
 Road = Callable[[UnitDiagram, Move, str, bool], str]
 
 
-def check(best: Dict[Key, UnitDiagram], links: Sequence, road: Road) -> List[Missing]:
+def check(best: Dict[Key, UnitDiagram], links: Sequence, road: Road, found=None,
+          cars_of: Callable[[str], Optional[int]] = lambda f: None) -> List[Missing]:
     """Every activity missing from the diagrams that run (`best`, (weekday, diagram) -> diagram) and the units'
     nights (`links`: rstools.berthing.nextday.Link, each with its road and its place on it when it leaves).
-    `road(d, move, loc, arriving)`: the platform or road a move uses there. The checks across versions are
-    across_versions()."""
+    `road(d, move, loc, arriving)`: the platform or road a move uses there. `found`: where CET and washing can be
+    done (rstools.berthing.rules.Facilities; None: anywhere, as the plan does it); `cars_of(fleet)`: a unit's
+    cars. The checks across versions are across_versions()."""
     out: List[Missing] = []
     by_key: Dict[Tuple, List[Key]] = defaultdict(list)          # one line for the days that share a problem
 
@@ -113,7 +130,7 @@ def check(best: Dict[Key, UnitDiagram], links: Sequence, road: Road) -> List[Mis
             other = best.get((lk.day, k))
             shared |= _acts(other, len(other.moves)) if other is not None else set()
         nights.append((lk, a, n, acts, shared))
-        if _has(acts, CET) and lk.road and lk.position:
+        if _has(acts, CET) and lk.road and lk.position and _can_cet(found, lk.loc, lk.road) is not False:
             reach[(lk.loc, lk.road)] = max(reach.get((lk.loc, lk.road), 0), lk.position)
     for lk, a, n, acts, shared in nights:
         came, goes = _units(a.moves[-1]), _units(n.moves[0])
@@ -124,6 +141,17 @@ def check(best: Dict[Key, UnitDiagram], links: Sequence, road: Road) -> List[Mis
             add(DETACH, lk.day, a, lk.loc, lk.road, lk.train_in, lk.train_out,
                 f"It berths as {came} and leaves as {goes} units, with no DETACH.")
         most = reach.get((lk.loc, lk.road), 0)
+        stated = found.cet_reach.get((lk.loc, lk.road)) if found is not None else None
+        cars = cars_of(a.fleet) or 0
+        if stated and cars and lk.position:             # (the chart's 'Max 12 CET': the cars it reaches)
+            most = max(stated // cars, 1)
+        timed = found.cet_times.get(lk.loc) if found is not None else None
+        if timed and lk.loc != a.moves[-1].origin and a.moves[-1].origin in found.places.get(lk.loc, ()):
+            need = _needed(timed, _units(a.moves[-1]) * cars)
+            if need is not None and a.moves[-1].arr - a.moves[-1].dep < need:
+                most = 0                                # (no time for CET on the way in)
+        if _can_cet(found, lk.loc, lk.road) is False:
+            most = 0
         if most and lk.position and lk.position <= most and not _has(acts, CET):
             add(CET, lk.day, a, lk.loc, lk.road, lk.train_in, lk.train_out,
                 f"CET is done on this road up to {_place(most)} from the end units leave by; this unit stands "
@@ -131,6 +159,19 @@ def check(best: Dict[Key, UnitDiagram], links: Sequence, road: Road) -> List[Mis
     out += [Missing(kind, key, _day_words(k[0] for k in keys), loc, rd, tin, tout, why, tuple(keys), ends)
             for (kind, key, loc, rd, tin, tout, why, ends), keys in by_key.items()]
     return tidy(out)
+
+
+def _needed(times, cars: int, route: str = "") -> Optional[int]:
+    from .rules import needed
+    return needed(times, cars, route)
+
+
+def _can_cet(found, loc: str, rd: str) -> Optional[bool]:
+    return None if found is None else found.can_cet(loc, rd)
+
+
+def _can_wash(found, loc: str) -> Optional[bool]:
+    return None if found is None else found.can_wash(loc)
 
 
 def tidy(found: Iterable[Missing]) -> List[Missing]:
@@ -177,10 +218,12 @@ def _stands(d: UnitDiagram, road: Road) -> List[_Stand]:
     return out
 
 
-def across_versions(diagrams: Sequence[UnitDiagram], road: Road) -> List[Missing]:
+def across_versions(diagrams: Sequence[UnitDiagram], road: Road, found=None) -> List[Missing]:
     """CET and WASH missing where another version of the same stand has it: the same diagram on other days or
     dates, or the same train in another diagram, standing at the same place on the same road. One without it is
-    listed when it stands at least as long as one with it (overnight counts as long as any)."""
+    listed when it stands at least as long as one with it (overnight counts as long as any). `found`: CET only
+    where it can be done, and WASH only at a place with a washer whose shunt times are not given (those are
+    wash_timing()'s)."""
     groups: Dict[Tuple, List[_Stand]] = defaultdict(list)
     for d in diagrams:
         for s in _stands(d, road):
@@ -192,6 +235,11 @@ def across_versions(diagrams: Sequence[UnitDiagram], road: Road) -> List[Missing
             have = [s for s in stands if _has(s.acts, kind)]
             for s in stands:
                 if _has(s.acts, kind):
+                    continue
+                if kind == CET and _can_cet(found, s.loc, s.road) is False:
+                    continue
+                if kind == WASH and (_can_wash(found, s.loc) is False
+                                     or (found is not None and s.loc in found.wash_times)):
                     continue
                 like = [h for h in have if h.road == s.road and h.d is not s.d
                         and (s.length is None or (h.length is not None and s.length >= h.length))]
@@ -205,6 +253,128 @@ def across_versions(diagrams: Sequence[UnitDiagram], road: Road) -> List[Missing
                                    f"{_dates(s.d)} has none.", tuple((day, s.d.key) for day in sorted(s.d.days)),
                                    s.ends))
     return tidy(out)
+
+
+def _route_kind(name: str) -> str:
+    """A place's name as the rule book's shunt routes name it: 'up sdgs', 'shed', 'sdgs' or 'station'."""
+    n = name.lower()
+    if "up" in n.split() and re.search(r"\bs(i)?d", n):
+        return "up sdgs"
+    return "shed" if "shed" in n else "sdgs" if re.search(r"\bsid|\bsdg", n) else "station"
+
+
+def _mins(secs: int) -> str:
+    from rstools.naming import plural
+    return plural(round(secs / 60), "minute")
+
+
+def wash_timing(best: Dict[Key, UnitDiagram], road: Road, found, cars_of: Callable[[str], Optional[int]],
+                names: Optional[Dict[str, str]] = None) -> List[Missing]:
+    """Each shunt into the sidings of a place whose wash time a source gives (Facilities.wash_times) against that
+    time for its length: with the time and no WASH (WASH), with WASH and not the time (WASH_SHORT), and without
+    the time but with room for it (WASH_FIT): the unit could leave as soon as it came in before the shunt and get
+    in as late as its own next move, the next train through the same sidings, or the end of the day allow. A shunt
+    is a move from one of the place's TIPLOCs to another; a train that runs straight in from elsewhere is left
+    out, as its time is not the shunt's."""
+    if found is None or not found.wash_times:
+        return []
+    names = names or {}
+    shunts: Dict[Tuple[int, FrozenSet[str]], List[Tuple[int, int, str]]] = defaultdict(list)
+    found_shunts = []
+    for (day, _key), d in sorted(best.items(), key=lambda kv: kv[0]):
+        for i, j in _shunts(d, found):
+            first, end = d.moves[i], d.moves[j]
+            group = found.places[end.dest]
+            shunts[(day, group)].append((first.dep, end.arr, first.train))
+            found_shunts.append((day, d, i, j, group))
+    out: List[Missing] = []
+    for day, d, i, j, group in found_shunts:
+        first, end = d.moves[i], d.moves[j]
+        if _route_kind(names.get(end.dest, end.dest)) == "station":
+            continue                                    # (only shunts into the sidings or sheds)
+        cars = _units(end) * (cars_of(d.fleet) or 0)
+        if not cars:
+            continue
+        route = f"{_route_kind(names.get(first.origin, first.origin))} to " \
+                f"{_route_kind(names.get(end.dest, end.dest))}"
+        need = _needed(found.wash_times[end.dest], cars, route)
+        if need is None:
+            continue
+        took = end.arr - first.dep
+        washed = any(_washed(best, day, d, k) for k in range(i, j + 1))
+        later = j + 1                                   # (washed on a later shunt before it leaves the place)
+        while later < len(d.moves) and d.moves[later].origin in group and d.moves[later].dest in group:
+            later += 1
+        washed_later = any(_washed(best, day, d, k) for k in range(j + 1, later))
+        last = j == len(d.moves) - 1
+        said = f"The shunt into the sidings takes {_mins(took)}; with a wash it needs {_mins(need)} for " \
+               f"{cars} cars ({route})"
+        kind, why = "", ""
+        if washed and took < need:
+            kind, why = WASH_SHORT, f"{said}, and it has WASH."
+        elif washed or washed_later:
+            pass
+        elif took >= need:
+            kind, why = WASH, f"{said}, and it has no WASH."
+        else:
+            start = d.moves[i - 1].arr if i and d.moves[i - 1].dest == first.origin else first.dep
+            stop = d.moves[j + 1].dep if not last else 30 * 3600
+            for dep, arr, other in shunts[(day, group)]:
+                if other == first.train and dep == first.dep:
+                    continue
+                if arr <= first.dep:
+                    start = max(start, arr)             # (one train through the washer at a time)
+                elif dep >= first.dep:
+                    stop = min(stop, dep)
+            if stop - start >= need:
+                kind, why = WASH_FIT, (f"{said}, and has no WASH; it could leave from {_hhmm(start)} and get in "
+                                       f"by {_hhmm(stop)} ({_mins(stop - start)}), before the next train through "
+                                       "the sidings or its own next move, so a wash would fit.")
+        if kind:
+            out.append(Missing(kind, d.key, DAY_NAMES[day], end.dest, road(d, end, end.dest, True), first.train,
+                               d.moves[j + 1].train if not last else "", why, ((day, d.key),), last))
+    return tidy(out)
+
+
+def _shunts(d: UnitDiagram, found) -> List[Tuple[int, int]]:
+    """A diagram's shunts within a place with wash times, as (first move, last move): moves between the place's
+    TIPLOCs, one after another on the same headcode (through a washer the plan shows as its own stop) taken as one."""
+    out = []
+    i = 0
+    while i < len(d.moves):
+        m = d.moves[i]
+        group = found.places.get(m.dest, frozenset())
+        if m.dest in found.wash_times and m.origin in group and m.origin != m.dest:
+            j = i
+            while j + 1 < len(d.moves) and d.moves[j + 1].train == m.train and d.moves[j + 1].dest in group \
+                    and d.moves[j + 1].origin == d.moves[j].dest and _has(_acts(d, j + 1), WASH) \
+                    and _acts(d, j + 1) <= CODES[WASH]:
+                j += 1
+            if d.moves[j].dest != m.origin:
+                out.append((i, j))
+            i = j + 1
+        else:
+            i += 1
+    return out
+
+
+def _hhmm(secs: int) -> str:
+    return f"{secs // 3600 % 24:02d}:{secs // 60 % 60:02d}"
+
+
+def _washed(best: Dict[Key, UnitDiagram], day: int, d: UnitDiagram, i: int) -> bool:
+    """Whether a shunt (diagram d's move i) has WASH, at either end, in its own diagram or another unit's on it."""
+    m = d.moves[i]
+    if _has(_acts(d, i) | _acts(d, i + 1), WASH):
+        return True
+    for k in m.coupled:
+        other = best.get((day, k))
+        if other is None or other is d:
+            continue
+        j = next((n for n, x in enumerate(other.moves) if x.key == m.key), None)
+        if j is not None and _has(_acts(other, j) | _acts(other, j + 1), WASH):
+            return True
+    return False
 
 
 def _dates(d: UnitDiagram) -> str:
@@ -242,16 +412,24 @@ def rows(parts: Sequence[Tuple[str, List[Missing]]], names: Dict[str, str]) -> T
     return out, fills
 
 
-def for_parts(xmls, parts: Sequence[Tuple[str, Any, Any]]) -> List[Tuple[str, List[Missing]]]:
+def for_parts(xmls, parts: Sequence[Tuple[str, Any, Any]], found=None,
+              cars_of: Callable[[str], Optional[int]] = lambda f: None) -> List[Tuple[str, List[Missing]]]:
     """Each part's missing activities ((label, keep, worked): its name, the diagrams it keeps as stays._choose
     takes them and its next-day workings, rstools.berthing.nextday.Worked), then those across versions, over every
-    diagram of every date ('Across versions')."""
+    diagram of every date ('Across versions'). `found`, `cars_of`: as check() takes them."""
     from .nextday import chosen
     trains = {(x.diagrams[0].source if x.diagrams else 0, k): t for x in xmls for k, t in x.trains.items()}
     road = road_finder(trains)
-    out = [(label or "Whole timetable", check(chosen(xmls, keep)[0], getattr(worked, "links", []), road))
-           for label, keep, worked in parts]
-    out.append(("Across versions", across_versions([d for x in xmls for d in x.diagrams], road)))
+    names: Dict[str, str] = {}
+    for x in xmls:
+        names.update(x.locations)
+    out = []
+    for label, keep, worked in parts:
+        best = chosen(xmls, keep)[0]
+        out.append((label or "Whole timetable",
+                    tidy(check(best, getattr(worked, "links", []), road, found, cars_of)
+                         + wash_timing(best, road, found, cars_of, names))))
+    out.append(("Across versions", across_versions([d for x in xmls for d in x.diagrams], road, found)))
     return out
 
 

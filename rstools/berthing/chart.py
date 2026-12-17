@@ -293,21 +293,56 @@ def _assign(sheet: GridSheet, blocks: List[int], stays: List[Stay], units: Units
     taken: Dict[Tuple[int, int], Set[int]] = defaultdict(set)      # (block, row) -> nights used
     placed: List[Placed] = []
     for members in _formations(stays):
-        spans = [set(_nights(s)) for s in members]
+        offsets = _offsets(members)
+        rows = max(offsets) + 1
+        spans: List[Set[int]] = [set() for _ in range(rows)]         # each of the group's rows: its nights
+        for s, o in zip(members, offsets):
+            spans[o] |= set(_nights(s))
         done = False
         for b in blocks:
             row = 0
             while not done and row < 400:
-                if all(not (taken[(b, row + i)] & spans[i]) for i in range(len(members))):
-                    for i, s in enumerate(members):
+                if all(not (taken[(b, row + i)] & spans[i]) for i in range(rows)):
+                    for i in range(rows):
                         taken[(b, row + i)] |= spans[i]
-                        placed.append(Placed(s, b, row + i))
+                    for s, o in zip(members, offsets):
+                        placed.append(Placed(s, b, row + o))
                     done = True
                 row += 1
             if done:
                 break
     for p in placed:
         _write_stay(sheet.blocks[p.block], p, units, placed, portions)
+
+
+def _cells(s: Stay) -> Set[Tuple[int, int]]:
+    """The cells a stay fills on its row, as _write_stay fills them: (night, 0) its arrival or berth cell, (night,
+    1) its departure or berth cell."""
+    nights = _nights(s)
+    out: Set[Tuple[int, int]] = set()
+    for n in nights:
+        if not (s.only == "out" and n == s.first_night and not s.stood):
+            out.add((n, 0))
+        if n != nights[-1] or s.depart is not None:
+            out.add((n, 1))
+    return out
+
+
+def _offsets(members: Sequence[Stay]) -> List[int]:
+    """Each unit's row within its group, front first (17 Dec 2026, the owner: no gap between a train's portions):
+    a unit shares a row with one before it when their cells do not meet, as when the unit that came in on that row
+    leaves from another road and the one that goes out in its place has no arrival here. Units that arrive or leave
+    together never share, as they fill the same cells."""
+    used: List[Set[Tuple[int, int]]] = []
+    out = []
+    for s in members:
+        mine = _cells(s)
+        row = next((r for r, have in enumerate(used) if not have & mine), len(used))
+        if row == len(used):
+            used.append(set())
+        used[row] |= mine
+        out.append(row)
+    return out
 
 
 FLAG_FILL = "FCE4D6"                    # light orange: a next-day working that does not work at the berth
@@ -317,6 +352,7 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed], porti
     s = p.stay
     told = about(s, portions)
     row = blk.units.setdefault(p.row, [None] * 16)
+    had = list(row)                     # (another unit of its train may share the row: _offsets)
     blk.height = max(blk.height, p.row + 1)
     if s.other:
         colour, suffix = OTHER_COLOUR, ""
@@ -368,11 +404,11 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed], porti
         for pair in _pairs(n):
             for i in (2 * pair, 2 * pair + 1):
                 cell = row[i]
-                if cell is not None:
+                if cell is not None and cell is not had[i]:
                     cell.about = told
     if s.flag:
         for i, cell in enumerate(row):
-            if cell is not None and cell.text and not cell.fill and any(2 * q <= i <= 2 * q + 1
+            if cell is not None and cell is not had[i] and cell.text and not cell.fill and any(2 * q <= i <= 2 * q + 1
                                                                          for n in nights for q in _pairs(n)):
                 row[i] = Cell(cell.text, cell.colour, cell.bold, FLAG_FILL, cell.italic, cell.pad, cell.about)
 
