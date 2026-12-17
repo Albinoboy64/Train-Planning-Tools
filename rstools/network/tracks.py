@@ -354,8 +354,8 @@ def _info(data: dict, count: int) -> Optional[List[Optional[Tag]]]:
         ms = unsteps(miles)
         if len(ms) != 2 * count:
             return None
-        return [(*rows[k - 1], ms[2 * i] / 10000, ms[2 * i + 1] / 10000) if k else None
-                for i, k in enumerate(kind)]
+        return [(rows[k - 1][0], rows[k - 1][1], rows[k - 1][2], ms[2 * i] / 10000, ms[2 * i + 1] / 10000)
+                if k else None for i, k in enumerate(kind)]
     except (TypeError, ValueError, IndexError):
         return None
 

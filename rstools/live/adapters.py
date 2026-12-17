@@ -608,6 +608,12 @@ def _unit_text(u) -> str:
     return "  ".join(str(p) for p in parts if p)
 
 
+def _entry_order(entry: tuple) -> int:
+    """Where a matched or added block sorts (the new file's order), with removed blocks after them."""
+    old, new = entry
+    return new.order if new else 10 ** 6 + old.order
+
+
 def _passes(blk) -> bool:
     """The train only passes this location tab (Start/Call/Pass column 'p')."""
     return blk is None or str(blk.raw.get("loc", "") or "").strip().lower().startswith("p")
@@ -676,9 +682,10 @@ def cwn(orig: str, upd: str, days: Optional[Sequence[int]], log: Log, passenger_
         title, cols = sheet.title, list(sheet.cols)
         pairs, removed, added = match_blocks(so.blocks if so else [], sn.blocks if sn else [])
         entries = [(o, n) for o, n, _m in pairs] + [(o, None) for o in removed] + [(None, n) for n in added]
-        entries.sort(key=lambda e: ((e[1] or e[0]).order if e[1] else 10 ** 6 + e[0].order))
+        entries.sort(key=_entry_order)
         for o, n in entries:
             blk = n or o
+            assert blk is not None                  # (each entry has a block on one side or both)
             if passenger_only and _passes(o) and _passes(n):
                 continue
             mine = by_block.get((sk, blk.key, n is None), [])

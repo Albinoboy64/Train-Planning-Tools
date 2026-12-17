@@ -464,6 +464,7 @@ def _allowances(plan: LoadedPlan, days: Sequence[int], table, wanted, warnings: 
         return []
     short = check(xml, days, lists, lambda f: table.get(f).cars if table.get(f) else None,
                   lambda key, fleet: wanted(SimpleNamespace(key=key, fleet=fleet)))
+    rows: List[list]
     rows = [[", ".join(DAYS[d] for d in s.days), s.diagram, s.fleet, plan.attune.locations.get(s.place, s.place),
              s.what + (f" ({s.cars} cars)" if s.cars else ""), s.train_in, _at(s.arrives // 60), s.train_out,
              _at(s.departs // 60), round(s.secs / 60, 1), s.allowed] for s in short]

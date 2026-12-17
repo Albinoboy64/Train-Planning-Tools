@@ -227,7 +227,7 @@ def runs_as_required(attrib: Dict[str, str]) -> str:
 
 
 def _calls(legs: List[dict]) -> List[Call]:
-    raw = []
+    raw: List[list] = []
     for i, leg in enumerate(legs):
         prev = legs[i - 1] if i else None
         kind_arr = (prev or {}).get("arrStopType", "")

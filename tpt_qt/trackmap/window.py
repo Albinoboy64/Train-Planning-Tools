@@ -2644,8 +2644,9 @@ class MapPage(QWidget):
                 self.q.put(("others", (req, []), errorlog.describe(exc)))
         workers.start(work)
 
-    def _others_in(self, value, error: str) -> None:
-        req, routes, note = value if len(value) == 3 else (*value, "")
+    def _others_in(self, value: tuple, error: str) -> None:
+        req, routes = value[0], value[1]
+        note = value[2] if len(value) == 3 else ""     # (the note is left out when there is none)
         if req != self._others_req:
             return
         self._loading_end("others")

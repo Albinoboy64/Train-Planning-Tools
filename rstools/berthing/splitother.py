@@ -44,6 +44,7 @@ def station_rows(p: Parts) -> List[list]:
                         got[loc]["retimed"].add(b.headcode)
                     if ca[loc].plat and cb[loc].plat and ca[loc].plat != cb[loc].plat:
                         got[loc]["platform"].add(b.headcode)
+        rows: List[list]
         rows = [[s.label(), p.name(loc), len(k["added"]), len(k["removed"]), len(k["retimed"]), len(k["platform"])]
                 for loc, k in got.items()]
         out += sorted(rows, key=lambda r: (-(r[2] + r[3] + r[4] + r[5]), r[1]))

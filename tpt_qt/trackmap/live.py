@@ -182,7 +182,7 @@ class LiveFeed(QObject):
         trains, plans, bad = self.trains(), self.plans, self.bad
         ref = self.live.ref if self.live is not None else None
         states = self.signalling() if signalling is not None and any(signalling) else []
-        sig = (states, *signalling) if signalling is not None else None
+        sig = (states, signalling[0], signalling[1]) if signalling is not None else None
         links = self.steps() if states else None
         apart, smooth = self.apart, self.smooth
         mirrored = ref is None or bool(getattr(ref, "files", ()))   # (the helper reads the same files)
