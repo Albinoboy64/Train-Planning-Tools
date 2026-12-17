@@ -324,3 +324,45 @@ def test_the_map_builds_and_draws_a_busy_page(qtbot, record_property):
         assert len(shown) == MAP_FRAMES
     finally:
         view.close()
+
+
+def test_stage14_tab_reaches_every_control_on_every_tool_page(window, qtbot):
+    """Keyboard only: from the first control, Tab visits every control a mouse could use on each tool page (shown,
+    enabled and taking Tab focus) before it comes round again. A group of radio buttons is one stop, as in Windows:
+    Tab goes to its chosen option and the arrow keys move between the options."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication, QRadioButton
+    missed, groups = {}, 0
+    for key, _name, ready in shell.TOOLS:
+        if not ready:
+            continue
+        window.show_tool(key)
+        page = window.page(key)
+        qtbot.wait(50)
+        wanted = {w for w in page.findChildren(QWidget) if w.isVisible() and w.isEnabled()
+                  and w.focusPolicy() & Qt.FocusPolicy.TabFocus and w.focusProxy() is None}
+        if not wanted:
+            continue
+        first = min(wanted, key=lambda w: (w.mapTo(window, w.rect().topLeft()).y(),
+                                           w.mapTo(window, w.rect().topLeft()).x()))
+        first.setFocus(Qt.FocusReason.TabFocusReason)
+        QApplication.processEvents()
+        seen = set()
+        for _ in range(4 * len(wanted) + 40):
+            f = window.focusWidget()
+            if f is not None:
+                seen.add(f)
+            window.focusNextChild()
+            QApplication.processEvents()
+        left = {w for w in wanted - seen if not (isinstance(w, QRadioButton) and any(
+            isinstance(o, QRadioButton) and o.parent() is w.parent() for o in seen))}
+        for r in {o for o in seen if isinstance(o, QRadioButton) and o.isChecked()}:
+            r.setFocus(Qt.FocusReason.TabFocusReason)
+            qtbot.keyClick(r, Qt.Key.Key_Down)
+            assert window.focusWidget() is not r and isinstance(window.focusWidget(), QRadioButton)
+            groups += 1
+        if left:
+            missed[key] = sorted(f"{type(w).__name__} {w.objectName() or w.accessibleName() or ''}".strip()
+                                 for w in left)
+    assert not missed, missed
+    assert groups >= 2                                    # (Stock Tools' and the Stats Pack's choices)
