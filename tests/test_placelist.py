@@ -1,0 +1,163 @@
+"""The trains at chosen locations (rstools.placelist) with made-up timetables: which trains run on a date (an STP
+in place of the LTP on its own dates), what is shown, the comparison, the real dwells from Live records, the
+workbook, the command line's checks and Side by side. No real data."""
+import datetime as dt
+import os
+import sys
+
+import openpyxl
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rstools import placelist as PL, stationbook as SB  # noqa: E402
+
+from test_delay_check import DAY, _t, call, keep, live_rows, plan, train  # noqa: E402
+
+SLOW = [call("BRGHTN", dep="0700", dep_pub="0700"), call("THBDGS", arr="0725", arr_pub="0726", dep="0729",
+                                                          dep_pub="0729"),
+        call("GTWK", arr="0731", arr_pub="0731", dep="0732", dep_pub="0732"),
+        call("CLPHMJN", arr="0757", dep="0757", stops=False, passenger=False),
+        call("VICTRIC", arr="0803", arr_pub=None)]
+FAST = [call("BRGHTN", dep="0700", dep_pub="0700"), call("THBDGS", arr="0725H", arr_pub="0726", dep="0726H",
+                                                          dep_pub="0726"),
+        call("GTWK", arr="0731", arr_pub="0731", dep="0732", dep_pub="0732"),
+        call("CLPHMJN", arr="0757", dep="0757", stops=False, passenger=False),
+        call("VICTRIC", arr="0803", arr_pub=None)]
+
+
+def timetable():
+    return plan([train("1F23BS", FAST),
+                 train("1F23BT", SLOW, plan="S", start="2026-11-03", end="2026-11-03"),     # an STP for one day
+                 train("5H01AA", [call("BRGHTN", dep="0900"), call("GTWK", arr="0930")], days=(0, 1, 2, 3, 4, 5))])
+
+
+@pytest.fixture
+def one(monkeypatch):
+    monkeypatch.setattr(SB, "read_plan", lambda path: timetable())
+
+
+def rows(q):
+    found = PL.listing(q)
+    return {label: [(r.date.day, r.headcode, r.kind, PL.hhmm(r.arr), PL.hhmm(r.dep), r.plan) for r in got]
+            for label, _t, got, _o in found.tabs}
+
+
+def test_each_place_lists_its_trains_with_the_stp_on_its_own_date(one):
+    q = PL.Query(("x.xml",), ("Three Bridges", "CLPHMJN", "BTN"), DAY, DAY + dt.timedelta(1))
+    got = rows(q)
+    assert got["Three Bridges"] == [(2, "1F23", "Call", "07:25½", "07:26½", "LTP"),
+                                    (3, "1F23", "Call", "07:25", "07:29", "STP")]
+    assert got["Clapham Junction"] == [(2, "1F23", "Pass", "07:57", "07:57", "LTP"),
+                                       (3, "1F23", "Pass", "07:57", "07:57", "STP")]
+    assert got["Brighton"] == [(2, "1F23", "Call", "", "07:00", "LTP"), (2, "5H01", "Stop", "", "09:00", "LTP"),
+                               (3, "1F23", "Call", "", "07:00", "STP"), (3, "5H01", "Stop", "", "09:00", "LTP")]
+
+
+def test_what_is_shown_and_the_days_can_be_chosen(one):
+    q = PL.Query(("x.xml",), ("Brighton",), DAY, DAY + dt.timedelta(6), weekdays=(5,), kinds=(PL.CALLS, PL.STOPS))
+    assert rows(q)["Brighton"] == []                                        # (5H01 is empty stock)
+    q = PL.Query(("x.xml",), ("Brighton", "CLPHMJN"), DAY, DAY, kinds=(PL.CALLS, PL.STOPS, PL.ECS))
+    assert rows(q) == {"Brighton": [(2, "1F23", "Call", "", "07:00", "LTP"), (2, "5H01", "Stop", "", "09:00", "LTP")],
+                       "Clapham Junction": []}
+    with pytest.raises(PL.PlaceListError, match="Not found in the timetable: Nowhere"):
+        PL.listing(PL.Query(("x.xml",), ("Nowhere",), DAY, DAY))
+
+
+def test_the_choices_are_checked_before_anything_is_read():
+    q = PL.Query(("x.xml",), ("Brighton",), DAY, DAY)
+    assert PL.check_query(q) == ""
+    assert PL.check_query(PL.Query(("x.xml",), (" ",), DAY, DAY)) == "Type at least one location."
+    assert PL.check_query(PL.Query(("x.xml",), ("A",), DAY, DAY - dt.timedelta(1))) == \
+        "The last date is before the first."
+    assert "one date" in PL.check_query(PL.Query(("x.xml",), ("A",), DAY, DAY + dt.timedelta(1),
+                                                 compare_date=DAY))
+    assert "Tick passenger" in PL.check_query(PL.Query(("x.xml",), ("A",), DAY, DAY, kinds=(PL.ECS,)))
+
+
+def test_a_date_compared_names_each_change(one):
+    q = PL.Query(("x.xml",), ("Three Bridges",), DAY, DAY, compare_date=DAY + dt.timedelta(1))
+    found = PL.listing(q)
+    (_label, _tips, mine, theirs), = found.tabs
+    (a, b), = PL.pair(mine, theirs)
+    cells, status = PL.compare_cells(a, b, found.name_of)
+    assert status == "Changed" and cells[9] == 3.0
+    assert cells[-1] == "Arrival 07:25½ → 07:25; Departure 07:26½ → 07:29; Dwell 1.0 → 4.0 min"
+
+
+def test_another_timetable_compared_adds_and_removes(monkeypatch):
+    new = plan([train("1F23BS", FAST), train("1F25AA", [call("BRGHTN", dep="0730"), call("GTWK", arr="0800")])])
+    monkeypatch.setattr(SB, "read_plan", lambda path: new if path == "new.xml" else timetable())
+    q = PL.Query(("old.xml",), ("Gatwick Airport",), DAY, DAY, compare_files=("new.xml",))
+    found = PL.listing(q)
+    got = [PL.compare_cells(a, b, found.name_of) for a, b in PL.pair(found.tabs[0][2], found.tabs[0][3])]
+    assert [(c[0], s) for c, s in got] == [("1F23", "Same"), ("1F25", "Added"), ("5H01", "Removed")]
+
+
+def test_real_dwells_come_from_the_live_records(tmp_path, one):
+    keep(str(tmp_path), DAY, live_rows() + [("871F23MB02", "1F23", "GTWK", "departure", "0732", 210)])
+    q = PL.Query(("x.xml",), ("Gatwick Airport",), DAY, DAY, real="live")
+    found = PL.listing(q, records=str(tmp_path))
+    calls = [r for r in found.tabs[0][2] if r.kind == "Call"]
+    assert calls[0].real == (2.0, 2.0, 1)                # (07:33:30 less 07:31:30)
+    assert found.notes[0].startswith("Real dwells from Live records: 1 run recorded on 1 date.")
+
+
+def test_the_workbook_has_a_tab_a_place_and_a_count(tmp_path, one):
+    q = PL.Query(("x.xml",), ("Brighton", "THBDGS"), DAY, DAY + dt.timedelta(1), operators=("Other",))
+    res = PL.run(q, str(tmp_path / "out"))
+    assert res.summary == "6 trains at 2 locations."
+    assert os.path.basename(res.path) == "Trains – Brighton, THBDGS – 02.11.26-03.11.26.xlsx"
+    wb = openpyxl.load_workbook(res.path)
+    assert wb.sheetnames == ["Summary", "By Location", "Brighton", "Three Bridges"]
+    ws = wb["Three Bridges"]
+    head = [c.value for c in ws[3]]
+    assert head[:5] == ["Date", "Day", "Train", "Operator", "Kind"] and head[13] == "Dwell (min)"
+    assert [c.value for c in ws[4]][2:5] == ["1F23", "Other", "Call"] and ws.cell(4, 14).value == 1.0
+    assert [c.value for c in wb["By Location"][3]][:6] == ["Brighton", 4, 2, 2, 0, 2]
+    none = PL.run(PL.Query(("x.xml",), ("Brighton",), DAY, DAY, operators=("SNGX",)), str(tmp_path / "out"))
+    assert none.summary == "0 trains at 1 location."
+
+
+def test_a_date_outside_the_files_is_warned_of(tmp_path, monkeypatch):
+    dated = timetable()
+    dated.end = "2026-12-12"
+    monkeypatch.setattr(SB, "read_plan", lambda path: dated)
+    res = PL.run(PL.Query(("x.xml",), ("Brighton",), dt.date(2026, 12, 11), dt.date(2026, 12, 14)), str(tmp_path))
+    assert res.warnings == ["The timetable covers 17/05/2026 to 12/12/2026, not every date listed: the trains of "
+                            "dates outside it are missing. Add the files of the timetable that covers them."]
+
+
+def test_side_by_side_lists_each_train_and_the_comparison(one):
+    from rstools.live import adapters
+    from rstools.live.model import CHANGED, SAME
+    q = PL.Query(("x.xml",), ("Three Bridges",), DAY, DAY)
+    res = adapters.trains_at({"query": q, "key": ""}, lambda m: None)
+    assert [(it.group, it.label, it.state, it.status) for it in res.items] == [
+        ("Three Bridges", "02/11 1F23 07:25½ Brighton to London Victoria", SAME, "Call")]
+    q = PL.Query(("x.xml",), ("Three Bridges",), DAY, DAY, compare_date=DAY + dt.timedelta(1))
+    res = adapters.trains_at({"query": q, "key": ""}, lambda m: None)
+    assert [(it.state, it.notes[:1]) for it in res.items] == [(CHANGED, ["Arrival 07:25½ → 07:25"])]
+
+
+def test_timing_tools_reads_its_boxes_into_the_question(tmp_path):
+    from rstools.timetable import choices as C
+    xml = tmp_path / "x.xml"
+    xml.write_text("<x/>")
+    state = {**C.defaults(), "mode": C.PLACES, "pl_files": str(xml), "pl_places": "Brighton; HHE",
+             "pl_d1": "02/11/2026", "pl_d2": "", "pl_show": "calls,ecs", "pl_ops": "sngx", "pl_real": "none"}
+    q = C.places_query(state)
+    assert (q.places, q.d1, q.d2, q.kinds, q.operators, q.real) == (
+        ("Brighton", "HHE"), DAY, DAY, ("calls", "ecs"), ("SNGX",), "")
+    assert C.check_places(state) == ""
+    assert C.check_places({**state, "pl_d1": ""}).startswith("Type the date")
+    assert C.check_places({**state, "pl_real": "hsp"}, has_key=False).startswith("Add your Rail Data")
+    assert C.place_places([str(xml), "a.txt"]).files == {"files": str(xml)}
+    assert _t("0700") == 25200
+
+
+def test_the_name_hint_shows_the_places_and_dates():
+    from rstools.timetable import choices as C
+    state = {**C.defaults(), "pl_places": "Brighton; HHE", "pl_d1": "02/11/2026", "pl_d2": "08/11/2026"}
+    assert C.name_hint(C.PLACES, "", "", "", "", state) == "Trains – Brighton, HHE – 02.11.26-08.11.26"
+    assert C.name_hint(C.PLACES, "", "", "", "", {**state, "pl_d1": ""}) == "Trains – [locations] – [dates]"

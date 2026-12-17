@@ -53,7 +53,8 @@ CHANGES = "changesum"           # the changes between two timetables, grouped (r
 CHECK = "changecheck"           # whether the changes a change summary gives reasons for worked (rstools.changecheck)
 CROWDING = "crowding"           # the worst trains for crowding and performance, and fixes (rstools.crowding)
 ROBUST = "robustness"           # where the plan is fragile, from real running (rstools.robust)
-SPECIAL = (S4, ASSOC, RUNNING, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST)  # tasks with their own boxes
+PLACES = "places"               # the trains at chosen locations (rstools.placelist)
+SPECIAL = (S4, ASSOC, RUNNING, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, PLACES)   # with their own boxes
 RUN_KEYS = ("rn_from", "rn_to", "rn_t1", "rn_t2", "rn_d1", "rn_d2", "rn_tocs")      # its typed boxes
 DL_KEYS = ("dl_trains", "dl_d1", "dl_d2", "dl_c1", "dl_c2")         # the delay check's typed boxes and dates
 DL_FLAGS = ("dl_daily", "dl_sections", "dl_compare")                   # ...its tick boxes (off by default)
@@ -172,6 +173,27 @@ RB_DROP = ("Drop the Attune XML of the timetable that ran (.xml), then, if you l
            "routes' Timetable Planning Rules (.pdf).")
 RB_TPR_TIP = ("The routes' TPRs give each place's minimum turnaround. Without them every turnaround needs 4 minutes, "
               "and the report says where.")
+_PLAN_EXTS = (".xml", ".vpt", ".cif", ".mca", ".pdf", ".docx", ".docm")
+_PLAN_TYPES = dialog_filter("xml", "vpt", "cif", "prints", name="Timetable files")
+PL_BOXES = (("files", "Timetable (Attune XML and its STP XMLs, other operators' files):", _PLAN_EXTS, _PLAN_TYPES),
+            ("compare", "Timetable to compare with (optional):", _PLAN_EXTS, _PLAN_TYPES))
+PL_OPTIONAL = ("compare",)
+PL_TEXTS = ("pl_places", "pl_d1", "pl_d2", "pl_cdate")   # the typed boxes
+PL_SHOW = (("calls", "Passenger calls"), ("stops", "Other stops"), ("passes", "Passing"), ("ecs", "Empty stock"))
+PL_REAL = (("none", "None"), ("live", "Live records"), ("hsp", "HSP"), ("both", "HSP and Live records"))
+PL_PLACES_TIP = ("Locations separated by semicolons: names as the XML names them, TIPLOCs or three-letter codes "
+                 "(CRS). Each gets its own tab.")
+PL_DATES_TIP = "A date, or the first and last dates of a range. Leave the last date blank for one date."
+PL_SHOW_TIP = "Empty stock covers every train that is not a passenger train; untick it for passenger trains only."
+PL_COMPARE_TIP = ("Another date of the same timetable, or another timetable's files above, on one date: each train "
+                  "is paired with its version there and the changes are named.")
+PL_REAL_TIP = ("The real dwells recorded on the dates listed before today: Live records are the train movements kept "
+               "on this PC while Live was on; HSP needs your Rail Data Marketplace key.")
+PL_NOTE = ("Lists every train at each location on a date or over a range of dates, a tab each, with its times, "
+           "planned dwell, platform, operator and stock. STP versions replace the LTP on their own dates. Saved as "
+           "Excel.")
+PL_DROP = ("Drop the timetable's Attune XML (.xml) with its STP XMLs, and any other operators' VPTs, CIF files or "
+           "F3 prints.")
 TOVR_OPTIONAL = ("vpt", "xml", "trains", "previous", "tracker")
 TOVR_MULTI = ("previous",)                           # boxes that take several files
 TOVR_PREVIOUS_NOTE = ("The plan Network Rail already have (its Attune XML or VPT, train prints or NR's CIF; one or "
@@ -213,7 +235,8 @@ TASK_GROUPS = [          # the Task list: each group in the order the work goes
     ("Timetable checks", [("timetables", MODE_TEXT["timetables"][0]), ("print_tt", MODE_TEXT["print_tt"][0]),
                           ("list_tt", MODE_TEXT["list_tt"][0]),
                           (RUNNING, "Check running against the plan (past trains, from HSP)"),
-                          (DELAYS, "Check delays for chosen services (past trains, from HSP and Live)")]),
+                          (DELAYS, "Check delays for chosen services (past trains, from HSP and Live)"),
+                          (PLACES, "List the trains at chosen locations")]),
     ("Train prints and lists", [("prints", MODE_TEXT["prints"][0]), ("lists", MODE_TEXT["lists"][0])]),
     ("Section 4 and Timetable Planning Rules (TPRs)", [(S4, "Check an Attune XML against Section 4 possessions"),
                                                        ("tprcheck", MODE_TEXT["tprcheck"][0]),
@@ -249,11 +272,12 @@ MODES_ALL = tuple(MODE_TEXT) + SPECIAL
 DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finished", RUNNING: "Running check finished",
                TOVR: "Changes sheet created", DELAYS: "Delay check finished", CHANGES: "Change summary created",
                CHECK: "Change check finished", CROWDING: "Crowding check finished",
-               ROBUST: "Robustness check finished"}
+               ROBUST: "Robustness check finished", PLACES: "Trains listed"}
 FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed", RUNNING: "Running check failed",
                  TOVR: "Changes sheet not created", DELAYS: "Delay check failed",
                  CHANGES: "Change summary not created", CHECK: "Change check failed",
-                 CROWDING: "Crowding check failed", ROBUST: "Robustness check failed"}
+                 CROWDING: "Crowding check failed", ROBUST: "Robustness check failed",
+                 PLACES: "Trains not listed"}
 SETTINGS_PAGES = ("Accounts and keys", "Rules")         # the Settings pages Timing Tools' messages name
 
 
@@ -287,14 +311,16 @@ def layout(mode: str, last_cmp: str) -> Look:
     multi = MULTI.get(cmp, (False, False))
     section = {S4: "s4", ASSOC: "assoc", RUNNING: "running", TOVR: "tovr", DELAYS: "delays",
                CHANGES: "changesum", CHECK: "changecheck", CROWDING: "crowding",
-               ROBUST: "robustness"}.get(mode, "compare")
+               ROBUST: "robustness", PLACES: "places"}.get(mode, "compare")
     run_text = {S4: "Check Section 4", ASSOC: "Check associations", RUNNING: "Check running",
                 TOVR: "Create changes sheet", DELAYS: "Check delays",
                 CHANGES: "Summarise changes", CHECK: "Check changes",
-                CROWDING: "Check crowding", ROBUST: "Check robustness"}.get(mode, MODE_TEXT[cmp][1])
+                CROWDING: "Check crowding", ROBUST: "Check robustness",
+                PLACES: "List trains"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
                 cmp not in ("print_tt", "list_tt", "tprcheck"), mode not in (ASSOC, RUNNING, TOVR, DELAYS, CHANGES,
-                                                                                          CHECK, CROWDING, ROBUST),
+                                                                                          CHECK, CROWDING, ROBUST,
+                                                                                          PLACES),
                 run_text)
 
 
@@ -345,6 +371,12 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
         from rstools.crowdreport import default_name as cr_name
         xmls = split_paths(str((running or {}).get("cr_xml", "") or ""))[:1]
         return cr_name(xmls or ["[timetable]"])
+    if mode == PLACES:
+        from rstools.placelist import default_name as pl_name
+        try:
+            return pl_name(places_query(running or {}))
+        except ValueError:
+            return "Trains – [locations] – [dates]"
     if mode == ROBUST:
         from rstools.robust import Query as RobustQuery
         from rstools.robustreport import default_name as rb_name
@@ -475,6 +507,8 @@ def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
         return "changecheck"
     if mode == CROWDING and paths and not on_s4:
         return "crowding"
+    if mode == PLACES and paths and not on_s4:
+        return "places"
     if mode == ROBUST and paths and not on_s4:
         return "robustness"
     if mode == "tprcheck" and paths and all(p.lower().endswith((".xml", ".pdf")) for p in paths) and not on_s4:
@@ -603,6 +637,14 @@ def place_robust(paths: Sequence[str], box: str = "", have_xml: bool = False) ->
             out["new" if have_xml or out["xml"] else "xml"].append(p)
     files = {k: SEP.join(dict.fromkeys(v)) for k, v in out.items() if v}
     return Placed(mode=ROBUST, files=files) if files else Placed(warning=RB_DROP)
+
+
+def place_places(paths: Sequence[str], box: str = "") -> Placed:
+    """Files dropped for the trains at locations: on a box, there (when it takes that type); on the page, the
+    timetable's box."""
+    got = [p for p in paths if p.lower().endswith(_PLAN_EXTS)]
+    files = {box or "files": SEP.join(dict.fromkeys(got))} if got else {}
+    return Placed(mode=PLACES, files=files) if files else Placed(warning=PL_DROP)
 
 
 def place_tovr(paths: Sequence[str], box: str = "") -> Placed:
@@ -734,13 +776,16 @@ def defaults() -> Dict[str, Any]:
             "cc_days": "01234", "cc_source": "both", **{f"cr_{k}": "" for k, *_r in CR_BOXES},
             **{k: "" for k in CR_DATES}, "cr_days": "01234", "cr_source": "live",
             **{f"rb_{k}": "" for k, *_r in RB_BOXES}, **{k: "" for k in RB_DATES}, "rb_days": "01234",
-            "rb_source": "live", "rb_check": "turnarounds"}
+            "rb_source": "live", "rb_check": "turnarounds", **{f"pl_{k}": "" for k, *_r in PL_BOXES},
+            **{k: "" for k in PL_TEXTS}, "pl_days": "0123456", "pl_show": "calls,stops,passes,ecs", "pl_ops": "",
+            "pl_real": "none"}
 
 
 FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as_xml", "as_vpt", "tv_report",
              "tv_vpt", "tv_xml", "tv_trains", "tv_previous", "tv_tracker", "dl_xml") + tuple(
     f"cs_{k}" for k, *_r in CS_BOXES) + tuple(f"cc_{k}" for k, *_r in CC_BOXES) + tuple(
-    f"cr_{k}" for k, *_r in CR_BOXES) + tuple(f"rb_{k}" for k, *_r in RB_BOXES)
+    f"cr_{k}" for k, *_r in CR_BOXES) + tuple(f"rb_{k}" for k, *_r in RB_BOXES) + tuple(
+    f"pl_{k}" for k, *_r in PL_BOXES)
 
 
 def from_settings(s: Any) -> Dict[str, Any]:
@@ -812,6 +857,18 @@ def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
         out["rb_source"] = s["rb_source"]
     if s.get("rb_check") in dict(RB_CHECKS):
         out["rb_check"] = s["rb_check"]
+    for key in PL_TEXTS:
+        if isinstance(s.get(key), str):
+            out[key] = s[key]
+    days = s.get("pl_days")
+    if isinstance(days, str) and set(days) <= set(dict(DL_DAYS)):
+        out["pl_days"] = "".join(sorted(set(days)))
+    if isinstance(s.get("pl_show"), str):
+        out["pl_show"] = ",".join(k for k, _t in PL_SHOW if k in s["pl_show"].split(","))
+    if isinstance(s.get("pl_ops"), str):
+        out["pl_ops"] = ",".join(delay_operators(s["pl_ops"]))
+    if s.get("pl_real") in dict(PL_REAL):
+        out["pl_real"] = s["pl_real"]
 
 
 def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
@@ -871,7 +928,10 @@ def _check_settings(state: Dict[str, Any]) -> Dict[str, Any]:
             "cr_days": state.get("cr_days", "01234"), "cr_source": state.get("cr_source", "live"),
             **{k: str(state.get(k, "") or "").strip() for k in RB_DATES},
             "rb_days": state.get("rb_days", "01234"), "rb_source": state.get("rb_source", "live"),
-            "rb_check": state.get("rb_check", "turnarounds")}
+            "rb_check": state.get("rb_check", "turnarounds"),
+            **{k: str(state.get(k, "") or "").strip() for k in PL_TEXTS},
+            "pl_days": state.get("pl_days", "0123456"), "pl_show": state.get("pl_show", "calls,stops,passes,ecs"),
+            "pl_ops": ",".join(delay_operators(state.get("pl_ops", ""))), "pl_real": state.get("pl_real", "none")}
 
 
 def delay_operators(text: Any) -> List[str]:
@@ -902,6 +962,8 @@ def files_in_state(s: Dict[str, Any]) -> List[str]:
         return [p for key, *_r in CR_BOXES for p in split_paths(s.get(f"cr_{key}", ""))]
     if s.get("mode") == ROBUST:
         return [p for key, *_r in RB_BOXES for p in split_paths(s.get(f"rb_{key}", ""))]
+    if s.get("mode") == PLACES:
+        return [p for key, *_r in PL_BOXES for p in split_paths(s.get(f"pl_{key}", ""))]
     return split_paths(s.get("a", "")) + split_paths(s.get("b", ""))
 
 
@@ -1276,6 +1338,57 @@ def check_robust(state: Dict[str, Any], has_key: bool = True) -> str:
     if problem:
         return problem
     if q.source in ("hsp", "both") and not has_key:
+        return ("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys, or choose Live records "
+                "only.")
+    return ""
+
+
+def places_query(state: Dict[str, Any]):
+    """The trains at locations' question (rstools.placelist.Query) from Timing Tools' state. ValueError in plain
+    words when a date cannot be read."""
+    from rstools.placelist import Query
+    from rstools.statspack.period import PeriodError, parse_date
+    files = {key: unique(split_paths(str(state.get(f"pl_{key}", "") or ""))) for key, *_r in PL_BOXES}
+    get = {k: str(state.get(k, "") or "").strip() for k in PL_TEXTS}
+    try:
+        d1 = parse_date(get["pl_d1"], "first date")
+        d2 = parse_date(get["pl_d2"], "last date") if get["pl_d2"] else d1
+        on = parse_date(get["pl_cdate"], "date to compare with") if get["pl_cdate"] else None
+    except PeriodError as exc:
+        raise ValueError(str(exc)) from None
+    days = tuple(sorted(int(d) for d in set(str(state.get("pl_days") or "")) if d in dict(DL_DAYS)))
+    shown = tuple(k for k, _t in PL_SHOW if k in str(state.get("pl_show") or "").split(","))
+    real = str(state.get("pl_real") or "none")
+    return Query(tuple(files["files"]), tuple(p.strip() for p in get["pl_places"].split(";") if p.strip()), d1, d2,
+                 days, shown, tuple(delay_operators(state.get("pl_ops", ""))), tuple(files["compare"]), on,
+                 "" if real == "none" else real)
+
+
+def check_places(state: Dict[str, Any], has_key: bool = True) -> str:
+    """What stops the trains at locations ('' when it can run)."""
+    from rstools.placelist import check_query
+    for key, text, exts, _ft in PL_BOXES:
+        what = file_label(text)
+        paths = unique(split_paths(str(state.get(f"pl_{key}", "") or "")))
+        if not paths and key not in PL_OPTIONAL:
+            return "Choose the timetable's files: its Attune XML, with any STP XMLs."
+        for p in paths:
+            if not os.path.isfile(p):
+                return f"This file could not be found:\n{p}"
+            if not p.lower().endswith(exts):
+                return f"The {what} should be {' / '.join(exts)} files:\n{p}"
+    if not str(state.get("pl_d1", "") or "").strip():
+        return "Type the date to list (and a last date for a range)."
+    try:
+        q = places_query(state)
+    except ValueError as exc:
+        return str(exc)
+    if not q.weekdays:
+        return "Choose at least one day of the week."
+    problem = check_query(q)
+    if problem:
+        return problem
+    if q.real in ("hsp", "both") and not has_key:
         return ("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys, or choose Live records "
                 "only.")
     return ""

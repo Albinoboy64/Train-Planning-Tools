@@ -2280,6 +2280,81 @@ def delays_cli(argv):
     print("Saved:", res.path)
 
 
+def trains_at_cli(argv):
+    ap = _parser(prog="TrainPlanningTools trains-at",
+                 description="List the trains at chosen locations: every train that calls, stops or passes at each "
+                             "location on a date or over a range of dates, a tab each, with its times, planned "
+                             "dwell, platform, operator and stock; optionally compared with another date or "
+                             "timetable, and with the real dwells recorded (HSP, Live records). Saved as Excel")
+    ap.add_argument("files", nargs="+", help="the timetable's files: its Attune XML, any STP XMLs and other "
+                                             "operators' files (XML, VPT, CIF or F3 print)")
+    ap.add_argument("--places", required=True, help="locations separated by semicolons: names as the XML names "
+                    "them, TIPLOCs or CRS codes, e.g. \"Brighton; HHE; London Victoria\"")
+    ap.add_argument("--dates", required=True, metavar="FIRST[:LAST]",
+                    help="a date or the first and last dates, e.g. 2027-06-07 or 2027-06-07:2027-06-13")
+    ap.add_argument("--days", default="", metavar="CODE",
+                    help="with a range, only these days of the week as a days-run code, e.g. SX, SO, SuO (default all)")
+    ap.add_argument("--show", default="calls,stops,passes,ecs", metavar="KINDS",
+                    help="what to list, separated by commas: calls (passenger calls), stops (other stops), passes, "
+                         "ecs (empty stock and other non-passenger trains); default all")
+    ap.add_argument("--operators", default="", help="only these operators' trains, e.g. SNGX,TLGN (SNGX, TLGN, "
+                    "Other, or another operator's code from its file; default all)")
+    ap.add_argument("--compare", nargs="*", default=None, metavar="FILE",
+                    help="compare with another timetable's files (none given: the same timetable, with "
+                         "--compare-date)")
+    ap.add_argument("--compare-date", default="", help="compare with this date (with one date listed)")
+    ap.add_argument("--real", choices=["both", "hsp", "live"], default=None,
+                    help="add the real dwells recorded on the dates listed (before today): HSP, Live records or both")
+    ap.add_argument("--records", default="", help="a folder of Live records (default: this PC's)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    from rstools import placelist as PL
+    from rstools.days import days_of_code
+    from rstools.statspack.period import PeriodError, parse_date
+    try:
+        first, _sep, last = a.dates.partition(":")
+        d1 = parse_date(first, "first date")
+        d2 = parse_date(last, "last date") if last else d1
+        on = parse_date(a.compare_date, "compare date") if a.compare_date else None
+    except PeriodError as exc:
+        ap.error(str(exc))
+    weekdays = tuple(sorted(days_of_code(a.days))) if a.days else tuple(range(7))
+    if not weekdays:
+        ap.error("--days: give a days-run code, e.g. SX, SO or SuO")
+    kinds = tuple(k.strip().lower() for k in a.show.split(",") if k.strip())
+    if any(k not in PL.KINDS for k in kinds):
+        ap.error(f"--show takes {', '.join(PL.KINDS)}")
+    for f in list(a.files) + list(a.compare or []):
+        if not os.path.isfile(f):
+            ap.error(f"this file could not be found: {f}")
+    if a.compare is not None and not a.compare and not on:
+        ap.error("--compare without files needs --compare-date")
+    if a.records and not os.path.isdir(a.records):
+        ap.error(f"--records: this folder could not be found: {a.records}")
+    q = PL.Query(tuple(a.files), tuple(p.strip() for p in a.places.split(";") if p.strip()), d1, d2, weekdays,
+                 kinds, tuple(o.strip() for o in a.operators.split(",") if o.strip()), tuple(a.compare or ()), on,
+                 a.real or "")
+    problem = PL.check_query(q)
+    if problem:
+        ap.error(problem)
+    key = ""
+    if a.real in ("both", "hsp"):
+        from rstools.livefeed import account
+        key = account.hsp_key()
+        if not key:
+            _fail(PL.PlaceListError("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys "
+                                    "(in the window), or use --real live."))
+    try:
+        res = PL.run(q, a.out, a.name, key, log=print, records=a.records or None)
+    except PL.PlaceListError as exc:
+        _fail(exc)
+    print(res.summary)
+    for w in res.warnings:
+        print("Warning:", w)
+    print("Saved:", res.path)
+
+
 def selftest_cli(argv):
     """Checks the packaged exe (used by the build): its fast PDF reader reads an Attune print, the built-in
     Section 4 rule set and berthing layout are inside it, and the window opens with every tool, draws a track map
@@ -2319,7 +2394,8 @@ COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "
             "crowding", "robustness", "statspack",
             "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
-            "delays", "live-learn", "crew-rules", "crew-changes", "crew-reliefs", "crew-cancellations", "check-pc",
+            "delays", "trains-at", "live-learn", "crew-rules", "crew-changes", "crew-reliefs", "crew-cancellations",
+            "check-pc",
             "timetable-set", "exchange", "selftest")
 
 
@@ -2350,7 +2426,8 @@ def main(argv):
                "associations": associations_cli, "changes-sheet": changes_sheet_cli,
                "tovr": changes_sheet_cli,                             # (its name before 4.37.7)
                "day-merge": day_merge_cli,                            # (retired: it says so)
-               "running": running_cli, "delays": delays_cli, "live-learn": live_learn_cli,
+               "running": running_cli, "delays": delays_cli, "trains-at": trains_at_cli,
+               "live-learn": live_learn_cli,
                "crew-rules": crew_rules_cli, "crew-changes": crew_changes_cli, "crew-reliefs": crew_reliefs_cli,
                "crew-cancellations": crew_cancellations_cli, "check-pc": check_pc_cli,
                "exchange": exchange_cli, "timetable-set": timetable_set_cli,

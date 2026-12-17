@@ -31,6 +31,7 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("list_tt", "Check a timetable against an Attune train list"),
                       ("running", "Check running against the plan (past trains, from HSP)"),
                       ("delays", "Check delays for chosen services (past trains, from HSP and Live)"),
+                      ("places", "List the trains at chosen locations"),
                       ("prints", "Compare two sets of train prints or VPT exports"),
                       ("lists", "Compare two Attune train lists"),
                       ("s4check", "Check an Attune XML against Section 4 possessions"),
@@ -70,6 +71,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
         return crowding(running or {}, log, stop)
     if mode == "robustness":
         return robustness(running or {}, log, stop)
+    if mode == "places":
+        return trains_at(running or {}, log, stop)
     if mode == "berth_next":
         return next_day_numbers(files["xa"][0], (files.get("xb") or [""])[0], log, next_day)
     if mode == "date_check":
@@ -321,6 +324,48 @@ def crowding(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, op
                               ["; ".join(figures)] + c.evidence + fixes.get(id(c), []), len(items)))
     return LiveResult(f"Crowding and performance: {', '.join(os.path.basename(x) for x in rep.query.xmls)}", [],
                       items, list(rep.notes))
+
+
+def trains_at(query: dict, log: Log, stop: Callable[[], bool] = lambda: False) -> LiveResult:
+    """List the trains at chosen locations (rstools.placelist): a group a location, an item a train there (each
+    date's own in a range); comparing, each train paired with its version on the other side, added, removed or
+    changed as the report says. `query`: Timing Tools' choices (choices.running_query)."""
+    from rstools import placelist as PL
+    try:
+        found = PL.listing(query["query"], str(query.get("key", "")), log=log, stop=stop)
+    except PL.PlaceListError as exc:
+        raise LiveError(str(exc)) from None
+    name = found.name_of
+    items: List[LiveItem] = []
+    states = {"Added": ADDED, "Removed": REMOVED, "Changed": CHANGED, "Same": SAME}
+    for label, tips, rows, theirs in found.tabs:
+        if found.compare:
+            for a, b in PL.pair(rows, theirs):
+                cells, status = PL.compare_cells(a, b, name)
+                r = b or a
+                assert r is not None
+                items.append(LiveItem(f"{label}|{r.headcode}|{r.at}", label,
+                                      f"{r.headcode} {PL.hhmm(r.arr if r.arr is not None else r.dep)} "
+                                      f"{name(r.origin)} to {name(r.dest)}", states[status],
+                                      cells[-1] or status, [LiveRow([str(c) if c is not None else "" for c in
+                                                                     cells[2:12]], states[status])],
+                                      [n for n in cells[-1].split("; ") if n], len(items), where=tuple(tips)))
+        else:
+            for r in rows:
+                cells = PL.list_cells(r, name, bool(found.q.real))
+                items.append(LiveItem(f"{label}|{r.date}|{r.headcode}|{r.at}", label,
+                                      f"{r.date:%d/%m} {r.headcode} {PL.hhmm(r.arr if r.arr is not None else r.dep)} "
+                                      f"{name(r.origin)} to {name(r.dest)}", SAME, r.kind,
+                                      [LiveRow([str(c) if c is not None else "" for c in cells[2:]], SAME)], [],
+                                      len(items), where=tuple(tips)))
+    q = found.q
+    when = f"{q.d1:%d/%m/%Y}" + (f" to {q.d2:%d/%m/%Y}" if q.d2 != q.d1 else "")
+    if found.compare:
+        return LiveResult(f"Trains at {', '.join(t[0] for t in found.tabs)}: {when} compared with "
+                          f"{found.when_b:%d/%m/%Y}", PL.COMPARE_HEADERS[2:12], items, found.warnings + found.notes)
+    heads = PL.LIST_HEADERS[2:] + (PL.REAL_HEADERS if q.real else [])
+    return LiveResult(f"Trains at {', '.join(t[0] for t in found.tabs)}: {when}", heads, items,
+                      found.warnings + found.notes)
 
 
 def robustness(query: dict, log: Log, stop: Callable[[], bool] = lambda: False, opener=None) -> LiveResult:

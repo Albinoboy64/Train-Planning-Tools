@@ -1941,6 +1941,34 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             (' TrainPlanningTools-cli delays "May 26 SNGX.xml" --trains "1F23, 2H" --dates 2026-11-02:2026-11-27'
              ' --days SX --source both --out "C:\\Planning"'),
         ]),
+        ('List the trains at chosen locations', [
+            ('• What it shows: every train that calls, stops or passes at each location you name, on one date or'
+             ' over a range of dates, each location on its own tab: its times there (working and public), the'
+             ' planned dwell, platform, line (from a VPT), operator, unit types and whether the LTP or an STP'
+             ' version runs. A By Location tab counts them. Task: Timetable checks > List the trains at chosen'
+             ' locations.'),
+            ('• Inputs: the timetable\'s files (its Attune XML with any STP XMLs, and other operators\' VPTs, CIF'
+             ' files or F3 prints), the locations separated by semicolons (names as the XML names them, TIPLOCs'
+             ' or three-letter codes, so London Bridge finds both its high and low level), and the first date.'
+             ' Give a last date for a range, with the days of the week to include.'),
+            ('• Which trains run on a date: an STP version replaces the LTP one on its own dates, as Attune runs'
+             ' them, so several STP XMLs can be given together. If a date falls outside the files, a warning says'
+             ' so: add the timetable that covers it.'),
+            ('• Show: passenger calls, other stops (set-down only, operational stops, the start and end of'
+             ' empty trains), passing trains, and empty stock (any train that is not a passenger train). Operators'
+             ' (option): SNGX, TLGN or Other; none chosen: all of them.'),
+            ('• Compare (one date only): give a date to compare with, another timetable\'s files, or both. Each'
+             ' train is paired with the same headcode on the other side, nearest in time, and marked Same,'
+             ' Changed (with what changed: times, dwell, platform, line, route, stock), Added or Removed; Dwell'
+             ' change is the new less the old.'),
+            ('• Real dwells (option): for dates that have run, the median and longest time each passenger call'
+             ' really stood, and the days recorded, from Live records, HSP or both. Useful for setting dwells in'
+             ' the next timetable.'),
+            ('• Side by side has the same list (List the trains at chosen locations, under Timing Tools in its'
+             ' Task list), with each train as an item. Command line:'),
+            (' TrainPlanningTools-cli trains-at "May 27.xml" "May 27 STP.xml" --places "Brighton; HHE"'
+             ' --dates 2027-06-07:2027-06-13 --days SX --show calls,stops --operators SNGX --out "C:\\Planning"'),
+        ]),
     ]),
     ('Saved settings, notifications and help', [
         ('Saved settings, notifications and help', [
@@ -2991,6 +3019,8 @@ TASK_SECTIONS = {
     ("Timing Tools", "crowding"): "Check crowding and performance",
     ("Side by side", "crowding"): "The worst trains",
     ("Timing Tools", "robustness"): "Check how robust the plan is",
+    ("Timing Tools", "places"): "List the trains at chosen locations",
+    ("Side by side", "places"): "List the trains at chosen locations",
     ("Side by side", "robustness"): "Where the plan is fragile",
     ("Side by side", "berth_next"): "Next-day diagram numbers",
     ("Side by side", "date_check"): "Date splits",

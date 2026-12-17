@@ -259,6 +259,10 @@ In the app: *Help > User guide > Timing Tools > Check running against the plan*.
 
 In the app: *Help > User guide > Timing Tools > Check delays for chosen services*.
 
+### List the trains at chosen locations
+
+In the app: *Help > User guide > Timing Tools > List the trains at chosen locations*.
+
 ## Saved settings, notifications and help
 
 In the app: *Help > User guide > Saved settings, notifications and help*.
@@ -540,6 +544,8 @@ TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 202
                [--operators GX,SN] [--out FOLDER] [--name NAME]   (running against the plan on past days, from HSP; needs the HSP key in Settings > Accounts and keys)
 TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 [--days SX] [--source both|hsp|live] [--late-daily] [--sections]
                [--compare FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]   (delays for chosen trains (headcodes, service groups or corridors) on past days: On Time, Time to 3 and 15, PPM and CaSL, minutes lost by section and delay reasons, from HSP and Live records; HSP needs the key in Settings > Accounts and keys; --records reads Live records from another folder)
+TrainPlanningTools-cli trains-at PLAN.xml [PLAN_STP.xml OTHER.vpt ...] --places "Brighton; HHE" --dates FIRST[:LAST] [--days SX] [--show calls,stops,passes,ecs]
+               [--operators SNGX,TLGN,Other] [--compare [NEW.xml ...]] [--compare-date DATE] [--real both|hsp|live] [--records FOLDER] [--out FOLDER] [--name NAME]   (the trains at each location, a tab each, on a date or a range of dates, with an STP in place of the LTP on its own dates: times, planned dwell, platform, line, operator and stock; --compare and --compare-date pair each train with its version in another timetable or on another date, one date only; --real adds the real dwells recorded, HSP needing the key in Settings > Accounts and keys)
 TrainPlanningTools-cli change-summary --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] [--old-tprs TPR.pdf ... --new-tprs TPR.pdf ...]
                [--old-s4 S4.pdf ... --new-s4 S4.pdf ...] [--loadings LOADINGS.xlsx ...] [--reasons-from SUMMARY.docx ...] [--no-real-running] [--operators SNGX,TLGN] [--out FOLDER] [--name NAME]   (a Word document summarising the changes between two timetables, grouped and followed through to the unit diagrams, with evidence from both issues of the TPRs and Section 4, the Live records on this PC and GTR's loadings, and a Reason line per group; --reasons-from suggests reasons from earlier summaries)
 TrainPlanningTools-cli change-check --summary SUMMARY.docx --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] --before FIRST:LAST --after FIRST:LAST

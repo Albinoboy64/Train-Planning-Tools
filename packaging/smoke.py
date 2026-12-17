@@ -516,6 +516,12 @@ RUNS: Tuple[Run, ...] = (
         'check delays for chosen services from Live records',
     ),
     Run(
+        ['trains-at', 'smoke\\swb.xml', '--places', 'AAA; BBB', '--dates', '2026-11-02', '--compare-date',
+         '2026-11-03', '--out', 'smoke', '--name', 'trains_at'],
+        ['smoke\\trains_at.xlsx'],
+        'list the trains at chosen locations, compared with another date',
+    ),
+    Run(
         ['crew-rules', 'smoke\\crew.docx'],
         ['dist\\TrainPlanningTools\\TrainPlanningTools-data\\crew_rules\\full_berth.csv'],
         'read a crew diagram compendium into the data folder',
