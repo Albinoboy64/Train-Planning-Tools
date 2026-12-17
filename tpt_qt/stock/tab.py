@@ -518,11 +518,14 @@ class StockTab(RunPage, QWidget):
         self.links_row = _row(self.edit_sets, self.edit_notes)
         # the ticks under four headings (Q-023, stage 12, as drawn), each heading shown while any of its rows is
         from tpt_qt.widgets import GroupHeading
+        self.group_headings: List[GroupHeading] = []
         for title, rows in (("The chart", (self.counts, self.notes, self.links_row, self.summary, self.colour_key)),
                             ("Date splits", (self.split_row, self.parts_row, self.extra_row, self.marks_row)),
                             ("Highlights", (self.acts_row, self.rules_row, self.only_changed, self.split_all_row)),
                             ("Notes on each unit's cell", (self.cell_notes_row,))):
-            form.add_full(GroupHeading(title, rows))
+            heading = GroupHeading(title, rows)
+            self.group_headings.append(heading)
+            form.add_full(heading)
             for row in rows:
                 form.add_full(row)
         lay.addWidget(self.chart_options)
@@ -996,6 +999,8 @@ class StockTab(RunPage, QWidget):
         self.mark_rules.setVisible(mode in BERTH_MODES and card.marks)
         self.marks_row.setVisible(mode in BERTH_MODES and card.marks)
         self.split_all_row.setVisible(mode in BERTH_MODES and card.marks)
+        for heading in self.group_headings:
+            heading.follow()
         self.places_lbl.setText(stock_state.places_text(self.berth_leave_out.get(op, []),
                                                         self.berth_add.get(op, [])))
         self.labels.refit()

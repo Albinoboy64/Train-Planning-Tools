@@ -377,20 +377,14 @@ class Pills(QWidget):
 
 class GroupHeading(QLabel):
     """A small heading over a group of a card's ticks (Q-023, stage 12), shown while any of them is: each task
-    shows only some of a card's ticks, and a heading over none would mislead."""
+    shows only some of a card's ticks, and a heading over none would mislead. The page calls follow() after setting
+    which rows show (no event filter on the rows: one ran while they were being destroyed, stage 13)."""
 
     def __init__(self, text: str, members: Sequence[QWidget], parent: Optional[QWidget] = None) -> None:
         super().__init__(text, parent)
         self.setProperty("role", "subhead")
         self.members = list(members)
-        for m in self.members:
-            m.installEventFilter(self)
         self.follow()
-
-    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt's name
-        if event.type() in (QEvent.Type.ShowToParent, QEvent.Type.HideToParent):
-            self.follow()
-        return super().eventFilter(obj, event)
 
     def follow(self) -> None:
         self.setVisible(any(not m.isHidden() for m in self.members))
