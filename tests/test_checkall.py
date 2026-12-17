@@ -36,7 +36,7 @@ def test_a_failed_check_is_noted_and_the_others_still_run(tmp_path, monkeypatch)
 
     def broken(s, e, folder, log):
         raise KeyError("x")
-    monkeypatch.setattr(C, "steps", lambda s, e: [("Date splits", "", fine), ("Merge check", "", told),
+    monkeypatch.setattr(C, "steps", lambda s, e, k=None: [("Date splits", "", fine), ("Merge check", "", told),
                                                   ("Section 4 check", "the Section 4 PDFs", None),
                                                   ("Associations", "", broken)])
     monkeypatch.setattr("rstools.errorlog.write", lambda tb: "error.log")
@@ -66,7 +66,38 @@ def test_stop_ends_the_run_before_the_next_check(tmp_path, monkeypatch):
     def one(s, e, folder, log):
         ran.append(1)
         return "", "Done."
-    monkeypatch.setattr(C, "steps", lambda s, e: [("Date splits", "", one), ("Merge check", "", one)])
+    monkeypatch.setattr(C, "steps", lambda s, e, k=None: [("Date splits", "", one), ("Merge check", "", one)])
     got = C.run(TimetableSet("May 27", xmls=["a.xml"]), None, str(tmp_path), stop=lambda: bool(ran))
     assert ran == [1] and [o.state for o in got.outcomes] == [C.DONE, C.NOT_RUN]
     assert got.outcomes[1].found == "Stopped before it ran."
+
+
+def test_only_the_chosen_checks_run_and_need_their_files(monkeypatch):
+    monkeypatch.setattr(C, "_crew_read", lambda: False)
+    full = TimetableSet("May 27", xmls=["a.xml"], vpts=["a.vpt"], section4=["s4.pdf"], trackers=["t.xlsx"],
+                        left_out=["date-splits", "associations"])
+    assert C.chosen(full) == ["merges", "section4", "change-summary", "crew-changes"]
+    assert [n for n, _w, _r in C.steps(full, None)] == ["Merge check", "Section 4 check", "Change summary",
+                                                        "Crew changes"]
+    assert [n for n, _w, _r in C.steps(full, None, ["associations"])] == ["Associations"]
+    assert C.needed(["merges"]) == (["xmls"], ["vpts"], False)
+    assert C.needed(["section4", "change-summary"]) == (["xmls", "section4"], ["vpts", "loadings"], True)
+    assert C.needed([]) == ([], [], False)
+    full.left_out = list(C.KEYS)
+    assert C.needs_text(full) == "Tick at least one check."
+    full.left_out = [k for k in C.KEYS if k not in ("section4", "crew-changes")]
+    assert C.needs_text(full) == ("Needs: Attune XML, Crew prints, Section 4 and an earlier timetable set. Still to "
+                                  "choose: Crew prints and an earlier timetable set.")
+    monkeypatch.setattr(C, "_crew_read", lambda: True)              # (crew prints read under Settings > Crew rules)
+    full.earlier = "Dec 26"
+    assert C.needs_text(full) == ("Needs: Attune XML, Crew prints, Section 4 and an earlier timetable set. Every one "
+                                  "is chosen.")
+
+
+def test_a_run_lists_only_the_chosen_checks(tmp_path, monkeypatch):
+    monkeypatch.setattr(C, "_merges", lambda s, e, folder, log: ("", "No merges found."))
+    tset = TimetableSet("May 27", xmls=["a.xml"], left_out=[k for k in C.KEYS if k != "merges"])
+    got = C.run(tset, None, str(tmp_path))
+    assert [(o.check, o.state) for o in got.outcomes] == [("Merge check", C.DONE)]
+    got = C.run(tset, None, str(tmp_path), keys=["merges", "section4"])
+    assert [(o.check, o.state) for o in got.outcomes] == [("Merge check", C.DONE), ("Section 4 check", C.NOT_RUN)]

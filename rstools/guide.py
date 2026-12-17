@@ -21,11 +21,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' again only when the XML changes. Likely cause says when a part looks like a summer timetable or leaf'
              ' fall. Name and colour the parts... names and colours them as Stock Tools does: every tool then uses'
              ' the same names and colours.'),
+            ('Checks – tick the checks Check everything runs for the set; the choice is kept with it. The files'
+             ' the ticked checks need have no (optional) after their label, and the line under the ticks names'
+             ' them and says which are still to choose. Clearing a check makes its files optional, though every'
+             ' tool still fills its boxes from them.'),
             ('Last check – when Check everything last ran for the set and what it found; Open checklist opens its'
              ' checklist.'),
         ]),
         ('Check everything for this timetable', [
-            ('What it does – runs every check the set\'s files allow, one after another, into a new folder named'
+            ('What it does – runs every ticked check the set\'s files allow, one after another, into a new folder named'
              ' after the set and the date (e.g. May 27 Proof 1 – checks 16-12-2026): the date splits report, the'
              ' merge check, the Section 4 check (with the Section 4 PDFs), associations (with one XML, its VPT and'
              ' the tracker), and against the earlier timetable the change summary and crew changes. Each check'
@@ -34,7 +38,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' its report. A check that fails, or has not got the files it needs, is listed with why, and the'
              ' others still run. The crowding, robustness and change checks are not included: each needs dates'
              ' or real running chosen for it, so they stay on their own pages.'),
-            ('Command line – timetable-set check NAME (see the README).'),
+            ('Command line – timetable-set check NAME [--checks CHECK ...] (see the README).'),
         ]),
         ('The timetable line on each page', [
             ('Timetable – the line under a tool page\'s title picks a set. Choosing one fills the page\'s empty'

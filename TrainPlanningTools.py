@@ -1557,6 +1557,9 @@ def timetable_set_cli(argv):
         save.add_argument(flag, nargs="+", default=None, help=labels[key])
     save.add_argument("--earlier", default=None, help="the set it is compared with ('' for none)")
     save.add_argument("--rename", default="", help="a new name for the set")
+    from rstools import checkall
+    save.add_argument("--checks", nargs="+", default=None, choices=checkall.KEYS, metavar="CHECK",
+                      help="the checks Check everything runs for the set (default: all): " + ", ".join(checkall.KEYS))
     show = sub.add_parser("show", help="a set's files and date split parts")
     show.add_argument("name")
     gone = sub.add_parser("remove", help="forget a set (its files are left as they are)")
@@ -1565,6 +1568,8 @@ def timetable_set_cli(argv):
                                          "checklist, in a new folder")
     every.add_argument("name")
     every.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    every.add_argument("--checks", nargs="+", default=None, choices=checkall.KEYS, metavar="CHECK",
+                       help="these checks this time (default: those chosen for the set)")
     a = ap.parse_args(argv)
     if a.action == "check" and a.out:
         a = _local_out(every, a)
@@ -1591,9 +1596,9 @@ def timetable_set_cli(argv):
                 print("No timetable sets yet: make one with timetable-set save NAME --xml ...")
             return
         if a.action == "check":
-            from rstools import checkall
             tset = ttset.find(sets, a.name)
-            done = checkall.run(tset, ttset.find(sets, tset.earlier) if tset.earlier else None, a.out, log=print)
+            done = checkall.run(tset, ttset.find(sets, tset.earlier) if tset.earlier else None, a.out, log=print,
+                                keys=a.checks)
             for o in done.outcomes:
                 print(f"{o.check}: {o.state.lower()}. {o.found}")
             print(done.summary())
@@ -1620,6 +1625,8 @@ def timetable_set_cli(argv):
             new.earlier = a.earlier if a.earlier is not None else (old.earlier if old else "")
             if new.earlier:
                 new.earlier = ttset.find(sets, new.earlier).name
+            new.left_out = ([k for k in checkall.KEYS if k not in a.checks] if a.checks is not None
+                            else list(old.left_out) if old else [])
             sets = ttset.put(sets, new, was=old.name if old else "")
             if old is not None and old.name != new.name:
                 parts.pop(old.name, None)
@@ -1632,6 +1639,8 @@ def timetable_set_cli(argv):
                     print(f"{label}: {p}" + ("" if os.path.isfile(p) else " (not found)"))
             if tset.earlier:
                 print(f"Compared with: {tset.earlier}")
+            names = dict((c.key, c.name) for c in checkall.CHECKS)
+            print("Checks: " + (", ".join(names[k] for k in checkall.chosen(tset)) or "none"))
             say_parts(tset)
         if not ttset.save(sets, parts):
             raise OSError(f"The timetable sets could not be saved in {ttset.store_path()}.")

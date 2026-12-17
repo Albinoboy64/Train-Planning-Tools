@@ -8,8 +8,8 @@ import os
 from functools import partial
 from typing import Dict, List, Optional, cast
 
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QListWidget, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QInputDialog, QListWidget,
+                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from rstools import run_texts, ttset
 from rstools.filetypes import dialog_filter
@@ -30,7 +30,6 @@ PARTS_NOTE = ("Worked out once when the XML was added. Rename or recolour a part
 FILTERS = {"xmls": ("xml",), "stp_xmls": ("xml",), "vpts": ("vpt",), "trent": ("trent",),
            "crew_prints": ("crew_print",), "compendiums": ("compendium",), "cwns": ("cwn",),
            "loadings": ("loadings", "train_list"), "section4": ("section4",), "trackers": ("workbook",)}
-OPTIONAL = {"stp_xmls", "loadings", "section4", "trackers", "compendiums"}
 
 
 def _lay(box) -> QVBoxLayout:
@@ -85,9 +84,24 @@ class TimetablesPage(RunPage, QWidget):
         row.addStretch(1)
         _lay(sets).addLayout(row)
         cols.left.addWidget(sets)
+        from rstools import checkall
+        checks = card("Checks", "v")
+        ticks = QGridLayout()
+        self.ticks: Dict[str, QCheckBox] = {}
+        for i, c in enumerate(checkall.CHECKS):
+            tick = QCheckBox(c.name)
+            tick.toggled.connect(lambda _on: self._ticked())
+            ticks.addWidget(tick, i // 2, i % 2)
+            self.ticks[c.key] = tick
+        _lay(checks).addLayout(ticks)
+        self.needs = note("")
+        self.needs.setAccessibleName("Files the checks need")
+        _lay(checks).addWidget(self.needs)
+        self.checks_card = checks
+        cols.left.addWidget(checks)
         cols.left.addStretch(1)
         self.files_card = card("Files")
-        form = Form(self.files_card, self.labels)
+        form = self.form = Form(self.files_card, self.labels)
         self.boxes: Dict[str, FileBox] = {}
         for key, label in ttset.FILES:
             box = FileBox(label, lambda: [], open_many(f"Choose the {label.lower()}", dialog_filter(*FILTERS[key])),
@@ -95,7 +109,7 @@ class TimetablesPage(RunPage, QWidget):
             box.changed.connect(partial(self._edited, key))
             box.edit.editingFinished.connect(partial(self._edited, key, None, True))
             box.dropped.connect(partial(self._dropped, key))
-            form.add_row(label + (" (optional)" if key in OPTIONAL else ""), box, key=key)
+            form.add_row(label, box, key=key)                   # ('(optional)' after it: _show_needs)
             self.boxes[key] = box
         self.earlier = QComboBox()
         self.earlier.setAccessibleName("Earlier timetable")
@@ -199,9 +213,8 @@ class TimetablesPage(RunPage, QWidget):
     def _show_set(self) -> None:
         tset = self.current()
         have = tset is not None
-        for w in (self.files_card, self.rename_button, self.remove_button, self.name_parts):
+        for w in (self.files_card, self.checks_card, self.rename_button, self.remove_button, self.name_parts):
             set_enabled(w, have, "" if have else NO_SET)
-        set_enabled(self.run_bar.run, have and not self.running, "" if have else NO_SET)
         self.files_card.setTitle(f"Files – {tset.name}" if tset is not None else "Files")
         self._showing = True
         for key, box in self.boxes.items():
@@ -210,12 +223,43 @@ class TimetablesPage(RunPage, QWidget):
         self.earlier.addItem(NO_EARLIER)
         self.earlier.addItems([s.name for s in self.sets if tset is not None and s.name != tset.name])
         self.earlier.setCurrentText(tset.earlier if tset is not None and tset.earlier else NO_EARLIER)
+        for key, tick in self.ticks.items():
+            tick.setChecked(tset is None or key not in tset.left_out)
         self._showing = False
+        self._show_needs()
         self.last.setText(tset.checked if tset is not None and tset.checked else NOT_CHECKED)
         set_enabled(self.open_checklist, bool(tset is not None and tset.checklist and os.path.isfile(tset.checklist)))
         self._show_parts()
         if tset is not None and (tset.xmls or tset.stp_xmls):
             self._work_out_parts(tset)
+
+    def _ticked(self) -> None:
+        """A check ticked or cleared: kept with the set, and the files it needs shown."""
+        tset = self.current()
+        if tset is None or self._showing:
+            return
+        tset.left_out = [k for k, tick in self.ticks.items() if not tick.isChecked()]
+        self._save()
+        self._show_needs()
+
+    def _show_needs(self) -> None:
+        """The files the ticked checks need without '(optional)' after them, the rest with it, and the note under
+        the ticks saying what they need and what is still to choose."""
+        from rstools import checkall
+        tset = self.current()
+        keys = checkall.chosen(tset) if tset is not None else list(checkall.KEYS)
+        needs, _uses, earlier = checkall.needed(keys)
+        for key, label in ttset.FILES:
+            lab = self.form.rows[key][0]
+            lab.optional = key not in needs                                         # type: ignore[attr-defined]
+            lab.setText(label)
+        lab = self.form.rows["earlier"][0]
+        lab.optional = not earlier                                                  # type: ignore[attr-defined]
+        lab.setText("Earlier timetable")
+        self.needs.setText(checkall.needs_text(tset) if tset is not None else "")
+        have = tset is not None
+        set_enabled(self.run_bar.run, have and bool(keys) and not self.running,
+                    "" if have and keys else NO_SET if not have else "Tick at least one check.")
 
     def _edited(self, key: str, _text: Optional[str] = None, finished: bool = False) -> None:
         """A box changed: kept at once when chosen, dropped or cleared; typed, when the typing ends."""
@@ -227,6 +271,7 @@ class TimetablesPage(RunPage, QWidget):
             return
         setattr(tset, key, files)
         self._save()
+        self._show_needs()
         if key in ("xmls", "stp_xmls"):
             self._work_out_parts(tset)
 
@@ -240,6 +285,7 @@ class TimetablesPage(RunPage, QWidget):
         text = self.earlier.currentText()
         tset.earlier = "" if text == NO_EARLIER else text
         self._save()
+        self._show_needs()
 
     # ------------------------------------------------------------------------------------------------ parts
     def _work_out_parts(self, tset: ttset.TimetableSet) -> None:
@@ -342,6 +388,7 @@ class TimetablesPage(RunPage, QWidget):
     def _checked(self, name: str, done) -> None:
         from rstools import checkall
         self._finish("done")
+        self._show_needs()
         summary = done.summary()
         ttset.record_check(name, summary, done.checklist)
         self.sets, self.parts = ttset.load()
@@ -358,9 +405,11 @@ class TimetablesPage(RunPage, QWidget):
 
     def _stopped(self) -> None:
         self._finish("stopped")
+        self._show_needs()
 
     def _failed(self, text: str) -> None:
         self._finish("failed")
+        self._show_needs()
         self.log_line("Error: " + text, "error")
         self.action_bar.result.fail("Check everything failed", text)
 

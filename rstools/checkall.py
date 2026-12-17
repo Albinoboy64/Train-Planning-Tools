@@ -47,6 +47,42 @@ class Checked:
 Runner = Callable[[TimetableSet, Optional[TimetableSet], str, Log], Tuple[str, str]]
 
 
+@dataclass(frozen=True)
+class Check:
+    key: str                                # as the command line and the set's left_out name it
+    name: str
+    needs: Tuple[str, ...]                  # the set's file kinds it needs (ttset.FILES keys)
+    uses: Tuple[str, ...] = ()              # ... and those it uses when given
+    earlier: bool = False                   # it needs an earlier timetable set
+
+
+CHECKS: Tuple[Check, ...] = (
+    Check("date-splits", "Date splits", ("xmls",), ("stp_xmls",)),
+    Check("merges", "Merge check", ("xmls",), ("vpts",)),
+    Check("section4", "Section 4 check", ("xmls", "section4"), ("vpts",)),
+    Check("associations", "Associations", ("xmls", "vpts", "trackers")),
+    Check("change-summary", "Change summary", ("xmls",), ("loadings", "section4"), earlier=True),
+    Check("crew-changes", "Crew changes", ("xmls", "crew_prints"), earlier=True),
+)
+KEYS = tuple(c.key for c in CHECKS)
+
+
+def chosen(s: TimetableSet) -> List[str]:
+    """The checks Check everything runs for the set (every one but those it leaves out), in their order."""
+    return [k for k in KEYS if k not in s.left_out]
+
+
+def needed(keys) -> Tuple[List[str], List[str], bool]:
+    """(the file kinds the checks `keys` need, those they use when given, whether they need an earlier set), the
+    kinds in ttset.FILES's order."""
+    from rstools.ttset import FILES
+    picked = [c for c in CHECKS if c.key in set(keys)]
+    needs = {k for c in picked for k in c.needs}
+    uses = {k for c in picked for k in c.uses} - needs
+    return ([k for k, _l in FILES if k in needs], [k for k, _l in FILES if k in uses],
+            any(c.earlier for c in picked))
+
+
 def _date_splits(s: TimetableSet, _e, folder: str, log: Log) -> Tuple[str, str]:
     from rstools.berthing.splitcheck import check
     from rstools.datesplit import load_names
@@ -108,12 +144,34 @@ def _crew_read() -> bool:
         return False
 
 
-def steps(s: TimetableSet, earlier: Optional[TimetableSet]) -> List[Tuple[str, str, Optional[Runner]]]:
-    """(check, what it needs when it cannot run, its runner or None) in the order they run."""
+def needs_text(s: TimetableSet) -> str:
+    """What the set's chosen checks need, and what of it the set does not have yet, in words (the Timetables page's
+    Checks card)."""
+    from rstools.ttset import FILES
+    keys = chosen(s)
+    if not keys:
+        return "Tick at least one check."
+    needs, _uses, earlier = needed(keys)
+    label = dict(FILES)
+    words = [label[k] for k in needs] + (["an earlier timetable set"] if earlier else [])
+    missing = [label[k] for k in needs if not s.files(k) and not (k == "crew_prints" and _crew_read())]
+    if earlier and not s.earlier:
+        missing.append("an earlier timetable set")
+
+    def listed(items: List[str]) -> str:
+        return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+    said = f"Needs: {listed(words)}."
+    return said + (f" Still to choose: {listed(missing)}." if missing else " Every one is chosen.")
+
+
+def steps(s: TimetableSet, earlier: Optional[TimetableSet], keys=None) -> List[Tuple[str, str, Optional[Runner]]]:
+    """(check, what it needs when it cannot run, its runner or None) in the order they run: the checks `keys`
+    (None: those chosen for the set)."""
     xml = bool(s.xmls)
     before = earlier is not None and bool(earlier.xmls)
     one = len(s.xmls) == 1 and len(s.vpts) == 1
-    return [
+    want = set(chosen(s) if keys is None else keys)
+    every = [
         ("Date splits", "an Attune XML", _date_splits if xml else None),
         ("Merge check", "an Attune XML", _merges if xml else None),
         ("Section 4 check", "an Attune XML and the Section 4 PDFs", _section4 if xml and s.section4 else None),
@@ -123,16 +181,17 @@ def steps(s: TimetableSet, earlier: Optional[TimetableSet]) -> List[Tuple[str, s
          _change_summary if xml and before else None),
         ("Crew changes", "an earlier timetable set with an Attune XML, and crew prints (in the set or read under "
                          "Settings > Crew rules)",
-         _crew_changes if xml and before and (s.crew_prints or _crew_read()) else None),
+         _crew_changes if xml and before and (s.crew_prints or ("crew-changes" in want and _crew_read())) else None),
     ]
+    return [step for c, step in zip(CHECKS, every) if c.key in want]
 
 
 def run(s: TimetableSet, earlier: Optional[TimetableSet], out_dir: str = "", log: Log = lambda m: None,
         progress: Progress = lambda f, m: None, stop: Callable[[], bool] = lambda: False,
-        today: Optional[_dt.date] = None) -> Checked:
-    """Run every check the set allows into a new folder in `out_dir` ('May 27 Proof 1 – checks 16-12-2026'), then
-    write the checklist there. A check that fails is noted in the checklist; Stop ends the run before the next
-    check, and the checklist lists what was done."""
+        today: Optional[_dt.date] = None, keys=None) -> Checked:
+    """Run every chosen check (`keys`, None: those chosen for the set) the set allows into a new folder in `out_dir`
+    ('May 27 Proof 1 – checks 16-12-2026'), then write the checklist there. A check that fails is noted in the
+    checklist; Stop ends the run before the next check, and the checklist lists what was done."""
     from rstools import errorlog
     from rstools.errors import own_words
     from rstools.fsutil import output_folder, safe_stem, unique_stem
@@ -140,7 +199,7 @@ def run(s: TimetableSet, earlier: Optional[TimetableSet], out_dir: str = "", log
     day = (today or _dt.date.today()).strftime("%d-%m-%Y")
     folder = os.path.join(base, unique_stem(base, safe_stem(f"{s.name} – checks {day}"), ("",)))
     os.makedirs(folder, exist_ok=True)
-    todo = steps(s, earlier)
+    todo = steps(s, earlier, keys)
     out: List[Outcome] = []
     for i, (name, needs, runner) in enumerate(todo):
         if runner is None:

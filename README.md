@@ -426,9 +426,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**4.58.0** - Crew turn splits moved to the date splits report (stage 13b)
+**4.58.0** - Crew turn splits moved to the date splits report (stage 13b), and choosing the checks to run
 * **Date splits report, Crew turn splits:** with the *Crew* tabs chosen, a new tab lists every crew turn in the timetable's dates printed as more than one version, split by days, dates or both. Each version's crew work is compared with the first version's, and the tab says whether the split changes the crew work at all and what differs, in words (sign on and off, trains, where and when they are joined and left, breaks, reliefs, route codes, hours, miles, link and notes). Line day codes, unit types and unit diagram numbers do not count. Versions with the same crew work that could be one are given the days and dates the merged version would show, and each version lists the notes another version of the turn has that it lacks.
 * **Merge check:** its *Crew turn splits* tab, added in 4.57.0, is taken out; its crew turn merges are as before.
+* **Timetables page, Checks:** tick the checks *Check everything for this timetable* runs for a set (kept with it). The files the ticked checks need lose *(optional)* after their label, and a line under the ticks names them and says which are still to choose. On the command line, `timetable-set save NAME --checks ...` and `timetable-set check NAME --checks ...`.
 * Crew prints read before 4.57.0 need reading again (Settings > Crew rules > *Read crew prints...*); the report says how many versions were left out.
 
 **4.57.0** - Crew turn splits (stage 13b)
@@ -554,8 +555,8 @@ TrainPlanningTools-cli live-learn --work-out [--recordings FOLDER] [--areas TB,X
 TrainPlanningTools-cli selftest ATTUNE_PRINT.pdf     (checks a built exe: PDF reader, built-in rules and layout, drag and drop, the window with every tool)
 TrainPlanningTools-cli check-pc [--samples-only] [--no-office] [--xml PLAN.xml] [--vpt PLAN.vpt] [--trent VL29.docx] [--cwn A.xlsx B.xlsx] [--out FOLDER]   (Help > Check this PC...: the built-in sample files through every tool against their expected results, the outputs opened in Excel and Word, start-up, save and network checked, in a report with no names or paths; --samples-only checks the samples alone, exit code 1 if any differ)
 TrainPlanningTools-cli check-pc --compare FIRST.txt SECOND.txt     (the outputs whose fingerprints differ between two reports; exit code 1 if any do)
-TrainPlanningTools-cli timetable-set save NAME [--xml ...] [--vpt ...] [--trent ...] [--crew-prints ...] [--cwn ...] [--section4 ...] [--earlier SET] [--rename NEW] ...     (a period's files chosen once, its date split parts worked out once; --help lists every kind)
-TrainPlanningTools-cli timetable-set list | show NAME | remove NAME | check NAME [--out FOLDER]     (check: every check the set's files allow, into a new folder with one checklist)
+TrainPlanningTools-cli timetable-set save NAME [--xml ...] [--vpt ...] [--trent ...] [--crew-prints ...] [--cwn ...] [--section4 ...] [--earlier SET] [--rename NEW] [--checks CHECK ...] ...     (a period's files chosen once, its date split parts worked out once; --checks: the checks Check everything runs for it; --help lists every kind)
+TrainPlanningTools-cli timetable-set list | show NAME | remove NAME | check NAME [--checks CHECK ...] [--out FOLDER]     (check: every chosen check the set's files allow, into a new folder with one checklist; CHECK is date-splits, merges, section4, associations, change-summary or crew-changes)
 TrainPlanningTools-cli exchange send FILE [FILE ...]     (the file exchange set up in Settings > Accounts and keys: files encrypted on this PC and sent to your other PC through your private GitHub repository)
 TrainPlanningTools-cli exchange get [--delete] [--out FOLDER]     (the files your other PC sent, decrypted under their own names into From my other PC beside the outputs; --delete removes them from GitHub once fetched)
 TrainPlanningTools-cli exchange list     (how many files wait for this PC, and how many this PC sent that are not fetched yet)

@@ -80,7 +80,7 @@ def test_check_everything_runs_and_keeps_its_result(window, qtbot, monkeypatch, 
     out = tmp_path / "out"
     out.mkdir()
     window.opts.output_root = str(out)
-    monkeypatch.setattr("rstools.checkall.steps", lambda s, e: [("Merge check", "an Attune XML", None)])
+    monkeypatch.setattr("rstools.checkall.steps", lambda s, e, k=None: [("Merge check", "an Attune XML", None)])
     monkeypatch.setattr(window, "open_outputs", lambda *a, **k: None)
     page = window.page("timetables")
     _named(monkeypatch, "May 27")
@@ -90,6 +90,41 @@ def test_check_everything_runs_and_keeps_its_result(window, qtbot, monkeypatch, 
     assert page.last.text().endswith(": 1 check not run for want of files.")
     assert page.open_checklist.isEnabled() and page.current().checklist.endswith("Checklist.xlsx")
     assert os.path.isfile(page.current().checklist)
+
+
+def test_the_ticked_checks_say_which_files_they_need(window, monkeypatch, xmls):
+    """Clearing a check takes its files off the list it needs ('(optional)' after their labels) and is kept with
+    the set; with none ticked the run button is greyed and says why."""
+    monkeypatch.setattr("rstools.checkall._crew_read", lambda: False)
+    page = window.page("timetables")
+    _named(monkeypatch, "May 27")
+    page.new_set()
+    rows = page.form.rows
+
+    def label(key):
+        return rows[key][0].text()
+    assert list(page.ticks) == ["date-splits", "merges", "section4", "associations", "change-summary",
+                                "crew-changes"]
+    assert all(t.isChecked() for t in page.ticks.values())
+    assert (label("xmls"), label("section4"), label("trent"), label("earlier")) == (
+        "Attune XML:", "Section 4:", "TRENT unit prints (optional):", "Earlier timetable:")
+    assert page.needs.text() == ("Needs: Attune XML, VPT, Crew prints, Section 4, Associations tracker and an "
+                                 "earlier timetable set. Still to choose: Attune XML, VPT, Crew prints, Section 4, "
+                                 "Associations tracker and an earlier timetable set.")
+    for key in ("section4", "associations", "change-summary", "crew-changes"):
+        page.ticks[key].setChecked(False)
+    assert (label("section4"), label("trackers"), label("earlier")) == (
+        "Section 4 (optional):", "Associations tracker (optional):", "Earlier timetable (optional):")
+    page.boxes["xmls"].set_text(xmls[1])
+    assert page.needs.text() == "Needs: Attune XML. Every one is chosen."
+    kept = ttset.find(ttset.load()[0], "May 27")
+    assert kept.left_out == ["section4", "associations", "change-summary", "crew-changes"]
+    page.ticks["date-splits"].setChecked(False)
+    page.ticks["merges"].setChecked(False)
+    assert page.needs.text() == "Tick at least one check." and not page.run_bar.run.isEnabled()
+    assert page.run_bar.run.toolTip() == "Tick at least one check."
+    page.ticks["merges"].setChecked(True)
+    assert page.run_bar.run.isEnabled()
 
 
 def test_the_timetable_line_fills_only_empty_boxes_until_filled_again(window, monkeypatch, xmls):

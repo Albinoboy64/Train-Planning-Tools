@@ -49,6 +49,7 @@ class TimetableSet:
     earlier: str = ""                       # the set it is compared with (a name), '' for none
     checked: str = ""                       # the last Check everything: 'dd/mm/yyyy HH:MM: what it found'
     checklist: str = ""                     # ... and its checklist's path
+    left_out: List[str] = field(default_factory=list)       # the checks Check everything leaves out (checkall keys)
 
     def files(self, key: str) -> List[str]:
         return list(getattr(self, key))
@@ -92,8 +93,11 @@ def _set_of(raw: dict) -> Optional[TimetableSet]:
         return None
     lists = {key: [str(p) for p in raw.get(key, []) if isinstance(p, str) and p.strip()]
              for key, _l in FILES if isinstance(raw.get(key, []), list)}
+    left = raw.get("left_out", [])
     return TimetableSet(name, earlier=str(raw.get("earlier", "") or ""), checked=str(raw.get("checked", "") or ""),
-                        checklist=str(raw.get("checklist", "") or ""), **lists)
+                        checklist=str(raw.get("checklist", "") or ""),
+                        left_out=[str(k) for k in left if isinstance(k, str)] if isinstance(left, list) else [],
+                        **lists)
 
 
 def load(path: str = "") -> Tuple[List[TimetableSet], Dict[str, Parts]]:
