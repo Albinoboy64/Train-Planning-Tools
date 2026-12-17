@@ -449,7 +449,7 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Coupled units:** station book, CWN from XML, Stats Pack allowances and track map count only the units of Attune's coupled lists running together on the day. CWN from XML prints rows bold as TRENT does.
 * **Platform workings check** (Stock Tools, `workings-check`): clashes, length, re-occupation margins.
 * **Timetable work** (Timing Tools, `timetable-work`): trains, diagrams and crew turns changed at each timetable change, splits included, against the change before.
-* **STP macro workbook (trial):** Help > Make the STP macro workbook... makes it in your Excel for STP planners without the app (`stp-macro`).
+* **STP macro workbook** (Help, `stp-macro`): five of the app's tasks as Excel macros, for STP planners without the app.
 * **Damaged files** (crew prints, timetable sets, the running record, backups, the file exchange) are refused in plain words.
 * **CWN writers:** text starting with = stays text; files are never written over.
 * **December change date:** the Sunday after the second Saturday.
