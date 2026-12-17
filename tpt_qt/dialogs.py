@@ -198,8 +198,8 @@ def about(parent: QWidget) -> QDialog:
     top.addWidget(logo, 0, Qt.AlignmentFlag.AlignTop)
     top.addLayout(name, 1)
     lay.addLayout(top)
-    text = QLabel("Stock Tools, Stats Pack, Timing Tools, Side by side and Track map, for GTR Train Planning. "
-                  "It runs from its own folder with no installation, and keeps its settings beside it.")
+    text = QLabel("Timetables, Stock Tools, Stats Pack, Timing Tools, Side by side and Track map, for GTR Train "
+                  "Planning. It runs from its own folder with no installation, and keeps its settings beside it.")
     text.setWordWrap(True)
     text.setMaximumWidth(460)
     lay.addWidget(text)
