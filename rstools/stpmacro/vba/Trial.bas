@@ -3,10 +3,10 @@ Option Explicit
 
 ' Train Planning Tools - the STP macro workbook (TPT plans\STP macro plan.md). For now it holds the trial only: it
 ' checks that Excel runs this workbook's macros where it is kept (the shared drive), and that the parts the STP
-' functions will need are there. It reads and changes no other file. SetUp is run once by the app as it makes the
-' workbook (rstools/stpmacro); RunTrial by the button on the Trial sheet.
+' functions will need are there. It reads and changes no other file. MakeTrial is run once by the app as it makes the
+' workbook (rstools/stpmacro), through Front.SetUp; RunTrial by the button on the Trial sheet.
 
-Public Sub SetUp(appVersion As String)
+Public Sub MakeTrial(appVersion As String)
     Dim ws As Worksheet
     Application.DisplayAlerts = False
     Do While ThisWorkbook.Worksheets.Count > 1
@@ -33,10 +33,7 @@ Public Sub SetUp(appVersion As String)
     ws.Range("A8:A14").Font.Bold = True
     ws.Columns(1).ColumnWidth = 22
     ws.Columns(2).ColumnWidth = 70
-    With ws.Buttons.Add(ws.Range("C4").Left, ws.Range("C4").Top, 120, 24)
-        .Caption = "Run the trial"
-        .OnAction = "RunTrial"
-    End With
+    AddButton ws, "C4", 120, 24, "Run the trial", "RunTrial", "RunTrial"
 End Sub
 
 Public Sub RunTrial()

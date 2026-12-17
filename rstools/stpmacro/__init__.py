@@ -1,6 +1,9 @@
 """The STP macro workbook (17 Dec 2026; the plan is in the owner's TPT plans, *STP macro plan*): a macro workbook the
-owner makes with the app and copies to the shared drive for STP planners, who do not have the app. For now it holds
-the trial only (vba/Trial.bas): it checks that Excel runs its macros from the shared drive.
+owner makes with the app and copies to the shared drive for STP planners, who do not have the app. It holds the
+trial (vba/Trial.bas: does Excel run its macros from the shared drive), the front sheet (vba/Front.bas) and the
+functions (vba/Platforms.bas: the platform workings check, as cwn_compare.workings_check). What the macros need
+from the app's lists (TPR platform lengths and re-occupation margins, the fleet's unit lengths) is written to a
+data file the workbook's SetUp copies into its hidden Data sheet (data_lines), so both follow the same rules.
 
 The macros are plain text modules in vba/, shipped with the app. They are put into a new workbook by the Excel on
 the PC the app runs on, through Windows PowerShell's automation (as Help > Check this PC opens files in Excel:
@@ -48,7 +51,7 @@ try {
         Say 'NO-ACCESS'
     } else {
         foreach ($m in ($env:TPT_MACRO_MODULES -split '\|')) { [void]$project.VBComponents.Import($m) }
-        [void]$app.Run("'" + $book.Name + "'!SetUp", $env:TPT_MACRO_VERSION)
+        [void]$app.Run("'" + $book.Name + "'!SetUp", $env:TPT_MACRO_VERSION, $env:TPT_MACRO_DATA)
         $book.SaveAs($out, 52)
         Say 'SAVED'
     }
@@ -70,6 +73,39 @@ SHARED = ("Excel is already open on this PC, so the app did not use it to make t
 NO_ACCESS = ("Excel did not let the app add the macros. In Excel, tick File > Options > Trust Center > Trust Center "
              "Settings > Macro Settings > Trust access to the VBA project object model, then make the workbook again. "
              "This is needed only on the PC that makes it.")
+
+
+def data_lines() -> List[str]:
+    """The Data sheet's lines (tab-separated: kind, key, key, value...): each workings station's TPR platform
+    lengths and re-occupation margins (worked out here, by workings_check.margin_for, for each platform a TPR row
+    covers), the fleet's unit lengths and the default margin. Plain ASCII, as VBA reads it."""
+    from cwn_compare import workings_check as W
+    from rstools.statspack.fleet import FleetTable
+    from rstools.trackmap import lengths as TL
+    out = [f"setting\tdefault_margin\t{W.DEFAULT_MARGIN:g}"]
+    for station, tpr in W.TPR_NAMES.items():
+        st = TL.station_of(tpr)
+        if st is None:
+            continue
+        for plat, metres in sorted(st.platforms.items()):
+            out.append(f"length\t{station}\t{plat}\t{metres:g}")
+        plats = sorted(set(st.platforms) | {str(n) for n in range(1, 31)}, key=lambda p: (len(p), p))
+        for plat in plats:
+            minutes, words = W.margin_for(st.reoccupy, plat)
+            if words:
+                out.append(f"margin\t{station}\t{plat}\t{minutes:g}")
+    for r in FleetTable.load().rows:
+        if r.length:
+            out.append(f"fleet\t{r.cls}\t{float(r.length):g}\t{r.cars or ''}")
+    return [line.encode("ascii", "replace").decode("ascii") for line in out]
+
+
+def write_data(folder: str) -> str:
+    """data_lines in a file in `folder` (Windows line ends, as VBA's Line Input reads them); its path."""
+    path = os.path.join(folder, "data.txt")
+    with open(path, "w", encoding="ascii", newline="\r\n") as fh:
+        fh.write("\n".join(data_lines()) + "\n")
+    return path
 
 
 def build(out_dir: str = "", name: str = "", log: Optional[Callable[[str], None]] = None,
@@ -106,7 +142,8 @@ def build(out_dir: str = "", name: str = "", log: Optional[Callable[[str], None]
             log("Making the STP macro workbook with Excel...")
         script = excel._COMMON + _SCRIPT
         ran = (run or excel.run)(script, {"TPT_MACRO_OUT": tmp, "TPT_MACRO_MODULES": "|".join(copies),
-                                          "TPT_MACRO_VERSION": __version__}, TIMEOUT)
+                                          "TPT_MACRO_VERSION": __version__, "TPT_MACRO_DATA": write_data(work)},
+                                 TIMEOUT)
         lines = ran.lines
         if not getattr(ran, "started", True):
             raise MacroError(NO_EXCEL)

@@ -23,12 +23,17 @@ def _excel(lines, save=True, **extra):
 
 def test_the_modules_ship_as_plain_ascii_with_their_names():
     found = stpmacro.modules()
-    assert [os.path.basename(m) for m in found] == ["Trial.bas"]
+    assert [os.path.basename(m) for m in found] == ["Common.bas", "Front.bas", "Platforms.bas", "Trial.bas"]
+    every = b""
     for path in found:
         with open(path, "rb") as fh:
             text = fh.read()
         text.decode("ascii")                                     # (Excel's import reads the PC's code page)
-        assert text.startswith(b'Attribute VB_Name = "') and b"Sub SetUp(" in text and b"Sub RunTrial()" in text
+        name = os.path.splitext(os.path.basename(path))[0].encode()
+        assert text.startswith(b'Attribute VB_Name = "' + name + b'"')
+        every += text
+    for sub in (b"Sub SetUp(", b"Sub RunTrial()", b"Sub CheckPlatformWorkings()", b"Function CheckWorkings("):
+        assert every.count(sub) == 1
 
 
 def test_it_saves_a_new_xlsm_and_never_over_one_already_there(tmp_path):
@@ -39,9 +44,10 @@ def test_it_saves_a_new_xlsm_and_never_over_one_already_there(tmp_path):
     assert os.path.basename(second) == "STP macro workbook (2).xlsm"
     assert sorted(os.listdir(tmp_path)) == ["STP macro workbook (2).xlsm", "STP macro workbook.xlsm"]
     modules = seen["env"]["TPT_MACRO_MODULES"].split("|")
-    assert [os.path.basename(m) for m in modules] == ["Trial.bas"]
+    assert [os.path.basename(m) for m in modules] == ["Common.bas", "Front.bas", "Platforms.bas", "Trial.bas"]
     assert not any(os.path.exists(m) for m in modules)           # (the CRLF copies are removed)
     assert seen["env"]["TPT_MACRO_VERSION"] and "SaveAs($out, 52)" in seen["script"]
+    assert "$env:TPT_MACRO_DATA" in seen["script"] and not os.path.exists(seen["env"]["TPT_MACRO_DATA"])
 
 
 @pytest.mark.parametrize("lines, words", [
@@ -67,7 +73,7 @@ def test_a_timed_out_excel_is_reported(tmp_path):
 def test_the_command_line_check_lists_the_modules(capsys):
     import TrainPlanningTools as tpt
     tpt.stp_macro_cli(["--check"])
-    assert capsys.readouterr().out.strip() == "Macro modules: Trial.bas"
+    assert capsys.readouterr().out.strip() == "Macro modules: Common.bas, Front.bas, Platforms.bas, Trial.bas"
 
 
 def test_audit5_an_excel_already_open_is_left_alone(tmp_path):
@@ -97,3 +103,52 @@ def test_audit5_a_name_taken_meanwhile_is_said_in_plain_words(tmp_path, monkeypa
     with pytest.raises(stpmacro.MacroError, match="Another file took the name"):
         stpmacro.build(str(tmp_path), run=run)
     assert os.listdir(tmp_path) == []
+
+
+def test_stage14_the_data_sheet_carries_the_tpr_lengths_margins_and_fleet(tmp_path, monkeypatch):
+    """What the macros read from the app: each station's TPR lengths and the margin worked out for each platform a
+    TPR row covers (the app's own margin_for), the fleet's lengths and the default margin, as plain ASCII lines."""
+    import gzip
+    import json
+    from rstools.trackmap import lengths as TL
+    for var in ("TPT_DATA_DIR", "APPDATA", "LOCALAPPDATA"):
+        monkeypatch.setenv(var, str(tmp_path / var.lower()))
+    TL._CACHE.clear()
+    os.makedirs(os.path.dirname(TL.store_path()), exist_ok=True)
+    with gzip.open(TL.store_path(), "wt", encoding="utf-8") as fh:
+        json.dump({"london victoria central": {"name": "London Victoria (Central)", "platforms": {"12": 150.0},
+                                               "berths": {}, "turns": [],
+                                               "reoccupy": [["Platforms 9 to 12 4*", 4.0],
+                                                            ["Reoccupation of Platforms 3 and 4 2\u00bd", 2.5]]}}, fh)
+    TL._CACHE.clear()
+    try:
+        lines = stpmacro.data_lines()
+    finally:
+        TL._CACHE.clear()
+    assert lines[0] == "setting\tdefault_margin\t3"
+    vic = [x for x in lines if "\tVictoria\t" in x]
+    assert vic == ["length\tVictoria\t12\t150", "margin\tVictoria\t3\t2.5", "margin\tVictoria\t4\t2.5",
+                   "margin\tVictoria\t9\t4", "margin\tVictoria\t10\t4", "margin\tVictoria\t11\t4",
+                   "margin\tVictoria\t12\t4"]
+    assert "fleet\t377/4\t80.77\t4" in lines                  # (the built-in fleet list)
+    "\n".join(lines).encode("ascii")
+    path = stpmacro.write_data(str(tmp_path))
+    with open(path, "rb") as fh:
+        assert fh.read().count(b"\r\n") == len(lines)
+
+
+@pytest.mark.skipif(not os.path.isfile(r"C:\Program Files\LibreOffice\program\python.exe"),
+                    reason="LibreOffice runs the macros here; without it the owner's Excel check covers them")
+def test_stage14_the_macro_finds_what_the_app_finds_in_platform_workings(tmp_path, monkeypatch):
+    """Function 5 run as VBA (in LibreOffice) and by the app on made-up workings with every kind of fault: the same
+    summary and findings, each marking the same cell (packaging/macro_check.py)."""
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "packaging"))
+    import macro_check
+    import test_workings_check as T
+    import workings_fixture as wf
+    for var in ("TPT_DATA_DIR", "APPDATA", "LOCALAPPDATA"):
+        monkeypatch.setenv(var, str(tmp_path / var.lower()))
+    src = str(tmp_path / "Victoria.xlsx")
+    wf.make(src, "victoria", edit=T._faults)
+    assert macro_check.check_workings(src, str(tmp_path / "run")) == []

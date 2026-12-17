@@ -57,6 +57,13 @@ def reoccupy_minutes(text: str) -> Optional[float]:
     return int(m.group(1)) + (0.5 if m.group(2) else 0.0)
 
 
+def reoccupy_words(text: str) -> str:
+    """A platform re-occupation row less its minutes ('Platforms 9 to 12 and 15 to 19 4*' -> 'Platforms 9 to 12
+    and 15 to 19'), so the figure is not read as a platform."""
+    m = _REOCCUPY_END.search(text) if reoccupy_minutes(text) is not None else None
+    return text[:m.start(1)].rstrip() if m else text
+
+
 def _length_row(text: str, pending: str) -> Tuple[str, Optional[float]]:
     """(platform, usable metres) of a row of a platform lengths table: '1 - Up Chatham Main Up 164', '9 Both 269',
     '18 Both 254 to Signal TVC 497' (the first length given), a row whose platform is on the line above ('# Both

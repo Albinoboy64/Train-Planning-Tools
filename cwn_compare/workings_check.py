@@ -138,7 +138,8 @@ def stays(sm: SheetModel, metres: Dict[str, float], fleet_cars: Dict[str, int]) 
 def _platforms_named(words: str) -> Optional[Set[str]]:
     """The platforms a re-occupation row names ('Platforms 9 to 12 and 15 to 19'); None when it names none or
     all of them (the row applies to every platform)."""
-    low = words.casefold()
+    from rstools.trackmap.lengths import reoccupy_words
+    low = reoccupy_words(words).casefold()               # (the row's own minutes, '... 15 to 19 4*', are no platform)
     if "all platforms" in low or not re.search(r"\bplatforms?\b", low):
         return None
     tail = re.split(r"\bplatforms?\b", low, maxsplit=1)[1]

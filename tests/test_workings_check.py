@@ -111,6 +111,11 @@ def test_stage14_a_margin_typed_for_platforms_the_tprs_do_not_cover():
     assert W.margin_for(rows[:3], "8", 2.5) == (2.5, "")
     assert W._platforms_named("All platforms with following moves 2") is None
     assert W._platforms_named("Reoccupation of Platforms 5 or 6 when a change of direction") == {"5", "6"}
+    # A row's own minutes are not a platform: 4 is not among 9 to 12 and 15 to 19, so it keeps its own row's 2½.
+    assert W._platforms_named("Platforms 9 to 12 and 15 to 19 4*") == {str(n) for n in [9, 10, 11, 12, 15, 16, 17,
+                                                                                         18, 19]}
+    rows4 = [("Platforms 9 to 12 and 15 to 19 4*", 4.0), ("Reoccupation of Platforms 3 and 4 2½", 2.5)]
+    assert W.margin_for(rows4, "4") == (2.5, "Reoccupation of Platforms 3 and 4 2½")
 
 
 def test_stage14_the_tpr_reader_keeps_platform_re_occupation_rows():
