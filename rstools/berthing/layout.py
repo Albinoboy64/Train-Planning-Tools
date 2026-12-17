@@ -106,6 +106,7 @@ class CellAbout:
     next: str = ""                          # (4.45.1) the diagram the unit works next, as Attune's notes give it
     berths: str = ""                        # (4.45.1) the one worked out from the berths, where it differs
     issue: str = ""                         # (4.45.1) why the cell is filled light orange
+    dates: Tuple[str, ...] = ()             # (17 Dec 2026) each diagram number of a joined date split: its dates
 
 
 @dataclass

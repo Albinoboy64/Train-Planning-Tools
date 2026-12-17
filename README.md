@@ -438,13 +438,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
 **5.0.0** - A fifth audit: fixes for damaged files, real running and dates
-* **The change check, the change summary and the delay check** now measure real running at stations named either way (HSP's three-letter codes and Live's TIPLOCs), keep a train's other journeys on its STP days, and match runs on the clock-change Sundays.
+* **The change check, change summary and delay check** measure real running at stations whether HSP or Live names them, keep a train's other journeys on its STP days and match runs on the clock-change Sundays.
+* **Berthing chart:** units of date splits that never run together count once (no needless ATTACH or DETACH), departures fill the gaps left by units with no next working, and a road change within one berth stays on one row.
 * **Crew cancellations** are dated in Great Britain's time, on the train's own day.
 * **Date splits report:** a headcode used twice is paired journey by journey.
-* **Damaged files** (crew prints, timetable sets, the running record, backups, the file exchange, progress files) are refused in plain words; about 34,000 damaged inputs were tried. A damaged month of the running record is kept aside, not written over.
+* **Damaged files** (crew prints, timetable sets, the running record, backups, the file exchange) are refused in plain words; a damaged month of the running record is kept aside.
 * **CWN writers:** text starting with = stays text; files are never written over.
-* **December change date:** the Sunday after the second Saturday (the 15th in 2030, not the 8th).
-* **Window and command line:** small fixes from the audit; options are checked before any file is read.
+* **December change date:** the Sunday after the second Saturday (15th, not 8th, in 2030).
+* Small fixes to the window and the command line.
 
 **4.60.0** - Trains at chosen locations, and a berthing chart for chosen dates
 * **Trains at chosen locations** (Timing Tools, Side by side, `trains-at`): every train at the locations named, a tab each, on a date or a range of dates, with times, planned dwell, platform, line, operator and stock. Filter by operator and by calls, stops, passing or empty stock; compare with another date or timetable; add real dwells from Live records and HSP.

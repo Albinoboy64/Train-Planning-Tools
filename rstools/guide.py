@@ -519,8 +519,11 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' that Attune has leaving from another road than it berthed on is shown arriving on its own road'
              ' and leaving from the other. A departure no unit is linked into (no diagram\'s next-working note'
              ' leads to it, such as a maintenance move or a spare unit with no arrival) is shown on the road it'
-             ' leaves from, with Berth for any days it stands there first, and listed in the Notes. All of these'
-             " are filled light orange. An earlier round's highlight goes over the orange."),
+             ' leaves from, with Berth for any days it stands there first, and listed in the Notes; where a unit'
+             ' came in on that road with no next working, it goes on that unit\'s row, so the chart shows no gap.'
+             ' A unit standing there all day shows Berth in each cell, without brackets: it is berthed, not part'
+             " of the train that came in. All of these are filled light orange. An earlier round's highlight goes"
+             ' over the orange.'),
             ("• Next-day workings from: Attune's next-working notes (the default) or The berths. With The berths,"
              ' the app also works each one out itself from where the units stand: the platform or siding road'
              ' each unit berths on, the order units came in (front first, as Attune lists a coupled train) and'
@@ -546,7 +549,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' a diagram with no version of its own in a part (one that ends before it, say) is shown as the nearest'
              ' part has it. A sheet is split only where something the chart shows differs: an arrival or departure'
              ' time, the siding, road or platform, the formation or the unit type. A change it does not show (a'
-             ' headcode, a diagram number, Attune\'s notes, the STP marking) leaves one tab. Name the date splits...'
+             ' headcode, a diagram number, Attune\'s notes, the STP marking) leaves one tab. On a chart of the'
+             ' standard week, units listed on a train in date splits that never run together (BI125 on most dates,'
+             ' BI214 in the summer) count as one unit, never as extra units in the sidings. Name the date splits...'
              ' lists the parts found in the XML: each one\'s kind (main part, part, or with Show short weeks and'
              ' small splits ticked, the crossover weeks, short weeks, staggered changes and small splits a run would'
              ' leave out or take in), how many diagrams it changes from the main part, its cause and its'
@@ -736,7 +741,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' where the berths give another diagram than Attune\'s notes, both are named), its activities where'
              ' it stands (Show activities: CET 22:40, WASH; STABLD is left out) and the trains it comes in and'
              ' leaves on (Show trains in and out: 1A23 Brighton in 22:28 → 2B05 London Victoria out 05:42; a train'
-             ' that divides names where each unit goes). A cell filled light orange also says why. Command line:'
+             ' that divides names where each unit goes). A cell filled light orange also says why. Where a date'
+             ' split gives the same unit another diagram number on some dates, with nothing else the chart shows'
+             ' changed, the unit is shown once and Show unit numbers lists each number with its dates (BI125:'
+             ' 18/05/27 to 13/07/27 and 31/08/27 to 07/12/27, then BI214: 20/07/27 to 24/08/27). Command line:'
              ' --cell-notes units acts trains.'),
             ('• Add a colour key to each sheet (option, for a new chart, a round or a comparison): beside each'
              ' sheet\'s grid, a key to the colours used on that sheet only: unit types\' text colours, STP trains,'

@@ -62,6 +62,12 @@ class Stay:
     # 'out' the departure only (from another road, or with no unit linked into it in Attune's notes)
     only: str = ""
     stood: int = 0              # (4.45.1) a departure only: the days it stands berthed first (no arrival linked)
+    # (17 Dec 2026) the diagram numbers that make this same stay on other dates of a date split, joined into it on a
+    # chart of the standard week (join_stays): (number, its dates ((first, last), ...)), in date order
+    versions: Tuple[Tuple[str, Tuple[Tuple[str, str], ...]], ...] = ()
+    # (17 Dec 2026) a departure only, put on the row of the unit that berthed there with no next working: its first
+    # night's FINISH is that unit's, and it shows from that night's START (chart._gap_for)
+    joins: bool = False
 
 
 @dataclass
@@ -150,7 +156,117 @@ def _choose(xmls: Sequence[BerthXML], keep: Optional[Keep] = None,
             here = [d for d in items if _valid_on(d, cal.dates[day])] if cal.dated else items
             for d in on_day(here, cal.weekday(day))[0]:
                 best.setdefault((day, d.key), cast(UnitDiagram, d))
-    return best
+    if cal.dated:
+        return best
+    pool = [d for x in xmls for d in x.diagrams if any(t is None or t(d) for t in tests)]
+    return one_date(best, pool)
+
+
+Ranges = Tuple[Tuple[str, str], ...]
+
+
+def _disjoint(a: Ranges, b: Ranges) -> bool:
+    """Whether two diagrams' dates never meet (a blank date is open, so it meets everything)."""
+    return all((x[1] and y[0] and x[1] < y[0]) or (y[1] and x[0] and y[1] < x[0]) for x in a for y in b)
+
+
+def day_ranges(pool: Sequence[UnitDiagram]) -> Dict[Tuple[int, str, str], Ranges]:
+    """The dates a diagram works a train on a weekday, (weekday, diagram, headcode) -> its versions' dates: a
+    diagram number can do one working on some dates and another on others (BI125 and BI214 swap 5B65BS)."""
+    got: Dict[Tuple[int, str, str], Set[Tuple[str, str]]] = defaultdict(set)
+    for d in pool:
+        for day in d.days:
+            for train in {m.train for m in d.moves}:
+                got[(day, d.key, train)].add((d.start[:10], d.end[:10]))
+    return {k: tuple(sorted(v)) for k, v in got.items()}
+
+
+def one_date(best: Dict[Tuple[int, str], UnitDiagram], pool: Sequence[UnitDiagram]
+             ) -> Dict[Tuple[int, str], UnitDiagram]:
+    """A standard week's chosen diagrams with each coupled move listing only the units that run on it together
+    on one date (17 Dec 2026, the owner: date splits are not extra units). Attune lists every version's units on
+    a coupled move (BI138 with BI125, BI214 and itself twice, where BI125 and BI214 run on different dates): each
+    unit is listed once, and of the diagrams that never run on the same date, only the one that runs on the most
+    dates keeps a place, where the first of them stands."""
+    import dataclasses
+    ranges = day_ranges(pool)
+    out: Dict[Tuple[int, str], UnitDiagram] = {}
+    for (day, key), d in best.items():
+        moves = [m if len(m.coupled) < 2 else
+                 dataclasses.replace(m, coupled=_concurrent(m.coupled, day, key, m.train, ranges)) for m in d.moves]
+        changed = any(a.coupled != b.coupled for a, b in zip(moves, d.moves))
+        out[(day, key)] = dataclasses.replace(d, moves=moves) if changed else d
+    return out
+
+
+def _concurrent(coupled: Sequence[str], day: int, own: str, train: str,
+                ranges: Dict[Tuple[int, str, str], Ranges]) -> List[str]:
+    keys: List[str] = []
+    for k in coupled:
+        if k not in keys:
+            keys.append(k)
+    if len(keys) < 2:
+        return keys
+    mine = ranges.get((day, own, train), (("", ""),))
+    dates = {k: ranges.get((day, k, train), (("", ""),)) for k in keys}
+    # (the unit's own first, then by the dates each runs on, most first)
+    order = sorted(keys, key=lambda k: (k != own, -sum(_span(r) for r in dates[k]), keys.index(k)))
+    slots: List[List[str]] = []
+    for k in order:
+        if k != own and _disjoint(dates[k], mine):
+            continue                            # (never runs with this unit)
+        slot = next((sl for sl in slots if all(_disjoint(dates[k], dates[o]) for o in sl)), None)
+        if slot is None:
+            slots.append([k])
+        else:
+            slot.append(k)
+    lead = {sl[0] for sl in slots}
+    return [k for k in keys if k in lead]
+
+
+def join_stays(stays: Sequence["Stay"], ranges: Dict[Tuple[int, str, str], "Ranges"]) -> List["Stay"]:
+    """A standard week's stays with a date split's alternates joined (17 Dec 2026, the owner: not extra units in
+    the sidings): stays of different diagram numbers that the chart would show the same (the same place, road,
+    nights, unit type and trains in and out at the same times) and that never run on the same date are one stay,
+    kept as the number that runs on the most dates, with every number and its dates (Stay.versions)."""
+    import dataclasses
+
+    def dates(s: Stay) -> Ranges:
+        if s.only == "out" and s.depart is not None:
+            return ranges.get((s.depart.day, s.unit, s.depart.train), (("", ""),))
+        return ranges.get((s.first_night, s.unit, s.arrive.train), (("", ""),))
+
+    def shown(s: Stay) -> Tuple:
+        d = s.depart
+        return (s.loc, s.plat, s.first_night, s.nights, s.fleet, s.only, s.other, s.arrive.train, s.arrive.time,
+                (d.train, d.time, d.day, d.loc, d.plat) if d is not None else None)
+    groups: Dict[Tuple, List[List[Stay]]] = defaultdict(list)
+    order: List[List[Stay]] = []
+    for s in stays:
+        slot = next((g for g in groups[shown(s)] if all(o.unit != s.unit and _disjoint(dates(o), dates(s))
+                                                         for o in g)), None)
+        if slot is None:
+            slot = [s]
+            groups[shown(s)].append(slot)
+            order.append(slot)
+        else:
+            slot.append(s)
+    out: List[Stay] = []
+    for g in order:
+        if len(g) == 1:
+            out.append(g[0])
+            continue
+        rep = max(g, key=lambda s: (sum(_span(r) for r in dates(s)), -g.index(s)))
+        out.append(dataclasses.replace(rep, versions=tuple((s.unit, dates(s)) for s in
+                                                           sorted(g, key=lambda s: (min(dates(s)), s.unit)))))
+    return out
+
+
+def _span(r: Tuple[str, str]) -> int:
+    try:
+        return (_dt.date.fromisoformat(r[1]) - _dt.date.fromisoformat(r[0])).days + 1
+    except ValueError:
+        return 10 ** 6                          # (open: the whole export)
 
 
 def _valid_on(d: UnitDiagram, date: _dt.date) -> bool:
@@ -269,6 +385,10 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
                           End(night, 0, "", out.plat, False, False, (d.source, ""), []), out, only="out",
                           flag=f"Leaves on {fm.train}, but no unit is linked into it: no diagram's next-day "
                                "working in Attune's notes leads to it.", stood=stood))
+    if not cal.dated:
+        ranges = day_ranges([d for x in xmls for d in x.diagrams
+                             if keep is None or any(t is None or t(d) for t in ([keep] if callable(keep) else keep))])
+        stays, alone = join_stays(stays, ranges), join_stays(alone, ranges)
     warnings = []
     missing = [] if cal.dated else [DAY_NAMES[i] for i in range(7) if i not in days]
     if missing:
