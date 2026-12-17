@@ -32,7 +32,7 @@ BERTH_MODES = {
                    "Choose locations to leave some out or add others. Attach the STP XML too for an STP chart."),
     "berth_dated": ("Create a berthing chart for chosen dates",
                     [("Attune XMLs (LTP and STP, of each timetable):", "xml"),
-                     ("Layout from chart (optional):", "xlsx")],
+                     ("Layout from chart (optional):", "xlsx"), ("Other operators (optional):", "other")],
                     "Create dated chart", "Creates a berthing chart of the nights you choose, up to a whole "
                     "timetable, with each date over its columns. Each date shows the diagrams that run then: STP "
                     "in place of LTP on its own dates. Across a timetable change, choose both timetables' XMLs and "

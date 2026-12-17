@@ -1012,9 +1012,9 @@ class StockTab(RunPage, QWidget):
         self.build_row.setVisible(mode in BERTH_MODES and card.cwn_build)
         for w in self.period_rows:
             w.setVisible(mode in BERTH_MODES and card.periods)
-        self.acts_row.setVisible(mode in BERTH_MODES and card.marks)
-        self.rules_row.setVisible(mode in BERTH_MODES and card.rules)
-        self.mark_rules.setVisible(mode in BERTH_MODES and card.marks)
+        self.acts_row.setVisible(mode in BERTH_MODES and (card.marks or card.acts))
+        self.rules_row.setVisible(mode in BERTH_MODES and (card.rules or card.acts))
+        self.mark_rules.setVisible(mode in BERTH_MODES and (card.marks or card.acts))
         self.marks_row.setVisible(mode in BERTH_MODES and card.marks)
         self.split_all_row.setVisible(mode in BERTH_MODES and card.marks)
         for heading in self.group_headings:

@@ -1144,9 +1144,7 @@ def berthing_cli(argv):
     if a.period:
         not_dated = [flag for flag, value in [("--next-list", a.next_list), ("--split-dates", a.split_dates),
                                                ("--each-split", a.each_split), ("--short-weeks", a.short_weeks),
-                                               ("--mark-activities", a.mark_activities),
-                                               ("--mark-rules", a.mark_rules), ("--others", a.others),
-                                               ("--summary", a.summary), ("--colour-key", a.colour_key),
+                                               ("--colour-key", a.colour_key),
                                                ("--next-day", a.next_day != "attune")] if value]
         if not_dated:
             ap.error(f"{', '.join(not_dated)} cannot be used with --period (a dated chart)")
@@ -1161,7 +1159,10 @@ def berthing_cli(argv):
         try:
             res = dated.generate(a.xml, d1, d2, a.layout, a.out, a.name, a.issue, log=print, counts=a.counts,
                                  operator=a.operator, leave_out=a.leave_out, add=a.add, show_notes=not a.no_notes,
-                                 sheets=a.sheets, cell_notes=a.cell_notes, only_changed=a.only_changed)
+                                 sheets=a.sheets, cell_notes=a.cell_notes, only_changed=a.only_changed,
+                                 others=a.others, summary=a.summary, rule_files=a.rules,
+                                 activity_colours=_activity_colours() if a.mark_activities else None,
+                                 rule_colours=_rule_colours() if a.mark_rules else None)
         except (dated.DatedError, _BE) as exc:
             _fail(exc)
         print(res.summary)

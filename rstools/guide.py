@@ -691,7 +691,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' choose the sheets: one for each location across every night, one for each location and week'
              ' (Friday night to Saturday morning, as the standard chart), or both. If the nights run past the'
              ' dates the XMLs cover, the app says which and asks for the XMLs that cover them. Missing activities,'
-             ' berthing rules, other operators\' trains and the front page are left to the standard chart. Command'
+             ' berthing rules, other operators\' trains and the front page work as on the standard chart: each'
+             ' night is checked with the diagrams of the dates around it, so a fault on one date is marked and'
+             ' listed for that date alone; other operators\' trains are shown on every date of the weekdays they'
+             ' run; the front page has a column group for each date. Command'
              ' line: --period FIRST:LAST and --sheets with --xml, e.g. TrainPlanningTools-cli berthing --xml'
              ' "Dec 26.xml" "Dec 26 STP.xml" "May 27.xml" --period 2027-05-07:2027-05-23 --sheets both.'),
             ('• Create next-day diagram numbers from an Attune XML: a workbook listing every unit that ends a'

@@ -300,7 +300,7 @@ RUNS: Tuple[Run, ...] = (
     ),
     Run(
         ['berthing', '--xml', 'smoke\\berth.xml', '--period', '2027-01-01:2027-01-10', '--sheets', 'both', '--out',
-         'smoke', '--name', 'berth_dated'],
+         'smoke', '--name', 'berth_dated', '--summary', '--mark-activities', '--mark-rules'],
         ['smoke\\berth_dated.xlsx'],
         'exe did not make a berthing chart for chosen dates',
     ),

@@ -26,7 +26,7 @@ def test_a_run_saves_to_the_page_folder_else_the_default_one():
 
 
 def test_every_box_of_other_operators_files_shows_the_one_list():
-    assert set(OTHER_ROW) == {"berth_make", "berth_round", "work_berth", "add_others"}
+    assert set(OTHER_ROW) == {"berth_make", "berth_round", "work_berth", "add_others", "berth_dated"}
     o = Options(other_files=["C:/a.vpt", "C:/b.xml"])
     f = stock_state.fields_from(o)
     assert f.other_files == ["C:/a.vpt", "C:/b.xml"] and f.book["merge"] == "C:/a.vpt; C:/b.xml"

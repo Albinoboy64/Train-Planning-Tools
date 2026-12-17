@@ -12,7 +12,7 @@ from __future__ import annotations
 import copy
 import datetime as _dt
 import os
-from typing import Callable, List, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from typing import TYPE_CHECKING
 
@@ -110,6 +110,8 @@ def weekly(layout: Layout, dates: Sequence[_dt.date]) -> List:
         for sheet in layout.sheets:
             cut = copy.deepcopy(sheet)
             cut.name = f"{sheet.name} {dates[a]:%d.%m}"
+            if isinstance(cut, GridSheet):
+                cut.first_col, cut.week_of = 2 * a, sheet.name
             if isinstance(cut, DepotSheet):
                 for dblk in cut.blocks:
                     dblk.cells = [row[2 * a:2 * b] for row in dblk.cells]
@@ -127,11 +129,16 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
              name: str = "", issue: str = "", log: Callable[[str], None] = lambda m: None, counts: bool = False,
              progress: Callable[[float, str], None] = lambda f, m: None, operator: str = "SNGX",
              leave_out: Sequence[str] = (), add: Sequence[str] = (), show_notes: bool = True,
-             sheets: str = "whole", cell_notes: Sequence[str] = (), only_changed: bool = False):
+             sheets: str = "whole", cell_notes: Sequence[str] = (), only_changed: bool = False,
+             others: Sequence[str] = (), activity_colours: Optional[dict] = None,
+             rule_files: Sequence[str] = (), rule_colours: Optional[dict] = None, summary: bool = False):
     """A dated chart of the nights from `first` to `last` (both included), from every file of the timetables that
     run then (LTP and STP XMLs, of one timetable or of both sides of a change). sheets: 'whole' (a sheet a
     location across every night), 'weekly' (a sheet a location a week) or 'both'. NeedsFiles when the files
-    do not cover every date; DatedError for anything else in plain words. Returns engine.Result."""
+    do not cover every date; DatedError for anything else in plain words. others, activity_colours, rule_files,
+    rule_colours and summary as for engine.generate (the owner, 17 Dec 2026: a dated chart has them too): other
+    operators' units on every date of their weekdays, and each night's activities and rules checked with the
+    diagrams of the nights around it (marks). Returns engine.Result."""
     from . import auto, engine as E, sets, writer
     from .xmlread import BerthingError
     from .stays import Calendar, build
@@ -169,9 +176,21 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
         raise BerthingError("No locations are left on the chart. Choose at least one location.")
     layout.cover = auto.set_cover(layout.cover, auto.timetable_name(E._ltp(xmls).start), issue, clear_issue=True)
     fleets = auto.operator_fleets(operator, table)
+    extra = E._others(others, log)
+    if extra is not None:
+        extra = (on_dates(extra[0], cal), *extra[1:])
+    marks_on = {**(activity_colours or {}), **(rule_colours or {})}
+    checker = None
+    if rule_colours or activity_colours:             # (the rules also say where CET and washing can be done)
+        from . import rules
+        progress(0.2, "Checking the berthing rules...")
+        checker = rules.prepare(list(rule_files), xmls, layout, log, table)
+    acts = marks(xmls, cal, berthing, marks_on, checker) if any(marks_on.values()) else []
     progress(0.4, "Placing the units...")
-    _x, filled, warnings = E._fill(layout, xml_paths, log, fleets, (xmls, berthing), None)
+    _x, filled, warnings = E._fill(layout, xml_paths, log, fleets, (xmls, berthing), extra)
     warnings = picked + warnings
+    if checker is not None:
+        warnings += checker.warnings
     E._location_notes(filled, xmls, show_notes, log, operator)
     heads_on(filled, dates)
     cut = weekly(filled, dates) if sheets != "whole" else []
@@ -181,22 +200,128 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     informs = [f"A dated chart of {plural(len(dates) - 1, 'night')}, {first:%a %d/%m/%Y} to {last:%a %d/%m/%Y}: "
                "each date's diagrams are those valid on it, an STP version in place of the LTP one on its own "
                "dates" + (f", across the change from {tts[0]} to {tts[-1]}" if len(tts) > 1 else "") + "."]
-    informs.append("Missing activities, berthing rules, other operators' trains and the front page are not shown on "
-                   "a dated chart; make the standard week's chart for them.")
     warnings += informs
     default = f"Berthing Chart {first:%d.%m.%y}-{last:%d.%m.%y}" + (f" {issue}" if issue else "")
     path = E._out(out_dir, name, default)
     where = layout_path or layout.path
-    legend = E._legend(stp, operator) + [writer.FLAG_LEGEND]
+    legend = E._legend(stp, operator, bool(others)) + [writer.FLAG_LEGEND] + E.mark_legend(activity_colours,
+                                                                                         rule_colours, checker)
+    notes_only = list(berthing.notes)
+    if acts:
+        notes_only += [("Missing activities and berthing rules broken:" if activity_colours and rule_colours else
+                        "Berthing rules broken:" if rule_colours else "Missing activities:")] + acts
     mark = E._marking(cell_notes, only_changed, xmls, None, earlier=False)
     progress(0.7, "Writing the chart...")
     E._save(lambda: writer.write(filled, path, writer.cover_rewriter("", first.isoformat(), last.isoformat()),
-                                 legend, E._notes(xml_paths, where, warnings) + list(berthing.notes), counts,
-                                 None, mark), path)
+                                 legend, E._notes(xml_paths, where, warnings, others) + notes_only, counts,
+                                 E._front(summary, auto.timetable_name(E._ltp(xmls).start), xmls, operator, table,
+                                          dates), mark), path)
     on_chart = sum(1 for s in berthing.stays if s.first_night < len(dates) - 1)
     return E.Result(path, "", f"{plural(on_chart, 'unit stay')} placed over "
                     f"{plural(len(dates) - 1, 'night')} on {plural(len(filled.sheets), 'sheet')}."
                     + (" STP trains are in bold on lavender." if stp else ""), warnings, informs)
+
+
+def on_dates(stays, cal) -> list:
+    """Other operators' stays of the standard week (rstools.berthing.others: their weekdays) on every date of the
+    chart that falls on that weekday, each ending by the chart's last date."""
+    import dataclasses
+    out = []
+    last = cal.n - 1
+    for s in stays:
+        for i in range(last):
+            if cal.weekday(i) != s.first_night:
+                continue
+            nights = min(s.nights, last - i)
+            dep = s.depart
+            if dep is not None:
+                dep = dataclasses.replace(dep, day=i + nights) if s.nights <= last - i else None
+            out.append(dataclasses.replace(s, first_night=i, nights=nights, depart=dep,
+                                           arrive=dataclasses.replace(s.arrive, day=i)))
+    return out
+
+
+def date_runs(dates: Sequence[_dt.date]) -> str:
+    """Dates in order as the Notes write them, each run of days in a row as one: 'Wednesday 06/01 to Friday
+    08/01, Monday 11/01'."""
+    runs: List[List[_dt.date]] = []
+    for d in dates:
+        if runs and (d - runs[-1][-1]).days == 1:
+            runs[-1].append(d)
+        else:
+            runs.append([d])
+    return ", ".join(f"{r[0]:%A %d/%m}" + (f" to {r[-1]:%A %d/%m}" if len(r) > 1 else "") for r in runs)
+
+
+def marks(xmls, cal, berthing, colours: dict, checker=None) -> List[str]:
+    """engine._mark_activities for a dated chart: the activity and rule checks work on a week of weekdays, so each
+    night is checked with the diagrams of the real dates around it (the night before and the five after, a week
+    of distinct weekdays, moved inside the period at its ends), and only its own arrivals and that morning's
+    departures are marked from it; nights whose week holds the same diagrams are checked once. Returns the Notes
+    lines, each with its dates."""
+    from . import activities as A
+    from . import nextday
+    from . import rules as R
+    from .stays import _choose
+    from .xmlread import platform
+    best = _choose(xmls, None, cal)
+    _b, trains = nextday.chosen(xmls)
+    road = A.road_finder(trains)
+    where = checker.facilities if checker is not None else None
+    cars_of = checker.cars_of if checker is not None else (lambda f: None)
+    names: dict = {}
+    for x in xmls:
+        names.update(x.locations)
+    ends = nextday.load_ends()
+    order = list(R.RULE_KINDS) + list(A.KINDS)
+    kind_names = {**A.KIND_NAMES, **R.RULE_NAMES}
+    by_day: Dict[int, Dict] = {}
+    for (day, key), d in best.items():
+        by_day.setdefault(day, {})[key] = d
+    found_for: Dict[tuple, list] = {}
+    on_night: Dict[int, Dict] = {}
+    for i in range(cal.n):
+        start = max(0, min(i - 1, cal.n - 7))           # (a whole week, kept inside the period at its ends,
+        window = [j for j in range(start, start + 7) if j < cal.n]     # so plain weeks are checked once)
+        week = {(cal.weekday(j), k): d for j in window for k, d in by_day.get(j, {}).items()}
+        sig = tuple(sorted((w, k, id(d)) for (w, k), d in week.items()))
+        if sig not in found_for:
+            found: list = []
+            links = nextday.work_out(week, trains, platform, ends, "attune").links if week else []
+            if any(colours.get(k) for k in A.KINDS):
+                found += A.check(week, links, road, where, cars_of) + \
+                    A.across_versions(list({id(d): d for d in week.values()}.values()), road, where) + \
+                    A.wash_timing(week, road, where, cars_of, names)
+            if checker is not None and any(colours.get(k) for k in R.RULE_KINDS):
+                found += checker.check(week, links, road)
+            found_for[sig] = sorted((m for m in found if colours.get(m.kind)), key=lambda m: order.index(m.kind))
+        first: Dict = {}
+        for m in found_for[sig]:
+            for at in m.at:
+                if at[0] == cal.weekday(i):
+                    first.setdefault(((i, at[1]), m.ends, m.loc), m)
+        on_night[i] = first
+    shown: Dict[tuple, List[int]] = {}
+    for s in berthing.stays:
+        came = (on_night.get(s.first_night, {}).get(((s.first_night, s.unit), True, s.loc))
+                if s.first_night < cal.n - 1 else None)        # (the last date is only a morning)
+        goes = (on_night.get(s.depart.day, {}).get(((s.depart.day, s.depart.unit), False, s.depart.loc or s.loc))
+                if s.depart is not None else None)
+        s.marks = (colours[came.kind] if came else "", colours[goes.kind] if goes else "")
+        rule = [m is not None and m.kind in R.RULE_NAMES for m in (came, goes)]
+        s.marks_change = s.marks_rule = (rule[0], rule[1])
+        for m, day in ((came, s.first_night), (goes, s.depart.day if s.depart is not None else 0)):
+            if m is not None:
+                sig = (m.kind, m.key, m.loc, m.road, m.train_in, m.train_out, m.why)
+                if day not in shown.setdefault(sig, []):
+                    shown[sig].append(day)
+    lines = []
+    for (kind, key, loc, rd, tin, tout, why), days in shown.items():
+        when = date_runs([cal.dates[d] for d in sorted(days)])
+        lines.append((names.get(loc, loc), key, min(days),
+                      f"{names.get(loc, loc)}{', ' + rd if rd else ''}, {when}: {key} "
+                      f"({' to '.join(t for t in (tin, tout) if t)}): {kind_names[kind]} – {why}"))
+    return [text for *_k, text in sorted(lines)]
 
 
 def _dated_diagrams(x):

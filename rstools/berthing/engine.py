@@ -51,14 +51,35 @@ def _table():
     return FleetTable.load()
 
 
-def _front(on: bool, title: str, xmls=(), operator: str = "SNGX", table=None):
-    """The front page's title and diagram counts for writer.write (None: no front page)."""
+def _front(on: bool, title: str, xmls=(), operator: str = "SNGX", table=None, dates=None):
+    """The front page's title and diagram counts for writer.write (None: no front page); `dates`: a dated chart's
+    dates (the counts are then the most on any of those dates, and the page has a column group for each)."""
     if not on:
         return None
     from .summary import diagram_counts
     table = table if table is not None else _table()
-    counts = diagram_counts(list(xmls), auto.operator_fleets(operator, table), table) if xmls else {}
-    return title, counts
+    counts = diagram_counts(list(xmls), auto.operator_fleets(operator, table), table, dates) if xmls else {}
+    return (title, counts) if dates is None else (title, counts, list(dates))
+
+
+def mark_legend(activity_colours: Optional[dict], rule_colours: Optional[dict], checker=None) -> List[str]:
+    """The legend's lines for the missing activities and the berthing rules broken that a chart marks."""
+    from cwn_compare.options import colour_name
+    out: List[str] = []
+    if activity_colours:
+        from . import activities as A
+        out.append("Missing activities (each listed in the Notes): " + ", ".join(
+            f"{A.KIND_NAMES[k]} {colour_name(c).lower()}" for k, c in activity_colours.items() if c) + " fill.")
+    if rule_colours:
+        from . import rules as R
+        out.append("Berthing rules broken (each listed in the Notes): " + ", ".join(
+            f"{R.RULE_NAMES[k]} {colour_name(c).lower()}" for k, c in rule_colours.items()
+            if c and k not in R.NOTE_KINDS and (checker is None or checker.shown(k))) + " fill.")
+        said = [f"{R.RULE_NAMES[k]} {colour_name(c).lower()}" for k, c in rule_colours.items()
+                if c and k in R.NOTE_KINDS and checker is not None and checker.shown(k)]
+        if said:
+            out.append("From the crew compendium (each listed in the Notes): " + ", ".join(said) + " fill.")
+    return out
 
 
 def _check_paths(paths: Sequence[str], what: str):
@@ -1290,22 +1311,8 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     path = _out(out_dir, *_part_stem(name, default_name("make", xml_paths, operator, issue, _timetable(xmls)), only))
     where = layout_path or (layout.path if not layout.path.startswith("the built-in") or operator == "SNGX"
                             else f"the {operator} locations in the XML")
-    legend = _legend(stp, operator, bool(others)) + ([writer.FLAG_LEGEND] if flagged else [])
-    if activity_colours:
-        from . import activities as A
-        from cwn_compare.options import colour_name
-        legend.append("Missing activities (each listed in the Notes): " + ", ".join(
-            f"{A.KIND_NAMES[k]} {colour_name(c).lower()}" for k, c in activity_colours.items() if c) + " fill.")
-    if rule_colours:
-        from . import rules as R
-        from cwn_compare.options import colour_name
-        legend.append("Berthing rules broken (each listed in the Notes): " + ", ".join(
-            f"{R.RULE_NAMES[k]} {colour_name(c).lower()}" for k, c in rule_colours.items()
-            if c and k not in R.NOTE_KINDS and (checker is None or checker.shown(k))) + " fill.")
-        said = [f"{R.RULE_NAMES[k]} {colour_name(c).lower()}" for k, c in rule_colours.items()
-                if c and k in R.NOTE_KINDS and checker is not None and checker.shown(k)]
-        if said:
-            legend.append("From the crew compendium (each listed in the Notes): " + ", ".join(said) + " fill.")
+    legend = _legend(stp, operator, bool(others)) + ([writer.FLAG_LEGEND] if flagged else []) + \
+        mark_legend(activity_colours, rule_colours, checker)
     if checker is not None:
         warnings += checker.warnings
     if marks:

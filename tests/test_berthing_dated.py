@@ -163,3 +163,97 @@ def test_audit5_units_on_the_morning_after_are_not_counted_and_a_friday_end_has_
     assert dated.weeks(dated.days_of(D(2027, 1, 1), D(2027, 1, 8))) == [(0, 8)]
     names = openpyxl.load_workbook(res.chart).sheetnames
     assert "Brighton 01.01" in names and "Brighton 08.01" not in names
+
+
+def _sw_cif(path):
+    """SW's 1X50 arrives at Brighton platform 7 at 23:00 on weekdays and the unit forms 1X51 at 06:00."""
+    import others_fixture as F
+    return F.make_cif(path, [
+        F.schedule("Z10001", "1X50", "1111100", "SW", [("HOVE", "", "2250", ""), ("BRGHTN", "2300", "", "7")]),
+        F.schedule("Z10002", "1X51", "1111100", "SW", [("BRGHTN", "", "0600", "7"), ("HOVE", "0610", "", "")])])
+
+
+def test_stage14_a_dated_chart_marks_activities_and_rules_on_their_own_dates(tmp_path):
+    """The owner (17 Dec 2026): a dated chart has the missing activities and berthing rules too. The plan's
+    diagrams have no STABLD, so every unit that ends is filled and listed once, its dates as one run."""
+    from rstools.berthing import activities as A, rules as R
+    trains, diagrams = base_plan()
+    plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))
+    res = dated.generate([plan], D(2027, 1, 6), D(2027, 1, 18), out_dir=str(tmp_path), name="marks",
+                         activity_colours=dict(A.COLOURS), rule_colours=dict(R.RULE_COLOURS))
+    wb = openpyxl.load_workbook(res.chart)
+    fills = {c.fill.fgColor.rgb[-6:] for row in wb["Brighton"].iter_rows() for c in row
+             if c.value and c.fill.fill_type == "solid"}
+    notes = [str(c.value) for c in wb["Notes"]["A"] if c.value]
+    cover = [str(c.value) for row in wb["Cover"].iter_rows() for c in row if c.value]
+    assert A.COLOURS["stabled"] in fills
+    assert "Missing activities and berthing rules broken:" in notes
+    line = next(n for n in notes if n.startswith("Brighton, 1,") and "BI1 " in n)
+    assert "Wednesday 06/01 to Monday 18/01" in line and "Tuesday 19/01" not in line   # (the last date: a morning)
+    assert any(t.startswith("Missing activities (each listed in the Notes)") for t in cover)
+    assert not any("are not shown on a dated chart" in w for w in res.warnings)
+
+
+def test_stage14_a_date_only_one_version_misses_is_listed_on_that_date_alone(tmp_path):
+    """An STP version on Tuesday 05/01 ends without STABLD; the LTP one keeps it: only Tuesday is listed."""
+    from rstools.berthing import activities as A
+    trains, diagrams = base_plan()
+    kept = [d.replace('<activity id=" ">', '<activity id="STABLD">') for d in diagrams]
+    s_trains, s_diagrams = base_plan(arrive="03:03:00", plan="S")
+    ltp = _write(tmp_path / "ltp.xml", xml(trains, kept))
+    stp = _write(tmp_path / "stp.xml", xml(s_trains, s_diagrams, start="2027-01-05", end="2027-01-05"))
+    res = dated.generate([ltp, stp], D(2027, 1, 4), D(2027, 1, 7), out_dir=str(tmp_path), name="one",
+                         activity_colours=dict(A.COLOURS))
+    notes = [str(c.value) for c in openpyxl.load_workbook(res.chart)["Notes"]["A"] if c.value]
+    dated_lines = [n for n in notes if "Stabled –" in n]
+    assert dated_lines and all(", Tuesday 05/01:" in n for n in dated_lines)
+
+
+def test_stage14_other_operators_run_on_their_weekdays_and_the_front_page_has_each_date(tmp_path):
+    trains, diagrams = base_plan()
+    plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))
+    cif = _sw_cif(str(tmp_path / "sw.cif"))
+    res = dated.generate([plan], D(2027, 1, 8), D(2027, 1, 12), out_dir=str(tmp_path), name="front",
+                         others=[cif], summary=True)
+    wb = openpyxl.load_workbook(res.chart)
+    assert wb.sheetnames[1] == "Summary"
+    ws = wb["Brighton"]
+    heads = {ws.cell(r, c).value: c for r in range(1, 4) for c in range(3, 14) if ws.cell(r, c).value}
+    by_col = {c.column: c.value for row in ws.iter_rows() for c in row if str(c.value).startswith("1X5")}
+    # Friday 08/01 and Monday 11/01, Tuesday 12/01 are weekdays: in at 23:00; Saturday and Sunday: no train in
+    assert by_col[heads["FRI 08/01 FINISH"]] == "1X50 2300" and by_col[heads["MON 11/01 FINISH"]] == "1X50 2300"
+    assert by_col.get(heads["SAT 09/01 FINISH"]) == "1X50 Berth"
+    page = wb["Summary"]
+    row = next(r for r in range(1, 20) if page.cell(r, 1).value == "Siding location")
+    dates = [page.cell(row, c).value for c in range(3, 3 + 4 * 6, 4)]
+    assert dates == ["Fri 08/01", "Sat 09/01", "Sun 10/01", "Mon 11/01", "Tue 12/01", "Wed 13/01"]
+    first = next(r for r in range(row, row + 40) if page.cell(r, 1).value == "Brighton – Platforms")
+    assert page.cell(first, 3).value is None                     # no morning before the first night
+    assert str(page.cell(first, 4).value).startswith("=COUNTIF('Brighton'!")
+    assert any("Other operator SW" in w for w in res.warnings)
+
+
+def test_stage14_the_front_page_reads_each_date_from_its_own_week_sheet(tmp_path):
+    trains, diagrams = base_plan()
+    plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))
+    res = dated.generate([plan], D(2027, 1, 6), D(2027, 1, 18), out_dir=str(tmp_path), name="wk",
+                         sheets="weekly", summary=True)
+    page = openpyxl.load_workbook(res.chart)["Summary"]
+    rows = [r for r in range(1, 80) if page.cell(r, 1).value == "Brighton – Platforms"]
+    assert len(rows) == 1                                        # one row for the location, not one a week
+    formulas = " ".join(str(page.cell(rows[0], c).value) for c in range(3, 3 + 4 * 14))
+    assert "'Brighton 06.01'!" in formulas and "'Brighton 08.01'!" in formulas and "'Brighton 15.01'!" in formulas
+
+
+def test_stage14_the_command_line_takes_the_chart_options_with_a_period(tmp_path, capsys):
+    import TrainPlanningTools as app
+    trains, diagrams = base_plan()
+    plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))
+    app.berthing_cli(["--xml", plan, "--period", "2027-01-08:2027-01-10", "--summary", "--mark-activities",
+                      "--out", str(tmp_path), "--name", "cli"])
+    wb = openpyxl.load_workbook(tmp_path / "cli.xlsx")
+    assert "Summary" in wb.sheetnames
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        app.berthing_cli(["--xml", plan, "--period", "2027-01-08", "--colour-key", "--out", str(tmp_path)])
+    assert "--colour-key cannot be used with --period" in capsys.readouterr().err

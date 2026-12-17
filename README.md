@@ -438,20 +438,20 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
 **5.0.0** - A fifth audit: fixes for damaged files, real running and dates
-* **The change check, change summary and delay check** measure real running at stations whether HSP or Live names them, keep a train's other journeys on its STP days and match runs on the clock-change Sundays.
-* **Berthing chart:** units of date splits that never run together count once (no needless ATTACH or DETACH), departures fill the gaps left by units with no next working, and a road change within one berth stays on one row.
+* **The change check, change summary and delay check** measure real running at stations named by HSP or Live, keep a train's other journeys on its STP days and match runs on clock-change Sundays.
+* **Berthing chart:** units of date splits that never run together count once (no needless ATTACH or DETACH), departures fill the gaps left by units with no next working, and a road change within one berth stays on one row. A chart for chosen dates now has missing activities, berthing rules, other operators' trains and the front page.
 * **Crew:** the robustness check links crew reliefs from the prints; cancellations go by Great Britain's time.
 * **Date splits report:** a headcode used twice is paired journey by journey.
 * **Coupled units:** station book, CWN from XML, Stats Pack allowances and track map count only the units of Attune's coupled lists that run together on the day.
-* **STP macro workbook (trial):** Help > Make the STP macro workbook... makes it in your Excel for STP planners without the app (`stp-macro`); for now it checks their Excel can run the STP checks to come.
-* **Damaged files** (crew prints, timetable sets, the running record, backups, the file exchange) are refused in plain words; a damaged month of the running record is kept aside.
+* **STP macro workbook (trial):** Help > Make the STP macro workbook... makes it in your Excel for STP planners without the app (`stp-macro`); for now it checks their Excel can run the checks to come.
+* **Damaged files** (crew prints, timetable sets, the running record, backups, the file exchange) are refused in plain words; a damaged month of the record is kept aside.
 * **CWN writers:** text starting with = stays text; files are never written over.
 * **December change date:** the Sunday after the second Saturday.
 * Small window and command line fixes.
 
 **4.60.0** - Trains at chosen locations, and a berthing chart for chosen dates
-* **Trains at chosen locations** (Timing Tools, Side by side, `trains-at`): every train at the locations named, a tab each, on a date or a range of dates, with times, planned dwell, platform, line, operator and stock. Filter by operator and by calls, stops, passing or empty stock; compare with another date or timetable; add real dwells from Live records and HSP.
-* **Berthing chart for chosen dates** (Stock Tools, `berthing --period`): the chart over real dates, up to a whole timetable, with dated headings, a sheet for each location, each week or both. Several STP XMLs each run on their own dates; across a timetable change the old working ties to the new. Nights past the XMLs ask for more files.
+* **Trains at chosen locations** (Timing Tools, Side by side, `trains-at`): every train at the locations named, a tab each, on a date or a range of dates, with times, dwell, platform, line, operator and stock. Filter by operator and by calls, stops, passing or empty stock; compare dates or timetables; add real dwells from Live and HSP.
+* **Berthing chart for chosen dates** (Stock Tools, `berthing --period`): the chart over real dates, up to a whole timetable, with dated headings, a sheet for each location, each week or both. Each STP XML runs on its own dates; across a timetable change the old working ties to the new.
 
 **4.59.0** - Berthing chart: CET and wash where they can be done, timed washes, capacity at one time, and no gap between portions
 * **Missing activities:** where the berthing rules name a place's CET roads, CET is looked for on those roads only, and a wash only at places with a carriage washer. Sidings with no CET or wash facility are no longer marked.
@@ -463,7 +463,7 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Date splits report:** a train renumbered between two parts, the same journey at the same times, is compared call by call, not counted as calls added and removed (EN-7).
 
 **4.58.0** - Crew turn splits moved to the date splits report (stage 13b), and choosing the checks to run
-* **Date splits report, Crew turn splits:** with the *Crew* tabs chosen, a new tab lists every crew turn printed as more than one version (by days, dates or both), compares each version's crew work with the first and says in words what differs (sign on and off, trains, joins and leaves, breaks, reliefs, route codes, hours, miles, link and notes). Line day codes, unit types and unit diagram numbers do not count. Versions that could be one get the days and dates the merged version would show, and each lists the notes another version has that it lacks.
+* **Date splits report, Crew turn splits:** with the *Crew* tabs chosen, a new tab lists every crew turn printed as more than one version (by days, dates or both), compares each version's crew work with the first and says in words what differs (sign on and off, trains, joins and leaves, breaks, reliefs, route codes, hours, miles, link and notes). Line day codes, unit types and unit diagram numbers do not count. Versions that could be one get the merged version's days and dates, and the notes another version has.
 * **Merge check:** its *Crew turn splits* tab, added in 4.57.0, is taken out; its crew turn merges are as before.
 * **Timetables page, Checks:** tick the checks *Check everything for this timetable* runs for a set (kept with it). The files the ticked checks need lose *(optional)* after their label, and a line under the ticks names them and says which are still to choose. On the command line, `timetable-set save NAME --checks ...` and `timetable-set check NAME --checks ...`.
 * Crew prints read before 4.57.0 need reading again (Settings > Crew rules > *Read crew prints...*); the report says how many versions were left out.
@@ -535,7 +535,7 @@ TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [-
                [--calendar]   (with --split-dates: a Calendar tab after the cover, every date in its part's colour)
                [--cell-notes units acts trains] [--only-changed]   (a hover note on each unit's cells: its units and next-day diagram, activities, trains in and out; with --mark-splits, only the changed words marked)
                [--colour-key]   (a key beside each sheet to the colours used on it)
-TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml ...] [NEXT_TT.xml ...] --period FIRST:LAST [--sheets whole|weekly|both]   (a dated chart of those nights, each date's own diagrams)
+TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml ...] [NEXT_TT.xml ...] --period FIRST:LAST [--sheets whole|weekly|both]   (a dated chart; also --others, --summary, --mark-activities, --mark-rules)
 TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --next-list [--next-day berths|attune] [--split-dates] [--short-weeks] [--each-split] [--rules FILE ...]   (the next-day diagram numbers list, with the berthing rules broken)
                [--operators SNGX,TLGN,Other] [--cell-notes units acts trains]   (only those operators' units; a hover note on each row)
 TrainPlanningTools-cli berthing --blank [--xml LTP.xml] [--chart-operator SNGX|TLGN] [--add LOCATION ...]

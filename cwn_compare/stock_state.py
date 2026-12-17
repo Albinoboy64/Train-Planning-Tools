@@ -258,7 +258,7 @@ def options_shown(mode: str, operator: str = "SNGX") -> bool:
     if mode in BERTH_MODES:
         card = berth_card(mode, operator)
         return any((card.issue, card.edit_sets, card.counts, card.timetable, card.operator, card.notes, card.summary,
-                    card.next_day, card.split, card.name_splits, card.marks))
+                    card.next_day, card.split, card.name_splits, card.marks, card.acts))
     return mode != "station"
 
 
@@ -543,6 +543,8 @@ class BerthCard:
     cwn_build: bool = False      # the CWN from the XML's days (4.48.0)
     periods: bool = False        # the CWNs by period's layout and choices (4.48.0)
     dated: bool = False          # a dated chart's nights and sheets (4.60.0)
+    acts: bool = False           # (5.0.0) Highlight units missing an activity / that break a berthing rule, and
+                                 # Berthing rules..., without the date splits' highlights (a dated chart)
 
 
 SPLIT_OPERATORS = ("SNGX", "TLGN", "Other")         # the date splits report's operator choice (model.operator_of)
@@ -560,9 +562,9 @@ def berth_card(mode: str, operator: str) -> BerthCard:
     files_only = ("work_berth", "add_others", "cwn_split", "date_check", "cwn_build", "cwn_periods")
     return BerthCard(tuple(rows), chart, mode not in files_only,
                      mode not in files_only + ("berth_blank",), mode == "berth_blank",
-                     mode in ("berth_make", "berth_round", "work_berth"),
+                     mode in ("berth_make", "berth_round", "work_berth", "berth_dated"),
                      mode in ("berth_make", "berth_blank", "berth_dated"), chart,
-                     mode in ("berth_make", "berth_round", "berth_blank", "berth_compare"),
+                     mode in ("berth_make", "berth_round", "berth_blank", "berth_compare", "berth_dated"),
                      mode in ("berth_make", "berth_round", "berth_next"), mode in ("berth_make", "berth_next"),
                      mode in ("berth_make", "berth_next", "cwn_split", "date_check"), mode == "berth_make",
                      mode in ("berth_make", "berth_next"), mode in ("berth_make", "berth_next", "cwn_split"),
@@ -570,7 +572,8 @@ def berth_card(mode: str, operator: str) -> BerthCard:
                      mode in ("berth_make", "berth_round", "berth_compare", "cwn_split"),
                      mode == "date_check", calendar=mode in ("berth_make", "cwn_split"), next_ops=mode == "berth_next",
                      colour_key=mode in ("berth_make", "berth_round", "berth_compare"),
-                     cwn_build=mode == "cwn_build", periods=mode == "cwn_periods", dated=mode == "berth_dated")
+                     cwn_build=mode == "cwn_build", periods=mode == "cwn_periods", dated=mode == "berth_dated",
+                     acts=mode == "berth_dated")
 
 
 # the CWN tools' choices (4.48.0), kept in one setting: key -> default

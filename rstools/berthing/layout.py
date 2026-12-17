@@ -136,6 +136,10 @@ class GridSheet:
     kind: str = "grid"
     sections: List[str] = field(default_factory=list)  # siding locations on the sheet, in order (their names)
     heads: List[str] = field(default_factory=list)     # a dated chart's night columns ([]: the week's DAY_COLUMNS)
+    # (5.0.0) a dated chart's sheet for one week: where its columns start among the period's, and the sheet of the
+    # whole period it is cut from (the front page reads each date from the sheet that has it)
+    first_col: int = 0
+    week_of: str = ""
 
 
 @dataclass

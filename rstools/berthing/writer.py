@@ -217,14 +217,15 @@ def _border(left: str = "", right: str = "", bottom: str = "", left_colour: str 
 
 def write(layout: Layout, path: str, cover: Callable[[str], str] = lambda t: t,
           legend: Sequence[str] = (), notes: Sequence[str] = (), counts: bool = False,
-          summary: Optional[Tuple[str, Dict[Tuple[int, str], int]]] = None, mark: Optional[Marking] = None,
+          summary: Optional[tuple] = None, mark: Optional[Marking] = None,
           calendar: Optional[Callable[[Any, int], Any]] = None):
     """Save the chart. `mark`: the hover notes and word marking the planner chose (Marking; None: neither).
     `calendar(wb, index)` adds the date splits' Calendar tab after the cover (and the front page).
     `cover` rewrites each cover line (issue, dates); `legend` lines are added to the cover;
     `notes` go on a Notes sheet at the end; `counts` adds the unit counts of each siding location. `summary`
     (its title and the most diagrams of each unit type, berthing.summary.diagram_counts) adds the front page
-    after the cover, its counts Excel formulas over the location sheets."""
+    after the cover, its counts Excel formulas over the location sheets; a third item, a dated chart's dates,
+    gives it a column group for each date."""
     import openpyxl
     from rstools.xlsave import save_workbook
     from rstools.fsutil import sheet_title
@@ -263,11 +264,14 @@ def write(layout: Layout, path: str, cover: Callable[[str], str] = lambda t: t,
     if summary is not None:                  # its formulas are the app's own: save_workbook keeps them and saves
                                              # any other formula-looking text as text
         from . import summary as front
+        cols = front.dated_columns(summary[2]) if len(summary) > 2 else front.WEEK
+        whole = {rows.name for _ws, rows in located if not rows.week_of}
+        located = [(ws, rows) for ws, rows in located if rows.week_of not in whole]   # (read from the whole one)
         for ws, rows in located:
             front.add_helpers(ws, rows)
-            front.mark_full_berths(ws, rows)
+            front.mark_full_berths(ws, rows, cols)
         page = wb.create_sheet(front.SHEET_NAME, 1)
-        front.write_sheet(page, [rows for _ws, rows in located], summary[1], summary[0])
+        front.write_sheet(page, [rows for _ws, rows in located], summary[1], summary[0], cols)
         wb.calculation.fullCalcOnLoad = True      # Excel works the counts out as the chart opens
     if calendar is not None:
         calendar(wb, 2 if summary is not None else 1)
@@ -423,7 +427,8 @@ def _grid_body(ws, sheet: GridSheet, widths: Tuple[float, float], counts: bool, 
     from openpyxl.styles import Alignment
     from .summary import Berth, LocationSheet
     rows = LocationSheet(ws.title, fix_text(sheet.name), 0, 0,
-                         sections=[fix_text(n) for n in sheet.sections])
+                         sections=[fix_text(n) for n in sheet.sections], first_col=sheet.first_col,
+                         count=len(sheet.heads) or len(DAY_COLUMNS), week_of=fix_text(sheet.week_of))
     from openpyxl.utils import get_column_letter
     # a long unit shrinks, never spills; each night reads across its night line: the arrival (a FINISH column)
     # against the right of its cell, the departure (a START column) against the left

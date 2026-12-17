@@ -132,7 +132,10 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                      o.output_dir, o.output_name, o.berth_issue, log, counts=o.berth_counts,
                                      progress=prog, operator=op, leave_out=o.berth_leave_out.get(op, []),
                                      add=o.berth_add.get(op, []), show_notes=o.berth_notes,
-                                     sheets=o.berth_period_sheets, cell_notes=o.berth_cell_notes)
+                                     sheets=o.berth_period_sheets, cell_notes=o.berth_cell_notes,
+                                     others=mine(2), summary=o.berth_summary, rule_files=o.berth_rule_files,
+                                     activity_colours=_activity_colours(o) if o.berth_mark_acts else None,
+                                     rule_colours=_rule_colours(o) if o.berth_mark_rules else None)
             except dated.NeedsFiles as exc:
                 q.put(("berth_needs", str(exc)))
                 return

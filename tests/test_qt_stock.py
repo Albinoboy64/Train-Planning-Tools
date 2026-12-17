@@ -184,7 +184,7 @@ def _tasks(f: dict, d: str):
              ("cwn_periods", [f["a"], f["b"], "", ""], {}),
              ("cwn_periods", [f["split_cwn"], "", f["split"], ""], {}),
              ("date_check", [f["split"], ""], {}),
-             ("berth_dated", [f["berth"], ""], dict(berth_period="01/01/2027 to 14/01/2027",
+             ("berth_dated", [f["berth"], "", ""], dict(berth_period="01/01/2027 to 14/01/2027",
                                                     berth_period_sheets="both"))]
     out = [("compare", {"orig": f["a"], "upd": f["b"]}, dict(original=f["a"], updated=f["b"])),
            ("batch", {"orig": os.path.join(d, "bo"), "upd": os.path.join(d, "bu")},
