@@ -440,11 +440,11 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 **5.0.0** - A fifth audit: fixes for damaged files, real running and dates
 * **The change check, change summary and delay check** measure real running at stations whether HSP or Live names them, keep a train's other journeys on its STP days and match runs on the clock-change Sundays.
 * **Berthing chart:** units of date splits that never run together count once (no needless ATTACH or DETACH), departures fill the gaps left by units with no next working, and a road change within one berth stays on one row.
-* **Crew cancellations** are dated in Great Britain's time, on the train's own day.
+* **Crew:** the robustness check links crew reliefs from the prints; cancellations go by Great Britain's time.
 * **Date splits report:** a headcode used twice is paired journey by journey.
 * **Damaged files** (crew prints, timetable sets, the running record, backups, the file exchange) are refused in plain words; a damaged month of the running record is kept aside.
 * **CWN writers:** text starting with = stays text; files are never written over.
-* **December change date:** the Sunday after the second Saturday (15th, not 8th, in 2030).
+* **December change date:** the Sunday after the second Saturday.
 * Small fixes to the window and the command line.
 
 **4.60.0** - Trains at chosen locations, and a berthing chart for chosen dates
