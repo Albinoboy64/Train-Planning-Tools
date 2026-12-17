@@ -120,7 +120,7 @@ def train_day(train_id: str, near: _dt.date) -> _dt.date:
     """The day a train ran by its TRUST ID, whose 9th and 10th characters are the day of the month it started (the
     Open Rail Data wiki's Train Activation): the date with that day nearest `near`; `near` when the ID does not say."""
     dd = train_id[8:10]
-    if len(dd) == 2 and dd.isdigit():
+    if len(dd) == 2 and dd.isdecimal():
         for k in (0, 1, -1, 2, -2):
             d = near + _dt.timedelta(days=k)
             if d.day == int(dd):
