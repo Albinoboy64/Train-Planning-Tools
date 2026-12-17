@@ -933,7 +933,7 @@ def test_only_a_full_run_takes_the_lock_and_a_busy_pc_runs_the_changed_codes_tes
     assert light is not None and {"tests/test_consists.py", "tests/test_crew_prints.py"} <= set(light.argv)
     assert "tests" not in light.argv and len([a for a in light.argv if a.startswith("tests/")]) < 100
     assert prepush.light_tests(["README.md"]) is None
-    assert prepush.light_tests(["tests/conftest.py"]).argv[-1] == "tests"      # (the set-up: every test)
+    assert prepush.light_tests(["tests/conftest.py"]) is None        # (the set-up: every test, left to GitHub)
 
 
 def test_changed_picks_the_tests_that_cover_a_change():
@@ -948,7 +948,9 @@ def test_changed_picks_the_tests_that_cover_a_change():
     assert {"tests/test_merges.py", "tests/test_daymerge.py", "tests/test_statspack.py"} <= set(merges)
     assert len(merges) < len(ct._test_files()) // 2
     assert "tests/test_output_check.py" in ct.tests_for(["packaging/output_check.py"])
-    assert ct.tests_for(["README.md", ".github/workflows/build-windows.yml"]) == []
+    assert ct.tests_for(["README.md", "CONTRIBUTING.md"]) == []
+    for read in (".github/workflows/build-windows.yml", "rstools/assets/THIRD_PARTY_NOTICES.txt"):   # (audit 5)
+        assert "tests/test_release.py" in ct.tests_for([read]) or "tests/test_credits.py" in ct.tests_for([read])
     for whole in ("tests/conftest.py", "pyproject.toml", "packaging/build-requirements.txt", "somewhere/else.bin"):
         assert ct.tests_for([whole]) is None, whole
     assert "tests/test_network.py" in ct.tests_for(["rstools/network/tracks.json.zst"])     # (data beside code)
@@ -1023,3 +1025,14 @@ def test_the_flaky_hunt_tells_flaky_from_broken(tmp_path):
     assert all(f.startswith("tests/test_qt_") for f in fh.window_tests()) and len(fh.window_tests()) >= 10
     flow = _read(".github", "workflows", "flaky-weekly.yml")
     assert "flaky_hunt.py run 5" in flow and "issues: write" in flow and "--issues" in flow
+
+
+def test_audit5_the_flaky_hunt_fails_when_a_round_never_ran(tmp_path, monkeypatch, capsys):
+    """Audit 5 (PK-7): a round that wrote no results counted as a clean one, and no rounds at all said every test
+    passed."""
+    sys.path.insert(0, os.path.join(ROOT, "packaging"))
+    import flaky_hunt
+    monkeypatch.setattr(flaky_hunt.subprocess, "call", lambda argv, cwd=None: 3)
+    assert flaky_hunt.main(["run", "2", str(tmp_path), "tests/test_x.py"]) == 1
+    assert "round 1, 2 ended without running the tests" in capsys.readouterr().out
+    assert flaky_hunt.main(["report", str(tmp_path)]) == 1

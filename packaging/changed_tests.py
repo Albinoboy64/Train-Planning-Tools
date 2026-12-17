@@ -15,6 +15,8 @@ import ast
 import os
 from typing import Dict, Iterable, List, Optional, Set
 
+import ci_scope
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 PACKAGES = ("cwn_compare", "rstools", "tpt_qt")
 PROSE = (".md", ".txt", ".rst")
@@ -139,8 +141,11 @@ def tests_for(changed: Iterable[str]) -> Optional[List[str]]:
             hit_modules.add(mod)
             if not c.endswith("__init__.py"):
                 named.append(os.path.basename(c))
-        elif c.lower().endswith(PROSE) or c.startswith((".github/", "docs/")):
+        elif c in ci_scope.PROSE:                    # (the top-level prose the CI's own scope calls prose)
             continue
+        elif c.lower().endswith(PROSE) or c.startswith((".github/", "docs/")):
+            named.append(os.path.basename(c))        # the tests that read it (the workflows, the notices, the pins;
+                                                     # audit 5: these picked no test at all)
         elif c.split("/", 1)[0] in PACKAGES or c.startswith("packaging/"):
             named.append(os.path.basename(c))        # a data file shipped with the code: the tests that name it,
             folder = c.rsplit("/", 1)[0]             # and those that import the code beside it

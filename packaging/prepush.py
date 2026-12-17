@@ -151,13 +151,13 @@ def plan(prose: bool, lowest: bool, py: str = sys.executable) -> List[Check]:
 def light_tests(files: Optional[Sequence[str]], py: str = sys.executable) -> Optional[Check]:
     """In place of the full suite when the PC is busy: the test files that cover the changed files
     (changed_tests.tests_for: those changed, those importing changed code, those naming a changed file), or every
-    test file when the test set-up or the packages changed; None when no test covers the change."""
+    test file when the test set-up or the packages changed; None when no test covers the change, or when every
+    test would (that is the full suite, which waits for the PC: audit 5 found it quietly became --wait)."""
     import changed_tests
     picked = changed_tests.tests_for(files) if files is not None else None
-    if picked is not None and not picked:
+    if not picked:
         return None
-    return Check("changed code's tests", [py, os.path.join("packaging", "run_tests.py"), "-n", "4", "-q",
-                                          *(picked if picked is not None else ["tests"])])
+    return Check("changed code's tests", [py, os.path.join("packaging", "run_tests.py"), "-n", "4", "-q", *picked])
 
 
 def setup(py: str = sys.executable) -> int:
@@ -352,8 +352,10 @@ def _main(args, busy: str) -> int:
     if fails:
         print("Failed: fix the above before pushing.")
         return 1
-    if any(state.startswith("not run") for state, _s in results.values()):
-        print("Nothing failed, but not every check ran, so this is not yet what GitHub would pass.")
+    if any(state.startswith("not run") for state, _s in results.values()) or (busy and not prose):
+        # (audit 5: with the full suite left to GitHub this once said everything passed, with exit code 0)
+        print("Nothing failed, but not every check ran here" + (" (the full test suite was left to GitHub)"
+              if busy and not prose else "") + ", so this is not yet what GitHub would pass.")
         return 2
     print("Everything GitHub runs for this change passed here.")
     return 0

@@ -113,10 +113,18 @@ def main(argv: Sequence[str]) -> int:
     if len(args) >= 3 and args[0] == "run" and args[1].isdigit():
         rest = args[3:]
         visible = "--visible" in rest
-        run_rounds(int(args[1]), args[2], [a for a in rest if a != "--visible"], visible)
+        done = run_rounds(int(args[1]), args[2], [a for a in rest if a != "--visible"], visible)
+        lost = [n for n, (_seed, code) in enumerate(done, 1)
+                if code != 0 and not os.path.exists(os.path.join(args[2], f"round-{n}.xml"))]
+        if lost:                                     # (audit 5: a round that never ran counted as a clean one)
+            print(f"Error: round {', '.join(map(str, lost))} ended without running the tests (no results file).")
+            return 1
         return 0
     if len(args) >= 2 and args[0] == "report":
         flaky, broken, rounds = report(args[1])
+        if not rounds:
+            print("Error: no round left its results, so nothing was checked.")
+            return 1
         text = words(flaky, broken, rounds)
         print(text, end="")
         summary = os.environ.get("GITHUB_STEP_SUMMARY")
