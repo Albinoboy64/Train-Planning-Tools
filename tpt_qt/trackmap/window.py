@@ -8,18 +8,17 @@ Everything the map shows comes from the backend: the XML's places and trains
 windows of their own (New window), side by side."""
 from __future__ import annotations
 
-import math
 import os
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import QRectF, QStringListModel, Qt, QTimer
-from PySide6.QtGui import (QAction, QColor, QFont, QFontMetricsF, QIcon, QImage, QKeySequence, QPainter, QShortcut,
+from PySide6.QtGui import (QAction, QColor, QFont, QIcon, QKeySequence, QShortcut,
                            QSurfaceFormat)
 from PySide6.QtQuick import QQuickView
 from PySide6.QtWidgets import (QComboBox, QCompleter, QFileDialog, QFrame, QGroupBox, QHBoxLayout, QHeaderView,
-                               QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QSizePolicy, QSlider,
+                               QLabel, QLineEdit, QMainWindow, QMenu, QPushButton, QSizePolicy, QSlider,
                                QSplitter, QTableWidget, QTabWidget, QTextBrowser, QToolTip,
                                QVBoxLayout, QWidget)
 
@@ -28,45 +27,24 @@ from rstools.days import DAY_NAMES
 from rstools.palette import rgb
 from rstools.run_texts import settings_page_in
 from rstools.trackmap import playclock, style
-from tpt_qt import APP_TITLE, icons, workers
+from tpt_qt import icons, workers
 from tpt_qt.trackmap.renderer import SOFTWARE_FLAG, software_renderer, use_renderer  # noqa: F401 (as before)
 from tpt_qt.trackmap.hud import HINT, RIGHT_CLICK, HoverCard, MapCorner
 from tpt_qt.trackmap.scene import MapView, OverlayLayer
 from tpt_qt.widgets import JobControls, LoadingBar, NaturalItem
+from tpt_qt.trackmap.common import (  # noqa: F401 (the parts' and the tests')
+    TITLE, ABOUT, MSAA, PLAY_WATCH_MS, SETTLE_MS, XML_SETTLE_MS, WARM_AFTER_MS, WARM_LATEST_MS, EDGE,
+    LOAD_LOOK_MS, LOAD_GRACE, KEY_EVERY, LOAD_ORDER, LOAD_NAMES, LAYER_OFF, NET_STEPS, _UPKEEP, _ShortenedLabel,
+    _StatusLine, one_paragraph, map_others, save_failed, _keeps_up_down, _keeps_space, _pass_key, REST_AFTER_MS,
+    _stopped_text, _font, _METRICS, _WIDTHS, WIDTHS_KEPT, _metrics, _advance, _legible, _point, _fill, _narrow)
+from tpt_qt.trackmap import unitdraw as _unitdraw
+from tpt_qt.trackmap import liveview as _liveview
+from tpt_qt.trackmap import netmenus as _netmenus
+from tpt_qt.trackmap import playback as _playback
+from tpt_qt.trackmap import datalayers as _datalayers
+from tpt_qt.trackmap import mapfiles as _mapfiles
+from tpt_qt.trackmap import export as _export
 
-TITLE = f"{APP_TITLE} - Track map"
-ABOUT = "See a plan's units on the track diagrams and its trains on the network, through the day or overnight."
-MSAA = 4
-PLAY_WATCH_MS = 40                   # play is kept going by this watch when no frame has come (the map hidden)
-SETTLE_MS = 180                      # a zoom is settled when the wheel has been still this long
-XML_SETTLE_MS = 400                 # the XML box is settled (the VPT beside it looked for, the XML read) when
-#                                     typing has stopped this long
-WARM_AFTER_MS = 300                 # the warm-ups start this long after the map's first frame...
-WARM_LATEST_MS = 3000               # ... or this long after the page was first shown, if no frame came
-EDGE = 200                          # what lies this many pixels off the screen is drawn too, so a pan shows it
-LOAD_LOOK_MS = 150                  # how often the network's pieces still loading are looked at (only while any is)
-LOAD_GRACE = 8                      # ... and for this many looks after none is (the next may not have started yet)
-KEY_EVERY = 5.0                     # seconds between counts of the real trains' operators for the key, in Live
-# which loading the bar shows when several are under way (the rest are named after it, LOAD_NAMES)
-LOAD_ORDER = ("xml", "place", "others", "original", "possessions", "delays", "works", "floods", "weather",
-              "punctuality", "live", "timetable", "network")
-LOAD_NAMES = {"xml": "the plan", "place": "the track diagram", "others": "other operators' trains",
-              "original": "the page as drawn", "possessions": "Section 4", "delays": "the delays",
-              "works": "engineering works", "floods": "flood warnings", "weather": "weather warnings",
-              "punctuality": "the punctuality", "live": "Live trains",
-              "timetable": "today's timetable",
-              "network": "the network"}
-LAYER_OFF = (("delays", "Take the delays off"), ("punctuality", "Take the punctuality off"),
-             ("works", "Take the engineering works off"), ("floods", "Take the flood warnings off"),
-             ("weather", "Take the weather warnings off"))      # (Show > Data on the network, while shown)
-NET_STEPS = {"railway": ("Making the network and its trains", 3.0),      # the network's pieces as they load: the
-             "background": ("Drawing the background map", 2.0),         # words, and about how long each takes
-             "booked": ("Putting the trains on their booked tracks", 4.0),   # (shares of the bar)
-             "national": ("Reading today's national timetable", 2.0),
-             "detail": ("Sorting the signals, points and platforms", 2.0),
-             "layers": ("Reading the map's layer", 1.0)}
-#                                     already in place (not popping in once the map stops)
-_UPKEEP: Dict[str, Any] = {"busy": False}   # a track map upkeep job (regenerate, trim, untrim, refresh) is
 #                                     running: False, or the job's own token (only that job lets it go)
 
 
@@ -79,47 +57,21 @@ def _window_state(win: QWidget, how: str) -> None:
     QMetaObject.invokeMethod(win, how, Qt.ConnectionType.QueuedConnection)
 
 
-class _ShortenedLabel(QLabel):
-    """One line of text that never asks for more width than it is given: shortened with an ellipsis when narrow,
-    with the whole line in its tooltip then."""
-
-    def __init__(self, text: str, parent: Optional[QWidget] = None) -> None:
-        super().__init__(text, parent)
-        self._full = text
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.setMinimumWidth(0)
-
-    def resizeEvent(self, event) -> None:    # noqa: N802 (Qt's name)
-        super().resizeEvent(event)
-        shown = self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, max(self.width(), 0))
-        if shown != self.text():
-            super().setText(shown)
-        self.setToolTip("" if shown == self._full else self._full)
 
 
-class _StatusLine(QLabel):
-    """The page's status line, shown only while it says something (an empty one left a gap over the map). `warn`:
-    a failure, or what to do first, in the warning colour (the map has no result bar: a box to close is kept only
-    where the planner must decide); `said(text)` is told each time it changes (the buttons beside it)."""
-
-    def __init__(self, text: str = "", said: Optional[Callable[[str], None]] = None) -> None:
-        super().__init__(text)
-        self.warn = False
-        self._said = said
-
-    def setText(self, text: str, warn: bool = False) -> None:   # noqa: N802 (Qt's name)
-        super().setText(text)
-        self.setVisible(bool(text))
-        if warn != self.warn:                    # (restyled only when it changes: the line changes every second
-            self.warn = warn                     #  while Live trains runs)
-            from tpt_qt.widgets import set_warn
-            set_warn(self, warn)
-        if self._said is not None:
-            self._said(text)
 
 
 class MapPage(QWidget):
-    """The map with its controls, side panel and list. `window`: the main window (its settings and outputs)."""
+    """The map with its controls, side panel and list. `window`: the main window (its settings and outputs).
+    Most of its methods live in the parts beside this module (unitdraw, liveview, netmenus, playback, datalayers,
+    mapfiles, export: stage 13 of the plan to 5.0), set on the class below; `self` there is this page."""
+
+    # set first in the parts (each read with getattr until then)
+    _run_hit: List[Tuple[Any, Any, Any]]
+    _appendix_cache: Optional[Tuple[Any, Any]]
+    _live_hid: List[QWidget]
+    _stretch_from: str
+    _stretch_win: Any
 
     def __init__(self, window, parent: Optional[QWidget] = None, in_window: bool = False) -> None:
         super().__init__(parent)
@@ -1329,265 +1281,8 @@ class MapPage(QWidget):
     def _unit_colours(self, stand) -> Tuple[str, str]:
         return style.unit_colours(style.operator_of(stand, self._ops))
 
-    def _draw_units_held(self) -> None:
-        from rstools.trackmap.engine import clock, clock_day
-        from rstools.trackmap.scene import near_paths, place_labels, train_text
-        view = self.view
-        if view is None:
-            self._live_boxes = []
-            return
-        sc = self.scene = view.at(self.t)
-        if self._hidden_ops:                             # (operators ticked off in the key: their units not drawn)
-            from rstools.trackmap.operators import brand_key
-            shown = [tr for tr in sc.trains
-                     if brand_key(style.operator_of(tr.stands[0], self._ops)) not in self._hidden_ops]
-            if len(shown) != len(sc.trains):
-                ids = {id(s) for tr in shown for s in tr.stands}
-                sc.trains, sc.units = shown, [u for u in sc.units if id(u.stand) in ids]
-        key = self._pick_key
-        self.picked = next((i for i, tr in enumerate(sc.trains)
-                            if key is not None and (tr.stands[0].unit, tr.stands[0].start) == key), None)
-        if self.following is not None:
-            from rstools.trackmap.panel import index_of
-            self.picked = index_of(sc, self.following.train)
-            self.follow_label.setText(self._follow_text())
-        self.time_label.setText("Night" if view.night else clock_day(self.t))
-        show = self._show_flags()
-        k = self.map.scale_
-        width = style.bar_width(k, self.show_ticks["bigtrains"].isChecked())
-        colours = self.colours()
-        polys: list = []
-        boxes: list = []
-        dots: list = []
-        words: list = []
-        bars: List[Tuple[float, float, float, float]] = []
-        self._hit = []
-        ops = show.get("operators", False)
-
-        def bar(path, colour: str, i: int, edge: bool = False) -> None:
-            pts = [self._xy(p) for p in path]
-            if edge:
-                polys.append((pts, width + 4, rgb(style.OVER)))
-            polys.append((pts, width, rgb(colour)))
-            if i >= 0:
-                self._hit.append((i, pts))
-            for p, q in zip(pts, pts[1:] or pts):
-                bars.append((min(p[0], q[0]) - 2, min(p[1], q[1]) - 2, max(p[0], q[0]) + 2, max(p[1], q[1]) + 2))
-
-        ghosts = self._ghost_trains() if not view.night else []
-        for path, _a, _b, _lines, _same in ghosts:
-            pts = [self._xy(p) for p in path]
-            polys.append((pts, width + 8, rgb(style.GHOST)))
-            for p, q in zip(pts, pts[1:] or pts):
-                bars.append((min(p[0], q[0]) - 6, min(p[1], q[1]) - 6, max(p[0], q[0]) + 6, max(p[1], q[1]) + 6))
-        runs = self._runs(bool(ghosts))
-        if runs and self._keep_in_sight(runs):
-            QTimer.singleShot(0, self._draw_units)
-        self._run_hit = []
-        for run, kind, _lines, col, route in runs:
-            pts = [self._xy(p) for p in run.body]
-            if kind != "ghost":
-                self._run_hit.append((route, run, pts))
-            if kind == "ghost":
-                polys.append((pts, width + 8, rgb(style.GHOST)))
-            else:
-                polys.append((pts, width + 2, rgb(col)))
-            fx, fy = self._xy(run.front)
-            dots.append((fx, fy, width / 2 + 3, rgb(style.GHOST_LINE if kind == "ghost" else col), (255, 255, 255)))
-            arrow = style.arrow_head(pts, (fx, fy), width / 2 + 3)       # which way it is going
-            if arrow:
-                polys.append((arrow, 2, rgb(style.GHOST_LINE if kind == "ghost" else col)))
-            reach = width / 2 + 12                                        # labels keep clear of the dot and arrow
-            bars.append((fx - reach, fy - reach, fx + reach, fy + reach))
-            for p, q in zip(pts, pts[1:] or pts):
-                bars.append((min(p[0], q[0]) - 6, min(p[1], q[1]) - 6, max(p[0], q[0]) + 6, max(p[1], q[1]) + 6))
-        if show["length"]:
-            for i, tr in enumerate(sc.trains):
-                base = self._unit_colours(tr.stands[0])[0] if ops else style.UNIT[0]
-                colour = style.PICKED if i == self.picked else (base if ops else (style.OVER if tr.over
-                                                                                    else style.UNIT[0]))
-                bar(tr.path or [tr.a, tr.b], colour, i, ops and tr.over)
-        else:
-            index = {id(s): (i, j) for i, tr in enumerate(sc.trains) for j, s in enumerate(tr.stands)}
-            for u in sc.units:
-                i, j = index.get(id(u.stand), (-1, 0))
-                own = self._unit_colours(u.stand)[j % 2] if ops else (style.OVER if u.beyond else style.UNIT[j % 2])
-                bar(u.path or [u.a, u.b], style.PICKED if i == self.picked else own, i, ops and u.beyond)
-        font_px = 11
-        metrics = _metrics(font_px)
-        bold_metrics = _metrics(font_px, True)
-        line_h = metrics.lineSpacing()
-        tagged = set()
-        for tr in sc.trains:                         # a counted road's number (not on the map) at its stop end
-            road = view.roads.get(tr.key)
-            if road is None or not road.counted or id(road) in tagged:
-                continue
-            tagged.add(id(road))
-            x, y = style.badge_spot(self._xy(road.pts[0]), self._xy(road.pts[min(1, len(road.pts) - 1)]))
-            text = f"Rd {road.number}"
-            half, tall = metrics.horizontalAdvance(text) / 2 + 3, line_h / 2 + 1
-            badge_fill, badge_edge, badge_ink = style.ROAD_BADGE
-            boxes.append((x - half, y - tall, x + half, y + tall, rgb(badge_fill), rgb(badge_edge), 1))
-            words.append((x, y, text, font_px, rgb(badge_ink), False))
-            bars.append((x - half, y - tall, x + half, y + tall))
-        if show.get("signs") and k >= style.SIGNS_FROM:     # every signal, set of points and crossing named
-            from rstools.trackmap.running import graph_of   # (zoomed in: style.SIGNS_FROM)
-            from rstools.trackmap.signs import signs_of
-            cw0, ch0 = self.map.width(), self.map.height()
-            ink = rgb(colours["track_text"])
-            mark = {"signal": rgb(style.SIGNAL_MARK), "points": rgb(style.POINTS_MARK),
-                    "crossing": rgb(style.CROSSING_MARK)}
-            px = style.map_font_px(4.5, k)
-            for s in signs_of(view.page, graph_of(view.page)):
-                x, y = self._xy(s.on)
-                if not (-EDGE <= x <= cw0 + EDGE and -EDGE <= y <= ch0 + EDGE):
-                    continue
-                dots.append((x, y, 3.5, mark[s.kind], (255, 255, 255)))
-                tx, ty = self._xy(s.at)
-                words.append((tx, ty, s.text, px, ink, s.kind == "signal"))
-                half = _advance(px, s.text) / 2 + 1
-                bars.append((tx - half, ty - px / 2, tx + half, ty + px / 2))
-        if self._track_labels and sc.units:          # signal and points numbers only on the trains' way
-            paths = [u.path or [u.a, u.b] for u in sc.units]
-            for i in near_paths([w for w, _t, _s in self._track_labels], paths):
-                (x, y), text = self._xy(self._track_labels[i][0]), self._track_labels[i][1]
-                px = style.map_font_px(self._track_labels[i][2], k)
-                words.append((x, y, text, px, rgb(colours["track_text"]), False))
-                half = _advance(px, text) / 2 + 1
-                bars.append((x - half, y - px / 2, x + half, y + px / 2))
-        cw, ch = self.map.width(), self.map.height()
-        names = []
-        for where, text, size in (self._names if show["alltext"] else
-                                  [n for n in self._names if _legible(n[2], k)]):
-            x, y = self._xy(where)
-            if -EDGE <= x <= cw + EDGE and -EDGE <= y <= ch + EDGE:
-                px = style.map_font_px(size, k)
-                half = _advance(px, text) / 2
-                names.append((x - half, y - px / 2, x + half, y + px / 2))
-        texts = [train_text(tr, show, clock, view.night) for tr in sc.trains]
-        n = len(texts)
-        cmp = self.compare
-        if cmp is not None and cmp.b is not None:
-            same = any(g[4] for g in ghosts)
-            for i, tr in enumerate(sc.trains):
-                if any(cmp.b.train in (st.leaves_as, st.arrived_as) for st in tr.stands):
-                    texts[i] = [f"{cmp.names[1]} & {cmp.names[0]} (same place)" if same else cmp.names[1]] + texts[i]
-                    break
-        ghost_items = [(a, b, lines) for _p, a, b, lines, _s in ghosts if lines]
-        kinds = ["ghost"] * len(ghost_items)
-        for run, kind, lines, col, _route in runs:
-            ghost_items.append((run.body[0], run.front, lines))
-            kinds.append(kind if kind == "ghost" else col)
-        texts += [lines for _a, _b, lines in ghost_items]
-        items = [(self._xy(tr.a), self._xy(tr.b), max((bold_metrics.horizontalAdvance(t) for t in lines),
-                                                      default=0) + 8, line_h * len(lines) + 2)
-                 for tr, lines in zip(sc.trains, texts)]
-        items += [(self._xy(a), self._xy(b), max((bold_metrics.horizontalAdvance(t) for t in lines), default=0) + 8,
-                   line_h * len(lines) + 2) for a, b, lines in ghost_items]
-        live_signs = []                              # Live: real trains at their berths' signals (placed first:
-        if self.feed is not None and self.feed.on:   # the plan's labels keep clear of them)
-            at_sign: Dict[int, int] = {}                 # trains already shown at a signal (a queue in one berth)
-            for sign, tr in self.live_on_page():
-                x, y = self._xy(sign.on)                 # (on the track at its signal, not where the number is)
-                if not (-EDGE <= x <= cw + EDGE and -EDGE <= y <= ch + EDGE):
-                    continue
-                stacked = at_sign.get(id(sign), 0)       # (not n: that is how many of the labels are the plan's)
-                at_sign[id(sign)] = stacked + 1
-                y -= stacked * (line_h + 8)              # (each one more stacked over the last, never on it)
-                w = bold_metrics.horizontalAdvance(tr.headcode) + 8
-                live_signs.append((x, y, w, tr))
-                bars.append((x - w / 2, y - line_h - 6, x + w / 2, y - 4))
-        keys = [("t", tr.stands[0].unit, tr.stands[0].start) for tr in sc.trains]
-        keys += [("r", lines[0] if lines else "", kinds[j]) for j, (_a, _b, lines) in enumerate(ghost_items)]
-        if self._label_spots[0] != id(view):             # (a new page: no spots kept)
-            self._label_spots = (id(view), {})
-        kept = self._label_spots[1]
-        mids = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b, _w, _h in items]
-        prefer = []
-        for key_, (mx, my) in zip(keys, mids):           # (each label where it was beside its train, while clear)
-            got = kept.get(key_)
-            prefer.append(((mx + got[0], my + got[1]), got[2]) if got is not None else None)
-        spots = place_labels(items, bars, (0, 0, cw, ch), names, prefer)
-        self._label_spots = (id(view), {key_: (cx - mx, cy - my, far) for key_, (mx, my), ((cx, cy), far)
-                                        in zip(keys, mids, spots)})
-        label_fill, label_edge, label_ink = (rgb(colours["label"]), rgb(colours["label_edge"]),
-                                             rgb(colours["label_text"]))
-        for i, ((cx, cy), far) in enumerate(spots):
-            lines = texts[i]
-            if not lines:
-                continue
-            (ax, ay), (bx, by), w, h = items[i]
-            kind = kinds[i - n] if i >= n else ""
-            ghost = kind == "ghost"
-            plan_tr = sc.trains[i] if i < n else None        # (a standing train of the plan; else a moving one's label)
-            mx, my = mids[i]                             # (held to its train while the map zooms)
-            if far:
-                polys.append(([(mx, my), (cx, cy, mx, my)], 1, rgb(style.LEADER), True))
-            edge = rgb(kind) if kind and not ghost else rgb(style.GHOST_LINE) if ghost else \
-                rgb(style.PICKED) if i == self.picked else label_edge
-            boxes.append((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, label_fill, edge, 2 if kind else 1,
-                          mx, my))
-            head = 1 if cmp is not None and not ghost and lines and lines[0].startswith(cmp.names[1]) else 0
-            for j, text in enumerate(lines):
-                if kind and not ghost:
-                    ink = rgb(kind) if j == 0 else label_ink
-                elif ghost:
-                    ink = rgb(style.GHOST_LINE)
-                elif plan_tr is not None and plan_tr.over and j == len(lines) - 1:
-                    ink = rgb(style.OVER)
-                elif plan_tr is not None and j == head and show["headcodes"] and ops:
-                    from rstools.trackmap.operators import colour as op_colour
-                    ink = rgb(op_colour(style.operator_of(plan_tr.stands[0], self._ops), style.TEXT))
-                elif j < head:
-                    ink = rgb(style.PICKED)
-                else:
-                    ink = label_ink
-                bold = (j == 0 and kind != "") or (j == head and show["headcodes"]) or j < head
-                words.append((cx, cy - h / 2 + 1 + line_h * (j + 0.5), text, font_px, ink, bold, mx, my))
-        written = {where: (text, size) for where, text, size in self._names}
-        for name, where, count in sc.counts:         # depots: how many units are there
-            x, y = self._xy(where)
-            r = 10
-            if where in written:
-                px = style.map_font_px(written[where][1], k)
-                x -= _advance(px, written[where][0]) / 2 + r + 3
-            dots.append((x, y, r, rgb(style.DEPOT), None))
-            words.append((x, y, str(count), font_px, (255, 255, 255), True))
-            if where not in written:
-                half = bold_metrics.horizontalAdvance(name) / 2
-                words.append((x + r + 4 + half, y, name, font_px, rgb(style.DEPOT), True, x, y))
-        self._live_marks = []
-        if self.feed is not None and self.feed.on and self.view is not None:   # Live: learned signalling
-            from rstools.livefeed.onmap import SIGNAL_COLOURS, TRACK_COLOUR, track_near
-            page = self.view.page
-            if self._track_near[0] is not page:
-                self._track_near = (page, {})
-            near = self._track_near[1]
-            show_track = self.show_ticks["livetrack"].isChecked()
-            show_signals = self.show_ticks["livesignals"].isChecked() and self.map.scale_ >= style.SIGNS_FROM
-            for m in self.live_signalling_on_page():     # (signals zoomed in only, as the plan's: style.SIGNS_FROM)
-                if m.kind == "track" and not show_track or m.kind != "track" and not show_signals:
-                    continue                             # (Show: either may be taken away)
-                if m.kind == "track":                    # an occupied track circuit: its track by the signal
-                    if m.sign not in near:
-                        near[m.sign] = track_near(page, m.sign.on)
-                    pts = [self._xy(p) for p in near[m.sign]]
-                    if len(pts) > 1:
-                        polys.append((pts, 6.0, rgb(TRACK_COLOUR)))
-                    continue
-                x, y = self._xy(m.sign.on)
-                if -20 <= x <= cw + 20 and -20 <= y <= ch + 20:
-                    dots.append((x, y, 5.0, rgb(SIGNAL_COLOURS[m.off]), label_edge))
-                    self._live_marks.append((x, y, m))
-        self._live_boxes = [(x - w / 2, y - line_h - 6, x + w / 2, y - 4, tr) for x, y, w, tr in live_signs]
-        if live_signs:
-            from rstools.livefeed.onmap import colour as late_colour
-            for x, y, w, tr in live_signs:
-                edge = rgb(late_colour(tr.late))
-                boxes.append((x - w / 2, y - line_h - 6, x + w / 2, y - 4, label_fill, edge, 2))
-                words.append((x, y - line_h / 2 - 5, tr.headcode, font_px, edge, True))
-        self.map.overlay.set_items(polys, boxes, dots, words)
-        self._fill_panel(sc)
+    # (in unitdraw.py)
+    _draw_units_held = _unitdraw._draw_units_held
 
     # ================================================================================================ the side panel
     def _elsewhere(self, key: Tuple[str, str]) -> Optional[int]:
@@ -2135,386 +1830,29 @@ class MapPage(QWidget):
             self.network_button.setChecked(on)
 
     # ================================================================================================ Live
-    def show_live(self, on: bool) -> None:
-        """Real trains now from Network Rail's feeds (the planner's own account): the network shown at today's time,
-        the plan's trains faint under the real ones, which move as the feed tells of them; off, back to the plan."""
-        if not on:
-            self._loading_end("live")
-            self._loading_end("timetable")
-            self._live_layout(False)
-            said = self._live_refused or "Live trains is off: the plan's trains are shown."
-            self._live_refused = ""
-            before, self._before_live = self._before_live, None
-            if before is not None:                       # the planner's own day and time back (Live moved them to
-                day, t, chosen = before                  # now)
-                if self.day.currentIndex() != day:
-                    self.day.setCurrentIndex(day)
-                    self._day_chosen = chosen
-                    self._sticky_status = said           # (kept over the place hint once the day is read)
-                    self._read_places(then_show=False)
-                self.set_time(t)
-                from rstools.trackmap.engine import clock_day
-                self.time_label.setText(clock_day(self.t))
-                self.status.setText(said)
-            if self.feed is not None and self.feed.on:
-                self.feed.stop()
-                net = self.network
-                if net is not None:
-                    net.restrictions = []                # (taken off before the redraw, so no TSR is left drawn)
-                    net.signalling = []
-                    if net.panel.key is not None and net.panel.key[0] in ("live", "ppm"):
-                        net.close_panel()                # (a real train's journey or today's punctuality)
-                    net.live_picked = None
-                    net.set_live([])
-                self._live_all = None
-                self._legend()
-                self._draw_units()
-                self.status.setText(said)
-                if self.show_ticks["possessions"].isChecked():
-                    self._possessions()                  # (the plan's again, checked; the status line kept)
-                    self.status.setText(said)
-            return
-        if self.feed is None:
-            from tpt_qt.trackmap.live import LiveFeed
-            self.feed = LiveFeed(self)
-            self.feed.changed.connect(self._live_moved)
-            self.feed.stateChanged.connect(self._live_state)
-            self.feed.restrictionsChanged.connect(self._live_restrictions)
-            self.feed.timetableRead.connect(self._load_national)
-            self.feed.timetableRead.connect(self._national_others)
-            self.feed.punctualityChanged.connect(self._live_punctuality)
-        why = self.feed.start()
-        if why:
-            self.status.setText(why)
-            self.live_button.setChecked(False)
-            return
-        if self.playing:
-            self.toggle_play()
-        self._before_live = (self.day.currentIndex(), self.t, self._day_chosen)
-        if not self.network_shown() and self.view is None:     # (a track diagram shown stays: its real trains are
-            self.show_network(True)                            # drawn at their signals)
-        if not self._places():                         # (no plan read: every station, to open its track diagram)
-            _fill(self.place, sorted(set(self._all_names().values()), key=lambda n: (n.casefold(), n)))
-        self._live_layout(True)
-        self._loading_set("live", "Connecting to Network Rail")
-        self.status.setText("Live trains: connecting...")
-        self._live_moved()
-        self._live_restrictions()
-        if self.show_ticks["possessions"].isChecked():
-            self._possessions()                          # (today's, from the rule set alone)
-
-    def _live_layout(self, on: bool) -> None:
-        """While Live is on, the controls for the plan's time (day, mode, play, the time bar, following a train,
-        more plans) are put away: Live is now; they come back when it goes off."""
-        plan_only = (self.day, self.mode, self.back, self.play_button, self.fwd,   # (the page box stays: a place's
-                     self.speed, self.slider, self._follow_title, self.follow_box, self.follow_button,   # other pages
-                     self.stop_button, self.follow_label, self.plans_button)                      # show Live too)
-        if on:
-            self._live_hid = [w for w in plan_only if not w.isHidden()]
-            for w in self._live_hid:
-                w.hide()
-        else:
-            for w in getattr(self, "_live_hid", []):
-                w.show()
-            self._live_hid = []
-            if self.network_shown():
-                self.plans_button.setVisible(True)
-        self._legend()                                   # (Live's trains are coloured by lateness)
-
-    def _live_state(self, text: str) -> None:
-        if text.startswith("Account refused"):        # (only a refused account ends Live; anything else is tried
-            from rstools import errorlog            # again; Network Rail's own words go to the error log)
-            errorlog.write(f"Live trains: {text}")
-            self._live_refused = ("Live trains is off: Network Rail refused the sign-in. Check the email and "
-                                  "password of the Network Rail open data account in Settings > Accounts and keys.")
-            self.status.setText(self._live_refused, warn=True)
-            self.live_button.setChecked(False)
-            return
-        if self.feed is None or not self.feed.on:      # (a message from a feed already switched off)
-            return
-        if text == "Connected":
-            self._loading_end("live")
-        elif text.startswith(("Fetching Network Rail's timetable", "Reading today's")):
-            self._loading_set("timetable", text.rstrip("."))   # (today's timetable, read while the trains come)
-        elif text.startswith(("Timetable read", "Network Rail's timetable could not")):
-            self._loading_end("timetable")
-        elif "live" in self._loads:
-            self._loading_set("live", text.split(";")[0])
-        self.status.setText(f"Live trains: {text}")
-
-    def _live_moved(self) -> None:
-        """The map's clock to now, then the live trains drawn where they are now: where last reported, or with Show >
-        Move smoothly between reports, moved on between reports several times a second."""
-        from rstools.livefeed.onmap import now_on_the_day
-        feed = self.feed
-        if feed is None or not feed.on:
-            return
-        t, weekday = now_on_the_day()
-        if self.day.currentIndex() != weekday:         # (past midnight: the new day's plan read)
-            self.day.setCurrentIndex(weekday)
-            self._day_chosen = True                    # (as _day_picked, without a track map page: Live shows
-            self._read_places(then_show=False)         # the network)
-        if self.t != t:
-            self.set_time(t)
-        from rstools.trackmap.engine import clock
-        self.time_label.setText(f"Now {clock(t)}")         # (Live trains: the real time, not the plan's)
-        net = self.network
-        if net is not None and self.network_shown():
-            net.reports = feed.reports_of
-            if net.map.moving or self._spots_asked:      # (not while the map is dragged or zooming, and one at a
-                return                                   # time: the trains catch up when it stops)
-            self._spots_asked = True
-            plan_net, when = net.net, t + (time.time() % 1)
-            feed.smooth = self.show_ticks["livesmooth"].isChecked()
-            due = time.monotonic() - self._signalling_at >= 1.0  # (signals change far less often)
-            if due:
-                self._signalling_at = time.monotonic()
-            shown = self.show_ticks["livesignals"].isChecked(), self.show_ticks["livetrack"].isChecked()
-
-            def place() -> None:                         # (in a helper thread, which waits for Live's helper
-                try:                                     # process: the window only draws them)
-                    spots, marks = feed.spots_and_marks(plan_net, when, shown if due else None)
-                    self.q.put(("live_spots", spots, plan_net, None, marks))
-                except Exception as exc:      # noqa: BLE001 - in the error log once; the trains stay where they were
-                    self.q.put(("live_spots", None, plan_net, exc, None))
-            workers.start(place)
-
-    def _live_spots_in(self, spots, plan_net, error: Optional[BaseException], marks=None) -> None:
-        """The live trains placed (in the helper thread): drawn, if Live is still on that network; an error is
-        logged once a session (it may come again at every tick)."""
-        self._spots_asked = False
-        net = self.network
-        if error is not None:
-            from rstools import errorlog
-            errorlog.note_once("Live trains could not be placed", error)
-            return
-        if spots is not None and net is not None and net.net is plan_net and self.feed is not None and self.feed.on:
-            net.live_glide = self.show_ticks["livesmooth"].isChecked()
-            self._live_all = spots
-            net.set_live(self._without_hidden(spots))
-            if self._operator_keys_changed():
-                self._legend()
-            if marks is not None:
-                net.set_signalling(marks)
-
-    @staticmethod
-    def _signalling_marks(feed, plan_net, signals: bool, tracks: bool, build: bool = True) -> list:
-        """The learned signals (and occupied track circuits) to draw on the network `plan_net` (safe to make in a
-        helper thread: the feed's state is read under its lock); `build` False uses the berth places only if the
-        helper thread has made them."""
-        from rstools.livefeed.onmap import network_signalling
-        states = feed.signalling() if feed is not None and feed.on and (signals or tracks) else []
-        if not states:
-            return []
-        return network_signalling(plan_net, states, feed.live.ref, signals, tracks,
-                                  berth_at=feed.berth_places(plan_net, build=build), links=feed.steps())
-
-    def _network_signalling(self) -> None:
-        """Live: the learned signals (and, ticked, the occupied track circuits) on the network (Show), now (when
-        a tick changes; while Live runs they are made in the helper thread with the trains)."""
-        net = self.network
-        if net is None:
-            return
-        self._signalling_at = time.monotonic()
-        net.set_signalling(self._signalling_marks(self.feed, net.net, self.show_ticks["livesignals"].isChecked(),
-                                                  self.show_ticks["livetrack"].isChecked(), build=False))
-
-    def _live_restrictions(self) -> None:
-        """Network Rail's temporary speed restrictions in force, along the rails on the network (Show)."""
-        net, feed = self.network, self.feed
-        if net is None:
-            return
-        if feed is None or not feed.on or not self.show_ticks["livetsr"].isChecked():
-            net.restrictions = []
-            net._draw()
-            return
-        from rstools.livefeed import position, tsr
-        from rstools.naming import plural
-        net.restrictions, lost = tsr.placed(net.net, feed.tsr.now(), position.place_finder(net.net),
-                                            position.way_finder(net.net))
-        net._draw()
-        if not feed.tsr.by_route:
-            self.status.setText("Speed restrictions: none received yet. Network Rail sends them once a week, on "
-                                "Friday at 06:00; Live trains fetches the week's when it starts, and keeps them on "
-                                "this PC.")
-            return
-        text = f"Speed restrictions: {plural(len(net.restrictions), 'restriction')} in force on the map"
-        note = tsr.coverage_note(dict(feed.tsr.received))
-        self.status.setText(text + (f" ({lost} could not be placed)." if lost else ".") +
-                            " Hover one for its speed, dates and reason." + (f" {note}" if note else ""))
-
-    def _live_punctuality(self) -> None:
-        net, feed = self.network, self.feed
-        if feed is None or feed.ppm is None:
-            return
-        if net is not None and net.panel.key == ("ppm",):
-            self.show_punctuality()
-
-    def show_punctuality(self) -> None:
-        """Network Rail's punctuality today (RTPPM) in the panel beside the network: the country, each operator,
-        and GTR's service groups."""
-        net, feed = self.network, self.feed
-        if net is None or feed is None or feed.ppm is None:
-            return
-        from rstools.livefeed import rtppm
-        snap = feed.ppm
-        when = time.strftime("%H:%M", time.localtime(snap.at)) if snap.at else ""
-        net.live_picked = None
-        net.panel.show_train(("ppm",), "Punctuality today", [rtppm.summary(snap), f"At {when}" if when else "",
-                                                             "PPM: trains reaching their destination on time; "
-                                                             "the day runs from 02:00."],
-                             rtppm.table(snap), None, rtppm.COLUMNS)
-
-    def _live_on(self) -> bool:
-        return self.feed is not None and self.feed.on
-
-    def _all_names(self) -> Dict[str, str]:
-        """Every place's name by TIPLOC: the network's (the plan's and every station of Great Britain) once it is
-        made, else the shipped stations' (rstools.network.stations)."""
-        net = self.network
-        if net is not None and net.net.names:
-            return dict(net.net.names)
-        from rstools.network import stations
-        return {tip: st[0] for tip, st in stations.load().items()}
-
-    def _live_spot_of(self, tr):
-        """The network's placing of the real train `tr` (onmap.LiveSpot), else one of its own with no place."""
-        from rstools.livefeed.model import live_key
-        from rstools.livefeed.onmap import LiveSpot
-        net, key = self.network, live_key(tr)
-        got = next((s for s in net.live if live_key(s.train) == key), None) if net is not None else None
-        return got if got is not None else LiveSpot(0.0, 0.0, tr, None)
-
-    def _live_train_under(self, x: float, y: float):
-        """The real train drawn on the page under the pointer (model.LiveTrain), or None."""
-        for x0, y0, x1, y1, tr in getattr(self, "_live_boxes", []):
-            if x0 - 3 <= x <= x1 + 3 and y0 - 3 <= y <= y1 + 3:
-                return tr
-        return None
-
-    def live_on_network(self, tr) -> None:
-        """A real train on the network: picked, glided to and followed, its journey beside the map."""
-        from rstools.livefeed.model import live_key
-        self.show_network(True)
-        net = self.network
-        if net is not None:
-            key = live_key(tr)
-            net.when_made(lambda: net.show_live_train(key))
-            self.status.setText(f"{tr.headcode} (live) on the network: its journey is beside the map.")
-
-    def live_on_diagram(self, tr) -> None:
-        """A real train's track diagram: the page drawing the signal its berth is named after (looked for on every
-        kept page, in a helper thread; the pages' signals found once a session)."""
-        feed = self.feed
-        plates = feed.plates() if feed is not None and feed.on else None
-        if plates is None or not tr.berth:
-            self.status.setText(f"Where {tr.headcode} is on the track diagrams is not known yet: Network Rail's "
-                                "berth details are still being read.")
-            return
-        self.status.setText("")                         # (said on the loading bar)
-        self._loading_set("place", f"Finding {tr.headcode}'s signal on the track diagrams")
-        kept = self._page_signals
-
-        def work() -> None:
-            from rstools.livefeed.onmap import berth_pages, page_signals
-            from rstools.trackmap.pdfmap import stored_maps
-            try:
-                maps = tuple(stored_maps())
-                pages = kept[1] if kept is not None and kept[0] == maps else page_signals()
-                self.q.put(("live_page", tr, (maps, pages), berth_pages(pages, tr.area, tr.berth, plates)))
-            except Exception as exc:          # noqa: BLE001 - in the error log; said in the status line
-                from rstools import errorlog
-                errorlog.note_once("A train's track diagram could not be found", exc)
-                self.q.put(("live_page", tr, None, None))
-        workers.start(work)
-
-    def _live_page_in(self, tr, pages, found) -> None:
-        self._loading_end("place")
-        if pages is not None:
-            self._page_signals = pages
-        if found is None:
-            self.status.setText(f"{tr.headcode}'s track diagram could not be looked for. Try again; Help > Error "
-                                "log... has the details.")
-            return
-        if not found:
-            self.status.setText(f"No track diagram kept draws the signal of {tr.headcode}'s berth ({tr.area} "
-                                f"{tr.berth}).")
-            return
-        name = self._live_place_name(tr)
-        self.show_network(False)
-        if self.following is not None:
-            self.stop_following()
-        self.place.setCurrentText(name)
-        self._from_network = None
-        self.show_place(found[0], alone=name not in self._places())
-        self._from_network = name or None
-
-    def _live_place_name(self, tr) -> str:
-        """The name of the place a real train is at or by: its last reported place, else the network's place
-        nearest where it is drawn."""
-        names = self._all_names()
-        if tr.tiploc and tr.tiploc in names:
-            return names[tr.tiploc]
-        net = self.network
-        spot = self._live_spot_of(tr)
-        if net is not None and net.net.places and (spot.x or spot.y):
-            tip = min(net.net.places, key=lambda t: math.dist(net.net.places[t], (spot.x, spot.y)))
-            return names.get(tip, tip)
-        return ""
-
-    def live_on_page(self) -> list:
-        """The live trains on the page shown, at the signals their berths are named after: (Sign, LiveTrain)."""
-        from rstools.livefeed.onmap import berth_signal
-        feed, v = self.feed, self.view
-        if feed is None or not feed.on or v is None:
-            return []
-        index = self.live_on_page_index()
-        plates = feed.plates() if index else None
-        if not index or plates is None:
-            return []
-        out = []
-        hidden, plans = self._hidden_ops, {}
-        if hidden:
-            from rstools.trackmap.operators import live_key
-            plans = {(s.train.headcode, s.train.area, s.train.berth): s.plan    # (each train's timetable, as
-                     for s in self._live_all or ()}                            # matched for the network)
-        for tr in feed.trains():
-            if hidden and live_key(plans.get((tr.headcode, tr.area, tr.berth))) in hidden:
-                continue                                 # (its operator ticked off in the key)
-            sign = berth_signal(index, tr.area, tr.berth, plates)
-            if sign is not None:
-                out.append((sign, tr))
-        return out
-
-    def live_signalling_on_page(self) -> list:
-        """The signals on the page shown whose state is learned, and its occupied track circuits (onmap.SignalMark),
-        each at the signal its berth is named after."""
-        from rstools.livefeed.onmap import page_signalling
-        if self.feed is None or not self.feed.on or not self.live_on_page_index():
-            return []
-        states, plates = self.feed.signalling(), self.feed.plates()
-        return page_signalling(self._live_signals[1], states, plates) if states and plates is not None else []
-
-    def live_on_page_index(self) -> Dict[str, Any]:
-        """The page's signals by what a berth may call them (signs.signal_index), made once a page."""
-        v = self.view
-        if v is None:
-            return {}
-        page, index = self._live_signals
-        if page is not v.page:
-            from rstools.trackmap.signs import signal_index
-            index = signal_index(v.page)
-            self._live_signals = (v.page, index)
-        return index
-
-    def _live_mark_under(self, x: float, y: float):
-        """The learned signal drawn under the pointer (Live), or None."""
-        best, best_d = None, 9.0
-        for mx, my, m in self._live_marks:
-            d = math.hypot(mx - x, my - y)
-            if d <= best_d:
-                best, best_d = m, d
-        return best
+    # (in liveview.py)
+    show_live = _liveview.show_live
+    _live_layout = _liveview._live_layout
+    _live_state = _liveview._live_state
+    _live_moved = _liveview._live_moved
+    _live_spots_in = _liveview._live_spots_in
+    _signalling_marks = staticmethod(_liveview._signalling_marks)
+    _network_signalling = _liveview._network_signalling
+    _live_restrictions = _liveview._live_restrictions
+    _live_punctuality = _liveview._live_punctuality
+    show_punctuality = _liveview.show_punctuality
+    _live_on = _liveview._live_on
+    _all_names = _liveview._all_names
+    _live_spot_of = _liveview._live_spot_of
+    _live_train_under = _liveview._live_train_under
+    live_on_network = _liveview.live_on_network
+    live_on_diagram = _liveview.live_on_diagram
+    _live_page_in = _liveview._live_page_in
+    _live_place_name = _liveview._live_place_name
+    live_on_page = _liveview.live_on_page
+    live_signalling_on_page = _liveview.live_signalling_on_page
+    live_on_page_index = _liveview.live_on_page_index
+    _live_mark_under = _liveview._live_mark_under
 
     def _network_status(self) -> None:
         from rstools.naming import plural
@@ -2569,344 +1907,24 @@ class MapPage(QWidget):
         if net is not None:
             net.when_made(there)
 
-    def network_menu_for(self, what) -> QMenu:
-        """The network's right-click menu for what is under the pointer (NetworkView.what_at): a train's route,
-        following it and its ID; a place's track diagram and a closer look; and the whole network, a picture of it
-        and the way back to the track diagram. Made, not shown, so the tests can use it."""
-        net = self.network
-        menu = QMenu(self)
-        if what is not None and what[0] == "stretch" and getattr(what[1], "link", ""):
-            link = what[1].link                         # (a warning or works: its own page, then the network's menu)
-            site = "the Met Office website" if "metoffice.gov.uk" in link else "National Rail's website"
-            menu.addAction(f"Open on {site}").triggered.connect(lambda _c=False, u=link: self._open_link(u))
-            menu.addSeparator()
-        if what is not None and what[0] == "mark":     # (a mark is at a place: that place's menu)
-            what = ("place", what[1].tip)
-        if what is not None and what[0] in ("livesignal", "stretch", "tsr"):    # (the whole network's menu)
-            what = None
-        if what is not None and what[0] == "live":
-            tr = what[1].train
-            head = menu.addAction(f"{tr.headcode} (live)")
-            head.setEnabled(False)
-            planned = what[1].planned
-            national_plan = what[1].plan
-            shown = bool(net.plan_shown) or net.route_shown is not None
-            plan = menu.addAction("Hide its planned route" if shown else "Show its planned route")
-            plan.setEnabled(shown or planned is not None or national_plan is not None)
-            if shown:
-                plan.triggered.connect(lambda _c=False: (net.show_route(None), net.show_plan(None)))
-            elif planned is not None:
-                plan.triggered.connect(lambda _c=False: net.show_route(planned))
-            else:
-                plan.triggered.connect(lambda _c=False: net.show_plan(national_plan))
-            from rstools.livefeed.model import live_key
-            key = live_key(tr)
-            kept = net.live_picked == key and net.panel_follow
-            keep = menu.addAction("Stop keeping it in view" if kept else "Keep it in view")
-            keep.triggered.connect(lambda _c=False: net.panel.follow.setChecked(False) if kept
-                                   else net.show_live_train(key))
-            diagram = menu.addAction("Show it on its track diagram")
-            diagram.setEnabled(bool(tr.berth))
-            diagram.triggered.connect(lambda _c=False: self.live_on_diagram(tr))
-            menu.addAction("Copy its headcode").triggered.connect(lambda _c=False: self._copy(tr.headcode))
-            menu.addSeparator()
-        elif what is not None and what[0] == "train" and 0 <= what[1] < len(net.net.routes):
-            i = what[1]
-            r = net.net.routes[i]
-            pts = r.points
-            head = menu.addAction(f"{r.headcode} {pts[0].name} to {pts[-1].name}" if pts else r.headcode)
-            head.setEnabled(False)
-            shown = net.route_shown == i
-            menu.addAction("Hide its route" if shown else "Show its route").triggered.connect(
-                lambda _c=False: net.show_route(None if shown else i))
-            ours = any(x is r for x in self._routes)
-            follow = menu.addAction(f"Follow {r.headcode} through its journey")
-            follow.setEnabled(ours)                    # (a train of another plan or operator is not in this XML)
-            follow.triggered.connect(lambda _c=False: self._follow_from_network(r.train))
-            fleets = list(getattr(r, "fleets", ())) + [""] * len(r.units or ())
-            for unit, fleet in zip(r.units or (), fleets):
-                if unit:
-                    menu.addAction(f"Show diagram {unit}'s day{f' ({fleet})' if fleet else ''}").triggered.connect(
-                        lambda _c=False, u=unit: self.show_unit_day(u))
-            menu.addAction("Copy its train ID").triggered.connect(lambda _c=False: self._copy(r.train))
-            menu.addSeparator()
-            if ours:                                   # the menu every page shares for a train (tpt_qt.trainmenu)
-                from tpt_qt.trainmenu import add_items, train_for
-                add_items(menu, self.window_, train_for(self.window_, r.headcode, self.xml.text().strip(),
-                                                        self.day.currentIndex()), skip=("map",))
-                menu.addSeparator()
-        elif what is not None and what[0] == "place":
-            tip = what[1]
-            name = net.net.names.get(tip, tip)
-            head = menu.addAction(name)
-            head.setEnabled(False)
-            open_it = menu.addAction("Open its track diagram")
-            open_it.setEnabled(self._has_page(name))
-            open_it.triggered.connect(lambda _c=False: self._open_from_network(name))
-            menu.addAction("Details...").triggered.connect(lambda _c=False: self.place_details(tip))
-            menu.addAction("Zoom in here").triggered.connect(lambda _c=False: net.zoom_to(tip))
-            start = getattr(self, "_stretch_from", "")
-            if start and start != tip and start in net.net.places:
-                menu.addAction(f"Seats between {net.net.names.get(start, start)} and here...").triggered.connect(
-                    lambda _c=False: self.stretch_seats(start, tip))
-            menu.addAction("Seats from here to...").triggered.connect(lambda _c=False: self._stretch_start(tip))
-            from rstools.trackmap.placemenu import live_links
-            live = menu.addMenu("Live trains here")
-            for site, url in live_links(tip):
-                live.addAction(f"On {site}").triggered.connect(lambda _c=False, u=url: self._open_web(u))
-            menu.addAction("Copy its name").triggered.connect(lambda _c=False: self._copy(name))
-            menu.addAction("Copy its TIPLOC").triggered.connect(lambda _c=False: self._copy(tip))
-            menu.addSeparator()
-        if net.route_shown is not None:
-            menu.addAction("Hide the route shown").triggered.connect(lambda _c=False: net.show_route(None))
-        if net.unit_shown:
-            menu.addAction(f"Stop showing diagram {net.unit_shown}'s day").triggered.connect(
-                lambda _c=False: self.show_unit_day(""))
-        if net.marks:
-            menu.addAction("Take off the Side by side marks").triggered.connect(lambda _c=False: self.show_marks([]))
-        if self.feed is not None and self.feed.on:
-            ppm = menu.addAction("Punctuality today")
-            ppm.setEnabled(self.feed.ppm is not None)
-            ppm.triggered.connect(lambda _c=False: self.show_punctuality())
-        menu.addAction("Show the whole network").triggered.connect(lambda _c=False: net.fit())
-        menu.addAction("Export...").triggered.connect(lambda _c=False: self.export())
-        back = menu.addAction("Back to the track diagram")
-        back.setEnabled(self.view is not None)
-        back.triggered.connect(lambda _c=False: self.show_network(False))
-        return menu
-
-    def place_details(self, tip: str):
-        """The Details window of a network place: its routes and mileages, the day's trains, platforms, service
-        groups, the next places along the rails, and what the Sectional Appendix PDFs read say about it
-        (rstools.network.model.place_details), with its Table A page a click away."""
-        from rstools.network.model import appendix_entry, place_details
-        from rstools.trackmap.engine import clock_day
-        from tpt_qt.dialogs import place_details as show
-        net = self.network.net
-        appendix = self._appendix()
-        entry = appendix_entry(net, tip, appendix)
-        page = None
-        if entry is not None and appendix is not None:
-            pdf, number = appendix.file_of(entry), int(entry[1].get("page", 0))
-            title = f"{entry[2].get('name', '')}: {os.path.basename(pdf)} page {number + 1}"
-            page = (lambda: self._table_a_page(pdf, number, title))
-        rows = place_details(net, tip, clock=clock_day, appendix=appendix)
-        rows += self.network.place_extra_rows(tip)     # (station usage, National Rail's details, daylight)
-        if self.network.national is not None:         # every route's trains, from Network Rail's timetable
-            rows += self.network.national.place_rows(tip, self.t, self.network.place_name, clock_day)
-        return show(self, net.names.get(tip, tip), rows, page)
-
-    def _load_national(self) -> None:
-        """The day's national timetable on the network, when Live has fetched it today (kept on this PC)."""
-        if self.network is None:
-            return
-        self.network.national_on = self.show_ticks["nationallines"].isChecked()
-
-        self._national_busy = True
-        self._network_loading()
-
-        def load() -> None:                              # (in a helper thread: about 1.5 s for the whole country)
-            from rstools import quietgc
-            from rstools.mapdata import national
-            try:
-                with quietgc.held():                     # (some 600,000 calls: out of the collector's sight once
-                    nat = national.load_today()          # read, or each full collection looked through them all,
-                    if nat is not None:                  # holding the window for 200 ms; rstools.quietgc)
-                        nat.busiest()                    # (worked out once, with the points placed wrongly)
-            except Exception as exc:      # noqa: BLE001 - in the error log; the map shows the routes without it
-                from rstools import errorlog
-                errorlog.note_once("Network Rail's timetable could not be read", exc)
-                nat = None
-            self.q.put(("national", nat))
-        workers.start(load)
-
-    def _national_in(self, nat) -> None:
-        """The day's national timetable, read in a helper thread."""
-        self._national_busy = False
-        if self.network is not None:
-            self.network.set_national(nat)
-
-    def _appendix(self):
-        """What the Sectional Appendix PDFs read hold (rstools.network.appendix.Appendix), read again only when its
-        file has changed; None when none have been read."""
-        from rstools.network import appendix
-        where = appendix.path()
-        try:
-            stamp = os.stat(where).st_mtime_ns
-        except OSError:
-            self._appendix_cache = None
-            return None
-        cached = getattr(self, "_appendix_cache", None)
-        if cached is None or cached[0] != stamp:
-            cached = (stamp, appendix.Appendix(appendix.load(where)))
-            self._appendix_cache = cached
-        return cached[1] or None
-
-    def _table_a_page(self, pdf: str, page: int, title: str, original: bool = False) -> None:
-        """A PDF page in its window: a Sectional Appendix's Table A page, or (`original`) a track diagram page in
-        colour, as Network Rail drew it."""
-        if not os.path.isfile(pdf):
-            self.tell(f"The track diagram PDF this map was read from is no longer at {pdf}. Add it again from "
-                      "Maps > Add PDFs..." if original else
-                      f"The Sectional Appendix it was read from is no longer at {pdf}. Add it again from Maps > "
-                      "Add Sectional Appendix PDFs...")
-            return
-        self.status.setText("Opening the page as drawn..." if original else "Opening the Table A page...")
-
-        def work() -> None:
-            from rstools.isolate import ReaderCrashed, run
-            from rstools.network.appendix import render_page
-            try:
-                got = run(render_page, pdf, page, 2400, original, name=os.path.basename(pdf))
-                self.q.put(("table_a", (got, title, original), ""))
-            except (OSError, ValueError, ReaderCrashed) as exc:
-                from rstools import errorlog
-                plain = errorlog.file_problem(exc)
-                if not plain:
-                    errorlog.describe(exc)               # (the detail in the error log; the message stays plain)
-                self.q.put(("table_a", None, plain or "failed"))
-        workers.start(work)
-
-    def _table_a_in(self, value, error: str) -> None:
-        if error or value is None:
-            if error and error != "failed":
-                self.tell("The page could not be shown.", error)
-            else:
-                self.tell("The page could not be shown: its PDF could not be read. Check the PDF opens in a PDF "
-                          "reader, then add it again. Details are in the error log.")
-            return
-        from tpt_qt.dialogs import table_a_page
-        (pixels, w, h), title, original = value
-        self.status.setText("")
-        table_a_page(self, title, pixels, w, h, "Track diagram as drawn" if original else "Table A page")
-
-    def show_original(self) -> None:
-        """The page shown, as Network Rail drew it (its PDF page in colour), in a window of its own."""
-        from rstools.trackmap.pdfmap import map_source
-        v = self.view
-        if v is None:
-            return
-        name = v.map_name.split(":", 1)[-1] if v.map_name.startswith("joined:") else v.map_name
-        pdf = map_source(name)[1]
-        if not pdf:
-            self.tell("It is not known which PDF this map was read from. Add the PDF again from Maps > Add PDFs... "
-                      "to see its pages as drawn.")
-            return
-        title = f"{v.page.title or 'Page ' + str(v.page.index + 1)}: {os.path.basename(pdf)} page {v.page.index + 1}"
-        self._table_a_page(pdf, v.page.index, title, original=True)
-
-    def place_menu_for(self, name: str) -> QMenu:
-        """The track map's right-click menu for a place named on the page (placemenu.place_at): the page as drawn,
-        the place on the network and its details there, live trains there on the web, and its name and TIPLOC.
-        Made, not shown, so the tests can use it."""
-        from rstools.trackmap.placemenu import live_links, tiploc_of
-        menu = QMenu(self)
-        tip = tiploc_of(self._routes, name)
-        head = menu.addAction(name + (f" ({tip})" if tip else ""))
-        head.setEnabled(False)
-        menu.addAction("Show the page as drawn...").triggered.connect(lambda _c=False: self.show_original())
-        net = self.network.net if self.network is not None else None
-        on_net = menu.addAction("Show it on the network")
-        on_net.setEnabled(bool(self._routes) and bool(tip))
-        on_net.triggered.connect(lambda _c=False: self._place_on_network(tip))
-        details = menu.addAction("Details...")
-        details.setEnabled(net is not None and tip in net.places or bool(self._routes) and bool(tip))
-        details.triggered.connect(lambda _c=False: self._details_from_page(tip))
-        live = menu.addMenu("Live trains here")
-        for site, url in live_links(tip):
-            live.addAction(f"On {site}").triggered.connect(lambda _c=False, u=url: self._open_web(u))
-        menu.addSeparator()
-        menu.addAction("Copy its name").triggered.connect(lambda _c=False: self._copy(name))
-        copy_tip = menu.addAction("Copy its TIPLOC")
-        copy_tip.setEnabled(bool(tip))
-        copy_tip.triggered.connect(lambda _c=False: self._copy(tip))
-        return menu
-
-    def _stretch_start(self, tip: str) -> None:
-        self._stretch_from = tip
-        name = self.network.net.names.get(tip, tip) if self.network is not None else tip
-        self.status.setText(f"Seats from {name}: right-click another place for the seats between the two.")
-
-    def stretch_seats(self, a: str, b: str):
-        """The seats window for the stretch between two network places (tpt_qt.trackmap.stretch)."""
-        from tpt_qt.trackmap.stretch import StretchSeats
-        from tpt_qt.widgets import alive
-        win = getattr(self, "_stretch_win", None)
-        if win is None or not alive(win):
-            win = self._stretch_win = StretchSeats(self, self._stretch_saved,
-                                                   self.save_folder)
-        net = self.network.net
-        win.show_stretch(net.routes, a, b, net.names, self.day.currentIndex())
-        return win
-
-    def late_running(self) -> None:
-        """The late running report from the real times kept (rstools.livefeed.report), read and saved as Excel in
-        the output folder in a helper thread (the kept days are read one at a time), then opened."""
-        names = dict(self.network.net.names) if self.network is not None else {}
-        out = self.save_folder()
-        self.status.setText("Making the late running report...")
-
-        def work() -> None:
-            from rstools.fsutil import output_folder, unique_stem
-            from rstools.livefeed import model, report
-            folder = output_folder(out)
-            try:
-                if not any(day for day in model.kept_by_day()):     # (any kept at all? stops at the first day
-                    #                                                  with reports, not reading every day twice)
-                    self.q.put(("late", "", "No live times are kept yet: switch Live trains on, and the real times are "
-                                            "kept as trains run."))
-                    return
-                os.makedirs(folder, exist_ok=True)
-                path = os.path.join(folder, unique_stem(folder, "Late running", (".xlsx",)) + ".xlsx")
-                report.write(path, (m for day in model.kept_by_day() for m in day), lambda tip: names.get(tip, tip))
-                self.q.put(("late", path, ""))
-            except OSError as exc:
-                from rstools import errorlog
-                errorlog.note_once("Late running report", exc)
-                self.q.put(("late", "", errorlog.file_problem(exc) or save_failed("The late running report", folder)))
-            except Exception as exc:                # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                self.q.put(("late", "", errorlog.describe(exc)))
-        workers.start(work)
-
-    def _late_in(self, path: str, message: str) -> None:
-        if path:
-            self._stretch_saved(path)
-        else:
-            self.status.setText(message.split("\n\n")[0], warn=True)
-
-    def _stretch_saved(self, path: str) -> None:
-        self.window_.open_outputs([path])
-        self.say_saved(path, f"Saved to {path}")
-
-    def _details_from_page(self, tip: str) -> None:
-        """Details of a place on the page: the network holds them, so it is opened at the place first if it has
-        not been opened yet."""
-        def details() -> None:
-            if self.network is not None and tip in self.network.net.places:
-                self.place_details(tip)
-        if self.network is None or tip not in self.network.net.places:
-            self._place_on_network(tip, details)
-        else:
-            details()
-
-    def _place_on_network(self, tip: str, then: Optional[Callable[[], None]] = None) -> None:
-        self.show_network(True)
-        net = self.network
-
-        def there() -> None:
-            if tip in net.net.places:
-                net.fly_to_place(tip)
-            if then is not None:
-                then()
-        if net is not None:
-            net.when_made(there)            # (a big day's network is made in a helper thread)
-
-    def _open_web(self, url: str) -> None:
-        from PySide6.QtCore import QUrl
-        from PySide6.QtGui import QDesktopServices
-        QDesktopServices.openUrl(QUrl(url))
-        self.status.setText("Opened in your browser.")
+    # (in netmenus.py)
+    network_menu_for = _netmenus.network_menu_for
+    place_details = _netmenus.place_details
+    _load_national = _netmenus._load_national
+    _national_in = _netmenus._national_in
+    _appendix = _netmenus._appendix
+    _table_a_page = _netmenus._table_a_page
+    _table_a_in = _netmenus._table_a_in
+    show_original = _netmenus.show_original
+    place_menu_for = _netmenus.place_menu_for
+    _stretch_start = _netmenus._stretch_start
+    stretch_seats = _netmenus.stretch_seats
+    late_running = _netmenus.late_running
+    _late_in = _netmenus._late_in
+    _stretch_saved = _netmenus._stretch_saved
+    _details_from_page = _netmenus._details_from_page
+    _place_on_network = _netmenus._place_on_network
+    _open_web = _netmenus._open_web
 
     def _network_menu(self, x: float, y: float, what) -> None:
         menu = self.network_menu_for(what)
@@ -3459,436 +2477,40 @@ class MapPage(QWidget):
         return [s for s in spots if live_key(s.plan) not in self._hidden_ops]
 
     # ================================================================================================ time
-    def _real_time(self) -> bool:
-        return self.speed.currentText() == style.REAL_TIME
-
-    def _live_running(self) -> bool:
-        """Live is on: the map's clock is now, so play, the time keys and Real time leave it alone."""
-        return self.feed is not None and self.feed.on
-
-    def toggle_play(self) -> None:
-        if self._live_running() and not self.playing:
-            return
-        if not self.playing and not self.network_shown() and (self.view is None or self.view.night):
-            return
-        self.playing = not self.playing
-        self.play_button.setText("Pause" if self.playing else "Play")
-        self._play_icon()
-        if self.playing:
-            self._restart_play()
-        else:
-            self.play_timer.stop()
-            self.clock.reset()
-            if self.network_shown():                     # (paused: what is just off the screen drawn too)
-                self.network._draw()
-
-    def play_real_time(self) -> None:
-        """Play in Real time from the time shown (as Side by side's route pane does)."""
-        if self._live_running():
-            return
-        self.speed.setCurrentText(style.REAL_TIME)
-        if self.mode.currentText() == style.NIGHT_MODE:
-            self.mode.setCurrentText(style.DAY_MODE)
-            self._mode_changed()
-        self.playing = True
-        self.play_button.setText("Pause")
-        self._play_icon()
-        self._restart_play()
-
-    def _speed_changed(self) -> None:
-        if self.playing:
-            self._restart_play()
-
-    def _restart_play(self) -> None:
-        self.clock.reset()
-        self._live_last = time.monotonic()
-        self.play_timer.start(PLAY_WATCH_MS)
-        self._frame()
-
-    def _swapped(self) -> None:
-        """The map has shown a new frame: while playing, the next picture is made now, so play keeps in step with
-        the screen (144 frames a second on a 144 Hz screen) rather than with a timer of its own."""
-        self._swapped_at = time.monotonic()
-        if self._warm_waiting and not self._warm_soon:
-            self._warm_soon = True                       # (the first frame is on the screen: the warm-ups a moment
-            QTimer.singleShot(WARM_AFTER_MS, self, self._warm)   # later, not fighting it for Python)
-        if self.playing:
-            self._frame()
-
-    def _play_watch(self) -> None:
-        """Play goes on when no frame has come for a while (the map hidden, or nothing changed to draw)."""
-        if time.monotonic() - self._swapped_at >= PLAY_WATCH_MS / 1000:
-            self._frame()
-
-    def _shown_quick(self):
-        return self.network.quick if self.network_shown() else self.quick
-
-    def _frame(self) -> None:
-        if not self.playing:
-            self.play_timer.stop()
-            return
-        now = time.monotonic()
-        if now - self._drawn_at < self._draw_cost:      # a busy map: frames are left out so drawing takes at
-            self._shown_quick().update()                 # most half the time (the clock still keeps time; the
-            return                                       # screen is asked for the next frame all the same)
-        if self._real_time():
-            gone, self._live_last, part = playclock.real_time(self._live_last, now)
-        else:
-            gone = self.clock.advance(style.SPEEDS.get(self.speed.currentText(), 300), now)
-            part = self.clock.carry
-        if playclock.past_end(self.t + gone):
-            self.toggle_play()
-            return
-        if self.view is None and not self.network_shown():
-            self.t += gone
-            return
-        if gone or part != self.part:
-            self.set_time(self.t + gone, part)
-
-    def _slid(self, value: int) -> None:
-        if getattr(self, "_quiet", False):
-            return
-        self.t, self.part = int(value), 0.0
-        if self.network_shown():
-            self._network_time()
-            return
-        if self.view is not None and not self.view.night:
-            self._draw_units()
-        self._follow_check()
-
-    def set_time(self, t: int, part: float = 0.0) -> None:
-        self.t = playclock.clamp(t)
-        self.part = part if 0 <= self.t < playclock.DAY_END else 0.0
-        self._quiet = True
-        try:
-            self.slider.setValue(self.t)
-        finally:
-            self._quiet = False
-        began = time.monotonic()
-        if self.network_shown():
-            self._network_time()
-        else:
-            self._draw_units()
-            self._follow_check()
-        self._drawn_at = done = time.monotonic()
-        self._draw_cost = 0.8 * self._draw_cost + 0.2 * min(done - began, 0.25)
-
-    def _network_time(self) -> None:
-        from rstools.trackmap.engine import clock_day
-        self.network.set_time(self.t + self.part)
-        self._network_status()
-        self.time_label.setText(clock_day(self.t))
-
-    def step(self, direction: int) -> None:
-        if self._live_running():
-            return
-        if self.network_shown():                       # the network: a minute at a time
-            self.set_time(self.t + 60 * direction)
-            return
-        if self.view is None or self.view.night:
-            return
-        nxt = playclock.step_to(self.view.events(), self.t, direction)
-        if nxt is not None:
-            self.set_time(nxt)
-
-    # ================================================================================================ following
-    def follow_train(self, train: str) -> None:
-        day = self.view.day if self.view is not None else None
-        self.show_train(self.xml.text().strip(), train, day, self.t, follow=True)
-
-    def _follow_picked(self) -> None:
-        text = self.follow_box.currentText().strip()
-        if not text:
-            return
-        route = next((r for r in self._routes if r.label() == text), None)
-        if route is not None:
-            self._end_compare()
-            self.follow(route)
-            return
-        from rstools.trackmap.route import headcode_in
-        code = headcode_in(text)
-        if not code:
-            self.follow_label.setText("Type a headcode (e.g. 1A23), or pick a train from the list.")
-            return
-        self.follow_train(code)
-
-    def show_train(self, xml: str, train: str, day: Optional[int] = None, t: Optional[int] = None,
-                   follow: bool = False, near: Optional[int] = None) -> None:
-        """Show a train on the map (from Side by side, or followed): the place it is at, at t, picked; with
-        `follow`, the map then moves with it from place to place as the time moves."""
-        if not os.path.isfile(xml):
-            self.tell("Choose the Attune XML first (Browse..., or drop it on the map).")
-            return
-        day_name, asked = self._day_name(), time.monotonic()
-
-        def work() -> None:
-            from rstools.trackmap.pdfmap import TrackMapError
-            from rstools.trackmap.route import RouteError, routes_for, running_now
-            from rstools.trackmap.session import day_of
-            try:
-                d = day if day is not None else day_of(xml, day_name)
-                found = routes_for(xml, train, d, near)
-                if not found:
-                    raise RouteError(f"{train[:4]} is not a train in {os.path.basename(xml)}.")
-                pick, when, on = found[0], t, None
-                if t is not None and near is None:
-                    running, on, when = running_now(found, d, t)
-                    pick = running or pick
-                exact = [r for r in found if r.train == train]
-                if exact and pick.train != train:
-                    pick, on = exact[0], None
-                self.q.put(("train", (pick, when, xml, follow, on, asked), ""))
-            except (RouteError, TrackMapError) as exc:
-                self.q.put(("train", None, str(exc)))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                self.q.put(("train", None, errorlog.describe(exc)))
-        workers.start(work)
-
-    def _train_in(self, value, error: str) -> None:
-        if error:
-            self.tell(error)
-            return
-        route, t, xml, keep, on, asked = value
-        if t is not None and self.playing and self._real_time():
-            t += int(time.monotonic() - asked)
-        self._end_compare()
-        self.follow(route, t, xml, keep, day=on)
-
-    def follow(self, route, t: Optional[int] = None, xml: Optional[str] = None, keep: bool = True,
-               day: Optional[int] = None) -> None:
-        from rstools.trackmap.route import RouteError, follow_target, follow_when
-        if xml and xml != self.xml.text().strip():
-            self.xml.blockSignals(True)
-            self.xml.setText(xml)
-            self.xml.blockSignals(False)
-            self._read_places(then_show=False)
-        xml = "" if self._route_only() else self.xml.text().strip()
-        shown = self.day.currentIndex()
-        day, t = follow_when(route, shown, self.t, t, day)
-        self._day_chosen = True
-        if self.day.currentIndex() != day:
-            self.day.setCurrentIndex(day)
-            self._read_places(then_show=False)
-        if self.mode.currentText() == style.NIGHT_MODE:
-            self.mode.setCurrentText(style.DAY_MODE)
-            self._controls_state()
-        try:
-            place = follow_target(xml, route, t)[0]
-        except RouteError as exc:
-            self.status.setText(str(exc))
-            return
-        self.following = route if keep else None
-        self.stop_button.setEnabled(keep)
-        if keep:
-            self.follow_box.setCurrentText(route.label())
-            self.follow_label.setText(f"Following {route.label()}: {route.describe(t)}")
-        self.t = playclock.clamp(t)
-        self._follow_place = place
-        v = self.view
-        if v is not None and not v.night and v.day == day and place == self.place.currentText().strip():
-            self.set_time(self.t)
-            from rstools.trackmap.panel import index_of
-            i = index_of(self.scene, route.train)
-            if i is not None and not keep:
-                self.pick(i)
-            return
-        self._want = route.train
-        self.place.setCurrentText(place)
-        self.show_place()
-
-    def _follow_check(self) -> None:
-        r = self.following
-        if r is None or self.mode.currentText() == style.NIGHT_MODE:
-            return
-        from rstools.trackmap.follow import lead
-        from rstools.trackmap.route import RouteError, follow_target
-        xml = "" if self._route_only() else self.xml.text().strip()
-        r, xml = lead(self.compare, r, xml, self.t)
-        self.following = r
-        try:
-            place = follow_target(xml, r, self.t)[0]
-        except RouteError:
-            return
-        self.follow_label.setText(self._follow_text())
-        if place != self._follow_place and self.show_ticks["moving"].isChecked() and self.view is not None and \
-                not self.view.night and self._locate(r) is not None:
-            return
-        if place != self._follow_place:
-            self._follow_place = place
-            self._want = r.train
-            self.place.setCurrentText(place)
-            self.show_place()
-
-    def stop_following(self) -> None:
-        self.following = None
-        self._follow_place = ""
-        self.compare = self.ghost = None
-        self._play_when_shown = False
-        self.stop_button.setText("Stop following")
-        self.stop_button.setEnabled(False)
-        self.follow_label.setText("")
-        if self.view is not None:
-            self._draw_units()
-
-    def _end_compare(self) -> None:
-        if self.compare is not None:
-            self.compare = self.ghost = None
-            self.stop_button.setText("Stop following")
-
-    def _follow_text(self) -> str:
-        from rstools.trackmap.follow import follow_text
-        return follow_text(self.following, self.compare, self.t)
-
-    # ================================================================================================ comparing
-    def compare_train(self, xml_a: str, xml_b: str, train: str, day: Optional[int] = None,
-                      near: Optional[int] = None, names: Tuple[str, str] = ("Original", "Updated"),
-                      notes: Sequence[str] = ()) -> None:
-        missing = [p for p in (xml_a, xml_b) if not os.path.isfile(p)]
-        if missing:
-            self.tell(f"Both Attune XMLs are needed to compare a train on the map. This file could not be found: "
-                      f"{missing[0]}")
-            return
-        self.status.setText(f"Reading {train[:4]} from both plans...")
-        day_name = self._day_name()
-
-        def work() -> None:
-            from rstools.trackmap.pdfmap import TrackMapError
-            from rstools.trackmap.route import RouteError, compare_for, headcode_in
-            from rstools.trackmap.session import day_of
-            try:
-                d = day if day is not None else day_of(xml_b, day_name)
-                code = headcode_in(train) or train[:4]
-                cmp = compare_for(xml_a, xml_b, code, d, near, train if len(train) > 4 else "", names, notes)
-                self.q.put(("compare", (cmp, d), ""))
-            except (RouteError, TrackMapError) as exc:
-                self.q.put(("train", None, str(exc)))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                self.q.put(("train", None, errorlog.describe(exc)))
-        workers.start(work)
-
-    def compare_versions(self, a, b, day: Optional[int] = None, names: Tuple[str, str] = ("Original", "Updated"),
-                         notes: Sequence[str] = ()) -> None:
-        from rstools.trackmap.route import RouteError, compare_trains
-        try:
-            cmp = compare_trains(a, b, names, notes)
-        except RouteError as exc:
-            self.tell(str(exc))
-            return
-        lead = cmp.b or cmp.a
-        if lead is not None and day is not None and not lead.runs(day):
-            day = None
-        self.start_compare(cmp, day if day is not None else (min(lead.days) if lead is not None and lead.days
-                                                              else None))
-
-    def _compare_in(self, value, error: str) -> None:
-        self.start_compare(*value)
-
-    def start_compare(self, cmp, day: Optional[int] = None) -> None:
-        if self.playing:
-            self.toggle_play()
-        if self._real_time():
-            self.speed.setCurrentText("5 min / s")
-        lead_route = cmp.b or cmp.a
-        if day is not None and day in lead_route.days and self.day.currentIndex() != day:
-            self.day.setCurrentIndex(day)
-            self._day_chosen = True
-        self.compare, self.ghost = cmp, None
-        t = max(0, cmp.start - 120)
-        lead, _xml = cmp.lead(t)
-        self._play_when_shown = True
-        self._follow_place = ""
-        self.follow(lead or lead_route, t, cmp.xml_b, keep=True)
-        if self.compare is not cmp:
-            return
-        self.stop_button.setText("Stop comparing")
-        self.follow_label.setText(self._follow_text())
-        if self.view is not None and self._want is None:
-            self.show_place()
-
-    def _ghost_trains(self) -> List[tuple]:
-        from rstools.trackmap.follow import ghost_trains
-        if self.compare is None:
-            return []
-        return ghost_trains(self.compare, self.ghost, self.view, self.scene, self.t, self._show_flags())
-
-    # ======================================================================================== trains on their way
-    def _view_places(self):
-        from rstools.trackmap.running import Places, book_of, graph_of
-        v = self.view
-        if v is None:
-            return None
-        if self._run_places is None or self._run_places[0] is not v:
-            self._run_places = (v, Places(v.page, graph_of(v.page), v.roads, {}, book_of(v.map_name)))
-            self._run_seen, self._ends = {}, {}
-        return self._run_places[1]
-
-    def _locate(self, r, linger: int = 0):
-        v = self.view
-        if v is None or v.night or r is None:
-            return None
-        from rstools.trackmap.running import locate, places_of, stand_ends
-        places = self._view_places()
-        if id(r) not in self._run_seen:
-            self._run_seen[id(r)] = r
-            for loc, place in places_of(r.points).items():
-                places.places.setdefault(loc, place)
-        kept = self._ends.get(id(r))
-        if kept is None or kept[0] is not r:
-            kept = self._ends[id(r)] = (r, stand_ends(v, places, r))
-        try:
-            return locate(r, self.t + self.part, places, linger=linger, ends=kept[1])
-        except (ValueError, IndexError) as exc:
-            from rstools import errorlog
-            errorlog.note_once("Track map: a train could not be placed between stations", exc)
-            return None
-
-    def _page_trains(self) -> list:
-        v = self.view
-        routes = self._routes + self._other_routes
-        if v is None or v.night or not routes:
-            return []
-        if self._page_routes is None or self._page_routes[0] is not v or self._page_routes[1] != len(routes):
-            places = self._view_places()
-            mine = [r for r in routes if places is not None and places.touches(r)]
-            self._page_routes = (v, len(routes), mine)
-        from rstools.trackmap.follow import OTHER_LINGER
-        return [r for r in self._page_routes[2] if r.start - (OTHER_LINGER if r.operator else 0) <= self.t
-                <= r.end + (OTHER_LINGER if r.operator else 0)]
-
-    def _runs(self, ghosts_drawn: bool) -> List[tuple]:
-        v = self.view
-        if v is None or v.night:
-            return []
-        from rstools.trackmap.follow import runs
-        from rstools.trackmap.panel import index_of
-        moving = self.show_ticks["moving"].isChecked()
-        theirs = self.show_ticks["otherops"].isChecked()
-        others = [r for r in self._page_trains() if (theirs if r.operator else moving)] if moving or theirs else []
-        if self._hidden_ops:
-            from rstools.trackmap.operators import route_key
-            others = [r for r in others if route_key(r) not in self._hidden_ops]
-        return runs(self.compare, self.following, self._route_only(), ghosts_drawn, moving,
-                    self.show_ticks["operators"].isChecked(), self._locate,
-                    lambda train: index_of(self.scene, train) is not None, style.UNIT[0], style.PICKED,
-                    others=others, op_colours=self._other_colours,
-                    standing=[tr.path or [tr.a, tr.b] for tr in self.scene.trains] if self.scene else ())
-
-    def _keep_in_sight(self, runs: List[tuple]) -> bool:
-        lead = next((x[0] for x in runs if x[1] == "run"), next((x[0] for x in runs if x[1] == "ghost"), None))
-        if lead is None or self.following is None:
-            return False
-        cw, ch = self.map.width(), self.map.height()
-        if cw < 50 or ch < 50:
-            return False
-        x, y = self._xy(lead.front)
-        m = min(80, cw / 5, ch / 5)
-        if m <= x <= cw - m and m <= y <= ch - m:
-            return False
-        k = self.map.scale_
-        self.map.set_view(k, cw / 2 - lead.front[0] * k, ch / 2 - lead.front[1] * k)
-        return True
+    # (in playback.py)
+    _real_time = _playback._real_time
+    _live_running = _playback._live_running
+    toggle_play = _playback.toggle_play
+    play_real_time = _playback.play_real_time
+    _speed_changed = _playback._speed_changed
+    _restart_play = _playback._restart_play
+    _swapped = _playback._swapped
+    _play_watch = _playback._play_watch
+    _shown_quick = _playback._shown_quick
+    _frame = _playback._frame
+    _slid = _playback._slid
+    set_time = _playback.set_time
+    _network_time = _playback._network_time
+    step = _playback.step
+    follow_train = _playback.follow_train
+    _follow_picked = _playback._follow_picked
+    show_train = _playback.show_train
+    _train_in = _playback._train_in
+    follow = _playback.follow
+    _follow_check = _playback._follow_check
+    stop_following = _playback.stop_following
+    _end_compare = _playback._end_compare
+    _follow_text = _playback._follow_text
+    compare_train = _playback.compare_train
+    compare_versions = _playback.compare_versions
+    _compare_in = _playback._compare_in
+    start_compare = _playback.start_compare
+    _ghost_trains = _playback._ghost_trains
+    _view_places = _playback._view_places
+    _locate = _playback._locate
+    _page_trains = _playback._page_trains
+    _runs = _playback._runs
+    _keep_in_sight = _playback._keep_in_sight
 
     # ================================================================================================ VPT and others
     def _vpt_typed(self) -> None:
@@ -4130,676 +2752,52 @@ class MapPage(QWidget):
                             "here to..., then right-click the second place.")
 
     # ------------------------------------------------------------------------------------------- other data
-    def _fill_data_menu(self) -> None:
-        self.data_menu.clear()
-        self._data_menu(self.data_menu)
-
-    def _data_menu(self, m: QMenu) -> QMenu:
-        """Show > Data on the network: the layers read from other data (delays, engineering works, flood and
-        weather warnings, punctuality), station details, station usage and operators' service status. Made, not
-        shown, so the tests can use it."""
-        m.setToolTipsVisible(True)
-        delays = m.addAction("Show delays from Network Rail's delay files...")
-        delays.setToolTip("Colour the network by delay minutes from Network Rail's historic delay attribution files "
-                          "(CSV or zip, from the Rail Data Marketplace).")
-        delays.triggered.connect(self._ask_delays)
-        if self._delays is not None:
-            self._delays_menu(m.addMenu("Delays shown"))
-        punct = m.addAction("Show punctuality from Live trains' kept times")
-        punct.setToolTip("Colour each place by its average lateness, from the real times kept with Live trains on.")
-        punct.triggered.connect(lambda _c=False: self.show_lateness())
-        m.addSeparator()
-        works = m.addAction("Show engineering works and disruption")
-        works.setToolTip("National Rail's engineering works and disruption for the next week, fetched with your "
-                         "Rail Data Marketplace key (Settings > Accounts and keys).")
-        works.triggered.connect(lambda _c=False: self._ask_works(False))
-        saved = m.addAction("Show engineering works from a saved file...")
-        saved.setToolTip("National Rail's engineering works and disruption from an incidents XML saved from the Rail "
-                         "Data Marketplace.")
-        saved.triggered.connect(lambda _c=False: self._ask_works(True))
-        floods = m.addAction("Show flood warnings near the railway")
-        floods.setToolTip("The Environment Agency's flood warnings in force in England, near stations and timing "
-                          "points.")
-        floods.triggered.connect(lambda _c=False: self.show_floods())
-        weather = m.addAction("Show Met Office weather warnings")
-        weather.setToolTip("The Met Office's severe weather warnings for each region of Great Britain.")
-        weather.triggered.connect(lambda _c=False: self.show_weather())
-        m.addSeparator()
-        status = m.addAction("Operators' service status...")
-        status.setToolTip("Each operator's service status from National Rail, fetched with your Rail Data "
-                          "Marketplace key (Settings > Accounts and keys).")
-        status.triggered.connect(lambda _c=False: self.service_status())
-        kb = m.addAction("Fetch station details from National Rail")
-        kb.setToolTip("Staffing and step-free access for each station's card and Details, kept on this PC.")
-        kb.triggered.connect(lambda _c=False: self.fetch_station_details())
-        usage = m.addAction("Add station usage from the Office of Rail and Road...")
-        usage.setToolTip("Each station's yearly entries and exits (Table 1410), for larger rings at busier "
-                         "stations.")
-        usage.triggered.connect(self._ask_usage)
-        shown = [(name, words) for name, words in LAYER_OFF if self.network is not None and name in self.network.extra]
-        if shown:
-            m.addSeparator()
-            for name, words in shown:
-                m.addAction(words).triggered.connect(lambda _c=False, n=name: self.clear_layer(n))
-        return m
-
-    def _open_link(self, url: str) -> None:
-        """A layer's web page in the planner's browser: only the Met Office's or National Rail's own https pages."""
-        import re
-
-        from PySide6.QtCore import QUrl
-        from PySide6.QtGui import QDesktopServices
-        if re.match(r"https://(www\.|weather\.)?(metoffice\.gov\.uk|nationalrail\.co\.uk)/", url):
-            QDesktopServices.openUrl(QUrl(url))
-
-    def clear_layer(self, name: str) -> None:
-        """Take a layer off the network (a placing under way is dropped)."""
-        if name == "delays":
-            self.clear_delays()
-            return
-        if name == "works":
-            self._works = None
-        self._layer_asked[name] = self._layer_asked.get(name, 0) + 1
-        self._loading_end(name)
-        if self.network is not None:
-            self.network.extra.pop(name, None)
-            self.network._draw()
-        self.status.setText("")
-
-    def show_lateness(self) -> None:
-        """Each place's lateness from the real times kept (read in a helper thread), as discs."""
-        self.show_network(True)
-        self._loading_set("punctuality", "Reading Live trains' kept times")
-        net = self.network
-
-        def read(stop: Callable[[], bool]):
-            from rstools.mapdata import punctuality
-            return punctuality.tallies(stop)
-
-        def place(value) -> None:
-            places, days = value
-
-            def make(placer) -> Tuple[list, str]:
-                from rstools.mapdata import punctuality
-                names = dict(net.net.names) if net is not None else {}
-                got, lost = punctuality.stretches(places, placer, lambda t: names.get(t, t), days)
-                return got, punctuality.summary(got, places, days, lost)
-            self._place_layer("punctuality", make)
-        self._fetch_layer("punctuality", read, place)
-
-    def show_weather(self, opener: Optional[Callable] = None) -> None:
-        """The Met Office's warnings for each region, fetched in a helper thread (`opener`: the tests' stand-in for
-        the web), then placed as a disc in each region with warnings."""
-        self.show_network(True)
-        self._loading_set("weather", "Fetching the Met Office's weather warnings")
-        self.status.setText("")
-
-        def fetch(stop: Callable[[], bool]):
-            from rstools.mapdata import metoffice
-            return metoffice.fetch(opener, stop=stop)
-
-        def place(value) -> None:
-            found, pages = value
-
-            def make(placer) -> Tuple[list, str]:
-                from rstools.mapdata import metoffice
-                got = metoffice.stretches(found, pages, placer)
-                return got, metoffice.summary(found, got)
-            self._place_layer("weather", make)
-        self._fetch_layer("weather", fetch, place)
-
-    def service_status(self, opener: Optional[Callable] = None) -> None:
-        """Each operator's service status (National Rail's national service indicator), fetched in a helper thread
-        and shown in a window, GTR's operators first."""
-        self.status.setText("Fetching the operators' service status...")
-
-        def work() -> None:
-            from rstools.livefeed import account
-            from rstools.mapdata import kb
-            try:
-                data = kb.fetch("status", account.kb_url("status"), account.kb_key("status"), opener=opener)
-                self.q.put(("kb_status", kb.status_rows(kb.service_status(data)), ""))
-            except kb.KbError as exc:
-                self.q.put(("kb_status", None, str(exc)))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                self.q.put(("kb_status", None, errorlog.describe(exc)))
-        workers.start(work)
-
-    def _kb_status_in(self, rows, error: str):
-        if error or rows is None:
-            self.tell("The operators' service status could not be fetched.",
-                      error or "The service status could not be read.")
-            return None
-        from tpt_qt.dialogs import place_details as show
-        self.status.setText("Operators' service status from National Rail Enquiries.")
-        return show(self, "Operators' service status", rows or [("Operators", "None listed")])
-
-    def fetch_station_details(self, opener: Optional[Callable] = None, where: str = "") -> None:
-        """National Rail's stations feed fetched in a helper thread, each station's staffing and step-free access
-        kept on this PC (kb_stations.json) for the network's place cards and Details."""
-        self.status.setText("Fetching the station details from National Rail...")
-
-        def work() -> None:
-            from rstools.livefeed import account
-            from rstools.mapdata import kb
-            try:
-                def progress(code: str, n: int, of: int) -> None:
-                    self.q.put(("status_note", f"Fetching the station details from National Rail ({n} of {of} "
-                                               "station operators)..."))
-                found = kb.fetch_stations(account.kb_url("stations"), account.kb_key("stations"), opener=opener,
-                                          progress=progress)
-                if not kb.save_stations(found, where):
-                    raise kb.KbError("The station details could not be kept: check the settings folder can be "
-                                     "written to.")
-                self.q.put(("kb_stations", found, ""))
-            except kb.KbError as exc:
-                self.q.put(("kb_stations", None, str(exc)))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                self.q.put(("kb_stations", None, errorlog.describe(exc)))
-        workers.start(work)
-
-    def _kb_stations_in(self, found, error: str) -> None:
-        if error or found is None:
-            self.tell("The station details could not be fetched.", error or "The station details could not be read.")
-            return
-        from rstools.naming import plural
-        if self.network is not None:
-            self.network.kb_stations = found
-        crs = {s.crs for s in found.values()}
-        self.status.setText(f"Station details: {plural(len(crs), 'station')} from National Rail Enquiries, kept "
-                            "on this PC. Hover a station, or open its Details, to see them.")
-
-    def _ask_usage(self) -> None:
-        path, _f = QFileDialog.getOpenFileName(self, "Choose the Office of Rail and Road's station usage table", "",
-                                               dialog_filter("station_usage"))
-        if path:
-            self.add_usage(os.path.normpath(path))
-
-    def add_usage(self, path: str, where: str = "") -> None:
-        """The station usage table read in a helper thread; the totals by TIPLOC kept on this PC."""
-        self.status.setText("Reading the station usage...")
-
-        def work() -> None:
-            from rstools.fsutil import UnsafeFileError
-            from rstools.mapdata import usage
-            from rstools.statspack.loadings import crs_table
-            try:
-                found, year = usage.read(path)
-                tips = usage.by_tiploc(found, crs_table())
-                usage.save(tips, year, path, where)
-                self.q.put(("usage", (tips, year, usage.summary(tips, found, year)), ""))
-            except (usage.UsageError, UnsafeFileError) as exc:
-                self.q.put(("usage", None, str(exc)))
-            except OSError as exc:            # (a file problem in plain words, never '[Errno 13] ...')
-                self.q.put(("usage", None, workers.problem(exc, "The station usage file could not be read")))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                self.q.put(("usage", None, errorlog.describe(exc)))
-        workers.start(work)
-
-    def _usage_in(self, value, error: str) -> None:
-        if error or value is None:
-            self.tell("The station usage could not be added.", error or "The station usage could not be read.")
-            return
-        tips, year, words = value
-        if self.network is not None:
-            self.network.usage, self.network.usage_year = tips, year
-            self.network._draw()
-        self.status.setText(words)
-
-    # ------------------------------------------------------------------------------------------- delays
-    def _ask_delays(self) -> None:
-        paths, _f = QFileDialog.getOpenFileNames(self, "Choose Network Rail's delay files", "",
-                                                 dialog_filter("delay_files"))
-        if paths:
-            self.show_delays([os.path.normpath(p) for p in paths])
-
-    def show_delays(self, paths: Sequence[str]) -> None:
-        """Network Rail's delay attribution files read in a helper thread (only totals are kept), then drawn on
-        the network: every operator, all day, until another choice is made (Delays shown)."""
-        if self.delays_job.running:
-            self.status.setText("The delay file is still being read: wait for it, or press Stop, then try again.")
-            return
-        self.show_network(True)
-        q = self.delays_q
-        q.reset()
-        self.delays_job.begin(q, "Reading the delay files..." if len(paths) > 1 else "Reading the delay file...")
-        failed = "The delay file could not be read"
-
-        def work() -> None:
-            from rstools.fsutil import UnsafeFileError
-            from rstools.mapdata import delays
-            try:
-                found = delays.read(paths, stop=lambda: q.stopping,
-                                    progress=lambda rows: q.put(("delays_rows", rows)))
-                q.put(("delays", found, ""))
-            except (delays.DelayFileError, UnsafeFileError) as exc:
-                q.put(("delays", None, "" if q.stopping else str(exc)))
-            except OSError as exc:            # (a file problem in plain words, never '[Errno 13] ...')
-                q.put(("delays", None, workers.problem(exc, failed)))
-            except (UnicodeError, ValueError):    # not text a delay file holds: said plainly, details logged
-                from rstools import errorlog
-                errorlog.write("Delay file not read: " + errorlog.format_exc())
-                q.put(("delays", None, f"{failed}: it is not a CSV file (or a zip of them) as Network Rail "
-                                       "publishes them."))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                q.put(("delays", None, errorlog.describe(exc)))
-        workers.start(work)
-
-    def _delays_rows(self, rows: int) -> None:
-        self.delays_job.step(f"Reading the delay file ({rows:,} rows so far)...")
-
-    def _delays_in(self, found, error: str) -> None:
-        stopped = self.delays_q.stopping
-        self.delays_job.end()
-        self.delays_q.reset()
-        self.status.setText("")
-        if stopped and found is None:
-            self.status.setText("Stopped: no delays were shown.")
-            return
-        if error or found is None:
-            self.tell("The delays could not be shown.", error or "The delay file could not be read.")
-            return
-        if not found.sections:
-            self.status.setText("The delay file holds no delays (only cancellations, or no rows).")
-            return
-        self._delays, self._delay_hours, self._delay_ops = found, "day", None
-        self._draw_delays()
-
-    def _delays_menu(self, menu: QMenu) -> None:
-        """Show > Data on the network > Delays shown: the hours and operators counted, and taking them off."""
-        from rstools.mapdata.delays import HOUR_NAMES
-        found = self._delays
-        if found is None:
-            return
-        for key, name in HOUR_NAMES.items():
-            act = menu.addAction(name)
-            act.setCheckable(True)
-            act.setChecked(self._delay_hours == key)
-            act.triggered.connect(lambda _c=False, k=key: self._delay_choice(hours=k))
-        menu.addSeparator()
-        every = menu.addAction("Every operator")
-        every.setCheckable(True)
-        every.setChecked(self._delay_ops is None)
-        every.triggered.connect(lambda _c=False: self._delay_choice(ops=()))
-        from rstools.naming import plural
-        from rstools.mapdata.delays import most
-        for code, mins in most(found.operators, 15):
-            act = menu.addAction(f"Operator {code or '(not given)'}: {plural(round(mins), 'minute')}")
-            act.setCheckable(True)
-            act.setChecked(self._delay_ops == (code,))
-            act.triggered.connect(lambda _c=False, c=code: self._delay_choice(ops=(c,)))
-        menu.addSeparator()
-        menu.addAction("Take the delays off").triggered.connect(self.clear_delays)
-
-    def _delay_choice(self, hours: Optional[str] = None, ops: Optional[tuple] = None) -> None:
-        if hours is not None:
-            self._delay_hours = hours
-        if ops is not None:
-            self._delay_ops = tuple(ops) or None
-        self._draw_delays()
-
-    def clear_delays(self) -> None:
-        self._delays = None
-        if self.network is not None:
-            self.network.extra.pop("delays", None)
-            self.network._draw()
-        self.status.setText("")
-
-    def _draw_delays(self) -> None:
-        """The delays chosen placed along the rails in a helper thread (each way found once), then drawn."""
-        net, found = self.network, self._delays
-        if net is None or found is None:
-            return
-        from rstools.mapdata import delays
-        hours, ops = delays.HOURS[self._delay_hours], self._delay_ops
-        self._loading_set("delays", "Placing the delays on the network")
-        asked = self._delays_asked = self._delays_asked + 1
-
-        def place() -> None:
-            from rstools.mapdata.stretches import Placer
-            try:
-                plan_net = net.net
-                if self._placer is None or self._placer[0] is not plan_net:
-                    self._placer = (plan_net, Placer(plan_net))
-                got, lost = delays.stretches(found, self._placer[1], hours, ops)
-                self.q.put(("delays_drawn", (asked, found, got, lost), ""))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                self.q.put(("delays_drawn", None, errorlog.describe(exc)))
-        net.when_made(lambda: workers.start(place))
-
-    def _delays_drawn_in(self, value, error: str) -> None:
-        if value is None or error:
-            self._loading_end("delays")
-            self.status.setText("The delays could not be placed: " + (error.splitlines() or ["failed"])[0])
-            return
-        asked, found, got, lost = value
-        if asked != self._delays_asked or found is not self._delays:
-            return                                       # (another choice since: its own placing follows)
-        self._loading_end("delays")
-        net = self.network
-        if net is None:
-            return
-        from rstools.mapdata.delays import HOUR_NAMES, summary
-        net.extra["delays"] = got
-        net._draw()
-        which = HOUR_NAMES[self._delay_hours].lower() if self._delay_hours != "day" else "all day"
-        ops = f", operator {', '.join(self._delay_ops)}" if self._delay_ops else ""
-        self.status.setText(summary(found, got, lost) + f" Shown: {which}{ops} (Show > Data on the network > "
-                            "Delays shown).")
-
-    # ------------------------------------------------------------------------------------------- layers
-    def _fetch_layer(self, name: str, fetch: Callable[[Callable[[], bool]], Any], then: Callable[[Any], None],
-                     failed: Optional[Callable[[str], None]] = None) -> None:
-        """A layer's data had in a helper thread of its own first (`fetch(stop)`: from the web, or Live's kept days
-        read), never inside the placing (which holds the placer's lock), then `then(data)` on the window's thread
-        to place it. Asking again, taking the layer off or closing the page stops it; a failure is said in its own
-        words (`failed(words)`, else on the status line)."""
-        asked = self._layer_asked[name] = self._layer_asked.get(name, 0) + 1
-        closing = self._warm_stop
-
-        def stop() -> bool:
-            return self._layer_asked.get(name) != asked or closing.is_set()
-
-        def work() -> None:
-            try:
-                got = fetch(stop)
-            except Exception as exc:          # noqa: BLE001 - shown (a web service's own words), else logged
-                self.q.put(("layer_data", (name, asked, None, then, failed), workers.problem(exc)))
-            else:
-                self.q.put(("layer_data", (name, asked, got, then, failed), ""))
-        workers.start(work)
-
-    def _layer_data_in(self, value, error: str) -> None:
-        name, asked, got, then, failed = value
-        if asked != self._layer_asked.get(name):
-            return                                       # (asked again, or taken off, meanwhile)
-        if error or got is None:
-            self._loading_end(name)
-            if failed is not None:
-                failed(error)
-            else:
-                self.status.setText(f"The {LOAD_NAMES.get(name, name)} could not be shown: "
-                                    + (error.splitlines() or ["failed"])[0])
-            return
-        then(got)
-
-    def _place_layer(self, name: str, make: Callable[[Any], Tuple[list, str]]) -> None:
-        """A layer's stretches placed along the rails in a helper thread (`make(placer)` -> (stretches, status
-        words)), then drawn as net.extra[name]; a placing asked for since replaces it."""
-        net = self.network
-        if net is None:
-            self._loading_end(name)
-            return
-        asked = self._layer_asked[name] = self._layer_asked.get(name, 0) + 1
-
-        def place() -> None:
-            from rstools.mapdata.stretches import Placer
-            try:
-                with self._placer_lock:
-                    plan_net = net.net
-                    if self._placer is None or self._placer[0] is not plan_net:
-                        self._placer = (plan_net, Placer(plan_net))
-                    got, words = make(self._placer[1])
-                self.q.put(("layer", (name, asked, got, words), ""))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                self.q.put(("layer", (name, asked, None, ""), workers.problem(exc)))
-        net.when_made(lambda: workers.start(place))
-
-    def _layer_in(self, value, error: str) -> None:
-        name, asked, got, words = value
-        if asked != self._layer_asked.get(name):
-            return
-        self._loading_end(name)
-        net = self.network
-        if got is None or error:
-            self.status.setText(f"The {LOAD_NAMES.get(name, name)} could not be placed: "
-                                + (error.splitlines() or ["failed"])[0])
-            return
-        if net is not None:
-            net.extra[name] = got
-            net._draw()
-        self.status.setText(words)
-
-    def _ask_works(self, from_file: bool) -> None:
-        from rstools.livefeed import account
-        if not from_file and account.kb_url("incidents") and account.kb_key("incidents"):
-            self.show_works()
-            return
-        if not from_file:                                # (said, not asked: the file is chosen from its own item)
-            self.tell("To fetch the engineering works, add the incidents address and key in Settings > Accounts and "
-                      "keys. An incidents XML saved from the Rail Data Marketplace can be shown instead: Show > Data "
-                      "on the network > Show engineering works from a saved file...")
-            return
-        path, _f = QFileDialog.getOpenFileName(self, "Choose National Rail's incidents XML", "",
-                                               dialog_filter("incidents"))
-        if path:
-            self.show_works(os.path.normpath(path))
-
-    def show_works(self, path: str = "") -> None:
-        """National Rail's incidents (fetched with the planner's key, or a saved copy) read in a helper thread, then
-        placed on the network by their 'between X and Y'."""
-        self.show_network(True)
-        self._loading_set("works", "Reading the engineering works" if path else "Fetching the engineering works")
-        self.status.setText("")
-
-        def work() -> None:
-            from rstools.livefeed import account
-            from rstools.mapdata import works
-            try:
-                data = works.read_file(path) if path else works.fetch(account.kb_url("incidents"),
-                                                                      account.kb_key("incidents"))
-                self.q.put(("works", works.parse(data, os.path.basename(path) or "incidents"), ""))
-            except works.WorksError as exc:
-                self.q.put(("works", None, str(exc)))
-            except OSError as exc:            # (a file problem in plain words; a fetch says it was one)
-                self.q.put(("works", None, workers.problem(exc, "The incidents file could not be read" if path
-                                                           else "National Rail's incidents could not be fetched")))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                self.q.put(("works", None, errorlog.describe(exc)))
-        workers.start(work)
-
-    def _works_in(self, found, error: str) -> None:
-        if error or found is None:
-            self._loading_end("works")
-            self.tell("The engineering works could not be shown.", error or "The incidents could not be read.")
-            return
-        self._works = found
-        self._loading_set("works", "Placing the engineering works on the network")
-
-        def make(placer) -> Tuple[list, str]:
-            from rstools.mapdata import possessions, works
-            if self._works_find is None or self._works_find[0] is not placer:
-                self._works_find = (placer, possessions.end_finder(self._placer[0]))
-            got, lost = works.stretches(found, placer, self._works_find[1])
-            return got, works.summary(got, lost, found)
-        self._place_layer("works", make)
-
-    def clear_works(self) -> None:
-        self.clear_layer("works")
-
-    def show_floods(self, opener: Optional[Callable] = None) -> None:
-        """The Environment Agency's flood warnings fetched in a helper thread (`opener`: the tests' stand-in for
-        the web), then those near the railway drawn as discs."""
-        self.show_network(True)
-        self._loading_set("floods", "Fetching the flood warnings")
-        self.status.setText("")
-
-        def fetch(stop: Callable[[], bool]):
-            from rstools.mapdata import floods
-            return floods.fetch(opener, stop=stop)
-        self._fetch_layer("floods", fetch, lambda value: self._floods_in(value, ""), self._floods_failed)
-
-    def _floods_failed(self, error: str) -> None:
-        self.tell("The flood warnings could not be shown.", error or "The flood warnings could not be read.")
-
-    def _floods_in(self, value, error: str) -> None:
-        if error or value is None:
-            self._loading_end("floods")
-            self._floods_failed(error)
-            return
-        found, centres = value
-        self._loading_set("floods", "Placing the flood warnings")
-
-        def make(placer) -> Tuple[list, str]:
-            from rstools.mapdata import floods
-            got, unknown = floods.stretches(found, centres, placer)
-            return got, floods.summary(found, got, unknown)
-        self._place_layer("floods", make)
-
-    def clear_floods(self) -> None:
-        self.clear_layer("floods")
-
-    def _ask_tpr(self) -> None:
-        xml = self.xml.text().strip()
-        if not os.path.isfile(xml):
-            self.tell("Choose the Attune XML first: its trains are checked against the rules.")
-            return
-        paths, _f = QFileDialog.getOpenFileNames(self, "Choose the route Timetable Planning Rules PDFs", "",
-                                                 dialog_filter("tpr"))
-        if paths:
-            self.check_tpr(xml, [os.path.normpath(p) for p in paths])
-
-    def check_tpr(self, xml: str, pdfs: Sequence[str]) -> None:
-        """The trains checked against the TPRs (rstools.timetable.tprcheck, as Timing Tools' task) in a helper
-        thread, the breaches then marked on the network."""
-        self.status.setText("Checking the trains against the Timetable Planning Rules...")
-
-        def work() -> None:
-            from rstools.timetable.tprcheck import TPRCheckError, check
-            try:
-                self.q.put(("tpr", check(xml, pdfs), ""))
-            except TPRCheckError as exc:
-                self.q.put(("tpr", None, str(exc)))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                self.q.put(("tpr", None, errorlog.describe(exc)))
-        workers.start(work)
-
-    def _tpr_in(self, value, error: str) -> None:
-        if error or value is None:
-            self.tell(error or "The Timetable Planning Rules could not be checked.")
-            return
-        from rstools.naming import plural
-        from rstools.timetable.tprcheck import on_map
-        self.show_network(True)
-        net = self.network
-        if net is None:
-            return
-
-        def mark() -> None:
-            net.breaches = on_map(value, net.net.places)
-            net._draw()
-        net.when_made(mark)
-        heads = sum(1 for b in value.breaches if b.kind == "Headway")
-        self.status.setText(f"Timetable Planning Rules: {plural(heads, 'headway')} closer than the rules and "
-                            f"{plural(len(value.breaches) - heads, 'leg')} faster than BPLAN, at "
-                            f"{plural(len(self.network.breaches), 'place')} (red). Timing Tools' task saves them "
-                            "all as a report.")
-
-    def _add_appendix(self) -> None:
-        paths, _f = QFileDialog.getOpenFileNames(self, "Choose Network Rail Sectional Appendix PDFs", "",
-                                                 dialog_filter("appendix"))
-        if paths:
-            self.add_appendix([os.path.normpath(p) for p in paths])
-
-    def add_appendix(self, pdfs: Sequence[str]) -> None:
-        """Read Sectional Appendix PDFs for the network view's place details (rstools.network.appendix), with
-        progress and Stop; what is read stays in the settings folder on this PC."""
-        from rstools.network.appendix import add_books
-        self._maps_work("appendix", "Reading the Sectional Appendix (about half a minute a book)...",
-                        lambda progress, stop: add_books(pdfs, progress, stop))
-
-    def _forget_appendix(self) -> None:
-        if QMessageBox.question(self, TITLE, "Forget the line speeds and signalling read from Sectional Appendix "
-                                             "PDFs? The PDFs themselves are not changed.") == \
-                QMessageBox.StandardButton.Yes:
-            from rstools.network.appendix import forget
-            try:
-                forget()
-            except OSError as exc:
-                self.tell(f"The Sectional Appendix's details could not be removed: {exc.strerror or exc}")
-                return
-            self._appendix_cache = None
-            self._fill_maps_menu()
-            self.status.setText("The line speeds and signalling read from the Sectional Appendix are forgotten.")
-
-    def _add_pdfs(self) -> None:
-        paths, _f = QFileDialog.getOpenFileNames(self, "Choose track diagram or Timetable Planning Rules PDFs", "",
-                                                 dialog_filter("pdf"))
-        if paths:
-            self._import([os.path.normpath(p) for p in paths])
-
-    def _import(self, pdfs: Sequence[str]) -> None:
-        self.status.setText(f"Reading {', '.join(os.path.basename(p) for p in pdfs)} (once; only the track layout or "
-                            "the lengths are kept)...")
-
-        def work() -> None:
-            from rstools.trackmap.engine import add_pdf
-            from rstools.trackmap.pdfmap import TrackMapError, outdated_maps
-            done, errors = [], []
-            for p in pdfs:
-                try:
-                    done.append(add_pdf(p))
-                except TrackMapError as exc:
-                    errors.append(str(exc))
-                except Exception as exc:      # noqa: BLE001 - shown, and in the error log
-                    from rstools import errorlog
-                    errors.append(errorlog.describe(exc))
-            self.q.put(("added", (done, errors, [n for n, _s in outdated_maps()]), ""))
-        workers.start(work)
-
-    def _added_in(self, value, error: str) -> None:
-        done, errors, self._outdated = value
-        self._fill_notes()
-        said = "Added: " + "; ".join(done) + "." if done else "Nothing was added."
-        if errors:                                       # (what could not be added, after what was)
-            said += " " + " ".join(e.strip().rstrip(".") + "." for e in errors)
-        self.status.setText(said, warn=bool(errors))
-        self._said_warn = bool(errors)
-        if done and self.place.currentText().strip():
-            self._said_before_view = self.status.text().rstrip(".") + "."
-            self.show_place()
-
-    def _coverage(self) -> None:
-        xml = self.xml.text().strip()
-        if not os.path.isfile(xml):
-            self.tell("Choose the Attune XML first: the places its units stand at are checked.")
-            return
-        self.status.setText("Checking every place units stand at against the track maps...")
-        day_name, folder = self._day_name(), self.save_folder()
-
-        def work() -> None:
-            from rstools.trackmap.engine import ALL_MAPS, coverage, save_coverage
-            from rstools.trackmap.pdfmap import TrackMapError
-            from rstools.trackmap.session import day_of
-            try:
-                d = day_of(xml, day_name)
-                rows = coverage(xml, d, ALL_MAPS)
-                self.q.put(("coverage", (save_coverage(rows, folder, d), rows), ""))
-            except TrackMapError as exc:
-                self.q.put(("coverage", None, str(exc)))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                self.q.put(("coverage", None, errorlog.describe(exc)))
-        workers.start(work)
-
-    def _coverage_in(self, value, error: str) -> None:
-        if error:
-            self.tell(error)
-            return
-        from rstools.trackmap.follow import coverage_summary
-        path, rows = value
-        text, lines = coverage_summary(rows, path)
-        self.info.setPlainText("".join(t for t, _tag in lines) if lines and isinstance(lines[0], tuple)
-                               else "\n".join(str(x) for x in lines))
-        self.window_.open_outputs([path])
-        self.say_saved(path, text)
+    # (in datalayers.py)
+    _fill_data_menu = _datalayers._fill_data_menu
+    _data_menu = _datalayers._data_menu
+    _open_link = _datalayers._open_link
+    clear_layer = _datalayers.clear_layer
+    show_lateness = _datalayers.show_lateness
+    show_weather = _datalayers.show_weather
+    service_status = _datalayers.service_status
+    _kb_status_in = _datalayers._kb_status_in
+    fetch_station_details = _datalayers.fetch_station_details
+    _kb_stations_in = _datalayers._kb_stations_in
+    _ask_usage = _datalayers._ask_usage
+    add_usage = _datalayers.add_usage
+    _usage_in = _datalayers._usage_in
+    _ask_delays = _datalayers._ask_delays
+    show_delays = _datalayers.show_delays
+    _delays_rows = _datalayers._delays_rows
+    _delays_in = _datalayers._delays_in
+    _delays_menu = _datalayers._delays_menu
+    _delay_choice = _datalayers._delay_choice
+    clear_delays = _datalayers.clear_delays
+    _draw_delays = _datalayers._draw_delays
+    _delays_drawn_in = _datalayers._delays_drawn_in
+    _fetch_layer = _datalayers._fetch_layer
+    _layer_data_in = _datalayers._layer_data_in
+    _place_layer = _datalayers._place_layer
+    _layer_in = _datalayers._layer_in
+    _ask_works = _datalayers._ask_works
+    show_works = _datalayers.show_works
+    _works_in = _datalayers._works_in
+    clear_works = _datalayers.clear_works
+    show_floods = _datalayers.show_floods
+    _floods_failed = _datalayers._floods_failed
+    _floods_in = _datalayers._floods_in
+    clear_floods = _datalayers.clear_floods
+    _ask_tpr = _datalayers._ask_tpr
+    check_tpr = _datalayers.check_tpr
+    _tpr_in = _datalayers._tpr_in
+    _add_appendix = _datalayers._add_appendix
+    add_appendix = _datalayers.add_appendix
+    _forget_appendix = _datalayers._forget_appendix
+    _add_pdfs = _datalayers._add_pdfs
+    _import = _datalayers._import
+    _added_in = _datalayers._added_in
+    _coverage = _datalayers._coverage
+    _coverage_in = _datalayers._coverage_in
 
     def _fill_notes(self) -> None:
         """The line under the files: maps an older version read, and maps to fix (session.fix_notes)."""
@@ -4815,188 +2813,18 @@ class MapPage(QWidget):
         self.old_note.setText("\n".join(notes))
         self.old_note.setVisible(bool(notes))
 
-    def _check_outdated(self) -> None:
-        """Kept maps read by an older version (which missed track on some pages): the user is asked whether to read
-        them again from their PDF where it still is (it can take a while), else to drop it again."""
-        def work() -> None:
-            try:
-                from rstools.trackmap.engine import can_refresh
-                from rstools.trackmap.pdfmap import outdated_maps
-                self.q.put(("outdated_ask", ([n for n, _s in can_refresh()], [n for n, _s in outdated_maps()]), ""))
-            except Exception as exc:          # noqa: BLE001 - never stops the window; in the error log
-                from rstools import errorlog
-                errorlog.describe(exc)
-        workers.start(work)
-
-    def _outdated_ask(self, value, error: str) -> None:
-        again, self._outdated = value
-        self._fill_notes()
-        if again and QMessageBox.question(
-                self, TITLE, "Read again from its PDF each track map an older version of the app read (it may miss "
-                             "some track)? It can take a few minutes.\n\n" + "\n".join(again)) == \
-                QMessageBox.StandardButton.Yes:
-            from rstools.trackmap.engine import refresh_outdated
-            self._maps_work("outdated", "Reading the older track maps again from their PDFs...",
-                            lambda progress, stop: refresh_outdated(again, progress=progress, stop=stop))
-
-    def _maps_work(self, kind: str, start: str, job) -> None:
-        if _UPKEEP["busy"]:
-            self.status.setText("Another track map job is still running: wait for it to finish, then try again.")
-            return
-        token = _UPKEEP["busy"] = object()      # (this job's: a page closed mid-job, the job still lets it go)
-        self._maps_token = token
-        q = self.maps_q
-        q.reset()
-        self.job.begin(q, start)
-
-        def progress(fraction: float, msg: str) -> None:
-            # ('maps_progress' is not one of the messages that end a stopped job where it is: a book under way is
-            # always finished, and the job itself asks stop() between books)
-            q.put(("maps_progress", (fraction, msg), ""))
-
-        def work() -> None:
-            from rstools.trackmap.trim import TrimStopped
-            try:
-                q.put(("done", (kind, job(progress, lambda: q.stopping)), ""))
-            except TrimStopped:
-                q.put(("done", (kind, None), ""))
-            except Exception as exc:          # noqa: BLE001 - shown, and in the error log
-                from rstools import errorlog
-                q.put(("done", (kind, None), errorlog.describe(exc)))
-            finally:
-                if _UPKEEP["busy"] is token:  # (the page may have gone, so its 'done' is never handled)
-                    _UPKEEP["busy"] = False
-        workers.start(work)
-
-    def _maps_stopped(self, *_saved) -> None:
-        """A Maps job stopped just as it saved a map (fsutil's before_save): it ends there, the rest kept."""
-        self._maps_end()
-        self.status.setText(_stopped_text(True).strip())
-
-    def _maps_end(self) -> bool:
-        """A Maps job has ended: the other maps may start one again. True if Stop was pressed during it."""
-        if _UPKEEP["busy"] is self._maps_token:
-            _UPKEEP["busy"] = False
-        stopped = self.maps_q.stopping
-        self.job.end()
-        self.maps_q.reset()
-        return stopped
-
-    def _maps_progress(self, value, error: str) -> None:
-        fraction, msg = value
-        self.job.fraction(fraction)
-        self.status.setText(f"{msg} ({fraction:.0%})" if msg else f"{fraction:.0%}")
-
-    def _ask_regenerate(self) -> None:
-        from rstools.naming import plural
-        from rstools.trackmap.pdfmap import stored_maps
-        maps = stored_maps()
-        if not maps:
-            self.tell("There are no track maps to read again yet: drop track diagram PDFs on the map, or use Maps > "
-                      "Add PDFs...")
-            return
-        if QMessageBox.question(self, TITLE, f"Read {plural(len(maps), 'track map')} again from their PDFs, and the "
-                                             "XMLs afresh? It can take a few minutes; the window can be used meanwhile."
-                                             "\n\nA map whose PDF has moved is kept as it is (drop the PDF again to "
-                                             "read it).") == QMessageBox.StandardButton.Yes:
-            from rstools.trackmap.engine import regenerate_maps
-            self._maps_work("regenerated", "Reading the track maps again...",
-                            lambda progress, stop: regenerate_maps(progress, stop))
-
-    def _ask_trim(self) -> None:
-        xml = self.xml.text().strip()
-        if not os.path.isfile(xml):
-            self.tell("Choose the Attune XML first: the maps are trimmed to the pages its trains use.")
-            return
-        vpt = [self._vpt] if self._vpt else []
-        from rstools.trackmap.trim import plan_trim
-        self._maps_work("trim_plan", "Finding the pages the trains use...",
-                        lambda progress, stop: plan_trim(xml, vpt, progress, stop))
-
-    def _untrim(self) -> None:
-        if QMessageBox.question(self, TITLE, "Bring back every page of the trimmed track maps, reading their PDFs "
-                                             "again? It can take a few minutes.") != QMessageBox.StandardButton.Yes:
-            return
-        from rstools.trackmap.trim import untrim_all
-        self._maps_work("untrimmed", "Reading the trimmed track maps again...",
-                        lambda progress, stop: untrim_all(progress, stop))
-
-    def _maps_done(self, value, error: str) -> None:
-        from rstools.naming import plural
-        stopped = self._maps_end()
-        kind, result = value
-        if result is None and not error:                # plan_trim stopped: nothing changed
-            self.status.setText("Stopped: nothing was changed.")
-            return
-        if error:
-            self.tell(error)
-            return
-        if kind == "trim_plan":
-            plan = result
-            drop = plan.pages - plan.kept
-            if drop <= 0:
-                self.status.setText("Every page of the track maps is in use: nothing to trim.")
-                return
-            question = (f"Keep {plural(plan.kept, 'page')} of {plan.pages} (those the XML's trains use, and the next "
-                        f"page each way) and drop {drop} from the kept track maps"
-                        + (f" (including {plural(plan.copies, 'copy', 'copies')} of pages another book also draws)"
-                           if plan.copies else "")
-                        + "?\n\nA place another timetable uses may then not be found: Trim maps > Include all pages "
-                          "again... brings every page back from the PDFs.")
-            if QMessageBox.question(self, TITLE, question) == QMessageBox.StandardButton.Yes:
-                from rstools.trackmap.trim import apply_trim
-                self._maps_work("trimmed", "Trimming the track maps...", lambda _p, _s: apply_trim(plan))
-            else:
-                self.status.setText("Nothing was trimmed: every page is kept.")
-            return
-        if kind == "outdated":
-            done, self._outdated = result
-            self._fill_notes()
-            self.status.setText(_stopped_text(stopped) + (f"{plural(len(done), 'track map')} read again." if done
-                                                         else "No track map was read again."))
-            if done and self.view is not None:
-                self.show_place()
-            return
-        if kind == "appendix":
-            done, problems = result
-            self._appendix_cache = None
-            self._fill_maps_menu()
-            self.status.setText(_stopped_text(stopped) + (("Read: " + "; ".join(done) + ". Right-click a place on "
-                                                           "the network for its Details...") if done
-                                                          else "No Sectional Appendix was read."))
-            if problems:
-                self._add_problems(problems)
-            return
-        if kind == "trimmed":
-            self.status.setText(("Trimmed: " + "; ".join(result)) if result else "Nothing was trimmed.")
-        elif kind == "untrimmed":
-            done, problems = result
-            self.status.setText(_stopped_text(stopped) + f"{plural(len(done), 'track map')} read again with all "
-                                                         "their pages.")
-            if problems:
-                self._add_problems(problems)
-        elif kind == "regenerated":
-            done, missing, failed = result
-            from rstools.trackmap.pdfmap import outdated_maps
-            self._outdated = [n for n, _s in outdated_maps()]
-            self._fill_notes()
-            self.status.setText(_stopped_text(stopped) + f"{plural(len(done), 'track map')} read again.")
-            if missing or failed:
-                self._add_problems(([f"Kept as they were, as their PDF is no longer where it was (drop it again to "
-                                     f"read it): {', '.join(missing)}"] if missing else [])
-                                   + ([f"These could not be read again (see the error log): {', '.join(failed)}"]
-                                      if failed else []))
-        if self.view is not None:
-            self._said_before_view = self.status.text().rstrip(".") + "."
-            self._said_warn = self.status.warn
-            self.show_place()
-
-    def _add_problems(self, problems: Sequence[str]) -> None:
-        """What a maps job could not do, said after what it did, in the warning colour."""
-        said = self.status.text().rstrip()
-        said = (said if said.endswith((".", ":")) else said + ".") if said else ""
-        self.status.setText(" ".join([said] * bool(said) + [p.strip().rstrip(".") + "." for p in problems]),
-                            warn=True)
+    # (in mapfiles.py)
+    _check_outdated = _mapfiles._check_outdated
+    _outdated_ask = _mapfiles._outdated_ask
+    _maps_work = _mapfiles._maps_work
+    _maps_stopped = _mapfiles._maps_stopped
+    _maps_end = _mapfiles._maps_end
+    _maps_progress = _mapfiles._maps_progress
+    _ask_regenerate = _mapfiles._ask_regenerate
+    _ask_trim = _mapfiles._ask_trim
+    _untrim = _mapfiles._untrim
+    _maps_done = _mapfiles._maps_done
+    _add_problems = _mapfiles._add_problems
 
     # ================================================================================================ files
     def take_files(self, paths: Sequence[str], target=None) -> None:
@@ -5089,131 +2917,15 @@ class MapPage(QWidget):
         if holder is not self.window_:
             holder.close()
 
-    def picture(self) -> QImage:
-        """The map as shown: the network when it is shown, else the track diagram page, without what sits over it
-        (the overview corner and zoom buttons, the hover card)."""
-        if self.network_shown():
-            quick, over = self.network.quick, (self.network.corner, self.network.card)
-        else:
-            quick, over = self.quick, (self.minimap, self.card)
-        shown = [item for item in over if item.isVisible()]
-        for item in shown:
-            item.setVisible(False)
-        try:
-            from tpt_qt.trackmap import scene
-            return scene.grab_scene(quick)
-        finally:
-            for item in shown:
-                item.setVisible(True)
-
-    def _paint_page(self, painter: QPainter, image: QImage) -> None:
-        """A PDF or printed page: the map's title (place, day and time) at the top, the map under it, centred."""
-        target = painter.viewport()
-        font = painter.font()
-        font.setPointSizeF(12)
-        painter.setFont(font)
-        line = painter.fontMetrics().height()
-        title = QRectF(0, 0, target.width(), line * 1.5)
-        painter.drawText(title, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
-                         self.title_text().replace(" – ", ", "))
-        room = target.size()
-        room.setHeight(max(1, int(target.height() - title.height())))
-        size = image.size().scaled(room, Qt.AspectRatioMode.KeepAspectRatio)
-        painter.drawImage(QRectF((target.width() - size.width()) / 2, title.height(), size.width(), size.height()),
-                          image)
-
-    def default_stem(self) -> str:
-        """The map's name for a file: its title with the time written without its colon (08:30 as 0830)."""
-        return self.title_text(for_file=True)
-
-    def title_text(self, for_file: bool = False) -> str:
-        """What the map shows: the place (or the network), the day and the time, as a printed page is headed."""
-        from rstools.trackmap.engine import clock
-        when = clock(self.t).replace(":", "") if for_file else clock(self.t)
-        if self.network_shown():
-            return f"Network – {DAY_NAMES[self.day.currentIndex()][:3]} {when}"
-        v = self.view
-        if v is None:
-            return "Track map"
-        return f"Track map – {v.place} – {DAY_NAMES[v.day][:3]} {'night' if v.night else when}"
-
-    def export(self) -> Optional[str]:
-        """The map as shown, saved as a PNG picture or a PDF page in the output folder (never over a file there)."""
-        from rstools.fsutil import output_folder, unique_stem
-        if self.view is None and not self.network_shown():
-            self.tell("Show a place or the network first, then export it.")
-            return None
-        folder = output_folder(self.save_folder())
-        start = os.path.join(folder, unique_stem(folder, self.default_stem(), (".png",)) + ".png")
-        path, _chosen = QFileDialog.getSaveFileName(self, "Export the map", start, "PNG picture (*.png);;PDF (*.pdf)")
-        if not path:
-            return None
-        from rstools.fsutil import NETWORK_REFUSED, is_network_path
-        if is_network_path(path):
-            self.tell(NETWORK_REFUSED)
-            return None
-        try:
-            return self.save_picture(path)
-        except OSError as exc:
-            from rstools import errorlog
-            errorlog.note_once("Map export", exc)
-            self.tell(errorlog.file_problem(exc) or "The map could not be saved there. Check the folder can be "
-                      "written to, then try again.")
-            return None
-
-    def save_picture(self, path: str) -> Optional[str]:
-        from rstools.fsutil import atomic_new_path, unique_stem
-        folder, name = os.path.split(path)
-        stem, ext = os.path.splitext(name)
-        ext = ext.lower() if ext.lower() in (".png", ".pdf") else ".png"
-        final = os.path.join(folder, unique_stem(folder, stem, (ext,)) + ext)
-        image = self.picture()
-        if image.isNull():
-            self.tell("The map could not be drawn to save it. Try again in a moment.")
-            return None
-        with atomic_new_path(final) as tmp:
-            if ext == ".pdf":
-                from PySide6.QtGui import QPageSize, QPdfWriter
-                writer = QPdfWriter(tmp)
-                writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
-                writer.setPageOrientation(writer.pageLayout().orientation().Landscape)
-                painter = QPainter(writer)
-                if not painter.isActive():                 # (the PDF could not be started: nothing is saved)
-                    raise OSError(f"The PDF could not be saved: {final}")
-                self._paint_page(painter, image)
-                painter.end()
-            elif not image.save(str(tmp), "PNG"):  # type: ignore[call-overload]  # (its stub says bytes)
-                raise OSError(f"The picture could not be saved: {final}")
-        self.window_.open_outputs([final])
-        self.say_saved(final, f"Saved: {final}")
-        return final
-
-    def print_map(self) -> None:
-        if self.view is None and not self.network_shown():
-            self.tell("Show a place or the network first, then print it.")
-            return
-        from PySide6.QtPrintSupport import QPrintDialog, QPrinter
-        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
-        from PySide6.QtGui import QPageLayout
-        printer.setPageOrientation(QPageLayout.Orientation.Landscape)      # (as the PDF is)
-        if QPrintDialog(printer, self).exec():
-            image = self.picture()
-            if image.isNull():
-                self.tell("The map could not be drawn to print it. Try again in a moment.")
-                return
-            painter = QPainter(printer)
-            self._paint_page(painter, image)
-            painter.end()
-
-    def _graphics_failed(self, _error, message: str) -> None:
-        """Direct3D 11 could not draw the map (a broken driver, or no GPU): the map is drawn by Qt's software renderer
-        from the next start, said once, and the cause kept in the error log."""
-        from rstools import errorlog
-        errorlog.write(f"Track map: the graphics card could not draw the map ({message}); Qt's software renderer is "
-                       "used from the next start.")
-        if software_renderer(True):
-            self.tell("The graphics card could not draw the map, so it will be drawn without it from the next start "
-                      "(a little slower). The cause is in the error log.")
+    # (in export.py)
+    picture = _export.picture
+    _paint_page = _export._paint_page
+    default_stem = _export.default_stem
+    title_text = _export.title_text
+    export = _export.export
+    save_picture = _export.save_picture
+    print_map = _export.print_map
+    _graphics_failed = _export._graphics_failed
 
     def hideEvent(self, event) -> None:    # noqa: N802
         super().hideEvent(event)
@@ -5300,105 +3012,32 @@ class MapPage(QWidget):
         self.window_.save_app_settings()
 
 
-def one_paragraph(text: str) -> str:
-    """A message of several lines as one paragraph for the status line: a line that ends a sentence (or opens a
-    list with ':') is followed by a space, a list's items by '; '."""
-    out = ""
-    for line in (s.strip() for s in text.splitlines()):
-        if line:
-            out = line if not out else f"{out} {line}" if out.endswith((".", ":", "?", ";", ",")) else f"{out}; {line}"
-    return out
 
 
-def map_others(shared: Sequence[str]) -> List[str]:
-    """The other operators' files the map draws, out of the list every tool shares (rstools.trackmap.otherops)."""
-    from rstools.trackmap.otherops import drawn_files
-    return drawn_files(shared)
 
 
-def save_failed(what: str, folder: str) -> str:
-    """`what` (a report the map saves in the output folder) could not be saved there, in words: that folder is
-    the output folder in Settings > General (Downloads when it is blank)."""
-    return (f"{what} could not be saved in {folder}. Check that folder can be written to, or choose another as the "
-            "output folder in Settings > General.")
 
 
-def _keeps_up_down() -> tuple:
-    """The controls that use Up and Down themselves: lists and tables, and boxes. (Left and Right always step the
-    time: Qt's boxes leave those keys unused, and the slider is the time itself, a second a key.)"""
-    from PySide6.QtWidgets import QAbstractItemView
-    return (QAbstractItemView, QComboBox)
 
 
-def _keeps_space() -> tuple:
-    """The controls Space presses: buttons and tick boxes."""
-    from PySide6.QtWidgets import QAbstractButton
-    return (QAbstractButton,)
 
 
-def _pass_key(key: Qt.Key, text: str, kinds: tuple) -> bool:
-    """A page shortcut's key handed on to the focused control when it is one of these kinds (a box typed in counts
-    as its box) and the control uses it; False when not, so the shortcut does its own thing."""
-    from PySide6.QtGui import QKeyEvent
-    from PySide6.QtWidgets import QApplication
-    focus = QApplication.focusWidget()
-    if isinstance(focus, QLineEdit) and isinstance(focus.parentWidget(), QComboBox):
-        focus = focus.parentWidget()
-    if not isinstance(focus, kinds):
-        return False
-    press = QKeyEvent(QKeyEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier, text)
-    QApplication.sendEvent(focus, press)
-    if not press.isAccepted():                   # (left unused, as a button in no group leaves the arrows)
-        return False
-    QApplication.sendEvent(focus, QKeyEvent(QKeyEvent.Type.KeyRelease, key, Qt.KeyboardModifier.NoModifier, text))
-    return True
 
 
-REST_AFTER_MS = 120_000          # how long no track map is shown before the network's larger data is let go
 
 
-def _stopped_text(stopped: bool) -> str:
-    return "Stopped: the maps not yet read are kept as they were. " if stopped else ""
 
 
-def _font(px: int, bold: bool = False) -> QFont:
-    font = QFont("Segoe UI")
-    font.setPixelSize(max(px, 1))
-    font.setBold(bold)
-    return font
 
 
-_METRICS: Dict[Tuple[int, bool], QFontMetricsF] = {}
-_WIDTHS: Dict[Tuple[str, int], float] = {}
-WIDTHS_KEPT = 20000                     # words measured, kept for the next frames (forgotten all at once past this)
 
 
-def _metrics(px: int, bold: bool = False) -> QFontMetricsF:
-    """The map's font metrics at a pixel size (made once for each size)."""
-    got = _METRICS.get((px, bold))
-    if got is None:
-        got = _METRICS[(px, bold)] = QFontMetricsF(_font(px, bold))
-    return got
 
 
-def _advance(px: int, text: str) -> float:
-    """How wide text is in the map's font at px (measured once, then remembered)."""
-    got = _WIDTHS.get((text, px))
-    if got is None:
-        if len(_WIDTHS) >= WIDTHS_KEPT:
-            _WIDTHS.clear()
-        got = _WIDTHS[(text, px)] = _metrics(px).horizontalAdvance(text)
-    return got
 
 
-def _legible(size: float, k: float) -> bool:
-    from rstools.trackmap.pdfmap import legible
-    return legible(size, k)
 
 
-def _point(x: float, y: float):
-    from PySide6.QtCore import QPoint
-    return QPoint(int(x), int(y))
 
 
 _OPEN: List[QMainWindow] = []
@@ -5447,16 +3086,5 @@ def open_view(window, xml: str = "") -> MapPage:
 __all__ = ["MapPage", "MapWindow", "OverlayLayer", "open_view", "open_window"]
 
 
-def _fill(box: QComboBox, items: List[str]) -> None:
-    """A combo box's list made `items`, left as it is when it already holds them (a day change refilled 2,400
-    trains' labels and stalled the window). The text typed in it is the caller's to set."""
-    if [box.itemText(i) for i in range(box.count())] != items:
-        box.clear()
-        box.addItems(items)
 
 
-def _narrow(box: QComboBox, chars: int) -> None:
-    """A combo box as wide as `chars` characters, not its longest item (2,400 trains' labels, or a long page name,
-    kept the window wider than many screens)."""
-    box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-    box.setMinimumContentsLength(chars)

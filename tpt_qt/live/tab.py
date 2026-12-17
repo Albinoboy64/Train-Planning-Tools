@@ -28,6 +28,7 @@ from rstools.live.specs import (DIFF_FILTERS, FILES, FILTERS, MAX_LIST, NAME, OT
 from rstools.naming import file_label
 from tpt_qt import workers
 from tpt_qt import theme
+from tpt_qt.runpage import RunPage
 from tpt_qt.widgets import (ACCOUNTS_PAGE, ActionBar, DayPicker, FileBox, Form, LabelColumn, RunBar, StatusLine,
                             TaskBox, alive, card, enter_runs, finish_title, form_label_text, open_actions,
                             open_settings_at, page_header, search_box, seems_file, set_enabled)
@@ -106,7 +107,9 @@ class _Holder(QWidget):
         return False
 
 
-class LiveTab(QWidget):
+class LiveTab(RunPage, QWidget):
+    LOCKS_TASK = False      # (its list refreshes by itself when a file is saved: the task stays free to change)
+
     def __init__(self, window) -> None:
         super().__init__()
         self.window_ = window
@@ -928,14 +931,9 @@ class LiveTab(QWidget):
         if kind == choices.COMPARED:
             for key, paths in files.items():
                 self.window_.add_recent(f"live_{key}", *paths[:1])
-        self.running = True
-        self.run_bar.run.setEnabled(False)
-        self.run_bar.stop.setEnabled(True)
-        self.run_bar.bar.setValue(50)
-        self._started = time.monotonic()
-        self.status.setText("Refreshing..." if kind == choices.REFRESHED
-                            else "Checking..." if not choices.layout(mode).paired else "Comparing...")
-        self.window_.host.running(True)
+        self.begin_run("Refreshing..." if kind == choices.REFRESHED
+                       else "Checking..." if not choices.layout(mode).paired else "Comparing...")
+        self.run_bar.bar.setValue(50)                  # (a comparison does not know its length: _step moves it on)
         days = self._days()
         stamps = {p: watch.stamp(p) for ps in files.values() for p in ps}
         seats = pack = None
@@ -947,7 +945,6 @@ class LiveTab(QWidget):
                                     self._next_day_from(), self._split_choices())
         known_needed = mode == "cwn" and not self._days_known
         q = self.q
-        self.q.reset()
 
         def work() -> None:
             from rstools import errorlog
@@ -1001,18 +998,10 @@ class LiveTab(QWidget):
         value = self.run_bar.bar.value()
         self.run_bar.bar.setValue(value + (900 - value) // 3)
 
-    def stop_run(self) -> None:
-        if self.running and not self.q.stopping:
-            self.q.stop()
-            self.run_bar.stop.setEnabled(False)
-            self.status.setText("Stopping...")
-
-    def _finished(self) -> None:
-        self.running = False
-        self.run_bar.run.setEnabled(True)
-        self.run_bar.stop.setEnabled(False)
+    def _finished(self, how: str = "done") -> None:
+        """The page after a run (runpage.RunPage._finish), the bar emptied, and any run asked for meanwhile."""
+        self._finish(how)
         self.run_bar.bar.setValue(0)
-        self.window_.host.running(False)
         if self._again:
             again, self._again = self._again, ""
             QTimer.singleShot(50, self, lambda: self.run(refresh=again == choices.REFRESHED,
@@ -1064,7 +1053,7 @@ class LiveTab(QWidget):
             self.result_bar.say(title, summary, actions=self.window_.report_action(mode, self._result_box_texts()))
 
     def _failed(self, msg: str, refresh: bool, stamps) -> None:
-        self._finished()
+        self._finished("failed")
         if refresh:                          # e.g. a file saved while half-written: try later
             self.watching.update(stamps)
             self._keep_watching()
@@ -1078,7 +1067,7 @@ class LiveTab(QWidget):
 
     def _stopped(self, _saved: Sequence[str] = ()) -> None:
         self._again = ""
-        self._finished()
+        self._finished("stopped")
         self.status.setText("Stopped.")
 
     # ================================================================================================ the list

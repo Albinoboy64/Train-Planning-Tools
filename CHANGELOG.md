@@ -131,6 +131,10 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.51.0** - A summary sheet and better printing
+* **What was compared:** reports that had no summary now open on a *Summary* sheet: the files read and their dates, the choices that change the result, and what was found. This covers the changes sheet, the associations tracker, the Stats Pack (before its *Glossary*) and the unit reports, the delay, crowding and robustness checks, crew changes and crew cancellations. Reports that already open with a summary keep theirs, and the station working book has none.
+* **Printing:** a sheet wider than an A4 page now prints landscape, one page wide, with its heading rows on every page; a narrower one repeats its heading rows. Excel still decides where pages break, and nothing changes on screen. A sheet with its own page set-up keeps it, so a planner's CWN copied into an output and the platform workings print as before. The Stats Pack comparison's *Differences* tab repeats its table heading.
+
 **4.50.0** - Inputs and outputs
 * **Files go where they belong:** dropped anywhere, a TRENT crew print or a crew diagram compendium opens *Settings > Crew rules* and is read there, and a Section 4 PDF dropped on a page with no box for one moves to Timing Tools. Each is known by what is in it, not its name.
 * **Checks before a run:** the station working book checks its stations are in the XML before it starts, not part-way through.
@@ -2596,18 +2600,16 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Parked for later
 
-Known issues closed on 3 December 2026 (3.42.100), kept here to come back to. Each was left open on purpose; none stops the app working.
+Re-checked against the Qt window in 4.56.0 (stage 13 of the plan to 5.0): what the Tk window's notes said and what
+is still open.
 
 * **Updates are not yet signed**: Help > Check for updates checks each download against GitHub's checksum, and a signed copy of the app accepts only signed updates, but the releases themselves are not signed yet (that needs a code-signing certificate).
-* **Screen readers**: the window is built with Tk, which gives Windows' screen readers (Narrator, NVDA, JAWS) little to read: most buttons, boxes and lists have no accessible name, and the track maps have no text other than the Trains list beside them. Every control can be reached with the keyboard (Tab, Alt+letter, F5 to run, F1 for the guide).
-* **High contrast**: the app's High contrast theme uses the colours of Windows' High Contrast Black. It does not take the colours of another contrast theme chosen in Windows (such as Desert or Dusk), and the track maps keep their own colours on a white page.
-* **High-DPI**: the app follows each display's scaling and redraws itself when moved to a display with other scaling; every window was checked at 100%, 150% and 200% and at each text size in 3.42.90. Older Windows 10 versions ignore the call that colours the title bar, so it can stay light in the dark theme there.
-* **One-file exe**: done in 3.42.143, at the owner's request: the app is a folder (see the README's version history).
-* **For developers (TEST-49, believed fixed in 3.42.72)**: with Tcl/Tk 8.6 (Python 3.14.6, which the builds used until 3.42.71), a Tk window sometimes could not start in the tests because Tcl could not read its own library files from disk, about one window a build. Python 3.14.10 comes with Tcl/Tk 9, which reads its library from inside its DLL, and no window needed a second try in the local runs on it. The tests still start such a window again (up to five tries), list it at the end of the run, and fail rather than skip when it still cannot start.
-
-Left after the third code audit, closed on 5 December 2026 (3.42.133):
-
-* **Checked on real data only in part**: the Stats Pack, its unit and capacity reports and mileage need a TRENT VehicleLayout29 print (the prints to hand are VehicleLayout23, which the app does not read). A new round on a CWN, the batch comparison, other operators' trains, platform workings, the GTR timetable check, train lists and the TPR and Section 4 document comparisons were checked with the synthetic tests only, for want of real files.
+* **Screen readers**: every control in the Qt window has a name a screen reader reads (the walk-through test fails on one without), and the track map's Trains list is a table. The map itself is a drawing: a screen reader reads the Trains list and the status line beside it, not the map or its hover card.
+* **High contrast**: the window follows Windows' own high contrast colours, whichever contrast theme is chosen, and the map is drawn in them too (the background map is off there). Only Windows 11 was checked.
+* **High-DPI**: Qt follows each display's scaling; older Windows 10 versions ignore the call that colours the title bar, so it can stay light in the dark theme there.
 * **Not checked on screen**: moving the window between displays with different scaling (it needs Windows' display settings changed) and memory after an hour's use.
 * **Berthing chart comparison**: a removed cell's *Was* text leaves out the old *L* count marker, while an added cell keeps it. The marker is not counted as a change (by design); the wording of the report is left as it is.
-* **Improvements suggested in the audit report**, not started: Section 4 places matched by TIPLOC line by line; a saved check of every output for each release; leaving out validity dates when comparing two timetable periods; one list of file types for every box; checking the station book's station before a run; the station book window taking a VPT; other operators' F3 prints for berthing, other trains and platform workings; *Places Not Checked* grouped by line of route. (Done in 4.54.0: a round's unused colour, the Stats Pack's command-line checks and a blank chart's dates in the window, Home and End on the pills.)
+* **Checked on real data only in part**: a new round on a CWN, the batch comparison, other operators' trains, platform workings, the GTR timetable check, train lists and the TPR and Section 4 document comparisons were checked with the synthetic tests only, for want of real files. (The Stats Pack, its unit and capacity reports and mileage read the VehicleLayout29 prints cleanly on 15 December 2026.)
+* **Improvement suggested in the third audit, not started**: Section 4 places matched by TIPLOC line by line, not by name.
+
+Closed since: the one-file exe (a folder app since 3.42.143); TEST-49, the Tk start-up fault in the tests (no Tk in the app since 4.0.0); and the rest of the third audit's suggestions (a saved check of every output: Help > Check this PC and `output_check.py`; validity dates left out between timetable periods; one list of file types; the station book's station checked before a run; the station book taking a VPT; other operators' F3 prints in the shared list; *Places Not Checked* by line of route; and those done in 4.54.0).

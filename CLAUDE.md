@@ -166,6 +166,13 @@
   feeds, with each planner's own account (`account.py`: the password kept with `updater.protect`, never logged or put
   in an address). It connects only while Live is on; the tests use a fake feed on a local port (`tests/test_livefeed.py`
   `FakeFeed`), never the real one. Real times are kept by day in the settings folder (`model.keep`), never shipped.
+- **The track map page is split into parts** (stage 13 of the plan to 5.0): `tpt_qt/trackmap/window.py` keeps
+  `MapPage`'s set-up (`__init__`, `_build`: mypy sees only the attributes a class's own methods set) and the
+  methods that call `super()`; `unitdraw`, `liveview`, `netmenus`, `playback`, `datalayers`, `mapfiles` and
+  `export` hold the rest as plain functions (`def name(self: MapPage, ...)`) set on the class (`name =
+  _part.name`), so callers and tests are unchanged; `common.py` holds the timings and helpers they share. An
+  attribute first set in a part is declared in `MapPage`'s class body. A test patches a Qt class itself
+  (`PySide6.QtWidgets.QMessageBox.question`), not through a module that may no longer import it.
 - **Windows that open and close leave nothing behind, and can open again.** A window closed with
   `WA_DeleteOnClose` is gone though Python still holds it: check `widgets.alive(win)` before asking it anything (the
   walk-through test found Settings could not be opened twice). Timers run only while there is work, and helper
@@ -224,8 +231,9 @@
   section). The README keeps only setup, the command line, *Known issues* and the version history. Document a new
   feature in the guide; document a new flag in the README.
 - **Known issues:** the README's *Known issues* lists what is open now (none since 3.42.100). Items the owner closed
-  to come back to later (signing, screen readers, other high-contrast themes, older Windows 10 high-DPI, the TEST-49
-  test start-up fault, and what the third audit left open) are kept under *Parked for later* at the end of `CHANGELOG.md`; don't work
+  to come back to later (signing, screen readers on the map, high contrast beyond Windows 11, older Windows 10's
+  title bar, what was not checked on screen or on real files, and one audit suggestion; re-checked against the Qt
+  window in stage 13) are kept under *Parked for later* at the end of `CHANGELOG.md`; don't work
   on them unless the owner asks. Update the right list when you fix, add or park one.
 - **CLI subcommands (`TrainPlanningTools.py`):**
   - Raise domain errors (for example `RunError`, `ReorderError`, `StatsPackError`, `StationBookError`, `BerthingError`, or `TimetableRunError`) inside helpers rather than calling `sys.exit()` directly.

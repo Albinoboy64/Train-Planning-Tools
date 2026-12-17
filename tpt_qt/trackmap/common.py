@@ -1,0 +1,238 @@
+"""What the track map page's parts share: its timings, layer names and small helpers (`tpt_qt.trackmap.window`)."""
+
+from __future__ import annotations
+
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont, QFontMetricsF
+from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QSizePolicy, QWidget
+
+from tpt_qt import APP_TITLE
+
+
+TITLE = f"{APP_TITLE} - Track map"
+
+
+ABOUT = "See a plan's units on the track diagrams and its trains on the network, through the day or overnight."
+
+
+MSAA = 4
+
+
+PLAY_WATCH_MS = 40                   # play is kept going by this watch when no frame has come (the map hidden)
+
+
+SETTLE_MS = 180                      # a zoom is settled when the wheel has been still this long
+
+
+XML_SETTLE_MS = 400                 # the XML box is settled (the VPT beside it looked for, the XML read) when
+
+
+#                                     typing has stopped this long
+WARM_AFTER_MS = 300                 # the warm-ups start this long after the map's first frame...
+
+
+WARM_LATEST_MS = 3000               # ... or this long after the page was first shown, if no frame came
+
+
+EDGE = 200                          # what lies this many pixels off the screen is drawn too, so a pan shows it
+
+
+LOAD_LOOK_MS = 150                  # how often the network's pieces still loading are looked at (only while any is)
+
+
+LOAD_GRACE = 8                      # ... and for this many looks after none is (the next may not have started yet)
+
+
+KEY_EVERY = 5.0                     # seconds between counts of the real trains' operators for the key, in Live
+
+
+# which loading the bar shows when several are under way (the rest are named after it, LOAD_NAMES)
+LOAD_ORDER = ("xml", "place", "others", "original", "possessions", "delays", "works", "floods", "weather",
+              "punctuality", "live", "timetable", "network")
+
+
+LOAD_NAMES = {"xml": "the plan", "place": "the track diagram", "others": "other operators' trains",
+              "original": "the page as drawn", "possessions": "Section 4", "delays": "the delays",
+              "works": "engineering works", "floods": "flood warnings", "weather": "weather warnings",
+              "punctuality": "the punctuality", "live": "Live trains",
+              "timetable": "today's timetable",
+              "network": "the network"}
+
+
+LAYER_OFF = (("delays", "Take the delays off"), ("punctuality", "Take the punctuality off"),
+             ("works", "Take the engineering works off"), ("floods", "Take the flood warnings off"),
+             ("weather", "Take the weather warnings off"))      # (Show > Data on the network, while shown)
+
+
+NET_STEPS = {"railway": ("Making the network and its trains", 3.0),      # the network's pieces as they load: the
+             "background": ("Drawing the background map", 2.0),         # words, and about how long each takes
+             "booked": ("Putting the trains on their booked tracks", 4.0),   # (shares of the bar)
+             "national": ("Reading today's national timetable", 2.0),
+             "detail": ("Sorting the signals, points and platforms", 2.0),
+             "layers": ("Reading the map's layer", 1.0)}
+
+
+#                                     already in place (not popping in once the map stops)
+_UPKEEP: Dict[str, Any] = {"busy": False}   # a track map upkeep job (regenerate, trim, untrim, refresh) is
+
+
+class _ShortenedLabel(QLabel):
+    """One line of text that never asks for more width than it is given: shortened with an ellipsis when narrow,
+    with the whole line in its tooltip then."""
+
+    def __init__(self, text: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(text, parent)
+        self._full = text
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(0)
+
+    def resizeEvent(self, event) -> None:    # noqa: N802 (Qt's name)
+        super().resizeEvent(event)
+        shown = self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, max(self.width(), 0))
+        if shown != self.text():
+            super().setText(shown)
+        self.setToolTip("" if shown == self._full else self._full)
+
+
+class _StatusLine(QLabel):
+    """The page's status line, shown only while it says something (an empty one left a gap over the map). `warn`:
+    a failure, or what to do first, in the warning colour (the map has no result bar: a box to close is kept only
+    where the planner must decide); `said(text)` is told each time it changes (the buttons beside it)."""
+
+    def __init__(self, text: str = "", said: Optional[Callable[[str], None]] = None) -> None:
+        super().__init__(text)
+        self.warn = False
+        self._said = said
+
+    def setText(self, text: str, warn: bool = False) -> None:   # noqa: N802 (Qt's name)
+        super().setText(text)
+        self.setVisible(bool(text))
+        if warn != self.warn:                    # (restyled only when it changes: the line changes every second
+            self.warn = warn                     #  while Live trains runs)
+            from tpt_qt.widgets import set_warn
+            set_warn(self, warn)
+        if self._said is not None:
+            self._said(text)
+
+
+def one_paragraph(text: str) -> str:
+    """A message of several lines as one paragraph for the status line: a line that ends a sentence (or opens a
+    list with ':') is followed by a space, a list's items by '; '."""
+    out = ""
+    for line in (s.strip() for s in text.splitlines()):
+        if line:
+            out = line if not out else f"{out} {line}" if out.endswith((".", ":", "?", ";", ",")) else f"{out}; {line}"
+    return out
+
+
+def map_others(shared: Sequence[str]) -> List[str]:
+    """The other operators' files the map draws, out of the list every tool shares (rstools.trackmap.otherops)."""
+    from rstools.trackmap.otherops import drawn_files
+    return drawn_files(shared)
+
+
+def save_failed(what: str, folder: str) -> str:
+    """`what` (a report the map saves in the output folder) could not be saved there, in words: that folder is
+    the output folder in Settings > General (Downloads when it is blank)."""
+    return (f"{what} could not be saved in {folder}. Check that folder can be written to, or choose another as the "
+            "output folder in Settings > General.")
+
+
+def _keeps_up_down() -> tuple:
+    """The controls that use Up and Down themselves: lists and tables, and boxes. (Left and Right always step the
+    time: Qt's boxes leave those keys unused, and the slider is the time itself, a second a key.)"""
+    from PySide6.QtWidgets import QAbstractItemView
+    return (QAbstractItemView, QComboBox)
+
+
+def _keeps_space() -> tuple:
+    """The controls Space presses: buttons and tick boxes."""
+    from PySide6.QtWidgets import QAbstractButton
+    return (QAbstractButton,)
+
+
+def _pass_key(key: Qt.Key, text: str, kinds: tuple) -> bool:
+    """A page shortcut's key handed on to the focused control when it is one of these kinds (a box typed in counts
+    as its box) and the control uses it; False when not, so the shortcut does its own thing."""
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+    focus = QApplication.focusWidget()
+    if isinstance(focus, QLineEdit) and isinstance(focus.parentWidget(), QComboBox):
+        focus = focus.parentWidget()
+    if not isinstance(focus, kinds):
+        return False
+    press = QKeyEvent(QKeyEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier, text)
+    QApplication.sendEvent(focus, press)
+    if not press.isAccepted():                   # (left unused, as a button in no group leaves the arrows)
+        return False
+    QApplication.sendEvent(focus, QKeyEvent(QKeyEvent.Type.KeyRelease, key, Qt.KeyboardModifier.NoModifier, text))
+    return True
+
+
+REST_AFTER_MS = 120_000          # how long no track map is shown before the network's larger data is let go
+
+
+def _stopped_text(stopped: bool) -> str:
+    return "Stopped: the maps not yet read are kept as they were. " if stopped else ""
+
+
+def _font(px: int, bold: bool = False) -> QFont:
+    font = QFont("Segoe UI")
+    font.setPixelSize(max(px, 1))
+    font.setBold(bold)
+    return font
+
+
+_METRICS: Dict[Tuple[int, bool], QFontMetricsF] = {}
+
+
+_WIDTHS: Dict[Tuple[str, int], float] = {}
+
+
+WIDTHS_KEPT = 20000                     # words measured, kept for the next frames (forgotten all at once past this)
+
+
+def _metrics(px: int, bold: bool = False) -> QFontMetricsF:
+    """The map's font metrics at a pixel size (made once for each size)."""
+    got = _METRICS.get((px, bold))
+    if got is None:
+        got = _METRICS[(px, bold)] = QFontMetricsF(_font(px, bold))
+    return got
+
+
+def _advance(px: int, text: str) -> float:
+    """How wide text is in the map's font at px (measured once, then remembered)."""
+    got = _WIDTHS.get((text, px))
+    if got is None:
+        if len(_WIDTHS) >= WIDTHS_KEPT:
+            _WIDTHS.clear()
+        got = _WIDTHS[(text, px)] = _metrics(px).horizontalAdvance(text)
+    return got
+
+
+def _legible(size: float, k: float) -> bool:
+    from rstools.trackmap.pdfmap import legible
+    return legible(size, k)
+
+
+def _point(x: float, y: float):
+    from PySide6.QtCore import QPoint
+    return QPoint(int(x), int(y))
+
+
+def _fill(box: QComboBox, items: List[str]) -> None:
+    """A combo box's list made `items`, left as it is when it already holds them (a day change refilled 2,400
+    trains' labels and stalled the window). The text typed in it is the caller's to set."""
+    if [box.itemText(i) for i in range(box.count())] != items:
+        box.clear()
+        box.addItems(items)
+
+
+def _narrow(box: QComboBox, chars: int) -> None:
+    """A combo box as wide as `chars` characters, not its longest item (2,400 trains' labels, or a long page name,
+    kept the window wider than many screens)."""
+    box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    box.setMinimumContentsLength(chars)
+

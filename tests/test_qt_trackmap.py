@@ -722,7 +722,7 @@ def test_the_time_keys_export_play_and_side_panel_work_on_the_network(page, qtbo
     net.set_routes(list(net.net.routes)[:-1] or list(net.net.routes), page.colours(), {})
     assert net.map.scale_ == pytest.approx(zoomed)              # trains changed: the view stays
     page._home()
-    monkeypatch.setattr("tpt_qt.trackmap.window.QFileDialog.getSaveFileName",
+    monkeypatch.setattr("PySide6.QtWidgets.QFileDialog.getSaveFileName",
                         lambda *a, **k: (str(tmp_path / "net.png"), ""))
     monkeypatch.setattr(page.window_, "open_outputs", lambda paths: None)
     saved = page.export()
@@ -826,7 +826,7 @@ def test_sectional_appendix_details_and_its_table_a_page(page, qtbot, world, mon
     assert not shown.picture.pixmap().isNull()
     shown.close()
     details.close()
-    monkeypatch.setattr("tpt_qt.trackmap.window.QMessageBox.question",
+    monkeypatch.setattr("PySide6.QtWidgets.QMessageBox.question",
                         lambda *a, **k: QMessageBox.StandardButton.Yes)
     page._forget_appendix()
     assert page._appendix() is None and "forgotten" in page.status.text()

@@ -1,0 +1,153 @@
+"""Saving, exporting and printing the map.
+
+Part of the track map page (`tpt_qt.trackmap.window.MapPage`): each function here is one of its methods,
+set on the class there, so `self` is the page."""
+
+from __future__ import annotations
+
+import os
+from typing import TYPE_CHECKING, Optional
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QImage, QPainter
+from PySide6.QtWidgets import QFileDialog
+
+from rstools.days import DAY_NAMES
+from tpt_qt.trackmap.renderer import software_renderer
+
+if TYPE_CHECKING:
+    from tpt_qt.trackmap.window import MapPage
+
+
+def picture(self: MapPage) -> QImage:
+    """The map as shown: the network when it is shown, else the track diagram page, without what sits over it
+    (the overview corner and zoom buttons, the hover card)."""
+    if self.network_shown():
+        quick, over = self.network.quick, (self.network.corner, self.network.card)
+    else:
+        quick, over = self.quick, (self.minimap, self.card)
+    shown = [item for item in over if item.isVisible()]
+    for item in shown:
+        item.setVisible(False)
+    try:
+        from tpt_qt.trackmap import scene
+        return scene.grab_scene(quick)
+    finally:
+        for item in shown:
+            item.setVisible(True)
+
+
+def _paint_page(self: MapPage, painter: QPainter, image: QImage) -> None:
+    """A PDF or printed page: the map's title (place, day and time) at the top, the map under it, centred."""
+    target = painter.viewport()
+    font = painter.font()
+    font.setPointSizeF(12)
+    painter.setFont(font)
+    line = painter.fontMetrics().height()
+    title = QRectF(0, 0, target.width(), line * 1.5)
+    painter.drawText(title, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                     self.title_text().replace(" – ", ", "))
+    room = target.size()
+    room.setHeight(max(1, int(target.height() - title.height())))
+    size = image.size().scaled(room, Qt.AspectRatioMode.KeepAspectRatio)
+    painter.drawImage(QRectF((target.width() - size.width()) / 2, title.height(), size.width(), size.height()),
+                      image)
+
+
+def default_stem(self: MapPage) -> str:
+    """The map's name for a file: its title with the time written without its colon (08:30 as 0830)."""
+    return self.title_text(for_file=True)
+
+
+def title_text(self: MapPage, for_file: bool = False) -> str:
+    """What the map shows: the place (or the network), the day and the time, as a printed page is headed."""
+    from rstools.trackmap.engine import clock
+    when = clock(self.t).replace(":", "") if for_file else clock(self.t)
+    if self.network_shown():
+        return f"Network – {DAY_NAMES[self.day.currentIndex()][:3]} {when}"
+    v = self.view
+    if v is None:
+        return "Track map"
+    return f"Track map – {v.place} – {DAY_NAMES[v.day][:3]} {'night' if v.night else when}"
+
+
+def export(self: MapPage) -> Optional[str]:
+    """The map as shown, saved as a PNG picture or a PDF page in the output folder (never over a file there)."""
+    from rstools.fsutil import output_folder, unique_stem
+    if self.view is None and not self.network_shown():
+        self.tell("Show a place or the network first, then export it.")
+        return None
+    folder = output_folder(self.save_folder())
+    start = os.path.join(folder, unique_stem(folder, self.default_stem(), (".png",)) + ".png")
+    path, _chosen = QFileDialog.getSaveFileName(self, "Export the map", start, "PNG picture (*.png);;PDF (*.pdf)")
+    if not path:
+        return None
+    from rstools.fsutil import NETWORK_REFUSED, is_network_path
+    if is_network_path(path):
+        self.tell(NETWORK_REFUSED)
+        return None
+    try:
+        return self.save_picture(path)
+    except OSError as exc:
+        from rstools import errorlog
+        errorlog.note_once("Map export", exc)
+        self.tell(errorlog.file_problem(exc) or "The map could not be saved there. Check the folder can be "
+                  "written to, then try again.")
+        return None
+
+
+def save_picture(self: MapPage, path: str) -> Optional[str]:
+    from rstools.fsutil import atomic_new_path, unique_stem
+    folder, name = os.path.split(path)
+    stem, ext = os.path.splitext(name)
+    ext = ext.lower() if ext.lower() in (".png", ".pdf") else ".png"
+    final = os.path.join(folder, unique_stem(folder, stem, (ext,)) + ext)
+    image = self.picture()
+    if image.isNull():
+        self.tell("The map could not be drawn to save it. Try again in a moment.")
+        return None
+    with atomic_new_path(final) as tmp:
+        if ext == ".pdf":
+            from PySide6.QtGui import QPageSize, QPdfWriter
+            writer = QPdfWriter(tmp)
+            writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
+            writer.setPageOrientation(writer.pageLayout().orientation().Landscape)
+            painter = QPainter(writer)
+            if not painter.isActive():                 # (the PDF could not be started: nothing is saved)
+                raise OSError(f"The PDF could not be saved: {final}")
+            self._paint_page(painter, image)
+            painter.end()
+        elif not image.save(str(tmp), "PNG"):  # type: ignore[call-overload]  # (its stub says bytes)
+            raise OSError(f"The picture could not be saved: {final}")
+    self.window_.open_outputs([final])
+    self.say_saved(final, f"Saved: {final}")
+    return final
+
+
+def print_map(self: MapPage) -> None:
+    if self.view is None and not self.network_shown():
+        self.tell("Show a place or the network first, then print it.")
+        return
+    from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+    printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+    from PySide6.QtGui import QPageLayout
+    printer.setPageOrientation(QPageLayout.Orientation.Landscape)      # (as the PDF is)
+    if QPrintDialog(printer, self).exec():
+        image = self.picture()
+        if image.isNull():
+            self.tell("The map could not be drawn to print it. Try again in a moment.")
+            return
+        painter = QPainter(printer)
+        self._paint_page(painter, image)
+        painter.end()
+
+
+def _graphics_failed(self: MapPage, _error, message: str) -> None:
+    """Direct3D 11 could not draw the map (a broken driver, or no GPU): the map is drawn by Qt's software renderer
+    from the next start, said once, and the cause kept in the error log."""
+    from rstools import errorlog
+    errorlog.write(f"Track map: the graphics card could not draw the map ({message}); Qt's software renderer is "
+                   "used from the next start.")
+    if software_renderer(True):
+        self.tell("The graphics card could not draw the map, so it will be drawn without it from the next start "
+                  "(a little slower). The cause is in the error log.")
