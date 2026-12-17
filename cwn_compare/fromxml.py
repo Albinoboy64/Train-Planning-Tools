@@ -452,6 +452,11 @@ def rows_of(block: Block, base: FrozenSet[int]) -> List[List[str]]:
     return out
 
 
+def has_inward(c: Content) -> bool:
+    """Whether the row's units come in on a train (TRENT prints such a row bold), not off a berth."""
+    return bool(c.in_id)
+
+
 def text_cell(ws, value):
     """A write-only cell holding `value` (through fsutil.clean_cell), text starting with '=' kept as text, not
     made a formula (fsutil.plain_text's rule: plain_text cannot visit a write-only sheet's cells)."""
@@ -472,7 +477,10 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
     big = Font(name=FONT, size=42, bold=True)
     head = Font(name=FONT, size=12, bold=True)
     plain = Font(name=FONT, size=12)
-    through = Font(name=FONT, size=12, italic=True)
+    # (as TRENT's CWNs: every row bold but a start whose units come off a berth, with no inward working; the
+    #  owner, 17 Dec 2026)
+    worked = Font(name=FONT, size=12, bold=True)
+    through = Font(name=FONT, size=12, bold=True, italic=True)
     band = PatternFill("solid", fgColor="FF" + BAND)
     hair = Border(bottom=Side(style="hair"))
     left, right, centre = Alignment(horizontal="left"), Alignment(horizontal="right"), Alignment(horizontal="center")
@@ -515,7 +523,7 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
         ws.append(cells)
         for n, block in enumerate(tab.blocks):
             fill = band if n % 2 == 0 else None
-            font = through if block.content.loc in ("C", "P") else plain
+            font = through if block.content.loc in ("C", "P") else worked if has_inward(block.content) else plain
             for values in rows_of(block, base):
                 cells = []
                 for col, v in enumerate(values, 1):

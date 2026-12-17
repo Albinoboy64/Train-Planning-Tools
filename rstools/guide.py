@@ -236,7 +236,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' its stock changes, C calling, P passing. A starting train shows the working its front unit came on'
              ' (Berth when its diagram starts there); a train calling or passing shows its own start. Each unit'
              ' whose diagram ends there has a Berth row with its next working. Each train is worked out for every'
-             ' day of the week and days alike share one row, with its DAYS code.'),
+             ' day of the week and days alike share one row, with its DAYS code. As in TRENT, rows are bold'
+             ' (calling and passing rows bold italics), but a start whose units come off a berth, with no inward'
+             ' working.'),
             ('• Give the timetable\'s VPT as well: its activities show where a train reverses, attaches or'
              ' detaches, which TRENT marks S. Without it, S is only where a train starts or its units change.'),
             ('• Give an earlier CWN made in TRENT to use its place names, its tabs and their order, and the route'

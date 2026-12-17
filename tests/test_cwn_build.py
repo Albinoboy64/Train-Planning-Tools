@@ -199,3 +199,18 @@ def test_audit5_the_built_cwn_never_writes_over_a_file(tmp_path, monkeypatch):
         FX.create_cwn(plan_xml(tmp_path), "", "", "SX", "2026-12-14", str(out), name="taken")
     assert (out / "taken.xlsx").read_bytes() == b"someone else's file"
     assert os.listdir(out) == ["taken.xlsx"]
+
+
+def test_stage14_rows_are_bold_as_trent_prints_them_but_a_start_off_a_berth(tmp_path):
+    """The owner, 17 Dec 2026 (bold rows): as TRENT's CWNs, every row is bold (through rows bold italic) but a start
+    whose units come off a berth, with no inward working."""
+    tabs = FX.build(read_xml(plan_xml(tmp_path)), None, FX.Learned(), MONDAY, FX.WEEKDAYS, crs={},
+                    tabs=TABS + [("LVW", "Lovers Walk (LVW)", frozenset({"LOVRSWS"}))])
+    path = str(tmp_path / "out.xlsx")
+    FX.write(tabs, FX.WEEKDAYS, ["Test"], path)
+    wb = openpyxl.load_workbook(path)
+    rows = {ws.title: [(r[0].value, r[13].value, r[14].value, r[0].font.b, r[0].font.i)
+                       for r in ws.iter_rows(min_row=3, max_col=15) if r[0].value] for ws in wb.worksheets[1:]}
+    assert set(rows["LVW"]) == {("5A01BS", None, "S", False, False)}         # (off the berth: no inward)
+    assert ("1A02BS", "5A01BS", "S", True, False) in rows["BTN"]             # (came in on 5A01BS)
+    assert all(b for _id, _inw, loc, b, i in rows["HOV"] if loc in ("C", "P"))
