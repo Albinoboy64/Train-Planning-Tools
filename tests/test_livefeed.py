@@ -318,6 +318,23 @@ def _movement(n: int, when: float, tiploc: str = "TESTA") -> model.Movement:
     return model.Movement(f"87{n:04d}MZ07", f"1A{n % 100:02d}", tiploc, "99001", "departure", when, when - 60, 1)
 
 
+
+def test_audit5_fuzz_kept_reports_of_the_wrong_types_are_skipped(tmp_path):
+    """Audit 5 fuzz: a kept line with a list for its place, text for its time or JSON nested too deeply reached
+    the reports (or ended the read); such lines are skipped and the good ones kept."""
+    import gzip
+    import json
+    folder = str(tmp_path / "kept")
+    day = 1765100000
+    model.keep([_movement(1, day)], folder, days=90, today=day)
+    good = json.loads(json.dumps(vars(_movement(2, day + 60))))
+    bad = [dict(good, tiploc=["X"]), dict(good, actual="soon"), dict(good, late=[1]), dict(good, actual=1e999)]
+    lines = [json.dumps(b) for b in bad] + ["[" * 100_000 + "]" * 100_000]
+    path = next(os.path.join(folder, f) for f in os.listdir(folder))
+    with open(path, "ab") as fh:
+        fh.write(gzip.compress(("\n".join(lines) + "\n").encode(), mtime=0))
+    assert [k.train_id for k in model.kept(folder)] == ["870001MZ07"]
+
 def test_kept_days_are_gzipped_a_member_a_minute_and_plain_days_still_read(tmp_path):
     """The kept TRUST day files are gzipped, each keep a member of its own; days kept plain by earlier versions are
     read as before, a plain day already started is added to, and both kinds age out."""

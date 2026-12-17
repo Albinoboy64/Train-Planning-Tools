@@ -959,9 +959,21 @@ def _read_kept(path: str, out: dict, since: Optional[float], wanted: Optional[Ca
     for line in _kept_lines(path, limits.get("LIVE_KEPT_MAX_BYTES")):
         try:
             m = Movement(**json.loads(line.decode("utf-8", "replace")))
+            if not _well_typed(m):          # (audit 5: a damaged line's values reached the reports)
+                continue
             key = (m.train_id, m.stanox, m.event, m.planned)
             out.pop(key, None)              # (a correction is kept after the first)
             if (since is None or m.actual >= since) and (wanted is None or wanted(m)):
                 out[key] = m
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, RecursionError):
             continue
+
+
+def _well_typed(m: Movement) -> bool:
+    """Whether a kept report read back has the types Movement is written with (texts, and seconds as numbers)."""
+    import math
+
+    def whole(v) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    return (all(isinstance(v, str) for v in (m.train_id, m.headcode, m.tiploc, m.stanox, m.event, m.platform, m.toc))
+            and whole(m.actual) and all(v is None or whole(v) for v in (m.planned, m.late)))
