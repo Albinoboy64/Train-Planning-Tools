@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.56.0** - Housekeeping (stage 13)
+* **Track map:** its window code is split into parts (live trains, the network's menus, playing the timetable, the data layers, making maps, saving and printing), with nothing changed on screen.
+* **Side by side** starts, stops and finishes its runs with the same code as the other tool pages.
+* **Parked for later** (the end of the change log) is checked against the Qt window: the Tk-only notes are closed or rewritten.
+* **Help > Check this PC...** no longer reports a sample as changed on a day that is one of the sample's own dates (17 December 2026 is a count date of the crowding sample, so four samples looked changed that day). The build's smoke tests run the same check, so this would have held up releases on such days.
+
 **4.55.0** - The Show menu and the berthing chart's choices tidied (stage 12, second part)
 * **Track map, Show menu:** the Network section is grouped: *Railway details when zoomed in* with *Signals, points and crossings* under it, *Trains' tails* moved there, then *Colour the lines by*, *Line details, one at a time* and *From the plan*.
 * **Berthing chart:** its tick boxes sit under four headings, *The chart*, *Date splits*, *Highlights* and *Notes on each unit's cell*, with the same words; a task shows only the headings over its own ticks.

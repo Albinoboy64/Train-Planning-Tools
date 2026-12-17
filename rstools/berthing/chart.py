@@ -326,7 +326,17 @@ def about(s: Stay, portions: Optional[Portions] = None) -> CellAbout:
     if d is not None and d.unit:
         nxt = f"{d.unit} ({day_words(d.day, True)})" if s.berths_next else d.unit
     return CellAbout(tuple(a.coupled) if len(a.coupled) > 1 else (s.unit,), s.acts, came, goes,
-                     next=nxt if a.train else "", berths=s.berths_next, issue=s.flag)   # (no unit came: no next)
+                     next=nxt if a.train else "", berths=s.berths_next, issue=s.flag,   # (no unit came: no next)
+                     dates=tuple(f"{key}: {version_dates(r)}" for key, r in s.versions))
+
+
+def version_dates(ranges) -> str:
+    """A diagram number's dates for a hover note: '18/05/27 to 13/07/27 and 31/08/27 to 07/12/27'."""
+    def short(iso: str) -> str:
+        return f"{iso[8:10]}/{iso[5:7]}/{iso[2:4]}" if len(iso) >= 10 else ""
+    parts = [f"{short(a)} to {short(b)}" if a and b and a != b else short(a) if a and a == b
+             else f"from {short(a)}" if a else f"to {short(b)}" if b else "every date" for a, b in ranges]
+    return " and ".join(parts) if len(parts) < 3 else ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
 def _assign(sheet: GridSheet, blocks: List[int], stays: List[Stay], units: Units,
@@ -334,6 +344,14 @@ def _assign(sheet: GridSheet, blocks: List[int], stays: List[Stay], units: Units
     """Give each unit a row on one of the berths (a pool shares rows when the XML gives no road)."""
     taken: Dict[Tuple[int, int], Set[int]] = defaultdict(set)      # (block, row) -> nights used
     placed: List[Placed] = []
+    # (17 Dec 2026, the owner: no gap) a departure no unit is linked into, standing no days first, goes in the
+    # empty START cell of a unit on the same road that night with no next working, not on a row of its own; it
+    # keeps its fill and note, so the missing link is still shown
+    # one that stands there first (Berth) goes on from the START cell after that unit's arrival, its own cells
+    # unbracketed: it is berthed, not part of the train that comes in (the owner)
+    stays = _same_berth(stays)
+    gaps = [s for s in stays if s.only == "out" and not s.arrive.train and s.depart is not None]
+    stays = [s for s in stays if not any(s is g for g in gaps)]
     for members in _formations(stays):
         offsets = _offsets(members)
         rows = max(offsets) + 1
@@ -353,8 +371,80 @@ def _assign(sheet: GridSheet, blocks: List[int], stays: List[Stay], units: Units
                 row += 1
             if done:
                 break
+    for g in sorted(gaps, key=lambda g: (_order(g.first_night), g.depart.time if g.depart else 0, g.unit)):
+        night = g.first_night - 1 if g.stood else g.first_night
+        night = night % 7 if not _dated() else night
+        spot = _gap_for(night, placed, blocks, set(_nights(g)) if g.stood else set()) if night >= 0 else None
+        if spot is not None:
+            taken[spot] |= set(_nights(g))
+            if g.stood:
+                g = dataclasses.replace(g, first_night=night, nights=g.nights + 1, joins=True)
+            placed.append(Placed(g, *spot))
+            continue
+        for b in blocks:
+            free = next((r for r in range(400) if not taken[(b, r)] & set(_nights(g))), None)
+            if free is not None:
+                taken[(b, free)] |= set(_nights(g))
+                placed.append(Placed(g, b, free))
+                break
     for p in placed:
         _write_stay(sheet.blocks[p.block], p, units, placed, portions)
+
+
+def _same_berth(stays: Sequence[Stay]) -> List[Stay]:
+    """A unit that Attune has leaving from another road than it berthed on, where both roads are this berth's
+    (platform 3 and 3F): one row again, as the unit does not move on the chart (17 Dec 2026, no gap); the cell
+    keeps its light orange fill and note."""
+    def key(s: Stay) -> Tuple:
+        return (s.unit, s.arrive.group, s.arrive.day, s.arrive.time)
+    halves = {key(s): s for s in stays if s.only == "in" and s.noted is not None}
+    joined: Dict[Tuple, Stay] = {}
+    for s in stays:
+        if s.only == "out" and s.arrive.train and key(s) in halves and key(s) not in joined:
+            i = halves[key(s)]
+            joined[key(s)] = dataclasses.replace(i, depart=i.noted, noted=None, only="", marks=(i.marks[0], s.marks[1]),
+                                                 marks_change=(i.marks_change[0], s.marks_change[1]),
+                                                 marks_rule=(i.marks_rule[0], s.marks_rule[1]))
+    out: List[Stay] = []
+    for s in stays:
+        if key(s) in joined and (s.only == "in" and s.noted is not None or s.only == "out" and s.arrive.train):
+            if s.only == "in":
+                out.append(joined[key(s)])
+            continue
+        out.append(s)
+    return out
+
+
+def _gap_for(night: int, placed: Sequence[Placed], blocks: Sequence[int], free: Set[int]) -> Optional[Tuple[int, int]]:
+    """The (block, row) of a unit whose START cell on `night` is empty: it berths there that night and has no next
+    working (nor another departure put in its gap already), and nothing else is on the row on the `free` nights;
+    the first in block order."""
+    for b in blocks:
+        for p in sorted((p for p in placed if p.block == b), key=lambda p: p.row):
+            s = p.stay
+            if s.depart is not None or s.only or not s.arrive.train or _nights(s)[-1:] != [night]:
+                continue
+            if any(q.block == b and q.row == p.row and q.stay is not s and night in _nights(q.stay)
+                   and (night, 1) in _cells(q.stay) for q in placed):
+                continue                        # (the cell is already someone's)
+            if not any(q.block == b and q.row == p.row and free & set(_nights(q.stay)) for q in placed):
+                return b, p.row
+            # the row is another unit's on the nights it stands: where a unit of the same train leaves that
+            # morning from a row free then, the two swap rows (the owner: the one leaving above, the berthed one
+            # going on below it)
+            for q in placed:
+                o = q.stay
+                if (q.block != b or q is p or o.only or o.depart is None or o.first_night != s.first_night
+                        or o.arrive.group != s.arrive.group or _nights(o)[-1:] != [night]):
+                    continue
+                # (the row it leaves must be free that night for the unit leaving; its own on the nights it stands)
+                if any(r.block == b and r is not p and r is not q and (
+                        (r.row == q.row and ({night} | free) & set(_nights(r.stay)))
+                        or (r.row == p.row and night in _nights(r.stay))) for r in placed):
+                    continue
+                p.row, q.row = q.row, p.row
+                return b, p.row
+    return None
 
 
 def _cells(s: Stay) -> Set[Tuple[int, int]]:
@@ -363,7 +453,7 @@ def _cells(s: Stay) -> Set[Tuple[int, int]]:
     nights = _nights(s)
     out: Set[Tuple[int, int]] = set()
     for n in nights:
-        if not (s.only == "out" and n == s.first_night and not s.stood):
+        if not (s.only == "out" and n == s.first_night and (not s.stood or s.joins)):
             out.add((n, 0))
         if n != nights[-1] or s.depart is not None:
             out.add((n, 1))
@@ -419,10 +509,11 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed], porti
     for n in nights:
         for pair in _pairs(n):
             fin, sta = 2 * pair, 2 * pair + 1
-            if s.only == "out" and n == s.first_night and not s.stood:
-                pass                            # (the departure only: its arrival is on another road, or none)
+            if s.only == "out" and n == s.first_night and (not s.stood or s.joins):
+                pass                            # (the departure only: its arrival is on another road, or none, or
+                #                                  the unit's whose row it goes on)
             elif s.only == "out" and n == s.first_night:
-                row[fin] = Cell(unit(d, coupled_out) + " Berth", colour)     # (it stands there all that day first)
+                row[fin] = Cell(unit(d, False) + " Berth", colour)      # (it stands there all that day first)
             elif n == s.first_night:
                 tail = f" {clock(s.arrive.time, s.arrive.ecs)}{suffix}"
                 row[fin] = Cell(unit(s.arrive, coupled_in) + (tail if first_in else ""), colour, s.arrive.stp,
@@ -435,7 +526,9 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed], porti
             if n == nights[-1]:
                 # Friday night is shown twice (pairs 0 and 7): a stay that began before Saturday and leaves after
                 # Friday night is shown leaving once, in the second Friday pair, not also in the week-opening one
-                if d is not None and not (not _dated() and n == 4 and s.first_night != 4 and pair == 0):
+                # (a berthed unit put on the row of the one it stood behind leaves in both, as it did on its own)
+                if d is not None and not (not _dated() and n == 4 and s.first_night != 4 and pair == 0
+                                          and not s.joins):
                     text = unit(d, coupled_out) + (f" {_end_text(d)}{suffix}" if first_out else "")
                     row[sta] = Cell(text, colour, d.stp, s.marks[1] or (STP_FILL if d.stp else ""),
                                     changed=bool(s.marks[1]) and s.marks_change[1],

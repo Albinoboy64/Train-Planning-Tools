@@ -434,6 +434,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.61.0** - Berthing chart: date splits no longer count extra units, and no gaps
+* **Date splits:** where Attune lists a train's units from more than one date split (BI125 most of the year, BI214 in summer), only the units that run on the same date are counted, so a standard week's chart no longer shows extra units or asks for an ATTACH or DETACH that is not needed. A unit numbered differently on other dates, all else the same, is one unit; *Show unit numbers* lists each number with its dates.
+* **No gaps:** a departure no unit is linked into goes on the row of a unit that came in on that road with no next working, and a road change within one berth (platform 3 and 3F) stays on one row. A unit standing there all day shows *Berth* in every cell, without brackets.
+
 **4.60.0** - Trains at chosen locations, and a berthing chart for chosen dates
 * **Trains at chosen locations** (Timing Tools, Side by side, `trains-at`): every train at the locations named, a tab each, on a date or a range of dates, with times, planned dwell, platform, line, operator and stock. Filter by operator and by calls, stops, passing or empty stock; compare with another date or timetable; add real dwells from Live records and HSP.
 * **Berthing chart for chosen dates** (Stock Tools, `berthing --period`): the chart over real dates, up to a whole timetable, with dated headings, a sheet for each location, each week or both. Several STP XMLs each run on their own dates; across a timetable change the old working ties to the new. Nights past the XMLs ask for more files.
@@ -456,12 +460,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 **4.57.0** - Crew turn splits (stage 13b)
 * **Merge check, Crew turn splits:** a new tab lists every crew turn printed as more than one version, split by days, dates or both. Each version's crew work is compared with the first version's, and the tab says whether the split changes the crew work at all and what differs, in words (sign on and off, trains, where and when they are joined and left, breaks, reliefs, route codes, hours, miles, link). Line day codes, unit types and unit diagram numbers do not count. Versions with the same crew work that could be one are given the days and dates the merged version would show, and each version lists the notes another version of the turn has that it lacks. Side by side's merge check shows the same.
 * **Crew prints:** the crew turns list now keeps each version's work, so read the crew prints again (Settings > Crew rules > *Read crew prints...*) to see the splits; the merge check says how many versions were read before this version and left out.
-
-**4.56.0** - Housekeeping (stage 13)
-* **Track map:** its window code is split into parts (live trains, the network's menus, playing the timetable, the data layers, making maps, saving and printing), with nothing changed on screen.
-* **Side by side** starts, stops and finishes its runs with the same code as the other tool pages.
-* **Parked for later** (the end of the change log) is checked against the Qt window: the Tk-only notes are closed or rewritten.
-* **Help > Check this PC...** no longer reports a sample as changed on a day that is one of the sample's own dates (17 December 2026 is a count date of the crowding sample, so four samples looked changed that day). The build's smoke tests run the same check, so this would have held up releases on such days.
 
 ## Command line (optional)
 
