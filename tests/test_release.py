@@ -218,7 +218,7 @@ def test_the_build_script_has_windows_line_endings():
 def test_audit5_the_data_watch_stops_on_a_failed_command_only_after_its_diff():
     """Audit 5 (PK-1): `git diff --quiet` exits 1 exactly when the stations changed, so with PowerShell's stop on a
     failed command set before it, the step ended there and never offered its pull request."""
-    step = _read(".github", "workflows", "data-watch-weekly.yml").split("offered as a pull request", 1)[1]
+    step = _read(".github", "workflows", "data-watch-weekly.yml").split("- name: The new station list offered", 1)[1]
     assert step.index("git diff --quiet -- ") < step.index("$PSNativeCommandUseErrorActionPreference = $true")
 
 
