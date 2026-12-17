@@ -487,6 +487,15 @@ jobs:
               echo "v$version is already released; this push only builds."
             fi
           fi
+          # GitHub's Latest only for the highest version: the updater follows releases/latest, and a late release of a
+          # skipped middle version would otherwise take Latest from a newer one (audit 5)
+          newest=$(git ls-remote --tags origin 'refs/tags/v*' | sed 's#.*refs/tags/##; s#\^{}##' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -uV | tail -1 || true)
+          latest=true
+          if [[ -n "$tag" && -n "$newest" && "$(printf '%s\n%s\n' "$newest" "$tag" | sort -V | tail -1)" != "$tag" ]]; then
+            latest=false
+          fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Release tag: ${tag:-none (build only)}"
 
@@ -504,6 +513,7 @@ jobs:
           name: Train Planning Tools ${{ steps.rel.outputs.tag }}
           target_commitish: ${{ inputs.sha || github.sha }}
           body_path: release_notes.md
+          make_latest: ${{ steps.rel.outputs.latest }}
           files: |
             TrainPlanningTools-portable.zip
             TrainPlanningTools.cdx.json
@@ -550,6 +560,15 @@ jobs:
           else
             echo "v$version is already released; this push only builds."
           fi
+          # GitHub's Latest only for the highest version: the updater follows releases/latest, and a late release of a
+          # skipped middle version would otherwise take Latest from a newer one (audit 5)
+          newest=$(git ls-remote --tags origin 'refs/tags/v*' | sed 's#.*refs/tags/##; s#\^{}##' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -uV | tail -1 || true)
+          latest=true
+          if [[ -n "$tag" && -n "$newest" && "$(printf '%s\n%s\n' "$newest" "$tag" | sort -V | tail -1)" != "$tag" ]]; then
+            latest=false
+          fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Release tag: ${tag:-none}"
 
@@ -567,6 +586,7 @@ jobs:
           name: Train Planning Tools ${{ steps.rel.outputs.tag }}
           target_commitish: ${{ github.sha }}
           body_path: release_notes.md
+          make_latest: ${{ steps.rel.outputs.latest }}
           files: |
             TrainPlanningTools-portable.zip
             TrainPlanningTools.cdx.json

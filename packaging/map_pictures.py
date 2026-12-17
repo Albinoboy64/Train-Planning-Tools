@@ -381,4 +381,5 @@ def main(argv: Sequence[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    from heavylock import run_held
+    sys.exit(run_held("network map pictures", "SUITE", lambda: main(sys.argv[1:])))

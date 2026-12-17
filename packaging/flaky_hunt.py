@@ -11,7 +11,8 @@
                                                                     for that test is already open
 
 A flaky test is fixed, or set aside with the owner's OK, an issue and the reason (stage 1's rule): never rerun to
-green. The rounds go through run_tests.py, so they take the PC's heavy run lock when run here."""
+green. The rounds go through run_tests.py, and the hunt holds the PC's heavy run lock for every round (audit 5:
+named test files did not count as a full run, so no round took it)."""
 from __future__ import annotations
 
 import os
@@ -132,4 +133,5 @@ def main(argv: Sequence[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    from heavylock import run_held
+    sys.exit(run_held("flaky window test hunt", "SUITE", lambda: main(sys.argv[1:])))

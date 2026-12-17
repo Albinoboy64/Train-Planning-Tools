@@ -131,3 +131,23 @@ class HeavyRun:
 
     def __exit__(self, *exc) -> None:
         self.release()
+
+
+def run_held(what: str, kind: str, fn: Callable[[], int]) -> int:
+    """fn() with the lock held (a script's main: builds, benchmarks, map checks; audit 5 found several took none)."""
+    with HeavyRun(what, kind):
+        return fn()
+
+
+def main(argv: list) -> int:
+    """`heavylock.py hold WHAT KIND -- COMMAND...`: runs COMMAND with the lock held (build_windows.bat's whole
+    build), its exit code passed on."""
+    import subprocess
+    if len(argv) < 5 or argv[0] != "hold" or argv[3] != "--":
+        print("Use: heavylock.py hold WHAT SUITE|EXCLUSIVE -- COMMAND [ARGS...]")
+        return 2
+    return run_held(argv[1], argv[2], lambda: subprocess.call(argv[4:]))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

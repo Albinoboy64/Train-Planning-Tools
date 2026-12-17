@@ -306,5 +306,6 @@ def main(argv: Sequence[str]) -> int:
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    sys.exit(main(sys.argv[1:]))
+    from heavylock import run_held
+    sys.exit(run_held("app speed measurements", "EXCLUSIVE", lambda: main(sys.argv[1:])))
 

@@ -14,6 +14,12 @@ if not defined PY (
     echo Python 3.15 is needed - the release is built with 3.15 and the pinned packages are for it.
     goto :failed
 )
+REM the whole build holds the PC's heavy run lock (packaging\heavylock.py; one build or full suite at a time across
+REM the PC's projects): the script runs itself again under it
+if not defined CLAUDE_HEAVY_RUN_HELD (
+    %PY% packaging\heavylock.py hold "Windows build" SUITE -- cmd /c "%~f0"
+    exit /b
+)
 REM a clean environment each time, so nothing left from an earlier build changes this one
 %PY% -m venv --clear .venv || goto :failed
 call .venv\Scripts\activate.bat

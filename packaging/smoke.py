@@ -908,4 +908,5 @@ def from_source(workers: int) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    from heavylock import run_held
+    sys.exit(run_held("exe smoke tests", "SUITE", lambda: main(sys.argv[1:])))

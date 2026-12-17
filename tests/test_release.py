@@ -213,3 +213,35 @@ def test_the_build_script_has_windows_line_endings():
     assert data.count(b"\n") == data.count(b"\r\n") > 0
     with open(os.path.join(ROOT, ".gitattributes"), encoding="utf-8") as fh:
         assert "*.bat text eol=crlf" in fh.read()
+
+
+def test_audit5_the_data_watch_stops_on_a_failed_command_only_after_its_diff():
+    """Audit 5 (PK-1): `git diff --quiet` exits 1 exactly when the stations changed, so with PowerShell's stop on a
+    failed command set before it, the step ended there and never offered its pull request."""
+    step = _read(".github", "workflows", "data-watch-weekly.yml").split("offered as a pull request", 1)[1]
+    assert step.index("git diff --quiet -- ") < step.index("$PSNativeCommandUseErrorActionPreference = $true")
+
+
+def test_audit5_only_the_highest_version_is_made_githubs_latest():
+    """Audit 5 (PK-4): the updater follows releases/latest, so a late release of a skipped version must not take it."""
+    text = _read(".github", "workflows", "build-windows.yml")
+    assert text.count("make_latest: ${{ steps.rel.outputs.latest }}") == text.count("softprops/action-gh-release@")
+    assert text.count('echo "latest=$latest" >> "$GITHUB_OUTPUT"') == 2
+
+
+def test_audit5_builds_benchmarks_and_map_checks_hold_the_heavy_run_lock():
+    """Audit 5 (PK-2): the build after its tests, the flaky hunt, the speed measurements and the map checks took no
+    lock, so they could run beside another project's build."""
+    assert 'heavylock.py hold "Windows build" SUITE -- cmd /c "%~f0"' in _read("build_windows.bat")
+    for name, kind in (("flaky_hunt", "SUITE"), ("map_pictures", "SUITE"), ("trackmap_check", "SUITE"),
+                       ("smoke", "SUITE"), ("qt_timing", "EXCLUSIVE")):
+        text = _read("packaging", f"{name}.py")
+        assert re.search(rf'run_held\("[^"]+", "{kind}", lambda: main\(sys\.argv\[1:\]\)\)', text), name
+    sys.path.insert(0, os.path.join(ROOT, "packaging"))
+    import heavylock
+    os.environ[heavylock.HELD] = "1"                    # (a run_tests child: the lock is its parent's)
+    try:
+        assert heavylock.main(["hold", "probe", "SUITE", "--", sys.executable, "-c", "raise SystemExit(3)"]) == 3
+        assert heavylock.main(["hold", "probe"]) == 2
+    finally:
+        os.environ.pop(heavylock.HELD, None)

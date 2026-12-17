@@ -49,9 +49,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          $PSNativeCommandUseErrorActionPreference = $true
+          # (git diff --quiet exits 1 exactly when the list changed, so the stop on a failed command starts after it:
+          # set before it, the step ended there and no pull request was ever made; audit 5)
           git diff --quiet -- rstools/network/stations.json.zst
           if ($LASTEXITCODE -eq 0) { Write-Output "No station changes."; exit 0 }
+          $PSNativeCommandUseErrorActionPreference = $true
           $branch = "data/naptan-$(Get-Date -Format yyyyMMdd)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
