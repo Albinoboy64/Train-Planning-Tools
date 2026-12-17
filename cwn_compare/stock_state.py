@@ -299,6 +299,7 @@ TASK_NAMES = {"compare": "CWN comparison", "batch": "Folder comparison", "cumula
               "berth_blank": "Blank berthing chart",
               "berth_round": "Berthing chart changes", "berth_compare": "Berthing chart comparison",
               "cwn_split": "CWN split by date", "work_berth": "Berthing arrangements",
+              "work_check": "Platform checks",
               "add_others": "Other operators' trains", "date_check": "Date splits check",
               "cwn_build": "CWN from the XML", "cwn_periods": "CWNs by period"}
 
@@ -310,6 +311,7 @@ def task_name(mode: str) -> str:
 
 def berth_status(mode: str) -> str:
     return ("Working on the platform workings..." if mode == "work_berth"
+            else "Checking the platform workings..." if mode == "work_check"
             else "Working out the next-day diagram numbers..." if mode == "berth_next"
             else "Splitting the CWN by date..." if mode == "cwn_split"
             else "Making the CWN from the XML..." if mode == "cwn_build"
@@ -362,6 +364,9 @@ def default_output_name(f: Fields) -> str:
         if mode == "work_berth":
             from .workings_berthing import default_stem
             return default_stem(files[0])
+        if mode == "work_check":
+            from .workings_check import default_stem as check_stem
+            return check_stem(files[0])
         if mode == "add_others":
             from .other_trains import default_stem as others_stem
             return others_stem(files[0])
@@ -559,7 +564,7 @@ def berth_card(mode: str, operator: str) -> BerthCard:
     if mode in LAYOUT_ROW and operator != "SNGX":
         rows.remove(LAYOUT_ROW[mode])
     chart = mode in ("berth_make", "berth_round", "berth_blank", "berth_dated")
-    files_only = ("work_berth", "add_others", "cwn_split", "date_check", "cwn_build", "cwn_periods")
+    files_only = ("work_berth", "work_check", "add_others", "cwn_split", "date_check", "cwn_build", "cwn_periods")
     return BerthCard(tuple(rows), chart, mode not in files_only,
                      mode not in files_only + ("berth_blank",), mode == "berth_blank",
                      mode in ("berth_make", "berth_round", "work_berth", "berth_dated"),

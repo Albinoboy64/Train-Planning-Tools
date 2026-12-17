@@ -18,6 +18,7 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
     "stock": {
         "compare": {"original": ["a.xlsx"], "updated": ["b.xlsx"]},
         "work_berth": {"berth:0": ["wk_a.xlsx"], "berth:1": ["berth.xml"]},
+        "work_check": {"berth:0": ["wk_a.xlsx"]},
         "add_others": {"berth:0": ["wk_a.xlsx"], "berth:1": ["se.cif"]},
         "cwn_split": {"berth:0": ["split_cwn.xlsx"], "berth:1": ["split.xml"]},
         "cwn_periods": {"berth:0": ["periods-may.xlsx"], "berth:1": ["periods-sep.xlsx"]},

@@ -60,6 +60,11 @@ BERTH_MODES = {
                    "Add berthing arrangements", "Saves a copy of platform workings (Victoria, London Bridge or "
                    "Brighton) with each day's berthing arrangements made from the trains: what stands at each "
                    "platform and siding at the end of the day, and the train it works next."),
+    "work_check": ("Check platform workings",
+                   [("Platform workings:", "xlsx")],
+                   "Check platform workings", "Saves a copy of platform workings with each clash, train leaving or "
+                   "arriving past another, train too long for its platform and arrival inside the TPRs' platform "
+                   "re-occupation margin marked on its platform, and a list of them."),
     "add_others": ("Add other operators' trains to a CWN or platform workings",
                    [("CWN or platform workings:", "xlsx"), ("Other operators:", "other")],
                    "Add other operators' trains", "Saves a copy of a CWN or platform workings with other operators' "
@@ -111,6 +116,7 @@ STOCK_GROUPS = [
                                     ("batch", "Compare two folders of CWNs or workings (batch)"),
                                     ("cumulative", "Add a new round to an earlier comparison"),
                                     ("work_berth", BERTH_MODES["work_berth"][0]),
+                                    ("work_check", BERTH_MODES["work_check"][0]),
                                     ("add_others", BERTH_MODES["add_others"][0]),
                                     ("cwn_split", BERTH_MODES["cwn_split"][0]),
                                     ("cwn_periods", BERTH_MODES["cwn_periods"][0]),

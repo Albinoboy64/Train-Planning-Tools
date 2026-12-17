@@ -356,6 +356,11 @@ RUNS: Tuple[Run, ...] = (
         'exe did not make a blank TLGN berthing chart',
     ),
     Run(
+        ['workings-check', 'smoke\\wk_a.xlsx', '--out', 'smoke', '--name', 'wk_check'],
+        ['smoke\\wk_check.xlsx'],
+        'exe did not check platform workings',
+    ),
+    Run(
         ['workings-berthing', '--workings', 'smoke\\wk_a.xlsx', '--out', 'smoke', '--name', 'wk_berth'],
         ['smoke\\wk_berth.xlsx'],
         'exe did not add berthing arrangements to platform workings',

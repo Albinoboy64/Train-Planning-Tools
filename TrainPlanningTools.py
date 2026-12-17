@@ -68,6 +68,7 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli statspack --xml PLAN.xml --trent VL29.docx --mileage-period timetable|month|custom
     TrainPlanningTools-cli statspack --xml NEW.xml [--old-xml OLD.xml] --timetable-summary   (no TRENT print needed)
     TrainPlanningTools-cli workings-berthing --workings WORKINGS.xlsx [--xml PLAN.xml ...] [--others OTHER.cif ...]
+    TrainPlanningTools-cli workings-check WORKINGS.xlsx [--margin MINUTES] [--out DIR] [--name NAME]
     TrainPlanningTools-cli other-trains --file CWN_OR_WORKINGS.xlsx --others OTHER.xml|.vpt|.cif [...]
     TrainPlanningTools-cli associations --base TRACKER.xlsx --xml PLAN.xml --vpt PLAN.vpt [--out DIR] [--name NAME]
     TrainPlanningTools-cli changes-sheet --report CHANGES.pdf [--vpt PLAN.vpt] [--tracker TRACKER.xlsx]
@@ -1917,6 +1918,31 @@ def workings_berthing_cli(argv):
     print(res.summary)                          # add_berthing has logged where it saved
 
 
+def workings_check_cli(argv):
+    ap = _parser(prog="TrainPlanningTools workings-check",
+                 description="Save a copy of platform workings with each clash, train leaving or arriving past "
+                             "another, train too long for its platform and arrival inside the platform "
+                             "re-occupation margin marked, and a Platform Checks sheet listing them (platform "
+                             "lengths and margins from the TPRs kept in Settings > Track maps)")
+    ap.add_argument("workings", help="the platform workings (.xlsx)")
+    ap.add_argument("--margin", type=float, default=None, help="minutes used where the TPRs give no platform "
+                                                               "re-occupation margin (default 3)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    if a.margin is not None and not 0 <= a.margin <= 30:
+        ap.error("--margin should be 0 to 30 minutes")
+    if not os.path.isfile(a.workings):
+        ap.error(f"this file could not be found: {a.workings}")
+    from cwn_compare.workings_berthing import WorkingsError
+    from cwn_compare.workings_check import run as check_workings
+    try:
+        res = check_workings(a.workings, a.out, a.name, log=print, margin=a.margin)
+    except WorkingsError as exc:
+        _fail(exc)
+    print(res.summary)
+
+
 def associations_cli(argv):
     ap = _parser(prog="TrainPlanningTools associations",
                  description="Check a timetable's en-route passenger attaches and detaches against the associations "
@@ -2525,7 +2551,8 @@ COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "
             "change-check",
             "crowding", "robustness", "statspack",
             "timetable", "section4",
-            "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
+            "berthing", "workings-berthing", "workings-check", "other-trains",
+            "associations", "changes-sheet", "running",
             "delays", "trains-at", "live-learn", "crew-rules", "crew-changes", "crew-reliefs", "crew-cancellations",
             "timetable-work",
             "check-pc", "stp-macro",
@@ -2555,7 +2582,8 @@ def main(argv):
                "crowding": crowding_cli, "robustness": robustness_cli, "timetable": timetable_cli,
                "section4": section4_cli,
                "berthing": berthing_cli,
-               "workings-berthing": workings_berthing_cli, "other-trains": other_trains_cli,
+               "workings-berthing": workings_berthing_cli, "workings-check": workings_check_cli,
+               "other-trains": other_trains_cli,
                "associations": associations_cli, "changes-sheet": changes_sheet_cli,
                "tovr": changes_sheet_cli,                             # (its name before 4.37.7)
                "day-merge": day_merge_cli,                            # (retired: it says so)

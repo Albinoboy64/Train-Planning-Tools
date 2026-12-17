@@ -1830,7 +1830,7 @@ class StockTab(RunPage, QWidget):
         notes = ([w for w in res.warnings if w not in informs] + ([warn] if warn else [])
                  + [w for w in res.warnings if w in informs])            # (what needs checking first)
         self._say(stock_jobs.chart_message(res.summary, res.chart, res.report, notes,
-                                           self.mode() not in ("work_berth", "add_others")),
+                                           self.mode() not in ("work_berth", "work_check", "add_others")),
                   needs_eye(res) or bool(warn), [res.chart])
 
     def _books_done(self, results) -> None:

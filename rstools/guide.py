@@ -809,6 +809,15 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " NO 2 CARRIAGE SIDING ...), shown highlighted with the old text struck through. The cover's Updates"
              ' highlighted in ... line names the colour of each round. Days to check picks day tabs. Supplement'
              ' numbers (Supp 1, Supplement No 2) are ignored when folders are paired.'),
+            ('• Check platform workings saves a copy with each problem marked on the train\'s platform cell (a'
+             ' hover note says why) and a Platform Checks sheet listing them: two trains in a platform at once'
+             ' where they are not shown sharing it (15F and 15) or dividing; where two share one, the train behind'
+             ' leaving, or arriving, while the one in front (the F part) stands there; trains too long for the'
+             ' platform (the TPRs\' lengths, the fleet data\'s unit lengths); and a train arriving sooner after'
+             ' the last one left than the TPRs\' platform re-occupation margin for that platform, else 3 minutes.'
+             ' A train from a berth stands there from 03:00, one berthed until the end of the day. Lengths and'
+             ' margins come from the TPRs added in Settings > Track maps (add them again to read the margins).'
+             ' Command line: workings-check WORKINGS.xlsx [--margin 3].'),
             ('• Add berthing arrangements to platform workings makes the Berthing Arrangements section under each'
              ' day, which the CWN export does not make. Choose the workings (and, optionally, the Attune XML); a'
              ' copy is saved as ... (berthing added).xlsx, and the file itself is not touched. Notes on each cell'
@@ -3047,6 +3056,7 @@ TASK_SECTIONS = {
     ("Stock Tools", "batch"): "Comparing two folders of CWNs (batch)",
     ("Stock Tools", "cumulative"): "Add a new round to an earlier comparison",
     ("Stock Tools", "work_berth"): "Platform workings",
+    ("Stock Tools", "work_check"): "Platform workings",
     ("Stock Tools", "add_others"): "Adding other operators' trains",
     ("Stock Tools", "cwn_split"): "Splitting a CWN by date",
     ("Stock Tools", "cwn_build"): "Creating a CWN from the XML",

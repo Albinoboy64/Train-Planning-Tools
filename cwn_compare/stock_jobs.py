@@ -99,6 +99,10 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             from .workings_berthing import add_berthing
             res = add_berthing(files[0], [p for p in files[1:2] if p], o.output_dir, o.output_name, log,
                                others=mine(2), cell_notes=o.berth_cell_notes)
+        elif mode == "work_check":
+            from .workings_check import run as check_workings
+            got = check_workings(files[0], o.output_dir, o.output_name, log)
+            res = engine.Result(got.path, "", got.summary, list(got.notes), list(got.notes))
         elif mode == "add_others":
             from .other_trains import add_other_trains
             res = add_other_trains(files[0], _split(files[1]), o.output_dir, o.output_name, log)
