@@ -122,6 +122,23 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                        calendar=o.berth_calendar, colour_key=o.berth_colour_key)
             res = (engine.each_part(xml, chart, op, log, o.berth_short_weeks) if o.berth_split_files
                    else chart())
+        elif mode == "berth_dated":
+            from rstools.berthing import dated
+            from cwn_compare.stock_state import period_dates
+            op = o.berth_operator
+            first, last = period_dates(o.berth_period)
+            try:
+                res = dated.generate(_split(files[0]), first, last, files[1] if op == "SNGX" else "",
+                                     o.output_dir, o.output_name, o.berth_issue, log, counts=o.berth_counts,
+                                     progress=prog, operator=op, leave_out=o.berth_leave_out.get(op, []),
+                                     add=o.berth_add.get(op, []), show_notes=o.berth_notes,
+                                     sheets=o.berth_period_sheets, cell_notes=o.berth_cell_notes)
+            except dated.NeedsFiles as exc:
+                q.put(("berth_needs", str(exc)))
+                return
+            except dated.DatedError as exc:
+                q.put(("error", str(exc)))
+                return
         elif mode == "cwn_split":
             from rstools.datesplit import load_names
             from .datesplit import split_cwn

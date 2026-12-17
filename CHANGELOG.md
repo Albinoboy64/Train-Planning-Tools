@@ -131,6 +131,10 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.55.0** - The Show menu and the berthing chart's choices tidied (stage 12, second part)
+* **Track map, Show menu:** the Network section is grouped: *Railway details when zoomed in* with *Signals, points and crossings* under it, *Trains' tails* moved there, then *Colour the lines by*, *Line details, one at a time* and *From the plan*.
+* **Berthing chart:** its tick boxes sit under four headings, *The chart*, *Date splits*, *Highlights* and *Notes on each unit's cell*, with the same words; a task shows only the headings over its own ticks.
+
 **4.54.0** - Track names, platform numbers, sample files and the window's parked gaps (stage 12, first part)
 * **Track map:** zoomed in, hover over a track for its name (*Up main*, *Down slow*...), ELR and track ID, the mileage there and any third party's share; further in, platform numbers are written on the platforms.
 * **Live trains:** the speed restrictions line names the route groups held and says when a group's are over a week old.

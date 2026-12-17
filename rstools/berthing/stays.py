@@ -3,6 +3,7 @@ to the start of the diagram it works next (the departure, a 'start'), following 
 notes. A unit that does not work for a day or more shows 'Berth' on those days."""
 from __future__ import annotations
 
+import datetime as _dt
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -87,12 +88,54 @@ class Berthing:
     # (4.45.1) departures no stay leads to (no diagram's next-day working in Attune's notes names them), each as a
     # Stay with only='out', so the chart shows every departure as planned
     alone: List[Stay] = field(default_factory=list)
+    cal: Optional["Calendar"] = None        # a dated chart's days (None: the standard week)
 
 
 Keep = Union[Callable[[UnitDiagram], bool], Sequence[Callable[[UnitDiagram], bool]]]
 
 
-def _choose(xmls: Sequence[BerthXML], keep: Optional[Keep] = None) -> Dict[Tuple[int, str], UnitDiagram]:
+class Calendar:
+    """The days a chart shows. The standard week (no dates): days 0 to 6 are the weekdays, Monday first, and a
+    unit's next day wraps round the week. A dated chart (17 Dec 2026, the owner: a berthing chart for a chosen
+    period, across a timetable change): day i is dates[i], each date's diagrams are those valid on it (STP over LTP
+    on its own dates, an old timetable's before a change and a new one's after it), and nothing wraps."""
+
+    def __init__(self, dates: Sequence[_dt.date] = ()):
+        self.dates = list(dates)
+        self.n = len(self.dates) or 7
+
+    @property
+    def dated(self) -> bool:
+        return bool(self.dates)
+
+    def weekday(self, i: int) -> int:
+        return self.dates[i].weekday() if self.dates else i
+
+    def next_day(self, i: int, code: str) -> Optional[int]:
+        """The day a unit next works after day i, on a day its next-day note's code allows (the next day when it
+        gives none); None past a dated chart's last date."""
+        if not self.dates:
+            return _next_day(i, code)
+        allowed = days_of_code(code) if code else set()
+        allowed = allowed or {(self.weekday(i) + 1) % 7}
+        return next((j for j in range(i + 1, min(i + 8, self.n)) if self.weekday(j) in allowed), None)
+
+    def back(self, i: int, k: int) -> Optional[int]:
+        """The day k days before day i (None before a dated chart's first)."""
+        if not self.dates:
+            return (i - k) % 7
+        return i - k if i - k >= 0 else None
+
+    def gap(self, a: int, b: int) -> int:
+        """Nights from day a to the later day b."""
+        return (b - a) if self.dates else ((b - a) % 7 or 7)
+
+
+WEEK = Calendar()
+
+
+def _choose(xmls: Sequence[BerthXML], keep: Optional[Keep] = None,
+            cal: Calendar = WEEK) -> Dict[Tuple[int, str], UnitDiagram]:
     """The diagram that runs for each (weekday, diagram), by the one rule every reader uses
     (rstools.statspack.model.on_day): STP over LTP, the first of equals in a file, and the later XML (an STP export
     attached after the LTP one) over the earlier. `keep` leaves out the diagrams it refuses (those of another part
@@ -103,10 +146,16 @@ def _choose(xmls: Sequence[BerthXML], keep: Optional[Keep] = None) -> Dict[Tuple
     best: Dict[Tuple[int, str], UnitDiagram] = {}
     for test in tests:
         items = sorted((d for x in xmls for d in x.diagrams if test is None or test(d)), key=lambda d: -d.source)
-        for day in range(7):
-            for d in on_day(items, day)[0]:
+        for day in range(cal.n):
+            here = [d for d in items if _valid_on(d, cal.dates[day])] if cal.dated else items
+            for d in on_day(here, cal.weekday(day))[0]:
                 best.setdefault((day, d.key), cast(UnitDiagram, d))
     return best
+
+
+def _valid_on(d: UnitDiagram, date: _dt.date) -> bool:
+    iso = date.isoformat()
+    return (not d.start or d.start[:10] <= iso) and (not d.end or iso <= d.end[:10])
 
 
 def _next_day(day: int, code: str) -> int:
@@ -115,12 +164,14 @@ def _next_day(day: int, code: str) -> int:
     return next((day + k) % 7 for k in range(1, 8) if (day + k) % 7 in allowed)
 
 
-def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep] = None) -> Berthing:
+def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep] = None,
+          cal: Calendar = WEEK) -> Berthing:
     """Every overnight stay in the XML(s), each unit paired with its next-day working as Attune's notes give it
     (the chart shows the plan as made; 4.45.1 dropped pairing worked out from the berths). With several XMLs (an
     LTP and an STP export), each day's STP diagrams replace the LTP ones; `mark_stp` flags the arrivals and
-    departures that come from STP. keep: only the diagrams of one part of a date split."""
-    best = _choose(xmls, keep)
+    departures that come from STP. keep: only the diagrams of one part of a date split. cal: the days shown (a
+    dated chart's dates; Calendar)."""
+    best = _choose(xmls, keep, cal)
     trains: Dict[Tuple[int, str], TrainVersion] = {(x.diagrams[0].source if x.diagrams else 0, k): t
                                                    for x in xmls for k, t in x.trains.items()}
 
@@ -152,12 +203,18 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
         # follow the next-day working, through any diagrams in which the unit only stands (still berthed)
         nights, at, notes, depart, nxt = 0, day, d.notes, None, None
         stood = 0                               # nights through diagrams in which the unit only stands
+        past = False                            # its next working is after a dated chart's last date
         for _hop in range(7):
             m = next((m for m in (_NOTE.match(n) for n in notes) if m), None)
             if m is None:
                 break
-            nday = _next_day(at, m.group(5))
-            nights += (nday - at) % 7 or 7
+            found = cal.next_day(at, m.group(5))
+            if found is None:                   # (past a dated chart's last date: left as it stands)
+                nxt, past = None, True
+                nights = max(nights, cal.n - 1 - day)
+                break
+            nday = found
+            nights += cal.gap(at, nday)
             nxt = best.get((nday, m.group(1) + m.group(2)))
             if nxt is None:
                 break
@@ -175,6 +232,10 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
             at, notes, stood = nday, nxt.notes, nights
             if nights >= 7:
                 break
+        if past:
+            stays.append(Stay(key, d.fleet, loc, arrive.plat, day, max(nights, 1), arrive, None,
+                              acts=_acts_at(d, None, loc)))
+            continue
         if depart is None or nxt is None:
             unlinked += 1
             # LOW-139: a stay that went on through a standing-only diagram keeps those nights: up to the day the
@@ -199,14 +260,17 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
         out = End(day, fm.dep, fm.train, platform(train_of(d, fm), fm.origin, False), is_empty_headcode(fm.train),
                   is_stp(d), (d.source, fm.key), list(fm.coupled), unit=key, place=fm.dest, loc=fm.origin)
         out.rp = _moved_in_front(best, day, key, fm)
-        stood = _standing_before(best, day, key)
-        night = (day - 1 - max(stood - 1, 0)) % 7
+        stood = _standing_before(best, day, key, cal)
+        back = cal.back(day, 1 + max(stood - 1, 0))
+        if back is None:                        # (a dated chart's first day: it stood there before the chart)
+            continue
+        night = back
         alone.append(Stay(key, d.fleet, fm.origin, out.plat, night, max(stood, 1),
                           End(night, 0, "", out.plat, False, False, (d.source, ""), []), out, only="out",
                           flag=f"Leaves on {fm.train}, but no unit is linked into it: no diagram's next-day "
                                "working in Attune's notes leads to it.", stood=stood))
     warnings = []
-    missing = [DAY_NAMES[i] for i in range(7) if i not in days]
+    missing = [] if cal.dated else [DAY_NAMES[i] for i in range(7) if i not in days]
     if missing:
         warnings.append("The XML has no diagrams for " + ", ".join(missing) + ", so those days are empty. "
                         "Use an export covering the whole week.")
@@ -217,15 +281,18 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
     if elsewhere:
         warnings.append(f"{plural(elsewhere, 'unit')} {agree(elsewhere, 'starts its', 'start their')} next diagram "
                         f"away from where {agree(elsewhere, 'it', 'they')} berthed (a move the diagrams do not show).")
-    return Berthing(stays, dict(finishes), dict(starts), days, warnings, unlinked, alone=alone)
+    return Berthing(stays, dict(finishes), dict(starts), days, warnings, unlinked, alone=alone,
+                    cal=cal if cal.dated else None)
 
 
-def _standing_before(best: Dict[Tuple[int, str], UnitDiagram], day: int, key: str) -> int:
+def _standing_before(best: Dict[Tuple[int, str], UnitDiagram], day: int, key: str, cal: Calendar = WEEK) -> int:
     """The days a departure no unit is linked into stands berthed first: the diagrams with no moves (the unit only
     standing) whose notes lead to it, one a day before it."""
     days = 0
     for _hop in range(6):
-        prev = (day - 1 - days) % 7
+        prev = cal.back(day, 1 + days)
+        if prev is None:
+            break
         found = None
         for (d0, k0), d in best.items():
             if d0 == prev and not d.moves:

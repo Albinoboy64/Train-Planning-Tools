@@ -37,6 +37,8 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.timetable.cif import CifError
     from rstools.updater import UpdateError
     from rstools.berthing.xmlread import BerthingError
+    from rstools.berthing.dated import DatedError
+    from rstools.placelist import PlaceListError
     from rstools.stationbook import StationBookError
     from rstools.statspack.compare import PackReadError
     from rstools.statspack.engine import StatsPackError
@@ -68,7 +70,7 @@ def user_errors() -> Tuple[type, ...]:
             UsageError,
             DelayFileError, TrackMapError, RouteError, TPRCheckError, InstallError,
             MergeError, DelayError, ExchangeError, SummaryError, CheckError, CrowdingError, RobustError,
-            CrewChangesError, CrewStandsError, CrewCancelsError, SetError)
+            CrewChangesError, CrewStandsError, CrewCancelsError, SetError, DatedError, PlaceListError)
 
 
 def own_words() -> Tuple[type, ...]:

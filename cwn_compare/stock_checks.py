@@ -93,6 +93,12 @@ def berthing(o: Options, files: Sequence[str]) -> str:
             cover_dates(o.berth_dates)
         except ValueError as exc:
             return _at("cover_dates", str(exc))
+    if o.mode == "berth_dated":
+        from cwn_compare.stock_state import period_dates
+        try:
+            period_dates(o.berth_period)
+        except ValueError as exc:
+            return _at("period", str(exc))
     if o.mode == "cwn_periods":
         later = [p for p in files[1].split(";") if p.strip()]
         if not later and not files[2]:

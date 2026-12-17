@@ -1019,6 +1019,13 @@ def berthing_cli(argv):
     ap.add_argument("--operators", default="",
                     help="with --next-list: only these operators' units, e.g. SNGX,TLGN (SNGX, TLGN, Other; "
                          "default: all)")
+    ap.add_argument("--period", default="", metavar="FIRST:LAST",
+                    help="with --xml: a dated chart of these nights, e.g. 2027-05-14:2027-06-04, in place of the "
+                         "standard week, each date's diagrams those valid on it; give every XML of the timetables "
+                         "that run then (LTP and STP, of both timetables across a change)")
+    ap.add_argument("--sheets", default="whole", choices=["whole", "weekly", "both"],
+                    help="with --period: a sheet for each location across every night (whole, the default), a sheet "
+                         "for each week (weekly) or both")
     ap.add_argument("--original", nargs="+", help="the Attune XMLs the chart was made from")
     ap.add_argument("--updated", nargs="+", help="the changed Attune XMLs")
     ap.add_argument("--issue", default="", help="the issue shown under the cover's title, e.g. 'Proof 2' or 'Final' "
@@ -1121,6 +1128,38 @@ def berthing_cli(argv):
     colour = _colour(ap, a.colour)
     if a.chart and not (a.original and a.updated):
         ap.error("--chart needs --original XML and --updated XML")
+    if (a.period or a.sheets != "whole") and not a.xml:
+        ap.error("--period and --sheets need --xml")
+    if a.sheets != "whole" and not a.period:
+        ap.error("--sheets needs --period")
+    if a.period:
+        not_dated = [flag for flag, value in [("--next-list", a.next_list), ("--split-dates", a.split_dates),
+                                               ("--each-split", a.each_split), ("--short-weeks", a.short_weeks),
+                                               ("--mark-activities", a.mark_activities),
+                                               ("--mark-rules", a.mark_rules), ("--others", a.others),
+                                               ("--summary", a.summary), ("--colour-key", a.colour_key),
+                                               ("--next-day", a.next_day != "attune")] if value]
+        if not_dated:
+            ap.error(f"{', '.join(not_dated)} cannot be used with --period (a dated chart)")
+        from rstools.statspack.period import PeriodError, parse_date
+        first, _sep, last = a.period.partition(":")
+        try:
+            d1, d2 = parse_date(first, "first night"), parse_date(last or first, "last night")
+        except PeriodError as exc:
+            ap.error(f"--period: {exc}")
+        from rstools.berthing import dated
+        from rstools.berthing.xmlread import BerthingError as _BE
+        try:
+            res = dated.generate(a.xml, d1, d2, a.layout, a.out, a.name, a.issue, log=print, counts=a.counts,
+                                 operator=a.operator, leave_out=a.leave_out, add=a.add, show_notes=not a.no_notes,
+                                 sheets=a.sheets, cell_notes=a.cell_notes, only_changed=a.only_changed)
+        except (dated.DatedError, _BE) as exc:
+            _fail(exc)
+        print(res.summary)
+        for w in res.warnings:
+            print(("Note: " if w in res.notes else "Warning: ") + w)
+        print("Saved:", res.chart)
+        return
     from rstools.berthing import engine
     from rstools.berthing.xmlread import BerthingError
     names = {}

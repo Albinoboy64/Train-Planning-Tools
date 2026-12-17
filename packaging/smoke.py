@@ -297,6 +297,12 @@ RUNS: Tuple[Run, ...] = (
         'exe did not make a berthing chart in its built-in layout',
     ),
     Run(
+        ['berthing', '--xml', 'smoke\\berth.xml', '--period', '2027-01-01:2027-01-10', '--sheets', 'both', '--out',
+         'smoke', '--name', 'berth_dated'],
+        ['smoke\\berth_dated.xlsx'],
+        'exe did not make a berthing chart for chosen dates',
+    ),
+    Run(
         ['berthing', '--xml', 'smoke\\berth.xml', '--no-notes', '--out', 'smoke', '--name', 'berth_nonotes'],
         ['smoke\\berth_nonotes.xlsx'],
         'exe did not make a berthing chart without notes',

@@ -183,7 +183,9 @@ def _tasks(f: dict, d: str):
              ("cwn_build", [f["split"], "", f["split_cwn"]], {}),
              ("cwn_periods", [f["a"], f["b"], "", ""], {}),
              ("cwn_periods", [f["split_cwn"], "", f["split"], ""], {}),
-             ("date_check", [f["split"], ""], {})]
+             ("date_check", [f["split"], ""], {}),
+             ("berth_dated", [f["berth"], ""], dict(berth_period="01/01/2027 to 14/01/2027",
+                                                    berth_period_sheets="both"))]
     out = [("compare", {"orig": f["a"], "upd": f["b"]}, dict(original=f["a"], updated=f["b"])),
            ("batch", {"orig": os.path.join(d, "bo"), "upd": os.path.join(d, "bu")},
             dict(original=os.path.join(d, "bo"), updated=os.path.join(d, "bu"))),
@@ -194,7 +196,8 @@ def _tasks(f: dict, d: str):
     empty = {m: [""] * len(spec[1]) for m, spec in BERTH_MODES.items()}
     for mode, files, choices in berth:
         fill = {"berth": files, "next": choices.get("berth_next", "attune"),
-                "split": choices.get("berth_split", False)}
+                "split": choices.get("berth_split", False), "period": choices.get("berth_period", ""),
+                "period_sheets": choices.get("berth_period_sheets", "whole")}
         shared = [files[OTHER_ROW[mode]]] if mode in OTHER_ROW and files[OTHER_ROW[mode]] else []
         out.append((mode, fill, dict(berth_files={**empty, mode: list(files)}, other_files=shared, **choices)))
     assert {m for m, _f, _o in out} == {m for m, _label in STOCK_TASKS}          # (every task of the tab)
@@ -269,6 +272,10 @@ def test_every_task_gives_the_same_files_from_the_qt_tab(tab, qtbot, tmp_path):
                 tab.next_from.setCurrentIndex(tab.next_from.findData(value))
             elif key == "split":
                 tab.split.setChecked(value)
+            elif key == "period":
+                tab.period.setText(value)
+            elif key == "period_sheets":
+                tab.period_sheets.setCurrentIndex(tab.period_sheets.findData(value))
             else:
                 getattr(tab, key).set_text(value)
         tab.out_dir.set_text(qt_out)
