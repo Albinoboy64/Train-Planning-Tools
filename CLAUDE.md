@@ -222,7 +222,8 @@
     crew tabs; in the merge check in 4.57.0 only, the owner moved it): `rstools/crew/turnsplits.py`. The
     `crew_turns` list keeps each version's work as JSON (`Work`, `work_of`, `version_of`); rows read before 4.57.0
     have none and are counted, not compared. Line day codes, unit types and unit diagram numbers are not crew work;
-    notes and the link are (the owner, 17 Dec 2026).
+    notes and the link are (the owner, 17 Dec 2026). Any change in who works it stops a merge (the owner: "any
+    change of who's driving it"): the link, grade and reliefs are crew work, and a depot or turn is its own turn.
   - Day codes: `rstools/days.py`. Settings CSV lists: `rstools/csvfile.py`. Sheet titles, output names and path lists:
     `rstools/fsutil.py` and each engine's `default_name` / `default_stem`.
   - A day's unit diagrams: `rstools.statspack.model.on_day`. The STP or draft version wins over LTP, and the first of
