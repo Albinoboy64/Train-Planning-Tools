@@ -206,7 +206,9 @@ def _iso(text: str) -> str:
 
 def running_on(versions: Sequence[Version], date: _dt.date) -> List[Version]:
     """The versions that run on a date: its weekday in their days and the date within their validity; where an
-    STP (or draft) version of a headcode runs, its LTP versions do not (rstools.statspack.model.plan_rank)."""
+    STP (or draft) version of a train runs, its LTP versions do not (rstools.statspack.model.plan_rank). Keyed by
+    the XML's train ID, not the headcode: one headcode can be two journeys (2A01, 2A01B), and an STP of one left
+    the other out (audit 5)."""
     from rstools.statspack.model import plan_rank
     iso = date.isoformat()
     on = [v for v in versions if date.weekday() in v.train.days
@@ -214,8 +216,13 @@ def running_on(versions: Sequence[Version], date: _dt.date) -> List[Version]:
           and (not _iso(v.train.valid_until) or iso <= _iso(v.train.valid_until))]
     best: Dict[str, int] = {}
     for v in on:
-        best[v.service.headcode] = max(best.get(v.service.headcode, 0), plan_rank(v.train.plan))
-    return [v for v in on if plan_rank(v.train.plan) == best[v.service.headcode]]
+        key = _train_key(v)
+        best[key] = max(best.get(key, 0), plan_rank(v.train.plan))
+    return [v for v in on if plan_rank(v.train.plan) == best[_train_key(v)]]
+
+
+def _train_key(v: Version) -> str:
+    return str(getattr(v.train, "id", "") or v.service.headcode)
 
 
 _PLACE: Dict[str, str] = {}
@@ -930,8 +937,8 @@ def late_daily(found: Found) -> List[list]:
     at: Dict[Tuple[Service, str], List[int]] = defaultdict(list)
     for d in measured(found.days):
         for p in d.points:
-            if p.late is not None:
-                at[(d.service, p.loc)].append(p.late)
+            if p.late is not None:                       # (by place: HSP names stations by CRS, Live by TIPLOC)
+                at[(d.service, place(p.loc))].append(p.late)
     rows: List[list] = []
     for (s, loc), lates in at.items():
         n = sum(1 for x in lates if x >= LATE_DAILY)

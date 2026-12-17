@@ -244,7 +244,7 @@ def platform_changes(a: TC.Run, b: TC.Run) -> List[Tuple[str, str, str]]:
 def band(secs: Optional[int]) -> str:
     if secs is None:
         return "at times not given"
-    s = secs % 86400
+    s = secs if 0 <= secs < BANDS[-1][1] else secs % 86400     # (past midnight stays late evening, to 06:00)
     for lo, hi, name in BANDS:
         if lo <= s < hi:
             return name
@@ -647,7 +647,8 @@ def running_evidence(run: Optional[Running], items: Sequence[Item], wanted: Sequ
     out = []
     for x, y in wanted:
         px, py = delays.place(x), delays.place(y)
-        got = [r for (src, a, b), rs in lost.items() if a == px and b == py for r in rs]
+        got = [r for (src, a, b), rs in lost.items()
+               if delays.place(a) == px and delays.place(b) == py for r in rs]
         if not got:
             continue
         avg = sum(r[2] for r in got) / len(got) / 60

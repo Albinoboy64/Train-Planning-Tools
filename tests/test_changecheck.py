@@ -345,3 +345,19 @@ def test_timing_tools_places_and_checks_the_change_checks_files(tmp_path):
     assert tt.check_check({**state, "cc_new": old}, False).startswith("The same XML is in both timetables")
     assert tt.check_check({**state, "cc_b1": "31/02/2026"}, False)
     assert tt.from_settings(tt.settings_of(state))["cc_b1"] == "07/09/2026"
+
+
+def test_audit5_a_place_is_found_on_hsps_runs_named_by_station_code():
+    """Audit 5 (EN-1): HSP names its points by CRS and Live by TIPLOC, while the aim's places are the XML's TIPLOCs;
+    every HSP run had no figure at a place, so a verdict rested on the days HSP missed."""
+    from rstools.livefeed import delays as DL
+    h = 8 * 3600
+    hsp = [DL.Point("BTN", True, h, None, h + 60, 60), DL.Point("HHE", True, h + 1200, None, h + 1500, 300),
+           DL.Point("VIC", True, h + 3600, None, h + 4200, 600)]
+    live = [DL.Point("BRGHTN", True, h, h, h + 60, 60), DL.Point("HYWRDSH", True, h + 1200, h + 1200, h + 1500, 300),
+            DL.Point("VICTRIC", True, h + 3600, h + 3600, h + 4200, 600)]
+    for points in (hsp, live):
+        at = CC.run_figures(points, 600, CC.Aim(CC.PLACE, ("HYWRDSH",)))
+        assert (at.at_place, at.gained) == (5.0, 4.0)
+        between = CC.run_figures(points, 600, CC.Aim(CC.JOURNEY, ("BRGHTN", "HYWRDSH")))
+        assert between.journey == 24.0

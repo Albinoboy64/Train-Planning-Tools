@@ -117,3 +117,42 @@ def test_minutes_that_are_not_a_number_are_left_out(tmp_path):
     found = D.read([write(tmp_path / "p01.csv", data=data)])
     assert found.rows == 5 and found.left_out == 4
     assert found.sections[(BRIGHTON, PRESTON_PARK, "ET")].minutes == 12
+
+
+def test_audit5_an_stp_of_one_journey_leaves_the_other_journey_of_its_headcode_running():
+    """Audit 5 (EN-3): STP over LTP was decided by headcode, so an STP of the 07:00 2A01 also took the 19:00 2A01
+    (its own train ID, 2A01B) off those dates."""
+    import datetime as dt
+    from rstools.livefeed import delays as D
+    from rstools.stationbook import Call, Train
+
+    def train(tid, plan, dep):
+        return Train(tid, {0, 1, 2, 3, 4}, plan, [Call("BTN", None, None, dep, dep, "1", True, True),
+                                                  Call("VIC", dep + 3600, dep + 3600, None, None, "2", True, True)],
+                     "2026-12-01", "2026-12-31")
+    am_ltp, am_stp = train("2A01", "LTP", 7 * 3600), train("2A01", "STP", 7 * 3600 + 300)
+    pm = train("2A01B", "LTP", 19 * 3600)
+    versions = [D.Version(D.Service("2A01", "BTN", "VIC", t.calls[0].dep, t.calls[1].arr), ("2A",), t)
+                for t in (am_ltp, am_stp, pm)]
+    on = D.running_on(versions, dt.date(2026, 12, 14))
+    assert sorted((v.train.id, v.train.plan) for v in on) == [("2A01", "STP"), ("2A01B", "LTP")]
+
+
+def test_audit5_late_day_after_day_counts_a_station_once_when_hsp_and_live_days_mix():
+    """Audit 5 (EN-6): HSP names a station by CRS and Live by TIPLOC, so one station became two rows and neither
+    reached the three days a row needs."""
+    import datetime as dt
+    from rstools.livefeed import delays as D
+    svc = D.Service("1A10", "BRGHTN", "HYWRDSH", 8 * 3600, 8 * 3600 + 1200)
+    days = []
+    for k in range(4):
+        date = dt.date(2026, 11, 2) + dt.timedelta(k)
+        if k < 2:
+            pts = [D.Point("BTN", True, 28800, None, 28800, 0), D.Point("HHE", True, 30000, None, 30300, 300)]
+            days.append(D.Day(svc, date, D.HSP, pts, 300))
+        else:
+            pts = [D.Point("BRGHTN", True, 28800, 28800, 28800, 0),
+                   D.Point("HYWRDSH", True, 30000, 30000, 30300, 300)]
+            days.append(D.Day(svc, date, D.LIVE, pts, 300))
+    rows = D.late_daily(D.Found([], {svc: 4}, days, lambda x: x))
+    assert rows == [["1A10", "08:00", "HHE", 4, 4, 5.0]]

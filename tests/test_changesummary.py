@@ -238,3 +238,27 @@ def test_changes_of_different_sizes_share_a_group_by_their_direction():
     assert out[(CS.ADDED, "2H", CS.SPREAD, (0,))] == [one, two]
     assert out[(CS.ADDED, "2H", "off-peak", (5,))] == [three]          # (alone on its days: as it was)
     assert CS.SMALL_MOST[CS.SECTION] == 2 and CS.SMALL_MOST[CS.RETIME] == 1
+
+
+def test_audit5_real_running_is_found_between_two_stations():
+    """Audit 5 (EN-2): a section's ends were turned into station codes and compared with Live's TIPLOCs, so a
+    section with a station at either end never had evidence."""
+    import datetime as dt
+    from rstools import changesummary as CS, trainchange as TC
+    from rstools.livefeed import delays as D
+    h = 8 * 3600
+    svc = D.Service("1A10", "BRGHTN", "VICTRIC", h, h + 3600)
+    pts = [D.Point("BRGHTN", True, h, h, h + 60, 60), D.Point("HYWRDSH", True, h + 1200, h + 1200, h + 1500, 300)]
+    day = D.Day(svc, dt.date(2026, 11, 2), D.LIVE, pts, None)
+    run = CS.Running([day] * 3, (dt.date(2026, 11, 1), dt.date(2026, 11, 30)))
+    stops = (TC.Stop("BRGHTN", None, h), TC.Stop("HYWRDSH", h + 1200, h + 1260))
+    item = CS.Item(TC.Change("1A10", ((TC.RETIMED, ""),), TC.Run("1A10", stops), TC.Run("1A10", stops)), (0,))
+    got = CS.running_evidence(run, [item], [("BRGHTN", "HYWRDSH")], lambda x: x)
+    assert len(got) == 1 and "BRGHTN" in got[0] and "4.0 minutes" in got[0]
+
+
+def test_audit5_a_train_just_after_midnight_stays_in_the_late_evening():
+    """Audit 5 (EN-8): 00:30 past midnight (24:30) was folded to 00:30 and put with the early-morning starters."""
+    from rstools import changesummary as CS
+    assert CS.band(24 * 3600 + 1800) == "late evening" and CS.band(23 * 3600 + 1800) == "late evening"
+    assert CS.band(5 * 3600 + 1800) == "early morning" and CS.band(30 * 3600 + 1800) == "early morning"

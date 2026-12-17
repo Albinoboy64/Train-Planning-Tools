@@ -333,7 +333,7 @@ def run_figures(points: Sequence, arrived: Optional[int], aim: Aim) -> RunFigure
         out.t15_ok = arrived < 900
     recorded = [p for p in points if p.late is not None and p.actual is not None]
     if aim.kind == PLACE and aim.places:
-        at = next((i for i, p in enumerate(recorded) if p.loc == aim.places[0]), None)
+        at = next((i for i, p in enumerate(recorded) if _same_place(p.loc, aim.places[0])), None)
         if at is not None:
             out.at_place = min(max(recorded[at].late, 0), CAP) / 60
             if at > 0:
@@ -348,17 +348,25 @@ def run_figures(points: Sequence, arrived: Optional[int], aim: Aim) -> RunFigure
     return out
 
 
+def _same_place(loc: str, tiploc: str) -> bool:
+    """Whether a recorded point is the aim's place: HSP names its points by CRS and Live by TIPLOC, while the aim's
+    places are the XML's TIPLOCs (audit 5: every HSP run had no figure at a place), so both go through
+    `delays.place`."""
+    from rstools.livefeed.delays import place
+    return loc == tiploc or place(loc) == place(tiploc)
+
+
 def _ends(recorded: Sequence, places: Sequence[str]):
     """The first and last points a journey time is measured between: the two places named, else the first and last
     recorded."""
     if not recorded:
         return None, None
     if len(places) >= 2:
-        a = next((p for p in recorded if p.loc == places[0]), None)
-        b = next((p for p in reversed(recorded) if p.loc == places[-1]), None)
+        a = next((p for p in recorded if _same_place(p.loc, places[0])), None)
+        b = next((p for p in reversed(recorded) if _same_place(p.loc, places[-1])), None)
         return a, b
     if len(places) == 1:
-        b = next((p for p in reversed(recorded) if p.loc == places[0]), None)
+        b = next((p for p in reversed(recorded) if _same_place(p.loc, places[0])), None)
         return recorded[0], b
     return recorded[0], recorded[-1]
 
