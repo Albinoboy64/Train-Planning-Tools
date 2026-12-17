@@ -12,6 +12,7 @@ import glob
 import os
 import shutil
 import tempfile
+import time
 from typing import Callable, List, Optional
 
 VBA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vba")
@@ -34,6 +35,7 @@ $out = $env:TPT_MACRO_OUT
 $before = Ids 'EXCEL'
 try { $app = New-Object -ComObject 'Excel.Application' } catch { Say ('BLOCKED ' + (Inner $_.Exception)); exit 0 }
 $new = @(Ids 'EXCEL' | Where-Object { $before -notcontains $_ })
+if ($new.Count -eq 0) { Say 'SHARED'; Release $app; exit 0 }
 if ($new.Count -eq 1) { Say ('PID ' + $new[0]) }
 $book = $null
 try {
@@ -63,6 +65,8 @@ try {
 NOT_WINDOWS = "The STP macro workbook is made with Excel on Windows, so it cannot be made on this computer."
 NO_EXCEL = ("Excel could not be started on this PC, so the STP macro workbook was not made. Make it on a PC with "
             "Excel (the work PC).")
+SHARED = ("Excel is already open on this PC, so the app did not use it to make the STP macro workbook. Close "
+          "every Excel window, then make the workbook again.")
 NO_ACCESS = ("Excel did not let the app add the macros. In Excel, tick File > Options > Trust Center > Trust Center "
              "Settings > Macro Settings > Trust access to the VBA project object model, then make the workbook again. "
              "This is needed only on the PC that makes it.")
@@ -108,22 +112,29 @@ def build(out_dir: str = "", name: str = "", log: Optional[Callable[[str], None]
             raise MacroError(NO_EXCEL)
         if any(x.startswith("BLOCKED") for x in lines):
             raise MacroError(NO_EXCEL)
+        if "SHARED" in lines:
+            raise MacroError(SHARED)
         if "NO-ACCESS" in lines:
             raise MacroError(NO_ACCESS)
         if getattr(ran, "timed_out", False):
             raise MacroError("Excel took too long to make the STP macro workbook, so it was stopped. Close any "
                              "Excel window that is asking something, then try again.")
-        problem = next((x[6:] for x in lines if x.startswith("ERROR ")), "")
+        problem = excel.mask(next((x[6:] for x in lines if x.startswith("ERROR ")), ""), tmp)
         if "SAVED" not in lines or not os.path.isfile(tmp):
             raise MacroError("Excel could not make the STP macro workbook" + (f": {problem}" if problem else ".")
                              + " Try again with no other Excel window asking something.")
-        fsutil.flush_to_disk(tmp)
-        os.rename(tmp, final)                   # (never over an existing file: rename refuses)
+        try:
+            fsutil.move_new(tmp, final)         # (never over an existing file)
+        except FileExistsError:
+            raise MacroError(f"Another file took the name {os.path.basename(final)} while the workbook was being "
+                             "made, so it was not saved. Make it again.") from None
         return final
     finally:
         shutil.rmtree(work, ignore_errors=True)
-        if os.path.exists(tmp):
+        for _ in range(10):                     # (an Excel stopped at the time limit may hold it a moment)
             try:
-                os.remove(tmp)
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+                break
             except OSError:
-                pass
+                time.sleep(0.5)

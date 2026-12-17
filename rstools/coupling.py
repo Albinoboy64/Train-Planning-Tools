@@ -64,15 +64,17 @@ def together(coupled: Sequence[str], day: int, own: str, train: str, ranges: Day
     if date is not None:
         return [k for k in keys if k == own or _on(dates[k], date)]
     mine = dates.get(own, OPEN)
-    order = sorted(keys, key=lambda k: (k != own, -sum(span(r) for r in dates[k]), keys.index(k)))
-    slots: List[List[str]] = []
-    for k in order:
-        if k != own and disjoint(dates[k], mine):
-            continue                            # (never runs with this unit)
-        slot = next((sl for sl in slots if all(disjoint(dates[k], dates[o]) for o in sl)), None)
+    others = [k for k in keys if k != own and not disjoint(dates[k], mine)]   # (the rest never run with this unit)
+    # Places by first date (first fit in date order needs the fewest places, so no more units than ever run at
+    # once: longest first could need one more, the audit of 5.0.0); own has a place of its own, as every unit
+    # left meets it. Each place is then kept by its unit with the most dates.
+    slots: List[List[str]] = [[own]] if own in keys else []
+    for k in sorted(others, key=lambda k: (min(r[0] for r in dates[k]), keys.index(k))):
+        slot = next((sl for sl in slots if own not in sl and all(disjoint(dates[k], dates[o]) for o in sl)), None)
         if slot is None:
             slots.append([k])
         else:
             slot.append(k)
-    lead = {sl[0] for sl in slots}
+    lead = {own if own in sl else min(sl, key=lambda k: (-sum(span(r) for r in dates[k]), keys.index(k)))
+            for sl in slots}
     return [k for k in keys if k in lead]

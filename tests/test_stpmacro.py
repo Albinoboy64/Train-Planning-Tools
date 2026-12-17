@@ -48,6 +48,7 @@ def test_it_saves_a_new_xlsm_and_never_over_one_already_there(tmp_path):
     (["BLOCKED Class not registered"], "Excel could not be started"),
     (["PID 1", "NO-ACCESS"], "Trust access to the VBA project object model"),
     (["PID 1", "ERROR The macro could not be run"], "Excel could not make the STP macro workbook: The macro"),
+    (["SHARED"], "Excel is already open"),
 ])
 def test_each_problem_is_said_in_plain_words_and_leaves_no_file(tmp_path, lines, words):
     run, _seen = _excel(lines, save=True)
@@ -67,3 +68,32 @@ def test_the_command_line_check_lists_the_modules(capsys):
     import TrainPlanningTools as tpt
     tpt.stp_macro_cli(["--check"])
     assert capsys.readouterr().out.strip() == "Macro modules: Trial.bas"
+
+
+def test_audit5_an_excel_already_open_is_left_alone(tmp_path):
+    """The script uses only an Excel it started: one already open (the planner's own) is never hidden or used."""
+    run, seen = _excel(["SHARED"], save=False)
+    with pytest.raises(stpmacro.MacroError, match="Close every Excel window"):
+        stpmacro.build(str(tmp_path), run=run)
+    assert "if ($new.Count -eq 0) { Say 'SHARED'" in seen["script"]
+
+
+def test_audit5_excel_s_error_carries_no_path_or_name(tmp_path):
+    def run(script, env, timeout):
+        return SimpleNamespace(lines=["PID 1", f"ERROR Cannot access '{env['TPT_MACRO_OUT']}'."], started=True,
+                               timed_out=False)
+    with pytest.raises(stpmacro.MacroError) as err:
+        stpmacro.build(str(tmp_path), run=run)
+    assert str(tmp_path) not in str(err.value) and "~tpt" not in str(err.value)
+
+
+def test_audit5_a_name_taken_meanwhile_is_said_in_plain_words(tmp_path, monkeypatch):
+    from rstools import fsutil
+    run, _seen = _excel(["PID 1", "SAVED"])
+
+    def taken(tmp, final):
+        raise FileExistsError(final)
+    monkeypatch.setattr(fsutil, "move_new", taken)
+    with pytest.raises(stpmacro.MacroError, match="Another file took the name"):
+        stpmacro.build(str(tmp_path), run=run)
+    assert os.listdir(tmp_path) == []

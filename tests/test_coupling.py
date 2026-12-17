@@ -41,3 +41,18 @@ def test_units_that_do_run_together_and_unknown_units_are_kept():
 def test_a_diagram_on_another_weekday_does_not_count():
     ranges = coupling.day_ranges([diag("BI1", "", ""), diag("BI2", "", "", days=(5,))])
     assert ranges.get((1, "BI2", "5B65")) is None and ranges[(5, "BI2", "5B65")] == (("", ""),)
+
+
+def test_audit5_by_weekday_no_more_units_than_ever_run_at_once():
+    """Alternates with partly overlapping dates: longest first once gave four places where at most three units ever
+    run on one date (own A all period, U0 1-53, U1 64-69, U2 11-12, U3 23-64, U4 65-89; days from 1 Jan 2026)."""
+    import datetime as dt
+    from rstools.coupling import together
+
+    def iso(n):
+        return (dt.date(2026, 1, 1) + dt.timedelta(days=n)).isoformat()
+    spans = {"A": (0, 99), "U0": (1, 53), "U1": (64, 69), "U2": (11, 12), "U3": (23, 64), "U4": (65, 89)}
+    ranges = {(0, k, "T"): ((iso(a), iso(b)),) for k, (a, b) in spans.items()}
+    got = together(list(spans), 0, "A", "T", ranges)
+    most = max(sum(1 for a, b in spans.values() if a <= d <= b) for d in range(100))
+    assert len(got) == most == 3 and got[0] == "A" and "U0" in got     # (each place kept by its longest runner)
