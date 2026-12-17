@@ -161,3 +161,30 @@ def test_the_name_hint_shows_the_places_and_dates():
     state = {**C.defaults(), "pl_places": "Brighton; HHE", "pl_d1": "02/11/2026", "pl_d2": "08/11/2026"}
     assert C.name_hint(C.PLACES, "", "", "", "", state) == "Trains – Brighton, HHE – 02.11.26-08.11.26"
     assert C.name_hint(C.PLACES, "", "", "", "", {**state, "pl_d1": ""}) == "Trains – [locations] – [dates]"
+
+
+def test_audit5_a_train_after_midnight_is_listed_on_the_day_it_is_there(monkeypatch):
+    """Stage 14 review of 4.60.0: times run from the midnight of the train's own day, so a train that set off the
+    evening before and passed after midnight was missing, and one passing after midnight was listed on the day
+    before, sorted last."""
+    late = [call("BRGHTN", dep="2340", dep_pub="2340"), call("GTWK", arr="2410", arr_pub="2410", dep="2411",
+                                                               dep_pub="2411"), call("VICTRIC", arr="2440")]
+    monkeypatch.setattr(SB, "read_plan", lambda path: plan([train("1F23BS", FAST),
+                                                            train("1N99AA", late, days=(0, 1, 2, 3, 4, 5, 6))]))
+    found = PL.listing(PL.Query(("x.xml",), ("Gatwick Airport",), DAY, DAY))
+    got = [(r.date, r.headcode, PL.hhmm(r.arr), r.run_day) for r in found.tabs[0][2]]
+    assert got == [(DAY, "1N99", "00:10", DAY - dt.timedelta(1)),       # Sunday night's, on Monday, first
+                   (DAY, "1F23", "07:31", DAY)]                          # Monday night's is Tuesday's
+
+
+def test_audit5_real_dwells_go_to_the_version_that_ran(tmp_path, monkeypatch):
+    """Stage 14 review of 4.60.0: versions alike in headcode, ends and times (one until the 1st, the next from the
+    2nd) took their records by the service alone, so every day went to the first version."""
+    every = (0, 1, 2, 3, 4, 5, 6)
+    monkeypatch.setattr(SB, "read_plan", lambda path: plan([
+        train("1F23BS", FAST, days=every, end="2026-11-01"), train("1F23BU", FAST, days=every, start="2026-11-02")]))
+    keep(str(tmp_path), DAY, live_rows() + [("871F23MB02", "1F23", "GTWK", "departure", "0732", 210)])
+    q = PL.Query(("x.xml",), ("Gatwick Airport",), DAY - dt.timedelta(1), DAY, real="live")
+    found = PL.listing(q, records=str(tmp_path))
+    real = {(r.date, r.train.id): r.real for r in found.tabs[0][2] if r.kind == "Call"}
+    assert real == {(DAY - dt.timedelta(1), "1F23BS"): (None, None, 0), (DAY, "1F23BU"): (2.0, 2.0, 1)}

@@ -95,8 +95,8 @@ def test_dates_no_file_covers_ask_for_more_files(tmp_path):
     plan = _write(tmp_path / "plan.xml", xml(trains, diagrams, start="2026-12-13", end="2027-05-15"))
     with pytest.raises(dated.NeedsFiles) as got:
         dated.generate([plan], D(2027, 5, 10), D(2027, 5, 20), out_dir=str(tmp_path), name="past")
-    assert got.value.missing == [(D(2027, 5, 16), D(2027, 5, 21))]
-    assert "16/05/2027 to 21/05/2027" in str(got.value) and "Add the Attune XML" in str(got.value)
+    assert got.value.missing == [(D(2027, 5, 16), D(2027, 5, 20))]          # the nights asked for, no more
+    assert "16/05/2027 to 20/05/2027" in str(got.value) and "Add the Attune XML" in str(got.value)
     assert not os.path.exists(tmp_path / "past.xlsx")
 
 
@@ -141,3 +141,25 @@ def test_the_command_line_makes_a_dated_chart(tmp_path, capsys):
         with pytest.raises(SystemExit):
             app.berthing_cli(["--xml", plan, "--out", str(tmp_path), *args])
         assert words in capsys.readouterr().err
+
+
+def test_audit5_a_chart_to_a_timetables_last_night_needs_no_later_file(tmp_path):
+    """Stage 14 review of 4.60.0: the morning after the last night was asked of the files too, so a chart ending on
+    a timetable's last night was refused unless the next timetable was given."""
+    trains, diagrams = base_plan()
+    plan = _write(tmp_path / "plan.xml", xml(trains, diagrams, start="2026-12-13", end="2027-05-15"))
+    res = dated.generate([plan], D(2027, 5, 8), D(2027, 5, 15), out_dir=str(tmp_path), name="whole")
+    assert os.path.exists(res.chart) and "8 nights" in res.summary
+
+
+def test_audit5_units_on_the_morning_after_are_not_counted_and_a_friday_end_has_no_sheet_of_its_own(tmp_path):
+    """Stage 14 review of 4.60.0: stays starting on the morning after the last night (not on the chart) were
+    counted as units with no next-day working and as stays placed; a period ending on a Friday night gave a
+    one-night weekly sheet of that Friday, already the week before's closing night."""
+    trains, diagrams = base_plan()
+    plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))
+    res = dated.generate([plan], D(2027, 1, 1), D(2027, 1, 8), out_dir=str(tmp_path), name="fri", sheets="both")
+    assert any(w.startswith("24 units on the chart end a diagram without a next-day working") for w in res.warnings)
+    assert dated.weeks(dated.days_of(D(2027, 1, 1), D(2027, 1, 8))) == [(0, 8)]
+    names = openpyxl.load_workbook(res.chart).sheetnames
+    assert "Brighton 01.01" in names and "Brighton 08.01" not in names

@@ -240,7 +240,7 @@ def _place(layout: Layout, berthing: Berthing, locations: Locations, units: Unit
                             f"berth on this sheet; {agree(len(stays), 'it is', 'they are')} listed at the bottom of "
                             "the sheet. Add the berth to the "
                             "chart or to the berth list.")
-    shown = [s for s in charted if s.loc in placed_locs]
+    shown = [s for s in charted if s.loc in placed_locs and _nights(s)]    # (a dated chart's morning after: not shown)
     open_ended = sum(1 for s in shown if s.depart is None and not s.only)
     moved = sum(1 for s in shown if s.only == "in")
     alone = sum(1 for s in shown if s.only == "out" and not s.arrive.train)

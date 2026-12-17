@@ -88,7 +88,8 @@ def weeks(dates: Sequence[_dt.date]) -> List[Tuple[int, int]]:
     """The weekly sheets' nights (first, after the last): from each Friday night to the next (both shown, as on the
     standard chart), the first from the period's start and the last to its end."""
     nights = len(dates) - 1
-    starts = [0] + [i for i in range(1, nights) if dates[i].weekday() == FRIDAY]
+    # (a last night on a Friday closes the week before it, as on the standard chart: no sheet of its own)
+    starts = [0] + [i for i in range(1, nights - 1) if dates[i].weekday() == FRIDAY]
     return [(a, min(b + 1, nights)) for a, b in zip(starts, starts[1:] + [nights])
             if min(b + 1, nights) > a]
 
@@ -155,7 +156,7 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
         log(f"Reading {os.path.basename(p)}")
         xmls.append(_dated_diagrams(read_xml(p, i)))
     dates = days_of(first, last)
-    gaps = covered(xmls, dates)
+    gaps = covered(xmls, dates[:-1])        # the nights; the morning after needs no file (a unit leaving then is open)
     if gaps:
         raise NeedsFiles(needs_words(gaps, xmls), gaps)
     cal = Calendar(dates)
@@ -192,7 +193,8 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
     E._save(lambda: writer.write(filled, path, writer.cover_rewriter("", first.isoformat(), last.isoformat()),
                                  legend, E._notes(xml_paths, where, warnings) + list(berthing.notes), counts,
                                  None, mark), path)
-    return E.Result(path, "", f"{plural(len(berthing.stays), 'unit stay')} placed over "
+    on_chart = sum(1 for s in berthing.stays if s.first_night < len(dates) - 1)
+    return E.Result(path, "", f"{plural(on_chart, 'unit stay')} placed over "
                     f"{plural(len(dates) - 1, 'night')} on {plural(len(filled.sheets), 'sheet')}."
                     + (" STP trains are in bold on lavender." if stp else ""), warnings, informs)
 

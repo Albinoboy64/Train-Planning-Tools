@@ -75,14 +75,20 @@ class Row:
     plan: str                                   # LTP, STP
     train: object = None                        # rstools.stationbook.Train
     real: Optional[Tuple[Optional[float], Optional[float], int]] = None    # real dwell: median, most, days
+    started: Optional[_dt.date] = None          # the train's own day, when it set off the day before the date
 
     @property
     def at(self) -> int:
-        """Its time there, to sort by."""
+        """Its time there on the row's date, to sort by (a train from the day before is there after midnight)."""
         for t in (self.arr, self.dep):
             if t is not None:
-                return t
+                return t - (DAY if self.started is not None else 0)
         return 0
+
+    @property
+    def run_day(self) -> _dt.date:
+        """The date the train ran from (its records are filed under it)."""
+        return self.started or self.date
 
     @property
     def dwell(self) -> Optional[int]:
@@ -183,22 +189,33 @@ def dates_of(q: Query) -> List[_dt.date]:
 
 
 def rows_at(tt: Timetable, tips: Set[str], date: _dt.date, q: Query) -> List[Row]:
-    """The trains at a place's TIPLOCs on a date, as the query filters them, in time order."""
+    """The trains at a place's TIPLOCs on a date, as the query filters them, in time order: those that set off
+    that day and are there before midnight, and those that set off the day before and are there after it."""
     from rstools.livefeed.delays import Service, Version
-    from rstools.statspack.model import plan_rank
     info: Dict[int, Tuple[str, Dict[int, str]]] = {}
     versions = []
     for t, op, stocks in tt.trains:
         if any(c.loc in tips for c in t.calls):                                     # type: ignore[attr-defined]
             info[id(t)] = (op, stocks)
             versions.append(Version(Service(t.id[:4], "", "", None, None), (), t))  # type: ignore[attr-defined]
-    on = winners(running_on_all(versions, date))
+    out = _rows_from(winners(running_on_all(versions, date)), info, tips, date, q, False)
+    before = date - _dt.timedelta(days=1)
+    out += _rows_from(winners(running_on_all(versions, before)), info, tips, date, q, True)
+    return sorted(out, key=lambda r: (r.date, r.at, r.headcode))
+
+
+def _rows_from(on: Sequence, info: Dict[int, Tuple[str, Dict[int, str]]], tips: Set[str], date: _dt.date,
+               q: Query, day_before: bool) -> List[Row]:
+    """rows_at's rows from the versions running on one day: the date's own trains (before midnight) or the day
+    before's (after it)."""
+    from rstools.statspack.model import plan_rank
+    started = date - _dt.timedelta(days=1) if day_before else None
     out = []
     ops = {o.upper() for o in q.operators}
     for v in on:
         t = v.train
         op, stocks = info[id(t)]
-        stock = stocks.get(date.weekday(), "")
+        stock = stocks.get((started or date).weekday(), "")
         if ops and not ({o.upper() for o in op.split("/")} & ops):
             continue
         passenger = bool(t.passenger)
@@ -207,6 +224,9 @@ def rows_at(tt: Timetable, tips: Set[str], date: _dt.date, q: Query) -> List[Row
         calls = list(t.calls)
         for i, c in enumerate(calls):
             if c.loc not in tips:
+                continue
+            when = next((x for x in (c.arr if i else None, c.dep) if x is not None), 0)
+            if (when >= DAY) != day_before:
                 continue
             kind = "Call" if c.stops and c.passenger and passenger else "Stop" if c.stops else "Pass"
             if i == 0 or i == len(calls) - 1:
@@ -220,10 +240,11 @@ def rows_at(tt: Timetable, tips: Set[str], date: _dt.date, q: Query) -> List[Row
                            c.dep if i < len(calls) - 1 else None, c.arr_pub if i else None,
                            c.dep_pub if i < len(calls) - 1 else None, c.plat or "",
                            _line(t, i), stock,
-                           "STP" if plan_rank(t.plan) > plan_rank("L") else "LTP", t))
-    return sorted(out, key=lambda r: (r.date, r.at, r.headcode))
+                           "STP" if plan_rank(t.plan) > plan_rank("L") else "LTP", t, started=started))
+    return out
 
 
+DAY = 24 * 3600
 SAME_JOURNEY = 90 * 60          # an STP replaces the LTP versions of its headcode starting this near it
 
 
@@ -311,7 +332,7 @@ def add_real(rows: Sequence[Row], q: Query, key: str, progress: Progress, log: L
     and most minutes stood, and the days recorded. The notes to show."""
     from rstools.livefeed import delays as DL
     today = _dt.date.today()
-    dates = sorted({r.date for r in rows if r.date < today})
+    dates = sorted({r.run_day for r in rows if r.run_day < today})
     if not dates:
         return ["Real dwells: none of the dates listed has run yet, so there is nothing recorded."]
     versions: Dict[int, object] = {}
@@ -336,7 +357,10 @@ def add_real(rows: Sequence[Row], q: Query, key: str, progress: Progress, log: L
     stood: Dict[Tuple[object, str], List[float]] = defaultdict(list)
     seen: Set[Tuple[object, str, _dt.date]] = set()
     for day in days:
-        train = next((v.train for v in vs if v.service == day.service), None)     # type: ignore[attr-defined]
+        same = [v for v in vs if v.service == day.service]                          # type: ignore[attr-defined]
+        if len(same) > 1:           # (versions alike in headcode, ends and times: the one running that day)
+            same = winners(running_on_all(same, day.date)) or same
+        train = same[0].train if same else None                                    # type: ignore[attr-defined]
         for p in day.points:
             if p.actual is None or p.left is None or p.left < p.actual:
                 continue
