@@ -22,8 +22,8 @@ from rstools import limits, zfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 INFRA_FILE = os.path.join(HERE, "infra.json.zst")
-ATTRIBUTION = ("Points, buffer stops and mileposts: Network Rail Infrastructure Network Model. Contains information "
-               "released under the Open Government Licence v3.0.")
+ATTRIBUTION = ("Points, buffer stops and mileposts: Network Rail track model. Contains information released under "
+               "the Open Government Licence v3.0.")
 POST_NEAR = 40.0                    # metres: a milepost further than about this from every shipped track is left out
 _CACHE: Dict[str, dict] = {}
 

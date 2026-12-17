@@ -38,7 +38,7 @@ def test_every_shipped_data_file_is_credited_in_the_notices():
     """Each data file the app ships that was made from someone else's data is credited by name or source."""
     notices = _read("rstools", "assets", "THIRD_PARTY_NOTICES.txt")
     source = {"section4_builtin.json.gz": "Engineering Access Statement", "stations.json.zst": "NaPTAN",
-              "tracks.json.zst": "Infrastructure Network", "mileage.json.zst": "route mileages",
+              "tracks.json.zst": "NWR Track Model", "mileage.json.zst": "route mileages",
               "infra.json.zst": "mileposts", "osm.json.zst": "osm.json.zst", "basemap.json.zst": "OS Open Zoomstack",
               "bplan.json.zst": "BPLAN", "places.json.zst": "timing points", "tps.json.zst": "TPS",
               "crs.json.gz": "crs.json.gz", "service_codes.json.gz": "service_codes.json.gz",
@@ -60,7 +60,7 @@ def test_every_shipped_data_file_is_credited_in_the_notices():
 def test_the_readme_credits_each_data_source_the_notices_name():
     readme = _read("README.md")
     part = readme.split("## Third-party software", 1)[1].split("\n## ", 1)[0]
-    for name in ("Engineering Access Statement", "NaPTAN", "Infrastructure Network Model", "OpenStreetMap",
+    for name in ("Engineering Access Statement", "NaPTAN", "track model", "AC0000849662", "OpenStreetMap",
                  "OS Open Zoomstack", "BPLAN", "TPS", "CORPUS", "Open Rail Data wiki", "Knowledgebase",
                  "Historical Service Performance", "delay attribution", "OpenTrainTimes", "Environment Agency",
                  "Met Office", "Estimates of station usage", "Qt for Python", "pypdfium2", "PyInstaller"):

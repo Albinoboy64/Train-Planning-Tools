@@ -29,8 +29,9 @@ from rstools.network.packing import PACKED, packed, steps, unsteps, whole
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TRACKS_FILE = os.path.join(HERE, "tracks.json.zst")
-ATTRIBUTION = ("Railway lines: Network Rail Infrastructure Network Model. Contains information released under the "
-               "Open Government Licence v3.0.")
+ATTRIBUTION = ("Railway lines: Network Rail track model. Contains information released under the Open Government "
+               "Licence v3.0. Contains OS data (c) Crown copyright and database rights 2023 Ordnance Survey "
+               "AC0000849662.")
 BOX = (0, 0, 700000, 1250000)              # British National Grid (E0, N0, E1, N1): the whole of Great Britain
 SIMPLIFY = 1.0                              # metres a shipped line may be from Network Rail's (tracks run 4.5 m apart)
 JOIN = 150.0                                # metres: a route's end this near another route's line meets it there

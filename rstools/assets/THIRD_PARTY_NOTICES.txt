@@ -57,12 +57,12 @@ Station locations (the network view of the track map): NaPTAN rail stops, Depart
   Licence v3.0: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
 
 Railway lines and route mileages (the network view of the track map, and the railway it draws zoomed out,
-  rstools/network/overview.json.zst): Network Rail Infrastructure Network Model, track links and reference lines, as
-  released by Network Rail (https://github.com/openraildata/network-rail-gis). Contains information released under
-  the Open Government Licence v3.0. Wixams station's place is from its published grid reference (TL037443).
-Points, buffer stops and mileposts (the network view zoomed in): Network Rail Infrastructure Network Model,
-  vector nodes and waymarks, as released by Network Rail (https://github.com/openraildata/network-rail-gis).
-  Contains information released under the Open Government Licence v3.0.
+  rstools/network/overview.json.zst): Network Rail's track model (NWR Track Model, extract of 10 February 2025),
+  track centre lines and ELRs, from Network Rail's open data on the Rail Data Marketplace. Contains information
+  released under the Open Government Licence v3.0. Contains OS data (c) Crown copyright and database rights 2023
+  Ordnance Survey AC0000849662. Wixams station's place is from its published grid reference (TL037443).
+Points, buffer stops and mileposts (the network view zoomed in): Network Rail's track model, as above, its track
+  nodes and waymarks. Contains information released under the Open Government Licence v3.0.
 Signals, level crossings, platforms, tunnels and bridges (the network view zoomed in): (c) OpenStreetMap
   contributors, available under the Open Database Licence (https://www.openstreetmap.org/copyright). The layer the
   app ships made from it (rstools/network/osm.json.zst) is available under the same licence. So is the list of

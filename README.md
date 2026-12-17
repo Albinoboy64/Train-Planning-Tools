@@ -405,7 +405,7 @@ Data that comes with the app:
 
 * Section 4 possessions (the Section 4 check's built-in rule set): Network Rail's Engineering Access Statement, 2027 timetable, version 4.
 * Station locations: the Department for Transport's NaPTAN rail stops (Open Government Licence v3.0).
-* Railway lines, route mileages, points, buffer stops and mileposts: Network Rail's Infrastructure Network Model (Open Government Licence v3.0).
+* Railway lines, route mileages, points, buffer stops and mileposts: Network Rail's track model, extract of 10 February 2025 (Open Government Licence v3.0). Contains OS data © Crown copyright and database rights 2023 Ordnance Survey AC0000849662.
 * Signals, level crossings, platforms, tunnels, bridges and electrified lines: © OpenStreetMap contributors (Open Database Licence).
 * Background map: Ordnance Survey's OS Open Zoomstack. Contains OS data © Crown copyright and database right (Open Government Licence v3.0).
 * Running lines, sectional running times and timing points: Network Rail's BPLAN geography (Open Government Licence v3.0).
