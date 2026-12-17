@@ -1219,7 +1219,7 @@ def test_siding_locations_get_names_written_out_in_full():
     assert names["Bognor"] == ["Platforms", "Sidings", "Middle Road"]
     assert names["Horsham"][3:] == ["Down North Sidings", "Carriage Sidings"]
     assert all(" to " not in n and "Sdg" not in n for secs in names.values() if len(secs) > 1 for n in secs)
-    assert names["Brighton"] == ["Platforms", "Wall Sidings"]
+    assert names["Brighton"] == ["Platforms", "Wall Sidings", "Down Sidings"]      # (Down Sidings: Q-029, 5.0.0)
 
 
 def test_a_chart_read_back_keeps_each_siding_locations_tiploc():
@@ -1338,3 +1338,32 @@ def test_a_unit_that_goes_out_in_place_of_one_leaves_no_gap():
     # two units that come in and go out together never share a row
     both = Stay("BI3", "377/4", "SDG", "S2", 0, 1, came, went)
     assert chart._offsets([front, both]) == [0, 1]
+
+
+def test_stage14_the_built_in_chart_has_the_owner_s_corrections_q029():
+    """Q-029 (the owner, 17 Dec 2026: all 21, from the rule book and the TPRs; Ore Siding has no stabling)."""
+    from rstools.berthing import layout as L
+    from rstools.berthing.mapping import load, norm
+    sheets = {s.name: s for s in L.load_default().sheets}
+
+    def berth(sheet, label):
+        return next(b for b in sheets[sheet].blocks if b.label == label)
+
+    def says(b):
+        return " ".join(t for a, c in b.notes.values() for t in (a, c)) + " " + " ".join(b.data_notes.values())
+    assert "No 3 Carriage" not in [b.label for b in sheets["Horsham"].blocks]               # out of use
+    assert berth("Horsham", "No 2 Carriage").capacity == "8/4" and "More Than 8" in says(berth("Horsham", "Down Sdg S"))
+    assert {berth("Three Bridges", f"Tilgate No {n}").capacity for n in range(1, 6)} == {"8"}
+    assert {berth("Brighton", f"Plat {n}").capacity for n in range(1, 9)} == {"12"}
+    assert [b.label for b in sheets["Brighton"].blocks][-2:] == ["Down Sdg No 1", "Down Sdg No 2"]
+    assert {berth("St Leonards", str(n)).capacity for n in range(1, 5)} == {"12"}
+    assert {berth("Tattenham Corner", f"Platform {n}").capacity for n in range(1, 4)} == {"8"}
+    assert "LE" in says(berth("Oxted", "3")).split() and "CE" not in says(berth("Oxted", "3")).split()
+    assert "LE" in says(berth("Dorking", "Down Sdg")).split() and "No Permissive" in says(berth("Dorking", "Down Sdg"))
+    assert berth("Victoria", "Plat 15").capacity == "10" and berth("Stew Lane Berth Siding", "1").capacity == "10"
+    assert [b.label for b in sheets["Haywards Heath"].blocks] == ["Plat 1", "Plat 4", "Down Siding"]
+    listed = load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "no-such-list.csv")).sheets
+    assert listed[norm("Haywards Heath")][norm("Plat 4")].tiploc == "HYWRDSH"
+    assert listed[norm("Hove Yard")][norm("Up Loop (Plat 1)")].tiploc == "HOVE"
+    assert listed[norm("Brighton")][norm("Down Sdg No 1")].tiploc == ""          # (no TIPLOC in the XML yet)
+    assert norm("No 3 Carriage") not in listed[norm("Horsham")]

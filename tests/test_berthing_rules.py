@@ -232,3 +232,13 @@ def test_facilities_say_where_cet_and_washing_can_be_done():
     assert R.needed(got.wash_times["SEASDG"], 8) == 1200 and R.needed(got.wash_times["SEASDG"], 12) == 1500
     assert R.needed(got.wash_times["SEASDG"], 16) is None
     assert R.needed(((1, 12, 720, "shed to shed"), (1, 12, 1200, "station to shed")), 8, "station to shed") == 1200
+
+
+def test_stage14_a_note_that_trains_must_be_cet_d_names_no_cet_road():
+    """Q-029: Haywards Heath's note says berthed trains must be cleaned, watered and CET'd: what is due there, not a
+    CET road."""
+    from rstools.berthing import layout as L
+    from rstools.berthing import rules as R
+    found = [r for r in R.from_layout(L.load_default()) if r.what == R.CET_ROAD]
+    assert not any(r.place == "Haywards Heath" for r in found)
+    assert any(r.place == "Bognor" and r.road == "Sdg 3" for r in found)                  # (CET notes still count)

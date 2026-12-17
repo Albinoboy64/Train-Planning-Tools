@@ -230,7 +230,8 @@ def from_layout(layout) -> List[Rule]:
             if n:
                 out.append(Rule("cars", sh.name, b.label, n, source=src, text=f"Capacity {b.capacity}",
                                 tiploc=tip, codes=codes))
-            cet = re.search(r"\bCET\b", f"{b.label} {notes}")
+            # (a note that trains must be "CET'd" there says what is due, not that the road has CET: Q-029)
+            cet = re.search(r"\bCET\b(?!['\u2019]d)", f"{b.label} {notes}")
             if cet:
                 most = re.search(r"max(?:imum)?\s*(\d{1,2})\s*(?:cars?\s*)?CET", notes, re.I)
                 out.append(Rule(CET_ROAD, sh.name, b.label, int(most.group(1)) if most else 0, source=src,

@@ -159,7 +159,8 @@ def test_audit5_units_on_the_morning_after_are_not_counted_and_a_friday_end_has_
     trains, diagrams = base_plan()
     plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))
     res = dated.generate([plan], D(2027, 1, 1), D(2027, 1, 8), out_dir=str(tmp_path), name="fri", sheets="both")
-    assert any(w.startswith("24 units on the chart end a diagram without a next-day working") for w in res.warnings)
+    # (32: the built-in chart has Hove's Up Loop since 5.0.0, Q-029, so BI10 ending at Hove platform 1 is shown)
+    assert any(w.startswith("32 units on the chart end a diagram without a next-day working") for w in res.warnings)
     assert dated.weeks(dated.days_of(D(2027, 1, 1), D(2027, 1, 8))) == [(0, 8)]
     names = openpyxl.load_workbook(res.chart).sheetnames
     assert "Brighton 01.01" in names and "Brighton 08.01" not in names
