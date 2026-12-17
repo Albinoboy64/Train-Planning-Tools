@@ -438,13 +438,13 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
 **5.0.0** - A fifth audit: fixes for damaged files, real running and dates
-* **The change check, change summary and delay check** measure real running at stations named by HSP or Live, keep a train's other journeys on its STP days and match runs on clock-change Sundays.
-* **Berthing chart:** units of date splits that never run together count once (no needless ATTACH or DETACH), departures fill the gaps left by units with no next working, and a road change within one berth stays on one row. A chart for chosen dates now has missing activities, berthing rules, other operators' trains and the front page.
+* **The change check, change summary and delay check** measure real running at stations named by HSP or Live, keep a train's other journeys on STP days and match clock-change Sundays.
+* **Berthing chart:** units of date splits that never run together count once (no needless ATTACH or DETACH), departures fill the gaps left by units with no next working, and a road change within one berth stays on one row. A chart for chosen dates now has missing activities, berthing rules, other operators' trains and the front page. The built-in chart has the rule book's and TPRs' capacities.
 * **Crew:** the robustness check links crew reliefs from the prints; cancellations go by Great Britain's time.
 * **Date splits report:** a headcode used twice is paired journey by journey.
 * **Coupled units:** station book, CWN from XML, Stats Pack allowances and track map count only the units of Attune's coupled lists that run together on the day.
 * **STP macro workbook (trial):** Help > Make the STP macro workbook... makes it in your Excel for STP planners without the app (`stp-macro`); for now it checks their Excel can run the checks to come.
-* **Damaged files** (crew prints, timetable sets, the running record, backups, the file exchange) are refused in plain words; a damaged month of the record is kept aside.
+* **Damaged files** (crew prints, timetable sets, the running record, backups, the file exchange) are refused in plain words.
 * **CWN writers:** text starting with = stays text; files are never written over.
 * **December change date:** the Sunday after the second Saturday.
 * Small window and command line fixes.
