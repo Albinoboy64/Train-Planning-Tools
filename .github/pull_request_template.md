@@ -8,7 +8,7 @@
 
 - [ ] `ruff check .`
 - [ ] `mypy`
-- [ ] `python -m pytest -q tests`
+- [ ] `python packaging/prepush.py` (ruff, mypy and the full suite on a private desktop; never plain `pytest -q tests`)
 - [ ] Windows executable build/smoke test, if applicable
 
 ## Data and security checklist

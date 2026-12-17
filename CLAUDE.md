@@ -547,8 +547,8 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   samples looked changed (the crowding sample's counts end that day), which would have failed the release build.
   `expected.json.zst` now keeps the day it was made (masked as well later) and each output's dates with a
   fingerprint masking them, compared only on such a day (stage 13). Fixture dates in the future are fine.
-- **`build_windows.bat` matches en-dash file names with `?` wildcards** (cmd's code page); the workflow uses the real
-  dashes.
+- **cmd reads a batch file in the console's code page,** so `build_windows.bat` names no file with an en dash in it
+  (it once matched them with `?` wildcards; since 4.37.24 the smoke list in `packaging/smoke.py` names them).
 
 ## Audit follow-up checklist
 
