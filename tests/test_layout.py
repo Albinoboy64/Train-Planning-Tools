@@ -53,3 +53,22 @@ def test_shared_result_sheets(tmp_path):
     wb = new_workbook()
     ws = add_sheet(wb, "Results", ["A", "B"], [[1, 2], [3, 4]], [10, 10], bold_last=True)
     assert ws.freeze_panes == "A2" and ws.auto_filter.ref == "A1:B2" and ws.print_title_rows == "$1:$1"
+
+
+
+def test_audit5_hover_notes_lose_control_characters(tmp_path):
+    """RW-9: a hover note holding a control character from an input still gives a valid workbook."""
+    import zipfile
+    import xml.etree.ElementTree as ET
+    from rstools.timetable.xlstyle import hover_note, new_workbook
+    from rstools.xlsave import save_workbook
+    wb = new_workbook()
+    ws = wb.create_sheet("S")
+    ws["A1"] = "x"
+    ws["A1"].comment = hover_note("Brighton\x01 22:28\x0b\nP2")
+    path = str(tmp_path / "note.xlsx")
+    save_workbook(wb, path)
+    with zipfile.ZipFile(path) as z:
+        part = next(n for n in z.namelist() if n.startswith("xl/comments") and n.endswith(".xml"))
+        ET.fromstring(z.read(part))
+    assert ws["A1"].comment.text == "Brighton 22:28\nP2"

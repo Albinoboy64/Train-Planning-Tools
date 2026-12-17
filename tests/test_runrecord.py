@@ -4,6 +4,7 @@ for Settings."""
 from __future__ import annotations
 
 import calendar
+import datetime as dt
 import os
 import time
 
@@ -72,3 +73,47 @@ def test_the_cancellation_and_operator_are_kept_from_trust():
     cancel = live.take_cancels()
     assert [(c.headcode, c.toc, c.how, c.reason) for c in cancel] == [("1A23", "88", "AT ORIGIN", "MA")]
     assert live.take_cancels() == []
+def test_audit5_the_days_held_are_not_unpacked_each_minute(tmp_path, monkeypatch):
+    """Audit 5 (LM-2): every call unpacked every month file only to list the days held, and two slow calls could
+    run at once."""
+    live, store = str(tmp_path / "live"), str(tmp_path / "hsp")
+    for k in range(2):
+        model.keep(_moves(), live, days=10 ** 4, today=BASE + k * 86400 + 7200)
+    assert runrecord.add_ended_days(live, store, today=BASE + 3 * 86400) == ["2026-12-10", "2026-12-11"]
+    read = []
+    real = runrecord._read_month
+    monkeypatch.setattr(runrecord, "_read_month", lambda path: read.append(path) or real(path))
+    assert runrecord.add_ended_days(live, store, today=BASE + 3 * 86400 + 60) == []
+    assert runrecord.days_held(store) == {"2026-12-10", "2026-12-11"} and read == []
+    with runrecord._BUSY:                                           # (a call still at work: the next does nothing)
+        model.keep(_moves(), live, days=10 ** 4, today=BASE + 2 * 86400 + 7200)
+        assert runrecord.add_ended_days(live, store, today=BASE + 3 * 86400 + 120) == []
+    assert runrecord.add_ended_days(live, store, today=BASE + 3 * 86400 + 180) == ["2026-12-12"]
+
+
+def test_audit5_a_cancellation_is_filed_under_the_trains_own_day(tmp_path):
+    """Audit 5 (CAL-4, LM-3): a cancellation made the evening before was filed under the day it was made."""
+    store = str(tmp_path / "hsp")
+    evening = calendar.timegm((2026, 12, 14, 21, 30, 0))
+    after = calendar.timegm((2026, 6, 1, 23, 30, 0))                 # 00:30 BST on Tuesday 2 June
+    runrecord.add_cancels([Cancel("872C11MZ15", "2C11", "88", "BRGHTN", evening, "ON CALL", "TG"),
+                           Cancel("872C13MZ02", "2C13", "88", "BRGHTN", after, "AT ORIGIN", "TG"),
+                           Cancel("872C15MZ31", "2C15", "88", "BRGHTN", evening + 86400 * 17, "ON CALL", "TG")],
+                          store)
+    assert sorted(os.listdir(store)) == ["cancelled-2026-06-02.jsonl", "cancelled-2026-12-15.jsonl",
+                                         "cancelled-2026-12-31.jsonl"]
+    assert runrecord.train_day("872C11MZ1X", dt.date(2026, 12, 14)) == dt.date(2026, 12, 14)
+
+
+
+def test_audit5_a_month_over_the_size_limit_is_not_unpacked(tmp_path, monkeypatch):
+    """RW-11: a month file (one a restored backup could plant) is read only up to RUN_RECORD_MAX_BYTES."""
+    import gzip
+    import json
+    from rstools import limits
+    path = str(tmp_path / "running-2026-12.json.gz")
+    with gzip.open(path, "wt", encoding="utf-8") as fh:
+        json.dump({"version": runrecord.VERSION, "days": {"2026-12-01": {"x" * 200: ["1A01", [], None]}}}, fh)
+    assert runrecord._read_month(path)["days"]
+    monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "RUN_RECORD_MAX_BYTES": 100})
+    assert runrecord._read_month(path) == {"version": runrecord.VERSION, "days": {}}

@@ -13,15 +13,20 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 Point = Tuple[float, float]
 Shape = List[List[Point]]                   # a polyline's parts; a point is one part of one point
-MOST_BYTES = 2 * 1024 * 1024 * 1024         # a layer's file, unpacked (the track model's largest is about 45 MB)
 
 
 class ShapefileError(Exception):
     pass
 
 
+def _most() -> int:
+    from rstools import limits
+    return limits.get("TRACK_MODEL_PART_MAX_BYTES")
+
+
 class Source:
-    """A folder of shapefiles, or a zip of them (each file checked against MOST_BYTES before it is read)."""
+    """A folder of shapefiles, or a zip of them (each file checked against the limit
+    TRACK_MODEL_PART_MAX_BYTES, rstools.limits, before it is read)."""
 
     def __init__(self, path: str) -> None:
         self.path = path
@@ -29,7 +34,7 @@ class Source:
         if os.path.isfile(path) and path.lower().endswith(".zip"):
             from rstools.fsutil import check_zip
             self.zip = zipfile.ZipFile(path)
-            check_zip(self.zip, most_bytes=MOST_BYTES, what="track model zip")
+            check_zip(self.zip, most_bytes=_most(), what="track model zip")
         elif not os.path.isdir(path):
             raise ShapefileError(f"This folder or zip could not be found: {path}")
 
@@ -46,7 +51,7 @@ class Source:
         if self.zip:
             return self.zip.read(name)
         full = os.path.join(self.path, name)
-        if os.path.getsize(full) > MOST_BYTES:
+        if os.path.getsize(full) > _most():
             raise ShapefileError(f"{name} is larger than any track model layer.")
         with open(full, "rb") as fh:
             return fh.read()

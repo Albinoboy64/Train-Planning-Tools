@@ -189,20 +189,21 @@ def test_going_offline_part_way_ends_the_rest_at_once(monkeypatch):
             raise urllib.error.URLError("no network")
         return inner(req, timeout)
     rids = ["202611020001"] + ["202611030001"] * 40
-    began = time.monotonic()
     got = hsp.all_details("k", rids, opener=opener)                     # (audit 4: the run read is kept)
     assert "could not be reached" in got.ended                          # the cause, not the 'Stopped' it led to
-    assert time.monotonic() - began < 3 and len(asked) < 40             # (all 40 would take 8 s and 200 asks)
+    assert len(asked) < 40                                              # (all 40 would make 200 asks)
     monkeypatch.setattr(hsp, "WAIT", (30.0,))
     stop = threading.Event()
 
     def stopping(req, timeout=0):
         stop.set()                                                    # Stop pressed while the first ask fails
         raise urllib.error.URLError("no network")
-    began = time.monotonic()
+    slept = []
+    real_sleep = time.sleep
+    monkeypatch.setattr(time, "sleep", lambda s: slept.append(s) or real_sleep(s))
     with pytest.raises(hsp.HspError, match="Stopped"):                # noticed during the 30 s wait
         hsp.all_details("k", rids[1:], opener=stopping, stop=stop.is_set)
-    assert time.monotonic() - began < 5
+    assert sum(slept) < 1                                             # (audit 5, PK-3: waits counted, not timed)
 
 
 def test_times_past_midnight():
@@ -485,3 +486,15 @@ def test_the_command_line_says_when_the_query_ended_part_way(monkeypatch, tmp_pa
                      "--out", str(tmp_path)])
     out = capsys.readouterr().out
     assert "Warning: The query to HSP ended part way, so 3 runs were not read" in out and "Saved:" in out
+def test_audit5_a_piece_that_always_times_out_ends_in_one_day_pieces():
+    """Audit 5 (LM-1): a 16-minute piece cut into 15s came back whole, so a 504 on it was asked again for ever."""
+    asked = []
+
+    def opener(req, timeout=0):
+        asked.append(json.loads(req.data))
+        assert len(asked) < 40, "still asking"
+        raise urllib.error.HTTPError(req.full_url, 504, "Gateway Timeout", {}, io.BytesIO(b""))
+    with pytest.raises(hsp.HspError, match="error 504"):
+        hsp.services("k", "BTN", "VIC", "0700", "0800", D1, D1 + dt.timedelta(days=6), "WEEKDAY", opener=opener)
+    assert [_span(b) for b in asked] == [(7, 61), (7, 31), (7, 16), (4, 16), (2, 16), (1, 16)]
+    assert all(b["from_time"] < b["to_time"] for b in asked)                # (never a single minute)

@@ -262,13 +262,16 @@ def services(key: str, frm: str, to: str, t1: str, t2: str, d1: _dt.date, d2: _d
             got = _post(key, "serviceMetrics", body, opener, stop)
         except _TooSlow:
             span_days, span_mins = (b - a).days + 1, m2 - m1 + 1
+            again = [piece]
             if span_mins > LEAST_MINUTES:                 # fewer minutes first, then fewer days
                 most_mins = min(most_mins, max(LEAST_MINUTES, (span_mins + 1) // 2))
-            elif span_days > 1:
+                again = _cut(piece, most_days, most_mins)
+            if again == [piece] and span_days > 1:        # (a lone last minute stays on: 16 minutes is not cut)
                 most_days = min(most_days, (span_days + 1) // 2)
-            else:
+                again = _cut(piece, most_days, most_mins)
+            if again == [piece]:                          # (one day and the fewest minutes: given up)
                 raise
-            todo = _cut(piece, most_days, most_mins) + [p for q in todo for p in _cut(q, most_days, most_mins)]
+            todo = again + [p for q in todo for p in _cut(q, most_days, most_mins)]
             progress(done, done + len(todo))
             continue
         done += 1

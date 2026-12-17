@@ -24,8 +24,12 @@ def new_workbook():
 
 def hover_note(text: str):
     """An Excel note on a cell (shown when the pointer rests on it, a red corner marks it), sized to its text:
-    the berthing chart's and the next-day list's hover notes (4.37.26, 4.37.31)."""
+    the berthing chart's and the next-day list's hover notes (4.37.26, 4.37.31). The text is cleaned as a cell's is
+    (fsutil.clean_cell): a control character copied from an input would make the workbook invalid."""
     from openpyxl.comments import Comment
+
+    from rstools.fsutil import clean_cell
+    text = clean_cell(text)
     c = Comment(text, "Train Planning Tools")
     lines = text.split("\n")
     c.width = max(150, min(420, 7 * max(len(t) for t in lines) + 20))

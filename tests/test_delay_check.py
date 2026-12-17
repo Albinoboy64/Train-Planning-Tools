@@ -312,3 +312,41 @@ def test_audit5_live_runs_on_the_clock_change_sundays_are_matched(tmp_path, day,
     assert unmatched == 0 and [(pt.loc, pt.late) for pt in days[0].points] == [
         ("BRGHTN", 60), ("GTWK", 60), ("VICTRIC", 60)]
     assert D.clock(day, D.instant(day, 8 * 3600 + 180)) == 8 * 3600 + 180
+def test_audit5_a_lone_2359_departure_is_not_asked_as_one_minute(monkeypatch):
+    """Audit 5 (LM-6): a window starting at 23:59 was asked of HSP as 2359 to 2359, which HSP refuses (400)."""
+    asked = []
+
+    def opener(req, timeout=0):
+        body = json.loads(req.data)
+        asked.append((body["from_time"], body["to_time"]))
+        return Answer(json.dumps({"Services": []}).encode())
+    late = plan([train("1F99BS", [call("BRGHTN", dep="2359", dep_pub="2359"),
+                                   call("VICTRIC", arr="2459", arr_pub="2459")])])
+    D.hsp_days("key", D.choose(late, D.parse_picks("1F99")), [DAY], opener=opener, folder=None)
+    assert asked == [("2358", "2359")]
+
+
+def test_audit5_summer_days_from_the_record_keep_their_first_hour(monkeypatch):
+    """Audit 5 (CAL-3): read from the two-year record, a summer day lost its reports from 00:00 to 01:00 BST (the
+    UTC day before was not read)."""
+    import calendar
+    from rstools.livefeed import runrecord
+    calls = [call("BRGHTN", dep="0030", dep_pub="0030"), call("GTWK", arr="0101", arr_pub="0101"),
+             call("VICTRIC", arr="0133", arr_pub="0133")]
+    versions = D.choose(plan([train("1F23BS", calls, days=range(7), start="2026-01-01", end="2027-12-31")]),
+                        D.parse_picks("1F23"))
+    day = dt.date(2026, 6, 8)
+    for tip, event, h, m in [("BRGHTN", "departure", 0, 30), ("GTWK", "arrival", 1, 1),
+                             ("VICTRIC", "arrival", 1, 33)]:
+        t = calendar.timegm((2026, 6, 8, h, m, 0)) - 3600
+        mv = Movement("871F23MZ08", "1F23", tip, "1", event, t + 60, t, 1, "", "88")
+        utc_day = dt.datetime.fromtimestamp(mv.actual, dt.UTC).date().isoformat()
+        path = runrecord._month_path(runrecord.folder(), utc_day)
+        data = runrecord._read_month(path)
+        held = data["days"].setdefault(utc_day, {})
+        for k, v in runrecord.day_record([mv], {}, utc_day).items():
+            held.setdefault(k, [v[0], [], None])[1].extend(v[1])
+        runrecord._write_month(path, data)
+    days, unmatched = D.live_days(versions, [day])
+    assert unmatched == 0 and [(p.loc, p.late) for p in days[0].points] == [
+        ("BRGHTN", 60), ("GTWK", 60), ("VICTRIC", 60)]

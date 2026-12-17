@@ -73,6 +73,12 @@ DEFAULTS: Dict[str, int] = {
     "PBF_HEADER_MAX_BYTES": 64 * 1024,  # one block header of an OpenStreetMap PBF (the format's own limit)
     "PBF_BLOB_MAX_BYTES": 32 * MB,      # one block of an OpenStreetMap PBF, packed or unpacked (the format's own
     #                                     limit)
+    "BACKUP_MAX_BYTES": 500_000_000,    # a backup of the data folder, unpacked, made or restored (real ones are a
+    #                                     few MB to tens of MB)
+    "TRACK_MODEL_PART_MAX_BYTES": 2 * GB,  # one layer of Network Rail's track model shapefiles, unpacked (the
+    #                                       largest is about 45 MB)
+    "RUN_RECORD_MAX_BYTES": 1 * GB,     # a month of the real running record, unpacked (a month of GTR's trains is
+    #                                     about 100 MB)
 }
 FILE_NAME = "limits.json"
 
@@ -161,7 +167,10 @@ LABELS = {"XML_MAX_BYTES": "Attune XML", "XML_PART_MAX_BYTES": "XML inside an Ex
           "STOMP_FRAME_MAX_BYTES": "One Live feed message",
           "LIVE_REFERENCE_UNPACKED_MAX_BYTES": "Live reference file (unpacked)",
           "PBF_BLOB_MAX_BYTES": "One block of an OpenStreetMap file",
-          "PBF_HEADER_MAX_BYTES": "One block header of an OpenStreetMap file"
+          "PBF_HEADER_MAX_BYTES": "One block header of an OpenStreetMap file",
+          "BACKUP_MAX_BYTES": "Backup of the data folder (unpacked)",
+          "TRACK_MODEL_PART_MAX_BYTES": "One track model layer (unpacked)",
+          "RUN_RECORD_MAX_BYTES": "A month of the running record (unpacked)"
           }
 
 

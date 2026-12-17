@@ -168,3 +168,34 @@ def make_smoke(folder):
     src = plan_xml(pathlib.Path(folder))
     os.replace(src, os.path.join(folder, "cwnbuild.xml"))
     write_vpt(os.path.join(folder, "cwnbuild.vpt"))
+
+
+
+def test_audit5_text_starting_with_equals_stays_text(tmp_path):
+    """RW-2: a line learned from an earlier CWN that starts with '=' is written as text, never as a formula."""
+    import zipfile
+    line = '=HYPERLINK("http://example.invalid","x")'
+    learned = FX.Learned(dest_lines={("BRGHTN", "HOVE", "WRTHING"): (line,)})
+    tabs = FX.build(read_xml(plan_xml(tmp_path)), None, learned, MONDAY, FX.WEEKDAYS, crs={}, tabs=TABS)
+    path = str(tmp_path / "out.xlsx")
+    FX.write(tabs, FX.WEEKDAYS, ["=cover"], path)
+    with zipfile.ZipFile(path) as z:
+        assert not any(b"<f>" in z.read(n) for n in z.namelist() if n.startswith("xl/worksheets/"))
+    wb = openpyxl.load_workbook(path)
+    assert wb["Cover"]["A1"].value == "=cover"
+    assert line in [c.value for row in wb["BTN"].iter_rows() for c in row]
+
+
+def test_audit5_the_built_cwn_never_writes_over_a_file(tmp_path, monkeypatch):
+    """RW-3: a file that took the output's name meanwhile is kept, and no half-written file is left."""
+    import rstools.fsutil as F
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "taken.xlsx").write_bytes(b"someone else's file")
+    monkeypatch.setattr(F, "unique_stem", lambda folder, stem, tails=(".xlsx",), taken=(): "taken")
+    with pytest.raises(FX.BuildError):
+        FX.create_cwn(plan_xml(tmp_path), "", "", "SX", "2026-12-14", str(out), name="taken")
+    assert (out / "taken.xlsx").read_bytes() == b"someone else's file"
+    assert os.listdir(out) == ["taken.xlsx"]

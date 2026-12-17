@@ -278,3 +278,29 @@ def test_audit5_a_train_rerouted_between_the_same_ends_is_named_as_a_smaller_cha
     s = CS.summarise_sides(CS._Side([old], SPAN, [SPAN]), CS._Side([new], SPAN, [SPAN]), ["old.xml"], ["new.xml"],
                            name, DESC, real=False, crew_from="nowhere", reasons_file="none.json")
     assert [i.headcode for i in s.smaller] == ["1A11"]
+
+
+
+def test_audit5_no_folder_saves_into_downloads(tmp_path, monkeypatch):
+    """RW-4: with no folder given (the command line without --out) the summary goes to Downloads, not the current
+    folder."""
+    from rstools import fsutil
+    old, new = write_pair(str(tmp_path / "in"))
+    here = tmp_path / "here"
+    here.mkdir()
+    monkeypatch.chdir(here)
+    res = CS.run([old], [new], "", real=False, reasons_file=str(tmp_path / "none.json"))
+    assert os.path.dirname(res.path) == fsutil.downloads_dir() and os.path.isfile(res.path)
+    assert os.listdir(here) == []
+
+
+
+def test_audit5_the_kept_reasons_are_read_under_a_size_limit(tmp_path, monkeypatch):
+    """RW-11: the kept reasons file is read only up to a limit from rstools/limits.py."""
+    import json
+    from rstools import limits
+    kept = tmp_path / "reasons.json"
+    kept.write_text(json.dumps({"a": "New timing at Three Bridges"}), encoding="utf-8")
+    assert CS.load_reasons(str(kept)) == {"a": "New timing at Three Bridges"}
+    monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "SETTINGS_CSV_MAX_BYTES": 10})
+    assert CS.load_reasons(str(kept)) == {}

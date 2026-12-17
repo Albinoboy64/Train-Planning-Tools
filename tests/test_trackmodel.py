@@ -214,3 +214,13 @@ def test_each_lines_up_is_learned_from_its_signals_and_trains_and_signals_keep_t
     assert updown.on_own_track(rail, up, north, west, 0.01) == north   # (nothing of its way within reach)
     flipped = _two_track(up_falling=False)                         # (a line whose Up is rising mileage)
     assert updown.learn(flipped, [(north, east)] * 10) == {"ABC": False}   # (its Up track, the north one, run east)
+
+
+
+def test_audit5_the_layer_size_limit_is_in_limits(tmp_path, monkeypatch):
+    """RW-11: a track model layer is refused over TRACK_MODEL_PART_MAX_BYTES in rstools/limits.py."""
+    from rstools import limits
+    folder = _model(tmp_path)
+    monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "TRACK_MODEL_PART_MAX_BYTES": 10})
+    with pytest.raises(shapefile.ShapefileError, match="larger than"):
+        shapefile.read_all(folder, "NWR_TrackCentreLines")

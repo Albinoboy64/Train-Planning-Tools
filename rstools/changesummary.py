@@ -692,9 +692,9 @@ def reasons_path() -> str:
 
 
 def load_reasons(path: str = "") -> Dict[str, str]:
+    from rstools.fsutil import read_json
     try:
-        with open(path or reasons_path(), encoding="utf-8") as fh:
-            got = json.load(fh)
+        got = read_json(path or reasons_path(), what="reasons file")      # under a size limit
     except (OSError, ValueError):
         return {}
     return {str(k): str(v) for k, v in got.items() if isinstance(v, str) and v.strip()} if isinstance(got, dict) \
@@ -1014,9 +1014,10 @@ def doc_sections(s: Summary):
 
 def write(s: Summary, out_dir: str, name: str = "") -> str:
     from rstools.docexport import write_docx
-    from rstools.fsutil import unique_stem
-    stem = unique_stem(out_dir, name or default_name(s.old[0], s.new[0]), (".docx",))
-    path = os.path.join(out_dir, stem + ".docx")
+    from rstools.fsutil import output_folder, unique_stem
+    folder = output_folder(out_dir)          # blank or not on this PC: Downloads, as every other output
+    stem = unique_stem(folder, name or default_name(s.old[0], s.new[0]), (".docx",))
+    path = os.path.join(folder, stem + ".docx")
     write_docx(path, f"Change summary: {os.path.basename(s.old[0])} to {os.path.basename(s.new[0])}",
                doc_sections(s))
     return path

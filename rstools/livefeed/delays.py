@@ -315,7 +315,8 @@ def live_days(versions: Sequence[Version], dates: Sequence[_dt.date], folder: Op
     moves = kept(folder, since=first, stop=stop, wanted=chosen)
     from . import model, runrecord
     live_days_kept = {model._kept_day(os.path.basename(p)) for p in model._kept_files(folder, first)}
-    gone = sorted({(d + _dt.timedelta(k)).isoformat() for d in dates for k in (0, 1)} - live_days_kept)
+    # (the record is filed by UTC day: in summer a day starts at 23:00 UTC the day before)
+    gone = sorted({(d + _dt.timedelta(k)).isoformat() for d in dates for k in (-1, 0, 1)} - live_days_kept)
     if gone and folder is None:                    # (days Live no longer keeps: from the two-year record)
         moves += runrecord.movements(gone, wanted=lambda m: chosen(m) and m.actual >= first)
     by_id: Dict[str, list] = defaultdict(list)
@@ -545,7 +546,8 @@ def hsp_days(key: str, versions: Sequence[Version], dates: Sequence[_dt.date],
         mins = [int(p[:2]) * 60 + int(p[2:]) for p in trains]
         for w1, w2 in _windows(mins):
             for d1, d2 in _weeks(ds):
-                queries.append((a, b, kind, _clock4(w1), _clock4(w2 + 1), d1, d2))
+                # (HSP refuses a single minute: a lone 23:59 is asked from 23:58)
+                queries.append((a, b, kind, _clock4(min(w1, 1438)), _clock4(w2 + 1), d1, d2))
     rids: Dict[str, Tuple[_dt.date, Version]] = {}
     asked = 0
     for n, (a, b, kind, t1, t2, d1, d2) in enumerate(queries):

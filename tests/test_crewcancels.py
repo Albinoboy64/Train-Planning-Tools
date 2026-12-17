@@ -79,3 +79,44 @@ def test_bad_dates_and_no_record(tmp_path, monkeypatch):
         CC.run((TUE, MON), str(tmp_path))
     done = CC.run((MON, TUE), str(tmp_path), record=str(tmp_path / "none"))
     assert done.summary == "No train was cancelled for a crew reason in the record on those dates."
+def test_audit5_summer_cancellations_are_dated_and_timed_in_bst(tmp_path):
+    """Audit 5 (CAL-2): booked starts, dates and weekdays were UTC's, an hour out in summer."""
+    from rstools.livefeed import model
+    from rstools.livefeed.model import Movement
+    live, rec = str(tmp_path / "live"), str(tmp_path / "rec")
+    t = calendar.timegm((2026, 6, 2, 7, 0, 0)) - 3600                  # 1A01 07:00 BST, Tuesday 2 June
+    u = calendar.timegm((2026, 6, 2, 0, 20, 0)) - 3600                 # 2C11 00:20 BST (23:20 UTC on Monday)
+    model.keep([Movement("871A01MZ02", "1A01", "BRGHTN", "1", "departure", t + 60, t, 1, "", "88")], live,
+               today=t + 60)
+    model.keep([Movement("872C11MZ02", "2C11", "BRGHTN", "1", "departure", u + 60, u, 1, "", "88")], live,
+               today=u + 60)
+    runrecord.add_cancels([Cancel("871A01MZ02", "1A01", "88", "HYWRDSH", t + 900, "EN ROUTE", "TH"),
+                           Cancel("872C11MZ02", "2C11", "88", "HYWRDSH", u + 900, "EN ROUTE", "TG")], rec)
+    runrecord.add_ended_days(live, rec, today=t + 3 * 86400, most=5)
+    work = [{"Print": "X DVR", "Depot": "BTN", "Turn": "101", "Days": "SX", "Train": "1A01", "Joins at": "07:00"},
+            {"Print": "X DVR", "Depot": "BTN", "Turn": "201", "Days": "TO", "Train": "2C11", "Joins at": "00:20"},
+            {"Print": "X DVR", "Depot": "BTN", "Turn": "301", "Days": "MO", "Train": "2C11", "Joins at": "23:20"}]
+    found = CC.read((dt.date(2026, 6, 1), dt.date(2026, 6, 3)), range(7), work, rec)
+    assert sorted((f.date, f.headcode, CC._clock(f.start), f.turns) for f in found) == [
+        (dt.date(2026, 6, 2), "1A01", "07:00", ["BTN 101 SX (DVR)"]),
+        (dt.date(2026, 6, 2), "2C11", "00:20", ["BTN 201 TO (DVR)"])]
+    assert [f.headcode for f in CC.read((dt.date(2026, 6, 1),) * 2, range(7), work, rec)] == []
+
+
+def test_audit5_a_cancellation_made_the_evening_before_is_on_the_trains_day(tmp_path):
+    """Audit 5 (CAL-4, LM-3): a cancellation made the evening before was listed and traced on that evening's day,
+    in new record files and in those written before the fix."""
+    rec = str(tmp_path / "rec")
+    evening = calendar.timegm((2026, 12, 14, 21, 30, 0))
+    runrecord.add_cancels([Cancel("872C11MZ15", "2C11", "88", "BRGHTN", evening, "ON CALL", "TG")], rec)
+    old = str(tmp_path / "old")
+    os.makedirs(old)
+    with open(os.path.join(old, "cancelled-2026-12-14.jsonl"), "w", encoding="utf-8") as fh:
+        fh.write('{"train_id":"872C11MZ15","headcode":"2C11","toc":"88","tiploc":"BRGHTN","when":%d,'
+                 '"how":"ON CALL","reason":"TG"}\n' % evening)
+    work = [{"Print": "X DVR", "Depot": "BTN", "Turn": "101", "Days": "TO", "Train": "2C11", "Joins at": "06:00"},
+            {"Print": "X DVR", "Depot": "BTN", "Turn": "201", "Days": "MO", "Train": "2C11", "Joins at": "06:00"}]
+    for where in (rec, old):
+        assert CC.read((MON, MON), range(7), work, where) == []
+        found = CC.read((TUE, TUE), range(7), work, where)
+        assert [(f.date, f.turns) for f in found] == [(TUE, ["BTN 101 TO (DVR)"])]

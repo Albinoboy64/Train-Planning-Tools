@@ -262,3 +262,46 @@ def test_platform_workings_are_combined_day_tab_by_day_tab(tmp_path):
     ws = wb["MO "] if "MO " in wb.sheetnames else wb["MO"]
     notes = [row[-1].value for row in ws.iter_rows() if row[-1].value and "was 05.50" in str(row[-1].value)]
     assert notes == ["After (MO): Time 05.52 (was 05.50)"] * 2       # on Before's row and on After's under it
+
+
+
+FORMULA = '=HYPERLINK("http://example.invalid","x")'
+
+
+def _text_input(path):
+    """A CWN whose note line holds FORMULA stored as text, as TRENT's can (its own writer's fix kept apart)."""
+    wb = load_workbook(path)
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                if c.value == FORMULA:
+                    c.data_type = "s"
+    wb.save(path)
+    return path
+
+
+def test_audit5_text_starting_with_equals_stays_text(tmp_path):
+    """RW-1: a CWN line starting with '=' is copied into the combined CWN as text, never as a formula."""
+    import zipfile
+    may = _text_input(write_period(tmp_path / "may.xlsx", "SX May 27", "17/05/27 To 10/12/27",
+                                   [_block("1A01", "06.00", "Victoria", lines=(FORMULA,))]))
+    sep = _text_input(write_period(tmp_path / "sep.xlsx", "SX Sep 27", "20/09/27 To 10/12/27",
+                                   [_block("1A01", "06.05", "Victoria", lines=(FORMULA,))]))
+    path = P.combine(may, [sep], out_dir=str(tmp_path), name="merged")["path"]
+    with zipfile.ZipFile(path) as z:
+        assert not any(b"<f>" in z.read(n) for n in z.namelist() if n.startswith("xl/worksheets/"))
+    rows, _ = _rows(path, "BTN")
+    assert any(FORMULA in r for r in rows)
+
+
+def test_audit5_the_combined_cwn_never_writes_over_a_file(pair, monkeypatch):
+    """RW-3: a file that took the output's name meanwhile is kept, and no half-written file is left."""
+    import rstools.fsutil as F
+    may, sep, out = pair
+    (out / "taken.xlsx").write_bytes(b"someone else's file")
+    monkeypatch.setattr(F, "unique_stem", lambda folder, stem, tails=(".xlsx",), taken=(): "taken")
+    before = sorted(os.listdir(out))
+    with pytest.raises(P.PeriodsError):
+        P.combine(may, [sep], out_dir=str(out), name="taken")
+    assert (out / "taken.xlsx").read_bytes() == b"someone else's file"
+    assert sorted(os.listdir(out)) == before

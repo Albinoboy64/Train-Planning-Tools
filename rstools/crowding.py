@@ -186,9 +186,15 @@ def expected_loads(where: Optional[str] = None) -> Dict[str, float]:
     """The last check's capacity used by train ({} when there is none, or it cannot be read)."""
     import gzip
     import json
+    from rstools import limits
+    from rstools.fsutil import read_most
+    most = limits.get("SETTINGS_CSV_MAX_BYTES")     # a small file in the data folder (a backup can put one there)
     try:
-        with gzip.open(os.path.join(rules_folder(where), EXPECTED_FILE), "rt", encoding="utf-8") as fh:
-            got = json.load(fh)
+        with gzip.open(os.path.join(rules_folder(where), EXPECTED_FILE), "rb") as fh:
+            body = read_most(fh, most)
+        if len(body) > most:
+            return {}
+        got = json.loads(body.decode("utf-8"))
         return {str(k): float(v) for k, v in (got.get("used") or {}).items()}
     except (OSError, ValueError, AttributeError, TypeError, EOFError):
         return {}

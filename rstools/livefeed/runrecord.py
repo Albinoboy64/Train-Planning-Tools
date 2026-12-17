@@ -7,14 +7,18 @@ answers), a file a month: running-YYYY-MM.json.gz =
     {"version": 1, "days": {"YYYY-MM-DD": {TRUST train ID: [headcode, [[TIPLOC, a|d|p, planned, actual, late],
                                                                         ...], [how, reason, TIPLOC] or null]}}}
 with the times in seconds from that day's midnight (UTC) and late in minutes as TRUST gives it. Cancellations wait
-in cancelled-YYYY-MM-DD.jsonl in the same folder until their day is added. Nothing else of the feed is kept, and
+in cancelled-YYYY-MM-DD.jsonl in the same folder until their day is added, filed under the train's own day (the
+day in its TRUST ID, nearest the day the cancellation was made in Great Britain); one heard after its day was
+added stays there and is read with it. Nothing else of the feed is kept, and
 nothing of the record leaves the PC (apart from the planner's own backups)."""
 from __future__ import annotations
 
 import calendar
+import datetime as _dt
 import gzip
 import json
 import os
+import threading
 import time
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
@@ -27,6 +31,8 @@ PREFIX, CANCELS = "running-", "cancelled-"
 EVENTS = {"arrival": "a", "departure": "d", "pass": "p"}
 WORDS = {v: k for k, v in EVENTS.items()}
 DAYS_A_CALL = 2                     # days added each time `add_ended_days` is called (it is called every minute)
+_HELD: Dict[str, Tuple[Tuple[int, int], frozenset]] = {}  # month file -> ((mtime, size), its days): not unpacked
+_BUSY = threading.Lock()            # each minute (audit 5: a year's record took ~11 s, so two calls overlapped)
 
 
 def folder() -> str:
@@ -43,9 +49,15 @@ def _month_path(where: str, day: str) -> str:
 
 
 def _read_month(path: str) -> dict:
+    from rstools import limits
+    from rstools.fsutil import read_most
+    most = limits.get("RUN_RECORD_MAX_BYTES")      # (a file restored from a backup could unpack without end)
     try:
-        with gzip.open(path, "rt", encoding="utf-8") as fh:
-            data = json.load(fh)
+        with gzip.open(path, "rb") as fh:
+            body = read_most(fh, most)
+        if len(body) > most:
+            return {"version": VERSION, "days": {}}
+        data = json.loads(body.decode("utf-8"))
     except (OSError, ValueError, EOFError):
         return {"version": VERSION, "days": {}}
     if not isinstance(data, dict) or data.get("version") != VERSION or not isinstance(data.get("days"), dict):
@@ -59,6 +71,33 @@ def _write_month(path: str, data: dict) -> None:
     with atomic_path(path) as tmp:
         with open(tmp, "wb") as raw, gzip.GzipFile("", "wb", fileobj=raw, mtime=0) as fh:
             fh.write(json.dumps(data, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+    _remember(path, data)
+
+
+def _stamp(path: str) -> Optional[Tuple[int, int]]:
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_size
+
+
+def _remember(path: str, data: dict) -> None:
+    stamp = _stamp(path)
+    if stamp is not None:
+        _HELD[os.path.abspath(path)] = (stamp, frozenset(data["days"]))
+
+
+def _days_in(path: str) -> frozenset:
+    """The days a month file holds, unpacked only when the file is new or has changed since it was last read."""
+    stamp = _stamp(path)
+    got = _HELD.get(os.path.abspath(path))
+    if stamp is None:
+        return frozenset()
+    if got is None or got[0] != stamp:
+        _remember(path, _read_month(path))
+        got = _HELD.get(os.path.abspath(path), (stamp, frozenset()))
+    return got[1]
 
 
 def days_held(where: str = "") -> Set[str]:
@@ -67,8 +106,26 @@ def days_held(where: str = "") -> Set[str]:
     if os.path.isdir(where):
         for name in os.listdir(where):
             if name.startswith(PREFIX) and name.endswith(".json.gz"):
-                out.update(_read_month(os.path.join(where, name))["days"])
+                out.update(_days_in(os.path.join(where, name)))
     return out
+
+
+def _gb_date(t: float) -> _dt.date:
+    """The date in Great Britain (GMT, or BST in summer) at the moment t."""
+    from rstools.livefeed.model import summer_time
+    return _dt.datetime.fromtimestamp(t + (3600 if summer_time(t) else 0), _dt.timezone.utc).date()
+
+
+def train_day(train_id: str, near: _dt.date) -> _dt.date:
+    """The day a train ran by its TRUST ID, whose 9th and 10th characters are the day of the month it started (the
+    Open Rail Data wiki's Train Activation): the date with that day nearest `near`; `near` when the ID does not say."""
+    dd = train_id[8:10]
+    if len(dd) == 2 and dd.isdigit():
+        for k in (0, 1, -1, 2, -2):
+            d = near + _dt.timedelta(days=k)
+            if d.day == int(dd):
+                return d
+    return near
 
 
 # ------------------------------------------------------------------------------------------------- adding
@@ -77,8 +134,8 @@ def add_cancels(cancels: Iterable[Cancel], where: str = "") -> int:
     where = where or folder()
     rows: Dict[str, List[str]] = {}
     for c in cancels:
-        if c.toc in GTR:
-            day = time.strftime("%Y-%m-%d", time.gmtime(c.when))
+        if c.toc in GTR:                    # (a cancellation is often made the evening before: the train's day)
+            day = train_day(c.train_id, _gb_date(c.when)).isoformat()
             rows.setdefault(day, []).append(json.dumps(vars(c), separators=(",", ":")))
     if rows:
         os.makedirs(where, exist_ok=True)
@@ -123,7 +180,17 @@ def day_record(moves: Iterable[Movement], cancels: Dict[str, Cancel], day: str) 
 def add_ended_days(live_folder: Optional[str] = None, where: str = "", today: Optional[float] = None,
                    most: int = DAYS_A_CALL) -> List[str]:
     """Add to the record each day Live kept that has ended and is not in it yet (at most `most` a call, oldest
-    first), and remove what is older than two years; the days added."""
+    first), and remove what is older than two years; the days added. A call made while another is still at work
+    does nothing."""
+    if not _BUSY.acquire(blocking=False):
+        return []
+    try:
+        return _add_ended_days(live_folder, where, today, most)
+    finally:
+        _BUSY.release()
+
+
+def _add_ended_days(live_folder: Optional[str], where: str, today: Optional[float], most: int) -> List[str]:
     from rstools.livefeed import model
     where = where or folder()
     now = time.time() if today is None else today
@@ -160,7 +227,8 @@ def _forget_old(where: str, now: float) -> None:
         path = os.path.join(where, name)
         if name.startswith(CANCELS) and name[len(CANCELS):len(CANCELS) + 10] < cut:
             os.remove(path)
-        elif name.startswith(PREFIX) and name.endswith(".json.gz") and name[len(PREFIX):len(PREFIX) + 7] <= cut[:7]:
+        elif (name.startswith(PREFIX) and name.endswith(".json.gz") and name[len(PREFIX):len(PREFIX) + 7] <= cut[:7]
+              and min(_days_in(path), default="") < cut):
             data = _read_month(path)
             days = {d: v for d, v in data["days"].items() if d >= cut}
             if not days:
@@ -195,28 +263,30 @@ def movements(days: Iterable[str], where: str = "",
 
 def cancellations(days: Iterable[str], where: str = "") -> List[Tuple[str, str, str, str, str, str, Optional[int]]]:
     """The cancellations kept for the days given: (day, TRUST train ID, headcode, how, reason code, TIPLOC, its
-    first planned time in seconds from the day's midnight or None), from the record, and for a day not yet added
-    to it, from the cancellations waiting for it."""
+    first planned time in seconds from the day's midnight (UTC) or None), from the record, and for a day not yet
+    added to it (or heard after it was), from the cancellations waiting for it. The planned times include the
+    train's reports of the day before, as a day's first hour in summer is the UTC day before (negative then)."""
     where = where or folder()
-    by_month: Dict[str, List[str]] = {}
-    for day in days:
-        by_month.setdefault(day[:7], []).append(day)
+    months: Dict[str, dict] = {}
+
+    def trains_on(day: str) -> dict:
+        if day[:7] not in months:
+            months[day[:7]] = _read_month(os.path.join(where, f"{PREFIX}{day[:7]}.json.gz"))
+        got = months[day[:7]]["days"].get(day)
+        return got if isinstance(got, dict) else {}
     out: List[Tuple[str, str, str, str, str, str, Optional[int]]] = []
-    for month, wanted_days in sorted(by_month.items()):
-        data = _read_month(os.path.join(where, f"{PREFIX}{month}.json.gz"))
-        for day in sorted(wanted_days):
-            held = data["days"].get(day)
-            if held is None:
-                for train_id, c in sorted(_cancels_of(where, day).items()):
-                    out.append((day, train_id, c.headcode, c.how, c.reason, c.tiploc, None))
-                continue
-            for train_id, row in sorted(held.items()):
-                if not row[2]:
-                    continue
-                planned = [p[2] for p in row[1] if p[2] is not None]
-                how, reason, tiploc = (list(row[2]) + ["", "", ""])[:3]
-                out.append((day, train_id, str(row[0]), str(how), str(reason), str(tiploc),
-                            min(planned) if planned else None))
+    for day in sorted(set(days)):
+        held = trains_on(day)
+        before = trains_on((_dt.date.fromisoformat(day) - _dt.timedelta(days=1)).isoformat())
+        canx = {train_id: (str(row[0]), list(row[2])) for train_id, row in held.items() if row[2]}
+        for train_id, c in _cancels_of(where, day).items():
+            canx[train_id] = (c.headcode, [c.how, c.reason, c.tiploc])
+        for train_id, (headcode, said) in sorted(canx.items()):
+            planned = [p[2] for p in held.get(train_id, ["", []])[1] if p[2] is not None]
+            planned += [p[2] - 86400 for p in before.get(train_id, ["", []])[1] if p[2] is not None]
+            how, reason, tiploc = (said + ["", "", ""])[:3]
+            out.append((day, train_id, headcode, str(how), str(reason), str(tiploc),
+                        min(planned) if planned else None))
     return out
 
 

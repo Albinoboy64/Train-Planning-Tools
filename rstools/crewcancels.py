@@ -21,6 +21,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
+from rstools.clock import plain_secs
 from rstools.naming import plural
 
 Log = Callable[[str], None]
@@ -54,14 +55,6 @@ class Found:
     matched: str = ""
 
 
-def _secs(text: str) -> Optional[int]:
-    try:
-        h, m = (int(x) for x in str(text).strip().split(":"))
-    except ValueError:
-        return None
-    return h * 3600 + m * 60
-
-
 def trace(found: Found, work: Sequence[dict]) -> None:
     """The turns and depots that work a cancelled train (see the module's notes)."""
     from rstools.berthing.splitcrew import _days, _turn
@@ -71,7 +64,7 @@ def trace(found: Found, work: Sequence[dict]) -> None:
     if found.start is not None:
         timed = []
         for r in rows:
-            at = _secs(r.get("Joins at", ""))
+            at = plain_secs(r.get("Joins at", ""))
             if at is not None and -60 <= (at - found.start) % 86400 <= RUN_LONGEST:
                 timed.append(r)
         if timed or not rows:
@@ -88,19 +81,29 @@ def trace(found: Found, work: Sequence[dict]) -> None:
 
 def read(dates: Tuple[_dt.date, _dt.date], weekdays: Sequence[int], work: Sequence[dict],
          where: str = "") -> List[Found]:
-    """The crew cancellations kept between the dates, on the weekdays chosen, each traced to its turns."""
+    """The crew cancellations kept between the dates, on the weekdays chosen, each traced to its turns. The record
+    keeps times from UTC midnight: a train's date and booked start are Great Britain's (BST in summer), and a
+    train with no booked start is dated by its TRUST ID (record files from before audit 5 filed a cancellation
+    under the day it was made)."""
     from rstools.livefeed import runrecord
+    from rstools.livefeed.delays import clock
     d1, d2 = dates
-    days = [(d1 + _dt.timedelta(n)) for n in range((d2 - d1).days + 1)]
-    days = [d for d in days if d.weekday() in weekdays]
-    out = []
-    for day, train_id, hc, how, code, tip, start in runrecord.cancellations([d.isoformat() for d in days], where):
+    days = [(d1 + _dt.timedelta(n)).isoformat() for n in range(-1, (d2 - d1).days + 2)]
+    got: Dict[Tuple[str, _dt.date], Found] = {}
+    for day, train_id, hc, how, code, tip, start in runrecord.cancellations(days, where):
         if code.upper() not in CREW_CODES:
             continue
-        f = Found(_dt.date.fromisoformat(day), train_id, hc, how.upper(), code.upper(), tip, start)
+        if start is None:
+            date, secs = runrecord.train_day(train_id, _dt.date.fromisoformat(day)), None
+        else:
+            moment = runrecord._midnight(day) + start
+            date = runrecord._gb_date(moment)
+            secs = clock(date, moment)
+        if d1 <= date <= d2 and date.weekday() in weekdays:
+            got[(train_id, date)] = Found(date, train_id, hc, how.upper(), code.upper(), tip, secs)
+    for f in got.values():
         trace(f, work)
-        out.append(f)
-    return out
+    return list(got.values())
 
 
 def _clock(secs: Optional[int]) -> str:

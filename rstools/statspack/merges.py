@@ -31,7 +31,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, FrozenSet, Hashable, Iterable, List, Optional, Sequence, Set, Tuple
 
-from rstools.days import DAY_LETTERS, DAY_NAMES
+from rstools.days import DAY_NAMES, only_code
 from rstools.naming import nonzero, plural
 
 WEEKDAYS = frozenset(range(5))
@@ -68,9 +68,9 @@ def period(plan: str, start: str, end: str) -> Tuple[str, str, str]:
 
 
 def days_code(days: Iterable[int]) -> str:
-    """'SX' for Monday to Friday, else the day letters: 'MTWO', 'MWFO'."""
+    """'SX' for Monday to Friday, else the day letters (days.only_code): 'MTWO', 'MWFO'; '' for none."""
     days = set(days)
-    return "SX" if days == WEEKDAYS else "".join(DAY_LETTERS[d] for d in sorted(days)) + "O"
+    return "SX" if days == WEEKDAYS else only_code(days)
 
 
 def _runs(days: Sequence[int]) -> List[List[int]]:

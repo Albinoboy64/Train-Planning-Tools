@@ -1016,7 +1016,7 @@ def run(summary_path: str, old_paths: Sequence[str], new_paths: Sequence[str], p
     rep = run_check(summary_path, old_paths, new_paths, periods, source, key, records, loadings, log, progress,
                     stop, opener, read)
     folder = output_folder(out_dir)
-    stem = unique_stem(folder, name or default_name(summary_path), ".docx")
+    stem = unique_stem(folder, name or default_name(summary_path), (".docx",))
     path = os.path.join(folder, stem + ".docx")
     write_docx(path, "Did the changes work?", doc_sections(rep))
     counts: Dict[str, int] = defaultdict(int)

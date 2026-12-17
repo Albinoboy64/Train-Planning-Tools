@@ -408,8 +408,7 @@ class _Writer:
         return self.wb.create_sheet(title)
 
     def copy_cover(self):
-        from openpyxl.cell import WriteOnlyCell
-        from rstools.fsutil import clean_cell
+        from .fromxml import text_cell
         for title in self.base.model.other_sheets[:1]:
             src = self.base.wb[title]
             ws = self.sheet(title.strip() or "Cover")
@@ -421,7 +420,7 @@ class _Writer:
             for row in src.iter_rows(min_row=1, max_row=min(src.max_row, 200)):
                 cells = []
                 for c in row:
-                    cell = WriteOnlyCell(ws, clean_cell(c.value) if c.value is not None else None)
+                    cell = text_cell(ws, c.value)
                     if c.value is not None:
                         cell.font = self.font(c.font.name or "Calibri", float(c.font.sz or 11), bool(c.font.b),
                                               bool(c.font.i))
@@ -431,9 +430,9 @@ class _Writer:
     def tab(self, name: str, src_title: str, sm, rows: List[Tuple[list, dict, Dict[int, str], str]],
             title_suffix: str = "") -> None:
         """rows: (values, the row's spec, {column: fill colour}, note)."""
-        from openpyxl.cell import WriteOnlyCell
         from openpyxl.styles import Alignment, Border, Side
-        from rstools.fsutil import clean_cell
+
+        from .fromxml import text_cell
         src = self.base.wb[src_title] if src_title in self.base.wb.sheetnames else None
         ws = self.sheet(name)
         width = sm.max_col
@@ -464,7 +463,7 @@ class _Writer:
                     v = f"{_clean(v)} – {title_suffix}"
                 if r == sm.header_row and c == note_col:
                     v = "NOTES"
-                cell = WriteOnlyCell(ws, clean_cell(v) if v is not None else None)
+                cell = text_cell(ws, v)
                 if v is not None:
                     cell.font = self.font(fname, fsize, True, False)
                 cells.append(cell)
@@ -480,7 +479,7 @@ class _Writer:
                         cells.append(None)
                         continue
                     v = note
-                cell = WriteOnlyCell(ws, clean_cell(v) if v not in (None, "") else None)
+                cell = text_cell(ws, v if v not in (None, "") else None)
                 cell.font = font
                 if c < note_col:
                     cell.border = hair
@@ -493,7 +492,9 @@ class _Writer:
             ws.append(cells)
 
     def save(self, path: str):
-        self.wb.save(path)
+        from rstools.fsutil import atomic_new_path
+        with atomic_new_path(path) as tmp:     # never over a file that appeared meanwhile, never half-written
+            self.wb.save(tmp)
 
 
 def _code(days: Set[int], cover: Set[int]) -> str:

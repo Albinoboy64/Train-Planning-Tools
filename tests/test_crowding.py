@@ -302,3 +302,17 @@ def test_the_fixes_keep_the_tprs_figures_and_say_where_they_could_not(data, monk
     assert none.notes()[0].startswith("No Timetable Planning Rules were given, so the fixes kept a headway of 3")
     assert CR.check_query(CR.Query(("a.xml",), ("b.xlsx",), tprs=("c.docx",))).startswith(
         "The Timetable Planning Rules should be PDF files")
+
+
+
+def test_audit5_the_last_checks_loads_are_read_under_a_size_limit(tmp_path, monkeypatch):
+    """RW-11: the kept loads file is read only up to a limit from rstools/limits.py."""
+    import gzip
+    import json
+    from rstools import limits
+    os.makedirs(CR.rules_folder(str(tmp_path)))
+    with gzip.open(os.path.join(CR.rules_folder(str(tmp_path)), CR.EXPECTED_FILE), "wt", encoding="utf-8") as fh:
+        json.dump({"version": 1, "used": {"1A01|420": 97.9}}, fh)
+    assert CR.expected_loads(str(tmp_path)) == {"1A01|420": 97.9}
+    monkeypatch.setattr(limits, "_cache", {**limits.DEFAULTS, "SETTINGS_CSV_MAX_BYTES": 10})
+    assert CR.expected_loads(str(tmp_path)) == {}

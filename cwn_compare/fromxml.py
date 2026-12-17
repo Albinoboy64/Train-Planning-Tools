@@ -449,12 +449,22 @@ def rows_of(block: Block, base: FrozenSet[int]) -> List[List[str]]:
     return out
 
 
-def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path: str) -> None:
-    from openpyxl import Workbook
+def text_cell(ws, value):
+    """A write-only cell holding `value` (through fsutil.clean_cell), text starting with '=' kept as text, not
+    made a formula (fsutil.plain_text's rule: plain_text cannot visit a write-only sheet's cells)."""
     from openpyxl.cell import WriteOnlyCell
-    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
     from rstools.fsutil import clean_cell
+    cell = WriteOnlyCell(ws, clean_cell(value))
+    if cell.data_type == "f":
+        cell.data_type = "s"
+    return cell
+
+
+def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path: str) -> None:
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
     wb = Workbook(write_only=True)
     big = Font(name=FONT, size=42, bold=True)
     head = Font(name=FONT, size=12, bold=True)
@@ -470,20 +480,20 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
     fit(ws)                                  # (before the first row: a write-only sheet writes its set-up then)
     small = Font(name=FONT, size=10)
     for line in cover:
-        cell = WriteOnlyCell(ws, clean_cell(line))
+        cell = text_cell(ws, line)
         cell.font, cell.alignment = big, centre
         ws.append([cell])
     ws.append([])
     for row in KEY:
         cells = []
         for v in row:
-            cell = WriteOnlyCell(ws, v or None)
+            cell = text_cell(ws, v or None)
             cell.font = small
             cells.append(cell)
         ws.append(cells)
     ws.append([])
     for tab in tabs:
-        ws.append([WriteOnlyCell(ws, clean_cell(f"{tab.code} {tab.title}"))])
+        ws.append([text_cell(ws, f"{tab.code} {tab.title}")])
     for tab in tabs:
         ws = wb.create_sheet(tab.code[:31])
         for n, w in enumerate(WIDTHS, 1):
@@ -491,12 +501,12 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
         ws.freeze_panes = "A3"
         fit(ws)
         ws.print_title_rows = "1:2"
-        cell = WriteOnlyCell(ws, clean_cell(tab.title))
+        cell = text_cell(ws, tab.title)
         cell.font = head
         ws.append([cell])
         cells = []
         for h in HEAD:
-            cell = WriteOnlyCell(ws, h or None)
+            cell = text_cell(ws, h or None)
             cell.font, cell.alignment = head, left
             cells.append(cell)
         ws.append(cells)
@@ -506,7 +516,7 @@ def write(tabs: Sequence[Tab], base: FrozenSet[int], cover: Sequence[str], path:
             for values in rows_of(block, base):
                 cells = []
                 for col, v in enumerate(values, 1):
-                    cell = WriteOnlyCell(ws, clean_cell(v) if v else None)
+                    cell = text_cell(ws, v or None)
                     cell.font, cell.border = font, hair
                     cell.alignment = right if col == 6 else left
                     if fill is not None:
@@ -541,7 +551,7 @@ def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: st
     first of the XML), from the Attune XML at `xml_path`; `vpt_path` the timetable's VPT for its activities;
     `learn_from` an earlier CWN for TRENT's names, tabs and route lines. Returns {'path', 'summary', 'warnings'}."""
     from rstools.berthing.xmlread import BerthingError, read_xml
-    from rstools.fsutil import output_folder, save_output, unique_stem
+    from rstools.fsutil import atomic_new_path, output_folder, save_output, unique_stem
     from rstools.naming import output_stem
     days = days.upper()
     if days not in BASES:
@@ -605,7 +615,10 @@ def create_cwn(xml_path: str, vpt_path: str = "", learn_from: str = "", days: st
              f"{first:%d/%m/%y} To {last:%d/%m/%y}", f"Made from the Attune XML{' and VPT' if vpt_path else ''}, "
              f"week of {monday:%d/%m/%Y}"]
     progress(0.8, "Saving...")
-    save_output(lambda: write(tabs, BASES[days], cover, out), out, BuildError)
+    def save() -> None:
+        with atomic_new_path(out) as tmp:      # never over a file that appeared meanwhile, never half-written
+            write(tabs, BASES[days], cover, tmp)
+    save_output(save, out, BuildError)
     log(f"Saved: {out}")
     progress(1.0, "Done")
     rows = sum(len(t.blocks) for t in tabs)

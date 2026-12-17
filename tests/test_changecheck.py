@@ -361,3 +361,15 @@ def test_audit5_a_place_is_found_on_hsps_runs_named_by_station_code():
         assert (at.at_place, at.gained) == (5.0, 4.0)
         between = CC.run_figures(points, 600, CC.Aim(CC.JOURNEY, ("BRGHTN", "HYWRDSH")))
         assert between.journey == 24.0
+
+
+
+def test_audit5_a_second_run_into_one_folder_adds_a_number(tmp_path):
+    """RW-5: the report's name is taken, so the second run saves '... (2).docx' instead of failing."""
+    filled, old, new = filled_summary(str(tmp_path), ("To improve punctuality at Haywards Heath", "Driver request"))
+    out = tmp_path / "out"
+    out.mkdir()
+    paths = [CC.run(filled, [old], [new], PERIODS, str(out), source="hsp", read=made_up_runs(lambda h, d: 1.5)).path
+             for _ in range(2)]
+    assert [os.path.basename(p) for p in paths] == ["Did the changes work – filled.docx",
+                                                     "Did the changes work – filled (2).docx"]

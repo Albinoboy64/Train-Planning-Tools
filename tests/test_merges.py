@@ -154,3 +154,12 @@ def test_only_crew_turns_in_the_xml_dates_are_checked():
     assert not M.in_period({"From": "13/12/26", "To": "16/05/27"}, "2026-12-01", "2026-12-05")
     assert M.in_period({"From": "", "To": ""}, "2026-12-01", "2026-12-05")
     assert M.in_period({"From": "13/12/26", "To": "16/05/27"}, "", "")
+
+
+
+def test_audit5_day_codes_come_from_the_shared_writer():
+    """RW-10: the merge check writes day codes through rstools.days.only_code (none gives '', not 'O')."""
+    from rstools.days import only_code
+    assert M.days_code(set()) == "" == only_code(set())
+    assert M.days_code({0, 1, 2, 3, 4}) == "SX"
+    assert [M.days_code(d) for d in ({0, 4}, {3}, {0, 1, 2})] == ["MFO", "ThO", "MTWO"]
