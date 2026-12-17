@@ -117,9 +117,13 @@ def _mark_activities(xmls, keep, berthing, colours: dict, checker=None) -> List[
     best, trains = chosen(xmls, keep)
     road = A.road_finder(trains)
     found = []
+    where = checker.facilities if checker is not None else None
+    cars_of = checker.cars_of if checker is not None else (lambda f: None)
     if any(colours.get(k) for k in A.KINDS):
-        found += A.check(best, berthing.links, road) + A.across_versions([d for x in xmls for d in x.diagrams], road)
-    if checker is not None:
+        found += A.check(best, berthing.links, road, where, cars_of) + \
+            A.across_versions([d for x in xmls for d in x.diagrams], road, where) + \
+            A.wash_timing(best, road, where, cars_of, _names(xmls))
+    if checker is not None and any(colours.get(k) for k in R.RULE_KINDS):
         found += checker.check(best, berthing.links or [], road)
     order = list(R.RULE_KINDS) + list(A.KINDS)
     kind_names = {**A.KIND_NAMES, **R.RULE_NAMES}
@@ -127,12 +131,15 @@ def _mark_activities(xmls, keep, berthing, colours: dict, checker=None) -> List[
     for m in sorted(found, key=lambda m: order.index(m.kind)):
         if colours.get(m.kind):
             for at in m.at:
-                first.setdefault((at, m.ends), m)
+                first.setdefault((at, m.ends, m.loc), m)
     shown = []
     names = _names(xmls)
+    # (17 Dec 2026) a cell is filled only for a problem at its own berth: one elsewhere in the diagram's day (a wash
+    # at Eastbourne) is in the Activities sheet, not drawn on the cell where the diagram leaves its berth
     for s in berthing.stays:
-        came = first.get(((s.first_night, s.unit), True))
-        goes = first.get(((s.depart.day, s.depart.unit), False)) if s.depart is not None else None
+        came = first.get(((s.first_night, s.unit), True, s.loc))
+        goes = first.get(((s.depart.day, s.depart.unit), False, s.depart.loc or s.loc)) \
+            if s.depart is not None else None
         s.marks = (colours[came.kind] if came else "", colours[goes.kind] if goes else "")
         rule = [m is not None and m.kind in R.RULE_NAMES for m in (came, goes)]
         s.marks_change = s.marks_rule = (rule[0], rule[1])
@@ -277,14 +284,15 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
         parts = [(label, parts[i][1]) for (label, _k), i in zip(keeps, at)]
         titles = [min(g, key=lambda s: s.start).label() for g in groups]     # (each sheet by its first dates)
     from . import activities
+    from . import rules, sets
+    progress(0.5, "Checking the berthing rules...")       # (they also say where CET and washing can be done)
+    checker = rules.prepare(list(rule_files), xmls, sets.base_layout("SNGX"), log, _table())
     missing = [(label, [m for m in got if mine(m.key)])
                for label, got in activities.for_parts(xmls, [(label, keep, w) for (label, keep), (_l, w)
-                                                              in zip(keeps, parts)])]
-    checker = broken = None
+                                                              in zip(keeps, parts)],
+                                                      checker.facilities, checker.cars_of)]
+    broken = None
     if check_rules:
-        from . import rules, sets
-        progress(0.5, "Checking the berthing rules...")
-        checker = rules.prepare(list(rule_files), xmls, sets.base_layout("SNGX"), log, _table())
         broken = [(label, [m for m in got if mine(m.key)])
                   for label, got in checker.for_parts(xmls, [(label, keep, w) for (label, keep), (_l, w)
                                                              in zip(keeps, parts)])]
@@ -301,7 +309,7 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
     about += left_out_rows(hidden)
     if only is not None:
         about.append(["Date split", only[0].label() + (f" ({only[0].dates()})" if only[0].name else "")])
-    if checker is not None:
+    if check_rules:
         about.append(["Berthing rules from", ", ".join(["The built-in berthing chart"] +
                                                        [os.path.basename(p) for p in rule_files])])
     notes = None
@@ -321,7 +329,7 @@ def next_day_list(xml_paths: Sequence[str], out_dir: str = "", name: str = "", n
         order = [(label, dataclasses.replace(got, departures=[d for d in got.departures if mine(d.attune[0])]))
                  for label, got in order]
     _save(lambda: nextday.write_list(parts, _names(xmls), path, about, missing,
-                                     checker.placed if checker is not None else None, broken, titles, notes,
+                                     checker.placed if check_rules else None, broken, titles, notes,
                                      order), path)
     total = sum(w.counts()["links"] for _l, w in parts)
     differ = sum(w.counts()["differ"] for _l, w in parts)
@@ -1213,7 +1221,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     fleets = auto.operator_fleets(operator, table)
     main_keep = _keep_for(main_span, spans) if main_span and split_dates else whole
     checker = None
-    if rule_colours:
+    if rule_colours or activity_colours:             # (the rules also say where CET and washing can be done)
         from . import rules
         progress(0.2, "Checking the berthing rules...")
         checker = rules.prepare(list(rule_files), xmls, layout, log, table)
@@ -1314,7 +1322,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
                  if split_colours and split_dates and main_span is not None and s != main_span
                  and split_colours.get(s.dates())]
         key = chart_key(operator, activity_colours, rule_colours, parts)
-    mark = _marking(cell_notes, only_changed, xmls, key)
+    mark = _marking(cell_notes, only_changed, xmls, key, earlier=False)      # (made from an XML: no earlier round)
     cal = None
     if calendar and split_dates and main_span is not None and len(spans) > 1:
         from . import splitother
@@ -1528,7 +1536,7 @@ def compare_charts(old_path: str, new_path: str, colour: str, out_dir: str = "",
 
 
 def _marking(cell_notes: Sequence[str], only_changed: bool, xmls,
-             key: Optional[List[Tuple[str, str, str]]] = None) -> Optional[writer.Marking]:
+             key: Optional[List[Tuple[str, str, str]]] = None, earlier: bool = True) -> Optional[writer.Marking]:
     """The writer's Marking for the planner's choices (None when nothing is chosen: the chart as before). key: the
     colour key's lines (colour_key), or None for no key."""
     bad = [k for k in cell_notes if k not in writer.NOTE_KINDS]
@@ -1536,7 +1544,8 @@ def _marking(cell_notes: Sequence[str], only_changed: bool, xmls,
         raise BerthingError(f"'{bad[0]}' is not a note a cell can show: use " + ", ".join(writer.NOTE_KINDS) + ".")
     if not cell_notes and not only_changed and key is None:
         return None
-    return writer.Marking([k for k in writer.NOTE_KINDS if k in cell_notes], _names(xmls), only_changed, key)
+    return writer.Marking([k for k in writer.NOTE_KINDS if k in cell_notes], _names(xmls), only_changed, key,
+                          earlier)
 
 
 def chart_key(operator: str = "SNGX", activity_colours: Optional[dict] = None,
@@ -1559,7 +1568,7 @@ def chart_key(operator: str = "SNGX", activity_colours: Optional[dict] = None,
             out.append(("change", colour, what))     # (a highlight: matched only on the cells it marks)
     if activity_colours:
         from . import activities as A
-        out += [("fill", c, f"Missing activity: {A.KIND_NAMES[k]}") for k, c in activity_colours.items() if c]
+        out += [("fill", c, A.KEY_NAMES[k]) for k, c in activity_colours.items() if c and k in A.KEY_NAMES]
     if rule_colours:
         from . import rules as R
         out += [("fill", c, f"Berthing rule broken: {R.RULE_NAMES[k]}") for k, c in rule_colours.items() if c]

@@ -205,3 +205,101 @@ def test_a_chosen_split_colour_a_mark_uses_is_warned_of(plan):  # noqa: F811
                         activity_colours={**A.COLOURS, "stabled": "ABCDEF"})
     said = [w for w in r.warnings if w.startswith("These date splits share a colour")]
     assert said and "Missing activity: Stabled" in said[0] and "Name the date splits..." in said[0]
+
+
+def test_every_mark_has_its_own_colour():
+    """(17 Dec 2026, the owner: never one colour for two issues) the activities', rules' and other marks' fills are
+    all different, and none is a date split's."""
+    from rstools.berthing import chart
+    marks = list(A.COLOURS.values()) + list(R.RULE_COLOURS.values()) + [chart.STP_FILL, chart.FLAG_FILL]
+    assert len(set(marks)) == len(marks) and not set(marks) & set(DS.COLOURS)
+
+
+def test_a_made_chart_names_no_earlier_round():
+    """A chart made from an XML has no earlier round: a split's colour on a cell not marked changed (a departure of
+    the same stay) is that split's, never 'Changed in an earlier round' as well."""
+    key = [("change", DS.COLOURS[0], "Changed in Summer TT")]
+    cells = [L.Cell("BI1", fill=DS.COLOURS[0], changed=True), L.Cell("BI1", fill=DS.COLOURS[0])]
+    assert writer.EARLIER in str(writer.key_lines(cells, key))
+    assert writer.key_lines(cells, key, earlier=False) == [("fill", DS.COLOURS[0], "Changed in Summer TT")]
+
+
+def facilities(cet_roads=(), wash=(), wash_times=None, cet_times=None, places=("SEA", "SEASDG", "SEAWSH")):
+    got = R.Facilities(cet_roads=set(cet_roads), cet_named={t for t, _r in cet_roads}, wash=set(wash),
+                       wash_read=bool(wash), wash_times=dict(wash_times or {}), cet_times=dict(cet_times or {}))
+    got.places = {t: frozenset(places) for t in places}
+    return got
+
+
+def test_cet_and_wash_are_looked_for_only_where_they_can_be_done():
+    """CET on a road that is not a CET road, and a wash where there is no washer, are not missing."""
+    best = {}
+    for n, cet in ((1, False), (2, True)):
+        best[(0, f"BI{n}")] = diag(f"BI{n}", [("BRGHTN", 3600, "HOVEY36", 80000, "5A01", 1)],
+                                   [(1, "HOVEY36", ("STABLD",) + (("CET",) if cet else ()))])
+        best[(1, f"BI{n + 10}")] = diag(f"BI{n + 10}", [("HOVEY36", 20000, "BRGHTN", 21000, "5A02", 1)], [],
+                                        days=(1,))
+    links = [night(0, "BI1", "BI11", 1), night(0, "BI2", "BI12", 1)]
+
+    def cets(found=None):
+        return [m.key for m in A.check(best, links, no_road, found) if m.kind == A.CET]
+    assert cets() == ["BI1"]
+    assert cets(facilities(cet_roads={("HOVEY36", "S1")}, places=("HOVEY36",))) == []
+    assert cets(facilities(cet_roads={("HOVEY36", "S3")}, places=("HOVEY36",))) == ["BI1"]
+    washed = diag("BI5", [("BRGHTN", 3600, "HOVEY36", 4000, "5A05", 1)], [(1, "HOVEY36", ("STABLD", "WASH"))],
+                  days=(0,))
+    bare = diag("BI5", [("BRGHTN", 3600, "HOVEY36", 4000, "5A05", 1)], [(1, "HOVEY36", ("STABLD",))], days=(1,))
+    assert [m.kind for m in A.across_versions([washed, bare], no_road)] == ["wash"]
+    elsewhere = facilities(wash={"OTHER"}, places=("OTHER",))
+    assert A.across_versions([washed, bare], no_road, elsewhere) == []
+
+
+SEA_NAMES = {"SEA": "Seaville", "SEASDG": "Seaville Sidings", "SEAWSH": "Seaville Washer"}
+WASH_TIMES = {t: ((1, 9, 1200, ""),) for t in ("SEA", "SEASDG", "SEAWSH")}
+
+
+def shunt(key, dep, arr, acts=(), before=None, after=None, via=False):
+    """A unit that comes into Seaville's platform at `before`, shunts to the sidings (through the washer as its own
+    stop when `via`) and leaves at `after`."""
+    moves = [("BRGHTN", 3600, "SEA", before or dep - 600, "2A01", 1)]
+    stops = []
+    if via:
+        mid = (dep + arr) // 2
+        moves += [("SEA", dep, "SEAWSH", mid, "5A01", 1), ("SEAWSH", mid, "SEASDG", arr, "5A01", 1)]
+        stops.append((2, "SEAWSH", ("WASH",)))
+    else:
+        moves.append(("SEA", dep, "SEASDG", arr, "5A01", 1))
+        if acts:
+            stops.append((2, "SEASDG", tuple(acts)))
+    if after:
+        moves.append(("SEASDG", after, "BRGHTN", after + 3600, "5A02", 1))
+    return diag(key, moves, stops)
+
+
+def timing(*ds):
+    found = facilities(wash={"SEA", "SEASDG", "SEAWSH"}, wash_times=WASH_TIMES)
+    return kinds(A.wash_timing({(0, d.key): d for d in ds}, no_road, found, lambda f: 4, SEA_NAMES))
+
+
+def test_a_shunt_with_the_time_for_a_wash_needs_one():
+    assert timing(shunt("BI1", 36000, 37200)) == [("wash", "BI1")]                  # 20 minutes, no WASH
+    assert timing(shunt("BI1", 36000, 37200, ["WASH"])) == []
+
+
+def test_a_wash_without_the_time_is_marked():
+    assert timing(shunt("BI1", 36000, 36600, ["WASH"])) == [("wash_short", "BI1")]  # 10 minutes with WASH
+
+
+def test_moves_through_a_washer_count_as_one_shunt():
+    assert timing(shunt("BI1", 36000, 37200, via=True)) == []                       # 20 minutes through it
+    assert timing(shunt("BI1", 36000, 36600, via=True)) == [("wash_short", "BI1")]
+
+
+def test_a_wash_that_could_fit_is_marked_apart():
+    """10 minutes and no WASH: with time before it (in at the platform at 09:00) and after it (out at 12:00), a
+    wash would fit; another train through the sidings either side leaves no room."""
+    roomy = shunt("BI1", 36000, 36600, before=32400, after=43200)
+    assert timing(roomy) == [("wash_fit", "BI1")]
+    in_before = shunt("BI2", 35400, 35940, before=35000, after=40000)           # in by 09:59
+    out_after = shunt("BI3", 36700, 37000, before=36650, after=40000)           # out from 10:11
+    assert ("wash_fit", "BI1") not in timing(roomy, in_before, out_after)

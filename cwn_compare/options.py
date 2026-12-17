@@ -27,6 +27,9 @@ PRESET_COLOURS = {
     "Periwinkle": "7F7FFF",
     "Mustard": "C9A100",
     "Dusty rose": "D99594",
+    # (17 Dec 2026) the two wash timing marks of the berthing chart, none of the colours above
+    "Magenta": "FF00FF",
+    "Silver": "BFBFBF",
 }
 
 

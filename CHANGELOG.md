@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.54.0** - Track names, platform numbers, sample files and the window's parked gaps (stage 12, first part)
+* **Track map:** zoomed in, hover over a track for its name (*Up main*, *Down slow*...), ELR and track ID, the mileage there and any third party's share; further in, platform numbers are written on the platforms.
+* **Live trains:** the speed restrictions line names the route groups held and says when a group's are over a week old.
+* **Try it with sample files** at the end of each page's Timetable line: made-up files in the task's boxes, to see what it does.
+* **Parked gaps:** *Dates on cover* for a blank berthing chart; a round takes the first colour the chart does not use (window and command line alike); Left, Right, Home and End on the option pills; the Stats Pack refuses a negative mileage flag and a time window with the same two times, as the command line does.
+
 **4.53.0** - Timetables page, the Timetable line and one menu for any train (stage 11, second part)
 * **Timetables page** (first in the side list, Ctrl+T): make a timetable set, choose its files once, pick the earlier timetable, see its date split parts with their likely cause, name and colour them, and run *Check everything for this timetable*. The page keeps each set's last check.
 * **Timetable line** under every tool page's title: choose a set once and every page fills its empty boxes from it; *Fill from the set again* replaces what is there.

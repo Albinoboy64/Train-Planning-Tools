@@ -24,6 +24,14 @@ def station_rows(p: Parts) -> List[list]:
         got: Dict[str, Dict[str, Set[str]]] = defaultdict(lambda: defaultdict(set))
         for wd in p.days(p.main, s):
             paired, gone, new = TC.pairs(p.runs(p.main, wd), p.runs(s, wd))
+            # (audit 5, EN-7) a train renumbered, the same journey at the same times, is compared call by call as
+            # the Train changes tab names it 'Renumbered', not counted as calls added and removed everywhere
+            for b in list(new):
+                a = next((g for g in gone if g.same_run(b)), None)
+                if a is not None:
+                    gone.remove(a)
+                    new.remove(b)
+                    paired.append((a, b))
             for r in gone:
                 for c in r.calls:
                     if c.stops:

@@ -216,3 +216,17 @@ def test_audit5_one_journey_of_a_reused_headcode_taken_off_is_the_one_reported_r
     got = [(c.what(), c.run.dep) for c in TC.changes([am, pm], [pm])]
     assert got == [("Removed", 7 * 3600)]
     assert [(c.what(), c.run.dep) for c in TC.changes([pm], [am, pm])] == [("Added", 7 * 3600)]
+
+
+def test_a_renumbered_train_is_not_calls_added_and_removed_on_the_stations_tab():
+    """(audit 5, EN-7) a train that only changed headcode is compared call by call, as the Train changes tab
+    names it Renumbered, not counted as added and removed at every stop."""
+    from types import SimpleNamespace as N
+
+    from rstools.berthing import splitother as SO
+    calls = (TC.Stop("BTN", None, 3600), TC.Stop("HHE", 4200, 4260), TC.Stop("VIC", 6000, None))
+    main, part = N(label=lambda: "Main"), N(label=lambda: "Autumn")
+    runs = {"Main": [TC.Run("1A01", calls)], "Autumn": [TC.Run("1A51", calls)]}
+    p = N(spans=[main, part], main=main, days=lambda a, b: [0], runs=lambda s, wd: runs[s.label()],
+          name=lambda loc: loc)
+    assert SO.station_rows(p) == []

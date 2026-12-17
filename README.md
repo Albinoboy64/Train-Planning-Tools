@@ -426,6 +426,15 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.59.0** - Berthing chart: CET and wash where they can be done, timed washes, capacity at one time, and no gap between portions
+* **Missing activities:** where the berthing rules name a place's CET roads (the chart's own *CET* and *Max 12 CET* notes, a TPR's *CET facility*, the rule book's *No 3 CET Road* or *(CET)*), CET is looked for on those roads only, and a wash only at places with a carriage washer. Sidings with no CET or wash facility are no longer marked.
+* **Timed washes:** where the rule book gives the time a shunt into the sidings takes with a wash (its *Shunt Moves*, by train length and route), each shunt is checked against it: *Wash* (the time but no WASH), the new *Wash without the time* (WASH but not the time, magenta) and *Wash could fit* (not the time, but the unit's own wait and the other trains through the same sidings leave room for one, silver). Moves through a washer shown as its own stop count as one shunt. CET where the rule book gives CET shunt times is flagged only when the shunt has the time.
+* **A cell is filled only for a problem at its own berth;** one elsewhere in the diagram's day (a wash at another place) is listed in the Notes only.
+* **Over capacity and blocked roads** count the cars on a road at one time, from each unit's arrival and departure: a unit that leaves before another comes is no longer counted with it, and one that leaves the same day is no longer counted all week.
+* **No gap between portions:** a unit that leaves from a berth in place of one that went out from another road (Bognor's Sidings 2 in leaf fall) now shares that unit's row, so the train's portions stand together.
+* **Colour key:** a chart made from an XML no longer says *Changed in an earlier round* beside a date split's own colour; every mark keeps its own colour.
+* **Date splits report:** a train renumbered between two parts, the same journey at the same times, is compared call by call on the *Stations and platforms* tab, not counted as calls added and removed at every stop (audit 5, EN-7).
+
 **4.58.0** - Crew turn splits moved to the date splits report (stage 13b), and choosing the checks to run
 * **Date splits report, Crew turn splits:** with the *Crew* tabs chosen, a new tab lists every crew turn in the timetable's dates printed as more than one version, split by days, dates or both. Each version's crew work is compared with the first version's, and the tab says whether the split changes the crew work at all and what differs, in words (sign on and off, trains, where and when they are joined and left, breaks, reliefs, route codes, hours, miles, link and notes). Line day codes, unit types and unit diagram numbers do not count. Versions with the same crew work that could be one are given the days and dates the merged version would show, and each version lists the notes another version of the turn has that it lacks.
 * **Merge check:** its *Crew turn splits* tab, added in 4.57.0, is taken out; its crew turn merges are as before.
@@ -445,12 +454,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 **4.55.0** - The Show menu and the berthing chart's choices tidied (stage 12, second part)
 * **Track map, Show menu:** the Network section is grouped: *Railway details when zoomed in* with *Signals, points and crossings* under it, *Trains' tails* moved there, then *Colour the lines by*, *Line details, one at a time* and *From the plan*.
 * **Berthing chart:** its tick boxes sit under four headings, *The chart*, *Date splits*, *Highlights* and *Notes on each unit's cell*, with the same words; a task shows only the headings over its own ticks.
-
-**4.54.0** - Track names, platform numbers, sample files and the window's parked gaps (stage 12, first part)
-* **Track map:** zoomed in, hover over a track for its name (*Up main*, *Down slow*...), ELR and track ID, the mileage there and any third party's share; further in, platform numbers are written on the platforms.
-* **Live trains:** the speed restrictions line names the route groups held and says when a group's are over a week old.
-* **Try it with sample files** at the end of each page's Timetable line: made-up files in the task's boxes, to see what it does.
-* **Parked gaps:** *Dates on cover* for a blank berthing chart; a round takes the first colour the chart does not use (window and command line alike); Left, Right, Home and End on the option pills; the Stats Pack refuses a negative mileage flag and a time window with the same two times, as the command line does.
 
 ## Command line (optional)
 

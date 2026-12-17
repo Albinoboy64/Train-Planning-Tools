@@ -10,6 +10,12 @@ The rules are read when the list or chart is made, never shipped with the app:
   is not permitted in ...', '... will block access to/from ...', 'Stabling not allowed';
 - a station-by-station rule book (.docx) the planner names: each location's Berthing Capacity and its Rules.
 
+The same sources say where CET and washing can be done (17 Dec 2026, the owner: only certain roads can do CET and
+only certain places can wash, and some wash on the way into the sidings in a set time): the roads named as CET
+roads ('No 3 CET Road', 'No 3 Sdg (CET)', a TPR's 'CET facility', the chart's 'CET' and 'Max 12 CET' notes), the
+places with a carriage washer, and the rule book's shunt times with a wash or CET ('WASH ONLY: Up to 9 cars 20
+mins', 'VIA CARRIAGE WASHING MACHINE'). They are gathered as Facilities for the missing-activity checks.
+
 A rule names its place and road in the source's own words; each is matched to the XML's locations (TIPLOC) and
 platforms or roads by their words and numbers. Every rule read is listed with what it was matched to, or why it
 was not, so none is used unseen (the 'Rules read' sheet of the next-day list).
@@ -24,6 +30,10 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 NO_ATTACH, OVER, BLOCKED, NO_700 = "no_attach", "over", "blocked", "no_700"
+# where CET and washing can be done (not rules a unit breaks): a CET road, a place with a carriage washer, and a
+# place whose CET is done on the way into its sidings in a set time
+CET_ROAD, WASH_AT, CET_AT = "cet_road", "wash_at", "cet_at"
+FACILITY_KINDS = (CET_ROAD, WASH_AT, CET_AT)
 # from the crew diagram compendium's lists (rstools.crew.compendium, 4.37.27): a class not allowed on a running
 # line it berths on, and three notes for planners (not rules broken): full berth locations, trains prepped by depot
 # staff and sidings signed by association
@@ -40,7 +50,8 @@ RULE_COLOURS = {NO_ATTACH: "FF7C80", OVER: "CCC0DA", BLOCKED: "66FFFF", NO_700: 
 # what a rule is, in the Rules read sheet
 WHAT = {NO_ATTACH: "No attaching or detaching", "cars": "Holds", "block": "Blocks when over",
         NO_700: "No 12-car Class 700", CLASS_ONLY: "Only these classes berth", FULL_BERTH: "Full berth and prep "
-        "every night", DEPOT_PREP: "Prepped by depot staff", BY_ASSOCIATION: "Signed by association"}
+        "every night", DEPOT_PREP: "Prepped by depot staff", BY_ASSOCIATION: "Signed by association",
+        CET_ROAD: "CET road", WASH_AT: "Carriage washer", CET_AT: "CET on the way in"}
 
 OPERATORS = {"southern", "arl", "swr", "gwr", "southeastern", "gatwick express", "thameslink", "great northern",
              "swr/southern", "southern / gatwick express", "southern/gatwick express", "gtr", "se"}
@@ -62,6 +73,9 @@ class Rule:
     codes: Tuple[str, ...] = ()
     block_codes: Tuple[Tuple[str, str], ...] = ()
     classes: Tuple[str, ...] = ()   # CLASS_ONLY, DEPOT_PREP: the classes ('377', '387')
+    # WASH_AT, CET_AT: the shunt's time with it, by train length and route: (fewest cars, most cars, seconds,
+    # route words such as 'station to shed', '' for any)
+    times: Tuple[Tuple[int, int, int, str], ...] = ()
 
 
 @dataclass
@@ -216,6 +230,14 @@ def from_layout(layout) -> List[Rule]:
             if n:
                 out.append(Rule("cars", sh.name, b.label, n, source=src, text=f"Capacity {b.capacity}",
                                 tiploc=tip, codes=codes))
+            cet = re.search(r"\bCET\b", f"{b.label} {notes}")
+            if cet:
+                most = re.search(r"max(?:imum)?\s*(\d{1,2})\s*(?:cars?\s*)?CET", notes, re.I)
+                out.append(Rule(CET_ROAD, sh.name, b.label, int(most.group(1)) if most else 0, source=src,
+                                text=notes.strip() or b.label, tiploc=tip, codes=codes))
+            if re.search(r"\bwash|\bCWM\b", f"{b.label} {notes}", re.I):
+                out.append(Rule(WASH_AT, sh.name, b.label, source=src, text=notes.strip() or b.label, tiploc=tip,
+                                codes=codes))
             if _NO_ATTACH.search(notes) or _NO_ATTACH.search(lead):
                 out.append(Rule(NO_ATTACH, sh.name, b.label, source=src, text="NO ATTACH /DETACH Allowed",
                                 tiploc=tip, codes=codes))
@@ -287,6 +309,7 @@ def rules_from_lines(lines: Sequence[str], source: str) -> List[Rule]:
     """The rule book's rules from its lines of text (a paragraph or table cell each)."""
     out: List[Rule] = []
     place, section, road = "", "", ""
+    shunts: Dict[str, Any] = {"mode": "", "bands": [], "route": "", "times": defaultdict(list)}
     n = len(lines)
     i = 0
     while i < n:
@@ -296,7 +319,11 @@ def rules_from_lines(lines: Sequence[str], source: str) -> List[Rule]:
                                                     and _is_operator(ahead[1])) or (
                 len(ahead) >= 3 and _is_operator(ahead[2]) and re.fullmatch(r"\d{1,2}", ahead[1] or "")):
             if not re.search(r"\d", line) and len(line) <= 40 and not line.endswith(":"):
-                place, section, road = re.sub(r"\s*[-–]\s*cont(inued)?\.?$", "", line, flags=re.I), "", ""
+                new = re.sub(r"\s*[-–]\s*cont(inued)?\.?$", "", line, flags=re.I)
+                if new.lower() != place.lower():         # (a place 'continued' on the next page keeps its section)
+                    _end_shunts(out, shunts, place, source)
+                    place, section, road = new, "", ""
+                    shunts = {"mode": "", "bands": [], "route": "", "times": defaultdict(list)}
                 i += 1
                 continue
         head = line.rstrip(":").strip().lower()
@@ -309,11 +336,20 @@ def rules_from_lines(lines: Sequence[str], source: str) -> List[Rule]:
             i += 1
             continue
         src = f"{source}: {place.title() if place.isupper() else place}"
+        if section == "shunt moves" or (section in ("general remarks", "general remark", "rules")
+                                        and _SHUNT_MODE.search(line)):
+            section = "shunt moves"
+            _shunt_line(line, shunts)
+            i += 1
+            continue
         if section == "berthing capacity":
             nxt = lines[i + 1].strip() if i + 1 < n else ""
             cars = _first_cars(nxt)
             if line and cars is not None and not re.fullmatch(r"\d{1,2}", line) and line.lower() != "platforms:":
                 name = line.rstrip(":").replace("**", "").strip()
+                if re.search(r"\(\s*CET\s*\)", name, re.I):
+                    name = re.sub(r"\s*\(\s*CET\s*\)", "", name, flags=re.I).strip()
+                    out.append(Rule(CET_ROAD, place, name, source=src, text=f"{line} {nxt}"))
                 out.append(Rule("cars", place, name, cars, source=src, text=f"{line} {nxt}"))
                 m = re.search(r"\((\d+) electrified\)", nxt, re.I)
                 if m:
@@ -329,6 +365,8 @@ def rules_from_lines(lines: Sequence[str], source: str) -> List[Rule]:
             elif short and not _NO_ATTACH.search(line):
                 road = "" if line.rstrip(":").lower() in ("general", "attaching / detaching", "attaching/detaching",
                                                           "platforms") else line.rstrip(":").strip()
+                if re.search(r"\bCET\b", road) and not re.search(r"\bno\s+CET\b", road, re.I):
+                    out.append(Rule(CET_ROAD, place, road, source=src, text=line))
                 i += 1
                 continue
             if _NO_ATTACH.search(line) and not re.search(r"\b(only|before)\b.*\bplatform", line, re.I):
@@ -339,7 +377,91 @@ def rules_from_lines(lines: Sequence[str], source: str) -> List[Rule]:
             if m:
                 out.append(Rule(NO_700, place, road, source=src, text=line))
         i += 1
-    return out
+    _end_shunts(out, shunts, place, source)
+    # (a Rules heading's 'No 3 CET Road' named as the place's capacities name it, which may come after it)
+    return [Rule(r.what, r.place, _cet_road(r.road, r.place, out), r.cars, source=r.source, text=r.text)
+            if r.what == CET_ROAD and re.search(r"\bCET\b", r.road) else r for r in out]
+
+
+_WASHER = re.compile(r"carriage wash|\bwasher\b|\bCWM\b|washing facilit", re.I)
+_NO_WASH = re.compile(r"\bno\b[^.;]{0,30}(wash|cwm)|not (?:for|via) (?:the )?(?:carriage )?wash", re.I)
+_CET_FACILITY = re.compile(r"\bCET\b", re.I)
+_NO_CET = re.compile(r"\bno\b[^.;]{0,30}\bCET\b|not for CET|must have been[^.;]*\bCET", re.I)
+_SHUNT_MODE = re.compile(r"^(no wash or cet|wash only|cet only|wash\s*&\s*cet|wash and cet|"
+                         r"(not )?via (the )?carriage wash(ing)? machine)\s*:?$", re.I)
+_BAND = re.compile(r"^(?:up to (\d{1,2})|(\d{1,2})\s*(?:-|to)\s*(\d{1,2}))\s*cars?$", re.I)
+_MINS = re.compile(r"^(\d{1,3})\s*mins?(?:\s*\+.*)?$", re.I)
+
+
+def _band(text: str) -> Optional[Tuple[int, int]]:
+    """'Up to 9 cars' -> (1, 9), '10-12 cars' / '9 to 12 cars' -> (10, 12) / (9, 12), else None."""
+    m = _BAND.match(text.strip())
+    if not m:
+        return None
+    return (1, int(m.group(1))) if m.group(1) else (int(m.group(2)), int(m.group(3)))
+
+
+def _shunt_line(line: str, st: Dict[str, Any]) -> None:
+    """One line of a rule book's Shunt Moves: a heading ('WASH ONLY:', 'VIA CARRIAGE WASHING MACHINE') sets what the
+    times below it are for; a band ('Up to 9 cars') then its time ('20 mins'), or a table's bands then a route
+    ('Station to Shed') and a time for each band."""
+    text = line.strip()
+    m = _SHUNT_MODE.match(text)
+    if m:
+        h = m.group(1).lower()
+        st["mode"] = ("" if h.startswith(("no wash", "not via")) else "wash cet" if "&" in h or " and " in h
+                      else "cet" if h.startswith("cet") else "wash")
+        st["bands"], st["route"], st["band"], st["col"] = [], "", None, 0
+        return
+    if not st["mode"]:
+        return
+    band = _band(text)
+    mins = _MINS.match(text)
+    if band is not None:
+        if st.get("route"):                              # (a new table's header after a route's row)
+            st["bands"], st["route"] = [], ""
+        st["bands"].append(band)
+        st["band"] = band
+        return
+    if mins is not None:
+        secs = int(mins.group(1)) * 60
+        if st.get("route") and st["bands"]:
+            if st["col"] < len(st["bands"]):
+                lo, hi = st["bands"][st["col"]]
+                st["times"][st["mode"]].append((lo, hi, secs, st["route"]))
+            st["col"] += 1
+        elif st.get("band") is not None:
+            lo, hi = st["band"]
+            st["times"][st["mode"]].append((lo, hi, secs, ""))
+            st["band"] = None
+        return
+    if re.search(r"\bto\b", text, re.I) and len(text) <= 40 and not re.search(r"\d", text):
+        st["route"], st["col"] = " ".join(text.lower().split()), 0
+
+
+def _end_shunts(out: List[Rule], st: Dict[str, Any], place: str, source: str) -> None:
+    """The place's wash and CET shunt times as rules (a wash with CET only says both are there)."""
+    if not place:
+        return
+    src = f"{source}: {place.title() if place.isupper() else place}"
+    times = st["times"]
+    if times.get("wash") or times.get("wash cet"):
+        out.append(Rule(WASH_AT, place, source=src, text="Shunt moves with a wash",
+                        times=tuple(times.get("wash") or ())))
+    if times.get("cet"):
+        out.append(Rule(CET_AT, place, source=src, text="Shunt moves with CET", times=tuple(times["cet"])))
+
+
+def _cet_road(road: str, place: str, out: List[Rule]) -> str:
+    """A rule book's 'No 3 CET Road' as the place's own name for that road where its capacities name one with the
+    same number that is not a platform ('No 3 Sdg'), else its words without 'CET'."""
+    bare = " ".join(re.sub(r"\bCET\b", " ", road).split())
+    _w, nums = words(bare)
+    for r in out:
+        if r.what == "cars" and r.place == place and nums and words(r.road)[1] == nums \
+                and "platform" not in words(r.road)[0]:
+            return r.road
+    return bare
 
 
 def read_tpr_rules(path: str, places: Sequence[str]) -> List[Rule]:
@@ -405,9 +527,21 @@ def rules_from_tpr_items(items: Sequence[Tuple[str, list]], places: Sequence[str
                     place = _place_of(lead, starts)
             elif re.search(r"connectional allowance|dwell times|junction margins|headways?\b", joined, re.I):
                 berthing = False
+            washer = _WASHER.search(joined)
+            if washer and not _NO_WASH.search(joined):
+                lead = _place_of(joined[:washer.start()].strip(" -|"), starts)
+                if lead:                                   # 'Littlehampton Washer Road', 'St Leonards CWM/CET Road'
+                    out.append(Rule(WASH_AT, lead, source=f"{source}: {lead}", text=joined))
             if not place:
                 continue
             src = f"{source}: {place}"
+            if berthing and len(filled) >= 2 and not re.match(r"\d", filled[0]) and \
+                    not re.fullmatch(r"(location|siding|platform)?", filled[0].lower()):
+                note = " ".join(filled[1:])
+                if _CET_FACILITY.search(note) and not _NO_CET.search(note):
+                    out.append(Rule(CET_ROAD, place, filled[0], source=src, text=joined))
+                if _WASHER.search(note) and not _NO_WASH.search(note):
+                    out.append(Rule(WASH_AT, place, filled[0], source=src, text=joined))
             if berthing and len(filled) >= 2 and not re.fullmatch(r"(location|siding|platform)?", filled[0].lower()):
                 cars = _first_cars(filled[1])
                 if cars is not None and not re.match(r"\d", filled[0]):
@@ -552,6 +686,84 @@ def match(place: str, road: str, roads: Sequence[Road]) -> Tuple[Set[Tuple[str, 
     return hits, ""
 
 
+def at_place(place: str, roads: Sequence[Road]) -> Set[str]:
+    """Every TIPLOC of a place, in a source's words, its sidings and depots included ('Eastbourne' finds Eastbourne
+    and Eastbourne Sidings), found by its first word as match() finds it."""
+    pw, _pn = words(place)
+    first = next((_SAME.get(w, w) for w in re.split(r"[^a-z0-9]+", str(place).lower()) if _SAME.get(w, w) in pw), "")
+    need = pw - _GENERIC - _SIDES - {"sidings"}
+    return {r.tiploc for r in roads if first and first in r.firsts and need <= r.place | r.own}
+
+
+Times = Tuple[Tuple[int, int, int, str], ...]
+
+
+@dataclass
+class Facilities:
+    """Where CET and washing can be done, from the rules read (FACILITY_KINDS). A place no source says anything about
+    is left to the plan, as before (None from can_cet / can_wash)."""
+    cet_roads: Set[Tuple[str, str]] = field(default_factory=set)          # (TIPLOC, road)
+    cet_reach: Dict[Tuple[str, str], int] = field(default_factory=dict)   # the cars CET reaches from the end
+    cet_named: Set[str] = field(default_factory=set)    # TIPLOCs of places whose CET roads a source names
+    wash: Set[str] = field(default_factory=set)         # TIPLOCs of places with a carriage washer
+    wash_read: bool = False                             # any source named a washer anywhere
+    wash_times: Dict[str, Times] = field(default_factory=dict)
+    cet_times: Dict[str, Times] = field(default_factory=dict)
+    places: Dict[str, FrozenSet[str]] = field(default_factory=dict)    # a washer's TIPLOC -> its place's TIPLOCs
+
+    def can_cet(self, loc: str, road: str) -> Optional[bool]:
+        """At a place whose CET roads are named, whether this is one; elsewhere True where CET is done on the way
+        in, None where no source says."""
+        if loc in self.cet_named:
+            return (loc, road) in self.cet_roads
+        return True if loc in self.cet_times else None
+
+    def can_wash(self, loc: str) -> Optional[bool]:
+        """True at a place with a washer, False elsewhere once any source names washers, else None."""
+        return True if loc in self.wash else False if self.wash_read else None
+
+
+def facilities(placed: Sequence[Placed], roads: Sequence[Road]) -> Facilities:
+    """The Facilities the placed rules name."""
+    out = Facilities()
+    for p in placed:
+        r = p.rule
+        if r.what not in FACILITY_KINDS:
+            continue
+        tips = at_place(r.place, roads) | ({r.tiploc} if r.tiploc else set()) | {t for t, _c in p.roads}
+        if r.what == CET_ROAD:
+            if not p.roads:
+                continue
+            out.cet_roads |= p.roads
+            out.cet_named |= tips
+            for k in p.roads:
+                if r.cars:
+                    out.cet_reach[k] = max(out.cet_reach.get(k, 0), r.cars)
+        elif r.what == WASH_AT:
+            out.wash_read = True
+            out.wash |= tips
+            for t in tips:
+                out.places[t] = out.places.get(t, frozenset()) | frozenset(tips)
+            if r.times:
+                for t in tips:
+                    out.wash_times[t] = tuple(r.times)
+        elif r.what == CET_AT and r.times:
+            for t in tips:
+                out.cet_times[t] = tuple(r.times)
+                out.places[t] = out.places.get(t, frozenset()) | frozenset(tips)
+    return out
+
+
+def needed(times: Times, cars: int, route: str = "") -> Optional[int]:
+    """The shunt's time for a train of `cars` on `route` ('station to shed'; '' any): the route's own where the
+    times name it, else the least of those for its length; None when no band holds it."""
+    fits = [(secs, rt) for lo, hi, secs, rt in times if lo <= cars <= hi]
+    if not fits:
+        return None
+    own = [secs for secs, rt in fits if rt == route]
+    return min(own) if own else min(secs for secs, _rt in fits)
+
+
 def place_all(rules: Sequence[Rule], roads: Sequence[Road]) -> List[Placed]:
     """Each rule matched to the XML's roads (a chart's rule keeps its own TIPLOC and codes)."""
     out: List[Placed] = []
@@ -667,10 +879,43 @@ def _cached(path: str, places: Sequence[str]) -> List[Rule]:
 _JOINS = {"ATTACH", "ATTTT", "DETACH", "DETTT"}
 
 
-def _nights(day: int, leaves: int) -> List[int]:
-    """The nights (weekdays) a unit that berths on `day` and leaves on `leaves` (-1: not in the week) is there."""
-    n = 7 - day if leaves < 0 else (leaves - day) % 7 or 7
-    return [(day + i) % 7 for i in range(n)]
+_DAY, _WEEK = 86400, 7 * 86400
+
+
+def _at_once(links: Sequence, total: Callable[[Sequence], int]) -> Dict[Tuple[str, str], Dict[int, Tuple]]:
+    """For each road and night, the most cars on it at one time that night, the units there then, and every unit
+    there that night: (TIPLOC, road) -> night -> (cars, the units there at the peak, all).
+    A unit is there from its arrival to its departure, round the week; one with no departure in the week is
+    counted for its own night only (to noon the next day). A night runs from noon to noon."""
+    spells: Dict[Tuple[str, str], List[Tuple[int, int, Any]]] = defaultdict(list)
+    for lk in links:
+        a = lk.day * _DAY + lk.arrived
+        if lk.next_day >= 0:
+            b = lk.next_day * _DAY + lk.left
+            while b <= a:
+                b += _WEEK
+        else:
+            b = max(a + 1, (lk.day + 1) * _DAY + _DAY // 2)
+        spells[(lk.loc, lk.road)].append((a, b, lk))
+    out: Dict[Tuple[str, str], Dict[int, Tuple]] = {}
+    for k, got in spells.items():
+        round_week = [(a + w, b + w, u) for a, b, u in got for w in (-_WEEK, 0, _WEEK)]
+        nights: Dict[int, Tuple] = {}
+        for a, _b, _u in round_week:
+            if not 0 <= a < _WEEK:
+                continue
+            here = [u for x, y, u in round_week if x <= a < y]
+            night = ((a - _DAY // 2) // _DAY) % 7
+            cars = total(here)
+            best = nights.get(night)
+            if best is None or cars > best[0]:
+                nights[night] = (cars, here, best[2] if best else [])
+            seen = nights[night][2]
+            for u in here:
+                if not any(u is v for v in seen):
+                    seen.append(u)
+        out[k] = nights
+    return out
 
 
 def _said(r: Rule) -> str:
@@ -726,10 +971,7 @@ def check(placed: Sequence[Placed], best: Dict, links: Sequence, road, cars_of: 
                     f"{' and '.join(joins)} planned here, where attaching and detaching is not allowed: {_said(rule)}",
                     ends=n > 0)
     # overnight at the berth
-    on: Dict[Tuple[str, str, int], List] = defaultdict(list)
     for lk in links:
-        for night in _nights(lk.day, lk.next_day):
-            on[(lk.loc, lk.road, night)].append(lk)
         a, nx = best.get((lk.day, lk.key)), best.get((lk.next_day, lk.next_key)) if lk.next_key else None
         rule = banned.get((lk.loc, lk.road))
         if rule is not None and a is not None and nx is not None and a.moves and nx.moves:
@@ -767,31 +1009,31 @@ def check(placed: Sequence[Placed], best: Dict, links: Sequence, road, cars_of: 
         names = [DAY_NAMES[n] for n in sorted(set(nights))]
         return (", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]) + " night" + \
             ("s" if len(names) > 1 else "")
-    by_road: Dict[Tuple[str, str], Dict[int, List]] = defaultdict(dict)
-    for (loc, rd, night), units in on.items():
-        by_road[(loc, rd)][night] = units
+    # (17 Dec 2026, the owner: 'over capacity' where there is room) the cars on a road at once, from each unit's
+    # arrival and departure: a unit that leaves before another comes is not counted with it
+    by_road = _at_once(links, total)
     for (loc, rd), nights in sorted(by_road.items()):
         rule = most.get((loc, rd))
         if rule is None:
             continue
-        over = {night: units for night, units in nights.items() if total(units) > rule.cars}
+        over = {night: got for night, got in nights.items() if got[0] > rule.cars}
         if not over:
             continue
         what = ("Stabling is not allowed here" if rule.cars == 0 else
-                f"It holds {rule.cars} cars and has up to {max(total(u) for u in over.values())} on "
+                f"It holds {rule.cars} cars and has up to {max(got[0] for got in over.values())} on "
                 f"{night_words(over)}")
-        for units in over.values():
+        for _cars, units, _all in over.values():
             for u in units:
                 add(OVER, u.key, (u.day, u.key), loc, rd, u.train_in, u.train_out, f"{what}: {_said(rule)}")
     for p in blocking:
         for (loc, rd) in p.roads:
-            full = [night for night, units in by_road.get((loc, rd), {}).items() if total(units) > p.rule.cars]
+            full = [night for night, got in by_road.get((loc, rd), {}).items() if got[0] > p.rule.cars]
             if not full:
                 continue
             for (bl, br) in sorted(p.blocks):
                 hit = [night for night in full if by_road.get((bl, br), {}).get(night)]
                 for night in hit:
-                    for u in by_road[(bl, br)][night]:
+                    for u in by_road[(bl, br)][night][2]:
                         add(BLOCKED, u.key, (u.day, u.key), bl, br, u.train_in, u.train_out,
                             f"{p.rule.road or 'Another road'} has "
                             f"{f'more than {p.rule.cars} cars' if p.rule.cars else 'units'} on {night_words(hit)}, "
@@ -841,9 +1083,11 @@ def summary(parts: Sequence[Tuple[str, list]]) -> str:
 class Checker:
     """The rules of one run, placed on the XML(s)' roads, ready to check each part of the timetable."""
 
-    def __init__(self, placed: List[Placed], warnings: List[str], cars_of: Callable[[str], Optional[int]]) -> None:
+    def __init__(self, placed: List[Placed], warnings: List[str], cars_of: Callable[[str], Optional[int]],
+                 found: Optional[Facilities] = None) -> None:
         self.placed, self.warnings, self.cars_of = placed, warnings, cars_of
         self.kinds = {"over" if p.rule.what == "cars" else p.rule.what for p in placed}
+        self.facilities = found if found is not None else Facilities()
 
     def shown(self, kind: str) -> bool:
         """Whether a chart's key names this kind: a compendium's only when one has been read."""
@@ -882,9 +1126,10 @@ def prepare(rule_files: Sequence[str], xmls, layout=None, log: Callable[[str], N
     pairs = {p for p in pairs if p[0]}
     places = sorted(set(names.values()) | ({s.name for s in layout.sheets} if layout is not None else set()))
     rules, warnings = gather(rule_files, places, layout, log)
-    placed = place_all(rules, roads_of(pairs, names, layout))
+    roads = roads_of(pairs, names, layout)
+    placed = place_all(rules, roads)
     units = Units(table)
-    return Checker(placed, warnings, lambda fleet: units.of(fleet).cars)
+    return Checker(placed, warnings, lambda fleet: units.of(fleet).cars, facilities(placed, roads))
 
 
 HEADERS = ["Part", "Rule", "Location", "TIPLOC", "Platform or road", "Diagram", "Days", "Train in", "Train out",

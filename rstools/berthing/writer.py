@@ -47,14 +47,17 @@ class Marking:
     # (4.45.1, the owner's choice) a colour key beside each sheet's grid: (kind 'fill' or 'text', 'RRGGBB', what it
     # means) for every colour the chart can use; a sheet lists only those its cells show. None: no key.
     key: Optional[Sequence[Tuple[str, str, str]]] = None
+    # (17 Dec 2026) whether the chart can hold an earlier round's highlights (one made from an XML cannot: a fill of
+    # this run's change colour on a cell not marked changed is still this run's, never 'an earlier round')
+    earlier: bool = True
 
 
 KEY_TITLE = "Colour key"
 EARLIER = "Changed in an earlier round"     # a highlight carried from the chart a round was added to
 
 
-def key_lines(cells: Sequence[Cell], key: Sequence[Tuple[str, str, str]], words: bool = False) -> List[Tuple[str,
-                                                                                                         str, str]]:
+def key_lines(cells: Sequence[Cell], key: Sequence[Tuple[str, str, str]], words: bool = False,
+              earlier: bool = True) -> List[Tuple[str, str, str]]:
     """The key's lines for a sheet: each colour its cells show, in the key's order, with what it means (meanings
     that share a colour are joined). Key kinds: 'fill' (what a cell is), 'change' (a highlight this run made: only
     the cells it marks) and 'text' (a text colour). Any other fill is a highlight the chart already had, from an
@@ -72,6 +75,10 @@ def key_lines(cells: Sequence[Cell], key: Sequence[Tuple[str, str, str]], words:
             (changed if (c.changed and not c.rule) or c.vacated else fills).add(fill)
         if colour:
             texts.add(colour)
+    made = {c.upper()[-6:] for kind, c, _m in key if kind == "change"}
+    if not earlier:                                     # (no earlier round: a fill of a change colour is this one's)
+        changed |= fills & made
+        fills -= made
     out: Dict[Tuple[str, str], List[str]] = {}
     for kind, colour, meaning in key:
         colour = colour.upper()[-6:]
@@ -81,9 +88,8 @@ def key_lines(cells: Sequence[Cell], key: Sequence[Tuple[str, str, str]], words:
             if colour in shown and meaning not in out.setdefault((got, colour), []):
                 out[(got, colour)].append(meaning)
     marks = {c.upper()[-6:] for kind, c, _m in key if kind == "fill"} | {f.upper() for f in NOT_HIGHLIGHTS}
-    made = {c.upper()[-6:] for kind, c, _m in key if kind == "change"}
     for fill in sorted((fills | changed) - marks):
-        if fill in fills or fill not in made:           # a highlight this run did not make: already on the chart
+        if earlier and (fill in fills or fill not in made):     # a highlight this run did not make: on the chart
             out.setdefault(("fill", fill), []).append(EARLIER)
     out = {k: m for k, m in out.items() if m}
     # a fill only cells a unit has left show (with only the changed words marked, they keep their fill) says so
@@ -97,7 +103,7 @@ def key_lines(cells: Sequence[Cell], key: Sequence[Tuple[str, str, str]], words:
 
 def _colour_key(ws, cells: Sequence[Cell], mark: Marking, column: int):
     """The sheet's colour key in `column` from row 1: each line a cell in its colour (filled, or its text in it)."""
-    lines = key_lines(cells, mark.key or (), mark.words)
+    lines = key_lines(cells, mark.key or (), mark.words, mark.earlier)
     if not lines:
         return
     from openpyxl.styles import Alignment

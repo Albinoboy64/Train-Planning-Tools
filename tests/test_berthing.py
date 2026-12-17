@@ -1318,3 +1318,23 @@ def test_a_round_takes_the_first_colour_the_chart_does_not_use(data):
     second = engine.add_round(first.chart, [str(data / "plan.xml")], [str(data / "plan2.xml")],
                               engine.unused_colour(first.chart), str(data), "", "Proof 2")
     assert engine.unused_colour(second.chart) == "FFFF00"                 # (Light green taken: Yellow next)
+
+
+def test_a_unit_that_goes_out_in_place_of_one_leaves_no_gap():
+    """(17 Dec 2026, the owner: a gap between the top and bottom portions at Bognor in leaf fall) a coupled pair
+    comes in on Monday night; its rear unit leaves from another road (arrival only here) and a unit with no arrival
+    here goes out with the front unit. The unit that goes out shares the rear unit's row: their cells do not meet."""
+    from rstools.berthing import chart
+    from rstools.berthing.stays import End, Stay
+
+    def end(day, time, train, group, coupled):
+        return End(day, time, train, "S2", True, False, (0, group), list(coupled))
+    came = end(0, 3600, "5A01", "in", ["BI1", "BI2"])
+    went = end(1, 18000, "5A02", "out", ["BI1", "BI9"])
+    front = Stay("BI1", "377/4", "SDG", "S2", 0, 1, came, went)
+    rear = Stay("BI2", "377/4", "SDG", "S2", 0, 1, came, None, only="in")
+    instead = Stay("BI9", "377/4", "SDG", "S2", 0, 1, came, went, only="out")
+    assert chart._offsets([front, rear, instead]) == [0, 1, 1]
+    # two units that come in and go out together never share a row
+    both = Stay("BI3", "377/4", "SDG", "S2", 0, 1, came, went)
+    assert chart._offsets([front, both]) == [0, 1]
