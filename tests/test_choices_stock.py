@@ -242,3 +242,10 @@ def test_files_dropped_on_a_box_of_several_files_are_added(tab, tmp_path):
     book.write_bytes(b"x")
     tab.take_files([str(book)], chart)
     assert chart.text() == str(book)
+
+
+def test_stage14_the_dated_chart_offers_other_operators_the_front_page_and_the_highlights():
+    card = stock_state.berth_card("berth_dated", "SNGX")
+    assert card.use_others and card.summary and card.acts and card.dated
+    assert not card.marks and not card.split and not card.next_day      # (no date splits' highlights, no next-day)
+    assert [kind for _label, kind in BERTH_MODES["berth_dated"][1]] == ["xml", "xlsx", "other"]
