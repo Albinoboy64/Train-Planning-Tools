@@ -212,6 +212,8 @@ def _add_ended_days(live_folder: Optional[str], where: str, today: Optional[floa
             model._read_kept(path, moves, None, None)
         path = _month_path(where, day)
         data = _read_month(path)
+        if not data["days"] and os.path.exists(path):  # (never kept empty: damaged, so kept aside, not written over)
+            _keep_damaged(path)
         data["days"][day] = day_record(moves.values(), _cancels_of(where, day), day)
         _write_month(path, data)
         try:
@@ -221,6 +223,18 @@ def _add_ended_days(live_folder: Optional[str], where: str, today: Optional[floa
         added.append(day)
     _forget_old(where, now)
     return added
+
+
+def _keep_damaged(path: str) -> None:
+    """A month file that cannot be read, copied aside as 'running-YYYY-MM.json (damaged).gz' (a name the record never
+    reads back as a month) before a day is added to a fresh one in its place, and said in the error log (audit 5:
+    its days were lost)."""
+    from rstools import errorlog
+    from rstools.fsutil import keep_damaged_copy
+    name = os.path.basename(path)
+    copy = keep_damaged_copy(path)
+    kept = f" It was kept as {os.path.basename(copy)} in the same folder." if copy else ""
+    errorlog.write(f"The running record's file {name} could not be read, so a new one was started.{kept}")
 
 
 def _forget_old(where: str, now: float) -> None:

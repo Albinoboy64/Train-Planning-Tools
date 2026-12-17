@@ -166,3 +166,16 @@ def test_audit5_fuzz_a_damaged_waiting_cancellation_is_skipped(tmp_path):
         fh.write(json.dumps(line) + "\n" + "[" * 200_000 + "]" * 200_000 + "\n")
         fh.write(json.dumps(dict(line, train_id="872C11MZ10", headcode="2C11", how="ON CALL")) + "\n")
     assert runrecord.cancellations([DAY], store) == [(DAY, "872C11MZ10", "2C11", "ON CALL", "", "", None)]
+
+
+def test_audit5_a_damaged_month_is_kept_aside_not_written_over(tmp_path):
+    """Audit 5 fuzz, runrecord: a month that could not be read was written over by the next day added, so its days
+    were lost; it is copied aside first, under a name the record never reads as a month."""
+    live, store = str(tmp_path / "live"), str(tmp_path / "hsp")
+    _month(store, BAD_GZ)
+    model.keep(_moves(), live, today=BASE + 7200)
+    assert runrecord.add_ended_days(live, store, today=BASE + 86400 + 60) == [DAY]
+    kept = os.path.join(store, "running-2026-12.json (damaged).gz")
+    import pathlib
+    assert pathlib.Path(kept).read_bytes() == BAD_GZ
+    assert runrecord.days_held(store) == {DAY}                                     # (the copy is not read)
