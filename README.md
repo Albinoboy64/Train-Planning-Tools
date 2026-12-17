@@ -432,7 +432,16 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 ## Version history
 
-The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
+The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
+
+**5.0.0** - The last release of the plan to 5.0: a fifth audit and fixes for damaged files, real running and dates
+* **Did the changes work?, the change summary and the delay check** now measure real running at stations named either way (HSP's three-letter codes and Live's TIPLOCs), keep a train's other journeys on its STP days, and match runs on the clock-change Sundays.
+* **Crew cancellations** are dated in Great Britain's time, on the train's own day.
+* **Date splits report:** a headcode used twice is paired journey by journey.
+* **Damaged files** (crew prints, timetable sets, the running record, backups, the file exchange, progress files) are refused in plain words; about 34,000 damaged inputs were tried. A damaged month of the running record is kept aside, not written over.
+* **CWN writers:** text starting with = stays text; files are never written over.
+* **December change date:** the Sunday after the second Saturday (the 15th in 2030, not the 8th).
+* **Window and command line:** small fixes from the audit; options are checked before any file is read.
 
 **4.60.0** - Trains at chosen locations, and a berthing chart for chosen dates
 * **Trains at chosen locations** (Timing Tools, Side by side, `trains-at`): every train at the locations named, a tab each, on a date or a range of dates, with times, planned dwell, platform, line, operator and stock. Filter by operator and by calls, stops, passing or empty stock; compare with another date or timetable; add real dwells from Live records and HSP.
@@ -452,16 +461,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Merge check:** its *Crew turn splits* tab, added in 4.57.0, is taken out; its crew turn merges are as before.
 * **Timetables page, Checks:** tick the checks *Check everything for this timetable* runs for a set (kept with it). The files the ticked checks need lose *(optional)* after their label, and a line under the ticks names them and says which are still to choose. On the command line, `timetable-set save NAME --checks ...` and `timetable-set check NAME --checks ...`.
 * Crew prints read before 4.57.0 need reading again (Settings > Crew rules > *Read crew prints...*); the report says how many versions were left out.
-
-**4.57.0** - Crew turn splits (stage 13b)
-* **Merge check, Crew turn splits:** a new tab lists every crew turn printed as more than one version, split by days, dates or both. Each version's crew work is compared with the first version's, and the tab says whether the split changes the crew work at all and what differs, in words (sign on and off, trains, where and when they are joined and left, breaks, reliefs, route codes, hours, miles, link). Line day codes, unit types and unit diagram numbers do not count. Versions with the same crew work that could be one are given the days and dates the merged version would show, and each version lists the notes another version of the turn has that it lacks. Side by side's merge check shows the same.
-* **Crew prints:** the crew turns list now keeps each version's work, so read the crew prints again (Settings > Crew rules > *Read crew prints...*) to see the splits; the merge check says how many versions were read before this version and left out.
-
-**4.56.0** - Housekeeping (stage 13)
-* **Track map:** its window code is split into parts (live trains, the network's menus, playing the timetable, the data layers, making maps, saving and printing), with nothing changed on screen.
-* **Side by side** starts, stops and finishes its runs with the same code as the other tool pages.
-* **Parked for later** (the end of the change log) is checked against the Qt window: the Tk-only notes are closed or rewritten.
-* **Help > Check this PC...** no longer reports a sample as changed on a day that is one of the sample's own dates (17 December 2026 is a count date of the crowding sample, so four samples looked changed that day). The build's smoke tests run the same check, so this would have held up releases on such days.
 
 ## Command line (optional)
 
