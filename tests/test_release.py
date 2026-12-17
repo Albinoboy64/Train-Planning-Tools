@@ -45,7 +45,7 @@ def test_sbom_refuses_an_unpinned_runtime_package(tmp_path):
         make_sbom.runtime_pins(str(req))
 
 
-SHIPPED_OK = (".png", ".csv", ".json", ".json.gz", ".json.zst", ".ico")
+SHIPPED_OK = (".png", ".csv", ".json", ".json.gz", ".json.zst", ".ico", ".bas")   # (.bas: the STP macros)
 SHIPPED_NAMES = {"THIRD_PARTY_NOTICES.txt", "template.xlsx"}      # licences; the empty TT Comparison template
 NEVER = (".xml", ".xls", ".xlsx", ".xlsm", ".xlsb", ".docx", ".doc", ".pdf", ".vpt", ".pif", ".log", ".txt", ".zip")
 
@@ -153,7 +153,7 @@ def test_both_builds_run_the_one_list_of_smoke_tests():
             "--corridor-direction", "reverse", "--between", "06:00-09:00", "--at", "East Croydon",
             "--direction", "both") in runs
     for run in smoke.RUNS:                       # each run checks something: a file, a count or a refusal
-        assert run.outs or run.count or run.fails or run.args[0] == "selftest", run.args
+        assert run.outs or run.count or run.fails or run.args[0] == "selftest" or "--check" in run.args, run.args
         assert all("$" not in p for p in run.outs), run.args
 
 

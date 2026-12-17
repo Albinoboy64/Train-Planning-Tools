@@ -2394,6 +2394,30 @@ def trains_at_cli(argv):
     print("Saved:", res.path)
 
 
+def stp_macro_cli(argv):
+    ap = _parser(prog="TrainPlanningTools stp-macro",
+                 description="Make the STP macro workbook (.xlsm) for STP planners, who do not have the app: for "
+                             "now a trial that checks Excel runs its macros from the shared drive. It is made with "
+                             "this PC's Excel, which needs Trust access to the VBA project object model ticked")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsm")
+    ap.add_argument("--check", action="store_true",
+                    help="only list the macro modules inside the app (no Excel needed; the build runs this)")
+    a = _local_out(ap, ap.parse_args(argv))
+    from rstools import stpmacro
+    if a.check:
+        found = stpmacro.modules()
+        if not found:
+            _fail(stpmacro.MacroError("The app's macro modules are missing."))
+        print("Macro modules:", ", ".join(os.path.basename(m) for m in found))
+        return
+    try:
+        path = stpmacro.build(a.out, a.name, log=print)
+    except stpmacro.MacroError as exc:
+        _fail(exc)
+    print("Saved:", path)
+
+
 def selftest_cli(argv):
     """Checks the packaged exe (used by the build): its fast PDF reader reads an Attune print, the built-in
     Section 4 rule set and berthing layout are inside it, and the window opens with every tool, draws a track map
@@ -2434,7 +2458,7 @@ COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "
             "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
             "delays", "trains-at", "live-learn", "crew-rules", "crew-changes", "crew-reliefs", "crew-cancellations",
-            "check-pc",
+            "check-pc", "stp-macro",
             "timetable-set", "exchange", "selftest")
 
 
@@ -2469,6 +2493,7 @@ def main(argv):
                "live-learn": live_learn_cli,
                "crew-rules": crew_rules_cli, "crew-changes": crew_changes_cli, "crew-reliefs": crew_reliefs_cli,
                "crew-cancellations": crew_cancellations_cli, "check-pc": check_pc_cli,
+               "stp-macro": stp_macro_cli,
                "exchange": exchange_cli, "timetable-set": timetable_set_cli,
                "selftest": selftest_cli}
     if argv and first not in runners and not argv[0].startswith("-"):

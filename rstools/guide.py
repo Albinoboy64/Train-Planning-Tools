@@ -2088,6 +2088,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' check-pc --compare A B on the command line lists the outputs whose fingerprints differ between two'
              ' reports, such as the same files run at work and at home. Excel and Word are left alone if a work PC'
              ' blocks automation; the report says so.'),
+            ('• Help > Make the STP macro workbook...: makes the macro workbook for STP planners, who do not have'
+             ' the app, in your output folder (stp-macro on the command line). For now it is a trial: copy it to the'
+             ' shared drive, open it from there, choose Enable content if Excel asks, and press Run the trial. It'
+             ' says whether the macros ran and whether Excel has the parts the STP checks will need. The workbook is'
+             ' made with the PC\'s own Excel, which needs Trust access to the VBA project object model ticked (File'
+             ' > Options > Trust Center > Trust Center Settings > Macro Settings); the planners who use it do not'
+             ' need that. Make it again after an update to get the latest macros.'),
             ('• File exchange with your other PC (Settings > Accounts and keys): sends files between your home and'
              ' work copies of the app through a private GitHub repository of your own. Each file is encrypted on the'
              ' PC that sends it, with a passphrase only your two PCs know, and its name is hidden too, so GitHub'
