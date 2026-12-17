@@ -116,6 +116,7 @@ FIXTURES: Tuple[str, ...] = (
     "import sys; sys.path.insert(0,'tests'); import test_changecheck as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_crowding as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_robust as t; t.make_smoke('smoke')",
+    "import sys; sys.path.insert(0,'tests'); import test_workload as t; t.make_smoke('smoke')",
     "import sys; sys.path.insert(0,'tests'); import test_sclass_solve as t; t.make_smoke('smoke')",
     (
         "import sys; sys.path.insert(0,'tests'); import test_consists as c, test_loadings as l; "
@@ -672,6 +673,12 @@ RUNS: Tuple[Run, ...] = (
          '--out', 'smoke', '--name', 'crowding'],
         ['smoke\\crowding.docx', 'smoke\\crowding.xlsx'],
         'exe did not check crowding and performance',
+    ),
+    Run(
+        ['timetable-work', 'smoke\\work\\May 27.xml', 'smoke\\work\\May 26.xml', 'smoke\\work\\Dec 26.xml',
+         '--weights', 'trains=1, diagrams=2', '--out', 'smoke', '--name', 'timetable_work'],
+        ['smoke\\timetable_work.xlsx'],
+        'exe did not measure the work of each timetable change',
     ),
     Run(
         ['robustness', '--check', 'turnarounds', '--xml', 'smoke\\robust\\plan.xml', '--new', 'smoke\\robust\\new.xml',

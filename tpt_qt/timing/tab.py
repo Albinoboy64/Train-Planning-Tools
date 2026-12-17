@@ -77,6 +77,7 @@ class TimingTab(RunPage, QWidget):
             "crdone": self._cr_done,
             "rbdone": self._cr_done,
             "pldone": self._rn_done,
+            "wkdone": self._rn_done,
             "stopped": self._stopped,
             "error": self._failed}, self)
         self._build()
@@ -116,6 +117,7 @@ class TimingTab(RunPage, QWidget):
         self._build_crowding(left)
         self._build_robust(left)
         self._build_places(left)
+        self._build_work(left)
         self._build_output(left)
         left.addStretch(1)
         self.page_scroll.right.addStretch(1)
@@ -125,7 +127,8 @@ class TimingTab(RunPage, QWidget):
                    *self.tv_boxes.values(), self.tv_other, *self.rn_boxes.values(),
                    self.dl_xml, self.dl_trains, *self.cs_boxes.values(), *self.cc_boxes.values(),
                    *self.cr_boxes.values(), *self.cr_dates.values(), *self.rb_boxes.values(),
-                   *self.rb_dates.values(), *self.pl_boxes.values(), *self.pl_texts.values(), self.out.folder,
+                   *self.rb_dates.values(), *self.pl_boxes.values(), *self.pl_texts.values(),
+                   *self.wk_boxes.values(), *self.wk_texts.values(), self.out.folder,
                    self.out.name)
 
     def _fit_column(self) -> None:
@@ -666,6 +669,32 @@ class TimingTab(RunPage, QWidget):
         form.add_note(choices.PL_NOTE)
         left.addWidget(self.pl_card)
 
+    def _build_work(self, left: QVBoxLayout) -> None:
+        """Measure the work of each timetable change: the timetables' XMLs, crew prints, schemes or periods and the
+        weights for one overall figure."""
+        self.wk_card = _card("Input")
+        form = Form(self.wk_card, self.labels)
+        self.wk_boxes: Dict[str, FileBox] = {}
+        for key, text, exts, ft in choices.WK_BOXES:
+            box = self._file_box(text, f"wk_{key}", partial(self._choose_many, text=text, types=ft),
+                                 partial(tuple, exts), multi=True, target=f"wk_{key}")
+            form.add_row(text, box, key=key, optional=key in choices.WK_OPTIONAL)
+            box.setToolTip(choices.WK_XML_TIP if key == "xml" else choices.WK_PRINTS_TIP)
+            self.wk_boxes[key] = box
+        self.wk_texts: Dict[str, QLineEdit] = {}
+        for key, name, tip, hint in (("wk_periods", "Schemes or periods", choices.WK_PERIODS_TIP,
+                                      "e.g. Brighton blockade: 01/02/2027-14/02/2027"),
+                                     ("wk_weights", "Weights", choices.WK_WEIGHTS_TIP,
+                                      "e.g. trains=1, diagrams=4, crew=3")):
+            line = QLineEdit()
+            line.setAccessibleName(name)
+            line.setToolTip(tip)
+            line.setPlaceholderText(hint)
+            self.wk_texts[key] = line
+            form.add_row(name, line, optional=True, key=key, tip=tip)
+        form.add_note(choices.WK_NOTE)
+        left.addWidget(self.wk_card)
+
     def _build_output(self, left: QVBoxLayout) -> None:
         # the folder is an override: left blank, a run saves to the one in Settings > General (opts.output_root,
         # else Downloads), which the box's placeholder names
@@ -761,7 +790,8 @@ class TimingTab(RunPage, QWidget):
                 **{f"as_{k}": b for k, b in self.as_boxes.items()}, **{f"tv_{k}": b for k, b in self.tv_boxes.items()},
                 "dl_xml": self.dl_xml, **{f"cs_{k}": b for k, b in self.cs_boxes.items()},
                 **{f"cc_{k}": b for k, b in self.cc_boxes.items()}, **{f"cr_{k}": b for k, b in self.cr_boxes.items()},
-                **{f"rb_{k}": b for k, b in self.rb_boxes.items()}, **{f"pl_{k}": b for k, b in self.pl_boxes.items()}}
+                **{f"rb_{k}": b for k, b in self.rb_boxes.items()}, **{f"pl_{k}": b for k, b in self.pl_boxes.items()},
+                **{f"wk_{k}": b for k, b in self.wk_boxes.items()}}
 
     def box_texts(self) -> Dict[str, str]:
         """The file boxes by key (_file_boxes), for Side by side's button after a run."""
@@ -812,7 +842,9 @@ class TimingTab(RunPage, QWidget):
                 **{f"pl_{k}": b.text() for k, b in self.pl_boxes.items()},
                 **{k: line.text() for k, line in self.pl_texts.items()},
                 "pl_days": "".join(self.pl_days.chosen()), "pl_show": ",".join(self.pl_show.chosen()),
-                "pl_ops": ",".join(self.pl_ops.chosen()), "pl_real": self.pl_real.value() or "none"}
+                "pl_ops": ",".join(self.pl_ops.chosen()), "pl_real": self.pl_real.value() or "none",
+                **{f"wk_{k}": b.text() for k, b in self.wk_boxes.items()},
+                **{k: line.text() for k, line in self.wk_texts.items()}}
 
     def _apply(self, st: Dict[str, Any]) -> None:
         quiet, self._quiet = self._quiet, True
@@ -894,6 +926,10 @@ class TimingTab(RunPage, QWidget):
             self.pl_ops.set_chosen(choices.delay_operators(st.get("pl_ops", "")))
             self.pl_real.set_chosen([st.get("pl_real") or "none"])
             self._pl_form.set_row_visible("pl_hsp", (st.get("pl_real") or "none") in ("hsp", "both"))
+            for k, b in self.wk_boxes.items():
+                b.set_text(st.get(f"wk_{k}", ""))
+            for k, line in self.wk_texts.items():
+                line.setText(st.get(k, ""))
         finally:
             self._quiet = quiet
 
@@ -1002,6 +1038,7 @@ class TimingTab(RunPage, QWidget):
         self.cr_card.setVisible(look.section == "crowding")
         self.rb_card.setVisible(look.section == "robustness")
         self.pl_card.setVisible(look.section == "places")
+        self.wk_card.setVisible(look.section == "work")
         self.out.form.set_row_visible("formats", look.formats)
         if self._mode not in choices.SPECIAL:
             self._last_cmp = self._mode
@@ -1132,6 +1169,13 @@ class TimingTab(RunPage, QWidget):
             for k, text in placed.files.items():
                 box = self.pl_boxes[k]
                 box.set_text(choices.join(box.text(), split_paths(text)))
+        elif route == "work":
+            placed = choices.place_work(found, key[3:] if key and key.startswith("wk_") else "")
+            if placed.warning:
+                self.say_problem(placed.warning)
+            for k, text in placed.files.items():
+                box = self.wk_boxes[k]
+                box.set_text(choices.join(box.text(), split_paths(text)))
         elif route == "assoc":
             self._place_associations(found)
         elif route == "s4":
@@ -1233,6 +1277,8 @@ class TimingTab(RunPage, QWidget):
             from rstools.livefeed import account
             key = account.hsp_key() if state["pl_real"] in ("hsp", "both") else ""
             problem = choices.check_places(state, bool(key))
+        elif mode == choices.WORK:
+            problem = choices.check_work(state)
         else:
             problem = choices.check_compare(mode, state["a"], state["b"])
         if problem:
@@ -1395,6 +1441,24 @@ class TimingTab(RunPage, QWidget):
                                      progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
                     q.put(("pldone", res.path, res.summary, "; ".join(res.warnings)))
                 except (PlaceListError, DelayError) as exc:
+                    q.put(("stopped",) if q.stopping else ("error", str(exc)))
+                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                    q.put(("error", choices.readable_error(exc)))
+        elif mode == choices.WORK:
+            wk = choices.work_inputs(state)
+            for k, paths in wk.items():
+                if paths:
+                    self.window_.add_recent(f"wk_{k}", *paths[:1])
+            periods, weights = state["wk_periods"], state["wk_weights"]
+
+            def work() -> None:
+                from rstools.workload import WorkError, run as run_work
+                try:
+                    res = run_work(wk["xml"], out_dir, name, wk["prints"], [periods], weights,
+                                   log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                   progress=lambda f, m: q.put(("prog", f, m)))
+                    q.put(("wkdone", res.path, res.summary, "; ".join(res.warnings)))
+                except WorkError as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))

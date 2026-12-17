@@ -29,6 +29,9 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli crew-changes --old OLD.xml [OLD_STP.xml] --new NEW.xml [NEW_STP.xml]
                            [--prints PRINT.docx ...] [--operators SNGX,TLGN]
                            (the changes between two timetables from the crew side, by depot)
+    TrainPlanningTools-cli timetable-work OLD.xml NEW.xml [NEWER.xml ...] [STP.xml ...] [--prints PRINT.docx ...]
+                           [--periods "NAME: DD/MM/YYYY-DD/MM/YYYY" ...] [--weights trains=1,diagrams=4,crew=3]
+                           (how much work each timetable change was, against the change before)
     TrainPlanningTools-cli crew-reliefs --xml PLAN.xml [STP.xml] [--days SX] [--least 5] [--operators SNGX,TLGN]
                            (where units stand long enough for a crew change, with the walks)
     TrainPlanningTools-cli crew-cancellations --dates FIRST:LAST [--days SX]
@@ -2069,6 +2072,45 @@ def crew_changes_cli(argv):
     print(f"Saved {res.path}")
 
 
+def timetable_work_cli(argv):
+    ap = _parser(prog="TrainPlanningTools timetable-work",
+                 description="Save a workbook of how much work each timetable change was: for timetables in date "
+                             "order, the trains, unit diagrams and crew turns changed from one to the next (split "
+                             "versions counted as changes), each change's share of the timetable and its work against "
+                             "the change before")
+    ap.add_argument("xml", nargs="+", help="the timetables' Attune XMLs (LTP exports, any order), with any STP XMLs")
+    ap.add_argument("--prints", nargs="+", default=[], help="TRENT crew diagram prints (Word), each put with the "
+                                                            "timetable its turns' dates fall in")
+    ap.add_argument("--periods", nargs="+", default=[], help="schemes or periods whose STP work to count, each "
+                    "\"NAME: DD/MM/YYYY-DD/MM/YYYY\"")
+    ap.add_argument("--weights", default="", help="weights for one overall figure, e.g. trains=1,diagrams=4,crew=3 "
+                                                  "(default: none, each area on its own)")
+    ap.add_argument("--operators", default="", help="only these operators' diagrams, e.g. SNGX,TLGN (SNGX, TLGN, "
+                    "Other; default: all)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    ops = _operators(ap, a.operators)
+    for paths, exts, what in ((a.xml, (".xml",), "an Attune XML"), (a.prints, (".docx", ".docm"), "a crew print")):
+        for path in paths:
+            if not path.lower().endswith(exts):
+                ap.error(f"{os.path.basename(path)} is not {what} ({exts[0]})")
+            if not os.path.isfile(path):
+                ap.error(f"this file could not be found: {path}")
+    from rstools import workload
+    try:
+        workload.parse_weights(a.weights)
+        workload.parse_periods(a.periods)
+    except workload.WorkError as exc:
+        ap.error(str(exc))
+    try:
+        res = workload.run(a.xml, a.out, a.name, a.prints, a.periods, a.weights, ops, log=print)
+    except workload.WorkError as exc:
+        _fail(exc)
+    print(res.summary)
+    print(f"Saved {res.path}")
+
+
 def crew_reliefs_cli(argv):
     from rstools import crewstands
     ap = _parser(prog="TrainPlanningTools crew-reliefs",
@@ -2485,6 +2527,7 @@ COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "
             "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
             "delays", "trains-at", "live-learn", "crew-rules", "crew-changes", "crew-reliefs", "crew-cancellations",
+            "timetable-work",
             "check-pc", "stp-macro",
             "timetable-set", "exchange", "selftest")
 
@@ -2520,6 +2563,7 @@ def main(argv):
                "live-learn": live_learn_cli,
                "crew-rules": crew_rules_cli, "crew-changes": crew_changes_cli, "crew-reliefs": crew_reliefs_cli,
                "crew-cancellations": crew_cancellations_cli, "check-pc": check_pc_cli,
+               "timetable-work": timetable_work_cli,
                "stp-macro": stp_macro_cli,
                "exchange": exchange_cli, "timetable-set": timetable_set_cli,
                "selftest": selftest_cli}

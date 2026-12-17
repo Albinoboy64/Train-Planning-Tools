@@ -128,6 +128,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["merge-check", "a.xml"],
     ["change-summary", "--old", "a.xml", "--new", "b.xml"],
     ["crew-changes", "--old", "a.xml", "--new", "b.xml"],
+    ["timetable-work", "a.xml", "b.xml"],
     ["crew-reliefs", "--xml", "a.xml"],
     ["crew-cancellations", "--dates", "2026-12-01:2026-12-14"],
     ["change-check", "--summary", "s.docx", "--old", "a.xml", "--new", "b.xml", "--before", "2026-09-07:2026-11-27",
@@ -165,7 +166,7 @@ def test_every_command_with_files_takes_out():
                       "change-check", "crowding", "robustness", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "delays", "tovr", "check-pc",
-                                              "trains-at", "stp-macro",
+                                              "trains-at", "stp-macro", "timetable-work",
                                               "changes-sheet"}
 
 

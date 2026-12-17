@@ -810,3 +810,45 @@ def test_the_robustness_check_gives_the_same_report_as_its_engine(tab, qtbot, mo
     tab.set_state(state)
     assert tab.mode() == choices.ROBUST and tab.rb_boxes["new"].text() == new
     assert tab.rb_check.value() == "turnarounds" and tab.rb_dates["rb_d1"].text() == "14/12/2026"
+
+
+def test_stage14_the_work_measure_gives_the_same_workbook_as_its_engine(tab, qtbot, monkeypatch, tmp_path):
+    """Measure the work of each timetable change through the Qt tab and straight through rstools.workload.run, from
+    the made-up timetables of tests/test_workload.py: the same workbook, cell for cell. One timetable, a weight
+    that cannot be read or a period without dates is refused before anything is read; XMLs dropped on the page go
+    to the timetables box."""
+    import test_workload as tw
+    from rstools import workload
+    for var in ("TPT_DATA_DIR", "APPDATA", "LOCALAPPDATA"):
+        monkeypatch.setenv(var, str(tmp_path / var.lower()))
+    (tmp_path / "in").mkdir()
+    xmls = tw.three_timetables(tmp_path / "in")
+    qt_out, direct_out = str(tmp_path / "qt"), str(tmp_path / "direct")
+    os.makedirs(qt_out)
+    os.makedirs(direct_out)
+    tab.set_mode(choices.WORK)
+    assert tab.wk_card.isVisibleTo(tab) and not tab.cr_card.isVisibleTo(tab) and not tab.cmp_card.isVisibleTo(tab)
+    assert tab.run_bar.run.text() == "Measure work"
+    tab._take_found(xmls[:1], None)
+    tab.run()
+    assert "two or more timetables" in _said(tab) and not tab.running
+    tab._take_found(xmls[1:], None)
+    assert workload.timetables(choices.work_inputs(tab.get_state())["xml"])[0].name == "May 26"
+    for key, text, words in (("wk_weights", "units=2", "is not a weight"),
+                             ("wk_periods", "Blockade", "is not a scheme or period")):
+        tab.wk_texts[key].setText(text)
+        tab.run()
+        assert words in _said(tab) and not tab.running, words
+        tab.wk_texts[key].clear()
+    tab.wk_texts["wk_weights"].setText("trains=1, diagrams=2")
+    tab.out_dir.set_text(qt_out)
+    _run(tab, qtbot)
+    done = workload.run(xmls, direct_out, weights="trains=1, diagrams=2")
+    assert done.summary in tab.action_bar.result.text.text()
+    name = "Timetable work – May 26 to May 27.xlsx"
+    assert os.listdir(qt_out) == os.listdir(direct_out) == [name]
+    assert _book_values(os.path.join(qt_out, name)) == _book_values(done.path)
+    state = tab.get_state()
+    tab.set_mode("timetables")
+    tab.set_state(state)
+    assert tab.mode() == choices.WORK and tab.wk_texts["wk_weights"].text() == "trains=1, diagrams=2"

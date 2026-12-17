@@ -248,6 +248,10 @@ In the app: *Help > User guide > Timing Tools > Check whether timetable changes 
 
 In the app: *Help > User guide > Timing Tools > Check crowding and performance*.
 
+### Measure the work of each timetable change
+
+In the app: *Help > User guide > Timing Tools > Measure the work of each timetable change*.
+
 ### Check how robust the plan is
 
 In the app: *Help > User guide > Timing Tools > Check how robust the plan is*.
@@ -443,6 +447,7 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Crew:** the robustness check links crew reliefs from the prints; cancellations go by Great Britain's time.
 * **Date splits report:** a headcode used twice is paired journey by journey.
 * **Coupled units:** station book, CWN from XML, Stats Pack allowances and track map count only the units of Attune's coupled lists running together on the day. CWN from XML prints rows bold as TRENT does.
+* **Timetable work** (Timing Tools, `timetable-work`): trains, diagrams and crew turns changed at each timetable change, splits included, against the change before.
 * **STP macro workbook (trial):** Help > Make the STP macro workbook... makes it in your Excel for STP planners without the app (`stp-macro`).
 * **Damaged files** (crew prints, timetable sets, the running record, backups, the file exchange) are refused in plain words.
 * **CWN writers:** text starting with = stays text; files are never written over.
@@ -454,13 +459,13 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Berthing chart for chosen dates** (Stock Tools, `berthing --period`): the chart over real dates, up to a whole timetable, with dated headings, a sheet for each location, each week or both. Each STP XML runs on its own dates; across a timetable change the old working ties to the new.
 
 **4.59.0** - Berthing chart: CET and wash where they can be done, timed washes, capacity at one time, and no gap between portions
-* **Missing activities:** where the berthing rules name a place's CET roads, CET is looked for on those roads only, and a wash only at places with a carriage washer. Sidings with no CET or wash facility are no longer marked.
-* **Timed washes:** where the rule book gives the time a shunt into the sidings takes with a wash (its *Shunt Moves*, by train length and route), each shunt is checked against it: *Wash* (the time but no WASH), the new *Wash without the time* (WASH but not the time, magenta) and *Wash could fit* (not the time, but the unit's own wait and the other trains through the same sidings leave room for one, silver).
-* **A cell is filled only for a problem at its own berth;** one elsewhere in the diagram's day (a wash at another place) is listed in the Notes only.
-* **Over capacity and blocked roads** count the cars on a road at one time, from each unit's arrival and departure.
-* **No gap between portions:** a unit that leaves from a berth in place of one that went out from another road now shares its row, so the portions stand together.
-* **Colour key:** a chart made from an XML no longer says *Changed in an earlier round* beside a date split's own colour; every mark keeps its own colour.
-* **Date splits report:** a train renumbered between two parts, the same journey at the same times, is compared call by call, not counted as calls added and removed (EN-7).
+* **Missing activities:** CET is looked for only on a place's CET roads and a wash only where there is a washer; sidings with neither are no longer marked.
+* **Timed washes:** each shunt into sidings is checked against the rule book's *Shunt Moves* time with a wash: *Wash* (the time but no WASH), *Wash without the time* (magenta) and *Wash could fit* (room for one, silver).
+* **A cell is filled only for a problem at its own berth;** one elsewhere is listed in the Notes only.
+* **Over capacity and blocked roads** count the cars on a road at one time.
+* **No gap between portions:** a unit leaving a berth in place of one from another road shares its row.
+* **Colour key:** a date split's own colour no longer says *Changed in an earlier round*.
+* **Date splits report:** a train renumbered between two parts, the same journey at the same times, is compared call by call (EN-7).
 
 **4.58.0** - Crew turn splits moved to the date splits report (stage 13b), and choosing the checks to run
 * **Date splits report, Crew turn splits:** with the *Crew* tabs chosen, a new tab lists every crew turn printed as more than one version (by days, dates or both), compares each version's crew work with the first and says in words what differs (sign on and off, trains, joins and leaves, breaks, reliefs, route codes, hours, miles, link and notes). Line day codes, unit types and unit diagram numbers do not count. Versions that could be one get the merged version's days and dates, and the notes another version has.
@@ -562,6 +567,7 @@ TrainPlanningTools-cli change-check --summary SUMMARY.docx --old OLD.xml [OLD_ST
                [--days SX] [--source both|hsp|live] [--records FOLDER] [--old-loadings LOADINGS.xlsx ... --new-loadings LOADINGS.xlsx ...] [--out FOLDER] [--name NAME]   (whether the changes a change summary gives reasons for worked: each reason's verdict, improved, worse, no clear change or not enough data yet, against similar unchanged trains before and after the change, from HSP and Live records; HSP needs the key in Settings > Accounts and keys)
 TrainPlanningTools-cli robustness --check turnarounds|connections|platforms|replay|crew --xml PLAN.xml [PLAN_STP.xml ...] [--new NEW.xml ...] [--days SX]
                [--source live|hsp|both] [--running FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--tpr TPR.pdf ...] [--out FOLDER] [--name NAME]   (where the plan is fragile, from real running: tight unit turnarounds, connections at the stations in the data folder's robustness_rules interchanges list, platform use against the plan, last rail period's first-cause delays replayed through the unit diagrams and crew reliefs, or the crew changeovers in the crew prints read under Settings > Crew rules that the arriving train most often misses; --new also shows how a new plan would cope; --tpr gives each station's minimum turnaround, else 4 minutes; platforms and replay take Live records only, and HSP is asked about the 100 tightest turnarounds or connections; the running is the last 28 days, or for the replay the last complete rail period, unless --running gives others; a Word report and a workbook)
+TrainPlanningTools-cli timetable-work OLD.xml NEW.xml [MORE.xml ...] [--prints CREW.docx ...] [--periods "NAME: FIRST-LAST; ..."] [--weights trains=1,diagrams=4,crew=3] [--out FOLDER] [--name NAME]
 TrainPlanningTools-cli crowding --xml PLAN.xml [PLAN_STP.xml ...] --loadings LOADINGS.xlsx [LOADINGS.xlsx ...] [--days SX] [--source live|hsp|both|none]
                [--running FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--tpr TPR.pdf ...] [--out FOLDER] [--name NAME]   (the worst trains for crowding, delays and runs with no arrival recorded, the reasons the evidence suggests and fixes checked against the plan and the rules confirmed in the data folder's crowding_rules lists; --tpr gives the fixes each place's headway and minimum turn-round from the TPRs, else 3 and 4 minutes, and the report lists the places that used them; a Word report and a workbook; HSP needs the key in Settings > Accounts and keys)
 TrainPlanningTools-cli crew-changes --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] [--prints PRINT.docx ...] [--operators SNGX,TLGN] [--out FOLDER] [--name NAME]   (the changes between two timetables from the crew side, as a workbook by depot: the turns each changed train touches, connections and breaks cut, sign-on and sign-off moved, trains sent where a depot's turns do not go or given a unit type they do not use; the turns are the crew prints read under Settings > Crew rules, or --prints for this run only)

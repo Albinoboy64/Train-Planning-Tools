@@ -1971,6 +1971,33 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             (' TrainPlanningTools-cli delays "May 26 SNGX.xml" --trains "1F23, 2H" --dates 2026-11-02:2026-11-27'
              ' --days SX --source both --out "C:\\Planning"'),
         ]),
+        ('Measure the work of each timetable change', [
+            ('• What it shows: how much work each timetable was, from what changed since the timetable before it,'
+             ' so you can show the business how one plan compares with the ones before. Task: Timetable changes >'
+             ' Measure the work of each timetable change. Give two or more timetables\' Attune XMLs in any order;'
+             ' they are put in date order, and an STP XML goes with the timetable it falls in.'),
+            ('• Work, in three areas counted apart: trains (each train added, removed or changed between the'
+             ' timetables\' main parts, once however many ways it changed), unit diagrams (changed, new or gone,'
+             ' by the trains they work and where) and crew turns (changed, new or gone in the crew prints). Each'
+             ' split version in the new timetable that differs from its main part counts as one more change; a'
+             ' crossover week at the edge of an export does not.'),
+            ('• Share changed: the work against the new timetable\'s size. Against the change before: the work'
+             ' against the change before it, so May 26 into Dec 26 is set against Dec 26 into May 27. Over 100% is'
+             ' more work, under 100% less. Where two changes cover different weekdays (an export of one day\'s'
+             ' diagrams), they are set against each other on the days both cover, and the Summary says so.'),
+            ('• Crew prints (option): TRENT crew diagram prints (Word); each goes with the timetable its turns\''
+             ' dates fall in, and crew turns are counted where both timetables of a change have prints. As in the'
+             ' date splits report, a line\'s day code, the unit type and unit diagram numbers are not crew work.'),
+            ('• Schemes or periods (option): a name, a colon and the dates, e.g. Brighton blockade:'
+             ' 01/02/2027-14/02/2027, separated by semicolons. Each counts the STP trains and STP diagrams of the'
+             ' STP XMLs given that run on any of its dates.'),
+            ('• Weights (option): for one overall figure, how much a train, a diagram and a crew turn change take'
+             ' against each other, e.g. trains=1, diagrams=4, crew=3. Left blank, each area stands on its own.'),
+            ('• Saved as Excel: Work by Change (with a chart), Train Changes (each way a train changed), Diagram'
+             ' Changes and, with prints, Crew Turn Changes. Command line:'),
+            (' TrainPlanningTools-cli timetable-work "May 26 SNGX.xml" "Dec 26 SNGX.xml" "May 27 SNGX.xml" --prints'
+             ' "Dec 26 crew.docx" "May 27 crew.docx" --out "C:\\Planning"'),
+        ]),
         ('List the trains at chosen locations', [
             ('• What it shows: every train that calls, stops or passes at each location you name, on one date or'
              ' over a range of dates, each location on its own tab: its times there (working and public), the'
@@ -3066,6 +3093,7 @@ TASK_SECTIONS = {
     ("Side by side", "crowding"): "The worst trains",
     ("Timing Tools", "robustness"): "Check how robust the plan is",
     ("Timing Tools", "places"): "List the trains at chosen locations",
+    ("Timing Tools", "work"): "Measure the work of each timetable change",
     ("Side by side", "places"): "List the trains at chosen locations",
     ("Side by side", "robustness"): "Where the plan is fragile",
     ("Side by side", "berth_next"): "Next-day diagram numbers",

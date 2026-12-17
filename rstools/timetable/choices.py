@@ -54,7 +54,8 @@ CHECK = "changecheck"           # whether the changes a change summary gives rea
 CROWDING = "crowding"           # the worst trains for crowding and performance, and fixes (rstools.crowding)
 ROBUST = "robustness"           # where the plan is fragile, from real running (rstools.robust)
 PLACES = "places"               # the trains at chosen locations (rstools.placelist)
-SPECIAL = (S4, ASSOC, RUNNING, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, PLACES)   # with their own boxes
+WORK = "work"                   # how much work each timetable change was (rstools.workload)
+SPECIAL = (S4, ASSOC, RUNNING, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, PLACES, WORK)   # with own boxes
 RUN_KEYS = ("rn_from", "rn_to", "rn_t1", "rn_t2", "rn_d1", "rn_d2", "rn_tocs")      # its typed boxes
 DL_KEYS = ("dl_trains", "dl_d1", "dl_d2", "dl_c1", "dl_c2")         # the delay check's typed boxes and dates
 DL_FLAGS = ("dl_daily", "dl_sections", "dl_compare")                   # ...its tick boxes (off by default)
@@ -194,6 +195,22 @@ PL_NOTE = ("Lists every train at each location on a date or over a range of date
            "Excel.")
 PL_DROP = ("Drop the timetable's Attune XML (.xml) with its STP XMLs, and any other operators' VPTs, CIF files or "
            "F3 prints.")
+WK_BOXES = (("xml", "Timetables (Attune XMLs, LTP and STP, any order):", (".xml",), _XML_TYPES),
+            ("prints", "Crew prints (optional):", (".docx", ".docm"), dialog_filter("word")))
+WK_OPTIONAL = ("prints",)
+WK_TEXTS = ("wk_periods", "wk_weights")          # the typed boxes
+WK_XML_TIP = ("Each timetable's LTP Attune XML, two or more, with any STP XMLs: they are put in date order and each "
+              "STP XML with the timetable it falls in.")
+WK_PRINTS_TIP = ("TRENT crew diagram prints (Word) of two or more of the timetables: each goes with the timetable its "
+                 "turns' dates fall in, and crew turns are counted where both timetables of a change have prints.")
+WK_PERIODS_TIP = ("Schemes or periods whose STP work to count from the STP XMLs, each a name, a colon and its dates, "
+                  "separated by semicolons, e.g. Brighton blockade: 01/02/2027-14/02/2027.")
+WK_WEIGHTS_TIP = ("How much a train, a diagram and a crew turn change take against each other, for one overall "
+                  "figure, e.g. trains=1, diagrams=4, crew=3. Leave blank to show each area on its own.")
+WK_NOTE = ("Counts the trains, unit diagrams and crew turns changed from each timetable to the next, each split "
+           "version as a change, and sets each change against the change before (more or less work). Saved as "
+           "Excel, with a chart.")
+WK_DROP = "Drop the timetables' Attune XMLs (.xml) and, if you like, their crew prints (.docx)."
 TOVR_OPTIONAL = ("vpt", "xml", "trains", "previous", "tracker")
 TOVR_MULTI = ("previous",)                           # boxes that take several files
 TOVR_PREVIOUS_NOTE = ("The plan Network Rail already have (its Attune XML or VPT, train prints or NR's CIF; one or "
@@ -247,7 +264,8 @@ TASK_GROUPS = [          # the Task list: each group in the order the work goes
                            (CHANGES, "Summarise the changes between two timetables"),
                            (CHECK, "Check whether timetable changes worked"),
                            (CROWDING, "Check crowding and performance"),
-                           (ROBUST, "Check how robust the plan is")]),
+                           (ROBUST, "Check how robust the plan is"),
+                           (WORK, "Measure the work of each timetable change")]),
 ]
 FORMATS = (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))
 PAX_TEXT = "Passenger times only (leave out passing and working-only times)"
@@ -272,12 +290,12 @@ MODES_ALL = tuple(MODE_TEXT) + SPECIAL
 DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finished", RUNNING: "Running check finished",
                TOVR: "Changes sheet created", DELAYS: "Delay check finished", CHANGES: "Change summary created",
                CHECK: "Change check finished", CROWDING: "Crowding check finished",
-               ROBUST: "Robustness check finished", PLACES: "Trains listed"}
+               ROBUST: "Robustness check finished", PLACES: "Trains listed", WORK: "Work measured"}
 FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed", RUNNING: "Running check failed",
                  TOVR: "Changes sheet not created", DELAYS: "Delay check failed",
                  CHANGES: "Change summary not created", CHECK: "Change check failed",
                  CROWDING: "Crowding check failed", ROBUST: "Robustness check failed",
-                 PLACES: "Trains not listed"}
+                 PLACES: "Trains not listed", WORK: "Work not measured"}
 SETTINGS_PAGES = ("Accounts and keys", "Rules")         # the Settings pages Timing Tools' messages name
 
 
@@ -311,16 +329,16 @@ def layout(mode: str, last_cmp: str) -> Look:
     multi = MULTI.get(cmp, (False, False))
     section = {S4: "s4", ASSOC: "assoc", RUNNING: "running", TOVR: "tovr", DELAYS: "delays",
                CHANGES: "changesum", CHECK: "changecheck", CROWDING: "crowding",
-               ROBUST: "robustness", PLACES: "places"}.get(mode, "compare")
+               ROBUST: "robustness", PLACES: "places", WORK: "work"}.get(mode, "compare")
     run_text = {S4: "Check Section 4", ASSOC: "Check associations", RUNNING: "Check running",
                 TOVR: "Create changes sheet", DELAYS: "Check delays",
                 CHANGES: "Summarise changes", CHECK: "Check changes",
                 CROWDING: "Check crowding", ROBUST: "Check robustness",
-                PLACES: "List trains"}.get(mode, MODE_TEXT[cmp][1])
+                PLACES: "List trains", WORK: "Measure work"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
                 cmp not in ("print_tt", "list_tt", "tprcheck"), mode not in (ASSOC, RUNNING, TOVR, DELAYS, CHANGES,
                                                                                           CHECK, CROWDING, ROBUST,
-                                                                                          PLACES),
+                                                                                          PLACES, WORK),
                 run_text)
 
 
@@ -371,6 +389,8 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
         from rstools.crowdreport import default_name as cr_name
         xmls = split_paths(str((running or {}).get("cr_xml", "") or ""))[:1]
         return cr_name(xmls or ["[timetable]"])
+    if mode == WORK:
+        return "Timetable work – [first timetable] to [last timetable]"
     if mode == PLACES:
         from rstools.placelist import default_name as pl_name
         try:
@@ -509,6 +529,8 @@ def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
         return "crowding"
     if mode == PLACES and paths and not on_s4:
         return "places"
+    if mode == WORK and paths and not on_s4:
+        return "work"
     if mode == ROBUST and paths and not on_s4:
         return "robustness"
     if mode == "tprcheck" and paths and all(p.lower().endswith((".xml", ".pdf")) for p in paths) and not on_s4:
@@ -605,6 +627,19 @@ def place_checks(paths: Sequence[str], boxes: Dict[str, str], box: str = "") -> 
     if loads:
         out["old_load" if not boxes.get("old_load", "").strip() else "new_load"] = SEP.join(loads)
     return Placed(mode=CHECK, files=out) if out else Placed(warning=CC_DROP)
+
+
+def place_work(paths: Sequence[str], box: str = "") -> Placed:
+    """Files dropped for the work measure: XMLs to the timetables box, Word crew prints to the prints box (on a
+    box, only the files it takes)."""
+    out: Dict[str, str] = {}
+    for key, _text, exts, _ft in WK_BOXES:
+        if box and box != key:
+            continue
+        fits = [p for p in paths if p.lower().endswith(exts)]
+        if fits:
+            out[key] = SEP.join(dict.fromkeys(fits))
+    return Placed(mode=WORK, files=out) if out else Placed(warning=WK_DROP)
 
 
 def place_crowding(paths: Sequence[str], box: str = "") -> Placed:
@@ -778,14 +813,14 @@ def defaults() -> Dict[str, Any]:
             **{f"rb_{k}": "" for k, *_r in RB_BOXES}, **{k: "" for k in RB_DATES}, "rb_days": "01234",
             "rb_source": "live", "rb_check": "turnarounds", **{f"pl_{k}": "" for k, *_r in PL_BOXES},
             **{k: "" for k in PL_TEXTS}, "pl_days": "0123456", "pl_show": "calls,stops,passes,ecs", "pl_ops": "",
-            "pl_real": "none"}
+            "pl_real": "none", **{f"wk_{k}": "" for k, *_r in WK_BOXES}, **{k: "" for k in WK_TEXTS}}
 
 
 FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as_xml", "as_vpt", "tv_report",
              "tv_vpt", "tv_xml", "tv_trains", "tv_previous", "tv_tracker", "dl_xml") + tuple(
     f"cs_{k}" for k, *_r in CS_BOXES) + tuple(f"cc_{k}" for k, *_r in CC_BOXES) + tuple(
     f"cr_{k}" for k, *_r in CR_BOXES) + tuple(f"rb_{k}" for k, *_r in RB_BOXES) + tuple(
-    f"pl_{k}" for k, *_r in PL_BOXES)
+    f"pl_{k}" for k, *_r in PL_BOXES) + tuple(f"wk_{k}" for k, *_r in WK_BOXES)
 
 
 def from_settings(s: Any) -> Dict[str, Any]:
@@ -869,6 +904,9 @@ def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
         out["pl_ops"] = ",".join(delay_operators(s["pl_ops"]))
     if s.get("pl_real") in dict(PL_REAL):
         out["pl_real"] = s["pl_real"]
+    for key in WK_TEXTS:
+        if isinstance(s.get(key), str):
+            out[key] = s[key]
 
 
 def from_saved(s: Any, base: Dict[str, Any]) -> Dict[str, Any]:
@@ -931,7 +969,8 @@ def _check_settings(state: Dict[str, Any]) -> Dict[str, Any]:
             "rb_check": state.get("rb_check", "turnarounds"),
             **{k: str(state.get(k, "") or "").strip() for k in PL_TEXTS},
             "pl_days": state.get("pl_days", "0123456"), "pl_show": state.get("pl_show", "calls,stops,passes,ecs"),
-            "pl_ops": ",".join(delay_operators(state.get("pl_ops", ""))), "pl_real": state.get("pl_real", "none")}
+            "pl_ops": ",".join(delay_operators(state.get("pl_ops", ""))), "pl_real": state.get("pl_real", "none"),
+            **{k: str(state.get(k, "") or "").strip() for k in WK_TEXTS}}
 
 
 def delay_operators(text: Any) -> List[str]:
@@ -964,6 +1003,8 @@ def files_in_state(s: Dict[str, Any]) -> List[str]:
         return [p for key, *_r in RB_BOXES for p in split_paths(s.get(f"rb_{key}", ""))]
     if s.get("mode") == PLACES:
         return [p for key, *_r in PL_BOXES for p in split_paths(s.get(f"pl_{key}", ""))]
+    if s.get("mode") == WORK:
+        return [p for key, *_r in WK_BOXES for p in split_paths(s.get(f"wk_{key}", ""))]
     return split_paths(s.get("a", "")) + split_paths(s.get("b", ""))
 
 
@@ -1391,6 +1432,34 @@ def check_places(state: Dict[str, Any], has_key: bool = True) -> str:
     if q.real in ("hsp", "both") and not has_key:
         return ("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys, or choose Live records "
                 "only.")
+    return ""
+
+
+def work_inputs(state: Dict[str, Any]) -> Dict[str, List[str]]:
+    """The work measure's files, by box."""
+    return {key: unique(split_paths(str(state.get(f"wk_{key}", "") or ""))) for key, *_r in WK_BOXES}
+
+
+def check_work(state: Dict[str, Any]) -> str:
+    """What stops the work measure ('' when it can run)."""
+    from rstools import workload
+    files = work_inputs(state)
+    for key, text, exts, _ft in WK_BOXES:
+        what = file_label(text)
+        if not files.get(key) and key not in WK_OPTIONAL:
+            return f"Choose the {what}."
+        for p in files.get(key, []):
+            if not os.path.isfile(p):
+                return f"This file could not be found:\n{p}"
+            if not p.lower().endswith(exts):
+                return f"The {what} should be {' / '.join(exts)} files:\n{p}"
+    try:
+        periods = workload.parse_periods([str(state.get("wk_periods", "") or "")])
+        workload.parse_weights(str(state.get("wk_weights", "") or ""))
+    except workload.WorkError as exc:
+        return str(exc)
+    if len(files["xml"]) < 2 and not periods:
+        return "Choose two or more timetables' Attune XMLs, or name a scheme or period to count."
     return ""
 
 
