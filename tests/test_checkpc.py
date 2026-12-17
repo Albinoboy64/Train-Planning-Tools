@@ -17,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def test_the_samples_and_their_expected_results_ship_together():
     pack = S.load()
     runs = S.runs_of(pack)
-    want = S.expected()
+    want = S.expected_data()["fingerprints"]
     assert len(runs) >= 70 and len(pack["inputs"]) >= 40
     assert {r.name for r in runs} == set(want), "every sample run has its expected results (make_samples.py)"
     for r in runs:
@@ -196,7 +196,7 @@ def test_a_pdfs_fingerprint_is_the_same_from_a_long_folder(tmp_path):
     runs = S.runs_of(pack)
     pdfs = [r for r in runs if any(o.endswith(".pdf") for o in r.outs) and r.needs == [0]][:2]
     assert pdfs
-    want = S.expected()
+    want = S.expected_data()["fingerprints"]
     work = tmp_path / ("a folder with spaces " + "a" * 50) / ("b" * 40)
     work.mkdir(parents=True)
     data = tmp_path / "data"
@@ -207,3 +207,52 @@ def test_a_pdfs_fingerprint_is_the_same_from_a_long_folder(tmp_path):
     for run in pdfs:
         got = S.run_one(run, str(work), str(data), mask)
         assert got.code == 0 and got.got == want[run.name], (run.name, got.log[-2000:])
+
+
+def test_a_day_that_is_one_of_a_samples_own_dates_still_checks(tmp_path, monkeypatch):
+    """17/12/2026 is a count date of the crowding sample: checked that day, it read as today's date and the sample
+    looked changed (stage 13). The expected results keep each output's dates and a fingerprint with them masked."""
+    import datetime as real
+    import sys
+
+    class Day(real.date):
+        now = real.date(2026, 12, 16)
+
+        @classmethod
+        def today(cls):
+            return cls.now
+
+    class Clock:
+        date = Day
+    monkeypatch.setattr(S, "datetime", Clock)
+    out = tmp_path / "out.txt"
+    run = S.SampleRun("1 crowding", [], ["out.txt"])
+    noop = [sys.executable, "-c", "pass"]
+
+    def made_on(day, counts_to="17/12/2026"):
+        Day.now = day
+        out.write_text(f"Created {day:%d/%m/%Y}. Counts from 14/12/2026 to {counts_to}.\n")
+
+    def check(want):
+        mask, for_run = S._dated(str(tmp_path), want)
+        r = S.run_one(run, str(tmp_path), str(tmp_path / "data"), mask, noop, for_run(run.name))
+        return S.verdicts([r], want["fingerprints"], want.get("loose"))[0]["state"]
+
+    made_on(real.date(2026, 12, 16))
+    mask, for_run = S._dated(str(tmp_path), None)
+    r = S.run_one(run, str(tmp_path), str(tmp_path / "data"), mask, noop, for_run(run.name))
+    assert "2026-12-17" in r.dates["out.txt"] and r.loose["out.txt"]
+    want = {"made_on": "2026-12-16", "fingerprints": {run.name: r.got}, "dates": {run.name: r.dates},
+            "loose": {run.name: r.loose}}
+    for day in (16, 17, 18):
+        made_on(real.date(2026, 12, day))
+        assert check(want) == "same", day
+    made_on(real.date(2026, 12, 17), counts_to="15/12/2026")       # (a real change is still found that day)
+    assert check(want) == "different"
+    made_on(real.date(2026, 12, 14))            # (made on one of its own dates: masked as made, found later)
+    mask, for_run = S._dated(str(tmp_path), None)
+    r = S.run_one(run, str(tmp_path), str(tmp_path / "data"), mask, noop, for_run(run.name))
+    want = {"made_on": "2026-12-14", "fingerprints": {run.name: r.got}, "dates": {run.name: r.dates},
+            "loose": {run.name: r.loose}}
+    made_on(real.date(2026, 12, 20))
+    assert check(want) == "same"

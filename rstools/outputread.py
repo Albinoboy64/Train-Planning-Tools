@@ -12,15 +12,20 @@ import json
 import os
 import re
 import zipfile
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Sequence, Set
 
-def masker(today: datetime.date, version: str, work: str = ""):
+DATE_FORMATS = ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%d.%m.%Y", "%d %B %Y", "%d %b %Y", "%Y%m%d", "%d/%m/%y")
+_NEVER = "(?!)"                         # (a pattern that matches nothing: no dates to mask)
+
+
+def masker(today: Optional[datetime.date], version: str, work: str = "", also: Sequence[datetime.date] = ()):
     """Masks today's date (as the app writes dates), the app's version and the check's own work folder (outputs name
-    the files they were made from) in a text."""
-    dates = {today.strftime(f) for f in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%d.%m.%Y", "%d %B %Y", "%d %b %Y",
-                                         "%Y%m%d", "%d/%m/%y")}
+    the files they were made from) in a text. `also`: other dates masked the same way (the samples' own dates on a
+    day that is one of them: rstools.checkpc.samples); `today` None masks no date."""
+    days = ([today] if today else []) + list(also)
+    dates = {d.strftime(f) for d in days for f in DATE_FORMATS}
     dates |= {d.lstrip("0") for d in dates}
-    pat = re.compile("(" + "|".join(re.escape(d) for d in sorted(dates, key=len, reverse=True)) +
+    pat = re.compile("(" + ("|".join(re.escape(d) for d in sorted(dates, key=len, reverse=True)) or _NEVER) +
                      r")(?:[ T,]+\d{1,2}[:.]\d{2}(?:[:.]\d{2})?)?")
     ver = re.compile(r"(?<![\d.])" + re.escape(version) + r"(?![\d.])") if version else None
 
@@ -34,7 +39,7 @@ def masker(today: datetime.date, version: str, work: str = ""):
     # the same for text with every space and line break taken out (a PDF's lines break where the page is full, so a
     # longer work folder moves the breaks: fingerprint squeezes a PDF's text first)
     squeezed_dates = {squeeze(d) for d in dates}
-    spat = re.compile("(" + "|".join(re.escape(d) for d in sorted(squeezed_dates, key=len, reverse=True)) +
+    spat = re.compile("(" + ("|".join(re.escape(d) for d in sorted(squeezed_dates, key=len, reverse=True)) or _NEVER) +
                       r")(?:[T,]*\d{1,2}[:.]\d{2}(?:[:.]\d{2})?)?")
     sfolders = sorted({squeeze(w) for w in folders}, key=len, reverse=True)
 
@@ -45,6 +50,36 @@ def masker(today: datetime.date, version: str, work: str = ""):
         return ver.sub("<version>", text) if ver else text
     mask.squeezed = squeezed                    # type: ignore[attr-defined]
     return mask
+
+
+_MONTHS = {m.lower(): n for n, m in enumerate(("January", "February", "March", "April", "May", "June", "July",
+                                               "August", "September", "October", "November", "December"), 1)}
+_MONTHS.update({m[:3]: n for m, n in list(_MONTHS.items())})
+_DATE_RES = (re.compile(r"(?<!\d)(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)"),
+             re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)"),
+             re.compile(r"(?<!\d)(\d{1,2}) ?([A-Za-z]{3,9}) ?(\d{4})(?!\d)"),
+             re.compile(r"(?<!\d)(20\d{2})(\d{2})(\d{2})(?!\d)"))
+
+
+def dates_in(got: Any) -> Set[datetime.date]:
+    """Every date written in an output as read (read_output), in the forms the masker knows: the samples' own dates
+    (stored with their expected results, so a day that is one of them can still be checked)."""
+    text = json.dumps(got, ensure_ascii=False, default=str)
+    found: Set[datetime.date] = set()
+    for k, rx in enumerate(_DATE_RES):
+        for m in rx.finditer(text):
+            a, b, c = m.groups()
+            try:
+                if k == 0:
+                    found.add(datetime.date(int(c) + (2000 if len(c) == 2 else 0), int(b), int(a)))
+                elif k == 2:
+                    if b.lower() in _MONTHS:
+                        found.add(datetime.date(int(c), _MONTHS[b.lower()], int(a)))
+                else:
+                    found.add(datetime.date(int(a), int(b), int(c)))
+            except ValueError:
+                continue
+    return found
 
 
 def squeeze(text: str) -> str:

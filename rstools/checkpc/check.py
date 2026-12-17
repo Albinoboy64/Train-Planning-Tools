@@ -183,10 +183,11 @@ def run(opts: Options, say: Callable[[str], None] = lambda text: None,
             S.unpack(pack, work)
             runs = S.runs_of(pack)
             start = time.monotonic()
+            want = S.expected_data()
             results = S.run_all(runs, work, data, opts.workers,
-                                lambda n, total, r: say(f"Sample files: {n} of {total} runs"), stop)
+                                lambda n, total, r: say(f"Sample files: {n} of {total} runs"), stop, want=want)
             res.samples_seconds = round(time.monotonic() - start, 1)
-            res.samples = S.verdicts(results, S.expected())
+            res.samples = S.verdicts(results, want["fingerprints"], want.get("loose"))
             res.sample_prints = {r.name: r.got for r in results}
             for r in runs:
                 for o in r.outs:

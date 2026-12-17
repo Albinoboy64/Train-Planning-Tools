@@ -537,6 +537,10 @@ lesson here when a fault teaches one (with its version), and keep each to a line
 - **A chart made to check the plan shows the plan as made,** even where it does not work: working something out
   for the planner (next-day workings from the berths) may only be listed beside it in the Notes, never drawn in
   its place (4.45.1: the berths choice re-paired Bognor's units, so the chart no longer matched Attune).
+- **A check that masks today's date also masks a fixture's own date that falls on today:** on 17 Dec 2026 four
+  samples looked changed (the crowding sample's counts end that day), which would have failed the release build.
+  `expected.json.zst` now keeps the day it was made (masked as well later) and each output's dates with a
+  fingerprint masking them, compared only on such a day (stage 13). Fixture dates in the future are fine.
 - **`build_windows.bat` matches en-dash file names with `?` wildcards** (cmd's code page); the workflow uses the real
   dashes.
 

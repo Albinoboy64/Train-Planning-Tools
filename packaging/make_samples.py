@@ -12,6 +12,7 @@ rstools/checkpc/samples.json.zst and expected.json.zst; run it again when an out
 from __future__ import annotations
 
 import base64
+import datetime
 import os
 import shutil
 import sys
@@ -114,7 +115,9 @@ def main(argv: List[str]) -> int:
             return 1
         S.write_data(S.SAMPLES, pack)
         S.write_data(S.EXPECTED, {"format": S.FORMAT, "made_with": __version__,
-                                  "fingerprints": {r.name: r.got for r in done}})
+                                  "made_on": datetime.date.today().isoformat(),
+                                  "fingerprints": {r.name: r.got for r in done},
+                                  "dates": {r.name: r.dates for r in done}, "loose": {r.name: r.loose for r in done}})
         size = sum(os.path.getsize(p) for p in (S.SAMPLES, S.EXPECTED))
         print(f"{len(inputs)} inputs, {len(runs)} runs, {sum(len(r.got) for r in done)} outputs: "
               f"{size / 1e6:.2f} MB in rstools/checkpc.")

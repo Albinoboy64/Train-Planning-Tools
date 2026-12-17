@@ -49,6 +49,8 @@ class RunResult:
     seconds: float
     got: Dict[str, str]                  # output -> fingerprint ('' when it was not saved)
     log: str = ""
+    dates: Dict[str, List[str]] = field(default_factory=dict)    # output -> the dates written in it (ISO)
+    loose: Dict[str, str] = field(default_factory=dict)          # output -> fingerprint with those dates masked
 
 
 def _read(path: str) -> Dict[str, Any]:
@@ -70,9 +72,10 @@ def load() -> Dict[str, Any]:
     return _read(SAMPLES)
 
 
-def expected() -> Dict[str, Dict[str, str]]:
-    """Each run's outputs' expected fingerprints."""
-    return _read(EXPECTED)["fingerprints"]
+def expected_data() -> Dict[str, Any]:
+    """The whole expected file: 'fingerprints', and (since stage 13) 'made_on', the day they were made, 'dates', the
+    dates each output holds, and 'loose', each output's fingerprint with those dates masked as today is."""
+    return _read(EXPECTED)
 
 
 def runs_of(data: Dict[str, Any]) -> List[SampleRun]:
@@ -124,9 +127,12 @@ def expand(args: Sequence[str], folder: str) -> List[str]:
     return [a.replace(FOLDER, folder) for a in args]
 
 
-def run_one(run: SampleRun, folder: str, data: str, mask, command: Optional[List[str]] = None) -> RunResult:
+def run_one(run: SampleRun, folder: str, data: str, mask, command: Optional[List[str]] = None,
+            dated: Optional[Callable[[str, List[str]], Optional[Any]]] = None) -> RunResult:
+    """One run and its outputs' fingerprints. `dated(output, its dates)`: the loose mask for it, or None for no loose
+    fingerprint (run_all's)."""
     from rstools.branding import DATA_DIR_ENV
-    from rstools.outputread import fingerprint
+    from rstools.outputread import dates_in, fingerprint, read_output
     env = dict(os.environ, **{DATA_DIR_ENV: data, "APPDATA": data, "LOCALAPPDATA": data})
     flags = (0x4000 | 0x08000000) if os.name == "nt" else 0      # below-normal priority, no console window
     start = time.monotonic()
@@ -137,26 +143,61 @@ def run_one(run: SampleRun, folder: str, data: str, mask, command: Optional[List
         code, log = p.returncode, (p.stdout + p.stderr)[-2000:]
     except subprocess.TimeoutExpired:
         code, log = -1, f"stopped after {TIMEOUT} s"
-    got = {}
+    got, dates, loose = {}, {}, {}
     for o in run.outs:
         path = os.path.join(folder, *o.split("/"))
         got[o] = fingerprint(path, mask) if os.path.isfile(path) else ""
-    return RunResult(run.name, code, round(time.monotonic() - start, 1), got, log)
+        if dated is not None and got[o]:
+            dates[o] = sorted(d.isoformat() for d in dates_in(read_output(path, lambda text: text)))
+            loose_mask = dated(o, dates[o])
+            if loose_mask is not None:
+                loose[o] = fingerprint(path, loose_mask)
+    return RunResult(run.name, code, round(time.monotonic() - start, 1), got, log, dates, loose)
 
 
-def masker_for(folder: str):
+def masker_for(folder: str, also: Sequence[datetime.date] = ()):
     from cwn_compare import __version__
     from rstools.outputread import masker
-    return masker(datetime.date.today(), __version__, folder)
+    return masker(datetime.date.today(), __version__, folder, also)
+
+
+def _day(iso: Any) -> Optional[datetime.date]:
+    try:
+        return datetime.date.fromisoformat(str(iso))
+    except ValueError:
+        return None
+
+
+def _dated(folder: str, want: Optional[Dict[str, Any]]):
+    """The masks for run_one: (today's, made on another day: that day too, as the expected results have it masked;
+    and the loose mask for each run's output (each run's own, `for_run(name)`). Making the expected results (`want`
+    None): every output's own dates. Checking: only on a day that is one of an output's dates, those dates."""
+    today = datetime.date.today()
+    made = _day((want or {}).get("made_on"))
+    extra = [made] if made and made != today else []
+    mask = masker_for(folder, extra)
+
+    def for_run(name: str):
+        kept = ((want or {}).get("dates") or {}).get(name) or {}
+
+        def dated(output: str, found: List[str]):
+            if want is None:
+                return masker_for(folder, [d for d in map(_day, found) if d])
+            days = [d for d in map(_day, kept.get(output, [])) if d]
+            return masker_for(folder, days + extra) if today in days else None
+        return dated
+    return mask, for_run
 
 
 def run_all(runs: Sequence[SampleRun], folder: str, data: str, workers: int = 4,
             progress: Callable[[int, int, RunResult], None] = lambda done, total, r: None,
-            stop: Optional[threading.Event] = None, command: Optional[List[str]] = None) -> List[RunResult]:
+            stop: Optional[threading.Event] = None, command: Optional[List[str]] = None,
+            want: Optional[Dict[str, Any]] = None) -> List[RunResult]:
     """Every run, side by side where they do not depend on each other (`workers` at once), in a folder holding the
     inputs; a run whose earlier run failed still runs (and most likely fails too). Stop (`stop` set) lets the runs
-    already started finish and starts no more."""
-    mask = masker_for(folder)
+    already started finish and starts no more. `want`: the expected results (expected_data) when checking, None
+    when making them (each output's dates and loose fingerprint are then kept)."""
+    mask, for_run = _dated(folder, want)
     results: Dict[int, RunResult] = {}
 
     def one(k: int) -> RunResult:
@@ -169,7 +210,7 @@ def run_all(runs: Sequence[SampleRun], folder: str, data: str, workers: int = 4,
         else:
             own = os.path.join(data, "first")
             os.makedirs(own, exist_ok=True)
-        return run_one(runs[k], folder, own, mask, command)
+        return run_one(runs[k], folder, own, mask, command, for_run(runs[k].name))
     started: Dict[Future, int] = {}
     pending = list(range(len(runs)))
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -190,10 +231,13 @@ def run_all(runs: Sequence[SampleRun], folder: str, data: str, workers: int = 4,
     return [results[k] for k in sorted(results)]
 
 
-def verdicts(results: Sequence[RunResult], want: Dict[str, Dict[str, str]]) -> List[Dict[str, Any]]:
+def verdicts(results: Sequence[RunResult], want: Dict[str, Dict[str, str]],
+             loose: Optional[Dict[str, Dict[str, str]]] = None) -> List[Dict[str, Any]]:
     """Each run's verdict: 'same' (every output as expected), 'different' (a fingerprint differs: the outputs it
     lists), 'missing' (an output not saved), 'failed' (the run's exit code was not 0) or 'not expected' (a run the
-    expected list does not have)."""
+    expected list does not have). On a day that is one of an output's own dates (17/12/2026 is a count date of the
+    crowding sample), its loose fingerprint, those dates masked, is compared in its place (`loose`)."""
+    loose = loose or {}
     out = []
     for r in results:
         exp = want.get(r.name)
@@ -205,7 +249,8 @@ def verdicts(results: Sequence[RunResult], want: Dict[str, Dict[str, str]]) -> L
         elif any(not fp for fp in r.got.values()):
             state, which = "missing", sorted(o for o, fp in r.got.items() if not fp)
         else:
-            which = sorted(o for o in set(exp) | set(r.got) if exp.get(o) != r.got.get(o))
+            which = sorted(o for o in set(exp) | set(r.got) if exp.get(o) != r.got.get(o)
+                           and not (r.loose.get(o) and r.loose.get(o) == loose.get(r.name, {}).get(o)))
             state = "different" if which else "same"
         out.append({"name": r.name, "state": state, "outputs": which, "seconds": r.seconds, "code": r.code})
     return out
