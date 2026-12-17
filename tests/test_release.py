@@ -157,6 +157,27 @@ def test_both_builds_run_the_one_list_of_smoke_tests():
         assert all("$" not in p for p in run.outs), run.args
 
 
+def test_audit5_a_smoke_refusal_must_exit_with_its_code_say_why_and_save_nothing(tmp_path, monkeypatch):
+    """PK-8: a run that must refuse passed on any exit code but 0, so a crash (exit 1, a traceback) counted as the
+    usage error it should give; a file it saved was never looked for."""
+    import sys
+    smoke = _smoke()
+    monkeypatch.setattr(smoke, "ROOT", str(tmp_path))
+    (tmp_path / "out").mkdir()
+    script = ("import sys, os; code, text, save = int(sys.argv[1]), sys.argv[2], sys.argv[3]; print(text); "
+              "save and open(os.path.join('out', save), 'w').close(); sys.exit(code)")
+
+    def run(code, text, save=""):
+        r = smoke.Run([str(code), text, save, "--out", "out", "--name", "made"], [], "refuses", fails=2,
+                      says="cannot be used together")
+        return smoke.check_run([sys.executable, "-c", script], r)
+    assert run(2, "error: --a and --b cannot be used together") == ""
+    assert "exited with 1" in run(1, "Traceback (most recent call last): ModuleNotFoundError")
+    assert "exited with 2" in run(2, "error: something else")
+    assert "was accepted" in run(0, "Saved")
+    assert "saved made.xlsx" in run(2, "error: --a and --b cannot be used together", "made.xlsx")
+
+
 def test_smoke_runs_wait_for_the_runs_whose_files_they_read():
     """Side by side, a run starts only after the first run (the data folder), the runs that save the files it
     reads, and the last run saving under the same name in the same folder."""

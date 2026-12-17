@@ -35,7 +35,9 @@ class Run:
     args: List[str]                 # the exe's arguments (paths relative to the repository: smoke\\...)
     outs: List[str]                 # files it must save
     what: str                       # what it does, for the message when it does not
-    fails: bool = False             # it must refuse (exit code not 0) and save nothing
+    fails: int = 0                  # it must refuse with this exit code (2: a usage error, 1: an Error: line),
+    #                                 say `says` and save nothing (no `outs`, nothing named as its --name)
+    says: str = ""                   # words of the refusal it must print
     count: Optional[Tuple[str, str, str, int]] = None   # (folder, pattern, pattern left out, how many files)
     needs: List[int] = field(default_factory=list)      # earlier runs it waits for (worked out by order_runs)
     after: List[str] = field(default_factory=list)      # files it reads that are not in its arguments (a data
@@ -609,10 +611,11 @@ RUNS: Tuple[Run, ...] = (
         count=('smoke\\books', '*.xlsx', '', 4),
     ),
     Run(
-        ['--original', 'smoke\\a.xlsx', '--updated', 'smoke\\b.xlsx', '--acwn', '--highlight-only'],
-        ['smoke\\berth_blank_cli.xlsx'],
-        'with no options the console exe did not show them: $out',
-        fails=True,
+        ['--original', 'smoke\\a.xlsx', '--updated', 'smoke\\b.xlsx', '--acwn', '--highlight-only', '--out', 'smoke',
+         '--name', 'acwn_highlight'],
+        [],
+        'exe did not refuse --acwn with --highlight-only',
+        fails=2, says='cannot be used together',
     ),
     Run(
         ['timetable-set', 'save', 'Smoke set', '--xml', 'smoke\\robust\\new.xml', '--crew-prints',
@@ -630,8 +633,8 @@ RUNS: Tuple[Run, ...] = (
     Run(
         ['exchange', 'list'],
         [],
-        'exchange list did not refuse while the file exchange is not set up: $out',
-        fails=True,
+        'exchange list did not refuse while the file exchange is not set up',
+        fails=2, says='set up the file exchange first',
     ),
     Run(
         ['change-summary', '--old', 'smoke\\cs\\old.xml', '--new', 'smoke\\cs\\new.xml', '--no-real-running',
@@ -676,7 +679,7 @@ RUNS: Tuple[Run, ...] = (
         ['crew-reliefs', '--xml', 'smoke\\robust\\plan.xml', '--out', 'smoke', '--name', 'crew_reliefs'],
         [],
         'exe did not refuse the relief points report with no relief points read',
-        fails=True,
+        fails=1, says='No relief points have been worked out',
     ),
     Run(
         ['crew-cancellations', '--dates', '2026-12-14:2026-12-18', '--out', 'smoke', '--name', 'crew_cancels'],
@@ -705,7 +708,7 @@ def order_runs(runs: Sequence[Run]) -> List[Run]:
             if spot in named:
                 needs.add(named[spot])
             named[spot] = k
-        out.append(Run(run.args, run.outs, run.what, run.fails, run.count, sorted(needs), run.after))
+        out.append(Run(run.args, run.outs, run.what, run.fails, run.says, run.count, sorted(needs), run.after))
         for path in run.outs:
             made[_key(path)] = k
         if run.count:
@@ -739,14 +742,26 @@ def check_run(cmd: Sequence[str], run: Run) -> str:
         if os.path.exists(os.path.join(ROOT, path)):
             os.remove(os.path.join(ROOT, path))
     start = time.monotonic()
+    named = _named(run.args)
+    before = set(_files_named(*named)) if named else set()
+    pipe = subprocess.PIPE if run.fails else subprocess.DEVNULL
     try:
-        done = subprocess.run([*cmd, *run.args], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL, timeout=TIMEOUT, check=False)
+        done = subprocess.run([*cmd, *run.args], cwd=ROOT, stdin=subprocess.DEVNULL, stdout=pipe,
+                              stderr=subprocess.STDOUT if run.fails else subprocess.DEVNULL, timeout=TIMEOUT,
+                              check=False)
     except subprocess.TimeoutExpired:
         return f"timed out after {TIMEOUT // 60} minutes"
     took = time.monotonic() - start
-    if run.fails:
-        return "" if done.returncode != 0 else f"was accepted ({run.what})"
+    if run.fails:                                 # (a crash also exits 1: the words tell a refusal from it)
+        said = (done.stdout or b"").decode("utf-8", "replace")
+        if done.returncode == 0:
+            return f"was accepted ({run.what})"
+        if done.returncode != run.fails or run.says not in said:
+            last = said.strip().splitlines()[-1:] or [""]
+            return f"exited with {done.returncode}, not {run.fails} with its refusal: {last[0]} ({run.what})"
+        made = [p for p in run.outs if os.path.exists(os.path.join(ROOT, p))]
+        made += sorted(set(_files_named(*named)) - before) if named else []
+        return f"refused but saved {', '.join(made)} ({run.what})" if made else ""
     if done.returncode != 0:
         return f"exited with {done.returncode} after {took:.1f} s ({run.what})"
     missing = [p for p in run.outs if not os.path.exists(os.path.join(ROOT, p))]
@@ -755,6 +770,20 @@ def check_run(cmd: Sequence[str], run: Run) -> str:
     if run.count and _count(*run.count[:3]) != run.count[3]:
         return f"made {_count(*run.count[:3])} files in {run.count[0]}, not {run.count[3]} ({run.what})"
     return ""
+
+
+def _named(args: Sequence[str]) -> Optional[Tuple[str, str]]:
+    """(folder, name) a run's --out and --name give, or None without a --name."""
+    got = {a: args[k + 1] for k, a in enumerate(args[:-1]) if a in ("--out", "--name")}
+    return (got.get("--out", ""), got["--name"]) if "--name" in got else None
+
+
+def _files_named(folder: str, name: str) -> List[str]:
+    where = os.path.join(ROOT, folder)
+    try:
+        return [f for f in os.listdir(where) if f.startswith(name)]
+    except OSError:
+        return []
 
 
 def run_all(cmd: Sequence[str], workers: int, runs_: Sequence[Run] = ()) -> List[str]:
@@ -894,7 +923,7 @@ def from_source(workers: int) -> int:
 
     def here(path: str) -> str:
         return own + path[len(beside_exe):] if path.startswith(beside_exe) else path
-    runs = [Run(r.args, [here(o) for o in r.outs], r.what, r.fails, r.count, after=[here(o) for o in r.after])
+    runs = [Run(r.args, [here(o) for o in r.outs], r.what, r.fails, r.says, r.count, after=[here(o) for o in r.after])
             for r in RUNS if r.args[:1] != ["selftest"]]
     failed = run_all([sys.executable, os.path.join(ROOT, "TrainPlanningTools.py")], workers, runs)
     failed += check_samples([sys.executable, os.path.join(ROOT, "TrainPlanningTools.py")])
