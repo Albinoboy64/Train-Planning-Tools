@@ -236,7 +236,8 @@
 - **User guide:** the walkthroughs live in `rstools/guide.py` (Help > User guide, F1 opens the current tab's
   section). The README keeps only setup, the command line, *Known issues* and the version history. Document a new
   feature in the guide; document a new flag in the README.
-- **Known issues:** the README's *Known issues* lists what is open now (none since 3.42.100). Items the owner closed
+- **Known issues:** the README's *Known issues* lists what is open now (since 5.0.0 only the live feed's unencrypted login, which the app
+  cannot change; the owner's choice, Q-028). Items the owner closed
   to come back to later (signing, screen readers on the map, high contrast beyond Windows 11, older Windows 10's
   title bar, what was not checked on screen or on real files, and one audit suggestion; re-checked against the Qt
   window in stage 13) are kept under *Parked for later* at the end of `CHANGELOG.md`; don't work

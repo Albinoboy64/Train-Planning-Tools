@@ -96,7 +96,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Run – Press Compare (or Compare folders / Add round), then Open: the button opens the output, and'
              ' its arrow has Open output, Open report, Open folder and the tick Open outputs when finished (the'
              ' same setting as in Settings > General). After a task Side by side also has (two CWNs, a new round,'
-             ' next-day diagram numbers, two berthing charts, a round of changes to a berthing chart), Browse side'
+             ' next-day diagram numbers, the date splits check, two berthing charts, a round of changes to a'
+             ' berthing chart), Browse side'
              ' by side under the result shows the same task there with the same files in the same boxes, ready'
              ' for F5.'),
             'Supported input formats are .xlsx, .xlsm, .xls, .xlsb, .xltx and .xltm. The output is always .xlsx.',
@@ -614,7 +615,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' the crew leaves it, a sign-on or sign-off that moves; diagram length and break windows are not'
              ' checked); and route knowledge (trains sent somewhere new, with the depots whose turns work them and'
              ' work no other train through those places). The last three need the crew prints read under'
-             ' Settings > Crew rules > Read crew prints....'),
+             ' Settings > Crew rules > Read crew prints...'),
             ('• Crew also adds Crew turn splits: every crew turn in the timetable\'s dates printed as more than one'
              ' version, split by days, dates or both. Each version\'s crew work is compared with the first'
              ' version\'s: the sign on and off, the trains worked with where and when they are joined and left,'
@@ -837,7 +838,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' attach and detach allowances, sign on and off allowances, walking times and taxi times.'),
             ('• The route codes file (D006-B) gives the route codes and their routes, and which code\'s booked work'
              ' keeps up a code with few or no turns. With the crew prints\' route codes signed, the date splits'
-             ' report\'s and the changes for crew\'s Route Knowledge tab counts a place as known to a depot when a'
+             ' report\'s and the changes for crew\'s Route Knowledge tabs count a place as known to a depot when a'
              ' code its turns sign names it, as well as when its turns work a train through it.'),
             ('• A compendium only in PDF (as the GN/TL drivers\' compendium is): its walking times tables (Location,'
              ' From, To, Mins) are read from the pages, each walk named with its location. Only the walking times'
@@ -936,7 +937,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Task – Stats packs: Create a stats pack, Create mileage for a period, Compare two plans (XML and'
              ' TRENT print each) or Compare two stats pack files; Reports: Create unit reports, Create a capacity'
              ' report, Compare the unit reports of two plans, Compare the capacity report of two plans; Timetable'
-             ' summaries: Create a timetable summary, Compare two timetable summaries. Only what the task needs is'
+             ' summaries: Create a timetable summary, Compare two timetable summaries; Unit diagrams: Check unit'
+             ' diagrams and trains for possible merges. Only what the task needs is'
              ' shown below.'),
             ('Input – Choose the files with Browse..., or drag and drop them onto the boxes or anywhere on the'
              ' tool: each file goes to the right box by its type (.xml, .docx, .xlsx). Dropping two XMLs switches'
@@ -962,7 +964,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Run – Press Create stats pack (or Compare plans / Compare stats packs), then Open (its arrow has'
              ' Open output, Open folder and Open outputs when finished). Your choices (mode, days, operators,'
              ' fleets, output type and folder) are remembered for next time. After comparing two plans, two stats'
-             ' packs or two timetable summaries, or the unit or capacity reports of two plans, Browse side by side'
+             ' packs or two timetable summaries, or the unit or capacity reports of two plans, and after the merge'
+             ' check, Browse side by side'
              ' under the result shows the same task there with the same files in the same boxes, ready for F5.'),
             ('If a ticked day is not in the TRENT print or the XML, the run goes on without asking: afterwards'
              ' the result bar and Details list the days missing from each file. Days missing from the TRENT print'
@@ -1311,8 +1314,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ('Timing Tools', [
         ('Timing Tools', [
             ('Choose the Task at the top. The list is grouped: Timetable checks (including Check running against'
-             ' the plan), Train prints and lists, Section 4 and Timetable Planning Rules (TPRs), Associations, and'
-             ' Timetable changes (Create a changes sheet from an Attune changes report). Under Input choose its'
+             ' the plan, Check delays for chosen services and List the trains at chosen locations), Train prints'
+             ' and lists, Section 4 and Timetable Planning Rules (TPRs), Associations, and Timetable changes (the'
+             ' changes sheet, the change summary, the change check, crowding and robustness). Under Input choose its'
              ' files (or drag and drop them on that card, or anywhere on the tool: the comparison type and the'
              ' boxes are picked from the files), then press its run button (or F5). The Section 4 check, the'
              ' associations check and the changes sheet have boxes of their own (see their sections), and Check'
@@ -1320,7 +1324,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' can be Excel (default), PDF or Word, and Save to folder left blank uses the folder in Settings >'
              ' General > Save outputs to (Downloads if that is blank). A typed Output name is used for that run'
              ' only. Open opens the output; its arrow has Open output, Open folder and Open outputs when finished.'),
-            ('After a task Side by side also has (every one but the changes sheet), Browse side by side under the'
+            ('After a task Side by side also has (every one), Browse side by side under the'
              ' result shows the same task there with the same files and choices, ready for F5.'),
         ]),
         ('Check the GTR timetable against Network Rail', [
@@ -1722,7 +1726,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' row, its TID and Time the first and last (1W15BS-1W41BS, 09.09-15.39) and its alteration the'
              ' change, the interval and every TID (Victoria platform 13F. Every 30 minutes, 14 trains: 1W15BS,'
              ' 1W17BS...). Command line (tovr, its old name, still works):'),
-            (' TrainPlanningTools-cli changes-sheet --report "ATTune Changes.pdf" --vpt "Dec 26 SNGX VPT.vpt"'
+            (' TrainPlanningTools-cli changes-sheet --report "Attune Changes.pdf" --vpt "Dec 26 SNGX VPT.vpt"'
              ' --xml "Dec 26 SNGX XML.xml" --operators Southern --operator-column --trains "Bid 5 trains.xlsx"'
              ' --previous "Dec 26 SNGX bid.xml" --tracker "May 26 SNGX changes tracker.xlsx" --merge-hours'
              ' --other "Bid 5" --out "C:\\Planning" --name "SNGX Bid 5"'),
@@ -1754,10 +1758,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' summaries next time and the reasons are suggested wherever the same change turns up again (they are'
              ' kept on this PC, so they are suggested on later runs too). Crew turns are shown beside each train'
              ' once crew prints have been read under Settings > Crew rules.'),
-            ('• Change history: each summary keeps its train changes on this PC, and Did the changes work? adds its'
-             ' verdicts to them. When a later summary undoes one of those changes (a train added back, removed'
-             ' again or retimed back within a minute at the same place), a line under its group says so, naming the'
-             ' earlier summary and what the change check found (and Details has the same Note:).'),
+            ('• Change history: each summary keeps its train changes on this PC, and Check whether timetable changes'
+             ' worked adds its verdicts to them. When a later summary undoes one of those changes (a train added'
+             ' back, removed again or retimed back within a minute at the same place), a line under its group says'
+             ' so, naming the earlier summary and what the change check found (and Details has the same Note:).'),
             ('• Changes for crew: tick Also save the changes for crew, by depot (Excel) for a workbook to pass to'
              ' the crew diagrammers. By Depot counts, for each depot, what the other tabs list: Crew Turns (the'
              ' turns that work each changed train), Crew Rules (connections or breaks a retime cuts, a train left'
@@ -1901,7 +1905,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Inputs: the two stations as three-letter CRS codes (e.g. BTN and VIC), the booked departures from'
              ' the first station to include (e.g. 0700 to 1000), the first and last dates (up to a year, before'
              ' today) and weekdays, Saturdays or Sundays. Operators narrows it to some operators, by their Darwin'
-             ' codes (GTR is GX, SN and TL). HSP gives up on a question that takes it more than about a minute,'
+             ' codes (GTR is GN, GX, SN and TL). HSP gives up on a question that takes it more than about a minute,'
              ' so it is asked for a week and an hour of departures at a time (less where that is still too much),'
              ' then for each day each train ran. A busy hour for a month takes a few minutes; a whole day of a'
              ' busy line for a week takes a quarter of an hour or more. Stop ends it.'),
@@ -1989,7 +1993,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " the current tool's files and options under a name, e.g. DEC26 Brighton CWN or AM peak seats. Each"
              ' tool keeps its own list, with as many saved settings as you like. The settings saved for the tool'
              ' you are on are listed straight under it, and every other tool has a sub-menu of its own. Each'
-             ' saved setting has Load, Load and run, Replace with the current settings, Rename... and Delete (the'
+             ' saved setting has Load, Load and run, Replace with the current settings..., Rename... and Delete... (the'
              ' files themselves are never touched); the settings of a tool whose page has not been opened yet can'
              ' be renamed or deleted, not loaded. If a file has been moved or deleted, the settings are loaded'
              ' but not run, and the missing files are listed. The track map has no saved settings of its own (the'
@@ -2143,9 +2147,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' their own Save. If you close Settings with typing not yet saved, it asks first.'),
         ]),
         ('Appearance', [
-            ('• The tools: Stock Tools, Stats Pack, Timing Tools, Side by side and Track map are listed down the'
-             ' left of the window; click one to show it. Ctrl+1 to Ctrl+5 show them too, and Ctrl+Tab moves to'
-             ' the next. The app opens on the tool that was shown when it was last closed.'),
+            ('• The tools: Timetables, Stock Tools, Stats Pack, Timing Tools, Side by side and Track map are listed'
+             ' down the left of the window; click one to show it. Ctrl+T and Ctrl+1 to Ctrl+5 show them too, and'
+             ' Ctrl+Tab moves to the next. The app opens on the tool that was shown when it was last closed.'),
             ('• When a run ends, a result bar at the foot of the page, above the run button, says what it made'
              ' (green when it finished, amber with warnings), with buttons to open what it saved; close it with'
              ' its Close button, or the next run does. A run that fails says why in the same bar. If the app was'
@@ -2183,17 +2187,18 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ]),
     ('Side by side', [
         ('Side by side', [
-            ("Side by side shows the other tools' comparisons and checks inside the window, train by train (or"
-             ' row by row), so each difference can be looked at and confirmed. Its Task list has a group for each'
-             ' tool. Stock Tools: two CWNs or platform workings, a new round on an earlier comparison CWN (only'
-             ' what changed since that comparison), next-day diagram numbers from an Attune XML, two berthing'
-             ' charts, and a round of changes to a berthing chart (as Add changes to chart highlights them).'
-             ' Stats Pack: two plans, two stats pack files, the unit reports or the capacity report of two plans,'
-             ' two timetable summaries and the merge check. Timing Tools: the GTR timetable against Network Rail, a'
-             ' timetable against train prints or an Attune train list, running against the plan, two sets of train'
-             ' prints or VPT exports, two Attune train lists, the Section 4 check (watching the XML as you correct it),'
-             ' the TPR check, two sets of Section 4 documents or TPRs, the associations check and the changes'
-             ' sheet.'),
+            ("Side by side shows the other tools' comparisons and checks inside the window, train by train (or row by"
+             " row), so each difference can be looked at and confirmed. Its Task list has a group for each tool."
+             " Stock Tools: two CWNs or platform workings, a new round on an earlier comparison CWN (only what"
+             " changed since that comparison), next-day diagram numbers from an Attune XML, the date splits check,"
+             " two berthing charts, and a round of changes to a berthing chart (as Add changes to chart highlights"
+             " them). Stats Pack: two plans, two stats pack files, the unit reports or the capacity report of two"
+             " plans, two timetable summaries and the merge check. Timing Tools: the GTR timetable against Network"
+             " Rail, a timetable against train prints or an Attune train list, running against the plan, delays for"
+             " chosen services, the trains at chosen locations, two sets of train prints or VPT exports, two Attune"
+             " train lists, the Section 4 check (watching the XML as you correct it), the TPR check, two sets of"
+             " Section 4 documents or TPRs, the associations check, the changes sheet, the change summary, the change"
+             " check, crowding and robustness."),
             ('• Choose the task and its files (or drag them onto the tool), then press its run button or F5. The'
              " run button says what the tool's own page says for the same task (Compare, Add round, Compare"
              ' plans, Check timetable, Check running...). The Stats Pack tasks use that tool\'s days, operators,'
@@ -2867,7 +2872,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' plan.'),
             ('• Each train is shown where it was last reported, and moves when the next report comes: at the'
              ' signal it is waiting at (its train describer berth), else at the place it last passed. Show > Move'
-             ' smoothly between reports (estimated) runs each train along the rails toward its next signal, or'
+             ' smoothly between reports (estimated) runs each train along the rails towards its next signal, or'
              ' where its timetable and lateness put it, at about the pace it has kept over the last 20 seconds,'
              ' never faster than the line speed and braking in good time for the signal ahead. Those places are'
              ' estimates, so a train can be drawn a little ahead of or behind where it really is.'),
@@ -2892,7 +2897,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' signals face, straight on rather than over a crossover, onto the next booked platform or line.'
              ' Where TPS does not know them, the train keeps to the track nearest its timing points.'),
             ('• Berths at their signals: a train in a train describer berth runs from the signal it last passed'
-             " toward the signal the berth is named after (berth 0273 in Three Bridges' area is signal T273) and"
+             " towards the signal the berth is named after (berth 0273 in Three Bridges' area is signal T273) and"
              ' waits just before it until it steps on: the berth is where the train really is. A berth is matched'
              " to the signal of its number nearest the place Network Rail's SMART file gives it; one with no"
              " signal found, or more than 3 km from where the train's timetable puts it, is not used."),
