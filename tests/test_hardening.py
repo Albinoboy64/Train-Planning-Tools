@@ -378,6 +378,28 @@ def test_statspack_options_that_would_be_ignored_are_refused(argv, msg, capsys, 
     assert exc.value.code == 2 and msg in capsys.readouterr().err
 
 
+
+@pytest.mark.parametrize("argv, msg", [
+    (["cwn-build", "{xml}", "--week", "2026-13-01"], "is not a date"),
+    (["cwn-build", "{xml}", "--week", "2026-12-15"], "must be a Monday"),
+    (["statspack", "--xml", "{xml}", "--trent", "{xml}", "--mileage-period", "month", "--month", "Smarch"],
+     "is not a month"),
+    (["statspack", "--xml", "{xml}", "--trent", "{xml}", "--mileage-period", "custom", "--period-from", "2027-02-30",
+      "--period-to", "2027-03-01"], "is not a date"),
+    (["statspack", "--xml", "{xml}", "--trent", "{xml}", "--mileage-period", "custom", "--period-from", "2027-03-02",
+      "--period-to", "2027-03-01"], "before --period-from"),
+])
+def test_audit5_week_month_and_dates_are_refused_before_any_file_is_read(argv, msg, capsys, tmp_path, monkeypatch):
+    """PK-9: a wrong --week, --month or --period-* reached the engines only after the XML was read (exit 1)."""
+    import TrainPlanningTools as T
+    xml = tmp_path / "plan.xml"
+    xml.write_text("not read")
+    import cwn_compare.fromxml as fromxml
+    monkeypatch.setattr(fromxml, "create_cwn", lambda *a, **k: pytest.fail("the XML was read"))
+    with pytest.raises(SystemExit) as exc:
+        T.main([x.format(xml=xml) for x in argv] + ["--out", str(tmp_path)])
+    assert exc.value.code == 2 and msg in capsys.readouterr().err
+
 def test_a_settings_file_that_cannot_be_read_is_kept_aside_and_odd_encodings_are_read(tmp_path):
     """H5: a damaged settings.json gave the defaults, which the next save wrote over it; a byte order mark or UTF-16
     (as Notepad can save) was 'damaged' too; deep nesting raised RecursionError; Recent outputs were not cut."""

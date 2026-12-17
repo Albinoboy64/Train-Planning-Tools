@@ -84,8 +84,12 @@ def load(path: str) -> dict:
         limits.check_size(path, "PROGRESS_MAX_BYTES", "progress file")
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
-    except (OSError, ValueError) as exc:
-        raise ValueError(f"The progress file could not be read ({exc}).")
+    except limits.TooLargeError as exc:            # (its own words: how big, and the limit)
+        raise ValueError(str(exc))
+    except OSError as exc:                       # (in plain words: no Python wording in a message)
+        raise ValueError(f"The progress file could not be read: {exc.strerror or 'it could not be opened'}.")
+    except ValueError:
+        raise ValueError("The progress file could not be read. Choose a progress file saved by Side by side.")
     if not isinstance(data, dict) or data.get("kind") != "live_progress":
         raise ValueError("This is not a Side by side progress file.")
     raw_files = data.get("files")

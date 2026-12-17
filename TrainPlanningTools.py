@@ -543,6 +543,15 @@ def statspack_cli(argv):
         if (a.mileage_period == "custom") != bool(a.period_from or a.period_to) or \
                 (a.mileage_period == "custom" and not (a.period_from and a.period_to)):
             ap.error("--period-from and --period-to go with --mileage-period custom (and it needs both)")
+        from rstools.statspack.period import PeriodError, parse_date, parse_month
+        try:                                     # (the values too, before any file is read)
+            if a.month:
+                parse_month(a.month)
+            if a.period_from:
+                if parse_date(a.period_to, "last date") < parse_date(a.period_from, "first date"):
+                    ap.error("--period-to is before --period-from")
+        except PeriodError as exc:
+            ap.error(str(exc))
     elif a.month or a.rail_period or a.period_from or a.period_to:
         ap.error("--month, --rail-period, --period-from and --period-to are used with --mileage-period")
     from rstools.statspack.compare import CompareOptions
@@ -1751,6 +1760,14 @@ def cwn_build_cli(argv):
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsx")
     a = _local_out(ap, ap.parse_args(argv))
+    if a.week:                                   # (checked before the XML is read)
+        import datetime
+        try:
+            monday = datetime.date.fromisoformat(a.week)
+        except ValueError:
+            ap.error(f"--week '{a.week}' is not a date (YYYY-MM-DD)")
+        if monday.weekday() != 0:
+            ap.error(f"--week must be a Monday: {monday:%d/%m/%Y} is a {monday:%A}")
     for path in (a.xml, a.vpt, a.learn_from):
         if path and not os.path.isfile(path):
             ap.error(f"this file could not be found: {path}")

@@ -346,6 +346,19 @@ def test_damaged_live_progress_file_is_ignored(tmp_path):
         assert isinstance(loaded["changed"], list) and isinstance(loaded["state"], dict)
 
 
+
+def test_audit5_a_progress_file_that_cannot_be_read_is_said_in_plain_words(tmp_path):
+    """UI-9: the message carried Python's own words ('Expecting value: line 1 column 1 (char 0)')."""
+    from rstools.live import progress
+    path = tmp_path / "p.json"
+    path.write_text("not json", encoding="utf-8")
+    with pytest.raises(ValueError) as exc:
+        progress.load(str(path))
+    assert str(exc.value) == "The progress file could not be read. Choose a progress file saved by Side by side."
+    with pytest.raises(ValueError) as exc:
+        progress.load(str(tmp_path / "missing.json"))
+    assert "Errno" not in str(exc.value) and "could not be read:" in str(exc.value)
+
 # --------------------------------------------------------------------------- #
 # TEST-37: exports survive surrogates and control characters (LOW-16)
 # --------------------------------------------------------------------------- #
