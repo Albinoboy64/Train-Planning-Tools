@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Optional, Sequence
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, Qt
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMenu, QTableWidget, QTableWidgetItem, QWidget
 
 from rstools import trainmenu as M
@@ -30,10 +30,26 @@ def train_for(window, headcode: str, xml: str = "", day: Optional[int] = None) -
     return M.for_set(headcode, tset, sets, xml, day, live_on, _crew_read())
 
 
+_CREW_SEEN: dict = {}                      # the crew work list's (path, time, size) -> whether it has rows
+
+
 def _crew_read() -> bool:
+    """Whether crew prints have been read under Settings > Crew rules: the lists are read again only when the crew
+    work list changed, not on every right-click (they can run to thousands of rows)."""
+    import os
     try:
-        from rstools.berthing.splitcrew import load_crew
-        return load_crew().read
+        from rstools.crew import compendium
+        path = os.path.join(compendium.folder(), "crew_work.csv")
+        try:
+            st = os.stat(path)
+        except OSError:
+            return False
+        key = (path, st.st_mtime_ns, st.st_size)
+        if key not in _CREW_SEEN:
+            from rstools.berthing.splitcrew import load_crew
+            _CREW_SEEN.clear()
+            _CREW_SEEN[key] = load_crew().read
+        return bool(_CREW_SEEN[key])
     except Exception:                       # noqa: BLE001 - only greys an item
         return False
 
@@ -94,11 +110,14 @@ class _Jobs(QObject):
     def read(self, t: M.Train, action: str) -> None:
         sets_prints = _set_prints(self.window_)
 
+        what = "unit diagram" if action == M.DIAGRAM else "crew turns"
+        task_title = f"{t.headcode}'s {what}"
+
         def work() -> None:
             try:
                 if action == M.DIAGRAM:
                     title, rows = M.diagram_rows(t.xml, t.headcode, t.day)
-                    self.q.put(("table", f"{t.headcode}'s unit diagram", title or
+                    self.q.put(("table", task_title, title or
                                 f"The Attune XML gives {t.headcode} no unit diagram.", M.DIAGRAM_HEADS, rows))
                     return
                 work_rows = _crew_work(sets_prints, t.xml)
@@ -106,10 +125,10 @@ class _Jobs(QObject):
                 said = (f"1 crew turn works {t.headcode}." if len(rows) == 1 else
                         f"{len(rows):,} crew turns work {t.headcode}." if rows else
                         f"No crew turn in the crew prints works {t.headcode}.")
-                self.q.put(("table", f"{t.headcode}'s crew turns", said, M.CREW_HEADS, rows))
+                self.q.put(("table", task_title, said, M.CREW_HEADS, rows))
             except Exception as exc:          # noqa: BLE001 - said in the window, and in the error log
                 from rstools import errorlog
-                self.q.put(("table", "Could not be read", errorlog.describe(exc), (), []))
+                self.q.put(("table", task_title, f"The {what} could not be read: {errorlog.describe(exc)}", (), []))
         workers.start(work)
 
     def _show(self, title: str, text: str, heads, rows) -> None:
@@ -149,6 +168,7 @@ class TableWindow(QDialog):
         from tpt_qt import APP_TITLE
         from tpt_qt.widgets import dialog_layout, fit_table
         super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)      # (each one leaves nothing behind once closed)
         self.setWindowTitle(f"{APP_TITLE} - {title}")
         lay = dialog_layout(self)
         said = QLabel(text)

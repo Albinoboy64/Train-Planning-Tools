@@ -48,9 +48,9 @@ class CheckPCDialog(QDialog):
             grid.addWidget(box, row, 1)
             self.boxes[key] = box
         inner = QVBoxLayout()
-        inner.addWidget(note("Run on your own files as well, the report gives only pass or fail, counts, times and "
-                             "a fingerprint of each output, to set against the same files run at home "
-                             "(check-pc --compare)."))
+        inner.addWidget(note("To run your own files as well, choose them here. The report gives only pass or fail, "
+                             "counts, times and a fingerprint of each output, to set against the same files run at "
+                             "home (check-pc --compare)."))
         inner.addLayout(grid)
         own.setLayout(inner)
         lay.addWidget(own)
@@ -102,7 +102,7 @@ class CheckPCDialog(QDialog):
         self.outcome: Any = None
         self.saved = ""
         self._speed: Any = None
-        self.finished.connect(self.halt.set)       # (a check still going stops between two steps)
+        self.finished.connect(self._closed)
 
     def chosen(self) -> Dict[str, str]:
         return {k: b.edit.text().strip().strip('"') for k, b in self.boxes.items() if b.edit.text().strip()}
@@ -136,8 +136,24 @@ class CheckPCDialog(QDialog):
         self.halt.set()
         self.stop_button.setEnabled(False)
         self.state.setText("Stopping after the step under way...")
-        if self._speed is not None:
-            self._speed.stop()
+        if self._speed is not None:              # (the map's speed check ends without a report of its own: the
+            self._end_speed()                    # report is saved without the map's line)
+            self.outcome.map_text = "not measured (stopped)"
+            self.save()
+
+    def _end_speed(self) -> None:
+        """The map's speed check stopped early and the map put back (Stop, or the window closed)."""
+        speed, self._speed = self._speed, None
+        if speed is None:
+            return
+        speed.stop()
+        page = self.shell.page("trackmap") if hasattr(self.shell, "page") else None
+        if page is not None:
+            self._put_map_back(page)
+
+    def _closed(self) -> None:
+        self.halt.set()                          # (a check still going stops between two steps)
+        self._end_speed()
 
     def checked(self, outcome: Any, problem: str) -> None:
         if outcome is None:

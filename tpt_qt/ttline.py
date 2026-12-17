@@ -97,8 +97,8 @@ class TimetableLine(QWidget):
         have = name in names
         self.again.setEnabled(have)
         from rstools.datesplit import load_names
-        self.parts.setText(ttset.parts_text(parts[name], load_names()).capitalize() if have and name in parts
-                           else "")
+        text = ttset.parts_text(parts[name], load_names()) if have and name in parts else ""
+        self.parts.setText(text[:1].upper() + text[1:])      # (only the first letter: the parts keep their names)
 
     def _picked(self) -> None:
         text = self.box.currentText()
@@ -124,7 +124,8 @@ class TimetableLine(QWidget):
         except OSError as exc:
             from rstools import errorlog
             from PySide6.QtWidgets import QMessageBox
-            QMessageBox.warning(self.window(), "Sample files", "The sample files could not be unpacked: "
+            from tpt_qt import APP_TITLE
+            QMessageBox.warning(self.window(), APP_TITLE, "The sample files could not be unpacked: "
                                 f"{errorlog.describe(exc)}")
             return False
         self.fill(samplefill.files_for(self.tool, mode, where))

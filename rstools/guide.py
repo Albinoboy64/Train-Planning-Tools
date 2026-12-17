@@ -618,7 +618,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Crew also adds Crew turn splits: every crew turn in the timetable\'s dates printed as more than one'
              ' version, split by days, dates or both. Each version\'s crew work is compared with the first'
              ' version\'s: the sign on and off, the trains worked with where and when they are joined and left,'
-             ' breaks, reliefs, route codes, hours, miles and notes. Line day codes, unit types and unit diagram'
+             ' breaks, reliefs, route codes, hours, miles, notes, and the link and grade. Line day codes, unit'
+             ' types and unit diagram'
              ' numbers do not count. Versions with the same letter have the same crew work, and The split says'
              ' whether the split changes the crew work at all. Could be one version gives the days and dates a'
              ' merged version would show: weekday versions of the same weeks, or versions of the same days whose'
@@ -635,8 +636,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' renumbered, running from or to somewhere else, with more or fewer units or coupled differently, unit'
              ' types changed, diagrams starting or ending, and diagrams whose notes alone change (next-day workings'
              ' or stabling). The cause is named for two kinds of part only: Summer timetable, for a part within'
-             ' mid-July to early September with fewer or shorter trains, and Leaf fall, for a part within late'
-             ' September to mid-December with longer running times; any other is left blank, with the facts beside'
+             ' 10 July to 15 September with fewer or shorter trains, and Leaf fall, for a part within 15'
+             ' September to 20 December with longer running times; any other is left blank, with the facts beside'
              ' it. A part whose diagrams go back to an earlier part\'s says so (Back to the main part). The area is'
              ' the routes and places of the trains changed. Name'
              ' the date splits..., the chart\'s and CWN split\'s run notes, the report and the Stats Pack\'s Mileage'
@@ -1799,8 +1800,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' are not judged on term-time loads; a part the counts do not reach is judged on running only. When'
              ' the counts are from outside the timetable\'s dates altogether, trains are matched by headcode, day'
              ' and time, as the capacity report matches them.'),
-            ('• The measures: capacity used at the busiest point (seats and standing, from Settings > Fleet), days'
-             ' full, minutes with people standing, lateness at the destination, minutes lost on the way, and runs'
+            ('• The measures: capacity used at the busiest point (seats and standing, from Settings > Fleet data),'
+             ' days full, minutes with people standing, lateness at the destination, minutes lost on the way, and runs'
              ' with no arrival recorded. Each train is ranked on each and together. The Department for'
              ' Transport\'s crowding measure (passengers over capacity at the critical load point, standard class,'
              ' morning and evening peaks into and out of London, Brighton and Cambridge) is shown by city and'
@@ -2927,8 +2928,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
 ]
 
 # the tab whose chapter F1 opens
-TAB_CHAPTERS = {"Stock Tools": "Stock Tools", "Stats Pack": "Stats Pack", "Timing Tools": "Timing Tools",
-                "Side by side": "Side by side", "Track map": "Track map"}
+TAB_CHAPTERS = {"Timetables": "Timetables", "Stock Tools": "Stock Tools", "Stats Pack": "Stats Pack",
+                "Timing Tools": "Timing Tools", "Side by side": "Side by side", "Track map": "Track map"}
 
 # the section F1 opens for the task chosen on a tab (IMP-42): (tab, task mode) -> section of the tab's chapter.
 # A task not listed opens the chapter's first section; tests/test_overhaul_words.py checks every entry names a real

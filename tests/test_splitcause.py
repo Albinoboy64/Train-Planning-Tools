@@ -175,3 +175,17 @@ def test_a_kept_name_follows_its_part_when_the_dates_move():
     cleared = DS.merge_names(kept, {"03/10/27 to 11/12/27": ""}, parts)
     assert "09/10/27 to 03/12/27" not in cleared and DS.carried(parts, cleared).get("03/10/27 to 11/12/27") is None
     assert DS.span_of("16/09/27") == DS.Span(D(2027, 9, 16), D(2027, 9, 16)) and DS.span_of("Autumn") is None
+
+
+def test_audit5_the_guide_gives_the_cause_windows_the_code_uses():
+    """CAL-6: Help names the summer and leaf fall windows by the dates SUMMER and LEAF_FALL hold."""
+    import calendar
+
+    from rstools import guide
+
+    def day(md):
+        return f"{md[1]} {calendar.month_name[md[0]]}"
+    text = " ".join(p for _c, secs in guide.GUIDE for _s, paras in secs for p in paras)
+    assert f"Summer timetable, for a part within {day(SC.SUMMER[0])} to {day(SC.SUMMER[1])}" in text
+    assert f"Leaf fall, for a part within {day(SC.LEAF_FALL[0])} to {day(SC.LEAF_FALL[1])}" in text
+    assert "mid-July" not in text and "mid-December" not in text

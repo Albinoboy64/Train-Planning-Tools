@@ -82,10 +82,11 @@ def _sunday_on_or_after(d: date) -> date:
 
 
 def change_dates(year: int):
-    """The May and December timetable change dates of a year (third Sunday of May, second Sunday of
-    December - e.g. 16 May 2027 and 12 December 2027)."""
+    """The May and December timetable change dates of a year: the third Sunday of May, and the Sunday after the
+    second Saturday of December (the Principal Change Date), e.g. 16 May 2027 and 12 December 2027. December is a
+    week later than its second Sunday when 1 December is a Sunday: 15 December 2019, 2024 and 2030."""
     may = _sunday_on_or_after(date(year, 5, 1)) + timedelta(weeks=2)
-    dec = _sunday_on_or_after(date(year, 12, 1)) + timedelta(weeks=1)
+    dec = _sunday_on_or_after(date(year, 12, 9))     # (the second Saturday is the 8th to the 14th)
     return may, dec
 
 

@@ -106,3 +106,35 @@ def test_the_map_is_measured_on_the_network_at_one_place_and_put_back(window, qt
     assert not page.network_shown()                  # (the page it showed before, back)
     win.close()
     workers.wait()
+
+def test_audit5_stop_during_the_maps_speed_check_saves_the_report_and_puts_the_map_back(window, qtbot, monkeypatch,
+                                                                                         tmp_path):
+    """UI-1: Stop while the map is measured ends the measuring, saves the report without the map's line, frees the
+    buttons and shows the page the track map showed before; closing the window mid-check ends it too."""
+    from tpt_qt.trackmap import speedcheck
+    monkeypatch.setattr(speedcheck, "SECONDS", 30)
+    monkeypatch.setattr(checkpc, "MAP_WAIT_MS", 50)
+    monkeypatch.setattr(checkpc, "MAP_MOST_WAIT_MS", 50)
+    monkeypatch.setattr(check, "run", lambda opts, say, stop: check.Outcome(when="17/12/2026 09:00",
+                                                                             version="4.58.0"))
+    page = window.page("trackmap")
+    assert not page.network_shown()
+    win = checkpc.check_pc(window, str(tmp_path))
+    win.map_tick.setChecked(True)
+    win.office.setChecked(False)
+    win.run_button.click()
+    qtbot.waitUntil(lambda: win._speed is not None, timeout=120000)
+    speed = win._speed
+    win.stop_button.click()
+    assert speed.finished and win._speed is None
+    assert win.outcome.map_text == "not measured (stopped)"
+    assert win.open_button.isEnabled() and win.run_button.isEnabled() and not win.stop_button.isEnabled()
+    assert win.state.text().startswith("Done. The report is saved as")
+    assert len(list(tmp_path.glob("*.txt"))) == 1
+    assert not page.network_shown()
+    win.run_button.click()                                         # (again, then the window closed while measuring)
+    qtbot.waitUntil(lambda: win._speed is not None, timeout=120000)
+    speed = win._speed
+    win.close()
+    assert speed.finished and not page.network_shown()
+    workers.wait()

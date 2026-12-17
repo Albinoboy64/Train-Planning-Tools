@@ -128,3 +128,28 @@ def test_the_readme_points_to_every_guide_section_and_names_the_settings_pages()
     assert "Show full paths in recent files" not in readme and "*Open outputs when finished*" in top
     command_line = readme[readme.index("## Command line (optional)"):readme.index("## For developers")]
     assert not re.search(r"(?m)^TrainPlanningTools\.exe ", command_line)
+
+
+def _guide_text() -> str:
+    from rstools import guide
+    return " ".join(p for _chapter, secs in guide.GUIDE for _s, paras in secs for p in paras)
+
+
+def test_audit5_f1_on_the_timetables_page_opens_its_chapter():
+    """UI-7: the Timetables page has its own entry in TAB_CHAPTERS, not the guide's first chapter by luck."""
+    from rstools import guide
+    assert guide.place_for("Timetables", "") == ("Timetables", None)
+    assert guide.TAB_CHAPTERS["Timetables"] in {c for c, _s in guide.GUIDE}
+
+
+def test_audit5_the_guide_names_settings_fleet_data():
+    """UI-11: the guide names the Settings page Fleet data, as the window does."""
+    text = _guide_text()
+    assert "Settings > Fleet)" not in text and "from Settings > Fleet data)" in text
+
+
+def test_audit5_the_guide_says_the_link_and_grade_are_crew_work():
+    """PK-11: Crew turn splits compares the link and grade (rstools.crew.turnsplits), and the guide says so."""
+    from rstools import guide
+    text = " ".join(p for _s, paras in guide.sections("Stock Tools") for p in paras if "Crew turn splits" in p)
+    assert "the link and grade" in text

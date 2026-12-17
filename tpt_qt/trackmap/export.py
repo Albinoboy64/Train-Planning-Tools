@@ -132,7 +132,10 @@ def print_map(self: MapPage) -> None:
     printer = QPrinter(QPrinter.PrinterMode.HighResolution)
     from PySide6.QtGui import QPageLayout
     printer.setPageOrientation(QPageLayout.Orientation.Landscape)      # (as the PDF is)
-    if QPrintDialog(printer, self).exec():
+    dialog = QPrintDialog(printer, self)
+    chosen = dialog.exec()
+    dialog.deleteLater()                       # (each print leaves no hidden dialog behind)
+    if chosen:
         image = self.picture()
         if image.isNull():
             self.tell("The map could not be drawn to print it. Try again in a moment.")

@@ -2631,3 +2631,21 @@ def test_closing_the_map_stops_the_networks_background_work(qtbot):
     view._gone = threading.Event()
     NetworkView.closing(view)
     assert view._gone.is_set()
+
+def test_audit5_the_print_dialog_is_freed_after_use(page, monkeypatch):
+    """UI-5: each print leaves no hidden print dialog behind on the page."""
+    from PySide6 import QtPrintSupport
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QApplication
+    made = []
+
+    class Dialog(QtPrintSupport.QPrintDialog):
+        def exec(self) -> int:
+            made.append(self)
+            return 0
+    monkeypatch.setattr(QtPrintSupport, "QPrintDialog", Dialog)
+    monkeypatch.setattr(page, "network_shown", lambda: True)
+    page.print_map()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    from tpt_qt.widgets import alive
+    assert len(made) == 1 and not alive(made[0])

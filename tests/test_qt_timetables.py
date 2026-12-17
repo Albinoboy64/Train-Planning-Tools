@@ -180,3 +180,74 @@ def test_the_train_menu_takes_the_set_and_opens_the_delay_check_and_unit_diagram
     assert shown[0].table.rowCount() == 1 and shown[0].table.item(0, 0).text() == "2H05 (this train)"
     for w in shown:
         w.deleteLater()
+
+def test_audit5_the_timetable_line_keeps_the_parts_own_capitals(window, monkeypatch):
+    """UI-4: the parts' names are shown as the planner wrote them (str.capitalize lower-cased them)."""
+    from rstools import datesplit
+    sets = [ttset.TimetableSet("May 27")]
+    monkeypatch.setattr(ttset, "load", lambda *a, **k: (sets, {"May 27": object()}))
+    monkeypatch.setattr(ttset, "parts_text", lambda parts, names=None: "3 parts: Main, Easter Works, 29/08/27 to "
+                        "30/08/27")
+    monkeypatch.setattr(datesplit, "load_names", lambda *a, **k: {})
+    window.opts.timetable_set = "May 27"
+    line = window.page("timing").timetable_line
+    line.refresh()
+    assert line.parts.text() == "3 parts: Main, Easter Works, 29/08/27 to 30/08/27"
+    monkeypatch.setattr(ttset, "parts_text", lambda parts, names=None: "no date splits")
+    line.refresh()
+    assert line.parts.text() == "No date splits"
+
+
+def test_audit5_the_sample_files_warning_has_the_apps_title(window, monkeypatch):
+    """UI-13: the sample files' warning is titled as every other message box (APP_TITLE)."""
+    from rstools import samplefill
+    from tpt_qt import APP_TITLE
+    said = []
+    monkeypatch.setattr(samplefill, "has", lambda tool, mode: True)
+
+    def no_room():
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(samplefill, "unpacked", no_room)
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda parent, title, text, *a: said.append(title)))
+    assert not window.page("timing").timetable_line.try_samples()
+    assert said == [APP_TITLE]
+
+
+def test_audit5_a_train_window_that_cannot_be_read_keeps_its_title_and_is_freed(window, qtbot, monkeypatch):
+    """UI-13 and UI-5: the window says what could not be read in its title and text, and is deleted once closed."""
+    from tpt_qt import APP_TITLE, trainmenu
+    from tpt_qt.widgets import alive
+
+    def broken(*a, **k):
+        raise RuntimeError("the reader broke")
+    monkeypatch.setattr(M, "diagram_rows", broken)
+    shown = []
+    monkeypatch.setattr(trainmenu.TableWindow, "open", lambda self: shown.append(self))
+    trainmenu.run(window, M.Train("1F04", "x.xml", 0), M.DIAGRAM)
+    qtbot.waitUntil(lambda: bool(shown), timeout=10000)
+    win = shown[0]
+    assert win.windowTitle() == f"{APP_TITLE} - 1F04's unit diagram"
+    said = win.findChildren(trainmenu.QLabel)[0].text()
+    assert said.startswith("The unit diagram could not be read: ")
+    win.close()
+    qtbot.waitUntil(lambda: not alive(win), timeout=5000)
+
+
+def test_audit5_the_train_menu_reads_the_crew_lists_only_when_they_change(window, monkeypatch, tmp_path):
+    """UI-6: a right-click no longer reads every crew list from disk; the menu still follows a change to them."""
+    from rstools.berthing import splitcrew
+    from rstools.crew import compendium
+    from tpt_qt import trainmenu
+    monkeypatch.setattr(compendium, "folder", lambda where=None: str(tmp_path))
+    monkeypatch.setattr(trainmenu, "_CREW_SEEN", {})
+    reads = []
+    real = splitcrew.load_crew
+    monkeypatch.setattr(splitcrew, "load_crew", lambda *a, **k: reads.append(1) or real(str(tmp_path)))
+    assert not trainmenu.train_for(window, "1F04").crew and reads == []     # (no list: nothing read)
+    compendium.save({"crew_work": [{"Print": "BHD 101", "Train": "1F04"}]}, str(tmp_path))
+    for _ in range(3):
+        assert trainmenu.train_for(window, "1F04").crew
+    assert len(reads) == 1
+    compendium.save({"crew_work": []}, str(tmp_path))
+    os.utime(os.path.join(str(tmp_path), "crew_work.csv"), ns=(1, 1))     # (changed, even within one tick)
+    assert not trainmenu.train_for(window, "1F04").crew and len(reads) == 2

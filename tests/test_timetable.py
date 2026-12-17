@@ -1788,3 +1788,17 @@ def test_a_learnt_tiploc_list_saved_by_excel_in_its_own_encoding_is_read_and_kep
     assert table["ZZCAFE"] == "Café sidings" and table["ZZNEW"] == "=New"
     assert "'=New" in path.read_text(encoding="utf-8-sig")              # a formula never written as one
     assert sorted(p.name for p in tmp_path.iterdir()) == ["tiplocs.csv"]
+
+
+def test_audit5_december_change_is_the_sunday_after_the_second_saturday():
+    """CAL-5: the December change is a week after the second Sunday when 1 December is a Sunday (2019, 2024, 2030)."""
+    from datetime import date
+
+    from rstools import naming, rules
+    assert [rules.change_dates(y)[1] for y in (2019, 2024, 2025, 2026, 2027, 2030)] == [
+        date(2019, 12, 15), date(2024, 12, 15), date(2025, 12, 14), date(2026, 12, 13), date(2027, 12, 12),
+        date(2030, 12, 15)]
+    assert [rules.change_dates(y)[0] for y in (2022, 2026, 2027)] == [date(2022, 5, 15), date(2026, 5, 17),
+                                                                      date(2027, 5, 16)]
+    assert rules.timetable_of(date(2030, 12, 14)) == "MAY30" and rules.timetable_of(date(2030, 12, 15)) == "DEC30"
+    assert naming.timetable_of(["08/12/2030"]) == "MAY30" and naming.timetable_of(["15/12/2024"]) == "DEC24"

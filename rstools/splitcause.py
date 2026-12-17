@@ -314,8 +314,8 @@ def compare(versions: Sequence[Version], a: DS.Span, b: DS.Span, name: Callable[
 
 # The only causes named (the owner's choice, 15 Dec 2026): a part that lies within these dates (month, day) and
 # changes as such a timetable does. Anything else leaves the cause blank and shows only the facts.
-SUMMER = ((7, 10), (9, 15))         # mid-July to early September: fewer or shorter trains
-LEAF_FALL = ((9, 15), (12, 20))     # late September to mid-December: longer running times
+SUMMER = ((7, 10), (9, 15))         # 10 July to 15 September: fewer or shorter trains
+LEAF_FALL = ((9, 15), (12, 20))     # 15 September to 20 December: longer running times
 
 
 def _within(span: DS.Span, first: Tuple[int, int], last: Tuple[int, int]) -> bool:
@@ -326,8 +326,8 @@ def _within(span: DS.Span, first: Tuple[int, int], last: Tuple[int, int]) -> boo
 
 
 def cause(c: Change, part: DS.Span) -> str:
-    """The cause of a change into `part`: *Summer timetable* for a part within mid-July to early September with
-    fewer or shorter trains, *Leaf fall* for one within late September to mid-December with longer running times,
+    """The cause of a change into `part`: *Summer timetable* for a part within 10 July to 15 September with
+    fewer or shorter trains, *Leaf fall* for one within 15 September to 20 December with longer running times,
     else blank (the facts are in Change.what)."""
     if not c.slots:
         return ""
