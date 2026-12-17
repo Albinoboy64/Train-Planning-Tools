@@ -548,6 +548,9 @@ lesson here when a fault teaches one (with its version), and keep each to a line
   samples looked changed (the crowding sample's counts end that day), which would have failed the release build.
   `expected.json.zst` now keeps the day it was made (masked as well later) and each output's dates with a
   fingerprint masking them, compared only on such a day (stage 13). Fixture dates in the future are fine.
+- **A build opens the app's window on the owner's screen** (the smoke list's `selftest`): on 17 Dec it came to the
+  front during a Sims 2 in-game sitting and broke a click sequence. No build, smoke run or app start while the
+  coordination note shows an in-game sitting or screen work (stage 14).
 - **cmd reads a batch file in the console's code page,** so `build_windows.bat` names no file with an en dash in it
   (it once matched them with `?` wildcards; since 4.37.24 the smoke list in `packaging/smoke.py` names them).
 
