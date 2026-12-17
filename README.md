@@ -203,6 +203,10 @@ Train Planning Tools is built with open-source software (Python, Tcl/Tk, openpyx
 
 The last ten versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**3.42.163** - December change date and a plain progress file message
+* **December timetable change**: in years when 1 December is a Sunday (the next is 2030) the December change is the 15th, the Sunday after the second Saturday, not the 8th, so timetables and names are no longer a week early. The same fix as Train Planning Tools 5.0.0.
+* **Live View**: a progress file that cannot be read is now said in plain words, without Python's own message.
+
 **3.42.162** - Train Planning Tools Classic
 * **Classic**: this is Train Planning Tools Classic, the original window, kept for anyone who prefers it. Train Planning Tools 4 has the new window and makes the same files. A Classic copy's *Check for updates* now offers only Classic releases (named *Train Planning Tools Classic*, with the file TrainPlanningTools-classic-portable.zip), never version 4.
 * **Checked**: the full test suite passes, with tests for the Classic update check.

@@ -657,3 +657,31 @@ def test_a_section4_pdf_is_judged_from_its_first_page_without_reading_it_all(tmp
     monkeypatch.setattr(pypdf, "PdfReader", lambda src, *a, **k: (given.append(src), real(src, *a, **k))[1])
     assert sniff.is_section4(path)
     assert given and not isinstance(given[0], (str, bytes, os.PathLike))
+
+
+def test_a_progress_file_that_cannot_be_read_is_said_in_plain_words(tmp_path):
+    """UI-9 (from 5.0.0's audit 5): the message carried Python's own words ('Expecting value: line 1 column 1')."""
+    from rstools.live import progress
+    path = tmp_path / "p.json"
+    path.write_text("not json", encoding="utf-8")
+    with pytest.raises(ValueError) as exc:
+        progress.load(str(path))
+    assert str(exc.value) == "The progress file could not be read. Choose a progress file saved by Live View."
+    with pytest.raises(ValueError) as exc:
+        progress.load(str(tmp_path / "missing.json"))
+    assert "Errno" not in str(exc.value) and "could not be read:" in str(exc.value)
+
+
+def test_december_change_is_the_sunday_after_the_second_saturday():
+    """CAL-5 (from 5.0.0's audit 5): the December change is a week after the second Sunday when 1 December is a
+    Sunday (2019, 2024, 2030)."""
+    from datetime import date
+
+    from rstools import naming, rules
+    assert [rules.change_dates(y)[1] for y in (2019, 2024, 2025, 2026, 2027, 2030)] == [
+        date(2019, 12, 15), date(2024, 12, 15), date(2025, 12, 14), date(2026, 12, 13), date(2027, 12, 12),
+        date(2030, 12, 15)]
+    assert [rules.change_dates(y)[0] for y in (2022, 2026, 2027)] == [date(2022, 5, 15), date(2026, 5, 17),
+                                                                      date(2027, 5, 16)]
+    assert rules.timetable_of(date(2030, 12, 14)) == "MAY30" and rules.timetable_of(date(2030, 12, 15)) == "DEC30"
+    assert naming.timetable_of(["08/12/2030"]) == "MAY30" and naming.timetable_of(["15/12/2024"]) == "DEC24"
