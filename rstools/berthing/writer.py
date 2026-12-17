@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime
 import functools
 import re
+from contextvars import ContextVar
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 from dataclasses import dataclass, field
@@ -398,9 +399,25 @@ def _put(cell, unit: Optional[Cell], mark: Optional[Marking]) -> bool:
     return True
 
 
+_LAST: ContextVar[int] = ContextVar("berthing_last_column", default=18)
+
+
+def _last() -> int:
+    """The sheet's last column: R (18) on a chart's standard week, further on a dated chart (GridSheet.heads)."""
+    return _LAST.get()
+
+
 def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), counts: bool = False,
           mark: Optional[Marking] = None):
     """A location sheet. Returns where its berths are, for the front page (berthing.summary)."""
+    token = _LAST.set(2 + (len(sheet.heads) or len(DAY_COLUMNS)))
+    try:
+        return _grid_body(ws, sheet, widths, counts, mark)
+    finally:
+        _LAST.reset(token)
+
+
+def _grid_body(ws, sheet: GridSheet, widths: Tuple[float, float], counts: bool, mark: Optional[Marking]):
     from openpyxl.styles import Alignment
     from .summary import Berth, LocationSheet
     rows = LocationSheet(ws.title, fix_text(sheet.name), 0, 0,
@@ -416,7 +433,8 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
         _note_row(ws, r, a, b)
     r += 1
     hdr = r
-    head = [sheet.corner[0] or "Siding", sheet.corner[1] or "Capacity"] + DAY_COLUMNS
+    head = [sheet.corner[0] or "Siding", sheet.corner[1] or "Capacity"] + (list(sheet.heads) or DAY_COLUMNS)
+    nights = len(head) - 2
     for c, text in enumerate(head, start=1):
         cell = ws.cell(r, c, _clean(text or None))
         cell.font = _font(10, True)
@@ -453,8 +471,8 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
                 else:
                     a, b = short[off - 1] if off - 1 < len(short) else ("", "")
                     _note_row(ws, r, a, b)
-                cells = blk.units.get(off, [None] * 16)
-                for i in range(16):
+                cells = blk.units.get(off, [None] * nights)
+                for i in range(nights):
                     cell = ws.cell(r, 3 + i)
                     unit = cells[i] if i < len(cells) else None
                     if _put(cell, unit, mark):
@@ -473,17 +491,17 @@ def _grid(ws, sheet: GridSheet, widths: Tuple[float, float] = (18.0, 10.0), coun
             name = sheet.sections[sec] if sec < len(sheet.sections) else ""
             r = _counts(ws, r, name, blocks)
         if len(sections) > 1 or counts:
-            for c in range(1, 19):                      # the line under each siding location
+            for c in range(1, _last() + 1):                      # the line under each siding location
                 cell = ws.cell(r, c)
                 old = cell.border
                 cell.border = _border(left=old.left.style or "", right=old.right.style or "", bottom="medium",
                                       left_colour=_colour_of(old.left), bottom_colour=SECTION_LINE)
     a_width, b_width = widths
-    for c in range(1, 19):
+    for c in range(1, _last() + 1):
         ws.column_dimensions[get_column_letter(c)].width = {1: a_width, 2: b_width}.get(c, DAY_WIDTH)
     ws.freeze_panes = f"C{hdr + 1}"
     ws.print_title_rows = f"{hdr}:{hdr}"
-    ws.print_area = f"A1:R{max(r, hdr)}"
+    ws.print_area = f"A1:{get_column_letter(_last())}{max(r, hdr)}"
     _print(ws)
     if rows.berths:
         rows.first, rows.last = rows.berths[0].first, rows.berths[-1].last
@@ -497,11 +515,11 @@ def _location_banner(ws, r: int, name: str):
     cell = ws.cell(r, 1, f"{SECTION_HEAD} \u2013 {fix_text(name)}")
     cell.font = _font(11, True, "FFFFFF")
     cell.alignment = Alignment(horizontal="left", vertical="center", indent=1)
-    for c in range(1, 19):
+    for c in range(1, _last() + 1):
         ws.cell(r, c).fill = _fill(SECTION_LINE)
-        ws.cell(r, c).border = _border(left="medium" if c == 1 else "", right="medium" if c == 18 else "",
+        ws.cell(r, c).border = _border(left="medium" if c == 1 else "", right="medium" if c == _last() else "",
                                        bottom="thin")
-    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=18)
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=_last())
     ws.row_dimensions[r].height = ROW_HEIGHT * 1.35
 
 
@@ -510,11 +528,11 @@ def _box_note(ws, r: int, text: str, bottom: str = ""):
     from openpyxl.styles import Alignment
     cell = ws.cell(r, 3)
     cell.value = fix_text(text)
-    ws.merge_cells(start_row=r, start_column=3, end_row=r, end_column=18)
-    for c in range(3, 19):                              # set after merging, so every edge of the range keeps its line
+    ws.merge_cells(start_row=r, start_column=3, end_row=r, end_column=_last())
+    for c in range(3, _last() + 1):         # set after merging, so every edge of the range keeps its line
         part = ws.cell(r, c)
         part.fill = _fill(NOTE_FILL)
-        part.border = _border(left="medium" if c == 3 else "", right="medium" if c == 18 else "", bottom=bottom)
+        part.border = _border(left="medium" if c == 3 else "", right="medium" if c == _last() else "", bottom=bottom)
     cell.font = _font(10, True, NOTE_COLOUR)
     cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
 
@@ -525,10 +543,10 @@ def _wide_note(ws, r: int, text: str):
     cell = ws.cell(r, 1, fix_text(text))
     cell.font = _font(10, True, NOTE_COLOUR)
     cell.alignment = Alignment(wrap_text=True, vertical="center")
-    for c in range(1, 19):
+    for c in range(1, _last() + 1):
         ws.cell(r, c).fill = _fill(SIDING_FILL)
-        ws.cell(r, c).border = _border(bottom="thin", right="medium" if c == 18 else "")
-    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=18)
+        ws.cell(r, c).border = _border(bottom="thin", right="medium" if c == _last() else "")
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=_last())
     ws.row_dimensions[r].height = ROW_HEIGHT * max(1, -(-len(text) // 170))
 
 
@@ -556,14 +574,15 @@ def _counts(ws, r: int, name: str, blocks: List[Block]) -> int:
     capacity. Returns the last row used."""
     from openpyxl.styles import Alignment
     per: Dict[str, List[int]] = {}
-    cars = [0] * 16
+    width = _last() - 2
+    cars = [0] * width
     for blk in blocks:
         for row in blk.units.values():
-            for i, unit in enumerate(row[:16]):
+            for i, unit in enumerate(row[:width]):
                 t = unit_type(unit.text) if unit is not None else None
                 if t is None:
                     continue
-                per.setdefault(f"{t[0]} {t[1]}", [0] * 16)[i] += 1
+                per.setdefault(f"{t[0]} {t[1]}", [0] * width)[i] += 1
                 cars[i] += t[0]
     caps = [re.match(r"\s*(\d+)", b.capacity) for b in blocks]
     capacity = sum(int(m.group(1)) for m in caps if m) if caps and all(caps) else 0
@@ -573,7 +592,7 @@ def _counts(ws, r: int, name: str, blocks: List[Block]) -> int:
     head = ws.cell(r, 1, _clean(f"{COUNTS_HEAD} – {name}" if name else COUNTS_HEAD))
     head.font = _font(10, True)
     head.alignment = middle
-    for c in range(1, 19):
+    for c in range(1, _last() + 1):
         ws.cell(r, c).fill = _fill(COUNT_FILL)
         ws.cell(r, c).border = _line(c, top="thin")
     ws.row_dimensions[r].height = ROW_HEIGHT
@@ -585,7 +604,7 @@ def _counts(ws, r: int, name: str, blocks: List[Block]) -> int:
         if key == COUNTS_END and capacity:
             cap = ws.cell(r, 2, _clean(f"of {capacity}"))
             cap.font, cap.alignment = _font(10, True), Alignment(horizontal="center", vertical="center")
-        for c in range(1, 19):
+        for c in range(1, _last() + 1):
             ws.cell(r, c).fill = _fill(COUNT_FILL)
             ws.cell(r, c).border = _line(c)
         for i, v in enumerate(values):
@@ -617,7 +636,7 @@ def _siding(ws, r: int, label: str, capacity: str, side_note: str):
 def _line(c: int, bottom: str = "", top: str = ""):
     """The vertical lines of column `c`: a box round the siding columns, a darker line between one day's FINISH
     and the next day's START (before each START column) and a thin one between a day's own START and FINISH."""
-    right = "medium" if c == 18 else ""
+    right = "medium" if c == _last() else ""
     if c == 2:
         return _border(left="medium", right="medium", bottom=bottom, top=top)
     if c >= 4 and c % 2 == 0:
@@ -638,7 +657,7 @@ def _note_row(ws, r: int, a: str, b: str):
 
 def _frame(ws, r: int, bottom: str = ""):
     """The borders on a body row (see _line), with a line under the last row of each berth."""
-    for c in range(1, 19):
+    for c in range(1, _last() + 1):
         cell = ws.cell(r, c)
         cell.border = _line(c, bottom=bottom)
         if cell.font is None or cell.font.name != FONT:
@@ -648,30 +667,32 @@ def _frame(ws, r: int, bottom: str = ""):
 def _depot(ws, sheet: DepotSheet, mark: Optional[Marking] = None):
     from openpyxl.styles import Alignment
     from openpyxl.utils import get_column_letter
+    days = list(sheet.heads) or DEPOT_DAYS         # (a dated chart's: each date)
+    width = 2 * (len(days) - 1)
     r = 0
     for blk in sheet.blocks:
         r += 1
         ws.cell(r, 1, _clean(blk.title)).font = _font(12, True)
-        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=16)
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=width)
         r += 1
-        ws.cell(r, 1, DEPOT_DAYS[0])
-        for i, day in enumerate(DEPOT_DAYS[1:-1]):
+        ws.cell(r, 1, days[0])
+        for i, day in enumerate(days[1:-1]):
             ws.cell(r, 2 + 2 * i, day)
             ws.merge_cells(start_row=r, start_column=2 + 2 * i, end_row=r, end_column=3 + 2 * i)
-        ws.cell(r, 16, DEPOT_DAYS[-1])
+        ws.cell(r, width, days[-1])
         r += 1
-        for c in range(1, 17):
+        for c in range(1, width + 1):
             ws.cell(r, c, "FINISH" if c % 2 else "START")
         for rr in (r - 1, r):
-            for c in range(1, 17):
+            for c in range(1, width + 1):
                 cell = ws.cell(rr, c)
                 cell.font, cell.fill = _font(), _fill(HEADER_FILL)
                 cell.alignment = Alignment(horizontal="center")
                 cell.border = _border(left="thin" if c % 2 == 0 else "", bottom="medium" if rr == r else "")
         for row in range(max(blk.rows, len(blk.cells))):
             r += 1
-            cells = blk.cells[row] if row < len(blk.cells) else [None] * 16
-            for c in range(16):
+            cells = blk.cells[row] if row < len(blk.cells) else [None] * width
+            for c in range(width):
                 cell = ws.cell(r, c + 1)
                 v = cells[c] if c < len(cells) else None
                 if not _put(cell, v, mark):
@@ -679,7 +700,7 @@ def _depot(ws, sheet: DepotSheet, mark: Optional[Marking] = None):
                 cell.border = _border(left="thin" if c % 2 == 1 else "",
                                       bottom="thin" if row == max(blk.rows, len(blk.cells)) - 1 else "")
         r += 1
-    for c in range(1, 17):
+    for c in range(1, width + 1):
         ws.column_dimensions[get_column_letter(c)].width = 11
     ws.freeze_panes = None
     _print(ws)

@@ -8,7 +8,8 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from .options import Options
-from .stock_specs import BERTH_MODES, BOOK_GROUPS, CELL_NOTES as CELL_NOTE_TICKS, DAY_MODES, REPORT_FORMATS, STOCK_KEYS
+from .stock_specs import (BERTH_MODES, BOOK_GROUPS, CELL_NOTES as CELL_NOTE_TICKS, DAY_MODES, PERIOD_SHEETS,
+                          REPORT_FORMATS, STOCK_KEYS)
 
 CELL_NOTES = tuple(k for k, _words in CELL_NOTE_TICKS)
 
@@ -51,6 +52,8 @@ class Fields:
     berth_cell_notes: List[str] = field(default_factory=list)
     berth_only_changed: bool = False
     berth_colour_key: bool = False
+    berth_period: str = ""
+    berth_period_sheets: str = "whole"
     split_staggers: bool = False
     split_operators: List[str] = field(default_factory=list)
     split_tabs: List[str] = field(default_factory=list)
@@ -112,6 +115,8 @@ def collect(f: Fields, current: Options) -> Options:
     o.berth_cell_notes = [k for k in CELL_NOTES if k in f.berth_cell_notes]
     o.berth_only_changed = bool(f.berth_only_changed)
     o.berth_colour_key = bool(f.berth_colour_key)
+    o.berth_period = f.berth_period.strip()
+    o.berth_period_sheets = f.berth_period_sheets if f.berth_period_sheets in dict(PERIOD_SHEETS) else "whole"
     o.split_staggers = bool(f.split_staggers)
     o.split_operators = [k for k in SPLIT_OPERATORS if k in f.split_operators]
     o.split_tabs = [k for k in SPLIT_TABS if k in f.split_tabs]
@@ -289,7 +294,8 @@ def section_of(mode: str) -> str:
 # each task's short name, for its result and notification ('<name> finished': tpt_qt.widgets.finish_title)
 TASK_NAMES = {"compare": "CWN comparison", "batch": "Folder comparison", "cumulative": "New round",
               "reorder": "Day variants in order", "station": "Station working book",
-              "berth_make": "Berthing chart", "berth_next": "Next-day diagram numbers",
+              "berth_make": "Berthing chart", "berth_dated": "Dated berthing chart",
+              "berth_next": "Next-day diagram numbers",
               "berth_blank": "Blank berthing chart",
               "berth_round": "Berthing chart changes", "berth_compare": "Berthing chart comparison",
               "cwn_split": "CWN split by date", "work_berth": "Berthing arrangements",
@@ -342,6 +348,13 @@ def default_output_name(f: Fields) -> str:
             return berth_name("make", split_paths(files[0]), op, issue, "[timetable]")
         if mode == "berth_next":
             return berth_name("next", [], timetable="[timetable]")
+        if mode == "berth_dated":
+            try:
+                first, last = period_dates(f.berth_period)
+            except ValueError:
+                first = last = None
+            return (f"Berthing Chart {first:%d.%m.%y}-{last:%d.%m.%y}" if first and last
+                    else "Berthing Chart [first night]-[last night]") + (f" {issue}" if issue else "")
         if mode == "berth_blank":
             return berth_name("blank", [], op, issue, "[timetable]" if files[0] else f.berth_timetable.strip())
         if mode == "berth_round":
@@ -529,6 +542,7 @@ class BerthCard:
     colour_key: bool = False     # Add a colour key to each sheet (4.45.1)
     cwn_build: bool = False      # the CWN from the XML's days (4.48.0)
     periods: bool = False        # the CWNs by period's layout and choices (4.48.0)
+    dated: bool = False          # a dated chart's nights and sheets (4.60.0)
 
 
 SPLIT_OPERATORS = ("SNGX", "TLGN", "Other")         # the date splits report's operator choice (model.operator_of)
@@ -542,20 +556,21 @@ def berth_card(mode: str, operator: str) -> BerthCard:
     rows = list(range(len(BERTH_MODES[mode][1]))) if mode in BERTH_MODES else []
     if mode in LAYOUT_ROW and operator != "SNGX":
         rows.remove(LAYOUT_ROW[mode])
-    chart = mode in ("berth_make", "berth_round", "berth_blank")
+    chart = mode in ("berth_make", "berth_round", "berth_blank", "berth_dated")
     files_only = ("work_berth", "add_others", "cwn_split", "date_check", "cwn_build", "cwn_periods")
     return BerthCard(tuple(rows), chart, mode not in files_only,
                      mode not in files_only + ("berth_blank",), mode == "berth_blank",
-                     mode in ("berth_make", "berth_round", "work_berth"), mode in ("berth_make", "berth_blank"), chart,
+                     mode in ("berth_make", "berth_round", "work_berth"),
+                     mode in ("berth_make", "berth_blank", "berth_dated"), chart,
                      mode in ("berth_make", "berth_round", "berth_blank", "berth_compare"),
                      mode in ("berth_make", "berth_round", "berth_next"), mode in ("berth_make", "berth_next"),
                      mode in ("berth_make", "berth_next", "cwn_split", "date_check"), mode == "berth_make",
                      mode in ("berth_make", "berth_next"), mode in ("berth_make", "berth_next", "cwn_split"),
-                     mode in ("berth_make", "berth_round", "berth_next", "work_berth"),
+                     mode in ("berth_make", "berth_round", "berth_next", "work_berth", "berth_dated"),
                      mode in ("berth_make", "berth_round", "berth_compare", "cwn_split"),
                      mode == "date_check", calendar=mode in ("berth_make", "cwn_split"), next_ops=mode == "berth_next",
                      colour_key=mode in ("berth_make", "berth_round", "berth_compare"),
-                     cwn_build=mode == "cwn_build", periods=mode == "cwn_periods")
+                     cwn_build=mode == "cwn_build", periods=mode == "cwn_periods", dated=mode == "berth_dated")
 
 
 # the CWN tools' choices (4.48.0), kept in one setting: key -> default
@@ -698,6 +713,9 @@ def fields_from(o: Options) -> Fields:
                   berth_cell_notes=[k for k in CELL_NOTES if k in (o.berth_cell_notes or [])],
                   berth_only_changed=bool(o.berth_only_changed),
                   berth_colour_key=bool(o.berth_colour_key), split_staggers=bool(o.split_staggers),
+                  berth_period=o.berth_period or "",
+                  berth_period_sheets=(o.berth_period_sheets if o.berth_period_sheets in dict(PERIOD_SHEETS)
+                                       else "whole"),
                   split_operators=[k for k in SPLIT_OPERATORS if k in (o.split_operators or [])],
                   split_tabs=[k for k in SPLIT_TABS if k in (o.split_tabs or [])],
                   berth_calendar=bool(o.berth_calendar),
@@ -763,6 +781,32 @@ def short_result(details: str, keep: int = RESULT_PARAGRAPHS) -> str:
     from rstools.naming import plural
     where = " under Details and on the chart's Notes sheet" if sheet else " under Details"
     return "\n\n".join(paras[:keep] + [f"({plural(len(paras) - keep, 'more note')}{where}.)"])
+
+
+def period_dates(text: str):
+    """A dated berthing chart's nights, typed as '04/06/2027 to 17/06/2027' (or one date for one night), as
+    (first, last) dates. Raises ValueError with words to show."""
+    import datetime as _dt
+    import re as _re
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("Type the nights to show, the first and last, e.g. 04/06/2027 to 17/06/2027.")
+    parts = [p.strip() for p in _re.split(r"\s+to\s+|\s*[–-]\s*(?=\d{1,2}/)", text) if p.strip()]
+    if len(parts) > 2:
+        raise ValueError("Type the nights as the first and last, e.g. 04/06/2027 to 17/06/2027.")
+    got = []
+    for part in parts:
+        try:
+            got.append(_dt.datetime.strptime(part, "%d/%m/%Y").date())
+        except ValueError:
+            raise ValueError(f"{part} is not a date: type it as dd/mm/yyyy, e.g. 04/06/2027.") from None
+    first, last = got[0], got[-1]
+    if last < first:
+        raise ValueError("The last night is before the first.")
+    from rstools.berthing.dated import MOST_NIGHTS
+    if (last - first).days + 1 > MOST_NIGHTS:
+        raise ValueError(f"Choose {MOST_NIGHTS} nights or fewer.")
+    return first, last
 
 
 def cover_dates(text: str) -> Tuple[str, str]:

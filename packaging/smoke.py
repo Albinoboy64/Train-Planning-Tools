@@ -299,6 +299,12 @@ RUNS: Tuple[Run, ...] = (
         'exe did not make a berthing chart in its built-in layout',
     ),
     Run(
+        ['berthing', '--xml', 'smoke\\berth.xml', '--period', '2027-01-01:2027-01-10', '--sheets', 'both', '--out',
+         'smoke', '--name', 'berth_dated'],
+        ['smoke\\berth_dated.xlsx'],
+        'exe did not make a berthing chart for chosen dates',
+    ),
+    Run(
         ['berthing', '--xml', 'smoke\\berth.xml', '--no-notes', '--out', 'smoke', '--name', 'berth_nonotes'],
         ['smoke\\berth_nonotes.xlsx'],
         'exe did not make a berthing chart without notes',
@@ -516,6 +522,12 @@ RUNS: Tuple[Run, ...] = (
          '--records', 'smoke\\delay_records', '--sections', '--out', 'smoke', '--name', 'delays'],
         ['smoke\\delays.xlsx'],
         'check delays for chosen services from Live records',
+    ),
+    Run(
+        ['trains-at', 'smoke\\swb.xml', '--places', 'AAA; BBB', '--dates', '2026-11-02', '--compare-date',
+         '2026-11-03', '--out', 'smoke', '--name', 'trains_at'],
+        ['smoke\\trains_at.xlsx'],
+        'list the trains at chosen locations, compared with another date',
     ),
     Run(
         ['crew-rules', 'smoke\\crew.docx'],

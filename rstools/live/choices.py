@@ -225,8 +225,8 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
     return extra
 
 
-QUERY_MODES = ("running", "delays", "changecheck", "crowding", "robustness")    # no files: Timing Tools' own choices
-#                                                                                 and the HSP key
+# no files: Timing Tools' own choices and the HSP key
+QUERY_MODES = ("running", "delays", "changecheck", "crowding", "robustness", "places")
 
 
 def running_query(state: Dict[str, Any], key: str, mode: str = "running") -> Tuple[Optional[Dict[str, Any]], str]:
@@ -236,6 +236,9 @@ def running_query(state: Dict[str, Any], key: str, mode: str = "running") -> Tup
     if mode == "crowding":
         problem = timing.check_crowding(state, bool(key))
         return (None, problem) if problem else ({"query": timing.crowding_query(state), "key": key}, "")
+    if mode == "places":
+        problem = timing.check_places(state, bool(key))
+        return (None, problem) if problem else ({"query": timing.places_query(state), "key": key}, "")
     if mode == "robustness":
         problem = timing.check_robust(state, bool(key))
         return (None, problem) if problem else ({"query": timing.robust_query(state), "key": key}, "")
@@ -427,6 +430,9 @@ def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[
     if mode == "crowding":
         return ("Uses Timing Tools' XML, loading files, days, running source and dates for Check crowding and "
                 "performance, and the HSP key in Settings > Accounts and keys.", "timing")
+    if mode == "places":
+        return ("Uses Timing Tools' timetable, locations, dates, days, what to show, operators and comparison for "
+                "List the trains at chosen locations.", "timing")
     if mode == "robustness":
         return ("Uses Timing Tools' timetables, check, days, running source and dates for Check how robust the plan "
                 "is, and the HSP key in Settings > Accounts and keys.", "timing")

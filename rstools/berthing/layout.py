@@ -134,6 +134,7 @@ class GridSheet:
     widths: Dict[int, float] = field(default_factory=dict)             # column number (1 = A) -> width
     kind: str = "grid"
     sections: List[str] = field(default_factory=list)  # siding locations on the sheet, in order (their names)
+    heads: List[str] = field(default_factory=list)     # a dated chart's night columns ([]: the week's DAY_COLUMNS)
 
 
 @dataclass
@@ -151,6 +152,7 @@ class DepotSheet:
     blocks: List[DepotBlock] = field(default_factory=list)
     widths: Dict[int, float] = field(default_factory=dict)
     kind: str = "depot"
+    heads: List[str] = field(default_factory=list)     # a dated chart's days, the first night's to the last morning
 
 
 Sheet = Union[GridSheet, DepotSheet]

@@ -259,6 +259,10 @@ In the app: *Help > User guide > Timing Tools > Check running against the plan*.
 
 In the app: *Help > User guide > Timing Tools > Check delays for chosen services*.
 
+### List the trains at chosen locations
+
+In the app: *Help > User guide > Timing Tools > List the trains at chosen locations*.
+
 ## Saved settings, notifications and help
 
 In the app: *Help > User guide > Saved settings, notifications and help*.
@@ -326,6 +330,10 @@ In the app: *Help > User guide > Side by side > Running against the plan*.
 ### Delays for chosen services
 
 In the app: *Help > User guide > Side by side > Delays for chosen services*.
+
+### List the trains at chosen locations
+
+In the app: *Help > User guide > Side by side > List the trains at chosen locations*.
 
 ## Track map
 
@@ -426,14 +434,18 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last five versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**4.60.0** - Trains at chosen locations, and a berthing chart for chosen dates
+* **Trains at chosen locations** (Timing Tools, Side by side, `trains-at`): every train at the locations named, a tab each, on a date or a range of dates, with times, planned dwell, platform, line, operator and stock. Filter by operator and by calls, stops, passing or empty stock; compare with another date or timetable; add real dwells from Live records and HSP.
+* **Berthing chart for chosen dates** (Stock Tools, `berthing --period`): the chart over real dates, up to a whole timetable, with dated headings, a sheet for each location, each week or both. Several STP XMLs each run on their own dates; across a timetable change the old working ties to the new. Nights past the XMLs ask for more files.
+
 **4.59.0** - Berthing chart: CET and wash where they can be done, timed washes, capacity at one time, and no gap between portions
-* **Missing activities:** where the berthing rules name a place's CET roads (the chart's own *CET* and *Max 12 CET* notes, a TPR's *CET facility*, the rule book's *No 3 CET Road* or *(CET)*), CET is looked for on those roads only, and a wash only at places with a carriage washer. Sidings with no CET or wash facility are no longer marked.
-* **Timed washes:** where the rule book gives the time a shunt into the sidings takes with a wash (its *Shunt Moves*, by train length and route), each shunt is checked against it: *Wash* (the time but no WASH), the new *Wash without the time* (WASH but not the time, magenta) and *Wash could fit* (not the time, but the unit's own wait and the other trains through the same sidings leave room for one, silver). Moves through a washer shown as its own stop count as one shunt. CET where the rule book gives CET shunt times is flagged only when the shunt has the time.
+* **Missing activities:** where the berthing rules name a place's CET roads, CET is looked for on those roads only, and a wash only at places with a carriage washer. Sidings with no CET or wash facility are no longer marked.
+* **Timed washes:** where the rule book gives the time a shunt into the sidings takes with a wash (its *Shunt Moves*, by train length and route), each shunt is checked against it: *Wash* (the time but no WASH), the new *Wash without the time* (WASH but not the time, magenta) and *Wash could fit* (not the time, but the unit's own wait and the other trains through the same sidings leave room for one, silver).
 * **A cell is filled only for a problem at its own berth;** one elsewhere in the diagram's day (a wash at another place) is listed in the Notes only.
-* **Over capacity and blocked roads** count the cars on a road at one time, from each unit's arrival and departure: a unit that leaves before another comes is no longer counted with it, and one that leaves the same day is no longer counted all week.
-* **No gap between portions:** a unit that leaves from a berth in place of one that went out from another road (Bognor's Sidings 2 in leaf fall) now shares that unit's row, so the train's portions stand together.
+* **Over capacity and blocked roads** count the cars on a road at one time, from each unit's arrival and departure.
+* **No gap between portions:** a unit that leaves from a berth in place of one that went out from another road now shares its row, so the portions stand together.
 * **Colour key:** a chart made from an XML no longer says *Changed in an earlier round* beside a date split's own colour; every mark keeps its own colour.
-* **Date splits report:** a train renumbered between two parts, the same journey at the same times, is compared call by call on the *Stations and platforms* tab, not counted as calls added and removed at every stop (audit 5, EN-7).
+* **Date splits report:** a train renumbered between two parts, the same journey at the same times, is compared call by call, not counted as calls added and removed (EN-7).
 
 **4.58.0** - Crew turn splits moved to the date splits report (stage 13b), and choosing the checks to run
 * **Date splits report, Crew turn splits:** with the *Crew* tabs chosen, a new tab lists every crew turn in the timetable's dates printed as more than one version, split by days, dates or both. Each version's crew work is compared with the first version's, and the tab says whether the split changes the crew work at all and what differs, in words (sign on and off, trains, where and when they are joined and left, breaks, reliefs, route codes, hours, miles, link and notes). Line day codes, unit types and unit diagram numbers do not count. Versions with the same crew work that could be one are given the days and dates the merged version would show, and each version lists the notes another version of the turn has that it lacks.
@@ -450,10 +462,6 @@ The last five versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Side by side** starts, stops and finishes its runs with the same code as the other tool pages.
 * **Parked for later** (the end of the change log) is checked against the Qt window: the Tk-only notes are closed or rewritten.
 * **Help > Check this PC...** no longer reports a sample as changed on a day that is one of the sample's own dates (17 December 2026 is a count date of the crowding sample, so four samples looked changed that day). The build's smoke tests run the same check, so this would have held up releases on such days.
-
-**4.55.0** - The Show menu and the berthing chart's choices tidied (stage 12, second part)
-* **Track map, Show menu:** the Network section is grouped: *Railway details when zoomed in* with *Signals, points and crossings* under it, *Trains' tails* moved there, then *Colour the lines by*, *Line details, one at a time* and *From the plan*.
-* **Berthing chart:** its tick boxes sit under four headings, *The chart*, *Date splits*, *Highlights* and *Notes on each unit's cell*, with the same words; a task shows only the headings over its own ticks.
 
 ## Command line (optional)
 
@@ -522,6 +530,7 @@ TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [-
                [--calendar]   (with --split-dates: a Calendar tab after the cover, every date in its part's colour)
                [--cell-notes units acts trains] [--only-changed]   (a hover note on each unit's cells: its units and next-day diagram, activities, trains in and out; with --mark-splits, only the changed words marked)
                [--colour-key]   (a key beside each sheet to the colours used on it)
+TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml ...] [NEXT_TT.xml ...] --period FIRST:LAST [--sheets whole|weekly|both]   (a dated chart of those nights, each date's own diagrams)
 TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] --next-list [--next-day berths|attune] [--split-dates] [--short-weeks] [--each-split] [--rules FILE ...]   (the next-day diagram numbers list, with the berthing rules broken)
                [--operators SNGX,TLGN,Other] [--cell-notes units acts trains]   (only those operators' units; a hover note on each row)
 TrainPlanningTools-cli berthing --blank [--xml LTP.xml] [--chart-operator SNGX|TLGN] [--add LOCATION ...]
@@ -540,6 +549,8 @@ TrainPlanningTools-cli running --from BTN --to VIC --times 0700-1000 --dates 202
                [--operators GX,SN] [--out FOLDER] [--name NAME]   (running against the plan on past days, from HSP; needs the HSP key in Settings > Accounts and keys)
 TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:2026-11-27 [--days SX] [--source both|hsp|live] [--late-daily] [--sections]
                [--compare FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]   (delays for chosen trains (headcodes, service groups or corridors) on past days: On Time, Time to 3 and 15, PPM and CaSL, minutes lost by section and delay reasons, from HSP and Live records; HSP needs the key in Settings > Accounts and keys; --records reads Live records from another folder)
+TrainPlanningTools-cli trains-at PLAN.xml [PLAN_STP.xml OTHER.vpt ...] --places "Brighton; HHE" --dates FIRST[:LAST] [--days SX] [--show calls,stops,passes,ecs]
+               [--operators SNGX,TLGN,Other] [--compare [NEW.xml ...]] [--compare-date DATE] [--real both|hsp|live] [--records FOLDER] [--out FOLDER] [--name NAME]   (the trains at each location on a date or dates, a tab each; --compare / --compare-date pair them with another timetable or date; --real adds real dwells)
 TrainPlanningTools-cli change-summary --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] [--old-tprs TPR.pdf ... --new-tprs TPR.pdf ...]
                [--old-s4 S4.pdf ... --new-s4 S4.pdf ...] [--loadings LOADINGS.xlsx ...] [--reasons-from SUMMARY.docx ...] [--no-real-running] [--operators SNGX,TLGN] [--out FOLDER] [--name NAME]   (a Word document summarising the changes between two timetables, grouped and followed through to the unit diagrams, with evidence from both issues of the TPRs and Section 4, the Live records on this PC and GTR's loadings, and a Reason line per group; --reasons-from suggests reasons from earlier summaries)
 TrainPlanningTools-cli change-check --summary SUMMARY.docx --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] --before FIRST:LAST --after FIRST:LAST

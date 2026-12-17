@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import datetime
 from collections import defaultdict
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
@@ -84,13 +86,42 @@ class Placed:
     row: int
 
 
+# the nights the chart shows: the standard week's (NIGHTS, Friday twice), or a dated chart's, night i finishing on
+# its Calendar's day i (stays.Calendar); set while a chart is filled (place)
+_SHOWN: ContextVar[Optional[List[datetime.date]]] = ContextVar("berthing_dated_days", default=None)
+
+
+def night_list() -> List[int]:
+    dated = _SHOWN.get()
+    return list(NIGHTS) if dated is None else list(range(len(dated) - 1))
+
+
+def _dated() -> bool:
+    return _SHOWN.get() is not None
+
+
 def _nights(stay: Stay) -> List[int]:
+    dated = _SHOWN.get()
+    if dated is not None:
+        return [n for n in range(stay.first_night, stay.first_night + max(1, stay.nights)) if 0 <= n < len(dated) - 1]
     return [(stay.first_night + i) % 7 for i in range(max(1, stay.nights))]
+
+
+def day_words(day: int, short: bool = False) -> str:
+    """A day as the chart's notes name it: 'Monday' ('Mon'), or a dated chart's 'Monday 07/06' ('Mon 07/06')."""
+    dated = _SHOWN.get()
+    if dated is not None and 0 <= day < len(dated):
+        return f"{dated[day]:%a %d/%m}" if short else f"{dated[day]:%A %d/%m}"
+    return DAY_NAMES[day % 7][:3] if short else DAY_NAMES[day % 7]
+
+
+def _order(night: int) -> int:
+    return night if _dated() else NIGHT_ORDER.index(night)
 
 
 def _pairs(night: int) -> List[int]:
     """The column pairs that show a night (Friday is shown twice: first and last)."""
-    return [p for p, n in enumerate(NIGHTS) if n == night]
+    return [p for p, n in enumerate(night_list()) if n == night]
 
 
 def _formations(stays: Sequence[Stay]) -> List[List[Stay]]:
@@ -133,12 +164,23 @@ def _formations(stays: Sequence[Stay]) -> List[List[Stay]]:
             members.sort(key=lambda s: (-s.arrive.time, s.arrive.coupled.index(s.unit)
                                         if s.unit in s.arrive.coupled else 0))
         out.append(members)
-    out.sort(key=lambda g: (NIGHT_ORDER.index(g[0].first_night), -g[0].arrive.time, g[0].unit))
+    out.sort(key=lambda g: (_order(g[0].first_night), -g[0].arrive.time, g[0].unit))
     return out
 
 
 def place(layout: Layout, berthing: Berthing, locations: Locations, units: Units,
           warnings: List[str], fleets: Optional[Set[str]] = None, names: Optional[Dict[str, str]] = None) -> Layout:
+    """A copy of the layout with every sheet filled from the stays (_place); a dated chart's (berthing.cal) with a
+    pair of columns for each of its nights."""
+    token = _SHOWN.set(list(berthing.cal.dates) if berthing.cal is not None else None)
+    try:
+        return _place(layout, berthing, locations, units, warnings, fleets, names)
+    finally:
+        _SHOWN.reset(token)
+
+
+def _place(layout: Layout, berthing: Berthing, locations: Locations, units: Units,
+           warnings: List[str], fleets: Optional[Set[str]] = None, names: Optional[Dict[str, str]] = None) -> Layout:
     """A copy of the layout with every sheet filled from the stays (any units already on it are replaced).
     `fleets`: only units of these types (a TLGN chart); None for every type. The departures shown with no unit
     linked into them are added to berthing.notes, each place named from `names` (TIPLOC -> name)."""
@@ -209,7 +251,7 @@ def place(layout: Layout, berthing: Berthing, locations: Locations, units: Units
                         "light orange.")
     if alone:
         lines = sorted((f"{(names or {}).get(s.loc, s.loc)}{', ' + _road(s.loc, s.plat) if s.plat else ''}, "
-                        f"{DAY_NAMES[s.depart.day]}: {s.unit} ({s.fleet}) leaves at "
+                        f"{day_words(s.depart.day)}: {s.unit} ({s.fleet}) leaves at "
                         f"{s.depart.time % 86400 // 3600:02d}:{s.depart.time % 3600 // 60:02d} "
                         f"on {s.depart.train}, but no unit is linked into it: no diagram's next-day working in "
                         "Attune's notes leads to it.")
@@ -243,7 +285,7 @@ def split_ends(s: Stay) -> List[Stay]:
     flag = s.flag or (f"Berthed on {_road(s.loc, s.plat)}, but {d.train} leaves from {_road(d.loc, d.plat)}.")
     stays_in = dataclasses.replace(s, depart=None, noted=d, only="in", flag=flag, marks=(s.marks[0], ""),
                                    marks_change=(s.marks_change[0], False), marks_rule=(s.marks_rule[0], False))
-    before = (d.day - 1) % 7
+    before = max(d.day - 1, 0) if _dated() else (d.day - 1) % 7
     out = dataclasses.replace(s, loc=d.loc, plat=d.plat, first_night=before, nights=1, only="out", flag=flag,
                               marks=("", s.marks[1]), marks_change=(False, s.marks_change[1]),
                               marks_rule=(False, s.marks_rule[1]))
@@ -282,7 +324,7 @@ def about(s: Stay, portions: Optional[Portions] = None) -> CellAbout:
     came = (a.train, a.place, a.time) if a.train else None      # (a departure no unit is linked into: none)
     nxt = ""
     if d is not None and d.unit:
-        nxt = f"{d.unit} ({DAY_NAMES[d.day][:3]})" if s.berths_next else d.unit
+        nxt = f"{d.unit} ({day_words(d.day, True)})" if s.berths_next else d.unit
     return CellAbout(tuple(a.coupled) if len(a.coupled) > 1 else (s.unit,), s.acts, came, goes,
                      next=nxt if a.train else "", berths=s.berths_next, issue=s.flag)   # (no unit came: no next)
 
@@ -351,7 +393,7 @@ FLAG_FILL = "FCE4D6"                    # light orange: a next-day working that 
 def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed], portions: Optional[Portions] = None):
     s = p.stay
     told = about(s, portions)
-    row = blk.units.setdefault(p.row, [None] * 16)
+    row = blk.units.setdefault(p.row, [None] * (2 * len(night_list())))
     had = list(row)                     # (another unit of its train may share the row: _offsets)
     blk.height = max(blk.height, p.row + 1)
     if s.other:
@@ -393,7 +435,7 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed], porti
             if n == nights[-1]:
                 # Friday night is shown twice (pairs 0 and 7): a stay that began before Saturday and leaves after
                 # Friday night is shown leaving once, in the second Friday pair, not also in the week-opening one
-                if d is not None and not (n == 4 and s.first_night != 4 and pair == 0):
+                if d is not None and not (not _dated() and n == 4 and s.first_night != 4 and pair == 0):
                     text = unit(d, coupled_out) + (f" {_end_text(d)}{suffix}" if first_out else "")
                     row[sta] = Cell(text, colour, d.stp, s.marks[1] or (STP_FILL if d.stp else ""),
                                     changed=bool(s.marks[1]) and s.marks_change[1],
@@ -416,8 +458,8 @@ def _write_stay(blk: Block, p: Placed, units: Units, placed: List[Placed], porti
 def _depot_columns() -> List[Tuple[str, int]]:
     """What each of a depot sheet's 16 columns lists: ('finish', Friday), ('start', Saturday)..."""
     cols = []
-    for n in NIGHTS:
-        cols += [("finish", n), ("start", (n + 1) % 7)]
+    for n in night_list():
+        cols += [("finish", n), ("start", n + 1 if _dated() else (n + 1) % 7)]
     return cols
 
 
@@ -471,7 +513,7 @@ def _fill_depot(sheet: DepotSheet, locations: Locations, berthing: Berthing, uni
 
 def _depot_rows(blk: DepotBlock, lists: List[List[Visit]], units: Units, with_unit: bool = False):
     height = max([len(lst) for lst in lists] + [0])
-    blk.cells = [[None] * 16 for _ in range(height)]
+    blk.cells = [[None] * len(lists) for _ in range(height)]
     for c, lst in enumerate(lists):
         for r, v in enumerate(lst):
             text = (units.label(v.fleet, False) + " " if with_unit else "") + clock(v.time, v.ecs)

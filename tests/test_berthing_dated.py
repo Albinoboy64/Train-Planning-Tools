@@ -1,0 +1,143 @@
+"""A berthing chart over chosen dates (rstools.berthing.dated, 4.60.0), from synthetic Attune XMLs only."""
+import datetime as dt
+import os
+import sys
+
+import openpyxl
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from rstools.berthing import dated, engine  # noqa: E402
+from rstools.berthing.stays import Calendar  # noqa: E402
+from test_berthing import base_plan, diagram, train, xml  # noqa: E402
+
+D = dt.date
+
+
+@pytest.fixture(autouse=True)
+def _own_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+
+
+def _write(path, text):
+    path.write_text(text)
+    return str(path)
+
+
+def _units(ws, first_col=3):
+    """Each unit cell's text (units and times) on a sheet, by column."""
+    out = {}
+    for row in ws.iter_rows(min_col=first_col):
+        for c in row:
+            if isinstance(c.value, str) and c.value[:1] in "(0123456789":
+                out.setdefault(c.column, []).append(c.value)
+    return out
+
+
+def test_the_calendar_follows_dates_and_next_day_codes():
+    cal = Calendar(dated.days_of(D(2027, 6, 4), D(2027, 6, 10)))
+    assert cal.n == 8 and cal.weekday(0) == 4                     # a Friday first
+    assert cal.next_day(0, "") == 1                                # the next day
+    assert cal.next_day(0, "M") == 3                               # Monday's working: three nights on
+    assert cal.next_day(6, "") == 7 and cal.next_day(7, "") is None     # nothing past the last morning
+    assert cal.back(0, 1) is None and cal.back(3, 2) == 1
+    week = Calendar()
+    assert week.next_day(6, "") == 0 and week.gap(6, 0) == 1       # the standard week wraps
+
+
+def test_a_dated_week_matches_the_standard_chart(tmp_path):
+    trains, diagrams = base_plan()
+    plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))
+    std = engine.generate([plan], out_dir=str(tmp_path), name="week")
+    res = dated.generate([plan], D(2027, 1, 1), D(2027, 1, 8), out_dir=str(tmp_path), name="dated")
+    a, b = openpyxl.load_workbook(std.chart), openpyxl.load_workbook(res.chart)
+    ws = b["Brighton"]
+    heads = [ws.cell(r, c).value for r in range(1, 4) for c in range(3, 21)]
+    assert "FRI 01/01 FINISH" in heads and "SAT 02/01 START" in heads and "SAT 09/01 START" in heads
+    assert _units(a["Brighton"]) == _units(ws)                     # Friday to Friday: the same cells
+    assert "A dated chart of 8 nights" in res.summary or "8 nights" in res.summary
+
+
+def test_stp_runs_only_on_its_own_dates(tmp_path):
+    trains, diagrams = base_plan()
+    ltp = _write(tmp_path / "ltp.xml", xml(trains, diagrams))
+    s_trains, s_diagrams = base_plan(arrive="03:03:00", plan="S")
+    stp = _write(tmp_path / "stp.xml", xml(s_trains, s_diagrams, start="2027-01-05", end="2027-01-05"))
+    res = dated.generate([ltp, stp], D(2027, 1, 4), D(2027, 1, 6), out_dir=str(tmp_path), name="stp")
+    ws = openpyxl.load_workbook(res.chart)["Brighton"]
+    texts = [c.value for row in ws.iter_rows() for c in row if isinstance(c.value, str)]
+    assert any("03+03" in t for t in texts)                        # Tuesday's STP arrival
+    assert sum("02+02" in t for t in texts) == 2                   # Monday's and Wednesday's LTP ones
+    assert "STP" in res.summary
+
+
+def test_a_timetable_change_ties_the_old_working_to_the_new(tmp_path):
+    old_t, old_d = base_plan()
+    old = _write(tmp_path / "dec.xml", xml(old_t, old_d, start="2026-12-13", end="2027-05-15"))
+    # the new timetable's unit comes in later and leaves on its own working the next morning
+    new_t = [train("5H73BV", "1", [("HOVE", "01:50:00", "BRGHTN", "02:45:00", "", "1")]),
+             train("2S04BS", "2", [("BRGHTN", "06:10:00", "HOVE", "06:15:00", "1", "")])]
+    new_d = [diagram(1, "387/3", [("HOVE", "01:50:00", "BRGHTN", "02:45:00", "5H73BV", "1", [])], "BI10 06:10"),
+             diagram(10, "387/3", [("BRGHTN", "06:10:00", "HOVE", "06:15:00", "2S04BS", "2", [])], "Stabld")]
+    new = _write(tmp_path / "may.xml", xml(new_t, new_d, start="2027-05-16", end="2027-12-11"))
+    res = dated.generate([old, new], D(2027, 5, 14), D(2027, 5, 16), out_dir=str(tmp_path), name="change")
+    ws = openpyxl.load_workbook(res.chart)["Brighton"]
+    texts = [c.value for row in ws.iter_rows() for c in row if isinstance(c.value, str)]
+    assert any("02+02" in t for t in texts) and any("02+45" in t for t in texts)
+    assert any("0610" in t for t in texts)                        # Sunday's new working leaves
+    assert "across the change" in " ".join(res.notes)
+
+
+def test_dates_no_file_covers_ask_for_more_files(tmp_path):
+    trains, diagrams = base_plan()
+    plan = _write(tmp_path / "plan.xml", xml(trains, diagrams, start="2026-12-13", end="2027-05-15"))
+    with pytest.raises(dated.NeedsFiles) as got:
+        dated.generate([plan], D(2027, 5, 10), D(2027, 5, 20), out_dir=str(tmp_path), name="past")
+    assert got.value.missing == [(D(2027, 5, 16), D(2027, 5, 21))]
+    assert "16/05/2027 to 21/05/2027" in str(got.value) and "Add the Attune XML" in str(got.value)
+    assert not os.path.exists(tmp_path / "past.xlsx")
+
+
+def test_weekly_sheets_cut_the_period_into_weeks(tmp_path):
+    trains, diagrams = base_plan()
+    plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))
+    res = dated.generate([plan], D(2027, 1, 6), D(2027, 1, 18), out_dir=str(tmp_path), name="weeks", sheets="both")
+    wb = openpyxl.load_workbook(res.chart)
+    assert {"Brighton", "Brighton 06.01", "Brighton 08.01", "Brighton 15.01"} <= set(wb.sheetnames)
+    assert dated.weeks(dated.days_of(D(2027, 1, 6), D(2027, 1, 18))) == [(0, 3), (2, 10), (9, 13)]
+    only = dated.generate([plan], D(2027, 1, 6), D(2027, 1, 18), out_dir=str(tmp_path), name="w2", sheets="weekly")
+    assert "Brighton" not in openpyxl.load_workbook(only.chart).sheetnames
+
+
+def test_wrong_choices_are_refused_in_words(tmp_path):
+    trains, diagrams = base_plan()
+    plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))
+    with pytest.raises(dated.DatedError, match="before the first"):
+        dated.generate([plan], D(2027, 1, 8), D(2027, 1, 1), out_dir=str(tmp_path))
+    with pytest.raises(dated.DatedError, match="400 nights"):
+        dated.generate([plan], D(2027, 1, 1), D(2028, 6, 1), out_dir=str(tmp_path))
+
+
+def test_the_window_reads_the_nights_typed():
+    from cwn_compare.stock_state import period_dates
+    assert period_dates("04/06/2027 to 17/06/2027") == (D(2027, 6, 4), D(2027, 6, 17))
+    assert period_dates("04/06/2027") == (D(2027, 6, 4), D(2027, 6, 4))
+    for bad, words in (("", "Type the nights"), ("4 June", "not a date"), ("17/06/2027 to 04/06/2027", "before")):
+        with pytest.raises(ValueError, match=words):
+            period_dates(bad)
+
+
+def test_the_command_line_makes_a_dated_chart(tmp_path, capsys):
+    import TrainPlanningTools as app
+    trains, diagrams = base_plan()
+    plan = _write(tmp_path / "plan.xml", xml(trains, diagrams))
+    app.berthing_cli(["--xml", plan, "--period", "2027-01-01:2027-01-03", "--sheets", "both", "--out",
+                      str(tmp_path), "--name", "cli"])
+    assert "Saved:" in capsys.readouterr().out and (tmp_path / "cli.xlsx").exists()
+    for args, words in ((["--sheets", "weekly"], "--sheets needs --period"),
+                        (["--period", "2027-01-01:2027-01-03", "--split-dates"], "cannot be used with --period")):
+        with pytest.raises(SystemExit):
+            app.berthing_cli(["--xml", plan, "--out", str(tmp_path), *args])
+        assert words in capsys.readouterr().err

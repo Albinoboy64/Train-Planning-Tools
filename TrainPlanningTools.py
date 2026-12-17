@@ -1028,6 +1028,13 @@ def berthing_cli(argv):
     ap.add_argument("--operators", default="",
                     help="with --next-list: only these operators' units, e.g. SNGX,TLGN (SNGX, TLGN, Other; "
                          "default: all)")
+    ap.add_argument("--period", default="", metavar="FIRST:LAST",
+                    help="with --xml: a dated chart of these nights, e.g. 2027-05-14:2027-06-04, in place of the "
+                         "standard week, each date's diagrams those valid on it; give every XML of the timetables "
+                         "that run then (LTP and STP, of both timetables across a change)")
+    ap.add_argument("--sheets", default="whole", choices=["whole", "weekly", "both"],
+                    help="with --period: a sheet for each location across every night (whole, the default), a sheet "
+                         "for each week (weekly) or both")
     ap.add_argument("--original", nargs="+", help="the Attune XMLs the chart was made from")
     ap.add_argument("--updated", nargs="+", help="the changed Attune XMLs")
     ap.add_argument("--issue", default="", help="the issue shown under the cover's title, e.g. 'Proof 2' or 'Final' "
@@ -1130,6 +1137,38 @@ def berthing_cli(argv):
     colour = _colour(ap, a.colour)
     if a.chart and not (a.original and a.updated):
         ap.error("--chart needs --original XML and --updated XML")
+    if (a.period or a.sheets != "whole") and not a.xml:
+        ap.error("--period and --sheets need --xml")
+    if a.sheets != "whole" and not a.period:
+        ap.error("--sheets needs --period")
+    if a.period:
+        not_dated = [flag for flag, value in [("--next-list", a.next_list), ("--split-dates", a.split_dates),
+                                               ("--each-split", a.each_split), ("--short-weeks", a.short_weeks),
+                                               ("--mark-activities", a.mark_activities),
+                                               ("--mark-rules", a.mark_rules), ("--others", a.others),
+                                               ("--summary", a.summary), ("--colour-key", a.colour_key),
+                                               ("--next-day", a.next_day != "attune")] if value]
+        if not_dated:
+            ap.error(f"{', '.join(not_dated)} cannot be used with --period (a dated chart)")
+        from rstools.statspack.period import PeriodError, parse_date
+        first, _sep, last = a.period.partition(":")
+        try:
+            d1, d2 = parse_date(first, "first night"), parse_date(last or first, "last night")
+        except PeriodError as exc:
+            ap.error(f"--period: {exc}")
+        from rstools.berthing import dated
+        from rstools.berthing.xmlread import BerthingError as _BE
+        try:
+            res = dated.generate(a.xml, d1, d2, a.layout, a.out, a.name, a.issue, log=print, counts=a.counts,
+                                 operator=a.operator, leave_out=a.leave_out, add=a.add, show_notes=not a.no_notes,
+                                 sheets=a.sheets, cell_notes=a.cell_notes, only_changed=a.only_changed)
+        except (dated.DatedError, _BE) as exc:
+            _fail(exc)
+        print(res.summary)
+        for w in res.warnings:
+            print(("Note: " if w in res.notes else "Warning: ") + w)
+        print("Saved:", res.chart)
+        return
     from rstools.berthing import engine
     from rstools.berthing.xmlread import BerthingError
     names = {}
@@ -2306,6 +2345,81 @@ def delays_cli(argv):
     print("Saved:", res.path)
 
 
+def trains_at_cli(argv):
+    ap = _parser(prog="TrainPlanningTools trains-at",
+                 description="List the trains at chosen locations: every train that calls, stops or passes at each "
+                             "location on a date or over a range of dates, a tab each, with its times, planned "
+                             "dwell, platform, operator and stock; optionally compared with another date or "
+                             "timetable, and with the real dwells recorded (HSP, Live records). Saved as Excel")
+    ap.add_argument("files", nargs="+", help="the timetable's files: its Attune XML, any STP XMLs and other "
+                                             "operators' files (XML, VPT, CIF or F3 print)")
+    ap.add_argument("--places", required=True, help="locations separated by semicolons: names as the XML names "
+                    "them, TIPLOCs or CRS codes, e.g. \"Brighton; HHE; London Victoria\"")
+    ap.add_argument("--dates", required=True, metavar="FIRST[:LAST]",
+                    help="a date or the first and last dates, e.g. 2027-06-07 or 2027-06-07:2027-06-13")
+    ap.add_argument("--days", default="", metavar="CODE",
+                    help="with a range, only these days of the week as a days-run code, e.g. SX, SO, SuO (default all)")
+    ap.add_argument("--show", default="calls,stops,passes,ecs", metavar="KINDS",
+                    help="what to list, separated by commas: calls (passenger calls), stops (other stops), passes, "
+                         "ecs (empty stock and other non-passenger trains); default all")
+    ap.add_argument("--operators", default="", help="only these operators' trains, e.g. SNGX,TLGN (SNGX, TLGN, "
+                    "Other, or another operator's code from its file; default all)")
+    ap.add_argument("--compare", nargs="*", default=None, metavar="FILE",
+                    help="compare with another timetable's files (none given: the same timetable, with "
+                         "--compare-date)")
+    ap.add_argument("--compare-date", default="", help="compare with this date (with one date listed)")
+    ap.add_argument("--real", choices=["both", "hsp", "live"], default=None,
+                    help="add the real dwells recorded on the dates listed (before today): HSP, Live records or both")
+    ap.add_argument("--records", default="", help="a folder of Live records (default: this PC's)")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    from rstools import placelist as PL
+    from rstools.days import days_of_code
+    from rstools.statspack.period import PeriodError, parse_date
+    try:
+        first, _sep, last = a.dates.partition(":")
+        d1 = parse_date(first, "first date")
+        d2 = parse_date(last, "last date") if last else d1
+        on = parse_date(a.compare_date, "compare date") if a.compare_date else None
+    except PeriodError as exc:
+        ap.error(str(exc))
+    weekdays = tuple(sorted(days_of_code(a.days))) if a.days else tuple(range(7))
+    if not weekdays:
+        ap.error("--days: give a days-run code, e.g. SX, SO or SuO")
+    kinds = tuple(k.strip().lower() for k in a.show.split(",") if k.strip())
+    if any(k not in PL.KINDS for k in kinds):
+        ap.error(f"--show takes {', '.join(PL.KINDS)}")
+    for f in list(a.files) + list(a.compare or []):
+        if not os.path.isfile(f):
+            ap.error(f"this file could not be found: {f}")
+    if a.compare is not None and not a.compare and not on:
+        ap.error("--compare without files needs --compare-date")
+    if a.records and not os.path.isdir(a.records):
+        ap.error(f"--records: this folder could not be found: {a.records}")
+    q = PL.Query(tuple(a.files), tuple(p.strip() for p in a.places.split(";") if p.strip()), d1, d2, weekdays,
+                 kinds, tuple(o.strip() for o in a.operators.split(",") if o.strip()), tuple(a.compare or ()), on,
+                 a.real or "")
+    problem = PL.check_query(q)
+    if problem:
+        ap.error(problem)
+    key = ""
+    if a.real in ("both", "hsp"):
+        from rstools.livefeed import account
+        key = account.hsp_key()
+        if not key:
+            _fail(PL.PlaceListError("Add your Rail Data Marketplace key for HSP in Settings > Accounts and keys "
+                                    "(in the window), or use --real live."))
+    try:
+        res = PL.run(q, a.out, a.name, key, log=print, records=a.records or None)
+    except PL.PlaceListError as exc:
+        _fail(exc)
+    print(res.summary)
+    for w in res.warnings:
+        print("Warning:", w)
+    print("Saved:", res.path)
+
+
 def selftest_cli(argv):
     """Checks the packaged exe (used by the build): its fast PDF reader reads an Attune print, the built-in
     Section 4 rule set and berthing layout are inside it, and the window opens with every tool, draws a track map
@@ -2345,7 +2459,8 @@ COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "
             "crowding", "robustness", "statspack",
             "timetable", "section4",
             "berthing", "workings-berthing", "other-trains", "associations", "changes-sheet", "running",
-            "delays", "live-learn", "crew-rules", "crew-changes", "crew-reliefs", "crew-cancellations", "check-pc",
+            "delays", "trains-at", "live-learn", "crew-rules", "crew-changes", "crew-reliefs", "crew-cancellations",
+            "check-pc",
             "timetable-set", "exchange", "selftest")
 
 
@@ -2376,7 +2491,8 @@ def main(argv):
                "associations": associations_cli, "changes-sheet": changes_sheet_cli,
                "tovr": changes_sheet_cli,                             # (its name before 4.37.7)
                "day-merge": day_merge_cli,                            # (retired: it says so)
-               "running": running_cli, "delays": delays_cli, "live-learn": live_learn_cli,
+               "running": running_cli, "delays": delays_cli, "trains-at": trains_at_cli,
+               "live-learn": live_learn_cli,
                "crew-rules": crew_rules_cli, "crew-changes": crew_changes_cli, "crew-reliefs": crew_reliefs_cli,
                "crew-cancellations": crew_cancellations_cli, "check-pc": check_pc_cli,
                "exchange": exchange_cli, "timetable-set": timetable_set_cli,

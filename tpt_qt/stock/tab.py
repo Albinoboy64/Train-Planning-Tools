@@ -144,7 +144,8 @@ class StockTab(RunPage, QWidget):
             "done": self._compare_done, "bookxml": self._book_xml_read, "pairs": self._pairs_found,
             "batch_pairs": self._batch_paired, "berth_layout": self._layout_read,
             "road_ends": self._road_ends_read, "date_splits": self._date_splits_read, "bookops": self._book_ops_listed,
-            "book_done": self._book_done, "berth_done": self._berth_done, "books_done": self._books_done,
+            "book_done": self._book_done, "berth_done": self._berth_done, "berth_needs": self._berth_needs,
+            "books_done": self._books_done,
             "reorder_done": self._reorder_done, "batch_one": self._batch_one, "batch_stopped": self._batch_stopped,
             "batch_done": self._batch_done, "stopped": self._stopped, "error": self._failed}, self)
         self._timers: Dict[str, QTimer] = {}
@@ -416,6 +417,19 @@ class StockTab(RunPage, QWidget):
         self.cover_dates.setToolTip("The first and last dates on the cover, for a chart made without an Attune XML "
                                     "(an XML gives its own).")
         self.dates_lbl = form.add_row("Dates on cover", self.cover_dates, optional=True, key="cover_dates")
+        from cwn_compare.stock_specs import PERIOD_SHEETS
+        self.period = QLineEdit()
+        self.period.setPlaceholderText("e.g. 04/06/2027 to 17/06/2027")
+        self.period.setToolTip("The first and last nights to show, up to a whole timetable. The XMLs must cover "
+                               "every date; you are asked for more if they do not.")
+        self.period.textChanged.connect(lambda _t: self._boxes_changed())
+        self.period_sheets = QComboBox()
+        for key, words in PERIOD_SHEETS:
+            self.period_sheets.addItem(words, key)
+        self.period_sheets.setAccessibleName("Sheets")
+        self.period_sheets.setToolTip("One sheet for each location across every night, a sheet for each location "
+                                      "and week (Friday night to Saturday morning), or both.")
+        self.period_lbl = form.add_row("Nights", self.period, self.period_sheets, key="period")
         self.counts = QCheckBox("Show unit counts for each siding location")
         self.notes = QCheckBox("Show location notes on the chart")
         self.summary = QCheckBox("Add a front page with each location's counts")
@@ -686,6 +700,8 @@ class StockTab(RunPage, QWidget):
         self.issue.setCurrentText(f.berth_issue)
         self.timetable.setText(f.berth_timetable)
         self.cover_dates.setText(f.berth_dates)
+        self.period.setText(f.berth_period)
+        self.period_sheets.setCurrentIndex(max(0, self.period_sheets.findData(f.berth_period_sheets)))
         self.counts.setChecked(f.berth_counts)
         self.summary.setChecked(f.berth_summary)
         self.use_others.setChecked(f.use_others)
@@ -757,7 +773,8 @@ class StockTab(RunPage, QWidget):
             merge_berth_diagrams=self.merge_bdiag.isChecked(),
             berth_files={m: [b.text() for b in boxes] for m, boxes in self.berth_boxes.items()},
             berth_issue=self.issue.currentText(), berth_timetable=self.timetable.text(),
-            berth_dates=self.cover_dates.text(),
+            berth_dates=self.cover_dates.text(), berth_period=self.period.text(),
+            berth_period_sheets=self.period_sheets.currentData() or "whole",
             berth_counts=self.counts.isChecked(), berth_summary=self.summary.isChecked(),
             use_others=self.use_others.isChecked(), berth_operator=self.operator.value() or "SNGX",
             berth_leave_out=self.berth_leave_out, berth_add=self.berth_add, berth_notes=self.notes.isChecked(),
@@ -971,6 +988,7 @@ class StockTab(RunPage, QWidget):
         for key, ws in (("issue", (self.issue_lbl, self.issue)), ("edit_sets", (self.edit_sets,)),
                         ("counts", (self.counts,)),
                         ("timetable", (self.tt_lbl, self.timetable, self.dates_lbl, self.cover_dates)),
+                        ("dated", (self.period_lbl, self.period, self.period_sheets)),
                         ("use_others", (self.use_others,)),
                         ("operator", (self.op_lbl, self.operator, self.places, self.places_lbl)),
                         ("notes", (self.notes, self.edit_notes)), ("summary", (self.summary,)),
@@ -1386,7 +1404,8 @@ class StockTab(RunPage, QWidget):
         mode = self.mode() if self.mode() in LAYOUT_ROW else "berth_make"
         files = self._berth_paths(mode)
         at = LAYOUT_ROW[mode]
-        xmls = [p for p in files[:at] if p and os.path.isfile(p)]
+        from rstools.fsutil import split_paths
+        xmls = [p for f in files[:at] for p in split_paths(f) if p and os.path.isfile(p)]
         layout = files[at] if op == "SNGX" and files[at] and os.path.isfile(files[at]) else ""
         self.places.setEnabled(False)
         workers.start(lambda: stock_jobs.chart_layout(op, xmls, layout, self.q))
@@ -1411,7 +1430,7 @@ class StockTab(RunPage, QWidget):
         """The task's Attune XML boxes (the updated ones when adding a round)."""
         mode = self.mode()
         return ((2,) if mode in ("berth_round", "cwn_periods") else (1, 2) if mode == "cwn_split"
-                else (0,) if mode == "cwn_build" else (0, 1))
+                else (0,) if mode in ("cwn_build", "berth_dated") else (0, 1))
 
     def _timetable_xmls(self) -> List[str]:
         """The task's Attune XMLs as chosen (the updated ones when adding a round)."""
@@ -1627,7 +1646,7 @@ class StockTab(RunPage, QWidget):
             self._show_cats(True)
         found = {"original": self.orig.edit, "updated": self.upd.edit, "util": self.util.edit,
                  "categories": self.cat_grid, "station": self.station, "platforms": self.book["platforms"],
-                 "cover_dates": self.cover_dates,
+                 "cover_dates": self.cover_dates, "period": self.period,
                  "output_dir": self.out_dir.edit}
         return found.get(key)
 
@@ -1777,6 +1796,20 @@ class StockTab(RunPage, QWidget):
         self.window_.notify_done(finish_title(self._run_task), summary)
         self.window_.open_outputs([path])
         self._say(f"{summary}\n\nSaved: {path}" + "".join(f"\n\n{w}" for w in warnings[:4]), bool(warnings), [path])
+
+    def _berth_needs(self, text: str) -> None:
+        """A dated chart whose nights run past the XMLs' dates: said, and the planner asked for the XMLs of the
+        timetable that covers them (added to the XMLs box, and the chart made again)."""
+        self._failed(text)
+        box = self.berth_boxes.get("berth_dated", [None])[0]
+        if box is None or self.mode() != "berth_dated":
+            return
+        if QMessageBox.question(self, APP_TITLE, text + "\n\nAdd the XMLs now?") != QMessageBox.StandardButton.Yes:
+            return
+        had = box.text()
+        box._browse()
+        if box.text() != had:
+            self.run()
 
     def _berth_done(self, res) -> None:
         from rstools.fsutil import excel_warning

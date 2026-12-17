@@ -12,7 +12,7 @@ STOCK_KEYS = ("mode", "variant_order", "merge_variants", "merge_diagrams", "merg
               "berth_mark_rules", "berth_cell_notes", "berth_only_changed", "berth_colour_key", "split_staggers",
               "split_operators",
               "split_tabs", "berth_calendar", "next_operators", "cwn_tools",
-              "berth_rule_files",
+              "berth_rule_files", "berth_period", "berth_period_sheets",
               "use_others",
               "berth_operator", "berth_leave_out",
               "berth_add", "original", "updated", "output_type", "colour", "highlight_tabs", "only_changed",
@@ -30,6 +30,13 @@ BERTH_MODES = {
                    "Create berthing chart", "Creates a berthing chart from an Attune XML: SNGX in the app's built-in "
                    "layout (or laid out like a chart you choose), TLGN with a sheet for every place its units berth. "
                    "Choose locations to leave some out or add others. Attach the STP XML too for an STP chart."),
+    "berth_dated": ("Create a berthing chart for chosen dates",
+                    [("Attune XMLs (LTP and STP, of each timetable):", "xml"),
+                     ("Layout from chart (optional):", "xlsx")],
+                    "Create dated chart", "Creates a berthing chart of the nights you choose, up to a whole "
+                    "timetable, with each date over its columns. Each date shows the diagrams that run then: STP "
+                    "in place of LTP on its own dates. Across a timetable change, choose both timetables' XMLs and "
+                    "the old working ties to the new."),
     "berth_next": ("Create next-day diagram numbers from an Attune XML",
                    [("Attune XML (LTP):", "xml"), ("STP XML (optional):", "xml")],
                    "Create next-day diagram numbers", "Lists every unit that ends a diagram, where it berths and "
@@ -91,8 +98,12 @@ BERTH_MODES = {
 NEXT_DAY_FROM = (("attune", "Attune's next-working notes"),
                  ("berths", "The berths (platform or road, unit order, road ends)"))
 # a berthing chart cell's hover notes (4.37.26, the owner's words): (rstools.berthing.writer.NOTE_KINDS key, tick box)
+# a dated chart's sheets (rstools.berthing.dated.SHEETS): (key, words)
+PERIOD_SHEETS = (("whole", "A sheet for each location"), ("weekly", "A sheet for each location and week"),
+                 ("both", "Both"))
 CELL_NOTES = (("units", "Show unit numbers"), ("acts", "Show activities"), ("trains", "Show trains in and out"))
-LAYOUT_ROW = {"berth_make": 2, "berth_blank": 1}    # the 'Layout from chart' box of the tasks that take one (SNGX)
+# the 'Layout from chart' box of the tasks that take one (SNGX)
+LAYOUT_ROW = {"berth_make": 2, "berth_blank": 1, "berth_dated": 1}
 
 # every task of the Stock Tools tab, grouped, each group in the order the work goes: (mode, wording)
 STOCK_GROUPS = [
@@ -105,8 +116,9 @@ STOCK_GROUPS = [
                                     ("cwn_periods", BERTH_MODES["cwn_periods"][0]),
                                     ("cwn_build", BERTH_MODES["cwn_build"][0]),
                                     ("reorder", "Put each train's day variants in order (one CWN)")]),
-    ("Berthing charts", [(mode, BERTH_MODES[mode][0]) for mode in ("berth_make", "berth_next", "date_check",
-                                                                     "berth_blank", "berth_round", "berth_compare")]),
+    ("Berthing charts", [(mode, BERTH_MODES[mode][0]) for mode in ("berth_make", "berth_dated", "berth_next",
+                                                                     "date_check", "berth_blank", "berth_round",
+                                                                     "berth_compare")]),
     ("Station books", [("station", "Create a station working book from an Attune XML (TRACS-RS layout)")]),
 ]
 CATEGORY_GROUPS = [["CANCELLED", "NEW"],                                  # whole trains
