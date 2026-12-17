@@ -147,6 +147,7 @@ def test_an_other_operators_word_print_may_be_docm(tmp_path, monkeypatch):
     ["delays", "a.xml", "--trains", "1F", "--dates", "2026-11-02:2026-11-06"],
     ["trains-at", "a.xml", "--places", "Brighton", "--dates", "2026-11-02"],
     ["check-pc"],
+    ["stp-macro"],
 ])
 def test_a_network_out_folder_is_refused_by_every_command(argv, no_reads):
     from rstools.fsutil import NETWORK_REFUSED
@@ -164,7 +165,7 @@ def test_every_command_with_files_takes_out():
                       "change-check", "crowding", "robustness", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "delays", "tovr", "check-pc",
-                                              "trains-at",
+                                              "trains-at", "stp-macro",
                                               "changes-sheet"}
 
 

@@ -338,7 +338,7 @@ def test_stage14_tab_reaches_every_control_on_every_tool_page(window, qtbot):
             continue
         window.show_tool(key)
         page = window.page(key)
-        qtbot.wait(50)
+        qtbot.waitUntil(page.isVisible)
         wanted = {w for w in page.findChildren(QWidget) if w.isVisible() and w.isEnabled()
                   and w.focusPolicy() & Qt.FocusPolicy.TabFocus and w.focusProxy() is None}
         if not wanted:
