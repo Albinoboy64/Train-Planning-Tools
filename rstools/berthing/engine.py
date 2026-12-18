@@ -1255,7 +1255,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
                         + "; ".join(clashes) + ". Choose another colour under Name the date splits...")
     informs: List[str] = []                     # of the warnings, those that only inform (Result.notes)
     notes_only = list(berthing.notes)
-    flagged = any(s.flag for s in berthing.stays) or bool(berthing.alone)
+    flagged = any(s.flag for s in berthing.stays) or any(s.flag for s in berthing.alone)
     if main_span is not None and split_dates:
         parts = []
         for other in spans:
@@ -1279,7 +1279,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
             parts.append((other, lay))
             warnings += [f"{other.label()}: {w}" for w in more if w not in warnings]
             notes_only += [f"{other.label()}: {n}" for n in read_p[1].notes if not n.endswith(":")]
-            flagged = flagged or any(s.flag for s in read_p[1].stays) or bool(read_p[1].alone)
+            flagged = flagged or any(s.flag for s in read_p[1].stays + read_p[1].alone)
         left: List[str] = []
         filled, n_split = _split_sheets(filled, main_span, parts, split_colours, split_all, left)
         if left:

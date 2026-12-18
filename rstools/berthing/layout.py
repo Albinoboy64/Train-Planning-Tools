@@ -107,6 +107,7 @@ class CellAbout:
     berths: str = ""                        # (4.45.1) the one worked out from the berths, where it differs
     issue: str = ""                         # (4.45.1) why the cell is filled light orange
     dates: Tuple[str, ...] = ()             # (17 Dec 2026) each diagram number of a joined date split: its dates
+    prev: str = ""                          # (18 Dec 2026) the train out's cell: the diagram the unit came in on
 
 
 @dataclass

@@ -1365,3 +1365,69 @@ def test_stage14_the_built_in_chart_has_the_owner_s_corrections_q029():
     assert listed[norm("Hove Yard")][norm("Up Loop (Plat 1)")].tiploc == "HOVE"
     assert listed[norm("Brighton")][norm("Down Sdg No 1")].tiploc == ""          # (no TIPLOC in the XML yet)
     assert norm("No 3 Carriage") not in listed[norm("Horsham")]
+
+
+# ---- 18 Dec 2026: the owner's sweep (no unit linked flags, notes per day code, where trains start and end) ----
+def _bx(diagrams):
+    from rstools.berthing.xmlread import BerthXML
+    return BerthXML("made-up.xml", "", "", {}, {}, diagrams)
+
+
+def _ud(key, day, moves, notes=(), fleet="377"):
+    from rstools.berthing.xmlread import UnitDiagram
+    return UnitDiagram(key, fleet, {day}, "L", 0, moves=list(moves), notes=list(notes))
+
+
+def _mv(train, key, origin, dest, dep, arr):
+    from rstools.berthing.xmlread import Move
+    return Move(train, key, origin, dest, dep, arr, [])
+
+
+def test_a_diagram_with_a_note_per_day_code_follows_the_one_for_its_day():
+    from rstools.berthing.stays import WEEK, next_note
+    notes = ["HE321 05:45SO (R)", "HE321 06:45MSX (R)"]
+    m, day = next_note(notes, 0, WEEK)                  # Monday: Tuesday's, not Saturday's
+    assert m is not None and m.group(5) == "MSX" and day == 1
+    m, day = next_note(notes, 4, WEEK)                  # Friday: Saturday's
+    assert m is not None and m.group(5) == "SO" and day == 5
+    assert next_note(["Stabld"], 0, WEEK) == (None, None)
+    came = _ud("HE308", 0, [_mv("5A01", "t1", "AAA", "BBB", 70000, 80000)], notes)
+    goes = _ud("HE321", 1, [_mv("5A02", "t2", "BBB", "CCC", 20000, 21000)])
+    b = build([_bx([came, goes])])
+    stay = next(s for s in b.stays if s.unit == "HE308")
+    assert stay.depart is not None and stay.depart.unit == "HE321" and stay.depart.day == 1
+    assert not any(s.flag for s in b.alone)             # (Monday's own departure: Sunday is not in the XML)
+
+
+def test_a_train_out_names_where_it_ends_not_a_signal_on_the_way():
+    from rstools.berthing.stays import came_from, goes_to
+    d = _ud("BI108", 5, [_mv("5B14", "k", "BOGNSID", "BOGNS55", 26940, 27000),
+                         _mv("5B14", "k", "BOGNS55", "BOGNORR", 27000, 27100),
+                         _mv("1B19", "j", "BOGNORR", "HORSHAM", 28000, 31000)])
+    assert goes_to(d, 0) == "BOGNORR" and goes_to(d, 2) == "HORSHAM"
+    assert came_from(None, d, 1) == "BOGNSID" and came_from(None, d, 2) == "BOGNORR"
+    came = _ud("BI109", 4, [_mv("5B70", "a", "BOGNORR", "BOGNSID", 80000, 81000)], ["BI108 07+29SO (R)"])
+    b = build([_bx([came, d])])
+    stay = next(s for s in b.stays if s.unit == "BI109")
+    assert stay.depart is not None and stay.depart.place == "BOGNORR"
+
+
+def test_a_departure_after_a_day_the_xml_leaves_out_is_not_flagged():
+    # only Wednesday's diagrams: who comes in on Tuesday night is not known, so nothing is flagged
+    b = build([_bx([_ud("BI1", 2, [_mv("2K05", "a", "BOGNORR", "BRHM", 19680, 20000)], ["Stabld"])])])
+    assert [(s.before, s.flag) for s in b.alone] == [(1, "")]
+    # with Tuesday there and nothing leading to it, it is
+    tue = _ud("BI9", 1, [_mv("2K01", "b", "BRHM", "BOGNORR", 70000, 71000)], ["Stabld"])
+    b = build([_bx([tue, _ud("BI1", 2, [_mv("2K05", "a", "BOGNORR", "BRHM", 19680, 20000)])])])
+    flagged = [s for s in b.alone if s.unit == "BI1"]
+    assert [s.before for s in flagged] == [-1] and flagged[0].flag.startswith("Leaves on 2K05")
+
+
+def test_a_unit_standing_several_days_counts_every_standing_diagram():
+    # Friday to Sunday each stands and names Monday's working directly ('BI17 04+53MO')
+    stands = [_ud(k, day, [], ["BI17 04+53MO (F)"]) for k, day in (("BI16", 4), ("BI16", 5), ("BI15", 6))]
+    thu = _ud("BI26", 3, [_mv("5A05", "x", "LOVRSWS", "HYWRDSN", 80000, 84900)], ["Stabld"])
+    mon = _ud("BI17", 0, [_mv("5A93", "y", "HYWRDSN", "BTN", 17580, 19000)])
+    b = build([_bx([thu, mon] + stands)])
+    s = next(s for s in b.alone if s.unit == "BI17")
+    assert s.stood == 3 and s.first_night == 4 and s.before == -1 and s.flag

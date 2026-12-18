@@ -135,6 +135,8 @@ def note_text(cell: Cell, mark: Marking) -> str:
             lines.append(" + ".join(told.units))
         if "units" in mark.notes and told.dates:
             lines += list(told.dates)
+        if "units" in mark.notes and told.prev:
+            lines.append(f"Previous day {told.prev}")
         if "units" in mark.notes and told.next:
             lines.append(f"Next day {told.next} in Attune's notes, {told.berths} from the berths" if told.berths
                          else f"Next day {told.next}")

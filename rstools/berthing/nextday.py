@@ -28,9 +28,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from rstools.days import days_of_code
-
-from .stays import _NOTE, Keep     # an Attune note naming the next-day diagram, read as unit stays read it
+from .stays import WEEK as A_WEEK, Keep, came_from, goes_to, next_note     # notes read as stays read them
 from .xmlread import BerthXML, Move, TrainVersion, UnitDiagram
 
 if TYPE_CHECKING:
@@ -312,12 +310,9 @@ def attune_next(best: Dict[Key, UnitDiagram], day: int, key: str) -> Optional[Ke
     """The diagram Attune's notes send a unit to next (through any diagrams it only stands in): (weekday, key)."""
     at, notes = day, best[(day, key)].notes
     for _hop in range(7):
-        m = next((m for m in (_NOTE.match(n) for n in notes) if m), None)
-        if m is None:
+        m, nday = next_note(notes, at, A_WEEK)
+        if m is None or nday is None:
             return None
-        code = m.group(5)
-        allowed = (days_of_code(code) if code else set()) or {(at + 1) % 7}
-        nday = next((at + k) % 7 for k in range(1, 8) if (at + k) % 7 in allowed)
         nxt = best.get((nday, m.group(1) + m.group(2)))
         if nxt is None:
             return None
@@ -329,13 +324,9 @@ def attune_next(best: Dict[Key, UnitDiagram], day: int, key: str) -> Optional[Ke
 
 def attune_missing(best: Dict[Key, UnitDiagram], day: int, key: str, days: Set[int]) -> Optional[Key]:
     """The diagram Attune's notes name next when it is not in the XML though its day is: (weekday, key)."""
-    notes = best[(day, key)].notes
-    m = next((m for m in (_NOTE.match(n) for n in notes) if m), None)
-    if m is None:
+    m, nday = next_note(best[(day, key)].notes, day, A_WEEK)
+    if m is None or nday is None:
         return None
-    code = m.group(5)
-    allowed = (days_of_code(code) if code else set()) or {(day + 1) % 7}
-    nday = next((day + k) % 7 for k in range(1, 8) if (day + k) % 7 in allowed)
     named = (nday, m.group(1) + m.group(2))
     return named if nday in days and named not in best else None
 
@@ -778,8 +769,10 @@ def link_about(lk: Link, best: Dict[Key, UnitDiagram]):
     units = tuple(last.coupled) if last is not None and len(last.coupled) > 1 else (lk.key,)
     differs = lk.agrees is False and lk.attune is not None and lk.next_key
     return CellAbout(units, _acts_at(came, goes, lk.loc) if came is not None else (),
-                     (lk.train_in, last.origin if last is not None else "", lk.arrived) if lk.train_in else None,
-                     ((lk.train_out, first.dest if first is not None else "", lk.left, lk.next_key),)
+                     (lk.train_in, came_from(None, came, len(came.moves) - 1) if came is not None and last is not None
+                      else "", lk.arrived) if lk.train_in else None,
+                     ((lk.train_out, goes_to(goes, 0) if goes is not None and first is not None else "", lk.left,
+                       lk.next_key),)
                      if lk.train_out else (),
                      next=(_label(*lk.attune) if differs and lk.attune else lk.next_key),
                      berths=_label(lk.next_day, lk.next_key) if differs else "", issue=" ".join(lk.faults))

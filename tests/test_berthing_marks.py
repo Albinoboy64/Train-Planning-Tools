@@ -68,16 +68,22 @@ def test_hover_notes_show_units_activities_and_trains(data):
     assert ws.cell(p1, 3).comment.text == ("BI1\nNext day BI10\nCET 22:40, WASH 22:40\n"
                                            "5H73BV HOVE in 02:02 → 2S02BS HOVE out 05:00\n"
                                            "Not at the London end of platform 1 when 2S02BS leaves (2nd of 2).")
-    assert ws.cell(p1, 4).comment.text == ws.cell(p1, 3).comment.text        # every cell of the stay
+    # the train out's cell names its own units and the diagram the unit came in on (18 Dec 2026, the owner)
+    assert ws.cell(p1, 4).comment.text == ws.cell(p1, 3).comment.text.replace("BI1\nNext day BI10",
+                                                                              "BI10\nPrevious day BI1")
     hove = _notes(r.chart, "Hove Yard")
     assert hove["C2"] == "BI2 + BI3\nNext day BI20\n5S39BR Brighton in 23:35 → 5S40BR Brighton out 05:23"
     assert hove["C3"] == hove["C2"].replace("BI20", "BI30")          # coupled, front first; each unit's next day
+    assert hove["D2"] == "BI20 + BI30\nPrevious day BI2\n5S39BR Brighton in 23:35 → 5S40BR Brighton out 05:23"
+    assert hove["D3"] == hove["D2"].replace("day BI2", "day BI3")
 
 
 def test_each_kind_of_note_can_be_shown_alone(data):
     r = engine.generate([_plan(data / "cet.xml", cet=True)], str(data / "chart.xlsx"), str(data),
                         cell_notes=["units"])
-    assert set(_notes(r.chart, "Hove Yard").values()) == {"BI2 + BI3\nNext day BI20", "BI2 + BI3\nNext day BI30"}
+    assert set(_notes(r.chart, "Hove Yard").values()) == {"BI2 + BI3\nNext day BI20", "BI2 + BI3\nNext day BI30",
+                                                          "BI20 + BI30\nPrevious day BI2",
+                                                          "BI20 + BI30\nPrevious day BI3"}
     r = engine.generate([_plan(data / "cet.xml", cet=True)], str(data / "chart.xlsx"), str(data),
                         cell_notes=["acts"])
     brighton = _notes(r.chart, "Brighton")
@@ -178,8 +184,9 @@ def test_the_command_line_takes_the_marks(data):
     import TrainPlanningTools as cli
     cli.main(["berthing", "--xml", str(data / "plan.xml"), "--layout", str(data / "chart.xlsx"), "--cell-notes",
               "units", "--out", str(data), "--name", "cli_notes"])
-    assert set(_notes(str(data / "cli_notes.xlsx"), "Hove Yard").values()) == {"BI2 + BI3\nNext day BI20",
-                                                                               "BI2 + BI3\nNext day BI30"}
+    assert set(_notes(str(data / "cli_notes.xlsx"), "Hove Yard").values()) == {
+        "BI2 + BI3\nNext day BI20", "BI2 + BI3\nNext day BI30", "BI20 + BI30\nPrevious day BI2",
+        "BI20 + BI30\nPrevious day BI3"}
     cli.main(["berthing", "--chart", str(data / "cli_notes.xlsx"), "--original", str(data / "plan.xml"),
               "--updated", _plan(data / "late.xml", "02:10:00"), "--only-changed", "--out", str(data), "--name",
               "cli_round"])

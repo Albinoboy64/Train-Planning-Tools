@@ -601,12 +601,22 @@ Private Function CiNote(ByVal text As String, ByRef diag As String, ByRef code A
     CiNote = True
 End Function
 
-Private Function CiFirstNote(ByVal notes As Variant, ByRef diag As String, ByRef code As String) As Boolean
-    Dim i As Long
+Private Function CiFirstNote(ByVal notes As Variant, ByVal at As Long, ByRef diag As String, _
+                             ByRef code As String) As Boolean
+    ' stays.next_note: of the notes naming a next-day diagram (one per day code, e.g. MSX and SO), the one whose
+    ' day comes soonest after day at.
+    Dim i As Long, d As String, c As String, gap As Long, best As Long
+    best = 99
     For i = 0 To UBound(notes)
-        If CiNote(CStr(notes(i)), diag, code) Then
-            CiFirstNote = True
-            Exit Function
+        If CiNote(CStr(notes(i)), d, c) Then
+            gap = (NextDayOf(at, c) - at + 7) Mod 7
+            If gap = 0 Then gap = 7
+            If gap < best Then
+                best = gap
+                diag = d
+                code = c
+                CiFirstNote = True
+            End If
         End If
     Next i
 End Function
@@ -617,7 +627,7 @@ Private Function CiAttuneNext(ByVal k As String) As String
     at = CiDayOf(k)
     notes = ciDiags(CiGet(ciBest, CStr(k)))(DG_NOTES)
     For hop = 1 To 7
-        If Not CiFirstNote(notes, diag, code) Then Exit Function
+        If Not CiFirstNote(notes, at, diag, code) Then Exit Function
         nday = NextDayOf(at, code)
         nk = nday & "|" & diag
         If Not CiHas(ciBest, nk) Then Exit Function
@@ -633,7 +643,7 @@ End Function
 Private Function CiAttuneMissing(ByVal k As String) As String
     ' nextday.attune_missing: the diagram Attune's notes name next when the XML has its day but not it.
     Dim diag As String, code As String, nday As Long, nk As String
-    If Not CiFirstNote(ciDiags(CiGet(ciBest, CStr(k)))(DG_NOTES), diag, code) Then Exit Function
+    If Not CiFirstNote(ciDiags(CiGet(ciBest, CStr(k)))(DG_NOTES), CiDayOf(k), diag, code) Then Exit Function
     nday = NextDayOf(CiDayOf(k), code)
     nk = nday & "|" & diag
     If ciDays(nday) And Not CiHas(ciBest, nk) Then CiAttuneMissing = nk
