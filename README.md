@@ -441,6 +441,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.3** - Berthing chart: fewer false orange cells, and clearer hover notes
+* **No unit linked:** a departure after a day the XML has no diagrams for (part of a week, or a dated chart's first day) is no longer filled light orange or listed in the Notes. A unit standing several days shows *Berth* on each.
+* **Next-day notes:** a diagram with a note for each day code (such as *MSX* and *SO*) follows the one for its own day (chart, next-day list and STP macro workbook); only the first was read.
+* **Hover notes:** the cell of the train out names the units on it and the diagram the unit came in on (*Previous day BI109*), not its own as the next day's. The trains line gives where each train starts or ends, not a signal on the way (*Bognor Regis Signal BR55*).
+
 **5.0.2** - New map data, and the weekly speed restrictions job starts in time
 * **Map data:** Network Rail's track model of 23 November 2026 (about 92 km more track, 300 more sets of points, 350 more buffer stops) and the BPLAN of the December 2026 timetable (newer running times and timing points). Help > About shows the new dates.
 * **Weekly speed restrictions:** GitHub starts this project's scheduled jobs hours late, so the Friday job that collects the week's speed restrictions for Live missed 06:00 on 11 and 18 Dec. It now starts on Thursday and keeps itself going until it is listening at 06:00 on Friday.
@@ -465,10 +470,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **CWN writers:** text starting with = stays text; files are never written over.
 * **December change date:** the Sunday after the second Saturday.
 * Small window and command line fixes.
-
-**4.60.0** - Trains at chosen locations, and a berthing chart for chosen dates
-* **Trains at chosen locations** (Timing Tools, Side by side, `trains-at`): every train at the locations named, a tab each, on a date or a range of dates, with times, dwell, platform, line, operator and stock. Filter by operator and by calls, stops, passing or empty stock; compare dates or timetables; add real dwells from Live and HSP.
-* **Berthing chart for chosen dates** (Stock Tools, `berthing --period`): the chart over real dates, up to a whole timetable, with dated headings, a sheet for each location, each week or both. Each STP XML runs on its own dates; across a timetable change the old working ties to the new.
 
 ## Command line (optional)
 

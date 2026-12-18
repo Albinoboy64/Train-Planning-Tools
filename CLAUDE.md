@@ -442,7 +442,7 @@ them in new text; `CHANGELOG.md` has the detail.
   Open Rail Data wiki no longer has them): three `PIFyyyymmdd....txt.gz` files a week, one per timetable, read as
   they come. Use the one whose first line's dates cover the timetable now running. Each record that changes at the
   next timetable ends on that change's eve, so a record ending on or after the file's first day is in force
-  (`bplan.in_force`; 5.0.3: before that, Bedford's lines and others were dropped). The December 2026 file also
+  (`bplan.in_force`; 5.0.2: before that, Bedford's lines and others were dropped). The December 2026 file also
   leaves out running lines still in use (Bognor Regis to Barnham Up, Battersea Park to Victoria): the BPLAN rebuild
   keeps every link and running time the shipped file has and the new one lacks (`bplan.keep_missing`, and says
   how many), and the places rebuild keeps a timing point that moved more than 1 km unless TPS agrees with the new

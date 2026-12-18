@@ -131,6 +131,10 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.60.0** - Trains at chosen locations, and a berthing chart for chosen dates
+* **Trains at chosen locations** (Timing Tools, Side by side, `trains-at`): every train at the locations named, a tab each, on a date or a range of dates, with times, dwell, platform, line, operator and stock. Filter by operator and by calls, stops, passing or empty stock; compare dates or timetables; add real dwells from Live and HSP.
+* **Berthing chart for chosen dates** (Stock Tools, `berthing --period`): the chart over real dates, up to a whole timetable, with dated headings, a sheet for each location, each week or both. Each STP XML runs on its own dates; across a timetable change the old working ties to the new.
+
 **4.59.0** - Berthing chart: CET and wash where they can be done, timed washes, capacity at one time, and no gap between portions
 * **Missing activities:** CET is looked for only on a place's CET roads and a wash only where there is a washer; sidings with neither are no longer marked.
 * **Timed washes:** each shunt into sidings is checked against the rule book's *Shunt Moves* time with a wash: *Wash* (the time but no WASH), *Wash without the time* (magenta) and *Wash could fit* (room for one, silver).
