@@ -185,13 +185,19 @@ def test_the_command_line(tmp_path, capsys):
     assert caught.value.code == 2 and "run merge-check" in capsys.readouterr().err
 
 
-def test_a_vpt_dropped_on_the_stats_pack_goes_to_the_merge_check(tmp_path):
-    from rstools.statspack import choices
+def test_a_vpt_dropped_on_the_merge_check_goes_to_its_vpt_box(tmp_path):
+    """Stock Tools' task since 5.0.7 (the Stats Pack's before): an XML and a VPT dropped on its boxes go to their
+    own box, and each box is checked."""
+    import os
+    from cwn_compare import stock_checks, stock_drop
+    from cwn_compare.options import Options
+    from cwn_compare.stock_specs import BERTH_MODES
+    from rstools.dropping import Slot, route_drop
     x, v = write_xml(tmp_path / "Plan.xml"), write_vpt(tmp_path / "Plan.vpt")
-    empty = {k: "" for k in choices.BOXES}
-    plan = choices.drop_plan([x, v], "create", empty)
-    assert plan.mode == "merges" and plan.files == {"xml_a": x, "vpt_a": v}
-    assert choices.drop_plan([v], "merges", empty, "vpt_a").files == {"vpt_a": v}
-    state = {**choices.defaults(), "mode": "merges", "files": {**empty, "xml_a": x, "vpt_a": str(tmp_path / "no.vpt")}}
-    assert "could not be found" in choices.check(state, None, "before")
-    assert choices.check({**state, "files": {**empty, "xml_a": x}}, None, "before") == ""
+    slots = [Slot("", lambda p, e=stock_drop.BOX_TYPES[kind]: p.lower().endswith(e), key=i)
+             for i, (_l, kind) in enumerate(BERTH_MODES["merges"][1])]
+    route_drop([x, v], slots, None)
+    assert [s.text for s in slots] == [x, v, ""]
+    o = Options(mode="merges")
+    assert "could not be found" in stock_checks.berthing(o, [x, os.path.join(str(tmp_path), "no.vpt"), ""])
+    assert stock_checks.berthing(o, [x, "", ""]) == ""
