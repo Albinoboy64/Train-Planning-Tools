@@ -38,8 +38,10 @@ VPT_FILTER = dialog_filter("vpt")
 BOOK_FILTER = dialog_filter("xml", "vpt", name="Attune XML or VPT")
 OTHER_FILTER = dialog_filter("xml", "vpt", "cif", "f3", name="Other operators' files")
 MERGE_EXTS = (".xml", ".vpt", ".cif", ".mca", ".txt", ".pdf", ".docx", ".docm")
-BOX_EXTS = {"xml": (".xml",), "xlsx": (".xlsx", ".xlsm"), "vpt": (".vpt",), "other": stock_drop.OTHERS}
-KIND_FILTER = {"xml": XML_FILTER, "xlsx": CHART_FILTER, "vpt": VPT_FILTER}
+BOX_EXTS = {"xml": (".xml",), "xlsx": (".xlsx", ".xlsm"), "vpt": (".vpt",), "other": stock_drop.OTHERS,
+            "plan": stock_drop.BOX_TYPES["plan"]}
+KIND_FILTER = {"xml": XML_FILTER, "xlsx": CHART_FILTER, "vpt": VPT_FILTER,
+               "plan": dialog_filter("xml", "vpt", "cif", "prints", name="Timetable files")}
 DROP_NOTE_MS = 10000                           # a drop's note leaves the status line after 10 s
 LABELS_MOST = 170                              # px: the label column (a longer label wraps), so both columns fit
 ONE_COLUMN = 760                               # px: a task with nothing for the right-hand column, at most this wide
@@ -482,6 +484,7 @@ class StockTab(RunPage, QWidget):
         self.merge_days = Pills(list(stock_specs.MERGE_DAYS), exclusive=True, label="Day groups")
         self.merge_days.setToolTip(stock_specs.MERGE_DAYS_TIP)
         self.merge_row = form.add_full(_row(_small("Day groups"), self.merge_days))
+        self._build_places(form)
         self.split_tabs = Pills(list(stock_state.SPLIT_TABS.items()), label="Add tabs")
         self.split_tabs.setToolTip("Tabs to add to the report: each train that changes, what the parts mean for "
                                    "crews, stations, stock, a calendar and service groups.")
@@ -727,6 +730,7 @@ class StockTab(RunPage, QWidget):
         self.split_staggers.setChecked(f.split_staggers)
         self.split_ops.set_chosen(f.split_operators)
         self.merge_days.set_chosen([f.merge_days])
+        self._set_places(f.places)
         self.split_tabs.set_chosen(f.split_tabs)
         self.calendar.setChecked(f.berth_calendar)
         self.next_ops.set_chosen(f.next_operators)
@@ -791,7 +795,7 @@ class StockTab(RunPage, QWidget):
             split_staggers=self.split_staggers.isChecked(),
             split_operators=[k for k in stock_state.SPLIT_OPERATORS if k in self.split_ops.chosen()],
             split_tabs=[k for k in stock_state.SPLIT_TABS if k in self.split_tabs.chosen()],
-            merge_days=(self.merge_days.chosen() or ["neighbours"])[0],
+            merge_days=(self.merge_days.chosen() or ["neighbours"])[0], places=self._places(),
             berth_calendar=self.calendar.isChecked(),
             next_operators=[k for k in stock_state.SPLIT_OPERATORS if k in self.next_ops.chosen()],
             cwn_tools=self._cwn_tools(),
@@ -1007,6 +1011,9 @@ class StockTab(RunPage, QWidget):
         self.split_report_row.setVisible(mode in BERTH_MODES and (card.split_report or card.merges))
         self.split_staggers.setVisible(mode in BERTH_MODES and card.split_report)
         self.merge_row.setVisible(mode in BERTH_MODES and card.merges)
+        for w in self.places_rows:
+            w.setVisible(mode in BERTH_MODES and card.places)
+        self._places_key()
         self.split_tabs_row.setVisible(mode in BERTH_MODES and card.split_report)
         self.cell_notes_row.setVisible(mode in BERTH_MODES and card.cell_notes)
         self.only_changed.setVisible(mode in BERTH_MODES and card.only_changed)
@@ -1068,6 +1075,83 @@ class StockTab(RunPage, QWidget):
                             form.add_full(_row(self.period_mark, self.period_whole, self.period_short)),
                             form.add_full(_row(self.period_diagrams, self.period_order, self.period_all)),
                             form.add_full(_row(_small("Period names"), self.period_names))]
+
+    def _build_places(self, form) -> None:
+        """The choices of List the trains at chosen locations (Timing Tools' task until 5.0.7)."""
+        from rstools.timetable import choices as tt
+        self.pl_texts: Dict[str, QLineEdit] = {}
+        for key, name, tip in (("places", "Locations", tt.PL_PLACES_TIP), ("d1", "First date", tt.PL_DATES_TIP),
+                               ("d2", "Last date", tt.PL_DATES_TIP), ("cdate", "Date to compare with",
+                                                                      tt.PL_COMPARE_TIP)):
+            line = QLineEdit()
+            line.setAccessibleName(name)
+            line.setToolTip(tip)
+            line.setPlaceholderText("e.g. Brighton; HHE; London Victoria" if key == "places" else "dd/mm/yyyy")
+            if key != "places":
+                line.setFixedWidth(110)
+            line.textChanged.connect(lambda _t: self._boxes_changed())
+            self.pl_texts[key] = line
+        self.pl_days = Pills(tt.DL_DAYS, label="Days")
+        self.pl_show = Pills(tt.PL_SHOW, label="Show")
+        self.pl_show.setToolTip(tt.PL_SHOW_TIP)
+        self.pl_ops = Pills([(k, k) for k in stock_state.SPLIT_OPERATORS], label="Operators")
+        self.pl_ops.setToolTip("Only these operators' trains. None chosen: all of them.")
+        self.pl_real = Pills(tt.PL_REAL, exclusive=True, label="Real dwells")
+        self.pl_real.setToolTip(tt.PL_REAL_TIP)
+        self.pl_hsp_state = _small("")
+        self.pl_hsp_state.setAccessibleName("HSP key")
+        self.pl_hsp_link = settings_link("Add key...", "Accounts and keys", self.window_)
+        self.pl_hsp_row = form.add_full(_row(self.pl_hsp_state, self.pl_hsp_link))
+        self.pl_real.toggled.connect(lambda: self._places_key())
+        self.places_rows = [form.add_full(_row(_small("Locations"), self.pl_texts["places"])),
+                            form.add_full(_row(_small("Dates"), self.pl_texts["d1"], QLabel("to"),
+                                               self.pl_texts["d2"])),
+                            form.add_full(_row(_small("Days"), self.pl_days)),
+                            form.add_full(_row(_small("Show"), self.pl_show)),
+                            form.add_full(_row(_small("Operators"), self.pl_ops)),
+                            form.add_full(_row(_small("Compare with date (optional)"), self.pl_texts["cdate"])),
+                            form.add_full(_row(_small("Real dwells"), self.pl_real))]
+        self.pl_texts["places"].setMinimumWidth(320)
+
+    def _places_key(self) -> None:
+        """The HSP key's state, shown while real dwells come from HSP."""
+        from rstools.timetable.choices import hsp_key_text
+        from tpt_qt.widgets import set_warn
+        wanted = self.mode() == "places" and (self.pl_real.value() or "none") in ("hsp", "both")
+        self.pl_hsp_row.setVisible(wanted)
+        if not wanted:
+            return
+        try:
+            from rstools.livefeed import account
+            has = bool(account.hsp_key())
+        except (OSError, ValueError):
+            has = False
+        text, link = hsp_key_text(has)
+        self.pl_hsp_state.setText(text)
+        set_warn(self.pl_hsp_state, not has)
+        self.pl_hsp_link.setText(link)
+        self.pl_hsp_link.setAccessibleName(link)
+
+    def _set_places(self, saved) -> None:
+        got = stock_state.place_choices(saved)
+        for key, line in self.pl_texts.items():
+            line.setText(got[key])
+        self.pl_days.set_chosen(list(got["days"]))
+        self.pl_show.set_chosen(got["show"].split(","))
+        self.pl_ops.set_chosen([k for k in got["ops"].split(",") if k])
+        self.pl_real.set_chosen([got["real"]])
+
+    def _places(self) -> Dict[str, str]:
+        return stock_state.place_choices({**{k: line.text() for k, line in self.pl_texts.items()},
+                                          "days": "".join(self.pl_days.chosen()),
+                                          "show": ",".join(self.pl_show.chosen()),
+                                          "ops": ",".join(self.pl_ops.chosen()),
+                                          "real": self.pl_real.value() or "none"})
+
+    def places_state(self) -> Dict[str, str]:
+        """The trains at locations' question as shown now, for Side by side (stock_state.places_state)."""
+        files = [b.text() for b in self.berth_boxes["places"]]
+        return stock_state.places_state(self._places(), files)
 
     def _periods_changed(self) -> None:
         set_enabled(self.period_only, self.period_layout.currentData() == "separate", "Choose the separate layout "
@@ -1651,6 +1735,7 @@ class StockTab(RunPage, QWidget):
         found = {"original": self.orig.edit, "updated": self.upd.edit, "util": self.util.edit,
                  "categories": self.cat_grid, "station": self.station, "platforms": self.book["platforms"],
                  "cover_dates": self.cover_dates, "period": self.period,
+                 "pl_places": self.pl_texts["places"], "pl_d1": self.pl_texts["d1"],
                  "output_dir": self.out_dir.edit}
         return found.get(key)
 

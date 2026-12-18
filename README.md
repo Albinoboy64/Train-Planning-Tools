@@ -5,11 +5,11 @@
 A portable Windows desktop app for GTR train planning (formerly *Rolling Stock Tools* and *CWN Compare*). It has six tools, listed down the left of its window:
 
 * **Timetables** keeps each timetable's files together as a set and checks everything for it in one go.
-* **Stock Tools** compares two **Carriage Working Notices (CWNs)** or platform workings and adds rounds to an earlier comparison, puts a multi-day CWN's day variants in order, splits a CWN by date, adds berthing arrangements and other operators' trains to platform workings, makes and compares **berthing charts** (with next-day diagram numbers, or for chosen dates), makes a CWN from the XML and combines CWNs by period, reports date splits, and makes **TRACS-RS style station working books** from an Attune XML. A CWN comparison produces:
+* **Stock Tools** compares two **Carriage Working Notices (CWNs)** or platform workings and adds rounds to an earlier comparison, puts a multi-day CWN's day variants in order, splits a CWN by date, adds berthing arrangements and other operators' trains to platform workings, makes and compares **berthing charts** (with next-day diagram numbers, or for chosen dates), makes a CWN from the XML and combines CWNs by period, reports date splits, checks unit diagrams and trains for possible merges, lists the trains at chosen locations, and makes **TRACS-RS style station working books** from an Attune XML. A CWN comparison produces:
   1. **A comparison CWN.** This is the updated CWN with every amendment highlighted in a colour you choose. Tabs that contain changes are highlighted too.
   2. **A change report.** This is a separate workbook summarising every change by category, by location tab and by train.
 * **Stats Pack** builds the rolling stock stats pack (the same tabs and figures as the TRACS-RS stats pack), mileage for a period, **unit reports** (washes and CETs, depot returns and swaps, captive units, the 171 fuel check, the diagrams each unit really ran) and **capacity reports** from an Attune diagram XML and the TRENT VL29 prints (SNGX and TLGN). It also compares two plans, or two stats packs, to show the mileage and other effects of a new plan, and makes a **timetable summary** of an Attune XML (or compares two). See [Stats Pack](#stats-pack).
-* **Timing Tools** checks a timetable against the Network Rail timetable, Attune **train prints** or an Attune **train list** and writes the approved *Consolidated Timetable Comparison* workbook. It also compares two sets of train prints or Attune VPT exports, two Attune train lists, two sets of **Section 4** documents and two sets of **Timetable Planning Rules**; checks an Attune XML against Section 4 possessions and against the TPRs; checks associations and RSIDs against the tracker; makes a **changes sheet** (once the TOVR sheet) from Attune's changes report; shows how trains really ran against the plan; summarises and checks timetable changes, crowding and robustness; and lists the trains at chosen places. See [Timing Tools](#timing-tools).
+* **Timing Tools** checks a timetable against the Network Rail timetable, Attune **train prints** or an Attune **train list** and writes the approved *Consolidated Timetable Comparison* workbook. It also compares two sets of train prints or Attune VPT exports, two Attune train lists, two sets of **Section 4** documents and two sets of **Timetable Planning Rules**; checks an Attune XML against Section 4 possessions and against the TPRs; checks associations and RSIDs against the tracker; makes a **changes sheet** (once the TOVR sheet) from Attune's changes report; shows how trains really ran against the plan; and summarises and checks timetable changes, crowding and robustness. See [Timing Tools](#timing-tools).
 * **Side by side** shows these comparisons and checks inside the app, train by train, and compares again as you save the files. See [Side by side](#side-by-side).
 * **Track map** shows the units at a station or siding on its track diagram, through the day or berthed overnight, every train on a map of the network, and the real trains now (*Live trains*). See [Track map](#track-map).
 
@@ -115,6 +115,10 @@ In the app: *Help > User guide > Stock Tools > Putting day variants in order*.
 ### Merge check
 
 In the app: *Help > User guide > Stock Tools > Merge check*.
+
+### List the trains at chosen locations
+
+In the app: *Help > User guide > Stock Tools > List the trains at chosen locations*.
 
 ### Station working book (TRACS-RS layout)
 
@@ -267,10 +271,6 @@ In the app: *Help > User guide > Timing Tools > Check running against the plan*.
 ### Check delays for chosen services
 
 In the app: *Help > User guide > Timing Tools > Check delays for chosen services*.
-
-### List the trains at chosen locations
-
-In the app: *Help > User guide > Timing Tools > List the trains at chosen locations*.
 
 ## Saved settings, notifications and help
 

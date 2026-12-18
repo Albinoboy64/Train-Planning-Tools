@@ -435,8 +435,8 @@ def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[
         return ("Uses Timing Tools' XML, loading files, days, running source and dates for Check crowding and "
                 "performance, and the HSP key in Settings > Accounts and keys.", "timing")
     if mode == "places":
-        return ("Uses Timing Tools' timetable, locations, dates, days, what to show, operators and comparison for "
-                "List the trains at chosen locations.", "timing")
+        return ("Uses Stock Tools' timetable, locations, dates, days, what to show, operators and comparison for "
+                "List the trains at chosen locations.", "stock")
     if mode == "robustness":
         return ("Uses Timing Tools' timetables, check, days, running source and dates for Check how robust the plan "
                 "is, and the HSP key in Settings > Accounts and keys.", "timing")

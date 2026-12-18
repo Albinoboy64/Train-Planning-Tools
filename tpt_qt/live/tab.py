@@ -971,6 +971,8 @@ class LiveTab(RunPage, QWidget):
         """(the running or delay check's query, '') from Timing Tools' choices (its page built if need be) and the
         HSP key, else (None, what to fix)."""
         from rstools.livefeed import account
+        if mode == "places":            # (Stock Tools' task since 5.0.7: its choices, the page built if need be)
+            return choices.running_query(self.window_.page("stock").places_state(), account.hsp_key(), mode)
         return choices.running_query(self.window_.page("timing")._state(), account.hsp_key(), mode)
 
     def _next_day_from(self) -> str:

@@ -140,27 +140,33 @@ def test_side_by_side_lists_each_train_and_the_comparison(one):
     assert [(it.state, it.notes[:1]) for it in res.items] == [(CHANGED, ["Arrival 07:25½ → 07:25"])]
 
 
-def test_timing_tools_reads_its_boxes_into_the_question(tmp_path):
+def test_stock_tools_reads_its_boxes_into_the_question(tmp_path):
+    """Stock Tools' task since 5.0.7 (Timing Tools' before): its choices, read with the words and checks it had."""
+    from cwn_compare import stock_drop
+    from cwn_compare.stock_state import places_state
     from rstools.timetable import choices as C
     xml = tmp_path / "x.xml"
     xml.write_text("<x/>")
-    state = {**C.defaults(), "mode": C.PLACES, "pl_files": str(xml), "pl_places": "Brighton; HHE",
-             "pl_d1": "02/11/2026", "pl_d2": "", "pl_show": "calls,ecs", "pl_ops": "sngx", "pl_real": "none"}
+    state = places_state({"places": "Brighton; HHE", "d1": "02/11/2026", "show": "calls,ecs", "ops": "sngx"},
+                         [str(xml), ""])
     q = C.places_query(state)
     assert (q.places, q.d1, q.d2, q.kinds, q.operators, q.real) == (
         ("Brighton", "HHE"), DAY, DAY, ("calls", "ecs"), ("SNGX",), "")
     assert C.check_places(state) == ""
     assert C.check_places({**state, "pl_d1": ""}).startswith("Type the date")
     assert C.check_places({**state, "pl_real": "hsp"}, has_key=False).startswith("Add your Rail Data")
-    assert C.place_places([str(xml), "a.txt"]).files == {"files": str(xml)}
+    takes = stock_drop.BOX_TYPES["plan"]
+    assert str(xml).lower().endswith(takes) and not "a.txt".endswith(takes)
     assert _t("0700") == 25200
 
 
 def test_the_name_hint_shows_the_places_and_dates():
-    from rstools.timetable import choices as C
-    state = {**C.defaults(), "pl_places": "Brighton; HHE", "pl_d1": "02/11/2026", "pl_d2": "08/11/2026"}
-    assert C.name_hint(C.PLACES, "", "", "", "", state) == "Trains – Brighton, HHE – 02.11.26-08.11.26"
-    assert C.name_hint(C.PLACES, "", "", "", "", {**state, "pl_d1": ""}) == "Trains – [locations] – [dates]"
+    from cwn_compare.stock_state import Fields, default_output_name
+    chosen = {"places": "Brighton; HHE", "d1": "02/11/2026", "d2": "08/11/2026"}
+    f = Fields(mode="places", places=chosen, berth_files={"places": ["x.xml", ""]})
+    assert default_output_name(f) == "Trains – Brighton, HHE – 02.11.26-08.11.26"
+    f = Fields(mode="places", places={**chosen, "d1": ""}, berth_files={"places": ["x.xml", ""]})
+    assert default_output_name(f) == "Trains – [locations] – [dates]"
 
 
 def test_audit5_a_train_after_midnight_is_listed_on_the_day_it_is_there(monkeypatch):

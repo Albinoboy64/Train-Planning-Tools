@@ -59,6 +59,7 @@ class Fields:
     split_operators: List[str] = field(default_factory=list)
     split_tabs: List[str] = field(default_factory=list)
     merge_days: str = "neighbours"
+    places: Dict[str, str] = field(default_factory=dict)
     berth_calendar: bool = False
     next_operators: List[str] = field(default_factory=list)
     cwn_tools: Dict[str, object] = field(default_factory=dict)
@@ -126,6 +127,7 @@ def collect(f: Fields, current: Options) -> Options:
     o.berth_calendar = bool(f.berth_calendar)
     o.next_operators = [k for k in SPLIT_OPERATORS if k in f.next_operators]
     o.cwn_tools = cwn_tools(f.cwn_tools)
+    o.places = place_choices(f.places)
     util = o.mode in ("reorder", "station")
     o.original = _clean(f.util if util else f.original)
     o.updated = "" if util else _clean(f.updated)
@@ -305,7 +307,7 @@ TASK_NAMES = {"compare": "CWN comparison", "batch": "Folder comparison", "cumula
               "work_check": "Platform checks",
               "add_others": "Other operators' trains", "date_check": "Date splits check",
               "cwn_build": "CWN from the XML", "cwn_periods": "CWNs by period", "stp_macro": "STP macro workbook",
-              "merges": "Merge check"}
+              "merges": "Merge check", "places": "Trains at locations"}
 
 
 def task_name(mode: str) -> str:
@@ -322,6 +324,7 @@ def berth_status(mode: str) -> str:
             else "Combining the periods..." if mode == "cwn_periods"
             else "Checking the date splits..." if mode == "date_check"
             else "Checking for merges..." if mode == "merges"
+            else "Listing the trains..." if mode == "places"
             else "Making the workbook with Excel. This takes up to a minute..." if mode == "stp_macro"
             else "Adding other operators' trains..." if mode == "add_others" else "Working on the berthing chart...")
 
@@ -391,6 +394,13 @@ def default_output_name(f: Fields) -> str:
         if mode == "date_check":
             from rstools.berthing.splitcheck import default_name as check_name
             return check_name("[timetable]")
+        if mode == "places":
+            from rstools.placelist import default_name as places_name
+            from rstools.timetable.choices import places_query
+            try:
+                return places_name(places_query(places_state(f.places, files)))
+            except ValueError:
+                return "Trains – [locations] – [dates]"
         if mode == "merges":
             from rstools.statspack.merges import default_name as merges_name
             return merges_name(files[0] or "[XML]")
@@ -562,6 +572,7 @@ class BerthCard:
     periods: bool = False        # the CWNs by period's layout and choices (4.48.0)
     dated: bool = False          # a dated chart's nights and sheets (4.60.0)
     merges: bool = False         # the merge check's day groups and Operators (moved from the Stats Pack in 5.0.7)
+    places: bool = False         # the trains at locations' choices (moved from Timing Tools in 5.0.7)
     acts: bool = False           # (5.0.0) Highlight units missing an activity / that break a berthing rule, and
                                  # Berthing rules..., without the date splits' highlights (a dated chart)
 
@@ -579,7 +590,7 @@ def berth_card(mode: str, operator: str) -> BerthCard:
         rows.remove(LAYOUT_ROW[mode])
     chart = mode in ("berth_make", "berth_round", "berth_blank", "berth_dated")
     files_only = ("work_berth", "work_check", "add_others", "cwn_split", "date_check", "cwn_build", "cwn_periods",
-                  "stp_macro", "merges")
+                  "stp_macro", "merges", "places")
     return BerthCard(tuple(rows), chart, mode not in files_only,
                      mode not in files_only + ("berth_blank",), mode == "berth_blank",
                      mode in ("berth_make", "berth_round", "work_berth", "berth_dated"),
@@ -593,7 +604,7 @@ def berth_card(mode: str, operator: str) -> BerthCard:
                      mode == "date_check", calendar=mode in ("berth_make", "cwn_split"), next_ops=mode == "berth_next",
                      colour_key=mode in ("berth_make", "berth_round", "berth_compare"),
                      cwn_build=mode == "cwn_build", periods=mode == "cwn_periods", dated=mode == "berth_dated",
-                     acts=mode == "berth_dated", merges=mode == "merges")
+                     acts=mode == "berth_dated", merges=mode == "merges", places=mode == "places")
 
 
 # the CWN tools' choices (4.48.0), kept in one setting: key -> default
@@ -613,6 +624,31 @@ def cwn_tools(saved) -> Dict[str, object]:
     if out["layout"] not in ("merged", "separate"):
         out["layout"] = "merged"
     return out
+
+
+# the trains at locations' choices (moved from Timing Tools in 5.0.7), kept in one setting: key -> default
+PLACES = {"places": "", "d1": "", "d2": "", "cdate": "", "days": "0123456", "show": "calls,stops,passes,ecs",
+          "ops": "", "real": "none"}
+
+
+def place_choices(saved) -> Dict[str, str]:
+    """The trains at locations' choices from a setting: each key of PLACES, as text, else its default."""
+    from rstools.timetable.choices import PL_REAL, PL_SHOW
+    got = saved if isinstance(saved, dict) else {}
+    out = {k: (got[k] if isinstance(got.get(k), str) else default) for k, default in PLACES.items()}
+    out["days"] = "".join(sorted(set(d for d in out["days"] if d in "0123456")))
+    out["show"] = ",".join(k for k, _t in PL_SHOW if k in out["show"].split(","))
+    ops = {o.strip().upper() for o in out["ops"].split(",")}      # (as delay_operators, without the Stats Pack)
+    out["ops"] = ",".join(o for o in SPLIT_OPERATORS if o.upper() in ops)
+    if out["real"] not in dict(PL_REAL):
+        out["real"] = "none"
+    return out
+
+
+def places_state(saved, files: Sequence[str]) -> Dict[str, str]:
+    """The choices and the task's two boxes as rstools.timetable.choices.places_query and check_places read them."""
+    got, boxes = place_choices(saved), list(files) + ["", ""]
+    return {"pl_files": boxes[0], "pl_compare": boxes[1], **{f"pl_{k}": v for k, v in got.items()}}
 
 
 def places_text(leave_out: Sequence[str], add: Sequence[str]) -> str:
@@ -744,7 +780,7 @@ def fields_from(o: Options) -> Fields:
                   merge_days=o.merge_days if o.merge_days in dict(MERGE_DAYS) else "neighbours",
                   berth_calendar=bool(o.berth_calendar),
                   next_operators=[k for k in SPLIT_OPERATORS if k in (o.next_operators or [])],
-                  cwn_tools=cwn_tools(o.cwn_tools),
+                  cwn_tools=cwn_tools(o.cwn_tools), places=place_choices(o.places),
                   output_type=o.output_type if o.output_type in ("full", "highlight", "acwn") else "full",
                   colour=o.colour, highlight_tabs=o.highlight_tabs, make_report=o.make_report,
                   only_changed=bool(o.only_changed),

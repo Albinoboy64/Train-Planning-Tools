@@ -149,6 +149,7 @@ def _tasks(f: dict, d: str):
              ("cwn_build", [f["split"], "", f["split_cwn"]], {}),
              ("cwn_periods", [f["a"], f["b"], "", ""], {}),
              ("merges", [f["berth"], "", ""], {}),
+             ("places", [f["berth"], ""], dict(places={"places": "Brighton", "d1": "14/12/2026", "d2": "15/12/2026"})),
              ("cwn_periods", [f["split_cwn"], "", f["split"], ""], {}),
              ("date_check", [f["split"], ""], {}),
              ("berth_dated", [f["berth"], "", ""], dict(berth_period="01/01/2027 to 14/01/2027",
@@ -162,7 +163,7 @@ def _tasks(f: dict, d: str):
            ("station", {"util": f["swb"], "station": "Alpha"}, dict(original=f["swb"], book_station="Alpha"))]
     empty = {m: [""] * len(spec[1]) for m, spec in BERTH_MODES.items()}
     for mode, files, choices in berth:
-        fill = {"berth": files, "next": choices.get("berth_next", "attune"),
+        fill = {"berth": files, "next": choices.get("berth_next", "attune"), "places": choices.get("places", {}),
                 "split": choices.get("berth_split", False), "period": choices.get("berth_period", ""),
                 "period_sheets": choices.get("berth_period_sheets", "whole")}
         shared = [files[OTHER_ROW[mode]]] if mode in OTHER_ROW and files[OTHER_ROW[mode]] else []
@@ -242,6 +243,8 @@ def test_every_task_gives_the_same_files_from_the_qt_tab(tab, qtbot, tmp_path):
                 tab.split.setChecked(value)
             elif key == "period":
                 tab.period.setText(value)
+            elif key == "places":
+                tab._set_places(value)
             elif key == "period_sheets":
                 tab.period_sheets.setCurrentIndex(tab.period_sheets.findData(value))
             else:

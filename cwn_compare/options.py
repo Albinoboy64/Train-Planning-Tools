@@ -93,6 +93,7 @@ class Options:
     split_operators: List[str] = field(default_factory=list)  # date splits report: only these operators ([]: all)
     split_tabs: List[str] = field(default_factory=list)  # date splits report: tabs added (splitcheck.TABS)
     merge_days: str = "neighbours"   # the merge check's day groups (stock_specs.MERGE_DAYS; 5.0.7, from the Stats Pack)
+    places: Dict[str, str] = field(default_factory=dict)  # the trains at locations' choices (stock_state.PLACES; 5.0.7)
     berth_calendar: bool = False     # berthing chart and split CWN: a Calendar tab of the date splits (4.37.31)
     next_operators: List[str] = field(default_factory=list)  # next-day list: only these operators ([]: all; 4.37.31)
     cwn_tools: Dict[str, object] = field(default_factory=dict)  # CWN from the XML and by period (stock_state.CWN_TOOLS)

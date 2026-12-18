@@ -53,10 +53,10 @@ CHANGES = "changesum"           # the changes between two timetables, grouped (r
 CHECK = "changecheck"           # whether the changes a change summary gives reasons for worked (rstools.changecheck)
 CROWDING = "crowding"           # the worst trains for crowding and performance, and fixes (rstools.crowding)
 ROBUST = "robustness"           # where the plan is fragile, from real running (rstools.robust)
-PLACES = "places"               # the trains at chosen locations (rstools.placelist)
+# (the trains at chosen locations, rstools.placelist, moved to Stock Tools in 5.0.7: its words and checks stay here)
 WORK = "work"                   # how much work each timetable change was (rstools.workload)
 RSID = "rsids"                  # every passenger train's RSID against the RSID rules (rstools.rsid)
-SPECIAL = (S4, ASSOC, RUNNING, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, PLACES, WORK, RSID)   # own boxes
+SPECIAL = (S4, ASSOC, RUNNING, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, WORK, RSID)   # own boxes
 RUN_KEYS = ("rn_from", "rn_to", "rn_t1", "rn_t2", "rn_d1", "rn_d2", "rn_tocs")      # its typed boxes
 DL_KEYS = ("dl_trains", "dl_d1", "dl_d2", "dl_c1", "dl_c2")         # the delay check's typed boxes and dates
 DL_FLAGS = ("dl_daily", "dl_sections", "dl_compare")                   # ...its tick boxes (off by default)
@@ -193,11 +193,6 @@ PL_COMPARE_TIP = ("Another date of the same timetable, or another timetable's fi
                   "is paired with its version there and the changes are named.")
 PL_REAL_TIP = ("The real dwells recorded on the dates listed before today: Live records are the train movements kept "
                "on this PC while Live was on; HSP needs your Rail Data Marketplace key.")
-PL_NOTE = ("Lists every train at each location on a date or over a range of dates, a tab each, with its times, "
-           "planned dwell, platform, operator and stock. STP versions replace the LTP on their own dates. Saved as "
-           "Excel.")
-PL_DROP = ("Drop the timetable's Attune XML (.xml) with its STP XMLs, and any other operators' VPTs, CIF files or "
-           "F3 prints.")
 WK_BOXES = (("xml", "Timetables (Attune XMLs, LTP and STP, any order):", (".xml",), _XML_TYPES),
             ("prints", "Crew prints (optional):", (".docx", ".docm"), dialog_filter("word")))
 WK_OPTIONAL = ("prints",)
@@ -268,8 +263,7 @@ TASK_GROUPS = [          # the Task list: each group in the order the work goes 
                           ("list_tt", MODE_TEXT["list_tt"][0]),
                           (ASSOC, "Check associations and RSIDs against the tracker"),
                           (RSID, "Check every passenger train's RSID")]),
-    ("Train prints and lists", [("prints", MODE_TEXT["prints"][0]), ("lists", MODE_TEXT["lists"][0]),
-                                (PLACES, "List the trains at chosen locations")]),
+    ("Train prints and lists", [("prints", MODE_TEXT["prints"][0]), ("lists", MODE_TEXT["lists"][0])]),
     ("Section 4 and Timetable Planning Rules (TPRs)", [(S4, "Check an Attune XML against Section 4 possessions"),
                                                        ("tprcheck", MODE_TEXT["tprcheck"][0]),
                                                        ("s4docs", MODE_TEXT["s4docs"][0]),
@@ -306,13 +300,13 @@ MODES_ALL = tuple(MODE_TEXT) + SPECIAL
 DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finished", RUNNING: "Running check finished",
                TOVR: "Changes sheet created", DELAYS: "Delay check finished", CHANGES: "Change summary created",
                CHECK: "Change check finished", CROWDING: "Crowding check finished",
-               ROBUST: "Robustness check finished", PLACES: "Trains listed", WORK: "Work measured",
+               ROBUST: "Robustness check finished", WORK: "Work measured",
                RSID: "RSID check finished"}
 FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed", RUNNING: "Running check failed",
                  TOVR: "Changes sheet not created", DELAYS: "Delay check failed",
                  CHANGES: "Change summary not created", CHECK: "Change check failed",
                  CROWDING: "Crowding check failed", ROBUST: "Robustness check failed",
-                 PLACES: "Trains not listed", WORK: "Work not measured", RSID: "RSID check failed"}
+                 WORK: "Work not measured", RSID: "RSID check failed"}
 SETTINGS_PAGES = ("Accounts and keys", "Section 4 rules")         # the Settings pages Timing Tools' messages name
 
 
@@ -346,16 +340,16 @@ def layout(mode: str, last_cmp: str) -> Look:
     multi = MULTI.get(cmp, (False, False))
     section = {S4: "s4", ASSOC: "assoc", RUNNING: "running", TOVR: "tovr", DELAYS: "delays",
                CHANGES: "changesum", CHECK: "changecheck", CROWDING: "crowding",
-               ROBUST: "robustness", PLACES: "places", WORK: "work", RSID: "rsids"}.get(mode, "compare")
+               ROBUST: "robustness", WORK: "work", RSID: "rsids"}.get(mode, "compare")
     run_text = {S4: "Check Section 4", ASSOC: "Check associations", RUNNING: "Check running",
                 TOVR: "Create changes sheet", DELAYS: "Check delays",
                 CHANGES: "Summarise changes", CHECK: "Check the changes worked",
                 CROWDING: "Check crowding", ROBUST: "Check robustness",
-                PLACES: "List trains", WORK: "Measure work", RSID: "Check RSIDs"}.get(mode, MODE_TEXT[cmp][1])
+                WORK: "Measure work", RSID: "Check RSIDs"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
                 cmp not in ("print_tt", "list_tt", "tprcheck"), mode not in (ASSOC, RUNNING, TOVR, DELAYS, CHANGES,
                                                                                           CHECK, CROWDING, ROBUST,
-                                                                                          PLACES, WORK, RSID),
+                                                                                          WORK, RSID),
                 run_text)
 
 
@@ -412,12 +406,6 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
         from rstools.rsid import default_name as rs_name
         chosen = split_paths(str((running or {}).get("rs_file", "") or ""))[:1]
         return rs_name(chosen[0] if chosen else "")
-    if mode == PLACES:
-        from rstools.placelist import default_name as pl_name
-        try:
-            return pl_name(places_query(running or {}))
-        except ValueError:
-            return "Trains – [locations] – [dates]"
     if mode == ROBUST:
         from rstools.robust import Query as RobustQuery
         from rstools.robustreport import default_name as rb_name
@@ -545,8 +533,6 @@ def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
         return "changecheck"
     if mode == CROWDING and paths and not on_s4:
         return "crowding"
-    if mode == PLACES and paths and not on_s4:
-        return "places"
     if mode == WORK and paths and not on_s4:
         return "work"
     if mode == RSID and paths and not on_s4:
@@ -711,14 +697,6 @@ def place_robust(paths: Sequence[str], box: str = "", have_xml: bool = False) ->
     return Placed(mode=ROBUST, files=files) if files else Placed(warning=RB_DROP)
 
 
-def place_places(paths: Sequence[str], box: str = "") -> Placed:
-    """Files dropped for the trains at locations: on a box, there (when it takes that type); on the page, the
-    timetable's box."""
-    got = [p for p in paths if p.lower().endswith(_PLAN_EXTS)]
-    files = {box or "files": SEP.join(dict.fromkeys(got))} if got else {}
-    return Placed(mode=PLACES, files=files) if files else Placed(warning=PL_DROP)
-
-
 def place_tovr(paths: Sequence[str], box: str = "") -> Placed:
     """Files dropped for the changes sheet: on a box, there (when it takes that type), else each to the box its type
     goes to (a list of trains to check only ever by dropping it on its own box: an .xlsx or .vpt is taken as the
@@ -848,9 +826,8 @@ def defaults() -> Dict[str, Any]:
             "cc_days": "01234", "cc_source": "both", **{f"cr_{k}": "" for k, *_r in CR_BOXES},
             **{k: "" for k in CR_DATES}, "cr_days": "01234", "cr_source": "live",
             **{f"rb_{k}": "" for k, *_r in RB_BOXES}, **{k: "" for k in RB_DATES}, "rb_days": "01234",
-            "rb_source": "live", "rb_check": "turnarounds", **{f"pl_{k}": "" for k, *_r in PL_BOXES},
-            **{k: "" for k in PL_TEXTS}, "pl_days": "0123456", "pl_show": "calls,stops,passes,ecs", "pl_ops": "",
-            "pl_real": "none", **{f"wk_{k}": "" for k, *_r in WK_BOXES}, **{k: "" for k in WK_TEXTS},
+            "rb_source": "live", "rb_check": "turnarounds", **{f"wk_{k}": "" for k, *_r in WK_BOXES},
+            **{k: "" for k in WK_TEXTS},
             **{f"rs_{k}": "" for k, *_r in RS_BOXES}}
 
 
@@ -858,7 +835,7 @@ FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as
              "tv_vpt", "tv_xml", "tv_trains", "tv_previous", "tv_tracker", "dl_xml") + tuple(
     f"cs_{k}" for k, *_r in CS_BOXES) + tuple(f"cc_{k}" for k, *_r in CC_BOXES) + tuple(
     f"cr_{k}" for k, *_r in CR_BOXES) + tuple(f"rb_{k}" for k, *_r in RB_BOXES) + tuple(
-    f"pl_{k}" for k, *_r in PL_BOXES) + tuple(f"wk_{k}" for k, *_r in WK_BOXES) + tuple(
+    f"wk_{k}" for k, *_r in WK_BOXES) + tuple(
     f"rs_{k}" for k, *_r in RS_BOXES)
 
 
@@ -931,18 +908,6 @@ def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
         out["rb_source"] = s["rb_source"]
     if s.get("rb_check") in dict(RB_CHECKS):
         out["rb_check"] = s["rb_check"]
-    for key in PL_TEXTS:
-        if isinstance(s.get(key), str):
-            out[key] = s[key]
-    days = s.get("pl_days")
-    if isinstance(days, str) and set(days) <= set(dict(DL_DAYS)):
-        out["pl_days"] = "".join(sorted(set(days)))
-    if isinstance(s.get("pl_show"), str):
-        out["pl_show"] = ",".join(k for k, _t in PL_SHOW if k in s["pl_show"].split(","))
-    if isinstance(s.get("pl_ops"), str):
-        out["pl_ops"] = ",".join(delay_operators(s["pl_ops"]))
-    if s.get("pl_real") in dict(PL_REAL):
-        out["pl_real"] = s["pl_real"]
     for key in WK_TEXTS:
         if isinstance(s.get(key), str):
             out[key] = s[key]
@@ -1006,9 +971,6 @@ def _check_settings(state: Dict[str, Any]) -> Dict[str, Any]:
             **{k: str(state.get(k, "") or "").strip() for k in RB_DATES},
             "rb_days": state.get("rb_days", "01234"), "rb_source": state.get("rb_source", "live"),
             "rb_check": state.get("rb_check", "turnarounds"),
-            **{k: str(state.get(k, "") or "").strip() for k in PL_TEXTS},
-            "pl_days": state.get("pl_days", "0123456"), "pl_show": state.get("pl_show", "calls,stops,passes,ecs"),
-            "pl_ops": ",".join(delay_operators(state.get("pl_ops", ""))), "pl_real": state.get("pl_real", "none"),
             **{k: str(state.get(k, "") or "").strip() for k in WK_TEXTS}}
 
 
@@ -1040,8 +1002,6 @@ def files_in_state(s: Dict[str, Any]) -> List[str]:
         return [p for key, *_r in CR_BOXES for p in split_paths(s.get(f"cr_{key}", ""))]
     if s.get("mode") == ROBUST:
         return [p for key, *_r in RB_BOXES for p in split_paths(s.get(f"rb_{key}", ""))]
-    if s.get("mode") == PLACES:
-        return [p for key, *_r in PL_BOXES for p in split_paths(s.get(f"pl_{key}", ""))]
     if s.get("mode") == WORK:
         return [p for key, *_r in WK_BOXES for p in split_paths(s.get(f"wk_{key}", ""))]
     if s.get("mode") == RSID:
@@ -1432,7 +1392,8 @@ def check_robust(state: Dict[str, Any], has_key: bool = True) -> str:
 
 
 def places_query(state: Dict[str, Any]):
-    """The trains at locations' question (rstools.placelist.Query) from Timing Tools' state. ValueError in plain
+    """The trains at locations' question (rstools.placelist.Query) from its choices (cwn_compare.stock_state.
+    places_state: Stock Tools' task since 5.0.7, read with the pl_ keys it had on Timing Tools). ValueError in plain
     words when a date cannot be read."""
     from rstools.placelist import Query
     from rstools.statspack.period import PeriodError, parse_date

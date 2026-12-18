@@ -351,9 +351,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' their rows.'),
         ]),
         ('Merge check', [
-            ('On Stock Tools, choose Check unit diagrams and trains for possible merges under Make and arrange CWNs, with'
-             ' an Attune XML of the'
-             ' whole week (no TRENT print is needed), and press Check for merges. Attune holds a Monday to Friday'
+            ('On Stock Tools, choose Check unit diagrams and trains for possible merges under Make and arrange'
+             ' CWNs, with an Attune XML of the whole week (no TRENT print is needed), and press Check for merges.'
+             ' Attune holds a Monday to Friday'
              ' diagram as up to five day versions (MO, TO, WO, ThO, FO); the check finds where days could be one.'
              ' Saturday and Sunday are never merged into weekdays, LTP is compared with LTP and STP with STP, and'
              ' versions only within the same dates. Under Options, Day groups chooses neighbouring days only (SX,'
@@ -462,6 +462,34 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' [--book-operator TLGN|SNGX|GTR] [--title-operator "title text"] [--timetable Dec23] [--services'
              ' "..."] [--label "..."] [--sheets SX,SO,Su] [--merge OTHER.xml|.vpt|.cif|F3.pdf ...]'
              ' [--other-operators XC,SE].'),
+        ]),
+        ('List the trains at chosen locations', [
+            ('• What it shows: every train that calls, stops or passes at each location you name, on one date or'
+             ' over a range of dates, each location on its own tab: its times there (working and public), the'
+             ' planned dwell, platform, line (from a VPT), operator, unit types and whether the LTP or an STP'
+             ' version runs. A By Location tab counts them. On Stock Tools, under Station books (a Timing Tools'
+             ' task until 5.0.7).'),
+            ('• Inputs: the timetable\'s files (its Attune XML with any STP XMLs, and other operators\' VPTs, CIF'
+             ' files or F3 prints), the locations separated by semicolons (names as the XML names them, TIPLOCs'
+             ' or three-letter codes, so London Bridge finds both its high and low level), and the first date.'
+             ' Give a last date for a range, with the days of the week to include.'),
+            ('• Which trains run on a date: an STP version replaces the LTP one on its own dates, as Attune runs'
+             ' them, so several STP XMLs can be given together. If a date falls outside the files, a warning says'
+             ' so: add the timetable that covers it.'),
+            ('• Show: passenger calls, other stops (set-down only, operational stops, the start and end of'
+             ' empty trains), passing trains, and empty stock (any train that is not a passenger train). Operators'
+             ' (option): SNGX, TLGN or Other; none chosen: all of them. These choices are under Options.'),
+            ('• Compare (one date only): give a date to compare with, another timetable\'s files, or both. Each'
+             ' train is paired with the same headcode on the other side, nearest in time, and marked Same,'
+             ' Changed (with what changed: times, dwell, platform, line, route, stock), Added or Removed; Dwell'
+             ' change is the new less the old.'),
+            ('• Real dwells (option): for dates that have run, the median and longest time each passenger call'
+             ' really stood, and the days recorded, from Live records, HSP or both. Useful for setting dwells in'
+             ' the next timetable.'),
+            ('• Side by side has the same list (List the trains at chosen locations, under Stock Tools in its'
+             ' Task list), with each train as an item. Command line:'),
+            (' TrainPlanningTools-cli trains-at "May 27.xml" "May 27 STP.xml" --places "Brighton; HHE"'
+             ' --dates 2027-06-07:2027-06-13 --days SX --show calls,stops --operators SNGX --out "C:\\Planning"'),
         ]),
         ('Berthing charts', [
             'Under Berthing charts in Stock Tools (drop XMLs and charts on that box):',
@@ -1368,7 +1396,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ('Timing Tools', [
         ('Timing Tools', [
             ('Choose the Task at the top. The list is grouped: Timetable checks (including Check running against'
-             ' the plan, Check delays for chosen services and List the trains at chosen locations), Train prints'
+             ' the plan and Check delays for chosen services), Train prints'
              ' and lists, Section 4 and Timetable Planning Rules (TPRs), Associations, and Timetable changes (the'
              ' changes sheet, the change summary, the change check, crowding and robustness). Under Input choose its'
              ' files (or drag and drop them on that card, or anywhere on the tool: the comparison type and the'
@@ -2096,34 +2124,6 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             (' TrainPlanningTools-cli timetable-work "May 26 SNGX.xml" "Dec 26 SNGX.xml" "May 27 SNGX.xml" --prints'
              ' "Dec 26 crew.docx" "May 27 crew.docx" --out "C:\\Planning"'),
         ]),
-        ('List the trains at chosen locations', [
-            ('• What it shows: every train that calls, stops or passes at each location you name, on one date or'
-             ' over a range of dates, each location on its own tab: its times there (working and public), the'
-             ' planned dwell, platform, line (from a VPT), operator, unit types and whether the LTP or an STP'
-             ' version runs. A By Location tab counts them. Task: Train prints and lists > List the trains'
-             ' at chosen locations.'),
-            ('• Inputs: the timetable\'s files (its Attune XML with any STP XMLs, and other operators\' VPTs, CIF'
-             ' files or F3 prints), the locations separated by semicolons (names as the XML names them, TIPLOCs'
-             ' or three-letter codes, so London Bridge finds both its high and low level), and the first date.'
-             ' Give a last date for a range, with the days of the week to include.'),
-            ('• Which trains run on a date: an STP version replaces the LTP one on its own dates, as Attune runs'
-             ' them, so several STP XMLs can be given together. If a date falls outside the files, a warning says'
-             ' so: add the timetable that covers it.'),
-            ('• Show: passenger calls, other stops (set-down only, operational stops, the start and end of'
-             ' empty trains), passing trains, and empty stock (any train that is not a passenger train). Operators'
-             ' (option): SNGX, TLGN or Other; none chosen: all of them.'),
-            ('• Compare (one date only): give a date to compare with, another timetable\'s files, or both. Each'
-             ' train is paired with the same headcode on the other side, nearest in time, and marked Same,'
-             ' Changed (with what changed: times, dwell, platform, line, route, stock), Added or Removed; Dwell'
-             ' change is the new less the old.'),
-            ('• Real dwells (option): for dates that have run, the median and longest time each passenger call'
-             ' really stood, and the days recorded, from Live records, HSP or both. Useful for setting dwells in'
-             ' the next timetable.'),
-            ('• Side by side has the same list (List the trains at chosen locations, under Timing Tools in its'
-             ' Task list), with each train as an item. Command line:'),
-            (' TrainPlanningTools-cli trains-at "May 27.xml" "May 27 STP.xml" --places "Brighton; HHE"'
-             ' --dates 2027-06-07:2027-06-13 --days SX --show calls,stops --operators SNGX --out "C:\\Planning"'),
-        ]),
     ]),
     ('Saved settings, notifications and help', [
         ('Saved settings, notifications and help', [
@@ -2325,18 +2325,17 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
     ]),
     ('Side by side', [
         ('Side by side', [
-            ("Side by side shows the other tools' comparisons and checks inside the window, train by train (or row by"
-             " row), so each difference can be looked at and confirmed. Its Task list has a group for each tool."
-             " Stock Tools: two CWNs or platform workings, a new round on an earlier comparison CWN (only what"
-             " changed since that comparison), next-day diagram numbers from an Attune XML, the date splits check,"
-             " the merge check, two berthing charts, and a round of changes to a berthing chart (as Add changes to"
-             " chart highlights them). Stats Pack: two plans, two stats pack files, the unit reports or the capacity"
-             " report of two plans and two timetable summaries. Timing Tools: the GTR timetable against Network"
-             " Rail, a timetable against train prints or an Attune train list, running against the plan, delays for"
-             " chosen services, the trains at chosen locations, two sets of train prints or VPT exports, two Attune"
-             " train lists, the Section 4 check (watching the XML as you correct it), the TPR check, two sets of"
-             " Section 4 documents or TPRs, the associations check, the changes sheet, the change summary, the change"
-             " check, crowding and robustness."),
+            ("Side by side shows the other tools' comparisons and checks inside the window, train by train (or row by "
+             "row), so each difference can be looked at and confirmed. Its Task list has a group for each tool. Stock "
+             "Tools: two CWNs or platform workings, a new round on an earlier comparison CWN (only what changed since "
+             "that comparison), next-day diagram numbers from an Attune XML, the date splits check, the merge check, "
+             "the trains at chosen locations, two berthing charts, and a round of changes to a berthing chart (as Add "
+             "changes to chart highlights them). Stats Pack: two plans, two stats pack files, the unit reports or the "
+             "capacity report of two plans and two timetable summaries. Timing Tools: the GTR timetable against Network"
+             " Rail, a timetable against train prints or an Attune train list, running against the plan, delays for "
+             "chosen services, two sets of train prints or VPT exports, two Attune train lists, the Section 4 check "
+             "(watching the XML as you correct it), the TPR check, two sets of Section 4 documents or TPRs, the "
+             "associations check, the changes sheet, the change summary, the change check, crowding and robustness."),
             ('• Choose the task and its files (or drag them onto the tool), then press its run button or F5. The'
              " run button says what the tool's own page says for the same task (Compare, Add round, Compare"
              ' plans, Check timetable, Check running...). The Stats Pack tasks use that tool\'s days, operators,'
@@ -2568,8 +2567,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' changed (amber); 30 minutes or more, or no arrival recorded, is an issue (red).'),
         ]),
         ('List the trains at chosen locations', [
-            ('List the trains at chosen locations, under Timing Tools in the Task list, shows the same list train'
-             " by train. It takes no files here: it uses Timing Tools' own files, locations, dates, days, show,"
+            ('List the trains at chosen locations, under Stock Tools in the Task list, shows the same list train'
+             " by train. It takes no files here: it uses Stock Tools' own files, locations, dates, days, show,"
              ' operators and compare choices. Its run button is List trains.'),
             ('• Each item is one train at one location, with its times, dwell, platform and stock. Compared, each'
              ' is marked the same, changed (with what changed), added or removed.'),
@@ -3151,6 +3150,7 @@ TASK_SECTIONS = {
     ("Stock Tools", "berth_dated"): "Berthing charts",
     ("Stock Tools", "date_check"): "Berthing charts",
     ("Stock Tools", "merges"): "Merge check",
+    ("Stock Tools", "places"): "List the trains at chosen locations",
     ("Stock Tools", "berth_blank"): "Berthing charts",
     ("Stock Tools", "berth_round"): "Berthing charts",
     ("Stock Tools", "berth_compare"): "Berthing charts",
@@ -3186,7 +3186,6 @@ TASK_SECTIONS = {
     ("Timing Tools", "crowding"): "Check crowding and performance",
     ("Side by side", "crowding"): "The worst trains",
     ("Timing Tools", "robustness"): "Check how robust the plan is",
-    ("Timing Tools", "places"): "List the trains at chosen locations",
     ("Timing Tools", "work"): "Measure the work of each timetable change",
     ("Timing Tools", "rsids"): "Check every passenger train's RSID",
     ("Side by side", "places"): "List the trains at chosen locations",
