@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.58.0** - Crew turn splits moved to the date splits report and choosing the checks to run
+* **Date splits report, Crew turn splits:** with the *Crew* tabs chosen, a new tab lists every crew turn printed as more than one version (by days, dates or both), compares each version's crew work with the first and says in words what differs. Line day codes, unit types and unit diagram numbers do not count. Versions that could be one get the merged version's days and dates, and the notes another version has.
+* **Merge check:** its *Crew turn splits* tab, added in 4.57.0, is taken out; its crew turn merges are as before.
+* **Timetables page, Checks:** tick the checks *Check everything for this timetable* runs for a set (kept with it). A line under the ticks names the files they still need. On the command line, `timetable-set save NAME --checks ...` and `timetable-set check NAME --checks ...`.
+* Crew prints read before 4.57.0 need reading again (Settings > Crew rules > *Read crew prints...*); the report says how many versions were left out.
+
 **4.57.0** - Crew turn splits (stage 13b)
 * **Merge check, Crew turn splits:** a new tab lists every crew turn printed as more than one version, split by days, dates or both. Each version's crew work is compared with the first version's, and the tab says whether the split changes the crew work at all and what differs, in words (sign on and off, trains, where and when they are joined and left, breaks, reliefs, route codes, hours, miles, link). Line day codes, unit types and unit diagram numbers do not count. Versions with the same crew work that could be one are given the days and dates the merged version would show, and each version lists the notes another version of the turn has that it lacks. Side by side's merge check shows the same.
 * **Crew prints:** the crew turns list now keeps each version's work, so read the crew prints again (Settings > Crew rules > *Read crew prints...*) to see the splits; the merge check says how many versions were read before this version and left out.

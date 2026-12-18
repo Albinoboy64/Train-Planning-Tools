@@ -441,6 +441,13 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.1** - A polish and tidy-up
+* **Fixes:** a damaged rule book no longer stops a berthing chart; a typed break such as *PNB 30m* no longer stops the date splits report's crew tabs, whose times past midnight now read *25:10* as the crew lists do; *5.34+1* keeps its next day in the platform workings; stopping *Check this PC...* while it times the map puts the map back.
+* **Change check:** changed trains are read on a weekday they run, so a Monday-only or Friday-only change is seen.
+* **STP macro workbook:** a workbook already open is named rather than Excel's own error; a failed run closes what it opened; one 1,000 MB limit for the XML.
+* **Words:** every Settings button reads *Open Settings...*; *Name the date splits...* on both pages; log lines start *Warning:* or *Note:*; *Compare with* names the timetable set.
+* **Packaging:** only tracked files are bundled, and pip itself is installed from hashed pins.
+
 **5.0.0** - A fifth audit, the platform workings check, timetable work and the STP macro workbook
 * **The change check, change summary and delay check** measure real running at stations named by HSP or Live, keep a train's other journeys on STP days and match clock-change Sundays.
 * **Berthing chart:** units of date splits that never run together count once (no needless ATTACH or DETACH), departures fill the gaps left by units with no next working, and a road change within one berth stays on one row. A chart for chosen dates now has missing activities, berthing rules, other operators' trains and the front page. The built-in chart has the rule book's and TPRs' capacities.
@@ -467,12 +474,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **No gap between portions:** a unit leaving a berth in place of one from another road shares its row.
 * **Colour key:** a date split's own colour no longer says *Changed in an earlier round*.
 * **Date splits report:** a train renumbered between two parts, the same journey at the same times, is compared call by call.
-
-**4.58.0** - Crew turn splits moved to the date splits report and choosing the checks to run
-* **Date splits report, Crew turn splits:** with the *Crew* tabs chosen, a new tab lists every crew turn printed as more than one version (by days, dates or both), compares each version's crew work with the first and says in words what differs. Line day codes, unit types and unit diagram numbers do not count. Versions that could be one get the merged version's days and dates, and the notes another version has.
-* **Merge check:** its *Crew turn splits* tab, added in 4.57.0, is taken out; its crew turn merges are as before.
-* **Timetables page, Checks:** tick the checks *Check everything for this timetable* runs for a set (kept with it). A line under the ticks names the files they still need. On the command line, `timetable-set save NAME --checks ...` and `timetable-set check NAME --checks ...`.
-* Crew prints read before 4.57.0 need reading again (Settings > Crew rules > *Read crew prints...*); the report says how many versions were left out.
 
 ## Command line (optional)
 
