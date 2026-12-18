@@ -78,6 +78,7 @@ class TimingTab(RunPage, QWidget):
             "rbdone": self._cr_done,
             "pldone": self._rn_done,
             "wkdone": self._rn_done,
+            "rsdone": self._rn_done,
             "stopped": self._stopped,
             "error": self._failed}, self)
         self._build()
@@ -118,6 +119,7 @@ class TimingTab(RunPage, QWidget):
         self._build_robust(left)
         self._build_places(left)
         self._build_work(left)
+        self._build_rsids(left)
         self._build_output(left)
         left.addStretch(1)
         self.page_scroll.right.addStretch(1)
@@ -128,7 +130,7 @@ class TimingTab(RunPage, QWidget):
                    self.dl_xml, self.dl_trains, *self.cs_boxes.values(), *self.cc_boxes.values(),
                    *self.cr_boxes.values(), *self.cr_dates.values(), *self.rb_boxes.values(),
                    *self.rb_dates.values(), *self.pl_boxes.values(), *self.pl_texts.values(),
-                   *self.wk_boxes.values(), *self.wk_texts.values(), self.out.folder,
+                   *self.wk_boxes.values(), *self.wk_texts.values(), *self.rs_boxes.values(), self.out.folder,
                    self.out.name)
 
     def _fit_column(self) -> None:
@@ -695,6 +697,20 @@ class TimingTab(RunPage, QWidget):
         form.add_note(choices.WK_NOTE)
         left.addWidget(self.wk_card)
 
+    def _build_rsids(self, left: QVBoxLayout) -> None:
+        """Check every passenger train's RSID: the timetable's VPT or RSID list, and an earlier timetable's."""
+        self.rs_card = _card("Input")
+        form = Form(self.rs_card, self.labels)
+        self.rs_boxes: Dict[str, FileBox] = {}
+        for key, text, exts, ft in choices.RS_BOXES:
+            box = self._file_box(text, f"rs_{key}", partial(self._choose_assoc, text=text, types=ft),
+                                 partial(tuple, exts), target=f"rs_{key}")
+            form.add_row(text, box, key=key, optional=key in choices.RS_OPTIONAL)
+            box.setToolTip(choices.RS_FILE_TIP if key == "file" else choices.RS_EARLIER_TIP)
+            self.rs_boxes[key] = box
+        form.add_note(choices.RS_NOTE)
+        left.addWidget(self.rs_card)
+
     def _build_output(self, left: QVBoxLayout) -> None:
         # the folder is an override: left blank, a run saves to the one in Settings > General (opts.output_root,
         # else Downloads), which the box's placeholder names
@@ -791,7 +807,7 @@ class TimingTab(RunPage, QWidget):
                 "dl_xml": self.dl_xml, **{f"cs_{k}": b for k, b in self.cs_boxes.items()},
                 **{f"cc_{k}": b for k, b in self.cc_boxes.items()}, **{f"cr_{k}": b for k, b in self.cr_boxes.items()},
                 **{f"rb_{k}": b for k, b in self.rb_boxes.items()}, **{f"pl_{k}": b for k, b in self.pl_boxes.items()},
-                **{f"wk_{k}": b for k, b in self.wk_boxes.items()}}
+                **{f"wk_{k}": b for k, b in self.wk_boxes.items()}, **{f"rs_{k}": b for k, b in self.rs_boxes.items()}}
 
     def box_texts(self) -> Dict[str, str]:
         """The file boxes by key (_file_boxes), for Side by side's button after a run."""
@@ -844,7 +860,8 @@ class TimingTab(RunPage, QWidget):
                 "pl_days": "".join(self.pl_days.chosen()), "pl_show": ",".join(self.pl_show.chosen()),
                 "pl_ops": ",".join(self.pl_ops.chosen()), "pl_real": self.pl_real.value() or "none",
                 **{f"wk_{k}": b.text() for k, b in self.wk_boxes.items()},
-                **{k: line.text() for k, line in self.wk_texts.items()}}
+                **{k: line.text() for k, line in self.wk_texts.items()},
+                **{f"rs_{k}": b.text() for k, b in self.rs_boxes.items()}}
 
     def _apply(self, st: Dict[str, Any]) -> None:
         quiet, self._quiet = self._quiet, True
@@ -930,6 +947,8 @@ class TimingTab(RunPage, QWidget):
                 b.set_text(st.get(f"wk_{k}", ""))
             for k, line in self.wk_texts.items():
                 line.setText(st.get(k, ""))
+            for k, b in self.rs_boxes.items():
+                b.set_text(st.get(f"rs_{k}", ""))
         finally:
             self._quiet = quiet
 
@@ -1039,6 +1058,7 @@ class TimingTab(RunPage, QWidget):
         self.rb_card.setVisible(look.section == "robustness")
         self.pl_card.setVisible(look.section == "places")
         self.wk_card.setVisible(look.section == "work")
+        self.rs_card.setVisible(look.section == "rsids")
         self.out.form.set_row_visible("formats", look.formats)
         if self._mode not in choices.SPECIAL:
             self._last_cmp = self._mode
@@ -1176,6 +1196,13 @@ class TimingTab(RunPage, QWidget):
             for k, text in placed.files.items():
                 box = self.wk_boxes[k]
                 box.set_text(choices.join(box.text(), split_paths(text)))
+        elif route == "rsids":
+            placed = choices.place_rsids(found, key[3:] if key and key.startswith("rs_") else "",
+                                         [k for k, b in self.rs_boxes.items() if b.text().strip()])
+            if placed.warning:
+                self.say_problem(placed.warning)
+            for k, text in placed.files.items():
+                self.rs_boxes[k].set_text(text)
         elif route == "assoc":
             self._place_associations(found)
         elif route == "s4":
@@ -1279,6 +1306,8 @@ class TimingTab(RunPage, QWidget):
             problem = choices.check_places(state, bool(key))
         elif mode == choices.WORK:
             problem = choices.check_work(state)
+        elif mode == choices.RSID:
+            problem = choices.check_rsids(state)
         else:
             problem = choices.check_compare(mode, state["a"], state["b"])
         if problem:
@@ -1458,6 +1487,23 @@ class TimingTab(RunPage, QWidget):
                                    progress=lambda f, m: q.put(("prog", f, m)))
                     q.put(("wkdone", res.path, res.summary, "; ".join(res.warnings)))
                 except WorkError as exc:
+                    q.put(("stopped",) if q.stopping else ("error", str(exc)))
+                except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
+                    q.put(("error", choices.readable_error(exc)))
+        elif mode == choices.RSID:
+            rs = choices.rsid_inputs(state)
+            for k, p in rs.items():
+                if p:
+                    self.window_.add_recent(f"rs_{k}", p)
+
+            def work() -> None:
+                from rstools.rsid import RsidError, run as run_rsids
+                try:
+                    res = run_rsids(rs["file"], rs["earlier"], out_dir, name,
+                                    log=lambda m: q.put(("log", m, None)),
+                                    progress=lambda f, m: q.put(("prog", f, m)))
+                    q.put(("rsdone", res.path, res.summary, "; ".join(res.warnings)))
+                except RsidError as exc:
                     q.put(("stopped",) if q.stopping else ("error", str(exc)))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
                     q.put(("error", choices.readable_error(exc)))

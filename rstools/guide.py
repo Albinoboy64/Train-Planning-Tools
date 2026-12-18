@@ -2011,6 +2011,36 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             (' TrainPlanningTools-cli delays "May 26 SNGX.xml" --trains "1F23, 2H" --dates 2026-11-02:2026-11-27'
              ' --days SX --source both --out "C:\\Planning"'),
         ]),
+        ("Check every passenger train's RSID", [
+            ('• What it checks: every passenger train\'s RSID (Retail Service ID) against GTR\'s RSID rules (the'
+             ' Revised RSID Process from the December 2027 timetable, when every passenger train is to have one).'
+             ' Task: Timetable checks > Check every passenger train\'s RSID. Give the timetable\'s Attune VPT export'
+             ' (the Attune XML holds no RSIDs) or an RSID list exported from the plan as CSV or Excel, with'
+             ' Headcode, Days, From, To and Full RSID columns.'),
+            ('• An RSID is the brand\'s code (SN, GX, TL or GN, from the train\'s service code), a four-digit'
+             ' number and a portion code: 00 for a train with no association, 01 the main portion and 02 the'
+             ' secondary one. Attune keeps the number in the train\'s RSID field and the portion in its business'
+             ' sector.'),
+            ('• Errors: a passenger train with no RSID, one not of that shape or of another brand, a portion code'
+             ' that does not match the business sector, a number used by two of a brand\'s trains on one day'
+             ' (other than an association\'s portions 01 and 02), and a portion 01 or 02 with no partner on a day'
+             ' it runs. A Q path that shares an RSID is listed to check: the Thameslink overnight paths share the'
+             ' base path\'s.'),
+            ('• To check: a number that is odd for an even headcode (or even for odd), one outside its service'
+             ' group\'s range, a Sunday range\'s number on another day, a Monday to Saturday range\'s on a Sunday,'
+             ' an STP, spare or reserve range\'s number on an LTP train, and the same journey (headcode, origin,'
+             ' destination, leaving within five minutes) with a different RSID on other days; a Sunday range\'s'
+             ' number matches when its last three digits do. Keeping an RSID from before may outweigh these.'),
+            ('• Earlier timetable (option): its VPT or RSID list. A train whose RSID differs from the same train'
+             ' there is listed, as RSIDs are kept from one timetable to the next wherever possible.'),
+            ('• Not checked: which way a train runs and the time-band numbers of the process\'s appendix, which are'
+             ' for allocating new RSIDs. Until December 2027 only trains in an attach or divide need an RSID, so'
+             ' trains with none are expected in earlier timetables.'),
+            ('• Saved as Excel: RSID Issues (errors in red, checks in amber) and Trains, every passenger train with'
+             ' its RSID and the service group its range is for. The STP macro workbook\'s Check RSIDs makes the'
+             ' same checks for STP planners. Command line:'),
+            (' TrainPlanningTools-cli rsid-check "Dec 27 SNGX.vpt" --earlier "May 27 SNGX.vpt" --out "C:\\Planning"'),
+        ]),
         ('Measure the work of each timetable change', [
             ('• What it shows: how much work each timetable was, from what changed since the timetable before it,'
              ' so you can show the business how one plan compares with the ones before. Task: Timetable changes >'
@@ -3130,6 +3160,7 @@ TASK_SECTIONS = {
     ("Timing Tools", "robustness"): "Check how robust the plan is",
     ("Timing Tools", "places"): "List the trains at chosen locations",
     ("Timing Tools", "work"): "Measure the work of each timetable change",
+    ("Timing Tools", "rsids"): "Check every passenger train's RSID",
     ("Side by side", "places"): "List the trains at chosen locations",
     ("Side by side", "robustness"): "Where the plan is fragile",
     ("Side by side", "berth_next"): "Next-day diagram numbers",

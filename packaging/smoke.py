@@ -117,6 +117,7 @@ FIXTURES: Tuple[str, ...] = (
     "import test_crowding as t; t.make_smoke('smoke')",
     "import test_robust as t; t.make_smoke('smoke')",
     "import test_workload as t; t.make_smoke('smoke')",
+    "import test_rsid as t; t.make_smoke('smoke')",
     "import test_sclass_solve as t; t.make_smoke('smoke')",
     (
         "import test_consists as c, test_loadings as l; "
@@ -684,6 +685,12 @@ RUNS: Tuple[Run, ...] = (
          '--weights', 'trains=1, diagrams=2', '--out', 'smoke', '--name', 'timetable_work'],
         ['smoke\\timetable_work.xlsx'],
         'exe did not measure the work of each timetable change',
+    ),
+    Run(
+        ['rsid-check', 'smoke\\rsids.csv', '--earlier', 'smoke\\rsids_before.csv', '--out', 'smoke', '--name',
+         'rsid_check'],
+        ['smoke\\rsid_check.xlsx'],
+        'exe did not check the RSIDs',
     ),
     Run(
         ['robustness', '--check', 'turnarounds', '--xml', 'smoke\\robust\\plan.xml', '--new', 'smoke\\robust\\new.xml',

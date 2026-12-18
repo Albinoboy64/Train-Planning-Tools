@@ -111,6 +111,8 @@ def data_lines() -> List[str]:
             for code in sorted({nextday.road_of(c) for c in berth.codes}):
                 out.append(f"berth\t{berth.tiploc}\t{code}\t{sheet}\t{label}")
     out += _facility_lines()
+    from rstools import rsid
+    out += rsid.data_lines()
     return [line.encode("ascii", "replace").decode("ascii") for line in out]
 
 

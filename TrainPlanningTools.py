@@ -32,6 +32,8 @@ Command-line use (TrainPlanningTools-cli is the console exe, TrainPlanningTools-
     TrainPlanningTools-cli timetable-work OLD.xml NEW.xml [NEWER.xml ...] [STP.xml ...] [--prints PRINT.docx ...]
                            [--periods "NAME: DD/MM/YYYY-DD/MM/YYYY" ...] [--weights trains=1,diagrams=4,crew=3]
                            (how much work each timetable change was, against the change before)
+    TrainPlanningTools-cli rsid-check PLAN.vpt|RSIDS.csv [--earlier EARLIER.vpt]
+                           (every passenger train's RSID against GTR's RSID rules)
     TrainPlanningTools-cli crew-reliefs --xml PLAN.xml [STP.xml] [--days SX] [--least 5] [--operators SNGX,TLGN]
                            (where units stand long enough for a crew change, with the walks)
     TrainPlanningTools-cli crew-cancellations --dates FIRST:LAST [--days SX]
@@ -2138,6 +2140,35 @@ def timetable_work_cli(argv):
     print(f"Saved {res.path}")
 
 
+def rsid_check_cli(argv):
+    ap = _parser(prog="TrainPlanningTools rsid-check",
+                 description="Save a workbook of every passenger train's RSID checked against GTR's RSID rules: "
+                             "missing, of another brand, used twice on a day, a portion with no partner, odd or even "
+                             "against the headcode, outside its service group's range, different on other days")
+    ap.add_argument("file", help="the timetable's Attune VPT export, or an RSID list (.csv or .xlsx) with a Full "
+                                 "RSID column")
+    ap.add_argument("--earlier", default="", help="the timetable before, as a VPT or RSID list: trains whose RSID "
+                                                  "changed from it are listed")
+    ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
+    ap.add_argument("--name", default="", help="output file name, without .xlsx")
+    a = _local_out(ap, ap.parse_args(argv))
+    exts = (".vpt", ".csv", ".xlsx", ".xlsm")
+    for path in (a.file, a.earlier):
+        if not path:
+            continue
+        if not path.lower().endswith(exts):
+            ap.error(f"{os.path.basename(path)} is not a VPT export or RSID list (.vpt, .csv or .xlsx)")
+        if not os.path.isfile(path):
+            ap.error(f"this file could not be found: {path}")
+    from rstools import rsid
+    try:
+        res = rsid.run(a.file, a.earlier, a.out, a.name, log=print)
+    except rsid.RsidError as exc:
+        _fail(exc)
+    print(res.summary)
+    print(f"Saved {res.path}")
+
+
 def crew_reliefs_cli(argv):
     from rstools import crewstands
     ap = _parser(prog="TrainPlanningTools crew-reliefs",
@@ -2556,7 +2587,7 @@ COMMANDS = ("stationbook", "reorder", "cwn-split", "cwn-build", "cwn-periods", "
             "berthing", "workings-berthing", "workings-check", "other-trains",
             "associations", "changes-sheet", "running",
             "delays", "trains-at", "live-learn", "crew-rules", "crew-changes", "crew-reliefs", "crew-cancellations",
-            "timetable-work",
+            "timetable-work", "rsid-check",
             "check-pc", "stp-macro",
             "timetable-set", "exchange", "selftest")
 
@@ -2593,7 +2624,7 @@ def main(argv):
                "live-learn": live_learn_cli,
                "crew-rules": crew_rules_cli, "crew-changes": crew_changes_cli, "crew-reliefs": crew_reliefs_cli,
                "crew-cancellations": crew_cancellations_cli, "check-pc": check_pc_cli,
-               "timetable-work": timetable_work_cli,
+               "timetable-work": timetable_work_cli, "rsid-check": rsid_check_cli,
                "stp-macro": stp_macro_cli,
                "exchange": exchange_cli, "timetable-set": timetable_set_cli,
                "selftest": selftest_cli}

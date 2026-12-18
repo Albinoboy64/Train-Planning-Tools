@@ -55,7 +55,8 @@ CROWDING = "crowding"           # the worst trains for crowding and performance,
 ROBUST = "robustness"           # where the plan is fragile, from real running (rstools.robust)
 PLACES = "places"               # the trains at chosen locations (rstools.placelist)
 WORK = "work"                   # how much work each timetable change was (rstools.workload)
-SPECIAL = (S4, ASSOC, RUNNING, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, PLACES, WORK)   # with own boxes
+RSID = "rsids"                  # every passenger train's RSID against the RSID rules (rstools.rsid)
+SPECIAL = (S4, ASSOC, RUNNING, TOVR, DELAYS, CHANGES, CHECK, CROWDING, ROBUST, PLACES, WORK, RSID)   # own boxes
 RUN_KEYS = ("rn_from", "rn_to", "rn_t1", "rn_t2", "rn_d1", "rn_d2", "rn_tocs")      # its typed boxes
 DL_KEYS = ("dl_trains", "dl_d1", "dl_d2", "dl_c1", "dl_c2")         # the delay check's typed boxes and dates
 DL_FLAGS = ("dl_daily", "dl_sections", "dl_compare")                   # ...its tick boxes (off by default)
@@ -211,6 +212,18 @@ WK_NOTE = ("Counts the trains, unit diagrams and crew turns changed from each ti
            "version as a change, and sets each change against the change before (more or less work). Saved as "
            "Excel, with a chart.")
 WK_DROP = "Drop the timetables' Attune XMLs (.xml) and, if you like, their crew prints (.docx)."
+_RSID_TYPES = dialog_filter("rsid_list")
+RS_BOXES = (("file", "VPT or RSID list:", (".vpt", ".csv", ".xlsx", ".xlsm"), _RSID_TYPES),
+            ("earlier", "Earlier timetable (optional):", (".vpt", ".csv", ".xlsx", ".xlsm"), _RSID_TYPES))
+RS_OPTIONAL = ("earlier",)
+RS_FILE_TIP = ("The timetable's Attune VPT export (it holds each train's RSID number and portion), or an RSID list "
+               "exported from the plan as CSV or Excel, with a Full RSID column.")
+RS_EARLIER_TIP = ("The timetable before, as a VPT or RSID list: trains whose RSID changed from it are listed, as an "
+                  "RSID is kept from one timetable to the next wherever possible.")
+RS_NOTE = ("Checks every passenger train has an RSID, of its own brand (SN, GX, TL, GN), used once a day (or by an "
+           "association's portions 01 and 02), odd or even as its headcode, in its service group's range, and the "
+           "same on every day the journey runs. Saved as Excel.")
+RS_DROP = "Drop the timetable's VPT (.vpt) or RSID list (.csv or .xlsx), and if you like the earlier timetable's."
 TOVR_OPTIONAL = ("vpt", "xml", "trains", "previous", "tracker")
 TOVR_MULTI = ("previous",)                           # boxes that take several files
 TOVR_PREVIOUS_NOTE = ("The plan Network Rail already have (its Attune XML or VPT, train prints or NR's CIF; one or "
@@ -251,7 +264,8 @@ TOVR_DROP = ("Drop Attune's changes report (.pdf) and, if you like, the VPT (.vp
 TASK_GROUPS = [          # the Task list: each group in the order the work goes (regrouped 18 Dec 2026)
     ("Timetable checks", [("timetables", MODE_TEXT["timetables"][0]), ("print_tt", MODE_TEXT["print_tt"][0]),
                           ("list_tt", MODE_TEXT["list_tt"][0]),
-                          (ASSOC, "Check associations and RSIDs against the tracker")]),
+                          (ASSOC, "Check associations and RSIDs against the tracker"),
+                          (RSID, "Check every passenger train's RSID")]),
     ("Train prints and lists", [("prints", MODE_TEXT["prints"][0]), ("lists", MODE_TEXT["lists"][0]),
                                 (PLACES, "List the trains at chosen locations")]),
     ("Section 4 and Timetable Planning Rules (TPRs)", [(S4, "Check an Attune XML against Section 4 possessions"),
@@ -290,12 +304,13 @@ MODES_ALL = tuple(MODE_TEXT) + SPECIAL
 DONE_TITLES = {S4: "Section 4 check finished", ASSOC: "Associations check finished", RUNNING: "Running check finished",
                TOVR: "Changes sheet created", DELAYS: "Delay check finished", CHANGES: "Change summary created",
                CHECK: "Change check finished", CROWDING: "Crowding check finished",
-               ROBUST: "Robustness check finished", PLACES: "Trains listed", WORK: "Work measured"}
+               ROBUST: "Robustness check finished", PLACES: "Trains listed", WORK: "Work measured",
+               RSID: "RSID check finished"}
 FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed", RUNNING: "Running check failed",
                  TOVR: "Changes sheet not created", DELAYS: "Delay check failed",
                  CHANGES: "Change summary not created", CHECK: "Change check failed",
                  CROWDING: "Crowding check failed", ROBUST: "Robustness check failed",
-                 PLACES: "Trains not listed", WORK: "Work not measured"}
+                 PLACES: "Trains not listed", WORK: "Work not measured", RSID: "RSID check failed"}
 SETTINGS_PAGES = ("Accounts and keys", "Section 4 rules")         # the Settings pages Timing Tools' messages name
 
 
@@ -329,16 +344,16 @@ def layout(mode: str, last_cmp: str) -> Look:
     multi = MULTI.get(cmp, (False, False))
     section = {S4: "s4", ASSOC: "assoc", RUNNING: "running", TOVR: "tovr", DELAYS: "delays",
                CHANGES: "changesum", CHECK: "changecheck", CROWDING: "crowding",
-               ROBUST: "robustness", PLACES: "places", WORK: "work"}.get(mode, "compare")
+               ROBUST: "robustness", PLACES: "places", WORK: "work", RSID: "rsids"}.get(mode, "compare")
     run_text = {S4: "Check Section 4", ASSOC: "Check associations", RUNNING: "Check running",
                 TOVR: "Create changes sheet", DELAYS: "Check delays",
                 CHANGES: "Summarise changes", CHECK: "Check the changes worked",
                 CROWDING: "Check crowding", ROBUST: "Check robustness",
-                PLACES: "List trains", WORK: "Measure work"}.get(mode, MODE_TEXT[cmp][1])
+                PLACES: "List trains", WORK: "Measure work", RSID: "Check RSIDs"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
                 cmp not in ("print_tt", "list_tt", "tprcheck"), mode not in (ASSOC, RUNNING, TOVR, DELAYS, CHANGES,
                                                                                           CHECK, CROWDING, ROBUST,
-                                                                                          PLACES, WORK),
+                                                                                          PLACES, WORK, RSID),
                 run_text)
 
 
@@ -391,6 +406,10 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
         return cr_name(xmls or ["[timetable]"])
     if mode == WORK:
         return "Timetable work – [first timetable] to [last timetable]"
+    if mode == RSID:
+        from rstools.rsid import default_name as rs_name
+        chosen = split_paths(str((running or {}).get("rs_file", "") or ""))[:1]
+        return rs_name(chosen[0] if chosen else "")
     if mode == PLACES:
         from rstools.placelist import default_name as pl_name
         try:
@@ -528,6 +547,8 @@ def drop_route(paths: Sequence[str], mode: str, on_s4: bool = False) -> str:
         return "places"
     if mode == WORK and paths and not on_s4:
         return "work"
+    if mode == RSID and paths and not on_s4:
+        return "rsids"
     if mode == ROBUST and paths and not on_s4:
         return "robustness"
     if mode == "tprcheck" and paths and all(p.lower().endswith((".xml", ".pdf")) for p in paths) and not on_s4:
@@ -624,6 +645,18 @@ def place_checks(paths: Sequence[str], boxes: Dict[str, str], box: str = "") -> 
     if loads:
         out["old_load" if not boxes.get("old_load", "").strip() else "new_load"] = SEP.join(loads)
     return Placed(mode=CHECK, files=out) if out else Placed(warning=CC_DROP)
+
+
+def place_rsids(paths: Sequence[str], box: str = "", filled: Sequence[str] = ()) -> Placed:
+    """Files dropped for the RSID check: on a box, the first it takes; elsewhere the first to the timetable's box
+    (or, when that is `filled`, to the earlier timetable's) and a second to the earlier timetable's."""
+    fits = [p for p in dict.fromkeys(paths) if p.lower().endswith(RS_BOXES[0][2])]
+    if not fits:
+        return Placed(warning=RS_DROP)
+    if box in ("file", "earlier"):
+        return Placed(mode=RSID, files={box: fits[0]}, warning=ONE_FILE if len(fits) > 1 else "")
+    keys = ["earlier"] if "file" in filled and len(fits) == 1 else ["file", "earlier"]
+    return Placed(mode=RSID, files=dict(zip(keys, fits)))
 
 
 def place_work(paths: Sequence[str], box: str = "") -> Placed:
@@ -810,14 +843,16 @@ def defaults() -> Dict[str, Any]:
             **{f"rb_{k}": "" for k, *_r in RB_BOXES}, **{k: "" for k in RB_DATES}, "rb_days": "01234",
             "rb_source": "live", "rb_check": "turnarounds", **{f"pl_{k}": "" for k, *_r in PL_BOXES},
             **{k: "" for k in PL_TEXTS}, "pl_days": "0123456", "pl_show": "calls,stops,passes,ecs", "pl_ops": "",
-            "pl_real": "none", **{f"wk_{k}": "" for k, *_r in WK_BOXES}, **{k: "" for k in WK_TEXTS}}
+            "pl_real": "none", **{f"wk_{k}": "" for k, *_r in WK_BOXES}, **{k: "" for k in WK_TEXTS},
+            **{f"rs_{k}": "" for k, *_r in RS_BOXES}}
 
 
 FILE_KEYS = ("a", "b", "s4_xml", "s4_pdf", "s4_vpt", "s4_others", "as_base", "as_xml", "as_vpt", "tv_report",
              "tv_vpt", "tv_xml", "tv_trains", "tv_previous", "tv_tracker", "dl_xml") + tuple(
     f"cs_{k}" for k, *_r in CS_BOXES) + tuple(f"cc_{k}" for k, *_r in CC_BOXES) + tuple(
     f"cr_{k}" for k, *_r in CR_BOXES) + tuple(f"rb_{k}" for k, *_r in RB_BOXES) + tuple(
-    f"pl_{k}" for k, *_r in PL_BOXES) + tuple(f"wk_{k}" for k, *_r in WK_BOXES)
+    f"pl_{k}" for k, *_r in PL_BOXES) + tuple(f"wk_{k}" for k, *_r in WK_BOXES) + tuple(
+    f"rs_{k}" for k, *_r in RS_BOXES)
 
 
 def from_settings(s: Any) -> Dict[str, Any]:
@@ -1002,6 +1037,8 @@ def files_in_state(s: Dict[str, Any]) -> List[str]:
         return [p for key, *_r in PL_BOXES for p in split_paths(s.get(f"pl_{key}", ""))]
     if s.get("mode") == WORK:
         return [p for key, *_r in WK_BOXES for p in split_paths(s.get(f"wk_{key}", ""))]
+    if s.get("mode") == RSID:
+        return [p for key, *_r in RS_BOXES for p in split_paths(s.get(f"rs_{key}", ""))]
     return split_paths(s.get("a", "")) + split_paths(s.get("b", ""))
 
 
@@ -1457,6 +1494,27 @@ def check_work(state: Dict[str, Any]) -> str:
         return str(exc)
     if len(files["xml"]) < 2 and not periods:
         return "Choose two or more timetables' Attune XMLs, or name a scheme or period to count."
+    return ""
+
+
+def rsid_inputs(state: Dict[str, Any]) -> Dict[str, str]:
+    """The RSID check's two files ('' for none)."""
+    return {key: str(state.get(f"rs_{key}", "") or "").strip().strip('"') for key, *_r in RS_BOXES}
+
+
+def check_rsids(state: Dict[str, Any]) -> str:
+    """What stops the RSID check ('' when it can run)."""
+    files = rsid_inputs(state)
+    for key, text, exts, _ft in RS_BOXES:
+        what, p = file_label(text), files[key]
+        if not p:
+            if key not in RS_OPTIONAL:
+                return f"Choose the {what}."
+            continue
+        if not os.path.isfile(p):
+            return f"This file could not be found:\n{p}"
+        if not p.lower().endswith(exts):
+            return f"The {what} should be a {' / '.join(exts)} file:\n{p}"
     return ""
 
 

@@ -245,7 +245,7 @@ Private Sub DataRead()
     If ws Is Nothing Then Exit Sub
     last = LastRow(ws)
     cols = ws.UsedRange.Column + ws.UsedRange.Columns.Count - 1
-    If cols < 6 Then cols = 6
+    If cols < 7 Then cols = 7
     If last < 1 Or CStr(ws.Cells(1, 1).Value) = "" Then Exit Sub
     dataGrid = ws.Range(ws.Cells(1, 1), ws.Cells(last, cols)).Value
     dataN = last
@@ -282,7 +282,7 @@ Public Function DataValue(kind As String, key1 As String, Optional key2 As Strin
 End Function
 
 Public Function DataRows(kind As String) As Variant
-    ' Every Data sheet row of a kind (rstools.stpmacro.data_lines), each its next five columns as text; Array()
+    ' Every Data sheet row of a kind (rstools.stpmacro.data_lines), each its next six columns as text; Array()
     ' when there are none.
     Dim r As Long, out() As Variant, n As Long
     DataRows = Array()
@@ -291,7 +291,8 @@ Public Function DataRows(kind As String) As Variant
     For r = 1 To dataN
         If DataCell(r, 1) = kind Then
             ReDim Preserve out(0 To n)
-            out(n) = Array(DataCell(r, 2), DataCell(r, 3), DataCell(r, 4), DataCell(r, 5), DataCell(r, 6))
+            out(n) = Array(DataCell(r, 2), DataCell(r, 3), DataCell(r, 4), DataCell(r, 5), DataCell(r, 6), _
+                           DataCell(r, 7))
             n = n + 1
         End If
     Next r

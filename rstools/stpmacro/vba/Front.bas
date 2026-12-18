@@ -4,8 +4,8 @@ Option Explicit
 ' Train Planning Tools - the STP macro workbook's front sheet. SetUp is run once by the app as it makes the
 ' workbook (rstools/stpmacro): it makes the Trial sheet, the front sheet where planners choose their files and run
 ' each function, and the hidden Data sheet from the file the app wrote (TPR platform lengths and re-occupation
-' margins, the fleet's unit lengths, the berth list and the chart's facilities): the app's own lists, so the
-' macros follow the same rules.
+' margins, the fleet's unit lengths, the berth list, the chart's facilities, the RSID ranges and service codes):
+' the app's own lists, so the macros follow the same rules.
 
 Public Sub SetUp(appVersion As String, Optional dataPath As String = "")
     Dim ws As Worksheet, labels As Variant, i As Long
@@ -19,24 +19,27 @@ Public Sub SetUp(appVersion As String, Optional dataPath As String = "")
     ws.Cells(4, 1).Value = "Your files"
     ws.Cells(4, 1).Font.Bold = True
     labels = Array("Platform workings", "Platform workings to compare with", "CWN", "CWN to compare with", _
-                   "STP XML", "LTP berthing chart")
+                   "STP XML", "LTP berthing chart", "VPT or RSID list")
     For i = 0 To UBound(labels)
         ws.Cells(5 + i, 1).Value = labels(i)
         AddButton ws, "C" & (5 + i), 70, 16, "Choose...", "ChooseFile", "Choose" & (5 + i)
     Next i
-    ws.Cells(12, 1).Value = "Run"
-    ws.Cells(12, 1).Font.Bold = True
-    RunRow ws, 13, "Compare two CWNs or platform workings", "CompareFiles", "RunCompare", _
+    ws.Cells(13, 1).Value = "Run"
+    ws.Cells(13, 1).Font.Bold = True
+    RunRow ws, 14, "Compare two CWNs or platform workings", "CompareFiles", "RunCompare", _
            "What changed between two CWNs, or two sets of platform workings, marked in a new copy of the newer one."
-    RunRow ws, 14, "Add berthing to platform workings", "AddBerthingInfo", "RunBerthing", _
+    RunRow ws, 15, "Add berthing to platform workings", "AddBerthingInfo", "RunBerthing", _
            "The units berthed at each platform and siding, added to a new copy of your platform workings."
-    RunRow ws, 15, "Find missing activities", "FindMissing", "RunMissing", _
+    RunRow ws, 16, "Find missing activities", "FindMissing", "RunMissing", _
            "STABLD, ATTACH, DETACH, CET and WASH the STP XML's diagrams could or should have."
-    RunRow ws, 16, "Check the berthing chart", "CheckChart", "RunChart", _
+    RunRow ws, 17, "Check the berthing chart", "CheckChart", "RunChart", _
            "Attune's next-day workings in the STP XML, checked against the berths on your LTP berthing chart."
-    RunRow ws, 17, "Check platform workings", "CheckPlatformWorkings", "RunPlatforms", _
+    RunRow ws, 18, "Check platform workings", "CheckPlatformWorkings", "RunPlatforms", _
            "Clashes, trains too long for the platform and arrivals inside the re-occupation margin, in a new " & _
            "marked copy of your platform workings."
+    RunRow ws, 19, "Check RSIDs", "CheckRsids", "RunRsids", _
+           "Every passenger train's RSID in your VPT or RSID list, checked against GTR's RSID rules, in a new " & _
+           "workbook."
     ws.Columns(1).ColumnWidth = 40
     ws.Columns(2).ColumnWidth = 70
     ws.Columns(3).ColumnWidth = 12
@@ -65,6 +68,9 @@ Public Sub ChooseFile()
     r = CLng(Mid$(Application.Caller, Len("Choose") + 1))
     If r = 9 Then
         got = Application.GetOpenFilename("Attune XML (*.xml),*.xml", , "Choose the STP XML")
+    ElseIf r = 11 Then
+        got = Application.GetOpenFilename("VPT or RSID list (*.vpt;*.csv;*.xlsx;*.xlsm),*.vpt;*.csv;*.xlsx;*.xlsm", , _
+                                          "Choose the VPT or RSID list")
     Else
         got = Application.GetOpenFilename("Excel workbooks (*.xlsx;*.xlsm;*.xls),*.xlsx;*.xlsm;*.xls", , _
                                           "Choose the file")
