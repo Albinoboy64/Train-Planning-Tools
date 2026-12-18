@@ -49,7 +49,7 @@ Public Sub CompareFiles()
     Next i
     If said = "" Then
         MsgBox "Choose a CWN and the CWN to compare it with, or platform workings and the workings to compare " & _
-               "them with, on the " & FRONT & " sheet first.", vbExclamation, "Compare two CWNs or platform workings"
+               "them with, on the " & FRONT_SHEET & " sheet first.", vbExclamation, "Compare two CWNs or platform workings"
     Else
         MsgBox said, vbInformation, "Compare two CWNs or platform workings"
     End If

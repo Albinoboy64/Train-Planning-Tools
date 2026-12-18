@@ -11,7 +11,7 @@ Public Sub SetUp(appVersion As String, Optional dataPath As String = "")
     Dim ws As Worksheet, labels As Variant, i As Long
     MakeTrial appVersion
     Set ws = ThisWorkbook.Worksheets.Add(Before:=ThisWorkbook.Worksheets(1))
-    ws.Name = FRONT
+    ws.Name = FRONT_SHEET
     ws.Cells(1, 1).Value = "Train Planning Tools " & ChrW(8211) & " STP macro workbook"
     ws.Cells(1, 1).Font.Bold = True
     ws.Cells(1, 1).Font.Size = 14
@@ -69,7 +69,7 @@ Public Sub ChooseFile()
         got = Application.GetOpenFilename("Excel workbooks (*.xlsx;*.xlsm;*.xls),*.xlsx;*.xlsm;*.xls", , _
                                           "Choose the file")
     End If
-    If VarType(got) = vbString Then ThisWorkbook.Worksheets(FRONT).Cells(r, 2).Value = got
+    If VarType(got) = vbString Then ThisWorkbook.Worksheets(FRONT_SHEET).Cells(r, 2).Value = got
 End Sub
 
 Private Sub LoadData(dataPath As String)
