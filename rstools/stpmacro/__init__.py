@@ -74,6 +74,8 @@ NO_EXCEL = ("Excel could not be started on this PC, so the STP macro workbook wa
             "Excel (the work PC).")
 SHARED = ("Excel is already open on this PC, so the app did not use it to make the STP macro workbook. Close "
           "every Excel window, then make the workbook again.")
+STOPPED = ("Excel stopped at a message, so the STP macro workbook was not made. Excel said: {}. Send this to "
+           "the app's maintainer.")
 NO_TPRS = ("Note: no TPRs are added (on the track map, with Maps > Add PDFs...), so the workbook's Check platform "
            "workings does not check platform lengths, and uses the default re-occupation margin everywhere.")
 NO_ACCESS = ("Excel did not let the app add the macros. In Excel, tick File > Options > Trust Center > Trust Center "
@@ -181,8 +183,10 @@ def build(out_dir: str = "", name: str = "", log: Optional[Callable[[str], None]
             has_lengths = any(line.startswith("length\t") for line in fh)
         ran = (run or excel.run)(script, {"TPT_MACRO_OUT": tmp, "TPT_MACRO_MODULES": "|".join(copies),
                                           "TPT_MACRO_VERSION": __version__, "TPT_MACRO_DATA": data},
-                                 TIMEOUT)
+                                 TIMEOUT, dialogs=True)
         lines = ran.lines
+        if getattr(ran, "dialog", ""):          # (18 Dec 2026: hidden, Excel would wait on it for TIMEOUT)
+            raise MacroError(STOPPED.format(excel.mask(ran.dialog, tmp)))
         if not getattr(ran, "started", True):
             raise MacroError(NO_EXCEL)
         if any(x.startswith("BLOCKED") for x in lines):

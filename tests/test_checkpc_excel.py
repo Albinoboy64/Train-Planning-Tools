@@ -242,3 +242,42 @@ def test_really_opens_a_workbook(tmp_path):
     book.save(path)
     result = excel.open_file(path)
     assert (result.state, result.sheets) == ("opened", 1), result
+
+
+def test_a_message_box_office_stops_at_ends_the_run_at_once(fake, monkeypatch):
+    # (18 Dec 2026) hidden, Excel waits on a message box (a macro's error) for ever: the run looks for one and ends
+    fake["lines"], fake["hang"] = ["PID 4100"], True
+    monkeypatch.setattr(excel, "DIALOG_EVERY", 0.05)
+    said = "Microsoft Visual Basic: Compile error: Variable not defined"
+    monkeypatch.setattr(excel, "dialog_text", lambda pid: said if pid == 4100 else "")
+    ran = excel.run("script", {}, 60.0, dialogs=True)
+    assert ran.dialog == "Microsoft Visual Basic: Compile error: Variable not defined"
+    assert fake["children"][0].was_killed and fake["kills"] == [4100]
+
+
+def test_without_dialogs_the_run_never_looks_for_one(fake, monkeypatch):
+    fake["lines"] = ["PID 4100", "SAVED"]
+    monkeypatch.setattr(excel, "dialog_text", lambda pid: pytest.fail("looked for a message box"))
+    ran = excel.run("script", {}, 60.0)
+    assert ran.lines == ["PID 4100", "SAVED"] and ran.dialog == "" and not ran.timed_out
+
+
+def test_dialog_text_reads_a_real_message_box_of_a_process():
+    # a message box of this process (on run_tests.py's private desktop), read as Excel's would be, then closed
+    import ctypes
+    import time
+    user = ctypes.windll.user32
+    title = f"TPT test message {os.getpid()}"
+    shown = threading.Thread(target=user.MessageBoxW, args=(None, "Compile error:\n\nVariable  not defined", title, 0),
+                             daemon=True)
+    shown.start()
+    deadline, text = time.monotonic() + 20, ""
+    while time.monotonic() < deadline and not text:
+        text = excel.dialog_text(os.getpid())
+        time.sleep(0.05)
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline and shown.is_alive():
+        user.PostMessageW(user.FindWindowW("#32770", title), 0x0010, 0, 0)     # WM_CLOSE (an OK box closes)
+        shown.join(0.2)
+    assert text == f"{title}: Compile error: Variable not defined"
+    assert not shown.is_alive() and excel.dialog_text(os.getpid()) == "" and excel.dialog_text(4) == ""

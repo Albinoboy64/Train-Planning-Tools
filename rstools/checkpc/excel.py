@@ -180,6 +180,7 @@ class _Ran:
     pids: List[int]
     timed_out: bool
     started: bool = True
+    dialog: str = ""                    # the text of a message box Office stopped at (run(..., dialogs=True))
 
 
 def _read_lines(stream: Optional[IO[str]], out: "queue.Queue[Optional[str]]") -> None:
@@ -193,10 +194,12 @@ def _read_lines(stream: Optional[IO[str]], out: "queue.Queue[Optional[str]]") ->
         out.put(None)
 
 
-def run(script: str, extra_env: Dict[str, str], timeout: float) -> _Ran:
+def run(script: str, extra_env: Dict[str, str], timeout: float, dialogs: bool = False) -> _Ran:
     """Run one child, reading its lines as they come so a `PID n` line is known even if Office then hangs. Out of
     time, the child and the Office process it named are ended; after a normal finish, that process gets a few seconds
-    to close by itself and is then ended."""
+    to close by itself and is then ended. `dialogs`: (18 Dec 2026) every second, look for a message box the Office
+    process is showing (hidden, Office waits on it for ever: a macro's error, say); if there is one, its text goes in
+    `dialog` and both are ended at once, as when out of time."""
     try:
         child = start(script, extra_env)
     except OSError:
@@ -206,9 +209,14 @@ def run(script: str, extra_env: Dict[str, str], timeout: float) -> _Ran:
     ran = _Ran([], [], False)
     deadline = time.monotonic() + timeout
     while True:
+        left = max(0.0, deadline - time.monotonic())
         try:
-            line = lines.get(timeout=max(0.0, deadline - time.monotonic()))
+            line = lines.get(timeout=min(left, DIALOG_EVERY) if dialogs else left)
         except queue.Empty:
+            if dialogs and time.monotonic() < deadline:
+                ran.dialog = next(filter(None, (dialog_text(pid) for pid in ran.pids)), "")
+                if not ran.dialog:
+                    continue
             ran.timed_out = True
             break
         if line is None:
@@ -267,6 +275,46 @@ def kill(pid: int) -> None:
                        stdin=subprocess.DEVNULL, capture_output=True, timeout=30, creationflags=FLAGS)
     except (OSError, subprocess.TimeoutExpired):
         pass
+
+
+DIALOG_EVERY = 1.0                      # seconds between looks for a message box (run(..., dialogs=True))
+
+
+def dialog_text(pid: int) -> str:
+    """The title and text of a message box process `pid` shows (a top-level dialog window, class #32770, shown or
+    not), joined with ': ', or '' when it shows none. Windows only."""
+    if sys.platform != "win32":
+        return ""
+    import ctypes
+    from ctypes import wintypes
+    user = ctypes.windll.user32
+    proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    found: List[str] = []
+
+    def text_of(hwnd: int) -> str:
+        buf = ctypes.create_unicode_buffer(1024)
+        user.GetWindowTextW(hwnd, buf, 1024)
+        return buf.value.strip()
+
+    def class_of(hwnd: int) -> str:
+        buf = ctypes.create_unicode_buffer(64)
+        user.GetClassNameW(hwnd, buf, 64)
+        return buf.value
+
+    def child(hwnd: int, _l: int) -> bool:
+        if class_of(hwnd) == "Static" and text_of(hwnd):
+            found.append(text_of(hwnd))
+        return True
+
+    def top(hwnd: int, _l: int) -> bool:
+        owner = wintypes.DWORD()
+        user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and class_of(hwnd) == "#32770" and not found:
+            found.append(text_of(hwnd))
+            user.EnumChildWindows(hwnd, proc(child), 0)
+        return True
+    user.EnumWindows(proc(top), 0)
+    return ": ".join(" ".join(t.split()) for t in found if t)
 
 
 def end_office(pid: int, grace: float) -> None:

@@ -17,7 +17,7 @@ def _excel(lines, save=True, **extra):
     """A stand-in for rstools.checkpc.excel.run: saves a file where it is told (when `save`) and says `lines`."""
     seen: dict = {}
 
-    def run(script, env, timeout):
+    def run(script, env, timeout, dialogs=False):
         seen.update(env=env, script=script)
         if save:
             with open(env["TPT_MACRO_OUT"], "wb") as fh:
@@ -69,7 +69,7 @@ def test_each_problem_is_said_in_plain_words_and_leaves_no_file(tmp_path, lines,
 
 
 def test_a_timed_out_excel_is_reported(tmp_path):
-    def run(script, env, timeout):
+    def run(script, env, timeout, dialogs=False):
         return SimpleNamespace(lines=["PID 1"], started=True, timed_out=True)
     with pytest.raises(stpmacro.MacroError, match="took too long"):
         stpmacro.build(str(tmp_path), run=run)
@@ -90,7 +90,7 @@ def test_audit5_an_excel_already_open_is_left_alone(tmp_path):
 
 
 def test_audit5_excel_s_error_carries_no_path_or_name(tmp_path):
-    def run(script, env, timeout):
+    def run(script, env, timeout, dialogs=False):
         return SimpleNamespace(lines=["PID 1", f"ERROR Cannot access '{env['TPT_MACRO_OUT']}'."], started=True,
                                timed_out=False)
     with pytest.raises(stpmacro.MacroError) as err:
@@ -152,3 +152,21 @@ def test_stage14_the_macro_finds_what_the_app_finds_in_platform_workings(tmp_pat
     src = str(tmp_path / "Victoria.xlsx")
     wf.make(src, "victoria", edit=T._faults)
     assert macro_check_fn5.check_workings(src, str(tmp_path / "run")) == []
+
+
+def test_a_message_box_excel_stopped_at_is_said_at_once(tmp_path):
+    # (18 Dec 2026) the owner: "nothing happens". Hidden, Excel waited on a message box until the time limit; now
+    # the run looks for one (dialogs=True) and the window says what Excel said, with no path in it
+    seen = {}
+
+    def run(script, env, timeout, dialogs=False):
+        seen["dialogs"] = dialogs
+        return SimpleNamespace(lines=["PID 1"], started=True, timed_out=True,
+                               dialog=f"Microsoft Visual Basic: Cannot open '{env['TPT_MACRO_DATA']}'")
+    with pytest.raises(stpmacro.MacroError) as err:
+        stpmacro.build(str(tmp_path), run=run)
+    assert seen["dialogs"] is True
+    said = str(err.value)
+    assert said.startswith("Excel stopped at a message") and "Microsoft Visual Basic: Cannot open" in said
+    assert str(tmp_path) not in str(err.value) and "tpt-macro-" not in str(err.value)
+    assert not list(tmp_path.iterdir())
