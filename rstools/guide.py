@@ -24,7 +24,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('Checks – tick the checks Check everything runs for the set; the choice is kept with it. The files'
              ' the ticked checks need have no (optional) after their label, and the line under the ticks names'
              ' them and says which are still to choose. Clearing a check makes its files optional, though every'
-             ' tool still fills its boxes from them.'),
+             ' tool still fills its boxes from them. With every check ticked the run button reads Check everything'
+             ' for this timetable; with some cleared it reads Run the 3 ticked checks (or however many are ticked).'),
             ('Last check – when Check everything last ran for the set and what it found; Open checklist opens its'
              ' checklist.'),
         ]),

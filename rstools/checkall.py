@@ -76,6 +76,23 @@ def chosen(s: TimetableSet) -> List[str]:
     return [k for k in KEYS if k not in s.left_out]
 
 
+EVERYTHING = "Check everything for this timetable"
+
+
+def run_words(keys) -> str:
+    """The run button's words for the ticked checks `keys` (18 Dec 2026, the owner: with some cleared it must not
+    say it checks the whole timetable)."""
+    n = len([k for k in KEYS if k in set(keys)])
+    if n == len(KEYS):
+        return EVERYTHING
+    return "Run the ticked check" if n == 1 else "Run the ticked checks" if n == 0 else f"Run the {n} ticked checks"
+
+
+def run_title(keys) -> str:
+    """What a run of the ticked checks `keys` is called in its result ('... finished', '... failed')."""
+    return "Check everything" if all(k in set(keys) for k in KEYS) else "Checks"
+
+
 def needed(keys) -> Tuple[List[str], List[str], bool]:
     """(the file kinds the checks `keys` need, those they use when given, whether they need an earlier set), the
     kinds in ttset.FILES's order."""

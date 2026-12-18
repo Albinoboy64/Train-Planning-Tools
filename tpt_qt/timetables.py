@@ -21,7 +21,7 @@ from tpt_qt.widgets import (ActionBar, FileBox, Form, LabelColumn, LogView, Open
 
 ABOUT = ("Choose a period's files once. Every tool fills its boxes from the set chosen at the top of its page; a box "
          "you change applies to that run only.")
-RUN_TEXT = "Check everything for this timetable"
+RUN_TEXT = "Check everything for this timetable"         # (all ticked: checkall.run_words)
 NO_EARLIER = "None"
 NOT_CHECKED = "Not checked yet."
 NO_SET = "Make a timetable set first: New timetable set..."
@@ -48,6 +48,7 @@ class TimetablesPage(RunPage, QWidget):
         self.window_ = window
         self.setAccessibleName("Timetables")
         self.running = False
+        self._title = "Check everything"           # what the run is called in its result (checkall.run_title)
         self._showing = False                  # the boxes being filled from a set (not the planner's change)
         self.sets, self.parts = ttset.load()
         self.q = workers.SignalQueue()
@@ -260,6 +261,8 @@ class TimetablesPage(RunPage, QWidget):
         lab.setText("Earlier timetable")
         self.needs.setText(checkall.needs_text(tset) if tset is not None else "")
         have = tset is not None
+        if not self.running:
+            self.run_bar.set_run_text(checkall.run_words(keys))
         set_enabled(self.run_bar.run, have and bool(keys) and not self.running,
                     "" if have and keys else NO_SET if not have else "Tick at least one check.")
 
@@ -368,6 +371,8 @@ class TimetablesPage(RunPage, QWidget):
             except ttset.SetError:
                 earlier = None
         folder = self.window_.opts.save_folder()
+        from rstools import checkall
+        self._title = checkall.run_title(checkall.chosen(tset))
         self.action_bar.result.hide()
         self.begin_run(f"Checking {tset.name}...")
         q = self.q
@@ -400,8 +405,8 @@ class TimetablesPage(RunPage, QWidget):
         self.log_line("Saved: " + done.checklist)
         self.open_button.set_files([done.checklist])
         self.window_.open_outputs([done.checklist])
-        self.window_.notify_done("Check everything finished", summary)
-        self.action_bar.result.say("Check everything finished", summary, actions=open_actions([done.checklist],
+        self.window_.notify_done(f"{self._title} finished", summary)
+        self.action_bar.result.say(f"{self._title} finished", summary, actions=open_actions([done.checklist],
                                                                                               self.window_))
 
     def _stopped(self) -> None:
@@ -412,7 +417,7 @@ class TimetablesPage(RunPage, QWidget):
         self._finish("failed")
         self._show_needs()
         self.log_line("Error: " + text, "error")
-        self.action_bar.result.fail("Check everything failed", text)
+        self.action_bar.result.fail(f"{self._title} failed", text)
 
     def _open_checklist(self) -> None:
         tset = self.current()

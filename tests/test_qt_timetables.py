@@ -99,6 +99,7 @@ def test_the_ticked_checks_say_which_files_they_need(window, monkeypatch, xmls):
     assert list(page.ticks) == ["date-splits", "merges", "section4", "associations", "change-summary",
                                 "crew-changes"]
     assert all(t.isChecked() for t in page.ticks.values())
+    assert page.run_bar.run.text() == "Check everything for this timetable"
     assert (label("xmls"), label("section4"), label("trent"), label("earlier")) == (
         "Attune XML:", "Section 4:", "TRENT unit prints (optional):", "Earlier timetable:")
     assert page.needs.text() == ("Needs: Attune XML, VPT, Crew prints, Section 4, Associations tracker and an "
@@ -112,12 +113,16 @@ def test_the_ticked_checks_say_which_files_they_need(window, monkeypatch, xmls):
     assert page.needs.text() == "Needs: Attune XML. Every one is chosen."
     kept = ttset.find(ttset.load()[0], "May 27")
     assert kept.left_out == ["section4", "associations", "change-summary", "crew-changes"]
+    assert page.run_bar.run.text() == "Run the 2 ticked checks"      # (the owner: not 'everything' when it isn't)
     page.ticks["date-splits"].setChecked(False)
     page.ticks["merges"].setChecked(False)
     assert page.needs.text() == "Tick at least one check." and not page.run_bar.run.isEnabled()
     assert page.run_bar.run.toolTip() == "Tick at least one check."
     page.ticks["merges"].setChecked(True)
-    assert page.run_bar.run.isEnabled()
+    assert page.run_bar.run.isEnabled() and page.run_bar.run.text() == "Run the ticked check"
+    for tick in page.ticks.values():
+        tick.setChecked(True)
+    assert page.run_bar.run.text() == "Check everything for this timetable"
 
 
 def test_the_timetable_line_fills_only_empty_boxes_until_filled_again(window, monkeypatch, xmls):
