@@ -2,11 +2,8 @@
 run in LibreOffice beside the app's own comparison on made-up files: the same changes found and the same cells
 marked (packaging/macro_check_fn1.py)."""
 import os
-import sys
 
-import pytest
-
-LIBREOFFICE = r"C:\Program Files\LibreOffice\program\python.exe"
+from stpmacro_support import NEEDS_LIBREOFFICE, own_folders
 
 
 def _cwn_pairs(d):
@@ -109,15 +106,12 @@ def _workings_pairs(d):
     return pairs
 
 
-@pytest.mark.skipif(not os.path.isfile(LIBREOFFICE),
-                    reason="LibreOffice runs the macros here; without it the owner's Excel check covers them")
+@NEEDS_LIBREOFFICE
 def test_stage14_the_macro_marks_the_changes_the_app_marks(tmp_path, monkeypatch):
     """Every pair compared by the macro (in LibreOffice) and by the app: the same changes, in the same order, and
     the same cells filled, struck through and noted."""
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "packaging"))
     import macro_check_fn1
-    for var in ("TPT_DATA_DIR", "APPDATA", "LOCALAPPDATA"):
-        monkeypatch.setenv(var, str(tmp_path / var.lower()))
+    own_folders(monkeypatch, tmp_path)
     files = tmp_path / "files"
     files.mkdir()
     pairs = _cwn_pairs(str(files)) + _workings_pairs(str(files))

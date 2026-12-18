@@ -15,7 +15,6 @@ Option Explicit
 Private Const CI_WEEK As Long = 604800
 Private Const CI_DAY As Long = 86400
 Private Const CI_FLAG_FILL As String = "FCE4D6"      ' chart.FLAG_FILL, light orange
-Private Const CI_NS As String = "http://www.tracsis.com/TTVP_Interface"
 
 ' a diagram: Array(key, fleet, days "1010101", plan rank, days valid, notes(), moves(), moves kept, first date,
 ' last date)
@@ -52,9 +51,10 @@ Private ciLines As String           ' the findings' words, each after a line bre
                                     ' empties the module's Collections when another workbook opens)
 Private ciError As String
 
-' Maps (key -> value, in the order keys were first put), the module's own: LibreOffice, where
-' packaging/macro_check_fn4.py runs the macros, cannot use Scripting.Dictionary. A Collection finds each key's slot
-' (keys are matched without regard to case, as Excel's are); the slots of a map are linked in order.
+' Maps (key -> value, in the order keys were first put), the module's own. Not Scripting.Dictionary: in LibreOffice,
+' where packaging/macro_check_fn4.py runs the macros, one can add a key and read it back but not change its value
+' (Missing.bas uses one that way). A Collection finds each key's slot (keys are matched without regard to case, as
+' Excel's are); the slots of a map are linked in order.
 Private ciIdx() As Variant
 Private ciHead() As Long, ciTail() As Long, ciCnt() As Long
 Private ciKey() As String, ciVal() As Variant, ciNxt() As Long
@@ -63,13 +63,10 @@ Private ciNMaps As Long, ciNSlots As Long
 Public Sub CheckChart()
     ' The front sheet's button: the LTP berthing chart and the STP XML named on it, checked; a new copy saved.
     Dim chart As String, xmlPath As String
-    chart = FrontPath(10)
-    xmlPath = FrontPath(9)
-    If chart = "" Or Len(Dir$(chart)) = 0 Or xmlPath = "" Or Len(Dir$(xmlPath)) = 0 Then
-        MsgBox "Choose your LTP berthing chart and your STP XML on the " & FRONT & " sheet first.", vbExclamation, _
-               "Check the berthing chart"
-        Exit Sub
-    End If
+    chart = ChosenFile(10, "your LTP berthing chart and your STP XML", "Check the berthing chart")
+    If chart = "" Then Exit Sub
+    xmlPath = ChosenFile(9, "your LTP berthing chart and your STP XML", "Check the berthing chart")
+    If xmlPath = "" Then Exit Sub
     MsgBox ChartIssuesFor(chart, xmlPath, ""), vbInformation, "Check the berthing chart"
 End Sub
 
@@ -77,20 +74,24 @@ Public Function ChartIssuesFor(chartPath As String, xmlPath As String, outPath A
     ' Check the STP XML's next-day workings and save a copy of the chart with them (`outPath` blank: beside the
     ' chart, '... (chart checks).xlsx'). Returns the summary and where it was saved, or what went wrong.
     Dim wb As Workbook, saved As String, rows As Variant
+    On Error GoTo Failed
     ciSummary = ""
     ciLines = ""
     ciMarks = ""
     Set ciRows = New Collection
+    ChartIssuesFor = OpenAlready(chartPath)
+    If ChartIssuesFor <> "" Then Exit Function
     If Not CiReadXml(xmlPath) Then
         ChartIssuesFor = ciError
+        XmlForget
         Exit Function
     End If
     CiBuildRanges
     CiChoose
     CiWorkOut
     CiFindings
+    XmlForget
     rows = CiRowList()                                ' (before the chart opens: see ciLines)
-    On Error GoTo Failed
     Application.ScreenUpdating = False
     Set wb = Workbooks.Open(chartPath, False, True)
     CiMarkBerths wb, rows
@@ -108,18 +109,19 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     ChartIssuesFor = "The berthing chart could not be checked: " & Err.Description
-    If Not wb Is Nothing Then wb.Close False
+    XmlForget
+    CloseQuietly wb
 End Function
 
-Public Function LastChartIssues() As String
+Public Function ChartIssuesLastFindings() As String
     ' The last check's summary line, then each finding as the app's Notes list it, a line each: for
     ' packaging/macro_check_fn4.py, which compares them with the app's.
-    LastChartIssues = ciSummary & ciLines
+    ChartIssuesLastFindings = ciSummary & ciLines
 End Function
 
-Public Function LastChartMarks() As String
+Public Function ChartIssuesLastMarks() As String
     ' The berths the last check marked on the chart, each its sheet and label (tab between), a line each.
-    LastChartMarks = ciMarks
+    ChartIssuesLastMarks = ciMarks
 End Function
 
 ' ------------------------------------------------------------------------------------------------ maps
@@ -237,29 +239,16 @@ End Function
 ' ------------------------------------------------------------------------------------------------ the XML
 Private Function CiReadXml(ByVal path As String) As Boolean
     ' The trains' platforms, the locations' names and every unit diagram (rstools/berthing/xmlread.py).
-    Dim d As Object, n As Object, size As Double
+    ' Elements are found by their names without a namespace (local-name()), as the app and XmlRead find them.
+    Dim d As Object, n As Object
     ciError = ""
     ciNDiags = 0
     ReDim ciDiags(0 To 0)
     CiResetMaps
     ciTrains = CiNewMap()
     ciNames = CiNewMap()
-    size = FileLen(path)
-    If size < 0 Or size > Val(CStr(DataValue("setting", "xml_max_bytes", "", 3, 1073741824#))) Then
-        ciError = "The STP XML is too large to read in Excel. Export your week only."
-        Exit Function
-    End If
-    Set d = CreateObject("MSXML2.DOMDocument.6.0")
-    d.async = False
-    d.validateOnParse = False
-    d.resolveExternals = False
-    d.setProperty "ProhibitDTD", True
-    d.setProperty "SelectionNamespaces", "xmlns:t='" & CI_NS & "'"
-    If Not d.Load(path) Then
-        ciError = "The STP XML could not be read as XML (" & Trim$(d.parseError.reason) & "). Check it is a " & _
-                  "complete Attune export."
-        Exit Function
-    End If
+    Set d = XmlShared(path, ciError)
+    If d Is Nothing Then Exit Function
     If d.documentElement Is Nothing Then
         ciError = "The STP XML is not an Attune diagram XML."
         Exit Function
@@ -268,16 +257,16 @@ Private Function CiReadXml(ByVal path As String) As Boolean
         ciError = "The STP XML is not an Attune diagram XML."
         Exit Function
     End If
-    For Each n In d.selectNodes("//t:location")
-        If Trim$(CiAttr(n, "tiploc")) <> "" Then
-            CiPut ciNames, Trim$(CiAttr(n, "tiploc")), CiFirstOf(CiAttr(n, "longDesc"), CiAttr(n, "shortDesc"), _
-                                                                 Trim$(CiAttr(n, "tiploc")))
+    For Each n In d.selectNodes("//*[local-name()='location']")
+        If Trim$(Attr(n, "tiploc")) <> "" Then
+            CiPut ciNames, Trim$(Attr(n, "tiploc")), CiFirstOf(Attr(n, "longDesc"), Attr(n, "shortDesc"), _
+                                                                 Trim$(Attr(n, "tiploc")))
         End If
     Next n
-    For Each n In d.selectNodes("//t:trainList/t:train")
+    For Each n In d.selectNodes("//*[local-name()='trainList']/*[local-name()='train']")
         CiReadTrain n
     Next n
-    For Each n In d.selectNodes("//t:unitDiagram")
+    For Each n In d.selectNodes("//*[local-name()='unitDiagram']")
         CiReadDiagram n
     Next n
     If ciNDiags = 0 Then
@@ -291,12 +280,6 @@ Private Function CiReadXml(ByVal path As String) As Boolean
         Exit Function
     End If
     CiReadXml = True
-End Function
-
-Private Function CiAttr(ByVal n As Object, ByVal name As String) As String
-    Dim v As Variant
-    v = n.getAttribute(name)
-    If IsNull(v) Then CiAttr = "" Else CiAttr = CStr(v)
 End Function
 
 Private Function CiFirstOf(ByVal a As String, ByVal b As String, ByVal c As String) As String
@@ -313,17 +296,17 @@ Private Sub CiReadTrain(ByVal n As Object)
     ' A train's calls, each its place and platform (stationbook._calls): the platform it leaves from, or arrives
     ' at for the last call.
     Dim legs As Object, i As Long, calls() As Variant, k As String, plat As String
-    k = CiAttr(n, "trainKey")
-    Set legs = n.selectNodes("t:leg")
+    k = Attr(n, "trainKey")
+    Set legs = n.selectNodes("*[local-name()='leg']")
     If k = "" Or legs.Length = 0 Then Exit Sub
     ReDim calls(0 To legs.Length)
     For i = 0 To legs.Length - 1
-        plat = CiAttr(legs.Item(i), "depPlat")
-        If plat = "" And i > 0 Then plat = CiAttr(legs.Item(i - 1), "arrPlat")
-        calls(i) = Array(CiAttr(legs.Item(i), "origin"), plat)
+        plat = Attr(legs.Item(i), "depPlat")
+        If plat = "" And i > 0 Then plat = Attr(legs.Item(i - 1), "arrPlat")
+        calls(i) = Array(Attr(legs.Item(i), "origin"), plat)
     Next i
-    calls(legs.Length) = Array(CiAttr(legs.Item(legs.Length - 1), "dest"), _
-                               CiAttr(legs.Item(legs.Length - 1), "arrPlat"))
+    calls(legs.Length) = Array(Attr(legs.Item(legs.Length - 1), "dest"), _
+                               Attr(legs.Item(legs.Length - 1), "arrPlat"))
     CiPut ciTrains, k, calls
 End Sub
 
@@ -342,27 +325,12 @@ Private Function CiInCoupled(ByVal n As Object) As Boolean
     Loop
 End Function
 
-Private Function CiKeyOf(ByVal depot As String, ByVal number As String) As String
-    ' attune_xml.diagram_key: depot + number, or the id alone when it starts with a letter.
-    CiKeyOf = depot & number
-    If Len(number) > 0 Then
-        If Asc(Left$(number, 1)) >= 65 And Asc(Left$(number, 1)) <= 90 Then CiKeyOf = number
-    End If
-End Function
-
 Private Function CiSecs(ByVal text As String) As Variant
-    ' clock.xml_secs: '05:34:30' / '05:34' as seconds; Null when blank or not a time.
-    Dim parts As Variant, i As Long, t As Long
+    ' clock.xml_secs (XmlSecs), with Null when blank or not a time.
+    Dim t As Long
     CiSecs = Null
-    If text = "" Then Exit Function
-    parts = Split(text, ":")
-    For i = 0 To UBound(parts)
-        If Not CiAllDigits(CStr(parts(i))) Then Exit Function
-    Next i
-    t = CLng(parts(0)) * 3600
-    If UBound(parts) >= 1 Then t = t + CLng(parts(1)) * 60
-    If UBound(parts) >= 2 Then t = t + CLng(parts(2))
-    CiSecs = t
+    t = XmlSecs(text)
+    If t >= 0 Then CiSecs = t
 End Function
 
 Private Function CiAllDigits(ByVal s As String) As Boolean
@@ -390,68 +358,26 @@ Private Function CiRollOn(ByVal sec As Long, ByVal last As Variant) As Long
     End If
 End Function
 
-Private Function CiRank(ByVal plan As String) As Long
-    Select Case UCase$(Trim$(plan))
-        Case "STP", "S": CiRank = 3
-        Case "DFT", "DRAFT", "D", "P": CiRank = 2
-        Case "LTP", "L": CiRank = 1
-        Case Else: CiRank = 0
-    End Select
-End Function
-
-Private Function CiDate(ByVal text As String) As Variant
-    ' 'yyyy-mm-dd' or 'dd/mm/yyyy' as a date; Null when neither.
-    Dim t As String
-    CiDate = Null
-    t = Left$(Trim$(text), 10)
-    On Error GoTo Done
-    If Len(t) = 10 And Mid$(t, 5, 1) = "-" And Mid$(t, 8, 1) = "-" Then
-        CiDate = DateSerial(CLng(Left$(t, 4)), CLng(Mid$(t, 6, 2)), CLng(Right$(t, 2)))
-    ElseIf Len(t) = 10 And Mid$(t, 3, 1) = "/" And Mid$(t, 6, 1) = "/" Then
-        CiDate = DateSerial(CLng(Right$(t, 4)), CLng(Mid$(t, 4, 2)), CLng(Left$(t, 2)))
-    End If
-Done:
-End Function
-
-Private Function CiDaysOfMask(ByVal mask As String) As String
-    ' days.days_of_mask: Attune's 9-character daysrun (2nd Sunday, 3rd-8th Monday to Saturday) as "1010101".
-    Dim out As String, i As Long, m As String
-    m = UCase$(mask)
-    out = "0000000"
-    If Len(m) < 9 Then
-        m = Right$(m, 7)
-        For i = 1 To Len(m)
-            If Mid$(m, i, 1) = "Y" Then Mid$(out, i, 1) = "1"
-        Next i
-    Else
-        For i = 0 To 5
-            If Mid$(m, 3 + i, 1) = "Y" Then Mid$(out, i + 1, 1) = "1"
-        Next i
-        If Mid$(m, 2, 1) = "Y" Or Mid$(m, 9, 1) = "Y" Then Mid$(out, 7, 1) = "1"
-    End If
-    CiDaysOfMask = out
-End Function
-
 Private Sub CiReadDiagram(ByVal n As Object)
     ' One <unitDiagram> (attune_xml.UnitDiagramParser and xmlread.from_records): its depot, unit type, days,
     ' moves with both times continued past midnight, and the notes where it ends.
     Dim depot As String, fleet As String, days As String, x As Object, c As Object, moves() As Variant
     Dim notes() As Variant, nNotes As Long, nm As Long, dep As Variant, arr As Variant, last As Variant
     Dim train As String, tkey As String, cps As Variant
-    Dim start As Variant, finish As Variant, valid As Long, key As String
-    For Each x In n.selectNodes(".//t:depot")
+    Dim valid As Long, key As String
+    For Each x In n.selectNodes(".//*[local-name()='depot']")
         If Not CiInCoupled(x) Then
-            depot = Trim$(CiAttr(x, "id"))
+            depot = Trim$(Attr(x, "id"))
             Exit For
         End If
     Next x
-    Set x = n.selectSingleNode(".//t:res")
-    If Not x Is Nothing Then fleet = Trim$(CiAttr(x, "id"))
-    days = CiDaysOfMask(CiAttr(n, "daysrun"))
-    key = CiKeyOf(depot, Trim$(CiAttr(n, "id")))
+    Set x = n.selectSingleNode(".//*[local-name()='res']")
+    If Not x Is Nothing Then fleet = Trim$(Attr(x, "id"))
+    days = MaskDays(Attr(n, "daysrun"))
+    key = DiagramKey(depot, Trim$(Attr(n, "id")))
     If key = "" Or days = "0000000" Then Exit Sub
     ReDim notes(0 To 0)
-    For Each x In n.selectNodes(".//t:diagStatic//t:text")
+    For Each x In n.selectNodes(".//*[local-name()='diagStatic']//*[local-name()='text']")
         If Not CiInCoupled(x) And Trim$(x.Text) <> "" Then
             ReDim Preserve notes(0 To nNotes)
             notes(nNotes) = Trim$(x.Text)
@@ -460,16 +386,16 @@ Private Sub CiReadDiagram(ByVal n As Object)
     Next x
     ReDim moves(0 To 0)
     last = Null
-    For Each x In n.selectNodes(".//t:journey")
-        dep = CiSecs(CiAttr(x, "dep"))
-        arr = CiSecs(CiAttr(x, "arr"))
+    For Each x In n.selectNodes(".//*[local-name()='journey']")
+        dep = CiSecs(Attr(x, "dep"))
+        arr = CiSecs(Attr(x, "arr"))
         If Not IsNull(dep) And Not IsNull(arr) Then
             train = ""
             tkey = ""
-            For Each c In x.selectNodes(".//t:activity")
-                If CiAttr(c, "trainid") <> "" Then
-                    train = CiAttr(c, "trainid")
-                    tkey = CiAttr(c, "trainKey")
+            For Each c In x.selectNodes(".//*[local-name()='activity']")
+                If Attr(c, "trainid") <> "" Then
+                    train = Attr(c, "trainid")
+                    tkey = Attr(c, "trainKey")
                 End If
             Next c
             cps = CiCoupled(x)
@@ -478,20 +404,18 @@ Private Sub CiReadDiagram(ByVal n As Object)
             arr = CiRollOn(CLng(arr), last)
             last = arr
             ReDim Preserve moves(0 To nm)
-            moves(nm) = Array(train, tkey, CiAttr(x, "origin"), CiAttr(x, "dest"), CLng(dep), CLng(arr), cps)
+            moves(nm) = Array(train, tkey, Attr(x, "origin"), Attr(x, "dest"), CLng(dep), CLng(arr), cps)
             nm = nm + 1
         End If
     Next x
-    start = CiDate(CiAttr(n, "startdate"))
-    finish = CiDate(CiAttr(n, "enddate"))
-    If Not IsNull(start) And Not IsNull(finish) Then valid = CLng(finish - start) + 1
+    valid = ValidDays(Attr(n, "startdate"), Attr(n, "enddate"))
     ReDim Preserve ciDiags(0 To ciNDiags)
     If nNotes = 0 Then
-        ciDiags(ciNDiags) = Array(key, fleet, days, CiRank(CiAttr(n, "type")), valid, Array(), moves, nm, _
-                                  Left$(Trim$(CiAttr(n, "startdate")), 10), Left$(Trim$(CiAttr(n, "enddate")), 10))
+        ciDiags(ciNDiags) = Array(key, fleet, days, PlanRank(Attr(n, "type")), valid, Array(), moves, nm, _
+                                  Left$(Trim$(Attr(n, "startdate")), 10), Left$(Trim$(Attr(n, "enddate")), 10))
     Else
-        ciDiags(ciNDiags) = Array(key, fleet, days, CiRank(CiAttr(n, "type")), valid, notes, moves, nm, _
-                                  Left$(Trim$(CiAttr(n, "startdate")), 10), Left$(Trim$(CiAttr(n, "enddate")), 10))
+        ciDiags(ciNDiags) = Array(key, fleet, days, PlanRank(Attr(n, "type")), valid, notes, moves, nm, _
+                                  Left$(Trim$(Attr(n, "startdate")), 10), Left$(Trim$(Attr(n, "enddate")), 10))
     End If
     ciNDiags = ciNDiags + 1
 End Sub
@@ -502,17 +426,17 @@ Private Function CiCoupled(ByVal x As Object) As Variant
     Dim c As Object, y As Object, cps() As Variant, pos() As Long, np As Long, i As Long, j As Long
     Dim t As Long, v As Variant
     Dim cDepot As String, cNum As String
-    For Each c In x.selectNodes("t:coupled")
+    For Each c In x.selectNodes("*[local-name()='coupled']")
         cDepot = ""
         cNum = ""
-        Set y = c.selectSingleNode(".//t:depot")
-        If Not y Is Nothing Then cDepot = Trim$(CiAttr(y, "id"))
-        Set y = c.selectSingleNode(".//t:diagram")
-        If Not y Is Nothing Then cNum = Trim$(CiAttr(y, "id"))
+        Set y = c.selectSingleNode(".//*[local-name()='depot']")
+        If Not y Is Nothing Then cDepot = Trim$(Attr(y, "id"))
+        Set y = c.selectSingleNode(".//*[local-name()='diagram']")
+        If Not y Is Nothing Then cNum = Trim$(Attr(y, "id"))
         ReDim Preserve cps(0 To np)
         ReDim Preserve pos(0 To np)
-        cps(np) = CiKeyOf(cDepot, cNum)
-        pos(np) = Val(CiAttr(c, "position"))
+        cps(np) = DiagramKey(cDepot, cNum)
+        pos(np) = Val(Attr(c, "position"))
         np = np + 1
     Next c
     If np = 0 Then
@@ -595,7 +519,7 @@ Private Function CiRoadOf(ByVal plat As String) As String
     Dim t As String, i As Long, ch As String, prev As String
     For i = 1 To Len(plat)                            ' (runs of spaces as one, none at the ends)
         ch = Mid$(plat, i, 1)
-        If CiIsSpace(ch) Then ch = " "
+        If IsSpace(ch) Then ch = " "
         If Not (ch = " " And (prev = " " Or t = "")) Then t = t & ch
         prev = ch
     Next i
@@ -608,17 +532,13 @@ Private Function CiRoadOf(ByVal plat As String) As String
     CiRoadOf = t
 End Function
 
-Private Function CiIsSpace(ByVal ch As String) As Boolean
-    CiIsSpace = (ch = " " Or ch = vbTab Or ch = vbCr Or ch = vbLf Or ch = Chr$(11) Or ch = Chr$(12))
-End Function
-
 Private Function CiNote(ByVal text As String, ByRef diag As String, ByRef code As String) As Boolean
     ' stays._NOTE: 'BI8 05+03TO (R)' -> the next diagram ('BI8') and its days code ('TO').
     Dim i As Long, n As Long, letters As String, digits As String, ch As String
     i = 1
     n = Len(text)
     Do While i <= n
-        If Not CiIsSpace(Mid$(text, i, 1)) Then Exit Do
+        If Not IsSpace(Mid$(text, i, 1)) Then Exit Do
         i = i + 1
     Loop
     Do While i <= n And Len(letters) < 4
@@ -629,7 +549,7 @@ Private Function CiNote(ByVal text As String, ByRef diag As String, ByRef code A
     Loop
     If letters = "" Then Exit Function
     Do While i <= n
-        If Not CiIsSpace(Mid$(text, i, 1)) Then Exit Do
+        If Not IsSpace(Mid$(text, i, 1)) Then Exit Do
         i = i + 1
     Loop
     Do While i <= n
@@ -647,9 +567,9 @@ Private Function CiNote(ByVal text As String, ByRef diag As String, ByRef code A
         End If
     End If
     If i > n Then Exit Function
-    If Not CiIsSpace(Mid$(text, i, 1)) Then Exit Function
+    If Not IsSpace(Mid$(text, i, 1)) Then Exit Function
     Do While i <= n
-        If Not CiIsSpace(Mid$(text, i, 1)) Then Exit Do
+        If Not IsSpace(Mid$(text, i, 1)) Then Exit Do
         i = i + 1
     Loop
     ' (\d{1,2})[:+.](\d{2})
@@ -667,7 +587,7 @@ Private Function CiNote(ByVal text As String, ByRef diag As String, ByRef code A
             Mid$(text, i + 1, 1) <= "9") Then Exit Function
     i = i + 2
     Do While i <= n
-        If Not CiIsSpace(Mid$(text, i, 1)) Then Exit Do
+        If Not IsSpace(Mid$(text, i, 1)) Then Exit Do
         i = i + 1
     Loop
     code = ""
@@ -679,78 +599,6 @@ Private Function CiNote(ByVal text As String, ByRef diag As String, ByRef code A
     Loop
     diag = letters & digits
     CiNote = True
-End Function
-
-Private Function CiDaysOfCode(ByVal code As String) As String
-    ' days.days_of_code: 'TO', 'SX', 'MWO', 'Su'... as "1010101" ('0000000' for none or not a code).
-    Dim c As String, suffix As String, body As String, i As Long, out As String, tok As String, d As Long
-    out = "0000000"
-    c = Trim$(code)
-    CiDaysOfCode = out
-    If c = "" Then Exit Function
-    If LCase$(c) = "su" Or LCase$(c) = "suo" Then
-        CiDaysOfCode = "0000001"
-        Exit Function
-    End If
-    body = c
-    If Len(c) > 1 And InStr("OXox", Right$(c, 1)) > 0 Then
-        suffix = UCase$(Right$(c, 1))
-        body = Left$(c, Len(c) - 1)
-    End If
-    If body = "" Then Exit Function
-    i = 1
-    Do While i <= Len(body)
-        tok = LCase$(Mid$(body, i, 2))
-        d = -1
-        Select Case tok
-            Case "su": d = 6
-            Case "sa": d = 5
-            Case "th": d = 3
-            Case "tu": d = 1
-        End Select
-        If d >= 0 Then
-            i = i + 2
-        Else
-            Select Case LCase$(Mid$(body, i, 1))
-                Case "m": d = 0
-                Case "t": d = 1
-                Case "w": d = 2
-                Case "f": d = 4
-                Case "s": d = 5
-                Case Else: Exit Function
-            End Select
-            i = i + 1
-        End If
-        Mid$(out, d + 1, 1) = "1"
-    Loop
-    If suffix = "X" Then
-        For d = 0 To 6
-            If d = 6 Then
-                Mid$(out, 7, 1) = "0"
-            ElseIf Mid$(out, d + 1, 1) = "1" Then
-                Mid$(out, d + 1, 1) = "0"
-            Else
-                Mid$(out, d + 1, 1) = "1"
-            End If
-        Next d
-    End If
-    CiDaysOfCode = out
-End Function
-
-Private Function CiNextDay(ByVal at As Long, ByVal code As String) As Long
-    ' The first day after `at` the code allows (the next day when it gives none).
-    Dim allowed As String, k As Long
-    allowed = CiDaysOfCode(code)
-    If allowed = "0000000" Then
-        CiNextDay = (at + 1) Mod 7
-        Exit Function
-    End If
-    For k = 1 To 7
-        If Mid$(allowed, ((at + k) Mod 7) + 1, 1) = "1" Then
-            CiNextDay = (at + k) Mod 7
-            Exit Function
-        End If
-    Next k
 End Function
 
 Private Function CiFirstNote(ByVal notes As Variant, ByRef diag As String, ByRef code As String) As Boolean
@@ -770,7 +618,7 @@ Private Function CiAttuneNext(ByVal k As String) As String
     notes = ciDiags(CiGet(ciBest, CStr(k)))(DG_NOTES)
     For hop = 1 To 7
         If Not CiFirstNote(notes, diag, code) Then Exit Function
-        nday = CiNextDay(at, code)
+        nday = NextDayOf(at, code)
         nk = nday & "|" & diag
         If Not CiHas(ciBest, nk) Then Exit Function
         If ciDiags(CiGet(ciBest, nk))(DG_NMOVES) > 0 Then
@@ -786,7 +634,7 @@ Private Function CiAttuneMissing(ByVal k As String) As String
     ' nextday.attune_missing: the diagram Attune's notes name next when the XML has its day but not it.
     Dim diag As String, code As String, nday As Long, nk As String
     If Not CiFirstNote(ciDiags(CiGet(ciBest, CStr(k)))(DG_NOTES), diag, code) Then Exit Function
-    nday = CiNextDay(CiDayOf(k), code)
+    nday = NextDayOf(CiDayOf(k), code)
     nk = nday & "|" & diag
     If ciDays(nday) And Not CiHas(ciBest, nk) Then CiAttuneMissing = nk
 End Function
@@ -1117,7 +965,8 @@ Public Function NextDayLinks(xmlPath As String) As Variant
     ' Each unit's night as nextday.work_out gives it in 'attune' mode without the ends of roads: Array(day,
     ' diagram, TIPLOC, road, its place on the road when it leaves (1: nearest the London end; 0: it does not
     ' leave), next day (-1: none), next diagram, train in, train out), in the app's order (place, day, road,
-    ' arrival, diagram); Empty when the XML cannot be read. Shared by the missing activities (Missing.bas).
+    ' arrival, diagram); Empty when the XML cannot be read (NextDayProblem says why). Shared by the missing
+    ' activities (Missing.bas), which has read the XML already (XmlShared).
     Dim k As Variant, lk As Variant, out() As Variant, n As Long, i As Long, j As Long, t As Variant
     NextDayLinks = Empty
     If Not CiReadXml(xmlPath) Then Exit Function
@@ -1158,15 +1007,15 @@ Private Function CiLinkLess(ByVal a As Variant, ByVal b As Variant) As Boolean
     CiLinkLess = (c < 0)
 End Function
 
+Public Function NextDayProblem() As String
+    ' Why NextDayLinks gave Empty: the XML's problem, in the app's words.
+    NextDayProblem = ciError
+End Function
+
 Public Function BerthOnChart(ByVal loc As String, ByVal plat As String) As Variant
     ' The chart's (sheet, berth label) for a TIPLOC and an XML platform or road, from the Data sheet's berth
     ' list (as the chart check finds them); Empty when none. Shared by the missing activities (Missing.bas).
     BerthOnChart = CiBerthOf(loc, CiRoadOf(plat))
-End Function
-
-Public Function RoadOfPlatform(ByVal plat As String) As String
-    ' nextday.road_of, for the missing activities (Missing.bas).
-    RoadOfPlatform = CiRoadOf(plat)
 End Function
 
 Public Function ChartNorm(ByVal text As String) As String

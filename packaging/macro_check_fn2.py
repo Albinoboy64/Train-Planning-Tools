@@ -26,13 +26,12 @@ for _p in (ROOT, os.path.join(ROOT, "packaging")):
 import macro_check  # noqa: E402
 
 KEPT = ("CHECK:", "Note:", "DIFFERENT:")
-MODULES = ("Common.bas", "XmlRead.bas", "Berthing.bas")
 
 
 def modules() -> List[str]:
-    """The modules function 2 needs (the others are left out, so one still being written cannot stop it)."""
+    """Every module the workbook is made with (stpmacro.modules), as Excel compiles them all."""
     from rstools import stpmacro
-    return [os.path.join(stpmacro.VBA, m) for m in MODULES]
+    return stpmacro.modules()
 
 
 def _app_sections(path: str) -> List[Tuple[str, ...]]:
@@ -54,13 +53,29 @@ def _app_sections(path: str) -> List[Tuple[str, ...]]:
 def check(workings: str, folder: str, xml: str = "") -> List[str]:
     """The differences between the app's and the macro's berthing arrangements for one workings file ([] when
     none)."""
-    from cwn_compare import workings_berthing
+    return check_many([(workings, xml)], folder)[0]
+
+
+def check_many(jobs: Sequence[Tuple[str, str]], folder: str) -> List[List[str]]:
+    """check() for each (workings, XML or '') in one LibreOffice run (each job in its own numbered folder)."""
+    calls = []
+    for i, (workings, xml) in enumerate(jobs, start=1):
+        sub = os.path.join(folder, str(i))
+        os.makedirs(sub, exist_ok=True)
+        calls += [("Berthing", "BerthingFor", [os.path.abspath(workings), os.path.abspath(xml) if xml else "",
+                                               os.path.join(sub, "macro copy.xlsx")]),
+                  ("Berthing", "BerthingLastSections", []), ("Berthing", "BerthingLastLog", [])]
     os.makedirs(folder, exist_ok=True)
+    got = macro_check.run_vba(modules(), calls, folder)
+    return [_compare(workings, xml, os.path.join(folder, str(i)), got[3 * i - 3:3 * i])
+            for i, (workings, xml) in enumerate(jobs, start=1)]
+
+
+def _compare(workings: str, xml: str, folder: str, got: List) -> List[str]:
+    """The app's berthing arrangements for one file against the macro's answers (BerthingFor's, BerthingLastSections',
+    BerthingLastLog's)."""
+    from cwn_compare import workings_berthing
     said: List[str] = []
-    made = os.path.join(folder, "macro copy.xlsx")
-    got = macro_check.run_vba(modules(), [("Berthing", "BerthingFor", [os.path.abspath(workings),
-                                                                        os.path.abspath(xml) if xml else "", made]),
-                                          ("Berthing", "LastSections", []), ("Berthing", "LastLog", [])], folder)
     diffs: List[str] = []
     try:
         app = workings_berthing.add_berthing(workings, [xml] if xml else [], folder, "app copy", said.append)
@@ -70,8 +85,9 @@ def check(workings: str, folder: str, xml: str = "") -> List[str]:
         return diffs
     app_log = [x for x in said if x.startswith(KEPT)]
     first = str(got[0] or "").split("\n")[0]
-    if first != app.summary:
-        diffs.append(f"summary: app '{app.summary}', macro '{first}'")
+    wanted = app.summary.replace("(see the log)", "(listed below)")   # (the macro lists them below its summary)
+    if first != wanted:
+        diffs.append(f"summary: app '{wanted}', macro '{first}'")
     mine = [tuple(x.split("\t")) for x in str(got[1] or "").splitlines() if x]
     theirs = _app_sections(app.chart)
     for i in range(max(len(mine), len(theirs))):
@@ -100,8 +116,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     folder = a.out or tempfile.mkdtemp(prefix="tpt-macro-fn2-")
     bad = 0
     try:
-        for i, path in enumerate(a.workings, start=1):
-            diffs = check(path, os.path.join(folder, str(i)), a.xml)
+        for i, diffs in enumerate(check_many([(w, a.xml) for w in a.workings], folder), start=1):
             print(f"File {i}: " + ("the app and the macro agree" if not diffs else f"{len(diffs)} differences"))
             for d in diffs[:20]:
                 print("  " + d)

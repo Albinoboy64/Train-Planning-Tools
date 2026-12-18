@@ -51,13 +51,9 @@ Private gHead() As Long, gTail() As Long, gCount() As Long, gMaps As Long
 Public Sub AddBerthingInfo()
     ' The front sheet's button: the platform workings (row 5) and, for the siding roads, the STP XML (row 9).
     Dim path As String, xmlPath As String, said As String
-    path = FrontPath(5)
+    path = ChosenFile(5, "your platform workings", "Add berthing to platform workings")
+    If path = "" Then Exit Sub
     xmlPath = FrontPath(9)
-    If path = "" Or Len(Dir$(path)) = 0 Then
-        MsgBox "Choose your platform workings on the " & FRONT & " sheet first.", vbExclamation, _
-               "Add berthing to platform workings"
-        Exit Sub
-    End If
     If xmlPath <> "" And Len(Dir$(xmlPath)) = 0 Then
         MsgBox "This file could not be found:" & vbLf & xmlPath, vbExclamation, "Add berthing to platform workings"
         Exit Sub
@@ -81,14 +77,14 @@ Private Function Checks() As String
     Checks = out
 End Function
 
-Public Function LastLog() As String
+Public Function BerthingLastLog() As String
     ' The last run's CHECK, Note and DIFFERENT lines, a line each (for packaging/macro_check_fn2.py).
-    LastLog = logText
+    BerthingLastLog = logText
 End Function
 
-Public Function LastSections() As String
+Public Function BerthingLastSections() As String
     ' The last run's section lines as written (tab, row, label column, label, text column, text; tab-separated).
-    LastSections = madeText
+    BerthingLastSections = madeText
 End Function
 
 Private Sub MapsReset()
@@ -259,6 +255,8 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
     MapsReset
     roads = 0
     On Error GoTo Failed
+    BerthingFor = OpenAlready(workingsPath)
+    If BerthingFor <> "" Then Exit Function
     Application.ScreenUpdating = False
     Set wb = Workbooks.Open(workingsPath, False, True)
     ReadTabs wb
@@ -266,7 +264,7 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
         wb.Close False
         Application.ScreenUpdating = True
         BerthingFor = "No platform workings day tabs (MO, TO, WO, ThO, FO, SO, SuO) were found in " & _
-                      ShownName(workingsPath) & "."
+                      FileNameOf(workingsPath) & "."
         Exit Function
     End If
     first = tabOrder(0)
@@ -301,7 +299,7 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
     BerthingFor = "Berthing arrangements added to " & Plural(nTabs, "day tab") & " of the " & stName & " workings"
     If differ > 0 Then
         BerthingFor = BerthingFor & "; " & Plural(differ, "line") & " " & IIf(differ = 1, "differs", "differ") & _
-                      " from the section that was there (see the log)."
+                      " from the section that was there (listed below)."
     Else
         BerthingFor = BerthingFor & "."
     End If
@@ -311,11 +309,8 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     BerthingFor = "The berthing arrangements could not be added: " & Err.Description
-    If Not wb Is Nothing Then wb.Close False
-End Function
-
-Private Function ShownName(path As String) As String
-    ShownName = Mid$(path, InStrRev(path, Application.PathSeparator) + 1)
+    XmlForget
+    CloseQuietly wb
 End Function
 
 ' ------------------------------------------------------------------------------------------ reading the tabs
@@ -345,11 +340,6 @@ Private Sub ReadTabs(wb As Workbook)
         End If
     Next ws
 End Sub
-
-Private Function Ecs(headcode As String) As Boolean
-    ' Empty stock and light engines (class 0, 3 and 5 headcodes): their times are written 'HH+MM'.
-    If Len(headcode) > 0 Then Ecs = (InStr("035", Left$(headcode, 1)) > 0)
-End Function
 
 Private Function TimeShown(v As Variant, emptyMove As Boolean) As String
     ' A time cell as the workings write it (rstools.clock.cwn_text): HH.MM, or HH+MM for an empty move.
@@ -392,52 +382,6 @@ Private Function TimeShown(v As Variant, emptyMove As Boolean) As String
         End If
     End If
     TimeShown = t
-End Function
-
-Private Function IsNextWorking(t As String) As Boolean
-    ' A next-day working line ('Berth BI104 05+59MO (1)', 'SU305 05+32MO (2)'): model.is_next_working.
-    Dim s As String, i As Long, n As Long
-    s = LCase$(t)
-    If Left$(s, 5) = "berth" Then
-        If Len(s) = 5 Then IsNextWorking = True: Exit Function
-        If Not IsWordChar(Mid$(s, 6, 1)) Then IsNextWorking = True: Exit Function
-    End If
-    i = 1
-    n = 0
-    Do While i <= Len(s) And Mid$(s, i, 1) >= "a" And Mid$(s, i, 1) <= "z"
-        i = i + 1
-        n = n + 1
-    Loop
-    If n < 1 Or n > 4 Then Exit Function
-    n = 0
-    Do While IsDigitAt(s, i)
-        i = i + 1
-        n = n + 1
-    Loop
-    If n < 1 Or n > 4 Then Exit Function
-    n = 0
-    Do While i <= Len(s) And IsSpace(Mid$(s, i, 1))
-        i = i + 1
-        n = n + 1
-    Loop
-    If n = 0 Then Exit Function
-    n = 0
-    Do While IsDigitAt(s, i)
-        i = i + 1
-        n = n + 1
-    Loop
-    If n < 1 Or n > 2 Then Exit Function
-    If i > Len(s) Then Exit Function
-    If InStr(".+:", Mid$(s, i, 1)) = 0 Then Exit Function
-    IsNextWorking = IsDigitAt(s, i + 1) And IsDigitAt(s, i + 2)
-End Function
-
-Private Function IsWordChar(c As String) As Boolean
-    IsWordChar = (c >= "a" And c <= "z") Or (c >= "A" And c <= "Z") Or (c >= "0" And c <= "9") Or c = "_"
-End Function
-
-Private Function IsSpace(c As String) As Boolean
-    IsSpace = (c = " " Or c = vbTab Or c = vbLf Or c = vbCr)
 End Function
 
 Private Function IsLetter(c As String) As Boolean
@@ -1545,7 +1489,7 @@ Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
     Dim depDay As Long, depSecs As Long, hasDepart As Boolean, claimed As Long, target As String
     Dim code As String, hop As Long, g1 As String, g2 As String, ncode As String, road As Long, rk As String
     Dim firstMove As Variant, lastMove As Variant, n As Long
-    shown = ShownName(xmlPath)
+    shown = FileNameOf(xmlPath)
     Set doc = XmlLoad(xmlPath, problem)
     If doc Is Nothing Then Exit Function
     If LocalName(doc.DocumentElement) <> "diagramExchange" Then

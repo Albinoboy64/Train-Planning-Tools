@@ -4,7 +4,8 @@ Option Explicit
 ' Train Planning Tools - the STP macro workbook's front sheet. SetUp is run once by the app as it makes the
 ' workbook (rstools/stpmacro): it makes the Trial sheet, the front sheet where planners choose their files and run
 ' each function, and the hidden Data sheet from the file the app wrote (TPR platform lengths and re-occupation
-' margins, the fleet's unit lengths, the colours): the app's own lists, so the macros follow the same rules.
+' margins, the fleet's unit lengths, the berth list and the chart's facilities): the app's own lists, so the
+' macros follow the same rules.
 
 Public Sub SetUp(appVersion As String, Optional dataPath As String = "")
     Dim ws As Worksheet, labels As Variant, i As Long
@@ -14,8 +15,7 @@ Public Sub SetUp(appVersion As String, Optional dataPath As String = "")
     ws.Cells(1, 1).Value = "Train Planning Tools " & ChrW(8211) & " STP macro workbook"
     ws.Cells(1, 1).Font.Bold = True
     ws.Cells(1, 1).Font.Size = 14
-    ws.Cells(2, 1).Value = "Made by Train Planning Tools " & appVersion & " on " & Day(Date) & "/" & _
-                           Right$("0" & Month(Date), 2) & "/" & Year(Date)
+    ws.Cells(2, 1).Value = "Made by Train Planning Tools " & appVersion & " on " & DateText(Date)
     ws.Cells(4, 1).Value = "Your files"
     ws.Cells(4, 1).Font.Bold = True
     labels = Array("Platform workings", "Platform workings to compare with", "CWN", "CWN to compare with", _
@@ -41,6 +41,12 @@ Public Sub SetUp(appVersion As String, Optional dataPath As String = "")
     ws.Columns(2).ColumnWidth = 70
     ws.Columns(3).ColumnWidth = 12
     LoadData dataPath
+    If UBound(DataRows("length")) < 0 Then
+        ws.Cells(3, 1).Value = "Note: made without TPRs (added in the app on the track map, with Maps > " & _
+                               "Add PDFs...), so Check platform workings does not check platform lengths, and uses a " & _
+                               DataValue("setting", "default_margin", "", 3, "3") & _
+                               "-minute re-occupation margin everywhere."
+    End If
     ws.Activate
 End Sub
 
@@ -55,11 +61,13 @@ End Sub
 Public Sub ChooseFile()
     ' A front sheet Choose... button: the file picked goes in column B of its row.
     Dim r As Long, got As Variant
+    If TypeName(Application.Caller) <> "String" Then Exit Sub   ' (run from the Macros list, not a button)
     r = CLng(Mid$(Application.Caller, Len("Choose") + 1))
     If r = 9 Then
         got = Application.GetOpenFilename("Attune XML (*.xml),*.xml", , "Choose the STP XML")
     Else
-        got = Application.GetOpenFilename("Excel workbooks (*.xlsx;*.xlsm),*.xlsx;*.xlsm", , "Choose the file")
+        got = Application.GetOpenFilename("Excel workbooks (*.xlsx;*.xlsm;*.xls),*.xlsx;*.xlsm;*.xls", , _
+                                          "Choose the file")
     End If
     If VarType(got) = vbString Then ThisWorkbook.Worksheets(FRONT).Cells(r, 2).Value = got
 End Sub
@@ -88,4 +96,5 @@ Private Sub LoadData(dataPath As String)
         End If
     End If
     ws.Visible = xlSheetHidden
+    DataForget                                       ' (the macros read the new sheet)
 End Sub

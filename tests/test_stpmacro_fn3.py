@@ -2,20 +2,16 @@
 (rstools.berthing.activities), on made-up Attune XMLs, a CWN and a berthing chart. The macro is run in LibreOffice;
 without it these are skipped (the owner's Excel check covers the macro then)."""
 import os
-import sys
+from types import SimpleNamespace
 
 import openpyxl
 import pytest
+from stpmacro_support import NEEDS_LIBREOFFICE, own_folders
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "packaging"))
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import macro_check_fn3 as F
+from test_berthing import train, xml
 
-from test_berthing import train, xml  # noqa: E402
-
-pytestmark = pytest.mark.skipif(not os.path.isfile(r"C:\Program Files\LibreOffice\program\python.exe"),
-                                reason="LibreOffice runs the macros here; without it the owner's Excel check covers "
-                                       "them")
+pytestmark = NEEDS_LIBREOFFICE
 
 ALL, MON, TUE = "NYYYYYYYN", "NNYNNNNNN", "NNNYNNNNN"
 
@@ -153,8 +149,7 @@ def write_cwn(path):
 
 @pytest.fixture
 def files(tmp_path, monkeypatch):
-    for var in ("TPT_DATA_DIR", "APPDATA", "LOCALAPPDATA"):
-        monkeypatch.setenv(var, str(tmp_path / var.lower()))
+    own_folders(monkeypatch, tmp_path)
     (tmp_path / "STP week.xml").write_text(plan_xml(), encoding="utf-8")
     (tmp_path / "nights.xml").write_text(nights_xml(), encoding="utf-8")
     write_cwn(str(tmp_path / "CWN.xlsx"))
@@ -162,10 +157,27 @@ def files(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_stage14_the_macro_finds_the_missing_activities_the_app_finds(files):
+@pytest.fixture(scope="module")
+def macro(tmp_path_factory):
+    """The macro run once (one LibreOffice start) on the week's plan with the CWN, the nights with the chart and an
+    XML without unit diagrams, as a planner runs it again and again in one workbook."""
+    base = tmp_path_factory.mktemp("missing")
+    with pytest.MonkeyPatch.context() as mp:
+        own_folders(mp, base)
+        (base / "STP week.xml").write_text(plan_xml(), encoding="utf-8")
+        (base / "nights.xml").write_text(nights_xml(), encoding="utf-8")
+        (base / "bare.xml").write_text(xml([], []), encoding="utf-8")
+        write_cwn(str(base / "CWN.xlsx"))
+        write_chart(str(base / "chart.xlsx"))
+        said = F.macro_runs([(str(base / "STP week.xml"), str(base / "CWN.xlsx"), "", str(base / "week")),
+                             (str(base / "nights.xml"), "", str(base / "chart.xlsx"), str(base / "nights")),
+                             (str(base / "bare.xml"), "", "", str(base / "bare"))], str(base / "run"))
+        yield SimpleNamespace(base=base, week=said[0], nights=said[1], bare=said[2])
+
+
+def test_stage14_the_macro_finds_the_missing_activities_the_app_finds(files, macro):
     """Every kind the macro checks, the STP version chosen over the LTP one, a dated version's dates in the words:
     the same Activities rows and summary as the app's."""
-    import macro_check_fn3 as F
     rows, summary = F.app_side(str(files / "STP week.xml"))
     kinds = sorted((r[1], r[5]) for r in rows)
     assert kinds == [("Attach", "BI3"), ("CET", "BI4"), ("Detach", "BI3"), ("Stabled", "BI1"), ("Stabled", "BI7"),
@@ -173,43 +185,35 @@ def test_stage14_the_macro_finds_the_missing_activities_the_app_finds(files):
     assert next(r for r in rows if r[5] == "BI7")[6] == "TWThFSSuO"           # (Monday's STP version has STABLD)
     assert "on Monday (16/05/27 to 15/09/27)" in next(r for r in rows if r[1] == "CET")[9]
     assert summary.startswith("6 activities could or should be in the diagrams")
-    assert F.check(str(files / "STP week.xml"), str(files / "run"), str(files / "CWN.xlsx")) == []
+    assert F.check(str(files / "STP week.xml"), "", said=macro.week) == []
 
 
-def test_stage14_the_macro_marks_each_train_on_the_cwn_and_saves_new_files(files):
+def test_stage14_the_macro_marks_each_train_on_the_cwn_and_saves_new_files(macro):
     """The train each missing activity is on is marked on its location's tab (the CWN's own file unchanged), and
     the list and the marked copy are new files in the folder asked for."""
-    import macro_check_fn3 as F
-    done, _rows, marks, _notes, _fills = F.macro_side(str(files / "STP week.xml"), str(files / "CWN.xlsx"),
-                                                      str(files / "run"))
+    done, _rows, marks, _notes, _fills = macro.week
     assert done.startswith("6 activities")
     got = {tuple(x.split("\t")[:3]) for x in marks.splitlines()}
     assert got == {("HOVEY36", "A3", "FF99CC"), ("HOVEY36", "A4", "FF99CC"), ("BRGHTN", "A3", "FFFF00")}
     note = next(x for x in marks.splitlines() if x.startswith("HOVEY36\tA3")).split("\t")[3]
     assert note == "Hove Yard Sidings 3-6, S3, MTWThFSSuO: BI1 (5A01): Stabled \u2013 It ends here with no STABLD."
-    out = os.listdir(files / "run" / "out")
+    out = os.listdir(macro.base / "week")
     assert any(n.startswith("STP week (missing activities)") for n in out)
     assert any(n.startswith("CWN (missing activities)") for n in out)
-    assert openpyxl.load_workbook(files / "CWN.xlsx")["HOVEY36"]["A3"].fill.fill_type is None
+    assert openpyxl.load_workbook(macro.base / "CWN.xlsx")["HOVEY36"]["A3"].fill.fill_type is None
 
 
-def test_stage14_an_xml_without_unit_diagrams_is_refused_in_the_apps_words(files):
-    import macro_check
-    import macro_check_fn3 as F
-    (files / "bare.xml").write_text(xml([], []), encoding="utf-8")
-    (files / "bare").mkdir()
-    said = macro_check.run_vba(F.MODULES, [("Missing", "MissingFor", [str(files / "bare.xml"), "", "", ""])],
-                               str(files / "bare"))
+def test_stage14_an_xml_without_unit_diagrams_is_refused_in_the_apps_words(macro):
+    said = macro.bare[:1]
     assert said == ["'bare.xml' has no unit diagrams, so it cannot show where units berth. Export the XML with its "
                     "unit diagrams."]
 
 
-def test_stage14_the_macro_checks_the_nights_where_the_chart_says_cet_is_done(files):
+def test_stage14_the_macro_checks_the_nights_where_the_chart_says_cet_is_done(files, macro):
     """Overnight at the berth, by Attune's next-day notes: CET within the reach the chart gives a CET road (none on
     a road that is not one, even where the plan has CET there), across versions only on a CET road, ATTACH and
     DETACH by the formations it berths and leaves as, a date split's alternate units counted once; the same rows
     and summary as the app's, and the same lines on the berthing chart."""
-    import macro_check_fn3 as F
     rows, summary = F.app_side(str(files / "nights.xml"))
     got = sorted((r[1], r[5], r[9]) for r in rows)
     assert got == [
@@ -219,24 +223,22 @@ def test_stage14_the_macro_checks_the_nights_where_the_chart_says_cet_is_done(fi
                        "the first unit, with no CET."),
         ("Detach", "BI60", "It berths as 2 and leaves as 1 units, with no DETACH.")]
     assert summary.startswith("4 activities could or should be in the diagrams")
-    assert F.check(str(files / "nights.xml"), str(files / "run"), "", str(files / "chart.xlsx")) == []
+    assert F.check(str(files / "nights.xml"), "", "", "chart", said=macro.nights) == []
 
 
-def test_stage14_the_macro_marks_the_berths_on_a_new_copy_of_the_chart(files):
+def test_stage14_the_macro_marks_the_berths_on_a_new_copy_of_the_chart(files, macro):
     """Each berth the app's chart marks for a missing activity, its label filled in the kind's colour with a note of
     the Notes' lines (the chart's own file unchanged)."""
-    import macro_check_fn3 as F
-    done, _rows, _marks, notes, fills = F.macro_side(str(files / "nights.xml"), "", str(files / "run"),
-                                                     str(files / "chart.xlsx"))
+    done, _rows, _marks, notes, fills = macro.nights
     assert sorted(notes.split("\n")) == sorted(F.app_chart_lines(str(files / "nights.xml")))
     got = {tuple(x.split("\t")[:3]) for x in fills.splitlines()}
     assert got == {("Bognor", "Sdg 3", "9BC2E6"), ("Hove Yard", "Siding 3", "FFFF00"),
                    ("Hove Yard", "Siding 4", "FFC000")}
     note = next(x for x in fills.splitlines() if x.startswith("Hove Yard\tSiding 3")).split("\t")[3]
     assert note.count(" / ") == 1 and "BI50 (5C50 to 5C51): Attach \u2013 It berths as 1" in note
-    assert any(n.startswith("chart (missing activities)") for n in os.listdir(files / "run" / "out"))
+    assert any(n.startswith("chart (missing activities)") for n in os.listdir(macro.base / "nights"))
     assert done.splitlines()[-1].endswith(".xlsx") and "chart (missing activities)" in done
-    assert openpyxl.load_workbook(files / "chart.xlsx")["Bognor"]["A3"].fill.fill_type is None
+    assert openpyxl.load_workbook(macro.base / "chart.xlsx")["Bognor"]["A3"].fill.fill_type is None
 
 
 def test_stage14_the_app_finds_cet_on_other_roads_without_the_charts_facilities(files):

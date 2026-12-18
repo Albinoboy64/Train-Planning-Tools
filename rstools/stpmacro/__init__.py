@@ -1,10 +1,13 @@
 """The STP macro workbook (17 Dec 2026; the plan is in the owner's TPT plans, *STP macro plan*): a macro workbook the
 owner makes with the app and copies to the shared drive for STP planners, who do not have the app. It holds the
-trial (vba/Trial.bas: does Excel run its macros from the shared drive), the front sheet (vba/Front.bas) and the
-functions (vba/Platforms.bas: the platform workings check, as cwn_compare.workings_check). What the macros need
-from the app's lists (TPR platform lengths and re-occupation margins, the fleet's unit lengths, the berth list)
-is written to a data file the workbook's SetUp copies into its hidden Data sheet (data_lines), so both follow the
-same rules.
+trial (vba/Trial.bas: does Excel run its macros from the shared drive), the front sheet (vba/Front.bas), the
+shared parts (vba/Common.bas, XmlRead.bas, DiffRead.bas) and the five functions, each the app's own rules: compare
+with an earlier CWN or platform workings (vba/Differences.bas), add berthing to platform workings (Berthing.bas),
+find missing activities (Missing.bas), check the berthing chart (ChartIssues.bas) and check platform workings
+(Platforms.bas). Each is checked against the app by packaging/macro_check_fn1.py to fn5.py. What the macros need
+from the app's lists (TPR platform lengths and re-occupation margins, the fleet's unit lengths, the berth list and
+the chart's facilities) is written to a data file the workbook's SetUp copies into its hidden Data sheet
+(data_lines), so both follow the same rules.
 
 The macros are plain text modules in vba/, shipped with the app. They are put into a new workbook by the Excel on
 the PC the app runs on, through Windows PowerShell's automation (as Help > Check this PC opens files in Excel:
@@ -71,6 +74,8 @@ NO_EXCEL = ("Excel could not be started on this PC, so the STP macro workbook wa
             "Excel (the work PC).")
 SHARED = ("Excel is already open on this PC, so the app did not use it to make the STP macro workbook. Close "
           "every Excel window, then make the workbook again.")
+NO_TPRS = ("Note: no TPRs are added (on the track map, with Maps > Add PDFs...), so the workbook's Check platform "
+           "workings does not check platform lengths, and uses the default re-occupation margin everywhere.")
 NO_ACCESS = ("Excel did not let the app add the macros. In Excel, tick File > Options > Trust Center > Trust Center "
              "Settings > Macro Settings > Trust access to the VBA project object model, then make the workbook again. "
              "This is needed only on the PC that makes it.")
@@ -171,8 +176,11 @@ def build(out_dir: str = "", name: str = "", log: Optional[Callable[[str], None]
         if log:
             log("Making the STP macro workbook with Excel...")
         script = excel._COMMON + _SCRIPT
+        data = write_data(work)
+        with open(data, encoding="ascii") as fh:
+            has_lengths = any(line.startswith("length\t") for line in fh)
         ran = (run or excel.run)(script, {"TPT_MACRO_OUT": tmp, "TPT_MACRO_MODULES": "|".join(copies),
-                                          "TPT_MACRO_VERSION": __version__, "TPT_MACRO_DATA": write_data(work)},
+                                          "TPT_MACRO_VERSION": __version__, "TPT_MACRO_DATA": data},
                                  TIMEOUT)
         lines = ran.lines
         if not getattr(ran, "started", True):
@@ -195,6 +203,8 @@ def build(out_dir: str = "", name: str = "", log: Optional[Callable[[str], None]
         except FileExistsError:
             raise MacroError(f"Another file took the name {os.path.basename(final)} while the workbook was being "
                              "made, so it was not saved. Make it again.") from None
+        if log and not has_lengths:
+            log(NO_TPRS)
         return final
     finally:
         shutil.rmtree(work, ignore_errors=True)

@@ -1,22 +1,13 @@
 """The STP macro workbook's function 4 (rstools/stpmacro/vba/ChartIssues.bas): an STP XML's next-day workings
 checked against the berths as the app checks them, on made-up plans. The macro runs in LibreOffice where it is
 installed (packaging/macro_check_fn4.py); the app's side runs everywhere."""
-import os
 import sys
 
 import pytest
+from stpmacro_support import NEEDS_LIBREOFFICE, own_folders
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(os.path.dirname(HERE), "packaging"))
-
-import macro_check  # noqa: E402
-import macro_check_fn4 as F  # noqa: E402
-import test_berthing as TB  # noqa: E402
-
-NEEDS_LIBRE = pytest.mark.skipif(
-    not macro_check.available(),
-    reason="LibreOffice runs the macros here; without it the owner's Excel check covers them")
+import macro_check_fn4 as F
+import test_berthing as TB
 
 
 def faults_plan():
@@ -52,8 +43,7 @@ def faults_plan():
 
 @pytest.fixture
 def files(tmp_path, monkeypatch):
-    for var in ("TPT_DATA_DIR", "APPDATA", "LOCALAPPDATA"):
-        monkeypatch.setenv(var, str(tmp_path / var.lower()))
+    own_folders(monkeypatch, tmp_path)
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     (tmp_path / "faults.xml").write_text(faults_plan())
     trains, diagrams = TB.base_plan()
@@ -76,7 +66,7 @@ def test_stage14_the_app_flags_each_fault_the_macro_is_checked_against(files):
         "Attune's next-day workings were checked against the berths. Every one works at the berth."]
 
 
-@NEEDS_LIBRE
+@NEEDS_LIBREOFFICE
 def test_stage14_the_macro_finds_what_the_app_finds_and_marks_the_berths(files):
     """The faults plan: the macro's summary and Notes lines are the app's, word for word, and the chart's berths
     the flagged units stand on (Brighton platforms 2 and 5, found through the Data sheet's berth list) are marked."""
@@ -90,6 +80,6 @@ def test_stage14_the_macro_finds_what_the_app_finds_and_marks_the_berths(files):
     assert marks.split("\n") == ["Brighton\tPlat 2", "Brighton\tPlat 5"]
 
 
-@NEEDS_LIBRE
+@NEEDS_LIBREOFFICE
 def test_stage14_the_macro_agrees_when_every_working_works(files):
     assert F.check(str(files / "plan.xml"), str(files / "chart.xlsx"), str(files / "run")) == []

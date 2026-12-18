@@ -37,26 +37,25 @@ def app_lines(xml_path: str) -> List[str]:
 
 
 def run_macro(xml_path: str, chart_path: str, folder: str) -> List[str]:
-    """The macro's three answers, run in LibreOffice: ChartIssuesFor's, LastChartIssues' and LastChartMarks'."""
+    """The macro's three answers, run in LibreOffice: ChartIssuesFor's, ChartIssuesLastFindings' and
+    ChartIssuesLastMarks'."""
     import macro_check
     from cwn_compare import __version__
     from rstools import stpmacro
     os.makedirs(folder, exist_ok=True)
     data = stpmacro.write_data(folder)
     made = os.path.join(folder, "macro copy.xlsx")
-    vba = os.path.dirname(stpmacro.modules()[0])
-    mine = [os.path.join(vba, m + ".bas") for m in ("Common", "Front", "Trial", "Platforms", "ChartIssues")]
-    said = macro_check.run_vba(mine,                       # (the modules this needs, not others' in progress)
+    said = macro_check.run_vba(stpmacro.modules(),
                                [("Front", "SetUp", [__version__, data]),
                                 ("ChartIssues", "ChartIssuesFor", [os.path.abspath(chart_path),
                                                                    os.path.abspath(xml_path), made]),
-                                ("ChartIssues", "LastChartIssues", []),
-                                ("ChartIssues", "LastChartMarks", [])], folder)
+                                ("ChartIssues", "ChartIssuesLastFindings", []),
+                                ("ChartIssues", "ChartIssuesLastMarks", [])], folder)
     return [str(x or "") for x in said[1:]]
 
 
 def macro_lines(xml_path: str, chart_path: str, folder: str) -> List[str]:
-    """The macro's summary and Notes lines (ChartIssues.LastChartIssues)."""
+    """The macro's summary and Notes lines (ChartIssues.ChartIssuesLastFindings)."""
     done, said, _marks = run_macro(xml_path, chart_path, folder)
     if not done.startswith("Attune's"):
         return [f"(the macro did not finish: {done})"]

@@ -1,12 +1,12 @@
 """The STP macro workbook's function 3 (missing activities, vba/Missing.bas) against the app's own
-(rstools.berthing.activities), for packaging/macro_check.py and tests/test_stpmacro_fn3.py.
+(rstools.berthing.activities), for tests/test_stpmacro_fn3.py and real files from the command line.
 
 The app's side is run as its next-day workings list runs it (engine's for_parts: activities.check with Attune's
 next-day workings and the berthing rules' facilities, then across_versions), with no TPR or rule book chosen and
 without the ends of roads (the macro has neither; the chart check, function 4, is compared the same way). The two
 are compared row by row (the Activities sheet's columns) and by their summary, and the lines the berthing chart
 marks (engine._mark_activities) as sets. The macro runs in LibreOffice (packaging/lo_vba.py), so what is compared
-is what the macro reports (Missing.LastMissing, LastChartNotes), not the copies LibreOffice saves."""
+is what the macro reports (Missing.MissingLastFindings, MissingLastChartNotes), not the copies LibreOffice saves."""
 from __future__ import annotations
 
 import os
@@ -17,8 +17,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
-VBA = os.path.join(ROOT, "rstools", "stpmacro", "vba")
-MODULES = [os.path.join(VBA, m + ".bas") for m in ("Common", "Front", "Trial", "Platforms", "ChartIssues", "Missing")]
 
 
 def _app_run(xml_path: str):
@@ -57,30 +55,36 @@ def app_chart_lines(xml_path: str) -> List[str]:
 
 
 def macro_side(xml_path: str, cwn_path: str, folder: str, chart_path: str = "") -> List[str]:
-    """The macro's answers, run in LibreOffice after the workbook's SetUp: MissingFor's, LastMissing's,
-    LastCwnMarks', LastChartNotes' and LastChartFills'."""
+    """The macro's answers, run in LibreOffice after the workbook's SetUp: MissingFor's, MissingLastFindings's,
+    MissingLastCwnMarks', MissingLastChartNotes' and MissingLastChartFills' (its files saved in FOLDER/out)."""
+    return macro_runs([(xml_path, cwn_path, chart_path, os.path.join(folder, "out"))], folder)[0]
+
+
+def macro_runs(jobs: Sequence[Tuple[str, str, str, str]], folder: str) -> List[List[str]]:
+    """macro_side's answers for each (XML, CWN or '', chart or '', output folder), in one LibreOffice run: the
+    workbook set up once and the function run in turn, as a planner would on the same workbook."""
     import macro_check
     from cwn_compare import __version__
     from rstools import stpmacro
     os.makedirs(folder, exist_ok=True)
-    data = stpmacro.write_data(folder)
-    out = os.path.join(folder, "out")
-    os.makedirs(out, exist_ok=True)
-    said = macro_check.run_vba(MODULES, [("Front", "SetUp", [__version__, data]),
-                                         ("Missing", "MissingFor", [os.path.abspath(xml_path),
-                                                                    os.path.abspath(chart_path) if chart_path else "",
-                                                                    os.path.abspath(cwn_path) if cwn_path else "",
-                                                                    out]),
-                                         ("Missing", "LastMissing", []), ("Missing", "LastCwnMarks", []),
-                                         ("Missing", "LastChartNotes", []), ("Missing", "LastChartFills", [])],
-                               folder)
-    return [str(v or "") for v in said[1:]]
+    calls = [("Front", "SetUp", [__version__, stpmacro.write_data(folder)])]
+    for xml_path, cwn_path, chart_path, out in jobs:
+        os.makedirs(out, exist_ok=True)
+        paths = [os.path.abspath(xml_path), os.path.abspath(chart_path) if chart_path else "",
+                 os.path.abspath(cwn_path) if cwn_path else "", os.path.abspath(out)]
+        calls += [("Missing", "MissingFor", paths), ("Missing", "MissingLastFindings", []),
+                  ("Missing", "MissingLastCwnMarks", []), ("Missing", "MissingLastChartNotes", []),
+                  ("Missing", "MissingLastChartFills", [])]
+    said = [str(v or "") for v in macro_check.run_vba(stpmacro.modules(), calls, folder)[1:]]
+    return [said[5 * i:5 * i + 5] for i in range(len(jobs))]
 
 
-def check(xml_path: str, folder: str, cwn_path: str = "", chart_path: str = "") -> List[str]:
-    """The differences between the app's and the macro's missing activities for one XML ([] when none)."""
+def check(xml_path: str, folder: str, cwn_path: str = "", chart_path: str = "",
+          said: Optional[List[str]] = None) -> List[str]:
+    """The differences between the app's and the macro's missing activities for one XML ([] when none); `said`:
+    the macro's answers when already run (macro_runs)."""
     rows_a, summary_a = app_side(xml_path)
-    done, listed, _marks, notes, _fills = macro_side(xml_path, cwn_path, folder, chart_path)
+    done, listed, _marks, notes, _fills = said or macro_side(xml_path, cwn_path, folder, chart_path)
     rows_m = [tuple(x.split("\t")) for x in listed.splitlines() if x]
     diffs: List[str] = []
     first = done.split("\n")[0]

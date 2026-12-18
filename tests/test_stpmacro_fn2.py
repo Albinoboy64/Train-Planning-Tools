@@ -1,25 +1,18 @@
 """The STP macro workbook's function 2 (vba/Berthing.bas): run in LibreOffice on made-up platform workings, it must
 write the same berthing arrangements and lines to check as the app's Add berthing to platform workings
 (packaging/macro_check_fn2.py compares them). Skipped where LibreOffice is not installed."""
-import os
-import sys
+from stpmacro_support import NEEDS_LIBREOFFICE
 
-import pytest
+import macro_check_fn2
+import workings_fixture as wf
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "packaging"))
-
-import macro_check  # noqa: E402
-import macro_check_fn2  # noqa: E402
-import workings_fixture as wf  # noqa: E402
-
-pytestmark = pytest.mark.skipif(not macro_check.available(), reason="LibreOffice is not installed")
+pytestmark = NEEDS_LIBREOFFICE
 
 
-@pytest.mark.parametrize("station", ["victoria", "london bridge", "brighton"])
-def test_the_macro_writes_what_the_app_writes(tmp_path, station):
-    src = wf.make(str(tmp_path / "w.xlsx"), station)
-    assert macro_check_fn2.check(src, str(tmp_path / "run")) == []
+def test_the_macro_writes_what_the_app_writes(tmp_path):
+    jobs = [(wf.make(str(tmp_path / f"w{i}.xlsx"), station), "")
+            for i, station in enumerate(["victoria", "london bridge", "brighton"])]
+    assert macro_check_fn2.check_many(jobs, str(tmp_path / "run")) == [[], [], []]
 
 
 def test_a_hand_made_section_and_a_unit_from_the_next_tab(tmp_path):
@@ -41,7 +34,7 @@ def test_the_road_comes_from_an_attune_xml(tmp_path):
     plan = tmp_path / "plan.xml"
     plan.write_text(xml(trains, diagrams))
     src = wf.make(str(tmp_path / "w.xlsx"), "victoria")
-    assert macro_check_fn2.check(src, str(tmp_path / "run"), str(plan)) == []
     bad = tmp_path / "bad.xml"
     bad.write_text("<diagramExchange><trains/></diagramExchange>")
-    assert macro_check_fn2.check(src, str(tmp_path / "run2"), str(bad)) == []    # refused in the same words
+    got = macro_check_fn2.check_many([(src, str(plan)), (src, str(bad))], str(tmp_path / "run"))
+    assert got == [[], []]                                        # (the bad XML refused in the same words)

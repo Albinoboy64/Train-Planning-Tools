@@ -28,11 +28,8 @@ Private nFound As Long
 Public Sub CheckPlatformWorkings()
     ' The front sheet's button: the platform workings named on it, checked and saved as a new marked copy.
     Dim path As String, made As String
-    path = FrontPath(5)
-    If path = "" Or Len(Dir$(path)) = 0 Then
-        MsgBox "Choose your platform workings on the " & FRONT & " sheet first.", vbExclamation, "Check platform workings"
-        Exit Sub
-    End If
+    path = ChosenFile(5, "your platform workings", "Check platform workings")
+    If path = "" Then Exit Sub
     made = CheckWorkings(path, "")
     MsgBox made, vbInformation, "Check platform workings"
 End Sub
@@ -43,6 +40,8 @@ Public Function CheckWorkings(path As String, outPath As String) As String
     Dim wb As Workbook, ws As Worksheet, lay As Layout, station As String, tabs As Long, saved As String
     Dim stays() As Variant, n As Long, i As Long, counts(4) As Long, summary As String
     On Error GoTo Failed
+    CheckWorkings = OpenAlready(path)
+    If CheckWorkings <> "" Then Exit Function
     Application.ScreenUpdating = False
     Set wb = Workbooks.Open(path, False, True)
     station = StationOf(wb)
@@ -59,7 +58,9 @@ Public Function CheckWorkings(path As String, outPath As String) As String
     Next ws
     If tabs = 0 Then
         wb.Close False
-        CheckWorkings = "No platform workings day tabs (MO, TO, WO, ThO, FO, SO, SuO) were found in " & path & "."
+        Application.ScreenUpdating = True
+        CheckWorkings = "No platform workings day tabs (MO, TO, WO, ThO, FO, SO, SuO) were found in " & _
+                        FileNameOf(path) & "."
         Exit Function
     End If
     SortFindings
@@ -90,7 +91,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     CheckWorkings = "The platform workings could not be checked: " & Err.Description
-    If Not wb Is Nothing Then wb.Close False
+    CloseQuietly wb
 End Function
 
 Private Function Parts(counts() As Long) As Variant
@@ -452,14 +453,14 @@ Private Sub WriteList(wb As Workbook, station As String)
     ws.Columns(7).ColumnWidth = 90
 End Sub
 
-Public Function LastFindings() As String
+Public Function PlatformsLastFindings() As String
     ' The last check's findings, a line each (day, platform, time, check, train, other train, details, the tab and
-    ' row of the cell marked, tab-separated): for packaging/macro_check.py, which compares them with the app's.
+    ' row of the cell marked, tab-separated): for packaging/macro_check_fn5.py, which compares them with the app's.
     Dim i As Long, out As String
     For i = 1 To nFound
         out = out & DayName(found(i)(F_DAY)) & vbTab & found(i)(F_PLAT) & vbTab & Clock(found(i)(F_TIME)) & vbTab & _
               found(i)(F_KIND) & vbTab & found(i)(F_TRAIN) & vbTab & found(i)(F_OTHER) & vbTab & _
               found(i)(F_DETAIL) & vbTab & found(i)(F_TAB) & vbTab & found(i)(F_ROW) & vbLf
     Next i
-    LastFindings = out
+    PlatformsLastFindings = out
 End Function

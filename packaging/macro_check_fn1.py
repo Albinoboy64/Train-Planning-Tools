@@ -5,9 +5,9 @@ and the changes each found and the cells each marked compared, so the VBA copy o
     python packaging/macro_check_fn1.py NEW.xlsx OLD.xlsx [NEW.xlsx OLD.xlsx ...] [--out FOLDER]
 
 The macros run in LibreOffice (packaging/lo_vba.py), the PC having no Excel. The macro reports what it found and
-marked through LastChanges and LastMarks, not through the copy LibreOffice saves (which keeps neither sheet names
-nor notes). Real files give counts only; the outputs stay in --out (default: a temporary folder, removed after).
-Exit code 0 when the two agree on every pair, 1 when not, 2 when LibreOffice is missing."""
+marked through DifferencesLastChanges and DifferencesLastMarks, not through the copy LibreOffice saves (which keeps
+neither sheet names nor notes). Real files give counts only; the outputs stay in --out (default: a temporary
+folder, removed after). Exit code 0 when the two agree on every pair, 1 when not, 2 when LibreOffice is missing."""
 from __future__ import annotations
 
 import argparse
@@ -30,7 +30,7 @@ FIELDS = ("category", "sheet_title", "block_key", "train", "field", "target", "t
 
 
 def _app_changes(new: str, old: str) -> List[Tuple[str, ...]]:
-    """The app's changes, as the macro's LastChanges gives them (the comparison's own order)."""
+    """The app's changes, as the macro's DifferencesLastChanges gives them (the comparison's own order)."""
     from cwn_compare.compare import compare_models
     from cwn_compare.days import coverage
     from cwn_compare.engine import load_model
@@ -56,7 +56,7 @@ def _app_changes(new: str, old: str) -> List[Tuple[str, ...]]:
 
 
 def _app_marks(path: str, colour: str = "FFFF00") -> Set[Tuple[str, ...]]:
-    """What the app marked on its copy, as LastMarks gives it: fills of the highlight colour, struck previous
+    """What the app marked on its copy, as DifferencesLastMarks gives it: fills of the highlight colour, struck previous
     values, the change notes column, the tab colours and the cover line."""
     import openpyxl
     from cwn_compare.model import parse_workbook
@@ -104,7 +104,8 @@ def _app_marks(path: str, colour: str = "FFFF00") -> Set[Tuple[str, ...]]:
 
 
 def _compare(new: str, old: str, folder: str, said: Sequence[object], marks: bool) -> List[str]:
-    """One pair's differences: what the macro said (CompareWith, LastChanges, LastMarks) against the app."""
+    """One pair's differences: what the macro said (CompareWith, DifferencesLastChanges, DifferencesLastMarks)
+    against the app."""
     from cwn_compare import engine
     from cwn_compare.options import Options
     diffs: List[str] = []
@@ -143,7 +144,7 @@ def check_pairs(pairs: Sequence[Tuple[str, str]], folder: str, marks: bool = Tru
         os.makedirs(os.path.join(folder, str(i)), exist_ok=True)
         made = os.path.join(folder, str(i), "macro copy.xlsx")
         calls += [("Differences", "CompareWith", [os.path.abspath(new), os.path.abspath(old), made]),
-                  ("Differences", "LastChanges", []), ("Differences", "LastMarks", [])]
+                  ("Differences", "DifferencesLastChanges", []), ("Differences", "DifferencesLastMarks", [])]
     said = run_vba(stpmacro.modules(), calls, folder)
     return [_compare(new, old, os.path.join(folder, str(i)), said[3 * i - 2:3 * i + 1], marks)
             for i, (new, old) in enumerate(pairs, 1)]

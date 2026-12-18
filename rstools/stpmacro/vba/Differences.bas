@@ -25,9 +25,10 @@ Private dfCx As Variant                ' the changes of the tab being compared
 Private dfNCx As Long
 Private dfSheet As String, dfTitle As String, dfOldTitle As String
 Private dfLooseOn As Boolean, dfSingleOld As Boolean, dfSingleNew As Boolean
-Private dfMarks As String                ' what was marked, for LastMarks
-Private dfChanges As String              ' what was found, for LastChanges
+Private dfMarks As String                ' what was marked, for DifferencesLastMarks
+Private dfChanges As String              ' what was found, for DifferencesLastChanges
 Private dfShowOldOn As Boolean, dfTabsOn As Boolean   ' the choices, read once a comparison
+Private dfReport As Workbook                            ' the change report while it is written
 
 ' ---------------------------------------------------------------------------------------------------------------
 ' Entry points
@@ -62,6 +63,7 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     Dim stepAt As String, work As String
     On Error GoTo Failed
     stepAt = "start"
+    Set dfReport = Nothing
     DfMapReset
     dfNChg = 0
     dfChg = Empty
@@ -91,6 +93,9 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
         Exit Function
     End If
     report = Left$(saved, Len(saved) - 5) & " " & ChrW(8211) & " Change Report.xlsx"
+    CompareWith = OpenAlready(oldPath)
+    If CompareWith = "" Then CompareWith = OpenAlready(newPath)
+    If CompareWith <> "" Then Exit Function
     Application.ScreenUpdating = False
     stepAt = "reading the first file"
     Set wbOld = Workbooks.Open(oldPath, False, True)
@@ -119,11 +124,11 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     stepAt = "comparing"
     coverO = DfCoverage(mOld, hintO, oldPath)
     coverN = DfCoverage(mNew, hintN, newPath)
-    dfShowOldOn = CBool(DfChoice("show_old", True))
-    dfTabsOn = CBool(DfChoice("highlight_tabs", True))
-    DfCompareModels mOld, mNew, CBool(DfChoice("ignore_spacing", True)), coverO, coverN
+    dfShowOldOn = True                               ' (the app's default choices: the workbook has no others)
+    dfTabsOn = True
+    DfCompareModels mOld, mNew, True, coverO, coverN
     DfListChanges
-    colour = UCase$(Right$(CStr(DfChoice("colour", "FFFF00")), 6))
+    colour = "FFFF00"
     stepAt = "marking the copy"
     tabs = DfMarkChanges(wbNew, wbOld, mNew, colour)
     stepAt = "saving the copy"
@@ -136,11 +141,7 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     Set wbNew = Nothing
     Set wbOld = Nothing
     stepAt = "writing the change report"
-    If CBool(DfChoice("make_report", True)) Then
-        DfWriteReport report, newPath, oldPath, saved, colour
-    Else
-        report = ""
-    End If
+    DfWriteReport report, newPath, oldPath, saved, colour
     Application.ScreenUpdating = True
     CompareWith = Plural(dfNChg, "change") & " found on " & Plural(tabs, "tab") & "." & vbLf & "Saved: " & saved
     If report <> "" Then CompareWith = CompareWith & vbLf & "Report: " & report
@@ -148,22 +149,28 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
 Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
+    If stepAt = "writing the change report" Then
+        CompareWith = "Saved: " & saved & vbLf & "The change report could not be written: " & Err.Description
+        CloseQuietly dfReport
+        Exit Function
+    End If
     CompareWith = "The files could not be compared (" & stepAt & "): " & Err.Description
+    CloseQuietly dfReport
     On Error Resume Next
     If Not wbNew Is Nothing Then wbNew.Close False
     If Not wbOld Is Nothing Then wbOld.Close False
     If work <> "" Then Kill work                         ' (no half-marked copy left behind)
 End Function
 
-Public Function LastChanges() As String
+Public Function DifferencesLastChanges() As String
     ' The last comparison's changes, a line each: category, tab, block, train, field, target, target key, was, now,
     ' details, note, kind, time, previous hidden (tab-separated), for packaging/macro_check_fn1.py.
-    LastChanges = dfChanges
+    DifferencesLastChanges = dfChanges
 End Function
 
-Public Function LastMarks() As String
+Public Function DifferencesLastMarks() As String
     ' What the last comparison marked on its copy, a line each: kind, tab, row, column, text.
-    LastMarks = dfMarks
+    DifferencesLastMarks = dfMarks
 End Function
 
 Private Sub DfListChanges()
@@ -178,20 +185,6 @@ Private Sub DfListChanges()
     Next i
     dfChanges = out
 End Sub
-
-Private Function DfChoice(ByVal name As String, ByVal fallback As Variant) As Variant
-    ' One of the comparison's choices: the front sheet's (Data sheet row 'choice', 'compare', name), when it has
-    ' one, else the app's default.
-    Dim v As Variant
-    v = fallback
-    On Error Resume Next
-    v = DataValue("choice", "compare", name, 4, fallback)
-    On Error GoTo 0
-    If CStr(v) = "" Then v = fallback
-    If LCase$(CStr(v)) = "true" Then v = True
-    If LCase$(CStr(v)) = "false" Then v = False
-    DfChoice = v
-End Function
 
 Private Function DfShowOld(ByVal cat As String) As Boolean
     ' Previous values shown, as the app's defaults: for every kind of change but new and cancelled trains.
@@ -608,7 +601,7 @@ Private Sub DfComparePair(o As Variant, n As Variant, ByVal mode As String)
             If (dfSingleOld And DfStr(om, f) = "") Or (dfSingleNew And DfStr(nm, f) = "") Then skip = True
         End If
         If Not skip And f = "dest" Then
-            If DfIsNextWorking(DfStr(orw, "dest")) And DfIsNextWorking(DfStr(nrw, "dest")) Then skip = True
+            If IsNextWorking(DfStr(orw, "dest")) And IsNextWorking(DfStr(nrw, "dest")) Then skip = True
         End If
         If Not skip Then
             If f = "loc" Then
@@ -1756,7 +1749,7 @@ Private Sub DfPutBack(ws As Worksheet, wbOld As Workbook, sh As Variant, ByVal i
 End Sub
 
 Private Sub DfScanFills(ws As Worksheet, sh As Variant, ByVal inserts As Long, ByVal colour As String)
-    ' The cells filled in the highlight colour, for LastMarks (as the check reads the app's copy).
+    ' The cells filled in the highlight colour, for DifferencesLastMarks (as the check reads the app's copy).
     Dim r As Long, c As Long, last As Long, want As Long
     want = HexColour(colour)
     last = LastRow(ws)
@@ -1865,8 +1858,7 @@ Private Sub DfWriteReport(ByVal path As String, ByVal newPath As String, ByVal o
     Dim k As Variant, cnt As Long, byTab As Long, byTrain As Long, t As Variant, list As Variant, trains As Long
     Dim parts As String, keys As Variant, j As Long, q As Variant, made As String, tabSeen As Long
     Dim detailSeen As Long, det As String, cl As String, catSeen As String, tk As Variant, nc As Long
-    made = Right$("0" & Day(Now), 2) & "/" & Right$("0" & Month(Now), 2) & "/" & Year(Now) & " " & _
-           Clock(Hour(Now) * 60 + Minute(Now))
+    made = DateText(Now) & " " & Clock(Hour(Now) * 60 + Minute(Now))
     trains = DfMapNew()
     byTab = DfMapNew()
     For i = 1 To dfNChg
@@ -1874,6 +1866,7 @@ Private Sub DfWriteReport(ByVal path As String, ByVal newPath As String, ByVal o
         DfAddTo byTab, Trim$(CStr(dfChg(i)(DC_TITLE))), 1
     Next i
     Set wb = Workbooks.Add
+    Set dfReport = wb                                ' (closed by CompareWith if writing it fails)
     Application.DisplayAlerts = False
     Do While wb.Worksheets.Count > 1
         wb.Worksheets(wb.Worksheets.Count).Delete
@@ -2047,4 +2040,5 @@ Private Sub DfWriteReport(ByVal path As String, ByVal newPath As String, ByVal o
     wb.SaveAs path, 51
     Application.DisplayAlerts = True
     wb.Close False
+    Set dfReport = Nothing
 End Sub

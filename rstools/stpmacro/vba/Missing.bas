@@ -21,7 +21,6 @@ Option Explicit
 ' roads (the track model and the chart's LE / CE notes: a unit's place on its road is counted from the London end),
 ' a date split's parts each checked on its own, and the chart's cells for each night (the berth's label is marked).
 
-Private Const MS_MAX_BYTES As Double = 1000000000#       ' an XML read whole into memory (the app streams up to 4 GB)
 Private Const K_STABLED As Long = 0, K_CET As Long = 1, K_WASH As Long = 2, K_ATTACH As Long = 3
 Private Const K_DETACH As Long = 4
 ' a finding, as a Variant array
@@ -46,7 +45,7 @@ Private wdSame As String, wdNot As String, wdGeneric As String, wdSide As String
 Private rdTip() As String, rdPlace() As String, rdOwn() As String, rdFirsts() As String, nRd As Long
 Private stAfter() As Long, stIds() As String, nSt As Long
 ' (a Scripting.Dictionary here maps a key to its slot in an array, added once and only read with .Item: LibreOffice,
-' where packaging/macro_check.py runs the macros, neither keeps a value set with d(k) = v nor reads with d(k))
+' where packaging/macro_check_fn3.py runs the macros, neither keeps a value set with d(k) = v nor reads with d(k))
 Private trainSlot As Object, trainCalls() As String, nTrainSlots As Long   ' trainKey -> its calls ("loc<TAB>plat" lines)
 Private placeSlot As Object, placeNames() As String, nPlaceSlots As Long   ' TIPLOC -> name
 Private haveMeta As Boolean, nTrains As Long
@@ -66,17 +65,23 @@ Private found() As Variant, nFound As Long
 ' groups being built (module level: LibreOffice does not hand back an array a procedure was given and resized)
 Private gRows() As Variant, gDays() As String, nG As Long, mem() As String, nMem As Long
 Private cwnMarks As String, chartMarks As String, chartLines As String
+Private msBook As Workbook                       ' the workbook being written, while it is open
+Private msNightsProblem As String                ' why the overnight checks could not be made ('' when they were)
 ' the chart's berths being marked: sheet and label, the first kind there and its lines
 Private bKey() As String, bKind() As Long, bLines() As String, nB As Long
 
 Public Sub FindMissing()
     ' The front sheet's button: the STP XML named on it, its missing activities listed and marked on the CWN.
-    Dim xmlPath As String
-    xmlPath = FrontPath(9)
-    If xmlPath = "" Or Len(Dir$(xmlPath)) = 0 Then
-        MsgBox "Choose your STP XML on the " & FRONT & " sheet first.", vbExclamation, "Find missing activities"
-        Exit Sub
-    End If
+    Dim xmlPath As String, i As Long, p As String
+    xmlPath = ChosenFile(9, "your STP XML", "Find missing activities")
+    If xmlPath = "" Then Exit Sub
+    For i = 7 To 10 Step 3                           ' the CWN and the chart, when chosen, must still be there
+        p = FrontPath(i)
+        If p <> "" And Len(Dir$(p)) = 0 Then
+            MsgBox "This file could not be found:" & vbLf & p, vbExclamation, "Find missing activities"
+            Exit Sub
+        End If
+    Next i
     MsgBox MissingFor(xmlPath, FrontPath(10), FrontPath(7), ""), vbInformation, "Find missing activities"
 End Sub
 
@@ -85,6 +90,11 @@ Public Function MissingFor(xmlPath As String, chartPath As String, cwnPath As St
     ' a new marked copy, each beside its input (or in `outFolder`). Returns the summary, or what went wrong.
     Dim said As String, listed As String, marked As String, charted As String
     On Error GoTo Failed
+    Set msBook = Nothing
+    msNightsProblem = ""
+    If cwnPath <> "" Then MissingFor = OpenAlready(cwnPath)
+    If MissingFor = "" And chartPath <> "" Then MissingFor = OpenAlready(chartPath)
+    If MissingFor <> "" Then Exit Function
     nFound = 0
     ReDim found(0 To 0)
     cwnMarks = ""
@@ -93,6 +103,7 @@ Public Function MissingFor(xmlPath As String, chartPath As String, cwnPath As St
     said = msReadXml(xmlPath)
     If said <> "" Then
         MissingFor = said
+        XmlForget
         Exit Function
     End If
     msBuildRanges
@@ -100,6 +111,7 @@ Public Function MissingFor(xmlPath As String, chartPath As String, cwnPath As St
     msChoose
     msCheck xmlPath
     msAcrossVersions
+    XmlForget
     Application.ScreenUpdating = False
     listed = msWriteList(xmlPath, outFolder)
     If cwnPath <> "" Then marked = msMarkCwn(cwnPath, outFolder)
@@ -107,18 +119,23 @@ Public Function MissingFor(xmlPath As String, chartPath As String, cwnPath As St
     Application.ScreenUpdating = True
     said = msSummary()
     If said = "" Then said = "No activities are missing from the diagrams."
+    If msNightsProblem <> "" Then said = said & vbLf & "The overnight checks at the berth could not be made: " & _
+                                         msNightsProblem
     said = said & vbLf & "Saved: " & listed
-    If marked <> "" Then said = said & vbLf & "Saved: " & marked
-    If charted <> "" Then said = said & vbLf & "Saved: " & charted
+    If marked <> "" Then said = said & vbLf & "Saved, CWN marked: " & marked
+    If charted <> "" Then said = said & vbLf & "Saved, chart marked: " & charted
     MissingFor = said
     Exit Function
 Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     MissingFor = "The missing activities could not be found: " & Err.Description
+    XmlForget
+    CloseQuietly msBook
+    Set msBook = Nothing
 End Function
 
-Public Function LastMissing() As String
+Public Function MissingLastFindings() As String
     ' The last run's findings, a line each in the Activities sheet's columns (part, problem, location, TIPLOC,
     ' platform or road, diagram, days, train in, train out, why), tab-separated: for packaging/macro_check_fn3.py.
     Dim i As Long, out As String
@@ -127,25 +144,25 @@ Public Function LastMissing() As String
               vbTab & found(i)(F_LOC) & vbTab & found(i)(F_ROAD) & vbTab & found(i)(F_KEY) & vbTab & _
               found(i)(F_DAYS) & vbTab & found(i)(F_IN) & vbTab & found(i)(F_OUT) & vbTab & found(i)(F_WHY) & vbLf
     Next i
-    LastMissing = out
+    MissingLastFindings = out
 End Function
 
-Public Function LastCwnMarks() As String
+Public Function MissingLastCwnMarks() As String
     ' The last run's marks on the CWN, a line each: tab, cell, fill (RRGGBB) and note, tab-separated (the note's
     ' lines joined by ' / ').
-    LastCwnMarks = cwnMarks
+    MissingLastCwnMarks = cwnMarks
 End Function
 
-Public Function LastChartNotes() As String
+Public Function MissingLastChartNotes() As String
     ' The last run's lines for the missing activities the berthing chart marks, as the app's chart lists them in
     ' its Notes (engine._mark_activities), a line each: for packaging/macro_check_fn3.py.
-    LastChartNotes = chartLines
+    MissingLastChartNotes = chartLines
 End Function
 
-Public Function LastChartFills() As String
+Public Function MissingLastChartFills() As String
     ' The last run's marks on the berthing chart, a line each: sheet, berth label, fill (RRGGBB) and note,
     ' tab-separated (the note's lines joined by ' / ').
-    LastChartFills = chartMarks
+    MissingLastChartFills = chartMarks
 End Function
 
 ' --------------------------------------------------------------------------- the words
@@ -207,87 +224,17 @@ Private Function msPlaceWord(n As Long) As String
 End Function
 
 ' --------------------------------------------------------------------------- reading the XML
-Private Function msAttr(el As Object, attrName As String) As String
-    Dim v As Variant
-    On Error Resume Next
-    v = el.getAttribute(attrName)
-    On Error GoTo 0
-    If IsNull(v) Or IsEmpty(v) Then msAttr = "" Else msAttr = CStr(v)
-End Function
-
-Private Function msIsInt(ByVal t As String) As Boolean
-    Dim i As Long
-    t = Trim$(t)
-    If Left$(t, 1) = "+" Or Left$(t, 1) = "-" Then t = Mid$(t, 2)
-    If t = "" Then Exit Function
-    For i = 1 To Len(t)
-        If Mid$(t, i, 1) < "0" Or Mid$(t, i, 1) > "9" Then Exit Function
-    Next i
-    msIsInt = True
-End Function
-
-Private Function msSecs(ByVal t As String) As Long
-    ' '05:34:30' / '05:34' as seconds after midnight; -1 if blank or not a time (clock.xml_secs).
-    Dim parts As Variant, i As Long, v(0 To 2) As Long
-    msSecs = -1
-    If t = "" Then Exit Function
-    parts = Split(t, ":")
-    For i = 0 To UBound(parts)
-        If Not msIsInt(CStr(parts(i))) Then Exit Function
-        If i <= 2 Then v(i) = CLng(Trim$(CStr(parts(i))))
-    Next i
-    msSecs = v(0) * 3600& + v(1) * 60& + v(2)
-End Function
-
-Private Function msDaysOfMask(ByVal mask As String) As String
-    ' Attune's daysRun as seven Y/N flags, Monday first (days.days_of_mask).
-    Dim i As Long, out As String, tail As String
-    mask = UCase$(mask)
-    out = "NNNNNNN"
-    If Len(mask) < 9 Then
-        tail = Right$(mask, 7)
-        For i = 1 To Len(tail)
-            If Mid$(tail, i, 1) = "Y" Then Mid$(out, i, 1) = "Y"
-        Next i
-    Else
-        For i = 0 To 5
-            If Mid$(mask, 3 + i, 1) = "Y" Then Mid$(out, i + 1, 1) = "Y"
-        Next i
-        If Mid$(mask, 2, 1) = "Y" Or Mid$(mask, 9, 1) = "Y" Then Mid$(out, 7, 1) = "Y"
-    End If
-    msDaysOfMask = out
-End Function
-
-Private Function msDiagramKey(depot As String, number As String) As String
-    Dim c As String
-    c = Left$(number, 1)
-    If c >= "A" And c <= "Z" And Len(c) = 1 Then msDiagramKey = number Else msDiagramKey = depot & number
-End Function
-
 Private Function msPosition(ByVal t As String) As Long
-    If msIsInt(t) Then msPosition = CLng(Trim$(t)) Else msPosition = 0
+    If IsWhole(t) Then msPosition = CLng(Trim$(t)) Else msPosition = 0
 End Function
 
 Private Function msReadXml(path As String) As String
     ' Read the XML; '' when it can be used, else why not (the app's words).
-    Dim doc As Object, name As String, size As Double
+    Dim doc As Object, problem As String, name As String
     name = Mid$(path, InStrRev(path, Application.PathSeparator) + 1)
-    On Error Resume Next
-    size = FileLen(path)
-    If Err.Number <> 0 Then size = MS_MAX_BYTES + 1
-    On Error GoTo 0
-    If size > MS_MAX_BYTES Then
-        msReadXml = "'" & name & "' is larger than 1,000 MB, the most the macro reads, so it was not read."
-        Exit Function
-    End If
-    Set doc = CreateObject("MSXML2.DOMDocument.6.0")
-    doc.async = False
-    doc.validateOnParse = False
-    doc.resolveExternals = False
-    doc.setProperty "ProhibitDTD", True
-    If Not doc.Load(path) Then
-        msReadXml = "'" & name & "' could not be read as XML (" & Trim$(doc.parseError.reason) & _
-                    "). Check it is a complete Attune export."
+    Set doc = XmlShared(path, problem)                ' (read once: the overnight checks use it again)
+    If doc Is Nothing Then
+        msReadXml = problem
         Exit Function
     End If
     nDg = 0: nMv = 0: nSt = 0: nTrains = 0: haveMeta = False
@@ -341,10 +288,10 @@ End Function
 
 Private Sub msReadLocation(el As Object)
     Dim tip As String, desc As String, i As Long
-    tip = Trim$(msAttr(el, "tiploc"))
+    tip = Trim$(Attr(el, "tiploc"))
     If tip = "" Then Exit Sub
-    desc = msAttr(el, "longDesc")
-    If desc = "" Then desc = msAttr(el, "shortDesc")
+    desc = Attr(el, "longDesc")
+    If desc = "" Then desc = Attr(el, "shortDesc")
     If desc = "" Then desc = tip
     i = msFound(placeSlot, tip)
     If i = 0 Then
@@ -375,15 +322,15 @@ Private Sub msReadTrain(el As Object)
     ' A train version's calls with their platforms (stationbook._calls: a call's platform is its leg's departure
     ' platform, else the leg before's arrival platform), by its trainKey.
     Dim legs As New Collection, i As Long, calls As String, plat As String, k As String
-    k = msAttr(el, "trainKey")
+    k = Attr(el, "trainKey")
     msLegs el, legs
     If legs.Count = 0 Or k = "" Then Exit Sub
     For i = 1 To legs.Count
-        plat = msAttr(legs.Item(i), "depPlat")
-        If plat = "" And i > 1 Then plat = msAttr(legs.Item(i - 1), "arrPlat")
-        calls = calls & msAttr(legs.Item(i), "origin") & vbTab & plat & vbLf
+        plat = Attr(legs.Item(i), "depPlat")
+        If plat = "" And i > 1 Then plat = Attr(legs.Item(i - 1), "arrPlat")
+        calls = calls & Attr(legs.Item(i), "origin") & vbTab & plat & vbLf
     Next i
-    calls = calls & msAttr(legs.Item(legs.Count), "dest") & vbTab & msAttr(legs.Item(legs.Count), "arrPlat") & vbLf
+    calls = calls & Attr(legs.Item(legs.Count), "dest") & vbTab & Attr(legs.Item(legs.Count), "arrPlat") & vbLf
     i = msFound(trainSlot, k)
     If i = 0 Then
         nTrainSlots = nTrainSlots + 1
@@ -407,10 +354,10 @@ Private Sub msReadDiagram(el As Object)
     ReDim rmDep(0 To 15): ReDim rmArr(0 To 15): ReDim rmCoupled(0 To 15)
     ReDim rsAfter(0 To 15): ReDim rsIds(0 To 15)
     ReDim pcPos(0 To 7): ReDim pcKey(0 To 7)
-    number = Trim$(msAttr(el, "id"))
-    days = msDaysOfMask(msAttr(el, "daysrun"))
+    number = Trim$(Attr(el, "id"))
+    days = Replace(Replace(MaskDays(Attr(el, "daysrun")), "0", "N"), "1", "Y")
     msVisitKids el
-    dkey = msDiagramKey(pDepot, number)
+    dkey = DiagramKey(pDepot, number)
     If dkey = "" Or days = "NNNNNNN" Then Exit Sub
     ' its moves with both times, continued past midnight (attune_xml.timed_moves, clock.unroll)
     ReDim kept(0 To rmN)
@@ -443,9 +390,9 @@ Private Sub msReadDiagram(el As Object)
     dgKey(nDg) = dkey
     dgFleet(nDg) = pFleet
     dgDays(nDg) = days
-    dgPlan(nDg) = msAttr(el, "type")
-    dgStart(nDg) = Trim$(msAttr(el, "startdate"))
-    dgEnd(nDg) = Trim$(msAttr(el, "enddate"))
+    dgPlan(nDg) = Attr(el, "type")
+    dgStart(nDg) = Trim$(Attr(el, "startdate"))
+    dgEnd(nDg) = Trim$(Attr(el, "enddate"))
     dgMove0(nDg) = nMv + 1
     dgMoveN(nDg) = nKept
     For j = 1 To nKept
@@ -572,13 +519,13 @@ Private Sub msVisit(el As Object)
     Select Case tag
         Case "journey"
             pMoveOpen = True
-            pmFrom = msAttr(el, "origin"): pmTo = msAttr(el, "dest")
-            pmDep = msAttr(el, "dep"): pmArr = msAttr(el, "arr")
+            pmFrom = Attr(el, "origin"): pmTo = Attr(el, "dest")
+            pmDep = Attr(el, "dep"): pmArr = Attr(el, "arr")
             pmTrain = "": pmKey = ""
             pcN = 0
         Case "coupled"
             pDepth = pDepth + 1
-            pcPosNow = msPosition(msAttr(el, "position"))
+            pcPosNow = msPosition(Attr(el, "position"))
             pcDepot = "": pcNum = ""
         Case "diagStatic"
             pStatic = True
@@ -596,31 +543,31 @@ Private Sub msVisit(el As Object)
     Select Case tag
         Case "depot"
             If Not own Then
-                pcDepot = Trim$(msAttr(el, "id"))
+                pcDepot = Trim$(Attr(el, "id"))
             ElseIf pDepot = "" Then
-                pDepot = Trim$(msAttr(el, "id"))
+                pDepot = Trim$(Attr(el, "id"))
             End If
         Case "res"
-            If pFleet = "" Then pFleet = Trim$(msAttr(el, "id"))
+            If pFleet = "" Then pFleet = Trim$(Attr(el, "id"))
         Case "diagram"
-            If Not own Then pcNum = Trim$(msAttr(el, "id"))
+            If Not own Then pcNum = Trim$(Attr(el, "id"))
         Case "coupled"
             pcN = pcN + 1
             If pcN > UBound(pcPos) Then
                 ReDim Preserve pcPos(0 To 2 * pcN): ReDim Preserve pcKey(0 To 2 * pcN)
             End If
             pcPos(pcN) = pcPosNow
-            pcKey(pcN) = msDiagramKey(pcDepot, pcNum)
+            pcKey(pcN) = DiagramKey(pcDepot, pcNum)
             pDepth = pDepth - 1
             If pDepth < 0 Then pDepth = 0
         Case "activity"
-            ident = Trim$(msAttr(el, "id"))
+            ident = Trim$(Attr(el, "id"))
             If own And ident <> "" Then
                 If pStatic And rsN > 0 Then rsIds(rsN) = rsIds(rsN) & "|" & ident
             End If
-            If pMoveOpen And msAttr(el, "trainid") <> "" Then
-                pmTrain = msAttr(el, "trainid")
-                pmKey = msAttr(el, "trainKey")
+            If pMoveOpen And Attr(el, "trainid") <> "" Then
+                pmTrain = Attr(el, "trainid")
+                pmKey = Attr(el, "trainKey")
             End If
         Case "diagStatic"
             pStatic = False
@@ -648,7 +595,7 @@ Private Sub msVisit(el As Object)
                 End If
                 rmTrain(rmN) = pmTrain: rmKey(rmN) = pmKey
                 rmFrom(rmN) = pmFrom: rmTo(rmN) = pmTo
-                rmDep(rmN) = msSecs(pmDep): rmArr(rmN) = msSecs(pmArr)
+                rmDep(rmN) = XmlSecs(pmDep): rmArr(rmN) = XmlSecs(pmArr)
                 s = ""
                 For i = 1 To pcN
                     s = s & IIf(i > 1, vbTab, "") & pcKey(i)
@@ -660,37 +607,6 @@ Private Sub msVisit(el As Object)
 End Sub
 
 ' --------------------------------------------------------------------------- the diagram that runs each day
-Private Function msRank(plan As String) As Long
-    Select Case UCase$(Trim$(plan))
-        Case "STP", "S": msRank = 3
-        Case "DFT", "DRAFT", "D", "P": msRank = 2
-        Case "LTP", "L": msRank = 1
-    End Select
-End Function
-
-Private Function msDateOf(ByVal t As String, ok As Boolean) As Date
-    t = Left$(Trim$(t), 10)
-    ok = False
-    On Error GoTo Bad
-    If Len(t) = 10 And Mid$(t, 3, 1) = "/" And Mid$(t, 6, 1) = "/" Then
-        msDateOf = DateSerial(CInt(Mid$(t, 7, 4)), CInt(Mid$(t, 4, 2)), CInt(Left$(t, 2)))
-        ok = True
-    ElseIf Len(t) = 10 And Mid$(t, 5, 1) = "-" And Mid$(t, 8, 1) = "-" Then
-        msDateOf = DateSerial(CInt(Left$(t, 4)), CInt(Mid$(t, 6, 2)), CInt(Mid$(t, 9, 2)))
-        ok = True
-    End If
-    Exit Function
-Bad:
-    ok = False
-End Function
-
-Private Function msValidDays(d As Long) As Long
-    Dim a As Date, b As Date, okA As Boolean, okB As Boolean
-    a = msDateOf(dgStart(d), okA)
-    b = msDateOf(dgEnd(d), okB)
-    If okA And okB Then msValidDays = CLng(b - a) + 1
-End Function
-
 Private Sub msChoose()
     ' Each (weekday, diagram)'s version (statspack.model.on_day: STP over draft over LTP, then the one valid
     ' longest, then the first), in order of day and diagram.
@@ -713,8 +629,8 @@ Private Sub msChoose()
                 old = picked(slot)
                 If old = 0 Then
                     picked(slot) = d
-                ElseIf msRank(dgPlan(d)) > msRank(dgPlan(old)) Or (msRank(dgPlan(d)) = msRank(dgPlan(old)) And _
-                                                                   msValidDays(d) > msValidDays(old)) Then
+                ElseIf PlanRank(dgPlan(d)) > PlanRank(dgPlan(old)) Or (PlanRank(dgPlan(d)) = PlanRank(dgPlan(old)) And _
+                                                                   ValidDays(dgStart(d), dgEnd(d)) > ValidDays(dgStart(old), dgEnd(old))) Then
                     picked(slot) = d
                 End If
             End If
@@ -837,7 +753,10 @@ Private Sub msNights(xmlPath As String, groups As Object)
     Dim rKey() As String, rMost() As Long, nR As Long, most As Long, stated As Long, cars As Long
     Dim came As Long, goes As Long, loc As String, road As String, pos As Long, hit As Boolean
     links = NextDayLinks(xmlPath)
-    If IsEmpty(links) Then Exit Sub
+    If IsEmpty(links) Then
+        msNightsProblem = NextDayProblem()
+        Exit Sub
+    End If
     nL = UBound(links) + 1
     If nL = 0 Then Exit Sub
     Set at = CreateObject("Scripting.Dictionary")      ' "day|diagram" -> the diagram that runs then
@@ -1119,29 +1038,6 @@ Private Function msSummary() As String
 End Function
 
 ' --------------------------------------------------------------------------- where CET and washing can be done
-Private Function msDataRows(kind As String) As Variant
-    ' Every Data sheet row of a kind (rstools.stpmacro.data_lines), each its next five columns as text.
-    Dim ws As Worksheet, r As Long, last As Long, out() As Variant, n As Long
-    msDataRows = Array()
-    On Error Resume Next
-    Set ws = ThisWorkbook.Worksheets(DATA_SHEET)
-    On Error GoTo 0
-    If ws Is Nothing Then Exit Function
-    last = LastRow(ws)
-    ReDim out(0 To 0)
-    For r = 1 To last
-        If CStr(ws.Cells(r, 1).Value) = kind Then
-            ReDim Preserve out(0 To n)
-            out(n) = Array(CStr(ws.Cells(r, 2).Value), CStr(ws.Cells(r, 3).Value), CStr(ws.Cells(r, 4).Value), _
-                           CStr(ws.Cells(r, 5).Value), CStr(ws.Cells(r, 6).Value))
-            n = n + 1
-        End If
-    Next r
-    If n > 0 Then
-        msDataRows = out
-    End If
-End Function
-
 Private Function msIsLetter(ch As String) As Boolean
     msIsLetter = (Len(ch) = 1 And ch >= "a" And ch <= "z")
 End Function
@@ -1287,7 +1183,7 @@ Private Sub msLoadFacilities()
     nFcReach = 0
     ReDim fcReachKey(0 To 15): ReDim fcReach(0 To 15)
     wdSame = "|": wdNot = "|": wdGeneric = "|": wdSide = "|": wdCode = "|": wdCars = "|"
-    For Each x In msDataRows("word")
+    For Each x In DataRows("word")
         Select Case x(0)
             Case "same": wdSame = wdSame & x(1) & "=" & x(2) & "|"
             Case "not": wdNot = wdNot & x(1) & "|"
@@ -1296,7 +1192,7 @@ Private Sub msLoadFacilities()
             Case "code": wdCode = wdCode & x(1) & "=" & x(2) & "|"
         End Select
     Next x
-    For Each x In msDataRows("cars")
+    For Each x In DataRows("cars")
         wdCars = wdCars & x(0) & "=" & x(1) & "|"
     Next x
     ' the platforms and roads the XML's units use, every version (rules.prepare's pairs)
@@ -1327,7 +1223,7 @@ Private Sub msLoadFacilities()
         Next m
     Next d
     ' each as a road: by the chart's own name for it where its berth list has one (rules.roads_of)
-    labels = msDataRows("label")
+    labels = DataRows("label")
     nRd = 0
     ReDim rdTip(0 To nPr + 1): ReDim rdPlace(0 To nPr + 1): ReDim rdOwn(0 To nPr + 1): ReDim rdFirsts(0 To nPr + 1)
     For j = 0 To nPr - 1
@@ -1353,7 +1249,7 @@ Private Sub msLoadFacilities()
         End If
     Next j
     ' each rule placed, and what it says (rules.place_all, facilities)
-    For Each x In msDataRows("facility")
+    For Each x In DataRows("facility")
         tip = x(2)
         got = "|"
         star = False
@@ -1534,6 +1430,7 @@ Private Function msWriteList(xmlPath As String, outFolder As String) As String
     ' The Activities sheet (the app's heading, columns and colours) in a new workbook; its path.
     Dim wb As Workbook, ws As Worksheet, i As Long, c As Long, heads As Variant, path As String
     Set wb = Workbooks.Add
+    Set msBook = wb                                    ' (closed by MissingFor if a step fails)
     Set ws = wb.Worksheets(1)
     ws.Name = "Activities"
     ws.Cells(1, 1).Value = "Activities the diagrams could or should have"
@@ -1573,6 +1470,7 @@ Private Function msWriteList(xmlPath As String, outFolder As String) As String
     wb.SaveAs path, 51
     Application.DisplayAlerts = True
     wb.Close False
+    Set msBook = Nothing
     msWriteList = path
 End Function
 
@@ -1635,6 +1533,7 @@ Private Function msMarkChart(chartPath As String, outFolder As String) As String
         chartLines = chartLines & IIf(i = 0, "", vbLf) & Mid$(lines(i), InStrRev(lines(i), Chr$(1)) + 1)
     Next i
     Set wb = Workbooks.Open(chartPath, False, True)
+    Set msBook = wb                                    ' (closed by MissingFor if a step fails)
     For j = 0 To nB - 1
         sheetName = Left$(bKey(j), InStr(bKey(j), vbTab) - 1)
         lbl = Mid$(bKey(j), InStr(bKey(j), vbTab) + 1)
@@ -1663,6 +1562,7 @@ Private Function msMarkChart(chartPath As String, outFolder As String) As String
     wb.SaveAs saved, 51                                ' (a new file: the planner's chart is opened read-only)
     Application.DisplayAlerts = True
     wb.Close False
+    Set msBook = Nothing
     msMarkChart = saved
 End Function
 
@@ -1765,6 +1665,7 @@ Private Function msMarkCwn(cwnPath As String, outFolder As String) As String
     Dim rowsText() As String, nRows As Long, noteText() As String, fillOf() As String, cellOf() As String, nMarks As Long
     Dim train As String, hits As String, here As String, addr As String, place As String, saved As String
     Set wb = Workbooks.Open(cwnPath, False, True)
+    Set msBook = wb                                    ' (closed by MissingFor if a step fails)
     Set rowsOf = CreateObject("Scripting.Dictionary")     ' headcode -> "tab<TAB>row<TAB>col<TAB>TIPLOC" lines
     ReDim rowsText(0 To 63)
     For Each ws In wb.Worksheets
@@ -1851,5 +1752,6 @@ Private Function msMarkCwn(cwnPath As String, outFolder As String) As String
     wb.SaveAs saved, 51                                ' (a new file: the planner's own is opened read-only)
     Application.DisplayAlerts = True
     wb.Close False
+    Set msBook = Nothing
     msMarkCwn = saved
 End Function

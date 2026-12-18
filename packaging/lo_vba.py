@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 import time
+from typing import Any, Dict
 
 import uno  # type: ignore[import-not-found]
 from com.sun.star.beans import PropertyValue  # type: ignore[import-not-found]
@@ -32,7 +33,7 @@ def main(job_path):
     pipe = f"tptvba{os.getpid()}"
     office = subprocess.Popen([SOFFICE, "-env:UserInstallation=" + _url(job["profile"]), "--headless",
                                "--invisible", "--norestore", "--nologo", f"--accept=pipe,name={pipe};urp;"])
-    out = {"results": [], "error": ""}
+    out: Dict[str, Any] = {"results": [], "error": ""}
     desktop = None
     try:
         local = uno.getComponentContext()

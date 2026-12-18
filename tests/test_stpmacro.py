@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from rstools import stpmacro
+from stpmacro_support import NEEDS_LIBREOFFICE, own_folders
 
 
 MODULES = ["Berthing.bas", "ChartIssues.bas", "Common.bas", "DiffRead.bas", "Differences.bas", "Front.bas",
@@ -115,8 +116,7 @@ def test_stage14_the_data_sheet_carries_the_tpr_lengths_margins_and_fleet(tmp_pa
     import gzip
     import json
     from rstools.trackmap import lengths as TL
-    for var in ("TPT_DATA_DIR", "APPDATA", "LOCALAPPDATA"):
-        monkeypatch.setenv(var, str(tmp_path / var.lower()))
+    own_folders(monkeypatch, tmp_path)
     TL._CACHE.clear()
     os.makedirs(os.path.dirname(TL.store_path()), exist_ok=True)
     with gzip.open(TL.store_path(), "wt", encoding="utf-8") as fh:
@@ -141,18 +141,14 @@ def test_stage14_the_data_sheet_carries_the_tpr_lengths_margins_and_fleet(tmp_pa
         assert fh.read().count(b"\r\n") == len(lines)
 
 
-@pytest.mark.skipif(not os.path.isfile(r"C:\Program Files\LibreOffice\program\python.exe"),
-                    reason="LibreOffice runs the macros here; without it the owner's Excel check covers them")
+@NEEDS_LIBREOFFICE
 def test_stage14_the_macro_finds_what_the_app_finds_in_platform_workings(tmp_path, monkeypatch):
     """Function 5 run as VBA (in LibreOffice) and by the app on made-up workings with every kind of fault: the same
-    summary and findings, each marking the same cell (packaging/macro_check.py)."""
-    import sys
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "packaging"))
-    import macro_check
+    summary and findings, each marking the same cell (packaging/macro_check_fn5.py)."""
+    import macro_check_fn5
     import test_workings_check as T
     import workings_fixture as wf
-    for var in ("TPT_DATA_DIR", "APPDATA", "LOCALAPPDATA"):
-        monkeypatch.setenv(var, str(tmp_path / var.lower()))
+    own_folders(monkeypatch, tmp_path)
     src = str(tmp_path / "Victoria.xlsx")
     wf.make(src, "victoria", edit=T._faults)
-    assert macro_check.check_workings(src, str(tmp_path / "run")) == []
+    assert macro_check_fn5.check_workings(src, str(tmp_path / "run")) == []

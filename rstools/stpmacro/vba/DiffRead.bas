@@ -239,12 +239,6 @@ Public Function DfText(ByVal v As Variant) As String
     DfText = DfSquash(s)
 End Function
 
-Public Function DfWordChar(ByVal ch As String) As Boolean
-    ' Python's \w for one character: a letter, a digit or '_'.
-    If ch = "" Then Exit Function
-    DfWordChar = (LCase$(ch) <> UCase$(ch)) Or (ch >= "0" And ch <= "9") Or ch = "_"
-End Function
-
 Private Function DfDigit(ByVal ch As String) As Boolean
     DfDigit = (Len(ch) = 1 And ch >= "0" And ch <= "9")
 End Function
@@ -258,7 +252,7 @@ Public Function DfLoose(ByVal s As String) As String
     Dim i As Long, ch As String, out As String
     For i = 1 To Len(s)
         ch = Mid$(s, i, 1)
-        If DfWordChar(ch) Or ch = " " Or ch = vbTab Or ch = vbLf Or ch = vbCr Then
+        If WordChar(ch) Or ch = " " Or ch = vbTab Or ch = vbLf Or ch = vbCr Then
             out = out & ch
         Else
             out = out & " "
@@ -352,11 +346,6 @@ Public Function DfMinutes(ByVal t As String) As Long
     If Not DfDigit(Left$(m, 1)) Or Not DfDigit(Right$(m, 1)) Then Exit Function
     If CLng(h) > 29 Or CLng(m) > 59 Then Exit Function
     DfMinutes = CLng(h) * 60 + CLng(m)
-End Function
-
-Public Function DfEcs(ByVal headcode As String) As Boolean
-    ' Empty stock and light engines (classes 0, 3 and 5) use '+' times (rstools.others.EMPTY_CLASSES).
-    If headcode <> "" Then DfEcs = (InStr("035", Left$(headcode, 1)) > 0)
 End Function
 
 ' ---------------------------------------------------------------------------------------------------------------
@@ -562,44 +551,6 @@ End Function
 ' Next-day working lines (model.is_next_working, canon_next_working, next_working_days)
 ' ---------------------------------------------------------------------------------------------------------------
 
-Public Function DfIsNextWorking(ByVal text As String) As Boolean
-    ' ^(berth\b|[a-z]{1,4}\d{1,4}\s+\d{1,2}[.+:]\d{2}), any case.
-    Dim t As String, i As Long, j As Long
-    t = LCase$(text)
-    If Left$(t, 5) = "berth" Then
-        If Not DfWordChar(Mid$(t, 6, 1)) Then
-            DfIsNextWorking = True
-            Exit Function
-        End If
-    End If
-    i = 1
-    Do While i <= Len(t)
-        If Not DfLetter(Mid$(t, i, 1)) Then Exit Do
-        i = i + 1
-    Loop
-    If i = 1 Or i > 5 Then Exit Function
-    j = i
-    Do While j <= Len(t)
-        If Not DfDigit(Mid$(t, j, 1)) Then Exit Do
-        j = j + 1
-    Loop
-    If j = i Or j - i > 4 Then Exit Function
-    i = j
-    Do While Mid$(t, i, 1) = " " Or Mid$(t, i, 1) = vbTab
-        i = i + 1
-    Loop
-    If i = j Then Exit Function
-    j = i
-    Do While j <= Len(t)
-        If Not DfDigit(Mid$(t, j, 1)) Then Exit Do
-        j = j + 1
-    Loop
-    If j = i Or j - i > 2 Then Exit Function
-    If Mid$(t, j, 1) = "" Then Exit Function
-    If InStr(".+:", Mid$(t, j, 1)) = 0 Then Exit Function
-    DfIsNextWorking = DfDigit(Mid$(t, j + 1, 1)) And DfDigit(Mid$(t, j + 2, 1))
-End Function
-
 Private Function DfTimeDaysAt(ByVal t As String, ByVal i As Long, tm As String, letters As String, _
                               finish As Long) As Boolean
     ' The pattern (\d{1,2}[.+:]\d{2})\s?([A-Za-z]{1,8})\b tried at position i of t.
@@ -627,7 +578,7 @@ Private Function DfTimeDaysAt(ByVal t As String, ByVal i As Long, tm As String, 
                 j = j + 1
             Loop
             If j > startL And j - startL <= 8 Then
-                If Not DfWordChar(Mid$(t, j, 1)) Then
+                If Not WordChar(Mid$(t, j, 1)) Then
                     letters = Mid$(t, startL, j - startL)
                     finish = j
                     DfTimeDaysAt = True
@@ -1101,7 +1052,7 @@ Private Function DfDisplayRow(ws As Worksheet, ByVal cols As Long, ByVal r As Lo
         If outEcs Then sep = "+" Else sep = "."
         DfPut d, "time", DfTimeText(DfV(r, DfNum(cols, "time")), sep)
     End If
-    If DfStr(d, "in_id") <> "" Then inEcs = DfEcs(DfStr(d, "in_id")) Else inEcs = outEcs
+    If DfStr(d, "in_id") <> "" Then inEcs = Ecs(DfStr(d, "in_id")) Else inEcs = outEcs
     If inEcs Then sep = "+" Else sep = "."
     If DfHas(d, "dep") Then DfPut d, "dep", DfTimeText(DfV(r, DfNum(cols, "dep")), sep)
     If DfHas(d, "inwards") Then DfPut d, "inwards", DfTimeText(DfV(r, DfNum(cols, "inwards")), sep)
@@ -1146,7 +1097,7 @@ Private Function DfMakeBlock(ws As Worksheet, ByVal sheetKey As String, ByVal co
     ReDim b(0 To 21)
     r0 = rows(1)
     If DfHas(cols, "id") Then idText = DfText(DfV(r0, DfNum(cols, "id")))
-    outEcs = DfEcs(idText)
+    outEcs = Ecs(idText)
     raw = DfDisplayRow(ws, cols, r0, outEcs)
     main = DfNormalise(raw)
     units = Empty
@@ -1157,7 +1108,7 @@ Private Function DfMakeBlock(ws As Worksheet, ByVal sheetKey As String, ByVal co
     ReDim nw(0 To 0)
     inIds = Empty
     ReDim inIds(0 To 0)
-    If DfIsNextWorking(DfStr(raw, "dest")) Then
+    If IsNextWorking(DfStr(raw, "dest")) Then
         DfPush nw, nnw, Array(r0, DfCanonNextWorking(DfStr(raw, "dest")), DfStr(raw, "dest"))
     End If
     For i = 1 To nr
@@ -1173,7 +1124,7 @@ Private Function DfMakeBlock(ws As Worksheet, ByVal sheetKey As String, ByVal co
         dest = DfStr(d, "dest")
         destIsNw = False
         If i > 1 Then
-            If DfIsNextWorking(dest) Then
+            If IsNextWorking(dest) Then
                 DfPush nw, nnw, Array(r, DfCanonNextWorking(dest), dest)
                 destIsNw = True
             End If
@@ -1196,7 +1147,7 @@ Private Function DfMakeBlock(ws As Worksheet, ByVal sheetKey As String, ByVal co
                     End If
                 Next k
             End If
-            If DfIsNextWorking(noteText) Then
+            If IsNextWorking(noteText) Then
                 DfPush nw, nnw, Array(r, DfCanonNextWorking(noteText), noteText)
             ElseIf noteText <> "" Then
                 DfPush notes, nn, Array(r, LCase$(noteText), noteText)
@@ -1268,9 +1219,9 @@ Private Function DfHasPhrase(ByVal text As String, ByVal phrase As String) As Bo
         If p > 1 Then before = Mid$(text, p - 1, 1)
         after = Mid$(text, p + Len(phrase), 1)
         okL = (before = "")
-        If Not okL Then okL = Not DfWordChar(before) Or Not DfWordChar(Left$(phrase, 1))
+        If Not okL Then okL = Not WordChar(before) Or Not WordChar(Left$(phrase, 1))
         okR = (after = "")
-        If Not okR Then okR = Not DfWordChar(after) Or Not DfWordChar(Right$(phrase, 1))
+        If Not okR Then okR = Not WordChar(after) Or Not WordChar(Right$(phrase, 1))
         If okL And okR Then
             DfHasPhrase = True
             Exit Function
