@@ -1335,7 +1335,7 @@ class TimingTab(RunPage, QWidget):
                 from rstools.livefeed.delays import DelayError, run as run_delays
                 try:
                     res = run_delays(query, out_dir, name, key, progress=lambda f, m: q.put(("prog", f, m)),
-                                     log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                     log=lambda m: q.put(("log", m, None)),
                                      stop=lambda: q.stopping)
                     q.put(("dldone", res.path, res.summary, res.warning))
                 except DelayError as exc:
@@ -1352,14 +1352,13 @@ class TimingTab(RunPage, QWidget):
                 try:
                     res = run_summary(cs["old"], cs["new"], out_dir, name, (), (cs["old_tprs"], cs["new_tprs"]),
                                       (cs["old_s4"], cs["new_s4"]), cs["loadings"], cs["reasons"], real,
-                                      log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                      log=lambda m: q.put(("log", m, None)),
                                       progress=lambda f, m: q.put(("prog", f, m)))
                     said, warns = res.summary, [w.removeprefix("Warning: ") for w in res.warnings]
                     if for_crew:
                         from rstools.crewchanges import CrewChangesError, run as run_crew
                         try:
-                            got = run_crew(cs["old"], cs["new"], out_dir, log=lambda m: q.put(
-                                ("log", m, "warn" if m.startswith("Warning:") else None)))
+                            got = run_crew(cs["old"], cs["new"], out_dir, log=lambda m: q.put(("log", m, None)))
                             said += f" Crew: {got.summary}"
                         except CrewChangesError as exc:
                             warns.append(f"The changes for crew were not saved: {exc}")
@@ -1380,7 +1379,7 @@ class TimingTab(RunPage, QWidget):
                 try:
                     res = run_check(cc["summary"][0], cc["old"], cc["new"], periods, out_dir, name, source, key,
                                     loadings=(cc["old_load"], cc["new_load"]),
-                                    log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                    log=lambda m: q.put(("log", m, None)),
                                     progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
                     q.put(("ccdone", res.path, res.summary, ""))
                 except (CheckError, DelayError, HspError) as exc:
@@ -1399,7 +1398,7 @@ class TimingTab(RunPage, QWidget):
                 from rstools.livefeed.hsp import HspError
                 try:
                     res = run_crowding(crowd, out_dir, name, key,
-                                       log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                       log=lambda m: q.put(("log", m, None)),
                                        progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
                     q.put(("crdone", res.path, res.workbook, res.summary))
                 except (CrowdingError, DelayError, HspError) as exc:
@@ -1419,7 +1418,7 @@ class TimingTab(RunPage, QWidget):
                 from rstools.robustreport import run as run_robust
                 try:
                     res = run_robust(robust_q, out_dir, name, key,
-                                     log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                     log=lambda m: q.put(("log", m, None)),
                                      progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
                     q.put(("rbdone", res.path, res.workbook, res.summary))
                 except (RobustError, DelayError, HspError) as exc:
@@ -1437,7 +1436,7 @@ class TimingTab(RunPage, QWidget):
                 from rstools.placelist import PlaceListError, run as run_places
                 try:
                     res = run_places(places_q, out_dir, name, key,
-                                     log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                     log=lambda m: q.put(("log", m, None)),
                                      progress=lambda f, m: q.put(("prog", f, m)), stop=lambda: q.stopping)
                     q.put(("pldone", res.path, res.summary, "; ".join(res.warnings)))
                 except (PlaceListError, DelayError) as exc:
@@ -1455,7 +1454,7 @@ class TimingTab(RunPage, QWidget):
                 from rstools.workload import WorkError, run as run_work
                 try:
                     res = run_work(wk["xml"], out_dir, name, wk["prints"], [periods], weights,
-                                   log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                   log=lambda m: q.put(("log", m, None)),
                                    progress=lambda f, m: q.put(("prog", f, m)))
                     q.put(("wkdone", res.path, res.summary, "; ".join(res.warnings)))
                 except WorkError as exc:
@@ -1477,7 +1476,7 @@ class TimingTab(RunPage, QWidget):
                 from rstools.timetable.tovr import run as run_tovr
                 try:
                     res = run_tovr(files["report"], files["vpt"], out_dir, name,
-                                   log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                   log=lambda m: q.put(("log", m, None)),
                                    progress=lambda f, m: q.put(("prog", f, m)), tracker=files["tracker"],
                                    merge=merge, other=other, xml=files["xml"], operators=ops, notes=notes,
                                    trains=files["trains"], previous=previous, operator_column=opcol,
@@ -1511,7 +1510,7 @@ class TimingTab(RunPage, QWidget):
                 try:
                     res = run_compare(mode, first, second, out_dir, name, fmt,
                                       progress=lambda f, m: q.put(("prog", f, m)),
-                                      log=lambda m: q.put(("log", m, "warn" if m.startswith("Warning:") else None)),
+                                      log=lambda m: q.put(("log", m, None)),
                                       passenger_only=pax, highlight_pdfs=hl)
                     q.put(("done", res))
                 except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
@@ -1530,7 +1529,7 @@ class TimingTab(RunPage, QWidget):
     def _settings_actions(self, text: str) -> list:
         """An Open Settings button for words that name a Settings page ('...in Settings > Accounts and keys')."""
         page = choices.settings_page(text)
-        return [("Open Settings", lambda: self.window_.open_settings(page))] if page else []
+        return [("Open Settings...", lambda: self.window_.open_settings(page))] if page else []
 
     def say_problem(self, text: str) -> None:
         """What stops a run, or files that cannot be used, said in the result bar (with Open Settings when the words
@@ -1573,7 +1572,7 @@ class TimingTab(RunPage, QWidget):
     def _s4_done(self, path: str, lines: List[str], summary: str, nwarn: int, start) -> None:
         self._finish("done")
         for line in lines:
-            self.log_line(line, "warn" if line.startswith("Warning:") else None)
+            self.log_line(line)
         self.log_line(summary, "ok")
         self.log_line(f"Saved: {path}", "ok")
         self._finished([path], summary, choices.warnings_note(nwarn))
@@ -1606,18 +1605,14 @@ class TimingTab(RunPage, QWidget):
                 got = prepare(files["report"], files["vpt"], log=lambda m: q.put(("log", m, None)),
                               progress=lambda f, m: q.put(("prog", f, m)), merge=merge, xml=files["xml"],
                               operators=ops, trains=files["trains"], previous=previous)
-                for w in got.warnings:
-                    q.put(("log", "Warning: " + w, "warn"))
-                for line in got.trains:
-                    q.put(("log", ("Warning: " if line.startswith("Not ") else "List check: ") + line,
-                           "warn" if line.startswith("Not ") else None))
-                for line in got.before:
-                    q.put(("log", ("Previous plan: " if line.startswith("Against") else "Note: ") + line, None))
+                lines, nwarn = got.log_lines()
+                for line in lines:
+                    q.put(("log", line, None))           # (LogView marks the Warning: lines itself)
                 rows = [(row_key(r), r.tid, r.days, hhmm(r.time) + (f"-{hhmm(r.until)}" if r.until is not None
                                                                     else ""), r.alteration,
                          (r.before[:1].upper() + r.before[1:]) if r.before else "") for r in got.rows]
                 q.put(("tvread", files["report"], rows, load_review(files["report"]),
-                       len(got.warnings) + sum(x.startswith("Not ") for x in got.trains)))
+                       nwarn))
             except Exception as exc:          # noqa: BLE001 - shown (choices.readable_error)
                 q.put(("error", choices.readable_error(exc)))
         self._ran = (choices.TOVR, self.box_texts())

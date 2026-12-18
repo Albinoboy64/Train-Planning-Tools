@@ -154,12 +154,10 @@ def test_unit_report_titles_use_an_en_dash(tmp_path):
 
 # ------------------------------------------------------------------------------------------------ the page
 @pytest.fixture
-def page(qtbot, monkeypatch, tmp_path):
+def page(main_window, monkeypatch):
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QMessageBox
 
-    from cwn_compare.options import Options
-    from tpt_qt import app as qt_app, shell
     boxes: list = []
 
     def say(*a, **k):
@@ -168,15 +166,7 @@ def page(qtbot, monkeypatch, tmp_path):
     for name in ("information", "warning", "critical"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(say))
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
-    qt_app.make_app()
-    w = shell.MainWindow(Options(), save_settings=False)
-    monkeypatch.setattr(w.host, "recent", lambda paths: True)
-    monkeypatch.setattr(w.host, "notify", lambda *a, **k: True)
-    monkeypatch.setattr(w, "open_outputs", lambda *a, **k: None)
-    qtbot.addWidget(w)
-    w.resize(1300, 900)
-    w.show()
-    qtbot.waitExposed(w)
+    w = main_window(recent=True, notify=True, outputs=True, size=(1300, 900))
     w.show_tool("stats")
     t = w.page("stats")
     t.boxes_said = boxes

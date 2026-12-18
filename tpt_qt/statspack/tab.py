@@ -843,7 +843,7 @@ class StatsTab(RunPage, QWidget):
             self._headcode_groups, self._stations = (result[1], result[2]) if result and not error else ([], [])
             self._load_groups()
             for start in (result[3] if result and not error else []):
-                QTimer.singleShot(200, lambda st=start: self.window_.rules_reminder(st))
+                self.window_.rules_reminder(start)
             if error and self._said_error.get(kind) != error:      # (said once, not again on each task change)
                 self.log_line(f"XML: {error}", "error")
             self._said_error[kind] = error or ""

@@ -12,45 +12,10 @@ pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from PySide6.QtWidgets import QMessageBox  # noqa: E402
-
 from cwn_compare import stock_jobs, stock_state  # noqa: E402
 from cwn_compare.options import Options  # noqa: E402
 from cwn_compare.stock_specs import BERTH_MODES, OTHER_ROW, STOCK_TASKS  # noqa: E402
-from tpt_qt import app as qt_app, shell  # noqa: E402
-
-
-@pytest.fixture
-def boxes(monkeypatch):
-    said = []
-
-    def say(*a, **k):
-        said.append(a[2] if len(a) > 2 else "")
-        return QMessageBox.StandardButton.Ok
-    for name in ("information", "warning", "critical"):
-        monkeypatch.setattr(QMessageBox, name, staticmethod(say))
-    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
-    return said
-
-
-@pytest.fixture
-def tab(qtbot, boxes, monkeypatch):
-    qt_app.make_app()
-    w = shell.MainWindow(Options(), save_settings=False)
-    monkeypatch.setattr(w.host, "recent", lambda paths: True)
-    monkeypatch.setattr(w.host, "notify", lambda *a, **k: True)
-    qtbot.addWidget(w)
-    w.show()
-    qtbot.waitExposed(w)
-    t = w.page("stock")
-    t.said = boxes
-    return t
-
-
-def result_text(tab) -> str:
-    """What the result bar says (a check that fails is said there, not in a message box)."""
-    bar = tab.action_bar.result
-    return bar.accessibleDescription() if bar.isVisibleTo(tab) else ""
+from shared_fixtures import result_text  # noqa: E402
 
 
 def test_every_task_shows_its_own_cards_and_run_button(tab):

@@ -2,7 +2,6 @@
 shown, played, picked, followed, listed, exported and printed, in the main window and in windows of their own.
 Synthetic data only; skipped where PySide6 is not installed."""
 import os
-import shutil
 import sys
 
 import pytest
@@ -16,42 +15,6 @@ from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
 from cwn_compare.options import Options  # noqa: E402
 from tpt_qt import app as qt_app, shell  # noqa: E402
-
-
-@pytest.fixture
-def world(tmp_path, monkeypatch):
-    import test_berthing as tb
-    import test_trackmap as tt
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    monkeypatch.setattr(sys, "frozen", False, raising=False)
-    trains, diagrams = tb.base_plan()
-    (tmp_path / "plan.xml").write_text(tb.xml(trains, diagrams))
-    tt.make_map(str(tmp_path / "map.pdf"))
-    from rstools.trackmap.pdfmap import import_map
-    shutil.copy(tmp_path / "map.pdf", tmp_path / "second.pdf")
-    import_map(str(tmp_path / "map.pdf"))
-    import_map(str(tmp_path / "second.pdf"))
-    return tmp_path
-
-
-@pytest.fixture
-def page(world, qtbot, monkeypatch):
-    said = []
-    for name in ("information", "warning", "critical"):
-        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: said.append(a[2] if len(a) > 2 else "")))
-    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
-    qt_app.make_app()
-    w = shell.MainWindow(Options(output_root=str(world)), save_settings=False)
-    monkeypatch.setattr(w.host, "recent", lambda paths: True)
-    qtbot.addWidget(w)
-    w.resize(1300, 900)
-    w.show()
-    qtbot.waitExposed(w)
-    w.show_tool("trackmap")
-    p = w.page("trackmap")
-    p.said = said
-    qtbot.waitExposed(p.container)
-    return p
 
 
 def _told(page) -> str:
@@ -431,16 +394,25 @@ def test_the_live_view_methods_are_there():
 
 def test_a_closed_window_leaves_nothing_connected(world, qtbot):
     """A main window closed with its map built: a later change of Windows' colours reaches nothing that is gone."""
+    from PySide6.QtCore import QEvent, SIGNAL
+    from PySide6.QtGui import QGuiApplication
     from PySide6.QtWidgets import QApplication
 
     from tpt_qt import theme
     qt_app.make_app()
+    hints = QGuiApplication.styleHints()
+    signal = SIGNAL("colorSchemeChanged(Qt::ColorScheme)")
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)      # (an earlier test's windows gone first)
+    before = hints.receivers(signal)
     w = shell.MainWindow(Options(), save_settings=False)
     w.show()
     w.show_tool("trackmap")
+    assert hints.receivers(signal) > before                     # (the window follows Windows' colours)
     w.close()
     w.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     QApplication.processEvents()
+    assert hints.receivers(signal) == before                    # nothing gone is still connected
     theme.set_scheme("dark")
     theme.set_scheme("system")
     QApplication.processEvents()
@@ -1542,7 +1514,6 @@ def test_stabling_a_units_day_and_live_view_marks_on_the_network(page, qtbot, wo
     page.network_button.setChecked(False)
 
 
-
 def test_every_route_from_network_rails_timetable_on_the_network(page, qtbot, world):
     """With today's national timetable kept (Live fetched it), the network shows every station, colours each
     route's stretches by their busiest hour, and a station off the plan has its trains in its card and Details."""
@@ -1987,7 +1958,6 @@ def test_the_overlay_follows_a_pan_by_the_gpu_and_a_zoom_item_by_item(qtbot):
     assert layer._items[3][0][:2] == (130.0, 100.0)
     layer.follow(1.0, 0.0, 0.0)                                        # (back where drawn: as given again)
     assert layer._items[2][0][:2] == (50.0, 50.0) and layer._items[3][0] == (80.0, 50.0, "X", 9, (0, 0, 0), True)
-
 
 
 def test_a_train_labels_box_words_and_leader_stay_by_its_train_while_zooming():

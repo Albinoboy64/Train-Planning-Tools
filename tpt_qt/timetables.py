@@ -127,7 +127,7 @@ class TimetablesPage(RunPage, QWidget):
         _lay(parts).addWidget(self.parts_table)
         self.parts_note = note(PARTS_NOTE)
         _lay(parts).addWidget(self.parts_note)
-        self.name_parts = QPushButton("Name and colour the parts...")
+        self.name_parts = QPushButton("Name the date splits...")
         self.name_parts.clicked.connect(self.name_and_colour)
         _lay(parts).addWidget(self.name_parts)
         cols.right.addWidget(parts)
@@ -186,9 +186,11 @@ class TimetablesPage(RunPage, QWidget):
         if name and name != tset.name:
             from dataclasses import replace
             was = tset.name
-            if self._put(replace(tset, name=name), was) and was in self.parts:
-                self.parts[name] = self.parts.pop(was)
-                self._save()
+            moved = was in self.parts and name not in self.parts
+            if moved:                            # (moved first: the set shown again keeps its parts, its XML not
+                self.parts[name] = self.parts.pop(was)      # read again for nothing)
+            if not self._put(replace(tset, name=name), was) and moved:
+                self.parts[was] = self.parts.pop(name)
 
     def _put(self, new: ttset.TimetableSet, was: str = "") -> bool:
         try:
@@ -386,7 +388,6 @@ class TimetablesPage(RunPage, QWidget):
         workers.start(work)
 
     def _checked(self, name: str, done) -> None:
-        from rstools import checkall
         self._finish("done")
         self._show_needs()
         summary = done.summary()
@@ -394,7 +395,7 @@ class TimetablesPage(RunPage, QWidget):
         self.sets, self.parts = ttset.load()
         self._fill_list(name)
         for o in done.outcomes:
-            self.log_line(f"{o.check}: {o.state.lower()}. {o.found}", "warn" if o.state == checkall.FAILED else None)
+            self.log_line(o.line())
         self.log_line(summary, "ok")
         self.log_line("Saved: " + done.checklist)
         self.open_button.set_files([done.checklist])

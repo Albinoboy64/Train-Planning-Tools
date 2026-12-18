@@ -19,7 +19,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' compared with.'),
             ('Date split parts – worked out once when the XML is added, as the date splits report finds them, and'
              ' again only when the XML changes. Likely cause says when a part looks like a summer timetable or leaf'
-             ' fall. Name and colour the parts... names and colours them as Stock Tools does: every tool then uses'
+             ' fall. Name the date splits... names and colours them as Stock Tools does: every tool then uses'
              ' the same names and colours.'),
             ('Checks – tick the checks Check everything runs for the set; the choice is kept with it. The files'
              ' the ticked checks need have no (optional) after their label, and the line under the ticks names'
@@ -816,7 +816,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' platform (the TPRs\' lengths, the fleet data\'s unit lengths); and a train arriving sooner after'
              ' the last one left than the TPRs\' platform re-occupation margin for that platform, else 3 minutes.'
              ' A train from a berth stands there from 03:00, one berthed until the end of the day. Lengths and'
-             ' margins come from the TPRs added in Settings > Track maps (add them again to read the margins).'
+             ' margins come from the TPRs added on the track map with Maps > Add PDFs... (add them again to read'
+             ' the margins).'
              ' Command line: workings-check WORKINGS.xlsx [--margin 3].'),
             ('• Add berthing arrangements to platform workings makes the Berthing Arrangements section under each'
              ' day, which the CWN export does not make. Choose the workings (and, optionally, the Attune XML); a'

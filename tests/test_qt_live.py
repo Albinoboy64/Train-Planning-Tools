@@ -13,15 +13,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
-from cwn_compare.options import Options  # noqa: E402
 from rstools.live import choices  # noqa: E402
 from rstools.live.adapters import MODE_GROUPS  # noqa: E402
 from rstools.live.specs import FILES  # noqa: E402
-from tpt_qt import app as qt_app, shell  # noqa: E402
 
 
 @pytest.fixture
-def tab(qtbot, monkeypatch, tmp_path):
+def tab(main_window, monkeypatch):
     said = []
 
     def say(*a, **k):
@@ -29,16 +27,7 @@ def tab(qtbot, monkeypatch, tmp_path):
         return QMessageBox.StandardButton.Ok
     for name in ("information", "warning", "critical"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(say))
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    qt_app.make_app()
-    w = shell.MainWindow(Options(), save_settings=False)
-    monkeypatch.setattr(w.host, "recent", lambda paths: True)
-    monkeypatch.setattr(w.host, "notify", lambda *a, **k: True)
-    monkeypatch.setattr(w, "open_outputs", lambda *a, **k: None)
-    qtbot.addWidget(w)
-    w.resize(1300, 900)
-    w.show()
-    qtbot.waitExposed(w)
+    w = main_window(recent=True, notify=True, outputs=True, size=(1300, 900))
     w.show_tool("live")
     t = w.page("live")
     t.said = said

@@ -10,24 +10,15 @@ pytest.importorskip("PySide6")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
-from cwn_compare.options import Options  # noqa: E402
-from tpt_qt import app as qt_app, shell  # noqa: E402
+from tpt_qt import app as qt_app  # noqa: E402
 from tpt_qt.widgets import Pills  # noqa: E402
 
 
 @pytest.fixture
-def window(qtbot, monkeypatch, tmp_path):
-    qt_app.make_app()
-    for name in ("information", "warning", "critical"):
-        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
+def window(main_window, monkeypatch, tmp_path):
     monkeypatch.setattr("rstools.branding.settings_dir", lambda: str(tmp_path / "data"))
-    w = shell.MainWindow(Options(), save_settings=False)
-    qtbot.addWidget(w)
-    w.show()
-    qtbot.waitExposed(w)
-    return w
+    return main_window(boxes_ok=True)
 
 
 def test_arrows_home_and_end_move_along_the_pills(qtbot):

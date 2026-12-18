@@ -11,18 +11,14 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QAbstractButton, QLineEdit  # noqa: E402
 
-from cwn_compare.options import Options  # noqa: E402
 from rstools.checkpc import check  # noqa: E402
-from tpt_qt import app as qt_app, checkpc, shell, workers  # noqa: E402
+from tpt_qt import checkpc, workers  # noqa: E402
 
 
 @pytest.fixture
-def window(qtbot, monkeypatch):
-    qt_app.make_app()
+def window(main_window, monkeypatch):
     monkeypatch.setattr("tpt_qt.winhost.open_path", lambda p: "")
-    w = shell.MainWindow(Options(), save_settings=False)
-    qtbot.addWidget(w)
-    return w
+    return main_window(show=False)
 
 
 def test_the_check_runs_off_the_window_and_saves_its_report(window, qtbot, monkeypatch, tmp_path):
@@ -137,4 +133,58 @@ def test_audit5_stop_during_the_maps_speed_check_saves_the_report_and_puts_the_m
     speed = win._speed
     win.close()
     assert speed.finished and not page.network_shown()
+    workers.wait()
+
+
+def test_stop_while_the_map_draws_puts_it_back_and_keeps_the_planners_tool(window, qtbot, monkeypatch, tmp_path):
+    """Stop pressed while the network view was still drawing (before its speed was measured) left the map on the
+    check's place; and the check made the app open on the track map next time (opts.last_tool)."""
+    monkeypatch.setattr(check, "run", lambda opts, say, stop: check.Outcome(when="18/12/2026 09:00",
+                                                                             version="5.0.1"))
+    window.show_tool("stock")
+    window.opts.last_tool = "stock"
+    page = window.page("trackmap")
+    assert not page.network_shown()
+    win = checkpc.check_pc(window, str(tmp_path))
+    win.map_tick.setChecked(True)
+    win.office.setChecked(False)
+    win.run_button.click()
+    qtbot.waitUntil(lambda: hasattr(win, "_map_before"), timeout=120000)
+    assert window.current_tool() == "trackmap" and window.opts.last_tool == "stock"
+    win.stop_button.click()                       # (still drawing: no speed check started yet)
+    assert win._speed is None
+    qtbot.waitUntil(lambda: bool(win.outcome.map_text), timeout=120000)
+    assert win.outcome.map_text == "not measured (stopped)"
+    assert not page.network_shown() and window.current_tool() == "stock" and window.opts.last_tool == "stock"
+    win.close()
+    workers.wait()
+
+
+def test_send_waits_for_the_exchange_and_is_off_during_a_second_run(window, qtbot, monkeypatch, tmp_path):
+    """Send to my other PC shows only once the file exchange is set up (as in the Open menu), and a second run
+    never sends the first run's report."""
+    monkeypatch.setattr(window.exchange_watch, "ready", lambda: False)
+    win = checkpc.check_pc(window, str(tmp_path))
+    assert not win.send_button.isVisibleTo(win)
+    win.close()
+    monkeypatch.setattr(window.exchange_watch, "ready", lambda: True)
+    gate = threading.Event()
+
+    def fake_run(opts, say, stop):
+        gate.wait(10)
+        return check.Outcome(when="18/12/2026 09:00", version="5.0.1")
+    monkeypatch.setattr(check, "run", fake_run)
+    win = checkpc.check_pc(window, str(tmp_path))
+    assert win.send_button.isVisibleTo(win)
+    win.map_tick.setChecked(False)
+    win.office.setChecked(False)
+    gate.set()
+    win.run_button.click()
+    qtbot.waitUntil(lambda: win.send_button.isEnabled(), timeout=10_000)
+    gate.clear()
+    win.run_button.click()
+    assert not win.send_button.isEnabled()
+    gate.set()
+    qtbot.waitUntil(lambda: win.run_button.isEnabled(), timeout=10_000)
+    win.close()
     workers.wait()

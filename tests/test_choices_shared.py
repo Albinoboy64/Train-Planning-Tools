@@ -13,18 +13,12 @@ from tpt_qt import app as qt_app, menus, shell, widgets  # noqa: E402
 
 
 @pytest.fixture
-def window(qtbot, monkeypatch):
-    qt_app.make_app()
-    for name in ("information", "warning", "critical"):
-        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
-    w = shell.MainWindow(Options(), save_settings=False)
+def window(main_window, monkeypatch):
+    w = main_window(boxes_ok=True)
     opened = []
     monkeypatch.setattr(w, "open_outputs", lambda paths, force=False, saved=None, remember=True:
                         opened.append(list(paths)))
     w.opened = opened
-    qtbot.addWidget(w)
-    w.show()
-    qtbot.waitExposed(w)
     return w
 
 
@@ -169,7 +163,7 @@ def test_the_rules_reminder_is_a_banner(window, monkeypatch):
     from rstools import rules
     monkeypatch.setattr(rules, "new_timetable_reminder", lambda start: "First time for DEC27.")
     assert window.rules_reminder("2027-12-12") == "First time for DEC27."
-    assert window.banner.isVisibleTo(window) and window.banner.action.text() == "Open Settings > Rules..."
+    assert window.banner.isVisibleTo(window) and window.banner.action.text() == "Open Settings..."
     assert not window.findChildren(QMessageBox)
 
 

@@ -16,17 +16,10 @@ from tpt_qt import app as qt_app, dialogs, menus, settings_file, shell, theme, w
 
 
 @pytest.fixture
-def window(qtbot, monkeypatch):
-    qt_app.make_app()
-    for name in ("information", "warning", "critical"):
-        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
-    w = shell.MainWindow(Options(), save_settings=False)
+def window(main_window):
     shown = []
-    monkeypatch.setattr(w.host, "recent", lambda paths: shown.append(list(paths)) or True)
+    w = main_window(boxes_ok=True, recent=lambda paths: shown.append(list(paths)) or True)
     w.jump = shown
-    qtbot.addWidget(w)
-    w.show()
-    qtbot.waitExposed(w)
     return w
 
 
@@ -1004,7 +997,7 @@ def test_the_new_timetable_rules_reminder_offers_settings_rules(window, monkeypa
     monkeypatch.setattr(window, "open_settings", lambda page="General": opened.append(page))
     said = window.rules_reminder("2027-12-12")                         # (4.37: a banner, not a box to answer)
     assert said is not None and "DEC27" in window.banner.text.text() and window.banner.isVisibleTo(window)
-    assert window.banner.action.text() == "Open Settings > Rules..." and not window.findChildren(QMessageBox)
+    assert window.banner.action.text() == "Open Settings..." and not window.findChildren(QMessageBox)
     window.banner.action.click()
     assert opened == ["Rules"] and not window.banner.isVisibleTo(window)
     assert window.rules_reminder("2027-12-20") is None                 # once for each timetable

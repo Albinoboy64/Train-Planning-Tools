@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QGridLayout, 
                                QListWidget, QMenu, QMessageBox, QPushButton, QRadioButton, QSizePolicy, QVBoxLayout,
                                QWidget)
 
-from cwn_compare import stock_checks, stock_drop, stock_jobs, stock_state
+from cwn_compare import stock_checks, stock_drop, stock_jobs, stock_specs, stock_state
 from cwn_compare.compare import CATEGORIES
 from cwn_compare.options import Options
 from cwn_compare.stock_specs import (BERTH_MODES, BOOK_GROUPS, CATEGORY_GROUPS, DAY_MODES, REPORT_FORMATS, STOCK_GROUPS)
@@ -37,7 +37,6 @@ CHART_FILTER = dialog_filter("workbook")
 VPT_FILTER = dialog_filter("vpt")
 BOOK_FILTER = dialog_filter("xml", "vpt", name="Attune XML or VPT")
 OTHER_FILTER = dialog_filter("xml", "vpt", "cif", "f3", name="Other operators' files")
-MERGE_FILTER = dialog_filter("xml", "vpt", "cif", "f3", name="Other operators' files")
 MERGE_EXTS = (".xml", ".vpt", ".cif", ".mca", ".txt", ".pdf", ".docx", ".docm")
 BOX_EXTS = {"xml": (".xml",), "xlsx": (".xlsx", ".xlsm"), "vpt": (".vpt",), "other": stock_drop.OTHERS}
 KIND_FILTER = {"xml": XML_FILTER, "xlsx": CHART_FILTER, "vpt": VPT_FILTER}
@@ -259,10 +258,10 @@ class StockTab(RunPage, QWidget):
         for mode, (_t, rows, _r, intro) in BERTH_MODES.items():
             page, form = self._sub_form()
             boxes, row_widgets = [], []
-            for label, kind in rows:
+            for row, (label, kind) in enumerate(rows):
                 words = label.rstrip(":").replace(" (optional)", "")
-                plural_words = words.split(",")[0]                             # ('VPTs, first period's first')
-                multi = kind == "other" or plural_words.endswith(("XMLs", "CWNs", "VPTs"))   # (several of each)
+                plural_words = words.split(",")[0].split(" (")[0]               # ('VPTs, first period's first')
+                multi = stock_specs.takes_many(mode, row)                         # (several of each)
                 choose = (open_many("Choose other operators' files", OTHER_FILTER) if kind == "other" else
                           open_many("Choose the " + first_lower(plural_words), KIND_FILTER[kind]) if multi else
                           open_files("Choose the " + first_lower(words), KIND_FILTER[kind]))
@@ -598,7 +597,7 @@ class StockTab(RunPage, QWidget):
         self.book["timetable"].setToolTip("Filled in from the XML when it is read.")
         self.merge_box = FileBox("Other operators", self._recent("berth_other", MERGE_EXTS),
                                  open_many("Other operators' files (Attune XML preferred; VPT, CIF or F3 print)",
-                                           MERGE_FILTER), multi=True)
+                                           OTHER_FILTER), multi=True)
         self.merge_box.edit.setToolTip("Their trains at the station are merged into the book, marked with the "
                                        "operator. An Attune XML gives their stock too (see the user guide, F1).")
         self.merge_box.changed.connect(lambda _t: self._merge_changed())
@@ -1428,9 +1427,7 @@ class StockTab(RunPage, QWidget):
 
     def _xml_rows(self) -> Tuple[int, ...]:
         """The task's Attune XML boxes (the updated ones when adding a round)."""
-        mode = self.mode()
-        return ((2,) if mode in ("berth_round", "cwn_periods") else (1, 2) if mode == "cwn_split"
-                else (0,) if mode in ("cwn_build", "berth_dated") else (0, 1))
+        return stock_specs.xml_rows(self.mode())
 
     def _timetable_xmls(self) -> List[str]:
         """The task's Attune XMLs as chosen (the updated ones when adding a round)."""
@@ -1899,7 +1896,7 @@ class StockTab(RunPage, QWidget):
         self._paired = (list(pairs), list(left), list(right))
         self._begin(saved, "", lambda: stock_jobs.batch(pairs, o, self.q))
         for line in stock_state.pairing_lines(pairs, left, right):
-            self.log_line(line, "warn" if line.startswith(("Original CWNs not", "Updated CWNs not")) else None)
+            self.log_line(line)
         self.log_line(f"Comparing {plural(len(pairs), 'pair')}, {workers_for(pairs)} at a time")
 
     def _batch_one(self, n: int, total: int, a: str, b: str, res, err) -> None:

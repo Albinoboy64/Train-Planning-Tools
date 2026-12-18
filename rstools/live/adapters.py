@@ -611,10 +611,6 @@ def changes_sheet(report: str, xml: str, vpt: str, previous: Sequence[str], log:
                       got.warnings + got.trains + got.before)
 
 
-def _same(a: str, b: str) -> bool:
-    return " ".join(str(a or "").split()).casefold() == " ".join(str(b or "").split()).casefold()
-
-
 # --------------------------------------------------------------------------- CWN
 def model_of(path: str):
     """A CWN's trains, or the clean data stored in a comparison CWN made by this app. Module level, so it

@@ -9,7 +9,7 @@ import time
 from typing import Any, List, Optional
 
 from PySide6.QtCore import QObject, QTimer
-from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QLabel, QMessageBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QDialog, QLabel, QMessageBox, QWidget
 
 from tpt_qt import APP_TITLE, workers
 
@@ -27,7 +27,6 @@ class BackupWatch(QObject):
         self.q = workers.SignalQueue()
         self.dispatcher = workers.Dispatcher(self.q, {"done": self._done}, self)
         self.busy = False
-        self.problem = ""
         self.failed_on = ""
 
     def start(self) -> None:
@@ -60,7 +59,6 @@ class BackupWatch(QObject):
 
     def _done(self, path: str, problem: str) -> None:
         self.busy = False
-        self.problem = problem
         if not problem:
             return
         today = time.strftime("%Y-%m-%d")
@@ -90,7 +88,8 @@ class RestoreDialog(QDialog):
         super().__init__(parent)
         from rstools.naming import plural
         self.setWindowTitle(f"{APP_TITLE} - Restore from a backup")
-        lay = QVBoxLayout(self)
+        from tpt_qt.widgets import dialog_buttons, dialog_layout
+        lay = dialog_layout(self)                   # (the look's margins: it had none)
         lay.addWidget(QLabel(f"The backup of {got.day or os.path.basename(got.path)} holds:"))
         self.ticks: List[QCheckBox] = []
         for part, names in got.parts.items():
@@ -104,10 +103,8 @@ class RestoreDialog(QDialog):
         note.setWordWrap(True)
         note.setProperty("role", "note")
         lay.addWidget(note)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-        self.ok = buttons.addButton("Restore", QDialogButtonBox.ButtonRole.AcceptRole)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
+        buttons = dialog_buttons(self, ok="Restore")
+        self.ok = buttons.main                                                          # type: ignore[attr-defined]
         lay.addWidget(buttons)
 
     def chosen(self) -> List[str]:

@@ -14,6 +14,7 @@ pytest.importorskip("reportlab")
 pytest.importorskip("pypdfium2")
 
 from rstools.timetable import tovr  # noqa: E402
+import vpt_fixture  # noqa: E402
 
 REPORT = [
     "Attune Changes Report",
@@ -99,9 +100,7 @@ def write_vpt(path):
             + _train("1B20XX", "3", 2, [("VICTRIC", "GTWK", 20580, 22000, "14")])
             + _train("1B20XX", "4", 60, [("VICTRIC", "GTWK", 20580, 22000, "15")])
             + _train("1F60XX", "5", 2, [("BRGHTN", "VICTRIC", 32400, 36000)]))
-    with open(path, "w", encoding="latin-1", newline="") as fh:
-        fh.write("\r\n".join(["00,VoyagerPlanTrainExport,2,20261126152819,AA,20270517,20271210,", *rows]) + "\r\n")
-    return str(path)
+    return vpt_fixture.write(path, "20270517", "20271210", rows)
 
 
 @pytest.fixture
@@ -294,9 +293,7 @@ def _bid_vpt(path, extra=()):
                                             ("5D40XX", 30, 23 * 3600 + 2 * 60), ("5E50XX", 60, 6 * 3600 + 34 * 60),
                                             ("2G70XX", 1, 7 * 60), ("1H80XX", 62, 25200), *extra], 1):
         rows += _train(tid, str(i), bits, [("BRGHTN", "VICTRIC", start, start + 3600)])
-    with open(path, "w", encoding="latin-1", newline="") as fh:
-        fh.write("\r\n".join(["00,VoyagerPlanTrainExport,2,20261126152819,AA,20270517,20271210,", *rows]) + "\r\n")
-    return str(path)
+    return vpt_fixture.write(path, "20270517", "20271210", rows)
 
 
 def test_the_vpt_check_says_why_the_counts_differ_and_lists_trains_with_no_entry(report, tmp_path):
@@ -751,3 +748,23 @@ def test_side_by_side_shows_the_same_rows_with_the_previous_plan_beside_them(rep
     assert any(r.group == "details" and r.cells[1] == r.cells[2] for r in h80.rows)
     groups = {i.group for i in res.items}
     assert {"Day splits", "Cancelled", "Additional", "Amended"} <= groups
+
+
+def test_the_runs_log_lines_start_warning_or_note_and_count_the_warnings():
+    """The window and the command line log the same lines, each starting Warning: or Note: (once *List check:*,
+    *VPT check:* and *Previous plan:*), and the window's warning count is the backend's."""
+    from rstools.timetable import tovr
+    got = tovr.Prepared(rows=[], every=[], entries=[], warnings=["two rows for 1A01"],
+                        checked=["No entry for 1B02", "Every train in the VPT is on the sheet."],
+                        trains=["Not in Attune: 1C03 is in the list but not in the plan's XML or VPT.",
+                                "Every train in the list is on the sheet."],
+                        before=["Against the previous plan: 1 row back as NR already have it."])
+    lines, nwarn = got.log_lines()
+    assert lines == ["Warning: two rows for 1A01",
+                     "Warning: Not in Attune: 1C03 is in the list but not in the plan's XML or VPT.",
+                     "Note: Every train in the list is on the sheet.",
+                     "Note: Against the previous plan: 1 row back as NR already have it."]
+    assert nwarn == 2
+    lines, nwarn = got.log_lines(vpt_check=True)
+    assert lines[1:3] == ["Warning: No entry for 1B02", "Note: Every train in the VPT is on the sheet."]
+    assert nwarn == 3

@@ -101,3 +101,11 @@ def test_a_run_lists_only_the_chosen_checks(tmp_path, monkeypatch):
     assert [(o.check, o.state) for o in got.outcomes] == [("Merge check", C.DONE)]
     got = C.run(tset, None, str(tmp_path), keys=["merges", "section4"])
     assert [(o.check, o.state) for o in got.outcomes] == [("Merge check", C.DONE), ("Section 4 check", C.NOT_RUN)]
+
+
+def test_each_outcome_has_one_log_line_and_a_failure_is_a_warning():
+    """The window and the command line wrote the same line each, and a failed check's had no Warning:."""
+    from rstools import checkall
+    assert checkall.Outcome("Merge check", checkall.DONE, "2 merges.").line() == "Merge check: done. 2 merges."
+    assert checkall.Outcome("Crowding check", checkall.FAILED, "No XML.").line() == (
+        "Warning: Crowding check: failed. No XML.")

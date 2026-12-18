@@ -453,8 +453,8 @@ def statspack_cli(argv):
     ap.add_argument("--format", choices=["xlsx", "pdf", "docx"], default="xlsx",
                     help="save outputs as Excel (default), PDF or Word")
     ap.add_argument("--unit-reports", default="",
-                    help="instead of a stats pack: unit reports, any of washes,cets,depots,captive,fuel,ran "
-                         "(ran: the diagrams run, with --consists)")
+                    help="instead of a stats pack: unit reports, any of washes,cets,depots,captive,fuel,allowances,ran "
+                         "(allowances: attach, detach and change-ends times; ran: the diagrams run, with --consists)")
     ap.add_argument("--per-day", action="store_true",
                     help="unit and capacity reports: each day on its own (default: whole week); same as "
                          "--unit-period days")
@@ -1427,7 +1427,8 @@ def crowding_cli(argv):
     ap.add_argument("--operators", default="", help="only these operators' trains, e.g. SNGX,TLGN (or Other)")
     ap.add_argument("--tpr", nargs="+", default=[], metavar="TPR.pdf",
                     help="the routes' Timetable Planning Rules: headways, minimum turn-rounds and platform lengths "
-                         "for the fixes (default: 3 and 4 minutes, and the lengths in Settings > Track map)")
+                         "for the fixes (default: 3 and 4 minutes, and the lengths of the TPRs added on the track "
+                         "map with Maps > Add PDFs...)")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .docx")
     a = _local_out(ap, ap.parse_args(argv))
@@ -1653,7 +1654,7 @@ def timetable_set_cli(argv):
             done = checkall.run(tset, ttset.find(sets, tset.earlier) if tset.earlier else None, a.out, log=print,
                                 keys=a.checks)
             for o in done.outcomes:
-                print(f"{o.check}: {o.state.lower()}. {o.found}")
+                print(o.line())
             print(done.summary())
             print("Saved:", done.checklist)
             ttset.record_check(tset.name, done.summary(), done.checklist)
@@ -1923,7 +1924,7 @@ def workings_check_cli(argv):
                  description="Save a copy of platform workings with each clash, train leaving or arriving past "
                              "another, train too long for its platform and arrival inside the platform "
                              "re-occupation margin marked, and a Platform Checks sheet listing them (platform "
-                             "lengths and margins from the TPRs kept in Settings > Track maps)")
+                             "lengths and margins from the TPRs added on the track map with Maps > Add PDFs...)")
     ap.add_argument("workings", help="the platform workings (.xlsx)")
     ap.add_argument("--margin", type=float, default=None, help="minutes used where the TPRs give no platform "
                                                                "re-occupation margin (default 3)")
@@ -2491,8 +2492,9 @@ def trains_at_cli(argv):
 
 def stp_macro_cli(argv):
     ap = _parser(prog="TrainPlanningTools stp-macro",
-                 description="Make the STP macro workbook (.xlsm) for STP planners, who do not have the app: for "
-                             "now a trial that checks Excel runs its macros from the shared drive. It is made with "
+                 description="Make the STP macro workbook (.xlsm) for STP planners, who do not have the app: five of "
+                             "the app's tasks as Excel macros, with a Trial sheet that checks Excel runs them from the "
+                             "shared drive. It is made with "
                              "this PC's Excel, which needs Trust access to the VBA project object model ticked")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .xlsm")

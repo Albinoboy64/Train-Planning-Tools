@@ -136,6 +136,23 @@ STOCK_TASKS = [task for _group, tasks in STOCK_GROUPS for task in tasks]
 
 OPENABLE = (".xlsx", ".xlsm", ".xls", ".pdf", ".docx", ".csv", ".txt", ".log")
 
+# the berthing tasks' boxes that take several files, by task and row (every 'other' box does too): said here, not
+# guessed from a box's words (the dated chart's 'Attune XMLs (LTP and STP, of each timetable)' was taken as one file)
+MANY_ROWS = {("berth_dated", 0), ("berth_round", 1), ("berth_round", 2), ("cwn_periods", 1), ("cwn_periods", 3)}
+# each berthing task's Attune XML boxes, for the Timetable line (the updated ones when adding a round)
+XML_ROWS = {"berth_round": (2,), "cwn_periods": (2,), "cwn_split": (1, 2), "cwn_build": (0,), "berth_dated": (0,)}
+
+
+def takes_many(mode: str, row: int) -> bool:
+    """Whether a berthing task's box takes several files."""
+    return BERTH_MODES[mode][1][row][1] == "other" or (mode, row) in MANY_ROWS
+
+
+def xml_rows(mode: str) -> tuple:
+    """A berthing task's Attune XML boxes (the updated ones when adding a round)."""
+    return XML_ROWS.get(mode, (0, 1))
+
+
 # the berthing tasks' 'Other operators' box (kind 'other'): each shows the one shared list (Options.other_files)
 OTHER_ROW = {mode: i for mode, spec in BERTH_MODES.items() for i, (_label, kind) in enumerate(spec[1])
              if kind == "other"}

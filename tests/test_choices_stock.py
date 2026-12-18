@@ -69,7 +69,7 @@ def test_a_batch_says_its_pairs_after_the_run():
     assert stock_state.pairing_note(pairs[:1], [], []) == "Paired by file name: A.xlsx > A.xlsx."
     lines = stock_state.pairing_lines(pairs[:2], [], ["u/Y.xlsx"])
     assert lines == ["2 pairs of CWNs found by file name:", "  A.xlsx > A.xlsx", "  B.xlsx > B.xlsx",
-                     "Updated CWNs not paired (left out): Y.xlsx"]
+                     "Warning: Updated CWNs not paired (left out): Y.xlsx"]
 
 
 def test_locations_on_the_chart_start_as_the_usual_set():
@@ -249,3 +249,16 @@ def test_stage14_the_dated_chart_offers_other_operators_the_front_page_and_the_h
     assert card.use_others and card.summary and card.acts and card.dated
     assert not card.marks and not card.split and not card.next_day      # (no date splits' highlights, no next-day)
     assert [kind for _label, kind in BERTH_MODES["berth_dated"][1]] == ["xml", "xlsx", "other"]
+
+
+def test_boxes_that_take_several_files_are_said_not_guessed_from_their_words():
+    """Several files were once guessed from a box's last word: the dated chart's 'Attune XMLs (LTP and STP, of each
+    timetable)' was taken as one file, its Choose... window letting only one be picked."""
+    from cwn_compare import stock_specs as S
+    many = {(m, r) for m, spec in S.BERTH_MODES.items() for r in range(len(spec[1])) if S.takes_many(m, r)}
+    assert ("berth_dated", 0) in many and ("berth_round", 1) in many and ("cwn_periods", 3) in many
+    assert all(S.takes_many(m, r) for m, r in S.OTHER_ROW.items())
+    assert not S.takes_many("berth_make", 0) and not S.takes_many("cwn_build", 0)
+    for mode, rows in S.XML_ROWS.items():
+        assert all(S.BERTH_MODES[mode][1][r][1] == "xml" for r in rows), mode
+    assert S.xml_rows("berth_make") == (0, 1) and S.xml_rows("berth_round") == (2,)

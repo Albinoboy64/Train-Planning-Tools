@@ -58,7 +58,7 @@ qt = pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QMenu  # noqa: E402
 
-from test_qt_trackmap import _shown, _told, page, world  # noqa: E402,F401  (the track map's own fixtures)
+from test_qt_trackmap import _shown, _told  # noqa: E402
 
 UPKEEP = ["Add PDFs...", "Add Sectional Appendix PDFs...", "Forget the Sectional Appendix...", "Track map names...",
           "Read maps again...", "Trim maps"]

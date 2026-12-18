@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cwn_compare import stock_state  # noqa: E402
 from rstools import datesplit as DS  # noqa: E402
 from rstools.berthing.nextday import RoadEnd  # noqa: E402
-from test_qt_stock import boxes, result_text, tab  # noqa: E402,F401,F811
+from shared_fixtures import result_text  # noqa: E402
 from tpt_qt.stock.nextday_dialogs import DateSplitsDialog, RoadEndsDialog  # noqa: E402
 
 

@@ -422,14 +422,15 @@ def _names(paths: Sequence[str]) -> List[str]:
 
 
 def pairing_lines(pairs, left, right) -> List[str]:
-    """The log's account of a batch's pairing, written as it starts: every pair, then any file left unpaired."""
+    """The log's account of a batch's pairing, written as it starts: every pair, then any file left unpaired (a
+    Warning: line, which the log marks)."""
     from rstools.naming import plural
     lines = [f"{plural(len(pairs), 'pair').capitalize()} of CWNs found by file name:"]
     lines += [f"  {a} > {b}" for a, b in zip(_names([p[0] for p in pairs]), _names([p[1] for p in pairs]))]
     if left:
-        lines.append(f"Original CWNs not paired (left out): {', '.join(_names(left))}")
+        lines.append(f"Warning: Original CWNs not paired (left out): {', '.join(_names(left))}")
     if right:
-        lines.append(f"Updated CWNs not paired (left out): {', '.join(_names(right))}")
+        lines.append(f"Warning: Updated CWNs not paired (left out): {', '.join(_names(right))}")
     return lines
 
 

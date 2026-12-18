@@ -2,7 +2,7 @@
 day picks under a row of days, how long a run took, and the Settings page a message names."""
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Sequence, Tuple
 
 
 DAY_PICKS = (("All", lambda d: True), ("Weekdays", lambda d: d < 5), ("Weekend", lambda d: d >= 5),
@@ -46,6 +46,16 @@ def settings_page_in(text: str, pages: Sequence[str] = SETTINGS_PAGES) -> str:
         if page:
             return page
     return ""
+
+
+def problem_parts(text: str) -> Tuple[str, str]:
+    """A message's headline and the rest, for the result bar: its first line, or its first sentence when that line
+    is long ('Add your key in Settings > Accounts and keys.', then how to get one)."""
+    first, _sep, rest = text.partition("\n")
+    if len(first) > 90 and ". " in first:
+        first, more = first.split(". ", 1)
+        first, rest = first + ".", more + ("\n" + rest if rest else "")
+    return first, rest.strip()
 
 
 def took(seconds: float) -> str:

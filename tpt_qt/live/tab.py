@@ -24,12 +24,12 @@ from rstools.live import choices, listing, watch
 from rstools.live.adapters import MODE_GROUPS
 from rstools.live.model import ADDED, CHANGED, ISSUE, REMOVED, SAME, marked, view
 from rstools.live.specs import (DIFF_FILTERS, FILES, FILTERS, MAX_LIST, NAME, OTHERS, OTHERS_TIP, POLL_MS, READY,
-                                SEP, STATS_MODES, TITLE, _TYPE_NAMES)
+                                SEP, STATS_MODES, TITLE, type_words)
 from rstools.naming import file_label
 from tpt_qt import workers
 from tpt_qt import theme
 from tpt_qt.runpage import RunPage
-from tpt_qt.widgets import (ACCOUNTS_PAGE, ActionBar, DayPicker, FileBox, Form, LabelColumn, RunBar, StatusLine,
+from tpt_qt.widgets import (ActionBar, DayPicker, FileBox, Form, LabelColumn, RunBar, StatusLine,
                             TaskBox, alive, card, enter_runs, finish_title, form_label_text, open_actions,
                             open_settings_at, page_header, search_box, seems_file, set_enabled)
 from tpt_qt.widgets import note as _small, remote, share_other_files, typing_in
@@ -576,7 +576,7 @@ class LiveTab(RunPage, QWidget):
         if spec is None:
             return ""
         _k, label, exts, many = spec
-        kinds = " or ".join(dict.fromkeys(_TYPE_NAMES.get(e, e) for e in exts))
+        kinds = type_words(exts)
         filters = f"{kinds} files ({' '.join('*' + e for e in exts)});;All files (*.*)"
         start = self.window_.opts.live_folder or ""
         title = "Choose the " + file_label(label)
@@ -920,9 +920,10 @@ class LiveTab(RunPage, QWidget):
             running, problem = self._running_query(mode)
         if problem:
             if kind == choices.COMPARED:                # said on the page, the cursor put in the box at fault
-                first, _n, rest = problem.partition("\n")
-                acts = [(f"{ACCOUNTS_PAGE}...", lambda: open_settings_at(self, ACCOUNTS_PAGE))] \
-                    if f"Settings > {ACCOUNTS_PAGE}" in problem else []         # (the HSP key: choice 2's page)
+                from rstools.run_texts import problem_parts, settings_page_in
+                first, rest = problem_parts(problem)
+                page = settings_page_in(problem)                 # (the HSP key: Settings > Accounts and keys)
+                acts = [("Open Settings...", lambda: open_settings_at(self, page))] if page else []
                 self.result_bar.say(first, rest, state="warn", actions=acts)
                 key = choices.problem_box(mode, self._boxes())
                 if key in self.boxes:

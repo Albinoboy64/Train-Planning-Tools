@@ -2,7 +2,7 @@
 `tpt_qt.live.tab.LiveTab`: Side by side, `live` inside the app)."""
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
+from typing import Dict, List, Sequence, Tuple
 
 from rstools.branding import APP_NAME
 from rstools.fsutil import split_paths as _split  # (the files in one box)  # noqa: F401
@@ -37,6 +37,13 @@ _S4_OTHERS = (".vpt", ".xml", ".pdf", ".docx", ".docm", ".cif", ".mca")
 _TYPE_NAMES = {".xlsx": "Excel", ".xlsm": "Excel", ".xls": "Excel", ".xlsb": "Excel", ".xltx": "Excel",
                ".xltm": "Excel", ".csv": "CSV", ".pdf": "PDF", ".docx": "Word", ".docm": "Word", ".xml": "Attune XML",
                ".vpt": "Attune VPT export"}
+
+
+def type_words(exts: Sequence[str]) -> str:
+    """A box's file types in words, for its Choose... window ('.xlsx', '.xlsm', '.pdf' -> 'Excel or PDF')."""
+    return " or ".join(dict.fromkeys(_TYPE_NAMES.get(e, e) for e in exts))
+
+
 # tasks that use the Stats Pack tab's choices
 STATS_MODES = ("sp_plans", "sp_packs", "units", "capacity", "sp_summaries", "sp_merges")
 FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, label, file types, several?

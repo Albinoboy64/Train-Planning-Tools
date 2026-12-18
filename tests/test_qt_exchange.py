@@ -9,18 +9,14 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
-from cwn_compare.options import Options  # noqa: E402
 from rstools import exchange  # noqa: E402
-from tpt_qt import app as qt_app, shell, workers  # noqa: E402
+from tpt_qt import workers  # noqa: E402
 
 
 @pytest.fixture
-def window(qtbot, monkeypatch):
-    qt_app.make_app()
+def window(main_window, monkeypatch):
     monkeypatch.setattr("tpt_qt.winhost.open_path", lambda p: "")
-    w = shell.MainWindow(Options(), save_settings=False)
-    qtbot.addWidget(w)
-    return w
+    return main_window(show=False)
 
 
 def test_settings_keep_the_exchange_and_start_it(window, qtbot, monkeypatch):
@@ -91,6 +87,11 @@ def test_the_open_menu_offers_sending_once_the_exchange_is_set_up(window, tmp_pa
     assert rows["Send to my other PC"][0]
     rows["Send to my other PC"][1]()
     assert sent == [[str(out)]]
+    button.set_files([], report=str(out))                    # (a run that saved only its report: once greyed out)
+    rows = {w: (u, d) for w, u, d in button.entries()}
+    assert rows["Send to my other PC"][0]
+    rows["Send to my other PC"][1]()
+    assert sent[-1] == [str(out)]
     button.deleteLater()
 
 
@@ -163,3 +164,25 @@ def test_audit5_forget_asks_first_and_forgets_the_exchange_keys_too(window, monk
     assert (kept.repo, kept.side, kept.token, kept.passphrase, kept.learn_token) == ("someone/x", "work", "", "", "")
     assert page.ex_key.placeholderText() != "Saved (type to change it)"
     page.deleteLater()
+
+
+def test_deleting_waits_for_an_inbox_check_and_holds_the_next_one(window, qtbot, monkeypatch):
+    """The delete and the minute's inbox check each saved the exchange's state from their own copy, so the one that
+    finished last lost the other's list of fetched files. Now one waits for the other."""
+    from tpt_qt import exchange_ui
+    monkeypatch.setattr(exchange_ui, "DELETE_RETRY_MS", 20)
+    watch = window.exchange_watch
+    started = []
+    monkeypatch.setattr(workers, "start", lambda work, name: started.append(name))
+    said = []
+    monkeypatch.setattr(watch, "_say", said.append)
+    watch.busy = True                                   # (a check under way)
+    watch.delete_fetched()
+    assert started == []
+    watch.busy = False                                  # (the check ended)
+    qtbot.waitUntil(lambda: started == ["tpt-exchange-delete"], timeout=5000)
+    assert watch.busy
+    watch.check()                                       # (the minute's check while deleting: not started)
+    assert started == ["tpt-exchange-delete"]
+    watch._deleted(2, "")
+    assert not watch.busy and said == ["2 files deleted from GitHub."]

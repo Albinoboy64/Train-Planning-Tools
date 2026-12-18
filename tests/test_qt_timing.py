@@ -15,13 +15,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
-from cwn_compare.options import Options  # noqa: E402
 from rstools.timetable import choices  # noqa: E402
-from tpt_qt import app as qt_app, shell  # noqa: E402
 
 
 @pytest.fixture
-def tab(qtbot, monkeypatch, tmp_path):
+def tab(main_window, monkeypatch):
     said = []
 
     def say(*a, **k):
@@ -30,16 +28,7 @@ def tab(qtbot, monkeypatch, tmp_path):
     for name in ("information", "warning", "critical"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(say))
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    qt_app.make_app()
-    w = shell.MainWindow(Options(), save_settings=False)
-    monkeypatch.setattr(w.host, "recent", lambda paths: True)
-    monkeypatch.setattr(w.host, "notify", lambda *a, **k: True)
-    monkeypatch.setattr(w, "open_outputs", lambda *a, **k: None)
-    qtbot.addWidget(w)
-    w.resize(1300, 900)
-    w.show()
-    qtbot.waitExposed(w)
+    w = main_window(recent=True, notify=True, outputs=True, size=(1300, 900))
     w.show_tool("timing")
     t = w.page("timing")
     t.said = said
@@ -498,7 +487,7 @@ def test_the_running_check_asks_for_the_key_then_runs_with_a_made_up_hsp(tab, qt
     monkeypatch.setattr(account, "hsp_key", lambda *a: "")
     tab.run()
     assert "Settings > Accounts and keys" in _said(tab) and not tab.running
-    assert [b.text() for b in tab.action_bar.result.buttons] == ["Open Settings"]
+    assert [b.text() for b in tab.action_bar.result.buttons] == ["Open Settings..."]
     monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
     real = running.run
     monkeypatch.setattr(running, "run", lambda *a, **k: real(*a, **k, opener=tr.fake([])))

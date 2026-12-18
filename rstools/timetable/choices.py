@@ -460,13 +460,9 @@ def settings_page(text: str) -> str:
 
 
 def problem_parts(text: str) -> Tuple[str, str]:
-    """A message's headline and the rest, for the result bar: its first line, or its first sentence when that line
-    is long ('Add your key in Settings > Accounts and keys.', then how to get one)."""
-    first, _sep, rest = text.partition("\n")
-    if len(first) > 90 and ". " in first:
-        first, more = first.split(". ", 1)
-        first, rest = first + ".", more + ("\n" + rest if rest else "")
-    return first, rest.strip()
+    """A message's headline and the rest, for the result bar (rstools.run_texts.problem_parts)."""
+    from rstools.run_texts import problem_parts as parts
+    return parts(text)
 
 
 def warnings_note(count: int) -> str:

@@ -11,21 +11,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox  # noqa: E402
 
-from cwn_compare.options import Options  # noqa: E402
 from rstools import trainmenu as M, ttset  # noqa: E402
-from tpt_qt import app as qt_app, menus, shell  # noqa: E402
+from tpt_qt import menus, shell  # noqa: E402
 
 
 @pytest.fixture
-def window(qtbot, monkeypatch):
-    qt_app.make_app()
-    for name in ("information", "warning", "critical"):
-        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
-    w = shell.MainWindow(Options(), save_settings=False)
-    qtbot.addWidget(w)
-    w.show()
-    qtbot.waitExposed(w)
-    return w
+def window(main_window):
+    return main_window(boxes_ok=True)
 
 
 @pytest.fixture
@@ -68,6 +60,7 @@ def test_a_set_is_made_filled_compared_and_removed(window, qtbot, monkeypatch, x
     kept = ttset.find(ttset.load()[0], "May 27")
     assert kept.xmls == [new] and kept.earlier == "Dec 26" and "May 27" in ttset.load()[1]
     page.rename_set()
+    assert page.parts_note.text() == "No date splits."      # (its parts kept: the XML not read again for nothing)
     sets, parts = ttset.load()
     assert [s.name for s in sets] == ["Dec 26", "May 27 Proof 1"] and "May 27 Proof 1" in parts
     page.list.setCurrentRow(0)
@@ -180,6 +173,17 @@ def test_the_train_menu_takes_the_set_and_opens_the_delay_check_and_unit_diagram
     assert shown[0].table.rowCount() == 1 and shown[0].table.item(0, 0).text() == "2H05 (this train)"
     for w in shown:
         w.deleteLater()
+    import tpt_qt.trackmap.window as mapwin
+    asked: list = []
+
+    class _Page:
+        def compare_train(self, *args):
+            asked.append(args[-1])
+    monkeypatch.setattr(mapwin, "open_view", lambda w: _Page())
+    trainmenu.run(window, t, M.COMPARE)                      # (the set's own name, where it once said 'This one')
+    window.opts.timetable_set = ""
+    trainmenu.run(window, t, M.COMPARE)
+    assert asked == [("Dec 26", "May 27"), ("Dec 26", "This one")]
 
 def test_audit5_the_timetable_line_keeps_the_parts_own_capitals(window, monkeypatch):
     """UI-4: the parts' names are shown as the planner wrote them (str.capitalize lower-cased them)."""

@@ -25,6 +25,10 @@ class Outcome:
     found: str                              # what it found, why it failed, or what it needs
     path: str = ""                          # the report it saved
 
+    def line(self) -> str:
+        """The log's line for it (the window and the command line alike); a check that failed is a Warning:."""
+        return ("Warning: " if self.state == FAILED else "") + f"{self.check}: {self.state.lower()}. {self.found}"
+
 
 @dataclass
 class Checked:

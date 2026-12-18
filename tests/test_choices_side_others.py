@@ -85,20 +85,9 @@ def test_the_section4_check_leaves_the_gtr_vpt_out_of_the_others_as_timing_tools
 
 # ------------------------------------------------------------------------------------------------------ the window
 @pytest.fixture
-def win(qtbot, monkeypatch, tmp_path):
+def win(main_window):
     pytest.importorskip("PySide6")
-    from cwn_compare.options import Options
-    from tpt_qt import app as qt_app, shell
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    qt_app.make_app()
-    w = shell.MainWindow(Options(), save_settings=False)
-    monkeypatch.setattr(w.host, "recent", lambda paths: True)
-    monkeypatch.setattr(w.host, "notify", lambda *a, **k: True)
-    monkeypatch.setattr(w, "open_outputs", lambda *a, **k: None)
-    qtbot.addWidget(w)
-    w.resize(1300, 900)
-    w.show()
-    qtbot.waitExposed(w)
+    w = main_window(recent=True, notify=True, outputs=True, size=(1300, 900))
     w.show_tool("live")
     return w
 
@@ -223,3 +212,21 @@ def test_a_saved_setting_or_progress_with_other_files_puts_them_in_the_list(win,
     assert not live.running
     live.clear_inputs()                                             # Clear remembered inputs: the list too
     assert win.opts.other_files == [] and live.boxes["tb"].text() == ""
+
+
+def test_the_shared_list_leaves_out_blanks_and_a_file_named_twice_on_every_page():
+    """Only Timing Tools left out a file named twice; every page now shares through one rule (widgets.
+    share_other_files): blanks gone, the same path in other capitals kept once, the first spelling kept."""
+    pytest.importorskip("PySide6")
+    from types import SimpleNamespace
+
+    from tpt_qt.widgets import share_other_files
+    window = SimpleNamespace(opts=SimpleNamespace(other_files=[]))
+    share_other_files(window, [r"C:\Plans\SN.xml", " ", r"c:\plans\sn.xml", r"C:\Plans\TL.xml"])
+    assert window.opts.other_files == [r"C:\Plans\SN.xml", r"C:\Plans\TL.xml"]
+
+
+def test_a_boxs_file_types_read_as_words_once_each():
+    from rstools.live.specs import type_words
+    assert type_words((".xlsx", ".xlsm", ".pdf")) == "Excel or PDF"
+    assert type_words((".xml", ".vpt", ".cif")) == "Attune XML or Attune VPT export or .cif"

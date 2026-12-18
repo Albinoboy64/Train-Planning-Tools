@@ -113,20 +113,9 @@ def test_a_progress_file_of_another_kind_is_refused_in_the_new_words(tmp_path):
 
 # ------------------------------------------------------------------------------------------------------ the window
 @pytest.fixture
-def tab(qtbot, monkeypatch, tmp_path):
+def tab(main_window):
     pytest.importorskip("PySide6")
-    from cwn_compare.options import Options
-    from tpt_qt import app as qt_app, shell
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    qt_app.make_app()
-    w = shell.MainWindow(Options(), save_settings=False)
-    monkeypatch.setattr(w.host, "recent", lambda paths: True)
-    monkeypatch.setattr(w.host, "notify", lambda *a, **k: True)
-    monkeypatch.setattr(w, "open_outputs", lambda *a, **k: None)
-    qtbot.addWidget(w)
-    w.resize(1300, 900)
-    w.show()
-    qtbot.waitExposed(w)
+    w = main_window(recent=True, notify=True, outputs=True, size=(1300, 900))
     w.show_tool("live")
     return w.page("live")
 
@@ -266,8 +255,6 @@ def _next_day_plan(tmp_path, monkeypatch):
     import test_nextday as tn
     from rstools.berthing import nextday
     from test_berthing import xml
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     monkeypatch.setattr(nextday, "Places", lambda at=None: tn.PLACES)
     monkeypatch.setattr(nextday, "model_ends", lambda locs, places, model=None: {})
@@ -329,7 +316,7 @@ def test_side_by_side_checks_running_with_timing_tools_choices(tab, qtbot, monke
     assert tab.uses_link.text() == "Show Timing Tools" and tab.run_bar.run.text() == "Check running"
     tab.run()
     assert tab.result_bar.state == "warn" and not tab.running
-    assert [b.text() for b in tab.result_bar.buttons] == ["Accounts and keys..."]
+    assert [b.text() for b in tab.result_bar.buttons] == ["Open Settings..."]
     monkeypatch.setattr(account, "hsp_key", lambda *a: "k")
     real = running.fetch
     monkeypatch.setattr(running, "fetch", lambda *a, **k: real(*a, **dict(k, opener=tr.fake([]))))

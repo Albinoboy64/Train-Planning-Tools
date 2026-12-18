@@ -574,7 +574,7 @@ class MainWindow(QMainWindow):
             return None
         if not text:
             return None
-        self.banner.say(text, "Open Settings > Rules...", lambda: self.open_settings("Rules"))
+        self.banner.say(text, "Open Settings...", lambda: self.open_settings("Rules"))
         return text
 
     def open_guide(self) -> None:

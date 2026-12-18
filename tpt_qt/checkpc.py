@@ -11,8 +11,8 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLa
                                QVBoxLayout, QWidget)
 
 from rstools.filetypes import dialog_filter
-from tpt_qt import APP_TITLE, theme, workers
-from tpt_qt.widgets import FileBox, card, note, open_files
+from tpt_qt import APP_TITLE, workers
+from tpt_qt.widgets import FileBox, card, dialog_layout, note, open_files
 
 FILTERS = {"xml": dialog_filter("xml"), "vpt": dialog_filter("vpt"), "trent": dialog_filter("trent"),
            "cwn_a": dialog_filter("cwn"), "cwn_b": dialog_filter("cwn")}               # (rstools.filetypes)
@@ -29,9 +29,7 @@ class CheckPCDialog(QDialog):
         self.shell, self.output_dir = shell, output_dir
         self.setWindowTitle(f"{APP_TITLE} - Check this PC")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD)
-        lay.setSpacing(theme.GAP)
+        lay = dialog_layout(self)
         lay.addWidget(heading("Check this PC"))
         lay.addWidget(note(
             "Runs the sample files built into the app through every tool and compares each output with its expected "
@@ -84,7 +82,7 @@ class CheckPCDialog(QDialog):
         self.send_button.setEnabled(False)
         self.send_button.setToolTip("Send the report home (or to work) through the file exchange set up in Settings > "
                                     "Accounts and keys.")
-        self.send_button.setVisible(getattr(shell, "exchange_watch", None) is not None)
+        self.send_button.setVisible(self._exchange_ready())     # (as the Open menu: only once it is set up)
         close = QPushButton("Close")
         for b in (self.run_button, self.stop_button, self.open_button, self.send_button):
             bar.addWidget(b)
@@ -120,6 +118,7 @@ class CheckPCDialog(QDialog):
         self.run_button.setEnabled(False)
         self.stop_button.setEnabled(True)
         self.open_button.setEnabled(False)
+        self.send_button.setEnabled(False)       # (a second run: never the last run's report)
         self.box.clear()
         self.state.setText("Starting the check...")
 
@@ -177,7 +176,8 @@ class CheckPCDialog(QDialog):
             return
         self.state.setText("Measuring the map's speed on the network view: leave the mouse still for about "
                            "half a minute...")
-        self.shell.show_tool("trackmap")
+        self._tool_before = self.shell.current_tool() if hasattr(self.shell, "current_tool") else ""
+        self.shell.show_tool("trackmap", remember=False)      # (the app still opens on the planner's own tool)
         shown = page.network_shown()
         page.show_network(True)
         net = page.network
@@ -221,8 +221,10 @@ class CheckPCDialog(QDialog):
         from tpt_qt.trackmap import speedcheck
         from tpt_qt.widgets import alive
         if not alive(self):
+            self._put_map_back(page)             # (closed while the map drew: put back all the same)
             return
         if self.halt.is_set():
+            self._put_map_back(page)
             self.outcome.map_text = "not measured (stopped)"
             self.save()
             return
@@ -237,6 +239,11 @@ class CheckPCDialog(QDialog):
             net.map.set_view(*view)
         if not shown and hasattr(page, "show_network"):
             page.show_network(False)
+        before = getattr(self, "_tool_before", "")
+        if before and before != "trackmap" and hasattr(self.shell, "current_tool") \
+                and self.shell.current_tool() == "trackmap":
+            self.shell.show_tool(before, remember=False)       # (back to the page the check was started from)
+        self._tool_before = ""
 
     def _speed_done(self, phases: List[Any], graphics: Dict[str, str]) -> None:
         from tpt_qt.widgets import alive
@@ -271,6 +278,13 @@ class CheckPCDialog(QDialog):
     def _finish_buttons(self) -> None:
         self.run_button.setEnabled(True)
         self.stop_button.setEnabled(False)
+
+    def _exchange_ready(self) -> bool:
+        watch = getattr(self.shell, "exchange_watch", None)
+        try:
+            return watch is not None and bool(watch.ready())
+        except Exception:                        # noqa: BLE001 - an exchange file it cannot read: no Send button
+            return False
 
     def send_report(self) -> None:
         if self.saved:

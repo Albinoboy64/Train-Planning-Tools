@@ -1327,6 +1327,17 @@ class Prepared:
     left_out: int = 0                                   # rows of other operators
     before: List[str] = field(default_factory=list)     # the check against the previous plan
 
+    def log_lines(self, vpt_check: bool = False) -> Tuple[List[str], int]:
+        """What the run logs, each line starting Warning: or Note: (the window and the command line alike), and
+        how many are warnings. `vpt_check`: the VPT check's lines too (the saved run lists them; the window shows
+        them in its review table)."""
+        lines = ["Warning: " + w for w in self.warnings]
+        if vpt_check:
+            lines += [("Warning: " if x.startswith("No entry") else "Note: ") + x for x in self.checked]
+        lines += [("Warning: " if x.startswith("Not ") else "Note: ") + x for x in self.trains]
+        lines += ["Note: " + x for x in self.before]
+        return lines, sum(x.startswith("Warning: ") for x in lines)
+
 
 def prepare(report: str, vpt: str = "", log: Log = lambda _m: None, progress: Progress = lambda _f, _m: None,
             merge: bool = False, xml: str = "", operators: Sequence[str] = (), trains: str = "",
@@ -1450,14 +1461,8 @@ def run(report: str, vpt: str = "", out_dir: str = "", name: str = "", log: Log 
     rows = apply_review(got_rows.rows, other, notes or {}, edits or {}, leave)
     if len(rows) != before_left:
         log(f"Note: {plural(before_left - len(rows), 'row')} left off the sheet, as chosen.")
-    for w in warnings:
-        log("Warning: " + w)
-    for line in checked:
-        log(("Warning: " if line.startswith("No entry") else "VPT check: ") + line)
-    for line in got_rows.trains:
-        log(("Warning: " if line.startswith("Not ") else "List check: ") + line)
-    for line in got_rows.before:
-        log(("Previous plan: " if line.startswith("Against") else "Note: ") + line)
+    for line in got_rows.log_lines(vpt_check=True)[0]:
+        log(line)
     progress(0.9, "Saving...")
     folder = output_folder(out_dir)
     stem = unique_stem(folder, naming.clip(naming.output_stem(name) or default_stem(report, tracker)))

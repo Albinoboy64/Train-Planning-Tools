@@ -972,7 +972,7 @@ class OpenButton(QToolButton):
         rows.append(("Open folder", bool(self.folder), lambda: self._open([self.folder])))
         watch = getattr(self.window_, "exchange_watch", None)
         if watch is not None and watch.ready():          # (the file exchange, once set up: rstools/exchange.py)
-            rows.append(("Send to my other PC", bool(self.outputs),
+            rows.append(("Send to my other PC", bool(self.outputs or self.report),     # (a run with a report only)
                          lambda: watch.send(self.outputs + ([self.report] if self.report else []))))
         return rows
 
@@ -1365,8 +1365,14 @@ ACCOUNTS_PAGE = "Accounts and keys"     # Settings' page for the Network Rail ac
 
 def share_other_files(window, paths: Sequence[str]) -> None:
     """The list of other operators' files every tool shares (opts.other_files) made `paths`, unless it is already:
-    through the window's set_option, so it is saved and every page showing it follows (option_changed)."""
-    paths = list(paths)
+    through the window's set_option, so it is saved and every page showing it follows (option_changed). Blanks
+    and a file named twice (the same path, any capitals) are left out, on every page alike."""
+    import os
+    kept: Dict[str, str] = {}
+    for path in (p.strip() for p in paths):
+        if path:
+            kept.setdefault(os.path.normcase(path), path)
+    paths = list(kept.values())
     if paths == list(window.opts.other_files or []):
         return
     setter = getattr(window, "set_option", None)

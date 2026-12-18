@@ -85,7 +85,8 @@ def run(window, t: M.Train, action: str) -> None:
         if not page.find_live_train(t.headcode):
             page.tell(f"{t.headcode} is not running now, or Live has not heard of it yet.")
     elif action == M.COMPARE:
-        open_view(window).compare_train(t.earlier_xmls[0], t.xml, t.headcode, t.day, None, (t.earlier, "This one"))
+        now = getattr(window.opts, "timetable_set", "") or "This one"       # (the set's own name, as Earlier's)
+        open_view(window).compare_train(t.earlier_xmls[0], t.xml, t.headcode, t.day, None, (t.earlier, now))
     elif action == M.RUNNING:
         if window.open_task("timing", "delays", {"dl_xml": t.xml}):
             window.page("timing").dl_trains.setText(t.headcode)
@@ -122,9 +123,9 @@ class _Jobs(QObject):
                     return
                 work_rows = _crew_work(sets_prints, t.xml)
                 rows = M.crew_rows(work_rows, t.headcode, [t.day] if t.day is not None else [])
-                said = (f"1 crew turn works {t.headcode}." if len(rows) == 1 else
-                        f"{len(rows):,} crew turns work {t.headcode}." if rows else
-                        f"No crew turn in the crew prints works {t.headcode}.")
+                from rstools.naming import plural
+                said = (f"{plural(len(rows), 'crew turn')} {'works' if len(rows) == 1 else 'work'} {t.headcode}."
+                        if rows else f"No crew turn in the crew prints works {t.headcode}.")
                 self.q.put(("table", task_title, said, M.CREW_HEADS, rows))
             except Exception as exc:          # noqa: BLE001 - said in the window, and in the error log
                 from rstools import errorlog

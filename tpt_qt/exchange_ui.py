@@ -13,6 +13,8 @@ from PySide6.QtWidgets import QMessageBox, QWidget
 
 from tpt_qt import APP_TITLE, workers
 
+DELETE_RETRY_MS = 2000          # a delete asked for while the inbox is being checked waits this long, then tries
+
 
 class ExchangeWatch(QObject):
     """The shell's one watcher. start() (again after Settings changes) looks now and then every minute; a check
@@ -161,7 +163,13 @@ class ExchangeWatch(QObject):
         box.show()
 
     def delete_fetched(self) -> None:
+        """The files fetched, deleted from GitHub on a helper thread. Never beside the inbox check (each saves the
+        exchange's state: the one saved last would lose the other's), so it waits for a check under way."""
         from rstools import exchange
+        if self.busy:
+            QTimer.singleShot(DELETE_RETRY_MS, self.delete_fetched)
+            return
+        self.busy = True
 
         def work() -> None:
             setup = exchange.load()
@@ -183,6 +191,7 @@ class ExchangeWatch(QObject):
         workers.start(work, "tpt-exchange-delete")
 
     def _deleted(self, count: int, problem: str) -> None:
+        self.busy = False
         from rstools.naming import plural
         self._say(problem or f"{plural(count, 'file')} deleted from GitHub.")
 

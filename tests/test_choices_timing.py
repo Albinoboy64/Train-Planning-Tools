@@ -15,9 +15,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from cwn_compare.options import Options  # noqa: E402
 from rstools.timetable import choices  # noqa: E402
+from shared_fixtures import ROOT  # noqa: E402
 
 DASH = "–"
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _read(path) -> str:
@@ -136,7 +136,6 @@ def tab(qtbot, monkeypatch, tmp_path):
 
     from tpt_qt import app as qt_app, shell
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     qt_app.make_app()
     opts = Options()
     opts.other_files = [str(tmp_path / "shared.vpt")]

@@ -9,15 +9,11 @@ pytest.importorskip("PySide6")
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QInputDialog, QMessageBox,  # noqa: E402
                                QWidget)
 
-from cwn_compare.options import Options  # noqa: E402
-from tpt_qt import app as qt_app, menus, shell  # noqa: E402
+from tpt_qt import menus, shell  # noqa: E402
 
 
 @pytest.fixture
-def window(qtbot, monkeypatch):
-    qt_app.make_app()
-    for name in ("information", "warning", "critical"):
-        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
+def window(main_window, monkeypatch):
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.No))
     for name in ("getOpenFileName", "getSaveFileName"):
         monkeypatch.setattr(QFileDialog, name, staticmethod(lambda *a, **k: ("", "")))
@@ -26,12 +22,7 @@ def window(qtbot, monkeypatch):
     monkeypatch.setattr(QInputDialog, "getText", staticmethod(lambda *a, **k: ("", False)))
     monkeypatch.setattr("tpt_qt.winhost.open_path", lambda p: "")
     monkeypatch.setattr("tpt_qt.dialogs.open_url", lambda url: None)
-    w = shell.MainWindow(Options(), save_settings=False)
-    monkeypatch.setattr(w.host, "recent", lambda paths: True)
-    qtbot.addWidget(w)
-    w.show()
-    qtbot.waitExposed(w)
-    return w
+    return main_window(boxes_ok=True, recent=True)
 
 
 def _actions(items, out=None):

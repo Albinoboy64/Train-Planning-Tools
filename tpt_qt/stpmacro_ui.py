@@ -6,10 +6,10 @@ import os
 from typing import Any, Optional
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QWidget
 
-from tpt_qt import APP_TITLE, theme, workers
-from tpt_qt.widgets import note
+from tpt_qt import APP_TITLE, workers
+from tpt_qt.widgets import dialog_layout, note
 
 
 class MacroDialog(QDialog):
@@ -19,15 +19,13 @@ class MacroDialog(QDialog):
         self.shell, self.output_dir, self.path = shell, output_dir, ""
         self.setWindowTitle(f"{APP_TITLE} - STP macro workbook")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD, theme.PAGE_PAD)
-        lay.setSpacing(theme.GAP)
+        lay = dialog_layout(self)
         lay.addWidget(heading("STP macro workbook"))
         lay.addWidget(note(
-            "Makes the macro workbook for STP planners, who do not have the app, in your output folder. For now it "
-            "is a trial: copy it to the shared drive, open it from there and press Run the trial, to check Excel "
-            "runs its macros. It is made with this PC's Excel, which needs Trust access to the VBA project object "
-            "model ticked (File > Options > Trust Center > Trust Center Settings > Macro Settings)."))
+            "Makes the macro workbook for STP planners, who do not have the app, in your output folder. Copy it "
+            "to the shared drive; its Trial sheet's Run the trial checks Excel runs its macros there. It is made "
+            "with this PC's Excel, which needs Trust access to the VBA project object model ticked (File > Options > "
+            "Trust Center > Trust Center Settings > Macro Settings)."))
         self.state = QLabel("")
         self.state.setWordWrap(True)
         self.state.setAccessibleName("Progress")

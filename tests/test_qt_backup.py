@@ -8,27 +8,25 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox  # noqa: E402
 
-from cwn_compare.options import Options  # noqa: E402
 from rstools import backup, errorlog  # noqa: E402
-from tpt_qt import app as qt_app, backup_ui, shell, workers  # noqa: E402
+from tpt_qt import backup_ui, workers  # noqa: E402
 
 
 @pytest.fixture
-def window(qtbot):
-    qt_app.make_app()
-    w = shell.MainWindow(Options(), save_settings=False)
-    qtbot.addWidget(w)
-    return w
+def window(main_window):
+    return main_window(show=False)
 
 
 def test_the_days_backup_is_made_once_and_a_failure_logged_once(window, qtbot, tmp_path, monkeypatch):
     watch = window.backup_watch
+    said: list = []
+    monkeypatch.setattr(watch, "_show_on_live", said.append)        # (what the open maps would be told)
     watch.start()
     assert not watch.timer.isActive()                          # (no folder: no backups)
     window.opts.backup_folder = str(tmp_path)
     watch.check()
     qtbot.waitUntil(lambda: not watch.busy, timeout=10000)
-    assert len(backup.backups(str(tmp_path))) == 1 and watch.problem == ""
+    assert len(backup.backups(str(tmp_path))) == 1 and said == []
     watch.check()
     assert not watch.busy                                       # (made today already)
     logged = []
@@ -37,7 +35,7 @@ def test_the_days_backup_is_made_once_and_a_failure_logged_once(window, qtbot, t
     for _ in range(2):
         watch.check()
         qtbot.waitUntil(lambda: not watch.busy, timeout=10000)
-    assert "could not be found" in watch.problem and len(logged) == 1
+    assert len(said) == 2 and "could not be found" in said[-1] and len(logged) == 1
     assert logged[0].startswith("Warning: Today's backup was not made.")
     watch.stop()
     workers.wait()
@@ -74,9 +72,11 @@ def test_audit5_an_unexpected_error_does_not_stop_backups(window, qtbot, tmp_pat
     monkeypatch.setattr(backup, "make", make)
     window.opts.backup_folder = str(tmp_path)
     watch = window.backup_watch
+    said: list = []
+    monkeypatch.setattr(watch, "_show_on_live", said.append)
     watch.check()
     qtbot.waitUntil(lambda: not watch.busy, timeout=10000)
-    assert watch.problem == "An unexpected problem stopped it. The details are in the error log."
+    assert said == ["Today's backup was not made: An unexpected problem stopped it. The details are in the error log."]
     workers.wait()
 
 
