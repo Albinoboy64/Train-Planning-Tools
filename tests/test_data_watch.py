@@ -1,6 +1,7 @@
 """The weekly map data watcher (packaging/data_watch.py): what changed in NaPTAN's stations, which data sets are due
 for a refresh, NaPTAN's date written, and its words. Made-up station lists only, no download."""
 import datetime
+import pathlib
 import shutil
 
 import data_watch
@@ -34,4 +35,5 @@ def test_naptans_date_is_written_in_its_line(tmp_path):
     data_watch.set_naptan_date(datetime.date(2027, 3, 1), str(copy))
     text = copy.read_text(encoding="utf-8")
     assert '"NaPTAN, Department for Transport", "1 March 2027", "2027-03-01"' in text
-    assert text.count("2027") == 2
+    before = pathlib.Path(data_watch.DATES_FILE).read_text(encoding="utf-8")
+    assert text.count("2027") == before.count("2027") + 2      # (only NaPTAN's line changed: other data runs to 2027)

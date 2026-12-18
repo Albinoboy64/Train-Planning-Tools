@@ -355,7 +355,11 @@ def test_stage14_tab_reaches_every_control_on_every_tool_page(window, qtbot):
                 order.append(f)
             window.focusNextChild()
             QApplication.processEvents()
-        left = {w for w in wanted - seen if not (isinstance(w, QRadioButton) and any(
+        # (18 Dec 2026) what can still take Tab after the walk: a page finishes setting itself up while events
+        # run, so Stock Tools' days are turned off ("Choose both CWNs first") a moment after it opens, sooner or
+        # later as the PC is quicker or busier; noted before the walk, they were missed on GitHub and once here
+        usable = {w for w in wanted if w.isVisible() and w.isEnabled() and w.focusPolicy() & Qt.FocusPolicy.TabFocus}
+        left = {w for w in usable - seen if not (isinstance(w, QRadioButton) and any(
             isinstance(o, QRadioButton) and o.parent() is w.parent() for o in seen))}
         for r in {o for o in seen if isinstance(o, QRadioButton) and o.isChecked()}:
             r.setFocus(Qt.FocusReason.TabFocusReason)
