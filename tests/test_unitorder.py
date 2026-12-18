@@ -59,6 +59,15 @@ def test_the_road_reverses_units_that_stood_closed_end_first(plan):
     assert got.roads[ROAD].confirmed_by() == "Set by you"
 
 
+def test_a_swap_between_units_doing_the_same_work_says_it_is_not_flagged(tmp_path):
+    trains, diagrams = dead_end()
+    d = only(check(write(tmp_path / "cet.xml", trains, diagrams), set_ends={ROAD: "C"}))
+    assert d.status == U.REVERSED and "same work" not in d.why                  # (BI4 has a CET BI3 has not)
+    diagrams[3] = diagrams[3].replace('id="CET"', 'id=" "')
+    d = only(check(write(tmp_path / "same.xml", trains, diagrams), set_ends={ROAD: "C"}))
+    assert d.status == U.REVERSED and "same work all day" in d.why
+
+
 def test_attunes_order_is_the_same_when_its_notes_follow_the_road(tmp_path):
     trains, diagrams = dead_end(front_note="BI4 05+00 (R)", rear_note="BI3 05+00 (F)")
     d = only(check(write(tmp_path / "p.xml", trains, diagrams), set_ends={ROAD: "C"}))

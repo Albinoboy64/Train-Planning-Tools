@@ -29,7 +29,8 @@ def dated(text, start, end):
 
 def dead_end(front_note="BI3 05+00 (F)", rear_note="BI4 05+00 (R)"):
     """BI1 (front) and BI2 come into Hove Yard road S3 from London at night; in the morning BI3 (front) and BI4
-    leave the same way. S3 is closed at the Country end, so the train reverses: BI2 is now at the front."""
+    leave the same way. S3 is closed at the Country end, so the train reverses: BI2 is now at the front. BI4 has
+    a CET at the end that BI3 has not, so which unit works which matters."""
     trains = [train("5A01", "1", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "", "S3")]),
               train("5A02", "2", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "S3", "")])]
     diagrams = [diagram(1, "377/4", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [1, 2])],
@@ -37,7 +38,8 @@ def dead_end(front_note="BI3 05+00 (F)", rear_note="BI4 05+00 (R)"):
                 diagram(2, "377/4", [("BRGHTN", "22:00:00", "HOVEY36", "22:30:00", "5A01", "1", [1, 2])],
                         rear_note),
                 diagram(3, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [3, 4])], "Stabld"),
-                diagram(4, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [3, 4])], "Stabld")]
+                diagram(4, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [3, 4])], "Stabld",
+                        act="CET")]
     return trains, diagrams
 
 
@@ -66,6 +68,38 @@ def test_attune_mode_flags_the_wrong_order_and_keeps_attunes_links(plan):
     assert links["BI1"].next_key == "BI3" and links["BI2"].next_key == "BI4"
     assert any(f.startswith("Would leave on 5A02 as its 2nd unit") for f in links["BI1"].faults)
     assert w.counts()["flagged"] >= 1
+
+
+def test_a_swap_between_units_doing_the_same_work_all_day_is_not_flagged(plan):
+    """BI3 and BI4 both work 5A02 and stable, with no CET on either: whichever unit works which, nothing runs
+    otherwise, so the order is not flagged (the owner, 18 Dec 2026). With BI4's CET (dead_end), or once BI4 runs on
+    alone, it is."""
+    trains, diagrams = dead_end()
+    diagrams[3] = diagrams[3].replace('id="CET"', 'id=" "')
+    (plan / "same.xml").write_text(xml(trains, diagrams))
+    links = by_key(worked(plan / "same.xml", "attune"))
+    assert links["BI1"].next_key == "BI3" and links["BI2"].next_key == "BI4"
+    assert not links["BI1"].faults and not links["BI2"].faults
+    trains.append(train("5A03", "3", [("BRGHTN", "06:00:00", "HOVE", "06:10:00", "", "")]))
+    diagrams[3] = diagram(4, "377/4", [("HOVEY36", "05:00:00", "BRGHTN", "05:30:00", "5A02", "2", [3, 4]),
+                                       ("BRGHTN", "06:00:00", "HOVE", "06:10:00", "5A03", "3", [])], "Stabld")
+    (plan / "apart.xml").write_text(xml(trains, diagrams))
+    links = by_key(worked(plan / "apart.xml", "attune"))
+    assert any(f.startswith("Would leave on 5A02 as its 2nd unit") for f in links["BI1"].faults)
+
+
+def test_same_work_needs_the_same_type_trains_end_and_activities():
+    from rstools.berthing.xmlread import Move, UnitDiagram
+
+    def ud(fleet="377/4", dep=300, stops=()):
+        return UnitDiagram("BI1", fleet, {0}, "L", 0, [Move("5A02", "2", "HOVEY36", "BRGHTN", dep, 900, [])],
+                           static_loc="BRGHTN", stops=list(stops))
+    assert nextday.same_work(ud(), ud())
+    assert nextday.same_work(ud(stops=[(1, "BRGHTN", ("ATTACH",))]), ud())          # (who joined: not work)
+    assert not nextday.same_work(ud(), ud(fleet="377/7"))
+    assert not nextday.same_work(ud(), ud(dep=360))
+    assert not nextday.same_work(ud(stops=[(1, "BRGHTN", ("CET",))]), ud())
+    assert not nextday.same_work(ud(), None)
 
 
 def test_a_road_open_at_the_far_end_keeps_the_order(plan):

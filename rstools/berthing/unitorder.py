@@ -350,6 +350,10 @@ def check(xmls: Sequence[BerthXML], keep: Optional[Keep] = None, set_ends: Optio
                 dep.status = (SAME if dep.real == keys else REVERSED if dep.real == keys[::-1] else OTHER)
                 if dep.status != SAME:
                     dep.why = "The units stand on the road in another order from Attune's."
+                    if all(nextday.same_work(best.get((e.day, a)), best.get((e.day, b)))
+                           for a, b in zip(keys, dep.real) if a != b):
+                        dep.why += (" Their diagrams do the same work all day, coupled, so it makes no difference"
+                                    " which unit works which: not flagged on the chart.")
         out.append(dep)
     out.sort(key=lambda d: (d.loc, d.day, d.leaves, d.train))
     return Checked(out, formations(best, trains, places), roads)

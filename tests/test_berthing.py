@@ -22,8 +22,9 @@ def train(tid, key, legs, days=ALL, plan="L"):
     return f'<train id="{tid}" trainKey="{key}" daysRun="{days}" planType="{plan}">{body}</train>'
 
 
-def diagram(num, fleet, moves, note, days=ALL, plan="L", depot="BI"):
-    """moves: (origin, dep, dest, arr, headcode, trainKey, [coupled diagram numbers front first])"""
+def diagram(num, fleet, moves, note, days=ALL, plan="L", depot="BI", act=" "):
+    """moves: (origin, dep, dest, arr, headcode, trainKey, [coupled diagram numbers front first]); act: the end's
+    activity code (blank: none)"""
     body = ""
     for i, (o, d, t, a, hc, key, coupled) in enumerate(moves, 1):
         cp = "".join(f'<coupled position="{p}"><diagram id="{n}"/><depot id="{depot}"/></coupled>'
@@ -31,7 +32,7 @@ def diagram(num, fleet, moves, note, days=ALL, plan="L", depot="BI"):
         body += (f'<diagMovement legno="{i}"><journey origin="{o}" dep="{d}" dest="{t}" arr="{a}">'
                  f'<activity trainid="{hc}" trainKey="{key}"></activity>{cp}</journey></diagMovement>')
     loc = moves[-1][2] if moves else "BRGHTN"
-    body += f'<diagStatic legno="99" loc="{loc}" time="00:00:00"><activity id=" "><text>{note}</text></activity>' \
+    body += f'<diagStatic legno="99" loc="{loc}" time="00:00:00"><activity id="{act}"><text>{note}</text></activity>' \
             '</diagStatic>'
     return (f'<unitDiagram id="{num}" type="{plan}" daysrun="{days}"><depot id="{depot}"/><res id="{fleet}"/>'
             f'<details>{body}</details></unitDiagram>')

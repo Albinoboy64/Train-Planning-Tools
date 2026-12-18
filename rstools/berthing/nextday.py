@@ -627,7 +627,13 @@ def work_out(best: Dict[Key, UnitDiagram], trains: Dict[Tuple[int, str], TrainVe
                             if found not in ahead:
                                 why = "behind"
                             elif len(e.units) > 1 and found.sure and ahead.index(found) != len(taken):
-                                why = "order"
+                                # (a unit that would work the diagram of one it is coupled to all day, doing
+                                # the same work, is no fault: the train is the same, the berthing chart does
+                                # not follow units by number; the owner, 18 Dec 2026)
+                                stands = ahead.index(found)
+                                if not (stands < len(e.units)
+                                        and same_work(best.get((e.day, key)), best.get((e.day, e.units[stands][0])))):
+                                    why = "order"
                         if found.fleet != fleet:
                             why = why or "fleet"
                     taken.append((found, why))
@@ -677,6 +683,27 @@ def work_out(best: Dict[Key, UnitDiagram], trains: Dict[Tuple[int, str], TrainVe
         elif mode == "berths" and lk.agrees is False and lk.attune is not None:
             lk.flags.append(f"Attune's notes send it to {_label(*lk.attune)}.")
     return Worked(out, flags, ends, mode)
+
+
+# activities that only say a unit joined or left (one unit of a pair often records them alone): not work
+_COUPLING = {"ATTACH", "ATTTT", "DETACH", "DETTT"}
+
+
+def same_work(a: Optional[UnitDiagram], b: Optional[UnitDiagram]) -> bool:
+    """Whether two units leaving on one train could swap diagrams with nothing working otherwise: the same unit
+    type, the same trains at the same times all day (so coupled until they next berth, together), the same end
+    and the same activities where they stand (attach and detach left out)."""
+    if a is None or b is None or a.fleet != b.fleet:
+        return False
+
+    def work(d: UnitDiagram):
+        acts = []
+        for n, loc, ids in d.stops:
+            kept = tuple(sorted({i.strip() for i in ids} - _COUPLING - {""}))
+            if kept:
+                acts.append((n, loc, kept))
+        return [(m.key, m.origin, m.dest, m.dep, m.arr) for m in d.moves], d.static_loc, sorted(acts)
+    return work(a) == work(b)
 
 
 def _not_taken(lk: Link, best: Dict[Key, UnitDiagram], named_twice: Dict[Key, List[Key]]) -> str:

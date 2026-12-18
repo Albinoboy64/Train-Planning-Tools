@@ -582,7 +582,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " is the one Attune's next-working notes name (of two for the same day, the one that starts where"
              " the unit berths), and the app checks it can work: that the unit is on"
              ' the platform or road the train leaves from, at the end it leaves by, in the right place in the'
-             ' formation and of the right type. A unit whose next working does not work at the berth is filled'
+             ' formation and of the right type. Two units of one type that leave in each other\'s places are not'
+             ' flagged when their diagrams do the same work all day (the same trains, end and activities, so they'
+             ' stay coupled): the train is the same whichever unit works which. A unit whose next working does'
+             ' not work at the berth is filled'
              " light orange and listed in the Notes sheet with why, and the run's message says how many. A unit"
              ' that Attune has leaving from another road than it berthed on is shown arriving on its own road'
              ' and leaving from the other. A departure no unit is linked into (no diagram\'s next-working note'
@@ -799,7 +802,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              " berth with two or more. Attune lists them front first; the list plays the week out on each road"
              ' (the order units came in and the end the train leaves by, across several nights if they stand that'
              " long) and compares the order they stand in with Attune's. The Unit order sheet shows each such"
-             " departure: Same, Reversed or Other (red) or Not confirmed (grey). An order is only shown as right"
+             " departure: Same, Reversed or Other (red) or Not confirmed (grey); its Why says when the units'"
+             " diagrams do the same work all day, so the chart does not flag it. An order is only shown as right"
              ' or wrong when the road is confirmed: its ends set by you under Road ends..., or given alike by two'
              " sources with none saying otherwise (the berthing chart's LE / CE notes, Network Rail's TPS track"
              " model, buffer stops in Network Rail's network model, and the ends the trains use). A stay the XML"
