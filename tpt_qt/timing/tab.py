@@ -463,6 +463,30 @@ class TimingTab(RunPage, QWidget):
         self.cs_crew = QCheckBox(choices.CS_CREW_TEXT)
         self.cs_crew.setToolTip(choices.CS_CREW_TIP)
         form.add_full(self.cs_crew, under_label=True)
+        # what the summary shows (5.0.8)
+        self.cs_pax = QCheckBox(choices.CS_PAX_TEXT)
+        self.cs_pax.setToolTip(choices.CS_PAX_TIP)
+        self.cs_major = QCheckBox(choices.CS_MAJOR_TEXT)
+        self.cs_major.setToolTip(choices.CS_MAJOR_TIP)
+        shown = QWidget()
+        row = QHBoxLayout(shown)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.cs_pax)
+        row.addWidget(self.cs_major)
+        row.addStretch(1)
+        form.add_row("Show", shown, key="cs_show")
+        self.cs_groups = QLineEdit()
+        self.cs_groups.setAccessibleName("Service groups")
+        self.cs_groups.setPlaceholderText("All, or e.g. 1A, 2H")
+        self.cs_groups.setToolTip(choices.CS_GROUPS_TIP)
+        form.add_row("Service groups", self.cs_groups, optional=True, key="cs_groups", tip=choices.CS_GROUPS_TIP)
+        self.cs_layout = Pills(list(choices.CS_LAYOUTS), exclusive=True, label="Layout")
+        self.cs_layout.setToolTip(choices.CS_LAYOUT_TIP)
+        form.add_row("Layout", self.cs_layout, key="cs_layout")
+        self.cs_order = Pills(list(choices.CS_ORDERS), exclusive=True, label="Order")
+        form.add_row("Order", self.cs_order, key="cs_order")
+        self.cs_layout.set_chosen(["full"])
+        self.cs_order.set_chosen(["size"])
         left.addWidget(self.cs_card)
 
     def _build_check(self, left: QVBoxLayout) -> None:
@@ -779,7 +803,9 @@ class TimingTab(RunPage, QWidget):
                 "dl_daily": self.dl_daily.isChecked(), "dl_sections": self.dl_sections.isChecked(),
                 "dl_compare": self.dl_compare.isChecked(),
                 **{f"cs_{k}": b.text() for k, b in self.cs_boxes.items()}, "cs_real": self.cs_real.isChecked(),
-                "cs_crew": self.cs_crew.isChecked(),
+                "cs_crew": self.cs_crew.isChecked(), "cs_pax": self.cs_pax.isChecked(),
+                "cs_major": self.cs_major.isChecked(), "cs_groups": self.cs_groups.text(),
+                "cs_layout": self.cs_layout.value() or "full", "cs_order": self.cs_order.value() or "size",
                 **{f"cc_{k}": b.text() for k, b in self.cc_boxes.items()},
                 **{k: d.date().toString(DATE_FORMAT) for k, d in self.cc_dates.items()},
                 "cc_days": "".join(self.cc_days.chosen()), "cc_source": self.cc_source.value() or "both",
@@ -843,6 +869,11 @@ class TimingTab(RunPage, QWidget):
                 b.set_text(st.get(f"cs_{k}", ""))
             self.cs_real.setChecked(st.get("cs_real", True) is not False)
             self.cs_crew.setChecked(st.get("cs_crew") is True)
+            self.cs_pax.setChecked(st.get("cs_pax") is True)
+            self.cs_major.setChecked(st.get("cs_major") is True)
+            self.cs_groups.setText(str(st.get("cs_groups") or ""))
+            self.cs_layout.set_chosen([st.get("cs_layout") or "full"])
+            self.cs_order.set_chosen([st.get("cs_order") or "size"])
             for k, b in self.cc_boxes.items():
                 b.set_text(st.get(f"cc_{k}", ""))
             for k, d in self.cc_dates.items():
@@ -1285,6 +1316,7 @@ class TimingTab(RunPage, QWidget):
             for k in ("old", "new"):
                 self.window_.add_recent(f"cs_{k}", *cs[k][:1])
             real, for_crew = bool(state["cs_real"]), bool(state.get("cs_crew"))
+            view = choices.cs_view(state)
 
             def work() -> None:
                 from rstools.changesummary import SummaryError, run as run_summary
@@ -1292,7 +1324,7 @@ class TimingTab(RunPage, QWidget):
                     res = run_summary(cs["old"], cs["new"], out_dir, name, (), (cs["old_tprs"], cs["new_tprs"]),
                                       (cs["old_s4"], cs["new_s4"]), cs["loadings"], cs["reasons"], real,
                                       log=lambda m: q.put(("log", m, None)),
-                                      progress=lambda f, m: q.put(("prog", f, m)))
+                                      progress=lambda f, m: q.put(("prog", f, m)), view=view)
                     said, warns = res.summary, [w.removeprefix("Warning: ") for w in res.warnings]
                     if for_crew:
                         from rstools.crewchanges import CrewChangesError, run as run_crew

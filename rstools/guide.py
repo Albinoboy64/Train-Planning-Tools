@@ -1838,6 +1838,13 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• Formations: a formation lengthened, shortened or worked by another unit type gives the whole'
              ' formation now and before, unit by unit, with its cars and seats (first and standard class, from'
              ' Settings > Fleet data), the seats gained or lost on each train and, for a group, in all.'),
+            ('• What it shows: tick Passenger trains only to leave out empty stock and light engines, and Major'
+             ' changes only to leave out platform changes, renumbering, the smaller changes, and retimes or running'
+             ' time changes under 3 minutes. Service groups (e.g. 1A, 2H) keeps only those. Layout Simple gives a'
+             ' line for each service group summing up its changes (trains added, removed, retimed and by how much,'
+             ' stops, routes, formations with the seats gained or lost), then each group of changes in one row;'
+             ' Full gives each group with what it leads to, its evidence and a Reason line. Order By service group'
+             ' lists the groups service group by service group, biggest first in each.'),
             ('• What it leads to: each group is followed through to the unit diagrams: how many diagrams work its'
              ' trains, how many of those change, and the units whose next working changes or whose turnround gets'
              ' tight. Figures before and after gives the trains, unit diagrams and most units out at once on a'

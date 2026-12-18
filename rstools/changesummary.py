@@ -69,6 +69,45 @@ class SummaryError(Exception):
     """A change summary that cannot be made, in plain words."""
 
 
+# what a summary shows (5.0.8, the owner's ask): every change, or passenger trains only, the major changes only,
+# chosen service groups only; in full (a section a group) or simple (a line a service group); biggest first or by
+# service group
+MAJOR_SECS = 3 * 60                  # a retime or section change under this, on every train, is not a major change
+MINOR_KINDS = (PLATFORMS, RENUMBERED)  # never a major change on their own
+FULL, SIMPLE = "full", "simple"
+BY_SIZE, BY_GROUP = "size", "group"
+
+
+@dataclass(frozen=True)
+class View:
+    passenger_only: bool = False
+    major_only: bool = False
+    service_groups: Tuple[str, ...] = ()     # headcode starts ('1A', '2'); none: every service group
+    layout: str = FULL
+    order: str = BY_SIZE
+
+    def keeps(self, it: "Item") -> bool:
+        """The train is one this view shows: a passenger train (either side) and in a chosen service group."""
+        from rstools.timetable.base import passenger
+        heads = [r.headcode for r in (it.change.was, it.change.run) if r is not None] or [it.headcode]
+        if self.passenger_only and not any(passenger(h) for h in heads):
+            return False
+        return not self.service_groups or any(h.upper().startswith(self.service_groups) for h in heads)
+
+    def words(self) -> str:
+        """The About line saying what is left out ('' when nothing is)."""
+        parts = (["passenger trains only"] if self.passenger_only else []) + (
+            ["major changes only (no platform changes, renumbering or smaller changes, and no retimes or running "
+             f"time changes under {MAJOR_SECS // 60} minutes)"] if self.major_only else []) + (
+            [f"service groups {', '.join(self.service_groups)} only"] if self.service_groups else [])
+        return ("Shown: " + "; ".join(parts) + ".") if parts else ""
+
+
+def view_groups(text: str) -> Tuple[str, ...]:
+    """Service groups typed with commas or spaces between them ('1A, 2H'), upper case, each once."""
+    return tuple(dict.fromkeys(t.strip().upper() for t in re.split(r"[,;\s]+", text or "") if t.strip()))
+
+
 @dataclass
 class Item:
     """One train's change, on the weekdays it changes the same way."""
@@ -126,6 +165,9 @@ class Summary:
     crew: object = None                  # rstools.berthing.splitcrew.Crew (None: no crew prints read)
     notes: List[str] = field(default_factory=list)
     undoes: List["Reversal"] = field(default_factory=list)   # earlier summaries' changes this one undoes
+    view: View = field(default_factory=View)
+    services: Dict[str, str] = field(default_factory=dict)  # service group -> its description (the simple view)
+    fleet: object = None                 # rstools.statspack.fleet.FleetTable (seats in the simple view)
 
 
 # ----------------------------------------------------------------------------------------------- reading
@@ -914,9 +956,11 @@ def summarise(old_paths: Sequence[str], new_paths: Sequence[str], operators: Seq
               section4: Tuple[Sequence[str], Sequence[str]] = ((), ()), loadings: Sequence[str] = (),
               reasons_from: Sequence[str] = (), real: bool = True, log: Log = lambda m: None,
               progress: Progress = lambda f, m: None, today: Optional[_dt.date] = None,
-              records: Optional[str] = None, reasons_file: str = "", crew_from=None) -> Summary:
+              records: Optional[str] = None, reasons_file: str = "", crew_from=None,
+              view: Optional[View] = None) -> Summary:
     """Compare two timetables (each one or more Attune XMLs) and group their changes (see the module's notes).
-    `reasons_from`: finished change summaries whose Reason lines are read (and kept for later runs)."""
+    `reasons_from`: finished change summaries whose Reason lines are read (and kept for later runs); `view`: what
+    is shown (View)."""
     from rstools.splitcause import names_for
     from rstools.statspack.seats import default_headcode_groups
     (old_paths, old_vpts), (new_paths, new_vpts) = split_paths(old_paths), split_paths(new_paths)
@@ -928,14 +972,16 @@ def summarise(old_paths: Sequence[str], new_paths: Sequence[str], operators: Seq
     new = side(new_paths, operators, log, new_vpts)
     return summarise_sides(old, new, old_paths, new_paths, names_for(list(old.xmls) + list(new.xmls)),
                            dict(default_headcode_groups()), tprs, section4, loadings, reasons_from, real, log,
-                           progress, today, records, reasons_file, crew_from)
+                           progress, today, records, reasons_file, crew_from, view)
 
 
 def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths: Sequence[str], name: Name,
                     descriptions: Dict[str, str], tprs=((), ()), section4=((), ()), loadings: Sequence[str] = (),
                     reasons_from: Sequence[str] = (), real: bool = True, log: Log = lambda m: None,
                     progress: Progress = lambda f, m: None, today: Optional[_dt.date] = None,
-                    records: Optional[str] = None, reasons_file: str = "", crew_from=None) -> Summary:
+                    records: Optional[str] = None, reasons_file: str = "", crew_from=None,
+                    view: Optional[View] = None) -> Summary:
+    view = view or View()
     days = sorted(old.main.shown().weekdays() & new.main.shown().weekdays())
     if not days:
         raise SummaryError("The two timetables' main parts share no day of the week, so they cannot be compared.")
@@ -948,7 +994,7 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
         log(f"Warning: the fleet data could not be read ({exc}), so seats are not given.")
     runs_old = {wd: TC.runs(old.xmls, old.main, wd) for wd in days}
     runs_new = {wd: TC.runs(new.xmls, new.main, wd) for wd in days}
-    items = items_of(runs_old.__getitem__, runs_new.__getitem__, days)
+    items = [i for i in items_of(runs_old.__getitem__, runs_new.__getitem__, days) if view.keeps(i)]
     progress(0.5, "Following the changes through the diagrams...")
     work_old = {wd: work(old.xmls, old.main, wd) for wd in days}
     work_new = {wd: work(new.xmls, new.main, wd) for wd in days}
@@ -968,12 +1014,13 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
         else:
             kept.append(g)
             in_group.update(id(i) for i in g.items)
-    groups = kept
+    groups = [g for g in kept if not view.major_only or major(g)]
+    in_group = {id(i) for g in groups for i in g.items}
     grouped = {id(i) for its in found.values() for i in its}
     # an item no group takes (a reroute between the same ends, now via another place) is a smaller change too:
     # it was counted in the totals and named nowhere (audit 5)
-    smaller = [i for i in items if id(i) not in in_group
-               and ((i.headcode, i.days) in smaller_heads or id(i) not in grouped)]
+    smaller = [] if view.major_only else [i for i in items if id(i) not in in_group
+                                          and ((i.headcode, i.days) in smaller_heads or id(i) not in grouped)]
     progress(0.65, "Looking for evidence...")
     tpr_changed = doc_changes("TPR", tprs[0], tprs[1], log)
     s4_changed = doc_changes("S4", section4[0], section4[1], log)
@@ -1015,14 +1062,32 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
         g.evidence += running_evidence(running, g.items, _sections_wanted(g.kind, g.key, g.items), name)
         g.evidence += crowding_evidence(book, g.items, tip_crs)
         g.reason = reasons.get(g.ref, "")
-    groups.sort(key=lambda g: (-g.weight, KIND_ORDER.index(g.kind), g.heading))
+    groups.sort(key=lambda g: ((service_group_of(g),) if view.order == BY_GROUP else ()) + (
+        -g.weight, KIND_ORDER.index(g.kind), g.heading))
     crew = _crew(crew_from)
     counts = {wd: (len(runs_old[wd]), len(runs_new[wd])) for wd in days}
     about = _about(old, new, old_paths, new_paths, days, items, groups, smaller, running, crew,
-                   bool(tprs[0] and tprs[1]), bool(section4[0] and section4[1]), bool(loadings))
+                   bool(tprs[0] and tprs[1]), bool(section4[0] and section4[1]), bool(loadings), view)
     progress(0.8, "Writing the summary...")
     return Summary(list(old_paths), list(new_paths), about, groups, smaller, figures(work_old, work_new, counts),
-                   name, crew)
+                   name, crew, view=view, services=dict(descriptions), fleet=fleet)
+
+
+def major(g: Group) -> bool:
+    """A change the major changes view keeps: not a platform change or renumbering, and a retime or running time
+    change of MAJOR_SECS or more on at least one of its trains (or one that squeezes a unit's turnround)."""
+    if g.kind in MINOR_KINDS:
+        return False
+    if g.kind == RETIME:
+        return g.tight or any(abs(retime_secs(i)) >= MAJOR_SECS for i in g.items)
+    if g.kind == SECTION:
+        return g.tight or any(abs(section_secs(i, g.key[1], g.key[2])) >= MAJOR_SECS for i in g.items)
+    return True
+
+
+def service_group_of(g: Group) -> str:
+    """The service group most of a group's trains are in (a section's trains can be in several)."""
+    return Counter(i.group for i in g.items).most_common(1)[0][0] if g.items else ""
 
 
 def _fold_sections(groups: List[Group]) -> List[Group]:
@@ -1087,7 +1152,7 @@ def _crew(where):
 
 
 def _about(old: _Side, new: _Side, old_paths, new_paths, days, items, groups, smaller, running, crew,
-           tprs: bool, s4: bool, loadings: bool) -> List[str]:
+           tprs: bool, s4: bool, loadings: bool, view: Optional[View] = None) -> List[str]:
     from rstools.days import weekdays_text
     out = [f"Old timetable: {', '.join(os.path.basename(p) for p in old_paths)} (its main part, "
            f"{old.main.dates()}).",
@@ -1104,9 +1169,17 @@ def _about(old: _Side, new: _Side, old_paths, new_paths, days, items, groups, sm
                    + f" ({plural(len(items), 'train')} in all).")
     else:
         out.append("No train changes between the two timetables' main parts.")
-    out.append(f"{plural(len(groups), 'group')} of changes below, largest first; "
-               f"{plural(len({(i.headcode, i.days) for i in smaller}), 'smaller change')} (a row a train) after "
-               "them.")
+    view = view or View()
+    if view.words():
+        out.append(view.words())
+    if view.layout == SIMPLE:
+        out.append("A line for each service group below, then each group of changes in short.")
+    else:
+        order = "by service group, largest first in each" if view.order == BY_GROUP else "largest first"
+        out.append(f"{plural(len(groups), 'group')} of changes below, {order}"
+                   + ("." if view.major_only else
+                      f"; {plural(len({(i.headcode, i.days) for i in smaller}), 'smaller change')} (a row a train) "
+                      "after them."))
     for got, label in ((old, "old"), (new, "new")):
         if len(got.parts) > 1:
             out.append(f"Date splits in the {label} timetable: {len(got.parts)} parts ("
@@ -1158,9 +1231,58 @@ def train_rows(items: Sequence[Item], name: Name, crew) -> List[list]:
     return rows
 
 
+# the simple view's words for each kind of train change, in its order: (one train, several)
+SIMPLE_WORDS = ((TC.ADDED, "added"), (TC.REMOVED, "removed"), (TC.RETIMED, "retimed"),
+                (TC.STOPS, "with stops added or dropped"), (TC.REROUTED, "rerouted"), (TC.SHORT, "turned short"),
+                (TC.LONGER, "running further"), (TC.FORMATION, "with a longer or shorter formation"),
+                (TC.UNIT_TYPE, "with another unit type"), (TC.PLATFORMS, "with platforms changed"),
+                (TC.RENUMBERED, "renumbered"))
+
+
+def service_lines(s: Summary) -> List[list]:
+    """The simple view: a row for each service group, [group, its name, trains changed, what changed in a line],
+    from every train the summary shows (its groups' and the smaller changes)."""
+    shown = {(i.headcode, i.days): i for g in s.groups for i in g.items}
+    shown.update({(i.headcode, i.days): i for i in s.smaller})
+    by: Dict[str, List[Item]] = defaultdict(list)
+    for it in shown.values():
+        by[it.group].append(it)
+    rows = []
+    for code in sorted(by):
+        its = by[code]
+        bits = []
+        for kind, verb in SIMPLE_WORDS:
+            got = [i for i in its if kind in _kinds(i)]
+            heads = {i.headcode for i in got}
+            if not heads:
+                continue
+            text = f"{_trains(len(heads))} {verb}"
+            if kind == TC.RETIMED:
+                secs = [x for x in (retime_secs(i) for i in got) if x]
+                text += f" ({', '.join(_range_signed(secs))})" if secs else ""
+            elif kind == TC.FORMATION:
+                total = [seat_change(formation_of(i.change.was), formation_of(i.change.run), s.fleet)
+                         for i in got if i.change.was is not None]
+                if total and None not in total and sum(t for t in total if t is not None):
+                    more = sum(t for t in total if t is not None)
+                    text += f" ({plural(abs(more), 'more seat' if more > 0 else 'fewer seat')} each day they run)"
+            bits.append(text)
+        rows.append([code, s.services.get(code, ""), len({i.headcode for i in its}), "; ".join(bits) + "."])
+    return rows
+
+
+def _range_signed(secs: Sequence[int]) -> List[str]:
+    """'2 to 4 min later', '1 min earlier': the later and the earlier ones apart."""
+    later, earlier = [x for x in secs if x > 0], [x for x in secs if x < 0]
+    return ([f"{_range(later).lstrip('+')} later"] if later else []) + (
+        [f"{_range(earlier).lstrip('+')} earlier"] if earlier else [])
+
+
 def doc_sections(s: Summary):
     """The document's sections (rstools.docexport.Section)."""
     from rstools.docexport import Section
+    if s.view.layout == SIMPLE:
+        return simple_sections(s)
     heads = ["Train", "Days", "From", "To", "Departs", "What changed", "Detail"] + (
         ["Crew turns"] if s.crew is not None else [])
     out = [Section("What was compared", [], [], paras=list(s.about))]
@@ -1181,6 +1303,25 @@ def doc_sections(s: Summary):
                        s.figures or [["None identified", "", "", ""]],
                        note="From the unit diagrams of each timetable's main part."))
     return out
+
+
+def simple_sections(s: Summary):
+    """The simple view: what was compared, a line for each service group, each group of changes in one row, and the
+    figures before and after."""
+    from rstools.docexport import Section
+    return [Section("What was compared", [], [], paras=list(s.about)),
+            Section("Changes by service group", ["Service group", "Name", "Trains changed", "What changed"],
+                    service_lines(s) or [["None identified", "", "", ""]],
+                    note="Each train counted once in its service group, on any of the days it changes."),
+            Section("The changes in short", ["Change", "Trains", "Days"],
+                    [[g.heading, len({i.headcode for i in g.items}),
+                      weekdays_text(sorted({d for i in g.items for d in i.days}))] for g in s.groups]
+                    or [["None identified", "", ""]],
+                    note="Each group of changes in one row. Choose the full layout for what each leads to, its "
+                         "evidence and its reason."),
+            Section("Figures before and after", ["Day", "What", "Old timetable", "New timetable"],
+                    s.figures or [["None identified", "", "", ""]],
+                    note="From the unit diagrams of each timetable's main part.")]
 
 
 def write(s: Summary, out_dir: str, name: str = "") -> str:
@@ -1229,7 +1370,7 @@ def keep_history(s: Summary, log: Log = lambda m: None) -> None:
 def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: str = "",
         operators: Sequence[str] = (), tprs=((), ()), section4=((), ()), loadings: Sequence[str] = (),
         reasons_from: Sequence[str] = (), real: bool = True, log: Log = lambda m: None,
-        progress: Progress = lambda f, m: None, reasons_file: str = "") -> Result:
+        progress: Progress = lambda f, m: None, reasons_file: str = "", view: Optional[View] = None) -> Result:
     """Make the change summary and save it as Word in `out_dir` (`reasons_file`: the kept reasons, default the
     data folder's)."""
     warnings: List[str] = []
@@ -1239,7 +1380,7 @@ def run(old_paths: Sequence[str], new_paths: Sequence[str], out_dir: str, name: 
             warnings.append(m)
         log(m)
     s = summarise(old_paths, new_paths, operators, tprs, section4, loadings, reasons_from, real, note, progress,
-                  reasons_file=reasons_file)
+                  reasons_file=reasons_file, view=view)
     find_undone(s, log)
     path = write(s, out_dir, name)
     keep_history(s, log)

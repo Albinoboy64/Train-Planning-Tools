@@ -120,6 +120,30 @@ CS_CREW_TIP = ("A workbook of the turns each changed train touches, connections 
                "a depot's turns do not go, from the crew prints read under Settings > Crew rules.")
 CS_REAL_TIP = ("How the changed trains ran over the old timetable's last eight weeks, from the train movements Live "
                "kept. Nothing is asked of HSP.")
+# what the summary shows (5.0.8): rstools.changesummary.View
+CS_PAX_TEXT = "Passenger trains only"
+CS_PAX_TIP = "Leave out empty stock, light engines and other trains that are not in the public timetable."
+CS_MAJOR_TEXT = "Major changes only"
+CS_MAJOR_TIP = ("Leave out platform changes, renumbering, the smaller changes, and retimes or running time changes "
+                "under 3 minutes.")
+CS_LAYOUTS = (("full", "Full"), ("simple", "Simple: a line for each service group"))
+CS_LAYOUT_TIP = ("Full: each group of changes with what it leads to, its evidence and a Reason line. Simple: a line "
+                 "for each service group summing up its changes, then each group of changes in one row.")
+CS_ORDERS = (("size", "Biggest first"), ("group", "By service group"))
+CS_GROUPS_TIP = ("Only these service groups (the start of the headcode, e.g. 1A, 2H), with commas between them. "
+                 "Leave blank for every service group.")
+CS_VIEW_KEYS = {"cs_pax": False, "cs_major": False, "cs_layout": "full", "cs_order": "size", "cs_groups": ""}
+
+
+def cs_view(state: Dict[str, Any]):
+    """The change summary's View from Timing Tools' choices."""
+    from rstools.changesummary import View, view_groups
+    return View(bool(state.get("cs_pax")), bool(state.get("cs_major")),
+                view_groups(str(state.get("cs_groups") or "")),
+                str(state.get("cs_layout")) if state.get("cs_layout") in dict(CS_LAYOUTS) else "full",
+                str(state.get("cs_order")) if state.get("cs_order") in dict(CS_ORDERS) else "size")
+
+
 CS_DROP = ("Drop the two timetables' Attune XMLs (.xml) and VPTs (.vpt): the first goes in Old timetable and the "
            "next in New timetable. Drop TPR and Section 4 PDFs on their own boxes.")
 _XLSX_TYPES = dialog_filter("loadings")
@@ -822,7 +846,8 @@ def defaults() -> Dict[str, Any]:
             "last_dir": "", "passenger_only": False, "highlight_pdfs": False, **{k: "" for k in RUN_KEYS},
             "rn_days": "WEEKDAY", "dl_xml": "", **{k: "" for k in DL_KEYS}, **{k: False for k in DL_FLAGS},
             "dl_days": "01234", "dl_source": "both", "dl_ops": "", **{f"cs_{k}": "" for k, *_r in CS_BOXES},
-            "cs_real": True, "cs_crew": False, **{f"cc_{k}": "" for k, *_r in CC_BOXES}, **{k: "" for k in CC_DATES},
+            "cs_real": True, "cs_crew": False, **CS_VIEW_KEYS, **{f"cc_{k}": "" for k, *_r in CC_BOXES},
+            **{k: "" for k in CC_DATES},
             "cc_days": "01234", "cc_source": "both", **{f"cr_{k}": "" for k, *_r in CR_BOXES},
             **{k: "" for k in CR_DATES}, "cr_days": "01234", "cr_source": "live",
             **{f"rb_{k}": "" for k, *_r in RB_BOXES}, **{k: "" for k in RB_DATES}, "rb_days": "01234",
@@ -879,9 +904,15 @@ def _running_from(s: Dict[str, Any], out: Dict[str, Any]) -> None:
         out["dl_source"] = s["dl_source"]
     if isinstance(s.get("dl_ops"), str):
         out["dl_ops"] = ",".join(delay_operators(s["dl_ops"]))
-    for key in ("cs_real", "cs_crew"):
+    for key in ("cs_real", "cs_crew", "cs_pax", "cs_major"):
         if isinstance(s.get(key), bool):
             out[key] = s[key]
+    if s.get("cs_layout") in dict(CS_LAYOUTS):
+        out["cs_layout"] = s["cs_layout"]
+    if s.get("cs_order") in dict(CS_ORDERS):
+        out["cs_order"] = s["cs_order"]
+    if isinstance(s.get("cs_groups"), str):
+        out["cs_groups"] = s["cs_groups"]
     for key in CC_DATES:
         if isinstance(s.get(key), str):
             out[key] = s[key]
@@ -942,7 +973,7 @@ def settings_of(state: Dict[str, Any]) -> Dict[str, Any]:
             "tv_opcol": state["tv_opcol"], **{k: state[k].strip() for k in RUN_KEYS},
             "rn_days": state["rn_days"], **_delay_settings(state), "cs_real": bool(state.get("cs_real", True)),
             "cs_crew": bool(state.get("cs_crew", False)),
-            **_check_settings(state)}
+            **{k: state.get(k, v) for k, v in CS_VIEW_KEYS.items()}, **_check_settings(state)}
 
 
 def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
@@ -954,7 +985,7 @@ def saved_state(state: Dict[str, Any]) -> Dict[str, Any]:
             "tv_opcol": state["tv_opcol"], **{k: state[k] for k in RUN_KEYS},
             "rn_days": state["rn_days"], **_delay_settings(state), "cs_real": bool(state.get("cs_real", True)),
             "cs_crew": bool(state.get("cs_crew", False)),
-            **_check_settings(state)}
+            **{k: state.get(k, v) for k, v in CS_VIEW_KEYS.items()}, **_check_settings(state)}
 
 
 def _delay_settings(state: Dict[str, Any]) -> Dict[str, Any]:

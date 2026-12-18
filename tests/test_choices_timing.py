@@ -303,3 +303,14 @@ def test_the_change_summary_takes_each_timetables_vpt_beside_its_xml(tmp_path):
     assert check([files["old.xml"], files["old.vpt"]], [files["new.xml"]]) == \
         "Give the VPT of both timetables, or of neither."
     assert check([files["old.vpt"]], [files["new.xml"]]).endswith("its Attune XML as well.")
+
+
+def test_the_change_summary_view_is_kept_and_read_back():
+    """5.0.8: passenger trains only, major changes only, service groups, layout and order, kept in timetable.json."""
+    from rstools import changesummary as CS
+    state = {**choices.defaults(), "cs_pax": True, "cs_major": True, "cs_groups": "1a, 2H", "cs_layout": "simple",
+             "cs_order": "group"}
+    back = choices.from_settings(choices.settings_of(state))
+    assert choices.cs_view(back) == CS.View(True, True, ("1A", "2H"), CS.SIMPLE, CS.BY_GROUP)
+    assert choices.cs_view(choices.from_settings({"cs_layout": "odd", "cs_pax": "yes"})) == CS.View()
+

@@ -1317,16 +1317,26 @@ def change_summary_cli(argv):
     ap.add_argument("--no-real-running", action="store_true", help="leave out real running from Live's records")
     ap.add_argument("--operators", default="", help="only these operators' diagrams, e.g. SNGX,TLGN (SNGX, TLGN, "
                     "Other; default: all)")
+    ap.add_argument("--passenger-only", action="store_true", help="passenger trains only (no empty stock)")
+    ap.add_argument("--major-only", action="store_true", help="major changes only: no platform changes, "
+                    "renumbering or smaller changes, and no retimes or running time changes under 3 minutes")
+    ap.add_argument("--service-groups", default="", help="only these service groups, e.g. 1A,2H")
+    ap.add_argument("--simple", action="store_true", help="a line for each service group, then each group of "
+                    "changes in one row")
+    ap.add_argument("--by-service-group", action="store_true", help="the groups of changes by service group, not "
+                    "biggest first")
     ap.add_argument("--out", default="", help="output folder on this PC (default: Downloads)")
     ap.add_argument("--name", default="", help="output file name, without .docx")
     a = _local_out(ap, ap.parse_args(argv))
     ops = _operators(ap, a.operators)
-    checks = [(a.old + a.new, ".xml", "Attune XML"), (a.old_tprs + a.new_tprs + a.old_s4 + a.new_s4, ".pdf", "PDF"),
+    checks = [(a.old + a.new, (".xml", ".vpt"), "Attune XML or VPT"),
+              (a.old_tprs + a.new_tprs + a.old_s4 + a.new_s4, ".pdf", "PDF"),
               (a.loadings, ".xlsx", "loading workbook"), (a.reasons_from, ".docx", "change summary")]
     for paths, ext, what in checks:
         for path in paths:
             if not path.lower().endswith(ext):
-                ap.error(f"{os.path.basename(path)} is not a{'n' if what[0] in 'AEIOU' else ''} {what} ({ext})")
+                shown = " / ".join(ext) if isinstance(ext, tuple) else ext
+                ap.error(f"{os.path.basename(path)} is not a{'n' if what[0] in 'AEIOU' else ''} {what} ({shown})")
             if not os.path.isfile(path):
                 ap.error(f"this file could not be found: {path}")
     for old, new, what in ((a.old_tprs, a.new_tprs, "TPRs"), (a.old_s4, a.new_s4, "Section 4 documents")):
@@ -1334,8 +1344,11 @@ def change_summary_cli(argv):
             ap.error(f"give the {what} of both timetables (--old-... and --new-...), or neither")
     from rstools import changesummary
     try:
+        view = changesummary.View(a.passenger_only, a.major_only, changesummary.view_groups(a.service_groups),
+                                  changesummary.SIMPLE if a.simple else changesummary.FULL,
+                                  changesummary.BY_GROUP if a.by_service_group else changesummary.BY_SIZE)
         res = changesummary.run(a.old, a.new, a.out, a.name, ops, (a.old_tprs, a.new_tprs), (a.old_s4, a.new_s4),
-                                a.loadings, a.reasons_from, not a.no_real_running, log=print)
+                                a.loadings, a.reasons_from, not a.no_real_running, log=print, view=view)
     except changesummary.SummaryError as exc:
         _fail(exc)
     print(res.summary)

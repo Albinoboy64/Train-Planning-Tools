@@ -385,3 +385,35 @@ def test_a_formation_says_each_unit_type_with_its_cars_and_seats():
     assert CS.formation_words(items, fleet) == (
         "now 377/4 (4 cars, 243 seats), was 377/4 + 377/4 (8 cars, 486 seats): 243 fewer seats (2 trains). In all, "
         "486 fewer seats on these trains each day they run.")
+
+
+def test_views_passenger_only_major_only_and_chosen_service_groups():
+    """5.0.8, the owner's ask: what a summary shows can be narrowed."""
+    major = summary(view=CS.View(major_only=True))
+    kinds = {g.kind for g in major.groups}
+    assert CS.RETIME not in kinds and not major.smaller                 # (2 min: under the major change's 3 min)
+    assert {CS.STOPS_ADDED, CS.ADDED, CS.REMOVED, CS.FORMATION} <= kinds
+    assert any(line.startswith("Shown: major changes only") for line in major.about)
+    only_2h = summary(view=CS.View(service_groups=CS.view_groups("2h ;")))
+    assert {i.group for g in only_2h.groups for i in g.items} == {"2H"} and not only_2h.smaller
+    assert CS.view_groups("1A, 2h 1a") == ("1A", "2H")
+    ecs = CS.Item(SimpleNamespace(headcode="5A01", was=None, run=SimpleNamespace(headcode="5A01")), (0,))
+    pax = CS.Item(SimpleNamespace(headcode="1A01", was=None, run=SimpleNamespace(headcode="1A01")), (0,))
+    view = CS.View(passenger_only=True)
+    assert not view.keeps(ecs) and view.keeps(pax) and CS.View().keeps(ecs)
+
+
+def test_the_simple_view_gives_a_line_a_service_group(tmp_path):
+    s = summary(view=CS.View(layout=CS.SIMPLE, order=CS.BY_GROUP))
+    rows = CS.service_lines(s)
+    assert [r[0] for r in rows] == ["1A", "2H"]
+    assert rows[0][2] == 5 and rows[0][3] == ("3 trains retimed (2 min later); 1 train with a longer or shorter "
+                                              "formation (243 more seats each day they run); 1 train with "
+                                              "platforms changed.")
+    assert rows[1][3] == ("1 train added; 1 train removed; 2 trains retimed (1 min later); 2 trains with stops added "
+                          "or dropped.")
+    assert [sec.title for sec in CS.doc_sections(s)] == ["What was compared", "Changes by service group",
+                                                          "The changes in short", "Figures before and after"]
+    assert [CS.service_group_of(g) for g in s.groups] == sorted(CS.service_group_of(g) for g in s.groups)
+    path = CS.write(s, str(tmp_path), "simple")
+    assert os.path.isfile(path)

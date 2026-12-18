@@ -667,6 +667,12 @@ RUNS: Tuple[Run, ...] = (
         'exe did not summarise the changes between two timetables',
     ),
     Run(
+        ['change-summary', '--old', 'smoke\\cs\\old.xml', '--new', 'smoke\\cs\\new.xml', '--no-real-running',
+         '--passenger-only', '--simple', '--by-service-group', '--out', 'smoke', '--name', 'change_summary_simple'],
+        ['smoke\\change_summary_simple.docx'],
+        'exe did not make the simple change summary',
+    ),
+    Run(
         ['change-check', '--summary', 'smoke\\cc\\filled.docx', '--old', 'smoke\\cc\\in\\old.xml', '--new',
          'smoke\\cc\\in\\new.xml', '--before', '2026-09-07:2026-11-27', '--after', '2027-01-04:2027-03-26',
          '--days', 'SX', '--source', 'live', '--records', 'smoke\\cc\\records', '--out', 'smoke', '--name',
