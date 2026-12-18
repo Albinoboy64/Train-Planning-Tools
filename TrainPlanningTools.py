@@ -986,6 +986,9 @@ def berthing_cli(argv):
                     help="with --xml or --chart: other operators' files (Attune XML, VPT, Network Rail CIF or "
                          "Attune F3 print); their units are added in grey, matched by place where the file has no "
                          "next-day workings")
+    ap.add_argument("--maint", action="store_true",
+                    help="with --xml or --chart: show the units of MAINT diagrams (maintenance moves); by default "
+                         "they are left off the chart")
     ap.add_argument("--no-notes", action="store_true",
                     help="leave the location notes off the chart (by default they are shown, with any changed for "
                          "the XML's timetable in the app's Settings > Berthing notes)")
@@ -1061,7 +1064,8 @@ def berthing_cli(argv):
                                           ("--short-weeks", a.short_weeks), ("--each-split", a.each_split),
                                           ("--next-day", a.next_day != "attune"), ("--cell-notes", a.cell_notes),
                                           ("--only-changed", a.only_changed), ("--calendar", a.calendar),
-                                          ("--colour-key", a.colour_key), ("--operators", a.operators)] if value]
+                                          ("--colour-key", a.colour_key), ("--operators", a.operators),
+                                          ("--maint", a.maint)] if value]
         if a.xml:
             extra += [flag for flag, value in blank_only if value]
         if extra:
@@ -1103,7 +1107,7 @@ def berthing_cli(argv):
     ignored["--compare"] += [("--next-day", a.next_day != "attune"), ("--next-list", a.next_list),
                              ("--split-dates", a.split_dates), ("--short-weeks", a.short_weeks),
                              ("--each-split", a.each_split), ("--cell-notes", a.cell_notes),
-                             ("--calendar", a.calendar)]
+                             ("--calendar", a.calendar), ("--maint", a.maint)]
     used = "--compare" if a.compare else "--xml" if a.xml else "--chart"
     extra = [flag for flag, value in ignored[used] if value]
     if extra:
@@ -1120,7 +1124,7 @@ def berthing_cli(argv):
                                                 ("--mark-all-splits", a.mark_all_splits),
                                                 ("--mark-rules", a.mark_rules),
                                                 ("--only-changed", a.only_changed), ("--calendar", a.calendar),
-                                                ("--colour-key", a.colour_key)]
+                                                ("--colour-key", a.colour_key), ("--maint", a.maint)]
                        if value]
         if chart_flags:
             ap.error(f"{', '.join(chart_flags)} cannot be used with --next-list (it makes a list, not a chart)")
@@ -1168,7 +1172,7 @@ def berthing_cli(argv):
                                  sheets=a.sheets, cell_notes=a.cell_notes, only_changed=a.only_changed,
                                  others=a.others, summary=a.summary, rule_files=a.rules,
                                  activity_colours=_activity_colours() if a.mark_activities else None,
-                                 rule_colours=_rule_colours() if a.mark_rules else None)
+                                 rule_colours=_rule_colours() if a.mark_rules else None, maint=a.maint)
         except (dated.DatedError, _BE) as exc:
             _fail(exc)
         print(res.summary)
@@ -1198,7 +1202,8 @@ def berthing_cli(argv):
                              split_all=a.mark_all_splits, rule_files=a.rules,
                              rule_colours=_rule_colours() if a.mark_rules else None,
                              short_weeks=a.short_weeks, part=part, cell_notes=a.cell_notes,
-                             only_changed=a.only_changed, calendar=a.calendar, colour_key=a.colour_key)
+                             only_changed=a.only_changed, calendar=a.calendar, colour_key=a.colour_key,
+                             maint=a.maint)
     try:
         if a.xml:
             run = listed if a.next_list else chart
@@ -1209,7 +1214,7 @@ def berthing_cli(argv):
                                    a.name, a.issue,
                                    log=print, counts=a.counts, others=a.others, show_notes=not a.no_notes,
                                    summary=a.summary, next_day=a.next_day, cell_notes=a.cell_notes,
-                                   only_changed=a.only_changed, colour_key=a.colour_key)
+                                   only_changed=a.only_changed, colour_key=a.colour_key, maint=a.maint)
         else:
             res = engine.compare_charts(a.compare[0], a.compare[1], colour or "FFFF00", a.out, a.name, log=print,
                                         counts=a.counts, summary=a.summary, only_changed=a.only_changed,

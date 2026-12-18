@@ -202,9 +202,10 @@ def days_note(known: Optional[Set[int]]) -> str:
 # ------------------------------------------------------------------------------------------------------ the run
 def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[dict],
                 pack: Optional[dict], running: Optional[dict] = None, next_day: str = "attune",
-                split: Optional[dict] = None) -> Dict[str, Any]:
+                split: Optional[dict] = None, maint: bool = False) -> Dict[str, Any]:
     """adapters.compute's options for a task: the tab's ticks (only those the task shows), Stock Tools' 'Ignore
-    spacing', 'Next-day workings from' and date splits report choices (`split`: show_staggers, operators), the
+    spacing', 'Next-day workings from', 'Show MAINT units' (`maint`) and date splits report choices (`split`:
+    show_staggers, operators), the
     Stats Pack tab's capacity and pack choices for the Stats Pack tasks, and the running check's query
     (running_query)."""
     extra: Dict[str, Any] = dict(passenger_only=mode in PASSENGER_MODES and opts["passenger_only"],
@@ -218,6 +219,8 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
         extra["running"] = dict(running or {})
     if mode == "berth_next":
         extra["next_day"] = next_day if next_day in ("attune", "berths") else "attune"
+    if mode == "berth_round":
+        extra["maint"] = bool(maint)
     if mode == "date_check":
         got = split or {}
         extra["split"] = {"show_staggers": bool(got.get("show_staggers")),

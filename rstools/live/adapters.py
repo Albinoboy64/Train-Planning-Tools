@@ -53,7 +53,8 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
             log: Log = lambda m: None, passenger_only: bool = False, loose: bool = True,
             header: bool = True, timing: bool = True, seats: Optional[dict] = None,
             pack: Optional[dict] = None, running: Optional[dict] = None, next_day: str = "attune",
-            stop: Callable[[], bool] = lambda: False, split: Optional[dict] = None) -> LiveResult:
+            stop: Callable[[], bool] = lambda: False, split: Optional[dict] = None,
+            maint: bool = False) -> LiveResult:
     """files: box key -> paths (see the Live tab's FILES). passenger_only: leave out passing times and times shown
     in one file only (intermediate timing points). loose: CWN text compared ignoring spacing and punctuation, as
     the Stock Tools option 'Ignore spacing' (on by default). header / timing: whether train header differences and
@@ -61,7 +62,7 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
     choices and its days, operators, fleets, unit reports and mileage flag (StatsTab.pack_state), so a Stats Pack
     task compares what its report would. running: the running check's query (Timing Tools' choices and the HSP key:
     choices.running_query); next_day: Stock Tools' 'Next-day workings from' ('attune' or 'berths'); stop: asked
-    between HSP's calls."""
+    between HSP's calls; maint: Stock Tools' 'Show MAINT units'."""
     if mode == "running":
         return running_check(running or {}, log, stop)
     if mode == "delays":
@@ -83,7 +84,7 @@ def compute(mode: str, files: Dict[str, List[str]], days: Optional[Sequence[int]
     if mode in ("cwn", "cwn_round"):
         return cwn(files["a"][0], files["b"][0], days, log, passenger_only, loose, previous=mode == "cwn_round")
     if mode == "berth_round":
-        return berthing_round(files["a"][0], files["xa"], files["xb"], files.get("tb", []), log)
+        return berthing_round(files["a"][0], files["xa"], files["xb"], files.get("tb", []), log, maint)
     if mode == "capacity":
         return capacity_plans(files["xa"][0], " ; ".join(files["ta"]), files["xb"][0], " ; ".join(files["tb"]),
                               seats or {}, log, pack)
@@ -1361,13 +1362,13 @@ def berthing_charts(old_path: str, new_path: str, log: Log) -> LiveResult:
 
 
 def berthing_round(chart: str, original: Sequence[str], updated: Sequence[str], others: Sequence[str],
-                   log: Log) -> LiveResult:
+                   log: Log, maint: bool = False) -> LiveResult:
     """'Add changes to a berthing chart' berth by berth: the chart filled from the original XML(s) against the
     chart filled from the updated XML(s) - the same filling and comparison as the chart that task saves."""
     from rstools.berthing.engine import round_layouts
     from rstools.berthing.xmlread import BerthingError
     try:
-        _c, _x, before, after, warnings = round_layouts(chart, original, updated, others, log)
+        _c, _x, before, after, warnings = round_layouts(chart, original, updated, others, log, maint=maint)
     except BerthingError as exc:
         raise LiveError(str(exc))
     res = _berth_result(before, after, f"{os.path.basename(chart)}: "

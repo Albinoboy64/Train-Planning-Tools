@@ -579,16 +579,21 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' ...] [--add LOCATION ...] [--issue "Proof 1"] [--timetable "May 2027"] [--from YYYY-MM-DD --to'
              ' YYYY-MM-DD] (--timetable, --from and --to only without --xml).'),
             ("• The chart shows the plan as Attune has it, even where it does not work: each unit's next diagram"
-             " is the one Attune's next-working notes name, and the app checks it can work: that the unit is on"
+             " is the one Attune's next-working notes name (of two for the same day, the one that starts where"
+             " the unit berths), and the app checks it can work: that the unit is on"
              ' the platform or road the train leaves from, at the end it leaves by, in the right place in the'
              ' formation and of the right type. A unit whose next working does not work at the berth is filled'
              " light orange and listed in the Notes sheet with why, and the run's message says how many. A unit"
              ' that Attune has leaving from another road than it berthed on is shown arriving on its own road'
              ' and leaving from the other. A departure no unit is linked into (no diagram\'s next-working note'
-             ' leads to it, such as a maintenance move or a spare unit with no arrival) is shown on the road it'
+             ' leads to it, such as a spare unit with no arrival) is shown on the road it'
              ' leaves from, with Berth for any days it stands there first, and listed in the Notes; where a unit'
              ' came in on that road with no next working, it goes on that unit\'s row, so the chart shows no gap.'
              ' One that leaves coupled to units that are on the chart goes next to them.'
+             " One a unit of its type stabled at the same place can form (it came in up to three nights before"
+             " and its diagram ends there with Stabld, no next working) is shown the same way but not filled, and"
+             ' listed apart in the Notes under Departures formed by a unit stabled there. Units of MAINT'
+             ' diagrams (maintenance moves) are left off the chart unless Show MAINT units is ticked (--maint).'
              ' A departure on the day after one the XML has no diagrams for (an export of part of the week) is'
              ' shown the same way, but not filled or listed: no unit could be linked into it. So is one that'
              " another date version of a diagram forms (a date split: a chart of the standard week shows one"
@@ -730,7 +735,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' could or should have is filled in that kind\'s colour (Activity colours... chooses them) and'
              ' listed in the Notes. Stabled: a diagram ends with no STABLD, wherever it ends. Attach and detach:'
              ' its formation grows or shrinks, in the day or overnight at the berth, with no ATTACH (or ATTTT) or'
-             ' DETACH (or DETTT) in any of the formation\'s diagrams. CET: it berths overnight on a road where'
+             ' DETACH (or DETTT) in any of the formation\'s diagrams, the units that join or leave it included'
+             ' (an ATTACH the joining unit records where it comes in counts). MAINT diagrams are not checked. CET: it berths overnight on a road where'
              ' units get a CET, no further from the end it leaves by than the furthest that does (how far the CET'
              ' point reaches is learned from the XML), with none of its own. CET and wash: another version of the'
              ' same stand (the same diagram on other days or dates, or the same train in another diagram) has'

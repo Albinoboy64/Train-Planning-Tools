@@ -943,7 +943,7 @@ class LiveTab(RunPage, QWidget):
             stats = self.window_.page("stats")
             seats, pack = sp.seat_state(stats._state()), stats.pack_state()
         extra = choices.run_options(mode, self._view_options(), self._ignore_spacing(), seats, pack, running,
-                                    self._next_day_from(), self._split_choices())
+                                    self._next_day_from(), self._split_choices(), self._show_maint())
         known_needed = mode == "cwn" and not self._days_known
         q = self.q
 
@@ -981,6 +981,12 @@ class LiveTab(RunPage, QWidget):
         box = getattr(stock, "next_from", None)
         got = box.currentData() if box is not None else getattr(self.window_.opts, "berth_next", "attune")
         return got if got in ("attune", "berths") else "attune"
+
+    def _show_maint(self) -> bool:
+        """Stock Tools' 'Show MAINT units' as it is shown now (else as saved)."""
+        stock = getattr(self.window_, "made", {}).get("stock")
+        tick = getattr(stock, "maint", None)
+        return tick.isChecked() if tick is not None else bool(getattr(self.window_.opts, "berth_maint", False))
 
     def _split_choices(self) -> dict:
         """Stock Tools' date splits report and merge check choices as shown now (else as saved): show_staggers,

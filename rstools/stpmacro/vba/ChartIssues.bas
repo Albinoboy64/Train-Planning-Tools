@@ -622,11 +622,13 @@ Private Function CiNote(ByVal text As String, ByRef diag As String, ByRef code A
 End Function
 
 Private Function CiFirstNote(ByVal notes As Variant, ByVal at As Long, ByRef diag As String, _
-                             ByRef code As String) As Boolean
+                             ByRef code As String, Optional ByVal loc As String = "") As Boolean
     ' stays.next_note: of the notes naming a next-day diagram (one per day code, e.g. MSX and SO, each on a line
-    ' of its own or not), the one whose day comes soonest after day at; of two for one day, one whose day code
-    ' names it before one with none; and (18 Dec 2026) one whose diagram runs on its day before one whose does not.
+    ' of its own or not), the one whose day comes soonest after day at; of two for one day, one whose diagram
+    ' starts at loc (where the unit berths) first, then one whose day code names it before one with none; and
+    ' (18 Dec 2026) one whose diagram runs on its day before one whose does not.
     Dim i As Long, j As Long, parts As Variant, d As String, c As String, gap As Long, rank As Long, best As Long
+    Dim nk As String, nd As Variant
     best = 9999
     For i = 0 To UBound(notes)
         parts = Split(Replace(CStr(notes(i)), vbCr, ""), vbLf)
@@ -634,9 +636,17 @@ Private Function CiFirstNote(ByVal notes As Variant, ByVal at As Long, ByRef dia
             If CiNote(CStr(parts(j)), d, c) Then
                 gap = (NextDayOf(at, c) - at + 7) Mod 7
                 If gap = 0 Then gap = 7
-                rank = gap * 2
+                rank = gap * 4
                 If c = "" Then rank = rank + 1
-                If Not CiHas(ciBest, NextDayOf(at, c) & "|" & d) Then rank = rank + 100
+                nk = NextDayOf(at, c) & "|" & d
+                If Not CiHas(ciBest, nk) Then
+                    rank = rank + 100
+                ElseIf loc <> "" Then
+                    nd = ciDiags(CiGet(ciBest, nk))
+                    If nd(DG_NMOVES) > 0 Then
+                        If nd(DG_MOVES)(0)(MV_FROM) <> loc Then rank = rank + 2
+                    End If
+                End If
                 If rank < best Then
                     best = rank
                     diag = d
@@ -654,7 +664,7 @@ Private Function CiAttuneNext(ByVal k As String) As String
     at = CiDayOf(k)
     notes = ciDiags(CiGet(ciBest, CStr(k)))(DG_NOTES)
     For hop = 1 To 7
-        If Not CiFirstNote(notes, at, diag, code) Then Exit Function
+        If Not CiFirstNote(notes, at, diag, code, CiEndsAt(CStr(k))) Then Exit Function
         nday = NextDayOf(at, code)
         nk = nday & "|" & diag
         If Not CiHas(ciBest, nk) Then Exit Function
@@ -667,10 +677,18 @@ Private Function CiAttuneNext(ByVal k As String) As String
     Next hop
 End Function
 
+Private Function CiEndsAt(ByVal k As String) As String
+    ' Where diagram "day|key" ends (its last move's place), "" with no moves: next_note's here.
+    Dim d As Variant
+    d = ciDiags(CiGet(ciBest, k))
+    If d(DG_NMOVES) > 0 Then CiEndsAt = d(DG_MOVES)(d(DG_NMOVES) - 1)(MV_TO)
+End Function
+
 Private Function CiAttuneMissing(ByVal k As String) As String
     ' nextday.attune_missing: the diagram Attune's notes name next when the XML has its day but not it.
     Dim diag As String, code As String, nday As Long, nk As String
-    If Not CiFirstNote(ciDiags(CiGet(ciBest, CStr(k)))(DG_NOTES), CiDayOf(k), diag, code) Then Exit Function
+    If Not CiFirstNote(ciDiags(CiGet(ciBest, CStr(k)))(DG_NOTES), CiDayOf(k), diag, code, CiEndsAt(CStr(k))) Then _
+        Exit Function
     nday = NextDayOf(CiDayOf(k), code)
     nk = nday & "|" & diag
     If ciDays(nday) And Not CiHas(ciBest, nk) Then CiAttuneMissing = nk

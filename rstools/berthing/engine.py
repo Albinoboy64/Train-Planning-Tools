@@ -997,8 +997,9 @@ def _span(xmls):
     return (min(starts) if starts else "", max(ends) if ends else "")
 
 
-def _fill(layout: Layout, paths: Sequence[str], log: Log, fleets=None, read=None, extra=None):
-    """The layout filled from the XML(s); `extra`: other operators' (stays, warnings, names) added to it."""
+def _fill(layout: Layout, paths: Sequence[str], log: Log, fleets=None, read=None, extra=None, maint: bool = False):
+    """The layout filled from the XML(s); `extra`: other operators' (stays, warnings, names) added to it. maint:
+    MAINT diagrams' units shown too (chart.place)."""
     import dataclasses
     xmls, berthing = read if read is not None else _stays(paths, log)
     warnings = list(berthing.warnings)
@@ -1011,7 +1012,7 @@ def _fill(layout: Layout, paths: Sequence[str], log: Log, fleets=None, read=None
     if locations.warning:
         warnings.append(locations.warning)
     filled = place(layout, berthing, auto.with_auto_berths(locations, layout), Units(_table()), warnings, fleets,
-                   _names(xmls))
+                   _names(xmls), maint)
     return xmls, filled, warnings
 
 
@@ -1154,7 +1155,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
              split_all: bool = False, rule_files: Sequence[str] = (),
              rule_colours: Optional[dict] = None, short_weeks: bool = False, part: str = "",
              cell_notes: Sequence[str] = (), only_changed: bool = False, calendar: bool = False,
-             colour_key: bool = False) -> Result:
+             colour_key: bool = False, maint: bool = False) -> Result:
     """A new chart from an LTP XML (or an LTP and an STP XML: STP trains in bold on lavender), laid out like
     `layout_path` - or like the app's built-in layout when none is given. No change colours: the chart starts
     clean. `counts` adds the unit counts of each siding location.
@@ -1164,6 +1165,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
     others: other operators' files (Attune XML, VPT or CIF) whose units are added in grey (rstools.berthing.others).
     show_notes: the location notes, with any edited in the app for the XML's timetable (berthing.notes); False
     leaves every note off. summary: a front page with each location's counts (berthing.summary).
+    maint: MAINT diagrams' units shown too (18 Dec 2026, the owner: left off unless asked for).
     next_day: 'attune' (Attune's next-day notes, checked against the berths) or 'berths' (worked out from the
     berths: rstools.berthing.nextday). split_dates: where the XML has date splits, each sheet a split changes gets
     a tab for each part, named from `split_names` (a part's dates -> its name) or by its dates. activity_colours:
@@ -1248,7 +1250,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
         checker = rules.prepare(list(rule_files), xmls, layout, log, table)
     marks = {**(activity_colours or {}), **(rule_colours or {})}
     acts = _mark_activities(xmls, main_keep, berthing, marks, checker) if marks else []
-    _x, filled, warnings = _fill(layout, xml_paths, log, fleets, read, extra)
+    _x, filled, warnings = _fill(layout, xml_paths, log, fleets, read, extra, maint)
     warnings = picked + warnings
     if clashes:
         warnings.append("These date splits share a colour with another mark, so the chart cannot tell them apart: "
@@ -1275,7 +1277,7 @@ def generate(xml_paths: Sequence[str], layout_path: str = "", out_dir: str = "",
                                        st.marks_change[1] if st.marks[1] else went)
                     st.marks = (st.marks[0] or (colour if st.unit in changed else ""),
                                 st.marks[1] or (colour if went else ""))
-            _p, lay, more = _fill(layout, xml_paths, lambda m: None, fleets, read_p, extra)
+            _p, lay, more = _fill(layout, xml_paths, lambda m: None, fleets, read_p, extra, maint)
             parts.append((other, lay))
             warnings += [f"{other.label()}: {w}" for w in more if w not in warnings]
             notes_only += [f"{other.label()}: {n}" for n in read_p[1].notes if not n.endswith(":")]
@@ -1429,9 +1431,10 @@ def _read_all(paths: Sequence[str], log: Log) -> list:
 
 def round_layouts(chart_path: str, original: Sequence[str], updated: Sequence[str], others: Sequence[str] = (),
                   log: Log = lambda m: None, progress: Callable[[float, str], None] = lambda f, m: None,
-                  next_day: str = ""):
+                  next_day: str = "", maint: bool = False):
     """A chart filled from the original XML(s) and again from the updated XML(s), as 'Add changes to a chart'
-    compares them (and Side by side shows them): (chart, updated xmls, before, after, warnings)."""
+    compares them (and Side by side shows them): (chart, updated xmls, before, after, warnings). maint: MAINT
+    diagrams' units shown too."""
     log(f"Reading {os.path.basename(chart_path)}")
     progress(0.03, "Reading the chart...")
     chart = read_chart(chart_path, load_locations())
@@ -1442,13 +1445,14 @@ def round_layouts(chart_path: str, original: Sequence[str], updated: Sequence[st
     # (worked out from the berths on both sides, so only real changes show; checked on the updated side only)
     old = _read_all(original, log)
     _x0, before, _w0 = _fill(chart, original, log, fleets, _stays(original, log, "berths" if next_day == "berths"
-                                                                  else "", timetable_keep(old)[0], old), extra=extra)
+                                                                  else "", timetable_keep(old)[0], old), extra=extra,
+                     maint=maint)
     log("Updated timetable:")
     progress(0.4, "Reading the updated timetable...")
     new = _read_all(updated, log)
     keep, notes = timetable_keep(new)
     read = _stays(updated, log, next_day, keep, new)
-    xmls, after, warnings = _fill(chart, updated, log, fleets, read, extra=extra)
+    xmls, after, warnings = _fill(chart, updated, log, fleets, read, extra=extra, maint=maint)
     warnings = warnings + notes
     if read[1].notes:
         warnings = warnings + [n for n in read[1].notes]
@@ -1459,7 +1463,8 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
               name: str = "", issue: str = "", log: Log = lambda m: None, counts: bool = False,
               progress: Callable[[float, str], None] = lambda f, m: None, others: Sequence[str] = (),
               show_notes: bool = True, summary: bool = False, next_day: str = "attune",
-              cell_notes: Sequence[str] = (), only_changed: bool = False, colour_key: bool = False) -> Result:
+              cell_notes: Sequence[str] = (), only_changed: bool = False, colour_key: bool = False,
+              maint: bool = False) -> Result:
     """The chart remade from the updated XML(s), with every cell that differs from the original XML(s)
     filled in `colour`, each cell a unit has left filled too with a note (4.37.26), and the chart's earlier
     highlights kept where nothing changed. Plus a change report. `show_notes`, `next_day`, `cell_notes` and
@@ -1471,7 +1476,7 @@ def add_round(chart_path: str, original: Sequence[str], updated: Sequence[str], 
     if next_day not in NEXT_DAY:
         raise BerthingError(f"'{next_day}' is not a way to find next-day workings: use attune or berths.")
     chart, xmls, before, after, warnings = round_layouts(chart_path, original, updated, others, log, progress,
-                                                         next_day)
+                                                         next_day, maint)
     operator = _operator_of(chart)
     progress(0.65, "Finding the changes...")
     changes, marked, words, went = diff_all(before, after)

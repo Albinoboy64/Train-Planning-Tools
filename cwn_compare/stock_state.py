@@ -37,6 +37,7 @@ class Fields:
     berth_dates: str = ""
     berth_counts: bool = False
     berth_summary: bool = False
+    berth_maint: bool = False
     use_others: bool = True
     berth_operator: str = "SNGX"
     berth_leave_out: Dict[str, List[str]] = field(default_factory=dict)
@@ -105,6 +106,7 @@ def collect(f: Fields, current: Options) -> Options:
     o.berth_issue, o.berth_timetable = f.berth_issue.strip(), f.berth_timetable.strip()
     o.berth_dates = f.berth_dates.strip()
     o.berth_counts, o.berth_summary = bool(f.berth_counts), bool(f.berth_summary)
+    o.berth_maint = bool(f.berth_maint)
     o.use_others, o.berth_operator = bool(f.use_others), f.berth_operator
     o.berth_leave_out = {k: list(v) for k, v in f.berth_leave_out.items()}
     o.berth_add = {k: list(v) for k, v in f.berth_add.items()}
@@ -575,6 +577,7 @@ class BerthCard:
     places: bool = False         # the trains at locations' choices (moved from Timing Tools in 5.0.7)
     acts: bool = False           # (5.0.0) Highlight units missing an activity / that break a berthing rule, and
                                  # Berthing rules..., without the date splits' highlights (a dated chart)
+    maint: bool = False          # Show MAINT units (18 Dec 2026: left off unless asked for)
 
 
 SPLIT_OPERATORS = ("SNGX", "TLGN", "Other")         # the date splits report's operator choice (model.operator_of)
@@ -604,7 +607,8 @@ def berth_card(mode: str, operator: str) -> BerthCard:
                      mode == "date_check", calendar=mode in ("berth_make", "cwn_split"), next_ops=mode == "berth_next",
                      colour_key=mode in ("berth_make", "berth_round", "berth_compare"),
                      cwn_build=mode == "cwn_build", periods=mode == "cwn_periods", dated=mode == "berth_dated",
-                     acts=mode == "berth_dated", merges=mode == "merges", places=mode == "places")
+                     acts=mode == "berth_dated", merges=mode == "merges", places=mode == "places",
+                     maint=mode in ("berth_make", "berth_round", "berth_dated"))
 
 
 # the CWN tools' choices (4.48.0), kept in one setting: key -> default
@@ -760,7 +764,7 @@ def fields_from(o: Options) -> Fields:
                   berth_files=berth_files, berth_issue=o.berth_issue, berth_timetable=o.berth_timetable,
                   berth_dates=o.berth_dates,
                   berth_counts=bool(o.berth_counts), berth_summary=bool(o.berth_summary),
-                  use_others=bool(o.use_others), berth_operator=o.berth_operator,
+                  berth_maint=bool(o.berth_maint), use_others=bool(o.use_others), berth_operator=o.berth_operator,
                   berth_leave_out={k: list(v) for k, v in o.berth_leave_out.items()},
                   berth_add={k: list(v) for k, v in o.berth_add.items()}, berth_notes=bool(o.berth_notes),
                   berth_next=o.berth_next if o.berth_next in ("attune", "berths") else "attune",

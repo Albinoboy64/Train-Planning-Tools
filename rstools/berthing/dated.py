@@ -131,14 +131,15 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
              leave_out: Sequence[str] = (), add: Sequence[str] = (), show_notes: bool = True,
              sheets: str = "whole", cell_notes: Sequence[str] = (), only_changed: bool = False,
              others: Sequence[str] = (), activity_colours: Optional[dict] = None,
-             rule_files: Sequence[str] = (), rule_colours: Optional[dict] = None, summary: bool = False):
+             rule_files: Sequence[str] = (), rule_colours: Optional[dict] = None, summary: bool = False,
+             maint: bool = False):
     """A dated chart of the nights from `first` to `last` (both included), from every file of the timetables that
     run then (LTP and STP XMLs, of one timetable or of both sides of a change). sheets: 'whole' (a sheet a
     location across every night), 'weekly' (a sheet a location a week) or 'both'. NeedsFiles when the files
     do not cover every date; DatedError for anything else in plain words. others, activity_colours, rule_files,
     rule_colours and summary as for engine.generate (the owner, 17 Dec 2026: a dated chart has them too): other
     operators' units on every date of their weekdays, and each night's activities and rules checked with the
-    diagrams of the nights around it (marks). Returns engine.Result."""
+    diagrams of the nights around it (marks). maint as for engine.generate. Returns engine.Result."""
     from . import auto, engine as E, sets, writer
     from .xmlread import BerthingError
     from .stays import Calendar, build
@@ -187,7 +188,7 @@ def generate(xml_paths: Sequence[str], first: _dt.date, last: _dt.date, layout_p
         checker = rules.prepare(list(rule_files), xmls, layout, log, table)
     acts = marks(xmls, cal, berthing, marks_on, checker) if any(marks_on.values()) else []
     progress(0.4, "Placing the units...")
-    _x, filled, warnings = E._fill(layout, xml_paths, log, fleets, (xmls, berthing), extra)
+    _x, filled, warnings = E._fill(layout, xml_paths, log, fleets, (xmls, berthing), extra, maint)
     warnings = picked + warnings
     if checker is not None:
         warnings += checker.warnings

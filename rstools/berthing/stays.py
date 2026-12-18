@@ -79,11 +79,15 @@ class Stay:
     # a chart of the standard week: another date version of a diagram forms it, though the version shown forms
     # another (its number and dates), so it is not flagged
     fed: Optional[Tuple[str, Tuple[Tuple[str, str], ...]]] = None
+    # (18 Dec 2026, the owner: no false errors) a departure only: a unit of its type ended a diagram at the same
+    # place with no next working (Attune's 'Stabld') and still stands there, so the plan has a unit for it: that
+    # unit's diagram, road and night. Shown without the light orange fill, and listed apart in the Notes
+    stabled: Optional[Tuple[str, str, int]] = None
 
     @property
     def explained(self) -> bool:
-        """A departure no unit is linked into for a known reason (`before` or `fed`): not flagged or listed."""
-        return self.before >= 0 or self.fed is not None
+        """A departure no unit is linked into for a known reason (`before`, `fed` or `stabled`): not flagged."""
+        return self.before >= 0 or self.fed is not None or self.stabled is not None
 
 
 @dataclass
@@ -250,15 +254,18 @@ def _next_day(day: int, code: str) -> int:
     return next((day + k) % 7 for k in range(1, 8) if (day + k) % 7 in allowed)
 
 
-def next_note(notes: Sequence[str], at: int, cal: "Calendar", runs: Optional[Callable[[int, str], bool]] = None
-              ) -> Tuple[Optional[re.Match], Optional[int]]:
+def next_note(notes: Sequence[str], at: int, cal: "Calendar", runs: Optional[Callable[[int, str], bool]] = None,
+              here: Optional[Callable[[int, str], bool]] = None) -> Tuple[Optional[re.Match], Optional[int]]:
     """The next-day note a diagram of day `at` follows, and the day it names (None past a dated chart's last date).
     A diagram can carry one note per day code ('HE321 06:45MSX', 'HE321 05:45SO'): the one that comes soonest
     after `at` is the one for that day (18 Dec 2026: only the first was read, so Monday to Friday's was missed).
     Of two for the same day, one with a day code that names it comes before one with none. runs(day, diagram):
     (18 Dec 2026) whether a diagram runs on a day; given, a note whose diagram does not run on the day it names
-    gives way to the next that does (its other day's note), so the unit is not shown with no next working."""
-    found: List[Tuple[int, int, int, re.Match, Optional[int]]] = []
+    gives way to the next that does (its other day's note), so the unit is not shown with no next working.
+    here(day, diagram): (18 Dec 2026) whether a diagram starts where the unit berths; given, of notes for the same
+    day one whose diagram starts there comes first (a diagram with a note for each date split, 'BI190 07+17MO' and
+    'BI209 06+31MO', where only one of them leaves from that siding on the dates shown)."""
+    found: List[Tuple[int, int, int, int, re.Match, Optional[int]]] = []
     lines = [part for n in notes for part in n.splitlines()]
     for i, n in enumerate(lines):
         m = _NOTE.match(n)
@@ -266,12 +273,23 @@ def next_note(notes: Sequence[str], at: int, cal: "Calendar", runs: Optional[Cal
             continue
         day = cal.next_day(at, m.group(5))
         rank = cal.gap(at, day) if day is not None else 99
-        found.append((rank, 0 if m.group(5) else 1, i, m, day))
-    found.sort(key=lambda f: f[:3])
+        away = 0 if here is None or day is None or here(day, m.group(1) + m.group(2)) else 1
+        found.append((rank, away, 0 if m.group(5) else 1, i, m, day))
+    found.sort(key=lambda f: f[:4])
     if runs is not None:
-        here = [f for f in found if f[4] is not None and runs(f[4], f[3].group(1) + f[3].group(2))]
-        found = here or found
-    return (found[0][3], found[0][4]) if found else (None, None)
+        shown = [f for f in found if f[5] is not None and runs(f[5], f[4].group(1) + f[4].group(2))]
+        found = shown or found
+    return (found[0][4], found[0][5]) if found else (None, None)
+
+
+def starts_at(best: Dict[Tuple[int, str], UnitDiagram], loc: str) -> Callable[[int, str], bool]:
+    """next_note's `here`: whether a diagram starts at loc (or, with no moves, stands there)."""
+    def here(day: int, key: str) -> bool:
+        d = best.get((day, key))
+        if d is None:
+            return False
+        return d.moves[0].origin == loc if d.moves else d.static_loc == loc
+    return here
 
 
 def same_train(m: Move, loc: str, when: int) -> Tuple[int, str]:
@@ -354,6 +372,7 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
                     return True
         return False
     unlinked = clashes = elsewhere = 0
+    ended: List[Stay] = []                      # units whose diagram ends with no next working ('Stabld')
     source: Dict[int, int] = {}                 # id(End) -> the XML its diagram came from
     for (day, key), d in sorted(best.items(), key=lambda kv: (kv[0][0], kv[1].moves[-1].arr if kv[1].moves else 0,
                                                             kv[0][1])):
@@ -370,11 +389,12 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
                      place=came_from(train_of(d, last), d, len(d.moves) - 1))
         source[id(arrive)] = d.source
         # follow the next-day working, through any diagrams in which the unit only stands (still berthed)
+        here = starts_at(best, loc)
         nights, at, notes, depart, nxt = 0, day, d.notes, None, None
         stood = 0                               # nights through diagrams in which the unit only stands
         past = False                            # its next working is after a dated chart's last date
         for _hop in range(7):
-            m, found = next_note(notes, at, cal, shown_on)
+            m, found = next_note(notes, at, cal, shown_on, here)
             if m is None:
                 break
             if found is None:                   # (past a dated chart's last date: left as it stands)
@@ -412,6 +432,7 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
             # missing diagram is named for, or (no note to follow) at least the night after the standing day
             held = 1 if not stood else min(max(nights if nxt is None else stood + 1, 1), 7)
             stays.append(Stay(key, d.fleet, loc, arrive.plat, day, held, arrive, None, acts=_acts_at(d, None, loc)))
+            ended.append(stays[-1])
             continue
         stay = Stay(key, d.fleet, loc, arrive.plat, day, min(max(nights, 1), 7), arrive, depart,
                     acts=_acts_at(d, nxt, loc))
@@ -440,7 +461,7 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
             shown = best.get((feeds, o.key))
             # (a version on the same dates is one the shown version replaces, an STP's LTP: not another split)
             if o.moves and shown is not o and (shown is None or _disjoint(_dates_of(shown), _dates_of(o))):
-                m, nday = next_note(o.notes, feeds, cal, shown_on)
+                m, nday = next_note(o.notes, feeds, cal, shown_on, starts_at(best, o.moves[-1].dest))
                 if m is not None and nday == day and m.group(1) + m.group(2) == key:
                     return o.key, _dates_of(o)
         return None
@@ -472,6 +493,7 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
         alone.append(Stay(key, d.fleet, fm.origin, out.plat, night, max(stood, 1),
                           End(night, 0, "", out.plat, False, False, (d.source, ""), []), out, only="out",
                           stood=stood, **why))
+    _from_stabled(alone, ended, cal)
     one_platform(stays + alone, source)
     if not cal.dated:
         ranges = day_ranges(pool)
@@ -490,6 +512,40 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
                         f"away from where {agree(elsewhere, 'it', 'they')} berthed (a move the diagrams do not show).")
     return Berthing(stays, dict(finishes), dict(starts), days, warnings, unlinked, alone=alone,
                     cal=cal if cal.dated else None)
+
+
+STABLED_NIGHTS = 3                              # the most nights a stabled unit is looked for before a departure
+
+
+def _from_stabled(alone: Sequence[Stay], ended: Sequence[Stay], cal: Calendar = WEEK) -> None:
+    """(18 Dec 2026, the owner: no false errors) a departure no unit is linked into, where a unit of its type ended
+    a diagram at the same place with no next working ('Stabld') on the night before it (before any days it stands),
+    or up to STABLED_NIGHTS nights before: Attune balances stock by place, so that unit forms it. Each stabled unit
+    forms one departure, the nearest night first, then one from the same road. Sets Stay.stabled and drops the
+    flag; the chart still shows the two apart, as the plan has them."""
+    free = list(ended)
+    for a in sorted((s for s in alone if s.flag), key=lambda s: (s.first_night, s.depart.time if s.depart else 0)):
+        if a.depart is None or not a.fleet or a.fleet.upper() == "MAINT":
+            continue
+        feeds = cal.back(a.depart.day, a.stood + 1)
+        if feeds is None:
+            continue
+        best: Optional[Tuple[Tuple[int, bool, int], Stay]] = None
+        for e in free:
+            if e.loc != a.loc or e.fleet != a.fleet:
+                continue
+            k = 0 if e.first_night == feeds else cal.gap(e.first_night, feeds)
+            if not 0 <= k <= STABLED_NIGHTS:
+                continue
+            rank = (k, e.plat != a.plat, -e.arrive.time)
+            if best is None or rank < best[0]:
+                best = (rank, e)
+        if best is None:
+            continue
+        e = best[1]
+        free.remove(e)
+        a.stabled = (e.unit, e.plat, e.first_night)
+        a.flag = ""
 
 
 def one_platform(stays: Sequence[Stay], source: Dict[int, int]) -> None:
@@ -530,7 +586,8 @@ def _standing_before(best: Dict[Tuple[int, str], UnitDiagram], day: int, key: st
         found = None
         for (d0, k0), d in best.items():
             if d0 == prev and not d.moves:
-                m, _found = next_note(d.notes, prev, cal, lambda day, k: (day, k) in best)
+                m, _found = next_note(d.notes, prev, cal, lambda day, k: (day, k) in best,
+                                      starts_at(best, d.static_loc))
                 if m is not None and m.group(1) + m.group(2) in named:
                     found = k0
                     break

@@ -528,7 +528,7 @@ TrainPlanningTools-cli stationbook --xml PLAN.xml --station "London Kings Cross"
 TrainPlanningTools-cli stationbook --xml PLAN.xml --station "Cambridge; London Bridge [10-15]"   (a book each, on several cores)
 TrainPlanningTools-cli berthing --xml LTP.xml [STP.xml] [--layout CHART.xlsx] [--counts] [--summary] [--no-notes] [--issue "Proof 2"]
                [--chart-operator SNGX|TLGN (--operator is the older name)] [--leave-out SHEET ...] [--add LOCATION ...] [--others OTHER.cif ...]
-               [--name NAME] [--out FOLDER]                                         (make a berthing chart)
+               [--name NAME] [--out FOLDER] [--maint]                    (make a berthing chart; --maint shows MAINT units)
                [--next-day attune|berths] [--split-dates [--mark-splits [--mark-all-splits]]] [--mark-activities]   (next-day workings checked against, or worked out from, the berths; a tab per date split, its changes filled in its colour; units missing STABLD, CET, wash, attach or detach filled)
                [--mark-rules [--rules TPR.pdf RULEBOOK.docx ...]] [--short-weeks] [--each-split]   (units that break a berthing rule filled: the chart's own notes and capacities, and each TPR or rule book given)
                [--calendar]   (with --split-dates: a Calendar tab after the cover, every date in its part's colour)

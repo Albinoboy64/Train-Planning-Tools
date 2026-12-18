@@ -28,7 +28,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from .stays import WEEK as A_WEEK, Keep, came_from, goes_to, next_note     # notes read as stays read them
+from .stays import WEEK as A_WEEK, Keep, came_from, goes_to, next_note, starts_at  # notes read as stays read them
 from .xmlread import BerthXML, Move, TrainVersion, UnitDiagram
 
 if TYPE_CHECKING:
@@ -309,8 +309,10 @@ class Worked:
 def attune_next(best: Dict[Key, UnitDiagram], day: int, key: str) -> Optional[Key]:
     """The diagram Attune's notes send a unit to next (through any diagrams it only stands in): (weekday, key)."""
     at, notes = day, best[(day, key)].notes
+    d = best[(day, key)]
+    here = starts_at(best, d.moves[-1].dest if d.moves else d.static_loc)
     for _hop in range(7):
-        m, nday = next_note(notes, at, A_WEEK, lambda day, k: (day, k) in best)
+        m, nday = next_note(notes, at, A_WEEK, lambda day, k: (day, k) in best, here)
         if m is None or nday is None:
             return None
         nxt = best.get((nday, m.group(1) + m.group(2)))
@@ -324,7 +326,9 @@ def attune_next(best: Dict[Key, UnitDiagram], day: int, key: str) -> Optional[Ke
 
 def attune_missing(best: Dict[Key, UnitDiagram], day: int, key: str, days: Set[int]) -> Optional[Key]:
     """The diagram Attune's notes name next when it is not in the XML though its day is: (weekday, key)."""
-    m, nday = next_note(best[(day, key)].notes, day, A_WEEK, lambda day, k: (day, k) in best)
+    d = best[(day, key)]
+    m, nday = next_note(d.notes, day, A_WEEK, lambda day, k: (day, k) in best,
+                        starts_at(best, d.moves[-1].dest if d.moves else d.static_loc))
     if m is None or nday is None:
         return None
     named = (nday, m.group(1) + m.group(2))

@@ -1416,8 +1416,8 @@ def test_a_departure_after_a_day_the_xml_leaves_out_is_not_flagged():
     # only Wednesday's diagrams: who comes in on Tuesday night is not known, so nothing is flagged
     b = build([_bx([_ud("BI1", 2, [_mv("2K05", "a", "BOGNORR", "BRHM", 19680, 20000)], ["Stabld"])])])
     assert [(s.before, s.flag) for s in b.alone] == [(1, "")]
-    # with Tuesday there and nothing leading to it, it is
-    tue = _ud("BI9", 1, [_mv("2K01", "b", "BRHM", "BOGNORR", 70000, 71000)], ["Stabld"])
+    # with Tuesday there and nothing leading to it, it is (a unit stabled at Bognor Regis would form it: Barnham)
+    tue = _ud("BI9", 1, [_mv("2K01", "b", "BOGNORR", "BRHM", 70000, 71000)], ["Stabld"])
     b = build([_bx([tue, _ud("BI1", 2, [_mv("2K05", "a", "BOGNORR", "BRHM", 19680, 20000)])])])
     flagged = [s for s in b.alone if s.unit == "BI1"]
     assert [s.before for s in flagged] == [-1] and flagged[0].flag.startswith("Leaves on 2K05")
@@ -1426,7 +1426,7 @@ def test_a_departure_after_a_day_the_xml_leaves_out_is_not_flagged():
 def test_a_unit_standing_several_days_counts_every_standing_diagram():
     # Friday to Sunday each stands and names Monday's working directly ('BI17 04+53MO')
     stands = [_ud(k, day, [], ["BI17 04+53MO (F)"]) for k, day in (("BI16", 4), ("BI16", 5), ("BI15", 6))]
-    thu = _ud("BI26", 3, [_mv("5A05", "x", "LOVRSWS", "HYWRDSN", 80000, 84900)], ["Stabld"])
+    thu = _ud("BI26", 3, [_mv("5A05", "x", "LOVRSWS", "BTN", 80000, 84900)], ["Stabld"])     # (not at HYWRDSN)
     mon = _ud("BI17", 0, [_mv("5A93", "y", "HYWRDSN", "BTN", 17580, 19000)])
     b = build([_bx([thu, mon] + stands)])
     s = next(s for s in b.alone if s.unit == "BI17")
@@ -1613,3 +1613,72 @@ def test_a_note_for_a_diagram_that_does_not_run_gives_way_to_one_that_does():
     assert (m.group(1) + m.group(2), day) == ("BI9", 5)
     m, day = next_note(["Stabld\nBI8 05:00TO"], 0, WEEK)  # (a note on a line of its own in the text)
     assert (m.group(1) + m.group(2), day) == ("BI8", 1)
+
+
+def _notes(path):
+    return [str(r[0]) for r in openpyxl.load_workbook(path)["Notes"].iter_rows(values_only=True) if r and r[0]]
+
+
+def test_maint_units_are_left_off_the_chart_unless_asked_for(tmp_path):
+    """(18 Dec 2026, the owner) a MAINT diagram's move out of Hove Yard (no unit is linked into it) is not on the
+    chart or in its Notes by default; with maint it is shown, as planned."""
+    trains = [train("5S01BR", "1", [("HOVE", "20:00:00", "HOVEY36", "21:05:00", "4", "S3")]),
+              train("5S40BR", "3", [("HOVEY36", "05:23:00", "HOVE", "05:30:00", "S3", "4")]),
+              train("5Y01GQ", "9", [("HOVEY36", "04:00:00", "HOVE", "04:05:00", "S3", "4")])]
+    diagrams = [_in(7, "5S01BR", "1", "21:05:00", "BI70 05+23"), _out(70, "5S40BR", "3", "05:23:00"),
+                diagram(9001, "MAINT", [("HOVEY36", "04:00:00", "HOVE", "04:05:00", "5Y01GQ", "9", [])], "Stabld")]
+    (tmp_path / "plan.xml").write_text(xml(trains, diagrams))
+    make_chart(str(tmp_path / "chart.xlsx"))
+
+    def made(name, **kw):
+        r = engine.generate([str(tmp_path / "plan.xml")], str(tmp_path / "chart.xlsx"), str(tmp_path), name, **kw)
+        hv = openpyxl.load_workbook(r.chart)["Hove Yard"]
+        cells = [str(c.value) for row in hv.iter_rows() for c in row if c.value]
+        return cells, _notes(r.chart)
+    cells, notes = made("plain")
+    assert not any("MAINT" in c for c in cells) and not any("BI9001" in n for n in notes)
+    cells, notes = made("maint", maint=True)
+    assert any("MAINT" in c for c in cells) and any("BI9001" in n for n in notes)
+
+
+def test_a_departure_a_stabled_unit_can_form_is_not_flagged(tmp_path):
+    """(18 Dec 2026, the owner: no false errors) BI7 ends at Hove Yard road S3 with 'Stabld' and BI70 leaves road S3
+    the next morning with no unit linked into it in Attune's notes: Attune balances stock by place, so BI7 forms
+    it. The departure is shown as planned, without the light orange fill, and listed apart in the Notes."""
+    trains = [train("5S01BR", "1", [("HOVE", "20:00:00", "HOVEY36", "21:05:00", "4", "S3")]),
+              train("5S40BR", "3", [("HOVEY36", "05:23:00", "HOVE", "05:30:00", "S3", "4")])]
+    diagrams = [_in(7, "5S01BR", "1", "21:05:00", "Stabld"), _out(70, "5S40BR", "3", "05:23:00")]
+    (tmp_path / "plan.xml").write_text(xml(trains, diagrams))
+    b = build([read_xml(str(tmp_path / "plan.xml"))])
+    out = [s for s in b.alone if s.first_night == 0 and s.loc == "HOVEY36"]
+    assert [(s.unit, s.stabled, s.flag) for s in out] == [("BI70", ("BI7", "S3", 0), "")]
+    make_chart(str(tmp_path / "chart.xlsx"))
+    r = engine.generate([str(tmp_path / "plan.xml")], str(tmp_path / "chart.xlsx"), str(tmp_path))
+    notes = _notes(r.chart)
+    assert "Departures formed by a unit stabled there:" in notes
+    assert not any("no unit is linked into it: no diagram" in n for n in notes)
+    assert any("BI7 (377/4) ends here on road S3 on Monday night with no next working ('Stabld')" in n
+               for n in notes)
+    # a unit of another type does not form it
+    diagrams = [diagram(7, "387/3", [("HOVE", "20:00:00", "HOVEY36", "21:05:00", "5S01BR", "1", [])], "Stabld"),
+                _out(70, "5S40BR", "3", "05:23:00")]
+    (tmp_path / "plan.xml").write_text(xml(trains, diagrams))
+    b = build([read_xml(str(tmp_path / "plan.xml"))])
+    assert [(s.stabled, bool(s.flag)) for s in b.alone if s.first_night == 0 and s.loc == "HOVEY36"] == \
+        [(None, True)]
+
+
+def test_of_two_notes_for_one_day_the_working_from_the_same_siding_is_taken(tmp_path):
+    """(18 Dec 2026) BI7 has a note for each date split, 'BI50 07+17' and 'BI20 06+31'; on the dates shown BI50
+    leaves from Brighton and BI20 from Hove Yard, where BI7 berths: BI20 is its next working, not the first note's
+    (which showed the unit starting away from its berth and BI20 with no unit linked into it)."""
+    trains = [train("5S01BR", "1", [("HOVE", "20:00:00", "HOVEY36", "21:05:00", "4", "S3")]),
+              train("5S40BR", "3", [("HOVEY36", "06:31:00", "HOVE", "06:36:00", "S3", "4")]),
+              train("2S50BS", "5", [("BRGHTN", "07:17:00", "HOVE", "07:22:00", "1", "")])]
+    diagrams = [_in(7, "5S01BR", "1", "21:05:00", "BI50 07+17\nBI20 06+31"), _out(20, "5S40BR", "3", "06:31:00"),
+                diagram(50, "377/4", [("BRGHTN", "07:17:00", "HOVE", "07:22:00", "2S50BS", "5", [])], "Stabld")]
+    (tmp_path / "plan.xml").write_text(xml(trains, diagrams))
+    b = build([read_xml(str(tmp_path / "plan.xml"))])
+    stay = next(s for s in b.stays if s.unit == "BI7" and s.first_night == 0)
+    assert stay.depart is not None and stay.depart.unit == "BI20"
+    assert not any(s.unit == "BI20" and s.only == "out" for s in b.alone)

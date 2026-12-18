@@ -1622,7 +1622,7 @@ Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
             hasDepart = False
             nxt = Empty
             For hop = 1 To 7
-                If Not NoteMatch(notes, at, g1, g2, ncode, best) Then Exit For
+                If Not NoteMatch(notes, at, g1, g2, ncode, best, loc) Then Exit For
                 nday = NextDayOf(at, ncode)
                 nights = nights + Gap(at, nday)
                 If Not MapHas(best, nday & SEP & g1 & g2) Then
@@ -1759,13 +1759,14 @@ Private Function LastArrival(dg As Variant) As Long
 End Function
 
 Private Function NoteMatch(notes As Variant, ByVal at As Long, g1 As String, g2 As String, code As String, _
-                           ByVal best As Long) As Boolean
+                           ByVal best As Long, Optional ByVal loc As String = "") As Boolean
     ' stays.next_note: of the next-day working notes ('BI8 05+03TO (R)'; one per day code, e.g. MSX and SO, each on
     ' a line of its own or not), the one whose day comes soonest after day at: its depot, number and day code
-    ' (stays._NOTE). Of two for one day, one whose day code names it before one with none; and (18 Dec 2026) one
-    ' whose diagram runs on its day (in best) before one whose does not.
+    ' (stays._NOTE). Of two for one day, one whose diagram starts at loc (where the unit berths) first, then one
+    ' whose day code names it before one with none; and (18 Dec 2026) one whose diagram runs on its day (in best)
+    ' before one whose does not.
     Dim i As Long, j As Long, parts As Variant, a As String, b As String, c As String, gap As Long, rank As Long
-    Dim least As Long
+    Dim least As Long, nk As String, nd As Variant
     least = 9999
     For i = 0 To UBound(notes)
         parts = Split(Replace(CStr(notes(i)), vbCr, ""), vbLf)
@@ -1773,9 +1774,17 @@ Private Function NoteMatch(notes As Variant, ByVal at As Long, g1 As String, g2 
             If OneNote(CStr(parts(j)), a, b, c) Then
                 gap = (NextDayOf(at, c) - at + 7) Mod 7
                 If gap = 0 Then gap = 7
-                rank = gap * 2
+                rank = gap * 4
                 If c = "" Then rank = rank + 1
-                If Not MapHas(best, NextDayOf(at, c) & SEP & a & b) Then rank = rank + 100
+                nk = NextDayOf(at, c) & SEP & a & b
+                If Not MapHas(best, nk) Then
+                    rank = rank + 100
+                ElseIf loc <> "" Then
+                    nd = MapGet(best, nk)
+                    If UBound(nd(5)) >= 0 Then
+                        If nd(5)(0)(5) <> loc Then rank = rank + 2
+                    End If
+                End If
                 If rank < least Then
                     least = rank
                     g1 = a
@@ -1950,7 +1959,8 @@ Private Sub WalkDiagram(node As Object, depth As Long, inStatic As Boolean, depo
             own = (depth = 0)
             Select Case tag
                 Case "journey"
-                    cur = Array("", Attr(ch, "dest"), XmlSecs(Attr(ch, "dep")), XmlSecs(Attr(ch, "arr")), "")
+                    cur = Array("", Attr(ch, "dest"), XmlSecs(Attr(ch, "dep")), XmlSecs(Attr(ch, "arr")), "", _
+                                Attr(ch, "origin"))
                     WalkDiagram ch, depth, inStatic, depot, fleet, moves, notes, cur
                     moves.Add cur
                 Case "coupled"

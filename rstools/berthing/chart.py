@@ -254,30 +254,36 @@ def _arrange_all(members: List[Stay], trains: List[List[int]], fit: Tuple[int, i
 
 
 def place(layout: Layout, berthing: Berthing, locations: Locations, units: Units,
-          warnings: List[str], fleets: Optional[Set[str]] = None, names: Optional[Dict[str, str]] = None) -> Layout:
+          warnings: List[str], fleets: Optional[Set[str]] = None, names: Optional[Dict[str, str]] = None,
+          maint: bool = False) -> Layout:
     """A copy of the layout with every sheet filled from the stays (_place); a dated chart's (berthing.cal) with a
-    pair of columns for each of its nights."""
+    pair of columns for each of its nights. maint: show MAINT diagrams' units too (left off by default)."""
     token = _SHOWN.set(list(berthing.cal.dates) if berthing.cal is not None else None)
     arranged = _ARRANGED.set({})
     try:
-        return _place(layout, berthing, locations, units, warnings, fleets, names)
+        return _place(layout, berthing, locations, units, warnings, fleets, names, maint)
     finally:
         _SHOWN.reset(token)
         _ARRANGED.reset(arranged)
 
 
 def _place(layout: Layout, berthing: Berthing, locations: Locations, units: Units,
-           warnings: List[str], fleets: Optional[Set[str]] = None, names: Optional[Dict[str, str]] = None) -> Layout:
+           warnings: List[str], fleets: Optional[Set[str]] = None, names: Optional[Dict[str, str]] = None,
+           maint: bool = False) -> Layout:
     """A copy of the layout with every sheet filled from the stays (any units already on it are replaced).
     `fleets`: only units of these types (a TLGN chart); None for every type. The departures shown with no unit
-    linked into them are added to berthing.notes, each place named from `names` (TIPLOC -> name)."""
+    linked into them are added to berthing.notes, each place named from `names` (TIPLOC -> name). maint: MAINT
+    diagrams' units too (18 Dec 2026, the owner: not shown unless asked for)."""
     out = copy.deepcopy(layout)
     by_loc: Dict[str, List[Stay]] = defaultdict(list)
-    charted = [s for s in berthing.stays if s.fleet.upper() != "MAINT"      # maintenance moves are not berthed
-               and (fleets is None or s.fleet in fleets or s.other)]
+
+    def shown_type(s: Stay) -> bool:
+        if s.fleet.upper() == "MAINT":
+            return maint
+        return fleets is None or s.fleet in fleets or bool(s.other)
+    charted = [s for s in berthing.stays if shown_type(s)]
     charted = [part for s in charted for part in split_ends(s)]
-    # every departure as planned, a maintenance move's too: one no unit is linked into is shown on its own
-    charted += [s for s in berthing.alone if fleets is None or s.fleet in fleets or s.fleet.upper() == "MAINT"]
+    charted += [s for s in berthing.alone if shown_type(s)]     # every departure as planned
     for s in charted:
         by_loc[s.loc].append(s)
     portions = _portions(berthing.stays)
@@ -348,6 +354,18 @@ def _place(layout: Layout, berthing: Berthing, locations: Locations, units: Unit
         warnings.append(f"{plural(alone, 'departure')} on the chart {agree(alone, 'has', 'have')} no unit linked "
                         f"into {agree(alone, 'it', 'them')} in Attune's notes: each is shown on the road it leaves "
                         "from, filled light orange and listed in the Notes.")
+    stabled = [(s, s.depart) for s in shown if s.only == "out" and not s.arrive.train and s.depart is not None
+               and s.stabled]
+    if stabled:
+        lines = sorted(f"{(names or {}).get(s.loc, s.loc)}{', ' + _road(s.loc, s.plat) if s.plat else ''}, "
+                       f"{day_words(d.day)}: {s.unit} ({s.fleet}) leaves on {d.train}. {stabled_words(s)}"
+                       for s, d in stabled if d is not None)
+        berthing.notes.extend(["Departures formed by a unit stabled there:"] + list(dict.fromkeys(lines)))
+        n = len(stabled)
+        warnings.append(f"{plural(n, 'departure')} on the chart {agree(n, 'has', 'have')} no unit linked into "
+                        f"{agree(n, 'it', 'them')} in Attune's notes, but a unit of {agree(n, 'its', 'their')} type "
+                        "stabled at the same place before it ('Stabld') and can form it: not filled, listed in the "
+                        "Notes.")
     if open_ended:
         warnings.append(f"{plural(open_ended, 'unit')} on the chart {agree(open_ended, 'ends', 'end')} a diagram "
                         "without a next-day working in the XML "
@@ -418,6 +436,8 @@ def about(s: Stay, portions: Optional[Portions] = None, leaving: bool = False) -
                  "in is not known.")
     elif not issue and d is not None and s.fed:
         issue = f"Leaves on {d.train}, formed by {s.fed[0]} ({version_dates(s.fed[1])})."
+    elif not issue and d is not None and s.stabled:
+        issue = f"Leaves on {d.train}. {stabled_words(s)}"
     dates = tuple(f"{key}: {version_dates(r)}" for key, r in s.versions)
     if leaving and d is not None and d.unit:
         prev = ""
@@ -431,6 +451,16 @@ def about(s: Stay, portions: Optional[Portions] = None, leaving: bool = False) -
     return CellAbout(tuple(a.coupled) if len(a.coupled) > 1 else (s.unit,), s.acts, came, goes,
                      next=nxt if a.train else "", berths=s.berths_next, issue=issue,   # (no unit came: no next)
                      dates=dates)
+
+
+def stabled_words(s: Stay) -> str:
+    """Why a departure no unit is linked into is not flagged: the unit stabled there that forms it (Stay.stabled)."""
+    if s.stabled is None:
+        return ""
+    unit, plat, night = s.stabled
+    where = f" on {_road(s.loc, plat)}" if plat else ""
+    return (f"No unit is linked into it in Attune's notes, but {unit} ({s.fleet}) ends here{where} on "
+            f"{day_words(night)} night with no next working ('Stabld'), so it can form it.")
 
 
 def version_dates(ranges) -> str:

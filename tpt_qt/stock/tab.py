@@ -434,6 +434,9 @@ class StockTab(RunPage, QWidget):
         self.counts = QCheckBox("Show unit counts for each siding location")
         self.notes = QCheckBox("Show location notes on the chart")
         self.summary = QCheckBox("Add a front page with each location's counts")
+        self.maint = QCheckBox("Show MAINT units")
+        self.maint.setToolTip("Show the units of MAINT diagrams (maintenance moves) on the chart. They are left off "
+                              "unless this is ticked.")
         self.next_from = QComboBox()
         for key, words in NEXT_DAY_FROM:
             self.next_from.addItem(words, key)
@@ -538,7 +541,8 @@ class StockTab(RunPage, QWidget):
         # the ticks under four headings (Q-023, stage 12, as drawn), each heading shown while any of its rows is
         from tpt_qt.widgets import GroupHeading
         self.group_headings: List[GroupHeading] = []
-        for title, rows in (("The chart", (self.counts, self.notes, self.links_row, self.summary, self.colour_key)),
+        for title, rows in (("The chart", (self.counts, self.notes, self.links_row, self.summary, self.maint,
+                                           self.colour_key)),
                             ("Date splits", (self.split_row, self.parts_row, self.extra_row, self.marks_row)),
                             ("Highlights", (self.acts_row, self.rules_row, self.only_changed, self.split_all_row)),
                             ("Notes on each unit's cell", (self.cell_notes_row,))):
@@ -709,6 +713,7 @@ class StockTab(RunPage, QWidget):
         self.period_sheets.setCurrentIndex(max(0, self.period_sheets.findData(f.berth_period_sheets)))
         self.counts.setChecked(f.berth_counts)
         self.summary.setChecked(f.berth_summary)
+        self.maint.setChecked(f.berth_maint)
         self.use_others.setChecked(f.use_others)
         self.operator.set_chosen([f.berth_operator])
         self.berth_leave_out, self.berth_add = f.berth_leave_out, f.berth_add
@@ -783,6 +788,7 @@ class StockTab(RunPage, QWidget):
             berth_dates=self.cover_dates.text(), berth_period=self.period.text(),
             berth_period_sheets=self.period_sheets.currentData() or "whole",
             berth_counts=self.counts.isChecked(), berth_summary=self.summary.isChecked(),
+            berth_maint=self.maint.isChecked(),
             use_others=self.use_others.isChecked(), berth_operator=self.operator.value() or "SNGX",
             berth_leave_out=self.berth_leave_out, berth_add=self.berth_add, berth_notes=self.notes.isChecked(),
             berth_next=self.next_from.currentData() or "attune", berth_split=self.split.isChecked(),
@@ -1000,6 +1006,7 @@ class StockTab(RunPage, QWidget):
                         ("use_others", (self.use_others,)),
                         ("operator", (self.op_lbl, self.operator, self.places, self.places_lbl)),
                         ("notes", (self.notes, self.edit_notes)), ("summary", (self.summary,)),
+                        ("maint", (self.maint,)),
                         ("next_day", (self.next_lbl, self.next_from, self.road_ends)),
                         ("split", (self.split,)),
                         ("name_splits", (self.name_splits,)), ("parts", (self.short_weeks, self.split_files))):

@@ -132,7 +132,8 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                        rule_colours=_rule_colours(o) if o.berth_mark_rules else None,
                                        short_weeks=o.berth_short_weeks, part=part,
                                        cell_notes=o.berth_cell_notes, only_changed=o.berth_only_changed,
-                                       calendar=o.berth_calendar, colour_key=o.berth_colour_key)
+                                       calendar=o.berth_calendar, colour_key=o.berth_colour_key,
+                                       maint=o.berth_maint)
             res = (engine.each_part(xml, chart, op, log, o.berth_short_weeks) if o.berth_split_files
                    else chart())
         elif mode == "berth_dated":
@@ -148,7 +149,8 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                      sheets=o.berth_period_sheets, cell_notes=o.berth_cell_notes,
                                      others=mine(2), summary=o.berth_summary, rule_files=o.berth_rule_files,
                                      activity_colours=_activity_colours(o) if o.berth_mark_acts else None,
-                                     rule_colours=_rule_colours(o) if o.berth_mark_rules else None)
+                                     rule_colours=_rule_colours(o) if o.berth_mark_rules else None,
+                                     maint=o.berth_maint)
             except dated.NeedsFiles as exc:
                 q.put(("berth_needs", str(exc)))
                 return
@@ -230,7 +232,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                    progress=prog, others=mine(3), show_notes=o.berth_notes,
                                    summary=o.berth_summary, next_day=o.berth_next,
                                    cell_notes=o.berth_cell_notes, only_changed=o.berth_only_changed,
-                                   colour_key=o.berth_colour_key)
+                                   colour_key=o.berth_colour_key, maint=o.berth_maint)
         else:
             res = engine.compare_charts(files[0], files[1], o.colour, o.output_dir, o.output_name, log,
                                         counts=o.berth_counts, progress=prog, summary=o.berth_summary,

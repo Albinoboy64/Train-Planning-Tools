@@ -73,6 +73,7 @@ class Options:
     berth_issue: str = ""            # berthing chart: the issue shown on the cover, e.g. 'Proof 2'
     berth_counts: bool = False       # berthing chart: unit counts under each siding location
     berth_summary: bool = False      # berthing chart: a front page with each location's counts (berthing.summary)
+    berth_maint: bool = False        # berthing chart: MAINT diagrams' units shown (18 Dec 2026: off unless asked for)
     berth_notes: bool = True         # berthing chart: location notes shown (with those edited for the timetable)
     berth_next: str = "attune"       # berthing chart: next-day workings from Attune's notes or worked out from berths
     berth_split: bool = False        # berthing chart: a tab for each part of a date split where the sheet differs
