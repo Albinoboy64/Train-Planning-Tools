@@ -252,6 +252,10 @@ In the app: *Help > User guide > Timing Tools > Check crowding and performance*.
 
 In the app: *Help > User guide > Timing Tools > Measure the work of each timetable change*.
 
+### Check every passenger train's RSID
+
+In the app: *Help > User guide > Timing Tools > Check every passenger train's RSID*.
+
 ### Check how robust the plan is
 
 In the app: *Help > User guide > Timing Tools > Check how robust the plan is*.
@@ -441,6 +445,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.6** - RSID checks
+* **Timing Tools > Check every passenger train's RSID:** a VPT or an RSID list (CSV or Excel) checked against the RSID rules for the December 2027 timetable. Errors: no RSID, the wrong brand, a portion code that does not match the business sector, a number used twice on a day, a portion without its partner. To check: odd or even against the headcode, outside its service group's range, a different RSID on other days of the same journey, or one changed from an earlier timetable. Also `rsid-check` on the command line.
+* **STP macro workbook:** a sixth function, *Check RSIDs*, makes the same checks on the VPT or RSID list chosen on the front sheet.
+
 **5.0.5** - STP macro workbook: made again in Excel
 * **STP macro workbook:** Excel stopped with *Compile error: Expected variable or procedure, not module*, so the workbook was not made: the name of the front sheet clashed with the macro module called Front (Excel reads names without regard to case). Renamed, and a test now refuses any name spelt as a module's.
 
@@ -456,10 +464,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Next-day notes:** a note per day code (*MSX*, *SO*): the day's own is used in the chart, the Stats Pack's unit report and CWN from XML.
 * **Hover notes:** the train out's cell names its units and the diagram the unit came in on (*Previous day BI109*). Trains show where they start or end, not a signal.
 * **STP macro workbook:** if Excel stops at a message while making it (hidden, it waited up to five minutes, so nothing seemed to happen), the window now says at once what Excel said.
-
-**5.0.2** - New map data, and the weekly speed restrictions job starts in time
-* **Map data:** Network Rail's track model of 23 November 2026 (about 92 km more track, 300 more sets of points, 350 more buffer stops) and the BPLAN of the December 2026 timetable (newer running times and timing points). Help > About shows the new dates.
-* **Weekly speed restrictions:** GitHub starts this project's scheduled jobs hours late, so the Friday job that collects the week's speed restrictions for Live missed 06:00 on 11 and 18 Dec. It now starts on Thursday and keeps itself going until it is listening at 06:00 on Friday.
 
 ## Command line (optional)
 
@@ -557,6 +561,7 @@ TrainPlanningTools-cli robustness --check turnarounds|connections|platforms|repl
                [--source live|hsp|both] [--running FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--tpr TPR.pdf ...] [--out FOLDER] [--name NAME]   (where the plan is fragile, from real running: tight unit turnarounds, connections at the stations in the data folder's robustness_rules interchanges list, platform use against the plan, last rail period's first-cause delays replayed through the unit diagrams and crew reliefs, or the crew changeovers in the crew prints read under Settings > Crew rules that the arriving train most often misses; --new also shows how a new plan would cope; --tpr gives each station's minimum turnaround, else 4 minutes; platforms and replay take Live records only, and HSP is asked about the 100 tightest turnarounds or connections; the running is the last 28 days, or for the replay the last complete rail period, unless --running gives others; a Word report and a workbook)
 TrainPlanningTools-cli workings-check WORKINGS.xlsx [--margin MINUTES] [--out FOLDER] [--name NAME]
 TrainPlanningTools-cli timetable-work OLD.xml NEW.xml [MORE.xml ...] [--prints CREW.docx ...] [--periods "NAME: FIRST-LAST; ..."] [--weights trains=1,diagrams=4,crew=3] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]
+TrainPlanningTools-cli rsid-check PLAN.vpt|RSIDS.csv|RSIDS.xlsx [--earlier EARLIER.vpt] [--out FOLDER] [--name NAME]   (every passenger train's RSID against the RSID rules)
 TrainPlanningTools-cli crowding --xml PLAN.xml [PLAN_STP.xml ...] --loadings LOADINGS.xlsx [LOADINGS.xlsx ...] [--days SX] [--source live|hsp|both|none]
                [--running FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--tpr TPR.pdf ...] [--out FOLDER] [--name NAME]   (the worst trains for crowding, delays and runs with no arrival recorded, the reasons the evidence suggests and fixes checked against the plan and the rules confirmed in the data folder's crowding_rules lists; --tpr gives the fixes each place's headway and minimum turn-round from the TPRs, else 3 and 4 minutes, and the report lists the places that used them; a Word report and a workbook; HSP needs the key in Settings > Accounts and keys)
 TrainPlanningTools-cli crew-changes --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] [--prints PRINT.docx ...] [--operators SNGX,TLGN] [--out FOLDER] [--name NAME]   (the changes between two timetables from the crew side, as a workbook by depot: the turns each changed train touches, connections and breaks cut, sign-on and sign-off moved, trains sent where a depot's turns do not go or given a unit type they do not use; the turns are the crew prints read under Settings > Crew rules, or --prints for this run only)

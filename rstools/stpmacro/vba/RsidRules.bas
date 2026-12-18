@@ -1,4 +1,4 @@
-Attribute VB_Name = "Rsids"
+Attribute VB_Name = "RsidRules"
 Option Explicit
 
 ' Train Planning Tools - the STP macro workbook, function 6: check RSIDs, as the app's Timing Tools task Check every

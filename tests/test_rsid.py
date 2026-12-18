@@ -178,7 +178,7 @@ def test_a_list_without_its_columns_says_which_are_missing(tmp_path):
 def test_the_ranges_of_a_brand_never_overlap_and_go_to_the_macro():
     for brand in rsid.BRANDS:
         mine = sorted((r.lo, r.hi) for r in rsid.RANGES if brand in r.brands)
-        for (lo1, hi1), (lo2, hi2) in zip(mine, mine[1:]):
+        for (lo1, hi1), (lo2, _hi2) in zip(mine, mine[1:]):
             assert hi1 < lo2, (brand, lo1, lo2)
     assert rsid.range_of(212, "SN").name == "London to Brighton"
     assert rsid.range_of(212, "GX") is None and rsid.range_of(150, "GX").days == "ewd"

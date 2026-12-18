@@ -1,4 +1,4 @@
-"""The STP macro workbook's function 6 (vba/Rsids.bas: check RSIDs) against the app's own (rstools.rsid): each run
+"""The STP macro workbook's function 6 (vba/RsidRules.bas: check RSIDs) against the app's own (rstools.rsid): each run
 on the same files, and the summary and every issue (level, issue, train, days, RSID and words) compared, so the VBA
 copy of a rule cannot drift from the app's.
 
@@ -46,9 +46,9 @@ def check_file(path: str, folder: str, earlier: str = "") -> List[str]:
     summary, theirs = app_issues(path, earlier)
     made = os.path.join(folder, "macro RSID check.xlsx")
     said = run_vba(stpmacro.modules(), [("Front", "SetUp", [__version__, stpmacro.write_data(folder)]),
-                                        ("Rsids", "RsidCheck", [os.path.abspath(path),
+                                        ("RsidRules", "RsidCheck", [os.path.abspath(path),
                                                                 os.path.abspath(earlier) if earlier else "", made]),
-                                        ("Rsids", "RsidsLastFindings", [])], folder)
+                                        ("RsidRules", "RsidsLastFindings", [])], folder)
     diffs: List[str] = []
     first = str(said[1]).split("\n")[0]
     if first != summary:

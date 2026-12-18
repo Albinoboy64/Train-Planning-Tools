@@ -1,7 +1,7 @@
 """Checking RSIDs (Retail Service IDs) against GTR's RSID rules (the owner, 18 Dec 2026: from the December 2027
 timetable every GTR passenger train is to have one; the rules are the planning team's *Revised RSID Process from
 December 2027 timetable*). `rsid-check` on the command line, Timing Tools > Check RSIDs, and the STP macro
-workbook's Check RSIDs (rstools/stpmacro/vba/Rsids.bas, which takes RANGES from the data file the app writes:
+workbook's Check RSIDs (rstools/stpmacro/vba/RsidRules.bas, which takes RANGES from the data file the app writes:
 data_lines).
 
 An RSID is eight characters: the brand's code (SN, GX, TL, GN, from the train's service code), a four-digit number
@@ -137,7 +137,6 @@ RANGES: Tuple[Range, ...] = (
     _r(7300, 7899, TLGN, "sun", "Spare for more Thameslink and Great Northern Sunday services", "spare"),
     _r(9000, 9999, SNGX | TLGN, "all", "Long-term reserve or STP additionals", "reserve"),
 )
-DAYS_WORDS = {"all": "any day", "ewd": "Monday to Saturday", "sun": "Sundays only", "monfri": "Monday to Friday"}
 KIND_WORDS = {"stp": "kept for STP", "spare": "kept spare for future LTP services",
               "reserve": "the long-term reserve"}
 

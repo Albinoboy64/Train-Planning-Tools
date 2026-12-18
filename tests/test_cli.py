@@ -166,7 +166,7 @@ def test_every_command_with_files_takes_out():
                       "change-check", "crowding", "robustness", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "delays", "tovr", "check-pc",
-                                              "trains-at", "stp-macro", "timetable-work", "workings-check",
+                                              "trains-at", "stp-macro", "timetable-work", "rsid-check", "workings-check",
                                               "changes-sheet"}
 
 

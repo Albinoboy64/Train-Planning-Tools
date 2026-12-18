@@ -1,4 +1,4 @@
-"""The STP macro workbook's function 6 (rstools/stpmacro/vba/Rsids.bas): RSIDs checked as the app checks them
+"""The STP macro workbook's function 6 (rstools/stpmacro/vba/RsidRules.bas): RSIDs checked as the app checks them
 (rstools/rsid.py), on made-up RSID lists (CSV and Excel) and a made-up VPT. The macro runs in LibreOffice where it is
 installed (packaging/macro_check_fn6.py); the app's side runs everywhere."""
 import datetime as dt
