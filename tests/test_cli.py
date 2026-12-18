@@ -166,8 +166,8 @@ def test_every_command_with_files_takes_out():
                       "change-check", "crowding", "robustness", "statspack",
                                               "timetable", "section4", "berthing", "workings-berthing", "other-trains",
                                               "associations", "live-learn", "running", "delays", "tovr", "check-pc",
-                                              "trains-at", "stp-macro", "timetable-work", "workings-check",
-                                              "changes-sheet"}
+                                              "trains-at", "stp-macro", "timetable-work", "rsid-check",
+                                              "workings-check", "changes-sheet"}
 
 
 # --------------------------------------------------------------------------- #
@@ -564,7 +564,13 @@ def test_the_change_summary_command(monkeypatch, tmp_path):
     code, _out, err = _run(["change-summary", "--old", f["o.xml"], "--new", f["n.xml"], "--old-tprs", f["t1.pdf"]])
     assert code == 2 and "give the TPRs of both timetables" in err
     code, _out, err = _run(["change-summary", "--old", f["t1.pdf"], "--new", f["n.xml"]])
-    assert code == 2 and "is not an Attune XML (.xml)" in err
+    assert code == 2 and "is not an Attune XML or VPT (.xml / .vpt)" in err
+    from rstools import changesummary as CS                 # (5.0.8: what the summary shows)
+    (tmp_path / "o.vpt").write_text("x")
+    code, _out, _err = _run(["change-summary", "--old", f["o.xml"], str(tmp_path / "o.vpt"), "--new", f["n.xml"],
+                             "--passenger-only", "--major-only", "--service-groups", "1a, 2H", "--simple",
+                             "--by-service-group", "--out", str(tmp_path)])
+    assert code is None and seen["kw"]["view"] == CS.View(True, True, ("1A", "2H"), CS.SIMPLE, CS.BY_GROUP)
 
 
 def test_the_delays_command(monkeypatch, tmp_path):

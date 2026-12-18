@@ -40,6 +40,9 @@ class Run:
     calls: Tuple[Stop, ...]
     units: int = 1                      # units in the train (the most along it)
     fleets: Tuple[str, ...] = ()        # their unit types
+    # each unit's type, front first, where it runs with the most units ('377/4', '387/1'); not compared: carried
+    # for the change summary's words
+    formation: Tuple[str, ...] = field(default=(), compare=False)
 
     @property
     def origin(self) -> str:
@@ -94,17 +97,21 @@ def runs(xmls, span, weekday: int) -> List[Run]:
     each train version, with its units and unit types."""
     from rstools.berthing import engine
     found: Dict[Tuple[str, str], dict] = {}
-    for _key, diagrams in sorted(engine.versions(span, xmls).items()):
+    got_versions = engine.versions(span, xmls)
+    fleet_of = {d.key: d.fleet for ds in got_versions.values() for d in ds if weekday in d.days}
+    for _key, diagrams in sorted(got_versions.items()):
         for d in diagrams:
             if weekday not in d.days:
                 continue
             trains = xmls[d.source].trains if d.source < len(xmls) else {}
             for m in d.moves:
                 got = found.setdefault((m.key, m.train), {"move": m, "train": trains.get(m.key), "units": 1,
-                                                          "fleets": set()})
+                                                          "fleets": set(), "formation": (d.fleet,)})
+                if len(m.coupled) > len(got["formation"]):
+                    got["formation"] = tuple(fleet_of.get(k, d.fleet) for k in m.coupled)
                 got["units"] = max(got["units"], len(m.coupled) or 1)
                 got["fleets"].add(d.fleet)
-    out = [Run(hc, _calls(g["train"], g["move"]), g["units"], tuple(sorted(g["fleets"])))
+    out = [Run(hc, _calls(g["train"], g["move"]), g["units"], tuple(sorted(g["fleets"])), g["formation"])
            for (_k, hc), g in found.items()]
     return sorted(out, key=lambda r: (r.headcode, r.dep if r.dep is not None else -1, r.origin))
 

@@ -26,13 +26,13 @@ SAMPLES: Dict[str, Dict[str, Dict[str, List[str]]]] = {
         "berth_make": {"berth:0": ["berth.xml"], "berth:2": ["berth_layout.xlsx"]},
         "berth_next": {"berth:0": ["berth.xml"]},
         "date_check": {"berth:0": ["split.xml"]},
+        "merges": {"berth:0": ["daymerge.xml"], "berth:1": ["daymerge.vpt"]},
         "berth_blank": {"berth:0": ["berth.xml"]},
     },
     "stats": {
         "create": _STATS_ONE, "mileage": _STATS_ONE, "units": _STATS_ONE, "seats": _STATS_ONE,
         "plans": _STATS_TWO, "units_compare": _STATS_TWO, "seats_compare": _STATS_TWO,
         "summary": {"xml_a": ["sp.xml"]}, "summaries": {"xml_a": ["sp.xml"], "xml_b": ["sp.xml"]},
-        "merges": {"xml_a": ["daymerge.xml"], "vpt_a": ["daymerge.vpt"]},
     },
     "timing": {
         "timetables": {"a": ["gtr.xlsx"], "b": ["nr.xlsx"]},

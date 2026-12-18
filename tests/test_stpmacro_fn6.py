@@ -1,0 +1,123 @@
+"""The STP macro workbook's function 6 (rstools/stpmacro/vba/RsidRules.bas): RSIDs checked as the app checks them
+(rstools/rsid.py), on made-up RSID lists (CSV and Excel) and a made-up VPT. The macro runs in LibreOffice where it is
+installed (packaging/macro_check_fn6.py); the app's side runs everywhere."""
+import datetime as dt
+import sys
+
+import pytest
+from stpmacro_support import NEEDS_LIBREOFFICE, own_folders
+
+import macro_check_fn6 as F
+import test_rsid as T
+import vpt_fixture
+
+
+def write_xlsx(path, rows):
+    """The RSID list as Excel: dates and times as Excel keeps them, the heading under a title row."""
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["RSID review"])
+    ws.append(T.HEAD)
+    for r in rows:
+        cells = []
+        for h in T.HEAD:
+            v = r.get(h, "")
+            if h in ("From", "To") and v:
+                v = dt.datetime.strptime(v, "%d/%m/%Y")
+            elif h == "Work Dep" and v:
+                v = dt.time(int(v[:2]), int(v[3:5]))
+            cells.append(v)
+        ws.append(cells)
+    wb.save(path)
+    return str(path)
+
+
+def write_vpt(path):
+    return vpt_fixture.write(path, "20261213", "20270515", [
+        T.vpt_row("1C04BS", "0618  ", "1", 62, 25200),
+        T.vpt_row("1B04BS", "0618  ", "2", 62, 25200),
+        T.vpt_row("1G20BS", "      ", " ", 62, 32400),
+        T.vpt_row("1G21BS", "0211  ", " ", 62, 33000),
+        T.vpt_row("1G21BT", "0213  ", " ", 64, 33000),          # (Saturday: another number)
+        T.vpt_row("1G25BS", "0211  ", " ", 2, 34000),
+        T.vpt_row("1G26BS", "5000  ", " ", 62, 35000),
+        T.vpt_row("1G26BS", "5000  ", " ", 62, 35000, plan="P", uid="P1G26"),
+        T.vpt_row("5D10BS", "      ", " ", 62, 36000, category="EE"),
+        T.vpt_row("1X03BS", "0003  ", " ", 62, 36000, service=T.GX)])
+
+
+@pytest.fixture
+def files(tmp_path, monkeypatch):
+    own_folders(monkeypatch, tmp_path)
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    return tmp_path
+
+
+def test_stage14_the_app_finds_each_fault_the_macro_is_checked_against(files):
+    summary, issues = F.app_issues(write_vpt(files / "plan.vpt"))
+    assert summary == "8 of 9 passenger trains have an RSID; 2 errors, 3 to check."
+    assert [(i[1], i[2]) for i in issues] == [       # (1G26BS's STP version shares its LTP version's UID: not twice)
+        ("Association", "1B04BS"), ("No RSID", "1G20BS"), ("Other days", "1G21BT"), ("Used twice", "1G25BS"),
+        ("Range", "1G26BS")]
+
+
+def every_rule():
+    """Made-up rows breaking each of the later rules (STP, cancellations, date ranges, service groups, time bands),
+    with an earlier timetable: (rows, earlier rows)."""
+    r, s = T.row, T.stp_rows
+    rows = [
+        r("SN020800", "1A08BS", "SX", "08:00", uid="P11111"),
+        s("", uid="P11111", stp="C"),                                                   # cancelled 4-8 January
+        s("SN510000", head="2A08BS", dep="08:10", uid="N22222", stp="N", d="Haywards Heath"),   # not its RSID
+        s("SN020800", head="1Z08BS", dep="15:00", uid="N55555", stp="N", o="Lewes", d="Seaford"),  # reused
+        r("SN021200", "1A12BS", "SX", "09:00", uid="P33333"),
+        s("SN021400", head="1A12BS", dep="09:00", uid="P33333", stp="O"),                # an overlay, changed
+        s("SN029000", head="1T90BS", dep="03:00", uid="N44444", stp="N", o="Lewes", d="Seaford"),  # new, LTP range
+        dict(r("SN021600", "1A16BS", "SX", "10:00"), To="31/01/2027"),
+        dict(r("SN022000", "1A16BS", "SX", "10:00", uid="P1A16X"), From="01/02/2027"),     # another date range
+        r("SN020400", "1A04BS", "SX", "06:30", o="Uckfield"),                              # not a group station
+        r("SN029800", "1A06BS", "SX", "07:08"),                                            # retimed, changed
+        r("SN020200", "1Z02BS", "SX", "06:01"),                                            # new headcode, kept
+        r("SN029600", "1G12BS", "SX", "07:00", o="London Victoria", d="Gatwick Airport"),  # time band
+        r("", "1G14BS", "SX", "11:00"),
+        *T.WORLD[-4:]]                                                                      # the Q paths
+    earlier = [r("SN020200", "1A02BS", "SX", "06:00"), r("SN020600", "1A06BS", "SX", "07:00"),
+               r("SN027700", "1G14BS", "SX", "11:00")]
+    return rows, earlier
+
+
+def write_vpt_joins(path):
+    return vpt_fixture.write(path, "20261213", "20270515", [
+        T.vpt_row("1C04BS", "0618  ", "1", 62, 25200), T.vpt_row("1B04BS", "0618  ", "2", 62, 25200),
+        T.vpt_row("1C06BS", "0620  ", " ", 62, 27000), T.vpt_row("1C08BS", "0622  ", "1", 62, 27000),
+        T.vpt_row("1B08BS", "0622  ", "2", 62, 27000),
+        T.leg("1C04", "HRSH", "T-D"), T.leg("1C06", "HRSH", "-U"), T.leg("1C08", "HRSH", "-UX")])
+
+
+def test_stage14_every_later_rule_is_found_by_the_app(files):
+    rows, earlier = every_rule()
+    summary, issues = F.app_issues(T.write_csv(files / "every.csv", rows), T.write_csv(files / "before.csv", earlier))
+    kinds = {(i[2], i[1]) for i in issues}
+    assert {("2A08BS", "STP"), ("1Z08BS", "Reused"), ("1A12BS", "STP"), ("1T90BS", "STP"), ("1A16BS", "Other days"),
+            ("1A04BS", "Service group"), ("1A06BS", "Changed"), ("1G12BS", "Time band"),
+            ("9N05BS", "Q path")} <= kinds
+    assert ("1Z02BS", "Changed") not in kinds
+    _summary, issues = F.app_issues(write_vpt_joins(files / "joins.vpt"))
+    assert [(i[1], i[2]) for i in issues] == [("Association", "1B08BS"), ("Association", "1C06BS")]
+
+
+@NEEDS_LIBREOFFICE
+@pytest.mark.parametrize("kind", ["csv", "xlsx", "vpt", "every", "joins"])
+def test_stage14_the_macro_finds_what_the_app_finds(files, kind):
+    if kind == "vpt":
+        path, earlier = write_vpt(files / "plan.vpt"), ""
+    elif kind == "joins":
+        path, earlier = write_vpt_joins(files / "joins.vpt"), ""
+    elif kind == "every":
+        rows, before = every_rule()
+        path, earlier = T.write_csv(files / "every.csv", rows), T.write_csv(files / "before.csv", before)
+    else:
+        path = (T.write_csv if kind == "csv" else write_xlsx)(files / f"rsids.{kind}", T.WORLD)
+        earlier = T.write_csv(files / "before.csv", [T.row("SN020000", "1A02BS", "SX", "06:05")])
+    assert F.check_file(path, str(files / "out"), earlier) == []

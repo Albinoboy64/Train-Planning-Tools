@@ -99,7 +99,8 @@ def first_and_second(files: Sequence[str], cumulative: bool):
     return tuple(sorted(files, key=_mtime))
 
 
-BOX_TYPES = {"xml": (".xml",), "xlsx": CHARTS, "other": OTHERS}     # what each kind of berthing box takes
+BOX_TYPES = {"xml": (".xml",), "xlsx": CHARTS, "other": OTHERS,      # what each kind of berthing box takes
+             "vpt": (".vpt",), "plan": (".xml", ".vpt", ".cif", ".mca", ".pdf", ".docx", ".docm")}
 
 
 def left_out(n: int) -> str:

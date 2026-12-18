@@ -48,7 +48,7 @@ def type_words(exts: Sequence[str]) -> str:
 
 
 # tasks that use the Stats Pack tab's choices
-STATS_MODES = ("sp_plans", "sp_packs", "units", "capacity", "sp_summaries", "sp_merges")
+STATS_MODES = ("sp_plans", "sp_packs", "units", "capacity", "sp_summaries")    # (sp_merges is Stock Tools' since 5.0.7)
 FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, label, file types, several?
     "cwn": [("a", "Original CWN:", _CWN, False), ("b", "Updated CWN:", _CWN, False)],
     "cwn_round": [("a", "Earlier comparison CWN:", _CWN, False), ("b", "Updated CWN:", _CWN, False)],
@@ -94,14 +94,14 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
                 ("tb", "Previous plan (optional):", _S4_OTHERS, True)],
     "berth_next": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
     "date_check": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
-    "changesum": [("xa", "Old timetable (Attune XMLs):", (".xml",), True),
-                  ("xb", "New timetable (Attune XMLs):", (".xml",), True)],
+    "changesum": [("xa", "Old timetable (Attune XMLs, and its VPT optional):", (".xml", ".vpt"), True),
+                  ("xb", "New timetable (Attune XMLs, and its VPT optional):", (".xml", ".vpt"), True)],
     "running": [],                  # (no files: Timing Tools' stations, times, dates and operators, and the HSP key)
     "delays": [],                   # (no files: Timing Tools' XML, trains, dates, days, source and options)
     "changecheck": [],              # (no files: Timing Tools' change summary, timetables, dates, days and source)
     "crowding": [],                 # (no files: Timing Tools' XML, loading files, days, source and dates)
     "robustness": [],               # (no files: Timing Tools' timetables, check, days, source and dates)
-    "places": [],                   # (no files: Timing Tools' timetable, locations, dates and choices)
+    "places": [],                   # (no files: Stock Tools' timetable, locations, dates and choices)
 }
 DROP_EXTS = {("s4check", "tb"): (".vpt",),   # ...where a dropped PDF belongs in another box (the Section 4 PDFs),
              ("berth_round", "tb"): (".xml", ".vpt", ".cif", ".mca", ".txt"),   # (and no prints dropped there)

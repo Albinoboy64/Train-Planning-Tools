@@ -5,11 +5,11 @@
 A portable Windows desktop app for GTR train planning (formerly *Rolling Stock Tools* and *CWN Compare*). It has six tools, listed down the left of its window:
 
 * **Timetables** keeps each timetable's files together as a set and checks everything for it in one go.
-* **Stock Tools** compares two **Carriage Working Notices (CWNs)** or platform workings and adds rounds to an earlier comparison, puts a multi-day CWN's day variants in order, splits a CWN by date, adds berthing arrangements and other operators' trains to platform workings, makes and compares **berthing charts** (with next-day diagram numbers, or for chosen dates), makes a CWN from the XML and combines CWNs by period, reports date splits, and makes **TRACS-RS style station working books** from an Attune XML. A CWN comparison produces:
+* **Stock Tools** compares two **Carriage Working Notices (CWNs)** or platform workings and adds rounds to an earlier comparison, puts a multi-day CWN's day variants in order, splits a CWN by date, adds berthing arrangements and other operators' trains to platform workings, makes and compares **berthing charts** (with next-day diagram numbers, or for chosen dates), makes a CWN from the XML and combines CWNs by period, reports date splits, checks unit diagrams and trains for possible merges, lists the trains at chosen locations, and makes **TRACS-RS style station working books** from an Attune XML. A CWN comparison produces:
   1. **A comparison CWN.** This is the updated CWN with every amendment highlighted in a colour you choose. Tabs that contain changes are highlighted too.
   2. **A change report.** This is a separate workbook summarising every change by category, by location tab and by train.
 * **Stats Pack** builds the rolling stock stats pack (the same tabs and figures as the TRACS-RS stats pack), mileage for a period, **unit reports** (washes and CETs, depot returns and swaps, captive units, the 171 fuel check, the diagrams each unit really ran) and **capacity reports** from an Attune diagram XML and the TRENT VL29 prints (SNGX and TLGN). It also compares two plans, or two stats packs, to show the mileage and other effects of a new plan, and makes a **timetable summary** of an Attune XML (or compares two). See [Stats Pack](#stats-pack).
-* **Timing Tools** checks a timetable against the Network Rail timetable, Attune **train prints** or an Attune **train list** and writes the approved *Consolidated Timetable Comparison* workbook. It also compares two sets of train prints or Attune VPT exports, two Attune train lists, two sets of **Section 4** documents and two sets of **Timetable Planning Rules**; checks an Attune XML against Section 4 possessions and against the TPRs; checks associations and RSIDs against the tracker; makes a **changes sheet** (once the TOVR sheet) from Attune's changes report; shows how trains really ran against the plan; summarises and checks timetable changes, crowding and robustness; and lists the trains at chosen places. See [Timing Tools](#timing-tools).
+* **Timing Tools** checks a timetable against the Network Rail timetable, Attune **train prints** or an Attune **train list** and writes the approved *Consolidated Timetable Comparison* workbook. It also compares two sets of train prints or Attune VPT exports, two Attune train lists, two sets of **Section 4** documents and two sets of **Timetable Planning Rules**; checks an Attune XML against Section 4 possessions and against the TPRs; checks associations and RSIDs against the tracker; makes a **changes sheet** (once the TOVR sheet) from Attune's changes report; shows how trains really ran against the plan; and summarises and checks timetable changes, crowding and robustness. See [Timing Tools](#timing-tools).
 * **Side by side** shows these comparisons and checks inside the app, train by train, and compares again as you save the files. See [Side by side](#side-by-side).
 * **Track map** shows the units at a station or siding on its track diagram, through the day or berthed overnight, every train on a map of the network, and the real trains now (*Live trains*). See [Track map](#track-map).
 
@@ -112,6 +112,14 @@ In the app: *Help > User guide > Stock Tools > Combining CWNs by timetable perio
 
 In the app: *Help > User guide > Stock Tools > Putting day variants in order*.
 
+### Merge check
+
+In the app: *Help > User guide > Stock Tools > Merge check*.
+
+### List the trains at chosen locations
+
+In the app: *Help > User guide > Stock Tools > List the trains at chosen locations*.
+
 ### Station working book (TRACS-RS layout)
 
 In the app: *Help > User guide > Stock Tools > Station working book (TRACS-RS layout)*.
@@ -188,10 +196,6 @@ In the app: *Help > User guide > Stats Pack > Capacity report*.
 
 In the app: *Help > User guide > Stats Pack > Timetable summary*.
 
-### Merge check
-
-In the app: *Help > User guide > Stats Pack > Merge check*.
-
 ## Timing Tools
 
 In the app: *Help > User guide > Timing Tools*.
@@ -252,6 +256,10 @@ In the app: *Help > User guide > Timing Tools > Check crowding and performance*.
 
 In the app: *Help > User guide > Timing Tools > Measure the work of each timetable change*.
 
+### Check every passenger train's RSID
+
+In the app: *Help > User guide > Timing Tools > Check every passenger train's RSID*.
+
 ### Check how robust the plan is
 
 In the app: *Help > User guide > Timing Tools > Check how robust the plan is*.
@@ -263,10 +271,6 @@ In the app: *Help > User guide > Timing Tools > Check running against the plan*.
 ### Check delays for chosen services
 
 In the app: *Help > User guide > Timing Tools > Check delays for chosen services*.
-
-### List the trains at chosen locations
-
-In the app: *Help > User guide > Timing Tools > List the trains at chosen locations*.
 
 ## Saved settings, notifications and help
 
@@ -441,11 +445,17 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**5.0.8** - Berthing chart: coupled units kept together, fewer false notes
+**5.0.9** - Berthing chart: coupled units kept together, fewer false notes
 * **Coupled units:** where units come in on one train and leave on others, the rows keep every train's units together, front first, wherever that can be done (another unit could stand between the two units of a train out, with its time on the rear one).
 * **No unit linked:** a departure with no unit linked into it that leaves coupled to units on the chart goes beside them, not in the first empty cell on the road.
 * **LTP and STP:** units of an LTP and an STP diagram on one train count as coupled, on one road (the STP's), in the chart and the next-day check alike; the check no longer says one is not at the end of the road.
 * **Next-day notes:** where a diagram's soonest note names a diagram that does not run that day, its other note is followed, so the unit is not shown with no next working; a note whose day code names the day comes before one with none (the chart, Stats Pack and STP macro workbook alike).
+
+**5.0.8** - RSID checks; change summary causes and options; two tasks moved
+* **Timing Tools > Check every passenger train's RSID:** a VPT or RSID list (CSV or Excel) checked against the RSID process for the December 2027 timetable: no RSID, wrong brand or portion, a number used twice a day, odd/even, the range and its service group's stations, the same journey on other days and date ranges, Q paths, attaches and detaches, the STP rules (changes, replacements, new trains, cancelled RSIDs) and, against an earlier timetable, changed RSIDs and time bands. The workbook adds suggested RSIDs, a register and the changes since the earlier timetable. Also `rsid-check`.
+* **STP macro workbook:** a sixth function, *Check RSIDs*, makes the same checks on the VPT or RSID list chosen on the front sheet.
+* **Summarise the changes between two timetables:** each retime or section change says where the time comes from: start, dwell or running time, and with each timetable's VPT the engineering, pathing, performance and adjustment allowances and SRT. Formation changes give the whole formation with cars and seats. New options: passenger trains only, major changes only, chosen service groups, a simple layout (a line a service group), order by service group.
+* **Two tasks moved to Stock Tools:** *Check unit diagrams and trains for possible merges* (from the Stats Pack) is beside *Check the date splits*; *List the trains at chosen locations* (from Timing Tools) is by *Station books*. Side by side too.
 
 **5.0.7** - STP macro workbook: Compare no longer runs for hours
 * **Compare two CWNs or platform workings:** the lookups it keeps grew slower with every train read, so a large CWN in 32-bit Excel could run for well over half an hour with nothing on screen; they now stay quick at any size, and steps only the app's own checks use are skipped. On test CWNs of 600 trains it is several times faster than 5.0.5 (the gap grows with the size). Add berthing's lookups are fixed the same way.
@@ -456,9 +466,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Stability:** a protected tab is unprotected when it has no password, else left unmarked and named; a results sheet already there gets a new name; damaged numbers and times no longer stop a run; a too-large XML for 32-bit Excel, or Excel running out of memory, is said in plain words; the compare tidies up after an error and refuses the app's own comparison as the earlier file.
 * **The app's results:** day tabs such as *SuO_13.12.26* are read; one tab a day is checked; times typed as *0550* or held as a date are read; a compared copy holds values, not formulas; a diagram crossing midnight is placed as the app places it; Add berthing keeps every check line on a *Berthing checks* sheet.
 * **Checks:** the workbook's build makes Excel compile every module, so a fault stops the build, not a planner's button; tests refuse names and arguments Excel's compiler refuses.
-
-**5.0.5** - STP macro workbook: made again in Excel
-* **STP macro workbook:** Excel stopped with *Compile error: Expected variable or procedure, not module*, so the workbook was not made: the name of the front sheet clashed with the macro module called Front (Excel reads names without regard to case). Renamed, and a test now refuses any name spelt as a module's.
 
 ## Command line (optional)
 
@@ -548,14 +555,15 @@ TrainPlanningTools-cli delays PLAN.xml --trains "1F23, 2H" --dates 2026-11-02:20
                [--compare FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]   (delays for chosen trains (headcodes, service groups or corridors) on past days: On Time, Time to 3 and 15, PPM and CaSL, minutes lost by section and delay reasons, from HSP and Live records; HSP needs the key in Settings > Accounts and keys; --records reads Live records from another folder)
 TrainPlanningTools-cli trains-at PLAN.xml [PLAN_STP.xml OTHER.vpt ...] --places "Brighton; HHE" --dates FIRST[:LAST] [--days SX] [--show calls,stops,passes,ecs]
                [--operators SNGX,TLGN,Other] [--compare [NEW.xml ...]] [--compare-date DATE] [--real both|hsp|live] [--records FOLDER] [--out FOLDER] [--name NAME]   (the trains at each location on a date or dates, a tab each; --compare / --compare-date pair them with another timetable or date; --real adds real dwells)
-TrainPlanningTools-cli change-summary --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] [--old-tprs TPR.pdf ... --new-tprs TPR.pdf ...]
-               [--old-s4 S4.pdf ... --new-s4 S4.pdf ...] [--loadings LOADINGS.xlsx ...] [--reasons-from SUMMARY.docx ...] [--no-real-running] [--operators SNGX,TLGN] [--out FOLDER] [--name NAME]   (a Word document summarising the changes between two timetables, grouped and followed through to the unit diagrams, with evidence from both issues of the TPRs and Section 4, the Live records on this PC and GTR's loadings, and a Reason line per group; --reasons-from suggests reasons from earlier summaries)
+TrainPlanningTools-cli change-summary --old OLD.xml [OLD_STP.xml ...] [OLD.vpt] --new NEW.xml [NEW_STP.xml ...] [NEW.vpt] [--old-tprs TPR.pdf ... --new-tprs TPR.pdf ...]
+               [--old-s4 S4.pdf ... --new-s4 S4.pdf ...] [--loadings LOADINGS.xlsx ...] [--reasons-from SUMMARY.docx ...] [--no-real-running] [--operators SNGX,TLGN] [--passenger-only] [--major-only] [--service-groups 1A,2H] [--simple] [--by-service-group] [--out FOLDER] [--name NAME]   (a Word document of the changes, grouped and followed through to the unit diagrams, with evidence and a Reason line per group; --reasons-from suggests earlier reasons)
 TrainPlanningTools-cli change-check --summary SUMMARY.docx --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] --before FIRST:LAST --after FIRST:LAST
                [--days SX] [--source both|hsp|live] [--records FOLDER] [--old-loadings LOADINGS.xlsx ... --new-loadings LOADINGS.xlsx ...] [--out FOLDER] [--name NAME]   (whether the changes a change summary gives reasons for worked: each reason's verdict, improved, worse, no clear change or not enough data yet, against similar unchanged trains before and after the change, from HSP and Live records; HSP needs the key in Settings > Accounts and keys)
 TrainPlanningTools-cli robustness --check turnarounds|connections|platforms|replay|crew --xml PLAN.xml [PLAN_STP.xml ...] [--new NEW.xml ...] [--days SX]
                [--source live|hsp|both] [--running FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--tpr TPR.pdf ...] [--out FOLDER] [--name NAME]   (where the plan is fragile, from real running: tight unit turnarounds, connections at the stations in the data folder's robustness_rules interchanges list, platform use against the plan, last rail period's first-cause delays replayed through the unit diagrams and crew reliefs, or the crew changeovers in the crew prints read under Settings > Crew rules that the arriving train most often misses; --new also shows how a new plan would cope; --tpr gives each station's minimum turnaround, else 4 minutes; platforms and replay take Live records only, and HSP is asked about the 100 tightest turnarounds or connections; the running is the last 28 days, or for the replay the last complete rail period, unless --running gives others; a Word report and a workbook)
 TrainPlanningTools-cli workings-check WORKINGS.xlsx [--margin MINUTES] [--out FOLDER] [--name NAME]
 TrainPlanningTools-cli timetable-work OLD.xml NEW.xml [MORE.xml ...] [--prints CREW.docx ...] [--periods "NAME: FIRST-LAST; ..."] [--weights trains=1,diagrams=4,crew=3] [--operators SNGX,TLGN,Other] [--out FOLDER] [--name NAME]
+TrainPlanningTools-cli rsid-check PLAN.vpt|RSIDS.csv|RSIDS.xlsx [--earlier EARLIER.vpt] [--out FOLDER] [--name NAME]   (every passenger train's RSID against the RSID rules)
 TrainPlanningTools-cli crowding --xml PLAN.xml [PLAN_STP.xml ...] --loadings LOADINGS.xlsx [LOADINGS.xlsx ...] [--days SX] [--source live|hsp|both|none]
                [--running FIRST:LAST] [--records FOLDER] [--operators SNGX,TLGN,Other] [--tpr TPR.pdf ...] [--out FOLDER] [--name NAME]   (the worst trains for crowding, delays and runs with no arrival recorded, the reasons the evidence suggests and fixes checked against the plan and the rules confirmed in the data folder's crowding_rules lists; --tpr gives the fixes each place's headway and minimum turn-round from the TPRs, else 3 and 4 minutes, and the report lists the places that used them; a Word report and a workbook; HSP needs the key in Settings > Accounts and keys)
 TrainPlanningTools-cli crew-changes --old OLD.xml [OLD_STP.xml ...] --new NEW.xml [NEW_STP.xml ...] [--prints PRINT.docx ...] [--operators SNGX,TLGN] [--out FOLDER] [--name NAME]   (the changes between two timetables from the crew side, as a workbook by depot: the turns each changed train touches, connections and breaks cut, sign-on and sign-off moved, trains sent where a depot's turns do not go or given a unit type they do not use; the turns are the crew prints read under Settings > Crew rules, or --prints for this run only)

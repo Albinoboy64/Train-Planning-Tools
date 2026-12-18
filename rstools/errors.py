@@ -53,6 +53,7 @@ def user_errors() -> Tuple[type, ...]:
     from rstools.crewstands import CrewStandsError
     from rstools.crowding import CrowdingError
     from rstools.robust import RobustError
+    from rstools.rsid import RsidError
     from rstools.statspack.trent import TrentFormatError
     from rstools.timetable.engine import TimetableRunError
     from rstools.timetable.parse import TimetableError
@@ -72,7 +73,7 @@ def user_errors() -> Tuple[type, ...]:
             UsageError,
             DelayFileError, TrackMapError, RouteError, TPRCheckError, InstallError,
             MergeError, DelayError, ExchangeError, SummaryError, CheckError, CrowdingError, RobustError,
-            CrewChangesError, CrewStandsError, CrewCancelsError, SetError, DatedError, PlaceListError,
+            CrewChangesError, CrewStandsError, CrewCancelsError, SetError, DatedError, PlaceListError, RsidError,
             MacroError, WorkError)
 
 

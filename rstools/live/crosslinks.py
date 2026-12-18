@@ -43,7 +43,7 @@ LINKS: Tuple[Link, ...] = (
     Link("units", "stats", "units_compare", _PLANS),
     Link("capacity", "stats", "seats_compare", _PLANS),
     Link("sp_summaries", "stats", "summaries", (("xa", "xml_a"), ("xb", "xml_b"))),
-    Link("sp_merges", "stats", "merges", (("xa", "xml_a"), ("tb", "vpt_a"), ("xb", "xml_b"))),
+    Link("sp_merges", "stock", "merges", (("xa", "berth:0"), ("tb", "berth:1"), ("xb", "berth:2"))),
     Link("timetables", "timing", "timetables", _TWO),
     Link("print_tt", "timing", "print_tt", _TWO),
     Link("list_tt", "timing", "list_tt", _TWO),
@@ -52,7 +52,7 @@ LINKS: Tuple[Link, ...] = (
     Link("changecheck", "timing", "changecheck", ()),    # (the same)
     Link("crowding", "timing", "crowding", ()),          # (the same)
     Link("robustness", "timing", "robustness", ()),      # (the same)
-    Link("places", "timing", "places", ()),              # (the same)
+    Link("places", "stock", "places", ()),               # (no files: Stock Tools' own choices, since 5.0.7)
     Link("changesum", "timing", "changesum", (("xa", "cs_old"), ("xb", "cs_new"))),
     Link("prints", "timing", "prints", _TWO),
     Link("lists", "timing", "lists", _TWO),

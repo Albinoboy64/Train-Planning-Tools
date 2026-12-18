@@ -23,7 +23,8 @@ def test_the_two_compare_tasks_are_named_as_side_by_side_names_them():
     assert names["units"] == choices.MODES["units_compare"][0]          # (the same words as Side by side's)
     assert names["capacity"] == choices.MODES["seats_compare"][0]
     reports = dict(choices.TASK_GROUPS)["Reports"]
-    assert [m for m, _n in reports] == ["units", "seats", "units_compare", "seats_compare", "merges"]
+    assert [m for m, _n in reports] == ["units", "seats", "units_compare", "seats_compare"]
+    assert "merges" not in choices.MODES                    # (Stock Tools' since 5.0.7)
     for mode, report in choices.REPORT_OF.items():
         look = choices.layout(mode)
         assert [k for k, _l in look.boxes] == ["xml_a", "trent_a", "xml_b", "trent_b"]

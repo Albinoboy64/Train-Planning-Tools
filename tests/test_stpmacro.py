@@ -11,7 +11,7 @@ from stpmacro_support import NEEDS_LIBREOFFICE, own_folders
 
 
 MODULES = ["Berthing.bas", "ChartIssues.bas", "Common.bas", "DiffRead.bas", "Differences.bas", "Front.bas",
-           "Missing.bas", "Platforms.bas", "Trial.bas", "XmlRead.bas"]
+           "Missing.bas", "Platforms.bas", "RsidRules.bas", "Trial.bas", "XmlRead.bas"]
 
 
 def _excel(lines, save=True, **extra):

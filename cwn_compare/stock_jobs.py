@@ -87,6 +87,9 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
     from rstools.berthing import engine
     from rstools.berthing.xmlread import BerthingError
     from rstools.stpmacro import MacroError
+    from rstools.statspack.merges import MergeError
+    from rstools.livefeed.delays import DelayError
+    from rstools.placelist import PlaceListError
 
     from .datesplit import SplitError
     from .fromxml import BuildError
@@ -194,6 +197,25 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             from rstools.datesplit import load_names
             res = splitcheck.check([p for p in files[:2] if p], o.output_dir, o.output_name, load_names(), log, prog,
                                    o.split_staggers, o.split_operators, o.split_tabs)
+        elif mode == "places":
+            from rstools.placelist import run as run_places
+            from rstools.timetable.choices import places_query
+            from .stock_state import places_state
+            state = places_state(o.places, files)
+            key = ""
+            if state["pl_real"] in ("hsp", "both"):
+                from rstools.livefeed import account
+                key = account.hsp_key()
+            trains_listed = run_places(places_query(state), o.output_dir, o.output_name, key, log=log, progress=prog,
+                                       stop=lambda: q.stopping)
+            res = engine.Result(trains_listed.path, "", trains_listed.summary, list(trains_listed.warnings))
+        elif mode == "merges":
+            from rstools.statspack import merges
+            from .stock_state import SPLIT_OPERATORS
+            ops = () if set(o.split_operators) >= set(SPLIT_OPERATORS) else tuple(o.split_operators)
+            path, summary = merges.run(files[0], o.output_dir, o.output_name, o.merge_days, ops, files[2], log,
+                                       prog, vpt=files[1])
+            res = engine.Result(path, "", summary, [])
         elif mode == "berth_blank":
             op = o.berth_operator
             from cwn_compare.stock_state import cover_dates
@@ -214,8 +236,9 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                         counts=o.berth_counts, progress=prog, summary=o.berth_summary,
                                         only_changed=o.berth_only_changed, colour_key=o.berth_colour_key)
         q.put(("berth_done", res))
-    except (BerthingError, WorkingsError, OtherTrainsError, SplitError, BuildError, PeriodsError, MacroError) as exc:
-        q.put(("error", str(exc)))
+    except (BerthingError, WorkingsError, OtherTrainsError, SplitError, BuildError, PeriodsError, MacroError,
+            MergeError, PlaceListError, DelayError) as exc:
+        q.put(("stopped",) if getattr(q, "stopping", False) else ("error", str(exc)))
     except Exception as exc:
         q.put(("error", errorlog.describe(exc)))
 

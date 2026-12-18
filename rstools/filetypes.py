@@ -15,6 +15,7 @@ KINDS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
     "prints": ("Train prints", (".pdf", ".docx", ".docm")),
     "train_list": ("Excel workbook or CSV", (".xlsx", ".xlsm", ".csv")),
     "train_check": ("Train list", (".xlsx", ".xlsm", ".csv", ".txt", ".vpt")),
+    "rsid_list": ("Attune VPT export or RSID list", (".vpt", ".csv", ".xlsx", ".xlsm")),
     "word": ("Word document", (".docx",)),
     "trent": ("TRENT VL29 print (Word)", (".docx",)),
     "pack": ("Stats pack (Excel)", (".xlsx", ".xlsm")),
