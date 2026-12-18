@@ -206,3 +206,18 @@ def test_stage14_rows_are_bold_as_trent_prints_them_but_a_start_off_a_berth(tmp_
     assert set(rows["LVW"]) == {("5A01BS", None, "S", False, False)}         # (off the berth: no inward)
     assert ("1A02BS", "5A01BS", "S", True, False) in rows["BTN"]             # (came in on 5A01BS)
     assert all(b for _id, _inw, loc, b, i in rows["HOV"] if loc in ("C", "P"))
+
+
+def test_a_berth_with_a_note_per_day_code_shows_the_days_own_next_working(tmp_path):
+    """'BI2 05+00SO' and 'BI2 06+00MSX': Monday to Thursday's berths show the MSX working, Friday's the SO one (the
+    first note was used on every day)."""
+    trains = [train("5A01BS", "1", [("BRGHTN", "05:00:00", "HOVE", "05:10:00", "1", "1")], WEEKDAYS)]
+    two = "BI2 05+00SO (R)</text><text>BI2 06+00MSX (R)"
+    diagrams = [diagram(1, "387/3", [("BRGHTN", "05:00:00", "HOVE", "05:10:00", "5A01BS", "1", [1])], two,
+                        WEEKDAYS)]
+    path = tmp_path / "notes.xml"
+    path.write_text(xml(trains, diagrams, start="2026-12-13", end="2027-05-15"))
+    tabs = {t.code: t for t in FX.build(read_xml(str(path)), None, FX.Learned(), MONDAY, FX.WEEKDAYS, crs={},
+                                        tabs=TABS)}
+    berths = sorted((b.content.dest, b.code(FX.WEEKDAYS)) for b in tabs["HOV"].blocks if b.content.berth)
+    assert berths == [("Berth BI2 05+00SO", "FO"), ("Berth BI2 06+00MSX", "FSX")]

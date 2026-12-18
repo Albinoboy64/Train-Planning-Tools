@@ -926,6 +926,20 @@ def test_stp_stabled_replaces_the_ltp_next_day_working():
     assert links[(0, "BI2")] == (1, "BI8")
 
 
+def test_next_day_links_follow_the_note_for_the_day_and_the_main_part_of_a_date_split():
+    """A note per day code: Monday's link is Tuesday's (MSX), Friday's is Saturday's (SO), not the first note's.
+    Two parts of a date split on the same weekday: the one valid longest, as the TRENT diagrams are chosen."""
+    from rstools.statspack.attune import AttuneData, UnitDiagram
+    from rstools.statspack.units import xml_links
+    x = AttuneData(path="x", plan="", start="", end="", locations={}, trains={}, diagram_days=set(), warnings=[],
+                   unit_diagrams=[UnitDiagram("HE", "308", {0, 4}, ["HE321 05:45SO (R)", "HE321 06:45MSX (R)"]),
+                                  UnitDiagram("BI", "1", {2}, ["BI3 05+00"], start="2027-05-16", end="2027-06-15"),
+                                  UnitDiagram("BI", "1", {2}, ["BI5 05+00"], start="2027-06-16", end="2027-12-11")])
+    links, _stabled, _covered = xml_links(x)
+    assert links[(0, "HE308")] == (1, "HE321") and links[(4, "HE308")] == (5, "HE321")
+    assert links[(2, "BI1")] == (3, "BI5")
+
+
 def test_two_units_never_follow_into_one_diagram(monkeypatch):
     """Two next-day workings to the same diagram (a clash in the plan): one unit is followed, the clash reported."""
     from rstools.statspack import units as U
@@ -945,6 +959,32 @@ def test_two_units_never_follow_into_one_diagram(monkeypatch):
         holders = [u.diagrams[0].key for u in units if "BI2" in [x.key for x in u.diagrams]]
         assert holders == ["BI1"], holders
         assert any("BI3 -> " in w and "another unit already forms" in w for w in warnings), warnings
+
+
+def test_split_diagrams_forming_one_diagram_on_dates_that_never_meet_are_no_clash(monkeypatch):
+    """BI1 runs to mid-September and BI3 from then on, and each forms Tuesday's BI2: each forms it on its own
+    dates, so no clash is reported (the same pair on dates that meet still is)."""
+    from rstools.statspack import units as U
+    from rstools.statspack.attune import AttuneData, UnitDiagram
+    lines = (diagram("BI", 1, "MO", "377/4", [move("LOVRSWS", "", "1", "", "05+00", "5A01BI", "1(1)", 10.0, 10.0)],
+                     10.0, 0.0)
+             + diagram("BI", 3, "MO", "377/4", [move("LOVRSWS", "", "1", "", "06+00", "5A05BI", "3(1)", 10.0, 10.0)],
+                       10.0, 0.0)
+             + diagram("BI", 2, "TO", "377/4", [move("HOVEY36", "", "1", "", "05+00", "5A03BI", "2(1)", 10.0, 10.0)],
+                       10.0, 0.0))
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "u.docx")
+        write_docx(p, lines)
+        plan = load_plan(PlanInputs("", p), xml_optional=True)
+        monkeypatch.setattr(U, "xml_links", lambda attune: ({(0, "BI1"): (1, "BI2"), (0, "BI3"): (1, "BI2")},
+                                                            set(), {0, 1}))
+        for later, clash in (("2027-09-16", False), ("2027-09-01", True)):
+            attune = AttuneData(path="x", plan="", start="", end="", locations={}, trains={}, diagram_days=set(),
+                                warnings=[], unit_diagrams=[
+                                    UnitDiagram("BI", "1", {0}, start="2027-05-16", end="2027-09-15"),
+                                    UnitDiagram("BI", "3", {0}, start=later, end="2027-12-11")])
+            _units, _per_day, warnings = U.follow_units(plan.trent, attune, [0, 1])
+            assert any("another unit already forms" in w for w in warnings) == clash, warnings
 
 
 def test_unit_followed_through_its_stabling_diagram(monkeypatch):

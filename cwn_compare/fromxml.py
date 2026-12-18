@@ -338,7 +338,12 @@ class _Plan:
         if t is not None:
             ends = [c for c in t.calls if c.loc == last.dest]
             plat = ends[-1].plat if ends else ""
-        nxt = next((m for m in (_NEXT.match(n) for n in dg.notes) if m), None)
+        # one note per day code ('HE321 06.45MSX', 'HE321 05.45SO'): the one for this day, as the berthing chart
+        # reads them (18 Dec 2026: the first was always used, so a Monday berth showed Saturday's working)
+        from rstools.berthing.stays import WEEK, next_note
+        own, _nday = next_note(dg.notes, day, WEEK)
+        nxt = _NEXT.match(own.string) if own is not None else None
+        nxt = nxt or next((m for m in (_NEXT.match(n) for n in dg.notes) if m), None)
         dest = f"Berth {nxt.group(1)} {nxt.group(2)}" if nxt else "Berth"
         s = "+" if is_empty_class(last.train) else "."
         return Content(id="", loc="S", time="", plat=plat or "", dest=dest,

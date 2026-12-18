@@ -441,11 +441,11 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**5.0.3** - Berthing chart: fewer false orange cells, and clearer hover notes
-* **No unit linked:** a departure after a day the XML has no diagrams for (part of a week, or a dated chart's first day) is not filled light orange or listed. A unit standing several days shows *Berth* on each.
-* **Date splits:** split diagrams whose dates never meet may both form one diagram, and a departure another date version forms is not flagged.
-* **Next-day notes:** a diagram with a note per day code (*MSX*, *SO*) follows its own day's, not just the first.
-* **Hover notes:** the train out's cell names its units and the diagram the unit came in on (*Previous day BI109*). The trains line gives where each train starts or ends, not a signal on the way (*Bognor Regis Signal BR55*).
+**5.0.3** - Berthing chart: fewer false flags, clearer hover notes
+* **No unit linked:** a departure after a day the XML has no diagrams for (an export of part of a week) is not flagged. A unit standing several days shows *Berth* on each.
+* **Date splits:** split diagrams whose dates never meet may both form one diagram (no clash, in the unit report too), and a departure another date version forms is not flagged.
+* **Next-day notes:** a diagram with a note per day code (*MSX*, *SO*) follows its own day's in the chart, the Stats Pack's unit report and CWN from XML's berth rows.
+* **Hover notes:** the train out's cell names its units and the diagram the unit came in on (*Previous day BI109*). Trains show where they start or end, not a signal on the way (*BR55*).
 
 **5.0.2** - New map data, and the weekly speed restrictions job starts in time
 * **Map data:** Network Rail's track model of 23 November 2026 (about 92 km more track, 300 more sets of points, 350 more buffer stops) and the BPLAN of the December 2026 timetable (newer running times and timing points). Help > About shows the new dates.

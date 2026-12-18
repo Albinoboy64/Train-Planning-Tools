@@ -14,7 +14,7 @@ from collections import Counter, defaultdict
 from typing import Dict, List, Optional, Sequence, Set, Tuple, cast
 
 from .attune import AttuneData
-from rstools.days import DAYS, DAY_NAMES, days_of_code
+from rstools.days import DAYS, DAY_NAMES
 from .fleet import user_fleet_path
 from .labels import DASH
 from .model import _pick_diagrams
@@ -204,12 +204,6 @@ def day_diagrams(trent: TrentData, day: int) -> List[DayDiagram]:
     return sorted(out, key=lambda d: (d.fleet, d.key))
 
 
-def _next_day(day: int, code: str) -> List[int]:
-    """Days after `day` (in week order, wrapping) that a next-working day code allows."""
-    allowed = days_of_code(code) if code else {(day + 1) % 7}
-    return [(day + k) % 7 for k in range(1, 8) if (day + k) % 7 in allowed]
-
-
 def xml_links(attune: Optional[AttuneData]) -> Tuple[Dict[Tuple[int, str], Tuple[int, str]], set, set]:
     """({(day, diagram): (next day, next diagram)}, {(day, diagram) that end 'Stabld'}, days covered)."""
     links: Dict[Tuple[int, str], Tuple[int, str]] = {}
@@ -217,25 +211,22 @@ def xml_links(attune: Optional[AttuneData]) -> Tuple[Dict[Tuple[int, str], Tuple
     covered: Set[int] = set()
     if attune is None:
         return links, stabled, covered
-    from .model import plan_rank
-    # where an LTP and an STP version of a diagram both run on a day, the STP one (read last) is used
-    for ud in sorted(attune.unit_diagrams, key=lambda u: plan_rank(u.plan)):
+    from .model import on_day
+    from rstools.berthing.stays import WEEK, next_note
+    for ud in attune.unit_diagrams:
         covered |= ud.days
-        for day in ud.days:
-            # this version replaces any earlier one of the diagram that day - including its next-day working,
-            # so an STP 'Stabld' never keeps the superseded LTP plan's link to an unrelated diagram
-            links.pop((day, ud.key), None)
-            stabled.discard((day, ud.key))
-            for note in ud.notes:
-                m = _NEXT.match(note)
-                if m:
-                    days = _next_day(day, m.group(5))
-                    if days:
-                        links[(day, ud.key)] = (days[0], f"{m.group(1)}{m.group(2)}")
-                    break
-                if note.lower().startswith("stab"):
-                    stabled.add((day, ud.key))
-                    break
+    for day in sorted(covered):
+        # the version each reader uses that day (on_day): STP over LTP, so an STP 'Stabld' never keeps the
+        # replaced LTP plan's link; of a date split's parts, the one valid longest, as the TRENT diagrams are chosen
+        for ud in on_day(attune.unit_diagrams, day)[0]:
+            # one note per day code ('HE321 06:45MSX', 'HE321 05:45SO'): the soonest after `day`, as the berthing
+            # chart reads them (18 Dec 2026: only the first was read, so Monday to Friday's was missed)
+            first = next((n for n in ud.notes if _NEXT.match(n) or n.lower().startswith("stab")), "")
+            m, nday = next_note(ud.notes, day, WEEK)
+            if first.lower().startswith("stab") and not _NEXT.match(first):
+                stabled.add((day, ud.key))
+            elif m is not None and nday is not None:
+                links[(day, ud.key)] = (nday, f"{m.group(1)}{m.group(2)}")
     return links, stabled, covered
 
 
@@ -294,14 +285,25 @@ def follow_units(trent: TrentData, attune: Optional[AttuneData], days: Sequence[
     # one unit per diagram: where the XML has two units forming the same diagram (a clash in the plan), the
     # unit from the nearest earlier day keeps the link and the other is reported, never both followed
     gap = lambda item: (order.get(item[1][0], 99) - order.get(item[0][0], 0), item[0])
+    # (18 Dec 2026, the owner: split diagrams can form one that runs the whole timetable) two units whose dates
+    # never meet are no clash: each forms it on its own dates, and the first keeps the link here
+    from rstools.coupling import disjoint
+    when: Dict[Tuple[int, str], Tuple[Tuple[str, str], ...]] = defaultdict(tuple)
+    for ud in attune.unit_diagrams if attune is not None else ():
+        for wd in ud.days:
+            when[(wd, ud.key)] += (((ud.start or "")[:10], (ud.end or "")[:10]),)
+    formed_by: Dict[Tuple[int, str], Tuple[int, str]] = {}
     for (d, key), target in sorted(links.items(), key=gap):
         if (d, key) in node and d in order:
             if target in node and order.get(target[0], -1) > order[d]:
                 if target in pred:
-                    clashes.append(((d, key), target))
+                    first = formed_by[target]
+                    if not (when[first] and when[(d, key)] and disjoint(when[first], when[(d, key)])):
+                        clashes.append(((d, key), target))
                     continue
                 succ[(d, key)] = (target, "XML")
                 pred.add(target)
+                formed_by[target] = (d, key)
             elif target[0] in order and target not in node:
                 missing.append(f"{DAYS[d]} {key} -> {DAYS[target[0]]} {target[1]}")
     # A unit that stables for a day can be named twice: its own note skips to the diagram it works next,

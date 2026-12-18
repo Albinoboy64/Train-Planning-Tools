@@ -55,6 +55,8 @@ class UnitDiagram:
     notes: List[str] = field(default_factory=list)
     activities: Dict[str, int] = field(default_factory=dict)
     plan: str = ""              # 'L' (LTP) / 'S' (STP): an XML can hold both versions of a diagram for a day
+    start: str = ""             # (18 Dec 2026) the dates it runs between, 'yyyy-mm-dd' ('' when not given), so the
+    end: str = ""               # parts of a date split are told apart as the other readers tell them (on_day)
 
     @property
     def key(self) -> str:
@@ -115,7 +117,7 @@ def from_records(path: str, records: Iterable[AX.Record]) -> AttuneData:
             diagram_days |= days
             units.append(UnitDiagram(raw.depot, raw.number, days, list(raw.notes),
                                      {a: n for a, n in raw.activities.items() if a in ("WASH", "CET", "FUEL")},
-                                     plan=raw.type))
+                                     plan=raw.type, start=raw.start, end=raw.end))
         elif kind == "train":
             rt = cast(AX.RawTrain, item)
             a = rt.attrib

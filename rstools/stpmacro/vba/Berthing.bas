@@ -1481,7 +1481,7 @@ End Function
 ' ------------------------------------------------------------------------------------------ the siding roads
 Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
     ' {night|next day|class|minutes of the departure: road index}: which siding road each unit stands on, from the
-    ' XML's unit diagrams (roads_from_xml and rstools.berthing.stays.build): a diagram ending at a siding, followed
+    ' XML's unit diagrams (rstools.berthing.stays.build): a diagram ending at a siding, followed
     ' through its next-day working note to the diagram that takes the unit out.
     Dim doc As Object, el As Object, trains As Long, diagrams As Collection, best As Long, shown As String
     Dim d As Long, k As Variant, dg As Variant, keysSorted As Variant, i As Long, j As Long, si As Long
@@ -1560,7 +1560,7 @@ Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
             hasDepart = False
             nxt = Empty
             For hop = 1 To 7
-                If Not NoteMatch(notes, g1, g2, ncode) Then Exit For
+                If Not NoteMatch(notes, at, g1, g2, ncode) Then Exit For
                 nday = NextDayOf(at, ncode)
                 nights = nights + Gap(at, nday)
                 If Not MapHas(best, nday & SEP & g1 & g2) Then
@@ -1631,7 +1631,8 @@ Private Function DatesApart(a As String, b As String) As Boolean
         xs = Split(CStr(x), ">")
         For Each y In Split(b, ";")
             ys = Split(CStr(y), ">")
-            If Not ((xs(1) <> "" And ys(0) <> "" And xs(1) < ys(0)) Or (ys(1) <> "" And xs(0) <> "" And ys(1) < xs(0))) Then
+            If Not ((xs(1) <> "" And ys(0) <> "" And xs(1) < ys(0)) Or _
+                    (ys(1) <> "" And xs(0) <> "" And ys(1) < xs(0))) Then
                 Exit Function
             End If
         Next y
@@ -1695,46 +1696,63 @@ Private Function LastArrival(dg As Variant) As Long
     If UBound(dg(5)) >= 0 Then LastArrival = dg(5)(UBound(dg(5)))(3)
 End Function
 
-Private Function NoteMatch(notes As Variant, g1 As String, g2 As String, code As String) As Boolean
-    ' The first next-day working note ('BI8 05+03TO (R)'): its depot, number and day code (stays._NOTE).
-    Dim i As Long, s As String, p As Long, h As Long
+Private Function NoteMatch(notes As Variant, ByVal at As Long, g1 As String, g2 As String, code As String) As Boolean
+    ' stays.next_note: of the next-day working notes ('BI8 05+03TO (R)'; one per day code, e.g. MSX and SO), the one
+    ' whose day comes soonest after day at: its depot, number and day code (stays._NOTE).
+    Dim i As Long, a As String, b As String, c As String, gap As Long, best As Long
+    best = 99
     For i = 0 To UBound(notes)
-        s = CStr(notes(i))
-        p = 1
-        Do While p <= Len(s) And IsSpace(Mid$(s, p, 1))
-            p = p + 1
-        Loop
-        g1 = ""
-        Do While p <= Len(s) And Mid$(s, p, 1) >= "A" And Mid$(s, p, 1) <= "Z" And Len(g1) < 4
-            g1 = g1 & Mid$(s, p, 1)
-            p = p + 1
-        Loop
-        If Len(g1) >= 1 Then
-            Do While p <= Len(s) And IsSpace(Mid$(s, p, 1))
-                p = p + 1
-            Loop
-            g2 = ""
-            Do While IsDigitAt(s, p)
-                g2 = g2 & Mid$(s, p, 1)
-                p = p + 1
-            Loop
-            If Len(g2) >= 1 Then
-                If p <= Len(s) And Mid$(s, p, 1) >= "A" And Mid$(s, p, 1) <= "Z" Then
-                    g2 = g2 & Mid$(s, p, 1)
-                    p = p + 1
-                End If
-                h = 0
-                Do While p <= Len(s) And IsSpace(Mid$(s, p, 1))
-                    p = p + 1
-                    h = h + 1
-                Loop
-                If h > 0 And NoteTime(s, p, code) Then
-                    NoteMatch = True
-                    Exit Function
-                End If
+        If OneNote(CStr(notes(i)), a, b, c) Then
+            gap = (NextDayOf(at, c) - at + 7) Mod 7
+            If gap = 0 Then gap = 7
+            If gap < best Then
+                best = gap
+                g1 = a
+                g2 = b
+                code = c
+                NoteMatch = True
             End If
         End If
     Next i
+End Function
+
+Private Function OneNote(s As String, g1 As String, g2 As String, code As String) As Boolean
+    ' One next-day working note's depot, number and day code.
+    Dim p As Long, h As Long
+    p = 1
+    Do While p <= Len(s) And IsSpace(Mid$(s, p, 1))
+        p = p + 1
+    Loop
+    g1 = ""
+    Do While p <= Len(s) And Mid$(s, p, 1) >= "A" And Mid$(s, p, 1) <= "Z" And Len(g1) < 4
+        g1 = g1 & Mid$(s, p, 1)
+        p = p + 1
+    Loop
+    If Len(g1) >= 1 Then
+        Do While p <= Len(s) And IsSpace(Mid$(s, p, 1))
+            p = p + 1
+        Loop
+        g2 = ""
+        Do While IsDigitAt(s, p)
+            g2 = g2 & Mid$(s, p, 1)
+            p = p + 1
+        Loop
+        If Len(g2) >= 1 Then
+            If p <= Len(s) And Mid$(s, p, 1) >= "A" And Mid$(s, p, 1) <= "Z" Then
+                g2 = g2 & Mid$(s, p, 1)
+                p = p + 1
+            End If
+            h = 0
+            Do While p <= Len(s) And IsSpace(Mid$(s, p, 1))
+                p = p + 1
+                h = h + 1
+            Loop
+            If h > 0 And NoteTime(s, p, code) Then
+                OneNote = True
+                Exit Function
+            End If
+        End If
+    End If
 End Function
 
 Private Function NoteTime(s As String, p As Long, code As String) As Boolean

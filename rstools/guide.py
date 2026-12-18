@@ -235,7 +235,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' (where each unit berths at the end of its diagram), its inward working, and LOC: S where it starts or'
              ' its stock changes, C calling, P passing. A starting train shows the working its front unit came on'
              ' (Berth when its diagram starts there); a train calling or passing shows its own start. Each unit'
-             ' whose diagram ends there has a Berth row with its next working. Each train is worked out for every'
+             ' whose diagram ends there has a Berth row with its next working (the note for that day, where a'
+             ' diagram has one per day code). Each train is worked out for every'
              ' day of the week and days alike share one row, with its DAYS code. As in TRENT, rows are bold'
              ' (calling and passing rows bold italics), but a start whose units come off a berth, with no inward'
              ' working.'),
@@ -1113,7 +1114,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' diagrams, so they are not checked here.'),
             ("How units are followed: each diagram's WASH / CET / FUEL lines and start and end locations come"
              ' from the TRENT print; the next-day working of each diagram comes from the note at the end of its'
-             ' unit diagram in the Attune XML (e.g. BI20 04+29ThO (F)). For exact results the XML must contain'
+             ' unit diagram in the Attune XML (e.g. BI20 04+29ThO (F); of one note per day code, such as MSX and'
+             ' SO, the one for that day; of the parts of a date split, the one valid longest). For exact results'
+             ' the XML must contain'
              ' the unit diagrams for every day you tick. For a day the XML does not cover, or a diagram that ends'
              ' Stabld, the unit is matched to a diagram on the same fleet starting where it stabled (same place,'
              ' then the same depot, then the same station area); those links are shown as >? and counted under'
