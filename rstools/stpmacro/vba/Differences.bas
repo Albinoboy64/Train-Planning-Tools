@@ -40,6 +40,7 @@ Public Sub CompareFiles()
     ' The front sheet's button: the CWN (row 7) against the CWN to compare with (row 8), and the platform workings
     ' (row 5) against theirs (row 6), each pair that has both files.
     Dim said As String, pairs As Variant, i As Long, newer As String, older As String
+    On Error GoTo Stopped
     pairs = Array(Array(7, 8), Array(5, 6))
     For i = 0 To 1
         newer = FrontPath(CLng(pairs(i)(0)))
@@ -50,13 +51,17 @@ Public Sub CompareFiles()
             said = said & CompareWith(newer, older, "")
         End If
     Next i
-    ProgressDone
+    RunDone "Compare two CWNs or platform workings"
     If said = "" Then
         MsgBox "Choose a CWN and the CWN to compare it with, or platform workings and the workings to compare " & _
                "them with, on the " & FRONT_SHEET & " sheet first.", vbExclamation, "Compare two CWNs or platform workings"
     Else
         MsgBox said, vbInformation, "Compare two CWNs or platform workings"
     End If
+    Exit Sub
+Stopped:                                             ' (never left with Excel's calculation off)
+    RunDone "Compare two CWNs or platform workings"
+    MsgBox "The macro stopped: " & Err.Description, vbExclamation, "Compare two CWNs or platform workings"
 End Sub
 
 Public Function CompareWith(newPath As String, oldPath As String, outPath As String) As String

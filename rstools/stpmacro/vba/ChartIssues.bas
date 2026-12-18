@@ -64,14 +64,19 @@ Private ciNMaps As Long, ciNSlots As Long
 Public Sub CheckChart()
     ' The front sheet's button: the LTP berthing chart and the STP XML named on it, checked; a new copy saved.
     Dim chart As String, xmlPath As String, said As String
+    On Error GoTo Stopped
     chart = ChosenFile(10, "your LTP berthing chart and your STP XML", "Check the berthing chart")
     If chart = "" Then Exit Sub
     xmlPath = ChosenFile(9, "your LTP berthing chart and your STP XML", "Check the berthing chart")
     If xmlPath = "" Then Exit Sub
     Progress "checking " & FileNameOf(chart)
     said = ChartIssuesFor(chart, xmlPath, "")
-    ProgressDone
+    RunDone "Check the berthing chart"
     MsgBox said, vbInformation, "Check the berthing chart"
+    Exit Sub
+Stopped:                                             ' (never left with Excel's calculation off)
+    RunDone "Check the berthing chart"
+    MsgBox "The macro stopped: " & Err.Description, vbExclamation, "Check the berthing chart"
 End Sub
 
 Public Function ChartIssuesFor(chartPath As String, xmlPath As String, outPath As String) As String
@@ -86,11 +91,13 @@ Public Function ChartIssuesFor(chartPath As String, xmlPath As String, outPath A
     Set ciRows = New Collection
     ChartIssuesFor = OpenAlready(chartPath)
     If ChartIssuesFor <> "" Then Exit Function
+    Progress "reading the XML"
     If Not CiReadXml(xmlPath) Then
         ChartIssuesFor = ciError
         XmlForget
         Exit Function
     End If
+    Progress "checking the next-day workings"
     CiBuildRanges
     CiChoose
     CiWorkOut
@@ -98,11 +105,13 @@ Public Function ChartIssuesFor(chartPath As String, xmlPath As String, outPath A
     XmlForget
     rows = CiRowList()                                ' (before the chart opens: see ciLines)
     Application.ScreenUpdating = False
+    Progress "marking the chart"
     Set wb = OpenInput(chartPath, True)              ' (its own macros off)
     CiMarkBerths wb, rows
     CiWriteList wb, rows
     saved = outPath
     If saved = "" Then saved = NewPath(chartPath, "chart checks")
+    Progress "saving the copy"
     SaveNew wb, saved                                ' (a new file, never over one: the planner's chart is read-only)
     wb.Close False
     Application.ScreenUpdating = True

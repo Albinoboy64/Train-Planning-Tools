@@ -28,9 +28,10 @@ Public Sub MakeTrial(appVersion As String)
     ws.Range("A12").Value = "XML reader"
     ws.Range("A13").Value = "File access"
     ws.Range("A14").Value = "File picker"
+    ws.Range("A16").Value = "Last run"                ' (how long each step of the last button's run took)
     ws.Range("A1").Font.Bold = True
     ws.Range("A1").Font.Size = 14
-    ws.Range("A8:A14").Font.Bold = True
+    ws.Range("A8:A16").Font.Bold = True
     ws.Columns(1).ColumnWidth = 22
     ws.Columns(2).ColumnWidth = 70
     AddButton ws, "C4", 120, 24, "Run the trial", "RunTrial", "RunTrial"

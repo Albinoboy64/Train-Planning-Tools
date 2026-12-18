@@ -74,6 +74,7 @@ Private bKey() As String, bKind() As Long, bLines() As String, nB As Long
 Public Sub FindMissing()
     ' The front sheet's button: the STP XML named on it, its missing activities listed and marked on the CWN.
     Dim xmlPath As String, i As Long, p As String, said As String
+    On Error GoTo Stopped
     xmlPath = ChosenFile(9, "your STP XML", "Find missing activities")
     If xmlPath = "" Then Exit Sub
     For i = 7 To 10 Step 3                           ' the CWN and the chart, when chosen, must still be there
@@ -85,8 +86,12 @@ Public Sub FindMissing()
     Next i
     Progress "finding missing activities in " & FileNameOf(xmlPath)
     said = MissingFor(xmlPath, FrontPath(10), FrontPath(7), "")
-    ProgressDone
+    RunDone "Find missing activities"
     MsgBox said, vbInformation, "Find missing activities"
+    Exit Sub
+Stopped:                                             ' (never left with Excel's calculation off)
+    RunDone "Find missing activities"
+    MsgBox "The macro stopped: " & Err.Description, vbExclamation, "Find missing activities"
 End Sub
 
 Public Function MissingFor(xmlPath As String, chartPath As String, cwnPath As String, outFolder As String) As String
@@ -105,12 +110,14 @@ Public Function MissingFor(xmlPath As String, chartPath As String, cwnPath As St
     cwnMarks = ""
     chartMarks = ""
     chartLines = ""
+    Progress "reading the XML"
     said = msReadXml(xmlPath)
     If said <> "" Then
         MissingFor = said
         XmlForget
         Exit Function
     End If
+    Progress "finding the missing activities"
     msBuildRanges
     msLoadFacilities
     msChoose
@@ -118,8 +125,11 @@ Public Function MissingFor(xmlPath As String, chartPath As String, cwnPath As St
     msAcrossVersions
     XmlForget
     Application.ScreenUpdating = False
+    Progress "saving the list"
     listed = msWriteList(xmlPath, outFolder)
+    Progress "marking the CWN"
     If cwnPath <> "" Then marked = msMarkCwn(cwnPath, outFolder)
+    Progress "marking the chart"
     If chartPath <> "" Then charted = msMarkChart(chartPath, outFolder)
     Application.ScreenUpdating = True
     said = msSummary()

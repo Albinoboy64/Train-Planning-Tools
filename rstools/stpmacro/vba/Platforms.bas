@@ -29,12 +29,17 @@ Private locked As String, nLocked As Long        ' day tabs protected with a pas
 Public Sub CheckPlatformWorkings()
     ' The front sheet's button: the platform workings named on it, checked and saved as a new marked copy.
     Dim path As String, made As String
+    On Error GoTo Stopped
     path = ChosenFile(5, "your platform workings", "Check platform workings")
     If path = "" Then Exit Sub
     Progress "checking " & FileNameOf(path)
     made = CheckWorkings(path, "")
-    ProgressDone
+    RunDone "Check platform workings"
     MsgBox made, vbInformation, "Check platform workings"
+    Exit Sub
+Stopped:                                             ' (never left with Excel's calculation off)
+    RunDone "Check platform workings"
+    MsgBox "The macro stopped: " & Err.Description, vbExclamation, "Check platform workings"
 End Sub
 
 Public Function CheckWorkings(path As String, outPath As String) As String
@@ -47,6 +52,7 @@ Public Function CheckWorkings(path As String, outPath As String) As String
     CheckWorkings = OpenAlready(path)
     If CheckWorkings <> "" Then Exit Function
     Application.ScreenUpdating = False
+    Progress "reading the workings"
     Set wb = OpenInput(path, True)
     station = StationOf(wb)
     nFound = 0
@@ -75,11 +81,13 @@ Public Function CheckWorkings(path As String, outPath As String) As String
                         FileNameOf(path) & "."
         Exit Function
     End If
+    Progress "marking the copy"
     SortFindings
     MarkCells wb
     WriteList wb, station
     saved = outPath
     If saved = "" Then saved = NewPath(path, "platform checks")
+    Progress "saving the copy"
     SaveNew wb, saved                                ' (a new file: the planner's own is opened read-only)
     wb.Close False
     Application.ScreenUpdating = True

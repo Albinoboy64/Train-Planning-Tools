@@ -292,3 +292,28 @@ def test_the_stock_tools_task_runs_the_build_and_says_what_stopped_it(monkeypatc
     stock_jobs.berthing("stp_macro", [], o, q)
     kind, said = q.get_nowait()
     assert kind == "error" and "Excel said: Compile error" in said
+
+
+@NEEDS_LIBREOFFICE
+def test_the_data_sheet_s_index_finds_what_a_search_of_every_row_finds(tmp_path, monkeypatch):
+    """Common.DataValue looks rows up by an index made once (5.0.8; it read every row each time): every kind and
+    key the app writes gives the first row a search of every row gives, with and without its second key."""
+    import macro_check
+    own_folders(monkeypatch, tmp_path)
+    data = stpmacro.write_data(str(tmp_path))
+    rows = [line.split("\t") for line in stpmacro.data_lines()]
+    calls, want, asked = [("Front", "SetUp", ["5.0.8", data])], [], set()
+    for row in rows:
+        for key2 in ("", row[2] if len(row) > 2 else ""):
+            if (row[0], row[1].lower(), key2.lower()) in asked:
+                continue
+            asked.add((row[0], row[1].lower(), key2.lower()))
+            first = next(r for r in rows if r[0] == row[0] and r[1].lower() == row[1].lower()
+                         and (key2 == "" or (r[2] if len(r) > 2 else "").lower() == key2.lower()))
+            calls.append(("Common", "DataValue", [row[0], row[1], key2, 4, "?"]))
+            want.append(first[3] if len(first) > 3 else "")
+    calls.append(("Common", "DataValue", ["fleet", "no such unit", "", 4, "?"]))
+    want.append("?")
+    os.makedirs(tmp_path / "run")
+    got = macro_check.run_vba(stpmacro.modules(), calls, str(tmp_path / "run"))[1:]
+    assert [str(g) for g in got] == want
