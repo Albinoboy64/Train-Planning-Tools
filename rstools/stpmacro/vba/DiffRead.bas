@@ -23,20 +23,21 @@ Public Const DB_VARIANT As Long = 18, DB_SORT As Long = 19, DB_ROWS As Long = 20
 Public Const DU_ROW As Long = 0, DU_N As Long = 1, DU_RAW As Long = 2
 
 Private Const SYN_FIELDS As String = "id days time plat dest unit am pm diag from inwards in_id loc"
-Private Const BUCKETS As Long = 8191
+Private Const BUCKETS As Long = 8191          ' the table's first size: it grows with the entries (MpGrow)
 
 ' ---------------------------------------------------------------------------------------------------------------
 ' Maps: key -> value in the order keys were first put, keys matched exactly (as Python's dict). A map is a number.
 ' ---------------------------------------------------------------------------------------------------------------
 
 Private mpBucket() As Long, mpChain() As Long, mpOf() As Long, mpKey() As String, mpVal() As Variant
-Private mpNext() As Long, mpGone() As Boolean, mpSlots As Long
+Private mpNext() As Long, mpGone() As Boolean, mpSlots As Long, mpNB As Long
 Private dfGrid As Variant, dfGridRows As Long, dfGridCols As Long   ' the tab being read (DfLoadGrid)
 Private mpHead() As Long, mpTail() As Long, mpCnt() As Long, mpMaps As Long, mpReady As Boolean
 
 Public Sub DfMapReset()
     ' Every map forgotten (each comparison starts with this).
-    ReDim mpBucket(0 To BUCKETS - 1)
+    mpNB = BUCKETS
+    ReDim mpBucket(0 To mpNB - 1)
     ReDim mpChain(0 To 255)
     ReDim mpOf(0 To 255)
     ReDim mpKey(0 To 255)
@@ -67,9 +68,9 @@ End Function
 
 Private Function MpHash(ByVal m As Long, ByVal k As String) As Long
     Dim i As Long, h As Long
-    h = m Mod BUCKETS
+    h = m Mod mpNB
     For i = 1 To Len(k)
-        h = (h * 31 + (AscW(Mid$(k, i, 1)) And &HFFFF&)) Mod BUCKETS
+        h = (h * 31 + (AscW(Mid$(k, i, 1)) And &HFFFF&)) Mod mpNB
     Next i
     MpHash = h
 End Function
@@ -141,6 +142,20 @@ Public Sub DfPut(ByVal m As Long, ByVal k As String, v As Variant)
     If mpTail(m) > 0 Then mpNext(mpTail(m)) = s Else mpHead(m) = s
     mpTail(m) = s
     mpCnt(m) = mpCnt(m) + 1
+    If mpSlots > 2 * mpNB Then MpGrow
+End Sub
+
+Private Sub MpGrow()
+    ' A larger table once there are twice as many entries as places (5.0.6): with a fixed table every lookup walked
+    ' a longer chain as the CWN grew, so a large comparison took hours.
+    Dim s As Long, b As Long
+    mpNB = 2 * mpNB + 1
+    ReDim mpBucket(0 To mpNB - 1)
+    For s = 1 To mpSlots
+        b = MpHash(mpOf(s), mpKey(s))
+        mpChain(s) = mpBucket(b)
+        mpBucket(b) = s
+    Next s
 End Sub
 
 Public Sub DfAddTo(ByVal m As Long, ByVal k As String, ByVal n As Long)
@@ -705,6 +720,7 @@ Public Function DfReadModel(wb As Workbook, hint As String) As Long
     hint = ""
     For Each ws In wb.Worksheets
         If Left$(ws.Name, 11) <> "_CWNCompare" Then
+            Progress "reading " & wb.Name & ": " & ws.Name
             sh = DfReadSheet(ws)
             hint = hint & " " & ws.Name
             If Not IsArray(sh) Then

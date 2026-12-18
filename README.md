@@ -441,6 +441,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.7** - STP macro workbook: Compare no longer runs for hours
+* **Compare two CWNs or platform workings:** the lookups it keeps grew slower with every train read, so a large CWN in 32-bit Excel could run for well over half an hour with nothing on screen; they now stay quick at any size, and steps only the app's own checks use are skipped. On test CWNs of 600 trains it is several times faster than 5.0.5 (the gap grows with the size). Add berthing's lookups are fixed the same way.
+* **Progress:** every button shows what it is doing on Excel's status bar (the tab it is reading or marking), so a long run no longer looks frozen.
+
 **5.0.6** - STP macro workbook: a review for safety, stability and the app's results
 * **Safety:** planners' files open with their own macros switched off; text from a CWN, workings or XML goes into cells as text (never a formula or a number); text past what a cell holds is cut with a note; a copy is never saved over a file, hidden ones included, and the compare's working copy is the macro's own in the temporary folder.
 * **Stability:** a protected tab is unprotected when it has no password, else left unmarked and named; a results sheet already there gets a new name; damaged numbers and times no longer stop a run; a too-large XML for 32-bit Excel, or Excel running out of memory, is said in plain words; the compare tidies up after an error and refuses the app's own comparison as the earlier file.
@@ -455,13 +459,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Task lists:** Stock Tools in four groups (*Compare*, *Platform workings*, *Make and arrange CWNs*, *Berthing charts*), *Check the date splits* beside the CWN tasks. Timing Tools has a *How the plan ran* group (running, delays, crowding, robustness); associations sit with the timetable checks, trains at locations with prints and lists. Stats Pack's names are shorter, the detail shown on hover; the merge check is under *Reports*.
 * **STP macro workbook:** now a Stock Tools task, *Create the STP macro workbook*, in place of the Help menu item. *Check map speed* is on the track map's Reports menu only.
 * **Names:** *Compare the stats packs of two plans*, *Compare two stats pack files you already have*, *Add a new round to an earlier CWN comparison*; run buttons *Check against Network Rail*, *Check against train prints*, *Check against train list*, *Check the changes worked*, *Compare two CWNs or platform workings*. Settings' *Rules* page is *Section 4 rules*, and the Settings menu also opens *Crew rules*. The station book's *Timetable name*; *VPT:* or *VPT (optional):* on every box that takes one; the delay check's name hint shows *[trains]* until trains are typed.
-
-**5.0.3** - Berthing chart: fewer false flags, clearer hover notes
-* **No unit linked:** a departure after a day the XML has no diagrams for (part of a week, or a new timetable's first morning) is not flagged. A unit standing several days shows *Berth* on each.
-* **Date splits:** split diagrams on dates that never meet may both form one diagram (in the unit report too); a departure another date version forms is not flagged. Across a timetable change the new one's own workings win.
-* **Next-day notes:** a note per day code (*MSX*, *SO*): the day's own is used in the chart, the Stats Pack's unit report and CWN from XML.
-* **Hover notes:** the train out's cell names its units and the diagram the unit came in on (*Previous day BI109*). Trains show where they start or end, not a signal.
-* **STP macro workbook:** if Excel stops at a message while making it (hidden, it waited up to five minutes, so nothing seemed to happen), the window now says at once what Excel said.
 
 ## Command line (optional)
 

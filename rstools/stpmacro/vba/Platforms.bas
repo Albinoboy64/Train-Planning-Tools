@@ -31,7 +31,9 @@ Public Sub CheckPlatformWorkings()
     Dim path As String, made As String
     path = ChosenFile(5, "your platform workings", "Check platform workings")
     If path = "" Then Exit Sub
+    Progress "checking " & FileNameOf(path)
     made = CheckWorkings(path, "")
+    ProgressDone
     MsgBox made, vbInformation, "Check platform workings"
 End Sub
 

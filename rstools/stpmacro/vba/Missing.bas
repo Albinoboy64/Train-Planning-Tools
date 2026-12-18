@@ -73,17 +73,20 @@ Private bKey() As String, bKind() As Long, bLines() As String, nB As Long
 
 Public Sub FindMissing()
     ' The front sheet's button: the STP XML named on it, its missing activities listed and marked on the CWN.
-    Dim xmlPath As String, i As Long, p As String
+    Dim xmlPath As String, i As Long, p As String, said As String
     xmlPath = ChosenFile(9, "your STP XML", "Find missing activities")
     If xmlPath = "" Then Exit Sub
     For i = 7 To 10 Step 3                           ' the CWN and the chart, when chosen, must still be there
         p = FrontPath(i)
-        If p <> "" And Len(Dir$(p)) = 0 Then
+        If p <> "" And Not Exists(p) Then
             MsgBox "This file could not be found:" & vbLf & p, vbExclamation, "Find missing activities"
             Exit Sub
         End If
     Next i
-    MsgBox MissingFor(xmlPath, FrontPath(10), FrontPath(7), ""), vbInformation, "Find missing activities"
+    Progress "finding missing activities in " & FileNameOf(xmlPath)
+    said = MissingFor(xmlPath, FrontPath(10), FrontPath(7), "")
+    ProgressDone
+    MsgBox said, vbInformation, "Find missing activities"
 End Sub
 
 Public Function MissingFor(xmlPath As String, chartPath As String, cwnPath As String, outFolder As String) As String

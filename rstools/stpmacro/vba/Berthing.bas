@@ -46,7 +46,7 @@ Private roads As Long                  ' a map: road key -> road index (0: no XM
 ' store arrays in one or change one of its values. Each key is found through a table of chains by a hash of it.
 Private Const BUCKETS As Long = 4093
 Private gBucket() As Long, gChain() As Long, gMapOf() As Long
-Private gKey() As String, gVal() As Variant, gNext() As Long, gSlots As Long
+Private gKey() As String, gVal() As Variant, gNext() As Long, gSlots As Long, gNB As Long   ' gNB: the table's size (MapsGrow)
 Private gHead() As Long, gTail() As Long, gCount() As Long, gMaps As Long
 
 Public Sub AddBerthingInfo()
@@ -59,7 +59,9 @@ Public Sub AddBerthingInfo()
         MsgBox "This file could not be found:" & vbLf & xmlPath, vbExclamation, "Add berthing to platform workings"
         Exit Sub
     End If
+    Progress "adding berthing to " & FileNameOf(path)
     said = BerthingFor(path, xmlPath, "")
+    ProgressDone
     If logCount > 0 Then said = said & vbLf & vbLf & Checks()
     MsgBox said, vbInformation, "Add berthing to platform workings"
 End Sub
@@ -118,7 +120,8 @@ End Function
 Private Sub MapsReset()
     gSlots = 0
     gMaps = 0
-    ReDim gBucket(0 To BUCKETS - 1)
+    gNB = BUCKETS
+    ReDim gBucket(0 To gNB - 1)
     ReDim gChain(0 To 255)
     ReDim gMapOf(0 To 255)
     ReDim gKey(0 To 255)
@@ -144,9 +147,9 @@ End Function
 
 Private Function HashOf(m As Long, key As String) As Long
     Dim i As Long, h As Long
-    h = m Mod BUCKETS
+    h = m Mod gNB
     For i = 1 To Len(key)
-        h = (h * 31 + (AscW(Mid$(key, i, 1)) And 65535)) Mod BUCKETS
+        h = (h * 31 + (AscW(Mid$(key, i, 1)) And 65535)) Mod gNB
     Next i
     HashOf = h
 End Function
@@ -195,7 +198,21 @@ Private Function MapNewSlot(m As Long, key As String) As Long
     gTail(m) = gSlots
     gCount(m) = gCount(m) + 1
     MapNewSlot = gSlots
+    If gSlots > 2 * gNB Then MapsGrow
 End Function
+
+Private Sub MapsGrow()
+    ' A larger table once there are twice as many entries as places (5.0.6), so lookups stay quick on large
+    ' workings, as DiffRead's maps do (MpGrow).
+    Dim n As Long, h As Long
+    gNB = 2 * gNB + 1
+    ReDim gBucket(0 To gNB - 1)
+    For n = 1 To gSlots
+        h = HashOf(gMapOf(n), gKey(n))
+        gChain(n) = gBucket(h)
+        gBucket(h) = n
+    Next n
+End Sub
 
 Private Sub MapSet(m As Long, key As String, v As Variant)
     Dim n As Long
