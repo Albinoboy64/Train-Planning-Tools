@@ -159,8 +159,9 @@ def files(tmp_path, monkeypatch):
 
 @pytest.fixture(scope="module")
 def macro(tmp_path_factory):
-    """The macro run once (one LibreOffice start) on the week's plan with the CWN, the nights with the chart and an
-    XML without unit diagrams, as a planner runs it again and again in one workbook."""
+    """The macro run on the week's plan with the CWN, the nights with the chart and an XML without unit diagrams,
+    each in a LibreOffice of its own: one LibreOffice for all three crashed mid-call on a busy PC (5.0.1's
+    pre-push run), failing every test here."""
     base = tmp_path_factory.mktemp("missing")
     with pytest.MonkeyPatch.context() as mp:
         own_folders(mp, base)
@@ -169,9 +170,10 @@ def macro(tmp_path_factory):
         (base / "bare.xml").write_text(xml([], []), encoding="utf-8")
         write_cwn(str(base / "CWN.xlsx"))
         write_chart(str(base / "chart.xlsx"))
-        said = F.macro_runs([(str(base / "STP week.xml"), str(base / "CWN.xlsx"), "", str(base / "week")),
-                             (str(base / "nights.xml"), "", str(base / "chart.xlsx"), str(base / "nights")),
-                             (str(base / "bare.xml"), "", "", str(base / "bare"))], str(base / "run"))
+        cases = [(str(base / "STP week.xml"), str(base / "CWN.xlsx"), "", str(base / "week")),
+                 (str(base / "nights.xml"), "", str(base / "chart.xlsx"), str(base / "nights")),
+                 (str(base / "bare.xml"), "", "", str(base / "bare"))]
+        said = [F.macro_runs([case], str(base / f"run{k}"))[0] for k, case in enumerate(cases)]
         yield SimpleNamespace(base=base, week=said[0], nights=said[1], bare=said[2])
 
 
