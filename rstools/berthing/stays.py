@@ -72,6 +72,10 @@ class Stay:
     # (18 Dec 2026) a departure only, after a day the XML has no diagrams for (that day, else -1): no unit can be
     # linked into it, so it is shown without the light orange fill and left out of the Notes' list
     before: int = -1
+    # (18 Dec 2026, the owner: split diagrams form ones that are not, and the other way round) a departure only, on
+    # a chart of the standard week: another date version of a diagram forms it, though the version shown forms
+    # another (its number and dates), so it is not flagged
+    fed: Optional[Tuple[str, Tuple[Tuple[str, str], ...]]] = None
 
 
 @dataclass
@@ -296,6 +300,15 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
     starts: Dict[str, List[Visit]] = defaultdict(list)
     days = {day for day, _k in best}
     claimed: Dict[Tuple[int, str], Stay] = {}
+    week_dates: Dict[Tuple[int, str], Set[Tuple[str, str]]] = defaultdict(set)
+    if not cal.dated:                           # each diagram's dates by weekday (a dated chart is one date a day)
+        for x in xmls:
+            for dg in x.diagrams:
+                for wd in dg.days:
+                    week_dates[(wd, dg.key)].add(((dg.start or "")[:10], (dg.end or "")[:10]))
+
+    def runs(day: int, key: str) -> Ranges:
+        return tuple(sorted(week_dates.get((day, key)) or {("", "")}))
     unlinked = clashes = elsewhere = 0
     for (day, key), d in sorted(best.items(), key=lambda kv: (kv[0][0], kv[1].moves[-1].arr if kv[1].moves else 0,
                                                             kv[0][1])):
@@ -355,13 +368,37 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
         stay = Stay(key, d.fleet, loc, arrive.plat, day, min(max(nights, 1), 7), arrive, depart,
                     acts=_acts_at(d, nxt, loc))
         target = (depart.day, nxt.key)
-        if target in claimed:                   # two units cannot form the same diagram: keep the first
-            clashes += 1
+        held_by = claimed.get(target)
+        if held_by is not None and (cal.dated or not _disjoint(runs(held_by.first_night, held_by.unit),
+                                                              runs(day, key))):
+            clashes += 1                        # two units cannot form the same diagram: keep the first
             stay.depart, stay.nights = None, 1
-        else:
+        elif held_by is None:
             claimed[target] = stay
+        # (18 Dec 2026, the owner: split diagrams can form one that runs the whole timetable) a second feeder whose
+        # dates never meet the first's forms it on its own dates: no clash
         stays.append(stay)
     alone = []
+    pool = [d for x in xmls for d in x.diagrams
+            if keep is None or any(t is None or t(d) for t in ([keep] if callable(keep) else keep))]
+
+    def dates_of(o: UnitDiagram) -> Ranges:
+        return (((o.start or "")[:10], (o.end or "")[:10]),)
+
+    def other_version(day: int, key: str, feeds: int) -> Optional[Tuple[str, Tuple[Tuple[str, str], ...]]]:
+        """A date version running on `feeds` but not shown whose note forms (day, key), with its dates."""
+        if cal.dated:
+            return None
+        for o in pool:
+            shown = best.get((feeds, o.key))
+            # (a version on the same dates is one the shown version replaces, an STP's LTP: not another split)
+            if feeds in o.days and o.moves and shown is not o and (shown is None or _disjoint(dates_of(shown),
+                                                                                             dates_of(o))):
+                m, nday = next_note(o.notes, feeds, cal)
+                if m is not None and nday == day and m.group(1) + m.group(2) == key:
+                    return o.key, dates_of(o)
+        return None
+
     for (day, key), d in sorted(best.items()):
         if not d.moves or (day, key) in claimed:
             continue
@@ -380,13 +417,18 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
                               End(night, 0, "", out.plat, False, False, (d.source, ""), []), out, only="out",
                               stood=stood, before=night if feeds is None else feeds))
             continue
+        fed = other_version(day, key, feeds) if not stood else None
+        if fed:
+            alone.append(Stay(key, d.fleet, fm.origin, out.plat, night, max(stood, 1),
+                              End(night, 0, "", out.plat, False, False, (d.source, ""), []), out, only="out",
+                              stood=stood, fed=fed))
+            continue
         alone.append(Stay(key, d.fleet, fm.origin, out.plat, night, max(stood, 1),
                           End(night, 0, "", out.plat, False, False, (d.source, ""), []), out, only="out",
                           flag=f"Leaves on {fm.train}, but no unit is linked into it: no diagram's next-day "
                                "working in Attune's notes leads to it.", stood=stood))
     if not cal.dated:
-        ranges = day_ranges([d for x in xmls for d in x.diagrams
-                             if keep is None or any(t is None or t(d) for t in ([keep] if callable(keep) else keep))])
+        ranges = day_ranges(pool)
         stays, alone = join_stays(stays, ranges), join_stays(alone, ranges)
     warnings = []
     missing = [] if cal.dated else [DAY_NAMES[i] for i in range(7) if i not in days]

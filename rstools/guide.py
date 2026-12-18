@@ -524,7 +524,10 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' leaves from, with Berth for any days it stands there first, and listed in the Notes; where a unit'
              ' came in on that road with no next working, it goes on that unit\'s row, so the chart shows no gap.'
              ' A departure on the day after one the XML has no diagrams for (an export of part of the week) is'
-             ' shown the same way, but not filled or listed: no unit could be linked into it.'
+             ' shown the same way, but not filled or listed: no unit could be linked into it. So is one that'
+             " another date version of a diagram forms (a date split: a chart of the standard week shows one"
+             " version of each), and its hover note names that diagram and its dates. Two split diagrams whose dates"
+             " never meet may both form the same diagram."
              ' A unit standing there all day shows Berth in each cell, without brackets: it is berthed, not part'
              " of the train that came in. All of these are filled light orange. An earlier round's highlight goes"
              ' over the orange.'),

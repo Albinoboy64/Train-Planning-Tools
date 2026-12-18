@@ -1488,7 +1488,7 @@ Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
     Dim loc As String, arrPlat As String, at As Long, nights As Long, notes As Variant, nday As Long, nxt As Variant
     Dim depDay As Long, depSecs As Long, hasDepart As Boolean, claimed As Long, target As String
     Dim code As String, hop As Long, g1 As String, g2 As String, ncode As String, road As Long, rk As String
-    Dim firstMove As Variant, lastMove As Variant, n As Long
+    Dim firstMove As Variant, lastMove As Variant, n As Long, spans As Long, held As String
     shown = FileNameOf(xmlPath)
     Set doc = XmlLoad(xmlPath, problem)
     If doc Is Nothing Then Exit Function
@@ -1531,6 +1531,19 @@ Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
             End If
         Next dg
     Next d
+    spans = MapNew()                                     ' day|diagram -> every version's dates, start>end;...
+    For d = 0 To 6
+        For Each dg In diagrams
+            If Mid$(dg(1), d + 1, 1) = "1" Then
+                k = d & SEP & dg(0)
+                If MapHas(spans, CStr(k)) Then
+                    MapSet spans, CStr(k), MapGet(spans, CStr(k)) & ";" & Left$(dg(7), 10) & ">" & Left$(dg(8), 10)
+                Else
+                    MapSet spans, CStr(k), Left$(dg(7), 10) & ">" & Left$(dg(8), 10)
+                End If
+            End If
+        Next dg
+    Next d
     keysSorted = StayOrder(best)
     roads = MapNew()
     claimed = MapNew()
@@ -1569,9 +1582,14 @@ Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
             If hasDepart And Not IsEmpty(nxt) Then
                 target = depDay & SEP & nxt(0)
                 If MapHas(claimed, target) Then
-                    hasDepart = False            ' (two units cannot form the same diagram: the first keeps it)
+                    ' (two units cannot form the same diagram: the first keeps it, unless their dates never meet,
+                    ' as two split diagrams that form one running the whole timetable)
+                    held = CStr(MapGet(claimed, target))
+                    If Not DatesApart(CStr(MapGet(spans, held)), CStr(MapGet(spans, CStr(keysSorted(i))))) Then
+                        hasDepart = False
+                    End If
                 Else
-                    MapSet claimed, target, True
+                    MapSet claimed, target, CStr(keysSorted(i))
                 End If
             End If
             If hasDepart Then
@@ -1604,6 +1622,21 @@ End Function
 Private Function Gap(a As Long, b As Long) As Long
     Gap = ((b - a) Mod 7 + 7) Mod 7
     If Gap = 0 Then Gap = 7
+End Function
+
+Private Function DatesApart(a As String, b As String) As Boolean
+    ' Whether two lists of dates ("start>end;...", yyyy-mm-dd, blank open) never meet (rstools.coupling.disjoint).
+    Dim x As Variant, y As Variant, xs() As String, ys() As String
+    For Each x In Split(a, ";")
+        xs = Split(CStr(x), ">")
+        For Each y In Split(b, ";")
+            ys = Split(CStr(y), ">")
+            If Not ((xs(1) <> "" And ys(0) <> "" And xs(1) < ys(0)) Or (ys(1) <> "" And xs(0) <> "" And ys(1) < xs(0))) Then
+                Exit Function
+            End If
+        Next y
+    Next x
+    DatesApart = True
 End Function
 
 Private Function Stronger(a As Variant, b As Variant) As Boolean

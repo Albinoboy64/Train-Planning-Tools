@@ -243,7 +243,7 @@ def _place(layout: Layout, berthing: Berthing, locations: Locations, units: Unit
     shown = [s for s in charted if s.loc in placed_locs and _nights(s)]    # (a dated chart's morning after: not shown)
     open_ended = sum(1 for s in shown if s.depart is None and not s.only)
     moved = sum(1 for s in shown if s.only == "in")
-    alone = sum(1 for s in shown if s.only == "out" and not s.arrive.train and s.before < 0)
+    alone = sum(1 for s in shown if s.only == "out" and not s.arrive.train and s.before < 0 and not s.fed)
     if moved:
         warnings.append(f"{plural(moved, 'unit')} on the chart {agree(moved, 'leaves', 'leave')} from another road "
                         f"than the one {agree(moved, 'it', 'they')} berthed on, as Attune's notes plan it: each "
@@ -256,7 +256,7 @@ def _place(layout: Layout, berthing: Berthing, locations: Locations, units: Unit
                         f"on {s.depart.train}, but no unit is linked into it: no diagram's next-day working in "
                         "Attune's notes leads to it.")
                        for s in shown if s.only == "out" and not s.arrive.train and s.depart is not None
-                       and s.before < 0)
+                       and s.before < 0 and not s.fed)
         berthing.notes.extend(["Departures no unit is linked into:"] + list(dict.fromkeys(lines)))
         warnings.append(f"{plural(alone, 'departure')} on the chart {agree(alone, 'has', 'have')} no unit linked "
                         f"into {agree(alone, 'it', 'them')} in Attune's notes: each is shown on the road it leaves "
@@ -325,8 +325,12 @@ def about(s: Stay, portions: Optional[Portions] = None, leaving: bool = False) -
         ways = (portions or {}).get((d.group, d.day)) or [(d.unit, d.place)]
         goes = tuple((d.train, place, d.time, unit) for unit, place in ways)
     came = (a.train, a.place, a.time) if a.train else None      # (a departure no unit is linked into: none)
-    issue = s.flag or (f"Leaves on {d.train}. The XML has no diagrams for {day_words(s.before)}, so the unit "
-                       "that comes in is not known." if s.before >= 0 and d is not None else "")
+    issue = s.flag
+    if not issue and d is not None and s.before >= 0:
+        issue = (f"Leaves on {d.train}. The XML has no diagrams for {day_words(s.before)}, so the unit that comes "
+                 "in is not known.")
+    elif not issue and d is not None and s.fed:
+        issue = f"Leaves on {d.train}, formed by {s.fed[0]} ({version_dates(s.fed[1])})."
     dates = tuple(f"{key}: {version_dates(r)}" for key, r in s.versions)
     if leaving and d is not None and d.unit:
         prev = ""

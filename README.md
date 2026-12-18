@@ -442,9 +442,10 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
 **5.0.3** - Berthing chart: fewer false orange cells, and clearer hover notes
-* **No unit linked:** a departure after a day the XML has no diagrams for (part of a week, or a dated chart's first day) is no longer filled light orange or listed in the Notes. A unit standing several days shows *Berth* on each.
-* **Next-day notes:** a diagram with a note for each day code (such as *MSX* and *SO*) follows the one for its own day (chart, next-day list and STP macro workbook); only the first was read.
-* **Hover notes:** the cell of the train out names the units on it and the diagram the unit came in on (*Previous day BI109*), not its own as the next day's. The trains line gives where each train starts or ends, not a signal on the way (*Bognor Regis Signal BR55*).
+* **No unit linked:** a departure after a day the XML has no diagrams for (part of a week, or a dated chart's first day) is not filled light orange or listed. A unit standing several days shows *Berth* on each.
+* **Date splits:** split diagrams whose dates never meet may both form one diagram, and a departure another date version forms is not flagged.
+* **Next-day notes:** a diagram with a note per day code (*MSX*, *SO*) follows its own day's, not just the first.
+* **Hover notes:** the train out's cell names its units and the diagram the unit came in on (*Previous day BI109*). The trains line gives where each train starts or ends, not a signal on the way (*Bognor Regis Signal BR55*).
 
 **5.0.2** - New map data, and the weekly speed restrictions job starts in time
 * **Map data:** Network Rail's track model of 23 November 2026 (about 92 km more track, 300 more sets of points, 350 more buffer stops) and the BPLAN of the December 2026 timetable (newer running times and timing points). Help > About shows the new dates.

@@ -1431,3 +1431,53 @@ def test_a_unit_standing_several_days_counts_every_standing_diagram():
     b = build([_bx([thu, mon] + stands)])
     s = next(s for s in b.alone if s.unit == "BI17")
     assert s.stood == 3 and s.first_night == 4 and s.before == -1 and s.flag
+
+
+def test_split_diagrams_that_form_one_running_the_whole_timetable_both_link_to_it():
+    # BI1 runs to mid-September and BI2 from then on; each ends at Bognor on Monday night and forms Tuesday's BI5,
+    # which runs the whole timetable: two units on dates that never meet, not a clash
+    import dataclasses
+
+    def mon(key, start, end, at=80000):
+        d = _ud(key, 0, [_mv("2K01", key, "BRHM", "BOGNORR", at, at + 1000)], ["BI5 05:30MSX (R)"])
+        return dataclasses.replace(d, start=start, end=end)
+    tue = dataclasses.replace(_ud("BI5", 1, [_mv("2K05", "a", "BOGNORR", "BRHM", 19800, 21000)]),
+                              start="2027-05-16", end="2027-12-11")
+    b = build([_bx([mon("BI1", "2027-05-16", "2027-09-15"), mon("BI2", "2027-09-16", "2027-12-11", 82000), tue])])
+    linked = sorted(s.unit for s in b.stays if s.depart is not None and s.depart.unit == "BI5")
+    assert linked == ["BI1", "BI2"] and not any("another" in w for w in b.warnings)
+    # arriving at the same time, they are one stay with each one's dates
+    b = build([_bx([mon("BI1", "2027-05-16", "2027-09-15"), mon("BI2", "2027-09-16", "2027-12-11"), tue])])
+    joined = [s for s in b.stays if s.depart is not None and s.depart.unit == "BI5"]
+    assert [[k for k, _r in s.versions] for s in joined] == [["BI1", "BI2"]]
+    # dates that meet: still two units for one diagram, so the second is a clash
+    b = build([_bx([mon("BI1", "2027-05-16", "2027-09-15"), mon("BI2", "2027-09-01", "2027-12-11", 82000), tue])])
+    linked = [s.unit for s in b.stays if s.depart is not None and s.depart.unit == "BI5"]
+    assert linked == ["BI1"] and any("another" in w for w in b.warnings)
+
+
+def test_a_departure_another_date_version_forms_is_not_flagged():
+    # BI1 forms BI5 to mid-September and BI6 after: the week shows BI1's first version, so BI6 has no unit linked,
+    # but it is formed, so it is not flagged and its hover note says by what
+    import dataclasses
+    from rstools.berthing.chart import about
+
+    def v(key, day, moves, notes, start, end):
+        return dataclasses.replace(_ud(key, day, moves, notes), start=start, end=end)
+    a1 = v("BI1", 0, [_mv("2K01", "x", "BRHM", "BOGNORR", 80000, 81000)], ["BI5 05:30MSX (R)"], "2027-05-16",
+           "2027-09-15")
+    a2 = v("BI1", 0, [_mv("2K01", "x", "BRHM", "BOGNORR", 80000, 81000)], ["BI6 06:30MSX (R)"], "2027-09-16",
+           "2027-12-11")
+    b5 = v("BI5", 1, [_mv("2K05", "a", "BOGNORR", "BRHM", 19800, 21000)], [], "2027-05-16", "2027-09-15")
+    b6 = v("BI6", 1, [_mv("2K07", "b", "BOGNORR", "BRHM", 23400, 24000)], [], "2027-09-16", "2027-12-11")
+    b = build([_bx([a1, a2, b5, b6])])
+    s = next(s for s in b.alone if s.unit == "BI6")
+    assert not s.flag and s.fed == ("BI1", (("2027-09-16", "2027-12-11"),))
+    assert about(s).issue == "Leaves on 2K07, formed by BI1 (16/09/27 to 11/12/27)."
+    # with no such version, it is flagged
+    b = build([_bx([a1, b5, b6])])
+    assert next(s for s in b.alone if s.unit == "BI6").flag.startswith("Leaves on 2K07, but no unit")
+    # an LTP version the shown STP version replaces on the same dates is not another split: still flagged
+    ltp = dataclasses.replace(a2, plan="L", start="2027-05-16", end="2027-09-15")
+    b = build([_bx([dataclasses.replace(a1, plan="S"), ltp, b5, b6])])
+    assert next(s for s in b.alone if s.unit == "BI6").flag.startswith("Leaves on 2K07, but no unit")
