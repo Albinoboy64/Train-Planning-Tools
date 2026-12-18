@@ -66,15 +66,18 @@ def test_every_action_is_pinned_to_a_commit():
 
 
 def test_the_weekly_speed_restrictions_job_never_makes_a_release_of_the_app():
-    """tsr-weekly.yml runs on Fridays before 06:00 UTC, takes the account only from the repository's secrets (in the
-    environment, never on a command line), and publishes on the tsr-weekly pre-release, never marked latest, so the
-    updater (releases/latest) never takes it; it may write the repository's releases, nothing more."""
+    """tsr-weekly.yml starts from Thursday (GitHub has started scheduled jobs up to 17 hours late) and its runs hand
+    on to each other until one listens at 06:00 UTC on Friday; it takes the account only from the repository's
+    secrets (in the environment, never on a command line), and publishes on the tsr-weekly pre-release, never marked
+    latest, so the updater (releases/latest) never takes it; it may write the repository's releases, nothing more."""
     text = _read(".github", "workflows", "tsr-weekly.yml")
-    starts = [int(h) * 60 + int(m) for m, h in re.findall(r'- cron: "(\d+) (\d+) \* \* 5"', text)]
-    assert len(starts) >= 3 and len(starts) == text.count("- cron:")      # (GitHub may skip one: asked again)
-    assert all(t < 6 * 60 - 30 for t in starts)                          # (each before the 06:00 batches)
-    listen = 7 * 60 + 50 - min(starts)                                   # (the earliest listens until 07:50)
-    assert int(re.search(r"timeout-minutes: (\d+)", text).group(1)) > listen and "--until 07:50" in text
+    starts = re.findall(r'- cron: "(\d+) (\d+) \* \* ([45])"', text)
+    assert len(starts) >= 6 and len(starts) == text.count("- cron:")      # (GitHub may skip one: asked again)
+    assert min(int(h) for _, h, day in starts if day == "4") <= 4        # (Thursday morning, a day ahead)
+    assert all(int(h) * 60 + int(m) < 5 * 60 + 30 for m, h, day in starts if day == "5")
+    assert int(re.search(r"timeout-minutes: (\d+)", text).group(1)) <= 360 and "--until 07:50" in text
+    assert "tsr_weekly.py --plan" in text and 'gh workflow run tsr-weekly.yml --repo "$REPO" --ref main' in text
+    assert "actions: write" in text and 'sleep "$WAIT"' in text           # (the wait never pasted into the script)
     assert "NR_FEED_PASSWORD: ${{ secrets.NR_FEED_PASSWORD }}" in text
     for line in (ln for ln in text.splitlines() if "secrets." in ln):    # (only ever set as the step's environment)
         assert re.fullmatch(r"\s+NR_FEED_\w+: \$\{\{ secrets\.NR_FEED_\w+ \}\}", line), line

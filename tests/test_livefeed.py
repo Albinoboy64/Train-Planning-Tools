@@ -900,6 +900,35 @@ def test_tsr_weekly_stops_at_once_when_its_time_has_passed():
     late = dt.datetime(2026, 12, 11, 9, 30, tzinfo=utc)
     assert job.deadline("07:50", late) == late.timestamp()
 
+
+def test_tsr_weekly_runs_hand_on_until_one_can_listen_at_six():
+    """Runs from Thursday wait and start the next run until Friday 02:15, then one listens until 07:50; other days,
+    and Friday after 07:50, end at once. Each wait and the listening fit in the job's timeout."""
+    import datetime as dt
+    import importlib.util
+    import re
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    spec = importlib.util.spec_from_file_location("tsr_weekly", os.path.join(root, "packaging", "tsr_weekly.py"))
+    job = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(job)
+    with open(os.path.join(root, ".github", "workflows", "tsr-weekly.yml"), encoding="utf-8") as fh:
+        limit = int(re.search(r"timeout-minutes: (\d+)", fh.read()).group(1)) * 60
+    utc = dt.timezone.utc
+
+    def at(day, h, m=0):
+        return job.plan(dt.datetime(2026, 12, day, h, m, tzinfo=utc))
+    assert at(24, 3, 35) == ("pass", job.PASS_AFTER)                    # Thursday morning: wait the longest
+    assert at(25, 0, 10) == ("pass", 125 * 60)                          # just after midnight: wait until 02:15
+    assert at(25, 2, 15) == ("listen", 0) and at(25, 5, 59) == ("listen", 0)
+    assert at(25, 7, 50) == ("done", 0) and at(25, 21, 52) == ("done", 0)   # (a start hours late)
+    assert at(23, 12) == ("done", 0) and at(26, 4) == ("done", 0)       # (Wednesday, Saturday)
+    assert job.PASS_AFTER + 600 < limit                                 # (set-up included)
+    assert (job.LISTEN_UNTIL - job.LISTEN_FROM).total_seconds() + 600 < limit
+    t = dt.datetime(2026, 12, 24, 3, 35, tzinfo=utc)                    # follow the chain from the first start
+    while (step := job.plan(t))[0] == "pass":
+        t += dt.timedelta(seconds=step[1] + 120)                        # (the next run begins a little later)
+    assert step[0] == "listen" and t < dt.datetime(2026, 12, 25, 5, 30, tzinfo=utc)
+
 RTPPM = json.dumps({"RTPPMDataMsgV1": {"RTPPMData": {
     "snapshotTStamp": "1765100000000",
     "NationalPage": {"NationalPPM": {"Total": "12000", "OnTime": "10800", "Late": "1000", "CancelVeryLate": "200",

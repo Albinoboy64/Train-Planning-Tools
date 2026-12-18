@@ -131,6 +131,15 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**4.59.0** - Berthing chart: CET and wash where they can be done, timed washes, capacity at one time, and no gap between portions
+* **Missing activities:** CET is looked for only on a place's CET roads and a wash only where there is a washer; sidings with neither are no longer marked.
+* **Timed washes:** each shunt into sidings is checked against the rule book's *Shunt Moves* time with a wash: *Wash* (the time but no WASH), *Wash without the time* (magenta) and *Wash could fit* (room for one, silver).
+* **A cell is filled only for a problem at its own berth;** one elsewhere is listed in the Notes only.
+* **Over capacity and blocked roads** count the cars on a road at one time.
+* **No gap between portions:** a unit leaving a berth in place of one from another road shares its row.
+* **Colour key:** a date split's own colour no longer says *Changed in an earlier round*.
+* **Date splits report:** a train renumbered between two parts, the same journey at the same times, is compared call by call.
+
 **4.58.0** - Crew turn splits moved to the date splits report and choosing the checks to run
 * **Date splits report, Crew turn splits:** with the *Crew* tabs chosen, a new tab lists every crew turn printed as more than one version (by days, dates or both), compares each version's crew work with the first and says in words what differs. Line day codes, unit types and unit diagram numbers do not count. Versions that could be one get the merged version's days and dates, and the notes another version has.
 * **Merge check:** its *Crew turn splits* tab, added in 4.57.0, is taken out; its crew turn merges are as before.

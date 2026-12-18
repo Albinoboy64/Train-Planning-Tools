@@ -441,6 +441,9 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.2** - The weekly speed restrictions job starts in time
+* **Weekly speed restrictions:** GitHub starts this project's scheduled jobs hours late, so the Friday job that collects the week's speed restrictions for Live missed 06:00 on 11 and 18 Dec. It now starts on Thursday and keeps itself going until it is listening at 06:00 on Friday.
+
 **5.0.1** - A polish and tidy-up
 * **Fixes:** a damaged rule book no longer stops a berthing chart; a typed break such as *PNB 30m* no longer stops the date splits report's crew tabs, whose times past midnight now read *25:10* as the crew lists do; *5.34+1* keeps its next day in the platform workings; stopping *Check this PC...* while it times the map puts the map back.
 * **Change check:** changed trains are read on a weekday they run, so a Monday-only or Friday-only change is seen.
@@ -465,15 +468,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 **4.60.0** - Trains at chosen locations, and a berthing chart for chosen dates
 * **Trains at chosen locations** (Timing Tools, Side by side, `trains-at`): every train at the locations named, a tab each, on a date or a range of dates, with times, dwell, platform, line, operator and stock. Filter by operator and by calls, stops, passing or empty stock; compare dates or timetables; add real dwells from Live and HSP.
 * **Berthing chart for chosen dates** (Stock Tools, `berthing --period`): the chart over real dates, up to a whole timetable, with dated headings, a sheet for each location, each week or both. Each STP XML runs on its own dates; across a timetable change the old working ties to the new.
-
-**4.59.0** - Berthing chart: CET and wash where they can be done, timed washes, capacity at one time, and no gap between portions
-* **Missing activities:** CET is looked for only on a place's CET roads and a wash only where there is a washer; sidings with neither are no longer marked.
-* **Timed washes:** each shunt into sidings is checked against the rule book's *Shunt Moves* time with a wash: *Wash* (the time but no WASH), *Wash without the time* (magenta) and *Wash could fit* (room for one, silver).
-* **A cell is filled only for a problem at its own berth;** one elsewhere is listed in the Notes only.
-* **Over capacity and blocked roads** count the cars on a road at one time.
-* **No gap between portions:** a unit leaving a berth in place of one from another road shares its row.
-* **Colour key:** a date split's own colour no longer says *Changed in an earlier round*.
-* **Date splits report:** a train renumbered between two parts, the same journey at the same times, is compared call by call.
 
 ## Command line (optional)
 

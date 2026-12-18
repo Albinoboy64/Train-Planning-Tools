@@ -3,18 +3,26 @@ name: Weekly speed restrictions
 # Network Rail sends the week's temporary speed restrictions once, at 06:00 UTC on Friday, only to clients connected
 # then. This job listens from before then (GitHub may start a scheduled job late) until the batches stop, and puts
 # them on the tsr-weekly release as tsr.json, which Live fetches (rstools.livefeed.tsr.fetch_weekly), so planners
-# have them whether or not their PC was on. GitHub may start a scheduled job hours late or not at all (the first
-# Friday, 11 Dec 2026, it did not start), so it is asked to start four times before 06:00: the first to start
-# listens, the others wait for it and then end at once (tsr_weekly.py stops when 07:50 has passed). The release is a pre-release never marked latest, so the updater never
+# have them whether or not their PC was on. GitHub has started this repository's scheduled jobs 1 to 17 hours late
+# (on 11 and 18 Dec 2026 this one missed 06:00 altogether), and a job runs for 6 hours at most, so it is asked to
+# start from Thursday morning and the runs hand on to each other: a run started before Friday 02:15 waits (up to
+# 5 h 20) and then starts the next run itself, which GitHub begins within minutes; the run going at 02:15 listens
+# until the batches stop. The concurrency group keeps one run going and at most one waiting, and every run decides
+# the same way (tsr_weekly.py --plan), so a scheduled start that comes late joins the chain or ends at once (after
+# Friday 07:50, or on another day). The release is a pre-release never marked latest, so the updater never
 # takes it. The account is the repository's secrets NR_FEED_USERNAME and NR_FEED_PASSWORD (Network Rail's open
 # data feeds); with none set the job does nothing. A week with no batch keeps the last file.
 
 on:
-  schedule:                  # Fridays, UTC (off the hour, when GitHub is busiest)
-    - cron: "35 3 * * 5"
-    - cron: "5 4 * * 5"
+  schedule:                  # Thursdays and Fridays, UTC (off the hour, when GitHub is busiest)
+    - cron: "35 3 * * 4"
+    - cron: "35 7 * * 4"
+    - cron: "35 11 * * 4"
+    - cron: "35 15 * * 4"
+    - cron: "35 19 * * 4"
+    - cron: "35 23 * * 4"
+    - cron: "35 2 * * 5"
     - cron: "35 4 * * 5"
-    - cron: "5 5 * * 5"
   workflow_dispatch:
 
 permissions:
@@ -26,10 +34,11 @@ concurrency:
 
 jobs:
   collect:
-    timeout-minutes: 300        # (from 03:35 to 07:50 is 4 h 15)
+    timeout-minutes: 355        # (from 02:15 to 07:50 is 5 h 35; GitHub's limit is 6 h)
     runs-on: ubuntu-latest
     permissions:
       contents: write          # (the tsr-weekly release only)
+      actions: write           # (starting the next run of this job)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -37,7 +46,20 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.15.3"
+      - name: Listen now, hand on, or end
+        id: plan
+        run: python packaging/tsr_weekly.py --plan >> "$GITHUB_OUTPUT"
+      - name: Wait, then start the next run
+        if: steps.plan.outputs.step == 'pass'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WAIT: ${{ steps.plan.outputs.wait }}
+        run: |
+          sleep "$WAIT"
+          gh workflow run tsr-weekly.yml --repo "$REPO" --ref main
       - name: Listen for Network Rail's weekly speed restrictions
+        if: steps.plan.outputs.step == 'listen'
         env:
           NR_FEED_USERNAME: ${{ secrets.NR_FEED_USERNAME }}
           NR_FEED_PASSWORD: ${{ secrets.NR_FEED_PASSWORD }}
@@ -48,6 +70,7 @@ jobs:
           fi
           python packaging/tsr_weekly.py --out "$RUNNER_TEMP/tsr.json" --until 07:50
       - name: Publish them on the tsr-weekly release
+        if: steps.plan.outputs.step == 'listen'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
