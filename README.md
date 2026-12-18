@@ -441,7 +441,8 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**5.0.2** - The weekly speed restrictions job starts in time
+**5.0.2** - New map data, and the weekly speed restrictions job starts in time
+* **Map data:** Network Rail's track model of 23 November 2026 (about 92 km more track, 300 more sets of points, 350 more buffer stops) and the BPLAN of the December 2026 timetable (newer running times and timing points). Help > About shows the new dates.
 * **Weekly speed restrictions:** GitHub starts this project's scheduled jobs hours late, so the Friday job that collects the week's speed restrictions for Live missed 06:00 on 11 and 18 Dec. It now starts on Thursday and keeps itself going until it is listening at 06:00 on Friday.
 
 **5.0.1** - A polish and tidy-up

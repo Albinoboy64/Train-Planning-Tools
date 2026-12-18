@@ -11,7 +11,7 @@ DATA_SETS: Tuple[Tuple[str, str, str, str, str], ...] = (
     ("trackmodel", "Railway lines, points, buffer stops and mileposts", "Network Rail track model", "", ""),
     ("tps", "Platforms, running lines, line speeds and signals", "Network Rail TPS network model",
      "made 7 December 2026", "2026-12-07"),
-    ("bplan", "Running lines and timing points", "Network Rail BPLAN", "June to December 2024", "2024-06-02"),
+    ("bplan", "Running lines and timing points", "Network Rail BPLAN", "December 2026 to May 2027", "2026-12-11"),
     ("naptan", "Station places", "NaPTAN, Department for Transport", "16 December 2026", "2026-12-16"),
     ("osm", "Signals, level crossings, platforms, tunnels, bridges and electrification", "OpenStreetMap (Geofabrik)",
      "13 December 2026", "2026-12-13"),
