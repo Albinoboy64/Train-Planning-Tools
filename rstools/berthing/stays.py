@@ -7,7 +7,7 @@ import datetime as _dt
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple, Union, cast
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union, cast
 
 from rstools import coupling
 from rstools.days import DAY_NAMES, days_of_code
@@ -76,6 +76,11 @@ class Stay:
     # a chart of the standard week: another date version of a diagram forms it, though the version shown forms
     # another (its number and dates), so it is not flagged
     fed: Optional[Tuple[str, Tuple[Tuple[str, str], ...]]] = None
+
+    @property
+    def explained(self) -> bool:
+        """A departure no unit is linked into for a known reason (`before` or `fed`): not flagged or listed."""
+        return self.before >= 0 or self.fed is not None
 
 
 @dataclass
@@ -300,12 +305,15 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
     starts: Dict[str, List[Visit]] = defaultdict(list)
     days = {day for day, _k in best}
     claimed: Dict[Tuple[int, str], Stay] = {}
+    pool = [d for x in xmls for d in x.diagrams                 # every version the chart may show
+            if keep is None or any(t is None or t(d) for t in ([keep] if callable(keep) else keep))]
+    on_weekday: Dict[int, List[UnitDiagram]] = defaultdict(list)
     week_dates: Dict[Tuple[int, str], Set[Tuple[str, str]]] = defaultdict(set)
-    if not cal.dated:                           # each diagram's dates by weekday (a dated chart is one date a day)
-        for x in xmls:
-            for dg in x.diagrams:
-                for wd in dg.days:
-                    week_dates[(wd, dg.key)].add(((dg.start or "")[:10], (dg.end or "")[:10]))
+    if not cal.dated:                           # each version by weekday (a dated chart is one date a day)
+        for dg in pool:
+            for wd in dg.days:
+                on_weekday[wd].append(dg)
+                week_dates[(wd, dg.key)] |= set(_dates_of(dg))
 
     def runs(day: int, key: str) -> Ranges:
         return tuple(sorted(week_dates.get((day, key)) or {("", "")}))
@@ -367,36 +375,28 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
             continue
         stay = Stay(key, d.fleet, loc, arrive.plat, day, min(max(nights, 1), 7), arrive, depart,
                     acts=_acts_at(d, nxt, loc))
+        # two units cannot form the same diagram: the first keeps it. (18 Dec 2026, the owner: split diagrams can
+        # form one that runs the whole timetable) a second whose dates never meet the first's forms it on its own
         target = (depart.day, nxt.key)
         held_by = claimed.get(target)
-        if held_by is not None and (cal.dated or not _disjoint(runs(held_by.first_night, held_by.unit),
-                                                              runs(day, key))):
-            clashes += 1                        # two units cannot form the same diagram: keep the first
-            stay.depart, stay.nights = None, 1
-        elif held_by is None:
+        if held_by is None:
             claimed[target] = stay
-        # (18 Dec 2026, the owner: split diagrams can form one that runs the whole timetable) a second feeder whose
-        # dates never meet the first's forms it on its own dates: no clash
+        elif cal.dated or not _disjoint(runs(held_by.first_night, held_by.unit), runs(day, key)):
+            clashes += 1
+            stay.depart, stay.nights = None, 1
         stays.append(stay)
-    alone = []
-    pool = [d for x in xmls for d in x.diagrams
-            if keep is None or any(t is None or t(d) for t in ([keep] if callable(keep) else keep))]
+    alone: List[Stay] = []
 
-    def dates_of(o: UnitDiagram) -> Ranges:
-        return (((o.start or "")[:10], (o.end or "")[:10]),)
-
-    def other_version(day: int, key: str, feeds: int) -> Optional[Tuple[str, Tuple[Tuple[str, str], ...]]]:
-        """A date version running on `feeds` but not shown whose note forms (day, key), with its dates."""
-        if cal.dated:
-            return None
-        for o in pool:
+    def other_version(day: int, key: str, feeds: int) -> Optional[Tuple[str, Ranges]]:
+        """A date version running on `feeds` but not shown whose note forms (day, key), with its dates (a chart of
+        the standard week shows one version of each diagram)."""
+        for o in on_weekday.get(feeds, ()):
             shown = best.get((feeds, o.key))
             # (a version on the same dates is one the shown version replaces, an STP's LTP: not another split)
-            if feeds in o.days and o.moves and shown is not o and (shown is None or _disjoint(dates_of(shown),
-                                                                                             dates_of(o))):
+            if o.moves and shown is not o and (shown is None or _disjoint(_dates_of(shown), _dates_of(o))):
                 m, nday = next_note(o.notes, feeds, cal)
                 if m is not None and nday == day and m.group(1) + m.group(2) == key:
-                    return o.key, dates_of(o)
+                    return o.key, _dates_of(o)
         return None
 
     for (day, key), d in sorted(best.items()):
@@ -412,21 +412,17 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
             continue
         night = back
         feeds = cal.back(day, stood + 1)        # the day a diagram would bring the unit in (before any standing)
-        if feeds is None or feeds not in days:     # the XML or chart has no diagrams then: who comes is not known
-            alone.append(Stay(key, d.fleet, fm.origin, out.plat, night, max(stood, 1),
-                              End(night, 0, "", out.plat, False, False, (d.source, ""), []), out, only="out",
-                              stood=stood, before=night if feeds is None else feeds))
-            continue
-        fed = other_version(day, key, feeds) if not stood else None
-        if fed:
-            alone.append(Stay(key, d.fleet, fm.origin, out.plat, night, max(stood, 1),
-                              End(night, 0, "", out.plat, False, False, (d.source, ""), []), out, only="out",
-                              stood=stood, fed=fed))
-            continue
+        why: Dict[str, Any] = {}
+        if feeds is None or feeds not in days:  # the XML or chart has no diagrams then: who comes is not known
+            why["before"] = night if feeds is None else feeds
+        elif not stood and not cal.dated and (fed := other_version(day, key, feeds)) is not None:
+            why["fed"] = fed
+        else:
+            why["flag"] = (f"Leaves on {fm.train}, but no unit is linked into it: no diagram's next-day working in "
+                           "Attune's notes leads to it.")
         alone.append(Stay(key, d.fleet, fm.origin, out.plat, night, max(stood, 1),
                           End(night, 0, "", out.plat, False, False, (d.source, ""), []), out, only="out",
-                          flag=f"Leaves on {fm.train}, but no unit is linked into it: no diagram's next-day "
-                               "working in Attune's notes leads to it.", stood=stood))
+                          stood=stood, **why))
     if not cal.dated:
         ranges = day_ranges(pool)
         stays, alone = join_stays(stays, ranges), join_stays(alone, ranges)
@@ -444,6 +440,11 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
                         f"away from where {agree(elsewhere, 'it', 'they')} berthed (a move the diagrams do not show).")
     return Berthing(stays, dict(finishes), dict(starts), days, warnings, unlinked, alone=alone,
                     cal=cal if cal.dated else None)
+
+
+def _dates_of(d: UnitDiagram) -> Ranges:
+    """A version's dates, ((first, last),) as 'yyyy-mm-dd' ('' open)."""
+    return (((d.start or "")[:10], (d.end or "")[:10]),)
 
 
 def _standing_before(best: Dict[Tuple[int, str], UnitDiagram], day: int, key: str, cal: Calendar = WEEK) -> int:
