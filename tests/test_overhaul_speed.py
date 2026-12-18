@@ -15,26 +15,17 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtCore import QEvent, Qt  # noqa: E402
 from PySide6.QtGui import QFont, QKeyEvent, QRawFont  # noqa: E402
-from PySide6.QtWidgets import QApplication, QGroupBox, QMessageBox, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QGroupBox, QPushButton  # noqa: E402
 
 from cwn_compare.options import Options  # noqa: E402
 from tpt_qt import app as qt_app, dialogs, shell, theme, widgets, workers  # noqa: E402
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from shared_fixtures import ROOT
 
 
 @pytest.fixture
-def window(qtbot, monkeypatch):
-    qt_app.make_app()
-    for name in ("information", "warning", "critical"):
-        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
-    w = shell.MainWindow(Options(), save_settings=False)
-    monkeypatch.setattr(w.host, "recent", lambda paths: True)
-    qtbot.addWidget(w)
-    w.resize(1280, 820)
-    w.show()
-    qtbot.waitExposed(w)
-    yield w
+def window(main_window):
+    yield main_window(boxes_ok=True, recent=True, size=(1280, 820))
     theme.apply(QApplication.instance())               # (the next test starts in the default look)
 
 

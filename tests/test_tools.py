@@ -506,6 +506,10 @@ def test_control_characters_never_break_an_output(tmp_path):
                 for name in z.namelist():
                     if name.endswith(".xml"):
                         ET.fromstring(z.read(name))
+        else:
+            from pypdf import PdfReader
+            text = "".join(page.extract_text() for page in PdfReader(path).pages)
+            assert "title" in text and "ctrlchar" in text and "null" in text, text     # (the characters dropped)
 
 
 def test_updater_never_hangs_on_odd_replies_or_cut_downloads(monkeypatch):

@@ -9,7 +9,7 @@ import pytest
 
 from rstools import console
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from shared_fixtures import ROOT
 
 
 def test_ancestors_nearest_first_and_limited():
@@ -123,7 +123,6 @@ def test_the_console_exe_is_built_packaged_and_smoke_tested():
 def test_the_console_launcher_passes_on_output_arguments_and_exit_code(tmp_path):
     """TrainPlanningTools-cli.exe (packaging/cli_launcher.py) runs the app with its arguments and the marker, passes
     on what it prints (UTF-8 across chunk ends: en dashes and the like arrive whole) and ends with its exit code."""
-    sys.path.insert(0, os.path.join(ROOT, "packaging"))
     import io
 
     import cli_launcher
@@ -141,7 +140,6 @@ def test_the_console_launcher_passes_on_output_arguments_and_exit_code(tmp_path)
 
 
 def test_the_console_launcher_says_when_the_app_is_missing(tmp_path):
-    sys.path.insert(0, os.path.join(ROOT, "packaging"))
     import io
 
     import cli_launcher
@@ -157,7 +155,6 @@ def test_the_console_launcher_ends_the_app_and_its_helpers_with_it():
     exe itself."""
     import ctypes
     import subprocess
-    sys.path.insert(0, os.path.join(ROOT, "packaging"))
     import cli_launcher
     child = ("import subprocess, sys, time;"
              " h = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']);"

@@ -223,7 +223,6 @@ def test_the_coverage_report_names_the_page_a_road_is_on_when_not_the_best_one(t
     rows = [engine.Cover("Cambridge", 10, 3, 2, "Anglia", "Page 46", ["Cambridge Reception Sdgs (on Page 47)"], 1)]
     text, _lines = coverage_summary(rows, "x.xlsx")
     assert "(1 more platform or road on another page)" in text
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     path = engine.save_coverage(rows, str(tmp_path), 0)
     import openpyxl
@@ -306,9 +305,8 @@ def test_a_depot_named_after_its_town_is_not_the_station():
     assert ("3", "") in own_platforms(page.labels, (245, 97))
 
 
-def test_a_names_row_may_put_one_road_of_a_station_on_a_platform(tmp_path, monkeypatch):
+def test_a_names_row_may_put_one_road_of_a_station_on_a_platform(monkeypatch):
     """Reigate's road DPL (Down Passenger Loop) is platform 2: the built-in row 'REIGATE DPL' -> 'Plat 2'."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.mapnames import map_label, road_platform
     from rstools.trackmap.scene import match_roads

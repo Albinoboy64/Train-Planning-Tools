@@ -7,8 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from shared_fixtures import ROOT
 sys.path.insert(0, ROOT)
 
 

@@ -41,19 +41,6 @@ def dead_end(front_note="BI3 05+00 (F)", rear_note="BI4 05+00 (R)"):
     return trains, diagrams
 
 
-@pytest.fixture
-def plan(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
-    monkeypatch.setattr(sys, "frozen", False, raising=False)
-    monkeypatch.setattr(nextday, "Places", lambda at=None: PLACES)        # (the app's own places: as in the town)
-    monkeypatch.setattr(nextday, "model_ends", lambda locs, places, model=None: {})
-    monkeypatch.setattr(nextday, "chart_ends", lambda layout=None: {})     # (not the built-in chart's notes)
-    trains, diagrams = dead_end()
-    (tmp_path / "plan.xml").write_text(xml(trains, diagrams))
-    return tmp_path
-
-
 def worked(path, mode, ends=None):
     return nextday.from_xmls([read_xml(str(path))], mode, set_ends=ends if ends is not None else {}, places=PLACES,
                              model=NO_MODEL)
@@ -670,7 +657,6 @@ def test_a_branch_that_curves_back_takes_its_ends_from_the_mileage():
     meet = nextday.Places(at, [("AAA", [(497000.0, 150000.0, 1.0), (501000.0, 150000.0, 3.5)]),
                                ("BBB", [(500000.0, 149000.0, 9.0), (500000.0, 151000.0, 10.0)])])
     assert meet.side("JN", "W") == nextday.Places(at).side("JN", "W")
-
 
 
 def test_the_charts_le_and_ce_notes_give_a_roads_closed_end(plan, monkeypatch):

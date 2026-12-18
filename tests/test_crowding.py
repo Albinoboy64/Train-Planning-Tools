@@ -78,7 +78,6 @@ def make_smoke(folder):
 @pytest.fixture
 def data(tmp_path, monkeypatch):
     monkeypatch.setenv("TPT_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     return tmp_path
 

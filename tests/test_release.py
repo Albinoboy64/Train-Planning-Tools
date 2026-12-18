@@ -5,19 +5,15 @@ import os
 import re
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "packaging"))
+import pytest
 
-
-def _read(*parts):
-    with open(os.path.join(ROOT, *parts), encoding="utf-8") as fh:
-        return fh.read()
+from shared_fixtures import ROOT, read_repo as _read
 
 
 def test_sbom_check_fails_on_a_missing_or_wrong_pin(tmp_path):
     import check_sbom
     import make_sbom
-    bom = make_sbom.build(make_sbom.runtime_pins(), "3.14.10", make_sbom.app_version())
+    bom = make_sbom.build(make_sbom.runtime_pins(), "3.15.3", make_sbom.app_version())
     wrong = json.loads(json.dumps(bom))
     c = next(c for c in wrong["components"] if c["name"] == "openpyxl")
     c["version"] = "0.0.1"
@@ -51,15 +47,12 @@ NEVER = (".xml", ".xls", ".xlsx", ".xlsm", ".xlsb", ".docx", ".doc", ".pdf", ".v
 
 
 def test_exe_bundles_no_planning_data_or_personal_files():
-    """The spec bundles every non-Python file under rstools/: each must be a known kind of built-in asset, so a
-    real CWN, XML, print, VPT, settings file or log left in the source tree can never be shipped."""
+    """The spec bundles every tracked non-Python file under rstools/ (packaging/app_data.py): each must be a known
+    kind of built-in asset, so a real CWN, XML, print, VPT, settings file or log can never be shipped."""
+    import app_data
     spec = _read("packaging", "TrainPlanningTools.spec")
-    assert 'os.walk(os.path.join(ROOT, "rstools"))' in spec        # what the check below mirrors
-    shipped = []
-    for folder, _dirs, files in os.walk(os.path.join(ROOT, "rstools")):
-        if "__pycache__" in folder:
-            continue
-        shipped += [os.path.relpath(os.path.join(folder, n), ROOT) for n in files if not n.endswith((".py", ".pyc"))]
+    assert "data_files(ROOT)" in spec                                # what the check below mirrors
+    shipped = [os.path.relpath(src, ROOT) for src, _dest in app_data.data_files(ROOT)]
     assert shipped
     for rel in shipped:
         name = os.path.basename(rel)
@@ -133,7 +126,6 @@ def test_requirements_ranges_match_build_pins():
 
 
 def _smoke():
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "packaging"))
     import smoke
     return smoke
 
@@ -211,11 +203,12 @@ def test_every_smoke_fixture_command_runs(tmp_path):
     smoke = _smoke()
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     assert len(smoke.FIXTURES) >= 20
-    tests = f"sys.path.insert(0, {os.path.join(root, 'tests')!r})"          # no symlink: the Windows runner
+    tests = f"import sys; sys.path.insert(0, {os.path.join(root, 'tests')!r}); "   # as smoke.make_inputs does
     (tmp_path / "smoke").mkdir()
     env = {**os.environ, "PYTHONPATH": root + os.pathsep + os.environ.get("PYTHONPATH", "")}
     for cmd in smoke.FIXTURES:
-        code = re.sub(r"sys\.path\.insert\(0, ?'tests'\)", lambda _m: tests, cmd)
+        assert "sys.path" not in cmd, cmd                 # (make_inputs puts tests/ on the path once)
+        code = tests + cmd
         done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, capture_output=True, text=True,
                               timeout=300)
         assert done.returncode == 0, f"{cmd}\n{done.stderr[-2000:]}"
@@ -258,7 +251,6 @@ def test_audit5_builds_benchmarks_and_map_checks_hold_the_heavy_run_lock():
                        ("smoke", "SUITE"), ("qt_timing", "EXCLUSIVE")):
         text = _read("packaging", f"{name}.py")
         assert re.search(rf'run_held\("[^"]+", "{kind}", lambda: main\(sys\.argv\[1:\]\)\)', text), name
-    sys.path.insert(0, os.path.join(ROOT, "packaging"))
     import heavylock
     os.environ[heavylock.HELD] = "1"                    # (a run_tests child: the lock is its parent's)
     try:
@@ -266,3 +258,94 @@ def test_audit5_builds_benchmarks_and_map_checks_hold_the_heavy_run_lock():
         assert heavylock.main(["hold", "probe"]) == 2
     finally:
         os.environ.pop(heavylock.HELD, None)
+
+
+def test_the_build_bundles_only_tracked_data_files(tmp_path):
+    """The spec ships rstools/'s non-Python files as git tracks them (packaging/app_data.py): a stray real
+    workbook or .bak left in a local checkout (git ignores them) is never bundled, and the list is the same as the
+    tracked files here."""
+    import subprocess
+
+    import app_data
+    root = tmp_path / "src"
+    (root / "rstools" / "berthing").mkdir(parents=True)
+    (root / "rstools" / "berthing" / "layout.json").write_text("{}")
+    (root / "rstools" / "berthing" / "code.py").write_text("")
+    (root / "rstools" / "Real CWN.xlsx").write_bytes(b"PK real")
+    (root / "rstools" / "berthing" / "layout.json.bak").write_text("{}")
+    git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(git[:3] + ["init", "-q"], check=True)
+    subprocess.run(git + ["add", "rstools/berthing/layout.json", "rstools/berthing/code.py"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "x"], check=True)
+    got = app_data.data_files(str(root))
+    assert [(os.path.relpath(src, root).replace(os.sep, "/"), dest) for src, dest in got] == [
+        ("rstools/berthing/layout.json", os.path.join("rstools", "berthing"))]
+    here = app_data.data_files(ROOT)
+    tracked = subprocess.run(["git", "-C", ROOT, "ls-files", "rstools"], capture_output=True, text=True,
+                             check=True).stdout.split()
+    assert len(here) == len([t for t in tracked if not t.endswith(".py")]) > 20
+
+
+def test_check_scripts_keep_results_out_of_the_repository_and_the_owners_data(tmp_path, monkeypatch):
+    """packaging/checkstore.py, shared by the check scripts: a folder in the repository is refused in any letter
+    case, another drive is outside it (no ValueError), and both data folders are set and put back."""
+    import checkstore
+    assert checkstore.inside_repo(os.path.join(ROOT.upper(), "build", "checks"))
+    assert not checkstore.inside_repo(str(tmp_path))
+    if os.name == "nt":
+        other = "Z:\\x" if not ROOT.upper().startswith("Z:") else "Y:\\x"
+        assert not checkstore.inside_repo(other)
+    with pytest.raises(SystemExit):
+        checkstore.outside_repo(ROOT)
+    monkeypatch.setenv("LOCALAPPDATA", "before")
+    monkeypatch.delenv("APPDATA", raising=False)
+    with checkstore.private_data(str(tmp_path)):
+        assert os.environ["LOCALAPPDATA"] == os.environ["APPDATA"] == str(tmp_path)
+    assert os.environ["LOCALAPPDATA"] == "before" and "APPDATA" not in os.environ
+    checkstore.save({"b": 1, "a": [2]}, str(tmp_path / "r.json.gz"))
+    assert checkstore.load(str(tmp_path / "r.json.gz")) == {"a": [2], "b": 1}
+
+
+def test_one_reader_for_the_version_and_the_latest_release():
+    """packaging/release_tag.py reads the version for the workflow's release jobs and the scripts; promote and
+    promote-push read other commits' versions with one and the same sed line."""
+    import ci_scope
+    import make_sbom
+    import prepush
+    import release_tag
+    assert release_tag.version_in('"""x"""\n__version__ = "5.0.1"\n') == "5.0.1"
+    assert release_tag.version_in("x = 1\n") == ""
+    assert make_sbom.app_version() == release_tag.app_version() and prepush._version is release_tag.version_in
+    assert "release_tag" in _read("packaging", "ci_scope.py") and ci_scope._released is not None
+    assert release_tag.is_latest("v5.0.10", ["v5.0.9", "v4.60.0", "classic-v3.42.163", "v5.0.10"])
+    assert not release_tag.is_latest("v5.0.1", ["v5.0.2", "v5.0.0"])
+    assert release_tag.is_latest("v1.0.0", [])
+    flow = _read(".github", "workflows", "build-windows.yml")
+    assert "__version__\\s" not in flow and flow.count("packaging/release_tag.py version") == 4
+    assert flow.count("packaging/release_tag.py latest") == 2 and "sort -uV" not in flow
+    seds = re.findall(r"version_of\(\) \{ \w+ show \"\$1:cwn_compare/__init__.py\" \| (.+) \}", flow)
+    assert len(seds) == 2 and seds[0] == seds[1], seds
+
+
+def test_the_zip_size_limit_is_set_once(tmp_path):
+    """make_portable.py holds the limit (MAX_MB) and fails a zip over it, for the workflow and build_windows.bat
+    alike; after-release reads it from there."""
+    import make_portable
+    flow = _read(".github", "workflows", "build-windows.yml")
+    assert "70 MB" not in flow and "65000000" not in flow and "-gt 70" not in flow
+    assert "s/^MAX_MB = ([0-9]+)" in flow and re.search(r"^MAX_MB = \d+ ", _read("packaging", "make_portable.py"), re.M)
+    assert "make_portable.py dist\\TrainPlanningTools TrainPlanningTools-portable.zip || goto :failed" in \
+        _read("build_windows.bat")
+    app = tmp_path / "app"
+    for part in make_portable.install.PARTS:
+        (app / part).parent.mkdir(parents=True, exist_ok=True)
+        (app / part).write_bytes(os.urandom(2000)) if "." in part else (app / part).mkdir(exist_ok=True)
+    out = tmp_path / "x.zip"
+    assert make_portable.make(str(app), str(out)) < 1
+    old = make_portable.MAX_MB
+    try:
+        make_portable.MAX_MB = 0
+        with pytest.raises(SystemExit, match="over 0 MB"):
+            make_portable.make(str(app), str(out))
+    finally:
+        make_portable.MAX_MB = old

@@ -5,8 +5,7 @@ import subprocess
 import sys
 from types import SimpleNamespace as NS
 
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from shared_fixtures import ROOT
 sys.path.insert(0, ROOT)
 
 

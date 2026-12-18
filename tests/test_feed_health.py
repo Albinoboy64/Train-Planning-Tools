@@ -9,7 +9,7 @@ import os
 
 from tests.test_livefeed import TD, TRUST, FakeFeed
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from shared_fixtures import ROOT
 
 
 def _job():

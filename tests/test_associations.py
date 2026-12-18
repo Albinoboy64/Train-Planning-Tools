@@ -2,6 +2,8 @@
 only."""
 import pytest
 
+import vpt_fixture
+
 MON, SAT = "NNYNNNNNN", "NNNNNNNYN"
 
 
@@ -155,8 +157,7 @@ def write_vpt(path, rsids=None):
               vpt_train("1B01XX", *r["1B01XX"], "BRANCH", "BRA", 24600, "JUNCTN", "JUN", 26100),
               vpt_train("1A02XX", *r["1A02XX"], "LONDON", "VIC", 43200, "ORIGIN", "ORI", 46800),
               vpt_train("1B02XX", *r["1B02XX"], "JUNCTN", "JUN", 45900, "BRANCH", "BRA", 47400)]
-    with open(path, "w", encoding="latin-1", newline="") as fh:
-        fh.write("\r\n".join(["00,VoyagerPlanTrainExport,2,20261126152819,AA,20260517,20261212,"] + trains) + "\r\n")
+    vpt_fixture.write(path, "20260517", "20261212", trains)
 
 
 # A, B, C, D, E, F, G, H, I, J, K, L, M, N, O

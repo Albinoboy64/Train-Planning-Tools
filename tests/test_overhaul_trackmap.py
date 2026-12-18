@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from PySide6.QtWidgets import QAbstractButton, QLabel, QMenu  # noqa: E402
 
-from test_qt_trackmap import _shown, _told, page, world  # noqa: E402,F401  (the track map's own fixtures)
+from test_qt_trackmap import _shown, _told  # noqa: E402
 
 
 def test_the_page_has_a_compact_header_and_a_map_window_does_not(page, qtbot, world):  # noqa: F811

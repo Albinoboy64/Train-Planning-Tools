@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rstools.berthing import activities as A, engine  # noqa: E402
 from rstools.berthing.xmlread import Move, UnitDiagram  # noqa: E402
-from test_nextday import chart_tabs, later_plan, plan  # noqa: E402,F401
+from test_nextday import later_plan  # noqa: E402
 
 from rstools import datesplit as DS  # noqa: E402
 from rstools.berthing import layout as L, rules as R, writer  # noqa: E402

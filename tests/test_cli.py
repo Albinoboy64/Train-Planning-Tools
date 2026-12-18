@@ -5,7 +5,6 @@ command; the other names of the options that differ between commands (TEST-23, M
 LOW-91, IMP-13, IMP-24)."""
 import contextlib
 import io
-import os
 import subprocess
 import sys
 
@@ -13,7 +12,7 @@ import pytest
 
 import TrainPlanningTools as T
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from shared_fixtures import ROOT
 
 
 def _run(argv):

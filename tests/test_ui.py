@@ -5,8 +5,7 @@ import ast
 import os
 import sys
 
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from shared_fixtures import ROOT
 sys.path.insert(0, ROOT)
 from rstools.naming import file_label, plural  # noqa: E402
 

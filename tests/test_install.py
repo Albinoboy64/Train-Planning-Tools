@@ -13,7 +13,7 @@ import pytest
 
 from rstools import install
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+from shared_fixtures import ROOT
 TOP = install.ZIP_FOLDER
 
 
@@ -21,7 +21,7 @@ def app_zip(version: str = "new", extra=None, leave_out=()) -> bytes:
     """A small release zip: 'Train Planning Tools/' with the exe, the app folder and the files beside them."""
     files = {f"{TOP}/{install.EXE}": f"exe {version}".encode(),
              f"{TOP}/{install.CLI}": f"cli {version}".encode(),
-             f"{TOP}/{install.APP_DIR}/python314.dll": f"dll {version}".encode(),
+             f"{TOP}/{install.APP_DIR}/python315.dll": f"dll {version}".encode(),
              f"{TOP}/{install.APP_DIR}/rstools/assets/logo.png": b"png",
              f"{TOP}/README.md": f"readme {version}".encode()}
     files.update(extra or {})
@@ -37,7 +37,7 @@ def installed(root, version: str = "old"):
     """An app folder as the updater finds it, with the data folder beside it."""
     os.makedirs(os.path.join(root, install.APP_DIR), exist_ok=True)
     for path, data in ((install.EXE, f"exe {version}"), (install.CLI, f"cli {version}"),
-                       (os.path.join(install.APP_DIR, "python314.dll"), f"dll {version}"),
+                       (os.path.join(install.APP_DIR, "python315.dll"), f"dll {version}"),
                        (os.path.join("TrainPlanningTools-data", "settings.json"), "{}")):
         os.makedirs(os.path.dirname(os.path.join(root, path)) or root, exist_ok=True)
         with open(os.path.join(root, path), "w") as fh:
@@ -56,7 +56,7 @@ def test_a_release_zip_unpacks_to_the_whole_app(tmp_path):
     (dest / "stale").mkdir(parents=True)                       # an earlier, half-finished unpacking
     install.unpack(str(z), str(dest))
     assert sorted(os.listdir(dest)) == sorted([install.EXE, install.CLI, install.APP_DIR, "README.md"])
-    assert read(dest, install.APP_DIR, "python314.dll") == "dll new"
+    assert read(dest, install.APP_DIR, "python315.dll") == "dll new"
 
 
 @pytest.mark.parametrize("bad, says", [
@@ -79,7 +79,7 @@ def test_a_zip_that_is_not_the_whole_app_or_not_a_zip_is_refused(tmp_path):
     z = tmp_path / "rel.zip"
     for body, says in ((app_zip(leave_out=[install.EXE]), "not a whole copy"),
                        (app_zip(leave_out=[install.CLI]), "not a whole copy"),
-                       (app_zip(leave_out=["python314.dll", "logo.png"]), "not a whole copy"),
+                       (app_zip(leave_out=["python315.dll", "logo.png"]), "not a whole copy"),
                        (b"<html>Not found</html>", "not a readable zip"), (b"", "not a readable zip")):
         z.write_bytes(body)
         with pytest.raises(install.InstallError, match=says):
@@ -104,9 +104,9 @@ def test_swap_puts_the_new_version_in_place_and_keeps_the_data(tmp_path):
     staging = install.unpack(str(z), str(tmp_path / install.STAGING))
     placed = install.swap(staging, str(tmp_path))
     assert placed == [install.APP_DIR, install.CLI, install.EXE, "README.md"]
-    assert read(tmp_path, install.EXE) == "exe new" and read(tmp_path, install.APP_DIR, "python314.dll") == "dll new"
+    assert read(tmp_path, install.EXE) == "exe new" and read(tmp_path, install.APP_DIR, "python315.dll") == "dll new"
     assert read(tmp_path, install.EXE + ".old") == "exe old"
-    assert read(tmp_path, install.APP_DIR + ".old", "python314.dll") == "dll old"
+    assert read(tmp_path, install.APP_DIR + ".old", "python315.dll") == "dll old"
     assert read(tmp_path, "TrainPlanningTools-data", "settings.json") == "{}" and not os.path.exists(staging)
 
 
@@ -125,8 +125,8 @@ def test_a_failed_rename_puts_everything_back(tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         install.swap(staging, str(tmp_path))
     monkeypatch.setattr(install.os, "rename", real)
-    assert read(tmp_path, install.EXE) == "exe old" and read(tmp_path, install.APP_DIR, "python314.dll") == "dll old"
-    assert read(staging, install.APP_DIR, "python314.dll") == "dll new"          # the new version kept to try again
+    assert read(tmp_path, install.EXE) == "exe old" and read(tmp_path, install.APP_DIR, "python315.dll") == "dll old"
+    assert read(staging, install.APP_DIR, "python315.dll") == "dll new"          # the new version kept to try again
     assert not any(n.endswith(".old") for n in os.listdir(tmp_path))
 
 
@@ -172,7 +172,6 @@ def test_only_the_packaged_folder_app_counts_as_the_folder_app(tmp_path, monkeyp
 
 
 def test_the_release_zip_holds_one_folder_and_is_the_same_each_build(tmp_path, monkeypatch):
-    sys.path.insert(0, os.path.join(ROOT, "packaging"))
     import make_portable
     app = tmp_path / "dist" / "TrainPlanningTools"
     installed(str(app))                                  # (its data folder, made by a smoke test, is left out)
@@ -192,7 +191,7 @@ def test_the_release_zip_holds_one_folder_and_is_the_same_each_build(tmp_path, m
     with zipfile.ZipFile(tmp_path / "a.zip") as z:
         names = z.namelist()
     assert all(n.startswith(TOP + "/") for n in names) and not any("TrainPlanningTools-data" in n for n in names)
-    assert {f"{TOP}/{install.EXE}", f"{TOP}/{install.CLI}", f"{TOP}/{install.APP_DIR}/python314.dll",
+    assert {f"{TOP}/{install.EXE}", f"{TOP}/{install.CLI}", f"{TOP}/{install.APP_DIR}/python315.dll",
             f"{TOP}/README.md"} <= set(names)
     assert [n for n in names if n.count("/") == 1] == [f"{TOP}/README.md", f"{TOP}/{install.CLI}",
                                                        f"{TOP}/{install.EXE}"]    # nothing else at the top

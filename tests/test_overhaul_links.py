@@ -118,26 +118,13 @@ def test_the_backend_module_has_no_window_code():
 
 # ------------------------------------------------------------------------------------------------------ the window
 @pytest.fixture
-def win(qtbot, monkeypatch, tmp_path):
+def win(main_window, monkeypatch):
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QMessageBox
 
-    from cwn_compare.options import Options
-    from tpt_qt import app as qt_app, shell
-    for name in ("information", "warning", "critical"):
-        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes))
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    qt_app.make_app()
-    w = shell.MainWindow(Options(), save_settings=False)
-    monkeypatch.setattr(w.host, "recent", lambda paths: True)
-    monkeypatch.setattr(w.host, "notify", lambda *a, **k: True)
-    monkeypatch.setattr(w, "open_outputs", lambda *a, **k: None)
+    w = main_window(boxes_ok=True, recent=True, notify=True, outputs=True, size=(1300, 900))
     monkeypatch.setattr(w, "notify_done", lambda *a, **k: None)
-    qtbot.addWidget(w)
-    w.resize(1300, 900)
-    w.show()
-    qtbot.waitExposed(w)
     return w
 
 

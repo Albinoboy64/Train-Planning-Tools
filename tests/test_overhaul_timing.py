@@ -20,7 +20,7 @@ from tpt_qt import app as qt_app, shell, widgets  # noqa: E402
 
 
 @pytest.fixture
-def tab(qtbot, monkeypatch, tmp_path):
+def tab(main_window, monkeypatch):
     boxes = []
 
     def say(*a, **k):
@@ -28,18 +28,9 @@ def tab(qtbot, monkeypatch, tmp_path):
         return QMessageBox.StandardButton.Ok
     for name in ("information", "warning", "critical"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(say))
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    qt_app.make_app()
-    w = shell.MainWindow(Options(), save_settings=False)
-    monkeypatch.setattr(w.host, "recent", lambda paths: True)
-    monkeypatch.setattr(w.host, "notify", lambda *a, **k: True)
-    monkeypatch.setattr(w, "open_outputs", lambda *a, **k: None)
+    w = main_window(recent=True, notify=True, outputs=True, size=(1300, 900))
     opened = []
     monkeypatch.setattr(w, "open_settings", lambda page="General": opened.append(page))
-    qtbot.addWidget(w)
-    w.resize(1300, 900)
-    w.show()
-    qtbot.waitExposed(w)
     w.show_tool("timing")
     t = w.page("timing")
     t.boxes_shown, t.settings_opened = boxes, opened
@@ -142,7 +133,7 @@ def test_problems_go_to_the_result_bar_with_open_settings(tab, monkeypatch, tmp_
     assert not tab.running and not tab.boxes_shown
     assert _said(tab).startswith("Choose the Section 4 PDFs, or add a Section 4 rule set in Settings > Rules.")
     assert tab.action_bar.result.state == "warn"
-    assert [b.text() for b in tab.action_bar.result.buttons] == ["Open Settings"]
+    assert [b.text() for b in tab.action_bar.result.buttons] == ["Open Settings..."]
     tab.action_bar.result.buttons[0].click()
     assert tab.settings_opened == ["Rules"]
     tab.set_mode("timetables")
@@ -169,7 +160,7 @@ def test_a_failed_run_is_said_in_the_result_bar(tab, qtbot, monkeypatch, tmp_pat
     result = tab.action_bar.result
     assert result.state == "error" and not tab.boxes_shown
     assert _said(tab).startswith("Check the GTR timetable against Network Rail failed The station list")
-    assert [b.text() for b in result.buttons] == ["Open Settings"]
+    assert [b.text() for b in result.buttons] == ["Open Settings..."]
 
 
 # ------------------------------------------------------------------------------------------------ finish titles
@@ -191,8 +182,7 @@ def test_finish_titles_are_the_settled_ones(tab):
         tab.open_button.toolTip()
 
 
-def test_greyed_open_buttons_say_why(qtbot, monkeypatch, tmp_path):
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+def test_greyed_open_buttons_say_why(qtbot):
     qt_app.make_app()
     w = shell.MainWindow(Options(), save_settings=False)
     qtbot.addWidget(w)

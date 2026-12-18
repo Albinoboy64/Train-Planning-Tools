@@ -12,7 +12,7 @@ import urllib.request
 
 from rstools.livefeed import sclass, shared
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from shared_fixtures import ROOT
 
 
 def _sample(made="2026-12-01", fits=10, berth="0101"):

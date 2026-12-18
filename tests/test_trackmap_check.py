@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+from shared_fixtures import ROOT
 
 
 def _check():

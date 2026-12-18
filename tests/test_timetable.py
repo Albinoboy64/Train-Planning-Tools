@@ -9,6 +9,8 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import vpt_fixture  # noqa: E402
+
 STATIONS = [("Brighton (BTN)", "d"), ("Haywards Heath (HHE)", "a"), ("", "d"), ("East Croydon (ECR)", "a"),
             ("London Bridge (LBG)", "a")]
 
@@ -1118,13 +1120,12 @@ def test_changes_highlighted_in_copies_of_the_pdfs(tmp_path):
 def write_vpt(path, trains):
     """A synthetic VPT. Each train: dict(id, start, end, bits, points=[dict(tip, arr, dep, plat, line, allow, stop)])
     with times in seconds; an origin has no arr, a destination no dep, a pass has stop=False."""
-    out = ["00,VoyagerPlanTrainExport,2,20261126152819,AA,20270516,20271211,"]
+    out = []
     for n, t in enumerate(trains, start=1):
         pts = t["points"]
-        h = [""] * 86
-        h[0], h[1], h[2], h[6], h[8], h[9] = "01", f"{t['id']:<8}", t["start"], str(n), pts[0]["tip"], pts[-1]["tip"]
-        h[11], h[12], h[13], h[25], h[34], h[46], h[47] = "375", t["end"], str(t["bits"]), "66.3345", "XX", "EMU", "100"
-        out.append(",".join(h))
+        out.append(vpt_fixture.row(vpt_fixture.TRAIN, {
+            0: "01", 1: f"{t['id']:<8}", 2: t["start"], 6: str(n), 8: pts[0]["tip"], 9: pts[-1]["tip"], 11: "375",
+            12: t["end"], 13: str(t["bits"]), 25: "66.3345", 34: "XX", 46: "EMU", 47: "100"}))
         for i, (a, b) in enumerate(zip(pts, pts[1:]), start=1):
             start = a["dep"] if a.get("dep") is not None else a["arr"]
             end = b["arr"] if b.get("arr") is not None else b["dep"]
@@ -1138,8 +1139,7 @@ def write_vpt(path, trains):
         out.append(",".join(["04", str(n), str(len(pts)), last["tip"], last["tip"], "L", "P", "0", "Y", "0", "0",
                              str(last["arr"]), "0", "N", "N", "0", "0", "0", "0", last.get("plat", ""), "", "",
                              "0", "0", "0", "0", "S"]))
-    with open(path, "w", encoding="latin-1", newline="") as fh:
-        fh.write("\r\n".join(out) + "\r\n")
+    vpt_fixture.write(path, "20270516", "20271211", out)
 
 
 def _h(h, m, s=0):

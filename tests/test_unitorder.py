@@ -11,11 +11,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rstools.berthing import engine, nextday, unitorder as U  # noqa: E402
 from rstools.berthing.xmlread import read_xml  # noqa: E402
 from test_berthing import diagram, train, xml  # noqa: E402
-import test_nextday  # noqa: E402
 from test_nextday import NO_MODEL, PLACES, dead_end, split_plan  # noqa: E402
 
 ROAD = ("HOVEY36", "S3")
-plan = test_nextday.plan                    # (the next-day tests' made-up plan, as a fixture here too)
 
 
 def check(path, set_ends=None, chart=None, model=NO_MODEL, buffers=()):

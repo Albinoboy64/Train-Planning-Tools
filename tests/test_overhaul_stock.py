@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cwn_compare import stock_checks, stock_state  # noqa: E402
 from cwn_compare.options import Options  # noqa: E402
 from cwn_compare.stock_specs import STOCK_TASKS  # noqa: E402
-from test_qt_stock import boxes, result_text, tab  # noqa: E402,F401,F811
+from shared_fixtures import result_text  # noqa: E402
 
 
 def test_a_check_names_its_box_and_the_words_stay_the_same():

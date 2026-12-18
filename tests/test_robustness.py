@@ -185,7 +185,6 @@ def test_rebuilt_builtin_rule_set_has_its_summary_file(tmp_path, monkeypatch):
     import json
     import test_timetable as tt
     from rstools import rules
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     gz, info = str(tmp_path / "s4.json.gz"), str(tmp_path / "s4.info.json")
     monkeypatch.setattr(rules, "BUILT_IN_S4_FILE", gz)
     monkeypatch.setattr(rules, "BUILT_IN_S4_INFO", info)
@@ -214,10 +213,9 @@ def test_rebuilt_builtin_rule_set_has_its_summary_file(tmp_path, monkeypatch):
     assert rules._builtin_summary() is None
 
 
-def test_summary_file_sits_beside_any_output_name(tmp_path, monkeypatch):
+def test_summary_file_sits_beside_any_output_name(tmp_path):
     import test_timetable as tt
     from rstools import rules
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     pdf = str(tmp_path / "a.pdf")
     tt.write_s4_pdf(pdf, tt.S4_ROWS)
     rules.build_builtin_set([pdf], out=str(tmp_path / "custom.bin"), log=lambda m: None)
@@ -644,7 +642,7 @@ def test_install_puts_the_new_version_in_place_and_starts_it(install):
     (exe.parent / (exe.name + ".old")).write_bytes(b"left from an earlier update")
     updater.install_and_restart(str(staging))
     assert exe.read_bytes() == b"exe new" and (exe.parent / (exe.name + ".old")).read_bytes() == b"exe old"
-    assert (exe.parent / "TrainPlanningTools-app" / "python314.dll").read_bytes() == b"dll new"
+    assert (exe.parent / "TrainPlanningTools-app" / "python315.dll").read_bytes() == b"dll new"
     assert (exe.parent / "TrainPlanningTools-data" / "settings.json").read_text() == "{}"      # never touched
     assert not staging.exists() and started == [[str(exe)]] and scripts == []
     assert icons == []              # the new version refreshes the icons when it starts: nothing runs after the swap
@@ -695,7 +693,7 @@ def test_when_windows_refuses_a_rename_the_script_takes_over(install, monkeypatc
     monkeypatch.setattr(inst.os, "rename", refuses)
     updater.install_and_restart(str(staging))
     assert scripts == [(str(staging), str(exe.parent))] and started == []
-    assert exe.read_bytes() == b"exe old" and (exe.parent / "TrainPlanningTools-app" / "python314.dll").read_bytes() \
+    assert exe.read_bytes() == b"exe old" and (exe.parent / "TrainPlanningTools-app" / "python315.dll").read_bytes() \
         == b"dll old" and (staging / "TrainPlanningTools.exe").read_bytes() == b"exe new"
 
 
@@ -768,8 +766,8 @@ def test_the_update_script_tries_a_locked_part_again_and_moves_nothing_twice(ins
     assert started == [f'"{exe}"']
     assert (tmp_path / "retries.log").read_text().split().count("retry") >= 1     # it did try again
     assert exe.read_bytes() == b"exe new" and (root / "TrainPlanningTools-cli.exe").read_bytes() == b"cli new"
-    assert (root / "TrainPlanningTools-app" / "python314.dll").read_bytes() == b"dll new"
-    assert (root / "TrainPlanningTools-app.old" / "python314.dll").read_bytes() == b"dll old"
+    assert (root / "TrainPlanningTools-app" / "python315.dll").read_bytes() == b"dll new"
+    assert (root / "TrainPlanningTools-app.old" / "python315.dll").read_bytes() == b"dll old"
     assert not staging.exists()
 
 
@@ -795,7 +793,7 @@ def test_the_update_script_works_in_a_folder_named_with_marks_cmd_reads(monkeypa
     inst.unpack(str(z), str(staging))
     _run_update_script(updater, monkeypatch, tmp_path, staging, root, tries=2, cmd=("cmd.exe", "/v:on", "/d", "/c"))
     assert (root / "TrainPlanningTools.exe").read_bytes() == b"exe new" and not staging.exists()
-    assert (root / "TrainPlanningTools-app" / "python314.dll").read_bytes() == b"dll new"
+    assert (root / "TrainPlanningTools-app" / "python315.dll").read_bytes() == b"dll new"
     assert (tmp_path / "started.log").read_text(encoding="oem").strip() == f'"{root / "TrainPlanningTools.exe"}"'
 
 
@@ -809,8 +807,8 @@ def test_an_update_script_that_gives_up_puts_the_old_version_back(install, monke
         started = _run_update_script(updater, monkeypatch, tmp_path, staging, root, tries=2)
     assert started == [f'"{exe}"']                                       # the version in use is started again
     assert exe.read_bytes() == b"exe old" and (root / "TrainPlanningTools-cli.exe").read_bytes() == b"cli old"
-    assert (root / "TrainPlanningTools-app" / "python314.dll").read_bytes() == b"dll old"
-    assert (staging / "TrainPlanningTools-app" / "python314.dll").read_bytes() == b"dll new"   # kept to try again
+    assert (root / "TrainPlanningTools-app" / "python315.dll").read_bytes() == b"dll old"
+    assert (staging / "TrainPlanningTools-app" / "python315.dll").read_bytes() == b"dll new"   # kept to try again
     assert (staging / "TrainPlanningTools.exe").read_bytes() == b"exe new"
     assert not (root / "TrainPlanningTools-app.old").exists()
 
@@ -829,7 +827,7 @@ def test_an_old_copy_that_cannot_be_removed_is_never_moved_into(install, monkeyp
     with open(old / "held.dll", "rb"):
         started = _run_update_script(updater, monkeypatch, tmp_path, staging, root, tries=2)
     assert started == [f'"{exe}"']
-    assert (root / "TrainPlanningTools-app" / "python314.dll").read_bytes() == b"dll old"
+    assert (root / "TrainPlanningTools-app" / "python315.dll").read_bytes() == b"dll old"
     assert not (old / "TrainPlanningTools-app").exists() and exe.read_bytes() == b"exe old"
 
 
@@ -1209,7 +1207,7 @@ def test_xls_and_csv_size_limits(tmp_path, monkeypatch):
     assert limits.DEFAULTS["XLS_MAX_BYTES"] > 0 and limits.DEFAULTS["CSV_MAX_BYTES"] > 0
 
 
-def test_xls_workbook_is_read_with_values_and_formatting(monkeypatch):
+def test_xls_workbook_is_read_with_values_and_formatting():
     """A (synthetic, made-up) .xls: numbers, times, text and formatting come through as an .xlsx workbook; a
     formula-looking text stays text."""
     pytest.importorskip("xlrd")

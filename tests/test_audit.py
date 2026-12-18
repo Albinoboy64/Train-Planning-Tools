@@ -217,7 +217,10 @@ def test_gitignore_covers_planning_data_in_any_letter_case():
                  "network-model.gpkg", "great-britain-latest.osm.pbf", "livefeed/trust-2026-12-12.jsonl.gz",
                  "crew/13-12-2026_LTP_SNGX_Routes_15-12-2026.docx", "crew/13-12-2026_LTP_SNGX.PDF",
                  "Compendiums/D006 compendium.docx", "Compendiums/Taxi times .xlsx", "x/crew_rules/full_berth.csv",
-                 "crew_rules/notes.md", "TrainPlanningTools-data/crew_rules/prep.csv"):
+                 "crew_rules/notes.md", "TrainPlanningTools-data/crew_rules/prep.csv",
+                 "rules/Template.DOTX", "a/b/old.dot", "wiki/Signalling table.html", "x/page.HTM",
+                 "model/NWR_TrackCentreLines.shp", "model/NWR_TrackCentreLines.SHX", "model/x.dbf", "model/x.prj",
+                 "old.mdb", "x/y.accdb", "live.sqlite3", "cache.db"):
         assert ignored(path), path
     for path in ("rstools/statspack/fleet_default.csv", "rstools/timetable/template.xlsx",
                  "tests/fixtures/synthetic_cwn.xls", "tests/fixtures/synthetic_cwn_full.xls",

@@ -17,7 +17,6 @@ GREEN = (99, 188, 70)
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     return tmp_path
 

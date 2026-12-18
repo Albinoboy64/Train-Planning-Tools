@@ -299,12 +299,11 @@ def test_live_new_modes(tmp_path):
     assert "may be out of date" in stale.warnings[0], stale.warnings
 
 
-def test_live_berthing_and_units(tmp_path, monkeypatch):
+def test_live_berthing_and_units(tmp_path):
     import openpyxl
     import test_berthing as tb
     import test_statspack as ts
     from rstools.live.adapters import compute
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     old, new = str(tmp_path / "old.xlsx"), str(tmp_path / "new.xlsx")
     tb.make_chart(old)
     tb.make_chart(new)
@@ -437,14 +436,13 @@ def test_live_prints_status_names_the_kind_of_change_and_header_timing_checks():
         assert by(res, "5H07").state == "same" and by(res, "1H05").status == "Activity change"
 
 
-def test_live_berthing_cells_side_by_side(tmp_path, monkeypatch):
+def test_live_berthing_cells_side_by_side(tmp_path):
     """Each changed berth lists its cells side by side: changed, added and removed cells marked, unchanged ones in
     column order between them; berths with no difference are not listed. The export carries the rows."""
     import openpyxl
     import test_berthing as tb
     from rstools.live.adapters import compute
     from rstools.live.export import export
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     old, new = str(tmp_path / "old.xlsx"), str(tmp_path / "new.xlsx")
     tb.make_chart(old)
     tb.make_chart(new)
@@ -474,12 +472,11 @@ def test_live_berthing_cells_side_by_side(tmp_path, monkeypatch):
     assert same.items == [] and same.warnings == ["No differences between the charts."]
 
 
-def test_live_berthing_rows_stay_in_chart_column_order(tmp_path, monkeypatch):
+def test_live_berthing_rows_stay_in_chart_column_order(tmp_path):
     """An added cell goes in its own column's place, between the unchanged cells either side of it."""
     import openpyxl
     import test_berthing as tb
     from rstools.live.adapters import compute
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     old, new = str(tmp_path / "old.xlsx"), str(tmp_path / "new.xlsx")
     tb.make_chart(old)
     tb.make_chart(new)
@@ -528,7 +525,6 @@ def test_live_berthing_round_and_capacity(tmp_path, monkeypatch):
     import test_statspack as ts
     from rstools.berthing import engine
     from rstools.live.adapters import compute
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     trains, diagrams = tb.base_plan()
     (tmp_path / "plan.xml").write_text(tb.xml(trains, diagrams))
@@ -587,7 +583,7 @@ def test_progress_saves_are_written_in_order_and_bad_files_refused(tmp_path):
     assert (got["changed"], got["mode"], got["files"], got["confirmed"]) == ([], "", {}, {})
 
 
-def test_live_parity_counts(tmp_path, monkeypatch):
+def test_live_parity_counts(tmp_path):
     """MED-15 / MED-16 / TEST-36: Side by side compares two plans' stats with the Stats Pack tab's days, fleets and
     mileage flag, matching rows as the report does: it marks as many cells as the report lists differences, and
     the mileage rises the report flags are issues."""
@@ -596,7 +592,6 @@ def test_live_parity_counts(tmp_path, monkeypatch):
     from rstools.live.model import ISSUE
     from rstools.statspack.compare import CompareOptions
     from rstools.statspack.engine import PackOptions, compare_plans
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     d = str(tmp_path)
     old, new = ts.setup_plan(d, "old"), ts.setup_plan(d, "new", extra_miles=5.0)
     files = {"xa": [os.path.join(d, "old.xml")], "ta": [os.path.join(d, "old.docx")],

@@ -16,6 +16,10 @@ import pytest
 
 from rstools import fsutil
 
+# fixtures several test files use (the main window, the track map's world and page, Stock Tools' tab, the next-day
+# plan), asked for by name
+pytest_plugins = ["shared_fixtures"]
+
 if os.environ.get("TPT_LAZY_IMPORTS") == "1":     # (the whole suite with the app's lazy imports)
     from rstools import lazyload
     lazyload.switch_on()
@@ -230,6 +234,8 @@ class _QtClipboard:
 
 def _private_clipboard(monkeypatch):
     """Copying and reading the clipboard in a test go to the test's own (_Clipboard)."""
+    if "PySide6" in sys.modules and "PySide6.QtGui" not in sys.modules:
+        import PySide6.QtWidgets  # noqa: F401  (a window test whose Qt loads only in a fixture: main_window)
     if "PySide6.QtGui" in sys.modules:
         from PySide6.QtGui import QGuiApplication
         fake = _QtClipboard(_Clipboard())
@@ -243,7 +249,7 @@ def _private_clipboard(monkeypatch):
 def _qt_test_paths():
     """Qt's standard folders point at its test locations, so no test reads or writes a real user's Qt settings.
     Only in a process that has loaded Qt (a window test's module imports it)."""
-    if "PySide6.QtCore" in sys.modules:
+    if "PySide6" in sys.modules:           # (Qt's parts may load only in a fixture: main_window)
         from PySide6.QtCore import QStandardPaths
         QStandardPaths.setTestModeEnabled(True)
     yield

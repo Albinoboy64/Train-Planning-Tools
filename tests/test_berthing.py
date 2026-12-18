@@ -141,7 +141,6 @@ def row_of(ws, label, col=1):
 
 @pytest.fixture
 def data(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     trains, diagrams = base_plan()
     (tmp_path / "plan.xml").write_text(xml(trains, diagrams))
@@ -295,7 +294,6 @@ def _fill(cell):
 
 def test_maint_units_are_left_off_the_chart(tmp_path, monkeypatch):
     """MAINT moves are not berthed, and a location that only has MAINT units does not get an 'Other' block."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     trains, diagrams = base_plan()
     trains.append(train("5M01XX", "20", [("HOVE", "01:00:00", "BRGHTN", "01:10:00", "", "9")]))

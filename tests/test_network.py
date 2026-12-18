@@ -1168,8 +1168,7 @@ def test_the_shipped_review_and_zoomed_out_railway_match_the_tracks():
     the zoomed-out lines are made from the same tracks (so none is beyond the tracks drawn)."""
     from rstools.network import overview, review, tracks
     data, graph = review.load(), tracks.load()
-    if not graph.get("edges") or not data["hidden"]:
-        pytest.skip("the shipped tracks or review list are missing")
+    assert graph.get("edges") and data["hidden"], "the shipped tracks or review list are missing (both are tracked)"
     hidden, faint = review.marks(graph)
     assert len(hidden) >= len(data["hidden"]) and len(faint) >= len(data["faint"])  # (twins share their ends)
     assert review.lost(graph) == 0

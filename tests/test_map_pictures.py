@@ -2,13 +2,11 @@
 folder inside the repository and its comparison of two sets. Synthetic pictures only; the map itself is not opened
 (that takes a private desktop and about half a minute: run the script)."""
 import os
-import sys
 
 import pytest
 
 pytest.importorskip("PIL")
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "packaging"))
 
 import map_pictures as mp  # noqa: E402
 

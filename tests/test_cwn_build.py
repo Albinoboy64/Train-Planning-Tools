@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cwn_compare import fromxml as FX  # noqa: E402
 from rstools.berthing.xmlread import read_xml  # noqa: E402
 from test_berthing import WEEKDAYS, diagram, train, xml  # noqa: E402
+import vpt_fixture  # noqa: E402
 
 MON_TO_THU = "NNYYYYNNN"
 FRI = "NNNNNNYNN"
@@ -38,20 +39,15 @@ def plan_xml(tmp_path):
 
 
 def _vleg(path_id, order, frm, to, start, end, acts=""):
-    r = [""] * 33
-    r[0], r[1], r[2], r[3], r[4] = "04", path_id, str(order), frm, to
-    r[9], r[11], r[20], r[26] = str(end), str(start), acts, "S"
-    return ",".join(r)
+    return vpt_fixture.row(vpt_fixture.LEG, {0: "04", 1: path_id, 2: str(order), 3: frm, 4: to, 9: str(end),
+                                             11: str(start), 20: acts, 26: "S"})
 
 
 def write_vpt(path, acts_at_hove=""):
-    h = [""] * 86
-    h[0], h[1], h[2], h[3], h[6], h[12], h[13] = "01", "1A02BS  ", "20261214", "L", "7", "20270514", "62"
-    rows = [",".join(h), _vleg("7", 1, "BRGHTN", "HOVE", 19200, 19500), _vleg("7", 2, "HOVE", "WRTHING", 19560,
-                                                                                  20400, acts_at_hove)]
-    with open(path, "w", encoding="latin-1", newline="") as fh:
-        fh.write("\r\n".join(["00,VoyagerPlanTrainExport,2,20261126152819,AA,20261213,20270515,", *rows]) + "\r\n")
-    return str(path)
+    head = vpt_fixture.row(vpt_fixture.TRAIN, {0: "01", 1: "1A02BS  ", 2: "20261214", 3: "L", 6: "7", 12: "20270514",
+                                               13: "62"})
+    legs = [_vleg("7", 1, "BRGHTN", "HOVE", 19200, 19500), _vleg("7", 2, "HOVE", "WRTHING", 19560, 20400, acts_at_hove)]
+    return vpt_fixture.write(path, "20261213", "20270515", [head, *legs])
 
 
 def built(tmp_path, acts=None):
@@ -134,9 +130,7 @@ def test_times_are_written_as_trent_writes_them():
     assert FX.diag_number("BI19") == "19" and FX.diag_number("SU303") == "303"
 
 
-def test_the_whole_run_writes_a_cwn(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+def test_the_whole_run_writes_a_cwn(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
     res = FX.create_cwn(plan_xml(tmp_path), write_vpt(tmp_path / "plan.vpt"), "", "SX", "2026-12-14", str(out),
@@ -189,8 +183,6 @@ def test_audit5_text_starting_with_equals_stays_text(tmp_path):
 def test_audit5_the_built_cwn_never_writes_over_a_file(tmp_path, monkeypatch):
     """RW-3: a file that took the output's name meanwhile is kept, and no half-written file is left."""
     import rstools.fsutil as F
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
     out = tmp_path / "out"
     out.mkdir()
     (out / "taken.xlsx").write_bytes(b"someone else's file")

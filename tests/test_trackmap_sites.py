@@ -102,10 +102,9 @@ def test_another_stations_page_never_names_a_siding_by_generic_or_another_places
     assert label_for(("STALBCS", ""), "St. Albans Centre Sidings", "St. Albans", named, (300, 200)) is named[1]
 
 
-def test_dorkings_down_siding_is_the_siding_under_its_exit_signal(tmp_path, monkeypatch):
+def test_dorkings_down_siding_is_the_siding_under_its_exit_signal(monkeypatch):
     """Dorking Down Siding: the one siding at Dorking, unnamed on Sussex 37; the built-in row ties it to its exit
     signal CBK27, which stands on it (the platform line beside it is not the siding)."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.mapnames import map_label
     from rstools.trackmap.scene import match_roads
@@ -161,10 +160,9 @@ def test_long_level_red_lines_away_from_the_lines_are_roads():
     assert tracks[1]["pts"] == box
 
 
-def test_a_names_row_may_put_a_location_at_a_station(tmp_path, monkeypatch):
+def test_a_names_row_may_put_a_location_at_a_station(monkeypatch):
     """'Southampton Up Goods Loop' (a town with several stations): the built-in row 'Up Goods Loop @ Southampton
     Central' puts it at Southampton Central, found there by the label Up Goods Loop."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.mapnames import map_label, map_place
     from rstools.trackmap.occupancy import parent_of, place_locations
@@ -187,11 +185,10 @@ def test_a_names_row_may_put_a_location_at_a_station(tmp_path, monkeypatch):
     assert roads[("SOTOUGL", "")].pts[0][1] == 224.0 and roads[("SOTODGL", "")].pts[0][1] in (327.0, 328.0)
 
 
-def test_brightons_down_sidings_are_the_down_main_sidings_and_1n_1s_their_two_ends(tmp_path, monkeypatch):
+def test_brightons_down_sidings_are_the_down_main_sidings_and_1n_1s_their_two_ends(monkeypatch):
     """Brighton Down Siding (Thameslink Top Yard) is the Down Main Sidings No. 1 and No. 2 (Sussex 24): roads 1N and
     1S are the north and south ends of No. 1 (the north end to the left, as the book draws London), and share its
     track; road 2 is No. 2. Bowes Park R.R.L. is its reversing siding."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.mapnames import map_label
     from rstools.trackmap.scene import match_roads
@@ -213,10 +210,9 @@ def test_brightons_down_sidings_are_the_down_main_sidings_and_1n_1s_their_two_en
     assert abs(north.extent[1] - north.extent[0] - 85.5) < 0.01 and two.extent == (0.0, 0.0)
 
 
-def test_cricklewood_d_is_the_depot_exit_road_named_on_its_line(tmp_path, monkeypatch):
+def test_cricklewood_d_is_the_depot_exit_road_named_on_its_line(monkeypatch):
     """Cricklewood road D (line DER) is the Depot Exit Road, which the EM book names on the line itself: that line,
     not a siding just below its name."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.mapnames import map_label
     from rstools.trackmap.scene import match_roads
@@ -232,11 +228,10 @@ def test_cricklewood_d_is_the_depot_exit_road_named_on_its_line(tmp_path, monkey
     assert roads[("CRKLWD", "D")].track is tracks[0] and roads[("CRKLWD", "1")].track is tracks[2]
 
 
-def test_victorias_carriage_holding_sidings_are_shown_with_victoria(tmp_path, monkeypatch):
+def test_victorias_carriage_holding_sidings_are_shown_with_victoria(monkeypatch):
     """Victoria C.H.S. (the London Victoria carriage holding sidings, Pugshole) is a place of its own by its name;
     the built-in row 'NO.# SIDING @ London Victoria' puts it with Victoria, so empty trains between the platforms
     and the sidings are drawn on Victoria's page (not from the station's name across the page)."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.mapnames import map_label, map_place
     from rstools.trackmap.occupancy import place_locations
@@ -271,11 +266,10 @@ def test_a_road_number_inside_a_longer_label_is_read():
     assert _map_numbers(page, roads) == {1: 0, 2: 1}
 
 
-def test_bedford_north_sidings_are_found_on_the_next_page_by_their_own_label(tmp_path, monkeypatch):
+def test_bedford_north_sidings_are_found_on_the_next_page_by_their_own_label(monkeypatch):
     """Bedford North Sidings is the EMU Stabling Siding off platform 1's north end, on the EM book's next page,
     which names Bedford only in 'Bedford North Junction': a page not naming the place counts for a location whose
     Map names label (with a word of its own) it writes as such - only for that location."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.engine import choose_pages
     from rstools.trackmap.mapnames import map_label
@@ -293,10 +287,9 @@ def test_bedford_north_sidings_are_found_on_the_next_page_by_their_own_label(tmp
     assert found.get(32) == frozenset({("BEDFDNS", "")})
 
 
-def test_a_depots_names_row_puts_its_badge_at_the_label_the_row_gives(tmp_path, monkeypatch):
+def test_a_depots_names_row_puts_its_badge_at_the_label_the_row_gives(monkeypatch):
     """Three Bridges Tilgate Sidings is a depot-like place (units counted, not drawn road by road); its badge was
     put by 'Three Bridges Depot' (another place) - now by the label its Map names row gives, TILGATE SIDINGS."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.scene import match_roads
     lines = [Track("running", [(0.0, 200.0 + 20 * i), (800.0, 200.0 + 20 * i)]) for i in range(3)]
@@ -308,8 +301,7 @@ def test_a_depots_names_row_puts_its_badge_at_the_label_the_row_gives(tmp_path, 
     assert roads[("THBDTGS", "S3")].depot and roads[("THBDTGS", "S3")].pts[0] == (648, 374)
 
 
-def test_st_albans_centre_sidings_and_letchworths_emu_sidings_have_rows(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+def test_st_albans_centre_sidings_and_letchworths_emu_sidings_have_rows(monkeypatch):
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.mapnames import map_label
     assert map_label("STALBCS", "St. Albans Centre Sidings") == "Centre Siding"
@@ -371,10 +363,9 @@ def test_a_short_red_line_with_a_roads_name_along_it_is_a_road():
     assert [t["kind"] for t in tracks] == ["running", "siding", "siding", "points", "points", "points"]
 
 
-def test_a_place_no_page_names_is_found_by_the_label_its_names_row_gives(tmp_path, monkeypatch):
+def test_a_place_no_page_names_is_found_by_the_label_its_names_row_gives(monkeypatch):
     """Stewarts Lane Berthing Sid (STWTBS): no page names the place (Kent 3 names Stewarts Lane only in its lines'
     names), so the page writing its Map names label exactly (BERTHING SIDING No. 1 / No. 2) is its page."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.engine import choose_pages
     from rstools.trackmap.mapnames import map_label
@@ -391,12 +382,11 @@ def test_a_place_no_page_names_is_found_by_the_label_its_names_row_gives(tmp_pat
     assert picks and picks[0].page.index == 9 and picks[0].found == frozenset(keys)
 
 
-def test_two_locations_roads_along_one_drawn_line_each_take_their_own_stretch(tmp_path, monkeypatch):
+def test_two_locations_roads_along_one_drawn_line_each_take_their_own_stretch(monkeypatch):
     """Streatham Hill (Sussex 85): Up Siding West's NO. 2 SIDING is the head shunt of the line the map numbers NO.1
     of the Up Sidings (Streatham Hill Shed) past the fan's ladder, and the XML uses both at once. Shed S1 is that
     line (its number written on it, though Up Siding West's label is nearer), Up Siding W S1 and S2 are NO. 1 and
     NO. 2 SIDING, and S2 and Shed S1 each take their own side of the point halfway between their labels."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.scene import match_roads
     tracks = [Track("running", [(40.0, 250.0), (800.0, 250.0)]),
@@ -463,10 +453,9 @@ def test_an_islands_platforms_run_together_or_staggered_are_two_labels_at_their_
     assert _part_heights(two, raised[:3]) is None               # characters not told apart
 
 
-def test_a_names_row_may_put_a_location_with_no_platform_on_one(tmp_path, monkeypatch):
+def test_a_names_row_may_put_a_location_with_no_platform_on_one(monkeypatch):
     """Beckenham Junction (C) has no platform in the XML: Southern's trains from Crystal Palace terminate in the
     platform 1 bay (the Up Bay), which its built-in row 'Plat 1' says; it is drawn there."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.mapnames import road_platform
     from rstools.trackmap.scene import match_roads
@@ -481,10 +470,9 @@ def test_a_names_row_may_put_a_location_with_no_platform_on_one(tmp_path, monkey
     assert roads[("BCKNMJC", "")].track is tracks[2] and roads[("BCKNMJC", "")].platform
 
 
-def test_a_row_of_at_station_alone_puts_a_location_on_that_stations_own_platforms(tmp_path, monkeypatch):
+def test_a_row_of_at_station_alone_puts_a_location_on_that_stations_own_platforms(monkeypatch):
     """'Ashford International ASHF' (ASHFKY): the CRS code after the name kept the station from being found. Its
     built-in row '@ Ashford International' (no label of its own) makes it that station, on its own platforms."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.mapnames import map_label, map_place
     from rstools.trackmap.scene import match_roads
@@ -500,20 +488,18 @@ def test_a_row_of_at_station_alone_puts_a_location_on_that_stations_own_platform
     assert roads[("ASHFKY", "1")].label == "Plat 1" and roads[("ASHFKY", "1")].track is tracks[1]
 
 
-def test_newhaven_marine_and_st_leonards_railway_engineering_have_rows(tmp_path, monkeypatch):
+def test_newhaven_marine_and_st_leonards_railway_engineering_have_rows(monkeypatch):
     """Newhaven Marine (Old Stn): the siding through the old Marine platform ('Marine Plat OOU', Sussex 73) where ECS
     from Newhaven Harbour reverse; St. Leonards Rly Eng Ltd: the Railway Engineering inspection shed (Kent 48)."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.mapnames import map_label
     assert map_label("NEWHVNM", "Newhaven Marine (Old Stn)") == "Marine Plat OOU"
     assert map_label("STLNDEM", "St. Leonards Rly Eng Ltd") == "Railway Engineering"
 
 
-def test_of_several_pages_writing_a_rows_label_the_one_naming_the_place_is_its_page(tmp_path, monkeypatch):
+def test_of_several_pages_writing_a_rows_label_the_one_naming_the_place_is_its_page(monkeypatch):
     """Coldham Lane Down Goods Lo (CLDHDGL): its row's label DOWN GOODS LOOP is written on many pages; the page that
     also writes Coldham Lane ('Coldhams Lane', the Cambridge Sidings page) is its page, whichever comes first."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.engine import choose_pages
     lines = [Track("running", [(40.0, 130.0), (800.0, 130.0)]), Track("running", [(40.0, 176.0), (800.0, 176.0)]),
@@ -572,11 +558,10 @@ def test_a_roads_name_written_a_word_a_line_is_one_label():
     assert got == ["HEADING", "Loop", "Road", "Run Round Siding", "Up"]
 
 
-def test_a_location_whose_rows_label_has_no_track_beside_it_is_marked_at_the_label(tmp_path, monkeypatch):
+def test_a_location_whose_rows_label_has_no_track_beside_it_is_marked_at_the_label(monkeypatch):
     """Bedford Jowett Run Round: its row's label 'Run Round Siding' is on the LNW book's Bedford page, but the line
     it names is drawn in a way the page's reading leaves out: a marker at the label (counted like a depot's
     units), rather than nothing. A label with no row, or a platform, is not marked."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap.mapnames import map_label
     from rstools.trackmap.scene import match_roads

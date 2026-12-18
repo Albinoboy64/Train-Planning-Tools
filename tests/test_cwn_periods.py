@@ -9,6 +9,7 @@ from openpyxl import load_workbook
 from cwn_compare import fromxml as X
 from cwn_compare import periods as P
 from cwn_compare.model import parse_workbook
+import vpt_fixture
 
 BASE = frozenset(range(5))
 
@@ -172,15 +173,11 @@ def test_the_smoke_files(tmp_path):
 # --------------------------------------------------------------------------- #
 def _vpt(path, line="FL", dep=21600):
     """1A01 Brighton 06:00 – Victoria, its line out of Brighton `line` (which a CWN does not show)."""
-    h = [""] * 86
-    h[0], h[1], h[2], h[3], h[6], h[12], h[13] = "01", "1A01    ", "20270517", "L", "7", "20271210", "62"
-    leg = [""] * 33
-    leg[0], leg[1], leg[2], leg[3], leg[4] = "04", "7", "1", "BRGHTN", "VICTRIC"
-    leg[9], leg[11], leg[21], leg[26] = str(dep + 3600), str(dep), line, "S"
-    with open(path, "w", encoding="latin-1", newline="") as fh:
-        fh.write("\r\n".join(["00,VoyagerPlanTrainExport,2,20261126152819,AA,20270517,20271210,", ",".join(h),
-                              ",".join(leg)]) + "\r\n")
-    return str(path)
+    head = vpt_fixture.row(vpt_fixture.TRAIN, {0: "01", 1: "1A01    ", 2: "20270517", 3: "L", 6: "7", 12: "20271210",
+                                               13: "62"})
+    leg = vpt_fixture.row(vpt_fixture.LEG, {0: "04", 1: "7", 2: "1", 3: "BRGHTN", 4: "VICTRIC", 9: str(dep + 3600),
+                                            11: str(dep), 21: line, 26: "S"})
+    return vpt_fixture.write(path, "20270517", "20271210", [head, leg])
 
 
 def test_a_change_the_cwn_does_not_show_is_marked_on_the_headcode(pair):
@@ -224,11 +221,9 @@ def _dated_plan(path):
     return str(path)
 
 
-def test_the_xml_parts_are_laid_onto_the_first_weeks_cwn(tmp_path, monkeypatch):
+def test_the_xml_parts_are_laid_onto_the_first_weeks_cwn(tmp_path):
     import sys
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
     plan = _dated_plan(tmp_path / "plan.xml")
     cwn = X.create_cwn(plan, "", "", "SX", "2026-12-14", str(tmp_path), name="first", title="SX Test")["path"]
     r = P.combine(cwn, [], xml_path=plan, all_changes=True, out_dir=str(tmp_path), name="parts")

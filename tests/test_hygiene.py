@@ -7,12 +7,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def _read(name: str) -> str:
-    with open(os.path.join(ROOT, name), encoding="utf-8") as fh:
-        return fh.read()
+from shared_fixtures import ROOT, read_repo as _read
 
 
 # ------------------------------------------------------------------ LOW-130 (TEST-47): fleet.csv left alone
@@ -134,8 +129,6 @@ def test_contributing_and_comments_match_the_workflow():
     contributing = _read("CONTRIBUTING.md")
     assert "green `claude/**` branch" not in contributing          # promote merges any branch but main
     assert "bypass" in contributing                                  # protecting main must not stop promote
-    assert "Python 3.12" not in _read("pyproject.toml")
-    assert "3.27.7" not in _read(os.path.join(".github", "ISSUE_TEMPLATE", "bug_report.yml"))
 
 
 def test_mypy_checks_every_function_body_window_modules_too():

@@ -17,7 +17,6 @@ D = dt.date
 
 @pytest.fixture(autouse=True)
 def _own_data(tmp_path, monkeypatch):
-    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
 
 

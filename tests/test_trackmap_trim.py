@@ -39,7 +39,6 @@ def make_book(path, pages):
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     import test_berthing as tb
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     trains, diagrams = tb.base_plan()
     (tmp_path / "plan.xml").write_text(tb.xml(trains, diagrams))

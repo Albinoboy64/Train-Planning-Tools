@@ -31,9 +31,8 @@ EVIL = (EQ, PLUS, MINUS, AT)
 
 
 @pytest.fixture(autouse=True)
-def _data_folder(tmp_path, monkeypatch):
+def _data_folder(monkeypatch):
     """Each test has its own data folder (settings, learnt names), as a first run does."""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools import branding, filecache
     branding._chosen.clear()

@@ -14,18 +14,13 @@ import textwrap
 
 import pytest
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "packaging"))
+from shared_fixtures import ROOT, read_repo as _read
+
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "build-windows.yml")
 CODEQL = os.path.join(ROOT, ".github", "workflows", "codeql.yml")
 LOWEST = os.path.join(ROOT, ".github", "workflows", "lowest.yml")
 TSR_WEEKLY = os.path.join(ROOT, ".github", "workflows", "tsr-weekly.yml")
 SIGNALLING_WEEKLY = os.path.join(ROOT, ".github", "workflows", "signalling-weekly.yml")
-
-
-def _read(*parts):
-    with open(os.path.join(ROOT, *parts), encoding="utf-8") as fh:
-        return fh.read()
 
 
 def _jobs(text):
@@ -273,6 +268,8 @@ def test_a_pushed_tag_must_name_the_version_being_built(tmp_path):
     script = _run_block(_step("release", "Work out the release tag"))
     (tmp_path / "repo" / "cwn_compare").mkdir(parents=True)
     (tmp_path / "repo" / "cwn_compare" / "__init__.py").write_text('__version__ = "1.2.3"\n')
+    (tmp_path / "repo" / "packaging").mkdir()                     # the step reads the version with release_tag.py
+    shutil.copy(os.path.join(ROOT, "packaging", "release_tag.py"), tmp_path / "repo" / "packaging")
     cwd = str(tmp_path / "repo")
     proc, out = _run_step(tmp_path, script, cwd, {"GITHUB_REF": "refs/tags/v9.9.9", "GITHUB_REF_NAME": "v9.9.9",
                                                   "GITHUB_EVENT_NAME": "push", "INPUT_TAG": ""})
@@ -337,6 +334,7 @@ def _stubs(tmp_path, origin, move_main_once=False, fail_checks=False):
     (folder / "python").write_text(textwrap.dedent(f"""\
         #!/bin/sh
         if [ "$1" = "-m" ] && [ "$2" = "pip" ]; then exit 0; fi
+        if [ "$1" = "packaging/pins.py" ]; then exit 0; fi
         if [ "$1" = "packaging/run_tests.py" ]; then
           echo "check token=${{FETCH_TOKEN:-none}} outputs=${{GITHUB_OUTPUT:-none}}" >> "{log.as_posix()}"
           {move}
@@ -679,10 +677,13 @@ def test_every_pin_is_hash_checked():
         assert pin.hashes, pin.name
     names = {pins.norm(p.name) for p in audit}
     assert {"pip-audit", "pip-api", "cyclonedx-python-lib", "requests", "packaging", "pip"} <= names
-    wf = (_read(".github", "workflows", "build-windows.yml") + _read(".github", "workflows", "lowest.yml")
-          + _read("build_windows.bat"))
+    wf = "".join(_read(".github", "workflows", n) for n in os.listdir(os.path.join(ROOT, ".github", "workflows"))
+                 if n.endswith(".yml")) + _read("build_windows.bat") + _read("packaging", "prepush.py")
     installs = re.findall(r"pip install[^\n]*", wf)
-    assert installs and all("--require-hashes" in i or "pip==" in i or "lowest.txt" in i for i in installs), installs
+    assert installs and all("--require-hashes" in i or "lowest.txt" in i for i in installs), installs
+    assert "pip==" not in wf and '"pip", "install", "pip' not in wf      # pip itself: pins.py install-pip, hashed
+    pip = {(p.version, p.hashes) for p in build + audit if pins.norm(p.name) == "pip"}
+    assert len(pip) == 1, pip                                    # the same pip, with the same hashes, in both files
     assert sum("lowest.txt" in i for i in installs) == 1          # the one install of the oldest allowed versions
 
 
@@ -804,7 +805,7 @@ def test_the_notices_carry_every_bundled_packages_licence_text(tmp_path):
     assert "Permission is hereby granted" in text                     # an MIT text, in full
     assert "Redistribution and use in source and binary forms" in text   # a BSD text, in full
     spec = _read("packaging", "TrainPlanningTools.spec")
-    assert 'NOTICES if name == "THIRD_PARTY_NOTICES.txt"' in spec and "make_notices.py" in spec
+    assert 'NOTICES if os.path.basename(src) == "THIRD_PARTY_NOTICES.txt"' in spec and "make_notices.py" in spec
     for build in (_read(".github", "workflows", "build-windows.yml"), _read("build_windows.bat")):
         assert build.index("make_notices.py") < build.index("pyinstaller --noconfirm")
 
@@ -889,7 +890,6 @@ def test_the_heavy_run_lock_is_held_by_one_run_at_a_time(tmp_path, monkeypatch):
     which goes when it is released; a run started by the holder does not wait on it."""
     import threading
     import uuid
-    sys.path.insert(0, os.path.join(ROOT, "packaging"))
     import heavylock
     for name in ("GITHUB_ACTIONS", heavylock.HELD):
         monkeypatch.delenv(name, raising=False)
@@ -922,7 +922,6 @@ def test_the_heavy_run_lock_is_held_by_one_run_at_a_time(tmp_path, monkeypatch):
 
 
 def test_only_a_full_run_takes_the_lock_and_a_busy_pc_runs_the_changed_codes_tests():
-    sys.path.insert(0, os.path.join(ROOT, "packaging"))
     import prepush
     import run_tests
     assert run_tests.full_run([]) and run_tests.full_run(["-q", "tests", "-n", "8", "--cov"])
@@ -939,7 +938,6 @@ def test_only_a_full_run_takes_the_lock_and_a_busy_pc_runs_the_changed_codes_tes
 def test_changed_picks_the_tests_that_cover_a_change():
     """run_tests.py --changed (stage 2): the test files changed, those importing the changed code (through the app's
     imports made on import, and its direct importers inside functions), those naming a changed file."""
-    sys.path.insert(0, os.path.join(ROOT, "packaging"))
     import changed_tests as ct
     assert ct.module_of("rstools/statspack/merges.py") == "rstools.statspack.merges"
     assert ct.module_of("rstools/statspack/__init__.py") == "rstools.statspack"
@@ -957,7 +955,6 @@ def test_changed_picks_the_tests_that_cover_a_change():
 
 
 def test_shard_times_are_saved_from_the_runners_files(tmp_path):
-    sys.path.insert(0, os.path.join(ROOT, "packaging"))
     import json
 
     import run_tests
@@ -1003,7 +1000,6 @@ def test_each_files_time_and_the_slowest_tests_come_from_the_reports():
 def test_the_flaky_hunt_tells_flaky_from_broken(tmp_path):
     """packaging/flaky_hunt.py (stage 2): a test that failed in some rounds but not all is flaky, one that failed in
     every round is broken, a skip is not a failure."""
-    sys.path.insert(0, os.path.join(ROOT, "packaging"))
     import flaky_hunt as fh
 
     def round_file(n, failing):
@@ -1030,7 +1026,6 @@ def test_the_flaky_hunt_tells_flaky_from_broken(tmp_path):
 def test_audit5_the_flaky_hunt_fails_when_a_round_never_ran(tmp_path, monkeypatch, capsys):
     """Audit 5 (PK-7): a round that wrote no results counted as a clean one, and no rounds at all said every test
     passed."""
-    sys.path.insert(0, os.path.join(ROOT, "packaging"))
     import flaky_hunt
     monkeypatch.setattr(flaky_hunt.subprocess, "call", lambda argv, cwd=None: 3)
     assert flaky_hunt.main(["run", "2", str(tmp_path), "tests/test_x.py"]) == 1

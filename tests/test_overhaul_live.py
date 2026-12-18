@@ -16,30 +16,20 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QAbstractButton, QMessageBox, QWidget  # noqa: E402
 
-from cwn_compare.options import Options  # noqa: E402
 from rstools.live import choices, routeview  # noqa: E402
 from rstools.live.adapters import MODE_GROUPS  # noqa: E402
 from rstools.live.specs import FILES  # noqa: E402
-from tpt_qt import app as qt_app, shell, widgets  # noqa: E402
+from tpt_qt import widgets  # noqa: E402
 from tpt_qt.live import trains  # noqa: E402
 
 
 @pytest.fixture
-def tab(qtbot, monkeypatch, tmp_path):
+def tab(main_window, monkeypatch):
     for name in ("information", "warning", "critical", "question"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    qt_app.make_app()
-    w = shell.MainWindow(Options(), save_settings=False)
-    monkeypatch.setattr(w.host, "recent", lambda paths: True)
-    monkeypatch.setattr(w.host, "notify", lambda *a, **k: True)
-    monkeypatch.setattr(w, "open_outputs", lambda *a, **k: None)
+    w = main_window(recent=True, notify=True, outputs=True, size=(1300, 900))
     told = []
     monkeypatch.setattr(w, "notify_done", lambda title, message, ok=True: told.append((title, message, ok)))
-    qtbot.addWidget(w)
-    w.resize(1300, 900)
-    w.show()
-    qtbot.waitExposed(w)
     w.show_tool("live")
     t = w.page("live")
     t.told = told

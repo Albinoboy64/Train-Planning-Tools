@@ -11,7 +11,7 @@ import pytest
 from rstools.checkpc import check, probe
 from rstools.checkpc import samples as S
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from shared_fixtures import ROOT
 
 
 def test_the_samples_and_their_expected_results_ship_together():

@@ -1,14 +1,9 @@
 """The weekly map data watcher (packaging/data_watch.py): what changed in NaPTAN's stations, which data sets are due
 for a refresh, NaPTAN's date written, and its words. Made-up station lists only, no download."""
 import datetime
-import os
 import shutil
-import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "packaging"))
-
-import data_watch  # noqa: E402
+import data_watch
 
 
 def test_station_changes_are_listed_by_kind():

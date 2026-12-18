@@ -10,25 +10,16 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtGui import QStandardItem, QStandardItemModel  # noqa: E402
-from PySide6.QtWidgets import (QGroupBox, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea,  # noqa: E402
+from PySide6.QtWidgets import (QGroupBox, QLabel, QLineEdit, QPushButton, QScrollArea,  # noqa: E402
                                QTableView, QToolButton, QWidget)
 
-from cwn_compare.options import Options  # noqa: E402
 from rstools import recent_types  # noqa: E402
-from tpt_qt import app as qt_app, settings_window, shell, theme, widgets  # noqa: E402
+from tpt_qt import app as qt_app, settings_window, theme, widgets  # noqa: E402
 
 
 @pytest.fixture
-def window(qtbot, monkeypatch):
-    qt_app.make_app()
-    for name in ("information", "warning", "critical"):
-        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok))
-    w = shell.MainWindow(Options(), save_settings=False)
-    monkeypatch.setattr(w.host, "recent", lambda paths: True)
-    qtbot.addWidget(w)
-    w.show()
-    qtbot.waitExposed(w)
-    return w
+def window(main_window):
+    return main_window(boxes_ok=True, recent=True)
 
 
 @pytest.fixture

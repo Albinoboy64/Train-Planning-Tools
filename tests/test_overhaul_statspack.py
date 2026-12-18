@@ -15,9 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from PySide6.QtWidgets import QAbstractButton, QLabel, QMessageBox  # noqa: E402
 
-from cwn_compare.options import Options  # noqa: E402
 from rstools.statspack import choices  # noqa: E402
-from tpt_qt import app as qt_app, shell  # noqa: E402
 
 
 @pytest.fixture
@@ -34,16 +32,8 @@ def boxes_said(monkeypatch):
 
 
 @pytest.fixture
-def tab(qtbot, boxes_said, monkeypatch):
-    qt_app.make_app()
-    w = shell.MainWindow(Options(), save_settings=False)
-    monkeypatch.setattr(w.host, "recent", lambda paths: True)
-    monkeypatch.setattr(w.host, "notify", lambda *a, **k: True)
-    monkeypatch.setattr(w, "open_outputs", lambda *a, **k: None)
-    qtbot.addWidget(w)
-    w.resize(1280, 820)
-    w.show()
-    qtbot.waitExposed(w)
+def tab(main_window, boxes_said):
+    w = main_window(recent=True, notify=True, outputs=True, size=(1280, 820))
     w.show_tool("stats")
     t = w.page("stats")
     t.boxes_said = boxes_said

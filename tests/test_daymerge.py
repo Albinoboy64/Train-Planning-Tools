@@ -4,6 +4,7 @@ import os
 
 import pytest
 
+import vpt_fixture
 from rstools.timetable import daymerge as dm
 
 MON, TUE, WED, THU, FRI = "NNYNNNNNN", "NNNYNNNNN", "NNNNYNNNN", "NNNNNYNNN", "NNNNNNYNN"
@@ -59,27 +60,23 @@ def write_xml(path):
 
 
 def _vleg(path_id, order, frm, to, start, end, plat="", line=""):
-    r = [""] * 33
-    r[0], r[1], r[2], r[3], r[4] = "04", path_id, str(order), frm, to
-    r[9], r[11], r[19], r[21], r[26] = str(end), str(start), plat, line, "S"
-    r[27], r[28] = path_id, "WG"                    # (an edit stamp and user: not compared)
-    return ",".join(r)
+    return vpt_fixture.row(vpt_fixture.LEG, {0: "04", 1: path_id, 2: str(order), 3: frm, 4: to, 9: str(end),
+                                             11: str(start), 19: plat, 21: line, 26: "S",
+                                             27: path_id, 28: "WG"})     # (an edit stamp and user: not compared)
 
 
 def _vtrain(tid, path_id, bits, line="", stamp="20260720110801"):
-    h = [""] * 86
-    h[0], h[1], h[2], h[3], h[6], h[12], h[13] = "01", f"{tid:<8}", "20270517", "L", path_id, "20271210", str(bits)
-    h[11], h[46], h[47], h[72], h[60] = "375", "EMU", "100", stamp, path_id
-    return [",".join(h), _vleg(path_id, 1, "BRGHTN", "VICTRIC", 25200, 28800, "4", line)]
+    head = vpt_fixture.row(vpt_fixture.TRAIN, {0: "01", 1: f"{tid:<8}", 2: "20270517", 3: "L", 6: path_id, 11: "375",
+                                               12: "20271210", 13: str(bits), 46: "EMU", 47: "100", 60: path_id,
+                                               72: stamp})
+    return [head, _vleg(path_id, 1, "BRGHTN", "VICTRIC", 25200, 28800, "4", line)]
 
 
 def write_vpt(path):
     """1A01XX on TO and WO the same in every detail (but Attune's keys and edit stamps); on ThO on another line."""
     rows = (_vtrain("1A01XX", "1", 4) + _vtrain("1A01XX", "2", 8, stamp="20261104102622")
             + _vtrain("1A01XX", "3", 16, line="SL"))
-    with open(path, "w", encoding="latin-1", newline="") as fh:
-        fh.write("\r\n".join(["00,VoyagerPlanTrainExport,2,20261126152819,AA,20270516,20271211,", *rows]) + "\r\n")
-    return str(path)
+    return vpt_fixture.write(path, "20270516", "20271211", rows)
 
 
 def make_smoke(folder):

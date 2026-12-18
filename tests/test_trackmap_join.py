@@ -83,8 +83,7 @@ def test_pages_that_do_not_line_up_are_never_joined():
     assert offset(a, _page(1, "Test 2", [], [Label("BRIGHTON", 1, 1, 12)])) is None
 
 
-def test_the_best_view_joins_pages_that_together_show_every_road_used(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+def test_the_best_view_joins_pages_that_together_show_every_road_used(monkeypatch):
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     from rstools.trackmap import engine
     from rstools.trackmap.join import books_of, parts_of

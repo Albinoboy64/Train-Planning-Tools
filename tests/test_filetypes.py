@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from rstools import filetypes as FT  # noqa: E402
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from shared_fixtures import ROOT
 # save dialogs, and the files only one task reads, keep their own filters
 OWN = ("backups (*.zip)", "progress (*.json", "Excel workbook (*.xlsx);;PDF (*.pdf);;Word document (*.docx)",
        "PNG picture (*.png)", "CORPUS (*.json", "SMART (*.json", "Train service codes (*.xml")

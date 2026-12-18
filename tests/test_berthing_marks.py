@@ -21,7 +21,6 @@ GREEN = "92D050"
 
 @pytest.fixture
 def data(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     trains, diagrams = base_plan()
     (tmp_path / "plan.xml").write_text(xml(trains, diagrams))
