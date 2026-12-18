@@ -131,6 +131,10 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**5.0.7** - STP macro workbook: Compare no longer runs for hours
+* **Compare two CWNs or platform workings:** the lookups it keeps grew slower with every train read, so a large CWN in 32-bit Excel could run for well over half an hour with nothing on screen; they now stay quick at any size, and steps only the app's own checks use are skipped. On test CWNs of 600 trains it is several times faster than 5.0.5 (the gap grows with the size). Add berthing's lookups are fixed the same way.
+* **Progress:** every button shows what it is doing on Excel's status bar (the tab it is reading or marking), so a long run no longer looks frozen.
+
 **5.0.6** - STP macro workbook: a review for safety, stability and the app's results
 * **Safety:** planners' files open with their own macros switched off; text from a CWN, workings or XML goes into cells as text (never a formula or a number); text past what a cell holds is cut with a note; a copy is never saved over a file, hidden ones included, and the compare's working copy is the macro's own in the temporary folder.
 * **Stability:** a protected tab is unprotected when it has no password, else left unmarked and named; a results sheet already there gets a new name; damaged numbers and times no longer stop a run; a too-large XML for 32-bit Excel, or Excel running out of memory, is said in plain words; the compare tidies up after an error and refuses the app's own comparison as the earlier file.
