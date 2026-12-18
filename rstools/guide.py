@@ -523,6 +523,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' leads to it, such as a maintenance move or a spare unit with no arrival) is shown on the road it'
              ' leaves from, with Berth for any days it stands there first, and listed in the Notes; where a unit'
              ' came in on that road with no next working, it goes on that unit\'s row, so the chart shows no gap.'
+             ' A departure on the day after one the XML has no diagrams for (an export of part of the week) is'
+             ' shown the same way, but not filled or listed: no unit could be linked into it.'
              ' A unit standing there all day shows Berth in each cell, without brackets: it is berthed, not part'
              " of the train that came in. All of these are filled light orange. An earlier round's highlight goes"
              ' over the orange.'),
@@ -743,10 +745,12 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' split changes, a part\'s tabs do the same in its colour.'),
             ('• Notes on each cell (options, for a new chart or a round): hover over a unit\'s cell in Excel to see'
              ' its unit numbers and the diagram it works next (Show unit numbers: BI8 + BI12, then Next day BI20;'
-             ' where the berths give another diagram than Attune\'s notes, both are named), its activities where'
-             ' it stands (Show activities: CET 22:40, WASH; STABLD is left out) and the trains it comes in and'
-             ' leaves on (Show trains in and out: 1A23 Brighton in 22:28 → 2B05 London Victoria out 05:42; a train'
-             ' that divides names where each unit goes). A cell filled light orange also says why. Where a date'
+             ' where the berths give another diagram than Attune\'s notes, both are named; the cell of the train'
+             ' out names the units on that train and the diagram it came in on, Previous day BI8), its activities'
+             ' where it stands (Show activities: CET 22:40, WASH; STABLD is left out) and the trains it comes in'
+             ' and leaves on, from where the train in starts to where the train out ends (Show trains in and out:'
+             ' 1A23 Brighton in 22:28 → 2B05 London Victoria out 05:42; a train that divides names where each unit'
+             ' goes). A cell filled light orange also says why. Where a date'
              ' split gives the same unit another diagram number on some dates, with nothing else the chart shows'
              ' changed, the unit is shown once and Show unit numbers lists each number with its dates (BI125:'
              ' 18/05/27 to 13/07/27 and 31/08/27 to 07/12/27, then BI214: 20/07/27 to 24/08/27). Command line:'
