@@ -1,5 +1,6 @@
 """The STP macro workbook (rstools/stpmacro): made by Excel through PowerShell, here with a stand-in for Excel's
 run, so no Excel is needed. What Excel itself makes is checked by hand on a PC with Excel (the owner's work PC)."""
+import collections
 import os
 import re
 from types import SimpleNamespace
@@ -11,7 +12,7 @@ from stpmacro_support import NEEDS_LIBREOFFICE, own_folders
 
 
 MODULES = ["Berthing.bas", "ChartIssues.bas", "Common.bas", "DiffRead.bas", "Differences.bas", "Front.bas",
-           "Missing.bas", "Platforms.bas", "Trial.bas", "XmlRead.bas"]
+           "Missing.bas", "Platforms.bas", "RsidRules.bas", "Trial.bas", "XmlRead.bas"]
 
 
 def _excel(lines, save=True, **extra):
@@ -296,12 +297,27 @@ def test_the_stock_tools_task_runs_the_build_and_says_what_stopped_it(monkeypatc
 
 @NEEDS_LIBREOFFICE
 def test_the_data_sheet_s_index_finds_what_a_search_of_every_row_finds(tmp_path, monkeypatch):
-    """Common.DataValue looks rows up by an index made once (5.0.8; it read every row each time): every kind and
-    key the app writes gives the first row a search of every row gives, with and without its second key."""
+    """Common.DataValue looks rows up by an index made once (5.0.9; it read every row each time): every kind and
+    key the app writes gives the first row a search of every row gives, with and without its second key. Kinds of
+    over 200 rows (the RSID lists, which repeat no key) are sampled, every 40th row: LibreOffice empties the index
+    between calls, so each call here makes it again, where Excel makes it once."""
     import macro_check
     own_folders(monkeypatch, tmp_path)
-    data = stpmacro.write_data(str(tmp_path))
-    rows = [line.split("\t") for line in stpmacro.data_lines()]
+    lines = stpmacro.data_lines()
+    sizes = collections.Counter(line.split("\t")[0] for line in lines)
+    assert sizes["rsid_place"] > 200 and len(sizes) > 10       # (what is sampled is there to sample)
+    seen: collections.Counter = collections.Counter()
+    kept = []
+    for line in lines:
+        kind = line.split("\t")[0]
+        seen[kind] += 1
+        if sizes[kind] <= 200 or seen[kind] % 40 == 1:
+            kept.append(line)
+    data = str(tmp_path / "data.txt")
+    with open(data, "w", encoding="ascii", newline="\r\n") as fh:
+        fh.write("\n".join(kept) + "\n")
+    rows = [line.split("\t") for line in kept]
+    assert {r[0] for r in rows} == set(sizes)
     calls, want, asked = [("Front", "SetUp", ["5.0.8", data])], [], set()
     for row in rows:
         for key2 in ("", row[2] if len(row) > 2 else ""):

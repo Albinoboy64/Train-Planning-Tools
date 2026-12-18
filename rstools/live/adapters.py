@@ -18,6 +18,8 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
     ("Stock Tools", [("cwn", "Compare two CWNs or platform workings"),
                      ("cwn_round", "Add a new round to an earlier CWN comparison"),
                      ("date_check", "Check the date splits"),
+                     ("sp_merges", "Check unit diagrams and trains for possible merges"),
+                     ("places", "List the trains at chosen locations"),
                      ("berth_next", "Create next-day diagram numbers from an Attune XML"),
                      ("berthing", "Compare two berthing charts"),
                      ("berth_round", "Add a round of changes to a berthing chart")]),
@@ -25,7 +27,6 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                     ("sp_packs", "Compare two stats pack files you already have"),
                     ("units", "Compare the unit reports of two plans"),
                     ("capacity", "Compare the capacity reports of two plans"),
-                    ("sp_merges", "Check unit diagrams and trains for possible merges"),
                     ("sp_summaries", "Compare two timetable summaries")]),
     ("Timing Tools", [("timetables", "Check the GTR timetable against Network Rail"),
                       ("print_tt", "Check a timetable against train prints"),
@@ -33,7 +34,6 @@ MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the o
                       ("associations", "Check associations and RSIDs against the tracker"),
                       ("prints", "Compare two sets of train prints or VPT exports"),
                       ("lists", "Compare two Attune train lists"),
-                      ("places", "List the trains at chosen locations"),
                       ("s4check", "Check an Attune XML against Section 4 possessions"),
                       ("tprcheck", "Check an Attune XML against the Timetable Planning Rules"),
                       ("s4docs", "Compare two sets of Section 4 documents"),
@@ -1033,7 +1033,7 @@ def _pack_options(pack: Optional[dict], common: Iterable[int]):
 
 
 def merge_check(xml: str, after: str, log: Log, pack: Optional[dict] = None, vpt: str = "") -> LiveResult:
-    """The Stats Pack's merge check (rstools.statspack.merges), with the tab's day groups and operators: each
+    """The merge check (rstools.statspack.merges), with Stock Tools' day groups and operators: each
     diagram, train and crew turn that could be one version as an item, its versions now and what it could be, then
     each pair nearly the same; and, with the XML after the merges, each date that differs. `vpt`: the same plan's
     VPT, whose trains are compared in full."""

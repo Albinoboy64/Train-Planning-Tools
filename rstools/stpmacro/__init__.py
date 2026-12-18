@@ -1,13 +1,13 @@
 """The STP macro workbook (17 Dec 2026; the plan is in the owner's TPT plans, *STP macro plan*): a macro workbook the
 owner makes with the app and copies to the shared drive for STP planners, who do not have the app. It holds the
 trial (vba/Trial.bas: does Excel run its macros from the shared drive), the front sheet (vba/Front.bas), the
-shared parts (vba/Common.bas, XmlRead.bas, DiffRead.bas) and the five functions, each the app's own rules: compare
+shared parts (vba/Common.bas, XmlRead.bas, DiffRead.bas) and the six functions, each the app's own rules: compare
 with an earlier CWN or platform workings (vba/Differences.bas), add berthing to platform workings (Berthing.bas),
-find missing activities (Missing.bas), check the berthing chart (ChartIssues.bas) and check platform workings
-(Platforms.bas). Each is checked against the app by packaging/macro_check_fn1.py to fn5.py. What the macros need
-from the app's lists (TPR platform lengths and re-occupation margins, the fleet's unit lengths, the berth list and
-the chart's facilities) is written to a data file the workbook's SetUp copies into its hidden Data sheet
-(data_lines), so both follow the same rules.
+find missing activities (Missing.bas), check the berthing chart (ChartIssues.bas), check platform workings
+(Platforms.bas) and check RSIDs (RsidRules.bas). Each is checked against the app by packaging/macro_check_fn1.py to
+fn6.py. What the macros need from the app's lists (TPR platform lengths and re-occupation margins, the fleet's unit
+lengths, the berth list, the chart's facilities, the RSID ranges and service codes) is written to a data file the
+workbook's SetUp copies into its hidden Data sheet (data_lines), so both follow the same rules.
 
 The macros are plain text modules in vba/, shipped with the app. They are put into a new workbook by the Excel on
 the PC the app runs on, through Windows PowerShell's automation (as Help > Check this PC opens files in Excel:
@@ -111,6 +111,8 @@ def data_lines() -> List[str]:
             for code in sorted({nextday.road_of(c) for c in berth.codes}):
                 out.append(f"berth\t{berth.tiploc}\t{code}\t{sheet}\t{label}")
     out += _facility_lines()
+    from rstools import rsid
+    out += rsid.data_lines()
     return [line.encode("ascii", "replace").decode("ascii") for line in out]
 
 

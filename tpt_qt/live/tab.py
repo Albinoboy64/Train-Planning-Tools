@@ -971,6 +971,8 @@ class LiveTab(RunPage, QWidget):
         """(the running or delay check's query, '') from Timing Tools' choices (its page built if need be) and the
         HSP key, else (None, what to fix)."""
         from rstools.livefeed import account
+        if mode == "places":            # (Stock Tools' task since 5.0.7: its choices, the page built if need be)
+            return choices.running_query(self.window_.page("stock").places_state(), account.hsp_key(), mode)
         return choices.running_query(self.window_.page("timing")._state(), account.hsp_key(), mode)
 
     def _next_day_from(self) -> str:
@@ -981,13 +983,16 @@ class LiveTab(RunPage, QWidget):
         return got if got in ("attune", "berths") else "attune"
 
     def _split_choices(self) -> dict:
-        """Stock Tools' date splits report choices as shown now (else as saved): show_staggers, operators."""
+        """Stock Tools' date splits report and merge check choices as shown now (else as saved): show_staggers,
+        operators (the two share them), merge_days."""
         stock = getattr(self.window_, "made", {}).get("stock")
         if stock is not None and hasattr(stock, "split_staggers"):
-            return {"show_staggers": stock.split_staggers.isChecked(), "operators": stock.split_ops.chosen()}
+            return {"show_staggers": stock.split_staggers.isChecked(), "operators": stock.split_ops.chosen(),
+                    "merge_days": (stock.merge_days.chosen() or ["neighbours"])[0]}
         o = self.window_.opts
         return {"show_staggers": bool(getattr(o, "split_staggers", False)),
-                "operators": list(getattr(o, "split_operators", []) or [])}
+                "operators": list(getattr(o, "split_operators", []) or []),
+                "merge_days": getattr(o, "merge_days", "neighbours")}
 
     def _ignore_spacing(self) -> bool:
         """Stock Tools' 'Ignore differences only in spacing or punctuation' as it is shown now (else as saved)."""

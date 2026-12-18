@@ -11,7 +11,7 @@ STOCK_KEYS = ("mode", "variant_order", "merge_variants", "merge_diagrams", "merg
               "berth_act_colours", "berth_mark_splits", "berth_split_all", "berth_short_weeks", "berth_split_files",
               "berth_mark_rules", "berth_cell_notes", "berth_only_changed", "berth_colour_key", "split_staggers",
               "split_operators",
-              "split_tabs", "berth_calendar", "next_operators", "cwn_tools",
+              "split_tabs", "berth_calendar", "next_operators", "cwn_tools", "merge_days", "places",
               "berth_rule_files", "berth_period", "berth_period_sheets",
               "use_others",
               "berth_operator", "berth_leave_out",
@@ -94,6 +94,18 @@ BERTH_MODES = {
                    "crossover and short weeks, staggered changes and small splits, what each part changes and its "
                    "likely cause. Flags what needs checking: periods that overlap, temporary changes and parts that "
                    "change very few diagrams."),
+    "merges": ("Check unit diagrams and trains for possible merges",
+               [("Attune XML (the whole week):", "xml"), ("VPT (optional):", "vpt"),
+                ("Attune XML after the merges (optional):", "xml")],
+               "Check for merges", "Lists the weekday versions of unit diagrams, trains and crew turns that are the "
+               "same or nearly the same and could be put together, Monday to Friday. With the XML after the merges, "
+               "checks that every train and diagram still runs as before on every date."),
+    "places": ("List the trains at chosen locations",
+               [("Timetable (Attune XML and its STP XMLs, other operators' files):", "plan"),
+                ("Timetable to compare with (optional):", "plan")],
+               "List trains", "Lists every train at each location on a date or over a range of dates, a tab each, with "
+               "its times, planned dwell, platform, operator and stock. STP versions replace the LTP on their own "
+               "dates. Saved as Excel."),
     "berth_compare": ("Compare two berthing charts",
                       [("Original berthing chart:", "xlsx"), ("Updated berthing chart:", "xlsx")],
                       "Compare charts", "Compares two berthing charts and highlights the differences in the updated "
@@ -114,6 +126,10 @@ NEXT_DAY_FROM = (("attune", "Attune's next-working notes"),
 PERIOD_SHEETS = (("whole", "A sheet for each location"), ("weekly", "A sheet for each location and week"),
                  ("both", "Both"))
 CELL_NOTES = (("units", "Show unit numbers"), ("acts", "Show activities"), ("trains", "Show trains in and out"))
+# the merge check's day groups (rstools.statspack.merges.GROUPINGS; a Stats Pack task before 5.0.7)
+MERGE_DAYS = (("neighbours", "Neighbouring days only (SX, MTWO, TWThO...)"), ("any", "Any days (MWFO, TThO...)"))
+MERGE_DAYS_TIP = ("Which weekdays may be put together: next to each other only, or any of Monday to Friday. Saturday "
+                  "and Sunday are never merged into weekdays.")
 # the 'Layout from chart' box of the tasks that take one (SNGX)
 LAYOUT_ROW = {"berth_make": 2, "berth_blank": 1, "berth_dated": 1}
 
@@ -127,12 +143,14 @@ STOCK_GROUPS = [            # (18 Dec 2026: the first group of ten split in thre
     ("Make and arrange CWNs", [("cwn_build", BERTH_MODES["cwn_build"][0]),
                                ("cwn_split", BERTH_MODES["cwn_split"][0]),
                                ("date_check", BERTH_MODES["date_check"][0]),
+                               ("merges", BERTH_MODES["merges"][0]),
                                ("cwn_periods", BERTH_MODES["cwn_periods"][0]),
                                ("reorder", "Put each train's day variants in order (one CWN)")]),
     ("Berthing charts", [(mode, BERTH_MODES[mode][0]) for mode in ("berth_make", "berth_dated", "berth_next",
                                                                      "berth_blank", "berth_round",
                                                                      "berth_compare")]),
-    ("Station books", [("station", "Create a station working book from an Attune XML (TRACS-RS layout)")]),
+    ("Station books", [("station", "Create a station working book from an Attune XML (TRACS-RS layout)"),
+                       ("places", BERTH_MODES["places"][0])]),
 ]
 CATEGORY_GROUPS = [["CANCELLED", "NEW"],                                  # whole trains
                    ["DAYS", "LOCATION", "PLATFORM", "TIME"],             # timing and route
@@ -145,7 +163,8 @@ OPENABLE = (".xlsx", ".xlsm", ".xls", ".pdf", ".docx", ".csv", ".txt", ".log")
 
 # the berthing tasks' boxes that take several files, by task and row (every 'other' box does too): said here, not
 # guessed from a box's words (the dated chart's 'Attune XMLs (LTP and STP, of each timetable)' was taken as one file)
-MANY_ROWS = {("berth_dated", 0), ("berth_round", 1), ("berth_round", 2), ("cwn_periods", 1), ("cwn_periods", 3)}
+MANY_ROWS = {("berth_dated", 0), ("berth_round", 1), ("berth_round", 2), ("cwn_periods", 1), ("cwn_periods", 3),
+             ("places", 0), ("places", 1)}
 # each berthing task's Attune XML boxes, for the Timetable line (the updated ones when adding a round)
 XML_ROWS = {"berth_round": (2,), "cwn_periods": (2,), "cwn_split": (1, 2), "cwn_build": (0,), "berth_dated": (0,)}
 

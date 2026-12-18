@@ -27,13 +27,13 @@ WANTS: Dict[str, Dict[str, Dict[str, Want]]] = {
         "cwn_split": {"berth:0": (THIS, "cwns", False), "berth:1": (THIS, "xmls", False),
                       "berth:2": (THIS, "stp_xmls", False)},
         "cwn_build": {"berth:0": (THIS, "xmls", False), "berth:1": (THIS, "vpts", False)},
+        "merges": {"berth:0": (THIS, "xmls", False), "berth:1": (THIS, "vpts", False)},
     },
     "stats": {
         "create": _ONE_PLAN, "mileage": _ONE_PLAN, "units": _ONE_PLAN, "seats": _ONE_PLAN,
         "plans": _PLANS, "units_compare": _PLANS, "seats_compare": _PLANS,
         "summary": {"xml_a": (THIS, "xmls", False)},
         "summaries": {"xml_a": (EARLIER, "xmls", False), "xml_b": (THIS, "xmls", False)},
-        "merges": {"xml_a": (THIS, "xmls", False), "vpt_a": (THIS, "vpts", False)},
     },
     "timing": {"": {      # (Timing Tools' box keys name their task: one list for every task)
         "s4_xml": (THIS, "xmls", False), "s4_pdf": (THIS, "section4", True), "s4_vpt": (THIS, "vpts", False),

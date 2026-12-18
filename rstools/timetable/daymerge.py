@@ -1,4 +1,4 @@
-"""How day versions of trains and unit diagrams in an Attune plan compare, for the Stats Pack's merge check
+"""How day versions of trains and unit diagrams in an Attune plan compare, for the merge check
 (rstools.statspack.merges; Timing Tools' own day merge task, which used it first, was retired in stage 1 of the
 plan to 5.0).
 

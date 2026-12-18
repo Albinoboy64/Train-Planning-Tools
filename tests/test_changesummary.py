@@ -83,7 +83,7 @@ def test_each_planted_change_is_found_in_its_group():
     assert [g.heading for g in retime] == ["1A retimed 2 min later from Three Bridges"]
     assert sorted(i.headcode for i in retime[0].items) == ["1A01", "1A03", "1A05"]
     assert retime[0].text == ("3 trains of service group 1A, London Victoria and Brighton (fast), run 2 min later "
-                              "from Three Bridges (Mon–Fri).")
+                              "from Three Bridges (Mon–Fri). Where the time comes from: running time +2 min.")
     # the slower section is the retime's cause: folded into it, not listed again
     assert not by_kind(s, CS.SECTION)
     assert any("Haywards Heath to Three Bridges is 2 min longer for all of them" in e for e in retime[0].evidence)
@@ -95,7 +95,8 @@ def test_each_planted_change_is_found_in_its_group():
     assert [g.heading for g in by_kind(s, CS.ADDED)] == ["1 train added in the morning peak: 2H"]
     assert [g.heading for g in by_kind(s, CS.REMOVED)] == ["1 train removed in the evening peak: 2H"]
     assert [g.heading for g in by_kind(s, CS.FORMATION)] == ["1A formations lengthened"]
-    assert "2 units (was 1)" in by_kind(s, CS.FORMATION)[0].text
+    assert by_kind(s, CS.FORMATION)[0].text.endswith(
+        "lengthened (Mon–Fri): now 377/4 + 377/4 (8 cars, 486 seats), was 377/4 (4 cars, 243 seats): 243 more seats.")
     # a one-train platform change whose unit's next working stays the same: a smaller change
     assert not by_kind(s, CS.PLATFORMS)
     assert [i.headcode for i in s.smaller] == ["1A07"]
@@ -322,3 +323,97 @@ def test_audit5_fuzz_a_reasons_file_that_cannot_be_read_says_so_plainly(tmp_path
     with pytest.raises(ValueError) as got:
         CS.read_reasons(str(tmp_path / "gone.docx"))
     assert str(got.value).startswith("it could not be opened: ") and "Errno" not in str(got.value)
+
+
+# ----------------------------------------------------------------------------------------------- where time comes from
+def vpt_of(path, trains, allow):
+    """A VPT of the made-up trains (hc, calls) running Monday to Friday, each leg's allowances from
+    allow[(hc, from, to)] (seconds: engineering, pathing, performance, adjustment)."""
+    from tests import vpt_fixture
+    rows = []
+    for n, (hc, cs) in enumerate(trains, 1):
+        rows.append(vpt_fixture.row(vpt_fixture.TRAIN, {0: "01", 1: f"{hc}BS  ", 2: "20270516", 3: "L", 6: str(n),
+                                                         8: "BTN", 9: "VIC", 12: "20271211", 13: "62"}))
+        for k, (a, b) in enumerate(zip(cs, cs[1:]), 1):
+            got = allow.get((hc, a.loc, b.loc), (0, 0, 0, 0))
+            rows.append(vpt_fixture.row(vpt_fixture.LEG, {0: "04", 1: str(n), 2: str(k), 3: a.loc, 4: b.loc,
+                                                           9: str(b.arr if b.arr is not None else b.dep),
+                                                           11: str(a.dep), 26: "S",
+                                                           **{22 + i: str(x) for i, x in enumerate(got)}}))
+    return vpt_fixture.write(path, "20270516", "20271211", rows)
+
+
+def test_a_running_time_change_is_split_into_allowances_and_the_sectional_running_time(tmp_path):
+    old, new = timetables()
+    trains = [("1A01", 360), ("1A03", 420), ("1A05", 480)]
+    old_vpt = vpt_of(tmp_path / "old.vpt", [(hc, calls(d)) for hc, d in trains], {})
+    new_vpt = vpt_of(tmp_path / "new.vpt", [(hc, calls(d, late=2)) for hc, d in trains],
+                     {("1A01", "HHE", "TBD"): (0, 120, 0, 0), ("1A03", "HHE", "TBD"): (0, 0, 60, 0)})
+    s = CS.summarise_sides(CS._Side([old], SPAN, [SPAN], CS.Allowances([old_vpt])),
+                           CS._Side([new], SPAN, [SPAN], CS.Allowances([new_vpt])), ["old.xml"], ["new.xml"], name,
+                           DESC, real=False, crew_from="nowhere", reasons_file="none.json")
+    assert by_kind(s, CS.RETIME)[0].text.endswith(
+        "Where the time comes from: pathing allowance +2 min (1 train); performance allowance +1 min, sectional "
+        "running time +1 min (1 train); sectional running time +2 min (1 train).")
+    assert any("each allowance and the sectional running time, from each timetable's VPT" in a for a in s.about)
+
+
+def test_a_retime_from_a_later_start_or_a_longer_dwell_says_so():
+    def run(dep, dwell=60, late=0):
+        return CS.TC.Run("1A01", (CS.TC.Stop("BTN", None, dep), CS.TC.Stop("HHE", dep + 900, dep + 900 + dwell),
+                                  CS.TC.Stop("VIC", dep + 3000 + late, None)))
+    def item(a, b):
+        return CS.Item(CS.TC.Change("1A01", ((CS.TC.RETIMED, ""),), b, a), (0,))
+    assert CS.retime_cause(item(run(3600), run(3720)), None, None) == [(CS.START, "", 120)]
+    assert CS.retime_cause(item(run(3600), run(3600, dwell=120)), None, None) == [(CS.DWELL, "HHE", 60)]
+    assert CS.cause_line([[(CS.DWELL, "HHE", 60)]], name) == \
+        "Where the time comes from: dwell at Haywards Heath +1 min."
+    assert CS.retime_cause(item(run(3600), run(3600, late=-30)), None, None) == [(CS.RUNNING, "", -30)]
+    assert CS.cause_line([[(CS.RUNNING, "", -30)]], name) == "Where the time comes from: running time -0.5 min."
+
+
+def test_a_formation_says_each_unit_type_with_its_cars_and_seats():
+    from rstools.statspack.fleet import FleetTable
+    fleet = FleetTable.load(os.path.join(os.path.dirname(CS.__file__), "statspack", "fleet_default.csv"))
+    assert CS.formation_text(("377/4", "387/1"), fleet) == "377/4 + 387/1 (8 cars, 468 seats)"
+    assert CS.formation_text(("377/1",), fleet) == "377/1 (4 cars, 243 seats)"        # (diagrammed as a 377/4)
+    assert CS.formation_text(("999/9",), fleet) == "999/9"
+    assert CS.seat_change(("377/4",), ("387/1", "387/1"), fleet) == 207
+    stops = (CS.TC.Stop("BTN", None, 3600), CS.TC.Stop("VIC", 7200, None))
+    a, b = CS.TC.Run("1A01", stops, 2, ("377/4",), ("377/4", "377/4")), CS.TC.Run("1A01", stops, 1, ("377/4",))
+    items = [CS.Item(CS.TC.Change(hc, ((CS.TC.FORMATION, ""),), b, a), (0,)) for hc in ("1A01", "1A03")]
+    assert CS.formation_words(items, fleet) == (
+        "now 377/4 (4 cars, 243 seats), was 377/4 + 377/4 (8 cars, 486 seats): 243 fewer seats (2 trains). In all, "
+        "486 fewer seats on these trains each day they run.")
+
+
+def test_views_passenger_only_major_only_and_chosen_service_groups():
+    """5.0.8, the owner's ask: what a summary shows can be narrowed."""
+    major = summary(view=CS.View(major_only=True))
+    kinds = {g.kind for g in major.groups}
+    assert CS.RETIME not in kinds and not major.smaller                 # (2 min: under the major change's 3 min)
+    assert {CS.STOPS_ADDED, CS.ADDED, CS.REMOVED, CS.FORMATION} <= kinds
+    assert any(line.startswith("Shown: major changes only") for line in major.about)
+    only_2h = summary(view=CS.View(service_groups=CS.view_groups("2h ;")))
+    assert {i.group for g in only_2h.groups for i in g.items} == {"2H"} and not only_2h.smaller
+    assert CS.view_groups("1A, 2h 1a") == ("1A", "2H")
+    ecs = CS.Item(SimpleNamespace(headcode="5A01", was=None, run=SimpleNamespace(headcode="5A01")), (0,))
+    pax = CS.Item(SimpleNamespace(headcode="1A01", was=None, run=SimpleNamespace(headcode="1A01")), (0,))
+    view = CS.View(passenger_only=True)
+    assert not view.keeps(ecs) and view.keeps(pax) and CS.View().keeps(ecs)
+
+
+def test_the_simple_view_gives_a_line_a_service_group(tmp_path):
+    s = summary(view=CS.View(layout=CS.SIMPLE, order=CS.BY_GROUP))
+    rows = CS.service_lines(s)
+    assert [r[0] for r in rows] == ["1A", "2H"]
+    assert rows[0][2] == 5 and rows[0][3] == ("3 trains retimed (2 min later); 1 train with a longer or shorter "
+                                              "formation (243 more seats each day they run); 1 train with "
+                                              "platforms changed.")
+    assert rows[1][3] == ("1 train added; 1 train removed; 2 trains retimed (1 min later); 2 trains with stops added "
+                          "or dropped.")
+    assert [sec.title for sec in CS.doc_sections(s)] == ["What was compared", "Changes by service group",
+                                                          "The changes in short", "Figures before and after"]
+    assert [CS.service_group_of(g) for g in s.groups] == sorted(CS.service_group_of(g) for g in s.groups)
+    path = CS.write(s, str(tmp_path), "simple")
+    assert os.path.isfile(path)

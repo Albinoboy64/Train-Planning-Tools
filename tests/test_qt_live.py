@@ -369,9 +369,8 @@ def test_the_merge_check_takes_the_vpt_and_lists_the_near_misses(tab, qtbot, tmp
     from rstools.statspack import merges as M
     monkeypatch.setattr(M, "_crew_turns", lambda: [])
     xml, vpt = td.write_xml(tmp_path / "p.xml"), td.write_vpt(tmp_path / "p.vpt")
-    stats = tab.window_.page("stats")
-    chosen = stats.pack_state
-    monkeypatch.setattr(stats, "pack_state", lambda: {**chosen(), "operators": ["SNGX", "TLGN", "Other"]})
+    stock = tab.window_.page("stock")                       # (Stock Tools' choices since 5.0.7)
+    stock.split_ops.set_chosen(["SNGX", "TLGN", "Other"])
     tab.set_mode("sp_merges")                               # (every operator: the made-up depot is no TOC's)
     assert tab.labels["tb"].text() == "VPT (optional):"
     tab.fill_boxes({"xa": xml, "tb": vpt})
