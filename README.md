@@ -445,8 +445,14 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
-**5.0.9** - Change summary: each train's formation and seats
+**5.0.10** - Change summary: each train's formation and seats
 * **Summarise the changes between two timetables:** each train's row gives its formation now and before, unit by unit, with its cars and seats and the seats gained or lost; an added or removed train's row gives its formation.
+
+**5.0.9** - Berthing chart: coupled units kept together, fewer false notes
+* **Coupled units:** where units come in on one train and leave on others, the rows keep every train's units together, front first, wherever that can be done (another unit could stand between the two units of a train out, with its time on the rear one).
+* **No unit linked:** a departure with no unit linked into it that leaves coupled to units on the chart goes beside them, not in the first empty cell on the road.
+* **LTP and STP:** units of an LTP and an STP diagram on one train count as coupled, on one road (the STP's), in the chart and the next-day check alike; the check no longer says one is not at the end of the road.
+* **Next-day notes:** where a diagram's soonest note names a diagram that does not run that day, its other note is followed, so the unit is not shown with no next working; a note whose day code names the day comes before one with none (the chart, Stats Pack and STP macro workbook alike).
 
 **5.0.8** - RSID checks; change summary causes and options; two tasks moved
 * **Timing Tools > Check every passenger train's RSID:** a VPT or RSID list (CSV or Excel) checked against the RSID process for the December 2027 timetable: no RSID, wrong brand or portion, a number used twice a day, odd/even, the range and its service group's stations, the same journey on other days and date ranges, Q paths, attaches and detaches, the STP rules (changes, replacements, new trains, cancelled RSIDs) and, against an earlier timetable, changed RSIDs and time bands. The workbook adds suggested RSIDs, a register and the changes since the earlier timetable. Also `rsid-check`.
@@ -457,12 +463,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 **5.0.7** - STP macro workbook: Compare no longer runs for hours
 * **Compare two CWNs or platform workings:** the lookups it keeps grew slower with every train read, so a large CWN in 32-bit Excel could run for well over half an hour with nothing on screen; they now stay quick at any size, and steps only the app's own checks use are skipped. On test CWNs of 600 trains it is several times faster than 5.0.5 (the gap grows with the size). Add berthing's lookups are fixed the same way.
 * **Progress:** every button shows what it is doing on Excel's status bar (the tab it is reading or marking), so a long run no longer looks frozen.
-
-**5.0.6** - STP macro workbook: a review for safety, stability and the app's results
-* **Safety:** planners' files open with their own macros switched off; text from a CWN, workings or XML goes into cells as text (never a formula or a number); text past what a cell holds is cut with a note; a copy is never saved over a file, hidden ones included, and the compare's working copy is the macro's own in the temporary folder.
-* **Stability:** a protected tab is unprotected when it has no password, else left unmarked and named; a results sheet already there gets a new name; damaged numbers and times no longer stop a run; a too-large XML for 32-bit Excel, or Excel running out of memory, is said in plain words; the compare tidies up after an error and refuses the app's own comparison as the earlier file.
-* **The app's results:** day tabs such as *SuO_13.12.26* are read; one tab a day is checked; times typed as *0550* or held as a date are read; a compared copy holds values, not formulas; a diagram crossing midnight is placed as the app places it; Add berthing keeps every check line on a *Berthing checks* sheet.
-* **Checks:** the workbook's build makes Excel compile every module, so a fault stops the build, not a planner's button; tests refuse names and arguments Excel's compiler refuses.
 
 ## Command line (optional)
 

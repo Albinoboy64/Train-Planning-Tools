@@ -588,6 +588,7 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' leads to it, such as a maintenance move or a spare unit with no arrival) is shown on the road it'
              ' leaves from, with Berth for any days it stands there first, and listed in the Notes; where a unit'
              ' came in on that road with no next working, it goes on that unit\'s row, so the chart shows no gap.'
+             ' One that leaves coupled to units that are on the chart goes next to them.'
              ' A departure on the day after one the XML has no diagrams for (an export of part of the week) is'
              ' shown the same way, but not filled or listed: no unit could be linked into it. So is one that'
              " another date version of a diagram forms (a date split: a chart of the standard week shows one"
@@ -845,7 +846,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' START column (02+02 an empty move, 0500 a passenger train), Berth on any day it stays put, and RP'
              ' when it leaves as the rear portion of another train, attached to by a unit that moved onto it that'
              ' day. Coupled units sit on consecutive rows in brackets, front first, with the time on the first'
-             ' row; the latest arrival is at the top. 387/2 (Gatwick Express) are in red, 387/3 (Southern) in'
+             ' row, both as they come in and as they leave (where units come in on one train and leave on'
+             ' others, the rows keep each train\'s units together wherever that can be done); the latest arrival is at'
+             ' the top. 387/2 (Gatwick Express) are in red, 387/3 (Southern) in'
              " green, and Thameslink 700s end TLK. The depot sheet (Lovers Walk) lists each unit type's arrivals"
              ' and departures in time order.'),
             ('Berthing locations (Settings > Berthing locations, or Berthing locations... in Stock Tools) are the'
