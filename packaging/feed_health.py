@@ -126,6 +126,9 @@ def changes(now: Dict, before: Dict) -> List[str]:
     t = now.get("tsr", {})
     if not t.get("read"):
         out.append(f"The weekly speed restrictions file could not be read: {t.get('problem', 'no answer')}.")
+    elif not t.get("groups"):          # (fetch_weekly takes nothing from a missing file, error 404, or an empty one)
+        out.append("No weekly speed restrictions were published: the file is missing or empty, so the Friday "
+                   "tsr-weekly job has not finished a run.")
     elif not t.get("restrictions"):
         out.append("The weekly speed restrictions file holds no restrictions.")
     elif t.get("age_days") is not None and t["age_days"] * 86400 > TSR_OLDEST:

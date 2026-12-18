@@ -74,3 +74,11 @@ def test_what_was_seen_builds_up_day_by_day(tmp_path, monkeypatch):
     assert job.main(["--out", str(tmp_path / "seen.json"), "--report", str(report)]) == 0
     assert "TD sent nothing" in report.read_text(encoding="utf-8")
     assert json.loads((tmp_path / "seen.json").read_text(encoding="utf-8"))["tsr"] == GOOD_TSR
+
+
+def test_a_missing_weekly_file_is_not_called_empty():
+    """Issue #13 said the file "holds no restrictions" when the tsr-weekly job had never published one (5.0.1)."""
+    import feed_health as job
+    said = job.changes({"tsr": {"read": True, "groups": 0, "restrictions": 0, "age_days": None}}, {})
+    assert any("missing or empty" in line for line in said)
+    assert not any("holds no restrictions" in line for line in said)
