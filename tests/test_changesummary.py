@@ -385,6 +385,12 @@ def test_a_formation_says_each_unit_type_with_its_cars_and_seats():
     assert CS.formation_words(items, fleet) == (
         "now 377/4 (4 cars, 243 seats), was 377/4 + 377/4 (8 cars, 486 seats): 243 fewer seats (2 trains). In all, "
         "486 fewer seats on these trains each day they run.")
+    # each train's own row gives its formation now and before, with cars and seats (the owner, after 5.0.8)
+    rows = CS.train_rows(items, name, None, fleet)
+    assert [r[6] for r in rows] == ["now 377/4 (4 cars, 243 seats), was 377/4 + 377/4 (8 cars, 486 seats): 243 "
+                                    "fewer seats"] * 2
+    added = CS.Item(CS.TC.Change("2H20", ((CS.TC.ADDED, ""),), a, None), (0,))
+    assert CS.train_rows([added], name, None, fleet)[0][6] == "formation 377/4 + 377/4 (8 cars, 486 seats)"
 
 
 def test_views_passenger_only_major_only_and_chosen_service_groups():

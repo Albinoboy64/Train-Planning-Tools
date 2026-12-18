@@ -1846,7 +1846,8 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' rest once the allowances are taken off. Trains in a group that differ are counted apart.'),
             ('• Formations: a formation lengthened, shortened or worked by another unit type gives the whole'
              ' formation now and before, unit by unit, with its cars and seats (first and standard class, from'
-             ' Settings > Fleet data), the seats gained or lost on each train and, for a group, in all.'),
+             ' Settings > Fleet data), the seats gained or lost on each train and, for a group, in all. Each'
+             " train's row says the same beside it, and an added or removed train's row gives its formation."),
             ('• What it shows: tick Passenger trains only to leave out empty stock and light engines, and Major'
              ' changes only to leave out platform changes, renumbering, the smaller changes, and retimes or running'
              ' time changes under 3 minutes. Service groups (e.g. 1A, 2H) keeps only those. Layout Simple gives a'

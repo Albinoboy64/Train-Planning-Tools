@@ -425,6 +425,15 @@ def seat_change(was: Sequence[str], now: Sequence[str], fleet) -> Optional[int]:
     return None if a is None or b is None else b - a
 
 
+def train_formation(was: TC.Run, now: TC.Run, fleet) -> str:
+    """One train's formation change: 'now 377/4 + 377/4 (8 cars, 486 seats), was 377/4 (4 cars, 243 seats): 243
+    more seats'."""
+    a, b = formation_of(was), formation_of(now)
+    more = seat_change(a, b, fleet)
+    return (f"now {formation_text(b, fleet)}, was {formation_text(a, fleet)}"
+            + (f": {plural(abs(more), 'more seat' if more > 0 else 'fewer seat')}" if more else ""))
+
+
 def formation_words(items: Sequence[Item], fleet) -> str:
     """Each formation change ('now 377/4 + 377/4 (8 cars, 446 seats), was 377/4 (4 cars, 223 seats): 223 more
     seats') and the seats gained or lost in all, a train once a day."""
@@ -1215,12 +1224,22 @@ def _turns(crew, it: Item) -> str:
     return ", ".join(sorted({_turn(r) for r in got}))
 
 
-def train_rows(items: Sequence[Item], name: Name, crew) -> List[list]:
+def train_rows(items: Sequence[Item], name: Name, crew, fleet=None) -> List[list]:
+    """A row a train; its Detail gives each change, a formation change as the whole formation now and before with
+    cars and seats, and an added or removed train's formation (the owner's ask after 5.0.8)."""
     rows = []
     for it in sorted(items, key=lambda i: (i.change.run.dep if i.change.run.dep is not None else -1, i.headcode)):
         c = it.change
-        detail = "; ".join(d for _k, d in TC.compare(c.was, c.run, name)) if c.was is not None and \
-            TC.ADDED not in _kinds(it) and TC.REMOVED not in _kinds(it) else ""
+        kinds = _kinds(it)
+        detail = ""
+        if c.was is not None and TC.ADDED not in kinds and TC.REMOVED not in kinds:
+            bits = [d for k, d in TC.compare(c.was, c.run, name) if k not in (TC.FORMATION, TC.UNIT_TYPE)]
+            if TC.FORMATION in kinds or TC.UNIT_TYPE in kinds:
+                bits.append(train_formation(c.was, c.run, fleet))
+            detail = "; ".join(bits)
+        elif TC.ADDED in kinds or TC.REMOVED in kinds:
+            if c.run.fleets or c.run.formation:
+                detail = f"formation {formation_text(formation_of(c.run), fleet)}"
         if TC.RENUMBERED in _kinds(it) and c.was is not None:
             detail = f"was {c.was.headcode}" + (f"; {detail}" if detail else "")
         row = [it.headcode, weekdays_text(it.days), name(c.run.origin), name(c.run.dest), _hhmm(c.run.dep), c.what(),
@@ -1293,9 +1312,9 @@ def doc_sections(s: Summary):
         paras += _undone(s, g.items)
         paras.append(f"{REASON_LABEL} {g.reason} (suggested: the reason this change was given before)" if g.reason
                      else f"{REASON_LABEL} ")
-        out.append(Section(g.heading, heads, train_rows(g.items, s.names, s.crew), paras=paras, bookmark=g.ref,
+        out.append(Section(g.heading, heads, train_rows(g.items, s.names, s.crew, s.fleet), paras=paras, bookmark=g.ref,
                            key_cols=1))
-    out.append(Section("Smaller changes", heads, train_rows(s.smaller, s.names, s.crew) or
+    out.append(Section("Smaller changes", heads, train_rows(s.smaller, s.names, s.crew, s.fleet) or
                        [["None identified"] + [""] * (len(heads) - 1)], paras=_undone(s, s.smaller),
                        note="A retime or platform change on one train, or a section's running time changed on one or "
                             "two, that does not squeeze its unit's turnround. One row a train."))

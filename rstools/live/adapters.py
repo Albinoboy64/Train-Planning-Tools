@@ -246,12 +246,12 @@ def change_summary(old: Sequence[str], new: Sequence[str], log: Log) -> LiveResu
     items: List[LiveItem] = []
     kinds = {CS.ADDED: ADDED, CS.REMOVED: REMOVED}
     for g in s.groups:
-        rows = [LiveRow([str(c) for c in r[:7]], kinds.get(g.kind, CHANGED)) for r in CS.train_rows(g.items, s.names,
-                                                                                                     None)]
+        rows = [LiveRow([str(c) for c in r[:7]], kinds.get(g.kind, CHANGED))
+                for r in CS.train_rows(g.items, s.names, None, s.fleet)]
         notes = [g.text] + list(g.knock_on) + ([f"{CS.REASON_LABEL} {g.reason}"] if g.reason else [])
         items.append(LiveItem(g.ref, "Groups", g.heading, ISSUE if g.leads_on else kinds.get(g.kind, CHANGED),
                               plural(len({i.headcode for i in g.items}), "train"), rows, notes, len(items)))
-    for r, it in zip(CS.train_rows(s.smaller, s.names, None), s.smaller):
+    for r, it in zip(CS.train_rows(s.smaller, s.names, None, s.fleet), s.smaller):
         items.append(LiveItem(f"small|{it.headcode}|{it.days}", "Smaller changes", f"{r[0]} {r[4]} {r[2]} to {r[3]}",
                               CHANGED, r[5], [LiveRow([str(c) for c in r[:7]], CHANGED)], [r[6]] if r[6] else [],
                               len(items)))

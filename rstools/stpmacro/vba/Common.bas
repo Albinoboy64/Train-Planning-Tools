@@ -12,6 +12,9 @@ Public Const FRONT_SHEET As String = "STP macros"
 Public Const DATA_SHEET As String = "Data"
 
 Private dataGrid As Variant, dataN As Long, dataCols As Long, dataHeld As Boolean   ' the Data sheet (DataRead)
+Private dataIdx As Collection                   ' 'kind|key|key2' and 'kind|key|*' -> the first row (DataRead)
+Private pgOn As Boolean, pgHeld As Boolean, pgCalc As Long, pgStart As Double, pgAt As Double   ' a run (Progress)
+Private pgStep As String, pgN As Long, pgName() As String, pgSecs() As Double
 
 ' A tab's heading row and columns, as model.find_header finds them for platform workings.
 Public Type Layout
@@ -220,6 +223,7 @@ Private Sub DataRead()
     dataN = 0
     dataCols = 0
     dataHeld = True
+    Set dataIdx = Nothing
     On Error Resume Next
     Set ws = ThisWorkbook.Worksheets(DATA_SHEET)
     On Error GoTo 0
@@ -231,11 +235,28 @@ Private Sub DataRead()
     dataGrid = ws.Range(ws.Cells(1, 1), ws.Cells(last, cols)).Value
     dataN = last
     dataCols = cols
+    DataIndex
+End Sub
+
+Private Sub DataIndex()
+    ' Each row found by its kind and keys at once (5.0.8: a look-up read every row, and the checks make thousands).
+    ' A Collection's keys ignore case, as DataValue's keys do; the first row of equal keys is kept.
+    Dim r As Long, k As String
+    Set dataIdx = New Collection
+    On Error Resume Next
+    For r = 1 To dataN
+        k = DataCell(r, 1) & "|" & LCase$(DataCell(r, 2)) & "|"
+        dataIdx.Add r, k & LCase$(DataCell(r, 3))
+        dataIdx.Add r, k & "*"
+    Next r
+    Err.Clear
+    On Error GoTo 0
 End Sub
 
 Public Sub DataForget()
     dataHeld = False
     dataGrid = Empty
+    Set dataIdx = Nothing
 End Sub
 
 Private Function DataCell(r As Long, c As Long) As String
@@ -247,19 +268,19 @@ End Function
 Public Function DataValue(kind As String, key1 As String, Optional key2 As String = "", _
                           Optional col As Long = 4, Optional fallback As Variant = "") As Variant
     ' A value from the Data sheet the app wrote (kind, key, key, value...), or `fallback`.
-    Dim r As Long
+    Dim r As Long, k As String
     DataValue = fallback
     If Not dataHeld Or IsEmpty(dataGrid) Then DataRead
-    For r = 1 To dataN
-        If DataCell(r, 1) = kind Then
-            If LCase$(DataCell(r, 2)) = LCase$(key1) Then
-                If key2 = "" Or LCase$(DataCell(r, 3)) = LCase$(key2) Then
-                    DataValue = DataCell(r, col)
-                    Exit Function
-                End If
-            End If
-        End If
-    Next r
+    If dataN = 0 Then Exit Function
+    If dataIdx Is Nothing Then DataIndex            ' (LibreOffice may empty a module's object between calls)
+    k = kind & "|" & LCase$(key1) & "|"
+    If key2 = "" Then k = k & "*" Else k = k & LCase$(key2)
+    On Error Resume Next
+    r = dataIdx.Item(k)
+    On Error GoTo 0
+    If r > 0 Then
+        If DataCell(r, 1) = kind Then DataValue = DataCell(r, col)   ' (the kind's case, as before)
+    End If
 End Function
 
 Public Function DataRows(kind As String) As Variant
@@ -325,9 +346,15 @@ Public Sub SaveNew(ByVal wb As Workbook, ByVal p As String)
     ' run (fsutil.move_new's rule). Excel's own replace question is kept quiet only once the name is known free.
     If Exists(p) Then Err.Raise vbObjectError + 513, "SaveNew", "Another file took the name " & FileNameOf(p) & _
         " while the copy was being made, so it was not saved. Run it again."
+    On Error Resume Next
+    If pgHeld Then Application.Calculation = pgCalc  ' (Excel keeps the setting in the file: the copy is saved with
+    On Error GoTo 0                                  '  the planner's own, its formulas worked out)
     Application.DisplayAlerts = False
     wb.SaveAs p, 51
     Application.DisplayAlerts = True
+    On Error Resume Next
+    If pgHeld Then Application.Calculation = -4135   ' xlCalculationManual, for the rest of the run
+    On Error GoTo 0
 End Sub
 
 Public Function OpenInput(ByVal path As String, ByVal readOnly As Boolean) As Workbook
@@ -380,15 +407,28 @@ End Function
 Public Function SafeText(ByVal s As String) As String
     ' Text fit for a cell (fsutil.clean_cell): control characters a workbook cannot hold taken out, and text longer
     ' than a cell holds cut short with a note saying so.
-    Dim i As Long, ch As Long, out As String, note As String
+    Dim i As Long, ch As Long, out As String, note As String, clean As Boolean
+    clean = True                                     ' (most text has nothing to take out: it is not rebuilt)
     For i = 1 To Len(s)
         ch = AscW(Mid$(s, i, 1))
         If ch < 0 Then ch = ch + 65536
-        If (ch >= 32 Or ch = 9 Or ch = 10 Or ch = 13) And Not (ch >= &HD800& And ch <= &HDFFF&) _
-                And ch <> &HFFFE& And ch <> &HFFFF& Then
-            out = out & Mid$(s, i, 1)
+        If (ch < 32 And ch <> 9 And ch <> 10 And ch <> 13) Or (ch >= &HD800& And ch <= &HDFFF&) Or ch >= &HFFFE& Then
+            clean = False
+            Exit For
         End If
     Next i
+    If clean Then
+        out = s
+    Else
+        For i = 1 To Len(s)
+            ch = AscW(Mid$(s, i, 1))
+            If ch < 0 Then ch = ch + 65536
+            If (ch >= 32 Or ch = 9 Or ch = 10 Or ch = 13) And Not (ch >= &HD800& And ch <= &HDFFF&) _
+                    And ch <> &HFFFE& And ch <> &HFFFF& Then
+                out = out & Mid$(s, i, 1)
+            End If
+        Next i
+    End If
     If Len(out) > 32767 Then
         note = " ... [cut short: " & Format$(Len(out), "#,##0") & " characters, more than an Excel cell holds]"
         out = Left$(out, 32767 - Len(note)) & note
@@ -413,15 +453,72 @@ End Function
 
 Public Sub Progress(ByVal what As String)
     ' What the macro is doing, on Excel's status bar (the screen is not redrawn while it works, so without this a
-    ' long run looks as if Excel has stopped).
+    ' long run looks as if Excel has stopped), and the time each step takes (RunDone writes them on the Trial
+    ' sheet). The first step of a run also stops Excel recalculating every open workbook after each cell the
+    ' macro writes; RunDone puts the planner's own setting back.
     On Error Resume Next
+    If Not pgOn Then
+        pgOn = True
+        pgN = 0
+        ReDim pgName(0 To 15)
+        ReDim pgSecs(0 To 15)
+        pgStart = Timer
+        pgCalc = Application.Calculation
+        pgHeld = (Err.Number = 0)
+        Err.Clear
+        If pgHeld Then Application.Calculation = -4135   ' xlCalculationManual
+    Else
+        StepEnds
+    End If
+    pgStep = what
+    If InStr(pgStep, ": ") > 0 Then pgStep = Left$(pgStep, InStr(pgStep, ": ") - 1)   ' (a tab's step counts
+    pgAt = Timer                                                                        '  towards its whole step)
     Application.StatusBar = "STP macros: " & what & "..."
     On Error GoTo 0
 End Sub
 
-Public Sub ProgressDone()
-    ' Excel's own status bar back.
+Private Function SecsSince(ByVal t As Double) As Double
+    SecsSince = Timer - t
+    If SecsSince < 0 Then SecsSince = SecsSince + 86400#   ' (past midnight)
+End Function
+
+Private Sub StepEnds()
+    ' The step running is over: its time added to its name's.
+    Dim i As Long
+    For i = 1 To pgN
+        If pgName(i) = pgStep Then Exit For
+    Next i
+    If i > pgN Then
+        pgN = pgN + 1
+        If pgN > UBound(pgName) Then
+            ReDim Preserve pgName(0 To 2 * pgN)
+            ReDim Preserve pgSecs(0 To 2 * pgN)
+        End If
+        pgName(pgN) = pgStep
+        i = pgN
+    End If
+    pgSecs(i) = pgSecs(i) + SecsSince(pgAt)
+End Sub
+
+Public Sub RunDone(ByVal title As String)
+    ' The run is over: Excel's own status bar and calculation setting back, and how long each step took written
+    ' on the Trial sheet ('Last run'), for finding what is slow on a planner's PC.
+    Dim i As Long, t As String, ws As Worksheet
     On Error Resume Next
+    If pgOn Then
+        StepEnds
+        If pgHeld Then Application.Calculation = pgCalc
+        For i = 1 To pgN
+            If t <> "" Then t = t & "; "
+            t = t & pgName(i) & " " & Format$(pgSecs(i), "0.0") & " s"
+        Next i
+        Set ws = ThisWorkbook.Worksheets("Trial")
+        ws.Range("B16").Value = title & " on " & DateText(Date) & " at " & Clock(Hour(Now) * 60 + Minute(Now)) & _
+                                ": " & Format$(SecsSince(pgStart), "0.0") & " s in all (" & t & ")"
+        ThisWorkbook.Saved = True                    ' (the shared copy is not offered for saving with these times)
+    End If
+    pgOn = False
+    pgHeld = False
     Application.StatusBar = False
     On Error GoTo 0
 End Sub

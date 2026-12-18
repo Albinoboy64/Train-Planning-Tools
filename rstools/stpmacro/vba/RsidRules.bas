@@ -45,10 +45,18 @@ Private unknownBrands As Long
 
 Public Sub CheckRsids()
     ' The front sheet's button: the VPT or RSID list named on it (row 11), checked and saved as a new workbook.
-    Dim path As String
+    Dim path As String, made As String
+    On Error GoTo Stopped
     path = ChosenFile(11, "your VPT or RSID list", "Check RSIDs")
     If path = "" Then Exit Sub
-    MsgBox RsidCheck(path, "", ""), vbInformation, "Check RSIDs"
+    Progress "checking " & FileNameOf(path)
+    made = RsidCheck(path, "", "")
+    RunDone "Check RSIDs"
+    MsgBox made, vbInformation, "Check RSIDs"
+    Exit Sub
+Stopped:                                             ' (never left with Excel's calculation off)
+    RunDone "Check RSIDs"
+    MsgBox "The macro stopped: " & Err.Description, vbExclamation, "Check RSIDs"
 End Sub
 
 Public Function RsidCheck(path As String, earlier As String, outPath As String) As String
@@ -69,6 +77,7 @@ Public Function RsidCheck(path As String, earlier As String, outPath As String) 
     ReDim iKind(0 To 0)
     ReDim iTrain(0 To 0)
     ReDim iText(0 To 0)
+    Progress "reading the list"
     said = ReadTrains(path, 0)
     If said = "" And nT = 0 Then said = "No trains were found in '" & FileNameOf(path) & "'."
     If said = "" And earlier <> "" Then said = ReadTrains(earlier, 1)
@@ -76,6 +85,7 @@ Public Function RsidCheck(path As String, earlier As String, outPath As String) 
         RsidCheck = said
         Exit Function
     End If
+    Progress "checking the RSIDs"
     LoadRanges
     LoadGroups
     LoadPlaces
@@ -84,6 +94,7 @@ Public Function RsidCheck(path As String, earlier As String, outPath As String) 
     summary = SummaryText()
     saved = outPath
     If saved = "" Then saved = NewPath(path, "RSID check")
+    Progress "writing the workbook"
     WriteBook saved, path, earlier, summary
     RsidCheck = summary & vbLf & "Saved: " & saved
     Exit Function

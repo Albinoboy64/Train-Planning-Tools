@@ -52,6 +52,7 @@ Private gHead() As Long, gTail() As Long, gCount() As Long, gMaps As Long
 Public Sub AddBerthingInfo()
     ' The front sheet's button: the platform workings (row 5) and, for the siding roads, the STP XML (row 9).
     Dim path As String, xmlPath As String, said As String
+    On Error GoTo Stopped
     path = ChosenFile(5, "your platform workings", "Add berthing to platform workings")
     If path = "" Then Exit Sub
     xmlPath = FrontPath(9)
@@ -61,9 +62,13 @@ Public Sub AddBerthingInfo()
     End If
     Progress "adding berthing to " & FileNameOf(path)
     said = BerthingFor(path, xmlPath, "")
-    ProgressDone
+    RunDone "Add berthing to platform workings"
     If logCount > 0 Then said = said & vbLf & vbLf & Checks()
     MsgBox said, vbInformation, "Add berthing to platform workings"
+    Exit Sub
+Stopped:                                             ' (never left with Excel's calculation off)
+    RunDone "Add berthing to platform workings"
+    MsgBox "The macro stopped: " & Err.Description, vbExclamation, "Add berthing to platform workings"
 End Sub
 
 Private Function Checks() As String
@@ -304,6 +309,7 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
     BerthingFor = OpenAlready(workingsPath)
     If BerthingFor <> "" Then Exit Function
     Application.ScreenUpdating = False
+    Progress "reading the workings"
     Set wb = OpenInput(workingsPath, True)
     ReadTabs wb
     If nTabs = 0 Then
@@ -321,6 +327,7 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
     Next i
     PickLayout CellText(wb.Worksheets(tabName(first)).Cells(1, 1).Value), tabFooter(first), seen
     If xmlPath <> "" And UBound(stSidLoc) >= 0 Then
+        Progress "reading the XML"
         If Not RoadsFromXml(xmlPath, problem) Then
             wb.Close False
             Application.ScreenUpdating = True
@@ -330,7 +337,9 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
     ElseIf xmlPath <> "" Then
         Say "Note: " & stName & " has no sidings in its section, so the XML is not needed"
     End If
+    Progress "working out the berths"
     BuildSections sections
+    Progress "writing the sections"
     For i = 0 To nTabs - 1
         d = tabOrder(i)
         If Writable(wb.Worksheets(tabName(d))) Then
@@ -343,6 +352,7 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
     WriteChecks wb
     saved = outPath
     If saved = "" Then saved = NewPath(workingsPath, "berthing added")
+    Progress "saving the copy"
     SaveNew wb, saved                                ' (a new file: the planner's own is opened read-only)
     wb.Close False
     Application.ScreenUpdating = True
