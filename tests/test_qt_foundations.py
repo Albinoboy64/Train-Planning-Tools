@@ -347,11 +347,12 @@ def test_stage14_tab_reaches_every_control_on_every_tool_page(window, qtbot):
                                            w.mapTo(window, w.rect().topLeft()).x()))
         first.setFocus(Qt.FocusReason.TabFocusReason)
         QApplication.processEvents()
-        seen = set()
+        seen, order = set(), []
         for _ in range(4 * len(wanted) + 40):
             f = window.focusWidget()
             if f is not None:
                 seen.add(f)
+                order.append(f)
             window.focusNextChild()
             QApplication.processEvents()
         left = {w for w in wanted - seen if not (isinstance(w, QRadioButton) and any(
@@ -362,7 +363,11 @@ def test_stage14_tab_reaches_every_control_on_every_tool_page(window, qtbot):
             assert window.focusWidget() is not r and isinstance(window.focusWidget(), QRadioButton)
             groups += 1
         if left:
-            missed[key] = sorted(f"{type(w).__name__} {w.objectName() or w.accessibleName() or ''}".strip()
-                                 for w in left)
-    assert not missed, missed
+            def named(w):
+                return f"{type(w).__name__} {w.objectName() or w.accessibleName() or ''}".strip()
+            # (in full, with the way Tab went, as GitHub's runner once missed Stock Tools' days and the log cut it)
+            missed[key] = {"missed": sorted(named(w) for w in left),
+                           "tab went": [named(w) for w in order[:len(wanted) + 5]],
+                           "active": QApplication.activeWindow() is window, "size": window.size().toTuple()}
+    assert not missed, "\n" + "\n".join(f"{k}: {v}" for k, v in missed.items())
     assert groups >= 2                                    # (Stock Tools' and the Stats Pack's choices)
