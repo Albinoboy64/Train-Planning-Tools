@@ -281,3 +281,25 @@ def test_the_hsp_key_row_opens_accounts_and_keys(tab, monkeypatch):
     assert tab.hsp_link.settings_page == "Accounts and keys"
     tab.hsp_link.click()
     assert opened == ["Accounts and keys"]
+
+
+def test_the_change_summary_takes_each_timetables_vpt_beside_its_xml(tmp_path):
+    files = {n: str(tmp_path / n) for n in ("old.xml", "old.vpt", "new.xml", "new.vpt")}
+    for p in files.values():
+        open(p, "w").close()
+    sep = choices.SEP
+    got = choices.place_changes([files["old.xml"], files["old.vpt"]], {"old": "", "new": ""})
+    assert got.files == {"old": files["old.xml"] + sep + files["old.vpt"]}
+    # a VPT dropped alone joins the old timetable until it has one, then the new
+    got = choices.place_changes([files["old.vpt"]], {"old": files["old.xml"], "new": ""})
+    assert got.files == {"old": files["old.xml"] + sep + files["old.vpt"]}
+    got = choices.place_changes([files["new.vpt"]], {"old": files["old.xml"] + sep + files["old.vpt"],
+                                                     "new": files["new.xml"]})
+    assert got.files == {"new": files["new.xml"] + sep + files["new.vpt"]}
+
+    def check(old, new):
+        return choices.check_changes({"old": old, "new": new, **{k: [] for k, *_r in choices.CS_BOXES[2:]}})
+    assert check([files["old.xml"], files["old.vpt"]], [files["new.xml"], files["new.vpt"]]) == ""
+    assert check([files["old.xml"], files["old.vpt"]], [files["new.xml"]]) == \
+        "Give the VPT of both timetables, or of neither."
+    assert check([files["old.vpt"]], [files["new.xml"]]).endswith("its Attune XML as well.")

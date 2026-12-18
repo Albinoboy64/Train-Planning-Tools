@@ -134,9 +134,10 @@ class _Side:
     xmls: list
     main: Any                            # its main part (rstools.datesplit.Span)
     parts: list
+    allow: Optional["Allowances"] = None     # its VPT's allowances, leg by leg (None: no VPT given)
 
 
-def side(paths: Sequence[str], operators: Sequence[str], log: Log) -> _Side:
+def side(paths: Sequence[str], operators: Sequence[str], log: Log, vpts: Sequence[str] = ()) -> _Side:
     from rstools.berthing import engine, splitcheck
     try:
         got = splitcheck.survey(list(paths), log=log, operators=operators)
@@ -144,7 +145,59 @@ def side(paths: Sequence[str], operators: Sequence[str], log: Log) -> _Side:
         raise SummaryError(str(exc)) from None
     if got.main is None:
         raise SummaryError(f"{os.path.basename(paths[0])} has no unit diagrams to compare.")
-    return _Side(got.xmls, got.main, got.spans)
+    return _Side(got.xmls, got.main, got.spans, Allowances(vpts) if vpts else None)
+
+
+def split_paths(paths: Sequence[str]) -> Tuple[List[str], List[str]]:
+    """A timetable's files: (its Attune XMLs, its VPTs)."""
+    return ([p for p in paths if not p.lower().endswith(".vpt")], [p for p in paths if p.lower().endswith(".vpt")])
+
+
+# the allowances a VPT gives each leg (fields 23 to 26, seconds), with their names
+ALLOWANCES = (("eng", "engineering allowance"), ("pth", "pathing allowance"), ("prf", "performance allowance"),
+              ("adj", "adjustment allowance"))
+
+
+class Allowances:
+    """A timetable's allowances from its VPTs (the Attune XML has none): each train's, leg by leg, found by its
+    headcode, origin and departure on a weekday."""
+
+    def __init__(self, paths: Sequence[str]):
+        from rstools.timetable import vpt
+        from rstools.timetable.prints import PrintError
+        self.trains: Dict[Tuple[str, str, int], List[Tuple[str, frozenset, Dict[Tuple[str, str], Tuple[int, ...]]]]] \
+            = defaultdict(list)
+        for path in paths:
+            try:
+                _top, heads, legs = vpt._records(path)
+                for h in heads:
+                    rows = [r for r in sorted(legs.get(h[6], []), key=lambda r: vpt._num(r[2], "leg order"))
+                            if r[3].strip() != r[4].strip()]
+                    if not rows:
+                        continue
+                    got: Dict[Tuple[str, str], Tuple[int, ...]] = {}
+                    for r in rows:
+                        got.setdefault((r[3].strip().upper(), r[4].strip().upper()),
+                                       tuple(vpt._num(x or "0", "allowance") for x in r[22:26]))
+                    key = (h[1].strip().upper(), rows[0][3].strip().upper(), vpt._num(rows[0][11], "time"))
+                    entry = (h[3].strip() or "L", vpt.days_from_bits(vpt._num(h[13], "days field")), got)
+                    self.trains[key].append(entry)
+                    self.trains[(key[0][:4],) + key[1:]].append(entry)   # (by headcode alone too)
+            except PrintError as exc:
+                raise SummaryError(str(exc)) from None
+        for found in self.trains.values():
+            found.sort(key=lambda f: f[0] != "L")          # (the LTP version first: the main parts are compared)
+
+    def of(self, run: TC.Run, weekday: int) -> Optional[Dict[Tuple[str, str], Tuple[int, ...]]]:
+        """A train's allowances by leg (from, to), on a weekday; None when the VPT has no such train. A train a
+        unit diagram works after midnight runs on the next day."""
+        key = (run.headcode.upper(), run.origin.upper(), run.dep or 0)
+        found = self.trains.get(key) or self.trains.get((key[0][:4],) + key[1:], [])
+        for day in (weekday, (weekday + 1) % 7):
+            for _plan, days, got in found:
+                if day in days:
+                    return got
+        return None
 
 
 # ----------------------------------------------------------------------------------------------- comparing
@@ -230,6 +283,133 @@ def retime_secs(it: Item) -> int:
     return start[1] if start else 0
 
 
+# ----------------------------------------------------------------------------------------------- where time comes from
+START, DWELL, SRT, RUNNING = "start", "dwell", "srt", "running"
+CAUSE_NAMES = {START: "start time", SRT: "sectional running time", RUNNING: "running time",
+               **{k: text for k, text in ALLOWANCES}}
+Cause = Tuple[str, str, int]            # (kind, place for a dwell or '', seconds: more than 0 longer or later)
+
+
+def _signed(secs: int) -> str:
+    """'+2 min', '-0.5 min' (Attune times go in half minutes)."""
+    return ("+" if secs > 0 else "-") + _mins(secs)
+
+
+def section_cause(it: Item, x: str, y: str, old: Optional[Allowances], new: Optional[Allowances]) -> List[Cause]:
+    """Where a section's change in running time comes from: each allowance's change and the sectional running time
+    (the rest), from the two timetables' VPTs; the running time alone when a VPT lacks the train."""
+    total = section_secs(it, x, y)
+    wd = it.days[0] if it.days else 0
+    a = old.of(it.change.was, wd) if old is not None and it.change.was is not None else None
+    b = new.of(it.change.run, wd) if new is not None else None
+    leg = (x.upper(), y.upper())
+    if a is None or b is None or leg not in a or leg not in b:
+        return [(RUNNING, "", total)] if total else []
+    out = [(kind, "", b[leg][n] - a[leg][n]) for n, (kind, _t) in enumerate(ALLOWANCES)]
+    out.append((SRT, "", total - sum(c[2] for c in out)))
+    return [c for c in out if c[2]]
+
+
+def retime_cause(it: Item, old: Optional[Allowances], new: Optional[Allowances]) -> List[Cause]:
+    """Where a retime comes from: a later or earlier start, a dwell changed where it starts, or the running time
+    into that place (split as section_cause)."""
+    a, b = it.change.was, it.change.run
+    start = shift_start(a, b) if a is not None else None
+    if a is None or start is None:
+        return []
+    loc, secs = start
+    if loc == a.origin == b.origin:
+        return [(START, "", secs)]
+    ca, cb = TC.first_calls(a)[loc], TC.first_calls(b)[loc]
+    into = cb.arr - ca.arr if ca.arr is not None and cb.arr is not None else 0
+    out: List[Cause] = []
+    if into:
+        x = next((x for x, y, _c in sections(a, b) if y == loc), None)
+        out += section_cause(it, x, loc, old, new) if x is not None else [(RUNNING, "", into)]
+    if secs != into:
+        out.append((DWELL, loc, secs - into))
+    return out
+
+
+def cause_line(causes: Sequence[Sequence[Cause]], name: Name) -> str:
+    """'Where the time comes from: pathing allowance +2 min.' (with how many trains, where they differ)."""
+    def said(cs: Sequence[Cause]) -> str:
+        return ", ".join((f"dwell at {name(loc)}" if kind == DWELL else CAUSE_NAMES[kind]) + f" {_signed(secs)}"
+                         for kind, loc, secs in cs)
+    got = Counter(tuple(cs) for cs in causes if cs)
+    if not got:
+        return ""
+    if len(got) == 1:
+        return f"Where the time comes from: {said(next(iter(got)))}."
+    return ("Where the time comes from: " + "; ".join(f"{said(cs)} ({_trains(n)})" for cs, n in got.most_common(3))
+            + (f"; and {plural(len(got) - 3, 'other mix', 'other mixes')}" if len(got) > 3 else "") + ".")
+
+
+# ----------------------------------------------------------------------------------------------- formations
+def formation_of(run: TC.Run) -> Tuple[str, ...]:
+    """Each unit's type, front first ('377/4', '387/1'), as best the diagrams tell."""
+    if run.formation:
+        return run.formation
+    return tuple(run.fleets[:1]) * run.units if len(run.fleets) == 1 else tuple(run.fleets)
+
+
+def _cars_seats(formation: Sequence[str], fleet) -> Tuple[Optional[int], Optional[int]]:
+    """(cars, seats) of a formation from the fleet table (seats: first and standard class); None where a unit type
+    is not in it."""
+    from rstools.statspack.fleet import diagrammed_as
+    cars, seats = 0, 0
+    seats_known = True
+    for f in formation:
+        info = fleet.get(diagrammed_as(f)) if fleet is not None else None
+        if info is None or info.cars is None:
+            return None, None
+        cars += info.cars
+        if info.first is None and info.standard is None:
+            seats_known = False
+        seats += (info.first or 0) + (info.standard or 0)
+    return cars, (seats if seats_known else None)
+
+
+def formation_text(formation: Sequence[str], fleet) -> str:
+    """'377/4 + 387/1 (8 cars, 425 seats)'."""
+    cars, seats = _cars_seats(formation, fleet)
+    inside = ", ".join(x for x in (plural(cars, "car") if cars else "",
+                                   plural(seats, "seat") if seats is not None else "") if x)
+    return " + ".join(formation or ("none given",)) + (f" ({inside})" if inside else "")
+
+
+def seat_change(was: Sequence[str], now: Sequence[str], fleet) -> Optional[int]:
+    a, b = _cars_seats(was, fleet)[1], _cars_seats(now, fleet)[1]
+    return None if a is None or b is None else b - a
+
+
+def formation_words(items: Sequence[Item], fleet) -> str:
+    """Each formation change ('now 377/4 + 377/4 (8 cars, 446 seats), was 377/4 (4 cars, 223 seats): 223 more
+    seats') and the seats gained or lost in all, a train once a day."""
+    pairs: Counter = Counter()
+    for i in items:
+        if i.change.was is not None:
+            pairs[(formation_of(i.change.was), formation_of(i.change.run))] += 1
+    bits, total, known = [], 0, True
+    for (was, now), n in pairs.most_common(3):
+        more = seat_change(was, now, fleet)
+        what = f"now {formation_text(now, fleet)}, was {formation_text(was, fleet)}"
+        if more:
+            what += f": {plural(abs(more), 'more seat' if more > 0 else 'fewer seat')}"
+        bits.append(what + (f" ({_trains(n)})" if n > 1 else ""))
+    for (was, now), n in pairs.items():
+        more = seat_change(was, now, fleet)
+        if more is None:
+            known = False
+        else:
+            total += more * n
+    text = "; ".join(bits) + "."
+    if known and sum(pairs.values()) > 1 and total:
+        text += (f" In all, {plural(abs(total), 'more seat' if total > 0 else 'fewer seat')} on these trains each "
+                 "day they run.")
+    return text
+
+
 def spread_out(found: Dict[Tuple, List[Item]]) -> Dict[Tuple, List[Item]]:
     """Trains added (or removed) one to a time band, put together by service group and days: one group 'at
     different times' in place of one group a train (they stay apart where two or more share a band)."""
@@ -306,7 +486,8 @@ def _trains(n: int) -> str:
     return plural(n, "train")
 
 
-def words(kind: str, key: Tuple, items: Sequence[Item], name: Name, descriptions: Dict[str, str]) -> Tuple[str, str]:
+def words(kind: str, key: Tuple, items: Sequence[Item], name: Name, descriptions: Dict[str, str],
+          fleet=None) -> Tuple[str, str]:
     """A group's heading and its paragraph."""
     n = len({i.headcode for i in items})
     days = sorted({d for i in items for d in i.days})
@@ -377,18 +558,17 @@ def words(kind: str, key: Tuple, items: Sequence[Item], name: Name, descriptions
         return head, text
     if kind == FORMATION:
         _k, code, how = key
-        sizes = Counter((i.change.was.units, i.change.run.units) for i in items if i.change.was is not None)
         head = f"{code} formations {'lengthened' if how == 'longer' else 'shortened'}"
         text = (f"{_trains(n).capitalize()} of {_service(code, descriptions)} "
                 f"{agree(n, 'is', 'are')} {'lengthened' if how == 'longer' else 'shortened'} ({on}): "
-                + "; ".join(f"{plural(b, 'unit')} (was {a})" + (f", {c} trains" if c > 1 else "")
-                            for (a, b), c in sizes.most_common(3)) + ".")
+                + formation_words(items, fleet))
         return head, text
     if kind == UNIT_TYPE:
         _k, code, was, now = key
         head = f"{code} unit type: {', '.join(now) or 'none'}"
         text = (f"{_trains(n).capitalize()} of {_service(code, descriptions)} {agree(n, 'is', 'are')} worked by "
-                f"{', '.join(now) or 'no unit type given'} ({on}), was {', '.join(was) or 'none given'}.")
+                f"{', '.join(now) or 'no unit type given'} ({on}), was {', '.join(was) or 'none given'}: "
+                + formation_words(items, fleet))
         return head, text
     if kind == RENUMBERED:
         _k, was, now = key
@@ -739,10 +919,13 @@ def summarise(old_paths: Sequence[str], new_paths: Sequence[str], operators: Seq
     `reasons_from`: finished change summaries whose Reason lines are read (and kept for later runs)."""
     from rstools.splitcause import names_for
     from rstools.statspack.seats import default_headcode_groups
+    (old_paths, old_vpts), (new_paths, new_vpts) = split_paths(old_paths), split_paths(new_paths)
+    if not old_paths or not new_paths:
+        raise SummaryError("Give each timetable's Attune XML: a VPT alone has no unit diagrams.")
     progress(0.02, "Reading the old timetable...")
-    old = side(old_paths, operators, log)
+    old = side(old_paths, operators, log, old_vpts)
     progress(0.15, "Reading the new timetable...")
-    new = side(new_paths, operators, log)
+    new = side(new_paths, operators, log, new_vpts)
     return summarise_sides(old, new, old_paths, new_paths, names_for(list(old.xmls) + list(new.xmls)),
                            dict(default_headcode_groups()), tprs, section4, loadings, reasons_from, real, log,
                            progress, today, records, reasons_file, crew_from)
@@ -757,6 +940,12 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
     if not days:
         raise SummaryError("The two timetables' main parts share no day of the week, so they cannot be compared.")
     progress(0.3, "Comparing the trains...")
+    try:
+        from rstools.statspack.fleet import FleetTable
+        fleet = FleetTable.load()
+    except Exception as exc:                # noqa: BLE001 - the seats only help
+        fleet = None
+        log(f"Warning: the fleet data could not be read ({exc}), so seats are not given.")
     runs_old = {wd: TC.runs(old.xmls, old.main, wd) for wd in days}
     runs_new = {wd: TC.runs(new.xmls, new.main, wd) for wd in days}
     items = items_of(runs_old.__getitem__, runs_new.__getitem__, days)
@@ -769,7 +958,7 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
     in_group: Set[int] = set()
     for key, its in found.items():
         kind = key[0]
-        heading, text = words(kind, key, its, name, descriptions)
+        heading, text = words(kind, key, its, name, descriptions, fleet)
         lines, leads, tight = knock_on(its, work_old, work_new)
         groups.append(Group(kind, key, heading, text, list(its), lines, leads_on=leads, tight=tight))
     kept = []
@@ -811,6 +1000,14 @@ def summarise_sides(old: _Side, new: _Side, old_paths: Sequence[str], new_paths:
         except OSError as exc:
             log(f"Warning: the reasons read could not be kept for later summaries ({exc}).")
     for g in groups:
+        if g.kind == RETIME:
+            line = cause_line([retime_cause(i, old.allow, new.allow) for i in g.items], name)
+        elif g.kind == SECTION:
+            line = cause_line([section_cause(i, g.key[1], g.key[2], old.allow, new.allow) for i in g.items], name)
+        else:
+            line = ""
+        if line:
+            g.text += " " + line
         places = [name(p) for p in places_of(g.kind, g.key)] + list(places_of(g.kind, g.key))
         g.evidence += _fold_evidence(g, name)
         g.evidence += doc_evidence("TPRs", tpr_changed, places)
@@ -918,6 +1115,13 @@ def _about(old: _Side, new: _Side, old_paths, new_paths, days, items, groups, sm
     sources = [w for w, on in (("TPRs", tprs), ("Section 4", s4), ("Live records", running is not None),
                                ("loadings", loadings)) if on]
     out.append("Evidence from: " + (", ".join(sources) if sources else "none of the optional files") + ".")
+    if old.allow is not None and new.allow is not None:
+        out.append("Running time changes are split into the start time, dwells, each allowance and the sectional "
+                   "running time, from each timetable's VPT.")
+    else:
+        out.append("Running time changes are split into the start time, dwells and running time; give each "
+                   "timetable's VPT as well to split the running time into allowances and the sectional running "
+                   "time.")
     if crew is None:
         out.append("Crew turns are not shown: no crew prints have been read (Settings > Crew rules).")
     return out

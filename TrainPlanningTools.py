@@ -1302,8 +1302,10 @@ def change_summary_cli(argv):
                              "they share (a retime across a service group, stops added or dropped, a section's "
                              "running time, platforms, trains added or removed, formations), each followed through "
                              "to the unit diagrams, with its evidence and a Reason line")
-    ap.add_argument("--old", nargs="+", required=True, help="the old timetable's Attune XML (and its STP XMLs)")
-    ap.add_argument("--new", nargs="+", required=True, help="the new timetable's Attune XML (and its STP XMLs)")
+    ap.add_argument("--old", nargs="+", required=True, help="the old timetable's Attune XML (and its STP XMLs), "
+                    "and its VPT to split running time changes into allowances and the sectional running time")
+    ap.add_argument("--new", nargs="+", required=True, help="the new timetable's Attune XML (and its STP XMLs), "
+                    "and its VPT")
     ap.add_argument("--old-tprs", nargs="+", default=[], help="the TPR PDFs in force with the old timetable")
     ap.add_argument("--new-tprs", nargs="+", default=[], help="the TPR PDFs for the new timetable")
     ap.add_argument("--old-s4", nargs="+", default=[], help="the Section 4 PDFs in force with the old timetable")

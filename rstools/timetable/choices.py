@@ -98,8 +98,9 @@ TOVR_BOXES = (("report", "Attune changes report:", (".pdf",), dialog_filter("pdf
               ("tracker", "Add to tracker (optional):", (".xlsx",), dialog_filter("workbook")))
 _XML_TYPES = dialog_filter("xml")
 _PDF_TYPES = dialog_filter("pdf")
-CS_BOXES = (("old", "Old timetable (Attune XMLs):", (".xml",), _XML_TYPES),
-            ("new", "New timetable (Attune XMLs):", (".xml",), _XML_TYPES),
+_XML_VPT_TYPES = dialog_filter("xml", "vpt", name="Attune XML or VPT")
+CS_BOXES = (("old", "Old timetable (Attune XMLs, and its VPT optional):", (".xml", ".vpt"), _XML_VPT_TYPES),
+            ("new", "New timetable (Attune XMLs, and its VPT optional):", (".xml", ".vpt"), _XML_VPT_TYPES),
             ("old_tprs", "Old TPRs (optional):", (".pdf",), _PDF_TYPES),
             ("new_tprs", "New TPRs (optional):", (".pdf",), _PDF_TYPES),
             ("old_s4", "Old Section 4 (optional):", (".pdf",), _PDF_TYPES),
@@ -107,7 +108,8 @@ CS_BOXES = (("old", "Old timetable (Attune XMLs):", (".xml",), _XML_TYPES),
             ("loadings", "GTR loadings (optional):", (".xlsx",), dialog_filter("loadings")),
             ("reasons", "Earlier change summaries (optional):", (".docx",), dialog_filter("word")))
 CS_PAIRS = (("old_tprs", "new_tprs", "TPRs"), ("old_s4", "new_s4", "Section 4 documents"))
-CS_NOTE = ("Each timetable is its Attune XML, with its STP XMLs if it has them; the main parts are compared. Saved as "
+CS_NOTE = ("Each timetable is its Attune XML, with its STP XMLs if it has them; the main parts are compared. Add each "
+           "timetable's VPT to split running time changes into allowances and the sectional running time. Saved as "
            "a Word document: the changes grouped by what they share, largest first, each followed through to the "
            "unit diagrams, with its evidence and a Reason line to fill in.")
 CS_REASONS_NOTE = ("Change summaries you made before, with their Reason lines filled in: a reason is suggested "
@@ -118,8 +120,8 @@ CS_CREW_TIP = ("A workbook of the turns each changed train touches, connections 
                "a depot's turns do not go, from the crew prints read under Settings > Crew rules.")
 CS_REAL_TIP = ("How the changed trains ran over the old timetable's last eight weeks, from the train movements Live "
                "kept. Nothing is asked of HSP.")
-CS_DROP = ("Drop the two timetables' Attune XMLs (.xml): the first goes in Old timetable and the next in New "
-           "timetable. Drop TPR and Section 4 PDFs on their own boxes.")
+CS_DROP = ("Drop the two timetables' Attune XMLs (.xml) and VPTs (.vpt): the first goes in Old timetable and the "
+           "next in New timetable. Drop TPR and Section 4 PDFs on their own boxes.")
 _XLSX_TYPES = dialog_filter("loadings")
 CC_BOXES = (("summary", "Change summary (Word, reasons filled in):", (".docx",), dialog_filter("word")),
             ("old", "Old timetable (Attune XMLs):", (".xml",), _XML_TYPES),
@@ -614,9 +616,14 @@ def place_changes(paths: Sequence[str], boxes: Dict[str, str], box: str = "") ->
         fits = [p for p in paths if p.lower().endswith(exts_of[box])]
         return Placed(mode=CHANGES, files={box: SEP.join(dict.fromkeys(fits))}) if fits else Placed(warning=CS_DROP)
     out: Dict[str, str] = {}
-    xmls = [p for p in paths if p.lower().endswith(".xml")]
+    xmls = [p for p in paths if p.lower().endswith((".xml", ".vpt"))]
     if xmls:
-        out["old" if not boxes.get("old", "").strip() else "new"] = SEP.join(xmls)
+        old = split_paths(boxes.get("old", ""))
+        only_vpts = all(p.lower().endswith(".vpt") for p in xmls)
+        # (a VPT dropped alone joins the old timetable's XMLs until it has a VPT of its own)
+        to_old = not old or (only_vpts and not any(p.lower().endswith(".vpt") for p in old))
+        box = "old" if to_old else "new"
+        out[box] = SEP.join(dict.fromkeys(split_paths(boxes.get(box, "")) + xmls)) if only_vpts else SEP.join(xmls)
     for key in ("loadings", "reasons"):
         fits = [p for p in paths if p.lower().endswith(exts_of[key])]
         if fits:
@@ -1261,6 +1268,12 @@ def check_changes(files: Dict[str, List[str]]) -> str:
     for old, new, what in CS_PAIRS:
         if bool(files.get(old)) != bool(files.get(new)):
             return f"Give the {what} of both timetables, or of neither."
+    vpts = {k: [p for p in files[k] if p.lower().endswith(".vpt")] for k in ("old", "new")}
+    for key in ("old", "new"):
+        if len(vpts[key]) == len(files[key]):
+            return f"Choose the {file_label(dict((k, t) for k, t, *_r in CS_BOXES)[key])}: its Attune XML as well."
+    if bool(vpts["old"]) != bool(vpts["new"]):
+        return "Give the VPT of both timetables, or of neither."
     if set(files["old"]) & set(files["new"]):
         return "The same XML is in both timetables. Choose the old timetable's XML and the new one's."
     return ""

@@ -1790,9 +1790,9 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
             ('• What it does: compares two timetables and writes a Word document that groups the changes by what'
              ' they share, rather than train by train, ready to send round. Task: Timetable changes > Summarise'
              ' the changes between two timetables.'),
-            ('• Inputs: each timetable\'s Attune XML (with its STP XMLs if it has them). Each is read as the date'
-             ' splits report reads it, and the two main parts are compared on the days of the week both have, as'
-             ' the unit diagrams work the trains.'),
+            ('• Inputs: each timetable\'s Attune XML (with its STP XMLs if it has them), and its VPT if you have'
+             ' it. Each is read as the date splits report reads it, and the two main parts are compared on the'
+             ' days of the week both have, as the unit diagrams work the trains.'),
             ('• Groups: the same retime from the same place across a service group; a section\'s running time'
              ' changed for several trains; calls added or dropped at a place; a station\'s platforms reshuffled;'
              ' trains added or removed in a time band on the same days; trains renumbered, rerouted, turned short'
@@ -1800,6 +1800,14 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' first. A retime caused by a call added or dropped, or by a slower section, is said in that group'
              ' rather than listed twice. A one-train retime or platform change is listed under Smaller changes,'
              ' unless its unit\'s next working changes with it.'),
+            ('• Where the time comes from: each retime and each section\'s running time change says what made it:'
+             ' a later or earlier start, a dwell at the place the retime starts, or the running time. With both'
+             ' timetables\' VPTs (the Attune XML holds no allowances), the running time is split again into the'
+             ' engineering, pathing, performance and adjustment allowances and the sectional running time, the'
+             ' rest once the allowances are taken off. Trains in a group that differ are counted apart.'),
+            ('• Formations: a formation lengthened, shortened or worked by another unit type gives the whole'
+             ' formation now and before, unit by unit, with its cars and seats (first and standard class, from'
+             ' Settings > Fleet data), the seats gained or lost on each train and, for a group, in all.'),
             ('• What it leads to: each group is followed through to the unit diagrams: how many diagrams work its'
              ' trains, how many of those change, and the units whose next working changes or whose turnround gets'
              ' tight. Figures before and after gives the trains, unit diagrams and most units out at once on a'

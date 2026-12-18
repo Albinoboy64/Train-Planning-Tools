@@ -94,8 +94,8 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
                 ("tb", "Previous plan (optional):", _S4_OTHERS, True)],
     "berth_next": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
     "date_check": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
-    "changesum": [("xa", "Old timetable (Attune XMLs):", (".xml",), True),
-                  ("xb", "New timetable (Attune XMLs):", (".xml",), True)],
+    "changesum": [("xa", "Old timetable (Attune XMLs, and its VPT optional):", (".xml", ".vpt"), True),
+                  ("xb", "New timetable (Attune XMLs, and its VPT optional):", (".xml", ".vpt"), True)],
     "running": [],                  # (no files: Timing Tools' stations, times, dates and operators, and the HSP key)
     "delays": [],                   # (no files: Timing Tools' XML, trains, dates, days, source and options)
     "changecheck": [],              # (no files: Timing Tools' change summary, timetables, dates, days and source)
