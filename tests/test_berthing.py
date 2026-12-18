@@ -1481,3 +1481,34 @@ def test_a_departure_another_date_version_forms_is_not_flagged():
     ltp = dataclasses.replace(a2, plan="L", start="2027-05-16", end="2027-09-15")
     b = build([_bx([dataclasses.replace(a1, plan="S"), ltp, b5, b6])])
     assert next(s for s in b.alone if s.unit == "BI6").flag.startswith("Leaves on 2K07, but no unit")
+
+
+def test_a_dated_chart_across_a_timetable_change():
+    # the old timetable ends on Saturday 12/12/26, the new one starts on Sunday 13/12
+    import dataclasses
+    import datetime as dt
+    from rstools.berthing.stays import Calendar
+    from rstools.berthing.xmlread import BerthXML
+
+    def new(d):
+        return dataclasses.replace(d, source=1, start="2026-12-13", end="2027-05-15")
+
+    def gone(d):
+        return dataclasses.replace(d, start="2026-05-17", end="2026-12-12")
+    old = [gone(_ud("BI1", 5, [_mv("2K01", "a", "BRHM", "BOGNORR", 82800, 83400)], ["BI2 05+00 (R)"])),    # first
+           gone(_ud("BI4", 5, [_mv("2K03", "b", "BRHM", "HOVE", 82000, 82600)], ["BI5 05+30MO (R)"]))]   # old Mon
+    fresh = [new(_ud("BI2", 6, [_mv("2K05", "c", "BOGNORR", "BRHM", 18000, 19000)])),
+             new(_ud("BI6", 6, [_mv("2K07", "d", "BRHM", "HOVE", 80000, 80600)], ["BI5 05+30 (R)"])),  # its own
+             new(_ud("BI5", 0, [_mv("2K09", "e", "HOVE", "BRHM", 19800, 20400)])),
+             new(_ud("BI8", 6, [_mv("2K11", "f", "LEWES", "BRHM", 21600, 22000)])),
+             new(_ud("BI7", 5, [_mv("2K13", "g", "BRHM", "LEWES", 82000, 82600)], ["BI8 06+00 (R)"]))]
+    xs = [BerthXML("old.xml", "2026-05-17", "2026-12-12", {}, {}, old),
+          BerthXML("new.xml", "2026-12-13", "2027-05-15", {}, {}, fresh)]
+    b = build(xs, cal=Calendar([dt.date(2026, 12, 11) + dt.timedelta(i) for i in range(10)]))   # Fri 11/12 on
+    linked = {(s.unit, s.depart.unit) for s in b.stays if s.depart is not None}
+    assert ("BI1", "BI2") in linked                       # the last night ties to the new first morning
+    assert ("BI6", "BI5") in linked and ("BI4", "BI5") not in linked    # the new plan's own Sunday forms it
+    assert next(s for s in b.stays if s.unit == "BI4").nights == 1
+    assert not any("another" in w for w in b.warnings)
+    lewes = next(s for s in b.alone if s.unit == "BI8" and s.depart.day == 2)
+    assert not lewes.flag and lewes.before == 1           # formed by the new Saturday, which does not run yet

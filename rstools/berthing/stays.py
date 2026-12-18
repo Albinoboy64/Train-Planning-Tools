@@ -317,6 +317,22 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
 
     def runs(day: int, key: str) -> Ranges:
         return tuple(sorted(week_dates.get((day, key)) or {("", "")}))
+
+    starts_on = {d.source: (x.start or "")[:10] for x in xmls for d in x.diagrams[:1]}
+
+    def before_its_xml(d: UnitDiagram, day: int, feeds: int) -> bool:
+        """(18 Dec 2026) a departure on the first morning of a new timetable (a dated chart's night `feeds` is
+        before its XML's first date) that its own timetable's diagrams form on other weeks: they do not run yet,
+        and the old timetable's notes name its own workings, so the unit that comes in is not known."""
+        if not cal.dated or not starts_on.get(d.source) or cal.dates[feeds].isoformat() >= starts_on[d.source]:
+            return False
+        wd, nwd = cal.weekday(feeds), cal.weekday(day)
+        for o in pool:
+            if o.source == d.source and wd in o.days and o.moves:
+                m, nday = next_note(o.notes, wd, WEEK)
+                if m is not None and nday == nwd and m.group(1) + m.group(2) == d.key:
+                    return True
+        return False
     unlinked = clashes = elsewhere = 0
     for (day, key), d in sorted(best.items(), key=lambda kv: (kv[0][0], kv[1].moves[-1].arr if kv[1].moves else 0,
                                                             kv[0][1])):
@@ -381,6 +397,12 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
         held_by = claimed.get(target)
         if held_by is None:
             claimed[target] = stay
+        elif cal.dated and d.source == nxt.source != best[(held_by.first_night, held_by.unit)].source:
+            # (18 Dec 2026) across a timetable change the old timetable's note can name a working the new one
+            # plans afresh ('BI108 05+33MO' from its last Saturday, where the new Sunday's own diagram forms
+            # that Monday's BI108): the new timetable's link keeps it, and the old unit shows its last night
+            held_by.depart, held_by.nights = None, 1
+            claimed[target] = stay
         elif cal.dated or not _disjoint(runs(held_by.first_night, held_by.unit), runs(day, key)):
             clashes += 1
             stay.depart, stay.nights = None, 1
@@ -413,7 +435,8 @@ def build(xmls: Sequence[BerthXML], mark_stp: bool = False, keep: Optional[Keep]
         night = back
         feeds = cal.back(day, stood + 1)        # the day a diagram would bring the unit in (before any standing)
         why: Dict[str, Any] = {}
-        if feeds is None or feeds not in days:  # the XML or chart has no diagrams then: who comes is not known
+        if feeds is None or feeds not in days or before_its_xml(d, day, feeds):
+            # the XML or chart has no diagrams then: who comes in is not known
             why["before"] = night if feeds is None else feeds
         elif not stood and not cal.dated and (fed := other_version(day, key, feeds)) is not None:
             why["fed"] = fed
