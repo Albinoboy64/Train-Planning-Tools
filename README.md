@@ -247,10 +247,6 @@ The last ten versions are below; earlier ones are in [CHANGELOG.md](https://gith
 * **No change in use**: Settings > Berthing locations, Berthing notes and Rules look and work as before. Their words (what each page says about the locations, notes and rule sets shown, and their questions) and the rows made from an XML are now in shared code, so the same pages in the Qt 6 window say the same.
 * **Checked**: the full test suite passes, with new tests for the shared words.
 
-**3.42.153** - The track map's groundwork for the Qt 6 window
-* **No change in use**: the track map looks and works as before. Its colours, speeds and Show ticks, the side panel's list, the clock that plays the day, the reading of the XML and pages in the background and the rule for picking a track by hand are now in shared code, so the Qt 6 window's track map follows the same rules.
-* **Steadier**: the page's track network, made in the background when a place is shown, can no longer be made twice at once by two parts of the window.
-* **Checked**: the full test suite passes, with tests for each part moved.
 
 ## Command line (optional)
 
