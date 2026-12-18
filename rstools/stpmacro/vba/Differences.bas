@@ -46,9 +46,11 @@ Public Sub CompareFiles()
         older = FrontPath(CLng(pairs(i)(1)))
         If newer <> "" And older <> "" Then
             If said <> "" Then said = said & vbLf & vbLf
+            Progress "comparing " & FileNameOf(newer) & " with " & FileNameOf(older)
             said = said & CompareWith(newer, older, "")
         End If
     Next i
+    ProgressDone
     If said = "" Then
         MsgBox "Choose a CWN and the CWN to compare it with, or platform workings and the workings to compare " & _
                "them with, on the " & FRONT_SHEET & " sheet first.", vbExclamation, "Compare two CWNs or platform workings"
@@ -102,6 +104,7 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     If CompareWith <> "" Then Exit Function
     Application.ScreenUpdating = False
     stepAt = "reading the first file"
+    Progress "reading the first file"
     Set wbOld = OpenInput(oldPath, True)
     If DfIsComparison(wbOld) Then
         CloseQuietly wbOld
@@ -112,6 +115,7 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     End If
     mOld = DfReadModel(wbOld, hintO)
     stepAt = "reading the updated file"
+    Progress "reading the updated file"
     ' The copy is marked, never the planner's file: the updated file is copied to a working file of its own and the
     ' copy opened (LibreOffice does not change a file opened read-only).
     work = DfWorkPath(newPath, saved)
@@ -130,16 +134,19 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
         Exit Function
     End If
     stepAt = "comparing"
+    Progress "comparing"
     coverO = DfCoverage(mOld, hintO, oldPath)
     coverN = DfCoverage(mNew, hintN, newPath)
     dfShowOldOn = True                               ' (the app's default choices: the workbook has no others)
     dfTabsOn = True
     DfCompareModels mOld, mNew, True, coverO, coverN
-    DfListChanges
+    If dfRecord Then DfListChanges                 ' (the list is only for packaging/macro_check_fn1.py)
     colour = "FFFF00"
     stepAt = "marking the copy"
+    Progress "marking the copy"
     tabs = DfMarkChanges(wbNew, wbOld, mNew, mOld, colour)
     stepAt = "saving the copy"
+    Progress "saving the copy"
     SaveNew wbNew, saved
     isSaved = True
     wbNew.Close False
@@ -148,6 +155,7 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     wbOld.Close False
     Set wbOld = Nothing
     stepAt = "writing the change report"
+    Progress "writing the change report"
     DfWriteReport report, newPath, oldPath, saved, colour
     Application.ScreenUpdating = True
     CompareWith = Plural(dfNChg, "change") & " found on " & Plural(tabs, "tab") & "." & vbLf & "Saved: " & saved
@@ -387,14 +395,20 @@ End Function
 
 Private Sub DfAdd(ByVal cat As String, blk As Variant, ByVal fld As String, ByVal target As String, _
                   ByVal oldText As String, ByVal newText As String, ByVal desc As String, _
-                  Optional ByVal tkey As String = "", Optional ByVal noteText As String = "", _
-                  Optional ByVal kind As String = "modify", Optional rowsInfo As Variant, _
-                  Optional ByVal anchor As String = "")
-    ' (Built with Array() each time: LibreOffice shares one local array between calls.)
-    Dim rowsTaken As Variant
+                  Optional tkey As Variant, Optional noteText As Variant, _
+                  Optional kind As Variant, Optional rowsInfo As Variant, _
+                  Optional anchor As Variant)
+    ' (The optional ones are Variants with no defaults: some LibreOffice versions refuse an omitted typed Optional
+    ' with a default in an Array. Built with Array() each time: LibreOffice shares one local array between calls.)
+    Dim rowsTaken As Variant, a As String, b As String, c As String, e As String
     If Not IsMissing(rowsInfo) Then rowsTaken = rowsInfo
-    DfPush dfCx, dfNCx, Array(cat, dfSheet, dfTitle, blk(DB_KEY), DfLabel(blk), fld, target, tkey, oldText, _
-                              newText, desc, noteText, kind, rowsTaken, anchor, blk(DB_SORT), False)
+    If Not IsMissing(tkey) Then a = tkey
+    If Not IsMissing(noteText) Then b = noteText
+    c = "modify"
+    If Not IsMissing(kind) Then c = kind
+    If Not IsMissing(anchor) Then e = anchor
+    DfPush dfCx, dfNCx, Array(cat, dfSheet, dfTitle, blk(DB_KEY), DfLabel(blk), fld, target, a, oldText, _
+                              newText, desc, b, c, rowsTaken, e, blk(DB_SORT), False)
 End Sub
 
 Private Sub DfAddFooter(ByVal label As String, ByVal train As String, ByVal oldText As String, _
@@ -1492,6 +1506,7 @@ Private Function DfMarkChanges(wbNew As Workbook, wbOld As Workbook, ByVal mNew 
     For Each k In DfKeys(mNew)
         sh = DfGet(mNew, CStr(k))
         Set ws = wbNew.Worksheets(CStr(sh(DT_TITLE)))
+        Progress "marking the copy: " & ws.Name
         If Not Writable(ws) Then
             If DfTabChanged(CStr(k)) Then
                 If dfLocked <> "" Then dfLocked = dfLocked & ", "

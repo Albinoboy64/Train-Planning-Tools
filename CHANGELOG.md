@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**5.0.4** - Clearer task lists and names
+* **Timing Tools > Timetables:** the run button says what the ticks will run (*Run the 2 ticked checks*); *Check everything for this timetable* only when every check is ticked.
+* **Task lists:** Stock Tools in four groups (*Compare*, *Platform workings*, *Make and arrange CWNs*, *Berthing charts*), *Check the date splits* beside the CWN tasks. Timing Tools has a *How the plan ran* group (running, delays, crowding, robustness); associations sit with the timetable checks, trains at locations with prints and lists. Stats Pack's names are shorter, the detail shown on hover; the merge check is under *Reports*.
+* **STP macro workbook:** now a Stock Tools task, *Create the STP macro workbook*, in place of the Help menu item. *Check map speed* is on the track map's Reports menu only.
+* **Names:** *Compare the stats packs of two plans*, *Compare two stats pack files you already have*, *Add a new round to an earlier CWN comparison*; run buttons *Check against Network Rail*, *Check against train prints*, *Check against train list*, *Check the changes worked*, *Compare two CWNs or platform workings*. Settings' *Rules* page is *Section 4 rules*, and the Settings menu also opens *Crew rules*. The station book's *Timetable name*; *VPT:* or *VPT (optional):* on every box that takes one; the delay check's name hint shows *[trains]* until trains are typed.
+
 **5.0.3** - Berthing chart: fewer false flags, clearer hover notes
 * **No unit linked:** a departure after a day the XML has no diagrams for (part of a week, or a new timetable's first morning) is not flagged. A unit standing several days shows *Berth* on each.
 * **Date splits:** split diagrams on dates that never meet may both form one diagram (in the unit report too); a departure another date version forms is not flagged. Across a timetable change the new one's own workings win.

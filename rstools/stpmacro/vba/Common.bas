@@ -411,6 +411,21 @@ Public Function Part(ByVal s As String, ByVal sep As String, ByVal i As Long) As
     If i >= LBound(bits) And i <= UBound(bits) Then Part = bits(i)
 End Function
 
+Public Sub Progress(ByVal what As String)
+    ' What the macro is doing, on Excel's status bar (the screen is not redrawn while it works, so without this a
+    ' long run looks as if Excel has stopped).
+    On Error Resume Next
+    Application.StatusBar = "STP macros: " & what & "..."
+    On Error GoTo 0
+End Sub
+
+Public Sub ProgressDone()
+    ' Excel's own status bar back.
+    On Error Resume Next
+    Application.StatusBar = False
+    On Error GoTo 0
+End Sub
+
 Public Function FrontPath(row As Long) As String
     FrontPath = Trim$(CStr(ThisWorkbook.Worksheets(FRONT_SHEET).Cells(row, 2).Value))
 End Function

@@ -63,12 +63,15 @@ Private ciNMaps As Long, ciNSlots As Long
 
 Public Sub CheckChart()
     ' The front sheet's button: the LTP berthing chart and the STP XML named on it, checked; a new copy saved.
-    Dim chart As String, xmlPath As String
+    Dim chart As String, xmlPath As String, said As String
     chart = ChosenFile(10, "your LTP berthing chart and your STP XML", "Check the berthing chart")
     If chart = "" Then Exit Sub
     xmlPath = ChosenFile(9, "your LTP berthing chart and your STP XML", "Check the berthing chart")
     If xmlPath = "" Then Exit Sub
-    MsgBox ChartIssuesFor(chart, xmlPath, ""), vbInformation, "Check the berthing chart"
+    Progress "checking " & FileNameOf(chart)
+    said = ChartIssuesFor(chart, xmlPath, "")
+    ProgressDone
+    MsgBox said, vbInformation, "Check the berthing chart"
 End Sub
 
 Public Function ChartIssuesFor(chartPath As String, xmlPath As String, outPath As String) As String
