@@ -11,7 +11,7 @@ import datetime
 from collections import defaultdict
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple, Union, cast
 
 from .layout import NIGHTS, Block, Cell, CellAbout, DepotBlock, DepotSheet, GridSheet, Layout
 from .mapping import ANY, Berth, Locations
@@ -89,6 +89,8 @@ class Placed:
 # the nights the chart shows: the standard week's (NIGHTS, Friday twice), or a dated chart's, night i finishing on
 # its Calendar's day i (stays.Calendar); set while a chart is filled (place)
 _SHOWN: ContextVar[Optional[List[datetime.date]]] = ContextVar("berthing_dated_days", default=None)
+# the orders _arrange chose while a chart is filled, by the group's shape (the same group comes back each night)
+_ARRANGED: ContextVar[Optional[Dict[Tuple, List[int]]]] = ContextVar("berthing_arranged", default=None)
 
 
 def night_list() -> List[int]:
@@ -163,9 +165,92 @@ def _formations(stays: Sequence[Stay]) -> List[List[Stay]]:
         else:
             members.sort(key=lambda s: (-s.arrive.time, s.arrive.coupled.index(s.unit)
                                         if s.unit in s.arrive.coupled else 0))
-        out.append(members)
-    out.sort(key=lambda g: (_order(g[0].first_night), -g[0].arrive.time, g[0].unit))
+        out.append((members[0], _arrange(members)))
+    out.sort(key=lambda g: (_order(g[0].first_night), -g[0].arrive.time, g[0].unit))   # (where it was before)
+    return [g for _first, g in out]
+
+
+def _trains(members: Sequence[Stay]) -> List[List[int]]:
+    """The trains of a group of stays that more than one of them is on, each as the stays' places in `members`, front
+    first: the trains they come in on (where the chart shows the arrival) and those they leave on."""
+    def front(end: End, unit: str) -> int:
+        return end.coupled.index(unit) if unit in end.coupled else len(end.coupled)
+    ins: Dict[Tuple, List[int]] = defaultdict(list)
+    outs: Dict[Tuple, List[int]] = defaultdict(list)
+    for i, s in enumerate(members):
+        if s.arrive.train and s.only != "out" and len(s.arrive.coupled) > 1:
+            ins[(s.arrive.group, s.first_night)].append(i)
+        if s.depart is not None and len(s.depart.coupled) > 1:
+            outs[(s.depart.group, s.depart.day)].append(i)
+    out = [sorted(v, key=lambda i: front(members[i].arrive, members[i].unit)) for v in ins.values() if len(v) > 1]
+    out += [sorted(v, key=lambda i: front(cast(End, members[i].depart), cast(End, members[i].depart).unit))
+            for v in outs.values() if len(v) > 1]
     return out
+
+
+def _fit(rows: Sequence[int], trains: Sequence[Sequence[int]]) -> Tuple[int, int]:
+    """How well rows keep the trains together: (trains whose units are on consecutive rows, of those, trains
+    whose units are front first, top down)."""
+    together = front = 0
+    for t in trains:
+        got = [rows[i] for i in t]
+        if len(set(got)) == len(got) and max(got) - min(got) == len(got) - 1:
+            together += 1
+            front += got == sorted(got)
+    return together, front
+
+
+def _arrange(members: List[Stay]) -> List[Stay]:
+    """A group's stays in the order that keeps each train's units on consecutive rows, front first (18 Dec 2026,
+    the owner: units that are attached stay together). Where units come in on one train and leave on others (two
+    units in, one leaving with a third that came in apart), the order by arrival alone could put another unit
+    between a departing train's units. The order given is kept where it already keeps every train together, front
+    first; else the closest order that keeps the most together (groups of up to 7 units are tried every way)."""
+    trains = _trains(members)
+    if len(members) < 3 or len(trains) < 2:
+        return members
+    best = _fit(_rows(members, trains), trains)
+    if best == (len(trains), len(trains)):
+        return members
+    memo = _ARRANGED.get()
+    shape = _shape(members)
+    if memo is not None and shape in memo:
+        return [members[i] for i in memo[shape]]
+    order = _arrange_big(members, trains, best) if len(members) > 7 else _arrange_all(members, trains, best)
+    if memo is not None:
+        memo[shape] = order
+    return [members[i] for i in order]
+
+
+def _shape(members: Sequence[Stay]) -> Tuple:
+    """What _arrange's choice for a group depends on, the same for the group on each night it comes back."""
+    base = members[0].first_night
+
+    def day(n: int) -> int:
+        return n - base if _dated() else (n - base) % 7
+    return tuple((s.unit, s.only, s.stood, s.joins, s.nights, day(s.first_night), s.arrive.group,
+                  tuple(s.arrive.coupled), bool(s.arrive.train), None if s.depart is None else
+                  (s.depart.group, s.depart.unit, tuple(s.depart.coupled), day(s.depart.day))) for s in members)
+
+
+def _arrange_all(members: List[Stay], trains: List[List[int]], fit: Tuple[int, int]) -> List[int]:
+    """_arrange for a group of up to 7 units: every order tried, the first that keeps every train together and
+    front first taken, else the one closest to the order given of those that keep the most together."""
+    import itertools
+    perfect = (len(trains), len(trains))
+    choice: Tuple[Tuple[int, int, int], Sequence[int]] = ((*fit, 0), range(len(members)))
+    for perm in itertools.permutations(range(len(members))):
+        rows = _rows([members[i] for i in perm], [[perm.index(i) for i in t] for t in trains])
+        at = [0] * len(members)
+        for k, i in enumerate(perm):
+            at[i] = rows[k]
+        got = _fit(at, trains)
+        score = (*got, -sum(abs(k - i) for k, i in enumerate(perm)))
+        if score > choice[0]:
+            choice = (score, perm)
+            if got == perfect:
+                break
+    return list(choice[1])
 
 
 def place(layout: Layout, berthing: Berthing, locations: Locations, units: Units,
@@ -173,10 +258,12 @@ def place(layout: Layout, berthing: Berthing, locations: Locations, units: Units
     """A copy of the layout with every sheet filled from the stays (_place); a dated chart's (berthing.cal) with a
     pair of columns for each of its nights."""
     token = _SHOWN.set(list(berthing.cal.dates) if berthing.cal is not None else None)
+    arranged = _ARRANGED.set({})
     try:
         return _place(layout, berthing, locations, units, warnings, fleets, names)
     finally:
         _SHOWN.reset(token)
+        _ARRANGED.reset(arranged)
 
 
 def _place(layout: Layout, berthing: Berthing, locations: Locations, units: Units,
@@ -368,26 +455,46 @@ def _assign(sheet: GridSheet, blocks: List[int], stays: List[Stay], units: Units
     stays = _same_berth(stays)
     gaps = [s for s in stays if s.only == "out" and not s.arrive.train and s.depart is not None]
     stays = [s for s in stays if not any(s is g for g in gaps)]
+    homes: Dict[int, List[Placed]] = {}         # id(stay) -> the rows of its group
     for members in _formations(stays):
-        offsets = _offsets(members)
-        rows = max(offsets) + 1
-        spans: List[Set[int]] = [set() for _ in range(rows)]         # each of the group's rows: its nights
-        for s, o in zip(members, offsets):
-            spans[o] |= set(_nights(s))
-        done = False
-        for b in blocks:
-            row = 0
-            while not done and row < 400:
-                if all(not (taken[(b, row + i)] & spans[i]) for i in range(rows)):
-                    for i in range(rows):
-                        taken[(b, row + i)] |= spans[i]
-                    for s, o in zip(members, offsets):
-                        placed.append(Placed(s, b, row + o))
-                    done = True
-                row += 1
-            if done:
-                break
+        _put(members, blocks, taken, placed, homes)
+    # (18 Dec 2026, the owner: units that are attached stay together) the departures no unit is linked into that
+    # leave on one train go together, beside the train's other units where those are on the chart
+    trains: Dict[Union[Tuple, int], List[Stay]] = {}
     for g in sorted(gaps, key=lambda g: (_order(g.first_night), g.depart.time if g.depart else 0, g.unit)):
+        d = cast(End, g.depart)
+        trains.setdefault((d.group, d.day) if len(d.coupled) > 1 else id(g), []).append(g)
+    # each group with such departures: all of them beside it, or the group placed again with them
+    beside: Dict[int, List[Tuple[Union[Tuple, int], List[Stay]]]] = defaultdict(list)
+    forms: Dict[int, List[Placed]] = {}
+    alone: List[List[Stay]] = []
+    for k, group in trains.items():
+        group.sort(key=_front_out)
+        partners = _partners(k, placed)
+        if partners:
+            home = homes[id(partners[0].stay)]
+            beside[id(home)].append((k, group))
+            forms[id(home)] = home
+        else:
+            alone.append(group)
+    for f, groups in beside.items():
+        kept = len(placed)
+        if all(_beside(group, _partners(k, placed), taken, placed) for k, group in groups):
+            continue
+        gone = {id(p) for p in forms[f]}         # (no room beside it: the group again, with them)
+        placed[:] = [p for p in placed[:kept] if id(p) not in gone]
+        taken.clear()
+        for p in placed:
+            taken[(p.block, p.row)] |= set(_nights(p.stay))
+        for members in _formations([p.stay for p in forms[f]] + [g for _k, group in groups for g in group]):
+            _put(members, blocks, taken, placed, homes)
+    for group in alone:
+        if len(group) > 1:
+            if not _gap_run(group, blocks, taken, placed):
+                for members in _formations(group):
+                    _put(members, blocks, taken, placed, homes)
+            continue
+        g = group[0]
         night = g.first_night - 1 if g.stood else g.first_night
         night = night % 7 if not _dated() else night
         spot = _gap_for(night, placed, blocks, set(_nights(g)) if g.stood else set()) if night >= 0 else None
@@ -405,6 +512,160 @@ def _assign(sheet: GridSheet, blocks: List[int], stays: List[Stay], units: Units
                 break
     for p in placed:
         _write_stay(sheet.blocks[p.block], p, units, placed, portions)
+
+
+def _put(members: Sequence[Stay], blocks: Sequence[int], taken: Dict[Tuple[int, int], Set[int]],
+         placed: List[Placed], homes: Dict[int, List[Placed]]) -> None:
+    """A group's rows: the first place on the berths with a row free for each, the group's rows consecutive."""
+    offsets = _rows(members)
+    rows = max(offsets) + 1
+    spans: List[Set[int]] = [set() for _ in range(rows)]         # each of the group's rows: its nights
+    for s, o in zip(members, offsets):
+        spans[o] |= set(_nights(s))
+    for b in blocks:
+        for row in range(400):
+            if all(not (taken[(b, row + i)] & spans[i]) for i in range(rows)):
+                for i in range(rows):
+                    taken[(b, row + i)] |= spans[i]
+                mine = [Placed(s, b, row + o) for s, o in zip(members, offsets)]
+                placed.extend(mine)
+                for p in mine:
+                    homes[id(p.stay)] = mine
+                return
+
+
+def _front_out(s: Stay) -> int:
+    """A unit's place on the train it leaves on, front first."""
+    d = s.depart
+    return d.coupled.index(d.unit) if d is not None and d.unit in d.coupled else 99
+
+
+def _partners(k: Union[Tuple, int], placed: Sequence[Placed]) -> List[Placed]:
+    """The units already on the chart that leave on train k ((group, day); none for a unit leaving on its own)."""
+    if not isinstance(k, tuple):
+        return []
+    return [p for p in placed if p.stay.depart is not None and (p.stay.depart.group, p.stay.depart.day) == k]
+
+
+def _room(g: Stay, b: int, r: int, taken: Dict[Tuple[int, int], Set[int]], placed: Sequence[Placed],
+          gap_only: bool = False) -> Optional[Stay]:
+    """A departure no unit is linked into, as it goes on row r of block b, if it can: the row free on its nights,
+    or the empty START cell of a unit there with no next working (_gap_for); None when it cannot."""
+    if r < 0:
+        return None
+    nights = set(_nights(g))
+    if not gap_only and not taken[(b, r)] & nights:
+        return g
+    night = g.first_night - 1 if g.stood else g.first_night
+    night = night % 7 if not _dated() else night
+    if night < 0:
+        return None
+    here = [p for p in placed if p.block == b and p.row == r]
+    host = [p for p in here if p.stay.depart is None and not p.stay.only and p.stay.arrive.train
+            and _nights(p.stay)[-1:] == [night]]
+    if not host or any(q.stay is not host[0].stay and night in _nights(q.stay) and (night, 1) in _cells(q.stay)
+                       for q in here):
+        return None
+    if g.stood:
+        if any(nights & set(_nights(q.stay)) for q in here):
+            return None
+        return dataclasses.replace(g, first_night=night, nights=g.nights + 1, joins=True)
+    return g
+
+
+def _beside(group: Sequence[Stay], partners: Sequence[Placed], taken: Dict[Tuple[int, int], Set[int]],
+            placed: List[Placed]) -> bool:
+    """Departures no unit is linked into put on the rows next to the other units of the train they leave on (above
+    those in front of them, below those behind), in an empty START cell or a row free then. False when there is no
+    room there (nothing placed)."""
+    if not partners or len({p.block for p in partners}) != 1:
+        return False
+    b = partners[0].block
+    rows = sorted({p.row for p in partners})
+    if rows[-1] - rows[0] != len(rows) - 1:
+        return False
+    lead = min(_front_out(p.stay) for p in partners)
+    ahead = [g for g in group if _front_out(g) < lead]
+    behind = [g for g in group if _front_out(g) >= lead]
+    for up, down in ((ahead, behind), ([], list(group)), (list(group), [])):
+        spots = [(g, rows[0] - len(up) + i) for i, g in enumerate(up)] + \
+                [(g, rows[-1] + 1 + i) for i, g in enumerate(down)]
+        fits = [_room(g, b, r, taken, placed) for g, r in spots]
+        if all(f is not None for f in fits):
+            for (_g, r), f in zip(spots, fits):
+                taken[(b, r)] |= set(_nights(cast(Stay, f)))
+                placed.append(Placed(cast(Stay, f), b, r))
+            return True
+    return False
+
+
+def _arrange_big(members: List[Stay], trains: List[List[int]], fit: Tuple[int, int]) -> List[int]:
+    """_arrange for a group of more than 7 units: orders built a unit at a time, the units of a train begun taken
+    first, front first, and an order dropped once it parts more trains than the best so far (a bounded search)."""
+    n = len(members)
+    sets = [set(t) for t in trains]
+    rank = {i: t.index(i) for t in trains for i in t}
+    best: List[object] = [list(range(n)), (*fit, 0)]
+    order: List[int] = []
+    count = [0] * len(sets)
+    broken = [False] * len(sets)
+    budget = [20000]
+
+    def worst() -> int:
+        return len(sets) - cast(Tuple[int, int, int], best[1])[0]
+
+    def go() -> None:
+        budget[0] -= 1
+        if budget[0] < 0 or sum(broken) > worst():
+            return
+        if len(order) == n:
+            rows = _rows([members[i] for i in order], [[order.index(i) for i in t] for t in trains])
+            at = [0] * n
+            for k, i in enumerate(order):
+                at[i] = rows[k]
+            score = (*_fit(at, trains), -sum(abs(k - i) for k, i in enumerate(order)))
+            if score > cast(Tuple[int, int, int], best[1]):
+                best[0], best[1] = list(order), score
+            return
+        started = [j for j, t in enumerate(sets) if 0 < count[j] < len(t)]
+        left = [i for i in range(n) if i not in order]
+        left.sort(key=lambda i: (not any(i in sets[j] for j in started), rank.get(i, 0), i))
+        for i in left:
+            undo = [j for j in started if i not in sets[j] and not broken[j]]
+            for j in undo:
+                broken[j] = True
+            mine = [j for j, t in enumerate(sets) if i in t]
+            for j in mine:
+                count[j] += 1
+            order.append(i)
+            go()
+            order.pop()
+            for j in mine:
+                count[j] -= 1
+            for j in undo:
+                broken[j] = False
+    go()
+    return cast(List[int], best[0])
+
+
+def _gap_run(group: Sequence[Stay], blocks: Sequence[int], taken: Dict[Tuple[int, int], Set[int]],
+             placed: List[Placed]) -> bool:
+    """Departures no unit is linked into that leave on one train, put on consecutive rows, front first, in the
+    empty START cells of units with no next working: each in one where it can be, else at least one with the rest
+    on rows free then (the first such rows in block order). False when there are none."""
+    for gap_only in (True, False):
+        for b in blocks:
+            for top in sorted({p.row for p in placed if p.block == b}):
+                spots = range(top, top + len(group))
+                fits = [_room(g, b, r, taken, placed, gap_only) for g, r in zip(group, spots)]
+                if any(f is None for f in fits) or not any(taken[(b, r)] & set(_nights(g))
+                                                         for g, r in zip(group, spots)):
+                    continue
+                for r, f in zip(spots, fits):
+                    taken[(b, r)] |= set(_nights(cast(Stay, f)))
+                    placed.append(Placed(cast(Stay, f), b, r))
+                return True
+    return False
 
 
 def _same_berth(stays: Sequence[Stay]) -> List[Stay]:
@@ -451,7 +712,8 @@ def _gap_for(night: int, placed: Sequence[Placed], blocks: Sequence[int], free: 
             for q in placed:
                 o = q.stay
                 if (q.block != b or q is p or o.only or o.depart is None or o.first_night != s.first_night
-                        or o.arrive.group != s.arrive.group or _nights(o)[-1:] != [night]):
+                        or o.arrive.group != s.arrive.group or _nights(o)[-1:] != [night]
+                        or len(o.depart.coupled) > 1):     # (18 Dec 2026: it would part the train it leaves on)
                     continue
                 # (the row it leaves must be free that night for the unit leaving; its own on the nights it stands)
                 if any(r.block == b and r is not p and r is not q and (
@@ -476,21 +738,33 @@ def _cells(s: Stay) -> Set[Tuple[int, int]]:
     return out
 
 
-def _offsets(members: Sequence[Stay]) -> List[int]:
+def _offsets(members: Sequence[Stay], near: bool = False) -> List[int]:
     """Each unit's row within its group, front first (17 Dec 2026, the owner: no gap between a train's portions):
     a unit shares a row with one before it when their cells do not meet, as when the unit that came in on that row
     leaves from another road and the one that goes out in its place has no arrival here. Units that arrive or leave
-    together never share, as they fill the same cells."""
+    together never share, as they fill the same cells. near: only with the row just above it."""
     used: List[Set[Tuple[int, int]]] = []
     out = []
     for s in members:
         mine = _cells(s)
-        row = next((r for r, have in enumerate(used) if not have & mine), len(used))
+        row = next((r for r, have in enumerate(used) if not have & mine and (not near or r == len(used) - 1)),
+                   len(used))
         if row == len(used):
             used.append(set())
         used[row] |= mine
         out.append(row)
     return out
+
+
+def _rows(members: Sequence[Stay], trains: Optional[List[List[int]]] = None) -> List[int]:
+    """The rows _offsets gives a group, or (18 Dec 2026) where sharing an earlier row would take a unit away from
+    the other units of its train, sharing only the row just above it."""
+    rows = _offsets(members)
+    trains = _trains(members) if trains is None else trains
+    if not trains or _fit(rows, trains) == (len(trains), len(trains)):
+        return rows
+    near = _offsets(members, near=True)
+    return near if _fit(near, trains) > _fit(rows, trains) else rows
 
 
 FLAG_FILL = "FCE4D6"                    # light orange: a next-day working that does not work at the berth
