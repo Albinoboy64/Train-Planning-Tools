@@ -11,7 +11,7 @@ from rstools.timetable import choices
 
 HEAD = ["Full RSID", "Headcode", "Days", "Work Dep", "Origin", "Destination", "Work Arr", "Status", "P",
         "RSID Headcode", "Business Sector", "Operating Chars", "TSDB UID", "Train Class", "Train Category",
-        "Reservations", "Accommodation", "Service", "TOC", "Bid/Offer Status", "From", "To"]
+        "Reservations", "Accommodation", "Service", "TOC", "Bid/Offer Status", "From", "To", "STP Indicator"]
 SN, GX, TL = "24747000", "24617000", "22720000"          # service codes of Southern, Gatwick Express, Thameslink
 SX = ("14/12/2026", "14/05/2027")
 SO = ("19/12/2026", "15/05/2027")
@@ -20,12 +20,12 @@ DATES = {"SX": SX, "SO": SO, "Su": SU}
 
 
 def row(full, head, days, dep, o="Brighton", d="London Victoria", sector="", chars="D", uid="", cat="XX",
-        service=SN, status="OF - Offer from NR (Firm)"):
+        service=SN, status="OF - Offer from NR (Firm)", stp=""):
     first, last = DATES[days]
     return {"Full RSID": full, "Headcode": head, "Days": days, "Work Dep": dep, "Origin": o, "Destination": d,
             "RSID Headcode": str(int(full[2:6])) if full else "", "Business Sector": sector, "Operating Chars": chars,
             "TSDB UID": uid or "P" + head[:4], "Train Category": cat, "Service": service, "Bid/Offer Status": status,
-            "From": first, "To": last}
+            "From": first, "To": last, "STP Indicator": stp}
 
 
 WORLD = [
@@ -48,7 +48,9 @@ WORLD = [
     row("SN062000", "1K20BS", "SX", "15:00", sector="1"),                      # sector 1 on a 00 RSID
     row("", "5D10BS", "SX", "16:00", cat="EE"),                                # empty stock: needs none
     row("TL309100", "9W01BS", "SX", "00:14", o="Bedford", d="Three Bridges", service=TL),
-    row("TL309100", "9N01BS", "SX", "00:14", o="Bedford", d="Three Bridges", service=TL, chars="Q"),
+    row("TL309100", "9N01BS", "SX", "00:14", o="Bedford", d="Three Bridges", service=TL, chars="Q"),  # its base's
+    row("TL309500", "9W05BS", "SX", "01:14", o="Bedford", d="Three Bridges", service=TL),
+    row("TL309700", "9N05BS", "SX", "01:14", o="Bedford", d="Three Bridges", service=TL, chars="Q"),  # not its base's
 ]
 
 
@@ -84,7 +86,7 @@ def test_each_rule_finds_its_train_and_nothing_else(tmp_path):
         ("1J50BT", "Check", "Other days"),
         ("1X02BS", "Error", "Wrong brand"),
         ("1K20BS", "Error", "Portion"),
-        ("9N01BS", "Check", "Used twice"),
+        ("9N05BS", "Check", "Q path"),
     ])
 
 
@@ -99,7 +101,8 @@ def test_the_words_say_what_is_wrong(tmp_path):
                                                "(GX).")
     assert said[("1K20BS", "Portion")].startswith("SN062000 ends 00, but its business sector is 1")
     assert said[("1G24BS", "Used twice")].startswith("SN021000 is also on 1G22BS (SX, row 9) on Mon 14/12/2026")
-    assert "one is a Q path" in said[("9N01BS", "Used twice")]
+    assert said[("9N05BS", "Q path")] == ("9N05BS is a Q path of 9W05BS (SX), which has TL309500: a Q path carries "
+                                          "its base path's RSID.")
     assert said[("1F10BS", "Portion")].startswith("SN031001 is portion 1, but no train has portion 2 of 0310 on")
 
 
@@ -148,18 +151,20 @@ def test_a_vpt_gives_the_number_portion_and_brand(tmp_path):
     assert [(t.train, t.code(), sorted(t.days)) for t in trains[:2]] == [
         ("1C04BS", "SN061801", [0, 1, 2, 3, 4]), ("1B04BS", "SN061802", [0, 1, 2, 3, 4])]
     assert trains[4].code() == "GX000300"
-    assert issues_of(rsid.check(trains)) == [("1G20BS", "Error", "No RSID")]
+    assert issues_of(rsid.check(trains)) == [("1B04BS", "Check", "Association"), ("1G20BS", "Error", "No RSID")]
 
 
 def test_the_run_saves_a_workbook_with_the_issues_and_every_train(tmp_path):
     import openpyxl
     done = rsid.run(write_csv(tmp_path / "rsids.csv", WORLD), out_dir=str(tmp_path), name="RSID check")
     assert os.path.basename(done.path) == "RSID check.xlsx"
-    assert done.summary == "17 of 18 passenger trains have an RSID; 5 errors, 4 to check."
+    assert done.summary == "19 of 20 passenger trains have an RSID; 5 errors, 5 to check."
+    assert [i.train.train for i in done.issues if i.kind == "Service group"] == ["1B04BS"]   # (Horsham to Bognor)
     wb = openpyxl.load_workbook(done.path)
-    assert wb.sheetnames == ["Summary", "RSID Issues", "Trains"]
+    assert wb.sheetnames == ["Summary", "RSID Issues", "Trains", "RSID Register"]
     rows = [r for r in wb["Trains"].iter_rows(min_row=4, values_only=True) if r[0]]
-    assert len(rows) == 18 and ("1A02BS", "SX") == rows[0][:2]
+    assert len(rows) == 20 and ("1A02BS", "SX") == rows[0][:2]
+    assert {r[0]: r[12] for r in rows}["1G20BS"] == "SN023000"     # (09:00 is the 30-minute table's 30)
     assert rows[0][9:11] == ("SN020200", "London to Brighton")
     again = rsid.run(write_csv(tmp_path / "rsids.csv", WORLD), out_dir=str(tmp_path), name="RSID check")
     assert os.path.basename(again.path) != "RSID check.xlsx"            # (never over the first)
@@ -209,3 +214,174 @@ def test_the_timing_task_checks_its_boxes_and_takes_dropped_files(tmp_path):
     assert choices.place_rsids([vpt, "b.csv"]).files == {"file": vpt, "earlier": "b.csv"}
     assert choices.place_rsids([vpt], filled=["file"]).files == {"earlier": vpt}
     assert choices.place_rsids(["x.pdf"]).warning == choices.RS_DROP
+
+
+def checked(tmp_path, rows, earlier=(), groups=()):
+    trains = rsid.read(write_csv(tmp_path / "now.csv", rows))
+    before = rsid.read(write_csv(tmp_path / "before.csv", earlier)) if earlier else []
+    rsid._brands(trains)
+    rsid._brands(before)
+    return rsid.check(trains, before, rsid.Context(groups, rsid.Places()))
+
+
+def test_a_number_used_outside_its_service_groups_stations_is_listed(tmp_path):
+    brighton = rsid.Group(200, 299, "London to Brighton", frozenset({"VIC", "BTN"}))
+    got = checked(tmp_path, [row("SN020200", "1A02BS", "SX", "06:00"),
+                             row("SN020400", "1A04BS", "SX", "06:30", o="Uckfield")], groups=[brighton])
+    assert [(i.train.train, i.kind) for i in got] == [("1A04BS", "Service group")]
+    assert got[0].text == ("0204 is in the range for London to Brighton (0200 to 0299), but Uckfield is not among "
+                           "that service group's stations in the service group list.")
+
+
+def test_the_service_group_list_is_drafted_once_and_the_planners_copy_is_read(tmp_path):
+    found = rsid.groups(str(tmp_path))
+    assert rsid.group_of(212, found).stations >= {"VIC", "BTN", "GTW"}
+    assert rsid.group_of(6305, found).stations == rsid.group_of(305, found).stations      # (a Sunday range)
+    assert rsid.group_of(5000, found) is None                                             # (STP: not checked)
+    path = tmp_path / rsid.GROUPS_FOLDER / rsid.GROUPS_FILE
+    text = path.read_text(encoding="utf-8")
+    assert "0200-0299,London to Brighton,VIC London Victoria; LBG London Bridge" in text
+    path.write_text("Numbers,Service group,Stations,Source,Confirmed\n0200-0299,Mine,VIC; UCK,me,yes\n",
+                    encoding="utf-8")
+    assert rsid.groups(str(tmp_path)) == [rsid.Group(200, 299, "Mine", frozenset({"VIC", "UCK"}), True)]
+
+
+def test_station_names_codes_and_tiplocs_are_one_place():
+    p = rsid.Places()
+    assert [p.of(x) for x in ("London Victoria (C)", "VIC", "VICTRIE", "Ashford International ASHFKY",
+                              "St Albans City", "Nowhere Junction")] == ["VIC", "VIC", "VIC", "AFK", "SAC", ""]
+
+
+def test_the_time_bands_are_the_documents_tables():
+    """The appendix: 30 minutes 02:00 2/1 to 01:30 96/95; 15 minutes 02:00 0/1, 05:00 12, 05:15 14, 01:45 178."""
+    h = 3600
+    assert [rsid.band_number(s, 30, False) for s in (2 * h, int(4.5 * h), int(1.5 * h), 0)] == [2, 12, 96, 90]
+    assert rsid.band_number(int(4.5 * h), 30, True) == 11
+    assert [rsid.band_number(s, 15, False) for s in (2 * h, 5 * h, int(5.25 * h), int(1.75 * h))] == [0, 12, 14, 178]
+    assert rsid.band_number(2 * h, 15, True) == 1
+
+
+def test_a_new_rsid_is_checked_against_its_time_band_and_a_kept_one_is_not(tmp_path):
+    before = [row("SN021200", "1G98BS", "SX", "04:30", o="London Victoria", d="Gatwick Airport")]
+    now = [row("SN021200", "1G98BS", "SX", "04:38", o="London Victoria", d="Gatwick Airport"),     # kept: fine
+           row("SN021400", "1G10BS", "SX", "05:00", o="London Victoria", d="Gatwick Airport"),     # 05:00's: fine
+           row("SN029000", "1G12BS", "SX", "07:00", o="London Victoria", d="Gatwick Airport")]     # 07:00 is 22
+    got = checked(tmp_path, now, before)
+    assert [(i.train.train, i.kind) for i in got] == [("1G12BS", "Time band")]
+    assert "the time bands for London to Brighton give 0222 for its departure or arrival time" in got[0].text
+
+
+def test_an_earlier_train_is_matched_by_its_path_when_its_headcode_changed(tmp_path):
+    before = [row("SN020200", "1A02BS", "SX", "06:00"), row("SN020600", "1A06BS", "SX", "07:00")]
+    now = [row("SN020200", "1Z02BS", "SX", "06:01"),          # a new headcode on the same path, the RSID kept: fine
+           row("SN029800", "1A06BS", "SX", "07:08")]          # retimed 8 minutes, the RSID changed
+    got = checked(tmp_path, now, before)
+    assert [(i.train.train, i.kind) for i in got] == [("1A06BS", "Changed")]
+    trains = rsid.read(str(tmp_path / "now.csv"))
+    earlier = rsid.read(str(tmp_path / "before.csv"))
+    ctx = rsid.Context((), rsid.Places())
+    matched = rsid.match_earlier(trains, earlier, ctx)
+    assert [(m.train.train, m.how) for m in matched.values()] == [("1A02BS", "headcode"), ("1A06BS", "retimed")]
+    assert [r[0] for r in rsid.changes(trains, earlier, matched)] == ["Retimed, RSID changed", "New headcode"]
+    gone = rsid.changes(trains[:1], earlier, rsid.match_earlier(trains[:1], earlier, ctx))
+    assert [(r[0], r[9]) for r in gone] == [("New headcode", "1A02BS"), ("Withdrawn", "1A06BS")]
+
+
+def test_the_same_journey_in_another_date_range_keeps_its_rsid(tmp_path):
+    first = dict(row("SN020200", "1A02BS", "SX", "06:00"), To="31/01/2027")
+    later = dict(row("SN020600", "1A02BS", "SX", "06:00", uid="P1A02X"), From="01/02/2027")
+    got = checked(tmp_path, [first, later])
+    assert [(i.train.train, i.kind) for i in got] == [("1A02BS", "Other days")]
+    assert "1A02BS 14/12/2026 to 31/01/2027 (the same journey) has SN020200" in got[0].text
+
+
+def stp_rows(number, **kw):
+    """An STP row of 4 to 8 January 2027 (Monday to Friday)."""
+    return dict(row(number, kw.pop("head", "1A08BS"), "SX", kw.pop("dep", "08:00"), **kw), From="04/01/2027",
+                To="08/01/2027")
+
+
+def test_an_stp_change_keeps_its_ltp_trains_rsid(tmp_path):
+    ltp = row("SN020800", "1A08BS", "SX", "08:00", uid="P11111")
+    assert checked(tmp_path, [ltp, stp_rows("SN020800", uid="P11111", stp="O")]) == []
+    got = checked(tmp_path, [ltp, stp_rows("SN021000", uid="P11111", stp="O")])
+    assert [(i.train.plan, i.kind) for i in got] == [("O", "STP")]
+    assert got[0].text.endswith("the LTP train it changes (1A08BS SX, row 2) has SN020800: an STP change keeps "
+                                "the LTP train's RSID.")
+
+
+def test_a_train_added_for_a_cancelled_one_takes_its_rsid(tmp_path):
+    ltp = row("SN020800", "1A08BS", "SX", "08:00", uid="P11111")
+    cancel = stp_rows("", uid="P11111", stp="C")
+    good = stp_rows("SN020800", head="2A08BS", dep="08:10", uid="N22222", stp="N", d="Haywards Heath")
+    bad = dict(good, **{"Full RSID": "SN510000"})
+    assert checked(tmp_path, [ltp, cancel, good]) == []
+    got = checked(tmp_path, [ltp, cancel, bad])
+    assert [i.kind for i in got] == ["STP"]
+    assert got[0].text == ("SN510000, but it runs in place of 1A08BS (SN020800), cancelled on Mon 04/01/2027, Tue "
+                           "05/01/2027 and 3 more dates: a train added in place of a cancelled one takes its RSID.")
+
+
+def test_a_new_stp_train_takes_its_ltp_twins_rsid_or_an_stp_number(tmp_path):
+    ltp = row("SN020800", "1A08BS", "SX", "08:00", uid="P11111")
+    twin = dict(row("SN021000", "1A08BS", "SO", "08:00", uid="N33333", stp="N"), From="09/01/2027",
+                To="09/01/2027")
+    new = stp_rows("SN029000", head="1T90BS", dep="03:00", uid="N44444", stp="N", o="Lewes", d="Seaford")
+    ok = dict(new, **{"Full RSID": "SN509000"})
+    got = checked(tmp_path, [ltp, twin, new, ok])
+    assert [(i.train.train, i.kind) for i in got] == [("1A08BS", "STP"), ("1T90BS", "STP")]
+    assert "the same journey as LTP train 1A08BS (SX), which has SN020800" in got[0].text
+    assert got[1].text == ("0290 is in the LTP range for London to Brighton, but no LTP train makes this journey: a "
+                           "genuinely new STP train takes a number from the STP range (5000 to 5999) or a spare "
+                           "range.")
+
+
+def test_a_cancelled_trains_rsid_is_not_used_again_on_its_day(tmp_path):
+    ltp = row("SN020800", "1A08BS", "SX", "08:00", uid="P11111")
+    cancel = stp_rows("", uid="P11111", stp="C")
+    other = stp_rows("SN020800", head="1Z08BS", dep="15:00", uid="N55555", stp="N", o="Lewes", d="Seaford")
+    got = checked(tmp_path, [ltp, cancel, other])
+    assert ("1Z08BS", "Reused") in [(i.train.train, i.kind) for i in got]
+
+
+def leg(path_id, tiploc, activity):
+    return vpt_fixture.row(vpt_fixture.LEG, {0: "04", 1: path_id, 3: tiploc, 20: activity})
+
+
+def test_a_vpt_association_needs_an_attach_or_detach_and_one_needs_a_portion(tmp_path):
+    path = vpt_fixture.write(tmp_path / "plan.vpt", "20261213", "20270515", [
+        vpt_row("1C04BS", "0618  ", "1", 62, 25200), vpt_row("1B04BS", "0618  ", "2", 62, 25200),
+        vpt_row("1C06BS", "0620  ", " ", 62, 27000), leg("1C04", "HRSH", "T-D"), leg("1C06", "HRSH", "-U")])
+    trains = rsid.read(path)
+    rsid._brands(trains)
+    assert [t.joins for t in trains] == [True, False, True]
+    assert issues_of(rsid.check(trains)) == [("1C06BS", "Check", "Association")]
+
+
+def test_suggestions_take_the_earlier_rsid_a_free_time_band_number_or_the_stp_range(tmp_path):
+    trains = rsid.read(write_csv(tmp_path / "now.csv", [
+        row("SN023000", "1A30BS", "SX", "09:00"),                          # takes 09:00's own number
+        row("", "1A32BS", "SX", "09:00"),                                  # 0230 is taken: the next even one
+        row("", "1A34BS", "SX", "09:00", o="Nowhere Junction"),             # no service group: none
+        stp_rows("", head="1A36BS", uid="N1", stp="N"),                     # STP: the STP range
+        row("", "1A38BS", "SX", "10:00")]))                                 # the earlier timetable's
+    earlier = rsid.read(write_csv(tmp_path / "before.csv", [row("SN027700", "1A38BS", "SX", "10:00")]))
+    rsid._brands(trains)
+    rsid._brands(earlier)
+    ctx = rsid.Context(rsid.groups(str(tmp_path)), rsid.Places())
+    issues = rsid.check(trains, earlier, ctx)
+    got = rsid.suggest(trains, issues, rsid.match_earlier(trains, earlier, ctx), ctx)
+    assert {t.train: got.get(id(t), "") for t in trains} == {
+        "1A30BS": "", "1A32BS": "SN023200", "1A34BS": "", "1A36BS": "SN500000", "1A38BS": "SN027700"}
+
+
+def test_the_register_has_one_row_per_rsid_with_what_it_was(tmp_path):
+    trains = rsid.read(write_csv(tmp_path / "now.csv", WORLD[:4]))
+    earlier = rsid.read(write_csv(tmp_path / "before.csv", [row("SN020000", "1A02BS", "SX", "06:00")]))
+    rsid._brands(trains)
+    rsid._brands(earlier)
+    matched = rsid.match_earlier(trains, earlier, rsid.Context((), rsid.Places()))
+    rows = rsid.register(trains, matched, True)
+    assert [(r[0], r[3], r[4], r[10], r[11]) for r in rows] == [
+        ("SN020200", "1A02BS, 1A02BT", "SuX", 2, "Was 0200"), ("SN020300", "1A04BS", "SX", 1, "New"),
+        ("SN061801", "1C04BS", "SX", 1, "New")]

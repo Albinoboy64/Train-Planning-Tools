@@ -11,18 +11,29 @@ Attune XML carries neither); an RSID list exported from the plan (CSV or Excel, 
 whole code. The checks:
 
 * every passenger train has an RSID, of the right shape, starting with its own brand's code;
-* the portion code matches the business sector, and a portion 01 runs each day with a 02 of the same number;
-* no number is used by two trains of a brand on the same day, other than an association's two portions (a Q path
-  sharing one is only listed to check: the Thameslink overnight paths share the base path's RSID);
-* the number is odd for an odd headcode and even for an even one;
+* the portion code matches the business sector, and a portion 01 runs each day with a 02 of the same number; with a
+  VPT (which has the calls), an association's trains attach or detach somewhere, and a train that does has a
+  portion;
+* no number is used by two trains of a brand on the same day, other than an association's two portions and a Q path
+  and its base path (the Thameslink overnight 9N01 carries 9W01's RSID; a Q path with another RSID is listed);
+* the number is odd for an odd headcode and even for an even one (the process document's odd and even by direction
+  follows the headcode);
 * the number is in its brand's ranges, a Sunday range on Sundays only, an every-weekday range not on Sundays and a
   Monday to Friday range on weekdays only; the STP, spare and reserve ranges are listed on LTP trains;
-* comparable trains on other days (same headcode, origin and destination, leaving within five minutes) share the
-  number, or a Sunday range's matching one (the same last three digits);
-* with an earlier timetable given, a train whose RSID changed from it.
+* the train starts and ends at stations of its range's service group (the service group list, drafted by the app
+  in the data folder for the planners to confirm);
+* comparable trains on other days or in other date ranges (same headcode, origin and destination, leaving within
+  five minutes) share the number, or a Sunday range's matching one (the same last three digits);
+* STP: a change to an LTP train keeps its RSID; a train added in place of a cancelled one takes the cancelled
+  train's; another new train takes the RSID of the LTP train making the same journey, or a number from the STP or
+  spare ranges when there is none; a cancelled train's RSID is not used by another train on its cancelled dates;
+* with an earlier timetable given, a train whose RSID changed from it (matched by headcode and ends, retimed by up to
+  ten minutes, or by another headcode on the same path), and a new RSID's number against the time band of its
+  departure or arrival (the appendix's tables, one band either way).
 
-Which way a train runs and the time-band numbers of the document's appendix are for allocating new RSIDs and are
-not checked: an RSID kept from before takes precedence over them."""
+The workbook also lists every train with a suggested RSID for those with none, one row per RSID (the register) and,
+with an earlier timetable, the changes since it (new, withdrawn, retimed, new headcodes, RSIDs changed): the list of
+services and RSIDs, with the significant changes, that goes to Revenue Management before each LTP timetable."""
 from __future__ import annotations
 
 import datetime as _dt
@@ -63,10 +74,11 @@ class Range:
     days: str
     name: str
     kind: str = "ltp"
+    freq: int = 30                      # the time-band table its numbers follow (15 or 30 minutes; 0 none)
 
 
-def _r(lo: int, hi: int, brands: frozenset, days: str, name: str, kind: str = "ltp") -> Range:
-    return Range(lo, hi, brands, days, name, kind)
+def _r(lo: int, hi: int, brands: frozenset, days: str, name: str, kind: str = "ltp", freq: int = 30) -> Range:
+    return Range(lo, hi, brands, days, name, kind, freq if kind == "ltp" else 0)
 
 
 _GX = frozenset({"GX"})
@@ -74,8 +86,8 @@ _SN = frozenset({"SN"})
 # the ranges of the Revised RSID Process (section 5), each service group's up and down halves together; a more
 # particular range is listed before a wider one it lies in
 RANGES: Tuple[Range, ...] = (
-    _r(0, 199, _GX, "ewd", "Gatwick Express"),
-    _r(6000, 6199, _GX, "sun", "Gatwick Express (Sunday)"),
+    _r(0, 199, _GX, "ewd", "Gatwick Express", freq=15),
+    _r(6000, 6199, _GX, "sun", "Gatwick Express (Sunday)", freq=15),
     _r(200, 299, _SN, "all", "London to Brighton"),
     _r(300, 399, _SN, "ewd", "London to West Coastway via Horsham"),
     _r(6300, 6399, _SN, "sun", "London to West Coastway via Horsham (Sunday)"),
@@ -84,7 +96,7 @@ RANGES: Tuple[Range, ...] = (
     _r(800, 899, _SN, "all", "London to Reigate or Gatwick via Redhill"),
     _r(900, 999, _SN, "all", "London Victoria to East Grinstead"),
     _r(1000, 1099, _SN, "all", "London Victoria to Dorking or Horsham"),
-    _r(1100, 1299, _SN, "all", "London Victoria to Epsom Downs via Selhurst"),
+    _r(1100, 1299, _SN, "all", "London Victoria to Epsom Downs via Selhurst", freq=15),
     _r(1300, 1399, _SN, "all", "London Victoria to West Croydon via Crystal Palace"),
     _r(1400, 1499, _SN, "all", "London Victoria to London Bridge"),
     _r(1500, 1599, _SN, "all", "London to Uckfield"),
@@ -122,10 +134,10 @@ RANGES: Tuple[Range, ...] = (
     _r(7900, 7999, TLGN, "sun", "1P Peterborough to King's Cross (Sunday)"),
     _r(4000, 4099, TLGN, "all", "King's Cross to Ely or King's Lynn"),
     _r(4100, 4199, TLGN, "all", "King's Cross to Letchworth or Cambridge"),
-    _r(4200, 4249, TLGN, "all", "Peterborough peak extras"),
-    _r(4250, 4299, TLGN, "monfri", "Cambridge peak extras"),
-    _r(4400, 4599, TLGN, "all", "London to Hertford North or Stevenage"),
-    _r(4600, 4799, TLGN, "all", "London to Welwyn Garden City (inner)"),
+    _r(4200, 4249, TLGN, "all", "Peterborough peak extras", freq=0),
+    _r(4250, 4299, TLGN, "monfri", "Cambridge peak extras", freq=0),
+    _r(4400, 4599, TLGN, "all", "London to Hertford North or Stevenage", freq=15),
+    _r(4600, 4799, TLGN, "all", "London to Welwyn Garden City (inner)", freq=15),
     _r(4800, 4899, TLGN, "monfri", "Inner peak additionals"),
     _r(5000, 5999, SNGX, "all", "Southern and Gatwick Express STP", "stp"),
     _r(8000, 8999, TLGN, "all", "Thameslink and Great Northern STP", "stp"),
@@ -147,6 +159,162 @@ def range_of(number: int, brand: str) -> Optional[Range]:
         if r.lo <= number <= r.hi and (not brand or brand in r.brands):
             return r
     return None
+
+
+# ------------------------------------------------------------------------------------------- the service groups
+# Where each service group's trains start and end (the stations of the process document's service names, with
+# their usual short workings), drafted for the planners to confirm: the data folder's rsid_rules\service_groups.csv
+# (a range's row taken out, or with no stations, is not checked). A Sunday range takes the stations of its group.
+GROUPS_FOLDER, GROUPS_FILE = "rsid_rules", "service_groups.csv"
+GROUP_COLUMNS = ("Numbers", "Service group", "Stations", "Source", "Confirmed")
+GROUP_SOURCE = "Drafted by the app from the RSID process document: check the stations"
+_LON_S = "VIC LBG CLJ ECR"
+_COAST_W = "BTN HOV WWO WRH LIT BAA BOG CCH HAV PMS PMH SOU FRM"
+_TL_N = "BDM LUT LTN HPD SAC RDT KTN WHP STP BFR CRI MIL"
+_GN = "KGX FPK"
+GROUP_DRAFT: Tuple[Tuple[int, str], ...] = (
+    (0, "VIC GTW BTN CLJ ECR TBD"),
+    (200, f"{_LON_S} BTN GTW TBD HHE HRH EBN LIT"),
+    (300, f"{_LON_S} HRH TBD GTW {_COAST_W}"),
+    (600, f"{_LON_S} HHE EBN HGS {_COAST_W}"),
+    (700, f"{_LON_S} HHE LWS EBN HGS ORE BTN WRH LIT PMS"),
+    (800, f"{_LON_S} RDH REI GTW TBD"),
+    (900, "VIC CLJ ECR OXT EGR"),
+    (1000, "VIC CLJ SUO EPS DKG HRH"),
+    (1100, "VIC CLJ BAL SRS WCY ECR SUO EPS EPD"),
+    (1300, "VIC CYP NWD WCY ECR"),
+    (1400, "VIC LBG SRH ECR WCY"),
+    (1500, "LBG ECR OXT UCK"),
+    (1600, "LBG ECR WCY SRH SUO EPS DKG"),
+    (1700, "LBG CYP BKJ NWD SRS SUO"),
+    (1800, "LBG TUH NWD SRS ECR SUO"),
+    (1900, "LBG ECR PUR CAT TAT"),
+    (6900, "PUR TAT"),
+    (2000, "WFJ SPB CLJ BAL SRS ECR"),
+    (2100, "EBN HGS ORE RYE AFK"),
+    (2200, "BTN LWS EBN HGS ORE"),
+    (2300, "BTN LWS NVH SEF"),
+    (2400, f"BTN {_COAST_W}"),
+    (2500, f"BTN {_COAST_W}"),
+    (2600, "BTN HOV SSE WWO WRH LIT FOD BAA BOG CCH"),
+    (6600, "BTN HOV"),
+    (2700, "BOG BAA LIT FOD PMH"),
+    (2800, "RDH TON"),
+    (3000, f"{_TL_N} BTN TBD GTW HHE LBG"),
+    (3100, f"{_TL_N} TBD HRH GTW LBG"),
+    (7000, _TL_N),
+    (7200, _TL_N),
+    (3200, f"{_TL_N} SUO WIM"),
+    (3300, f"{_TL_N} SUO WIM"),
+    (3400, f"WGC HAT {_GN} BFR VIC SEV BMS ORP CTF"),
+    (3500, f"{_TL_N} VIC ORP BMS CTF"),
+    (3600, f"{_TL_N} DFD GRV RTR GLM RAI"),
+    (3700, f"{_TL_N} TBD GTW BTN EGR OXT ECR SEV ORP SUO"),
+    (3800, f"CBG CMB RYS LET HIT SVG {_GN} LBG TBD GTW HHE BTN HRH"),
+    (3900, f"PBO HUN SNO BIW HIT SVG {_GN} LBG TBD GTW HRH"),
+    (7900, f"PBO HUN SNO BIW HIT SVG {_GN}"),
+    (4000, f"{_GN} CBG CMB ELY KLN"),
+    (4100, f"{_GN} WGC HIT LET RYS CBG CMB"),
+    (4200, f"{_GN} SVG HIT BIW SNO HUN PBO"),
+    (4250, f"{_GN} HIT LET RYS CBG CMB ELY"),
+    (4400, f"MOG {_GN} AAP GDH HFN WAS SVG WGC"),
+    (4600, f"MOG {_GN} AAP NBA PBR HAT WGC GDH HFN"),
+    (4800, f"MOG {_GN} AAP NBA PBR HAT WGC GDH HFN SVG HIT LET"),
+)
+_SUNDAY_OF = {6000: 0, 6300: 300, 6400: 2400, 6500: 2500, 6700: 2700, 7100: 3100}
+
+
+@dataclass(frozen=True)
+class Group:
+    lo: int
+    hi: int
+    name: str
+    stations: frozenset                 # CRS codes
+    confirmed: bool = False
+
+
+def _drafted_groups() -> List[Dict[str, str]]:
+    from rstools.livefeed.running import station_names
+    name = station_names()
+    by_lo = dict(GROUP_DRAFT)
+    rows = []
+    for r in RANGES:
+        codes = by_lo.get(r.lo, by_lo.get(_SUNDAY_OF.get(r.lo, -1), ""))
+        if r.kind != "ltp" or not codes:
+            continue
+        rows.append({"Numbers": f"{r.lo:04d}-{r.hi:04d}", "Service group": r.name,
+                     "Stations": "; ".join(f"{c} {name(c).replace(' (C)', '')}".strip() for c in codes.split()),
+                     "Source": GROUP_SOURCE, "Confirmed": ""})
+    return rows
+
+
+def groups(where: Optional[str] = None, warn: Log = lambda m: None) -> List[Group]:
+    """The service groups' stations (drafted on the first run into the data folder, the planners' to change)."""
+    from rstools import csvfile
+    from rstools.branding import settings_dir
+    path = os.path.join(where or settings_dir(), GROUPS_FOLDER, GROUPS_FILE)
+    if not os.path.exists(path):
+        rows = _drafted_groups()
+        try:
+            csvfile.write(path, GROUP_COLUMNS, rows)
+        except OSError as exc:
+            warn(f"Warning: the service group list could not be saved ({exc}); the drafted list was used.")
+    else:
+        try:
+            rows = csvfile.read(path, what="service group list")[1]
+        except OSError as exc:
+            warn(f"Warning: {exc}, so the drafted service group list was used.")
+            rows = _drafted_groups()
+    out = []
+    for r in rows:
+        m = re.fullmatch(r"\s*(\d{1,4})\s*-\s*(\d{1,4})\s*", r.get("Numbers") or "")
+        codes = frozenset(c[:3].upper() for c in re.split(r"[;,]", r.get("Stations") or "")
+                          if re.match(r"\s*[A-Za-z]{3}\b", c) for c in [c.strip()])
+        if m and codes:
+            out.append(Group(int(m[1]), int(m[2]), (r.get("Service group") or "").strip(), codes,
+                             (r.get("Confirmed") or "").strip().casefold() in csvfile.YES))
+    return out
+
+
+def group_of(number: int, found: Sequence[Group]) -> Optional[Group]:
+    return next((g for g in found if g.lo <= number <= g.hi), None)
+
+
+class Places:
+    """A train's origin or destination as a CRS code: a VPT's own code, a TIPLOC's station, or an RSID list's
+    station name ('London Victoria (C)', 'Ashford International ASHFKY')."""
+
+    def __init__(self) -> None:
+        from rstools.statspack.loadings import crs_table
+        from rstools.timetable.base import load_tiplocs
+        tips, names = crs_table(), load_tiplocs()
+        self.crs = set(tips)
+        self.by_tiploc: Dict[str, str] = {}
+        self.by_name: Dict[str, str] = {}
+        for crs, ts in sorted(tips.items()):
+            for t in ts:
+                self.by_tiploc.setdefault(t, crs)
+                if names.get(t):
+                    self.by_name.setdefault(self.key(names[t]), crs)
+
+    @staticmethod
+    def key(text: str) -> str:
+        words = re.sub(r"\((?:c|C)\)", " ", text).split()
+        if len(words) > 1 and words[-1].isupper() and len(words[-1]) >= 4:
+            words = words[:-1]                  # ('Ashford International ASHFKY': its TIPLOC)
+        return re.sub(r"[^a-z0-9]", "", " ".join(words).casefold().replace("&", "and").replace("st.", "st"))
+
+    def of(self, text: str) -> str:
+        text = (text or "").strip()
+        if text in self.crs:
+            return text
+        if text in self.by_tiploc:
+            return self.by_tiploc[text]
+        k = self.key(text)
+        if k in self.by_name:
+            return self.by_name[k]
+        shorter = self.key(" ".join(text.split()[:-1])) if len(text.split()) > 1 else ""
+        return self.by_name.get(shorter, "") if shorter else ""     # ('St Albans City': 'St. Albans')
 
 
 def data_lines() -> List[str]:
@@ -192,6 +360,8 @@ class Train:
     sector: Optional[str] = None        # the list's business sector column, to compare with the full RSID (None: none)
     brand: str = ""
     ref: str = ""                       # where it is in the file: 'row 12'
+    arr: Optional[int] = None           # at the destination
+    joins: Optional[bool] = None        # attaches or detaches somewhere (a VPT's -U / -D; None: not known)
 
     @property
     def headcode(self) -> str:
@@ -263,7 +433,7 @@ def read_vpt(path: str) -> List[Train]:
     """Every train header of an Attune VPT export."""
     from rstools.timetable import vpt
     try:
-        _top, heads, _legs = vpt._records(path)
+        _top, heads, legs = vpt._records(path)
     except vpt.PrintError as exc:
         raise RsidError(str(exc))
     out: List[Train] = []
@@ -273,12 +443,15 @@ def read_vpt(path: str) -> List[Train]:
             continue
         try:
             dep: Optional[int] = vpt._num(h[20], "time")
+            arr: Optional[int] = vpt._num(h[22], "time")
             days = vpt.days_from_bits(vpt._num(h[13], "days field"))
         except vpt.PrintError as exc:
             raise RsidError(str(exc))
+        joins = any(re.search(r"-[UD]\b", r[20]) for r in legs.get(h[6], ()))
         out.append(Train(h[1].strip(), h[16].strip(), days, first, last, h[3].strip(),
                          h[19].strip() or h[8].strip(), h[21].strip() or h[9].strip(), dep, h[36].strip(),
-                         h[34].strip(), "Q" in h[43].upper(), h[35].strip(), h[44].strip(), ref=f"train {n}"))
+                         h[34].strip(), "Q" in h[43].upper(), h[35].strip(), h[44].strip(), ref=f"train {n}",
+                         arr=arr, joins=joins))
     return out
 
 
@@ -288,6 +461,7 @@ COLUMNS = (("full", ("full rsid", "rsid (full)", "retail service id")), ("number
            ("uid", ("tsdb uid", "uid", "train uid")), ("days", ("days", "days run")),
            ("first", ("from", "valid from", "start date")), ("last", ("to", "valid to", "end date")),
            ("origin", ("origin",)), ("dest", ("destination",)), ("dep", ("work dep", "dep", "departure")),
+           ("arr", ("work arr", "arr", "arrival")),
            ("service", ("service", "service code")), ("category", ("train category", "category")),
            ("chars", ("operating chars", "operating characteristics")), ("status", ("bid/offer status", "status")),
            ("stp", ("stp indicator", "stp", "plan type")))
@@ -399,7 +573,7 @@ def read_list(path: str) -> List[Train]:
                          _time(cell(row, "dep")), cell(row, "service"), cell(row, "category").upper(),
                          "Q" in cell(row, "chars").upper().split(), number,
                          {"01": "1", "02": "2"}.get(portion, (sector or "") if not full else ""), full, sector,
-                         ref=f"row {n}"))
+                         ref=f"row {n}", arr=_time(cell(row, "arr"))))
     return out
 
 
@@ -482,17 +656,47 @@ def _first_dates(dates: Sequence[_dt.date]) -> str:
     return text + (f" and {plural(len(dates) - 2, 'more date')}" if len(dates) > 2 else "")
 
 
-def check(found: Sequence[Train], earlier: Sequence[Train] = ()) -> List[Issue]:
+@dataclass
+class Context:
+    """What the checks use beside the trains: the service groups' stations and each train's ends as CRS codes."""
+    groups: Sequence[Group] = ()
+    places: Optional[Places] = None
+    codes: Dict[str, str] = field(default_factory=dict)
+
+    def code(self, place: str) -> str:
+        """A place as a CRS code where it is a station, else as written (upper case)."""
+        got = self.codes.get(place)
+        if got is None:
+            got = (self.places.of(place) if self.places is not None else "") or place.strip().upper()
+            self.codes[place] = got
+        return got
+
+    def at(self, t: Train) -> Tuple[str, str]:
+        return self.code(t.origin), self.code(t.dest)
+
+
+@dataclass
+class Before:
+    """A train's match in the earlier timetable: `how` 'same', 'retimed' (the same headcode, leaving at another
+    time) or 'headcode' (another headcode on the same path)."""
+    train: Train
+    how: str
+
+
+def check(found: Sequence[Train], earlier: Sequence[Train] = (), ctx: Optional[Context] = None) -> List[Issue]:
     """Every issue with the trains' RSIDs (the module's docstring lists the checks), each train's in its order."""
+    ctx = ctx or Context()
     out: List[Issue] = []
     trains = [t for t in found if t.plan != "C" and t.passenger and t.brand in KNOWN]
     running = _Running(found)
+    matched = match_earlier(found, earlier, ctx) if earlier else {}
     valid: List[Train] = []
     for t in trains:
         if not t.number and not t.full:
-            was = _earlier_match(t, earlier)
-            out.append(Issue(ERROR, "No RSID", t, "No RSID" + (f" (the earlier timetable has {was.code()})"
-                                                                 if was is not None and was.number else "") + "."))
+            was = matched.get(id(t))
+            out.append(Issue(ERROR, "No RSID", t, "No RSID" + (f" (the earlier timetable has {was.train.code()})"
+                                                                 if was is not None and was.train.number else "")
+                             + "."))
             continue
         if t.full and not re.fullmatch(r"[A-Z]{2}\d{4}0[0-2]", t.full):
             out.append(Issue(ERROR, "Not valid", t, f"{t.full} is not two letters, four digits and 00, 01 or 02."))
@@ -511,14 +715,21 @@ def check(found: Sequence[Train], earlier: Sequence[Train] = ()) -> List[Issue]:
     out += _numbers(valid, running)
     for t in valid:
         out += _shape(t)
+        out += _group(t, ctx)
     out += _other_days(valid)
-    if earlier:
-        for t in valid:
-            was = _earlier_match(t, earlier)
-            if was is not None and was.number and was.number != t.number:
-                out.append(Issue(CHECK, "Changed", t, f"Was {was.code()} in the earlier timetable ({was.train} "
-                                 f"{days_words(was.days)}); an RSID is kept from one timetable to the next wherever "
-                                 "possible."))
+    out += _associations(valid, running)
+    out += _q_paths(valid)
+    out += _stp(found, valid, running, ctx)
+    out += _reused(found, valid, running, ctx)
+    for t in valid:
+        was = matched.get(id(t))
+        if was is not None and was.train.number and not _same_number(was.train, t):
+            out.append(Issue(CHECK, "Changed", t, f"Was {was.train.code()} in the earlier timetable "
+                             f"({was.train.train} {days_words(was.train.days)}); an RSID is kept from one timetable "
+                             "to the next wherever possible, even when the train is retimed or its headcode "
+                             "changes."))
+        elif earlier and (was is None or not was.train.number):
+            out += _band(t)
     order = {id(t): n for n, t in enumerate(_ordered(found))}
     return sorted(out, key=lambda i: (order.get(id(i.train), 0), i.level != ERROR, i.kind))
 
@@ -552,9 +763,32 @@ def _shape(t: Train) -> List[Issue]:
     return out
 
 
+def _group(t: Train, ctx: Context) -> List[Issue]:
+    """The train starts and ends at stations of the service group its number's range is for."""
+    r = range_of(int(t.number), t.brand)
+    g = group_of(int(t.number), ctx.groups) if r is not None and r.kind == "ltp" else None
+    if g is None:
+        return []
+    ends = ctx.at(t)
+    off = [(name, crs) for name, crs in zip((t.origin, t.dest), ends) if crs not in g.stations]
+    if not off or any(len(crs) != 3 for _n, crs in off):        # (a place with no station code: not known)
+        return []
+    names = " and ".join(dict.fromkeys(n for n, _c in off))
+    return [Issue(CHECK, "Service group", t, f"{t.number} is in the range for {g.name} ({g.lo:04d} to {g.hi:04d}), "
+                  f"but {names} {'is' if len(set(off)) == 1 else 'are'} not among that service group's stations in "
+                  "the service group list.")]
+
+
+def _is_base(q: Train, o: Train) -> bool:
+    """`o` is the base path a Q path `q` stands in for: not a Q path itself, of the same brand, its headcode ending
+    in the same two characters (9W01 for 9N01), on some of the same days, leaving within an hour and a half."""
+    return (not o.q and o.brand == q.brand and o.headcode[2:] == q.headcode[2:] and bool(o.days & q.days)
+            and (o.dep is None or q.dep is None or abs(o.dep - q.dep) <= 90 * 60))
+
+
 def _numbers(valid: Sequence[Train], running: _Running) -> List[Issue]:
     """Each number used once a day by a brand, or by an association's portions 1 and 2, each portion with its
-    partner on every day it runs."""
+    partner on every day it runs. A Q path shares its base path's number."""
     out: List[Issue] = []
     by: Dict[Tuple[str, str], List[Train]] = defaultdict(list)
     for t in valid:
@@ -567,6 +801,8 @@ def _numbers(valid: Sequence[Train], running: _Running) -> List[Issue]:
                     continue
                 if {a.portion, b.portion} == {"1", "2"}:
                     continue
+                if (a.q and _is_base(a, b)) or (b.q and _is_base(b, a)):
+                    continue
                 dates = running.shared(a, b)
                 if not dates:
                     continue
@@ -575,8 +811,8 @@ def _numbers(valid: Sequence[Train], running: _Running) -> List[Issue]:
                     a, b = b, a
                 out.append(Issue(CHECK if q else ERROR, "Used twice", b,
                                  f"{b.code()} is also on {a.train} ({days_words(a.days)}, {a.ref}) on "
-                                 f"{_first_dates(dates)}" + ("; one is a Q path, which may share its base path's "
-                                                             "RSID." if q else ".")))
+                                 f"{_first_dates(dates)}" + ("; a Q path shares only its base path's RSID." if q
+                                                             else ".")))
                 a = ts[i]
         for t in ts:
             if t.portion not in ("1", "2"):
@@ -587,6 +823,158 @@ def _numbers(valid: Sequence[Train], running: _Running) -> List[Issue]:
             if alone:
                 out.append(Issue(ERROR, "Portion", t, f"{t.code()} is portion {t.portion}, but no train has portion "
                                  f"{other} of {t.number} on {_first_dates(alone)}."))
+    return out
+
+
+def _associations(valid: Sequence[Train], running: _Running) -> List[Issue]:
+    """With the plan's calls known (a VPT), an association's portions 01 and 02 attach or detach somewhere, and a
+    train that attaches or detaches has a portion."""
+    out: List[Issue] = []
+    by: Dict[Tuple[str, str], List[Train]] = defaultdict(list)
+    for t in valid:
+        if t.portion in ("1", "2"):
+            by[(t.brand, t.number)].append(t)
+    for ts in by.values():
+        if all(t.joins is False for t in ts):
+            t = _ordered(ts)[0]
+            out.append(Issue(CHECK, "Association", t, f"{t.code()} is portion {t.portion} of an association, but "
+                             f"no train with RSID {t.number} attaches or detaches in the plan (no -U or -D)."))
+    for t in valid:
+        if t.joins and not t.portion:
+            out.append(Issue(CHECK, "Association", t, f"{t.train} attaches or detaches in the plan (-U or -D), but "
+                             f"{t.code()} has no portion: the trains of an attach or divide share a number, with "
+                             "portions 01 and 02 (business sector 1 and 2)."))
+    return out
+
+
+def _q_paths(valid: Sequence[Train]) -> List[Issue]:
+    """A Q path carries the RSID of its base path (the Thameslink overnight 9N01 that of 9W01)."""
+    out: List[Issue] = []
+    by_end: Dict[Tuple[str, str], List[Train]] = defaultdict(list)
+    for t in valid:
+        if not t.q:
+            by_end[(t.brand, t.headcode[2:])].append(t)
+    for q in valid:
+        if not q.q:
+            continue
+        bases = [o for o in by_end.get((q.brand, q.headcode[2:]), ()) if _is_base(q, o)]
+        if bases and not any(o.number == q.number for o in bases):
+            o = min(bases, key=lambda o: abs((o.dep or 0) - (q.dep or 0)))
+            out.append(Issue(CHECK, "Q path", q, f"{q.train} is a Q path of {o.train} ({days_words(o.days)}), which "
+                             f"has {o.code()}: a Q path carries its base path's RSID."))
+    return out
+
+
+def _like(a: Train, b: Train, ctx: Context, within: int) -> bool:
+    """`b` makes the same journey as `a`: the same ends, or one of them with the same headcode, leaving within
+    `within` seconds (any time when either time is not known)."""
+    ea, eb = ctx.at(a), ctx.at(b)
+    near = a.dep is None or b.dep is None or abs(a.dep - b.dep) <= within
+    return near and (ea == eb or (a.headcode == b.headcode and (ea[0] == eb[0] or ea[1] == eb[1])))
+
+
+def _in_place_of(o: Train, t: Train, ctx: Context) -> bool:
+    """`t` could run in place of `o`: one of its ends the same, leaving within an hour (a similar path and
+    origin or destination, as the process document has it)."""
+    eo, et = ctx.at(o), ctx.at(t)
+    near = o.dep is None or t.dep is None or abs(o.dep - t.dep) <= 60 * 60
+    return near and (eo[0] == et[0] or eo[1] == et[1])
+
+
+def _cancelled(found: Sequence[Train]) -> List[Tuple[Train, Train]]:
+    """Each cancellation with the LTP train it cancels (of the same UID, on some of the same days)."""
+    ltp: Dict[str, List[Train]] = defaultdict(list)
+    for t in found:
+        if t.ltp and t.uid:
+            ltp[t.uid].append(t)
+    out = []
+    for c in found:
+        if c.plan == "C":
+            o = next((o for o in ltp.get(c.uid, ()) if o.days & c.days and o.first <= c.last and c.first <= o.last),
+                     None)
+            if o is not None:
+                out.append((c, o))
+    return out
+
+
+def _cancelled_dates(c: Train, o: Train) -> List[_dt.date]:
+    out = []
+    day = max(c.first, o.first)
+    while day <= min(c.last, o.last):
+        if c.runs_on(day) and o.runs_on(day):
+            out.append(day)
+        day += _dt.timedelta(days=1)
+    return out
+
+
+def _stp(found: Sequence[Train], valid: Sequence[Train], running: _Running, ctx: Context) -> List[Issue]:
+    """An STP change keeps its LTP train's RSID; a train added in place of a cancelled one takes the cancelled
+    train's; another new train takes the RSID of the LTP train it is like, or a number from the STP or spare
+    ranges when it is genuinely new."""
+    out: List[Issue] = []
+    ltp: Dict[str, List[Train]] = defaultdict(list)
+    for t in found:
+        if t.ltp and t.uid and t.passenger:
+            ltp[t.uid].append(t)
+    gone = [(c, o, _cancelled_dates(c, o)) for c, o in _cancelled(found)]
+    ltp_trains = [t for t in valid if t.ltp]
+    for t in valid:
+        if t.ltp:
+            continue
+        own = [o for o in ltp.get(t.uid, ()) if o.days & t.days and o.first <= t.last and t.first <= o.last]
+        if own:
+            o = own[0]
+            if o.number and not _same_number(o, t):
+                out.append(Issue(CHECK, "STP", t, f"{t.code()}, but the LTP train it changes ({o.train} "
+                                 f"{days_words(o.days)}, {o.ref}) has {o.code()}: an STP change keeps the LTP "
+                                 "train's RSID."))
+            continue
+        dates = set(_dates_of(t, running))
+        replaces = [(o, sorted(dates.intersection(d))) for c, o, d in gone
+                    if o.number and dates.intersection(d) and _in_place_of(o, t, ctx)]
+        if replaces:
+            if not any(o.number == t.number for o, _d in replaces):
+                o, d = replaces[0]
+                out.append(Issue(CHECK, "STP", t, f"{t.code()}, but it runs in place of {o.train} ({o.code()}), "
+                                 f"cancelled on {_first_dates(d)}: a train added in place of a cancelled one takes "
+                                 "its RSID."))
+            continue
+        like = [o for o in ltp_trains if o.brand == t.brand and _like(o, t, ctx, EARLIER_NEAR)]
+        if like:
+            if not any(_same_number(o, t) for o in like):
+                o = like[0]
+                out.append(Issue(CHECK, "STP", t, f"{t.code()}, but it makes the same journey as LTP train {o.train} "
+                                 f"({days_words(o.days)}), which has {o.code()}: an STP train takes the RSID of the "
+                                 "LTP train it matches."))
+            continue
+        r = range_of(int(t.number), t.brand)
+        if r is not None and r.kind == "ltp":
+            stp = next((s for s in RANGES if s.kind == "stp" and t.brand in s.brands), None)
+            where = f"the STP range ({stp.lo:04d} to {stp.hi:04d}) or a spare range" if stp else "an STP range"
+            out.append(Issue(CHECK, "STP", t, f"{t.number} is in the LTP range for {r.name}, but no LTP train makes "
+                             f"this journey: a genuinely new STP train takes a number from {where}."))
+    return out
+
+
+def _reused(found: Sequence[Train], valid: Sequence[Train], running: _Running, ctx: Context) -> List[Issue]:
+    """A cancelled train's RSID is not used by another train on its cancelled dates, other than by a train running
+    in its place (one of its ends the same, leaving within an hour)."""
+    out: List[Issue] = []
+    by: Dict[Tuple[str, str], List[Train]] = defaultdict(list)
+    for t in valid:
+        by[(t.brand, t.number)].append(t)
+    for c, o, dates in ((c, o, _cancelled_dates(c, o)) for c, o in _cancelled(found)):
+        number = c.number or o.number
+        for t in by.get((o.brand, number), ()):
+            if t is o or (t.uid and t.uid == o.uid):
+                continue
+            if _in_place_of(o, t, ctx):
+                continue
+            on = [d for d in dates if running.on(t, d)]
+            if on:
+                out.append(Issue(CHECK, "Reused", t, f"{t.code()} is {o.train}'s RSID, and {o.train} is cancelled on "
+                                 f"{_first_dates(on)}: a cancelled train's RSID is not used again on its day other "
+                                 "than by the train running in its place."))
     return out
 
 
@@ -604,14 +992,21 @@ def _same_number(a: Train, b: Train) -> bool:
     """The two numbers match, a Sunday range's number matching another's when its last three digits do."""
     if a.number == b.number:
         return True
+    if not (a.number.isdecimal() and b.number.isdecimal()):
+        return False
     ra, rb = range_of(int(a.number), a.brand), range_of(int(b.number), b.brand)
     sunday = (ra is not None and ra.days == "sun") != (rb is not None and rb.days == "sun")
     return sunday and a.number[1:] == b.number[1:]
 
 
+def _overlap(a: Train, b: Train) -> bool:
+    """The two run on some of the same dates (some of the same days, in date ranges that overlap)."""
+    return bool(a.days & b.days) and a.first <= b.last and b.first <= a.last
+
+
 def _other_days(valid: Sequence[Train]) -> List[Issue]:
-    """Comparable trains on other days (same headcode, origin and destination, leaving within NEAR) share their
-    RSID number."""
+    """Comparable trains on other days or in other date ranges (same headcode, origin and destination, leaving
+    within NEAR) share their RSID number."""
     out: List[Issue] = []
     by: Dict[Tuple[str, str, str, str], List[Train]] = defaultdict(list)
     for t in valid:
@@ -620,28 +1015,77 @@ def _other_days(valid: Sequence[Train]) -> List[Issue]:
         ts = _ordered(ts)
         for i, b in enumerate(ts):
             for a in ts[:i]:
-                if a.days & b.days or a.dep is None or b.dep is None or abs(a.dep - b.dep) > NEAR:
+                if _overlap(a, b) or a.dep is None or b.dep is None or abs(a.dep - b.dep) > NEAR:
                     continue
+                if a.ltp != b.ltp:
+                    continue                            # (an STP train: the STP check's)
                 if _same_number(a, b):
                     break
+                when = (days_words(a.days) if not a.days & b.days
+                        else f"{a.first:%d/%m/%Y} to {a.last:%d/%m/%Y}")
                 out.append(Issue(CHECK, "Other days", b, f"{b.train} {days_words(b.days)} has {b.code()}, but "
-                                 f"{a.train} {days_words(a.days)} (the same journey) has {a.code()}: comparable "
-                                 "trains keep the same RSID on every day they run."))
+                                 f"{a.train} {when} (the same journey) has {a.code()}: comparable trains keep the "
+                                 "same RSID on every day and in every date range they run."))
                 break
     return out
 
 
-def _earlier_match(t: Train, earlier: Sequence[Train]) -> Optional[Train]:
-    best = None
+def match_earlier(found: Sequence[Train], earlier: Sequence[Train], ctx: Context) -> Dict[int, Before]:
+    """Each passenger train's match in the earlier timetable (by id): the same headcode between the same ends,
+    leaving within EARLIER_NEAR (retimed when it leaves at another time); else another headcode on the same path
+    (the same ends, leaving within two minutes)."""
+    by_ends: Dict[Tuple[str, str], List[Train]] = defaultdict(list)
     for e in earlier:
-        if (e.plan == "C" or e.headcode != t.headcode or e.origin != t.origin or e.dest != t.dest
-                or not (e.days & t.days) or (e.brand and t.brand and e.brand != t.brand)):
+        if e.plan != "C" and e.passenger:
+            by_ends[ctx.at(e)].append(e)
+    out: Dict[int, Before] = {}
+    for t in found:
+        if t.plan == "C" or not t.passenger:
             continue
-        if t.dep is not None and e.dep is not None and abs(t.dep - e.dep) > EARLIER_NEAR:
+        cands = [e for e in by_ends.get(ctx.at(t), ()) if e.days & t.days
+                 and not (e.brand and t.brand and e.brand != t.brand)]
+
+        def gap(e: Train, t: Train = t) -> int:
+            return 0 if t.dep is None or e.dep is None else abs(t.dep - e.dep)
+        same = sorted((e for e in cands if e.headcode == t.headcode and gap(e) <= EARLIER_NEAR),
+                      key=lambda e: (gap(e), not e.number))
+        if same:
+            out[id(t)] = Before(same[0], "same" if gap(same[0]) < 60 else "retimed")
             continue
-        if best is None or (e.number and not best.number):
-            best = e
-    return best
+        path = sorted((e for e in cands if gap(e) <= 120), key=lambda e: (gap(e), not e.number))
+        if path:
+            out[id(t)] = Before(path[0], "headcode")
+    return out
+
+
+def band_number(secs: int, freq: int, odd: bool) -> int:
+    """The time-band number of the process document's appendix for a time (seconds after midnight): the
+    30-minute table 02:00 2 (odd 1) up to 01:30 96 (95); the 15-minute table 02:00 0 (odd 1), half-hourly to
+    05:00 12 (13), then every quarter-hour to 01:45 178 (179)."""
+    m = (secs // 60 - 120) % 1440
+    if freq == 30:
+        even = 2 + 2 * (m // 30)
+        return even - 1 if odd else even
+    even = 2 * (m // 30) if m < 180 else 12 + 2 * ((m - 180) // 15)
+    return even + 1 if odd else even
+
+
+def _band(t: Train) -> List[Issue]:
+    """A new RSID's number against the time band of its departure or arrival (one band either way)."""
+    n = int(t.number)
+    r = range_of(n, t.brand)
+    if r is None or r.kind != "ltp" or not r.freq:
+        return []
+    times = [s for s in (t.dep, t.arr) if s is not None]
+    if not times:
+        return []
+    fits = [band_number(s, r.freq, bool(n % 2)) for s in times]
+    if any(abs((n - r.lo) - f) <= 2 for f in fits):
+        return []
+    want = " or ".join(dict.fromkeys(f"{r.lo + f:04d}" for f in fits))
+    return [Issue(CHECK, "Time band", t, f"{t.number} is new since the earlier timetable, and the time bands for "
+                  f"{r.name} give {want} for its departure or arrival time. A new RSID follows the time band where "
+                  "practical.")]
 
 
 # ------------------------------------------------------------------------------------------------------ the run
@@ -672,17 +1116,142 @@ def summary(trains: Sequence[Train], issues: Sequence[Issue]) -> str:
     return text + "."
 
 
+def _fits_days(r: Range, days: frozenset) -> bool:
+    if r.days == "sun":
+        return days == {SUNDAY}
+    if r.days == "ewd":
+        return SUNDAY not in days
+    if r.days == "monfri":
+        return not days & {5, SUNDAY}
+    return True
+
+
+def suggest(trains: Sequence[Train], issues: Sequence[Issue], matched: Dict[int, Before],
+            ctx: Context) -> Dict[int, str]:
+    """An RSID for each passenger train with none (or one not valid), by id: the earlier timetable's when the train
+    matches one there; for a new STP train the next free number of its brand's STP range; else the first service
+    group whose stations hold both its ends and whose days fit, at its departure's time band, odd or even as its
+    headcode, moved on two at a time past numbers its brand already uses."""
+    need = {id(i.train) for i in issues if i.kind in ("No RSID", "Not valid")}
+    used: Dict[str, Set[int]] = defaultdict(set)
+    for t in trains:
+        if t.number.isdecimal() and id(t) not in need:
+            used[t.brand].add(int(t.number))
+    out: Dict[int, str] = {}
+    for t in _ordered(trains):
+        if id(t) not in need or t.brand not in BRANDS:
+            continue
+        portion = PORTION_CODE.get(t.portion, "00")
+        was = matched.get(id(t))
+        if was is not None and was.train.number.isdecimal():
+            out[id(t)] = f"{t.brand}{was.train.number}{portion}"
+            continue
+        odd = t.headcode[-1:].isdigit() and int(t.headcode[-1]) % 2 == 1
+        if t.ltp:
+            ends = ctx.at(t)
+            fit = [g for g in ctx.groups if ends[0] in g.stations and ends[1] in g.stations
+                   for r in [range_of(g.lo, t.brand)] if r is not None and r.kind == "ltp" and _fits_days(r, t.days)]
+            if t.days == {SUNDAY}:                  # (a Sunday range first for a Sunday train)
+                fit.sort(key=lambda g: g.lo < 6000)
+            if not fit:
+                continue
+            g = fit[0]
+            r = range_of(g.lo, t.brand)
+            assert r is not None
+            lo, hi = r.lo, r.hi
+            start = lo + (band_number(t.dep, r.freq, odd) if r.freq and t.dep is not None else int(odd))
+        else:
+            stp = next((s for s in RANGES if s.kind == "stp" and t.brand in s.brands), None)
+            if stp is None:
+                continue
+            lo, hi = stp.lo, stp.hi
+            start = lo + int(odd)
+        n = _free(start, lo, hi, used[t.brand])
+        if n is not None:
+            used[t.brand].add(n)
+            out[id(t)] = f"{t.brand}{n:04d}{portion}"
+    return out
+
+
+def _free(start: int, lo: int, hi: int, used: Set[int]) -> Optional[int]:
+    """The first number from `start` (then from the range's start) of its odd or even not in `used`."""
+    for n in [*range(start, hi + 1, 2), *range(lo + start % 2, start, 2)]:
+        if n not in used:
+            return n
+    return None
+
+
+def register(trains: Sequence[Train], matched: Dict[int, Before], earlier: bool) -> List[List]:
+    """One row per RSID: the RSID, brand, service group, its trains' headcodes, days, first and last dates, the
+    first train's journey, how many train records carry it and, with an earlier timetable, what it was."""
+    by: Dict[str, List[Train]] = defaultdict(list)
+    for t in _ordered(trains):
+        if t.plan != "C" and t.passenger and t.code() and re.fullmatch(r"[A-Z?]{2}\d{6}", t.code()):
+            by[t.code()].append(t)
+    rows = []
+    for code in sorted(by, key=lambda c: (c[:2], c[2:])):
+        ts = by[code]
+        t = ts[0]
+        r = range_of(int(code[2:6]), t.brand)
+        days: Set[int] = set()
+        for o in ts:
+            days |= o.days
+        row: List = [code, t.brand, r.name if r else "", ", ".join(dict.fromkeys(o.train for o in ts)),
+                     days_words(days), min(o.first for o in ts), max(o.last for o in ts), t.origin,
+                     _hhmm(t.dep), t.dest, len(ts)]
+        if earlier:
+            was = {m.train.number for o in ts for m in [matched.get(id(o))] if m is not None and m.train.number}
+            row.append("Kept" if code[2:6] in was else ("Was " + ", ".join(sorted(was)) if was else "New"))
+        rows.append(row)
+    return rows
+
+
+def changes(trains: Sequence[Train], earlier: Sequence[Train], matched: Dict[int, Before]) -> List[List]:
+    """The changes since the earlier timetable, train by train: new services, withdrawn ones, retimed, a new
+    headcode on the same path, and RSIDs changed."""
+    rows: List[List] = []
+    seen: Set[int] = set()
+    for t in _ordered(trains):
+        if t.plan == "C" or not t.passenger:
+            continue
+        m = matched.get(id(t))
+        if m is None:
+            rows.append(["New service", *_where(t), t.code(), "", "", "", ""])
+            continue
+        seen.add(id(m.train))
+        what = {"retimed": ["Retimed"], "headcode": ["New headcode"]}.get(m.how, [])
+        if m.train.number and t.number and not _same_number(m.train, t):
+            what.append("RSID changed")
+        elif not m.train.number and t.number:
+            what.append("RSID added")
+        if what:
+            e = m.train
+            rows.append([", ".join(what), *_where(t), t.code(), e.train, days_words(e.days), _hhmm(e.dep),
+                         e.code()])
+    for e in _ordered(earlier):
+        if e.plan != "C" and e.passenger and id(e) not in seen:
+            rows.append(["Withdrawn", *_where(e), "", e.train, days_words(e.days), _hhmm(e.dep), e.code()])
+    return rows
+
+
+def _hhmm(secs: Optional[int]) -> str:
+    return f"{secs // 3600 % 24:02d}:{secs % 3600 // 60:02d}" if secs is not None else ""
+
+
+def _where(t: Train) -> List:
+    return [t.train, days_words(t.days), t.first, t.last, t.origin, _hhmm(t.dep), t.dest]
+
+
 def write(path: str, src: str, trains: Sequence[Train], issues: Sequence[Issue], text: str,
-          earlier: str = "", warnings: Sequence[str] = ()) -> None:
+          earlier: str = "", warnings: Sequence[str] = (), before: Sequence[Train] = (),
+          ctx: Optional[Context] = None) -> None:
     from rstools import summarysheet
     from rstools.timetable.xlstyle import add_sheet, new_workbook, save
+    ctx = ctx or Context()
     wb = new_workbook()
-
-    def where(t: Train) -> List:
-        return [t.train, days_words(t.days), t.first, t.last, t.origin,
-                f"{t.dep // 3600:02d}:{t.dep % 3600 // 60:02d}" if t.dep is not None else "", t.dest]
+    matched = match_earlier(trains, before, ctx) if before else {}
     dated = {3: "dd/mm/yyyy", 4: "dd/mm/yyyy"}
-    rows = [[i.level, i.kind, *where(i.train), i.train.code(), i.text] for i in issues]
+    rows = [[i.level, i.kind, *_where(i.train), i.train.code(), i.text] for i in issues]
     fills = {n: ("FFC7CE" if i.level == ERROR else "FFEB9C") for n, i in enumerate(issues)}
     add_sheet(wb, "RSID Issues", ["Level", "Issue", "Train", "Days", "From", "To", "Origin", "Departs",
                                   "Destination", "RSID", "What"], rows,
@@ -694,26 +1263,61 @@ def write(path: str, src: str, trains: Sequence[Train], issues: Sequence[Issue],
     count: Dict[int, int] = defaultdict(int)
     for i in issues:
         count[id(i.train)] += 1
+    suggested = suggest(trains, issues, matched, ctx)
     listed = [t for t in _ordered(trains) if t.plan != "C" and t.passenger]
-    add_sheet(wb, "Trains", ["Train", "Days", "From", "To", "Origin", "Departs", "Destination", "Service code",
-                             "Brand", "RSID", "Range", "Issues"],
-              [[*where(t), t.service, t.brand, t.code(),
-                (lambda r: r.name if r else "")(range_of(int(t.number), t.brand) if t.number.isdecimal() else None),
-                count.get(id(t)) or None] for t in listed],
-              [10, 8, 11, 11, 22, 8, 22, 11, 7, 12, 44, 8], formats=dated, heading="Every passenger train",
-              note="Range: the service group the RSID number's range is for.")
+    heads = ["Train", "Days", "From", "To", "Origin", "Departs", "Destination", "Service code", "Brand", "RSID",
+             "Range", "Issues", "Suggested RSID"]
+    widths = [10, 8, 11, 11, 22, 8, 22, 11, 7, 12, 44, 8, 14]
+    if before:
+        heads.append("Earlier timetable")
+        widths.append(24)
+
+    def train_row(t: Train) -> List:
+        r = range_of(int(t.number), t.brand) if t.number.isdecimal() else None
+        row = [*_where(t), t.service, t.brand, t.code(), r.name if r else "", count.get(id(t)) or None,
+               suggested.get(id(t), "")]
+        if before:
+            m = matched.get(id(t))
+            row.append("" if m is None else f"{m.train.train} {m.train.code()}".strip())
+        return row
+    add_sheet(wb, "Trains", heads, [train_row(t) for t in listed], widths, formats=dated,
+              heading="Every passenger train",
+              note="Range: the service group the RSID number's range is for. Suggested RSID: for a train with no "
+                   "RSID, the earlier timetable's, else a free number at its time band in the first service group "
+                   "whose stations it starts and ends at (an STP train: the STP range). Check a suggestion before "
+                   "using it.")
+    reg_heads = ["RSID", "Brand", "Range", "Trains", "Days", "From", "To", "Origin", "Departs", "Destination",
+                 "Records"]
+    reg_widths = [12, 7, 44, 24, 8, 11, 11, 22, 8, 22, 8]
+    if before:
+        reg_heads.append("Earlier timetable")
+        reg_widths.append(16)
+    add_sheet(wb, "RSID Register", reg_heads, register(trains, matched, bool(before)), reg_widths,
+              formats={6: "dd/mm/yyyy", 7: "dd/mm/yyyy"}, heading="Every RSID in use",
+              note="One row per RSID, with its trains (a train with several date ranges or days is several "
+                   "records). Origin, Departs and Destination are its first train's.")
+    if before:
+        add_sheet(wb, "Changes", ["Change", "Train", "Days", "From", "To", "Origin", "Departs", "Destination",
+                                  "RSID", "Earlier train", "Earlier days", "Earlier departs", "Earlier RSID"],
+                  changes(trains, before, matched), [22, 10, 8, 11, 11, 22, 8, 22, 12, 12, 10, 10, 12],
+                  formats={4: "dd/mm/yyyy", 5: "dd/mm/yyyy"}, heading="Changes since the earlier timetable",
+                  note="Matched by headcode, origin and destination, leaving within 10 minutes (Retimed when it "
+                       "leaves at another time), or by another headcode on the same path (leaving within 2 "
+                       "minutes).")
     lines = [f"Checked: {os.path.basename(src)}", *([f"Earlier timetable: {os.path.basename(earlier)}"] if earlier
                                                      else []), "Found: " + text,
              "The rules are those of the Revised RSID Process from the December 2027 timetable. Until then only "
-             "trains in an attach or divide need an RSID, so trains with none are expected in earlier timetables."]
+             "trains in an attach or divide need an RSID, so trains with none are expected in earlier timetables.",
+             "Service groups: the stations each range's trains start and end at come from the service group list "
+             "in the data folder (rsid_rules\\service_groups.csv), drafted by the app for the planners to confirm."]
     summarysheet.add(wb, "What was checked", lines + [w.removeprefix("Warning: ") for w in warnings])
     save(wb, path, "RSID Issues")
 
 
 def run(path: str, earlier: str = "", out_dir: str = "", name: str = "", log: Log = lambda m: None,
-        progress: Progress = lambda f, m: None) -> Done:
+        progress: Progress = lambda f, m: None, where: Optional[str] = None) -> Done:
     """Check the RSIDs of a VPT export or RSID list (with an earlier timetable's, if given) and save the workbook
-    in `out_dir` (a new file, never over another)."""
+    in `out_dir` (a new file, never over another). `where`: the data folder (the settings folder when None)."""
     from rstools.fsutil import output_folder, unique_stem
     progress(0.05, "Reading the trains...")
     trains = read(path)
@@ -728,14 +1332,15 @@ def run(path: str, earlier: str = "", out_dir: str = "", name: str = "", log: Lo
                         "their brand was not known: their RSIDs are checked against every GTR range.")
     if other:
         log(f"Note: {plural(other, 'train')} of other operators left out.")
+    ctx = Context(groups(where, warnings.append), Places())
     progress(0.4, "Checking the RSIDs...")
-    issues = check(trains, before)
+    issues = check(trains, before, ctx)
     text = summary(trains, issues)
     progress(0.9, "Writing the workbook...")
     folder = output_folder(out_dir)
     stem = unique_stem(folder, name or default_name(path), (".xlsx",))
     out = os.path.join(folder, stem + ".xlsx")
-    write(out, path, trains, issues, text, earlier, warnings)
+    write(out, path, trains, issues, text, earlier, warnings, before, ctx)
     for w in warnings:
         log(w)
     progress(1.0, "Done")
