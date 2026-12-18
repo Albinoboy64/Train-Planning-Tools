@@ -131,6 +131,13 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**5.0.1** - A polish and tidy-up
+* **Fixes:** a damaged rule book no longer stops a berthing chart; a typed break such as *PNB 30m* no longer stops the date splits report's crew tabs, whose times past midnight now read *25:10* as the crew lists do; *5.34+1* keeps its next day in the platform workings; stopping *Check this PC...* while it times the map puts the map back.
+* **Change check:** changed trains are read on a weekday they run, so a Monday-only or Friday-only change is seen.
+* **STP macro workbook:** a workbook already open is named rather than Excel's own error; a failed run closes what it opened; one 1,000 MB limit for the XML.
+* **Words:** every Settings button reads *Open Settings...*; *Name the date splits...* on both pages; log lines start *Warning:* or *Note:*; *Compare with* names the timetable set.
+* **Packaging:** only tracked files are bundled, and pip itself is installed from hashed pins.
+
 **5.0.0** - A fifth audit, the platform workings check, timetable work and the STP macro workbook
 * **The change check, change summary and delay check** measure real running at stations named by HSP or Live, keep a train's other journeys on STP days and match clock-change Sundays.
 * **Berthing chart:** units of date splits that never run together count once (no needless ATTACH or DETACH), departures fill the gaps left by units with no next working, and a road change within one berth stays on one row. A chart for chosen dates now has missing activities, berthing rules, other operators' trains and the front page. The built-in chart has the rule book's and TPRs' capacities.

@@ -1,6 +1,7 @@
 """The STP macro workbook (rstools/stpmacro): made by Excel through PowerShell, here with a stand-in for Excel's
 run, so no Excel is needed. What Excel itself makes is checked by hand on a PC with Excel (the owner's work PC)."""
 import os
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -39,6 +40,26 @@ def test_the_modules_ship_as_plain_ascii_with_their_names():
         every += text
     for sub in (b"Sub SetUp(", b"Sub RunTrial()", b"Sub CheckPlatformWorkings()", b"Function CheckWorkings("):
         assert every.count(sub) == 1
+
+
+def test_no_name_is_used_that_is_also_a_module_s_name():
+    """VBA's names ignore case, so Excel's compiler takes a name spelt as a module's (Common's FRONT for the Front
+    module) as the module and stops: 'Expected variable or procedure, not module' (5.0.5; LibreOffice ran it)."""
+    texts = {}
+    for path in stpmacro.modules():
+        with open(path, encoding="ascii") as fh:
+            texts[os.path.splitext(os.path.basename(path))[0]] = fh.read()
+    names = {m.lower() for m in texts}
+    clashes = []
+    for module, text in texts.items():
+        for n, line in enumerate(text.splitlines(), 1):
+            if line.startswith("Attribute "):
+                continue
+            code = re.sub(r'"[^"]*"', '""', line).split("'")[0]
+            for word in re.findall(r"(?<![.\w])[A-Za-z_]\w*(?!\s*\.)", code):   # (Module.Name is fine)
+                if word.lower() in names:
+                    clashes.append(f"{module}.bas:{n}: {word}")
+    assert clashes == []
 
 
 def test_it_saves_a_new_xlsm_and_never_over_one_already_there(tmp_path):

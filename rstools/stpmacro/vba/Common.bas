@@ -8,7 +8,7 @@ Option Explicit
 
 Public Const DAY_FROM As Long = 180              ' the workings' day starts at 03:00 (workings_check.DAY_FROM)
 Public Const DAY_TO As Long = 1620
-Public Const FRONT As String = "STP macros"
+Public Const FRONT_SHEET As String = "STP macros"
 Public Const DATA_SHEET As String = "Data"
 
 Private dataGrid As Variant, dataN As Long, dataCols As Long, dataHeld As Boolean   ' the Data sheet (DataRead)
@@ -333,7 +333,7 @@ Public Function NewPath(source As String, suffix As String) As String
 End Function
 
 Public Function FrontPath(row As Long) As String
-    FrontPath = Trim$(CStr(ThisWorkbook.Worksheets(FRONT).Cells(row, 2).Value))
+    FrontPath = Trim$(CStr(ThisWorkbook.Worksheets(FRONT_SHEET).Cells(row, 2).Value))
 End Function
 
 Public Function ChosenFile(row As Long, what As String, title As String) As String
@@ -341,7 +341,7 @@ Public Function ChosenFile(row As Long, what As String, title As String) As Stri
     Dim p As String
     p = FrontPath(row)
     If p = "" Then
-        MsgBox "Choose " & what & " on the " & FRONT & " sheet first.", vbExclamation, title
+        MsgBox "Choose " & what & " on the " & FRONT_SHEET & " sheet first.", vbExclamation, title
     ElseIf Len(Dir$(p)) = 0 Then
         MsgBox "This file could not be found:" & vbLf & p, vbExclamation, title
     Else
