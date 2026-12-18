@@ -68,6 +68,24 @@ def _acts(d: UnitDiagram, after: int) -> Set[str]:
     return {a for n, _loc, ids in d.stops if n == after for a in ids}
 
 
+def _acts_on(d: UnitDiagram, m: Move, arriving: bool, fallback: bool = True) -> Set[str]:
+    """The activities in diagram d where it has train m: just after m arrives (arriving), else just before it
+    leaves. (18 Dec 2026) a unit coupled to the one that berths can go on with its day there: its DETACH is where
+    the train comes in, not at the end of its diagram (Brighton: 'no DETACH' where the other unit had one). The
+    end (or start) of d when it does not have m there, with `fallback`; else none."""
+    for i, mv in enumerate(d.moves):
+        if mv.train == m.train and (mv.dest == m.dest and mv.arr == m.arr if arriving
+                                    else mv.origin == m.origin and mv.dep == m.dep):
+            return _acts(d, i + 1 if arriving else i)
+    return _acts(d, len(d.moves) if arriving else 0) if fallback else set()
+
+
+def _maint(d: UnitDiagram) -> bool:
+    """(18 Dec 2026, the owner: no false errors) a MAINT diagram is a maintenance move, not a unit: it is not
+    stabled, cleaned or washed, so its activities are not checked."""
+    return d.fleet.upper() == "MAINT"
+
+
 def _units(m: Move) -> int:
     return max(len(m.coupled), 1)
 
@@ -98,7 +116,7 @@ def check(best: Dict[Key, UnitDiagram], links: Sequence, road: Road, found=None,
             ends: bool = True) -> None:
         by_key[(kind, d.key, loc, rd, tin, tout, why, ends)].append((day, d.key))
     for (day, _key), d in sorted(best.items(), key=lambda kv: kv[0]):
-        if not d.moves:
+        if not d.moves or _maint(d):
             continue
         last = d.moves[-1]
         if not _has(_acts(d, len(d.moves)), STABLED):
@@ -108,6 +126,12 @@ def check(best: Dict[Key, UnitDiagram], links: Sequence, road: Road, found=None,
             before, after = d.moves[i - 1], d.moves[i]
             acts = _acts(d, i)
             loc = after.origin
+            if _units(after) != _units(before):     # (18 Dec 2026) the other units may have it in their diagrams
+                for k, m, arriving in [(k, before, True) for k in before.coupled] + \
+                        [(k, after, False) for k in after.coupled]:
+                    other = best.get((day, k))
+                    if other is not None and other is not d:
+                        acts = acts | _acts_on(other, m, arriving, False)
             if _units(after) > _units(before) and not _has(acts, ATTACH):
                 add(ATTACH, day, d, loc, road(d, after, loc, False), before.train, after.train,
                     f"It comes in as {_units(before)} and leaves as {_units(after)} units, with no ATTACH.", False)
@@ -117,6 +141,10 @@ def check(best: Dict[Key, UnitDiagram], links: Sequence, road: Road, found=None,
     # overnight at the berth: the arriving diagram's end and the next one's start
     reach: Dict[Tuple[str, str], int] = {}
     nights = []
+    # (18 Dec 2026) where each unit goes next and came from, to find an attach or detach in the diagrams of the
+    # units that join or leave the formation (Horsham: the units left behind have DETACH in their next diagrams)
+    goes_on = {(lk.day, lk.key): best.get((lk.next_day, lk.next_key)) for lk in links if lk.next_key}
+    came_on = {(lk.next_day, lk.next_key): best.get((lk.day, lk.key)) for lk in links if lk.next_key}
     for lk in links:
         a, n = best.get((lk.day, lk.key)), best.get((lk.next_day, lk.next_key)) if lk.next_key else None
         if a is None or not a.moves or n is None or not n.moves:
@@ -126,10 +154,15 @@ def check(best: Dict[Key, UnitDiagram], links: Sequence, road: Road, found=None,
         shared = set(acts)
         for k in n.moves[0].coupled:
             other = best.get((lk.next_day, k))
-            shared |= _acts(other, 0) if other is not None else set()
+            shared |= _acts_on(other, n.moves[0], False) if other is not None else set()
         for k in a.moves[-1].coupled:
             other = best.get((lk.day, k))
-            shared |= _acts(other, len(other.moves)) if other is not None else set()
+            shared |= _acts_on(other, a.moves[-1], True) if other is not None else set()
+            later = goes_on.get((lk.day, k)) if k != lk.key else None
+            shared |= _acts(later, 0) if later is not None else set()
+        for k in n.moves[0].coupled:
+            earlier = came_on.get((lk.next_day, k)) if k != lk.next_key else None
+            shared |= _acts(earlier, len(earlier.moves)) if earlier is not None else set()
         nights.append((lk, a, n, acts, shared))
         if _has(acts, CET) and lk.road and lk.position and _can_cet(found, lk.loc, lk.road) is not False:
             reach[(lk.loc, lk.road)] = max(reach.get((lk.loc, lk.road), 0), lk.position)
@@ -227,6 +260,8 @@ def across_versions(diagrams: Sequence[UnitDiagram], road: Road, found=None) -> 
     wash_timing()'s)."""
     groups: Dict[Tuple, List[_Stand]] = defaultdict(list)
     for d in diagrams:
+        if _maint(d):
+            continue
         for s in _stands(d, road):
             groups[(s.loc, s.train_in) if s.train_in else (s.loc, "", s.train_out)].append(s)
             groups[(s.loc, "#", s.d.key, s.train_out)].append(s)
@@ -283,6 +318,8 @@ def wash_timing(best: Dict[Key, UnitDiagram], road: Road, found, cars_of: Callab
     shunts: Dict[Tuple[int, FrozenSet[str]], List[Tuple[int, int, str]]] = defaultdict(list)
     found_shunts = []
     for (day, _key), d in sorted(best.items(), key=lambda kv: kv[0]):
+        if _maint(d):
+            continue
         for i, j in _shunts(d, found):
             first, end = d.moves[i], d.moves[j]
             group = found.places[end.dest]

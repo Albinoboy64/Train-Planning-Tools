@@ -303,3 +303,76 @@ def test_a_wash_that_could_fit_is_marked_apart():
     in_before = shunt("BI2", 35400, 35940, before=35000, after=40000)           # in by 09:59
     out_after = shunt("BI3", 36700, 37000, before=36650, after=40000)           # out from 10:11
     assert ("wash_fit", "BI1") not in timing(roomy, in_before, out_after)
+
+
+def ud(key, moves, stops, fleet="377/4"):
+    """A diagram of Monday: moves (origin, dep, dest, arr, headcode, coupled front first) in seconds."""
+    return UnitDiagram(key, fleet, {0}, "L", 0, [Move(hc, hc, o, t, dep, arr, list(cp)) for o, dep, t, arr, hc, cp
+                                                 in moves], [], stops=list(stops))
+
+
+def joins(found):
+    """The attach and detach findings (the made-up diagrams of the next day have no STABLD of their own)."""
+    return [k for k in kinds(found) if k[0] in ("attach", "detach")]
+
+
+def link(key, nxt, day=0, loc="BRGHTN"):
+    return SimpleNamespace(day=day, key=key, loc=loc, road="1", position=0, next_day=day + 1, next_key=nxt,
+                           train_in="2E35", train_out="2K02")
+
+
+def test_a_maint_diagram_is_not_checked():
+    """(18 Dec 2026, the owner: no false errors) a MAINT diagram is a maintenance move, not a unit: it ending with
+    no STABLD, or changing its formation with no ATTACH, is no fault."""
+    maint = ud("BI9001", [("BRGHTN", 3600, "HOVE", 4000, "5Y01", ()), ("HOVE", 4600, "VIC", 9000, "5Y02", ("A", "B"))],
+               [], fleet="MAINT")
+    assert A.check({(0, "BI9001"): maint}, [], no_road) == []
+    assert A.across_versions([maint, maint], no_road) == []
+
+
+def test_a_detach_the_other_unit_has_where_the_train_comes_in_counts():
+    """Brighton: BI1 and BI2 come in on 2E35; BI1 berths and BI2 goes on, with DETACH in its diagram where 2E35
+    came in (not at its end). BI1 leaves alone the next day: the detach is planned, so it is not listed."""
+    bi1 = ud("BI1", [("HOVE", 80000, "BRGHTN", 80600, "2E35", ("BI1", "BI2"))], [(1, "BRGHTN", ("STABLD",))])
+    bi2 = ud("BI2", [("HOVE", 80000, "BRGHTN", 80600, "2E35", ("BI1", "BI2")),
+                     ("BRGHTN", 81000, "BRGHWS", 81300, "5T95", ())],
+             [(1, "BRGHTN", ("DETACH",)), (2, "BRGHWS", ("STABLD",))])
+    bi3 = UnitDiagram("BI3", "377/4", {1}, "L", 0, [Move("2K02", "2K02", "BRGHTN", "VIC", 25000, 30000, [])], [])
+    best = {(0, "BI1"): bi1, (0, "BI2"): bi2, (1, "BI3"): bi3}
+    assert joins(A.check(best, [link("BI1", "BI3")], no_road)) == []
+    no_detach = dict(best)
+    no_detach[(0, "BI2")] = ud("BI2", [("HOVE", 80000, "BRGHTN", 80600, "2E35", ("BI1", "BI2")),
+                                      ("BRGHTN", 81000, "BRGHWS", 81300, "5T95", ())], [(2, "BRGHWS", ("STABLD",))])
+    assert joins(A.check(no_detach, [link("BI1", "BI3")], no_road)) == [("detach", "BI1"), ("detach", "BI2")]
+
+
+def test_an_attach_or_detach_in_the_diagrams_of_the_units_that_join_or_leave_counts():
+    """Overnight: BI1 berths alone and BI2 comes in later and couples on (ATTACH at the end of its diagram); the next
+    day's BI3 and BI4 leave together. And the other way: BI5 and BI6 come in together, and the unit that is left
+    behind has DETACH at the start of its next diagram (BI8). Neither is listed."""
+    bi1 = ud("BI1", [("HOVE", 79000, "BRGHTN", 79600, "5A01", ())], [(1, "BRGHTN", ("STABLD",))])
+    bi2 = ud("BI2", [("HOVE", 82000, "BRGHTN", 82600, "5A02", ())], [(1, "BRGHTN", ("ATTACH", "STABLD"))])
+    out = [Move("2K02", "2K02", "BRGHTN", "VIC", 25000, 30000, ["BI3", "BI4"])]
+    bi3, bi4 = (UnitDiagram(k, "377/4", {1}, "L", 0, out, []) for k in ("BI3", "BI4"))
+    met = {(0, "BI1"): bi1, (0, "BI2"): bi2, (1, "BI3"): bi3, (1, "BI4"): bi4}
+    assert joins(A.check(met, [link("BI1", "BI3"), link("BI2", "BI4")], no_road)) == []
+    bare = dict(met)
+    bare[(0, "BI2")] = ud("BI2", [("HOVE", 82000, "BRGHTN", 82600, "5A02", ())], [(1, "BRGHTN", ("STABLD",))])
+    assert joins(A.check(bare, [link("BI1", "BI3"), link("BI2", "BI4")], no_road)) == [("attach", "BI1"),
+                                                                                      ("attach", "BI2")]
+    came = [("HOVE", 79000, "BRGHTN", 79600, "1C94", ("BI5", "BI6"))]
+    bi5, bi6 = ud("BI5", came, [(1, "BRGHTN", ("STABLD",))]), ud("BI6", came, [(1, "BRGHTN", ("STABLD",))])
+    bi7 = UnitDiagram("BI7", "377/4", {1}, "L", 0, [Move("1C91", "1C91", "BRGHTN", "VIC", 25000, 30000, [])], [])
+    bi8 = UnitDiagram("BI8", "377/4", {1}, "L", 0, [Move("1C89", "1C89", "BRGHTN", "VIC", 26000, 31000, [])], [],
+                      stops=[(0, "BRGHTN", ("DETACH",))])
+    leaves = {(0, "BI5"): bi5, (0, "BI6"): bi6, (1, "BI7"): bi7, (1, "BI8"): bi8}
+    assert joins(A.check(leaves, [link("BI5", "BI7"), link("BI6", "BI8")], no_road)) == []
+
+
+def test_an_attach_in_the_day_the_joining_unit_has_counts():
+    """BI1 runs alone, then on as the rear of 1A02 with BI2, whose diagram has the ATTACH: not listed for BI1."""
+    bi1 = ud("BI1", [("BRGHTN", 3600, "HOVE", 4000, "5A01", ()), ("HOVE", 4600, "VIC", 9000, "1A02", ("BI2", "BI1"))],
+             [(2, "VIC", ("STABLD",))])
+    bi2 = ud("BI2", [("LOVRSWS", 3000, "HOVE", 4200, "5A03", ()), ("HOVE", 4600, "VIC", 9000, "1A02", ("BI2", "BI1"))],
+             [(1, "HOVE", ("ATTACH",)), (2, "VIC", ("STABLD",))])
+    assert joins(A.check({(0, "BI1"): bi1, (0, "BI2"): bi2}, [], no_road)) == []
