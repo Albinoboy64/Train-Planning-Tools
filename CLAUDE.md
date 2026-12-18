@@ -438,12 +438,20 @@ them in new text; `CHANGELOG.md` has the detail.
 - Rebuild the network view's background map (writes `rstools/network/basemap.json.zst`: land, towns, lakes, national
   parks, rivers, motorways, main roads and place names from Ordnance Survey's OS Open Zoomstack, OGL v3, credited in
   the notices): `python -m rstools.network.basemap OS_Open_Zoomstack.gpkg`
+- BPLAN geography files come from the Rail Data Marketplace's *NWR BPLAN Geography* (the owner's sign-in; the
+  Open Rail Data wiki no longer has them): three `PIFyyyymmdd....txt.gz` files a week, one per timetable, read as
+  they come. Use the one whose first line's dates cover the timetable now running. Each record that changes at the
+  next timetable ends on that change's eve, so a record ending on or after the file's first day is in force
+  (`bplan.in_force`; 5.0.3: before that, Bedford's lines and others were dropped). The December 2026 file also
+  leaves out running lines still in use (Bognor Regis to Barnham Up, Battersea Park to Victoria): the BPLAN rebuild
+  keeps every link and running time the shipped file has and the new one lacks (`bplan.keep_missing`, and says
+  how many), and the places rebuild keeps a timing point that moved more than 1 km unless TPS agrees with the new
+  place (`places.steady`; it put Derby R.T.C. 99 km north). Change BPLAN's line in `datadates.py` after both.
 - Rebuild Live's timing points of Great Britain (writes `rstools/network/places.json.zst` from a BPLAN geography
-  file's LOC records): `python -m rstools.network.places Geography_YYYYMMDD_to_YYYYMMDD_from_YYYYMMDD.txt`
+  file's LOC records): `python -m rstools.network.places PIFyyyymmdd....txt.gz`
 - Rebuild the track maps' running lines and sectional running times (writes `rstools/network/bplan.json.zst`, the
-  GTR area's lines and electric units' running times, from a BPLAN geography file, `Geography_*.txt` from the Open
-  Rail Data wiki's BPLAN page; OGL v3, credited in the notices). Then run `packaging/trackmap_check.py check`:
-  `python -m rstools.network.bplan Geography_YYYYMMDD_to_YYYYMMDD_from_YYYYMMDD.txt`
+  GTR area's lines and electric units' running times; OGL v3, credited in the notices). Then run
+  `packaging/trackmap_check.py check`: `python -m rstools.network.bplan PIFyyyymmdd....txt.gz`
 - Rebuild Live's platforms and running lines (writes `rstools/network/tps.json.zst`: each timing point's tracks, with
   platform, line code and order across the railway; every plain stretch of track between points with its length,
   the way its signals face, each edge's line speed (EMU where TPS gives one) and a point every 250 m placed by ELR

@@ -57,6 +57,56 @@ def test_bplan_keeps_the_lines_and_running_times_of_the_area(tmp_path):
     assert not bplan.load(str(tmp_path / "missing.json.gz"))
 
 
+def test_a_marketplace_file_is_read_packed_and_its_records_ending_later_are_in_force(tmp_path, monkeypatch):
+    """The Rail Data Marketplace sends BPLAN packed (.gz) and ends each record that changes at the next timetable on
+    that change's eve: such a record is in force in the file's own period; one ended before it is not. The unpacked
+    text is held to BPLAN_MAX_BYTES."""
+    import gzip
+    import pytest
+    from rstools import limits
+    pif = "PIF\t1\tCENTRE\tNR\t13-12-2026 00:00:00\t15-05-2027 23:59:59\tI\tD\t11-12-2026 19:00:47\t1"
+    text = (pif + "\n" + GEOGRAPHY.replace("\tFL \t\t01-01-1995 00:00:00\t\tD", "\tFL \t\t01-01-1995 00:00:00"
+                                           "\t15-05-2027 23:59:59\tD"))
+    src = tmp_path / "PIF20261211581211054.txt.gz"
+    with gzip.open(src, "wt", encoding="latin-1") as fh:
+        fh.write(text)
+    data = bplan.from_geography(str(src))
+    assert data["lines"] == {"AAA BBB": ["FL", "SL"], "BBB CCC": ["FL", "SL"]}     # (CCC AAA ended in 2000)
+    assert bplan.in_force("", "") and not bplan.in_force("15-05-2027 23:59:59", "")
+    assert bplan.in_force("15-05-2027 23:59:59", "20261213") and not bplan.in_force("12-12-2026 23:59:59", "20261213")
+    most = src.stat().st_size + 10                                  # (the packed file fits, its text does not)
+    assert len(text) > most
+    monkeypatch.setattr(limits, "get", lambda name: most if name == "BPLAN_MAX_BYTES" else 10**12)
+    with pytest.raises(OSError, match="unpacks to more than"):
+        bplan.from_geography(str(src))
+
+
+def test_a_rebuild_keeps_the_links_a_new_file_leaves_out():
+    """A link or running time the shipped file has and the new file lacks altogether stays (the December 2026 file
+    leaves out lines still in use); one the new file has is taken from it."""
+    old = {"lines": {"A B": ["FL"], "B C": ["SL"]}, "times": {"A B FL": {"377": [1, 2, 3, 4]}}}
+    new = {"lines": {"B C": ["FL", "SL"]}, "times": {}}
+    got, kept_lines, kept_times = bplan.keep_missing(new, old)
+    assert got["lines"] == {"A B": ["FL"], "B C": ["FL", "SL"]} and got["times"] == old["times"]
+    assert (kept_lines, kept_times) == (1, 1)
+    assert bplan.keep_missing(new, {}) == (new, 0, 0)
+
+
+def test_a_rebuild_keeps_a_timing_point_bplan_has_moved_away_from_tps():
+    """A timing point moved more than MOVED_FAR since the shipped file takes the new place only where TPS agrees with
+    it (BPLAN of December 2026 put Derby R.T.C. 99 km north); with no TPS place it keeps the old one and is listed."""
+    from rstools.network import places
+    P = places.Place
+    old = {"FIX": P("Fixed", 100000, 100000, "1"), "BAD": P("Bad", 200000, 200000, "2"),
+           "ODD": P("Odd", 300000, 300000, "3"), "NEAR": P("Near", 400000, 400000, "4")}
+    new = {"FIX": P("Fixed", 106000, 100000, "1"), "BAD": P("Bad", 200000, 299000, "2"),
+           "ODD": P("Odd", 305000, 300000, "3"), "NEAR": P("Near", 400500, 400000, "4"), "NEW": P("New", 1, 1, "5")}
+    tps_at = {"FIX": (106001.0, 100000.0), "BAD": (200100.0, 200000.0)}
+    got, unsure = places.steady(new, old, tps_at)
+    assert got["FIX"] == new["FIX"] and got["NEAR"] == new["NEAR"] and got["NEW"] == new["NEW"]
+    assert got["BAD"] == old["BAD"] and got["ODD"] == old["ODD"] and unsure == ["ODD"]
+
+
 def test_the_line_a_leg_most_likely_runs_on(tmp_path):
     """The only line; else the one whose running time fits the plan's time best; a leg it cannot tell keeps to the
     kind of line of the leg beside it; a VPT's own line code is kept, and the guess is marked as one."""

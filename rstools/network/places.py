@@ -4,9 +4,10 @@ Network Rail reports (a TRUST report names a STANOX; a timetable names TIPLOCs),
 the Attune XML. Contains information of Network Rail Infrastructure Limited, released under the Open Government
 Licence v3.0.
 
-The app ships it (places.json.zst beside this file), made from a BPLAN geography file with:
+The app ships it (places.json.zst beside this file), made from a BPLAN geography file (the Rail Data Marketplace's
+PIF file for the timetable now running, packed or not; see rstools.network.bplan) with:
 
-    python -m rstools.network.places Geography_YYYYMMDD_to_YYYYMMDD_from_YYYYMMDD.txt"""
+    python -m rstools.network.places PIFyyyymmdd....txt.gz"""
 from __future__ import annotations
 
 import json
@@ -39,6 +40,8 @@ _CELL = 250.0                       # metres: the tracks' places are kept by cel
 STATION_OFF = 500.0                 # metres: a station's BPLAN place this far from NaPTAN's is NaPTAN's instead
 LINK_ROOM = 1.5                     # a link this many times longer in a straight line than BPLAN's distance ...
 LINK_SLACK = 1000.0                 # ... plus this many metres has an end placed wrongly
+MOVED_FAR = 1000.0                  # metres: a timing point moved further than this since the shipped file is
+#                                     checked against TPS (BPLAN of Dec 2026 put Derby R.T.C. 99 km north)
 
 
 def _placeholder(value: int) -> bool:
@@ -98,11 +101,16 @@ def from_geography(path: str, graph=None, known: Optional[Dict[str, Tuple[float,
     rows: Dict[str, Tuple[str, str]] = {}
     at: Dict[str, Tuple[float, float]] = {}
     links: Dict[str, List[Tuple[str, int]]] = {}
-    with open(path, encoding="latin-1", newline="") as fh:
+    from rstools.network.bplan import file_start, in_force, open_geography
+    since = ""
+    with open_geography(path) as fh:
         for line in fh:
+            if line.startswith("PIF\t"):
+                since = file_start(line.rstrip("\r\n").split("\t"))
+                continue
             if line.startswith("NWK\t"):
                 r = line.rstrip("\r\n").split("\t")
-                if len(r) > 10 and not r[7].strip() and r[10].strip().isdecimal() and int(r[10]):
+                if len(r) > 10 and in_force(r[7], since) and r[10].strip().isdecimal() and int(r[10]):
                     a, b, metres = r[2].strip(), r[3].strip(), int(r[10])
                     links.setdefault(a, []).append((b, metres))
                     links.setdefault(b, []).append((a, metres))
@@ -110,7 +118,7 @@ def from_geography(path: str, graph=None, known: Optional[Dict[str, Tuple[float,
             if not line.startswith("LOC\t"):
                 continue
             r = line.rstrip("\r\n").split("\t")
-            if len(r) < 11 or r[5].strip():
+            if len(r) < 11 or not in_force(r[5], since):
                 continue
             tip = r[2].strip()
             rows[tip] = (r[3].strip(), r[10].strip())
@@ -148,6 +156,28 @@ def from_geography(path: str, graph=None, known: Optional[Dict[str, Tuple[float,
         name, stanox = rows[tip]
         out[tip] = Place(name, east, north, stanox)
     return dict(sorted(out.items()))
+
+
+def steady(new: Dict[str, Place], old: Dict[str, Place],
+           tps_at: Dict[str, Tuple[float, float]]) -> Tuple[Dict[str, Place], List[str]]:
+    """`new` with each timing point that moved more than MOVED_FAR from its place in `old` (the shipped file) put
+    back where `old` had it, unless TPS's place for it (`tps_at`) is nearer the new place than the old: a rebuild
+    takes BPLAN's corrections and not its new mistakes. Also the TIPLOCs put back where TPS has no place for them
+    (to look at by hand)."""
+    out = dict(new)
+    unsure: List[str] = []
+    for tip, p in new.items():
+        was = old.get(tip)
+        if was is None or math.hypot(p.east - was.east, p.north - was.north) <= MOVED_FAR:
+            continue
+        there = tps_at.get(tip)
+        if there is not None and (math.hypot(p.east - there[0], p.north - there[1])
+                                  < math.hypot(was.east - there[0], was.north - there[1])):
+            continue
+        out[tip] = p._replace(east=was.east, north=was.north)
+        if there is None:
+            unsure.append(tip)
+    return out, unsure
 
 
 def write(data: Dict[str, Place], path: str = PLACES_FILE) -> None:
@@ -193,6 +223,17 @@ def main(argv: Sequence[str]) -> int:
         print(__doc__)
         return 2
     data = from_geography(argv[0])
+    old = load()
+    if old:
+        from rstools.network import tps
+        before = data
+        data, unsure = steady(data, old, tps.grid_places())
+        kept = sorted(tip for tip in data if data[tip] != before[tip])
+        if kept:
+            print(f"{len(kept)} timing points moved more than {MOVED_FAR / 1000:g} km away from TPS's place: kept "
+                  f"where they were: {', '.join(kept)}")
+        if unsure:
+            print(f"Of those, TPS has no place for {', '.join(unsure)}: look at them by hand.")
     write(data)
     print(f"{len(data):,} timing points written to {PLACES_FILE} ({os.path.getsize(PLACES_FILE) // 1024} KB)")
     return 0

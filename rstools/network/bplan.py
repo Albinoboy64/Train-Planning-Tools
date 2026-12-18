@@ -4,10 +4,12 @@ but not its lines, so the track maps take each leg's line from here: the only li
 several (the Fast and Slow lines), the one whose running time fits the time the plan gives the leg.
 Contains information of Network Rail Infrastructure Limited, released under the Open Government Licence v3.0.
 
-The app ships what it needs for GTR's area (bplan.json.zst beside this file), made from a BPLAN geography file
-(Geography_*.txt, from the Open Rail Data wiki's BPLAN page) with:
+The app ships what it needs for GTR's area (bplan.json.zst beside this file), made from a BPLAN geography file:
+since 2026 the Rail Data Marketplace's *NWR BPLAN Geography* (PIFyyyymmdd....txt.gz, three a week, one for each
+timetable; take the one whose first line's dates cover the timetable now running), before then Geography_*.txt from
+the Open Rail Data wiki. Either is read as it comes, packed (.gz) or not:
 
-    python -m rstools.network.bplan Geography_YYYYMMDD_to_YYYYMMDD_from_YYYYMMDD.txt
+    python -m rstools.network.bplan PIFyyyymmdd....txt.gz
 
 Only timing points inside BOX (British National Grid), the running lines between them (not bus or ship links, nor
 records that have ended) and the running times of electric multiple units are kept."""
@@ -17,7 +19,7 @@ import json
 import os
 import re
 import sys
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, TextIO, Tuple
 
 from rstools import limits, zfile
 
@@ -51,23 +53,24 @@ def from_geography(path: str) -> dict:
     emus = set()
     lines: Dict[str, List[str]] = {}
     times: Dict[str, Dict[str, List[Optional[int]]]] = {}
-    with open(path, encoding="latin-1", newline="") as fh:
-        rows = [line.rstrip("\r\n").split("\t") for line in fh if line[:3] in ("LOC", "TLD", "NWK", "TLK")]
+    with open_geography(path) as fh:
+        rows = [line.rstrip("\r\n").split("\t") for line in fh if line[:3] in ("PIF", "LOC", "TLD", "NWK", "TLK")]
+    since = file_start(rows[0]) if rows and rows[0][0] == "PIF" else ""
     for r in rows:
-        if r[0] == "LOC" and len(r) > 7 and r[6].isdecimal() and r[7].isdecimal() and not r[5].strip():
+        if r[0] == "LOC" and len(r) > 7 and r[6].isdecimal() and r[7].isdecimal() and in_force(r[5], since):
             e, n = int(r[6]), int(r[7])
             if BOX[0] <= e <= BOX[2] and BOX[1] <= n <= BOX[3]:
                 places[r[2].strip()] = (e, n)
         elif r[0] == "TLD" and len(r) > 7 and r[7].strip() == "EMU":
             emus.add(r[2].strip())
     for r in rows:
-        if r[0] == "NWK" and len(r) > 7 and not r[7].strip():
+        if r[0] == "NWK" and len(r) > 7 and in_force(r[7], since):
             a, b, code = r[2].strip(), r[3].strip(), r[4].strip()
             if a in places and b in places and code not in NOT_LINES:
                 got = lines.setdefault(f"{a} {b}", [])
                 if code not in got:
                     got.append(code)
-        elif r[0] == "TLK" and len(r) > 13 and not r[12].strip():
+        elif r[0] == "TLK" and len(r) > 13 and in_force(r[12], since):
             a, b, code, traction = r[2].strip(), r[3].strip(), r[4].strip(), r[5].strip()
             if a not in places or b not in places or code in NOT_LINES or traction not in emus:
                 continue
@@ -80,6 +83,25 @@ def from_geography(path: str) -> dict:
     for v in lines.values():
         v.sort()
     return {"lines": dict(sorted(lines.items())), "times": dict(sorted(times.items()))}
+
+
+def keep_missing(data: dict, old: dict) -> Tuple[dict, int, int]:
+    """`data` with every link and running time `old` (the shipped file's) has and `data` lacks altogether, and how
+    many links and times were kept. The Rail Data Marketplace's December 2026 file leaves out running lines still in
+    use (Bognor Regis to Barnham's Up line, Battersea Park to Victoria's Slow and Fast), and a leg whose line is
+    missing loses its line on the track maps; a line taken out of use only stays unused."""
+    lines = dict(data.get("lines") or {})
+    times = dict(data.get("times") or {})
+    kept_lines = kept_times = 0
+    for key, codes in (old.get("lines") or {}).items():
+        if key not in lines:
+            lines[key] = codes
+            kept_lines += 1
+    for key, each in (old.get("times") or {}).items():
+        if key not in times:
+            times[key] = each
+            kept_times += 1
+    return {**data, "lines": dict(sorted(lines.items())), "times": dict(sorted(times.items()))}, kept_lines, kept_times
 
 
 def write(data: dict, path: str = BPLAN_FILE) -> None:
@@ -217,11 +239,71 @@ def _kind(code: str) -> Tuple[str, str]:
     return (got[0], got[1]) if got[1] else ("", code)
 
 
+def _day_key(text: str) -> str:
+    """BPLAN's 'dd-mm-yyyy hh:mm:ss' as 'yyyymmdd' ('' when it is not such a date)."""
+    d = text.strip()[:10]
+    return d[6:10] + d[3:5] + d[0:2] if len(d) == 10 and d[2] == d[5] == "-" and d.replace("-", "").isdecimal() else ""
+
+
+def file_start(pif: Sequence[str]) -> str:
+    """The first day a geography file covers ('yyyymmdd'), from its PIF header ('' when it has none)."""
+    return _day_key(pif[4]) if len(pif) > 4 else ""
+
+
+def in_force(end: str, since: str) -> bool:
+    """Whether a record with this end date is in force in a file that starts on `since` ('yyyymmdd'). The Rail Data
+    Marketplace's files end every record that changes at the next timetable change on that change's eve (Bedford's
+    lines in December 2026's file end 15-05-2027), so an end date on or after the file's first day is still in
+    force; with no start known, only a record with no end date is."""
+    key = _day_key(end)
+    return not end.strip() or bool(since and key and key >= since)
+
+
+def open_geography(path: str) -> TextIO:
+    """A BPLAN geography file as text, unpacked as it is read when it ends .gz (as the Rail Data Marketplace sends
+    it); the unpacked text is held to BPLAN_MAX_BYTES as the plain file is."""
+    if not path.lower().endswith(".gz"):
+        return open(path, encoding="latin-1", newline="")
+    import gzip
+    import io
+    most = limits.get("BPLAN_MAX_BYTES")
+
+    class _Held(io.RawIOBase):
+        def __init__(self) -> None:
+            self.raw = gzip.open(path, "rb")
+            self.seen = 0
+
+        def readable(self) -> bool:
+            return True
+
+        def readinto(self, buf) -> int:
+            got = self.raw.readinto(buf)
+            self.seen += got
+            if self.seen > most:
+                raise OSError(f"The BPLAN file {os.path.basename(path)} unpacks to more than "
+                              f"{most // 1_000_000:,} MB.")
+            return got
+
+        def close(self) -> None:
+            self.raw.close()
+            super().close()
+    return io.TextIOWrapper(io.BufferedReader(_Held()), encoding="latin-1", newline="")
+
+
 def main(argv: Sequence[str]) -> int:
     if len(argv) != 1:
         print(__doc__)
         return 2
     data = from_geography(argv[0])
+    try:
+        with zfile.open_read(BPLAN_FILE) as fh:
+            old = json.loads(fh.read().decode("utf-8"))
+    except (OSError, ValueError):    # (zfile turns a damaged file into OSError)
+        old = {}
+    data, kept_lines, kept_times = keep_missing(data, old if isinstance(old, dict) else {})
+    if kept_lines or kept_times:
+        print(f"Kept from the shipped file, as the new one leaves them out: {kept_lines:,} links and "
+              f"{kept_times:,} running times.")
     write(data)
     print(f"{len(data['lines']):,} links and {len(data['times']):,} running times written to {BPLAN_FILE} "
           f"({os.path.getsize(BPLAN_FILE) // 1024} KB)")

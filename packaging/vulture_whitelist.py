@@ -51,6 +51,7 @@ _.clear_floods  # method: tpt_qt/trackmap/window.py
 _.clear_works  # method: tpt_qt/trackmap/window.py
 _.dragMoveEvent  # method: tpt_qt/shell.py, tpt_qt/trackmap/scene.py, tpt_qt/trackmap/window.py, tpt_qt/widgets.py
 _.dropEvent  # method: tpt_qt/shell.py, tpt_qt/trackmap/scene.py, tpt_qt/trackmap/window.py, tpt_qt/widgets.py
+_.readable  # method: rstools/network/bplan.py (io.BufferedReader asks it)
 _.expandingDirections  # method: tpt_qt/trackmap/opkey.py
 _.handle_data  # method: rstools/livefeed/sclass.py
 _.handle_endtag  # method: rstools/livefeed/sclass.py
