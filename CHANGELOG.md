@@ -131,6 +131,21 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**5.0.0** - A fifth audit, the platform workings check, timetable work and the STP macro workbook
+* **The change check, change summary and delay check** measure real running at stations named by HSP or Live, keep a train's other journeys on STP days and match clock-change Sundays.
+* **Berthing chart:** units of date splits that never run together count once (no needless ATTACH or DETACH), departures fill the gaps left by units with no next working, and a road change within one berth stays on one row. A chart for chosen dates now has missing activities, berthing rules, other operators' trains and the front page. The built-in chart has the rule book's and TPRs' capacities.
+* **Crew:** the robustness check links crew reliefs from the prints; cancellations go by Great Britain's time.
+* **Date splits report:** a headcode used twice is paired journey by journey.
+* **Coupled units:** station book, CWN from XML, Stats Pack allowances and track map count only the units of Attune's coupled lists running together on the day. CWN from XML prints rows bold as TRENT does.
+* **Platform workings check** (Stock Tools, `workings-check`): clashes, length, re-occupation margins.
+* **Timetable work** (Timing Tools, `timetable-work`): trains, diagrams and crew turns changed at each timetable change, splits included, against the change before.
+* **STP macro workbook** (Help, `stp-macro`): five of the app's tasks as Excel macros, for STP planners without the app.
+* **Damaged files** (crew prints, timetable sets, the running record, backups, the file exchange) are refused in plain words.
+* **CWN writers:** text starting with = stays text; files are never written over.
+* **December change date:** the Sunday after the second Saturday.
+* Small window and command line fixes.
+
+
 **4.60.0** - Trains at chosen locations, and a berthing chart for chosen dates
 * **Trains at chosen locations** (Timing Tools, Side by side, `trains-at`): every train at the locations named, a tab each, on a date or a range of dates, with times, dwell, platform, line, operator and stock. Filter by operator and by calls, stops, passing or empty stock; compare dates or timetables; add real dwells from Live and HSP.
 * **Berthing chart for chosen dates** (Stock Tools, `berthing --period`): the chart over real dates, up to a whole timetable, with dated headings, a sheet for each location, each week or both. Each STP XML runs on its own dates; across a timetable change the old working ties to the new.

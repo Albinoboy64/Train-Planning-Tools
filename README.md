@@ -43,7 +43,7 @@ Your option choices, theme, recent files, rule sets, fleet data and the error lo
 
 Every file you drop on the app or choose with a Browse button (CWNs, XMLs, VPTs, train lists, PDFs, track diagram books) is also copied into the settings folder's **Imported files** folder: the app goes on reading the original while it is there, and the copy once it has been moved or deleted, so remembered files and track maps keep working. From a dropped folder, only the kinds of file the app reads are copied. A changed original replaces its own copy; files over 4 GB (`IMPORT_KEEP_MAX_BYTES`) are not copied. A copy not used for 180 days is removed, and the copies together are kept under 2 GB (`IMPORT_TOTAL_MAX_BYTES`, the least recently used removed first). *Settings > General > Keep a copy of each file brought in* turns the copying off. You can delete *Imported files*, or anything in it, whenever you like.
 
-**Menus and keyboard.** The *Settings* menu opens the **Settings** window (also **Ctrl+,**), and has quick theme and text size choices and a shortcut to each list page; *Saved settings* keeps each tool's files and options to load or run again; *Recent outputs* lists the outputs saved lately by any tool, to open with a click (also on the app's taskbar button: right-click it); *Help* has the user guide, shortcuts and drag and drop, updates, data updates, the error log, a map speed check, *Check this PC...*, the STP macro workbook and the licences. Shortcuts: **F5** or **Ctrl+Enter** run the tool shown, **Esc** stops a run, **Ctrl+T**, **Ctrl+1** to **5** or **Ctrl+Tab** switch tools, **F1** opens the user guide at the tool shown, **Ctrl+F** finds a train in Side by side and **Space** confirms it (*Help > Shortcuts and drag and drop...* lists them all).
+**Menus and keyboard.** The *Settings* menu opens the **Settings** window (also **Ctrl+,**), and has quick theme and text size choices and a shortcut to each list page; *Saved settings* keeps each tool's files and options to load or run again; *Recent outputs* lists the outputs saved lately by any tool, to open with a click (also on the app's taskbar button: right-click it); *Help* has the user guide, shortcuts and drag and drop, updates, data updates, the error log, *Check this PC...* and the licences. Shortcuts: **F5** or **Ctrl+Enter** run the tool shown, **Esc** stops a run, **Ctrl+T**, **Ctrl+1** to **5** or **Ctrl+Tab** switch tools, **F1** opens the user guide at the tool shown, **Ctrl+F** finds a train in Side by side and **Space** confirms it (*Help > Shortcuts and drag and drop...* lists them all).
 
 **Settings window.** Every setting in one place, a page each: *General* (theme, text size, *Save outputs to* (the one folder every tool saves to; see [Where outputs are saved](#where-outputs-are-saved)), *Open outputs when finished*, *Show a notification when a run finishes in the background*, *Show full paths in the file boxes' lists*, *Keep a copy of each file brought in*, *Clear remembered inputs...*, *Opening the app* and *Backups*), *Updates* (check for updates and for data updates when the app starts, check now, *Data updates...*, a GitHub access token), *Accounts and keys* (a card each for the Network Rail open data account, used by Live trains and *Help > Data updates*, with the days of real times to keep and the signalling tables; the HSP key for *Check running against the plan*; the Knowledgebase keys for the track map's data; the file exchange with your other PC; and *Share what Live learns*), *File limits* (the largest files the app reads), *Fleet data*, *Depots*, *Stabling locations* and *Corridors* (edited as tables in the app: double-click a cell to change it, add, delete or move rows, *Back to built-in*, *Save*; *Open in Excel* is still there for big changes), *Berthing locations* (each chart's sheets and berths; see [Berthing charts](#berthing-charts)), *Berthing notes*, *Track map names*, *Rules* (the Network Rail rules and Section 4 rule sets) and *Crew rules* (your crew diagram compendium's rules and the relief points, kept on this PC only). A change applies at once, apart from the account and keys and the list pages, which keep their own *Save*; Settings asks before closing with typing not yet saved. Your own copies of the SMART, CORPUS and train service code files are chosen in *Help > Data updates* under *Your own copies*.
 
@@ -132,9 +132,9 @@ In the app: *Help > User guide > Stock Tools > Platform workings*.
 
 In the app: *Help > User guide > Stock Tools > Adding other operators' trains*.
 
-### Add a new round to an earlier comparison
+### Add a new round to an earlier CWN comparison
 
-In the app: *Help > User guide > Stock Tools > Add a new round to an earlier comparison*.
+In the app: *Help > User guide > Stock Tools > Add a new round to an earlier CWN comparison*.
 
 ### Change report contents
 
@@ -441,6 +441,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.4** - Clearer task lists and names
+* **Timing Tools > Timetables:** the run button says what the ticks will run (*Run the 2 ticked checks*); *Check everything for this timetable* only when every check is ticked.
+* **Task lists:** Stock Tools in four groups (*Compare*, *Platform workings*, *Make and arrange CWNs*, *Berthing charts*), *Check the date splits* beside the CWN tasks. Timing Tools has a *How the plan ran* group (running, delays, crowding, robustness); associations sit with the timetable checks, trains at locations with prints and lists. Stats Pack's names are shorter, the detail shown on hover; the merge check is under *Reports*.
+* **STP macro workbook:** now a Stock Tools task, *Create the STP macro workbook*, in place of the Help menu item. *Check map speed* is on the track map's Reports menu only.
+* **Names:** *Compare the stats packs of two plans*, *Compare two stats pack files you already have*, *Add a new round to an earlier CWN comparison*; run buttons *Check against Network Rail*, *Check against train prints*, *Check against train list*, *Check the changes worked*, *Compare two CWNs or platform workings*. Settings' *Rules* page is *Section 4 rules*, and the Settings menu also opens *Crew rules*. The station book's *Timetable name*; *VPT:* or *VPT (optional):* on every box that takes one; the delay check's name hint shows *[trains]* until trains are typed.
+
 **5.0.3** - Berthing chart: fewer false flags, clearer hover notes
 * **No unit linked:** a departure after a day the XML has no diagrams for (part of a week, or a new timetable's first morning) is not flagged. A unit standing several days shows *Berth* on each.
 * **Date splits:** split diagrams on dates that never meet may both form one diagram (in the unit report too); a departure another date version forms is not flagged. Across a timetable change the new one's own workings win.
@@ -458,20 +464,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **STP macro workbook:** a workbook already open is named rather than Excel's own error; a failed run closes what it opened; one 1,000 MB limit for the XML.
 * **Words:** every Settings button reads *Open Settings...*; *Name the date splits...* on both pages; log lines start *Warning:* or *Note:*; *Compare with* names the timetable set.
 * **Packaging:** only tracked files are bundled, and pip itself is installed from hashed pins.
-
-**5.0.0** - A fifth audit, the platform workings check, timetable work and the STP macro workbook
-* **The change check, change summary and delay check** measure real running at stations named by HSP or Live, keep a train's other journeys on STP days and match clock-change Sundays.
-* **Berthing chart:** units of date splits that never run together count once (no needless ATTACH or DETACH), departures fill the gaps left by units with no next working, and a road change within one berth stays on one row. A chart for chosen dates now has missing activities, berthing rules, other operators' trains and the front page. The built-in chart has the rule book's and TPRs' capacities.
-* **Crew:** the robustness check links crew reliefs from the prints; cancellations go by Great Britain's time.
-* **Date splits report:** a headcode used twice is paired journey by journey.
-* **Coupled units:** station book, CWN from XML, Stats Pack allowances and track map count only the units of Attune's coupled lists running together on the day. CWN from XML prints rows bold as TRENT does.
-* **Platform workings check** (Stock Tools, `workings-check`): clashes, length, re-occupation margins.
-* **Timetable work** (Timing Tools, `timetable-work`): trains, diagrams and crew turns changed at each timetable change, splits included, against the change before.
-* **STP macro workbook** (Help, `stp-macro`): five of the app's tasks as Excel macros, for STP planners without the app.
-* **Damaged files** (crew prints, timetable sets, the running record, backups, the file exchange) are refused in plain words.
-* **CWN writers:** text starting with = stays text; files are never written over.
-* **December change date:** the Sunday after the second Saturday.
-* Small window and command line fixes.
 
 ## Command line (optional)
 
@@ -581,7 +573,7 @@ TrainPlanningTools-cli live-learn --work-out [--recordings FOLDER] [--areas TB,X
 TrainPlanningTools-cli selftest ATTUNE_PRINT.pdf     (checks a built exe: PDF reader, built-in rules and layout, the window with every tool, a map scene and a helper process)
 TrainPlanningTools-cli check-pc [--samples-only] [--no-office] [--xml PLAN.xml] [--vpt PLAN.vpt] [--trent VL29.docx] [--cwn A.xlsx B.xlsx] [--out FOLDER]   (Help > Check this PC...: the built-in sample files through every tool against their expected results, the outputs opened in Excel and Word, start-up, save and network checked, in a report with no names or paths; --samples-only checks the samples alone, exit code 1 if any differ)
 TrainPlanningTools-cli check-pc --compare FIRST.txt SECOND.txt     (the outputs whose fingerprints differ between two reports; exit code 1 if any do)
-TrainPlanningTools-cli stp-macro [--out FOLDER] [--name NAME] [--check]   (Help > Make the STP macro workbook...; needs Excel)
+TrainPlanningTools-cli stp-macro [--out FOLDER] [--name NAME] [--check]   (Stock Tools > Create the STP macro workbook; needs Excel)
 TrainPlanningTools-cli timetable-set save NAME [--xml ...] [--vpt ...] [--trent ...] [--crew-prints ...] [--cwn ...] [--section4 ...] [--stp-xml ...] [--compendiums ...] [--loadings ...] [--tracker ...] [--earlier SET] [--rename NEW] [--checks CHECK ...] ...     (a period's files chosen once, its date split parts worked out once; --checks: the checks Check everything runs for it; --help lists every kind)
 TrainPlanningTools-cli timetable-set list | show NAME | remove NAME | check NAME [--checks CHECK ...] [--out FOLDER]     (check: every chosen check the set's files allow, into a new folder with one checklist; CHECK is date-splits, merges, section4, associations, change-summary or crew-changes)
 TrainPlanningTools-cli exchange send FILE [FILE ...]     (the file exchange set up in Settings > Accounts and keys: files encrypted on this PC and sent to your other PC through your private GitHub repository)
