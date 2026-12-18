@@ -310,7 +310,7 @@ def attune_next(best: Dict[Key, UnitDiagram], day: int, key: str) -> Optional[Ke
     """The diagram Attune's notes send a unit to next (through any diagrams it only stands in): (weekday, key)."""
     at, notes = day, best[(day, key)].notes
     for _hop in range(7):
-        m, nday = next_note(notes, at, A_WEEK)
+        m, nday = next_note(notes, at, A_WEEK, lambda day, k: (day, k) in best)
         if m is None or nday is None:
             return None
         nxt = best.get((nday, m.group(1) + m.group(2)))
@@ -324,7 +324,7 @@ def attune_next(best: Dict[Key, UnitDiagram], day: int, key: str) -> Optional[Ke
 
 def attune_missing(best: Dict[Key, UnitDiagram], day: int, key: str, days: Set[int]) -> Optional[Key]:
     """The diagram Attune's notes name next when it is not in the XML though its day is: (weekday, key)."""
-    m, nday = next_note(best[(day, key)].notes, day, A_WEEK)
+    m, nday = next_note(best[(day, key)].notes, day, A_WEEK, lambda day, k: (day, k) in best)
     if m is None or nday is None:
         return None
     named = (nday, m.group(1) + m.group(2))
@@ -342,7 +342,9 @@ def events(best: Dict[Key, UnitDiagram], trains: Dict[Tuple[int, str], TrainVers
             continue
         last, first = d.moves[-1], d.moves[0]
         for arriving, m, loc in ((True, last, last.dest), (False, first, first.origin)):
-            group = (day, d.source, m.key or m.train, loc)
+            # (18 Dec 2026) the train by its headcode and time, not each XML's own trainKey: units of an LTP and an
+            # STP diagram on one train are one departure, not two one after the other
+            group = (day, m.arr if arriving else m.dep, m.train or m.key, loc)
             pos = m.coupled.index(key) if key in m.coupled else 0
             (arr if arriving else dep)[group].append((pos, key, d.fleet))
             info[(arriving,) + group] = ((m.arr if arriving else m.dep) or 0, m, trains.get((d.source, m.key)))
@@ -350,7 +352,7 @@ def events(best: Dict[Key, UnitDiagram], trains: Dict[Tuple[int, str], TrainVers
     for arriving, table in ((True, arr), (False, dep)):
         for group, units in table.items():
             when, m, train = info[(arriving,) + group]
-            day, _src, _tk, loc = group
+            day, _when, _tk, loc = group
             out.append(Event(day * 86400 + when, arriving, loc, road_of(platform(train, loc, arriving)),
                              _side_of(train, loc, places, arriving), m.train,
                              [(k, f) for _p, k, f in sorted(units)], day))

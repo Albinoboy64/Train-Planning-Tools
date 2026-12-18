@@ -1512,3 +1512,104 @@ def test_a_dated_chart_across_a_timetable_change():
     assert not any("another" in w for w in b.warnings)
     lewes = next(s for s in b.alone if s.unit == "BI8" and s.depart.day == 2)
     assert not lewes.flag and lewes.before == 1           # formed by the new Saturday, which does not run yet
+
+
+def _yard_chart(tmp_path, trains, diagrams, extra=None):
+    """A chart of the plan (and an STP XML `extra`: (trains, diagrams)) and its Hove Yard sheet's Siding 3 rows:
+    Monday FINISH and Tuesday START, top down."""
+    (tmp_path / "plan.xml").write_text(xml(trains, diagrams))
+    paths = [str(tmp_path / "plan.xml")]
+    if extra:
+        (tmp_path / "stp.xml").write_text(xml(*extra))
+        paths.append(str(tmp_path / "stp.xml"))
+    make_chart(str(tmp_path / "chart.xlsx"))
+    r = engine.generate(paths, str(tmp_path / "chart.xlsx"), str(tmp_path))
+    hv = openpyxl.load_workbook(r.chart)["Hove Yard"]
+    top = row_of(hv, "Siding 3")
+    return [(hv.cell(top + i, 9).value or "", hv.cell(top + i, 10).value or "") for i in range(3)]
+
+
+def _in(num, hc, key, arr, note, coupled=()):
+    """A unit coming into Hove Yard road S3 from Hove on train hc (key), arriving at arr."""
+    return diagram(num, "377/4", [("HOVE", "20:00:00", "HOVEY36", arr, hc, key, list(coupled))], note)
+
+
+def _out(num, hc, key, dep, coupled=()):
+    return diagram(num, "377/4", [("HOVEY36", dep, "HOVE", dep, hc, key, list(coupled))], "Stabld")
+
+
+def test_units_that_leave_together_stay_together_though_they_came_in_apart(tmp_path):
+    """(18 Dec 2026, the owner: units that are attached stay together) BI2 and BI3 come in together and BI7 on its
+    own; BI7 leaves in front of BI2, BI3 later. Ordered by arrival alone, BI3 stood between the two units of the
+    05+23 and the time went on the rear unit."""
+    trains = [train("5S01BR", "1", [("HOVE", "20:00:00", "HOVEY36", "21:05:00", "4", "S3")]),
+              train("5S39BR", "2", [("HOVE", "20:00:00", "HOVEY36", "23:35:00", "4", "S3")]),
+              train("5S40BR", "3", [("HOVEY36", "05:23:00", "HOVE", "05:30:00", "S3", "4")]),
+              train("5S41BR", "4", [("HOVEY36", "08:00:00", "HOVE", "08:05:00", "S3", "4")])]
+    diagrams = [_in(7, "5S01BR", "1", "21:05:00", "BI70 05+23 (F)"),
+                _in(2, "5S39BR", "2", "23:35:00", "BI20 05+23 (R)", [2, 3]),
+                _in(3, "5S39BR", "2", "23:35:00", "BI31 08+00", [2, 3]),
+                _out(70, "5S40BR", "3", "05:23:00", [70, 20]), _out(20, "5S40BR", "3", "05:23:00", [70, 20]),
+                _out(31, "5S41BR", "4", "08:00:00")]
+    assert _yard_chart(tmp_path, trains, diagrams) == [("4 377 21+05", "(4 377) 05+23"),     # BI7, the front
+                                                       ("(4 377) 23+35", "(4 377)"),         # BI2
+                                                       ("(4 377)", "4 377 08+00")]           # BI3
+
+
+def test_a_departure_no_unit_is_linked_into_goes_beside_its_train(tmp_path):
+    """The front unit of the 05+23 has no unit linked into it; it goes in the empty START cell just above the rear
+    one, which BI2 forms, not in the first empty cell on the road (two rows away)."""
+    trains = [train("5S01BR", "1", [("HOVE", "20:00:00", "HOVEY36", "21:05:00", "4", "S3")]),
+              train("5S38BR", "2", [("HOVE", "20:00:00", "HOVEY36", "23:50:00", "4", "S3")]),
+              train("5S39BR", "5", [("HOVE", "20:00:00", "HOVEY36", "23:55:00", "4", "S3")]),
+              train("5S40BR", "3", [("HOVEY36", "05:23:00", "HOVE", "05:30:00", "S3", "4")])]
+    diagrams = [_in(2, "5S01BR", "1", "21:05:00", "BI20 05+23 (R)"), _in(5, "5S38BR", "2", "23:50:00", "Stabld"),
+                _in(6, "5S39BR", "5", "23:55:00", "Stabld"),
+                _out(70, "5S40BR", "3", "05:23:00", [70, 20]), _out(20, "5S40BR", "3", "05:23:00", [70, 20])]
+    assert _yard_chart(tmp_path, trains, diagrams) == [("4 377 23+55", ""), ("4 377 23+50", "(4 377) 05+23"),
+                                                       ("4 377 21+05", "(4 377)")]
+
+
+def test_units_of_an_ltp_and_an_stp_diagram_on_one_train_are_coupled(tmp_path):
+    """Each export numbers its trains its own way, so BI3's STP diagram names the 5S39BR by another trainKey (and
+    the STP moves it to road S4): BI2 and BI3 are still one train, on one road, in the chart and the next-day
+    check alike."""
+    from rstools.berthing import nextday
+    trains = [train("5S39BR", "2", [("HOVE", "20:00:00", "HOVEY36", "23:35:00", "4", "S3")]),
+              train("5S40BR", "3", [("HOVEY36", "05:23:00", "HOVE", "05:30:00", "S3", "4")])]
+    diagrams = [_in(2, "5S39BR", "2", "23:35:00", "BI20 05+23", [2, 3]),
+                _in(3, "5S39BR", "2", "23:35:00", "BI30 05+23", [2, 3]),
+                _out(20, "5S40BR", "3", "05:23:00", [20, 30]), _out(30, "5S40BR", "3", "05:23:00", [20, 30])]
+    stp = ([train("5S39BR", "92", [("HOVE", "20:00:00", "HOVEY36", "23:35:00", "4", "S4")], plan="S"),
+            train("5S40BR", "93", [("HOVEY36", "05:23:00", "HOVE", "05:30:00", "S4", "4")], plan="S")],
+           [diagram(3, "377/4", [("HOVE", "20:00:00", "HOVEY36", "23:35:00", "5S39BR", "92", [2, 3])], "BI30 05+23",
+                    plan="S"),
+            diagram(30, "377/4", [("HOVEY36", "05:23:00", "HOVE", "05:30:00", "5S40BR", "93", [20, 30])], "Stabld",
+                    plan="S")])
+    (tmp_path / "ltp.xml").write_text(xml(trains, diagrams))
+    (tmp_path / "stp.xml").write_text(xml(*stp))
+    xs = [read_xml(str(tmp_path / "ltp.xml"), 0), read_xml(str(tmp_path / "stp.xml"), 1)]
+    b = build(xs)
+    front, rear = (next(s for s in b.stays if s.unit == u and s.first_night == 0) for u in ("BI2", "BI3"))
+    assert front.arrive.group == rear.arrive.group and front.depart.group == rear.depart.group
+    assert front.plat == rear.plat == "S4" and front.depart.plat == rear.depart.plat == "S4"   # the STP's road
+    best, trs = nextday.chosen(xs)
+    leaving = [e for e in nextday.events(best, trs, nextday.Places(), lambda t, loc, a: "")
+               if not e.arriving and e.loc == "HOVEY36" and e.day == 1]
+    assert [[k for k, _f in e.units] for e in leaving] == [["BI20", "BI30"]]             # one train, not two
+
+
+def test_a_note_for_a_diagram_that_does_not_run_gives_way_to_one_that_does():
+    """(18 Dec 2026, the owner: no false notes) one note per day code: where the soonest names a diagram that does
+    not run on that day, the unit follows the next note rather than being shown with no next working. Of two notes
+    for the same day, the one whose day code names it comes first."""
+    from rstools.berthing.stays import WEEK, next_note
+    notes = ["BI20 05+23SO", "BI21 06:00MO"]
+    m, day = next_note(notes, 4, WEEK)                    # Friday: Saturday's comes soonest
+    assert (m.group(1) + m.group(2), day) == ("BI20", 5)
+    m, day = next_note(notes, 4, WEEK, lambda d, k: (d, k) != (5, "BI20"))      # BI20 does not run on Saturday
+    assert (m.group(1) + m.group(2), day) == ("BI21", 0)
+    m, day = next_note(["BI8 05:00", "BI9 06:00SO"], 4, WEEK)
+    assert (m.group(1) + m.group(2), day) == ("BI9", 5)
+    m, day = next_note(["Stabld\nBI8 05:00TO"], 0, WEEK)  # (a note on a line of its own in the text)
+    assert (m.group(1) + m.group(2), day) == ("BI8", 1)

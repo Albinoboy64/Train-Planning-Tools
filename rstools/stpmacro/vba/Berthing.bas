@@ -1632,7 +1632,7 @@ Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
             hasDepart = False
             nxt = Empty
             For hop = 1 To 7
-                If Not NoteMatch(notes, at, g1, g2, ncode) Then Exit For
+                If Not NoteMatch(notes, at, g1, g2, ncode, best) Then Exit For
                 nday = NextDayOf(at, ncode)
                 nights = nights + Gap(at, nday)
                 If Not MapHas(best, nday & SEP & g1 & g2) Then
@@ -1768,23 +1768,33 @@ Private Function LastArrival(dg As Variant) As Long
     If UBound(dg(5)) >= 0 Then LastArrival = dg(5)(UBound(dg(5)))(3)
 End Function
 
-Private Function NoteMatch(notes As Variant, ByVal at As Long, g1 As String, g2 As String, code As String) As Boolean
-    ' stays.next_note: of the next-day working notes ('BI8 05+03TO (R)'; one per day code, e.g. MSX and SO), the one
-    ' whose day comes soonest after day at: its depot, number and day code (stays._NOTE).
-    Dim i As Long, a As String, b As String, c As String, gap As Long, best As Long
-    best = 99
+Private Function NoteMatch(notes As Variant, ByVal at As Long, g1 As String, g2 As String, code As String, _
+                           ByVal best As Long) As Boolean
+    ' stays.next_note: of the next-day working notes ('BI8 05+03TO (R)'; one per day code, e.g. MSX and SO, each on
+    ' a line of its own or not), the one whose day comes soonest after day at: its depot, number and day code
+    ' (stays._NOTE). Of two for one day, one whose day code names it before one with none; and (18 Dec 2026) one
+    ' whose diagram runs on its day (in best) before one whose does not.
+    Dim i As Long, j As Long, parts As Variant, a As String, b As String, c As String, gap As Long, rank As Long
+    Dim least As Long
+    least = 9999
     For i = 0 To UBound(notes)
-        If OneNote(CStr(notes(i)), a, b, c) Then
-            gap = (NextDayOf(at, c) - at + 7) Mod 7
-            If gap = 0 Then gap = 7
-            If gap < best Then
-                best = gap
-                g1 = a
-                g2 = b
-                code = c
-                NoteMatch = True
+        parts = Split(Replace(CStr(notes(i)), vbCr, ""), vbLf)
+        For j = 0 To UBound(parts)
+            If OneNote(CStr(parts(j)), a, b, c) Then
+                gap = (NextDayOf(at, c) - at + 7) Mod 7
+                If gap = 0 Then gap = 7
+                rank = gap * 2
+                If c = "" Then rank = rank + 1
+                If Not MapHas(best, NextDayOf(at, c) & SEP & a & b) Then rank = rank + 100
+                If rank < least Then
+                    least = rank
+                    g1 = a
+                    g2 = b
+                    code = c
+                    NoteMatch = True
+                End If
             End If
-        End If
+        Next j
     Next i
 End Function
 
