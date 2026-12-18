@@ -222,6 +222,10 @@ def run_options(mode: str, opts: Dict[str, bool], loose: bool, seats: Optional[d
         got = split or {}
         extra["split"] = {"show_staggers": bool(got.get("show_staggers")),
                           "operators": [str(o) for o in got.get("operators") or []]}
+    if mode == "sp_merges":            # (Stock Tools' merge check choices: its day groups, the operators shared)
+        got = split or {}
+        extra["pack"] = {"merge_days": got.get("merge_days") or "neighbours",
+                         "operators": [str(o) for o in got.get("operators") or []]}
     return extra
 
 
@@ -444,6 +448,12 @@ def uses_note(mode: str, loose: bool, next_day: str = "attune", split: Optional[
                else "from Attune's notes, checked against the berths")
         return (f"Follows Stock Tools' Next-day workings from: next-day workings {how}. The whole timetable is "
                 "listed (no date splits).", "stock")
+    if mode == "sp_merges":
+        got = split or {}
+        ops = list(got.get("operators") or [])
+        return ("Follows Stock Tools' merge check choices: "
+                + ("any weekdays put together" if got.get("merge_days") == "any" else "neighbouring days only")
+                + (f"; {', '.join(ops)} only." if ops else "; every operator."), "stock")
     if mode == "date_check":
         got = split or {}
         ops = list(got.get("operators") or [])

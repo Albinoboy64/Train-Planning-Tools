@@ -981,13 +981,16 @@ class LiveTab(RunPage, QWidget):
         return got if got in ("attune", "berths") else "attune"
 
     def _split_choices(self) -> dict:
-        """Stock Tools' date splits report choices as shown now (else as saved): show_staggers, operators."""
+        """Stock Tools' date splits report and merge check choices as shown now (else as saved): show_staggers,
+        operators (the two share them), merge_days."""
         stock = getattr(self.window_, "made", {}).get("stock")
         if stock is not None and hasattr(stock, "split_staggers"):
-            return {"show_staggers": stock.split_staggers.isChecked(), "operators": stock.split_ops.chosen()}
+            return {"show_staggers": stock.split_staggers.isChecked(), "operators": stock.split_ops.chosen(),
+                    "merge_days": (stock.merge_days.chosen() or ["neighbours"])[0]}
         o = self.window_.opts
         return {"show_staggers": bool(getattr(o, "split_staggers", False)),
-                "operators": list(getattr(o, "split_operators", []) or [])}
+                "operators": list(getattr(o, "split_operators", []) or []),
+                "merge_days": getattr(o, "merge_days", "neighbours")}
 
     def _ignore_spacing(self) -> bool:
         """Stock Tools' 'Ignore differences only in spacing or punctuation' as it is shown now (else as saved)."""

@@ -48,7 +48,7 @@ def type_words(exts: Sequence[str]) -> str:
 
 
 # tasks that use the Stats Pack tab's choices
-STATS_MODES = ("sp_plans", "sp_packs", "units", "capacity", "sp_summaries", "sp_merges")
+STATS_MODES = ("sp_plans", "sp_packs", "units", "capacity", "sp_summaries")    # (sp_merges is Stock Tools' since 5.0.7)
 FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, label, file types, several?
     "cwn": [("a", "Original CWN:", _CWN, False), ("b", "Updated CWN:", _CWN, False)],
     "cwn_round": [("a", "Earlier comparison CWN:", _CWN, False), ("b", "Updated CWN:", _CWN, False)],

@@ -479,6 +479,9 @@ class StockTab(RunPage, QWidget):
         self.split_ops = Pills([(k, k) for k in stock_state.SPLIT_OPERATORS], label="Operators")
         self.split_ops.setToolTip("The operators whose diagrams the report covers. None chosen: all of them.")
         self.split_report_row = form.add_full(_row(self.split_staggers, self.split_ops))
+        self.merge_days = Pills(list(stock_specs.MERGE_DAYS), exclusive=True, label="Day groups")
+        self.merge_days.setToolTip(stock_specs.MERGE_DAYS_TIP)
+        self.merge_row = form.add_full(_row(_small("Day groups"), self.merge_days))
         self.split_tabs = Pills(list(stock_state.SPLIT_TABS.items()), label="Add tabs")
         self.split_tabs.setToolTip("Tabs to add to the report: each train that changes, what the parts mean for "
                                    "crews, stations, stock, a calendar and service groups.")
@@ -723,6 +726,7 @@ class StockTab(RunPage, QWidget):
         self.colour_key.setChecked(f.berth_colour_key)
         self.split_staggers.setChecked(f.split_staggers)
         self.split_ops.set_chosen(f.split_operators)
+        self.merge_days.set_chosen([f.merge_days])
         self.split_tabs.set_chosen(f.split_tabs)
         self.calendar.setChecked(f.berth_calendar)
         self.next_ops.set_chosen(f.next_operators)
@@ -787,6 +791,7 @@ class StockTab(RunPage, QWidget):
             split_staggers=self.split_staggers.isChecked(),
             split_operators=[k for k in stock_state.SPLIT_OPERATORS if k in self.split_ops.chosen()],
             split_tabs=[k for k in stock_state.SPLIT_TABS if k in self.split_tabs.chosen()],
+            merge_days=(self.merge_days.chosen() or ["neighbours"])[0],
             berth_calendar=self.calendar.isChecked(),
             next_operators=[k for k in stock_state.SPLIT_OPERATORS if k in self.next_ops.chosen()],
             cwn_tools=self._cwn_tools(),
@@ -999,7 +1004,9 @@ class StockTab(RunPage, QWidget):
         self.links_row.setVisible(mode in BERTH_MODES and bool(card.edit_sets or card.notes))
         self.split_row.setVisible(mode in BERTH_MODES and bool(card.split or card.name_splits))
         self.parts_row.setVisible(mode in BERTH_MODES and card.parts)
-        self.split_report_row.setVisible(mode in BERTH_MODES and card.split_report)
+        self.split_report_row.setVisible(mode in BERTH_MODES and (card.split_report or card.merges))
+        self.split_staggers.setVisible(mode in BERTH_MODES and card.split_report)
+        self.merge_row.setVisible(mode in BERTH_MODES and card.merges)
         self.split_tabs_row.setVisible(mode in BERTH_MODES and card.split_report)
         self.cell_notes_row.setVisible(mode in BERTH_MODES and card.cell_notes)
         self.only_changed.setVisible(mode in BERTH_MODES and card.only_changed)

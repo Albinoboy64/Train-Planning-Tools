@@ -112,6 +112,10 @@ In the app: *Help > User guide > Stock Tools > Combining CWNs by timetable perio
 
 In the app: *Help > User guide > Stock Tools > Putting day variants in order*.
 
+### Merge check
+
+In the app: *Help > User guide > Stock Tools > Merge check*.
+
 ### Station working book (TRACS-RS layout)
 
 In the app: *Help > User guide > Stock Tools > Station working book (TRACS-RS layout)*.
@@ -187,10 +191,6 @@ In the app: *Help > User guide > Stats Pack > Capacity report*.
 ### Timetable summary
 
 In the app: *Help > User guide > Stats Pack > Timetable summary*.
-
-### Merge check
-
-In the app: *Help > User guide > Stats Pack > Merge check*.
 
 ## Timing Tools
 

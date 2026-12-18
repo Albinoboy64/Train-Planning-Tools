@@ -131,7 +131,7 @@ def test_a_chart_comparison_hints_at_its_output_name(tab):  # noqa: F811
 def test_the_station_book_is_filled_in_from_top_to_bottom(tab):  # noqa: F811
     tab.set_mode("station")
     order, w = [], tab.util.edit
-    for _ in range(400):
+    for _ in range(800):
         order.append(w)
         w = w.nextInFocusChain()
         if w is tab.util.edit:

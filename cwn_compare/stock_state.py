@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from .options import Options
-from .stock_specs import (BERTH_MODES, BOOK_GROUPS, CELL_NOTES as CELL_NOTE_TICKS, DAY_MODES, PERIOD_SHEETS,
-                          REPORT_FORMATS, STOCK_KEYS)
+from .stock_specs import (BERTH_MODES, BOOK_GROUPS, CELL_NOTES as CELL_NOTE_TICKS, DAY_MODES, MERGE_DAYS,
+                          PERIOD_SHEETS, REPORT_FORMATS, STOCK_KEYS)
 
 CELL_NOTES = tuple(k for k, _words in CELL_NOTE_TICKS)
 
@@ -58,6 +58,7 @@ class Fields:
     split_staggers: bool = False
     split_operators: List[str] = field(default_factory=list)
     split_tabs: List[str] = field(default_factory=list)
+    merge_days: str = "neighbours"
     berth_calendar: bool = False
     next_operators: List[str] = field(default_factory=list)
     cwn_tools: Dict[str, object] = field(default_factory=dict)
@@ -121,6 +122,7 @@ def collect(f: Fields, current: Options) -> Options:
     o.split_staggers = bool(f.split_staggers)
     o.split_operators = [k for k in SPLIT_OPERATORS if k in f.split_operators]
     o.split_tabs = [k for k in SPLIT_TABS if k in f.split_tabs]
+    o.merge_days = f.merge_days if f.merge_days in dict(MERGE_DAYS) else "neighbours"
     o.berth_calendar = bool(f.berth_calendar)
     o.next_operators = [k for k in SPLIT_OPERATORS if k in f.next_operators]
     o.cwn_tools = cwn_tools(f.cwn_tools)
@@ -302,7 +304,8 @@ TASK_NAMES = {"compare": "CWN comparison", "batch": "Folder comparison", "cumula
               "cwn_split": "CWN split by date", "work_berth": "Berthing arrangements",
               "work_check": "Platform checks",
               "add_others": "Other operators' trains", "date_check": "Date splits check",
-              "cwn_build": "CWN from the XML", "cwn_periods": "CWNs by period", "stp_macro": "STP macro workbook"}
+              "cwn_build": "CWN from the XML", "cwn_periods": "CWNs by period", "stp_macro": "STP macro workbook",
+              "merges": "Merge check"}
 
 
 def task_name(mode: str) -> str:
@@ -318,6 +321,7 @@ def berth_status(mode: str) -> str:
             else "Making the CWN from the XML..." if mode == "cwn_build"
             else "Combining the periods..." if mode == "cwn_periods"
             else "Checking the date splits..." if mode == "date_check"
+            else "Checking for merges..." if mode == "merges"
             else "Making the workbook with Excel. This takes up to a minute..." if mode == "stp_macro"
             else "Adding other operators' trains..." if mode == "add_others" else "Working on the berthing chart...")
 
@@ -387,6 +391,9 @@ def default_output_name(f: Fields) -> str:
         if mode == "date_check":
             from rstools.berthing.splitcheck import default_name as check_name
             return check_name("[timetable]")
+        if mode == "merges":
+            from rstools.statspack.merges import default_name as merges_name
+            return merges_name(files[0] or "[XML]")
         if not files[0] and not files[1]:
             return "[today's date] [original] vs [updated]"     # (no charts yet: the parts, not the date alone)
         return berth_name("compare", files[:2])
@@ -554,6 +561,7 @@ class BerthCard:
     cwn_build: bool = False      # the CWN from the XML's days (4.48.0)
     periods: bool = False        # the CWNs by period's layout and choices (4.48.0)
     dated: bool = False          # a dated chart's nights and sheets (4.60.0)
+    merges: bool = False         # the merge check's day groups and Operators (moved from the Stats Pack in 5.0.7)
     acts: bool = False           # (5.0.0) Highlight units missing an activity / that break a berthing rule, and
                                  # Berthing rules..., without the date splits' highlights (a dated chart)
 
@@ -571,7 +579,7 @@ def berth_card(mode: str, operator: str) -> BerthCard:
         rows.remove(LAYOUT_ROW[mode])
     chart = mode in ("berth_make", "berth_round", "berth_blank", "berth_dated")
     files_only = ("work_berth", "work_check", "add_others", "cwn_split", "date_check", "cwn_build", "cwn_periods",
-                  "stp_macro")
+                  "stp_macro", "merges")
     return BerthCard(tuple(rows), chart, mode not in files_only,
                      mode not in files_only + ("berth_blank",), mode == "berth_blank",
                      mode in ("berth_make", "berth_round", "work_berth", "berth_dated"),
@@ -585,7 +593,7 @@ def berth_card(mode: str, operator: str) -> BerthCard:
                      mode == "date_check", calendar=mode in ("berth_make", "cwn_split"), next_ops=mode == "berth_next",
                      colour_key=mode in ("berth_make", "berth_round", "berth_compare"),
                      cwn_build=mode == "cwn_build", periods=mode == "cwn_periods", dated=mode == "berth_dated",
-                     acts=mode == "berth_dated")
+                     acts=mode == "berth_dated", merges=mode == "merges")
 
 
 # the CWN tools' choices (4.48.0), kept in one setting: key -> default
@@ -733,6 +741,7 @@ def fields_from(o: Options) -> Fields:
                                        else "whole"),
                   split_operators=[k for k in SPLIT_OPERATORS if k in (o.split_operators or [])],
                   split_tabs=[k for k in SPLIT_TABS if k in (o.split_tabs or [])],
+                  merge_days=o.merge_days if o.merge_days in dict(MERGE_DAYS) else "neighbours",
                   berth_calendar=bool(o.berth_calendar),
                   next_operators=[k for k in SPLIT_OPERATORS if k in (o.next_operators or [])],
                   cwn_tools=cwn_tools(o.cwn_tools),

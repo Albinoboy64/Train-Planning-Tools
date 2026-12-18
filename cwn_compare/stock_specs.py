@@ -94,6 +94,12 @@ BERTH_MODES = {
                    "crossover and short weeks, staggered changes and small splits, what each part changes and its "
                    "likely cause. Flags what needs checking: periods that overlap, temporary changes and parts that "
                    "change very few diagrams."),
+    "merges": ("Check unit diagrams and trains for possible merges",
+               [("Attune XML (the whole week):", "xml"), ("VPT (optional):", "vpt"),
+                ("Attune XML after the merges (optional):", "xml")],
+               "Check for merges", "Lists the weekday versions of unit diagrams, trains and crew turns that are the "
+               "same or nearly the same and could be put together, Monday to Friday. With the XML after the merges, "
+               "checks that every train and diagram still runs as before on every date."),
     "berth_compare": ("Compare two berthing charts",
                       [("Original berthing chart:", "xlsx"), ("Updated berthing chart:", "xlsx")],
                       "Compare charts", "Compares two berthing charts and highlights the differences in the updated "
@@ -114,6 +120,10 @@ NEXT_DAY_FROM = (("attune", "Attune's next-working notes"),
 PERIOD_SHEETS = (("whole", "A sheet for each location"), ("weekly", "A sheet for each location and week"),
                  ("both", "Both"))
 CELL_NOTES = (("units", "Show unit numbers"), ("acts", "Show activities"), ("trains", "Show trains in and out"))
+# the merge check's day groups (rstools.statspack.merges.GROUPINGS; a Stats Pack task before 5.0.7)
+MERGE_DAYS = (("neighbours", "Neighbouring days only (SX, MTWO, TWThO...)"), ("any", "Any days (MWFO, TThO...)"))
+MERGE_DAYS_TIP = ("Which weekdays may be put together: next to each other only, or any of Monday to Friday. Saturday "
+                  "and Sunday are never merged into weekdays.")
 # the 'Layout from chart' box of the tasks that take one (SNGX)
 LAYOUT_ROW = {"berth_make": 2, "berth_blank": 1, "berth_dated": 1}
 
@@ -127,6 +137,7 @@ STOCK_GROUPS = [            # (18 Dec 2026: the first group of ten split in thre
     ("Make and arrange CWNs", [("cwn_build", BERTH_MODES["cwn_build"][0]),
                                ("cwn_split", BERTH_MODES["cwn_split"][0]),
                                ("date_check", BERTH_MODES["date_check"][0]),
+                               ("merges", BERTH_MODES["merges"][0]),
                                ("cwn_periods", BERTH_MODES["cwn_periods"][0]),
                                ("reorder", "Put each train's day variants in order (one CWN)")]),
     ("Berthing charts", [(mode, BERTH_MODES[mode][0]) for mode in ("berth_make", "berth_dated", "berth_next",

@@ -87,6 +87,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
     from rstools.berthing import engine
     from rstools.berthing.xmlread import BerthingError
     from rstools.stpmacro import MacroError
+    from rstools.statspack.merges import MergeError
 
     from .datesplit import SplitError
     from .fromxml import BuildError
@@ -194,6 +195,13 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             from rstools.datesplit import load_names
             res = splitcheck.check([p for p in files[:2] if p], o.output_dir, o.output_name, load_names(), log, prog,
                                    o.split_staggers, o.split_operators, o.split_tabs)
+        elif mode == "merges":
+            from rstools.statspack import merges
+            from .stock_state import SPLIT_OPERATORS
+            ops = () if set(o.split_operators) >= set(SPLIT_OPERATORS) else tuple(o.split_operators)
+            path, summary = merges.run(files[0], o.output_dir, o.output_name, o.merge_days, ops, files[2], log,
+                                       prog, vpt=files[1])
+            res = engine.Result(path, "", summary, [])
         elif mode == "berth_blank":
             op = o.berth_operator
             from cwn_compare.stock_state import cover_dates
@@ -214,7 +222,8 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                         counts=o.berth_counts, progress=prog, summary=o.berth_summary,
                                         only_changed=o.berth_only_changed, colour_key=o.berth_colour_key)
         q.put(("berth_done", res))
-    except (BerthingError, WorkingsError, OtherTrainsError, SplitError, BuildError, PeriodsError, MacroError) as exc:
+    except (BerthingError, WorkingsError, OtherTrainsError, SplitError, BuildError, PeriodsError, MacroError,
+            MergeError) as exc:
         q.put(("error", str(exc)))
     except Exception as exc:
         q.put(("error", errorlog.describe(exc)))

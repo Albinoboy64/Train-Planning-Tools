@@ -148,6 +148,7 @@ def _tasks(f: dict, d: str):
              ("cwn_split", [f["split_cwn"], f["split"], ""], {}),
              ("cwn_build", [f["split"], "", f["split_cwn"]], {}),
              ("cwn_periods", [f["a"], f["b"], "", ""], {}),
+             ("merges", [f["berth"], "", ""], {}),
              ("cwn_periods", [f["split_cwn"], "", f["split"], ""], {}),
              ("date_check", [f["split"], ""], {}),
              ("berth_dated", [f["berth"], "", ""], dict(berth_period="01/01/2027 to 14/01/2027",
