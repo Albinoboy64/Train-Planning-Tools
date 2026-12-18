@@ -5,8 +5,12 @@ Option Explicit
 ' passenger train's RSID does (rstools/rsid.py; keep the two the same). Reads an Attune VPT export or an RSID list
 ' (CSV or Excel, with a Full RSID column) and checks every passenger train's RSID against GTR's RSID rules: one for
 ' each train, of its own brand, the portion code as the business sector says, used once a day (or by an
-' association's portions 01 and 02), odd or even as the headcode, in its service group's range and the same on
-' other days. The ranges and service codes are those the app wrote on the Data sheet. Saves a new workbook.
+' association's portions 01 and 02, or a Q path and its base path), odd or even as the headcode, in its service
+' group's range and starting and ending at its stations, the same on other days and in other date ranges, and the
+' STP rules (a change keeps its LTP train's RSID, a train in place of a cancelled one takes its RSID, a new one its
+' LTP twin's or an STP number). With an earlier timetable: RSIDs changed since, and new ones against the time
+' bands. The ranges, service codes, service groups and stations are those the app wrote on the Data sheet. Saves a
+' new workbook.
 ' Lists are put in order and walked (not Scripting.Dictionary: LibreOffice, where packaging/macro_check_fn6.py runs
 ' this, cannot change one's values).
 
@@ -22,11 +26,19 @@ Private tPlan() As String, tOrigin() As String, tDest() As String, tDep() As Lon
 Private tCat() As String, tQ() As Boolean, tNumber() As String, tPortion() As String, tFull() As String
 Private tSector() As String, tHasSector() As Boolean, tBrand() As String, tRef() As String, nT As Long
 Private tPos() As Long                             ' each train's place in the file's trains put in order
+Private tArr() As Long, tPath() As String, tJoinKnown() As Boolean, tJoins() As Boolean
+Private tOC() As String, tDC() As String           ' its origin and destination as CRS codes (rsid.Context.at)
+Private mWas() As Long, mHow() As String           ' its match in the earlier timetable (rsid.match_earlier)
+Private order() As Long, nOrder As Long            ' the file's trains, in order
+Private cC() As Long, cO() As Long, nC As Long     ' each cancellation and the LTP train it cancels
+Private plc As Collection                          ' the places on the Data sheet (rsid_place)
+Private gLo() As Long, gHi() As Long, gName() As String, gSt() As String, nG As Long   ' the service groups
 Private uidOrder() As Long, uidAt() As Long        ' the trains by UID, and each train's place there
 ' the issues
 Private iLevel() As String, iKind() As String, iTrain() As Long, iText() As String, nI As Long
 ' the ranges from the Data sheet
 Private rLo() As Long, rHi() As Long, rBrands() As String, rDays() As String, rKind() As String, rName() As String
+Private rFreq() As Long
 Private nR As Long
 Private lastFound As String                        ' the last check's issues, a line each (RsidsLastFindings)
 Private unknownBrands As Long
@@ -49,6 +61,10 @@ Public Function RsidCheck(path As String, earlier As String, outPath As String) 
     nT = 0
     nI = 0
     ReDim tSet(0 To 0)
+    ReDim tTrain(0 To 0), tUid(0 To 0), tDays(0 To 0), tFirst(0 To 0), tLast(0 To 0), tPlan(0 To 0)
+    ReDim tOrigin(0 To 0), tDest(0 To 0), tDep(0 To 0), tService(0 To 0), tCat(0 To 0), tQ(0 To 0)
+    ReDim tNumber(0 To 0), tPortion(0 To 0), tFull(0 To 0), tSector(0 To 0), tHasSector(0 To 0), tBrand(0 To 0)
+    ReDim tRef(0 To 0), tArr(0 To 0), tPath(0 To 0), tJoinKnown(0 To 0), tJoins(0 To 0)
     ReDim iLevel(0 To 0)
     ReDim iKind(0 To 0)
     ReDim iTrain(0 To 0)
@@ -61,6 +77,8 @@ Public Function RsidCheck(path As String, earlier As String, outPath As String) 
         Exit Function
     End If
     LoadRanges
+    LoadGroups
+    LoadPlaces
     GiveBrands
     CheckAll
     summary = SummaryText()
@@ -103,7 +121,9 @@ End Function
 Private Function ReadVpt(path As String, setNo As Long) As String
     ' Every train header (01 line) of an Attune VPT export, as rstools.rsid.read_vpt reads them.
     Dim f As Integer, line As String, h As Variant, n As Long, first As Date, last As Date, bits As Long, d As Long
-    Dim days As Long, dep As Long, started As Boolean
+    Dim days As Long, dep As Long, arr As Long, started As Boolean, joined As New Collection, t As Long, x As String
+    Dim firstNew As Long
+    firstNew = nT + 1
     f = FreeFile
     Open path For Input As #f
     Do While Not EOF(f)
@@ -127,16 +147,50 @@ Private Function ReadVpt(path As String, setNo As Long) As String
                     Next d
                     dep = -1
                     If Field(h, 20) <> "" And IsNumeric(Field(h, 20)) Then dep = CLng(Field(h, 20))
+                    arr = -1
+                    If Field(h, 22) <> "" And IsNumeric(Field(h, 22)) Then arr = CLng(Field(h, 22))
                     AddTrain setNo, Field(h, 1), Field(h, 16), days, first, last, Field(h, 3), _
                              IIf(Field(h, 19) <> "", Field(h, 19), Field(h, 8)), _
                              IIf(Field(h, 21) <> "", Field(h, 21), Field(h, 9)), dep, Field(h, 36), Field(h, 34), _
                              InStr(UCase$(Field(h, 43)), "Q") > 0, Field(h, 35), Field(h, 44), "", "", False, _
-                             "train " & n
+                             "train " & n, arr, True
+                    tPath(nT) = CStr(h(6))
+                End If
+            End If
+        ElseIf Left$(line, 3) = "04," Then
+            h = Split(line, ",")
+            If UBound(h) > 25 Then
+                If JoinsAt(CStr(h(20))) Then
+                    On Error Resume Next             ' (a path twice: kept once)
+                    joined.Add True, "k" & CStr(h(1))
+                    On Error GoTo 0
                 End If
             End If
         End If
     Loop
     Close #f
+    For t = firstNew To nT                               ' (a train attaches or detaches where its path has -U or -D)
+        x = ""
+        On Error Resume Next
+        x = CStr(joined.Item("k" & tPath(t)))
+        On Error GoTo 0
+        tJoins(t) = (x <> "")
+    Next t
+End Function
+
+Private Function JoinsAt(activity As String) As Boolean
+    ' An activity with -U or -D not followed by a letter, digit or underscore (rsid.read_vpt's -[UD]\b).
+    Dim i As Long, nxt As String
+    For i = 1 To Len(activity) - 1
+        If Mid$(activity, i, 2) = "-U" Or Mid$(activity, i, 2) = "-D" Then
+            nxt = Mid$(activity, i + 2, 1)
+            If nxt = "" Then JoinsAt = True: Exit Function
+            If Not (IsDigitAt(nxt, 1) Or nxt = "_" Or (UCase$(nxt) >= "A" And UCase$(nxt) <= "Z")) Then
+                JoinsAt = True
+                Exit Function
+            End If
+        End If
+    Next i
 End Function
 
 Private Function CsvCells(line As String) As Variant
@@ -253,20 +307,20 @@ Private Function ReadList(path As String, setNo As Long) As String
 End Function
 
 Private Function ListTrains(rows() As Variant, nRows As Long, path As String, setNo As Long) As String
-    Dim roles As Variant, names As Variant, heads() As String, col(15) As Long, i As Long, j As Long, w As Long
+    Dim roles As Variant, names As Variant, heads() As String, col(16) As Long, i As Long, j As Long, w As Long
     Dim week(6) As Long, haveWeek As Boolean, n As Long, row As Variant, train As String
     Dim first As Date, last As Date, days As Long, full As String, number As String, sector As String
     Dim status As String, stp As String, plan As String, portion As String, d As Long, x As String, used As String
     Dim weekNames As Variant, lack As String
     ' the roles in rstools.rsid.COLUMNS' order, each with its headings (lower case)
     roles = Array("full", "number", "sector", "train", "uid", "days", "first", "last", "origin", "dest", "dep", _
-                  "service", "category", "chars", "status", "stp")
+                  "arr", "service", "category", "chars", "status", "stp")
     names = Array(Array("full rsid", "rsid (full)", "retail service id"), Array("rsid headcode", "rsid"), _
                   Array("business sector", "portion", "red star"), Array("headcode", "train id", "train"), _
                   Array("tsdb uid", "uid", "train uid"), Array("days", "days run"), _
                   Array("from", "valid from", "start date"), Array("to", "valid to", "end date"), _
                   Array("origin"), Array("destination"), Array("work dep", "dep", "departure"), _
-                  Array("service", "service code"), Array("train category", "category"), _
+                  Array("work arr", "arr", "arrival"), Array("service", "service code"), Array("train category", "category"), _
                   Array("operating chars", "operating characteristics"), Array("bid/offer status", "status"), _
                   Array("stp indicator", "stp", "plan type"))
     row = rows(0)
@@ -275,7 +329,7 @@ Private Function ListTrains(rows() As Variant, nRows As Long, path As String, se
         heads(i) = LCase$(OneSpaced(CStr(row(i))))
     Next i
     used = "|"
-    For j = 0 To 15
+    For j = 0 To 16
         col(j) = -1
         For w = 0 To UBound(names(j))
             For i = 0 To UBound(heads)
@@ -331,8 +385,8 @@ Private Function ListTrains(rows() As Variant, nRows As Long, path As String, se
                 number = Right$("0000" & number, 4)
             End If
             sector = RowCell(row, col(2))
-            status = UCase$(RowCell(row, col(14)))
-            stp = UCase$(Left$(RowCell(row, col(15)), 1))
+            status = UCase$(RowCell(row, col(15)))
+            stp = UCase$(Left$(RowCell(row, col(16)), 1))
             If Left$(status, 2) = "CA" Or stp = "C" Then
                 plan = "C"
             ElseIf stp <> "" And InStr("LP", stp) = 0 Then
@@ -347,11 +401,11 @@ Private Function ListTrains(rows() As Variant, nRows As Long, path As String, se
             ElseIf full = "" Then
                 portion = sector
             End If
-            x = " " & UCase$(Replace(RowCell(row, col(13)), vbTab, " ")) & " "
+            x = " " & UCase$(Replace(RowCell(row, col(14)), vbTab, " ")) & " "
             AddTrain setNo, train, RowCell(row, col(4)), days, first, last, plan, RowCell(row, col(8)), _
-                     RowCell(row, col(9)), TimeOf(RowCell(row, col(10))), RowCell(row, col(11)), _
-                     UCase$(RowCell(row, col(12))), InStr(x, " Q ") > 0, number, portion, full, sector, _
-                     col(2) >= 0, "row " & (n + 1)
+                     RowCell(row, col(9)), TimeOf(RowCell(row, col(10))), RowCell(row, col(12)), _
+                     UCase$(RowCell(row, col(13))), InStr(x, " Q ") > 0, number, portion, full, sector, _
+                     col(2) >= 0, "row " & (n + 1), TimeOf(RowCell(row, col(11))), False
         End If
     Next n
 End Function
@@ -374,7 +428,7 @@ End Function
 Private Sub AddTrain(setNo As Long, train As String, uid As String, days As Long, first As Date, last As Date, _
                      plan As String, origin As String, dest As String, dep As Long, service As String, cat As String, _
                      q As Boolean, number As String, portion As String, full As String, sector As String, _
-                     hasSector As Boolean, ref As String)
+                     hasSector As Boolean, ref As String, arr As Long, joinKnown As Boolean)
     Dim m As Long
     nT = nT + 1
     If nT > UBound(tSet) Then
@@ -399,6 +453,10 @@ Private Sub AddTrain(setNo As Long, train As String, uid As String, days As Long
         ReDim Preserve tHasSector(0 To m)
         ReDim Preserve tBrand(0 To m)
         ReDim Preserve tRef(0 To m)
+        ReDim Preserve tArr(0 To m)
+        ReDim Preserve tPath(0 To m)
+        ReDim Preserve tJoinKnown(0 To m)
+        ReDim Preserve tJoins(0 To m)
     End If
     tSet(nT) = setNo
     tTrain(nT) = train
@@ -420,6 +478,10 @@ Private Sub AddTrain(setNo As Long, train As String, uid As String, days As Long
     tHasSector(nT) = hasSector
     tBrand(nT) = ""
     tRef(nT) = ref
+    tArr(nT) = arr
+    tPath(nT) = ""
+    tJoinKnown(nT) = joinKnown
+    tJoins(nT) = False
 End Sub
 
 ' ------------------------------------------------------------------------------------------------ small readers
@@ -619,7 +681,7 @@ Private Sub LoadRanges()
     nR = UBound(rows) + 1
     If nR = 0 Then Exit Sub
     ReDim rLo(0 To nR - 1), rHi(0 To nR - 1), rBrands(0 To nR - 1), rDays(0 To nR - 1), rKind(0 To nR - 1)
-    ReDim rName(0 To nR - 1)
+    ReDim rName(0 To nR - 1), rFreq(0 To nR - 1)
     For i = 0 To nR - 1
         rLo(i) = CLng(rows(i)(0))
         rHi(i) = CLng(rows(i)(1))
@@ -627,6 +689,10 @@ Private Sub LoadRanges()
         rDays(i) = rows(i)(3)
         rKind(i) = rows(i)(4)
         rName(i) = rows(i)(5)
+    Next i
+    rows = DataRows("rsid_freq")                     ' (each range's time-band table, in the same order)
+    For i = 0 To UBound(rows)
+        If i < nR Then rFreq(i) = CLng(rows(i)(1))
     Next i
 End Sub
 
@@ -692,7 +758,8 @@ End Function
 
 Private Function KeyCmp(mode As Long, a As Long, b As Long) As Long
     ' 1: in order; 2: by brand and number, then in order; 3: by brand, headcode, origin and destination, then in
-    ' order; 4: by UID; 5: issues by their train's place, errors first, then the issue.
+    ' order; 4: by UID; 5: issues by their train's place, errors first, then the issue; 6: by origin and
+    ' destination codes, then the file's order.
     Select Case mode
         Case 2
             KeyCmp = Cmp(tBrand(a), tBrand(b))
@@ -704,6 +771,10 @@ Private Function KeyCmp(mode As Long, a As Long, b As Long) As Long
             If KeyCmp = 0 Then KeyCmp = Cmp(tDest(a), tDest(b))
         Case 4
             KeyCmp = Cmp(tUid(a), tUid(b))
+            Exit Function
+        Case 6
+            KeyCmp = Cmp(tOC(a) & "|" & tDC(a), tOC(b) & "|" & tDC(b))
+            If KeyCmp = 0 Then KeyCmp = Sgn(a - b)
             Exit Function
         Case 5
             KeyCmp = Sgn(tPos(iTrain(a)) - tPos(iTrain(b)))
@@ -846,28 +917,6 @@ Private Function Code(t As Long) As String
     End If
 End Function
 
-Private Function EarlierMatch(t As Long) As Long
-    ' The earlier timetable's train for t (same headcode, origin, destination, a day in common, leaving within ten
-    ' minutes, of the same brand when both are known), one with an RSID first; 0 when none.
-    Dim e As Long
-    For e = 1 To nT
-        If tSet(e) = 1 And tPlan(e) <> "C" Then
-            If Left$(tTrain(e), 4) = Left$(tTrain(t), 4) And tOrigin(e) = tOrigin(t) And tDest(e) = tDest(t) And _
-               (tDays(e) And tDays(t)) <> 0 Then
-                If tBrand(e) = "" Or tBrand(t) = "" Or tBrand(e) = tBrand(t) Then
-                    If tDep(t) < 0 Or tDep(e) < 0 Or Abs(tDep(t) - tDep(e)) <= EARLIER_NEAR Then
-                        If EarlierMatch = 0 Then
-                            EarlierMatch = e
-                        ElseIf tNumber(e) <> "" And tNumber(EarlierMatch) = "" Then
-                            EarlierMatch = e
-                        End If
-                    End If
-                End If
-            End If
-        End If
-    Next e
-End Function
-
 Private Function ValidFull(s As String) As Boolean
     ' Two capital letters, four digits and 00, 01 or 02.
     ValidFull = FullShape(s)
@@ -875,7 +924,7 @@ Private Function ValidFull(s As String) As Boolean
 End Function
 
 Private Sub CheckAll()
-    Dim order() As Long, n As Long, i As Long, t As Long, valid() As Long, nV As Long, was As Long, text As String
+    Dim n As Long, i As Long, t As Long, valid() As Long, nV As Long, was As Long, text As String, before As Boolean
     Dim issues() As Long, sortedLevel() As String, sortedKind() As String, sortedTrain() As Long
     Dim sortedText() As String, line As String
     ' each train's place in the file's trains put in order, and the UIDs
@@ -887,6 +936,12 @@ Private Sub CheckAll()
         End If
     Next t
     SortBy 1, order, n
+    nOrder = n
+    ReDim tOC(0 To nT), tDC(0 To nT)
+    For t = 1 To nT
+        tOC(t) = PlaceCode(tOrigin(t))
+        tDC(t) = PlaceCode(tDest(t))
+    Next t
     ReDim tPos(0 To nT)
     For i = 1 To n
         tPos(order(i)) = i
@@ -899,12 +954,15 @@ Private Sub CheckAll()
     For i = 1 To n
         uidAt(uidOrder(i)) = i
     Next i
+    MatchEarlier
+    FindCancelled
+    before = HasEarlier()
     ReDim valid(1 To n + 1)
     For i = 1 To n
         t = order(i)
         If Needs(t) Then
             If tNumber(t) = "" And tFull(t) = "" Then
-                was = EarlierMatch(t)
+                was = mWas(t)
                 text = "No RSID"
                 If was > 0 Then
                     If tNumber(was) <> "" Then text = text & " (the earlier timetable has " & Code(was) & ")"
@@ -937,19 +995,24 @@ Private Sub CheckAll()
     CheckNumbers valid, nV
     For i = 1 To nV
         CheckShape valid(i)
+        CheckGroup valid(i)
     Next i
     CheckOtherDays valid, nV
+    CheckAssociations valid, nV
+    CheckQPaths valid, nV
+    CheckStp valid, nV
+    CheckReused valid, nV
     For i = 1 To nV
         t = valid(i)
-        If HasEarlier() Then
-            was = EarlierMatch(t)
-            If was > 0 Then
-                If tNumber(was) <> "" And tNumber(was) <> tNumber(t) Then
-                    AddIssue R_CHECK, "Changed", t, "Was " & Code(was) & " in the earlier timetable (" & _
-                             tTrain(was) & " " & DaysWords(tDays(was)) & "); an RSID is kept from one timetable " & _
-                             "to the next wherever possible."
-                End If
-            End If
+        was = mWas(t)
+        If was > 0 And tNumber(was) <> "" And Not SameNumber(was, t) Then
+            AddIssue R_CHECK, "Changed", t, "Was " & Code(was) & " in the earlier timetable (" & tTrain(was) & " " & _
+                     DaysWords(tDays(was)) & "); an RSID is kept from one timetable to the next wherever possible, " & _
+                     "even when the train is retimed or its headcode changes."
+        ElseIf before And was = 0 Then
+            CheckBand t
+        ElseIf before And tNumber(was) = "" Then
+            CheckBand t
         End If
     Next i
     ' every issue in its train's order, errors first
@@ -1011,7 +1074,7 @@ End Function
 
 Private Sub CheckNumbers(valid() As Long, nV As Long)
     ' Each number used once a day by a brand, or by an association's portions 1 and 2, each portion with its
-    ' partner on every day it runs.
+    ' partner on every day it runs. A Q path shares its base path's number.
     Dim idx() As Long, i As Long, lo As Long, hi As Long, j As Long, k As Long, a As Long, b As Long, x As Long
     Dim dates() As Date, n As Long, q As Boolean, other As String, d As Date, partner As Boolean, s As Long
     If nV = 0 Then Exit Sub
@@ -1032,7 +1095,8 @@ Private Sub CheckNumbers(valid() As Long, nV As Long)
                 a = idx(j)
                 b = idx(k)
                 If Not (tUid(a) <> "" And tUid(a) = tUid(b)) And _
-                   Not ((tPortion(a) = "1" And tPortion(b) = "2") Or (tPortion(a) = "2" And tPortion(b) = "1")) Then
+                   Not ((tPortion(a) = "1" And tPortion(b) = "2") Or (tPortion(a) = "2" And tPortion(b) = "1")) And _
+                   Not (tQ(a) And IsBase(a, b)) And Not (tQ(b) And IsBase(b, a)) Then
                     n = SharedDates(a, b, dates)
                     If n > 0 Then
                         q = tQ(a) Or tQ(b)
@@ -1041,7 +1105,7 @@ Private Sub CheckNumbers(valid() As Long, nV As Long)
                         End If
                         AddIssue IIf(q, R_CHECK, R_ERROR), "Used twice", b, Code(b) & " is also on " & tTrain(a) & _
                                  " (" & DaysWords(tDays(a)) & ", " & tRef(a) & ") on " & FirstDates(dates, n) & _
-                                 IIf(q, "; one is a Q path, which may share its base path's RSID.", ".")
+                                 IIf(q, "; a Q path shares only its base path's RSID.", ".")
                     End If
                 End If
             Next k
@@ -1132,6 +1196,7 @@ Private Function SameNumber(a As Long, b As Long) As Boolean
         SameNumber = True
         Exit Function
     End If
+    If Not AllDigits(tNumber(a)) Or Not AllDigits(tNumber(b)) Then Exit Function
     ra = RangeOf(CLng(tNumber(a)), tBrand(a))
     rb = RangeOf(CLng(tNumber(b)), tBrand(b))
     If ra >= 0 Then sa = (rDays(ra) = "sun")
@@ -1140,8 +1205,8 @@ Private Function SameNumber(a As Long, b As Long) As Boolean
 End Function
 
 Private Sub CheckOtherDays(valid() As Long, nV As Long)
-    ' Comparable trains on other days (same headcode, origin and destination, leaving within five minutes) share
-    ' their RSID number.
+    ' Comparable trains on other days or in other date ranges (same headcode, origin and destination, leaving within
+    ' five minutes) share their RSID number; an STP train is the STP check's.
     Dim idx() As Long, i As Long, lo As Long, hi As Long, j As Long, k As Long, a As Long, b As Long
     If nV = 0 Then Exit Sub
     ReDim idx(1 To nV)
@@ -1163,13 +1228,13 @@ Private Sub CheckOtherDays(valid() As Long, nV As Long)
             b = idx(j)
             For k = lo To j - 1
                 a = idx(k)
-                If (tDays(a) And tDays(b)) = 0 And tDep(a) >= 0 And tDep(b) >= 0 Then
-                    If Abs(tDep(a) - tDep(b)) <= NEAR Then
+                If Not Overlap(a, b) And tDep(a) >= 0 And tDep(b) >= 0 Then
+                    If Abs(tDep(a) - tDep(b)) <= NEAR And Ltp(a) = Ltp(b) Then
                         If Not SameNumber(a, b) Then
                             AddIssue R_CHECK, "Other days", b, tTrain(b) & " " & DaysWords(tDays(b)) & " has " & _
-                                     Code(b) & ", but " & tTrain(a) & " " & DaysWords(tDays(a)) & _
+                                     Code(b) & ", but " & tTrain(a) & " " & When(a, b) & _
                                      " (the same journey) has " & Code(a) & ": comparable trains keep the same " & _
-                                     "RSID on every day they run."
+                                     "RSID on every day and in every date range they run."
                         End If
                         Exit For
                     End If
@@ -1179,6 +1244,543 @@ Private Sub CheckOtherDays(valid() As Long, nV As Long)
         lo = hi + 1
     Loop
 End Sub
+
+' ------------------------------------------------------------------------------------------------ groups and places
+Private Sub LoadGroups()
+    ' The service group list (rsid_group: lo, hi, name, CRS codes), as rsid.groups gives it.
+    Dim rows As Variant, i As Long
+    rows = DataRows("rsid_group")
+    nG = UBound(rows) + 1
+    If nG = 0 Then Exit Sub
+    ReDim gLo(0 To nG - 1), gHi(0 To nG - 1), gName(0 To nG - 1), gSt(0 To nG - 1)
+    For i = 0 To nG - 1
+        gLo(i) = CLng(rows(i)(0))
+        gHi(i) = CLng(rows(i)(1))
+        gName(i) = rows(i)(2)
+        gSt(i) = " " & rows(i)(3) & " "
+    Next i
+End Sub
+
+Private Function GroupOf(n As Long) As Long
+    ' The first service group holding n; -1 when none (rsid.group_of).
+    Dim i As Long
+    GroupOf = -1
+    For i = 0 To nG - 1
+        If gLo(i) <= n And n <= gHi(i) Then
+            GroupOf = i
+            Exit Function
+        End If
+    Next i
+End Function
+
+Private Sub LoadPlaces()
+    Dim x As Variant
+    Set plc = New Collection
+    On Error Resume Next                             ' (a key twice: the first kept)
+    For Each x In DataRows("rsid_place")
+        plc.Add CStr(x(1)), "k" & CStr(x(0))
+    Next x
+    On Error GoTo 0
+End Sub
+
+Private Function NameKey(ByVal text As String) As String
+    ' A station name as rsid.Places.key reads it: '(C)' and a TIPLOC at the end left out, lower case, & as and,
+    ' 'st.' as 'st', letters and digits only.
+    Dim w As Variant, n As Long, last As String, s As String, i As Long, ch As String
+    text = Replace(Replace(text, "(c)", " "), "(C)", " ")
+    text = OneSpaced(text)
+    If text = "" Then Exit Function
+    w = Split(text, " ")
+    n = UBound(w)
+    last = CStr(w(n))
+    If n > 0 And UCase$(last) = last And LCase$(last) <> last And Len(last) >= 4 Then
+        ReDim Preserve w(0 To n - 1)
+    End If
+    s = Replace(Replace(LCase$(Join(w, " ")), "&", "and"), "st.", "st")
+    For i = 1 To Len(s)
+        ch = Mid$(s, i, 1)
+        If (ch >= "a" And ch <= "z") Or (ch >= "0" And ch <= "9") Then NameKey = NameKey & ch
+    Next i
+End Function
+
+Private Function PlaceOf(ByVal text As String) As String
+    ' A place as a CRS code: a CRS code, a TIPLOC's station or a station name's (rsid.Places.of); '' when none.
+    Dim w As Variant, k As String
+    text = Trim$(text)
+    If text = "" Then Exit Function
+    If text = UCase$(text) Then                      ' (codes are upper case; the Data sheet's keys are not told
+        PlaceOf = Lookup(plc, "c:" & text)           ' apart by case)
+        If PlaceOf = "" Then PlaceOf = Lookup(plc, "t:" & text)
+        If PlaceOf <> "" Then Exit Function
+    End If
+    k = NameKey(text)
+    If k <> "" Then PlaceOf = Lookup(plc, "n:" & k)
+    If PlaceOf <> "" Then Exit Function
+    w = Split(OneSpaced(text), " ")
+    If UBound(w) > 0 Then
+        ReDim Preserve w(0 To UBound(w) - 1)
+        k = NameKey(Join(w, " "))
+        If k <> "" Then PlaceOf = Lookup(plc, "n:" & k)
+    End If
+End Function
+
+Private Function PlaceCode(place As String) As String
+    PlaceCode = PlaceOf(place)
+    If PlaceCode = "" Then PlaceCode = UCase$(Trim$(place))
+End Function
+
+' ------------------------------------------------------------------------------------------------ the new rules
+Private Function Overlap(a As Long, b As Long) As Boolean
+    ' Some of the same days, in date ranges that overlap.
+    Overlap = (tDays(a) And tDays(b)) <> 0 And tFirst(a) <= tLast(b) And tFirst(b) <= tLast(a)
+End Function
+
+Private Function Hc2(t As Long) As String
+    ' The headcode's last two characters (9W01: 01).
+    Hc2 = Mid$(Left$(tTrain(t), 4), 3)
+End Function
+
+Private Function IsBase(q As Long, o As Long) As Boolean
+    ' o is the base path the Q path q stands in for (rsid._is_base).
+    If tQ(o) Or tBrand(o) <> tBrand(q) Or Hc2(o) <> Hc2(q) Or (tDays(o) And tDays(q)) = 0 Then Exit Function
+    IsBase = (tDep(o) < 0 Or tDep(q) < 0 Or Abs(tDep(o) - tDep(q)) <= 5400)
+End Function
+
+Private Function SameJourney(a As Long, b As Long, within As Long) As Boolean
+    ' b makes the same journey as a (rsid._like).
+    If tDep(a) >= 0 And tDep(b) >= 0 Then
+        If Abs(tDep(a) - tDep(b)) > within Then Exit Function
+    End If
+    If tOC(a) = tOC(b) And tDC(a) = tDC(b) Then
+        Like_ = True
+    ElseIf Left$(tTrain(a), 4) = Left$(tTrain(b), 4) Then
+        Like_ = (tOC(a) = tOC(b) Or tDC(a) = tDC(b))
+    End If
+End Function
+
+Private Function InPlaceOf(o As Long, t As Long) As Boolean
+    ' t could run in place of o: one end the same, leaving within an hour (rsid._in_place_of).
+    If tDep(o) >= 0 And tDep(t) >= 0 Then
+        If Abs(tDep(o) - tDep(t)) > 3600 Then Exit Function
+    End If
+    InPlaceOf = (tOC(o) = tOC(t) Or tDC(o) = tDC(t))
+End Function
+
+Private Function DatesOf(t As Long, dates() As Date) As Long
+    ' The dates t runs on (OnDay), in dates(1 To the count returned).
+    Dim k As Long, n As Long
+    ReDim dates(1 To CLng(tLast(t) - tFirst(t)) + 1)
+    For k = CLng(tFirst(t)) To CLng(tLast(t))
+        If OnDay(t, CDate(k)) Then
+            n = n + 1
+            dates(n) = CDate(k)
+        End If
+    Next k
+    DatesOf = n
+End Function
+
+Private Function CancelledDates(c As Long, o As Long, dates() As Date) As Long
+    ' The dates the cancellation c and its LTP train o both run on (RunsOn).
+    Dim k As Long, n As Long, lo As Date, hi As Date
+    lo = tFirst(c)
+    If tFirst(o) > lo Then lo = tFirst(o)
+    hi = tLast(c)
+    If tLast(o) < hi Then hi = tLast(o)
+    If lo > hi Then Exit Function
+    ReDim dates(1 To CLng(hi - lo) + 1)
+    For k = CLng(lo) To CLng(hi)
+        If RunsOn(c, CDate(k)) And RunsOn(o, CDate(k)) Then
+            n = n + 1
+            dates(n) = CDate(k)
+        End If
+    Next k
+    CancelledDates = n
+End Function
+
+Private Sub FindCancelled()
+    ' Each cancellation with the LTP train of its UID it cancels (rsid._cancelled).
+    Dim i As Long, j As Long, c As Long, o As Long
+    nC = 0
+    ReDim cC(0 To nOrder), cO(0 To nOrder)
+    For i = 1 To nOrder
+        c = order(i)
+        If tPlan(c) = "C" Then
+            For j = 1 To nOrder
+                o = order(j)
+                If Ltp(o) And tUid(o) <> "" And tUid(o) = tUid(c) Then
+                    If Overlap(o, c) Then
+                        nC = nC + 1
+                        cC(nC) = c
+                        cO(nC) = o
+                        Exit For
+                    End If
+                End If
+            Next j
+        End If
+    Next i
+End Sub
+
+Private Sub CheckGroup(t As Long)
+    ' The train starts and ends at stations of its range's service group (rsid._group).
+    Dim n As Long, r As Long, g As Long, offO As Boolean, offD As Boolean, names As String, verb As String
+    n = CLng(tNumber(t))
+    r = RangeOf(n, tBrand(t))
+    If r < 0 Then Exit Sub
+    If rKind(r) <> "ltp" Then Exit Sub
+    g = GroupOf(n)
+    If g < 0 Then Exit Sub
+    If Len(tOC(t)) <> 3 Or Len(tDC(t)) <> 3 Then Exit Sub
+    offO = (InStr(gSt(g), " " & tOC(t) & " ") = 0)
+    offD = (InStr(gSt(g), " " & tDC(t) & " ") = 0)
+    If Not offO And Not offD Then Exit Sub
+    verb = "is"
+    If offO And offD Then
+        names = tOrigin(t)
+        If tDest(t) <> tOrigin(t) Then names = names & " and " & tDest(t)
+        If tDest(t) <> tOrigin(t) Or tDC(t) <> tOC(t) Then verb = "are"
+    ElseIf offO Then
+        names = tOrigin(t)
+    Else
+        names = tDest(t)
+    End If
+    AddIssue R_CHECK, "Service group", t, tNumber(t) & " is in the range for " & gName(g) & " (" & _
+             Right$("000" & gLo(g), 4) & " to " & Right$("000" & gHi(g), 4) & "), but " & names & " " & verb & _
+             " not among that service group's stations in the service group list."
+End Sub
+
+Private Sub CheckAssociations(valid() As Long, nV As Long)
+    ' An association's portions attach or detach somewhere; a train that does has a portion (rsid._associations).
+    Dim idx() As Long, n As Long, i As Long, lo As Long, hi As Long, j As Long, allNo As Boolean, t As Long
+    ReDim idx(1 To nV + 1)
+    For i = 1 To nV
+        If tPortion(valid(i)) = "1" Or tPortion(valid(i)) = "2" Then
+            n = n + 1
+            idx(n) = valid(i)
+        End If
+    Next i
+    SortBy 2, idx, n
+    lo = 1
+    Do While lo <= n
+        hi = lo
+        Do While hi < n
+            If tBrand(idx(hi + 1)) <> tBrand(idx(lo)) Or tNumber(idx(hi + 1)) <> tNumber(idx(lo)) Then Exit Do
+            hi = hi + 1
+        Loop
+        allNo = True
+        For j = lo To hi
+            If Not tJoinKnown(idx(j)) Or tJoins(idx(j)) Then allNo = False
+        Next j
+        If allNo Then
+            t = idx(lo)
+            AddIssue R_CHECK, "Association", t, Code(t) & " is portion " & tPortion(t) & " of an association, but " & _
+                     "no train with RSID " & tNumber(t) & " attaches or detaches in the plan (no -U or -D)."
+        End If
+        lo = hi + 1
+    Loop
+    For i = 1 To nV
+        t = valid(i)
+        If tJoinKnown(t) And tJoins(t) And tPortion(t) = "" Then
+            AddIssue R_CHECK, "Association", t, tTrain(t) & " attaches or detaches in the plan (-U or -D), but " & _
+                     Code(t) & " has no portion: the trains of an attach or divide share a number, with portions " & _
+                     "01 and 02 (business sector 1 and 2)."
+        End If
+    Next i
+End Sub
+
+Private Sub CheckQPaths(valid() As Long, nV As Long)
+    ' A Q path carries its base path's RSID (rsid._q_paths).
+    Dim i As Long, j As Long, q As Long, o As Long, best As Long, found As Boolean, same As Boolean, gap As Long
+    Dim bestGap As Long
+    For i = 1 To nV
+        q = valid(i)
+        If tQ(q) Then
+            found = False
+            same = False
+            best = 0
+            For j = 1 To nV
+                o = valid(j)
+                If Not tQ(o) Then
+                    If IsBase(q, o) Then
+                        found = True
+                        If tNumber(o) = tNumber(q) Then same = True
+                        gap = Abs(IIf(tDep(o) < 0, 0, tDep(o)) - IIf(tDep(q) < 0, 0, tDep(q)))
+                        If best = 0 Or gap < bestGap Then
+                            best = o
+                            bestGap = gap
+                        End If
+                    End If
+                End If
+            Next j
+            If found And Not same Then
+                AddIssue R_CHECK, "Q path", q, tTrain(q) & " is a Q path of " & tTrain(best) & " (" & _
+                         DaysWords(tDays(best)) & "), which has " & Code(best) & ": a Q path carries its base " & _
+                         "path's RSID."
+            End If
+        End If
+    Next i
+End Sub
+
+Private Sub CheckStp(valid() As Long, nV As Long)
+    ' An STP change keeps its LTP train's RSID; a train in place of a cancelled one takes its RSID; another new one
+    ' its LTP twin's, or an STP or spare number when it is genuinely new (rsid._stp).
+    Dim i As Long, j As Long, t As Long, o As Long, own As Long, dates() As Date, n As Long, k As Long
+    Dim cd() As Date, m As Long, both() As Date, ns As Long, firstO As Long, firstShared() As Date
+    Dim firstN As Long, anySame As Boolean, r As Long, s As Long, where As String, likeO As Long
+    For i = 1 To nV
+        t = valid(i)
+        If Not Ltp(t) Then
+            own = 0
+            If tUid(t) <> "" Then
+                For j = 1 To nOrder
+                    o = order(j)
+                    If Ltp(o) And tUid(o) = tUid(t) And Passenger(o) Then
+                        If Overlap(o, t) Then
+                            own = o
+                            Exit For
+                        End If
+                    End If
+                Next j
+            End If
+            If own > 0 Then
+                If tNumber(own) <> "" And Not SameNumber(own, t) Then
+                    AddIssue R_CHECK, "STP", t, Code(t) & ", but the LTP train it changes (" & tTrain(own) & " " & _
+                             DaysWords(tDays(own)) & ", " & tRef(own) & ") has " & Code(own) & ": an STP change " & _
+                             "keeps the LTP train's RSID."
+                End If
+            Else
+                n = DatesOf(t, dates)
+                firstO = 0
+                anySame = False
+                For j = 1 To nC
+                    o = cO(j)
+                    If tNumber(o) <> "" Then
+                        m = CancelledDates(cC(j), o, cd)
+                        ns = 0
+                        If m > 0 And n > 0 Then
+                            ReDim both(1 To m)
+                            For k = 1 To m
+                                If InDates(cd(k), dates, n) Then
+                                    ns = ns + 1
+                                    both(ns) = cd(k)
+                                End If
+                            Next k
+                        End If
+                        If ns > 0 And InPlaceOf(o, t) Then
+                            If tNumber(o) = tNumber(t) Then anySame = True
+                            If firstO = 0 Then
+                                firstO = o
+                                firstShared = both
+                                firstN = ns
+                            End If
+                        End If
+                    End If
+                Next j
+                If firstO > 0 Then
+                    If Not anySame Then
+                        AddIssue R_CHECK, "STP", t, Code(t) & ", but it runs in place of " & tTrain(firstO) & " (" & _
+                                 Code(firstO) & "), cancelled on " & FirstDates(firstShared, firstN) & ": a train " & _
+                                 "added in place of a cancelled one takes its RSID."
+                    End If
+                Else
+                    likeO = 0
+                    anySame = False
+                    For j = 1 To nV
+                        o = valid(j)
+                        If Ltp(o) And tBrand(o) = tBrand(t) Then
+                            If SameJourney(o, t, EARLIER_NEAR) Then
+                                If likeO = 0 Then likeO = o
+                                If SameNumber(o, t) Then anySame = True
+                            End If
+                        End If
+                    Next j
+                    If likeO > 0 Then
+                        If Not anySame Then
+                            AddIssue R_CHECK, "STP", t, Code(t) & ", but it makes the same journey as LTP train " & _
+                                     tTrain(likeO) & " (" & DaysWords(tDays(likeO)) & "), which has " & _
+                                     Code(likeO) & ": an STP train takes the RSID of the LTP train it matches."
+                        End If
+                    Else
+                        r = RangeOf(CLng(tNumber(t)), tBrand(t))
+                        If r >= 0 Then
+                            If rKind(r) = "ltp" Then
+                                where = "an STP range"
+                                For s = 0 To nR - 1
+                                    If rKind(s) = "stp" And InStr(rBrands(s), "/" & tBrand(t) & "/") > 0 Then
+                                        where = "the STP range (" & Right$("000" & rLo(s), 4) & " to " & _
+                                                Right$("000" & rHi(s), 4) & ") or a spare range"
+                                        Exit For
+                                    End If
+                                Next s
+                                AddIssue R_CHECK, "STP", t, tNumber(t) & " is in the LTP range for " & rName(r) & _
+                                         ", but no LTP train makes this journey: a genuinely new STP train takes a " & _
+                                         "number from " & where & "."
+                            End If
+                        End If
+                    End If
+                End If
+            End If
+        End If
+    Next i
+End Sub
+
+Private Function InDates(d As Date, dates() As Date, n As Long) As Boolean
+    Dim k As Long
+    For k = 1 To n
+        If dates(k) = d Then
+            InDates = True
+            Exit Function
+        End If
+    Next k
+End Function
+
+Private Sub CheckReused(valid() As Long, nV As Long)
+    ' A cancelled train's RSID is not used by another train on its cancelled dates, other than by one running in
+    ' its place (rsid._reused).
+    Dim j As Long, i As Long, c As Long, o As Long, t As Long, number As String, cd() As Date, m As Long
+    Dim onD() As Date, n As Long, k As Long
+    For j = 1 To nC
+        c = cC(j)
+        o = cO(j)
+        number = tNumber(c)
+        If number = "" Then number = tNumber(o)
+        m = CancelledDates(c, o, cd)
+        For i = 1 To nV
+            t = valid(i)
+            If tBrand(t) = tBrand(o) And tNumber(t) = number And t <> o And Not (tUid(t) <> "" And tUid(t) = tUid(o)) Then
+                If Not InPlaceOf(o, t) Then
+                    n = 0
+                    If m > 0 Then ReDim onD(1 To m)
+                    For k = 1 To m
+                        If OnDay(t, cd(k)) Then
+                            n = n + 1
+                            onD(n) = cd(k)
+                        End If
+                    Next k
+                    If n > 0 Then
+                        AddIssue R_CHECK, "Reused", t, Code(t) & " is " & tTrain(o) & "'s RSID, and " & tTrain(o) & _
+                                 " is cancelled on " & FirstDates(onD, n) & ": a cancelled train's RSID is not used " & _
+                                 "again on its day other than by the train running in its place."
+                    End If
+                End If
+            End If
+        Next i
+    Next j
+End Sub
+
+Private Sub MatchEarlier()
+    ' Each passenger train's match in the earlier timetable (rsid.match_earlier): the same headcode between the
+    ' same ends leaving within ten minutes ('same', or 'retimed' a minute or more away), else another headcode on
+    ' the same path leaving within two minutes ('headcode'); the nearest first, one with an RSID before one without.
+    Dim ea() As Long, nE As Long, t As Long, i As Long, lo As Long, hi As Long, mid_ As Long, e As Long
+    Dim key As String, gap As Long, best As Long, bestGap As Long, bestPath As Long, pathGap As Long, k As Long
+    ReDim mWas(0 To nT), mHow(0 To nT)
+    ReDim ea(1 To nT + 1)
+    For t = 1 To nT
+        If tSet(t) = 1 And tPlan(t) <> "C" And Passenger(t) Then
+            nE = nE + 1
+            ea(nE) = t
+        End If
+    Next t
+    If nE = 0 Then Exit Sub
+    SortBy 6, ea, nE
+    For i = 1 To nOrder
+        t = order(i)
+        If tPlan(t) <> "C" And Passenger(t) Then
+            key = tOC(t) & "|" & tDC(t)
+            lo = 1: hi = nE                          ' (the first with this key)
+            Do While lo < hi
+                mid_ = (lo + hi) \ 2
+                If Cmp(tOC(ea(mid_)) & "|" & tDC(ea(mid_)), key) < 0 Then lo = mid_ + 1 Else hi = mid_
+            Loop
+            best = 0: bestPath = 0
+            For k = lo To nE
+                e = ea(k)
+                If tOC(e) & "|" & tDC(e) <> key Then Exit For
+                If (tDays(e) And tDays(t)) <> 0 And (tBrand(e) = "" Or tBrand(t) = "" Or tBrand(e) = tBrand(t)) Then
+                    gap = 0
+                    If tDep(t) >= 0 And tDep(e) >= 0 Then gap = Abs(tDep(t) - tDep(e))
+                    If Left$(tTrain(e), 4) = Left$(tTrain(t), 4) And gap <= EARLIER_NEAR Then
+                        If Better(e, gap, best, bestGap) Then best = e: bestGap = gap
+                    End If
+                    If gap <= 120 Then
+                        If Better(e, gap, bestPath, pathGap) Then bestPath = e: pathGap = gap
+                    End If
+                End If
+            Next k
+            If best > 0 Then
+                mWas(t) = best
+                mHow(t) = IIf(bestGap < 60, "same", "retimed")
+            ElseIf bestPath > 0 Then
+                mWas(t) = bestPath
+                mHow(t) = "headcode"
+            End If
+        End If
+    Next i
+End Sub
+
+Private Function Better(e As Long, gap As Long, best As Long, bestGap As Long) As Boolean
+    ' e before best: nearer, or as near with an RSID where best has none (the first of equals kept).
+    If best = 0 Then
+        Better = True
+    ElseIf gap < bestGap Then
+        Better = True
+    ElseIf gap = bestGap And tNumber(e) <> "" And tNumber(best) = "" Then
+        Better = True
+    End If
+End Function
+
+Private Function BandNumber(secs As Long, freq As Long, odd As Boolean) As Long
+    ' The appendix's time-band number for a time (rsid.band_number).
+    Dim m As Long, even As Long
+    m = ((secs \ 60 - 120) Mod 1440 + 1440) Mod 1440
+    If freq = 30 Then
+        even = 2 + 2 * (m \ 30)
+        BandNumber = IIf(odd, even - 1, even)
+    Else
+        If m < 180 Then even = 2 * (m \ 30) Else even = 12 + 2 * ((m - 180) \ 15)
+        BandNumber = IIf(odd, even + 1, even)
+    End If
+End Function
+
+Private Sub CheckBand(t As Long)
+    ' A new RSID's number against the time band of its departure or arrival, one band either way (rsid._band).
+    Dim n As Long, r As Long, f1 As Long, f2 As Long, has1 As Boolean, has2 As Boolean, want As String
+    n = CLng(tNumber(t))
+    r = RangeOf(n, tBrand(t))
+    If r < 0 Then Exit Sub
+    If rKind(r) <> "ltp" Or rFreq(r) = 0 Then Exit Sub
+    If tDep(t) >= 0 Then
+        has1 = True
+        f1 = BandNumber(tDep(t), rFreq(r), n Mod 2 = 1)
+        If Abs((n - rLo(r)) - f1) <= 2 Then Exit Sub
+    End If
+    If tArr(t) >= 0 Then
+        has2 = True
+        f2 = BandNumber(tArr(t), rFreq(r), n Mod 2 = 1)
+        If Abs((n - rLo(r)) - f2) <= 2 Then Exit Sub
+    End If
+    If Not has1 And Not has2 Then Exit Sub
+    If has1 Then want = Right$("000" & (rLo(r) + f1), 4)
+    If has2 Then
+        If Not has1 Then
+            want = Right$("000" & (rLo(r) + f2), 4)
+        ElseIf f2 <> f1 Then
+            want = want & " or " & Right$("000" & (rLo(r) + f2), 4)
+        End If
+    End If
+    AddIssue R_CHECK, "Time band", t, tNumber(t) & " is new since the earlier timetable, and the time bands for " & _
+             rName(r) & " give " & want & " for its departure or arrival time. A new RSID follows the time band " & _
+             "where practical."
+End Sub
+
+Private Function When(a As Long, b As Long) As String
+    ' a's days, or its dates when it runs on some of b's days (another date range).
+    If (tDays(a) And tDays(b)) = 0 Then
+        When = DaysWords(tDays(a))
+    Else
+        When = DateText(tFirst(a)) & " to " & DateText(tLast(a))
+    End If
+End Function
 
 ' ------------------------------------------------------------------------------------------------ the results
 Private Function SummaryText() As String

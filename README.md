@@ -446,7 +446,7 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
 **5.0.6** - RSID checks
-* **Timing Tools > Check every passenger train's RSID:** a VPT or an RSID list (CSV or Excel) checked against the RSID rules for the December 2027 timetable. Errors: no RSID, the wrong brand, a portion code that does not match the business sector, a number used twice on a day, a portion without its partner. To check: odd or even against the headcode, outside its service group's range, a different RSID on other days of the same journey, or one changed from an earlier timetable. Also `rsid-check` on the command line.
+* **Timing Tools > Check every passenger train's RSID:** a VPT or RSID list (CSV or Excel) checked against the RSID process for the December 2027 timetable: no RSID, wrong brand or portion, a number used twice on a day, odd or even, the range and its service group's stations (a list in the data folder to confirm), the same journey on other days and date ranges, Q paths, attaches and detaches, the STP rules (changes, replacements, new trains, cancelled RSIDs) and, against an earlier timetable, changed RSIDs and time bands. The workbook adds suggested RSIDs, an RSID register and the changes since the earlier timetable. Also `rsid-check`.
 * **STP macro workbook:** a sixth function, *Check RSIDs*, makes the same checks on the VPT or RSID list chosen on the front sheet.
 
 **5.0.5** - STP macro workbook: made again in Excel

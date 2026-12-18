@@ -2023,22 +2023,40 @@ GUIDE: List[Tuple[str, List[Tuple[str, List[str]]]]] = [
              ' sector.'),
             ('• Errors: a passenger train with no RSID, one not of that shape or of another brand, a portion code'
              ' that does not match the business sector, a number used by two of a brand\'s trains on one day'
-             ' (other than an association\'s portions 01 and 02), and a portion 01 or 02 with no partner on a day'
-             ' it runs. A Q path that shares an RSID is listed to check: the Thameslink overnight paths share the'
-             ' base path\'s.'),
-            ('• To check: a number that is odd for an even headcode (or even for odd), one outside its service'
-             ' group\'s range, a Sunday range\'s number on another day, a Monday to Saturday range\'s on a Sunday,'
-             ' an STP, spare or reserve range\'s number on an LTP train, and the same journey (headcode, origin,'
-             ' destination, leaving within five minutes) with a different RSID on other days; a Sunday range\'s'
-             ' number matches when its last three digits do. Keeping an RSID from before may outweigh these.'),
-            ('• Earlier timetable (option): its VPT or RSID list. A train whose RSID differs from the same train'
-             ' there is listed, as RSIDs are kept from one timetable to the next wherever possible.'),
-            ('• Not checked: which way a train runs and the time-band numbers of the process\'s appendix, which are'
-             ' for allocating new RSIDs. Until December 2027 only trains in an attach or divide need an RSID, so'
-             ' trains with none are expected in earlier timetables.'),
-            ('• Saved as Excel: RSID Issues (errors in red, checks in amber) and Trains, every passenger train with'
-             ' its RSID and the service group its range is for. The STP macro workbook\'s Check RSIDs makes the'
-             ' same checks for STP planners. Command line:'),
+             ' (other than an association\'s portions 01 and 02, or a Q path and its base path: the Thameslink'
+             ' overnight 9N01 carries 9W01\'s RSID), and a portion 01 or 02 with no partner on a day it runs.'),
+            ('• To check: a number that is odd for an even headcode (or even for odd; the headcode\'s odd or even'
+             ' already follows the direction), one outside its brand\'s ranges, a Sunday range\'s number on another'
+             ' day, a Monday to Saturday range\'s on a Sunday, an STP, spare or reserve range\'s number on an LTP'
+             ' train, a train that starts or ends away from its range\'s service group, and the same journey'
+             ' (headcode, origin, destination, leaving within five minutes) with a different RSID on other days or'
+             ' in another date range; a Sunday range\'s number matches when its last three digits do. A Q path with'
+             ' another RSID than its base path\'s. With a VPT, which has the calls: an association whose trains'
+             ' never attach or detach (no -U or -D), and a train that does with no portion. Keeping an RSID from'
+             ' before may outweigh these.'),
+            ('• STP: a change to an LTP train keeps its RSID; a train added in place of a cancelled one (one end'
+             ' the same, leaving within an hour) takes the cancelled train\'s; another new train takes the RSID of'
+             ' the LTP train making the same journey, or a number from the STP range (5000 to 5999 Southern and'
+             ' Gatwick Express, 8000 to 8999 Thameslink and Great Northern) or a spare range when it is genuinely'
+             ' new; a cancelled train\'s RSID is not used by another train on its cancelled dates.'),
+            ('• Service groups: the stations each range\'s trains start and end at, in the data folder\'s'
+             ' rsid_rules\\service_groups.csv. The first run drafts it from the process document; check the'
+             ' stations, add or take out codes (a CRS code first in each entry) and put Yes under Confirmed. A'
+             ' range\'s row taken out is not checked.'),
+            ('• Earlier timetable (option): its VPT or RSID list. Each train is matched there by headcode, origin'
+             ' and destination (retimed by up to ten minutes), or by another headcode on the same path. A train'
+             ' whose RSID differs is listed, as RSIDs are kept from one timetable to the next wherever possible.'
+             ' A new RSID is checked against the time band of its departure or arrival (the appendix\'s 15- and'
+             ' 30-minute tables, one band either way). Until December 2027 only trains in an attach or divide'
+             ' need an RSID, so trains with none are expected in earlier timetables.'),
+            ('• Saved as Excel: RSID Issues (errors in red, checks in amber); Trains, every passenger train with'
+             ' its RSID, the service group its range is for and a suggested RSID for a train with none (the'
+             ' earlier timetable\'s, else a free number at its time band in the first service group it fits, or'
+             ' the STP range for an STP train); RSID Register, one row per RSID with its trains, days, dates and'
+             ' what it was before; and with an earlier timetable, Changes (new services, withdrawn ones, retimed,'
+             ' new headcodes and RSIDs changed). Trains and Changes together are the list of services and RSIDs'
+             ' for Revenue Management before each LTP timetable. The STP macro workbook\'s Check RSIDs makes the'
+             ' same checks for STP planners (its workbook has the issues only). Command line:'),
             (' TrainPlanningTools-cli rsid-check "Dec 27 SNGX.vpt" --earlier "May 27 SNGX.vpt" --out "C:\\Planning"'),
         ]),
         ('Measure the work of each timetable change', [

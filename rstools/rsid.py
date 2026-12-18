@@ -317,11 +317,13 @@ class Places:
         return self.by_name.get(shorter, "") if shorter else ""     # ('St Albans City': 'St. Albans')
 
 
-def data_lines() -> List[str]:
+def data_lines(where: Optional[str] = None) -> List[str]:
     """What the STP macro workbook's Check RSIDs needs, as its data file gives it (rstools.stpmacro.data_lines,
-    tab-separated): each range ('rsid_range', lo, hi, brands as 'SN/GX', days, kind, name), each service code's
-    operator ('rsid_service', code, operator) and the operator of the codes sharing their first four digits where
-    they agree ('rsid_four', digits, operator), so the macro gives each train the brand _brands gives it."""
+    tab-separated): each range ('rsid_range', lo, hi, brands as 'SN/GX', days, kind, name; 'rsid_freq', lo, its
+    time-band table), each service code's operator ('rsid_service', code, operator) and the operator of the codes
+    sharing their first four digits where they agree ('rsid_four', digits, operator), so the macro gives each train
+    the brand _brands gives it; the service group list ('rsid_group', lo, hi, name, CRS codes); and the places as
+    Places finds them ('rsid_place', 'c:' a CRS code, 't:' a TIPLOC or 'n:' a name's key, its CRS code)."""
     from rstools.livefeed import servicecodes
     out = ["\t".join(("rsid_range", str(r.lo), str(r.hi), "/".join(sorted(r.brands)), r.days, r.kind, r.name))
            for r in RANGES]
@@ -333,7 +335,21 @@ def data_lines() -> List[str]:
             out.append(f"rsid_service\t{code}\t{svc.operator}")
     out += [f"rsid_four\t{four}\t{next(iter(ops))}" for four, ops in sorted(by_four.items())
             if len(ops) == 1 and next(iter(ops))]
+    out += [f"rsid_freq\t{r.lo}\t{r.freq}" for r in RANGES]
+    out += ["\t".join(("rsid_group", str(g.lo), str(g.hi), _ascii(g.name), " ".join(sorted(g.stations))))
+            for g in groups(where)]
+    places = Places()
+    out += [f"rsid_place\tc:{c}\t{c}" for c in sorted(places.crs)]
+    out += [f"rsid_place\tt:{t}\t{c}" for t, c in sorted(places.by_tiploc.items()) if _ascii(t) == t]
+    out += [f"rsid_place\tn:{k}\t{c}" for k, c in sorted(places.by_name.items())]
     return out
+
+
+def _ascii(text: str) -> str:
+    """Text as plain ASCII for the macro's data file (accents dropped, curly quotes straightened)."""
+    import unicodedata
+    text = text.replace("\u2019", "'").replace("\u2018", "'").replace("\u2013", "-").replace("\t", " ")
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
 
 
 # --------------------------------------------------------------------------------------------------- the trains
@@ -686,6 +702,7 @@ class Before:
 def check(found: Sequence[Train], earlier: Sequence[Train] = (), ctx: Optional[Context] = None) -> List[Issue]:
     """Every issue with the trains' RSIDs (the module's docstring lists the checks), each train's in its order."""
     ctx = ctx or Context()
+    found = _ordered(found)                     # (one order for every rule, as the macro walks them)
     out: List[Issue] = []
     trains = [t for t in found if t.plan != "C" and t.passenger and t.brand in KNOWN]
     running = _Running(found)

@@ -192,7 +192,10 @@ def test_the_ranges_of_a_brand_never_overlap_and_go_to_the_macro():
     assert len(ranges) == len(rsid.RANGES) and ranges[0] == "rsid_range\t0\t199\tGX\tewd\tltp\tGatwick Express"
     assert all(x.count("\t") == 6 for x in ranges)
     assert f"rsid_service\t{SN}\tSN" in lines and f"rsid_service\t{TL}\tTL" in lines
-    assert all(x.count("\t") == 2 for x in lines if not x.startswith("rsid_range"))
+    assert all(x.count("\t") == 2 for x in lines if not x.startswith(("rsid_range", "rsid_group")))
+    assert all(x.count("\t") == 4 for x in lines if x.startswith("rsid_group"))
+    assert {"rsid_freq\t1100\t15", "rsid_place\tc:VIC\tVIC", "rsid_place\tt:VICTRIE\tVIC"} <= set(lines)
+    assert all(x.isascii() for x in lines)
 
 
 def test_days_read_as_planners_write_them():

@@ -33,7 +33,7 @@ def app_issues(path: str, earlier: str = "") -> Tuple[str, List[Tuple[str, ...]]
     before = rsid.read(earlier) if earlier else []
     rsid._brands(trains)
     rsid._brands(before)
-    issues = rsid.check(trains, before)
+    issues = rsid.check(trains, before, rsid.Context(rsid.groups(), rsid.Places()))
     return rsid.summary(trains, issues), [(i.level, i.kind, i.train.train, rsid.days_words(i.train.days),
                                            i.train.code(), i.text) for i in issues]
 
