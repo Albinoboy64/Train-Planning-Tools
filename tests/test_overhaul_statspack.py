@@ -201,7 +201,8 @@ def test_the_page_words_follow_the_rules(tab):
     for tip in tips:
         if " " in tip.strip() and not tip.endswith(")"):
             assert tip.rstrip().endswith("."), tip
-    assert "rail period" in choices.MODES["mileage"][0] and "diagrams run" in choices.MODES["units"][0]
+    assert "rail period" in choices.TASK_TIPS["mileage"] and "diagrams run" in choices.TASK_TIPS["units"]
+    assert all(t.endswith(".") and len(t) < 120 for t in choices.TASK_TIPS.values())     # (in the task list's tips)
     assert all("selected" not in t for t in OUTPUTS.values())
     assert choices.MODES["units_compare"][0] == "Compare the unit reports of two plans"       # (the tick before
-    assert choices.MODES["seats_compare"][0] == "Compare the capacity report of two plans"    # 4.37, now tasks)
+    assert choices.MODES["seats_compare"][0] == "Compare the capacity reports of two plans"    # 4.37, now tasks)

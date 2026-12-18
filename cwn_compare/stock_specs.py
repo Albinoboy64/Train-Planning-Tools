@@ -98,6 +98,13 @@ BERTH_MODES = {
                       [("Original berthing chart:", "xlsx"), ("Updated berthing chart:", "xlsx")],
                       "Compare charts", "Compares two berthing charts and highlights the differences in the updated "
                       "one."),
+    # (18 Dec 2026: moved here from the Help menu) no files: it is made with this PC's Excel (rstools.stpmacro)
+    "stp_macro": ("Create the STP macro workbook", [],
+                  "Create macro workbook", "Makes the macro workbook for STP planners, who do not have the app: "
+                  "compare CWNs or platform workings, add berthing to platform workings, find missing activities and "
+                  "check the berthing chart and platform workings, with this app's rules and lists. Copy it to the "
+                  "shared drive. It is made with this PC's Excel, which needs Trust access to the VBA project object "
+                  "model ticked (File > Options > Trust Center > Trust Center Settings > Macro Settings)."),
 }
 
 NEXT_DAY_FROM = (("attune", "Attune's next-working notes"),
@@ -111,19 +118,19 @@ CELL_NOTES = (("units", "Show unit numbers"), ("acts", "Show activities"), ("tra
 LAYOUT_ROW = {"berth_make": 2, "berth_blank": 1, "berth_dated": 1}
 
 # every task of the Stock Tools tab, grouped, each group in the order the work goes: (mode, wording)
-STOCK_GROUPS = [
-    ("CWNs and platform workings", [("compare", "Compare two CWNs or platform workings"),
-                                    ("batch", "Compare two folders of CWNs or workings (batch)"),
-                                    ("cumulative", "Add a new round to an earlier comparison"),
-                                    ("work_berth", BERTH_MODES["work_berth"][0]),
-                                    ("work_check", BERTH_MODES["work_check"][0]),
-                                    ("add_others", BERTH_MODES["add_others"][0]),
-                                    ("cwn_split", BERTH_MODES["cwn_split"][0]),
-                                    ("cwn_periods", BERTH_MODES["cwn_periods"][0]),
-                                    ("cwn_build", BERTH_MODES["cwn_build"][0]),
-                                    ("reorder", "Put each train's day variants in order (one CWN)")]),
+STOCK_GROUPS = [            # (18 Dec 2026: the first group of ten split in three; date splits beside the CWNs)
+    ("Compare", [("compare", "Compare two CWNs or platform workings"),
+                 ("batch", "Compare two folders of CWNs or workings (batch)"),
+                 ("cumulative", "Add a new round to an earlier CWN comparison")]),
+    ("Platform workings", [(mode, BERTH_MODES[mode][0]) for mode in ("work_berth", "work_check", "add_others",
+                                                                       "stp_macro")]),
+    ("Make and arrange CWNs", [("cwn_build", BERTH_MODES["cwn_build"][0]),
+                               ("cwn_split", BERTH_MODES["cwn_split"][0]),
+                               ("date_check", BERTH_MODES["date_check"][0]),
+                               ("cwn_periods", BERTH_MODES["cwn_periods"][0]),
+                               ("reorder", "Put each train's day variants in order (one CWN)")]),
     ("Berthing charts", [(mode, BERTH_MODES[mode][0]) for mode in ("berth_make", "berth_dated", "berth_next",
-                                                                     "date_check", "berth_blank", "berth_round",
+                                                                     "berth_blank", "berth_round",
                                                                      "berth_compare")]),
     ("Station books", [("station", "Create a station working book from an Attune XML (TRACS-RS layout)")]),
 ]

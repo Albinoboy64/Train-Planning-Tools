@@ -532,9 +532,10 @@ class ColourPicker(QWidget):
 
 class TaskBox(QComboBox):
     """The task list, its tasks in groups (a group's heading cannot be chosen). A task is indented under its heading
-    in the list only: the closed box shows it from its left edge."""
+    in the list only: the closed box shows it from its left edge. `tips` (mode -> words) are shown when the pointer
+    rests on a task in the list."""
 
-    def __init__(self, groups, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, groups, parent: Optional[QWidget] = None, tips: Optional[dict] = None) -> None:
         super().__init__(parent)
         self.setAccessibleName("Task")
         model = QStandardItemModel(self)
@@ -548,6 +549,8 @@ class TaskBox(QComboBox):
             for mode, label in tasks:
                 item = QStandardItem("    " + label)
                 item.setData(mode, Qt.ItemDataRole.UserRole)
+                if tips and mode in tips:
+                    item.setToolTip(tips[mode])
                 model.appendRow(item)
         self.setModel(model)
 

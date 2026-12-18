@@ -41,7 +41,7 @@ GUIDE = {"General": ("Saved settings, notifications and help", "Appearance"),
          "Stabling locations": ("Stats Pack", "Unit reports"), "Corridors": ("Stats Pack", "Capacity report"),
          "Berthing locations": ("Stock Tools", "Berthing charts"), "Berthing notes": ("Stock Tools", "Berthing charts"),
          "Track map names": ("Track map", "Track map names"),
-         "Rules": ("Timing Tools", "Check an Attune XML against Section 4"),
+         "Section 4 rules": ("Timing Tools", "Check an Attune XML against Section 4"),
          "Crew rules": ("Stock Tools", "Crew rules from a compendium")}
 
 
@@ -1810,7 +1810,7 @@ class SettingsWindow(QDialog):
                                                     "File limits": lambda: LimitsPage(self.window_),
                                                     "Berthing locations": lambda: BerthingPage(self.window_),
                                                     "Berthing notes": lambda: NotesPage(self.window_),
-                                                    "Rules": lambda: RulesPage(self.window_),
+                                                    "Section 4 rules": lambda: RulesPage(self.window_),
                                                     "Crew rules": lambda: CrewRulesPage(self.window_)}
         return maker.get(page, lambda: ListPage(self.window_, page))()
 

@@ -201,7 +201,7 @@ class TimingTab(RunPage, QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         self.rule_note = _small("")
         self.rule_note.setAccessibleName("Section 4 rules used")
-        self.rule_sets = settings_link("Rule sets...", "Rules", self.window_)
+        self.rule_sets = settings_link("Rule sets...", "Section 4 rules", self.window_)
         lay.addWidget(self.rule_note, 1)
         lay.addWidget(self.rule_sets, 0, Qt.AlignmentFlag.AlignTop)
         form.add_full(row, under_label=True)

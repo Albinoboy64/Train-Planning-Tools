@@ -166,7 +166,8 @@ def _tasks(f: dict, d: str):
                 "period_sheets": choices.get("berth_period_sheets", "whole")}
         shared = [files[OTHER_ROW[mode]]] if mode in OTHER_ROW and files[OTHER_ROW[mode]] else []
         out.append((mode, fill, dict(berth_files={**empty, mode: list(files)}, other_files=shared, **choices)))
-    assert {m for m, _f, _o in out} == {m for m, _label in STOCK_TASKS}          # (every task of the tab)
+    assert {m for m, _f, _o in out} == {m for m, _label in STOCK_TASKS} - {"stp_macro"}  # (every task of the tab:
+    # the STP macro workbook is made by Excel, tested in tests/test_stpmacro.py)
     return out
 
 

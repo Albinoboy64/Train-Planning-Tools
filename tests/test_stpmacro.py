@@ -170,3 +170,33 @@ def test_a_message_box_excel_stopped_at_is_said_at_once(tmp_path):
     assert said.startswith("Excel stopped at a message") and "Microsoft Visual Basic: Cannot open" in said
     assert str(tmp_path) not in str(err.value) and "tpt-macro-" not in str(err.value)
     assert not list(tmp_path.iterdir())
+
+
+def test_the_stock_tools_task_runs_the_build_and_says_what_stopped_it(monkeypatch, tmp_path):
+    """Stock Tools > Create the STP macro workbook (moved from the Help menu, 18 Dec 2026): the job runs build with
+    the output folder and name, and Excel's own stop is said as the task's error."""
+    import queue
+
+    from cwn_compare import stock_jobs, stock_state
+    from cwn_compare.options import Options
+    from cwn_compare.stock_specs import BERTH_MODES, STOCK_TASKS
+    assert ("stp_macro", "Create the STP macro workbook") in STOCK_TASKS and BERTH_MODES["stp_macro"][1] == []
+    assert stock_state.task_name("stp_macro") == "STP macro workbook"
+    got = {}
+
+    def build(out_dir, name, log=None):
+        got.update(out=out_dir, name=name)
+        return str(tmp_path / "STP macro workbook.xlsm")
+    monkeypatch.setattr(stpmacro, "build", build)
+    o = Options(mode="stp_macro", output_dir=str(tmp_path), output_name="Mine")
+    q: queue.Queue = queue.Queue()
+    stock_jobs.berthing("stp_macro", [], o, q)
+    kind, res = q.get_nowait()
+    assert kind == "berth_done" and res.chart.endswith(".xlsm") and got == {"out": str(tmp_path), "name": "Mine"}
+
+    def stopped(out_dir, name, log=None):
+        raise stpmacro.MacroError(stpmacro.STOPPED.format("Compile error"))
+    monkeypatch.setattr(stpmacro, "build", stopped)
+    stock_jobs.berthing("stp_macro", [], o, q)
+    kind, said = q.get_nowait()
+    assert kind == "error" and "Excel said: Compile error" in said

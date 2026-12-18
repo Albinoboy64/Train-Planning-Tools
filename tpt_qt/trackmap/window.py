@@ -2249,7 +2249,7 @@ class MapPage(QWidget):
                 try:
                     statement = rules.load_set()
                     if statement is None:
-                        raise OSError("No Section 4 rule set could be read. Add one in Settings > Rules.")
+                        raise OSError("No Section 4 rule set could be read. Add one in Settings > Section 4 rules.")
                     today = date.today()
                     got, lost = P.rule_bands(P.in_force_on(statement, today), plan_net,
                                              position.place_finder(plan_net), position.way_finder(plan_net))
@@ -2956,7 +2956,7 @@ class MapPage(QWidget):
         self._rested = True
 
     def speed_check(self) -> None:
-        """Help > Check map speed: the map shown plays, is moved and zoomed for a few seconds each, and a report of
+        """Reports > Check map speed: the map shown plays, is moved and zoomed for a few seconds each, and a report of
         how it kept up on this PC is saved and opened (rstools.speedcheck)."""
         if self._speed is not None:
             return

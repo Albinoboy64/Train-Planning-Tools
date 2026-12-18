@@ -112,7 +112,7 @@ class StatsTab(RunPage, QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        self.task_box = TaskBox(choices.TASK_GROUPS)
+        self.task_box = TaskBox(choices.TASK_GROUPS, tips=choices.TASK_TIPS)
         self.task_box.activated.connect(lambda _i: self._task_picked())
         outer.addWidget(page_header("Stats Pack", ABOUT, self.task_box, self))
         from tpt_qt.ttline import TimetableLine, padded
@@ -725,7 +725,8 @@ class StatsTab(RunPage, QWidget):
             self._read_inputs()
 
     def _one_column(self, on: bool) -> None:
-        """A task with nothing for the right column (Compare two stats pack files): its cards in one column of a
+        """A task with nothing for the right column (Compare two stats pack files you already have): its cards in one
+        column of a
         readable width, not stretched across the page beside an empty one."""
         scroll = self.page_scroll
         scroll.right_col.setVisible(not on)

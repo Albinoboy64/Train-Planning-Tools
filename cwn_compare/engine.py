@@ -370,7 +370,7 @@ def run(opts: Options, progress: Optional[Callable[[float, str], None]] = None,
             p(0.93, "Writing change report...")
             rep_changes = [c for c in all_changes if opts.cat(c.category, "report")]
             info = {
-                "mode_label": ("Add a new round to an earlier comparison CWN"
+                "mode_label": ("Add a new round to an earlier CWN comparison CWN"
                                if cumulative else "Compare two CWNs"),
                 "original": opts.original, "updated": opts.updated, "output": cwn_path,
                 "output_type_label": OUTPUT_LABELS.get(opts.output_type, "Full CWN"),

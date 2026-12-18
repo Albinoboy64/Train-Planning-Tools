@@ -88,11 +88,11 @@ def test_fit_table_puts_numbers_on_the_right_and_never_cuts_a_heading(holder):
 
 # ------------------------------------------------------------------------------------------------ Settings
 def test_a_settings_link_opens_settings_at_its_page(window):
-    link = widgets.settings_link("Rule sets...", "Rules", parent=window.page("timing"))
-    assert link.property("role") == "quiet" and link.toolTip() == "Open Settings > Rules."
+    link = widgets.settings_link("Rule sets...", "Section 4 rules", parent=window.page("timing"))
+    assert link.property("role") == "quiet" and link.toolTip() == "Open Settings > Section 4 rules."
     link.click()
     win = window.settings_win
-    assert widgets.alive(win) and win.stack.currentWidget() is win.pages["Rules"]
+    assert widgets.alive(win) and win.stack.currentWidget() is win.pages["Section 4 rules"]
     win.close()
 
 
@@ -120,7 +120,7 @@ def test_settings_pages_are_cards_in_a_scroll_area_with_save_at_the_foot(window)
     assert win.nav.objectName() == "settingsNav"
     screen = win.screen().availableGeometry()
     assert win.width() <= screen.width() and win.height() <= screen.height()
-    for page in ("General", "Updates", "Accounts and keys", "File limits", "Rules"):
+    for page in ("General", "Updates", "Accounts and keys", "File limits", "Section 4 rules"):
         win.show_page(page)
         body = win.pages[page]
         assert body.findChildren(QScrollArea), page

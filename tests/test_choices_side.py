@@ -25,7 +25,7 @@ def test_the_run_button_says_the_tool_pages_own_words_for_the_task():
     assert choices.run_text("cwn", TASKS["cwn"]) == stock_state.layout("compare").run_text
     assert choices.run_text("cwn_round", TASKS["cwn_round"]) == stock_state.layout("cumulative").run_text
     assert choices.run_text("berthing", TASKS["berthing"]) == stock_state.layout("berth_compare").run_text
-    assert choices.run_text("timetables", TASKS["timetables"]) == "Check timetable" == \
+    assert choices.run_text("timetables", TASKS["timetables"]) == "Check against Network Rail" == \
         tt.layout("timetables", "timetables").run_text
     assert choices.run_text("prints", TASKS["prints"]) == "Compare train prints"
     assert choices.run_text("s4check", TASKS["s4check"]) == tt.layout(tt.S4, "timetables").run_text
@@ -151,7 +151,7 @@ def test_each_task_runs_with_its_tool_pages_words(tab):
         tab.set_mode(mode)
         assert tab.run_bar.run.text() == choices.run_text(mode, label), mode
     tab.set_mode("timetables")
-    assert tab.run_bar.run.text() == "Check timetable"
+    assert tab.run_bar.run.text() == "Check against Network Rail"
 
 
 def test_the_train_route_tick_and_pane_go_for_a_task_of_rows_and_come_back(tab):
@@ -297,7 +297,9 @@ def test_the_new_tasks_are_linked_to_their_tool_tasks():
     assert choices.run_text("running", TASKS["running"]) == "Check running"
     groups = {g: [m for m, _l in ms] for g, ms in MODE_GROUPS}
     assert groups["Stock Tools"].index("berth_next") < groups["Stock Tools"].index("berthing")
-    assert groups["Timing Tools"].index("running") == groups["Timing Tools"].index("list_tt") + 1
+    timing = groups["Timing Tools"]                         # (18 Dec 2026: running first in How the plan ran)
+    assert timing.index("running") == timing.index("tprs") + 1
+    assert groups["Stock Tools"].index("date_check") < groups["Stock Tools"].index("berth_next")
     assert FILES["running"] == [] and [k for k, *_r in FILES["berth_next"]] == ["xa", "xb"]
 
 

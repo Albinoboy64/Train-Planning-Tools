@@ -133,7 +133,7 @@ def new_timetable_reminder(start: str) -> Optional[str]:
     active = active_set_info()
     lines = [f"This is the first time a {tt} timetable has been used.",
              "",
-             "Check the latest Network Rail rules are loaded (Settings > Rules):"]
+             "Check the latest Network Rail rules are loaded (Settings > Section 4 rules):"]
     lines.append(f"  - Section 4 rule set in use: {active['name']}" if active else
                  "  - Section 4: no rule set added yet")
     for b in BUILT_IN:
@@ -421,7 +421,7 @@ def coverage_warning(statement, start: str, end: str) -> Optional[str]:
     return None
 
 
-# ------------------------------------------------------------------ Settings > Rules' words (both windows)
+# ------------------------------------------------------------------ Settings > Section 4 rules' words (both windows)
 INTRO = ("The Network Rail rules the app uses. The Section 4 check uses the rule set in use whenever no PDFs are "
          "chosen: the built-in one, unless you add newer Section 4 PDFs as a rule set (or choose another).")
 NO_SETS = ("No Section 4 rule set has been added. Download the Section 4 PDFs for your routes from the link below, "
@@ -467,7 +467,7 @@ def built_in_lines(today: Optional[date] = None) -> List[str]:
 
 
 def set_row(s: dict) -> Tuple[str, str, str, str, str, str]:
-    """A rule set's row in Settings > Rules (the columns of SET_COLUMNS)."""
+    """A rule set's row in Settings > Section 4 rules (the columns of SET_COLUMNS)."""
     return ("Yes" if s["active"] else "", s["name"], f"{show_date(s.get('from', ''))} to {show_date(s.get('to', ''))}",
             _show_count(s.get("possessions", "")), ", ".join(s.get("files", [])),
             "Built in" if s.get("built_in") else (s.get("added", "") or "").replace("T", " "))

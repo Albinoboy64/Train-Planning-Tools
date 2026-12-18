@@ -414,7 +414,7 @@ def test_the_section4_check_gives_the_same_file_as_its_engine(tab, qtbot, tmp_pa
     os.makedirs(qt_out)
     os.makedirs(direct_out)
     tab.set_mode(choices.S4)
-    tab.s4_boxes["xml"].set_text(x)                      # no PDFs: the built-in rule set (Settings > Rules)
+    tab.s4_boxes["xml"].set_text(x)                      # no PDFs: the built-in rule set (Settings > Section 4 rules)
     tab.out_dir.set_text(qt_out)
     assert "rule set" in tab.rule_note.text()
     _run(tab, qtbot)
@@ -645,7 +645,7 @@ def test_the_change_check_gives_the_same_document_as_its_engine(tab, qtbot, monk
     os.makedirs(direct_out)
     tab.set_mode(choices.CHECK)
     assert tab.cc_card.isVisibleTo(tab) and not tab.cmp_card.isVisibleTo(tab)
-    assert tab.run_bar.run.text() == "Check changes"
+    assert tab.run_bar.run.text() == "Check the changes worked"
     tab._take_found([filled, old], None)
     tab._take_found([new], None)
     assert tab.cc_boxes["summary"].text() == filled and tab.cc_boxes["old"].text() == old

@@ -14,9 +14,9 @@ from rstools.naming import agree, file_label, nonzero, plural
 from rstools.filetypes import dialog_filter
 
 MODE_TEXT = {
-    "timetables": ("Check the GTR timetable against Network Rail", "Check timetable"),
-    "print_tt": ("Check a timetable against train prints", "Check timetable"),
-    "list_tt": ("Check a timetable against an Attune train list", "Check timetable"),
+    "timetables": ("Check the GTR timetable against Network Rail", "Check against Network Rail"),
+    "print_tt": ("Check a timetable against train prints", "Check against train prints"),
+    "list_tt": ("Check a timetable against an Attune train list", "Check against train list"),
     "prints": ("Compare two sets of train prints or VPT exports", "Compare train prints"),
     "lists": ("Compare two Attune train lists", "Compare train lists"),
     "s4docs": ("Compare two sets of Section 4 documents", "Compare Section 4 documents"),
@@ -86,9 +86,9 @@ S4_BOXES = (("xml", "Attune XML:", False), ("pdf", "Section 4 PDFs:", True),    
 # each box: (key, label, the extensions it takes, its file dialog's filter from rstools.filetypes)
 ASSOC_BOXES = (("base", "Associations tracker (base):", (".xlsx", ".xlsm"), dialog_filter("workbook")),
                ("xml", "Attune XML:", (".xml",), dialog_filter("xml")),
-               ("vpt", "Attune VPT:", (".vpt",), dialog_filter("vpt")))
+               ("vpt", "VPT:", (".vpt",), dialog_filter("vpt")))
 TOVR_BOXES = (("report", "Attune changes report:", (".pdf",), dialog_filter("pdf")),
-              ("vpt", "VPT of the same plan (optional):", (".vpt",), dialog_filter("vpt")),
+              ("vpt", "VPT (optional):", (".vpt",), dialog_filter("vpt")),
               ("xml", "Attune XML of the same plan (optional):", (".xml",), dialog_filter("xml")),
               ("trains", "Trains to check (optional):", (".xlsx", ".xlsm", ".csv", ".txt", ".vpt"),
                dialog_filter("train_check")),
@@ -248,23 +248,23 @@ TOVR_ABOUT = ("Saved as a changes sheet (SX, Sat and Sun tabs), worded as the pl
               "own rows: nothing on it is changed.")
 TOVR_DROP = ("Drop Attune's changes report (.pdf) and, if you like, the VPT (.vpt) and Attune XML (.xml) of the "
              "same plan and the tracker to add to (.xlsx). Drop the previous plan's files on their own box.")
-TASK_GROUPS = [          # the Task list: each group in the order the work goes
+TASK_GROUPS = [          # the Task list: each group in the order the work goes (regrouped 18 Dec 2026)
     ("Timetable checks", [("timetables", MODE_TEXT["timetables"][0]), ("print_tt", MODE_TEXT["print_tt"][0]),
                           ("list_tt", MODE_TEXT["list_tt"][0]),
-                          (RUNNING, "Check running against the plan (past trains, from HSP)"),
-                          (DELAYS, "Check delays for chosen services (past trains, from HSP and Live)"),
-                          (PLACES, "List the trains at chosen locations")]),
-    ("Train prints and lists", [("prints", MODE_TEXT["prints"][0]), ("lists", MODE_TEXT["lists"][0])]),
+                          (ASSOC, "Check associations and RSIDs against the tracker")]),
+    ("Train prints and lists", [("prints", MODE_TEXT["prints"][0]), ("lists", MODE_TEXT["lists"][0]),
+                                (PLACES, "List the trains at chosen locations")]),
     ("Section 4 and Timetable Planning Rules (TPRs)", [(S4, "Check an Attune XML against Section 4 possessions"),
                                                        ("tprcheck", MODE_TEXT["tprcheck"][0]),
                                                        ("s4docs", MODE_TEXT["s4docs"][0]),
                                                        ("tprs", MODE_TEXT["tprs"][0])]),
-    ("Associations", [(ASSOC, "Check associations and RSIDs against the tracker")]),
+    ("How the plan ran", [(RUNNING, "Check running against the plan (past trains, from HSP)"),
+                          (DELAYS, "Check delays for chosen services (past trains, from HSP and Live)"),
+                          (CROWDING, "Check crowding and performance"),
+                          (ROBUST, "Check how robust the plan is")]),
     ("Timetable changes", [(TOVR, "Create a changes sheet from an Attune changes report"),
                            (CHANGES, "Summarise the changes between two timetables"),
                            (CHECK, "Check whether timetable changes worked"),
-                           (CROWDING, "Check crowding and performance"),
-                           (ROBUST, "Check how robust the plan is"),
                            (WORK, "Measure the work of each timetable change")]),
 ]
 FORMATS = (("xlsx", "Excel"), ("pdf", "PDF"), ("docx", "Word"))
@@ -296,7 +296,7 @@ FAILED_TITLES = {S4: "Section 4 check failed", ASSOC: "Associations check failed
                  CHANGES: "Change summary not created", CHECK: "Change check failed",
                  CROWDING: "Crowding check failed", ROBUST: "Robustness check failed",
                  PLACES: "Trains not listed", WORK: "Work not measured"}
-SETTINGS_PAGES = ("Accounts and keys", "Rules")         # the Settings pages Timing Tools' messages name
+SETTINGS_PAGES = ("Accounts and keys", "Section 4 rules")         # the Settings pages Timing Tools' messages name
 
 
 def settings_path() -> str:
@@ -332,7 +332,7 @@ def layout(mode: str, last_cmp: str) -> Look:
                ROBUST: "robustness", PLACES: "places", WORK: "work"}.get(mode, "compare")
     run_text = {S4: "Check Section 4", ASSOC: "Check associations", RUNNING: "Check running",
                 TOVR: "Create changes sheet", DELAYS: "Check delays",
-                CHANGES: "Summarise changes", CHECK: "Check changes",
+                CHANGES: "Summarise changes", CHECK: "Check the changes worked",
                 CROWDING: "Check crowding", ROBUST: "Check robustness",
                 PLACES: "List trains", WORK: "Measure work"}.get(mode, MODE_TEXT[cmp][1])
     return Look(section, cmp, SIDES[cmp], multi, cmp == "prints", cmp in ("s4docs", "tprs"),
@@ -421,7 +421,8 @@ def name_hint(mode: str, a: str, b: str, s4_xml: str, as_xml: str, running: Opti
             d2 = parse_date(str(st.get("dl_d2", "") or ""), "last date")
         except PeriodError:
             return "Delays [trains] [first date] to [last date]"
-        return dl_name(str(st.get("dl_trains", "") or "").strip() or "[trains]", d1, d2)
+        picks = str(st.get("dl_trains", "") or "").strip()      # (none yet: '[trains]', kept as a hint)
+        return dl_name(picks, d1, d2) if picks else dl_name("TRAINS", d1, d2).replace("TRAINS", "[trains]", 1)
     if mode == ASSOC:
         from rstools.associations.names import default_stem
         return default_stem(as_xml.strip()) if as_xml.strip() else "[XML name] – Associations and RSIDs"
@@ -1152,8 +1153,8 @@ def check_section4(xml: str, pdfs: Sequence[str], vpt: str, others: Sequence[str
     if not xml:
         return "Choose the Attune XML."
     if not pdfs and not rules.active_set_info():
-        return ("Choose the Section 4 PDFs, or add a Section 4 rule set in Settings > Rules.\n\nThe latest rules "
-                f"can be downloaded from Network Rail:\n{rules.RULES_URL}")
+        return ("Choose the Section 4 PDFs, or add a Section 4 rule set in Settings > Section 4 rules.\n\n"
+                f"The latest rules can be downloaded from Network Rail:\n{rules.RULES_URL}")
     for p in [xml, *pdfs]:
         if not os.path.isfile(p):
             return f"This file could not be found:\n{p}"

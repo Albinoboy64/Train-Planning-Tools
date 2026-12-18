@@ -430,7 +430,8 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------------------------------------ actions
     def check_map_speed(self) -> None:
-        """Help > Check map speed: on the track map, with what it shows (tpt_qt/trackmap/speedcheck.py)."""
+        """Check map speed (the track map's Reports menu): on the track map, with what it shows
+        (tpt_qt/trackmap/speedcheck.py)."""
         self.show_tool("trackmap")
         page = self.page("trackmap")
         if hasattr(page, "speed_check"):
@@ -449,11 +450,6 @@ class MainWindow(QMainWindow):
         from tpt_qt import checkpc
         checkpc.check_pc(self, self.opts.save_folder())
 
-    def make_stp_macro(self) -> None:
-        """Help > Make the STP macro workbook... (tpt_qt/stpmacro_ui.py)."""
-        from tpt_qt import stpmacro_ui
-        stpmacro_ui.make_macro(self, self.opts.save_folder())
-
     def do(self, action: str, data=None) -> None:
         """What a menu item or shortcut does (tpt_qt.menus names them)."""
         from tpt_qt import dialogs
@@ -471,7 +467,7 @@ class MainWindow(QMainWindow):
             "error_log": self.open_error_log,
             "licences": lambda: dialogs.licences(self),
             "map_speed": self.check_map_speed,
-            "check_pc": self.check_pc, "stp_macro": self.make_stp_macro,
+            "check_pc": self.check_pc,
             "exchange_send": self.send_to_other_pc,
             "about": lambda: dialogs.about(self),
             "open_output": lambda: self.open_outputs([str(data)], force=True, remember=False),
@@ -564,7 +560,8 @@ class MainWindow(QMainWindow):
 
     def rules_reminder(self, start: str) -> Optional[str]:
         """The first time a timetable (from December 2027) is used: a reminder in the banner to check the latest
-        Network Rail rules are loaded, with a button to Settings > Rules. Once for each timetable (rstools.rules
+        Network Rail rules are loaded, with a button to Settings > Section 4 rules. Once for each timetable
+        (rstools.rules
         remembers it); nothing waits on it. The words shown, or None."""
         from rstools import errorlog, rules
         try:
@@ -574,7 +571,7 @@ class MainWindow(QMainWindow):
             return None
         if not text:
             return None
-        self.banner.say(text, "Open Settings...", lambda: self.open_settings("Rules"))
+        self.banner.say(text, "Open Settings...", lambda: self.open_settings("Section 4 rules"))
         return text
 
     def open_guide(self) -> None:

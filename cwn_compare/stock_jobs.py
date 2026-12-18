@@ -86,6 +86,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
     other operators' trains added: 'berth_done' (the engine's result). `files`: the task's boxes, in order."""
     from rstools.berthing import engine
     from rstools.berthing.xmlread import BerthingError
+    from rstools.stpmacro import MacroError
 
     from .datesplit import SplitError
     from .fromxml import BuildError
@@ -103,6 +104,11 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
             from .workings_check import run as check_workings
             got = check_workings(files[0], o.output_dir, o.output_name, log)
             res = engine.Result(got.path, "", got.summary, list(got.notes), list(got.notes))
+        elif mode == "stp_macro":
+            from rstools import stpmacro
+            path = stpmacro.build(o.output_dir, o.output_name, log=log)
+            res = engine.Result(path, "", f"Saved as {os.path.basename(path)}. Copy it to the shared drive to try it.",
+                                [])
         elif mode == "add_others":
             from .other_trains import add_other_trains
             res = add_other_trains(files[0], _split(files[1]), o.output_dir, o.output_name, log)
@@ -208,7 +214,7 @@ def berthing(mode: str, files: List[str], o: Options, q) -> None:
                                         counts=o.berth_counts, progress=prog, summary=o.berth_summary,
                                         only_changed=o.berth_only_changed, colour_key=o.berth_colour_key)
         q.put(("berth_done", res))
-    except (BerthingError, WorkingsError, OtherTrainsError, SplitError, BuildError, PeriodsError) as exc:
+    except (BerthingError, WorkingsError, OtherTrainsError, SplitError, BuildError, PeriodsError, MacroError) as exc:
         q.put(("error", str(exc)))
     except Exception as exc:
         q.put(("error", errorlog.describe(exc)))

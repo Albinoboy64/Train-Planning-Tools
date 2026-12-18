@@ -31,7 +31,8 @@ def sep() -> Item:
 
 LIST_ITEMS = (("Fleet data...", "Fleet data"), ("Depots...", "Depots"), ("Stabling locations...", "Stabling locations"),
               ("Corridors...", "Corridors"), ("Berthing locations...", "Berthing locations"),
-              ("Berthing notes...", "Berthing notes"), ("Track map names...", "Track map names"), ("Rules...", "Rules"))
+              ("Berthing notes...", "Berthing notes"), ("Track map names...", "Track map names"),
+              ("Section 4 rules...", "Section 4 rules"), ("Crew rules...", "Crew rules"))
 
 
 def settings_menu(theme: str, text_size: str) -> List[Item]:
@@ -104,8 +105,8 @@ def help_menu(new_data: bool = False, new_errors: int = 0) -> List[Item]:
             Item("Check for updates...", "updates"),
             Item("Data updates (newer data available)..." if new_data else "Data updates...", "data_updates"),
             Item(f"Error log ({new_errors} new)..." if new_errors else "Error log...", "error_log"),
-            Item("Check map speed", "map_speed"), Item("Check this PC...", "check_pc"),
-            Item("Make the STP macro workbook...", "stp_macro"), sep(),
+            Item("Check this PC...", "check_pc"),
+            sep(),
             Item("Third-party software and licences...", "licences"), Item(f"About {APP_NAME}", "about")]
 
 

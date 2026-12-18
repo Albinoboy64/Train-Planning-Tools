@@ -33,8 +33,8 @@ def duration(seconds: float) -> str:
 
 # Settings' pages, in the order its navigation lists them (tpt_qt.settings_window.PAGES)
 SETTINGS_PAGES = ("General", "Updates", "Accounts and keys", "File limits", "Fleet data", "Depots",
-                  "Stabling locations", "Corridors", "Berthing locations", "Berthing notes", "Track map names", "Rules",
-                  "Crew rules")
+                  "Stabling locations", "Corridors", "Berthing locations", "Berthing notes", "Track map names",
+                  "Section 4 rules", "Crew rules")
 
 
 def settings_page_in(text: str, pages: Sequence[str] = SETTINGS_PAGES) -> str:

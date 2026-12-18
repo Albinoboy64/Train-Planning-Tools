@@ -14,6 +14,7 @@ from .stock_specs import (BERTH_MODES, BOOK_GROUPS, CELL_NOTES as CELL_NOTE_TICK
 CELL_NOTES = tuple(k for k, _words in CELL_NOTE_TICKS)
 
 BOOK_NOTES = (("units", "Unit numbers"), ("trains", "Next trains"))     # the station book's hover notes (4.37.31)
+COMPARE_WORDS = "Compare two CWNs or platform workings"      # the run button of the task of the same name
 MODES = ("compare", "cumulative", "batch", "reorder", "station", *BERTH_MODES)
 BOOK_KEYS = ("station", "platforms", "list", "timetable", "services", "label", "merge")
 
@@ -235,7 +236,7 @@ def layout(mode: str) -> Layout:
         cards.add("book")
     run = (BERTH_MODES[mode][2] if berth else "Put variants in order" if reorder
            else "Create station working book" if station
-           else {"batch": "Compare folders", "cumulative": "Add round"}.get(mode, "Compare"))
+           else {"batch": "Compare folders", "cumulative": "Add round"}.get(mode, COMPARE_WORDS))
     return Layout(frozenset(cards),
                   "Earlier comparison CWN:" if mode == "cumulative" else "Original CWN folder:" if batch
                   else "Original CWN:",
@@ -301,7 +302,7 @@ TASK_NAMES = {"compare": "CWN comparison", "batch": "Folder comparison", "cumula
               "cwn_split": "CWN split by date", "work_berth": "Berthing arrangements",
               "work_check": "Platform checks",
               "add_others": "Other operators' trains", "date_check": "Date splits check",
-              "cwn_build": "CWN from the XML", "cwn_periods": "CWNs by period"}
+              "cwn_build": "CWN from the XML", "cwn_periods": "CWNs by period", "stp_macro": "STP macro workbook"}
 
 
 def task_name(mode: str) -> str:
@@ -317,6 +318,7 @@ def berth_status(mode: str) -> str:
             else "Making the CWN from the XML..." if mode == "cwn_build"
             else "Combining the periods..." if mode == "cwn_periods"
             else "Checking the date splits..." if mode == "date_check"
+            else "Making the workbook with Excel. This takes up to a minute..." if mode == "stp_macro"
             else "Adding other operators' trains..." if mode == "add_others" else "Working on the berthing chart...")
 
 
@@ -364,6 +366,9 @@ def default_output_name(f: Fields) -> str:
         if mode == "work_berth":
             from .workings_berthing import default_stem
             return default_stem(files[0])
+        if mode == "stp_macro":
+            from rstools.stpmacro import NAME as MACRO_NAME
+            return MACRO_NAME
         if mode == "work_check":
             from .workings_check import default_stem as check_stem
             return check_stem(files[0])
@@ -565,7 +570,8 @@ def berth_card(mode: str, operator: str) -> BerthCard:
     if mode in LAYOUT_ROW and operator != "SNGX":
         rows.remove(LAYOUT_ROW[mode])
     chart = mode in ("berth_make", "berth_round", "berth_blank", "berth_dated")
-    files_only = ("work_berth", "work_check", "add_others", "cwn_split", "date_check", "cwn_build", "cwn_periods")
+    files_only = ("work_berth", "work_check", "add_others", "cwn_split", "date_check", "cwn_build", "cwn_periods",
+                  "stp_macro")
     return BerthCard(tuple(rows), chart, mode not in files_only,
                      mode not in files_only + ("berth_blank",), mode == "berth_blank",
                      mode in ("berth_make", "berth_round", "work_berth", "berth_dated"),

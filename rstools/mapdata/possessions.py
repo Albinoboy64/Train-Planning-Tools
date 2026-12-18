@@ -63,7 +63,8 @@ def bands(result, net) -> List[Band]:
 
 
 def check_plan(xml: str, vpt: str = ""):
-    """The Section 4 check of an Attune XML against the rule set in use (Settings > Rules; the built-in one unless
+    """The Section 4 check of an Attune XML against the rule set in use (Settings > Section 4 rules; the built-in one
+    unless
     another is chosen), as Timing Tools runs it (section4.check). Raises section4.Section4Error with a plain message
     when no rule set can be read."""
     from rstools import rules
@@ -71,7 +72,7 @@ def check_plan(xml: str, vpt: str = ""):
     from rstools.timetable.section4 import Section4Error, check
     statement = rules.load_set()
     if statement is None:
-        raise Section4Error("No Section 4 rule set could be read. Add one in Settings > Rules.")
+        raise Section4Error("No Section 4 rule set could be read. Add one in Settings > Section 4 rules.")
     plan = read_plan(xml)
     return check(plan, statement, plan_of(vpt) if vpt else None)
 

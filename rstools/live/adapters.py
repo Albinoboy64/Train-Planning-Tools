@@ -16,34 +16,35 @@ from rstools.naming import plural
 
 MODE_GROUPS = [        # the Task list: a group for each tab, its tasks in the order of that tab's own list
     ("Stock Tools", [("cwn", "Compare two CWNs or platform workings"),
-                     ("cwn_round", "Add a new round to an earlier comparison"),
-                     ("berth_next", "Create next-day diagram numbers from an Attune XML"),
+                     ("cwn_round", "Add a new round to an earlier CWN comparison"),
                      ("date_check", "Check the date splits"),
+                     ("berth_next", "Create next-day diagram numbers from an Attune XML"),
                      ("berthing", "Compare two berthing charts"),
                      ("berth_round", "Add a round of changes to a berthing chart")]),
-    ("Stats Pack", [("sp_plans", "Compare two plans (XML and TRENT print each)"),
-                    ("sp_packs", "Compare two stats pack files"), ("units", "Compare the unit reports of two plans"),
-                    ("capacity", "Compare the capacity report of two plans"),
-                    ("sp_summaries", "Compare two timetable summaries: what changed in the passenger timetable"),
-                    ("sp_merges", "Check unit diagrams and trains for possible merges")]),
+    ("Stats Pack", [("sp_plans", "Compare the stats packs of two plans"),
+                    ("sp_packs", "Compare two stats pack files you already have"),
+                    ("units", "Compare the unit reports of two plans"),
+                    ("capacity", "Compare the capacity reports of two plans"),
+                    ("sp_merges", "Check unit diagrams and trains for possible merges"),
+                    ("sp_summaries", "Compare two timetable summaries")]),
     ("Timing Tools", [("timetables", "Check the GTR timetable against Network Rail"),
                       ("print_tt", "Check a timetable against train prints"),
                       ("list_tt", "Check a timetable against an Attune train list"),
-                      ("running", "Check running against the plan (past trains, from HSP)"),
-                      ("delays", "Check delays for chosen services (past trains, from HSP and Live)"),
-                      ("places", "List the trains at chosen locations"),
+                      ("associations", "Check associations and RSIDs against the tracker"),
                       ("prints", "Compare two sets of train prints or VPT exports"),
                       ("lists", "Compare two Attune train lists"),
+                      ("places", "List the trains at chosen locations"),
                       ("s4check", "Check an Attune XML against Section 4 possessions"),
                       ("tprcheck", "Check an Attune XML against the Timetable Planning Rules"),
                       ("s4docs", "Compare two sets of Section 4 documents"),
                       ("tprs", "Compare two sets of Timetable Planning Rules"),
-                      ("associations", "Check associations and RSIDs against the tracker"),
+                      ("running", "Check running against the plan (past trains, from HSP)"),
+                      ("delays", "Check delays for chosen services (past trains, from HSP and Live)"),
+                      ("crowding", "Check crowding and performance"),
+                      ("robustness", "Check how robust the plan is"),
                       ("changes", "Create a changes sheet from an Attune changes report"),
                       ("changesum", "Summarise the changes between two timetables"),
-                      ("changecheck", "Check whether timetable changes worked"),
-                      ("crowding", "Check crowding and performance"),
-                      ("robustness", "Check how robust the plan is")]),
+                      ("changecheck", "Check whether timetable changes worked")]),
 ]
 Log = Callable[[str], None]
 
@@ -1238,7 +1239,7 @@ def section4_check(xml: str, pdfs: Sequence[str], log: Log, vpt: str = "",
     else:
         stored = rules.load_set() if rules.active_set_info() else None
         if stored is None:
-            raise LiveError("Choose the Section 4 PDFs, or add a Section 4 rule set in Settings > Rules.")
+            raise LiveError("Choose the Section 4 PDFs, or add a Section 4 rule set in Settings > Section 4 rules.")
         statement = stored
     log(f"Reading {os.path.basename(xml)}")
     from rstools.stationbook import plan_of

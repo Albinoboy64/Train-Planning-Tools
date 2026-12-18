@@ -47,8 +47,8 @@ def test_the_settings_menu_items():
 def test_the_help_menu():
     items = menus.help_menu()
     assert _labels(items) == ["User guide...", "Shortcuts and drag and drop...", "Project page on GitHub",
-                              "Check for updates...", "Data updates...", "Error log...", "Check map speed",
-                              "Check this PC...", "Make the STP macro workbook...",
+                              "Check for updates...", "Data updates...", "Error log...",
+                              "Check this PC...",
                               "Third-party software and licences...", "About Train Planning Tools"]
     assert items[0].key == "F1" and all(i.enabled for i in items if not i.separator)
 
@@ -354,8 +354,8 @@ def test_settings_pages_and_a_list_saved_to_the_users_copy(window, qtbot):
     assert set(win.pages) == set(PAGES)
     from rstools import limits      # every limit a refusal names ('...' in Settings > File limits) has a box
     assert set(win.pages["File limits"].boxes) == set(limits.DEFAULTS)
-    window.do("settings", "Rules")
-    assert win.stack.currentWidget() is win.pages["Rules"]
+    window.do("settings", "Section 4 rules")
+    assert win.stack.currentWidget() is win.pages["Section 4 rules"]
     win.close()
 
 
@@ -443,9 +443,9 @@ def test_berthing_notes_are_changed_removed_and_put_back_per_timetable(window, q
 def test_the_rules_page_lists_the_built_in_set_which_cannot_be_removed(window, qtbot, monkeypatch):
     from rstools import rules
     from tpt_qt.settings_window import open_settings
-    win = open_settings(window, "Rules")
+    win = open_settings(window, "Section 4 rules")
     qtbot.waitExposed(win)
-    page = win.pages["Rules"]
+    page = win.pages["Section 4 rules"]
     sets_now = rules.list_sets()
     assert page.table.rowCount() == len(sets_now)
     built = next(r for r in range(page.table.rowCount()) if page.table.item(r, 1).text() == rules.BUILT_IN_S4)
@@ -547,9 +547,9 @@ def test_audit_the_rules_page_tells_the_timing_tab_the_rule_set_in_use(window, q
     timing = window.page("timing")
     told = []
     monkeypatch.setattr(timing, "show_rule_set", lambda: told.append(1))
-    win = open_settings(window, "Rules")
+    win = open_settings(window, "Section 4 rules")
     qtbot.waitExposed(win)
-    page = win.pages["Rules"]
+    page = win.pages["Section 4 rules"]
     built = next(r for r in range(page.table.rowCount()) if page.table.item(r, 1).text() == rules.BUILT_IN_S4)
     page.table.selectRow(built)
     page.use()
@@ -576,9 +576,9 @@ def test_reading_tasks_started_from_settings_and_the_locations_window_show_their
         added.append(name)
         return {}
     monkeypatch.setattr(rules, "add_section4_set", slow_add)
-    win = open_settings(window, "Rules")
+    win = open_settings(window, "Section 4 rules")
     qtbot.waitExposed(win)
-    page = win.pages["Rules"]
+    page = win.pages["Section 4 rules"]
     page.add_files("Stopped set", ["C:/x/a.pdf", "C:/x/b.pdf"])
     qtbot.waitUntil(lambda: page.status.text() == "Reading a.pdf")
     assert page.job.isVisible() and not page.add_button.isEnabled()
@@ -999,7 +999,7 @@ def test_the_new_timetable_rules_reminder_offers_settings_rules(window, monkeypa
     assert said is not None and "DEC27" in window.banner.text.text() and window.banner.isVisibleTo(window)
     assert window.banner.action.text() == "Open Settings..." and not window.findChildren(QMessageBox)
     window.banner.action.click()
-    assert opened == ["Rules"] and not window.banner.isVisibleTo(window)
+    assert opened == ["Section 4 rules"] and not window.banner.isVisibleTo(window)
     assert window.rules_reminder("2027-12-20") is None                 # once for each timetable
 
 

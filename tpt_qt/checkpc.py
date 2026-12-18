@@ -1,5 +1,6 @@
 """Help > Check this PC... (stage 2 of the plan to 5.0): the window for rstools.checkpc. The check itself runs on a
-helper thread; the map's speed is measured here at the end (on the track map's network, as Help > Check map speed
+helper thread; the map's speed is measured here at the end (on the track map's network, as the track map's Reports >
+Check map speed
 does), then the report is saved to the output folder and shown."""
 from __future__ import annotations
 

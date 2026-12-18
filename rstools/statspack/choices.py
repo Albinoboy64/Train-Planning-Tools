@@ -33,25 +33,28 @@ EXT = {"xml": (".xml",), "trent": (".docx",), "pack": (".xlsx", ".xlsm"),    # (
 EXTRAS = ("loadings", "consists")        # the optional files of the capacity report (PTAC: the unit reports too)
 EXTRA_LABELS = {"loadings": "GTR loadings", "consists": "PTAC archive"}
 MODES = {"create": ("Create a stats pack", "Create stats pack"),
-         "plans": ("Compare two plans (XML and TRENT print each)", "Compare plans"),
-         "packs": ("Compare two stats pack files", "Compare stats packs"),
-         "mileage": ("Create mileage for a period: the whole timetable, a month, a rail period or any dates",
-                     "Create mileage"),
-         "units": ("Create unit reports: washes and CETs, depot returns / swaps, captive units, fuel, diagrams run",
-                   "Create unit reports"),
-         "seats": ("Create a capacity report: by service group, corridor or station to station",
-                   "Create capacity report"),
+         "plans": ("Compare the stats packs of two plans", "Compare plans"),
+         "packs": ("Compare two stats pack files you already have", "Compare stats packs"),
+         "mileage": ("Create mileage for a period", "Create mileage"),
+         "units": ("Create unit reports", "Create unit reports"),
+         "seats": ("Create a capacity report", "Create capacity report"),
          "units_compare": ("Compare the unit reports of two plans", "Compare unit reports"),
-         "seats_compare": ("Compare the capacity report of two plans", "Compare capacity reports"),
-         "summary": ("Create a timetable summary: service groups, trains per hour, diagrams and stock",
-                     "Create timetable summary"),
-         "summaries": ("Compare two timetable summaries: what changed in the passenger timetable",
-                       "Compare timetable summaries"),
+         "seats_compare": ("Compare the capacity reports of two plans", "Compare capacity reports"),
+         "summary": ("Create a timetable summary", "Create timetable summary"),
+         "summaries": ("Compare two timetable summaries", "Compare timetable summaries"),
          "merges": ("Check unit diagrams and trains for possible merges", "Check for merges")}
+# (18 Dec 2026) what a task's short name leaves out, shown when the pointer rests on it in the task list
+TASK_TIPS = {"mileage": "The whole timetable, a month, a rail period or any dates.",
+             "units": "Washes and CETs, depot returns and swaps, captive units, fuel and diagrams run.",
+             "seats": "By service group, corridor or station to station.",
+             "summary": "Service groups, trains per hour, diagrams and stock.",
+             "summaries": "What changed in the passenger timetable.",
+             "plans": "Makes both stats packs (an Attune XML and TRENT prints each) and compares them.",
+             "packs": "Two stats packs already made, by this app or by TRACS-RS."}
+
 TASK_GROUPS = [("Stats packs", [(m, MODES[m][0]) for m in ("create", "mileage", "plans", "packs")]),
-               ("Reports", [(m, MODES[m][0]) for m in ("units", "seats", "units_compare", "seats_compare")]),
-               ("Timetable summaries", [(m, MODES[m][0]) for m in ("summary", "summaries")]),
-               ("Unit diagrams", [("merges", MODES["merges"][0])])]
+               ("Reports", [(m, MODES[m][0]) for m in ("units", "seats", "units_compare", "seats_compare", "merges")]),
+               ("Timetable summaries", [(m, MODES[m][0]) for m in ("summary", "summaries")])]
 FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")],
          "plans": [("xml_a", "Original Attune XML:"), ("trent_a", "Original TRENT VL29 prints:"),
                    ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 prints:")],
@@ -65,7 +68,7 @@ FILES = {"create": [("xml_a", "Attune XML:"), ("trent_a", "TRENT VL29 prints:")]
                            ("xml_b", "Updated Attune XML:"), ("trent_b", "Updated TRENT VL29 prints:")],
          "summary": [("xml_a", "Attune XML:")],
          "summaries": [("xml_a", "Original Attune XML:"), ("xml_b", "Updated Attune XML:")],
-         "merges": [("xml_a", "Attune XML (the whole week):"), ("vpt_a", "The plan's VPT (optional):"),
+         "merges": [("xml_a", "Attune XML (the whole week):"), ("vpt_a", "VPT (optional):"),
                     ("xml_b", "Attune XML after the merges (optional):")]}
 BOXES = ("xml_a", "trent_a", "xml_b", "trent_b", "pack_a", "pack_b", "vpt_a")
 # the tasks that compare a report of two plans, and the report each one makes for both (before 4.37 a tick on the
@@ -323,7 +326,8 @@ def _added(held: str, found: Sequence[str]) -> str:
 def drop_plan(paths: Sequence[str], mode: str, boxes: Dict[str, str], key: Optional[str] = None) -> DropPlan:
     """Where dropped files go: on a box of their kind, there (TRENT prints: all of them, in place of the set it
     held; GTR loadings and PTAC days: added to those it holds, `boxes` giving their text too); anywhere else, the
-    task they suit (stats packs: Compare two stats pack files; two XMLs: Compare two plans, or the compare task of a
+    task they suit (stats packs: Compare two stats pack files you already have; two XMLs: Compare two plans, or the
+    compare task of a
     timetable summary, unit report or capacity report; a VPT: the merge check) and its empty boxes. On the
     capacity report, an Excel file that is not a stats pack goes to GTR loadings, and PTAC archive days (.log.gz) go
     to the PTAC archive there and on the unit reports."""

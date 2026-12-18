@@ -119,7 +119,7 @@ def test_the_section4_card_has_its_rule_sets_link(tab):
     tab.set_mode(choices.S4)
     assert tab.rule_sets.isVisibleTo(tab) and tab.rule_sets.text() == "Rule sets..."
     tab.rule_sets.click()
-    assert tab.settings_opened == ["Rules"]
+    assert tab.settings_opened == ["Section 4 rules"]
 
 
 def test_problems_go_to_the_result_bar_with_open_settings(tab, monkeypatch, tmp_path):
@@ -131,11 +131,12 @@ def test_problems_go_to_the_result_bar_with_open_settings(tab, monkeypatch, tmp_
     tab.s4_boxes["xml"].set_text(str(xml))
     tab.run()
     assert not tab.running and not tab.boxes_shown
-    assert _said(tab).startswith("Choose the Section 4 PDFs, or add a Section 4 rule set in Settings > Rules.")
+    assert _said(tab).startswith("Choose the Section 4 PDFs, or add a Section 4 rule set in Settings > "
+                                 "Section 4 rules.")
     assert tab.action_bar.result.state == "warn"
     assert [b.text() for b in tab.action_bar.result.buttons] == ["Open Settings..."]
     tab.action_bar.result.buttons[0].click()
-    assert tab.settings_opened == ["Rules"]
+    assert tab.settings_opened == ["Section 4 rules"]
     tab.set_mode("timetables")
     tab.take_files([str(tmp_path / "notes.txt")], None)
     assert _said(tab) == choices.FILES_DROP and not tab.action_bar.result.buttons and not tab.boxes_shown

@@ -25,6 +25,9 @@ def run_label(task: str) -> str:
         return "Add round"
     if task.startswith("Add a round of changes"):
         return "Add changes to chart"
+    if task.startswith("Compare two CWNs or platform workings"):
+        from cwn_compare.stock_state import COMPARE_WORDS
+        return COMPARE_WORDS
     return "Compare"
 _XL, _PR, _LI = (".xlsx", ".xlsm"), (".pdf", ".docx", ".docm"), (".xlsx", ".xlsm", ".csv")
 _PV = _PR + (".vpt",)                                   # train prints, or Attune VPT exports
@@ -63,7 +66,7 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
     "sp_packs": [("a", "Original stats pack:", _XL, False), ("b", "Updated stats pack:", _XL, False)],
     "sp_summaries": [("xa", "Original Attune XML:", (".xml",), False), ("xb", "Updated Attune XML:", (".xml",), False)],
     "sp_merges": [("xa", "Attune XML (the whole week):", (".xml",), False),
-                  ("tb", "The plan's VPT (optional):", (".vpt",), False),
+                  ("tb", "VPT (optional):", (".vpt",), False),
                   ("xb", "Attune XML after the merges (optional):", (".xml",), False)],
     "timetables": [("a", "GTR timetable:", _XL, False), ("b", "Network Rail timetable:", _XL, False)],
     "print_tt": [("a", "Train prints (reference):", _PR, True), ("b", "Timetable to check:", _XL, False)],
@@ -80,14 +83,14 @@ FILES: Dict[str, List[Tuple[str, str, Tuple[str, ...], bool]]] = {   # box key, 
                 ("tb", "Other operators (optional):", _S4_OTHERS, True)],
     "berthing": [("a", "Original berthing chart:", _XL, False), ("b", "Updated berthing chart:", _XL, False)],
     "associations": [("a", "Associations tracker (base):", _XL, False), ("xa", "Attune XML:", (".xml",), False),
-                     ("xb", "Attune VPT:", (".vpt",), False)],
+                     ("xb", "VPT:", (".vpt",), False)],
     "units": [("xa", "Original Attune XML (optional):", (".xml",), False),
               ("ta", "Original TRENT VL29 prints:", (".docx",), True),
               ("xb", "Updated Attune XML (optional):", (".xml",), False),
               ("tb", "Updated TRENT VL29 prints:", (".docx",), True)],
     "changes": [("a", "Attune changes report:", (".pdf",), False),
                 ("xa", "Attune XML of the same plan (optional):", (".xml",), False),
-                ("xb", "VPT of the same plan (optional):", (".vpt",), False),
+                ("xb", "VPT (optional):", (".vpt",), False),
                 ("tb", "Previous plan (optional):", _S4_OTHERS, True)],
     "berth_next": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],
     "date_check": [("xa", "Attune XML (LTP):", (".xml",), False), ("xb", "STP XML (optional):", (".xml",), False)],

@@ -591,7 +591,7 @@ class StockTab(RunPage, QWidget):
         self.book_notes.setToolTip("A note on each train with its unit diagrams and units, or the train each unit "
                                    "works next. None chosen: no notes.")
         form.add_row("Notes on each train", self.book_notes, optional=True, key="book_notes")
-        for key, label in (("timetable", "Timetable"), ("services", "Services line"), ("label", "Sheet name")):
+        for key, label in (("timetable", "Timetable name"), ("services", "Services line"), ("label", "Sheet name")):
             self.book[key] = QLineEdit()
             form.add_row(label, self.book[key], optional=True, key=key)
         self.book["timetable"].setToolTip("Filled in from the XML when it is read.")
@@ -674,7 +674,7 @@ class StockTab(RunPage, QWidget):
 
     def _build_run(self) -> ActionBar:
         """The action bar: run, Stop, progress, the status line, Open (the last run's files) and the run's details."""
-        self.run_bar = RunBar("Compare")
+        self.run_bar = RunBar(stock_state.COMPARE_WORDS)
         self.run_bar.run.clicked.connect(self.run)
         self.run_bar.stop.clicked.connect(self.stop_run)
         self.status = StatusLine(run_texts.READY)
