@@ -34,20 +34,9 @@ Public Type Layout
 End Type
 
 Public Function CellText(v As Variant) As String
-    ' A cell's text with its spaces collapsed (rstools.cells.cell_text); a time kept as a number reads as HH.MM.
-    Dim s As String
-    If IsError(v) Or IsEmpty(v) Then Exit Function
-    If VarType(v) = vbDouble Or VarType(v) = vbDate Then
-        If CDbl(v) >= 0 And CDbl(v) < 2 And CDbl(v) <> Int(CDbl(v)) Then
-            CellText = Clock(CLng(CDbl(v) * 1440), ".")
-            Exit Function
-        End If
-    End If
-    s = Trim$(CStr(v))
-    Do While InStr(s, "  ") > 0
-        s = Replace(s, "  ", " ")
-    Loop
-    CellText = s
+    ' A cell's text as the app reads it (rstools.cells.cell_text, through DiffRead.DfText): spaces, tabs and line
+    ' breaks collapsed, the day-variant marker left out, a time kept as a number read as HH.MM.
+    CellText = DfText(v)
 End Function
 
 Public Function Clock(ByVal minutes As Long, Optional sep As String = ":") As String
@@ -123,17 +112,9 @@ Public Function UnitClass(s As String) As String
 End Function
 
 Public Function DayOfTab(tabName As String) As Long
-    ' The day a platform workings tab is for (0 Monday ... 6 Sunday), from its name's first word; -1 for another
-    ' tab (cwn_compare.days.sheet_day).
-    Dim w As String, codes As Variant, i As Long
-    w = UCase$(Trim$(tabName))
-    If InStr(w, " ") > 0 Then w = Left$(w, InStr(w, " ") - 1)
-    codes = Array("MO", "TO", "WO", "THO", "FO", "SO", "SUO")
-    DayOfTab = -1
-    For i = 0 To 6
-        If w = codes(i) Then DayOfTab = i: Exit Function
-    Next i
-    If w = "SUN" Then DayOfTab = 6
+    ' The day a platform workings tab is for (0 Monday ... 6 Sunday), from its name's first word ('MO', 'SuO_13.12.26',
+    ' 'MO-14-12-26'); -1 for another tab (cwn_compare.days.tab_day, as DiffRead.DfTabDay reads it).
+    DayOfTab = DfTabDay(tabName)
 End Function
 
 Public Function DayName(d As Long) As String
@@ -324,11 +305,109 @@ Public Function NewPath(source As String, suffix As String) As String
     If InStrRev(stem, ".") > 0 Then stem = Left$(stem, InStrRev(stem, ".") - 1)
     p = folder & stem & " (" & suffix & ").xlsx"
     n = 1
-    Do While Len(Dir$(p)) > 0
+    Do While Exists(p)
         n = n + 1
         p = folder & stem & " (" & suffix & ") (" & n & ").xlsx"
     Loop
     NewPath = p
+End Function
+
+Public Function Exists(ByVal p As String) As Boolean
+    ' Whether a file is at `p`, hidden and system files included (Dir$ on its own does not see them).
+    On Error Resume Next
+    Exists = (Len(Dir$(p, vbHidden Or vbSystem Or vbReadOnly)) > 0)
+    On Error GoTo 0
+End Function
+
+Public Sub SaveNew(ByVal wb As Workbook, ByVal p As String)
+    ' Save `wb` as a new .xlsx at `p`, never over a file: one that took the name since NewPath chose it stops the
+    ' run (fsutil.move_new's rule). Excel's own replace question is kept quiet only once the name is known free.
+    If Exists(p) Then Err.Raise vbObjectError + 513, "SaveNew", "Another file took the name " & FileNameOf(p) & _
+        " while the copy was being made, so it was not saved. Run it again."
+    Application.DisplayAlerts = False
+    wb.SaveAs p, 51
+    Application.DisplayAlerts = True
+End Sub
+
+Public Function OpenInput(ByVal path As String, ByVal readOnly As Boolean) As Workbook
+    ' Open a planner's file with its own macros switched off and its links left alone. A book opened by a macro
+    ' otherwise runs its Workbook_Open and event code, whatever Excel's Trust Center says.
+    Dim was As Long, known As Boolean, n As Long, d As String, src As String
+    On Error Resume Next
+    was = Application.AutomationSecurity
+    known = (Err.Number = 0)
+    Err.Clear
+    If known Then Application.AutomationSecurity = 3          ' msoAutomationSecurityForceDisable
+    On Error GoTo Failed
+    Set OpenInput = Workbooks.Open(path, 0, readOnly)
+    If known Then Application.AutomationSecurity = was
+    Exit Function
+Failed:
+    n = Err.Number: d = Err.Description: src = Err.Source
+    If known Then Application.AutomationSecurity = was
+    Err.Raise n, src, d
+End Function
+
+Public Function FreeSheetName(ByVal wb As Workbook, ByVal want As String) As String
+    ' `want`, or 'want (2)', '(3)'... where the book already has a sheet of that name, case ignored
+    ' (fsutil.sheet_title): a copy checked again keeps its first results.
+    Dim ws As Object, t As String, n As Long, taken As Boolean
+    t = want
+    n = 1
+    Do
+        taken = False
+        For Each ws In wb.Sheets
+            If LCase$(ws.Name) = LCase$(t) Then taken = True: Exit For
+        Next ws
+        If Not taken Then Exit Do
+        n = n + 1
+        t = Left$(want, 31 - Len(" (" & n & ")")) & " (" & n & ")"
+    Loop
+    FreeSheetName = t
+End Function
+
+Public Function Writable(ByVal ws As Worksheet) As Boolean
+    ' Whether the macro can mark this tab: a protected tab is unprotected when it has no password (the copy is a
+    ' new file, and the app ignores protection); one with a password is left as it is, and the caller says so.
+    If Not ws.ProtectContents Then Writable = True: Exit Function
+    On Error Resume Next
+    ws.Unprotect ""
+    On Error GoTo 0
+    Writable = Not ws.ProtectContents
+End Function
+
+Public Function SafeText(ByVal s As String) As String
+    ' Text fit for a cell (fsutil.clean_cell): control characters a workbook cannot hold taken out, and text longer
+    ' than a cell holds cut short with a note saying so.
+    Dim i As Long, ch As Long, out As String, note As String
+    For i = 1 To Len(s)
+        ch = AscW(Mid$(s, i, 1))
+        If ch < 0 Then ch = ch + 65536
+        If (ch >= 32 Or ch = 9 Or ch = 10 Or ch = 13) And Not (ch >= &HD800& And ch <= &HDFFF&) _
+                And ch <> &HFFFE& And ch <> &HFFFF& Then
+            out = out & Mid$(s, i, 1)
+        End If
+    Next i
+    If Len(out) > 32767 Then
+        note = " ... [cut short: " & Format$(Len(out), "#,##0") & " characters, more than an Excel cell holds]"
+        out = Left$(out, 32767 - Len(note)) & note
+    End If
+    SafeText = out
+End Function
+
+Public Sub PutText(ByVal c As Range, ByVal s As String)
+    ' Text from an input file into a cell as text, never as a formula or a number ('=HYPERLINK(...)', '2E45'
+    ' stay as written; fsutil.plain_text and clean_cell).
+    c.NumberFormat = "@"
+    c.Value = SafeText(s)
+End Sub
+
+Public Function Part(ByVal s As String, ByVal sep As String, ByVal i As Long) As String
+    ' Python's s.split(sep)[i]: '' where there is no such part (VBA's Split of '' has none, so Split("")(0) stops).
+    Dim bits As Variant
+    If s = "" Then Exit Function
+    bits = Split(s, sep)
+    If i >= LBound(bits) And i <= UBound(bits) Then Part = bits(i)
 End Function
 
 Public Function FrontPath(row As Long) As String
@@ -392,11 +471,13 @@ Public Function HexColour(rrggbb As String) As Long
 End Function
 
 Public Function Plural(n As Long, one As String, Optional many As String = "") As String
+    Dim m As String                                  ' (an Optional left out is not assigned to)
     If n = 1 Then
         Plural = "1 " & one
     Else
-        If many = "" Then many = one & "s"
-        Plural = Format$(n, "#,##0") & " " & many
+        m = many
+        If m = "" Then m = one & "s"
+        Plural = Format$(n, "#,##0") & " " & m
     End If
 End Function
 
@@ -468,3 +549,7 @@ Public Function IsNextWorking(ByVal t As String) As Boolean
     If InStr(".+:", Mid$(s, i, 1)) = 0 Then Exit Function
     IsNextWorking = IsDigitAt(s, i + 1) And IsDigitAt(s, i + 2)
 End Function
+
+Public Sub ReadyCommon()
+    ' Run by Front.SetUp as the workbook is made, so that Excel compiles this module then (Front.CompileAll).
+End Sub

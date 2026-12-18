@@ -7,6 +7,7 @@ Option Explicit
 ' streams it), so the macros read one of up to 1,000 MB, not the app's 4 GB.
 
 Public Const XML_MAX_BYTES As Double = 1000000000#
+Public Const XML_MAX_BYTES_32 As Double = 200000000#  ' 32-bit Excel: the document takes several times the file
 
 Private xrPath As String, xrDoc As Object        ' the last XML read, while a function runs (XmlShared)
 
@@ -44,17 +45,34 @@ Public Function XmlLoad(path As String, problem As String) As Object
         problem = "'" & shown & "' is larger than 1,000 MB, the most the macro reads, so it was not read."
         Exit Function
     End If
+    If size > XML_MAX_BYTES_32 And Not Excel64() Then
+        problem = "'" & shown & "' is larger than 200 MB, the most this PC's 32-bit Excel can read, so it was " & _
+                  "not read. Use a PC with 64-bit Excel, or export a smaller XML (fewer days or a smaller area)."
+        Exit Function
+    End If
     Set d = CreateObject("MSXML2.DOMDocument.6.0")
     d.async = False
     d.validateOnParse = False
     d.resolveExternals = False
     d.setProperty "ProhibitDTD", True
     If Not d.Load(path) Then
-        problem = "'" & shown & "' could not be read as XML (" & Trim$(d.parseError.reason) & _
-                  "). Check it is a complete Attune export."
+        If d.parseError.errorCode = &H8007000E Or InStr(LCase$(d.parseError.reason), "memory") > 0 Or _
+           InStr(LCase$(d.parseError.reason), "storage") > 0 Then
+            problem = "Excel ran out of memory reading '" & shown & "', so it was not read. Close other " & _
+                      "workbooks and try again, or export a smaller XML (fewer days or a smaller area)."
+        Else
+            problem = "'" & shown & "' could not be read as XML (" & Trim$(d.parseError.reason) & _
+                      "). Check it is a complete Attune export."
+        End If
         Exit Function
     End If
     Set XmlLoad = d
+End Function
+
+Private Function Excel64() As Boolean
+    #If Win64 Then
+        Excel64 = True
+    #End If
 End Function
 
 Public Function Attr(ByVal el As Object, ByVal attrName As String) As String
@@ -87,6 +105,7 @@ Public Function XmlSecs(ByVal t As String) As Long
     parts = Split(t, ":")
     For i = 0 To UBound(parts)
         If Not IsWhole(CStr(parts(i))) Then Exit Function
+        If Len(Trim$(CStr(parts(i)))) > 6 Then Exit Function   ' (a damaged time, not an overflow)
         If i <= 2 Then v(i) = CLng(Trim$(CStr(parts(i))))
     Next i
     XmlSecs = v(0) * 3600& + v(1) * 60& + v(2)
@@ -255,4 +274,8 @@ Private Sub Gather(node As Object, wanted As String, found As Collection)
             End If
         End If
     Next ch
+End Sub
+
+Public Sub ReadyXmlRead()
+    ' Run by Front.SetUp as the workbook is made, so that Excel compiles this module then (Front.CompileAll).
 End Sub

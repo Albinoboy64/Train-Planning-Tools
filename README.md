@@ -441,6 +441,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.6** - STP macro workbook: a review for safety, stability and the app's results
+* **Safety:** planners' files open with their own macros switched off; text from a CWN, workings or XML goes into cells as text (never a formula or a number); text past what a cell holds is cut with a note; a copy is never saved over a file, hidden ones included, and the compare's working copy is the macro's own in the temporary folder.
+* **Stability:** a protected tab is unprotected when it has no password, else left unmarked and named; a results sheet already there gets a new name; damaged numbers and times no longer stop a run; a too-large XML for 32-bit Excel, or Excel running out of memory, is said in plain words; the compare tidies up after an error and refuses the app's own comparison as the earlier file.
+* **The app's results:** day tabs such as *SuO_13.12.26* are read; one tab a day is checked; times typed as *0550* or held as a date are read; a compared copy holds values, not formulas; a diagram crossing midnight is placed as the app places it; Add berthing keeps every check line on a *Berthing checks* sheet.
+* **Checks:** the workbook's build makes Excel compile every module, so a fault stops the build, not a planner's button; tests refuse names and arguments Excel's compiler refuses.
+
 **5.0.5** - STP macro workbook: made again in Excel
 * **STP macro workbook:** Excel stopped with *Compile error: Expected variable or procedure, not module*, so the workbook was not made: the name of the front sheet clashed with the macro module called Front (Excel reads names without regard to case). Renamed, and a test now refuses any name spelt as a module's.
 
@@ -456,10 +462,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **Next-day notes:** a note per day code (*MSX*, *SO*): the day's own is used in the chart, the Stats Pack's unit report and CWN from XML.
 * **Hover notes:** the train out's cell names its units and the diagram the unit came in on (*Previous day BI109*). Trains show where they start or end, not a signal.
 * **STP macro workbook:** if Excel stops at a message while making it (hidden, it waited up to five minutes, so nothing seemed to happen), the window now says at once what Excel said.
-
-**5.0.2** - New map data, and the weekly speed restrictions job starts in time
-* **Map data:** Network Rail's track model of 23 November 2026 (about 92 km more track, 300 more sets of points, 350 more buffer stops) and the BPLAN of the December 2026 timetable (newer running times and timing points). Help > About shows the new dates.
-* **Weekly speed restrictions:** GitHub starts this project's scheduled jobs hours late, so the Friday job that collects the week's speed restrictions for Live missed 06:00 on 11 and 18 Dec. It now starts on Thursday and keeps itself going until it is listening at 06:00 on Friday.
 
 ## Command line (optional)
 

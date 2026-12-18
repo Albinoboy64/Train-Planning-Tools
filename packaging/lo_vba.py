@@ -17,6 +17,8 @@ import uno  # type: ignore[import-not-found]
 from com.sun.star.beans import PropertyValue  # type: ignore[import-not-found]
 
 SOFFICE = os.path.join(os.path.dirname(sys.executable), "soffice.exe")
+if not os.path.isfile(SOFFICE):                 # (Linux: LibreOffice's soffice on the path)
+    SOFFICE = "soffice"
 
 
 def _pv(name, value):

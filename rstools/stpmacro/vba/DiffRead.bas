@@ -225,7 +225,7 @@ Public Function DfText(ByVal v As Variant) As String
                 If mins > 0 Then s = s & " " & Clock(mins, ":")
                 DfText = s
             ElseIf d = Int(d) Then
-                DfText = CStr(CLng(d))
+                DfText = Format$(d, "0")                ' (str(int(v)): no overflow past 2,147,483,647)
             Else
                 DfText = Replace(CStr(d), ",", ".")
             End If
@@ -280,7 +280,7 @@ Public Function DfTimeText(ByVal v As Variant, ByVal sep As String) As String
     Select Case VarType(v)
         Case vbDate, vbDouble, vbSingle
             d = CDbl(v)
-            If d >= 0 And d < 2 Then
+            If (d >= 0 And d < 2) Or (VarType(v) = vbDate And d >= 2) Then   ' (a date and time: its time)
                 DfTimeText = Clock(CLng(Int((d - Int(d)) * 1440 + 0.5)) Mod 1440, sep)
                 Exit Function
             End If
@@ -1342,3 +1342,7 @@ Public Function DfCoverage(ByVal m As Long, ByVal hint As String, ByVal path As 
         DfCoverage = found
     End If
 End Function
+
+Public Sub ReadyDiffRead()
+    ' Run by Front.SetUp as the workbook is made, so that Excel compiles this module then (Front.CompileAll).
+End Sub

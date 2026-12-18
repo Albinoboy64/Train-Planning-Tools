@@ -66,6 +66,7 @@ Private found() As Variant, nFound As Long
 Private gRows() As Variant, gDays() As String, nG As Long, mem() As String, nMem As Long
 Private cwnMarks As String, chartMarks As String, chartLines As String
 Private msBook As Workbook                       ' the workbook being written, while it is open
+Private msLocked As String                      ' tabs protected with a password, so not marked ('MO (CWN)', ', ' between)
 Private msNightsProblem As String                ' why the overnight checks could not be made ('' when they were)
 ' the chart's berths being marked: sheet and label, the first kind there and its lines
 Private bKey() As String, bKind() As Long, bLines() As String, nB As Long
@@ -92,6 +93,7 @@ Public Function MissingFor(xmlPath As String, chartPath As String, cwnPath As St
     On Error GoTo Failed
     Set msBook = Nothing
     msNightsProblem = ""
+    msLocked = ""
     If cwnPath <> "" Then MissingFor = OpenAlready(cwnPath)
     If MissingFor = "" And chartPath <> "" Then MissingFor = OpenAlready(chartPath)
     If MissingFor <> "" Then Exit Function
@@ -124,12 +126,17 @@ Public Function MissingFor(xmlPath As String, chartPath As String, cwnPath As St
     said = said & vbLf & "Saved: " & listed
     If marked <> "" Then said = said & vbLf & "Saved, CWN marked: " & marked
     If charted <> "" Then said = said & vbLf & "Saved, chart marked: " & charted
+    If msLocked <> "" Then said = said & vbLf & "Note: " & IIf(InStr(msLocked, ",") > 0, _
+        "these tabs are protected with a password, so they were", "this tab is protected with a password, so it was") & _
+        " not marked: " & msLocked & "."
     MissingFor = said
     Exit Function
 Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     MissingFor = "The missing activities could not be found: " & Err.Description
+    If listed <> "" Then MissingFor = MissingFor & vbLf & "Saved before it stopped: " & listed   ' (each file
+    If marked <> "" Then MissingFor = MissingFor & vbLf & "Saved before it stopped: " & marked   '  finished)
     XmlForget
     CloseQuietly msBook
     Set msBook = Nothing
@@ -225,7 +232,8 @@ End Function
 
 ' --------------------------------------------------------------------------- reading the XML
 Private Function msPosition(ByVal t As String) As Long
-    If IsWhole(t) Then msPosition = CLng(Trim$(t)) Else msPosition = 0
+    ' attune_xml._position: 0 when missing, not a whole number or damaged (too long for a number: no overflow).
+    If IsWhole(t) And Len(Trim$(t)) <= 9 Then msPosition = CLng(Trim$(t)) Else msPosition = 0
 End Function
 
 Private Function msReadXml(path As String) As String
@@ -1449,16 +1457,16 @@ Private Function msWriteList(xmlPath As String, outFolder As String) As String
     If nFound = 0 Then ws.Cells(4, 1).Value = "None identified"
     For i = 1 To nFound
         ws.Range(ws.Cells(i + 3, 1), ws.Cells(i + 3, 10)).NumberFormat = "@"
-        ws.Cells(i + 3, 1).Value = found(i)(F_PART)
+        ws.Cells(i + 3, 1).Value = SafeText(CStr(found(i)(F_PART)))
         ws.Cells(i + 3, 2).Value = msKindName(found(i)(F_KIND))
-        ws.Cells(i + 3, 3).Value = msPlace(found(i)(F_LOC))
-        ws.Cells(i + 3, 4).Value = found(i)(F_LOC)
-        ws.Cells(i + 3, 5).Value = found(i)(F_ROAD)
-        ws.Cells(i + 3, 6).Value = found(i)(F_KEY)
-        ws.Cells(i + 3, 7).Value = found(i)(F_DAYS)
-        ws.Cells(i + 3, 8).Value = found(i)(F_IN)
-        ws.Cells(i + 3, 9).Value = found(i)(F_OUT)
-        ws.Cells(i + 3, 10).Value = found(i)(F_WHY)
+        ws.Cells(i + 3, 3).Value = SafeText(CStr(msPlace(found(i)(F_LOC))))
+        ws.Cells(i + 3, 4).Value = SafeText(CStr(found(i)(F_LOC)))
+        ws.Cells(i + 3, 5).Value = SafeText(CStr(found(i)(F_ROAD)))
+        ws.Cells(i + 3, 6).Value = SafeText(CStr(found(i)(F_KEY)))
+        ws.Cells(i + 3, 7).Value = SafeText(CStr(found(i)(F_DAYS)))
+        ws.Cells(i + 3, 8).Value = SafeText(CStr(found(i)(F_IN)))
+        ws.Cells(i + 3, 9).Value = SafeText(CStr(found(i)(F_OUT)))
+        ws.Cells(i + 3, 10).Value = SafeText(CStr(found(i)(F_WHY)))
         ws.Range(ws.Cells(i + 3, 1), ws.Cells(i + 3, 10)).Interior.Color = HexColour(msColour(found(i)(F_KIND)))
     Next i
     ws.Columns(1).ColumnWidth = 18
@@ -1466,9 +1474,7 @@ Private Function msWriteList(xmlPath As String, outFolder As String) As String
     ws.Columns(5).ColumnWidth = 14
     ws.Columns(10).ColumnWidth = 90
     path = msOutPath(xmlPath, outFolder, "missing activities")
-    Application.DisplayAlerts = False
-    wb.SaveAs path, 51
-    Application.DisplayAlerts = True
+    SaveNew wb, path                                   ' (never over a file)
     wb.Close False
     Set msBook = Nothing
     msWriteList = path
@@ -1532,7 +1538,7 @@ Private Function msMarkChart(chartPath As String, outFolder As String) As String
     For i = 0 To nLines - 1
         chartLines = chartLines & IIf(i = 0, "", vbLf) & Mid$(lines(i), InStrRev(lines(i), Chr$(1)) + 1)
     Next i
-    Set wb = Workbooks.Open(chartPath, False, True)
+    Set wb = OpenInput(chartPath, True)                ' (its own macros off)
     Set msBook = wb                                    ' (closed by MissingFor if a step fails)
     For j = 0 To nB - 1
         sheetName = Left$(bKey(j), InStr(bKey(j), vbTab) - 1)
@@ -1545,11 +1551,17 @@ Private Function msMarkChart(chartPath As String, outFolder As String) As String
             End If
         Next sh
         If Not ws Is Nothing Then
+            If Not Writable(ws) Then
+                msLock ws.Name & " (chart)"
+                Set ws = Nothing
+            End If
+        End If
+        If Not ws Is Nothing Then
             For rr = 1 To LastRow(ws)
                 If ChartNorm(CellText(ws.Cells(rr, 1).Value)) = ChartNorm(lbl) Then
                     Set c = ws.Cells(rr, 1)
                     c.Interior.Color = HexColour(msColour(bKind(j)))
-                    Note c, bLines(j)
+                    Note c, SafeText(bLines(j))
                     chartMarks = chartMarks & ws.Name & vbTab & CellText(c.Value) & vbTab & msColour(bKind(j)) & _
                                  vbTab & Replace(bLines(j), vbLf, " / ") & vbLf
                     Exit For
@@ -1558,9 +1570,7 @@ Private Function msMarkChart(chartPath As String, outFolder As String) As String
         End If
     Next j
     saved = msOutPath(chartPath, outFolder, "missing activities")
-    Application.DisplayAlerts = False
-    wb.SaveAs saved, 51                                ' (a new file: the planner's chart is opened read-only)
-    Application.DisplayAlerts = True
+    SaveNew wb, saved                                  ' (a new file, never over one: the planner's chart is read-only)
     wb.Close False
     Set msBook = Nothing
     msMarkChart = saved
@@ -1664,7 +1674,7 @@ Private Function msMarkCwn(cwnPath As String, outFolder As String) As String
     Dim rowsOf As Object, marks As Object, k As Long, x As Variant, parts As Variant, slot As Long
     Dim rowsText() As String, nRows As Long, noteText() As String, fillOf() As String, cellOf() As String, nMarks As Long
     Dim train As String, hits As String, here As String, addr As String, place As String, saved As String
-    Set wb = Workbooks.Open(cwnPath, False, True)
+    Set wb = OpenInput(cwnPath, True)                  ' (its own macros off)
     Set msBook = wb                                    ' (closed by MissingFor if a step fails)
     Set rowsOf = CreateObject("Scripting.Dictionary")     ' headcode -> "tab<TAB>row<TAB>col<TAB>TIPLOC" lines
     ReDim rowsText(0 To 63)
@@ -1742,16 +1752,27 @@ Private Function msMarkCwn(cwnPath As String, outFolder As String) As String
     For k = 1 To nMarks
         parts = Split(cellOf(k), vbTab)
         Set ws = wb.Worksheets(CStr(parts(0)))
-        ws.Cells(CLng(parts(1)), CLng(parts(2))).Interior.Color = HexColour(fillOf(k))
-        Note ws.Cells(CLng(parts(1)), CLng(parts(2))), noteText(k)
-        cwnMarks = cwnMarks & parts(0) & vbTab & ws.Cells(CLng(parts(1)), CLng(parts(2))).Address(False, False) & _
-                   vbTab & fillOf(k) & vbTab & Replace(noteText(k), vbLf, " / ") & vbLf
+        If Writable(ws) Then
+            ws.Cells(CLng(parts(1)), CLng(parts(2))).Interior.Color = HexColour(fillOf(k))
+            Note ws.Cells(CLng(parts(1)), CLng(parts(2))), SafeText(noteText(k))
+            cwnMarks = cwnMarks & parts(0) & vbTab & ws.Cells(CLng(parts(1)), CLng(parts(2))).Address(False, False) & _
+                       vbTab & fillOf(k) & vbTab & Replace(noteText(k), vbLf, " / ") & vbLf
+        Else
+            msLock ws.Name & " (CWN)"
+        End If
     Next k
     saved = msOutPath(cwnPath, outFolder, "missing activities")
-    Application.DisplayAlerts = False
-    wb.SaveAs saved, 51                                ' (a new file: the planner's own is opened read-only)
-    Application.DisplayAlerts = True
+    SaveNew wb, saved                                  ' (a new file, never over one: the planner's own is read-only)
     wb.Close False
     Set msBook = Nothing
     msMarkCwn = saved
 End Function
+
+Private Sub msLock(ByVal what As String)
+    ' A tab protected with a password, left unmarked, for the summary (each once).
+    If InStr(", " & msLocked & ", ", ", " & what & ", ") = 0 Then msLocked = msLocked & IIf(msLocked = "", "", ", ") & what
+End Sub
+
+Public Sub ReadyMissing()
+    ' Run by Front.SetUp as the workbook is made, so that Excel compiles this module then (Front.CompileAll).
+End Sub
