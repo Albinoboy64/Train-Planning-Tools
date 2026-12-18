@@ -445,6 +445,12 @@ The network view shows the OpenStreetMap and Ordnance Survey credits in its bott
 
 The last four versions are below; earlier ones are in [CHANGELOG.md](https://github.com/Albinoboy64/Train-Planning-Tools/blob/main/CHANGELOG.md).
 
+**5.0.12** - Berthing chart: MAINT units left off, fewer false notes
+* **MAINT units** are left off the chart unless *Show MAINT units* is ticked (`--maint`), and are not checked for missing activities.
+* **Stabled units:** a departure no next-day note leads to, which a unit of its type stabled at the same place (ending there with *Stabld*) can form, is no longer filled as a fault; the Notes list it apart.
+* **Attach and detach:** an ATTACH or DETACH that a unit joining or leaving the train records counts, so a formation change Attune has is no longer listed as missing.
+* **Next-day notes:** of two notes for the same day, the one naming a diagram that starts where the unit berths is followed (the chart, the next-day list and the STP macro workbook alike).
+
 **5.0.11** - STP macro workbook: quicker in Excel, and it says how long each step took
 * **Speed:** Excel no longer recalculates every open workbook after each cell a macro writes (each saved copy keeps the planner's own setting, its formulas worked out); the Data sheet's lists are looked up at once rather than read from the top each time; text with nothing to clean is no longer rebuilt.
 * **Last run:** the Trial sheet's *Last run* row says how long each step of the last button's run took (reading, comparing, marking, saving; *Check RSIDs* too), to find what is slow on a planner's PC. A run that stops puts Excel's calculation and status bar back.
@@ -457,12 +463,6 @@ The last four versions are below; earlier ones are in [CHANGELOG.md](https://git
 * **No unit linked:** a departure with no unit linked into it that leaves coupled to units on the chart goes beside them, not in the first empty cell on the road.
 * **LTP and STP:** units of an LTP and an STP diagram on one train count as coupled, on one road (the STP's), in the chart and the next-day check alike; the check no longer says one is not at the end of the road.
 * **Next-day notes:** where a diagram's soonest note names a diagram that does not run that day, its other note is followed, so the unit is not shown with no next working; a note whose day code names the day comes before one with none (the chart, Stats Pack and STP macro workbook alike).
-
-**5.0.8** - RSID checks; change summary causes and options; two tasks moved
-* **Timing Tools > Check every passenger train's RSID:** a VPT or RSID list (CSV or Excel) checked against the RSID process for the December 2027 timetable: no RSID, wrong brand or portion, a number used twice a day, odd/even, the range and its service group's stations, the same journey on other days and date ranges, Q paths, attaches and detaches, the STP rules (changes, replacements, new trains, cancelled RSIDs) and, against an earlier timetable, changed RSIDs and time bands. The workbook adds suggested RSIDs, a register and the changes since the earlier timetable. Also `rsid-check`.
-* **STP macro workbook:** a sixth function, *Check RSIDs*, makes the same checks on the VPT or RSID list chosen on the front sheet.
-* **Summarise the changes between two timetables:** each retime or section change says where the time comes from: start, dwell or running time, and with each timetable's VPT the engineering, pathing, performance and adjustment allowances and SRT. Formation changes give the whole formation with cars and seats. New options: passenger trains only, major changes only, chosen service groups, a simple layout (a line a service group), order by service group.
-* **Two tasks moved to Stock Tools:** *Check unit diagrams and trains for possible merges* (from the Stats Pack) is beside *Check the date splits*; *List the trains at chosen locations* (from Timing Tools) is by *Station books*. Side by side too.
 
 ## Command line (optional)
 

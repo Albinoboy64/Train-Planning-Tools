@@ -131,6 +131,12 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**5.0.8** - RSID checks; change summary causes and options; two tasks moved
+* **Timing Tools > Check every passenger train's RSID:** a VPT or RSID list (CSV or Excel) checked against the RSID process for the December 2027 timetable: no RSID, wrong brand or portion, a number used twice a day, odd/even, the range and its service group's stations, the same journey on other days and date ranges, Q paths, attaches and detaches, the STP rules (changes, replacements, new trains, cancelled RSIDs) and, against an earlier timetable, changed RSIDs and time bands. The workbook adds suggested RSIDs, a register and the changes since the earlier timetable. Also `rsid-check`.
+* **STP macro workbook:** a sixth function, *Check RSIDs*, makes the same checks on the VPT or RSID list chosen on the front sheet.
+* **Summarise the changes between two timetables:** each retime or section change says where the time comes from: start, dwell or running time, and with each timetable's VPT the engineering, pathing, performance and adjustment allowances and SRT. Formation changes give the whole formation with cars and seats. New options: passenger trains only, major changes only, chosen service groups, a simple layout (a line a service group), order by service group.
+* **Two tasks moved to Stock Tools:** *Check unit diagrams and trains for possible merges* (from the Stats Pack) is beside *Check the date splits*; *List the trains at chosen locations* (from Timing Tools) is by *Station books*. Side by side too.
+
 **5.0.7** - STP macro workbook: Compare no longer runs for hours
 * **Compare two CWNs or platform workings:** the lookups it keeps grew slower with every train read, so a large CWN in 32-bit Excel could run for well over half an hour with nothing on screen; they now stay quick at any size, and steps only the app's own checks use are skipped. On test CWNs of 600 trains it is several times faster than 5.0.5 (the gap grows with the size). Add berthing's lookups are fixed the same way.
 * **Progress:** every button shows what it is doing on Excel's status bar (the tab it is reading or marking), so a long run no longer looks frozen.

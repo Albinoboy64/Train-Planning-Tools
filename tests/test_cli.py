@@ -396,6 +396,22 @@ def test_the_short_weeks_flag(monkeypatch, tmp_path):
     assert seen["short_weeks"] is True
 
 
+def test_the_maint_flag(monkeypatch, tmp_path):
+    """--maint passes maint=True to the chart; it is refused where no chart of units is made."""
+    seen = {}
+
+    class Res:
+        summary, warnings, chart, report = "", [], "c.xlsx", ""
+    monkeypatch.setattr("rstools.berthing.engine.generate", lambda *a, **k: seen.update(k) or Res())
+    assert _run(["berthing", "--xml", "a.xml", "--out", str(tmp_path)])[0] is None
+    assert seen["maint"] is False
+    assert _run(["berthing", "--xml", "a.xml", "--maint", "--out", str(tmp_path)])[0] is None
+    assert seen["maint"] is True
+    for args in (["--blank"], ["--xml", "a.xml", "--next-list"], ["--compare", "a.xlsx", "b.xlsx"]):
+        code, _out, err = _run(["berthing", *args, "--maint", "--out", str(tmp_path)])
+        assert code == 2 and "--maint" in err
+
+
 def test_the_each_split_flag(monkeypatch, tmp_path):
     """--each-split runs the chart or list once for each part (engine.each_part); it needs --xml."""
     parts = []
