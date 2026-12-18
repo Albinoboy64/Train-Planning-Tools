@@ -1,4 +1,4 @@
-# PyInstaller build spec for Train Planning Tools 4: the portable folder app, with the Qt 6 window (tpt_qt).
+# PyInstaller build spec for Train Planning Tools: the portable folder app, with the Qt 6 window (tpt_qt).
 #
 # Build:  python packaging/make_version_file.py version_info.txt
 #         python packaging/make_notices.py build/notices/THIRD_PARTY_NOTICES.txt
@@ -21,6 +21,7 @@
 # extras; Pillow's image codecs and font engine (reportlab needs only PIL.Image). UPX is not used (antivirus warnings).
 import os
 import shutil
+import sys
 
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
@@ -88,14 +89,12 @@ def _kept(dest: str) -> bool:
 
 
 def _app_data():
-    """Every data file the app ships with (layouts, default tables, the TT Comparison template)."""
-    out = []
-    for folder, _dirs, files in os.walk(os.path.join(ROOT, "rstools")):
-        for name in files:
-            if not name.endswith((".py", ".pyc")) and "__pycache__" not in folder:
-                src = NOTICES if name == "THIRD_PARTY_NOTICES.txt" else os.path.join(folder, name)
-                out.append((src, os.path.relpath(folder, ROOT)))
-    return out
+    """Every data file the app ships with (layouts, default tables, the TT Comparison template): the tracked files
+    only (packaging/app_data.py), so a stray real workbook left under rstools/ is never bundled."""
+    sys.path.insert(0, SPECPATH)
+    from app_data import data_files
+    return [(NOTICES if os.path.basename(src) == "THIRD_PARTY_NOTICES.txt" else src, dest)
+            for src, dest in data_files(ROOT)]
 
 
 # the licence, as LICENSE.txt in TrainPlanningTools-app (the notices are there too: rstools/assets)

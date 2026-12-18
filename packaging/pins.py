@@ -11,6 +11,7 @@ writes it:
 
     python packaging/pins.py select [--only a,b] [--without a,b] [FILE]   requirement lines for pip, one per package
     python packaging/pins.py hash [FILE ...]                              add or refresh the hashes from PyPI
+    python packaging/pins.py install-pip                                  pip itself, from build-requirements.txt
 
 'select' is how the workflow installs part of the file (only ruff for the lint job, everything but the exe builder
 for the type-check job) without losing the hashes. 'hash' is for maintainers after changing a version; it reads only
@@ -141,10 +142,23 @@ def write_hashes(path: str) -> None:
     print(f"{os.path.relpath(path, ROOT)}: hashes for {len(hashes)} packages")
 
 
+def install_pip() -> int:
+    """The pinned pip installed into the Python running this, hash-checked (pip's own upgrade was the one unhashed
+    install left: python -m pip install pip==...). Its exit code."""
+    import subprocess
+    with tempfile.TemporaryDirectory() as folder:
+        req = os.path.join(folder, "pip.txt")
+        with open(req, "w", encoding="utf-8") as fh:
+            fh.writelines(pin.requirement() + "\n" for pin in select(read(BUILD), ["pip"], []))
+        return subprocess.call([sys.executable, "-m", "pip", "install", "--require-hashes", "--no-deps", "-r", req])
+
+
 def main(argv: List[str]) -> int:
-    if not argv or argv[0] not in ("select", "hash"):
+    if not argv or argv[0] not in ("select", "hash", "install-pip"):
         print(__doc__)
         return 2
+    if argv[0] == "install-pip":
+        return install_pip()
     if argv[0] == "hash":
         for path in argv[1:] or [BUILD, AUDIT]:
             write_hashes(path)

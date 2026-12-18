@@ -21,9 +21,7 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import sys
-import tempfile
 import time
 from functools import partial
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
@@ -89,15 +87,9 @@ def pictures(timetable: bool = True) -> List[Picture]:
 
 def outside_repo(path: str, root: str = ROOT) -> str:
     """The folder, made absolute: refused when it is inside the repository (pictures of real plans never go there)."""
-    full = os.path.abspath(path)
-    try:
-        inside = os.path.commonpath([os.path.normcase(full), os.path.normcase(os.path.abspath(root))]) == \
-            os.path.normcase(os.path.abspath(root))
-    except ValueError:                      # (another drive)
-        inside = False
-    if inside:
-        raise SystemExit(f"{full} is inside the repository: keep the pictures elsewhere.")
-    return full
+    sys.path.insert(0, os.path.join(ROOT, "packaging"))
+    import checkstore
+    return checkstore.outside_repo(path, root, why="keep the pictures elsewhere")
 
 
 # ------------------------------------------------------------------------------------------------ taking them
@@ -239,21 +231,13 @@ def make(out: str, label: str, xml: str) -> int:
     started = time.monotonic()
     failed = 0
     for theme_name in THEMES:
-        home = tempfile.mkdtemp(prefix="tpt_mappics_")
         # (Qt's and Python's hashes fixed: seeded afresh in each process, the text's glyphs went to other places in
         # Qt's glyph atlas, and about 1 pixel in 10,000 came out a shade different run to run)
-        env = dict(LOCALAPPDATA=home, APPDATA=home, QT_SCALE_FACTOR="1", QT_ENABLE_HIGHDPI_SCALING="0",
+        env = dict(QT_SCALE_FACTOR="1", QT_ENABLE_HIGHDPI_SCALING="0",
                    QSG_RHI_BACKEND="d3d11", QSG_RHI_PREFER_SOFTWARE_RENDERER="1", QSG_RENDER_LOOP="basic",
                    QT_QPA_PLATFORM="windows", QT_HASH_SEED="0", PYTHONHASHSEED="0")
-        old = dict(os.environ)
-        os.environ.update(env)
-        try:
-            code = run_hidden([sys.executable, os.path.abspath(__file__), "--shoot", out, label, theme_name, xml],
-                              cwd=ROOT)
-        finally:
-            os.environ.clear()
-            os.environ.update(old)
-            shutil.rmtree(home, ignore_errors=True)
+        code = run_hidden([sys.executable, os.path.abspath(__file__), "--shoot", out, label, theme_name, xml],
+                          cwd=ROOT, env=env, home="tpt_mappics_")
         failed += code != 0
         print(f"{theme_name}: {'done' if code == 0 else f'failed ({code})'}")
     took = time.monotonic() - started

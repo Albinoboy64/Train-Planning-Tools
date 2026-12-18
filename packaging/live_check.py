@@ -55,6 +55,11 @@ import tempfile
 import time
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # (loaded by path in the tests)
+import checkstore  # noqa: E402
+from checkstore import load, save  # noqa: E402
+from heavylock import BELOW_NORMAL  # noqa: E402
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 RESULT = "current.json.gz"
 ACCEPTED = "accepted.json.gz"
@@ -77,33 +82,12 @@ class CheckError(Exception):
 
 # --------------------------------------------------------------------------- where results are kept
 def default_store() -> str:
-    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
-    return os.path.join(base, "TrainPlanningTools-checks", "live")
+    return checkstore.default_store("live")
 
 
 def outside_repo(path: str, root: str = ROOT) -> str:
     """The folder, made absolute: refused when it is inside the repository (real data never goes there)."""
-    full = os.path.abspath(path)
-    try:
-        inside = os.path.commonpath([os.path.normcase(full), os.path.normcase(os.path.abspath(root))]) == \
-            os.path.normcase(os.path.abspath(root))
-    except ValueError:                      # (another drive)
-        inside = False
-    if inside:
-        raise CheckError(f"{full} is inside the repository: results are made from real data, keep them elsewhere.")
-    return full
-
-
-def save(result: dict, path: str) -> None:
-    tmp = path + ".part"
-    with gzip.open(tmp, "wt", encoding="utf-8") as fh:
-        json.dump(result, fh, sort_keys=True, separators=(",", ":"))
-    os.replace(tmp, path)
-
-
-def load(path: str) -> dict:
-    with gzip.open(path, "rt", encoding="utf-8") as fh:
-        return json.load(fh)
+    return checkstore.outside_repo(path, root, CheckError)
 
 
 # --------------------------------------------------------------------------- the inputs
@@ -473,7 +457,7 @@ def measure(inputs: Dict[str, Any], out: str, every: int, hours: float) -> None:
         spec = os.path.join(work, "inputs.json")
         with open(spec, "w", encoding="utf-8") as fh:
             json.dump(inputs, fh)
-        flags = 0x4000 if sys.platform == "win32" else 0        # BELOW_NORMAL_PRIORITY_CLASS
+        flags = BELOW_NORMAL if sys.platform == "win32" else 0
         got = subprocess.run([sys.executable, os.path.abspath(__file__), "_replay", "--spec", spec, "--out", out,
                               "--every", str(every), "--hours", str(hours)], env=env, cwd=ROOT,
                              creationflags=flags)

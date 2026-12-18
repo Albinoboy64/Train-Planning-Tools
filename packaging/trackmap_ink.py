@@ -12,13 +12,17 @@ the app itself does not load here."""
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
 import sys
 import tempfile
 import time
-from typing import Dict, Sequence
+from typing import Any, Dict, Sequence
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # (loaded by path in the tests)
+import checkstore  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)
@@ -37,19 +41,20 @@ FAMILIES = {
 }
 
 
-def _ink(img) -> Dict[str, object]:
+def _ink(img) -> Dict[str, Any]:
     """The page's pixels of each colour family, as 1-bit masks."""
     from PIL import ImageMath
     r, g, b = (ch.convert("I") for ch in img.convert("RGB").split())
-    out = {}
+    out: Dict[str, Any] = {}
     for kind, expr in FAMILIES.items():
-        m = ImageMath.lambda_eval(lambda a, e=expr: eval(e, {}, {"r": a["r"], "g": a["g"], "b": a["b"]}),
-                                  r=r, g=g, b=b)
+        def pick(a: Dict[str, Any], e: str = expr) -> Any:
+            return eval(e, {}, {"r": a["r"], "g": a["g"], "b": a["b"]})     # noqa: S307 - FAMILIES, our own text
+        m = ImageMath.lambda_eval(pick, r=r, g=g, b=b)
         out[kind] = m.convert("L").point(lambda v: 255 if v else 0).convert("1")
     return out
 
 
-def _ours(page, size) -> object:
+def _ours(page, size) -> Any:
     """The kept map's lines drawn as a mask COVER points wide either side, and its words (the page's text, in the
     same colours as its lines in places: points numbers in red) covered too."""
     from PIL import Image, ImageDraw
@@ -90,7 +95,8 @@ def page_report(pdf, page, out_dir: str, label: str, keep_picture: bool) -> Dict
         cells = missing.convert("L").resize((max(1, img.size[0] // CELL), max(1, img.size[1] // CELL)),
                                             Image.Resampling.BOX)
         # a cell's mean is 255 * missing share; CELL_INK of CELL*CELL pixels
-        hot = [(i % cells.size[0], i // cells.size[0]) for i, v in enumerate(cells.get_flattened_data())
+        values: Sequence[Any] = cells.get_flattened_data()             # (one band: each value a number)
+        hot = [(i % cells.size[0], i // cells.size[0]) for i, v in enumerate(values)
                if v * CELL * CELL >= 255 * CELL_INK]
         if hot:
             report[kind] = {"cells": len(hot), "at": [(round(x * CELL / SCALE), round(y * CELL / SCALE))
@@ -120,7 +126,8 @@ def main(argv: Sequence[str]) -> int:
     os.makedirs(out, exist_ok=True)
     books = args.books or find_inputs(args.data)["books"]
     work = tempfile.mkdtemp(prefix="trackmap-ink-")
-    os.environ["LOCALAPPDATA"] = work
+    data = contextlib.ExitStack()           # the app's data folders (from source): a fresh one, put back after
+    data.enter_context(checkstore.private_data(work))
     import pypdfium2 as pdfium
 
     from rstools.trackmap import pdfmap
@@ -152,6 +159,7 @@ def main(argv: Sequence[str]) -> int:
             finally:
                 pdf.close()
     finally:
+        data.close()
         shutil.rmtree(work, ignore_errors=True)
     totals: Dict[str, int] = {}
     for rep in result.values():

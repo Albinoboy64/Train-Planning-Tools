@@ -35,7 +35,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import subprocess
 import sys
 import time
@@ -46,6 +45,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import ci_scope  # noqa: E402  (packaging/ci_scope.py: GitHub's own rule for what a push runs)
+import release_tag  # noqa: E402
 
 LOGS = os.path.join(ROOT, "build", "prepush")
 WORKERS = 8                       # about half the owner's 16 threads: the shared lane of *Sharing the PC*
@@ -87,13 +87,8 @@ def untracked() -> List[str]:
         return []
 
 
-def _version(text: str) -> str:
-    m = re.search(r'__version__\s*=\s*"([^"]+)"', text)
-    return m.group(1) if m else ""
-
-
-def _vkey(v: str) -> Tuple[int, ...]:
-    return tuple(int(p) for p in re.findall(r"\d+", v))
+_version = release_tag.version_in             # (packaging/release_tag.py: the one way versions are read)
+_vkey = release_tag.vkey
 
 
 def version_note(here: str, main: str) -> Tuple[bool, str]:
@@ -179,7 +174,7 @@ def setup(py: str = sys.executable) -> int:
             subprocess.run([py, os.path.join("packaging", "pins.py"), "select", "--only", LOWEST_TOOLS],
                            stdout=fh, check=True, cwd=ROOT)
         steps += [[py, "-m", "venv", ".venv-lowest"],
-                  [low, "-m", "pip", "install", "pip==26.3.1"],                     # as lowest.yml
+                  [low, os.path.join(ROOT, "packaging", "pins.py"), "install-pip"],   # as lowest.yml (hash-checked)
                   [low, "-m", "pip", "install", "-r", lowest_txt],
                   [low, "-m", "pip", "install", "--require-hashes", "--no-deps", "-r", tools_txt],
                   [low, "-m", "pip", "check"]]

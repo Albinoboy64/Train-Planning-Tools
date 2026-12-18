@@ -39,7 +39,7 @@ from typing import Dict, List, Optional, Sequence
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-BELOW_NORMAL = 0x4000                       # BELOW_NORMAL_PRIORITY_CLASS (the test workers inherit it)
+from heavylock import BELOW_NORMAL  # noqa: E402  (the test workers inherit it)
 
 
 MOST_WORKERS = 10                           # measured with the window tests (8-core / 16-thread PC, two rounds
@@ -112,9 +112,32 @@ def pytest_command(args: Sequence[str], serial: bool = False) -> List[str]:
     return base + rest + ["-n", str(workers())]
 
 
-def run_hidden(argv: Sequence[str], cwd: Optional[str] = None) -> int:
+def run_hidden(argv: Sequence[str], cwd: Optional[str] = None, env: Optional[Dict[str, str]] = None,
+               home: str = "") -> int:
     """argv run on a new private desktop (Windows), its exit code returned; the desktop is closed afterwards and the
-    process (with any it started) is ended if this one stops first (a job object that kills on close)."""
+    process (with any it started) is ended if this one stops first (a job object that kills on close). env: more
+    variables for that process only. home: a temporary folder made with this prefix for its LOCALAPPDATA and
+    APPDATA (never the owner's data), removed afterwards."""
+    if not env and not home:
+        return _on_desktop(argv, cwd)
+    import shutil
+    import tempfile
+    folder = tempfile.mkdtemp(prefix=home) if home else ""
+    old = dict(os.environ)
+    os.environ.update(env or {})
+    if folder:
+        os.environ.update(LOCALAPPDATA=folder, APPDATA=folder)
+    try:
+        return _on_desktop(argv, cwd)
+    finally:
+        os.environ.clear()
+        os.environ.update(old)
+        if folder:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def _on_desktop(argv: Sequence[str], cwd: Optional[str]) -> int:
+    """run_hidden's work: the process inherits this one's environment (CreateProcessW is given none of its own)."""
     import ctypes
     from ctypes import wintypes as W
 

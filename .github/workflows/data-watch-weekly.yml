@@ -36,7 +36,7 @@ jobs:
       - name: Install the pinned packages
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python -m pip install pip==26.3.1
+          python packaging/pins.py install-pip
           pip install --require-hashes --no-deps -r packaging/build-requirements.txt
           pip check
       - name: How new the map data is (NaPTAN fetched and compared)

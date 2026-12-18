@@ -59,13 +59,13 @@ def changed(event: str, ref: str, before: str, sha_input: str, cwd: Optional[str
 
 def _released(cwd: Optional[str] = None) -> bool:
     """The version in cwn_compare/__init__.py has its release tag (v<version>)."""
-    import re
+    from release_tag import version_in      # (beside this script, which is run from packaging/)
     try:
         text = _git("show", "HEAD:cwn_compare/__init__.py", cwd=cwd)
     except (subprocess.CalledProcessError, OSError):
         return False
-    m = re.search(r'__version__\s*=\s*"([^"]+)"', text)
-    return bool(m) and bool(_git("tag", "-l", f"v{m.group(1)}", cwd=cwd))
+    version = version_in(text)
+    return bool(version) and bool(_git("tag", "-l", f"v{version}", cwd=cwd))
 
 
 def main() -> int:

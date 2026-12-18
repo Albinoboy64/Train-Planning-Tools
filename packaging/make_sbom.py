@@ -23,6 +23,7 @@ from typing import Dict, List, Sequence, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pins as pinfile  # noqa: E402
+import release_tag  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 REQUIREMENTS = os.path.join(ROOT, "packaging", "build-requirements.txt")
@@ -82,16 +83,13 @@ def native_parts() -> List[Tuple[str, str, str, str]]:
     boot = bootloader_version()
     return [("pdfium", pdfium, f"pkg:generic/pdfium@{pdfium}", "PDFium (Chromium build number), bundled by pypdfium2"),
             ("pyinstaller-bootloader", boot, f"pkg:pypi/pyinstaller@{boot}",
-             "the PyInstaller bootloader that starts the exe (compiled from source)")]
+             "the PyInstaller bootloader that starts the exe")]   # (the release compiles it; build_windows.bat
+    #                                                                      uses PyInstaller's ready-made one)
 
 
 def app_version() -> str:
-    """cwn_compare.__version__, read as text."""
-    with open(os.path.join(ROOT, "cwn_compare", "__init__.py"), encoding="utf-8") as fh:
-        m = re.search(r'__version__\s*=\s*"([^"]+)"', fh.read())
-    if not m:
-        raise ValueError("__version__ not found in cwn_compare/__init__.py")
-    return m.group(1)
+    """cwn_compare.__version__, read as text (packaging/release_tag.py)."""
+    return release_tag.app_version(ROOT)
 
 
 def purl_name(name: str) -> str:

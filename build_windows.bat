@@ -20,10 +20,11 @@ if not defined CLAUDE_HEAVY_RUN_HELD (
     %PY% packaging\heavylock.py hold "Windows build" SUITE -- cmd /c "%~f0"
     exit /b
 )
-REM a clean environment each time, so nothing left from an earlier build changes this one
-%PY% -m venv --clear .venv || goto :failed
-call .venv\Scripts\activate.bat
-python -m pip install pip==26.3.1 || goto :failed
+REM a clean environment of its own each time (.venv-build, never the working .venv), so nothing left from an
+REM earlier build changes this one
+%PY% -m venv --clear .venv-build || goto :failed
+call .venv-build\Scripts\activate.bat
+python packaging\pins.py install-pip || goto :failed
 pip install --require-hashes --no-deps -r packaging\build-requirements.txt || goto :failed
 pip check || goto :failed
 ruff check . || goto :failed
@@ -38,11 +39,11 @@ python packaging\smoke.py dist\TrainPlanningTools || goto :failed
 REM the release zip
 python packaging\make_portable.py dist\TrainPlanningTools TrainPlanningTools-portable.zip || goto :failed
 REM the software bill of materials (as attached to releases), checked against the pinned runtime packages
-python packaging\make_sbom.py dist\TrainPlanningTools.cdx.json || goto :failed
-python packaging\check_sbom.py dist\TrainPlanningTools.cdx.json || goto :failed
+python packaging\make_sbom.py TrainPlanningTools.cdx.json || goto :failed
+python packaging\check_sbom.py TrainPlanningTools.cdx.json || goto :failed
 echo.
 echo Built: dist\TrainPlanningTools (the app) and TrainPlanningTools-portable.zip
-echo SBOM: dist\TrainPlanningTools.cdx.json
+echo SBOM: TrainPlanningTools.cdx.json
 pause
 exit /b 0
 :failed

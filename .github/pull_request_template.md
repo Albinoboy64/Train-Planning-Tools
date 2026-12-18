@@ -2,14 +2,13 @@
 
 ## What does this change do?
 
-<!-- Summarize the change and its motivation. -->
+<!-- Summarise the change and why it is needed. -->
 
 ## How was it tested?
 
-- [ ] `ruff check .`
-- [ ] `mypy`
-- [ ] `python packaging/prepush.py` (ruff, mypy and the full suite on a private desktop; never plain `pytest -q tests`)
-- [ ] Windows executable build/smoke test, if applicable
+- [ ] `python packaging/prepush.py` (ruff, mypy, the full suite with coverage, pip-audit and the smoke list from
+      source; never plain `pytest -q tests`)
+- [ ] `build_windows.bat`, if the packaging, the smoke list or start-up changed
 
 ## Data and security checklist
 

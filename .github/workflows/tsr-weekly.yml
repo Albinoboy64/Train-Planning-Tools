@@ -4,7 +4,7 @@ name: Weekly speed restrictions
 # then. This job listens from before then (GitHub may start a scheduled job late) until the batches stop, and puts
 # them on the tsr-weekly release as tsr.json, which Live fetches (rstools.livefeed.tsr.fetch_weekly), so planners
 # have them whether or not their PC was on. GitHub may start a scheduled job hours late or not at all (the first
-# Friday, 12 Dec 2026, it did not start), so it is asked to start four times before 06:00: the first to start
+# Friday, 11 Dec 2026, it did not start), so it is asked to start four times before 06:00: the first to start
 # listens, the others wait for it and then end at once (tsr_weekly.py stops when 07:50 has passed). The release is a pre-release never marked latest, so the updater never
 # takes it. The account is the repository's secrets NR_FEED_USERNAME and NR_FEED_PASSWORD (Network Rail's open
 # data feeds); with none set the job does nothing. A week with no batch keeps the last file.

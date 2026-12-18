@@ -150,10 +150,10 @@ def draw() -> Image.Image:
 
 def main():
     big = draw()
-    big.resize((256, 256), Image.LANCZOS).save(
+    big.resize((256, 256), Image.Resampling.LANCZOS).save(
         os.path.join(HERE, "TrainPlanningTools.ico"),
         sizes=[(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64), (128, 128), (256, 256)])
-    big.resize((512, 512), Image.LANCZOS).save(os.path.join(HERE, "logo.png"), optimize=True)
+    big.resize((512, 512), Image.Resampling.LANCZOS).save(os.path.join(HERE, "logo.png"), optimize=True)
     print("written")
 
 

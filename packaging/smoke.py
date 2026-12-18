@@ -49,16 +49,16 @@ FIXTURES: Tuple[str, ...] = (
     "import os; os.makedirs('smoke/books', exist_ok=True); os.makedirs('smoke/ttcheck', exist_ok=True)",  # (several
     #                                    station books at once go in books; a timetable set's checks in ttcheck)
     (
-        "import sys; sys.path.insert(0,'tests'); import test_compare as t, os; d=os.path.abspath('smoke'); "
+        "import test_compare as t, os; d=os.path.abspath('smoke'); "
         "os.makedirs(d, exist_ok=True); t.make(os.path.join(d,'a.xlsx'), t.BTN_ORIG, t.VIC_ORIG); b,v=t._upd_rows(); "
         "t.make(os.path.join(d,'b.xlsx'), b, v)"
     ),
     (
-        "import sys; sys.path.insert(0,'tests'); import test_statspack as t; t.write_xml('smoke/sp.xml'); "
+        "import test_statspack as t; t.write_xml('smoke/sp.xml'); "
         "t.write_docx('smoke/sp.docx', t.plan_lines())"
     ),
-    "import sys; sys.path.insert(0,'tests'); import test_stationbook as t; t.write_xml('smoke/swb.xml')",
-    "import sys, os; sys.path.insert(0,'tests'); import test_timetable as t; t._books(os.path.abspath('smoke'))",
+    "import test_stationbook as t; t.write_xml('smoke/swb.xml')",
+    "import os; import test_timetable as t; t._books(os.path.abspath('smoke'))",
     (
         "from rstools.docexport import Section as S, write_pdf, write_docx; h=['Location','Arr','Dep']; "
         "write_pdf('smoke/p1.pdf', 'P', [S('Train 1A00  UID C12340  SX', h, [['Brighton','','0500'],['London Bridge"
@@ -67,34 +67,34 @@ FIXTURES: Tuple[str, ...] = (
         "ge','0555','']])])"
     ),
     (
-        "import sys; sys.path.insert(0,'tests'); import test_timetable as t; t.write_attune_pdf('smoke/attune.pdf'); "
+        "import test_timetable as t; t.write_attune_pdf('smoke/attune.pdf'); "
         "t._gtr_from(t.ATTUNE[:1], 'smoke/tt_check.xlsx')"
     ),
     (
-        "import sys; sys.path.insert(0,'tests'); import test_timetable as t; "
+        "import test_timetable as t; "
         "t.write_vpt('smoke/v1.vpt',[t.vpt_1h05()]); t.write_vpt('smoke/v2.vpt',[t.vpt_1h05(HYWRDSH_plat='5')])"
     ),
     (
-        "import sys, os; sys.path.insert(0,'tests'); import test_timetable as t; "
+        "import os; import test_timetable as t; "
         "t.write_rule_docs(os.path.abspath('smoke')); t.write_s4_xml('smoke/s4plan.xml')"
     ),
     (
-        "import sys; sys.path.insert(0,'tests'); import test_stationbook as t; t.write_late_xml('smoke/late.xml'); "
+        "import test_stationbook as t; t.write_late_xml('smoke/late.xml'); "
         "t.write_late_xml('smoke/other.xml', operator='XC')"
     ),
     (
-        "import sys, os; sys.path.insert(0,'tests'); import test_compare as t; "
+        "import os; import test_compare as t; "
         "[os.makedirs(f'smoke/{d}', exist_ok=True) for d in ('bo', 'bu', 'bout')]; b, v = t._upd_rows(); "
         "[t.make(f'smoke/bo/{n} Proof 1.xlsx', t.BTN_ORIG, t.VIC_ORIG) or t.make(f'smoke/bu/{n} Proof 2.xlsx', b, v"
         ") for n in ('BTN', 'VIC')]"
     ),
-    "import sys; sys.path.insert(0,'tests'); import test_compare as t; t.make_multi_day('smoke/multi.xlsx')",
+    "import test_compare as t; t.make_multi_day('smoke/multi.xlsx')",
     (
-        "import sys; sys.path.insert(0,'tests'); import test_berthing as t; tr, dg = t.base_plan(); "
+        "import test_berthing as t; tr, dg = t.base_plan(); "
         "open('smoke/berth.xml', 'w').write(t.xml(tr, dg)); t.make_chart('smoke/berth_layout.xlsx')"
     ),
-    "import sys; sys.path.insert(0,'tests'); import test_nextday as t; t.make_smoke('smoke')",
-    "import sys; sys.path.insert(0,'tests'); import workings_fixture as w; w.make_smoke('smoke')",
+    "import test_nextday as t; t.make_smoke('smoke')",
+    "import workings_fixture as w; w.make_smoke('smoke')",
     (
         "open('smoke/l1.csv','w').write('Headcode,UID,Days,Origin,Origin Dep,Destination,Class\\n1A00,C10000,SX,Brig"
         "hton,0600,Bedford,377\\n1A01,C10001,SX,Brighton,0610,Bedford,377\\n'); "
@@ -102,28 +102,28 @@ FIXTURES: Tuple[str, ...] = (
         "A00,C10000,SX,Brighton,0603,Bedford \\u00a3,377\\n')"
     ),
     (
-        "import sys; sys.path.insert(0,'tests'); import test_berthing as t; "
+        "import test_berthing as t; "
         "open('smoke/tlgn.xml', 'w').write(t.tlgn_xml())"
     ),
-    "import sys; sys.path.insert(0,'tests'); import others_fixture as f; f.southeastern_cif('smoke/se.cif')",
-    "import sys; sys.path.insert(0,'tests'); import test_associations as t; t.make_smoke('smoke')",
-    "import sys; sys.path.insert(0,'tests'); import test_tovr as t; t.make_smoke('smoke')",
-    "import sys; sys.path.insert(0,'tests'); import test_daymerge as t; t.make_smoke('smoke')",
-    "import sys; sys.path.insert(0,'tests'); import test_cwn_build as t; t.make_smoke('smoke')",
-    "import sys; sys.path.insert(0,'tests'); import test_cwn_periods as t; t.make_smoke('smoke')",
-    "import sys; sys.path.insert(0,'tests'); import test_delay_check as t; t.make_smoke('smoke')",
-    "import sys; sys.path.insert(0,'tests'); import test_changesummary as t; t.write_pair('smoke/cs')",
-    "import sys; sys.path.insert(0,'tests'); import test_changecheck as t; t.make_smoke('smoke')",
-    "import sys; sys.path.insert(0,'tests'); import test_crowding as t; t.make_smoke('smoke')",
-    "import sys; sys.path.insert(0,'tests'); import test_robust as t; t.make_smoke('smoke')",
-    "import sys; sys.path.insert(0,'tests'); import test_workload as t; t.make_smoke('smoke')",
-    "import sys; sys.path.insert(0,'tests'); import test_sclass_solve as t; t.make_smoke('smoke')",
+    "import others_fixture as f; f.southeastern_cif('smoke/se.cif')",
+    "import test_associations as t; t.make_smoke('smoke')",
+    "import test_tovr as t; t.make_smoke('smoke')",
+    "import test_daymerge as t; t.make_smoke('smoke')",
+    "import test_cwn_build as t; t.make_smoke('smoke')",
+    "import test_cwn_periods as t; t.make_smoke('smoke')",
+    "import test_delay_check as t; t.make_smoke('smoke')",
+    "import test_changesummary as t; t.write_pair('smoke/cs')",
+    "import test_changecheck as t; t.make_smoke('smoke')",
+    "import test_crowding as t; t.make_smoke('smoke')",
+    "import test_robust as t; t.make_smoke('smoke')",
+    "import test_workload as t; t.make_smoke('smoke')",
+    "import test_sclass_solve as t; t.make_smoke('smoke')",
     (
-        "import sys; sys.path.insert(0,'tests'); import test_consists as c, test_loadings as l; "
+        "import test_consists as c, test_loadings as l; "
         "c.write_archive('smoke/passenger-consist-20261026.log.gz'); l.write_book('smoke/loads.xlsx')"
     ),
     (
-        "import sys; sys.path.insert(0,'tests'); import test_crew_prints as t; "
+        "import test_crew_prints as t; "
         "t.compendium_docx('smoke/crew.docx', t.BOOK); t.docx('smoke/crew-print.docx', t.SNGX)"
     ),
 )
@@ -753,6 +753,9 @@ def make_inputs() -> None:
         shutil.rmtree(folder)
     os.makedirs(folder)
     os.chdir(ROOT)
+    tests = os.path.join(ROOT, "tests")         # the fixtures use the test modules' helpers
+    if tests not in sys.path:
+        sys.path.insert(0, tests)
     for code in FIXTURES:
         exec(compile(code, "<smoke input>", "exec"), {"__name__": "smoke_input"})    # noqa: S102 - our own text
 

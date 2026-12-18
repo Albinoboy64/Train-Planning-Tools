@@ -135,7 +135,7 @@ jobs:
         run: |
           python packaging/pins.py select --without pyinstaller,pyinstaller-hooks-contrib,altgraph,pefile,pywin32-ctypes \
             > "$RUNNER_TEMP/req.txt"
-          python -m pip install pip==26.3.1
+          python packaging/pins.py install-pip
           pip install --require-hashes --no-deps -r "$RUNNER_TEMP/req.txt"
       - name: Type-check
         run: mypy
@@ -165,7 +165,7 @@ jobs:
       - name: Install the pinned packages
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python -m pip install pip==26.3.1
+          python packaging/pins.py install-pip
           pip install --require-hashes --no-deps -r packaging/build-requirements.txt
           pip check
           python -c "import sys, PySide6; print('Python', sys.version); print('Qt for Python', PySide6.__version__)"
@@ -279,7 +279,7 @@ jobs:
       - name: Install the pinned packages (hash-checked)
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python -m pip install pip==26.3.1
+          python packaging/pins.py install-pip
           pip install --require-hashes --no-deps -r packaging/build-requirements.txt
       - name: The tests that read the prose files, and the build's own rules
         run: >-
@@ -332,7 +332,7 @@ jobs:
           PYINSTALLER_COMPILE_BOOTLOADER: "1"
         run: |
           $PSNativeCommandUseErrorActionPreference = $true     # stop at the first command that fails
-          python -m pip install pip==26.3.1
+          python packaging/pins.py install-pip
           pip install --require-hashes --no-deps --no-binary pyinstaller -r packaging/build-requirements.txt
           pip check
 
@@ -377,10 +377,7 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python packaging/make_portable.py dist\TrainPlanningTools TrainPlanningTools-portable.zip
-          $mb = (Get-Item TrainPlanningTools-portable.zip).Length / 1e6
-          "TrainPlanningTools-portable.zip: {0:N1} MB (the limit is 70 MB)" -f $mb
-          if ($mb -gt 70) { throw ("the release zip has grown to {0:N1} MB: check the spec's DROP list" -f $mb) }
+          python packaging/make_portable.py dist\TrainPlanningTools TrainPlanningTools-portable.zip   # fails over MAX_MB
 
       - name: SBOM (CycloneDX) and checksums
         # the SBOM lists the app, Python and the pinned runtime packages; check_sbom fails the build if any pin is
@@ -461,14 +458,14 @@ jobs:
           tag=""
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             # a pushed version tag is released only when it names the version being built
-            version=$(python -c "import re; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('cwn_compare/__init__.py').read()).group(1))")
+            version=$(python packaging/release_tag.py version)
             if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
               echo "::error::Tag $GITHUB_REF_NAME does not match the version being built ($version)."
               exit 1
             fi
             tag="$GITHUB_REF_NAME"
           elif [[ -n "$INPUT_TAG" ]]; then
-            version=$(python -c "import re; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('cwn_compare/__init__.py').read()).group(1))")
+            version=$(python packaging/release_tag.py version)
             if [[ "$INPUT_TAG" != "v$version" ]]; then
               echo "::error::Release tag $INPUT_TAG does not match the version being built ($version)."
               exit 1
@@ -480,7 +477,7 @@ jobs:
             tag="$INPUT_TAG"
           elif [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/heads/main" ]]; then
             # a push to main releases its version once: skipped when that version's tag already exists
-            version=$(python -c "import re; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('cwn_compare/__init__.py').read()).group(1))")
+            version=$(python packaging/release_tag.py version)
             if [[ -n "$version" && -z "$(git ls-remote --tags origin "refs/tags/v$version")" ]]; then
               tag="v$version"
             else
@@ -489,11 +486,9 @@ jobs:
           fi
           # GitHub's Latest only for the highest version: the updater follows releases/latest, and a late release of a
           # skipped middle version would otherwise take Latest from a newer one (audit 5)
-          newest=$(git ls-remote --tags origin 'refs/tags/v*' | sed 's#.*refs/tags/##; s#\^{}##' \
-            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -uV | tail -1 || true)
           latest=true
-          if [[ -n "$tag" && -n "$newest" && "$(printf '%s\n%s\n' "$newest" "$tag" | sort -V | tail -1)" != "$tag" ]]; then
-            latest=false
+          if [[ -n "$tag" ]]; then
+            latest=$(python packaging/release_tag.py latest "$tag")
           fi
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -553,7 +548,7 @@ jobs:
         id: rel
         run: |
           set -euo pipefail
-          version=$(python3 -c "import re; print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('cwn_compare/__init__.py').read()).group(1))")
+          version=$(python3 packaging/release_tag.py version)
           tag=""
           if [[ -n "$version" && -z "$(git ls-remote --tags origin "refs/tags/v$version")" ]]; then
             tag="v$version"
@@ -562,11 +557,9 @@ jobs:
           fi
           # GitHub's Latest only for the highest version: the updater follows releases/latest, and a late release of a
           # skipped middle version would otherwise take Latest from a newer one (audit 5)
-          newest=$(git ls-remote --tags origin 'refs/tags/v*' | sed 's#.*refs/tags/##; s#\^{}##' \
-            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -uV | tail -1 || true)
           latest=true
-          if [[ -n "$tag" && -n "$newest" && "$(printf '%s\n%s\n' "$newest" "$tag" | sort -V | tail -1)" != "$tag" ]]; then
-            latest=false
+          if [[ -n "$tag" ]]; then
+            latest=$(python3 packaging/release_tag.py latest "$tag")
           fi
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -682,7 +675,7 @@ jobs:
             GIT_AUTHOR_DATE="$stamp +0000" GIT_COMMITTER_DATE="$stamp +0000" \
               git commit-tree --no-gpg-sign "$tree" -p "$1" -p "$2" -m "Merge $GITHUB_REF_NAME into main (build passed)"
           }
-          version_of() { git show "$1:cwn_compare/__init__.py" | sed -nE 's/^__version__ *= *"([^"]+)".*/\1/p' | head -n 1; }
+          version_of() { git show "$1:cwn_compare/__init__.py" | sed -n -E 's/^__version__[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' | head -n 1; }
           installed=""
           check_merge() {     # in a child process without the token or the outputs file: the merged code sees neither
             # '|| return 1': this function is called after '!', where bash ignores set -e, so without it a failed
@@ -690,7 +683,7 @@ jobs:
             env -u FETCH_TOKEN -u GITHUB_OUTPUT bash -c '
               set -e
               if [[ -z "$1" ]]; then
-                python -m pip install pip==26.3.1
+                python packaging/pins.py install-pip
                 pip install --require-hashes --no-deps -r packaging/build-requirements.txt
                 pip check
               fi
@@ -785,7 +778,7 @@ jobs:
           echo "::add-mask::$header"
           plain() { git -c core.hooksPath=/dev/null "$@"; }
           remote() { plain -c http.https://github.com/.extraheader= -c "http.https://github.com/.extraheader=$header" "$@"; }
-          version_of() { plain show "$1:cwn_compare/__init__.py" | sed -n -E 's/^__version__[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p'; }
+          version_of() { plain show "$1:cwn_compare/__init__.py" | sed -n -E 's/^__version__[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' | head -n 1; }
           tested="$GITHUB_SHA"
           remote fetch -q origin main
           main_now=$(plain rev-parse origin/main)
@@ -842,7 +835,7 @@ jobs:
 
   # After a release has passed (stage 1 of the plan to 5.0): the published zip is downloaded as a planner's updater
   # gets it, checked against the release's own checksums and started (the console exe must give the release's
-  # version), its size is set against the 70 MB limit in the run's summary, and the claude/** branch the release came
+  # version), its size is set against make_portable.py's MAX_MB in the run's summary, and the claude/** branch the release came
   # from is deleted. Only then: in 4.37.23 a clean-up deleted a branch before its release had been checked. The
   # branch is the one whose tip is the released commit (a fast-forward) or that commit's second parent (promote's
   # merge); any other branch is left alone.
@@ -864,9 +857,18 @@ jobs:
       TAG: ${{ needs.release.outputs.tag || needs.release-reused.outputs.tag }}
       SHA: ${{ inputs.sha || github.sha }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          sparse-checkout: packaging/make_portable.py      # the size limit, MAX_MB, is read from it
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Download the published release and check it against its checksums
         run: |
           set -euo pipefail
+          max_mb=$(sed -nE 's/^MAX_MB = ([0-9]+).*/\1/p' packaging/make_portable.py)
+          warn=$(sed -nE 's/^WARN_BELOW = ([0-9]+).*/\1/p' packaging/make_portable.py)
+          [[ -n "$max_mb" && -n "$warn" ]] || { echo "::error::MAX_MB or WARN_BELOW not found in make_portable.py"; exit 1; }
           mkdir published && cd published
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p TrainPlanningTools-portable.zip -p SHA256SUMS.txt
           tr -d '\r' < SHA256SUMS.txt | grep -E ' \*?TrainPlanningTools-portable\.zip$' | sha256sum -c -
@@ -875,11 +877,11 @@ jobs:
           {
             echo "### Release $TAG"
             echo
-            echo "- Published zip: $mb MB ($size bytes) of the 70 MB limit; checksum matches SHA256SUMS.txt."
+            echo "- Published zip: $mb MB ($size bytes) of the $max_mb MB limit; checksum matches SHA256SUMS.txt."
           } >> "$GITHUB_STEP_SUMMARY"
-          if (( size > 65000000 )); then
-            echo "::warning::The release zip is $mb MB, within 5 MB of the 70 MB limit."
-            echo "- **Within 5 MB of the limit.**" >> "$GITHUB_STEP_SUMMARY"
+          if (( size > (max_mb - warn) * 1000000 )); then
+            echo "::warning::The release zip is $mb MB, within $warn MB of the $max_mb MB limit."
+            echo "- **Within $warn MB of the limit.**" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Start the published app (the console exe gives the release's version)

@@ -4,15 +4,15 @@ build/
 dist/
 *.spec
 !packaging/TrainPlanningTools.spec
-!packaging/TrainPlanningTools-qt.spec
 .venv/
 .venv-*/
 # Never commit real planning data, wherever it appears. The patterns ignore letter case (a.XML, b.XLSX...),
 # since commits made on Linux match case-sensitively.
 # Excel workbooks and templates (.xlsx .xls .xlsb .xlsm .xltx .xltm ...)
 *.[xX][lL]*
-# Word documents (.docx .doc .docm ...)
+# Word documents and templates (.docx .doc .docm .dot .dotx .dotm ...)
 *.[dD][oO][cC]*
+*.[dD][oO][tT]*
 *.[xX][mM][lL]
 *.[pP][dD][fF]
 # train lists exported as CSV; only the app's own built-in tables (by name) are kept
@@ -75,6 +75,14 @@ dist/
 *.[mM][sS][gG]
 *.[eE][mM][lL]
 *.[tT][sS][vV]
+# web pages saved from the wiki (signalling tables), and databases
+*.[hH][tT][mM]
+*.[hH][tT][mM][lL]
+*.[mM][hH][tT]*
+*.[mM][dD][bB]
+*.[aA][cC][cC][dD][bB]
+*.[sS][qQ][lL][iI][tT][eE]*
+*.[dD][bB]
 # Live's kept real train times (one JSON object a line) and the downloads the maintenance builders read
 *.[jJ][sS][oO][nN][lL]
 *.[nN][dD][jJ][sS][oO][nN]
@@ -83,6 +91,13 @@ dist/
 *.[tT][gG][zZ]
 *.[gG][pP][kK][gG]
 *.[pP][bB][fF]
+# Network Rail's track model shapefiles (read by the trackmodel builder as a folder)
+*.[sS][hH][pP]
+*.[sS][hH][xX]
+*.[dD][bB][fF]
+*.[pP][rR][jJ]
+*.[cC][pP][gG]
+*.[qQ][mM][dD]
 # Never commit local app data or generated smoke-test inputs/outputs.
 TrainPlanningTools-data/
 # crew rules read from a compendium (internal use only), whatever is in the folder; crew prints and compendiums
@@ -90,8 +105,6 @@ TrainPlanningTools-data/
 crew_rules/
 smoke/
 version_info.txt
-version_info-qt.txt
-TrainPlanningTools-qt.cdx.json
 *.log
 *.zip
 

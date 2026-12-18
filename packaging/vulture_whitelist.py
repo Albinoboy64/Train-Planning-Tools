@@ -43,6 +43,7 @@ _.print_title_rows  # attribute: rstools/berthing/summary.py, rstools/berthing/w
 _.tabSelected  # attribute: cwn_compare/datesplit.py, cwn_compare/engine.py, rstools/associations/tracker.py
 _.update_dispatcher  # attribute: tpt_qt/update_window.py
 _evidence  # function: rstools/timetable/base.py
+data_files  # function: packaging/app_data.py, called by packaging/TrainPlanningTools.spec (not a .py file)
 is_dark  # function: tpt_qt/theme.py
 mnemonic_clashes  # function: tpt_qt/widgets.py
 QPersistentModelIndex  # import: tpt_qt/live/trains.py

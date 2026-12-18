@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import collections
-import gzip
 import json
 import math
 import os
@@ -31,7 +30,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Sequence
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # (loaded by path in the tests)
+import checkstore  # noqa: E402
+from checkstore import load, save  # noqa: E402
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
 RESULT = "current.json.gz"
 BASELINE = "baseline.json.gz"
 SETTINGS = "inputs.json"
@@ -44,33 +48,12 @@ class CheckError(Exception):
 
 # --------------------------------------------------------------------------- where results are kept
 def default_store() -> str:
-    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
-    return os.path.join(base, "TrainPlanningTools-checks", "trackmap")
+    return checkstore.default_store("trackmap")
 
 
 def outside_repo(path: str, root: str = ROOT) -> str:
     """The folder, made absolute: refused when it is inside the repository (real data never goes there)."""
-    full = os.path.abspath(path)
-    try:
-        inside = os.path.commonpath([os.path.normcase(full), os.path.normcase(os.path.abspath(root))]) == \
-            os.path.normcase(os.path.abspath(root))
-    except ValueError:                      # (another drive)
-        inside = False
-    if inside:
-        raise CheckError(f"{full} is inside the repository: results are made from real data, keep them elsewhere.")
-    return full
-
-
-def save(result: dict, path: str) -> None:
-    tmp = path + ".part"
-    with gzip.open(tmp, "wt", encoding="utf-8") as fh:
-        json.dump(result, fh, sort_keys=True)
-    os.replace(tmp, path)
-
-
-def load(path: str) -> dict:
-    with gzip.open(path, "rt", encoding="utf-8") as fh:
-        return json.load(fh)
+    return checkstore.outside_repo(path, root, CheckError)
 
 
 # --------------------------------------------------------------------------- the inputs
@@ -110,26 +93,22 @@ def inputs_from(args, store: str) -> Dict[str, List[str]]:
 def measure(inputs: Dict[str, List[str]], log=print) -> dict:
     """Every book read again into a temporary data folder, then each page, each XML's places and the VPTs' legs."""
     work = tempfile.mkdtemp(prefix="trackmap-check-")
-    old = os.environ.get("LOCALAPPDATA")
-    os.environ["LOCALAPPDATA"] = work           # the app's data folder (from source): a fresh one, not the user's
     try:
-        sys.path.insert(0, ROOT)
-        from cwn_compare import __version__
-        from rstools.trackmap import pdfmap
-        t0 = time.time()
-        with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:   # each book in its own helper
-            names = list(pool.map(lambda b: pdfmap.import_map(b, progress=lambda _f: None), inputs["books"]))
-        log(f"read {len(names)} books in {time.time() - t0:.0f} s")
-        result = {"version": __version__, "format": pdfmap.FORMAT, "made": time.strftime("%Y-%m-%d %H:%M"),
-                  "inputs": {k: [os.path.basename(p) for p in v] for k, v in inputs.items()},
-                  "pages": _pages(names), "places": _places(inputs["xmls"], log), "legs": _legs(inputs["vpts"], log),
-                  "movement": _movement(inputs["xmls"], inputs["vpts"], log)}
-        return result
+        with checkstore.private_data(work):     # the app's data folders (from source): fresh ones
+            sys.path.insert(0, ROOT)
+            from cwn_compare import __version__
+            from rstools.trackmap import pdfmap
+            t0 = time.time()
+            with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:   # each book in its own helper
+                names = list(pool.map(lambda b: pdfmap.import_map(b, progress=lambda _f: None), inputs["books"]))
+            log(f"read {len(names)} books in {time.time() - t0:.0f} s")
+            result = {"version": __version__, "format": pdfmap.FORMAT, "made": time.strftime("%Y-%m-%d %H:%M"),
+                      "inputs": {k: [os.path.basename(p) for p in v] for k, v in inputs.items()},
+                      "pages": _pages(names), "places": _places(inputs["xmls"], log),
+                      "legs": _legs(inputs["vpts"], log),
+                      "movement": _movement(inputs["xmls"], inputs["vpts"], log)}
+            return result
     finally:
-        if old is None:
-            os.environ.pop("LOCALAPPDATA", None)
-        else:
-            os.environ["LOCALAPPDATA"] = old
         shutil.rmtree(work, ignore_errors=True)
 
 

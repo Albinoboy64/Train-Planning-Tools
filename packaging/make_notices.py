@@ -31,7 +31,8 @@ def package_texts(name: str) -> List[Tuple[str, str]]:
     for f in dist.files or []:
         path = str(f).replace("\\", "/")
         if ".dist-info/" in path and LICENCE_FILE.search(path.split(".dist-info/", 1)[1]):
-            raw = f.locate().read_bytes()
+            with open(f.locate(), "rb") as fh:
+                raw = fh.read()
             try:
                 text = raw.decode("utf-8")
             except UnicodeDecodeError:

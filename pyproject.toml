@@ -22,7 +22,8 @@ python_version = "3.15"
 platform = "win32"          # the app is built for Windows (ctypes.windll, winreg)
 ignore_missing_imports = true
 warn_unused_configs = true
-files = ["cwn_compare", "rstools", "tpt_qt", "TrainPlanningTools.py"]
+files = ["cwn_compare", "rstools", "tpt_qt", "TrainPlanningTools.py", "packaging"]
+exclude = ['packaging/vulture_whitelist\.py$']   # names only, for vulture: not code to check
 check_untyped_defs = true    # every function's body is checked, the window modules' too (LOW-99)
 
 [tool.coverage.run]
@@ -36,6 +37,8 @@ skip_empty = true
 show_missing = false
 
 [tool.pytest.ini_options]
+# packaging/'s scripts are imported by their tests as top-level modules (run_tests, pins, smoke...)
+pythonpath = ["packaging"]
 # an unclosed file, socket or HTTP reply fails the test that left it (not only a warning)
 filterwarnings = [
     "error::ResourceWarning",

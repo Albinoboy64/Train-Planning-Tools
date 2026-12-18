@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import argparse
 import datetime
-import gzip
 import json
 import os
 import re
@@ -37,6 +36,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # (loaded by path in the tests)
+import checkstore  # noqa: E402
+from checkstore import load, save  # noqa: E402
+from heavylock import BELOW_NORMAL  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)
@@ -182,20 +186,12 @@ class CheckError(Exception):
 
 # --------------------------------------------------------------------------- where things are kept
 def default_store() -> str:
-    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
-    return os.path.join(base, "TrainPlanningTools-checks", "outputs")
+    return checkstore.default_store("outputs")
 
 
 def outside_repo(path: str, root: str = ROOT) -> str:
     """The folder, made absolute: refused inside the repository (results are made from real data)."""
-    full = os.path.abspath(path)
-    try:
-        inside = os.path.commonpath([os.path.normcase(full), os.path.normcase(root)]) == os.path.normcase(root)
-    except ValueError:                      # another drive
-        inside = False
-    if inside:
-        raise CheckError(f"{full} is inside the repository: results are made from real data, keep them elsewhere.")
-    return full
+    return checkstore.outside_repo(path, root, CheckError)
 
 
 def read_inputs(store: str) -> Dict[str, str]:
@@ -253,7 +249,7 @@ def run_one(run: Run, args: List[str], work: str, data: str, app: Optional[str])
     out = os.path.join(work, run.name)
     os.makedirs(out, exist_ok=True)
     env = dict(os.environ, APPDATA=data, LOCALAPPDATA=data)
-    flags = 0x4000 if os.name == "nt" else 0          # BELOW_NORMAL_PRIORITY_CLASS
+    flags = BELOW_NORMAL if os.name == "nt" else 0
     start = time.monotonic()
     try:
         p = subprocess.run(app_command(app) + args, cwd=out, env=env, capture_output=True, text=True,
@@ -376,7 +372,7 @@ def check(store: str, only: Sequence[str], workers: int, app: Optional[str], kee
     saved = result
     last = os.path.join(store, RESULT)
     if only and os.path.exists(last):          # the runs checked replace theirs in the last full check; the rest stay
-        saved = _load(last)
+        saved = load(last)
         saved["runs"].update(result["runs"])
         for k in ("made", "version", "app"):
             saved[k] = result[k]
@@ -386,8 +382,7 @@ def check(store: str, only: Sequence[str], workers: int, app: Optional[str], kee
             saved[k] = sorted({x for x in saved.get(k, []) if not any(x.startswith(r) for r in ran)} | mine)
         saved["left out"] = {**{k: v for k, v in saved.get("left out", {}).items() if k not in result["runs"]},
                              **result["left out"]}
-    with gzip.open(last, "wt", encoding="utf-8") as f:
-        json.dump(saved, f)
+    save(saved, last)
     if keep:
         print(f"Outputs kept in {work}")
     else:
@@ -482,11 +477,6 @@ def summary(result: Dict[str, Any]) -> List[str]:
     return lines
 
 
-def _load(path: str) -> Dict[str, Any]:
-    with gzip.open(path, "rt", encoding="utf-8") as f:
-        return json.load(f)
-
-
 def main(argv: Optional[Sequence[str]] = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("command", choices=["inputs", "check", "accept", "show"])
@@ -517,7 +507,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             cur, base = os.path.join(store, RESULT), os.path.join(store, BASELINE)
             if not (os.path.exists(cur) and os.path.exists(base)):
                 raise CheckError("Needs a check and an accepted result.")
-            print("\n".join(report(compare(_load(base), _load(cur)), a.name or "") or ["No differences."]))
+            print("\n".join(report(compare(load(base), load(cur)), a.name or "") or ["No differences."]))
             return 0
         from heavylock import HeavyRun
         lock = None if a.no_lock else HeavyRun("output check", "SUITE")
@@ -535,7 +525,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if not os.path.exists(base):
             print("No accepted result yet: if these outputs are right, run accept.")
             return 0
-        old = _load(base)
+        old = load(base)
         if a.only:
             old = dict(old, runs={k: v for k, v in old["runs"].items() if k in result["runs"]})
         diff = compare(old, result)

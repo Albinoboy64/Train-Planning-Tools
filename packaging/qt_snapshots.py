@@ -11,9 +11,7 @@ Compare two sets made with --label before and --label after."""
 from __future__ import annotations
 
 import os
-import shutil
 import sys
-import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 THEMES = ("light", "dark", "contrast")
@@ -59,9 +57,9 @@ def shoot(out: str, label: str, theme_name: str, scale: str) -> None:
                     image.save(os.path.join(out, f"{tag}-tool-{key}-map.png"))
     window.show_tool("stock")
     win = settings_window.open_settings(window, "General")
-    for page in settings_window.PAGES:
-        win.show_page(page) if hasattr(win, "show_page") else None
-        save(win, "settings-" + page.lower().replace(" ", "-"))
+    for page_name in settings_window.PAGES:
+        win.show_page(page_name) if hasattr(win, "show_page") else None
+        save(win, "settings-" + page_name.lower().replace(" ", "-"))
     win.close()
     from rstools import errorlog                    # (made-up entries, in this set's own settings folder)
     errorlog.write("Traceback (most recent call last):\n  File \"rstools\\livefeed\\download.py\", line 46, in "
@@ -85,29 +83,22 @@ def main(argv) -> int:
     if not args:
         raise SystemExit(__doc__)
     out = os.path.abspath(args[0])
-    if os.path.commonpath([out, ROOT]) == ROOT:
+    sys.path.insert(0, os.path.join(ROOT, "packaging"))
+    from checkstore import inside_repo
+    from run_tests import run_hidden
+    if inside_repo(out):                            # (letter case ignored; another drive is outside)
         raise SystemExit("OUT must be outside the repository")
     os.makedirs(out, exist_ok=True)
     label = argv[argv.index("--label") + 1] if "--label" in argv else "now"
     combos = [("light", "1")] if "--quick" in argv else [(t, s) for t in THEMES for s in SCALES]
     if "--theme" in argv:                            # one theme, at both scales
         combos = [(t, s) for t in THEMES for s in SCALES if t == argv[argv.index("--theme") + 1]]
-    sys.path.insert(0, os.path.join(ROOT, "packaging"))
-    from run_tests import run_hidden
     failed = 0
     for theme_name, scale in combos:
-        home = tempfile.mkdtemp(prefix="tpt_shots_")
-        env = dict(os.environ, LOCALAPPDATA=home, APPDATA=home, QT_SCALE_FACTOR=scale,
-                   QSG_RHI_BACKEND="d3d11", QSG_RHI_PREFER_SOFTWARE_RENDERER="1", QSG_RENDER_LOOP="basic")
-        old = dict(os.environ)
-        os.environ.update(env)
-        try:
-            code = run_hidden([sys.executable, os.path.abspath(__file__), "--shoot", out, label, theme_name, scale],
-                              cwd=ROOT)
-        finally:
-            os.environ.clear()
-            os.environ.update(old)
-            shutil.rmtree(home, ignore_errors=True)
+        env = dict(QT_SCALE_FACTOR=scale, QSG_RHI_BACKEND="d3d11", QSG_RHI_PREFER_SOFTWARE_RENDERER="1",
+                   QSG_RENDER_LOOP="basic")
+        code = run_hidden([sys.executable, os.path.abspath(__file__), "--shoot", out, label, theme_name, scale],
+                          cwd=ROOT, env=env, home="tpt_shots_")
         failed += code != 0
         print(f"{theme_name} at {scale}x: {'done' if code == 0 else f'failed ({code})'}")
     print(f"pictures in {out}")
