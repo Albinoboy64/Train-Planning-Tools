@@ -1,4 +1,4 @@
-# Train Planning Tools — Project Rules
+# Train Planning Tools: project rules
 
 ## Stack and verification
 
@@ -28,10 +28,10 @@
   `tests/conftest.py`), never checked against a limit, as a busy PC slows every test. A guard against a runaway
   search (a ReDoS, a quadratic join) may keep a wall-clock limit when it is at least 50 times what the code takes
   and the fault it catches takes minutes.
-- **Run the full suite only when it is useful** (about 2¼ minutes with `run_tests.py` as of 4.37.20: 2,323 tests,
-  the window tests included, on the owner's 8-core Ryzen 7 7800X3D; it was 3.5 to 6 minutes before 4.37.18). If the window
-  tests show as skipped (about 220 fewer tests), the `.venv` has no Qt: install the pinned packages as in *Working
-  locally* below.
+- **Run the full suite only when it is useful** (about 3 minutes with `run_tests.py` as of 5.0.0: 2,976 tests,
+  the window tests included, on the owner's 8-core Ryzen 7 7800X3D; 2¼ minutes for 2,323 tests at 4.37.20, and 3.5
+  to 6 minutes before 4.37.18). If the window tests show as skipped (about 320 fewer tests), the `.venv` has no Qt:
+  install the pinned packages as in *Working locally* below.
   - No code changed (only notes, the README, `CHANGELOG.md`, `CLAUDE.md`, comments or other prose): no checks are
     needed, apart from `pytest -q tests/test_release.py tests/test_audit.py` when the README's version history,
     the version number or the set of tracked files changed.
@@ -112,8 +112,8 @@
   *Train Planning Tools*), which the updater downloads, unpacks beside the app (`TrainPlanningTools-update`) and
   puts in place by renaming (`rstools/install.py`: each part becomes `.old`, undone if a rename fails; a script does
   it after the app ends if Windows refuses; `install.clean` removes what an update left). A release has three files:
-  the zip, the SBOM, SHA256SUMS. The licence and notices are inside `TrainPlanningTools-app`. The workflow fails a
-  release zip over 70 MB (raised from 60 MB for the background map and Great Britain's detail, the owner's choice on
+  the zip, the SBOM, SHA256SUMS. The licence and notices are inside `TrainPlanningTools-app`. `make_portable.py` fails a
+  release zip over 70 MB (`MAX_MB`, so the workflow and `build_windows.bat` both check it; raised from 60 MB for the background map and Great Britain's detail, the owner's choice on
   2026-12-07; the aim is still to keep it small). Upgrade code for 3.42.x copies and the 4.0 preview was removed in
   4.37.20 (the owner's choice, 15 Dec 2026: no such copies are in use).
 - **The Windows shell** (3.42.147-148): `rstools/taskbar.py` (ITaskbarList3: progress), `rstools/winshell.py`
@@ -200,8 +200,8 @@
     shipped; the tests use made-up prints and compendiums): `rstools/crew/compendium.py` (4.37.27).
   - Comparing two timetables train by train (added, removed, renumbered, retimed, rerouted, turned short,
     platforms, calls, formation, unit type): `rstools/trainchange.py` (4.37.28), used by the date splits report's
-    Train changes, crew and other tabs (`rstools/berthing/splitcrew.py`, `splitother.py`); the delay check should
-    use it too.
+    Train changes, crew and other tabs (`rstools/berthing/splitcrew.py`, `splitother.py`), the change summary
+    and the delay check.
   - Real running of chosen trains against an Attune XML (HSP and Live's TRUST records matched to its trains, the
     measures On Time, T3, T15, PPM and CaSL, minutes lost by section): `rstools/livefeed/delays.py` (4.37.30), the
     engine later stages build on. HSP's answers are kept in the settings folder's `hsp-cache`.
@@ -234,13 +234,14 @@
 - **Outputs are deterministic:** the same inputs give byte-identical files apart from stored timestamps
   (`tests/test_outputs.py`). Writers keep data validations and conditional formats with their rows.
 - **User guide:** the walkthroughs live in `rstools/guide.py` (Help > User guide, F1 opens the current tab's
-  section). The README keeps only setup, the command line, *Known issues* and the version history. Document a new
-  feature in the guide; document a new flag in the README.
+  section). The README keeps setup, the command line, *Known issues*, the licences, the developer notes and the
+  version history; each guide section has a one-line pointer there. Document a new feature in the guide, and a new
+  subcommand or flag in the README (see *CLI subcommands*).
 - **Known issues:** the README's *Known issues* lists what is open now (since 5.0.0 only the live feed's unencrypted login, which the app
   cannot change; the owner's choice, Q-028). Items the owner closed
   to come back to later (signing, screen readers on the map, high contrast beyond Windows 11, older Windows 10's
-  title bar, what was not checked on screen or on real files, and one audit suggestion; re-checked against the Qt
-  window in stage 13) are kept under *Parked for later* at the end of `CHANGELOG.md`; don't work
+  title bar, the berthing comparison's *L* marker, what was not checked on screen or on real files, and one audit
+  suggestion; re-checked against the Qt window in stage 13) are kept under *Parked for later* at the end of `CHANGELOG.md`; don't work
   on them unless the owner asks. Update the right list when you fix, add or park one.
 - **CLI subcommands (`TrainPlanningTools.py`):**
   - Raise domain errors (for example `RunError`, `ReorderError`, `StatsPackError`, `StationBookError`, `BerthingError`, or `TimetableRunError`) inside helpers rather than calling `sys.exit()` directly.
@@ -264,7 +265,7 @@
 ## Words (window text, messages and outputs)
 
 Decisions made in 3.17.1, 3.37.0, 3.38.8 and the UI audit of 3.42.97; agreed by the owner on 2026-12-03. Follow
-them in new text; the README's version history has the detail.
+them in new text; `CHANGELOG.md` has the detail.
 
 - UK English. Railway terms as the industry writes them: CWN, TRENT, Attune, VPT, TIPLOC, SNGX / TLGN, Section 4,
   berthing chart, outberth (one word).
@@ -289,7 +290,7 @@ them in new text; the README's version history has the detail.
   (`naming.plain_file_name`).
 - "..." ends a button or menu item that opens a window or asks for more. "e.g." is fine in hints and tooltips.
 - Tooltips are one or two sentences. Fuller help goes in the user guide (`rstools/guide.py`), which F1 opens at the
-  task's section; the README holds setup, the command line and the version history only.
+  task's section.
 - Text written into output files (CWNs, reports, charts, books) changes only when the owner asks: planners compare
   outputs, and an output changed by wording alone shows up as a difference. The owner asked for one round of output
   wording in 4.35.9: proper plurals for the "(s)" ones, *Consolidated Timetable Comparison*, dd/mm/yyyy in the late
@@ -302,11 +303,14 @@ them in new text; the README's version history has the detail.
   `claude/**` working branch and push it. The *Build portable Windows app* workflow builds every pushed branch and,
   after a green build of any branch other than `main`, merges it into `main`, builds `main` and publishes the release.
 - A release is made once per version, so each new set of changes bumps `__version__` in `cwn_compare/__init__.py`
-  (patch number for fixes and small features) and adds its entry at the top of the README's *Version history*.
-- **Push once per request, not once per item** (the owner's choice: a push takes about 15 minutes from push to
-  download as of 4.37.25 - the branch build, with the exe built while the two test shards run, then promote and the
-  build on `main`). For a request with several items, work through them locally with one
-  commit per item, each checked with ruff, mypy and the tests for the code it touches. Then run the full suite once
+  (patch number for fixes and small features) and adds its entry at the top of the README's *Version history*,
+  moving the oldest of its four entries to the top of `CHANGELOG.md`'s *Train Planning Tools 4.x*
+  (`tests/test_hygiene.py` checks both, and that the README stays under 70,000 bytes: an addition needs an equal cut).
+- **Push once per request, not once per item** (the owner's choice: a push takes about 8 minutes from push to
+  download as of 5.0.0: the branch build, with the exe built while the two test shards run, then promote, and
+  `main`'s run reusing the branch's exe). For a request with several items, work through them locally with one
+  commit per meaningful change (related small items together; the owner's choice, 18 Dec 2026, as the global rule),
+  each checked with ruff, mypy and the tests for the code it touches. Then run the full suite once
   (`python packaging/run_tests.py`, never plain `pytest -q tests`),
   bump the version once, write one *Version history* entry covering every item, and push at the end. Run
   `build_windows.bat` locally first when the packaging, the workflow smoke tests or the exe's start-up changed.
@@ -316,7 +320,7 @@ them in new text; the README's version history has the detail.
   request template included, counts as prose) runs lint and the release, audit, hygiene and supply-chain tests only
   (about 2 minutes), is merged, and is never released. The tests with the oldest versions `requirements.txt` allows
   (`.github/workflows/lowest.yml`, the slowest job) run only when `requirements.txt` or `pyproject.toml` changed, on
-  any run that is not a plain push, and every Monday on `main`; without them a push takes about 4½ minutes, not 6½.
+  any run that is not a plain push, and every Monday on `main`; without them the branch run's checks finish about 2 minutes sooner.
   `release` and `promote` name every result they need, so a skipped check never counts as passed.
 - After pushing, check the workflow run; if it fails, fix the cause and push again (never skip tests to get green).
 - Write a commit message to a file and use `git commit -F <file>` (or `-m` from Bash). Piping it to `git commit -F -`
@@ -472,7 +476,7 @@ them in new text; the README's version history has the detail.
 
 ## Lessons learned (keep to these)
 
-Collected on 15 Dec 2026 from the releases 4.37.7 to 4.37.25 and the plan to 5.0. Every chat follows them; add a
+Started on 15 Dec 2026 from the releases 4.37.7 to 4.37.25, and added to through the plan to 5.0. Every chat follows them; add a
 lesson here when a fault teaches one (with its version), and keep each to a line or two.
 
 - **Check each tool's own exit code.** `mypy ... | tail -1 && git commit` committed mypy errors twice (4.37.25):
