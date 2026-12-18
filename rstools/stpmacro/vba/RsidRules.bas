@@ -274,7 +274,7 @@ Private Function ReadList(path As String, setNo As Long) As String
         Close #f
     Else
         Application.ScreenUpdating = False
-        Set wb = Workbooks.Open(path, False, True)
+        Set wb = OpenInput(path, True)            ' (its own macros off)
         For Each ws In wb.Worksheets
             v = ws.UsedRange.Value
             If IsArray(v) Then
@@ -1804,7 +1804,9 @@ End Function
 Private Sub WriteBook(saved As String, path As String, earlier As String, summary As String)
     ' A new workbook: Summary (what was checked) and RSID Issues, the app's layout.
     Dim wb As Workbook, ws As Worksheet, sm As Worksheet, heads As Variant, c As Long, i As Long, t As Long, r As Long
+    Dim n As Long, d As String, src As String
     Application.ScreenUpdating = False
+    On Error GoTo Tidy
     Set wb = Workbooks.Add
     Set ws = wb.Worksheets(1)
     ws.Name = "RSID Issues"
@@ -1827,18 +1829,18 @@ Private Sub WriteBook(saved As String, path As String, earlier As String, summar
         ws.Cells(r, 1).Value = iLevel(i)
         ws.Cells(r, 2).Value = iKind(i)
         ws.Range(ws.Cells(r, 3), ws.Cells(r, 11)).NumberFormat = "@"
-        ws.Cells(r, 3).Value = tTrain(t)
+        PutText ws.Cells(r, 3), tTrain(t)
         ws.Cells(r, 4).Value = DaysWords(tDays(t))
         ws.Cells(r, 5).NumberFormat = "dd/mm/yyyy"
         ws.Cells(r, 5).Value = tFirst(t)
         ws.Cells(r, 6).NumberFormat = "dd/mm/yyyy"
         ws.Cells(r, 6).Value = tLast(t)
-        ws.Cells(r, 7).Value = tOrigin(t)
+        PutText ws.Cells(r, 7), tOrigin(t)
         If tDep(t) >= 0 Then ws.Cells(r, 8).Value = Right$("0" & (tDep(t) \ 3600), 2) & ":" & _
                                                     Right$("0" & ((tDep(t) Mod 3600) \ 60), 2)
-        ws.Cells(r, 9).Value = tDest(t)
-        ws.Cells(r, 10).Value = Code(t)
-        ws.Cells(r, 11).Value = iText(i)
+        PutText ws.Cells(r, 9), tDest(t)
+        PutText ws.Cells(r, 10), Code(t)
+        PutText ws.Cells(r, 11), iText(i)
         ws.Range(ws.Cells(r, 1), ws.Cells(r, 11)).Interior.Color = _
             HexColour(IIf(iLevel(i) = R_ERROR, "FFC7CE", "FFEB9C"))
     Next i
@@ -1856,10 +1858,10 @@ Private Sub WriteBook(saved As String, path As String, earlier As String, summar
     sm.Cells(1, 1).Font.Bold = True
     sm.Cells(1, 1).Font.Size = 13
     r = 3
-    sm.Cells(r, 1).Value = "Checked: " & FileNameOf(path)
+    PutText sm.Cells(r, 1), "Checked: " & FileNameOf(path)
     If earlier <> "" Then
         r = r + 1
-        sm.Cells(r, 1).Value = "Earlier timetable: " & FileNameOf(earlier)
+        PutText sm.Cells(r, 1), "Earlier timetable: " & FileNameOf(earlier)
     End If
     sm.Cells(r + 1, 1).Value = "Found: " & summary
     sm.Cells(r + 2, 1).Value = "The rules are those of the Revised RSID Process from the December 2027 timetable. " & _
@@ -1870,9 +1872,20 @@ Private Sub WriteBook(saved As String, path As String, earlier As String, summar
             "not know, so their brand was not known: their RSIDs are checked against every GTR range."
     End If
     ws.Activate
-    Application.DisplayAlerts = False
-    wb.SaveAs saved, 51
-    Application.DisplayAlerts = True
+    SaveNew wb, saved                                ' (never over a file)
     wb.Close False
     Application.ScreenUpdating = True
+    Exit Sub
+Tidy:                                                ' (the half-made workbook closed, the error passed on)
+    n = Err.Number: d = Err.Description: src = Err.Source
+    On Error Resume Next
+    If Not wb Is Nothing Then wb.Close False
+    Application.DisplayAlerts = True
+    Application.ScreenUpdating = True
+    On Error GoTo 0
+    Err.Raise n, src, d
+End Sub
+
+Public Sub ReadyRsidRules()
+    ' Run by Front.SetUp as the workbook is made, so that Excel compiles this module then (Front.CompileAll).
 End Sub

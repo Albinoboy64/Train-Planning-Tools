@@ -38,6 +38,7 @@ Private tabOrder() As Long, nTabs As Long
 ' the last run's lines to check and section lines, a line each (module Collections do not last from one call to
 ' the next in LibreOffice)
 Private logText As String, logCount As Long, madeText As String
+Private checksSheet As String          ' the sheet of the saved copy every CHECK, Note and DIFFERENT line is on
 Private roads As Long                  ' a map: road key -> road index (0: no XML)
 
 ' Maps (key -> value, in the order the keys were first added), for these functions only. Excel's
@@ -54,7 +55,7 @@ Public Sub AddBerthingInfo()
     path = ChosenFile(5, "your platform workings", "Add berthing to platform workings")
     If path = "" Then Exit Sub
     xmlPath = FrontPath(9)
-    If xmlPath <> "" And Len(Dir$(xmlPath)) = 0 Then
+    If xmlPath <> "" And Not Exists(xmlPath) Then
         MsgBox "This file could not be found:" & vbLf & xmlPath, vbExclamation, "Add berthing to platform workings"
         Exit Sub
     End If
@@ -64,18 +65,45 @@ Public Sub AddBerthingInfo()
 End Sub
 
 Private Function Checks() As String
-    ' The lines to check, as the app's log gives them (at most 25 in the message).
+    ' The lines to check, as the app's log gives them: the first few in the message (Excel cuts a message at about
+    ' 1,000 characters), every one on the checks sheet of the saved copy.
     Dim i As Long, out As String, lines As Variant
     lines = Split(logText, vbLf)
     For i = 0 To logCount - 1
-        If i >= 25 Then
-            out = out & vbLf & "... and " & Plural(logCount - 25, "more line")
+        If i >= 8 Or Len(out) + Len(lines(i)) > 600 Then
+            out = out & vbLf & "... and " & Plural(logCount - i, "more line")
+            If checksSheet <> "" Then out = out & ": every line is on the " & checksSheet & " sheet of the saved copy"
+            out = out & "."
             Exit For
         End If
         out = out & IIf(out = "", "", vbLf) & lines(i)
     Next i
     Checks = out
 End Function
+
+Private Sub WriteChecks(wb As Workbook)
+    ' Every CHECK, Note and DIFFERENT line on a sheet of its own at the end of the saved copy (checksSheet), as the
+    ' app's log lists them. Left out where the book's structure is protected with a password.
+    Dim ws As Worksheet, lines As Variant, i As Long
+    checksSheet = ""
+    If logCount = 0 Then Exit Sub
+    If wb.ProtectStructure Then
+        On Error Resume Next
+        wb.Unprotect ""
+        On Error GoTo 0
+        If wb.ProtectStructure Then Exit Sub
+    End If
+    lines = Split(logText, vbLf)
+    Set ws = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
+    ws.Name = FreeSheetName(wb, "Berthing checks")
+    ws.Cells(1, 1).Value = "Lines to check"
+    ws.Cells(1, 1).Font.Bold = True
+    For i = 0 To logCount - 1
+        PutText ws.Cells(i + 2, 1), CStr(lines(i))
+    Next i
+    ws.Columns(1).ColumnWidth = 120
+    checksSheet = ws.Name
+End Sub
 
 Public Function BerthingLastLog() As String
     ' The last run's CHECK, Note and DIFFERENT lines, a line each (for packaging/macro_check_fn2.py).
@@ -248,17 +276,18 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
     ' Add each day tab's berthing arrangements to a copy of the platform workings and save it as `outPath` (blank:
     ' beside them, '... (berthing added).xlsx'). Returns the summary, or what went wrong.
     Dim wb As Workbook, ws As Worksheet, d As Long, i As Long, sections(6) As Variant, saved As String
-    Dim differ As Long, problem As String, seen As Long, first As Long
+    Dim differ As Long, problem As String, seen As Long, first As Long, locked As String, nLocked As Long
     logText = ""
     logCount = 0
     madeText = ""
+    checksSheet = ""
     MapsReset
     roads = 0
     On Error GoTo Failed
     BerthingFor = OpenAlready(workingsPath)
     If BerthingFor <> "" Then Exit Function
     Application.ScreenUpdating = False
-    Set wb = Workbooks.Open(workingsPath, False, True)
+    Set wb = OpenInput(workingsPath, True)
     ReadTabs wb
     If nTabs = 0 Then
         wb.Close False
@@ -287,21 +316,31 @@ Public Function BerthingFor(workingsPath As String, xmlPath As String, outPath A
     BuildSections sections
     For i = 0 To nTabs - 1
         d = tabOrder(i)
-        differ = differ + WriteSection(wb.Worksheets(tabName(d)), d, sections(d))
+        If Writable(wb.Worksheets(tabName(d))) Then
+            differ = differ + WriteSection(wb.Worksheets(tabName(d)), d, sections(d))
+        Else                                         ' (protected with a password: left as it is)
+            locked = locked & IIf(locked = "", "", ", ") & Trim$(tabName(d))
+            nLocked = nLocked + 1
+        End If
     Next i
+    WriteChecks wb
     saved = outPath
     If saved = "" Then saved = NewPath(workingsPath, "berthing added")
-    Application.DisplayAlerts = False
-    wb.SaveAs saved, 51                              ' (a new file: the planner's own is opened read-only)
-    Application.DisplayAlerts = True
+    SaveNew wb, saved                                ' (a new file: the planner's own is opened read-only)
     wb.Close False
     Application.ScreenUpdating = True
-    BerthingFor = "Berthing arrangements added to " & Plural(nTabs, "day tab") & " of the " & stName & " workings"
+    BerthingFor = "Berthing arrangements added to " & Plural(nTabs - nLocked, "day tab") & " of the " & stName & _
+                  " workings"
     If differ > 0 Then
         BerthingFor = BerthingFor & "; " & Plural(differ, "line") & " " & IIf(differ = 1, "differs", "differ") & _
                       " from the section that was there (listed below)."
     Else
         BerthingFor = BerthingFor & "."
+    End If
+    If nLocked > 0 Then
+        BerthingFor = BerthingFor & vbLf & "Not changed, as " & IIf(nLocked = 1, "it is", "they are") & _
+                      " protected with a password: " & locked & ". Remove the password in Excel " & _
+                      "(Review > Unprotect Sheet), then run it again."
     End If
     BerthingFor = BerthingFor & vbLf & "Saved: " & saved
     Exit Function
@@ -345,7 +384,13 @@ Private Function TimeShown(v As Variant, emptyMove As Boolean) As String
     ' A time cell as the workings write it (rstools.clock.cwn_text): HH.MM, or HH+MM for an empty move.
     Dim t As String, s As String, i As Long, h As String, mins As Long, sepChar As String
     If emptyMove Then s = "+" Else s = "."
-    If VarType(v) = vbDouble Or VarType(v) = vbDate Then
+    If VarType(v) = vbDate Then                      ' (an Excel time, or a date and time: its time, rounded up from
+        If CDbl(v) >= 0 Then                         ' 30 seconds, as cwn_text rounds a time)
+            mins = ((CLng(Int((CDbl(v) - Int(CDbl(v))) * 86400 + 0.5)) + 30) \ 60) Mod 1440
+            TimeShown = Clock(mins, s)
+            Exit Function
+        End If
+    ElseIf VarType(v) = vbDouble Then                ' (a plain number: rounded half to even, as Python's round)
         If CDbl(v) >= 0 And CDbl(v) < 1 Then
             mins = CLng(Round(CDbl(v) * 1440)) Mod 1440
             TimeShown = Clock(mins, s)
@@ -1444,7 +1489,7 @@ Private Function AssignRoads(d As Long, si As Long, groups As Variant) As Varian
                 road = -1
                 If roads > 0 Then
                     If MapCount(roads) > 0 Then
-                        rk = d & SEP & u(N_DAY) & SEP & Split(CStr(u(N_CLS)), "/")(0) & SEP & (u(N_MIN) Mod 1440)
+                        rk = d & SEP & u(N_DAY) & SEP & Part(CStr(u(N_CLS)), "/", 0) & SEP & (u(N_MIN) Mod 1440)
                         If MapHas(roads, rk) Then road = MapGet(roads, rk)
                     End If
                 End If
@@ -1606,7 +1651,7 @@ Private Function RoadsFromXml(xmlPath As String, problem As String) As Boolean
                         Next j
                         If road >= 0 Then
                             For n = 0 To nights - 1
-                                rk = ((d + n) Mod 7) & SEP & depDay & SEP & Split(CStr(dg(2)), "/")(0) & SEP & _
+                                rk = ((d + n) Mod 7) & SEP & depDay & SEP & Part(CStr(dg(2)), "/", 0) & SEP & _
                                      (((depSecs \ 60) Mod 1440 + 1440) Mod 1440)
                                 If Not MapHas(roads, rk) Then MapSet roads, rk, road
                             Next n
@@ -1946,7 +1991,7 @@ Private Function WriteSection(ws As Worksheet, d As Long, lines As Variant) As L
     Dim foot As Variant, start As Long, finish As Long, wide As Long, need As Long, below As Long, r As Long
     Dim c As Long, more As Long, sz As Double, i As Long, labelText As String, txt As String, si As Long, ri As Long
     Dim isSiding As Boolean, seenSiding As Boolean, tc As Long, j As Long, was As String, hasOld As Boolean
-    Dim rowEnd As Long
+    Dim rowEnd As Long, fs As Variant
     foot = tabFooter(d)
     If UBound(foot) >= 0 Then
         start = foot(0)(0)
@@ -1974,7 +2019,9 @@ Private Function WriteSection(ws As Worksheet, d As Long, lines As Variant) As L
         more = start + need - below + 1
         ws.Rows(below & ":" & (below + more - 1)).Insert
     End If
-    sz = ws.Cells(tabFirstRow(d), 1).Font.Size
+    fs = ws.Cells(tabFirstRow(d), 1).Font.Size       ' (Null where the cell mixes sizes: its first character's)
+    If IsNull(fs) Then fs = ws.Cells(tabFirstRow(d), 1).Characters(1, 1).Font.Size
+    If IsNumeric(fs) And Not IsNull(fs) Then sz = CDbl(fs)
     If sz <= 0 Then sz = 11
     r = start
     With ws.Cells(r, stLabelCol)
@@ -2028,9 +2075,20 @@ Private Function WriteSection(ws As Worksheet, d As Long, lines As Variant) As L
 End Function
 
 Private Sub PutCell(c As Range, v As String, sz As Double)
-    c.Value = v
+    ' A section line's label or text, kept as text as the app writes it: one that would read as a formula or a
+    ' number ('=...', '2E45') goes in with Excel's text mark, so the cell keeps its format.
+    Dim t As String
+    t = SafeText(v)
+    If Len(t) > 0 Then
+        If InStr("=+-@", Left$(t, 1)) > 0 Or IsNumeric(t) Then t = "'" & t
+    End If
+    c.Value = t
     c.Font.Name = "Arial"
     c.Font.Size = sz
     c.Font.Bold = True
     c.VerticalAlignment = -4160
+End Sub
+
+Public Sub ReadyBerthing()
+    ' Run by Front.SetUp as the workbook is made, so that Excel compiles this module then (Front.CompileAll).
 End Sub

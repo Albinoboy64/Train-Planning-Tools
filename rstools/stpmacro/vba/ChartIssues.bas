@@ -50,6 +50,7 @@ Private ciMarks As String           ' the berths marked: sheet and label, a line
 Private ciLines As String           ' the findings' words, each after a line break (kept as text: LibreOffice
                                     ' empties the module's Collections when another workbook opens)
 Private ciError As String
+Private ciLocked As String           ' tabs of the chart protected with a password, so not marked (', ' between)
 
 ' Maps (key -> value, in the order keys were first put), the module's own. Not Scripting.Dictionary: in LibreOffice,
 ' where packaging/macro_check_fn4.py runs the macros, one can add a key and read it back but not change its value
@@ -78,6 +79,7 @@ Public Function ChartIssuesFor(chartPath As String, xmlPath As String, outPath A
     ciSummary = ""
     ciLines = ""
     ciMarks = ""
+    ciLocked = ""
     Set ciRows = New Collection
     ChartIssuesFor = OpenAlready(chartPath)
     If ChartIssuesFor <> "" Then Exit Function
@@ -93,17 +95,19 @@ Public Function ChartIssuesFor(chartPath As String, xmlPath As String, outPath A
     XmlForget
     rows = CiRowList()                                ' (before the chart opens: see ciLines)
     Application.ScreenUpdating = False
-    Set wb = Workbooks.Open(chartPath, False, True)
+    Set wb = OpenInput(chartPath, True)              ' (its own macros off)
     CiMarkBerths wb, rows
     CiWriteList wb, rows
     saved = outPath
     If saved = "" Then saved = NewPath(chartPath, "chart checks")
-    Application.DisplayAlerts = False
-    wb.SaveAs saved, 51                              ' (a new file: the planner's chart is opened read-only)
-    Application.DisplayAlerts = True
+    SaveNew wb, saved                                ' (a new file, never over one: the planner's chart is read-only)
     wb.Close False
     Application.ScreenUpdating = True
-    ChartIssuesFor = ciSummary & vbLf & "Saved: " & saved
+    ChartIssuesFor = ciSummary
+    If ciLocked <> "" Then ChartIssuesFor = ChartIssuesFor & vbLf & "Note: the chart's " & ciLocked & _
+        IIf(InStr(ciLocked, ",") > 0, " tabs are", " tab is") & " protected with a password, so " & _
+        IIf(InStr(ciLocked, ",") > 0, "they were", "it was") & " not marked."
+    ChartIssuesFor = ChartIssuesFor & vbLf & "Saved: " & saved
     Exit Function
 Failed:
     Application.ScreenUpdating = True
@@ -364,7 +368,7 @@ Private Sub CiReadDiagram(ByVal n As Object)
     Dim depot As String, fleet As String, days As String, x As Object, c As Object, moves() As Variant
     Dim notes() As Variant, nNotes As Long, nm As Long, dep As Variant, arr As Variant, last As Variant
     Dim train As String, tkey As String, cps As Variant
-    Dim valid As Long, key As String
+    Dim valid As Long, key As String, carried As Long, v As Long
     For Each x In n.selectNodes(".//*[local-name()='depot']")
         If Not CiInCoupled(x) Then
             depot = Trim$(Attr(x, "id"))
@@ -386,6 +390,7 @@ Private Sub CiReadDiagram(ByVal n As Object)
     Next x
     ReDim moves(0 To 0)
     last = Null
+    carried = 0                                          ' (the days added so far: clock.unroll carries them on)
     For Each x In n.selectNodes(".//*[local-name()='journey']")
         dep = CiSecs(Attr(x, "dep"))
         arr = CiSecs(Attr(x, "arr"))
@@ -399,9 +404,13 @@ Private Sub CiReadDiagram(ByVal n As Object)
                 End If
             Next c
             cps = CiCoupled(x)
-            dep = CiRollOn(CLng(dep), last)
+            v = CLng(dep) + carried
+            dep = CiRollOn(v, last)
+            carried = carried + CLng(dep) - v
             last = dep
-            arr = CiRollOn(CLng(arr), last)
+            v = CLng(arr) + carried
+            arr = CiRollOn(v, last)
+            carried = carried + CLng(arr) - v
             last = arr
             ReDim Preserve moves(0 To nm)
             moves(nm) = Array(train, tkey, Attr(x, "origin"), Attr(x, "dest"), CLng(dep), CLng(arr), cps)
@@ -420,8 +429,15 @@ Private Sub CiReadDiagram(ByVal n As Object)
     ciNDiags = ciNDiags + 1
 End Sub
 
+Private Function CiPosition(ByVal t As String) As Long
+    ' A <coupled> block's position (attune_xml._position): 0 when missing, not a whole number or damaged (too long
+    ' for a number: no overflow).
+    If IsWhole(t) And Len(Trim$(t)) <= 9 Then CiPosition = CLng(Trim$(t))
+End Function
+
 Private Function CiCoupled(ByVal x As Object) As Variant
-    ' A journey's coupled units, each its diagram key, in position order (the first of equals first). Built
+    ' A journey's coupled units, each its diagram key, in position order, then by key (sorted((position, key)) in
+    ' attune_xml.UnitDiagramParser, as Missing.bas sorts them). Built
     ' fresh each call: in LibreOffice an array kept in another and then changed changes the kept one too.
     Dim c As Object, y As Object, cps() As Variant, pos() As Long, np As Long, i As Long, j As Long
     Dim t As Long, v As Variant
@@ -436,7 +452,7 @@ Private Function CiCoupled(ByVal x As Object) As Variant
         ReDim Preserve cps(0 To np)
         ReDim Preserve pos(0 To np)
         cps(np) = DiagramKey(cDepot, cNum)
-        pos(np) = Val(Attr(c, "position"))
+        pos(np) = CiPosition(Attr(c, "position"))
         np = np + 1
     Next c
     If np = 0 Then
@@ -445,7 +461,8 @@ Private Function CiCoupled(ByVal x As Object) As Variant
     End If
     For i = 1 To np - 1
         For j = i To 1 Step -1
-            If pos(j) < pos(j - 1) Then
+            If pos(j) < pos(j - 1) Or (pos(j) = pos(j - 1) And _
+               StrComp(CStr(cps(j)), CStr(cps(j - 1)), vbBinaryCompare) < 0) Then
                 t = pos(j): pos(j) = pos(j - 1): pos(j - 1) = t
                 v = cps(j): cps(j) = cps(j - 1): cps(j - 1) = v
             Else
@@ -1477,11 +1494,18 @@ Private Sub CiMarkBerths(ByVal wb As Workbook, ByVal rows As Variant)
             End If
         Next sh
         If Not ws Is Nothing Then
+            If Not Writable(ws) Then
+                If InStr(", " & ciLocked & ", ", ", " & ws.Name & ", ") = 0 Then _
+                    ciLocked = ciLocked & IIf(ciLocked = "", "", ", ") & ws.Name
+                Set ws = Nothing
+            End If
+        End If
+        If Not ws Is Nothing Then
             For rr = 1 To LastRow(ws)
                 If CiNorm(CellText(ws.Cells(rr, 1).Value)) = CiNorm(Mid$(k, InStr(k, "|") + 1)) Then
                     Set c = ws.Cells(rr, 1)
                     c.Interior.Color = HexColour(CI_FLAG_FILL)
-                    Note c, texts(i)
+                    Note c, SafeText(texts(i))
                     ciMarks = ciMarks & IIf(ciMarks = "", "", vbLf) & ws.Name & vbTab & CellText(c.Value)
                     Exit For
                 End If
@@ -1494,11 +1518,11 @@ Private Sub CiWriteList(ByVal wb As Workbook, ByVal rows As Variant)
     ' The Chart Checks sheet: a heading, the summary, then a row for each finding.
     Dim ws As Worksheet, r As Variant, i As Long, heads As Variant, c As Long
     Set ws = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
-    ws.Name = "Chart Checks"
+    ws.Name = FreeSheetName(wb, "Chart Checks")      ' (a chart checked before keeps its first results)
     ws.Cells(1, 1).Value = "STP next-day workings " & ChrW(8211) & " checked against the berths"
     ws.Cells(1, 1).Font.Bold = True
     ws.Cells(1, 1).Font.Size = 13
-    ws.Cells(2, 1).Value = ciSummary
+    PutText ws.Cells(2, 1), ciSummary
     ws.Cells(2, 1).Font.Italic = True
     heads = Array("Location", "Platform or road", "Night", "Diagram", "Unit type", "Train in", "Details")
     For c = 0 To 6
@@ -1509,18 +1533,21 @@ Private Sub CiWriteList(ByVal wb As Workbook, ByVal rows As Variant)
     i = 4
     For Each r In rows
         If r(2) >= 0 Then
-            ws.Cells(i, 1).Value = r(7)
-            ws.Cells(i, 2).NumberFormat = "@"
-            ws.Cells(i, 2).Value = r(1)
+            PutText ws.Cells(i, 1), CStr(r(7))         ' (the XML's words as text: never a formula or a number)
+            PutText ws.Cells(i, 2), CStr(r(1))
             ws.Cells(i, 3).Value = DayName(CLng(r(2)))
-            ws.Cells(i, 4).Value = r(3)
-            ws.Cells(i, 5).Value = r(4)
-            ws.Cells(i, 6).Value = r(5)
+            PutText ws.Cells(i, 4), CStr(r(3))
+            PutText ws.Cells(i, 5), CStr(r(4))
+            PutText ws.Cells(i, 6), CStr(r(5))
         End If
-        ws.Cells(i, 7).Value = r(6)
+        PutText ws.Cells(i, 7), CStr(r(6))
         ws.Range(ws.Cells(i, 1), ws.Cells(i, 7)).Interior.Color = HexColour(CI_FLAG_FILL)
         i = i + 1
     Next r
     ws.Columns(1).ColumnWidth = 24
     ws.Columns(7).ColumnWidth = 100
+End Sub
+
+Public Sub ReadyChartIssues()
+    ' Run by Front.SetUp as the workbook is made, so that Excel compiles this module then (Front.CompileAll).
 End Sub

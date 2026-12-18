@@ -29,6 +29,8 @@ Private dfMarks As String                ' what was marked, for DifferencesLastM
 Private dfChanges As String              ' what was found, for DifferencesLastChanges
 Private dfShowOldOn As Boolean, dfTabsOn As Boolean   ' the choices, read once a comparison
 Private dfReport As Workbook                            ' the change report while it is written
+Private dfLocked As String                              ' tabs left unmarked: protected with a password
+Private dfRecord As Boolean                             ' list the marks (DifferencesLastMarks), for the check
 
 ' ---------------------------------------------------------------------------------------------------------------
 ' Entry points
@@ -60,7 +62,7 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     ' newer file, never over a file) with its change report. Returns what was done, or what went wrong.
     Dim wbOld As Workbook, wbNew As Workbook, mOld As Long, mNew As Long, saved As String, report As String
     Dim coverO As Long, coverN As Long, tabs As Long, colour As String, hintO As String, hintN As String
-    Dim stepAt As String, work As String
+    Dim stepAt As String, work As String, problem As String, isSaved As Boolean
     On Error GoTo Failed
     stepAt = "start"
     Set dfReport = Nothing
@@ -70,15 +72,17 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     ReDim dfChg(0 To 0)
     dfMarks = ""
     dfChanges = ""
+    dfLocked = ""
+    dfRecord = (outPath <> "")                       ' (the marks are listed only for packaging/macro_check_fn1.py)
     If newPath = "" Or oldPath = "" Then
         CompareWith = "Choose both files."
         Exit Function
     End If
-    If Len(Dir$(newPath)) = 0 Then
+    If Not Exists(newPath) Then
         CompareWith = "This file could not be found:" & vbLf & newPath
         Exit Function
     End If
-    If Len(Dir$(oldPath)) = 0 Then
+    If Not Exists(oldPath) Then
         CompareWith = "This file could not be found:" & vbLf & oldPath
         Exit Function
     End If
@@ -87,8 +91,8 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
         Exit Function
     End If
     saved = outPath
-    If saved = "" Then saved = DfOutStem(newPath) & ".xlsx"
-    If Len(Dir$(saved)) > 0 Then
+    If saved = "" Then saved = DfOutStem(newPath, oldPath) & ".xlsx"
+    If Exists(saved) Then
         CompareWith = "This file is there already, so nothing was saved:" & vbLf & saved
         Exit Function
     End If
@@ -98,26 +102,30 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     If CompareWith <> "" Then Exit Function
     Application.ScreenUpdating = False
     stepAt = "reading the first file"
-    Set wbOld = Workbooks.Open(oldPath, False, True)
+    Set wbOld = OpenInput(oldPath, True)
+    If DfIsComparison(wbOld) Then
+        CloseQuietly wbOld
+        Application.ScreenUpdating = True
+        CompareWith = "'" & FileNameOf(oldPath) & "' is a comparison Train Planning Tools made, not a CWN or " & _
+                      "platform workings. Choose the file it was made from as the one to compare with."
+        Exit Function
+    End If
     mOld = DfReadModel(wbOld, hintO)
     stepAt = "reading the updated file"
-    ' The copy is marked, never the planner's file: the updated file is copied and the copy opened (LibreOffice
-    ' does not change a file opened read-only).
-    If LCase$(Right$(newPath, 5)) = ".xlsx" Then
-        work = saved
-    Else
-        work = Left$(saved, Len(saved) - 5) & " (working)" & Mid$(newPath, InStrRev(newPath, "."))
-    End If
-    FileCopy newPath, work
-    Set wbNew = Workbooks.Open(work, False, False)
+    ' The copy is marked, never the planner's file: the updated file is copied to a working file of its own and the
+    ' copy opened (LibreOffice does not change a file opened read-only).
+    work = DfWorkPath(newPath, saved)
+    DfCopyTo newPath, work
+    Set wbNew = OpenInput(work, False)
+    DfFormulasToValues wbNew
     mNew = DfReadModel(wbNew, hintN)
     If DfCount(mOld) = 0 Or DfCount(mNew) = 0 Then
-        If DfCount(mOld) = 0 Then saved = "the first file" Else saved = "the updated file"
+        If DfCount(mOld) = 0 Then problem = "the first file" Else problem = "the updated file"
         CompareWith = "No CWN or platform workings location tabs (with an ID / TIME heading row) were found in " & _
-                      saved & "."
-        wbNew.Close False
-        wbOld.Close False
-        Kill work
+                      problem & "."
+        CloseQuietly wbNew
+        CloseQuietly wbOld
+        DfDropWork work
         Application.ScreenUpdating = True
         Exit Function
     End If
@@ -130,37 +138,125 @@ Public Function CompareWith(newPath As String, oldPath As String, outPath As Str
     DfListChanges
     colour = "FFFF00"
     stepAt = "marking the copy"
-    tabs = DfMarkChanges(wbNew, wbOld, mNew, colour)
+    tabs = DfMarkChanges(wbNew, wbOld, mNew, mOld, colour)
     stepAt = "saving the copy"
-    Application.DisplayAlerts = False
-    If work = saved Then wbNew.Save Else wbNew.SaveAs saved, 51
-    Application.DisplayAlerts = True
+    SaveNew wbNew, saved
+    isSaved = True
     wbNew.Close False
-    If work <> saved Then Kill work
-    wbOld.Close False
     Set wbNew = Nothing
+    DfDropWork work
+    wbOld.Close False
     Set wbOld = Nothing
     stepAt = "writing the change report"
     DfWriteReport report, newPath, oldPath, saved, colour
     Application.ScreenUpdating = True
     CompareWith = Plural(dfNChg, "change") & " found on " & Plural(tabs, "tab") & "." & vbLf & "Saved: " & saved
     If report <> "" Then CompareWith = CompareWith & vbLf & "Report: " & report
+    If dfLocked <> "" Then
+        CompareWith = CompareWith & vbLf & "Not marked, as they are protected with a password: " & dfLocked & _
+                      ". Take the password off those tabs, then compare again to mark them."
+    End If
     Exit Function
 Failed:
+    problem = Err.Description
+    Resume Tidy                                      ' (leaves the handler: an error while tidying is then trapped)
+Tidy:
+    On Error Resume Next
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
-    If stepAt = "writing the change report" Then
-        CompareWith = "Saved: " & saved & vbLf & "The change report could not be written: " & Err.Description
-        CloseQuietly dfReport
-        Exit Function
-    End If
-    CompareWith = "The files could not be compared (" & stepAt & "): " & Err.Description
     CloseQuietly dfReport
-    On Error Resume Next
+    Set dfReport = Nothing
     If Not wbNew Is Nothing Then wbNew.Close False
     If Not wbOld Is Nothing Then wbOld.Close False
-    If work <> "" Then Kill work                         ' (no half-marked copy left behind)
+    DfDropWork work                                  ' (no half-marked copy left behind; never the planner's file)
+    Err.Clear
+    On Error GoTo 0
+    If isSaved Then
+        CompareWith = "Saved: " & saved & vbLf & "The change report could not be written: " & problem
+        If stepAt <> "writing the change report" Then CompareWith = "Saved: " & saved & vbLf & _
+            "The change report was not written, as Excel stopped after saving: " & problem
+    Else
+        CompareWith = "The files could not be compared (" & stepAt & "): " & problem
+    End If
 End Function
+
+Private Function DfIsComparison(wb As Workbook) As Boolean
+    ' A book the app's comparison wrote: it keeps its clean copy on a '_CWNCompare...' sheet (cwn_compare/meta.py),
+    ' which the macro does not read, and its marked tabs would read as changes.
+    Dim ws As Object
+    For Each ws In wb.Sheets
+        If LCase$(Left$(ws.Name, 11)) = "_cwncompare" Then DfIsComparison = True: Exit Function
+    Next ws
+End Function
+
+Private Function DfWorkPath(ByVal newPath As String, ByVal saved As String) As String
+    ' A working file of the macro's own in the temporary folder (beside the output where there is none), with a
+    ' random name no file has: copying to it or deleting it can never touch a planner's file.
+    Dim folder As String, ext As String, nm As String, p As String, sep As String
+    sep = Application.PathSeparator
+    folder = Environ$("TEMP")
+    If folder = "" Then folder = Environ$("TMP")
+    If folder = "" Then folder = Left$(saved, InStrRev(saved, sep))
+    If folder <> "" And Right$(folder, 1) <> sep Then folder = folder & sep
+    nm = FileNameOf(newPath)
+    ext = ".xlsx"
+    If InStrRev(nm, ".") > 0 Then ext = Mid$(nm, InStrRev(nm, "."))
+    Randomize
+    Do
+        p = folder & "~tpt-compare-" & Format$(Int(Rnd * 1000000000#), "000000000") & ext
+    Loop While Exists(p)
+    DfWorkPath = p
+End Function
+
+Private Sub DfCopyTo(ByVal newPath As String, ByVal work As String)
+    ' The updated file copied to the working file. FileCopy cannot copy a file someone has open, so then Excel
+    ' opens it read-only and saves a copy.
+    Dim wb As Workbook, n As Long, d As String
+    On Error Resume Next
+    FileCopy newPath, work
+    If Err.Number = 0 Then Exit Sub
+    Err.Clear
+    On Error GoTo 0
+    Set wb = OpenInput(newPath, True)
+    On Error GoTo Failed
+    wb.SaveCopyAs work
+    wb.Close False
+    Exit Sub
+Failed:
+    n = Err.Number: d = Err.Description
+    CloseQuietly wb
+    Err.Raise n, "DfCopyTo", d
+End Sub
+
+Private Sub DfDropWork(ByVal work As String)
+    ' The working file deleted, if it was made.
+    If work = "" Then Exit Sub
+    On Error Resume Next
+    If Exists(work) Then Kill work
+    On Error GoTo 0
+End Sub
+
+Private Sub DfFormulasToValues(wb As Workbook)
+    ' Formulas in the copy replaced by what they show, as the app writes values only (openpyxl data_only): a
+    ' marked time cell would otherwise break a formula that reads it. Cell by cell, so text that looks like a
+    ' formula or a number stays text.
+    Dim ws As Worksheet, found As Range, cl As Range, v As Variant
+    For Each ws In wb.Worksheets
+        Set found = Nothing
+        On Error Resume Next
+        If Writable(ws) Then Set found = ws.UsedRange.SpecialCells(-4123)   ' xlCellTypeFormulas
+        Err.Clear
+        If Not found Is Nothing Then
+            For Each cl In found.Cells
+                v = cl.Value
+                If VarType(v) = vbString Then cl.NumberFormat = "@"
+                cl.Value = v
+            Next cl
+        End If
+        Err.Clear
+        On Error GoTo 0
+    Next ws
+End Sub
 
 Public Function DifferencesLastChanges() As String
     ' The last comparison's changes, a line each: category, tab, block, train, field, target, target key, was, now,
@@ -192,19 +288,30 @@ Private Function DfShowOld(ByVal cat As String) As Boolean
     DfShowOld = dfShowOldOn
 End Function
 
-Private Function DfOutStem(ByVal newPath As String) As String
-    ' '<newer file> (compared)' beside it, numbered when that or its report is there already.
+Private Function DfOutStem(ByVal newPath As String, ByVal oldPath As String) As String
+    ' '<newer file> (compared)' beside it, numbered when that or its report is there already, or when a book of that
+    ' name is open (the earlier file among them: Excel refuses two open books of one name).
     Dim folder As String, stem As String, p As String, n As Long
     folder = Left$(newPath, InStrRev(newPath, Application.PathSeparator))
     stem = Mid$(newPath, Len(folder) + 1)
     If InStrRev(stem, ".") > 0 Then stem = Left$(stem, InStrRev(stem, ".") - 1)
     p = folder & stem & " (compared)"
     n = 1
-    Do While Len(Dir$(p & ".xlsx")) > 0 Or Len(Dir$(p & " " & ChrW(8211) & " Change Report.xlsx")) > 0
+    Do While Exists(p & ".xlsx") Or Exists(p & " " & ChrW(8211) & " Change Report.xlsx") Or _
+             DfBookOpen(FileNameOf(p & ".xlsx")) Or LCase$(FileNameOf(p & ".xlsx")) = LCase$(FileNameOf(oldPath))
         n = n + 1
         p = folder & stem & " (compared) (" & n & ")"
     Loop
     DfOutStem = p
+End Function
+
+Private Function DfBookOpen(ByVal nm As String) As Boolean
+    Dim wb As Workbook
+    On Error Resume Next
+    For Each wb In Application.Workbooks
+        If LCase$(wb.Name) = LCase$(nm) Then DfBookOpen = True: Exit For
+    Next wb
+    On Error GoTo 0
 End Function
 
 ' ---------------------------------------------------------------------------------------------------------------
@@ -1319,6 +1426,7 @@ End Sub
 
 Private Sub DfMark(ByVal kind As String, ByVal tabName As String, ByVal r As Long, ByVal c As Long, _
                    ByVal text As String)
+    If Not dfRecord Then Exit Sub
     dfMarks = dfMarks & kind & vbTab & tabName & vbTab & r & vbTab & c & vbTab & Replace(text, vbLf, "\n") & vbLf
 End Sub
 
@@ -1371,18 +1479,37 @@ Private Function DfResolveRow(c As Variant, blk As Variant) As Long
     End Select
 End Function
 
-Private Function DfMarkChanges(wbNew As Workbook, wbOld As Workbook, ByVal mNew As Long, ByVal colour As String) _
-                               As Long
-    ' Every change marked on the copy; returns how many tabs have changes.
-    Dim k As Variant, sh As Variant, isWorkings As Boolean
+Private Function DfMarkChanges(wbNew As Workbook, wbOld As Workbook, ByVal mNew As Long, ByVal mOld As Long, _
+                               ByVal colour As String) As Long
+    ' Every change marked on the copy; returns how many tabs have changes. A tab protected with a password is left
+    ' as it is and named in dfLocked.
+    Dim k As Variant, sh As Variant, isWorkings As Boolean, ws As Worksheet, oldMax As Long
+    oldMax = DfMapNew()                                 ' each earlier tab's last column, by its title (DfPutBack)
+    For Each k In DfKeys(mOld)
+        sh = DfGet(mOld, CStr(k))
+        DfPut oldMax, CStr(sh(DT_TITLE)), CLng(sh(DT_MAX))
+    Next k
     For Each k In DfKeys(mNew)
         sh = DfGet(mNew, CStr(k))
-        If DfMarkTab(wbNew.Worksheets(CStr(sh(DT_TITLE))), wbOld, sh, CStr(k), colour) Then
+        Set ws = wbNew.Worksheets(CStr(sh(DT_TITLE)))
+        If Not Writable(ws) Then
+            If DfTabChanged(CStr(k)) Then
+                If dfLocked <> "" Then dfLocked = dfLocked & ", "
+                dfLocked = dfLocked & ws.Name
+            End If
+        ElseIf DfMarkTab(ws, wbOld, sh, CStr(k), colour, oldMax) Then
             DfMarkChanges = DfMarkChanges + 1
         End If
         If DfSheetDay(sh) >= 0 Then isWorkings = True
     Next k
     If isWorkings Then DfCoverColour wbNew, mNew, colour
+End Function
+
+Private Function DfTabChanged(ByVal sk As String) As Boolean
+    Dim i As Long
+    For i = 1 To dfNChg
+        If dfChg(i)(DC_SHEET) = sk Then DfTabChanged = True: Exit Function
+    Next i
 End Function
 
 Private Function DfColourName(ByVal colour As String) As String
@@ -1413,6 +1540,7 @@ Private Sub DfCoverColour(wb As Workbook, ByVal m As Long, ByVal colour As Strin
         For Each k In DfKeys(m)
             If DfGet(m, CStr(k))(DT_TITLE) = ws.Name Then isTab = True
         Next k
+        If Not isTab Then isTab = Not Writable(ws)          ' (a cover protected with a password: left as it is)
         If Not isTab Then
             For r = 1 To 40
                 For c = 1 To DfLastColOf(ws)
@@ -1464,7 +1592,7 @@ Private Function DfAnchorRow(c As Variant, sh As Variant, ByVal blocks As Long) 
 End Function
 
 Private Function DfMarkTab(ws As Worksheet, wbOld As Workbook, sh As Variant, ByVal sk As String, _
-                           ByVal colour As String) As Boolean
+                           ByVal colour As String, ByVal oldMax As Long) As Boolean
     ' One tab's changes (writer._apply_one, _write_cell_ops, _write_notes, _rebuild).
     Dim cells As Long, olds As Long, curs As Long, seen As Long, rowFill As Long, notes As Long, inserts As Long
     Dim blocks As Long, i As Long, c As Variant, blk As Variant, r As Long, col As Long, key As String
@@ -1573,20 +1701,20 @@ Private Function DfMarkTab(ws As Worksheet, wbOld As Workbook, sh As Variant, By
         Next col
     Next k
     If DfCount(notes) > 0 Then DfWriteNotes ws, sh, notes, colour
-    DfPutBack ws, wbOld, sh, inserts, colour
+    DfPutBack ws, wbOld, sh, inserts, colour, oldMax
     If dfTabsOn Then
         On Error Resume Next
         ws.Tab.Color = HexColour(colour)
         On Error GoTo 0
         DfMark "tab", ws.Name, 0, 0, colour
     End If
-    DfScanFills ws, sh, inserts, colour
+    If dfRecord Then DfScanFills ws, sh, inserts, colour
 End Function
 
 Private Sub DfWriteCells(ws As Worksheet, ByVal cells As Long, ByVal olds As Long, ByVal curs As Long)
     ' Each changed cell filled, its previous values struck through on the lines above the new one.
     Dim k As Variant, p As Long, r As Long, c As Long, list As Variant, cur As String, text As String, i As Long
-    Dim struck As String, rng As Range, lines As Long
+    Dim struck As String, rng As Range, lines As Long, n As Long
     For Each k In DfKeys(cells)
         p = InStr(k, "|")
         r = CLng(Left$(k, p - 1))
@@ -1601,14 +1729,17 @@ Private Sub DfWriteCells(ws As Worksheet, ByVal cells As Long, ByVal olds As Lon
                 struck = struck & list(i)
                 If i < UBound(list) Or cur <> "" Then struck = struck & vbLf
             Next i
-            text = struck & cur
+            struck = SafeText(struck)
+            text = SafeText(struck & cur)                ' (cut short with a note past a cell's 32,767 characters)
+            n = Len(struck)
+            If n > Len(text) Then n = Len(text)
             lines = UBound(list) + 1
             If cur <> "" Then lines = lines + 1
             On Error Resume Next
             rng.NumberFormat = "@"                       ' (the text as it is: never read as a number or formula)
             rng.Value = text
             rng.WrapText = True
-            rng.Characters(1, Len(struck)).Font.Strikethrough = True
+            If n > 0 Then rng.Characters(1, n).Font.Strikethrough = True
             If rng.RowHeight < 15 * lines Then rng.RowHeight = 15 * lines
             On Error GoTo 0
             DfMark "struck", ws.Name, r, c, struck & "||" & text
@@ -1628,7 +1759,7 @@ Private Sub DfWriteNotes(ws As Worksheet, sh As Variant, ByVal notes As Long, By
     DfMark "note", ws.Name, CLng(sh(DT_HEAD)), col, "Change notes"
     For Each k In DfKeys(notes)
         ws.Cells(CLng(k), col).NumberFormat = "@"
-        ws.Cells(CLng(k), col).Value = DfStr(notes, CStr(k))
+        ws.Cells(CLng(k), col).Value = SafeText(DfStr(notes, CStr(k)))
         ws.Cells(CLng(k), col).Interior.Color = HexColour(colour)
         ws.Cells(CLng(k), col).Font.Italic = True
         DfMark "note", ws.Name, CLng(k), col, DfStr(notes, CStr(k))
@@ -1655,11 +1786,11 @@ Private Function DfMarkText(cl As Range) As String
 End Function
 
 Private Sub DfPutBack(ws As Worksheet, wbOld As Workbook, sh As Variant, ByVal inserts As Long, _
-                      ByVal colour As String)
+                      ByVal colour As String, ByVal oldMaxes As Long)
     ' Cancelled trains and taken-out rows put back struck through, after the row each follows (writer._rebuild).
     Dim afters() As Long, n As Long, k As Variant, i As Long, j As Long, t As Long, list As Variant, total As Long
     Dim src As Worksheet, rows As Variant, q As Long, at As Long, c As Long, mc As Long, v As Variant, tmpl As Long
-    Dim oldMax As Long, finalAt As Long, oldSh As Variant, lines As Variant, parts As Variant, tabMarks As String
+    Dim oldMax As Long, finalAt As Long, lines As Variant, parts As Variant, tabMarks As String
     If DfCount(inserts) = 0 Then Exit Sub
     ReDim afters(0 To DfCount(inserts) - 1)
     For Each k In DfKeys(inserts)
@@ -1701,9 +1832,8 @@ Private Sub DfPutBack(ws As Worksheet, wbOld As Workbook, sh As Variant, ByVal i
         finalAt = DfShifted(inserts, afters(i)) + 1
         For j = 1 To UBound(list)
             Set src = wbOld.Worksheets(CStr(list(j)(0)))
-            oldSh = DfReadSheet(src)
-            oldMax = mc
-            If IsArray(oldSh) Then oldMax = oldSh(DT_MAX)
+            oldMax = mc                                  ' (the earlier tab's last column, as read already)
+            If DfHas(oldMaxes, CStr(list(j)(0))) Then oldMax = DfNum(oldMaxes, CStr(list(j)(0)))
             tmpl = list(j)(2)
             If tmpl > afters(i) Then tmpl = tmpl + total
             rows = list(j)(1)
@@ -1727,6 +1857,7 @@ Private Sub DfPutBack(ws As Worksheet, wbOld As Workbook, sh As Variant, ByVal i
                     Else
                         If VarType(v) = vbString Then
                             ws.Cells(at, c).NumberFormat = "@"
+                            v = SafeText(CStr(v))
                         Else
                             ws.Cells(at, c).NumberFormat = src.Cells(rows(q), c).NumberFormat
                         End If
@@ -1735,7 +1866,7 @@ Private Sub DfPutBack(ws As Worksheet, wbOld As Workbook, sh As Variant, ByVal i
                         ws.Cells(at, c).Font.Strikethrough = True
                         On Error GoTo 0
                         ws.Cells(at, c).Interior.Color = HexColour(colour)
-                        tabMarks = tabMarks & "strike" & vbTab & ws.Name & vbTab & finalAt & vbTab & c & vbTab & _
+                        If dfRecord Then tabMarks = tabMarks & "strike" & vbTab & ws.Name & vbTab & finalAt & vbTab & c & vbTab & _
                                    Replace(DfMarkText(src.Cells(rows(q), c)), vbLf, "\n") & vbLf
                     End If
                 Next c
@@ -1816,7 +1947,7 @@ Private Sub DfTable(ws As Worksheet, r As Long, heads As Variant, rows As Varian
             If VarType(v) = vbString Then
                 If v <> "" Then
                     ws.Cells(r + i, c + 1).NumberFormat = "@"
-                    ws.Cells(r + i, c + 1).Value = v
+                    ws.Cells(r + i, c + 1).Value = SafeText(CStr(v))
                 End If
             Else
                 ws.Cells(r + i, c + 1).Value = v
@@ -2036,9 +2167,11 @@ Private Sub DfWriteReport(ByVal path As String, ByVal newPath As String, ByVal o
     r = 1
     DfTable ws, r, Array("Status", "Train", "Tabs", "Time and destination"), rows, n
     wb.Worksheets(1).Activate
-    Application.DisplayAlerts = False
-    wb.SaveAs path, 51
-    Application.DisplayAlerts = True
+    SaveNew wb, path
     wb.Close False
     Set dfReport = Nothing
+End Sub
+
+Public Sub ReadyDifferences()
+    ' Run by Front.SetUp as the workbook is made, so that Excel compiles this module then (Front.CompileAll).
 End Sub

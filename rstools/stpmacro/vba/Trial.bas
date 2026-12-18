@@ -47,6 +47,7 @@ Public Sub RunTrial()
     ws.Range("B12").Value = Works("MSXML2.DOMDocument.6.0")
     ws.Range("B13").Value = Works("Scripting.FileSystemObject")
     ws.Range("B14").Value = IIf(Application.FileDialog(3) Is Nothing, "No", "Yes")
+    ThisWorkbook.Saved = True                        ' (the shared copy is not offered for saving with these results)
     MsgBox "The macros ran. The results are on the Trial sheet.", vbInformation, "STP macro workbook"
 End Sub
 
@@ -65,3 +66,7 @@ Private Function Works(progId As String) As String
     If o Is Nothing Then Works = "No" Else Works = "Yes"
     On Error GoTo 0
 End Function
+
+Public Sub ReadyTrial()
+    ' Run by Front.SetUp as the workbook is made, so that Excel compiles this module then (Front.CompileAll).
+End Sub

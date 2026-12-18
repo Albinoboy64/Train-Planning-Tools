@@ -9,6 +9,7 @@ Option Explicit
 
 Public Sub SetUp(appVersion As String, Optional dataPath As String = "")
     Dim ws As Worksheet, labels As Variant, i As Long
+    CompileAll
     MakeTrial appVersion
     Set ws = ThisWorkbook.Worksheets.Add(Before:=ThisWorkbook.Worksheets(1))
     ws.Name = FRONT_SHEET
@@ -76,6 +77,23 @@ Public Sub ChooseFile()
                                           "Choose the file")
     End If
     If VarType(got) = vbString Then ThisWorkbook.Worksheets(FRONT_SHEET).Cells(r, 2).Value = got
+    ThisWorkbook.Saved = True                        ' (the shared copy is not offered for saving with one planner's files)
+End Sub
+
+Private Sub CompileAll()
+    ' Excel compiles a module only when one of its procedures is first run, so a fault in a function's module
+    ' would show only when a planner presses its button. Running each module's Ready here, as the app makes the
+    ' workbook, makes Excel compile every one now: a fault stops the build with Excel's message instead.
+    ReadyBerthing
+    ReadyChartIssues
+    ReadyCommon
+    ReadyDiffRead
+    ReadyDifferences
+    ReadyMissing
+    ReadyPlatforms
+    ReadyRsidRules
+    ReadyTrial
+    ReadyXmlRead
 End Sub
 
 Private Sub LoadData(dataPath As String)

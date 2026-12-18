@@ -131,6 +131,13 @@ The new window was built as a preview beside the Tk window, downloaded from each
 
 ## Train Planning Tools 4.x
 
+**5.0.3** - Berthing chart: fewer false flags, clearer hover notes
+* **No unit linked:** a departure after a day the XML has no diagrams for (part of a week, or a new timetable's first morning) is not flagged. A unit standing several days shows *Berth* on each.
+* **Date splits:** split diagrams on dates that never meet may both form one diagram (in the unit report too); a departure another date version forms is not flagged. Across a timetable change the new one's own workings win.
+* **Next-day notes:** a note per day code (*MSX*, *SO*): the day's own is used in the chart, the Stats Pack's unit report and CWN from XML.
+* **Hover notes:** the train out's cell names its units and the diagram the unit came in on (*Previous day BI109*). Trains show where they start or end, not a signal.
+* **STP macro workbook:** if Excel stops at a message while making it (hidden, it waited up to five minutes, so nothing seemed to happen), the window now says at once what Excel said.
+
 **5.0.2** - New map data, and the weekly speed restrictions job starts in time
 * **Map data:** Network Rail's track model of 23 November 2026 (about 92 km more track, 300 more sets of points, 350 more buffer stops) and the BPLAN of the December 2026 timetable (newer running times and timing points). Help > About shows the new dates.
 * **Weekly speed restrictions:** GitHub starts this project's scheduled jobs hours late, so the Friday job that collects the week's speed restrictions for Live missed 06:00 on 11 and 18 Dec. It now starts on Thursday and keeps itself going until it is listening at 06:00 on Friday.

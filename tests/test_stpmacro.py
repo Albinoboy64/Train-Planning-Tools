@@ -62,6 +62,77 @@ def test_no_name_is_used_that_is_also_a_module_s_name():
     assert clashes == []
 
 
+_PROC = re.compile(r"^\s*(Public |Private )?(?:Sub|Function)\s+(\w+)\s*\((.*?)\)(?:\s+As\s+\w+)?\s*$", re.I)
+
+
+def _vba_lines(text):
+    """A module's lines with ' _' continuations joined, strings emptied and comments taken off."""
+    out, buf = [], ""
+    for line in text.splitlines():
+        buf = (buf + " " + line.strip()) if buf else line
+        if re.search(r"\s_\s*$", line):
+            buf = re.sub(r"\s_\s*$", "", buf)
+            continue
+        out.append(re.sub(r'"[^"]*"', '""', buf).split("'")[0])
+        buf = ""
+    return out
+
+
+def _typed(decl):
+    """(name, type, is an array) of 'ByVal x As Long', 'list() As String', 'v'."""
+    m = re.match(r"\s*(?:Optional\s+)?(?:ByVal\s+|ByRef\s+)?(\w+)(\([^)]*\))?(?:\s+As\s+(?:New\s+)?(\w+))?", decl)
+    return (m.group(1).lower(), (m.group(3) or "variant").lower(), bool(m.group(2))) if m else None
+
+
+def test_no_variable_is_passed_to_a_byref_argument_of_another_type():
+    """Excel's compiler refuses a variable passed to a typed ByRef argument when the variable is declared another
+    type ('ByRef argument type mismatch'); LibreOffice, which runs the checks, accepts it (5.0.6)."""
+    mods = {}
+    for path in stpmacro.modules():
+        with open(path, encoding="ascii") as fh:
+            mods[os.path.basename(path)[:-4]] = _vba_lines(fh.read())
+    procs = {}                                         # (module or None for Public, name) -> params
+    for mod, lines in mods.items():
+        for line in lines:
+            m = _PROC.match(line)
+            if m:
+                params = []
+                for decl in filter(None, (x.strip() for x in m.group(3).split(","))):
+                    t = _typed(decl)
+                    params.append((bool(re.match(r"(Optional\s+)?ByVal\b", decl, re.I)),) + t[1:])
+                procs[(None if (m.group(1) or "Public ").startswith("Public") else mod, m.group(2).lower())] = params
+    found = []
+    for mod, lines in mods.items():
+        scope = {}
+        for line in lines:
+            m = _PROC.match(line)
+            if m:
+                scope = {t[0]: t[1:] for t in map(_typed, filter(None, m.group(3).split(","))) if t}
+                continue
+            for d in re.finditer(r"\b(?:Dim|Static)\s+(.*)", line):
+                scope.update({t[0]: t[1:] for t in map(_typed, d.group(1).split(",")) if t})
+            for (owner, name), params in procs.items():
+                if owner not in (None, mod) or name in scope:
+                    continue
+                for call in re.finditer(r"(?<![.\w])" + name + r"\b(\s*\(|\s+(?=\w))", line, re.I):
+                    args, depth, cur = [], 0, ""
+                    for ch in line[call.end():]:
+                        depth += (ch == "(") - (ch == ")")
+                        if depth < 0 or (ch == ":" and depth == 0):
+                            break
+                        if ch == "," and depth == 0:
+                            args.append(cur)
+                            cur = ""
+                        else:
+                            cur += ch
+                    args.append(cur)
+                    for (byval, typ, arr), arg in zip(params, (a.strip().lower() for a in args)):
+                        have = scope.get(arg)
+                        if have and not byval and (typ != "variant" or arr) and have != (typ, arr):
+                            found.append(f"{mod}.bas: {name}({arg}) {have} for {(typ, arr)}: {line.strip()[:90]}")
+    assert found == []
+
+
 def test_it_saves_a_new_xlsm_and_never_over_one_already_there(tmp_path):
     run, seen = _excel(["PID 1", "SAVED"])
     first = stpmacro.build(str(tmp_path), run=run)
